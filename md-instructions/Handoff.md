@@ -442,7 +442,12 @@ review. Items marked (?) could not be proven closed from the record and are kept
   the wrong folder; the new feature had no macOS standing, now `pending` P7 like every post-census Windows addition), and 268 guarded
   v3-planning failures caused by this phase's own disposable copy (its hard links gave `C:\ACT-Dev`'s managed CPython a second link,
   which the planning bridge refuses; cleared when the copy was removed); `2026-11-28_122044_focused_4d44` on the final tree: FAIL on
-  `skips` only (pytest 250 passed, v3-planning 459, v3-supervisor 75; the real Kokoro proof skip, Open Issues).
+  `skips` only (pytest 250 passed, v3-planning 459, v3-supervisor 75; the real Kokoro proof skip, Open Issues); quick
+  `2026-11-28_124044_quick_af2e` PASS (`deps`: 4 uv projects pinned, every lock current). **Distribution:** one Windows archive built
+  by `release.py`'s own `_package` from an LF worktree of `f47e8b3` (12.9 MB, 218 members) and inspected
+  (`c5ev/archive-inspection.log`): the base, Kokoro, Qwen3 and OmniVoice projects and locks and `shared/kokoro_env.py` present; no
+  environment, cache, model, test or evidence; every member identical to the commit's LF checkout; VERSION 0.8.1; the 18 clone
+  references by their owner-approved allowlist. Worktree and ZIP removed.
 - **Combined native macOS acceptance of 5A and 5B (HOME-MacOS, M4 Pro, 24 GiB, macOS 27; candidate `6f08bee` fast-forwarded, the
   owner's uncommitted work identical before and after; agent-run, one owner-supervised launch, not independent).** Full record: the
   plan's 5B section. **Gate** (routine aggregate about 7 minutes, direct runs included): quick `2026-11-28_093143_quick_ac8f` PASS;
@@ -656,7 +661,7 @@ review. Items marked (?) could not be proven closed from the record and are kept
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
-- (this commit) Phase 5C — Kokoro into its own uv environment `.venv-engines/kokoro` (exact v0.8.1 parity, shared cache, kept spaCy model), worker on every platform with Windows Job-Object Cancel (D17 superseded for Kokoro), update migration, `deps` check on `uv lock --check`; plan Revision 13.
+- f47e8b3 Phase 5C — Kokoro into its own uv environment `.venv-engines/kokoro` (exact v0.8.1 parity, shared cache, kept spaCy model), worker on every platform with Windows Job-Object Cancel (D17 superseded for Kokoro), update migration, `deps` check on `uv lock --check`; plan Revision 13; this commit records its disposable archive.
 - 710d2a1 Combined native macOS acceptance of 5A and 5B — HOME-MacOS: regression, native OmniVoice install/cancel/repair, real model load and synthesis smoke, owner-supervised launch, macOS ZIP; four test-portability corrections (and the gate-policy pin they move); plan Revision 12.
 - 9cd16e8 Phase 5B — OmniVoice through uv into `.venv-engines/omnivoice` (exact v0.8.1 parity on Windows and macOS), model-only manifest, earlier engine kept until the new one is proved; this commit records its final quick gate and disposable archives.
 - d5d8451 + 3403785 Phase 5A — engine registry, shared engine provisioning, Qwen3 through uv into `.venv-engines/qwen3`, Phase 4 Windows regression, D-6 cold fallback fix.

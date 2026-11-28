@@ -669,7 +669,10 @@ Every checkpoint follows §2. Each is separately reviewed; sub-checkpoints are i
     direct run of the 10-minute gate-contract module was a mistake) plus 5.8 and 18.7 minutes of gate (the guarded v3-planning group
     alone takes 17.7 minutes when it passes), about 50 minutes in all, well over the 10-15 minute target; installs and synthesis
     measured separately (about 6 minutes).
-  - *Distribution:* one disposable archive built with `release.py` from an LF worktree of the commit and inspected (follow-up commit).
+  - *Distribution:* one disposable Windows archive built by `release.py`'s own `_package` from an LF worktree of `f47e8b3` (12.9 MB,
+    218 members) and inspected: the base, Kokoro, Qwen3 and OmniVoice projects and locks present (with `shared/kokoro_env.py`); no
+    environment, cache, model, test or evidence; every member identical to the commit's LF checkout; VERSION 0.8.1. Worktree and ZIP
+    removed. Quick gate `2026-11-28_124044_quick_af2e` PASS on the commit's tree.
   - *Exit criteria on Windows: met, except the gate's one environment-only skip (owner decision, Handoff).* Owed: native macOS acceptance (Handoff checklist; recommended with 5D's); independent review. Seams
     and limitations: Handoff.
 
