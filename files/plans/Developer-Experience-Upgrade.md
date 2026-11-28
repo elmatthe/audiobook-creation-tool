@@ -752,6 +752,11 @@ Every checkpoint follows §2. Each is separately reviewed; sub-checkpoints are i
     at the end). Downloads: the Chatterbox lock's metadata only (above).
   - *Verification (proportional):* details and the time spent are under Handoff, Verification and Evidence; it went well over the 10-15
     minute target (one over-broad direct run was stopped after 8 minutes).
+  - *Distribution:* one disposable Windows archive built by `release.py`'s own `_package` from an LF worktree of `22e4516` (12.9 MB,
+    221 members; 5C's had 218) and inspected: the base and all four engine projects and locks present (with `shared/chatterbox_env.py`);
+    no environment, cache, model, test or evidence; every member identical to the commit's LF checkout; VERSION 0.8.1. Worktree and ZIP
+    removed. Gates: focused `2026-11-28_142526_focused_dc98` PASS on the final code and tests; quick `2026-11-28_142725_quick_613a` PASS
+    on the commit's tree.
   - *Exit criteria on Windows: met, except that `C:\ACT-Dev` has no Chatterbox environment, so the real-wheel contract tests skip there
     (owner decision, Handoff).* Owed: the combined native macOS acceptance of 5C and 5D (Handoff checklist); independent review.
 

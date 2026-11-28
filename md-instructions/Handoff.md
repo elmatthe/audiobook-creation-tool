@@ -507,7 +507,13 @@ review. Items marked (?) could not be proven closed from the record and are kept
   re-sync (843 passed, 27 skipped by their own reasons), `inventory.py check` 0 problems, 287 features. **Gate:** focused
   `2026-11-28_142526_focused_dc98` on the final code and tests: **PASS** (pytest 447 passed, 23 skipped, each named by the policy;
   guarded v3-planning: the two changed numba nodes, 2 passed; coverage inventory; tree unchanged; 94 s). Only documents recording this
-  result changed after it; the quick gate ran on the committed tree (Recent Checkpoints). Not in the selection, by design: the 60
+  result changed after it; quick `2026-11-28_142725_quick_613a` **PASS** on the tree committed as `22e4516` (docnames, docs,
+  doc-links, json-validity, `deps` with `uv lock --check` on 5 uv projects, config, import smoke, coverage inventory).
+  **Distribution:** one disposable Windows archive built by `release.py`'s own `_package` from an LF worktree of `22e4516` (12,947,398
+  bytes, 221 members, SHA-256 93e8c9fd...7ef1) and inspected: the base, Kokoro, Chatterbox, Qwen3 and OmniVoice projects and locks,
+  `shared/chatterbox_env.py`, `kokoro_env.py`, `engine_env.py` and the worker present, `LICENSE` and the 18 bundled reference
+  recordings as before; no environment, cache, model weight, test, plan or evidence; every member identical to the commit's LF
+  checkout; VERSION 0.8.1. Worktree and ZIP removed; not published. Not in the selection, by design: the 60
   real-wheel tests (they skip here, unexcused; owner decision above). **Time:** routine verification about 25-30 minutes in all (direct
   runs about 22 minutes, one over-broad run of 81 modules stopped after 8 minutes among them; the gates about 2.5 minutes), over the
   10-15 minute target; heavyweight work measured separately: native installs, repairs and synthesis about 12 minutes.
@@ -759,6 +765,8 @@ review. Items marked (?) could not be proven closed from the record and are kept
   Release records: `files/release-history/` (v0.8.1 acceptance record, v0.8.0 records). The local review bundle and reconciliation ledger: `files/run-temp/p0b/` (never committed).
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
+
+- 22e4516 Phase 5D — Chatterbox Turbo into its own uv environment `.venv-engines/chatterbox` (exact v0.8.1 parity, shared cache build, Windows only), worker-only with Job-Object Cancel (D17 superseded for Chatterbox), the base reduced to the app's own imports, the 5C lock corrections, its own install-depth rule; the next commit records its quick gate and disposable archive.
 
 - f47e8b3 Phase 5C — Kokoro into its own uv environment `.venv-engines/kokoro` (exact v0.8.1 parity, shared cache, kept spaCy model), worker on every platform with Windows Job-Object Cancel (D17 superseded for Kokoro), update migration, `deps` check on `uv lock --check`; plan Revision 13; this commit records its disposable archive.
 - 710d2a1 Combined native macOS acceptance of 5A and 5B — HOME-MacOS: regression, native OmniVoice install/cancel/repair, real model load and synthesis smoke, owner-supervised launch, macOS ZIP; four test-portability corrections (and the gate-policy pin they move); plan Revision 12.
