@@ -37,8 +37,9 @@ confirmed ended is reported: a Cancel then fails the file instead of claiming a 
 
 **Where.** :func:`isolation_enabled`: Kokoro runs in the worker on every platform since v0.8.2 Phase 5C -- its packages
 live only in its own environment ``.venv-engines/kokoro`` (``shared.kokoro_env``), whose interpreter runs the worker, so
-the app never imports Kokoro. Chatterbox stays in-process on Windows exactly as released until Phase 5D (D17 for
-Chatterbox); a Mac does not offer it.
+the app never imports Kokoro. Chatterbox Turbo does the same since Phase 5D, from ``.venv-engines/chatterbox``
+(``shared.chatterbox_env``), on Windows, the one platform that offers it: D17 is superseded for both. A worker that
+cannot have its engine's runtime-use lock refuses before it loads anything (:class:`EngineBusy`).
 
 **Windows (v0.8.2 Phase 5C).** There is no process group to signal: the worker is started the way every Qwen3 and
 OmniVoice worker is (``tts.qwen3_process.spawn``, ``require_job=True``): suspended, placed in a Windows Job Object that
@@ -113,8 +114,15 @@ class LocalEngineFailed(RuntimeError):
     or returned audio that did not check out. The message says which, with the worker's own last words."""
 
 
+class EngineBusy(LocalEngineFailed):
+    """v0.8.2 Phase 5D: the worker refused to run because it could not have its engine's runtime-use lock (another
+    window's worker has it, the environment is being installed or repaired, or the lock cannot be checked). It was
+    retired before it loaded anything; the message says what to do. Not a damaged engine: nothing needs repairing."""
+
+
 class WorkerError(RuntimeError):
-    """The worker answered a request with an error of ``kind`` (``assets``, ``pipeline``, ``synthesis``)."""
+    """The worker answered a request with an error of ``kind`` (``assets``, ``pipeline``, ``synthesis``; ``lock``
+    before its ``hello``)."""
 
     def __init__(self, kind: str, message: str, type_name: str = "") -> None:
         super().__init__(message)
@@ -122,14 +130,14 @@ class WorkerError(RuntimeError):
         self.type_name = type_name
 
 
-#: The engines whose inference runs in the worker on every platform (v0.8.2 Phase 5C: Kokoro, from its own environment).
-WORKER_EVERYWHERE = frozenset({"kokoro"})
+#: The engines whose inference runs in the worker on every platform, each from its own environment (v0.8.2 Phase 5C:
+#: Kokoro; Phase 5D: Chatterbox Turbo, which only Windows offers).
+WORKER_EVERYWHERE = frozenset({"kokoro", "chatterbox"})
 
 
 def isolation_enabled(platform: Optional[str] = None, engine: Optional[str] = None) -> bool:
-    """True where local-engine inference runs in the preemptible worker: Kokoro on every platform (v0.8.2 Phase 5C,
-    superseding D17 for Kokoro); any other local engine (Chatterbox, until Phase 5D) on macOS only, Windows keeping its
-    released in-process route."""
+    """True where local-engine inference runs in the preemptible worker: Kokoro (v0.8.2 Phase 5C) and Chatterbox Turbo
+    (5D) on every platform that offers them, which supersedes D17 for both; any other local engine on macOS only."""
     if engine in WORKER_EVERYWHERE:
         return True
     return (sys.platform if platform is None else platform) == "darwin"
@@ -387,7 +395,17 @@ class WorkerHost:
                          threading.Thread(target=pump_err, name=f"{self.label}-err", daemon=True)]
         for reader in self._readers:
             reader.start()
-        hello = self._await(lambda e: e["event"] == "hello", self.hello_timeout_s, cancel_check, request_id=None)
+        try:
+            hello = self._await(lambda e: e["event"] == "hello", self.hello_timeout_s, cancel_check, request_id=None)
+        except WorkerError as exc:
+            # v0.8.2 Phase 5D: a worker that refuses before its hello (it could not have its engine's runtime-use lock)
+            # never runs anything: it is retired at once -- Windows: its job terminated and closed -- and the refusal is
+            # the request's failure, in the worker's own words.
+            self._note("refused", kind=exc.kind)
+            self.kill("refused")
+            if exc.kind == "lock":
+                raise EngineBusy(str(exc)) from None
+            raise LocalEngineFailed(f"The {engine_name(self.engine)} voice engine could not start: {exc}") from None
         if hello.get("protocol") != PROTOCOL_VERSION or hello.get("engine") != self.engine:
             self.kill("protocol mismatch")
             raise LocalEngineFailed(f"The voice engine's worker is not the one this app expects ({hello}).")
@@ -461,6 +479,10 @@ class WorkerHost:
                 self.kill("malformed")
                 raise LocalEngineFailed(f"The {engine_name(self.engine)} voice engine sent an unreadable message "
                                         "and was stopped.")
+            if event["event"] == "log":  # v0.8.2 Phase 5D: what the engine says along the way, in the run's log
+                with contextlib.suppress(Exception):
+                    self.log(str(event.get("message", "")))
+                continue
             self._note(event["event"], **{k: v for k, v in event.items() if k in _NOTED})
             if event["event"] == "error" and event.get("id") in (request_id, None):
                 raise WorkerError(str(event.get("kind", "")), str(event.get("message", "")), str(event.get("type", "")))

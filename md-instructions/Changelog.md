@@ -31,6 +31,28 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Changed (the Chatterbox Turbo voices get their own uv-built environment and a Cancel that stops at once, v0.8.2 Phase 5D, 2026-11-28; Windows, agent-verified)**
+- The Chatterbox Turbo voice engine now lives in its own folder beside the app's environment, `.venv-engines\chatterbox`, installed by
+  uv from a locked project that ships with the app (`scripts/tts/engines/chatterbox/`). It holds exactly the 113 packages v0.8.1 used for
+  Chatterbox on Windows, the same versions and file hashes (chatterbox-tts 0.1.7, torch 2.6.0, numpy 1.26.4, transformers 5.2.0).
+  Chatterbox Turbo is still offered on Windows only.
+- The app's own environment is much smaller: it now holds only what the app itself uses (29 packages on Windows, 28 on a Mac, about
+  0.2 GB instead of 2.2 GB). Edge narration and every other tool work with no local voice engine installed.
+- Chatterbox installs from the packages already kept on this computer whenever it can, so an update or a repair normally downloads
+  nothing; anything missing is downloaded only after you confirm it (Install & Continue shows it first). The voice setup now shows the
+  Chatterbox engine and its model separately.
+- Updating moves Chatterbox into its new environment, from the kept files, before the app's own packages are updated -- where Chatterbox
+  was set up (its model is installed). If that cannot finish, the app still updates and starts, and the Chatterbox voices offer Install
+  & Continue. A damaged or unfinished Chatterbox environment is made whole again at the next start, from the kept files.
+- Chatterbox now narrates in a separate worker process that keeps its model loaded between chunks and files. Cancel stops a Chatterbox
+  chunk at once instead of waiting for it to finish (measured: 0.03 s instead of 19.6 s), and nothing of the cancelled file is written.
+  Voices, settings and output are unchanged (measured on the same voice and text).
+- The Chatterbox engine's files sit deeper in the app's folder than the app's own, so an app folder with a very long path (more than 116
+  characters with Windows long paths, 81 without) is told before anything is installed that Chatterbox needs a shorter one.
+- Fixed (from 5C): a Kokoro worker now takes the engine's in-use lock before it loads anything, so a second window, an install or a
+  repair can never use or change the engine at the same time; a refused worker is reported as busy, never as damaged. The spaCy model's
+  install honours the same lock.
+
 **Changed (the Kokoro voices get their own uv-built environment and a Cancel that stops at once on Windows, v0.8.2 Phase 5C, 2026-11-28; Windows, agent-verified; macOS owed)**
 - The Kokoro voice engine now lives in its own folder beside the app's environment, `.venv-engines\kokoro`, installed by uv from a
   locked project that ships with the app (`scripts/tts/engines/kokoro/`). It holds exactly the packages v0.8.1 used for Kokoro: 99 on

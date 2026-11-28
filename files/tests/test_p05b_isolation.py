@@ -73,7 +73,23 @@ def test_calm_containment_survives_inner_undo_and_errors(tmp_path, monkeypatch):
     assert rt.repo_root is original and os.environ.get("TEMP") == original_temp
 
 
+#: v0.8.2 Phase 5D: numba reached the base only with Chatterbox's librosa and left with it (it is in the Chatterbox
+#: engine's environment, where no test process runs). Where it is absent nothing can JIT-compile into site-packages, and
+#: the two controls below prove what still holds: the containment is in place before any import, and numba is not
+#: importable. Where it is present they prove the containment itself, as before.
+NUMBA_PRESENT = importlib.util.find_spec("numba") is not None
+
+
+def _numba_containment_is_configured() -> None:
+    assert os.environ["NUMBA_CACHE_DIR"] == str(conftest.NUMBA_TEST_CACHE)
+    assert os.environ["NUMBA_CACHE_LOCATOR_CLASSES"] == "UserProvidedCacheLocator"
+    assert "numba" not in sys.modules
+
+
 def test_numba_compiles_and_writes_only_the_contained_cache(tmp_path):
+    if not NUMBA_PRESENT:
+        _numba_containment_is_configured()
+        return
     import numba
 
     assert not numba.config.DISABLE_JIT
@@ -95,6 +111,11 @@ def test_numba_compiles_and_writes_only_the_contained_cache(tmp_path):
 
 
 def test_numba_cache_failure_cannot_fall_back_to_the_installed_library(tmp_path, monkeypatch):
+    if not NUMBA_PRESENT:
+        _numba_containment_is_configured()
+        with pytest.raises(ImportError):
+            import numba  # noqa: F401
+        return
     import numba
 
     source = tmp_path / "source.py"

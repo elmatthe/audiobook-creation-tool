@@ -822,6 +822,61 @@ def windows_engine_policy(monkeypatch):
     monkeypatch.setattr(engine_policy, "current_platform", lambda: "win32")
 
 
+@pytest.fixture
+def chatterbox_in_process_worker(monkeypatch):
+    """v0.8.2 Phase 5D: Chatterbox Turbo's model runs in its worker process. For a test that stubs the model
+    (``chatterbox_synth._get_model``), this stands in for the process boundary alone, at the module's one seam
+    (``chatterbox_synth._worker_renderer``): the worker's own ``ChatterboxAdapter`` runs in this process, so both
+    halves of a conversion are the shipped code. Cancel is modelled the way the host applies it -- latched before a
+    chunk, nothing is sent; latched while a chunk renders, the worker ends before its next draw and the chunk's audio
+    never comes back -- and audio at any rate but ``SAMPLE_RATE`` is refused as ``validate_pcm`` refuses it. The real
+    process (its lock, Job Object, Cancel and reuse) is test_local_engine_worker.py's and the native 5D evidence's.
+    Returns the voices the stand-in loaded, in order."""
+    import numpy as np
+
+    from shared.cancellation import ConversionCancelled
+    from tts import chatterbox_synth as cbx
+    from tts import local_engine_host as hosts
+    from tts import local_engine_worker as worker
+
+    loaded: list[str] = []
+
+    def renderer(voice_id, log, cancel_check=None, device=None, generation=None):
+        def cancelled() -> None:
+            if cancel_check is not None and cancel_check():
+                raise ConversionCancelled("Conversion cancelled by user.")
+
+        monkeypatch.setattr(worker, "emit", lambda event, **fields: log(fields["message"]) if event == "log" else None)
+        adapter = worker.ChatterboxAdapter()
+        adapter.load({"voice": voice_id, "device": device, "id": 0})
+        loaded.append(voice_id)
+
+        def render(text: str):
+            cancelled()
+            request = {"text": text, "voice": voice_id, "device": device, "id": 1}
+            if generation is not None:
+                request["generation"] = dict(generation)
+            draw = cbx._generate_checked
+
+            def checked(model, segment, log_=print):
+                cancelled()
+                return draw(model, segment, log_)
+
+            with monkeypatch.context() as patch:
+                patch.setattr(cbx, "_generate_checked", checked)
+                pcm, _details = adapter.synthesize(request)
+            cancelled()
+            if adapter.sample_rate != cbx.SAMPLE_RATE:
+                raise hosts.LocalEngineFailed(f"the voice engine returned audio at {adapter.sample_rate} Hz, "
+                                              f"not {cbx.SAMPLE_RATE} Hz")
+            return np.asarray(pcm, dtype="float32")
+
+        return render
+
+    monkeypatch.setattr(cbx, "_worker_renderer", renderer)
+    return loaded
+
+
 @pytest.fixture()
 def developer_mode(tmp_path_factory, monkeypatch):
     """Developer mode on for one test, through the REAL loader reading a disposable ``config.toml`` (v0.7.0 P03D).

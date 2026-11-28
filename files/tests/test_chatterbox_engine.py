@@ -23,7 +23,9 @@ import pytest
 #: macOS P4C: this suite tests the Chatterbox engine as Windows offers it; on a Mac it runs through the engine policy's
 #: platform seam (conftest ``windows_engine_policy``), never as Windows-native evidence. A Mac's own roster
 #: and refusals are pinned in test_engine_policy.py.
-pytestmark = pytest.mark.usefixtures("windows_engine_policy")
+# v0.8.2 Phase 5D: the model runs in the Chatterbox worker; these tests stub it, so the worker's own adapter
+# runs in-process (conftest ``chatterbox_in_process_worker``).
+pytestmark = pytest.mark.usefixtures("windows_engine_policy", "chatterbox_in_process_worker")
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 SCRIPTS_ROOT = REPO_ROOT / "scripts"
@@ -193,27 +195,43 @@ def test_the_engine_reuses_the_kokoro_cache_rather_than_inventing_a_second_one()
 # --------------------------------------------------------------------------- #
 # C. A missing package degrades truthfully
 # --------------------------------------------------------------------------- #
+def _engine_environment(monkeypatch, state: str, reason: str = "") -> None:
+    """v0.8.2 Phase 5D: the packages live in ``.venv-engines/chatterbox``; its receipt (``chatterbox_env.assess``) is
+    what package_status reads -- nothing of the engine is imported or found on this interpreter's path."""
+    from shared import chatterbox_env
+
+    monkeypatch.setattr(chatterbox_env, "assess", lambda root: chatterbox_env.State(state, reason))
+
+
 def test_package_status_is_truthful_when_chatterbox_is_absent(monkeypatch):
-    monkeypatch.setattr(cbx, "_find_spec", lambda name: None)
+    _engine_environment(monkeypatch, "absent", "the Chatterbox Turbo voice engine is not installed")
     ok, reason = cbx.package_status()
     assert ok is False
-    assert "chatterbox" in reason.lower()
+    assert "chatterbox" in reason.lower() and "nothing was downloaded" in reason.lower()
 
 
 def test_package_status_names_the_exact_pinned_requirement_when_absent(monkeypatch):
-    monkeypatch.setattr(cbx, "_find_spec", lambda name: None)
+    _engine_environment(monkeypatch, "absent", "the Chatterbox Turbo voice engine is not installed")
     _ok, reason = cbx.package_status()
     assert cbx.PACKAGE_REQUIREMENT in reason
 
 
-def test_package_status_reports_ok_when_every_module_resolves(monkeypatch):
-    monkeypatch.setattr(cbx, "_find_spec", lambda name: object())
+def test_package_status_reports_ok_when_the_engine_environment_is_ready(monkeypatch):
+    _engine_environment(monkeypatch, "ready")
     ok, reason = cbx.package_status()
     assert ok is True and reason == "ok"
 
 
+def test_package_status_never_imports_or_finds_the_engine_on_this_interpreter():
+    """The base no longer carries the engine's packages; the status must not depend on finding them here."""
+    source = Path(cbx.__file__).read_text(encoding="utf-8")
+    body = source[source.index("def package_status"):source.index("def get_reference_voice")]
+    assert "find_spec" not in body and "from chatterbox" not in body and "import chatterbox." not in body
+    assert "chatterbox_env.assess" in body
+
+
 def test_engine_status_never_raises_when_nothing_is_installed(monkeypatch):
-    monkeypatch.setattr(cbx, "_find_spec", lambda name: None)
+    _engine_environment(monkeypatch, "absent", "the Chatterbox Turbo voice engine is not installed")
     ok, reason = cbx.engine_status("chatterbox-female-1")
     assert ok is False and reason
 
@@ -782,19 +800,18 @@ def test_cancellation_between_chunks_raises_conversion_cancelled(synth_ready, tm
     assert not out.exists()
 
 
-def test_cancellation_is_checked_between_chunks_not_mid_generation(synth_ready, tmp_path):
-    calls = {"n": 0}
-
-    def cancel_after_one() -> bool:
-        calls["n"] += 1
-        return calls["n"] > 1
-
+def test_cancel_latched_while_a_chunk_renders_ends_the_file_before_the_next_chunk(synth_ready, tmp_path):
+    """v0.8.2 Phase 5D superseded D17 for Chatterbox: Cancel no longer waits between chunks -- the host ends the worker
+    while the chunk renders. Latched during the first chunk, no second chunk is ever generated and nothing is written
+    (the real worker's mid-chunk stop is test_local_engine_worker.py's and the native 5D evidence's)."""
+    out = tmp_path / "out.mp3"
     with pytest.raises(ConversionCancelled):
         cbx.chatterbox_file_to_mp3(
-            str(_source_text(tmp_path, sentences=400)), str(tmp_path / "out.mp3"),
-            "chatterbox-male-1", log=lambda _m: None, cancel_check=cancel_after_one,
+            str(_source_text(tmp_path, sentences=400)), str(out),
+            "chatterbox-male-1", log=lambda _m: None, cancel_check=lambda: len(synth_ready.generated) >= 1,
         )
     assert len(synth_ready.generated) == 1
+    assert not out.exists()
 
 
 def test_no_closing_pause_is_added_and_the_chunk_pause_only_separates_chunks(synth_ready, tmp_path, monkeypatch):

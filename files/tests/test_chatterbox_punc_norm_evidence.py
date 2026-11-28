@@ -51,7 +51,9 @@ from __future__ import annotations
 
 import pytest
 
-from chatterbox.tts_turbo import punc_norm
+# v0.8.2 Phase 5D: the pinned wheel lives only in the Chatterbox engine's environment; its own code is asked through
+# that environment's interpreter (``chatterbox_wheel``; it skips, unexcused, where this copy has none).
+from chatterbox_wheel import generate_source, punc_norm
 
 STRUCTURAL_COLON_CASES = [
     pytest.param("It was 6:45 when the ferry departed.", "6:45", "6,45", id="time-1"),
@@ -92,11 +94,7 @@ def test_the_call_site_normalizes_immediately_before_tokenization():
     """Confirms the exact adjacency this module's docstring describes, so a
     future wheel upgrade that reorders this is caught here rather than
     rediscovered by ear."""
-    import inspect
-
-    from chatterbox.tts_turbo import ChatterboxTurboTTS
-
-    src = inspect.getsource(ChatterboxTurboTTS.generate)
+    src = generate_source()
     punc_norm_line = src.index("punc_norm(text)")
     tokenizer_line = src.index("self.tokenizer(text")
     between = src[punc_norm_line:tokenizer_line]

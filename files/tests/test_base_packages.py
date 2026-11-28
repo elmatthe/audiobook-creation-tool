@@ -26,6 +26,11 @@ reference: the base ``uv.lock`` and the Kokoro ``uv.lock`` together name exactly
 environment is the base part of them, and the Kokoro part is held artifact by artifact by test_kokoro_uv_project.py.
 The walk of the frozen lock's closure through this environment's metadata was retired: the frozen lock cannot change
 (its requirements hash is recorded) and the base no longer installs its Kokoro half.
+
+**v0.8.2 Phase 5D.** Chatterbox Turbo left the base the same way (``scripts/tts/engines/chatterbox``, Windows only):
+the base keeps what the app itself imports (29 packages on Windows, 28 on a Mac, 34 lock entries with the dev group),
+and the base, Kokoro and Chatterbox ``uv.lock`` files together still name exactly the 170 hash-locked releases; the
+Chatterbox part is held artifact by artifact by test_chatterbox_uv_project.py.
 """
 
 from __future__ import annotations
@@ -98,8 +103,8 @@ def test_the_qualified_smart_app_control_pins_and_formerly_floating_transitives_
 
 def test_this_test_environment_is_exactly_the_locked_set():
     """The full gate tests what a user installs: every package of this platform's frozen lock that the base
-    ``uv.lock`` still names is installed here at its locked version, and (v0.8.2 Phase 5C) none of those that moved to
-    the Kokoro engine's own environment is."""
+    ``uv.lock`` still names is installed here at its locked version, and none of those that moved to the Kokoro (v0.8.2
+    Phase 5C) or Chatterbox Turbo (5D) engine's own environment is."""
     from importlib import metadata
 
     wrong = []
@@ -448,6 +453,7 @@ def test_real_pip_prefers_a_stray_same_release_file_and_the_sweep_lets_the_insta
 # Drift and the gate (v0.8.2 Phase 5C: every uv project, through ``uv lock --check``)
 # --------------------------------------------------------------------------- #
 KOKORO_PROJECT = SCRIPTS / "tts" / "engines" / "kokoro"
+CHATTERBOX_PROJECT = SCRIPTS / "tts" / "engines" / "chatterbox"
 
 
 def _project_copy(tmp_path: Path) -> Path:
@@ -491,9 +497,10 @@ def test_the_deps_gate_checks_the_base_and_every_engine_project_on_the_committed
 
     projects = verify.uv_projects()
     assert sorted(p.relative_to(REPO_ROOT).as_posix() for p in projects) == [
-        ".", "scripts/tts/engines/kokoro", "scripts/tts/engines/omnivoice", "scripts/tts/engines/qwen3"]
+        ".", "scripts/tts/engines/chatterbox", "scripts/tts/engines/kokoro", "scripts/tts/engines/omnivoice",
+        "scripts/tts/engines/qwen3"]
     name, ok, detail = verify.check_requirements()
-    assert ok is True and "4 uv projects" in detail, detail
+    assert ok is True and "5 uv projects" in detail, detail
 
 
 
@@ -512,30 +519,36 @@ def _uv_locked(path: Path = REPO_ROOT / "uv.lock") -> dict[str, set]:
 
 
 def test_uv_lock_carries_every_hash_locked_release_and_nothing_else():
-    """Until Phase 6 retires them, the Windows and macOS hash locks name exactly the releases the base uv.lock and
-    (v0.8.2 Phase 5C) the Kokoro engine's uv.lock name together: uv installs what v0.8.1 qualified, no more and no
-    fewer (Phase 3A measured 170 packages, identical as data; 40 of them now live only in the Kokoro environment)."""
+    """Until Phase 6 retires them, the Windows and macOS hash locks name exactly the releases the base uv.lock, the
+    Kokoro engine's (v0.8.2 Phase 5C) and the Chatterbox Turbo engine's (5D) name together: uv installs what v0.8.1
+    qualified, no more and no fewer (Phase 3A measured 170 packages, identical as data). Since 5D the base holds 34 of
+    them (with its dev group), 40 live only in the Kokoro environment, 53 only in Chatterbox's, 43 in both engines'."""
     base = _uv_locked()
     kokoro = _uv_locked(KOKORO_PROJECT / "uv.lock")
+    chatterbox = _uv_locked(CHATTERBOX_PROJECT / "uv.lock")
+    engines = {name: kokoro.get(name, set()) | chatterbox.get(name, set()) for name in set(kokoro) | set(chatterbox)}
     hashed: dict[str, set] = {}
     for platform, machine in (("win32", "AMD64"), ("darwin", "arm64")):
         lock = base_packages.parse_lock(
             base_packages.lock_path(REQUIREMENTS, platform=platform, machine=machine).read_text(encoding="utf-8"))
         for entry in lock.entries:
-            assert entry.version in base.get(entry.key, set()) | kokoro.get(entry.key, set()), \
-                f"{platform}: {entry.key}=={entry.version} in neither uv.lock"
+            assert entry.version in base.get(entry.key, set()) | engines.get(entry.key, set()), \
+                f"{platform}: {entry.key}=={entry.version} in no uv.lock"
             hashed.setdefault(entry.key, set()).add(entry.version)
-    union = {name: base.get(name, set()) | kokoro.get(name, set()) for name in set(base) | set(kokoro)}
+    union = {name: base.get(name, set()) | engines.get(name, set()) for name in set(base) | set(engines)}
     assert union == hashed, {name: (union.get(name), hashed.get(name)) for name in set(union) | set(hashed)
                              if union.get(name) != hashed.get(name)}
-    shared = set(base) & set(kokoro)
-    assert all(base[name] == kokoro[name] for name in shared), "a package both carry is the same release in both"
-    assert (len(union), len(base), len(kokoro), len(set(kokoro) - set(base))) == (170, 130, 99, 40)
+    for one, other in ((base, kokoro), (base, chatterbox), (kokoro, chatterbox)):
+        assert all(one[name] == other[name] for name in set(one) & set(other)), "a shared package is one release"
+    assert (len(union), len(base), len(kokoro), len(chatterbox)) == (170, 34, 99, 113)
+    assert (len(set(kokoro) - set(base) - set(chatterbox)), len(set(chatterbox) - set(base) - set(kokoro)),
+            len((set(kokoro) & set(chatterbox)) - set(base))) == (40, 53, 43)
 
 
-def test_the_base_project_pins_requirements_txt_less_the_kokoro_stack_with_pytest_in_the_dev_group():
-    """v0.8.2 Phase 5C: the base declares exactly requirements.txt's pins except the twelve that moved to the Kokoro
-    engine's own project, which declares or constrains each of them at the same release."""
+def test_the_base_project_pins_requirements_txt_less_the_engine_stacks_with_pytest_in_the_dev_group():
+    """v0.8.2 Phases 5C/5D: the base declares exactly requirements.txt's pins except the 44 that moved to the Kokoro
+    (12) and Chatterbox Turbo (32) engines' own projects, which declare or constrain each of them at the same
+    release."""
     import tomllib
 
     def pins(entries):
@@ -548,11 +561,20 @@ def test_the_base_project_pins_requirements_txt_less_the_kokoro_stack_with_pytes
                     if line.split("#", 1)[0].strip())
     kokoro = tomllib.loads((KOKORO_PROJECT / "pyproject.toml").read_text(encoding="utf-8"))
     kokoro_pins = pins(kokoro["project"]["dependencies"]) | pins(kokoro["tool"]["uv"]["constraint-dependencies"])
+    chatterbox = tomllib.loads((CHATTERBOX_PROJECT / "pyproject.toml").read_text(encoding="utf-8"))
+    chatterbox_pins = (pins(chatterbox["project"]["dependencies"])
+                       | pins(chatterbox["tool"]["uv"]["constraint-dependencies"]))
     moved = required - (declared | dev)
     assert (declared | dev) <= required, (declared | dev) - required
-    assert {pin.split("==")[0] for pin in moved} == {
-        "kokoro", "blis", "confection", "cymem", "language-tags", "murmurhash", "preshed", "smart-open", "spacy",
-        "thinc", "weasel", "win32-setctime"}, moved
-    assert moved <= kokoro_pins, moved - kokoro_pins
+    kokoro_moved = {"kokoro", "blis", "confection", "cymem", "language-tags", "murmurhash", "preshed", "smart-open",
+                    "spacy", "thinc", "weasel", "win32-setctime"}
+    chatterbox_moved = {"chatterbox-tts", "torch", "torchaudio", "transformers", "safetensors", "resemble-perth",
+                        "s3tokenizer", "spacy-pkuseg", "pyloudnorm", "omegaconf", "scikit-learn", "srsly", "scipy",
+                        "setuptools", "brotli", "deprecated", "fastapi", "hf-xet", "importlib-metadata", "msgpack",
+                        "narwhals", "nodeenv", "numba", "opentelemetry-api", "platformdirs", "pydantic",
+                        "pydantic-core", "python-discovery", "pytz", "tzdata", "virtualenv", "wrapt"}
+    assert {pin.split("==")[0] for pin in moved} == kokoro_moved | chatterbox_moved, moved
+    assert moved <= kokoro_pins | chatterbox_pins, moved - (kokoro_pins | chatterbox_pins)
+    assert {pin for pin in moved if pin.split("==")[0] in chatterbox_moved} <= chatterbox_pins
     assert dev == {"pytest==9.1.1"}, "the developer profile adds pytest only"
     assert not any(entry.startswith("pytest") for entry in declared), "a user install never carries pytest"

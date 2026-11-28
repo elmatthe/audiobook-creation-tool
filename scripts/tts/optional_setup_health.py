@@ -2,9 +2,9 @@
 
 v0.7.0 P05B Stage 2 (plan Revision 2 §5.4). Runs in the setup worker, before and after an acquisition:
 
-* **Engine health** of Kokoro and Chatterbox Turbo -- do their *packages* load? Kokoro's in its own environment
-  (``.venv-engines/kokoro``, v0.8.2 Phase 5C; probed only once its receipt says it is installed), Chatterbox's in the
-  app's. Each is the launcher's own proof (``shared.bootstrap``: the Kokoro dependency proof, which also builds the
+* **Engine health** of Kokoro and Chatterbox Turbo -- do their *packages* load? Each in its own environment
+  (``.venv-engines/kokoro``, v0.8.2 Phase 5C; ``.venv-engines/chatterbox``, Phase 5D), probed only once its receipt
+  says it is installed. Each is the launcher's own proof (``shared.bootstrap``: the Kokoro dependency proof, which also builds the
   English G2P when the spaCy model is installed, and the Chatterbox import probe), run in a fresh interpreter with the
   Hugging Face hub
   offline, so a probe can never download anything. A probe is bounded: it runs as a contained child
@@ -15,7 +15,8 @@ v0.7.0 P05B Stage 2 (plan Revision 2 §5.4). Runs in the setup worker, before an
 * **Busy** -- held locks, read without creating a lock file: ``setup.lock`` (an install/repair of this copy, or a repair
   of the app's own environment) makes every chosen component busy; ``inference.lock`` / ``engine.lock`` (a Qwen3
   conversion, or a Qwen3 engine still running) make the Qwen3 components busy, and OmniVoice's own pair (v0.8.0) makes
-  OmniVoice busy; a running Kokoro worker's ``engine.lock`` (v0.8.2 Phase 5C) makes Kokoro busy. A lock whose state
+  OmniVoice busy; a running Kokoro worker's ``engine.lock`` (v0.8.2 Phase 5C) makes Kokoro busy, and a running
+  Chatterbox worker's (5D) Chatterbox. A lock whose state
   cannot be read is treated as held.
 * **GPU** (v0.8.0) -- whether an NVIDIA GPU is present, asked only when OmniVoice is chosen. OmniVoice's engine health
   is never probed here: like Qwen3's, it is judged from the installer's own record (its receipt).
@@ -107,6 +108,11 @@ def busy_components(components: Iterable[str]) -> frozenset:
 
         if lock_held(kokoro_env.engine_lock_path(rt.repo_root())) is not False:
             busy.add(proto.KOKORO)
+    if proto.CHATTERBOX in chosen:  # v0.8.2 Phase 5D: a Chatterbox worker holds its engine lock for as long as it runs
+        from shared import chatterbox_env
+
+        if lock_held(chatterbox_env.engine_lock_path(rt.repo_root())) is not False:
+            busy.add(proto.CHATTERBOX)
     return frozenset(busy)
 
 
@@ -219,19 +225,25 @@ def _kokoro_health_once(root: Path, *, cancel_check: CancelCheck, runner: Option
 
 
 def chatterbox_health(root: Path, *, cancel_check: CancelCheck, runner: Optional[Runner] = None,
-                      timeout_s: float = CHATTERBOX_PROBE_TIMEOUT_S) -> tuple[Optional[bool], str]:
-    """The launcher's Chatterbox Turbo import probe (no model, no weights): ``True`` / ``False`` / ``None``."""
+                      timeout_s: float = CHATTERBOX_PROBE_TIMEOUT_S,
+                      python: Optional[Path] = None) -> tuple[Optional[bool], str]:
+    """The launcher's Chatterbox Turbo import probe (no model, no weights), in the Chatterbox engine's own environment
+    (v0.8.2 Phase 5D; *python* overrides it): ``True`` / ``False`` / ``None``."""
+    if python is None:
+        from shared import chatterbox_env
+
+        python = chatterbox_env.python(root)
     return retry_application_control(
-        lambda: _chatterbox_health_once(root, cancel_check=cancel_check, runner=runner, timeout_s=timeout_s),
-        cancel_check)
+        lambda: _chatterbox_health_once(root, cancel_check=cancel_check, runner=runner, timeout_s=timeout_s,
+                                        python=python), cancel_check)
 
 
 def _chatterbox_health_once(root: Path, *, cancel_check: CancelCheck, runner: Optional[Runner],
-                            timeout_s: float) -> tuple[Optional[bool], str]:
+                            timeout_s: float, python: Optional[Path] = None) -> tuple[Optional[bool], str]:
     from shared import bootstrap
 
     code, lines, why = run_probe(root, bootstrap._CHATTERBOX_PROBE, timeout_s=timeout_s, cancel_check=cancel_check,
-                                 runner=runner)
+                                 runner=runner, python=python)
     if code is None:
         return None, why
     last = lines[-1] if lines else ""
@@ -255,7 +267,10 @@ def local_health(root: Path, components: Iterable[str], *, cancel_check: CancelC
         if kokoro_env.assess(root).state == kokoro_env.READY:
             health[proto.KOKORO] = kokoro_health(root, cancel_check=cancel_check, runner=runner)[0]
     if proto.CHATTERBOX in chosen and not cancel_check():
-        health[proto.CHATTERBOX] = chatterbox_health(root, cancel_check=cancel_check, runner=runner)[0]
+        from shared import chatterbox_env  # v0.8.2 Phase 5D: probed in its own environment, once its receipt says so
+
+        if chatterbox_env.assess(root).state == chatterbox_env.READY:
+            health[proto.CHATTERBOX] = chatterbox_health(root, cancel_check=cancel_check, runner=runner)[0]
     return health
 
 

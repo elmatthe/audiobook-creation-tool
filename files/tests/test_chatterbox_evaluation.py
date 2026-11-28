@@ -32,7 +32,9 @@ import pytest
 #: macOS P4C: this suite tests Chatterbox as Windows offers it; on a Mac it runs through the engine policy's
 #: platform seam (conftest ``windows_engine_policy``), never as Windows-native evidence. A Mac's own roster
 #: and refusals are pinned in test_engine_policy.py.
-pytestmark = pytest.mark.usefixtures("windows_engine_policy")
+# v0.8.2 Phase 5D: the model runs in the Chatterbox worker; these tests stub it, so the worker's own adapter
+# runs in-process (conftest ``chatterbox_in_process_worker``).
+pytestmark = pytest.mark.usefixtures("windows_engine_policy", "chatterbox_in_process_worker")
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 TTS_DIR = REPO_ROOT / "scripts" / "tts"
@@ -480,14 +482,23 @@ def test_the_engine_writes_a_readable_non_empty_wav(wav_ready, tmp_path):
         assert w.getnframes() > 0
 
 
-def test_the_wav_carries_the_models_own_sample_rate(wav_ready, tmp_path):
-    wav_ready.sr = 22050
+def test_the_wav_carries_the_engine_rate_and_audio_at_another_rate_is_refused(wav_ready, tmp_path):
+    """v0.8.2 Phase 5D: the worker's audio is checked against the engine's one rate (Turbo's 24 kHz,
+    ``SAMPLE_RATE``) before it is used; a model answering at any other rate fails the file, which is never written at
+    a wrong rate. Before 5D the WAV took whatever rate the in-process model reported."""
+    from tts import local_engine_host as hosts
+
     out = tmp_path / "sample.wav"
     rate = cbx.synthesize_text_to_wav(APPROVED_TEXT, str(out), "chatterbox-male-1",
                                       log=lambda _m: None)
-    assert rate == 22050
+    assert rate == cbx.SAMPLE_RATE == 24000
     with wave.open(str(out), "rb") as w:
-        assert w.getframerate() == 22050
+        assert w.getframerate() == 24000
+    wav_ready.sr = 22050
+    refused = tmp_path / "refused.wav"
+    with pytest.raises(hosts.LocalEngineFailed, match="22050 Hz"):
+        cbx.synthesize_text_to_wav(APPROVED_TEXT, str(refused), "chatterbox-male-1", log=lambda _m: None)
+    assert not refused.exists()
 
 
 def test_the_wav_duration_matches_the_generated_waveform(wav_ready, tmp_path):

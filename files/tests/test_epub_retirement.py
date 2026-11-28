@@ -844,10 +844,11 @@ def test_bootstrap_no_longer_requires_a_removed_dependency(import_name):
 def test_bootstrap_still_requires_every_surviving_package():
     from shared import bootstrap
 
-    # "chatterbox" joined the list in v0.6.1 Plan 4 Phase 8; the six EPUB-era
-    # survivors are unchanged and still in their original order.
+    # "chatterbox" joined the list in v0.6.1 Plan 4 Phase 8 and left it in v0.8.2 Phase 5D (its packages moved to
+    # .venv-engines/chatterbox), replaced by the two it used to prove that the app itself imports (numpy, soundfile);
+    # the six EPUB-era survivors are unchanged and still in their original order.
     assert bootstrap.REQUIRED_IMPORTS == [
-        "edge_tts", "pydub", "fitz", "mutagen", "PIL", "nltk", "chatterbox"
+        "edge_tts", "pydub", "fitz", "mutagen", "PIL", "nltk", "numpy", "soundfile"
     ]
 
 

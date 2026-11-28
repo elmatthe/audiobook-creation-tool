@@ -653,9 +653,17 @@ def engine(monkeypatch, tmp_path):
     monkeypatch.setattr(cbx, "protected_uploads_dir", lambda: uploads)
     monkeypatch.setattr(cbx, "chatterbox_uploads_dir", lambda: uploads)  # the engine folder (v0.8.0)
     monkeypatch.setattr(cbx, "_runtime_root", lambda: tmp_path / "runtime-data")
-    monkeypatch.setattr(cbx, "_find_spec", lambda name: object())
+    _engine_environment(monkeypatch, "ready")  # v0.8.2 Phase 5D: the engine environment's receipt says installed
     monkeypatch.setattr(cbx, "_AVAILABILITY_MEMO", {}, raising=False)
     return cbx
+
+
+def _engine_environment(monkeypatch, state: str, reason: str = "") -> None:
+    """v0.8.2 Phase 5D: whether the engine is installed is ``.venv-engines/chatterbox``'s receipt
+    (``chatterbox_env.assess``), never a module found on this interpreter."""
+    from shared import chatterbox_env
+
+    monkeypatch.setattr(chatterbox_env, "assess", lambda root: chatterbox_env.State(state, reason))
 
 
 def _plant(cbx, monkeypatch, voice_id: str,
@@ -741,7 +749,7 @@ def test_a_replaced_recording_misses_the_memo_and_is_checked_again(
 
 def test_availability_is_false_when_the_package_is_not_installed(engine, monkeypatch):
     _plant(engine, monkeypatch, "chatterbox-male-1")
-    monkeypatch.setattr(engine, "_find_spec", lambda name: None)
+    _engine_environment(monkeypatch, "absent", "the Chatterbox Turbo voice engine is not installed")
     ok, reason = engine.voice_availability("chatterbox-male-1")
     assert ok is False
     assert "not installed" in reason

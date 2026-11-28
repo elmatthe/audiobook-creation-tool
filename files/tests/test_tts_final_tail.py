@@ -305,7 +305,7 @@ LOCAL_VOICES = {"kokoro": "af_heart", "chatterbox": "chatterbox-male-1", "qwen3"
 
 
 @pytest.fixture
-def local_engine(monkeypatch, tmp_path, mp3_encodes):
+def local_engine(monkeypatch, tmp_path, mp3_encodes, chatterbox_in_process_worker):
     import tts.chatterbox_synth as cbx
     import tts.kokoro_synth as ks
     from tts import epub2tts_gui as gui
@@ -335,7 +335,8 @@ def local_engine(monkeypatch, tmp_path, mp3_encodes):
     monkeypatch.setattr(ks, "_worker_renderer", lambda lang_code, voice_id, speed, log, cancel_check: (
         lambda chunk: ks.render_with_pipeline(ks._get_pipeline(lang_code), chunk, voice_id, speed)))
 
-    # Chatterbox: the model and its conditioning; one rendered chunk per call.
+    # Chatterbox: the model and its conditioning; one rendered chunk per call. v0.8.2 Phase 5D: Chatterbox always renders
+    # in its worker; ``chatterbox_in_process_worker`` runs the worker's own adapter in this process.
     monkeypatch.setattr(cbx, "_runtime_root", lambda: tmp_path / "runtime-data")
     monkeypatch.setattr(cbx, "_get_model", lambda device=None: SimpleNamespace(sr=RATE))
     monkeypatch.setattr(cbx, "load_conditionals", lambda model, voice_id, log=print, device=None: None)

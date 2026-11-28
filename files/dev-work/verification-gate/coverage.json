@@ -3735,7 +3735,20 @@
             "_synthesize_chunk",
             "select_device",
             "_get_model",
-            "_export_mp3"
+            "_export_mp3",
+            "_worker_renderer",
+            "_worker_host",
+            "_worker_render",
+            "_chatterbox_chunks_to_mp3",
+            "package_status"
+          ]
+        },
+        {
+          "path": "scripts/tts/local_engine_worker.py",
+          "symbols": [
+            "ChatterboxAdapter.load",
+            "ChatterboxAdapter.synthesize",
+            "_hold_engine_lock"
           ]
         }
       ],
@@ -3744,7 +3757,8 @@
         "A generated chunk with an internal near-silent run is re-drawn a bounded number of times, then the file fails rather than publish a defective draw.",
         "Cancel is checked between chunks; a cancelled file leaves no output.",
         "The chunk pause separates chunks only; no closing pause is added.",
-        "The device is chosen at runtime: CUDA, then MPS, then CPU."
+        "The device is chosen at runtime: CUDA, then MPS, then CPU.",
+        "v0.8.2 Phase 5D: the model runs only in the local-engine worker, started from .venv-engines/chatterbox's own interpreter (Windows: a Job Object of its own); the app never imports chatterbox, torch or their dependencies. Cancel ends the worker at once, a chunk in flight included (D17 superseded for Chatterbox), and nothing of the file is published; the next run starts a new worker. One model stays loaded across chunks, files and voices."
       ],
       "selection": [
         "files/tests/test_chatterbox_engine.py",
@@ -3752,7 +3766,9 @@
         "files/tests/test_chatterbox_silence_retry.py",
         "files/tests/test_chatterbox_colon_a6.py",
         "files/tests/test_chatterbox_longform.py",
-        "files/tests/test_chatterbox_integration.py"
+        "files/tests/test_chatterbox_integration.py",
+        "files/tests/test_local_engine_worker.py",
+        "files/tests/test_chatterbox_tuning.py"
       ],
       "journeys": [],
       "verification": {
@@ -3776,6 +3792,10 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_chatterbox_engine.py::test_no_closing_pause_is_added_and_the_chunk_pause_only_separates_chunks"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_chatterbox_engine.py::test_cancel_latched_while_a_chunk_renders_ends_the_file_before_the_next_chunk"
           },
           {
             "kind": "qualification",
@@ -4516,7 +4536,8 @@
             "engine_selected",
             "WorkerHost.busy",
             "WorkerHost.close",
-            "WorkerHost._start"
+            "WorkerHost._start",
+            "EngineBusy"
           ]
         },
         {
@@ -5751,7 +5772,8 @@
             "download_bytes",
             "environment_bytes",
             "installed",
-            "package_version"
+            "package_version",
+            "hold_runtime_lock"
           ]
         },
         {
@@ -5779,6 +5801,14 @@
           "symbols": [
             "_kokoro_engine_unit",
             "kokoro_engine_source"
+          ]
+        },
+        {
+          "path": "scripts/shared/engine_env.py",
+          "symbols": [
+            "build_from_cache",
+            "sync_from_cache",
+            "cache_download_bytes"
           ]
         }
       ],
@@ -5822,6 +5852,104 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_launch_self_heal.py::test_a_failed_move_still_lets_the_base_update_and_says_so_once"
+          }
+        ]
+      },
+      "exceptions": []
+    },
+    {
+      "id": "ACT.TTS.SETUP.CHATTERBOX-ENVIRONMENT",
+      "tool": "tts-audiobook",
+      "title": "Chatterbox Turbo engine environment",
+      "release_required": true,
+      "applicability": {
+        "platforms": [
+          "windows"
+        ]
+      },
+      "source": [
+        {
+          "path": "scripts/shared/chatterbox_env.py",
+          "symbols": [
+            "assess",
+            "build",
+            "base_carries_chatterbox",
+            "model_present",
+            "uv_problem",
+            "install_depth_problem",
+            "engine_lock_path",
+            "hold_runtime_lock",
+            "download_bytes",
+            "environment_bytes",
+            "installed"
+          ]
+        },
+        {
+          "path": "scripts/shared/bootstrap.py",
+          "symbols": [
+            "migrate_chatterbox_out_of_base",
+            "chatterbox_migration_due",
+            "rebuild_chatterbox_engine",
+            "ensure_chatterbox_installed",
+            "_check_chatterbox_engine",
+            "_chatterbox_runner",
+            "prove_chatterbox_dependencies",
+            "chatterbox_offline_hint"
+          ]
+        },
+        {
+          "path": "scripts/tts/optional_setup_acquire.py",
+          "symbols": [
+            "RealAcquirer._acquire_chatterbox_engine"
+          ]
+        },
+        {
+          "path": "scripts/tts/optional_setup.py",
+          "symbols": [
+            "_engine_env_unit",
+            "chatterbox_engine_source"
+          ]
+        }
+      ],
+      "contracts": [
+        "v0.8.2 Phase 5D: Chatterbox Turbo's packages live in their own environment, .venv-engines/chatterbox, built by uv on this copy's managed CPython 3.12.15 from scripts/tts/engines/chatterbox/pyproject.toml + uv.lock: exactly the 113 Windows releases, files and SHA-256s the frozen v0.8.1 Windows base lock pinned for it; the app's .venv no longer carries them. Windows only.",
+        "Every build syncs from the app's shared package cache offline first; a file the cache lacks is downloaded only with the caller's consent (Install & Continue; never at launch); the RECORD check and the offline proof in the environment's own interpreter come before its receipt.",
+        "An update moves Chatterbox out of the base before the base sync removes it, only where it was set up (its model present); a failed move never stops the base update, and the voice then offers Install & Continue.",
+        "An environment in use by a Chatterbox worker is never changed; a cancelled or failed install leaves no receipt and is retried; a receipt that no longer applies is made whole offline by the next launch; a copy too deep for the environment's own path rule is told so before anything is installed."
+      ],
+      "selection": [
+        "files/tests/test_chatterbox_env.py",
+        "files/tests/test_chatterbox_uv_project.py",
+        "files/tests/test_chatterbox_bootstrap.py",
+        "files/tests/test_optional_setup_acquisition.py",
+        "files/tests/test_optional_tts_setup.py"
+      ],
+      "journeys": [],
+      "verification": {
+        "all_of": [
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_chatterbox_uv_project.py::test_on_windows_the_lock_installs_exactly_the_v0_8_1_chatterbox_set"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_chatterbox_env.py::test_a_first_build_is_offline_from_the_cache_then_proved_and_only_then_receipted"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_chatterbox_env.py::test_a_cache_miss_downloads_only_with_consent_and_a_refusal_downloads_nothing"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_chatterbox_env.py::test_an_environment_in_use_is_never_changed"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_chatterbox_env.py::test_the_move_is_due_only_where_chatterbox_was_set_up_and_is_not_yet_in_its_own_environment"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_chatterbox_env.py::test_its_own_depth_rule_is_stricter_than_the_app_s_and_spares_a_ready_environment"
           }
         ]
       },
@@ -24802,7 +24930,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_base_packages.py::test_the_base_project_pins_requirements_txt_less_the_kokoro_stack_with_pytest_in_the_dev_group"
+            "test": "files/tests/test_base_packages.py::test_the_base_project_pins_requirements_txt_less_the_engine_stacks_with_pytest_in_the_dev_group"
           },
           {
             "kind": "behavior",
@@ -26001,7 +26129,8 @@
             "EnvironmentLease",
             "EnvironmentLease.take",
             "EnvironmentLease.release",
-            "omnivoice_runtime_dir"
+            "omnivoice_runtime_dir",
+            "take_runtime_lock"
           ]
         },
         {
@@ -29681,11 +29810,12 @@
     "scripts/shared/base_packages.py": "488605d6f4dc545c1809c07fc6587810cbf1c272fdc65b5a3563c7052ff7729d",
     "scripts/shared/book_workspace.py": "1d9f91bf97d33ca45af9ee344286dfb803a790ccac683aeb03acaf042e35e43b",
     "scripts/shared/book_workspace_ui.py": "e6eca05cecd79854b412af6d4d9c3469dbcb5ac614d9fd44752b0cc7103fb553",
-    "scripts/shared/bootstrap.py": "ac8fdc233bc6e686db16a3b543fd384eb54034da83e6a863e2044207d67a129b",
+    "scripts/shared/bootstrap.py": "bf5f0926b831d46ee5880ed2e9b38af0f51076b4becd6feab50a09e618fb7dcf",
     "scripts/shared/bootstrap_host.ps1": "612bf139092e955f4b6ee16a3ee533a086fb68a0790f771311b1c768c83f4fd5",
     "scripts/shared/bootstrap_host_fallback.cmd": "583e293fb37b0a4fc9e4cd02769c8aef82d25bcc7a4d04c244c1760a763f1c18",
     "scripts/shared/bootstrap_host_macos.sh": "62d1fdae0c84438aee60da85ed5974652b0d4c80b87625c72ca92f5ffcecc973",
     "scripts/shared/cancellation.py": "d6e92845f45349af3de43516b415cf7235097fc8e45bb405fd54ea69f8f9ffac",
+    "scripts/shared/chatterbox_env.py": "68f385510ba7ed4f54099cb42692cc7838bf4b05c9ea3419576867199fc93d7e",
     "scripts/shared/child_entry.py": "58ba40911902e1b6a84914ef2cd2454aa316adf5e29d6cebc33aa5e2b3d49aaf",
     "scripts/shared/child_guardian.py": "dc3e031176923b7d8bffbb2baa0440605236c39c1498d0243376a297da58fb2e",
     "scripts/shared/child_launch.py": "207a47573bb9f5c627cb457a2cc9aa010fe2fd16d37f49ada0a8f41b8e8fdfe5",
@@ -29694,8 +29824,8 @@
     "scripts/shared/cleanup_worker.py": "e259423a3b193817099c4caeff08ec66f2f152cedf16f4535bee4d08ddb768f9",
     "scripts/shared/close_terminal.py": "ebf6086b42f695bcb7ef59b605804677cd12ea0aa0b0ab1aa3f6fec8b05dc56f",
     "scripts/shared/config.py": "6a02527d142252815899d80d7701cb326edb77a30dfaed5f80e495f81a7a6401",
-    "scripts/shared/engine_env.py": "107265984f2cc86d40f12659888f090761357db6b31be488a161a6d0fb89e413",
-    "scripts/shared/engine_lease.py": "bd6f6fe5e5968895a840226281ce56f767b219384c96ac003ade9ae6224b260b",
+    "scripts/shared/engine_env.py": "02c1294827194c53711d06d400042b87870fba7db0924c0d66ba5d0b9b96c096",
+    "scripts/shared/engine_lease.py": "d2c82747a2068fa67648db82c95c34d5b3833f581fee73ae3c4a9baf7807c8de",
     "scripts/shared/engine_policy.py": "a357c45b004f46ddcaee86bb855a5efd00a87efbf18a968484ca5cdecf72bcbb",
     "scripts/shared/espeak_data.py": "d6580373565c5140a7be8f098d3285d22f48edf67406b766df4952fb4c2328c4",
     "scripts/shared/ffmpeg_health.py": "55d2564cec45e117e7a64c0b25a16715c4b942096976b15cee203ac57ae3c5c7",
@@ -29706,7 +29836,7 @@
     "scripts/shared/importing.py": "5a57e4ed22317e0eba1821fc5dabb9e6b86128b0c942015266fabf7ac3addfbb",
     "scripts/shared/job_control.py": "4efef28b6cdd6cead3f354042b2615f0567ddabd6ecd9627c7c475a1ac9d0143",
     "scripts/shared/job_ui.py": "603782e07f498818304d35ce95652508186fd9ae39c6b07fee1b56c0079f24e9",
-    "scripts/shared/kokoro_env.py": "afecc258657c90cc4dbcb7e388b1899e1469fb8ba934edb75c34a8e7518eab04",
+    "scripts/shared/kokoro_env.py": "5a9866328b7917777ab196ebafe44f2ed35fd83c6ae43df8c997a41c6c935a9c",
     "scripts/shared/logging_setup.py": "4dcd19cf5528831d58d1afca51f0866ddf3f60c1bad7ade47f2976456bf53495",
     "scripts/shared/long_paths.py": "3c1caaa770166ddfef6ad9fc89292d2a2af49d8eefc4d9e642bcb8aee66c89a1",
     "scripts/shared/macho.py": "3edd3d499287a289a7e1f1fa468ccc5238b2b56bad0a2e1c595399132d5b0c09",
@@ -29743,31 +29873,31 @@
     "scripts/tts/__init__.py": "ae2a96121ae6db400b4330367485b2bd6c4d1deaccbe749f13b05b5d43e1a4ea",
     "scripts/tts/audio_tail.py": "3b4a53ef3f58953994013992890fca8261a6637f35fc3f2833f3e023993a4442",
     "scripts/tts/batch_convert.py": "6ca71519fae1dc51bb4e5e3538200fdfa219bce1b247580678f7f751cd6e268d",
-    "scripts/tts/chatterbox_synth.py": "9247febb4c4361a7eaeb0f8d4701e4203c37da1e4f0b299f353416c22908e996",
+    "scripts/tts/chatterbox_synth.py": "20ba608562c97f4b6f4acd7f33b806a59f8a7adbdc81af601294effc903f1da5",
     "scripts/tts/clone_references.py": "5689b426c10557d8d22425c93a62e371f3c35fc254388b4531407003245b4179",
     "scripts/tts/disk_assembly.py": "ce3743e7fcb44512fea35684371264a1cb1c00ac0cedba1933c52f4614842951",
     "scripts/tts/edge_failures.py": "6935863a33eb1da68cd0521db5b2c0198b28aeae05b36832322303c281a6e2d5",
     "scripts/tts/edge_requests.py": "236de667f09942ef2cd178fad426e54925c7176a05a7256fc8dcc151d571ac55",
     "scripts/tts/engines/__init__.py": "2a1a18ac8a51cc3bbd43d8bafa3b42f4568e9a034664a8c5dde02d5cb45b5336",
-    "scripts/tts/engines/registry.py": "23f35a47fbef61eaaad7687dfb77ab40b87266b7b3f2bb6edaa36ef075f77cbb",
+    "scripts/tts/engines/registry.py": "1226dd885165188156a56dcdc9c23df7ca7c69c06b6ebbd0779e7541e4f8a4db",
     "scripts/tts/epub2tts_edge/__init__.py": "7074e99d0681b82f6e709a94d1c009f9fe6920d8e7eb16a2b48ebdded15b23b6",
     "scripts/tts/epub2tts_edge/epub2tts_edge.py": "d764b140cd4b36eb950e42c49a4a19ddbef7f7098c84f73b75cffbade2bb5766",
     "scripts/tts/epub2tts_edge/runner.py": "39856844dcca17b495eb74fbec57c75ee56ee72fcb0d8f3a076904ad88a04230",
     "scripts/tts/epub2tts_gui.py": "930d0eff722329a9042b513274746fd253f041937628df5df1130b0efb51d98e",
     "scripts/tts/ffmpeg_watch.py": "cb4a685e0c3e56c3967abae95a87389c355dd1fbfdf88357b1a5923b3dddc192",
     "scripts/tts/generate_voice_samples.py": "a8dcf9947fb3a215f51f14c0544d0df836817a48f207c431454df3704866a72e",
-    "scripts/tts/kokoro_synth.py": "a5b7e3b142f4838d12f7f4faa5e21a88f741c2fd65c998da2164429a3aeae2a4",
-    "scripts/tts/local_engine_host.py": "cfad765bb71b3dfebbda17d579d8aa355a189bfcbc5071ca22b477b53b3a6852",
-    "scripts/tts/local_engine_worker.py": "b16d3a82b00983097b1512c2e9aa4087af93862d0d3c75151c93c5be93bbd4c9",
+    "scripts/tts/kokoro_synth.py": "f673d839aa52fd6544d93fe8b26b1fb1fb282cae608ee7566f09fb7915725da0",
+    "scripts/tts/local_engine_host.py": "1ec074a83cf2f78f568b0ae479b84ec69402e085de377ff6e2674643348e9357",
+    "scripts/tts/local_engine_worker.py": "772eb6298483867d57b42cbe9441bf06328f9bda53307bc4bccf388975638702",
     "scripts/tts/model_assets.py": "71655dda37e1648f82778b640446c4af839503007b0f1be905e050eb0fb48f94",
     "scripts/tts/omnivoice_runtime.py": "6d415de4f5d537d23860d7ca84d758621359106a14b7379379d1c13157e6ee40",
     "scripts/tts/omnivoice_setup.py": "421ac04338fecf2fe9ae0520ec7a8c4c5496124a4bddd267fed3618b0a44de49",
     "scripts/tts/omnivoice_synth.py": "260f37cf0a5b8877fcb689251dd10db2196ed37dce9ab3a664b3c0dc322f5c73",
     "scripts/tts/omnivoice_worker.py": "85c56d4e56b613f04bb41032354e033eadd3395a4be7c9f557d52612d7896bde",
-    "scripts/tts/optional_setup.py": "34428fe5e43e38d4d84614880255b563fc4c121b1aa53b2f7ae21a0fe404ec5a",
-    "scripts/tts/optional_setup_acquire.py": "c647fccf6d7b607eb44b4c5d3d1c976abb89d695a13d1c26c29978413c85692e",
+    "scripts/tts/optional_setup.py": "6f17db34f3689e33e8de097476bcee6cfb66af2eb2dac89ee1770d685601e2cb",
+    "scripts/tts/optional_setup_acquire.py": "94af1e24565e83014a4c0a7463952f3fa97f15466ad644a182b3850a45cd86c9",
     "scripts/tts/optional_setup_authority.py": "c3f10e7ac1113ead6ebdc55e815c2b793c4f071e2d60472d4a5e126646bd9276",
-    "scripts/tts/optional_setup_health.py": "897c493984039c18fd7c4e6a5fc36e893244d3df8f66a1f75f4f281ac6c0c837",
+    "scripts/tts/optional_setup_health.py": "920d5c799cf1ecbc9a1d60fc44aed59f998eff9b5bcc89397d1839d30f2b5348",
     "scripts/tts/optional_setup_lifecycle.py": "98de2e70d7ff1f3bb0b1ee912648a58a1fd19229a063ca4eafc8de96b80bf8db",
     "scripts/tts/optional_setup_planning_worker_v3.py": "4111a4c45702c700c80e5a15bbfde54c15b87a169634bf8a902e296743ca5e5b",
     "scripts/tts/optional_setup_readonly_worker_v3.py": "6fa9c0cf53ce267eb70c0a4cf12a17185b07d96b757173e8017ef1a57ffb862a",
@@ -32923,6 +33053,13 @@
         "phase": "P7",
         "source": "owner decision, not the census",
         "why": "Not in the census: added on Windows in v0.8.2 Checkpoint 6 after the census SHA; no macOS test of it has run. Native macOS qualification is PENDING by owner decision (2026-11-21), owned by the macOS release qualification (P7); its Windows standing is unaffected."
+      },
+      "ACT.TTS.SETUP.CHATTERBOX-ENVIRONMENT": {
+        "tests": {},
+        "skipped_by": {},
+        "journeys": {},
+        "class": "not-applicable",
+        "why": "SKIPPED BY OWNER DECISION on macOS (Q2=A, 2026-11-16): Chatterbox Turbo is not offered there and its environment is never built there (shared.chatterbox_env refuses before anything is touched). Added on Windows in v0.8.2 Phase 5D; its pure tests still run on a Mac."
       }
     }
   }

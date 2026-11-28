@@ -391,7 +391,9 @@ def test_the_defaulted_export_this_phase_replaced_would_fail_the_invariant(tmp_p
 # E. The engines end to end, with the model stubbed
 # --------------------------------------------------------------------------- #
 @pytest.fixture
-def chatterbox_ready(monkeypatch, tmp_path):
+def chatterbox_ready(monkeypatch, tmp_path, chatterbox_in_process_worker):
+    """The stand-in model (v0.8.2 Phase 5D: in the worker's own adapter, run in this process by
+    ``chatterbox_in_process_worker``)."""
     import tts.chatterbox_synth as cbx
 
     class _Model:

@@ -30,11 +30,11 @@ from dataclasses import dataclass, field
 from typing import Iterable, Optional
 
 #: Where an engine's Python packages live.
-PLACEMENT_BASE = "base"  # in the app's own environment ``.venv`` (Edge; Chatterbox until 5D)
+PLACEMENT_BASE = "base"  # in the app's own environment ``.venv`` (Edge; Chatterbox until 5D, Kokoro until 5C)
 #: An independent environment held at ``.venv/engines/<key>``: OmniVoice's place until v0.8.2 Phase 5B. No engine is
 #: installed there any more; the placement stays only so a definition could still describe one (Phase 6 retires it).
 PLACEMENT_NESTED = "nested"
-#: Its own uv project and environment at ``.venv-engines/<key>`` (Qwen3 5A, OmniVoice 5B, Kokoro 5C).
+#: Its own uv project and environment at ``.venv-engines/<key>`` (Qwen3 5A, OmniVoice 5B, Kokoro 5C, Chatterbox 5D).
 PLACEMENT_ENGINE = "engine"
 PLACEMENTS = (PLACEMENT_BASE, PLACEMENT_NESTED, PLACEMENT_ENGINE)
 
@@ -73,8 +73,7 @@ class EngineDefinition:
     model_manifest: str = ""  # repo-relative model integrity manifest, when it has one of its own
     installer: str = ""  # the module that provisions it
     worker: str = ""  # the module its worker process runs
-    local_host: bool = False  # served by ``tts.local_engine_host`` (a worker: Kokoro everywhere since 5C; Chatterbox
-    # in process on Windows until 5D)
+    local_host: bool = False  # served by ``tts.local_engine_host`` (a worker: Kokoro since 5C, Chatterbox since 5D)
 
     def __post_init__(self) -> None:
         if self.placement not in PLACEMENTS:
@@ -115,7 +114,8 @@ KOKORO = EngineDefinition(
 )
 CHATTERBOX = EngineDefinition(
     key="chatterbox", name="Chatterbox Turbo", short_name="Chatterbox", platforms=(WINDOWS,),
-    placement=PLACEMENT_BASE, local_host=True, installer="shared.bootstrap", worker="tts.local_engine_worker",
+    placement=PLACEMENT_ENGINE, local_host=True, project="scripts/tts/engines/chatterbox",
+    installer="shared.chatterbox_env", worker="tts.local_engine_worker",
     components=(Component("chatterbox", "Chatterbox Turbo", "Chatterbox Turbo voices",
                           "Expressive local voices; a large model, best with an NVIDIA GPU."),),
 )

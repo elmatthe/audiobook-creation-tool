@@ -95,23 +95,29 @@ SPACY_ENGLISH = assets.SPACY_ENGLISH
 #: The English model's installed size, measured on HOME-PC (3.8.0): the disk figure (pip unpacks the wheel).
 SPACY_ENGLISH_INSTALLED_BYTES = 15_248_495
 
-#: The app's own ``.venv`` (its packages with the Chatterbox ones; the engines' own environments excluded), measured on
-#: HOME-PC 2026-11-28 after v0.8.2 Phase 5C moved Kokoro's packages to ``.venv-engines/kokoro``: a uv-built user-profile
-#: environment, copy mode, bytecode compiled, 46,700 files. What uv downloads to build it is not recorded anywhere
-#: local, so that figure is unknown rather than guessed.
-BASE_PACKAGES_INSTALLED_BYTES = 2_240_177_133
+#: The app's own ``.venv`` (no engine's packages; the engines' own environments excluded), measured on HOME-PC
+#: 2026-11-28 after v0.8.2 Phase 5D moved Chatterbox Turbo's packages to ``.venv-engines/chatterbox`` (Kokoro's left in
+#: 5C): a uv-built user-profile environment of 29 packages, copy mode, bytecode compiled, 3,495 files (2,240,177,133
+#: bytes before 5D). What uv downloads to build it is not recorded anywhere local, so that figure is unknown rather
+#: than guessed.
+BASE_PACKAGES_INSTALLED_BYTES = 196_527_688
 
 #: ``qwen3_setup.DISK_MARGIN_BYTES``: the free space the Qwen3 installer insists on beyond what it writes (a test pins
 #: that they agree; repeated so the pre-venv estimate need not import the installer).
 QWEN3_DISK_MARGIN_BYTES = 2 * 10**9
 
-#: Chatterbox runs in the app's own environment and Kokoro (v0.8.2 Phase 5C) in its own, on the app's managed CPython;
-#: their pinned wheels need CPython 3.11 or 3.12 (64-bit).
+#: Kokoro (v0.8.2 Phase 5C) and Chatterbox (5D) run in environments of their own, on the app's managed CPython; their
+#: pinned wheels need CPython 3.11 or 3.12 (64-bit).
 LOCAL_ENGINE_PYTHON = ((3, 11), (3, 12))
 
 #: v0.8.2 Phase 5C: the Kokoro engine's own environment (``.venv-engines/kokoro``, ``shared.kokoro_env``) as a unit.
 KOKORO_ENGINE_UNIT = "kokoro-engine"
 KOKORO_ENGINE_LABEL = "Kokoro voice engine"
+#: v0.8.2 Phase 5D: the Chatterbox Turbo engine's own environment (``.venv-engines/chatterbox``,
+#: ``shared.chatterbox_env``) as a unit; its model stays the ``chatterbox-model`` unit (dependency readiness and model
+#: readiness are separate).
+CHATTERBOX_ENGINE_UNIT = "chatterbox-engine"
+CHATTERBOX_ENGINE_LABEL = "Chatterbox Turbo voice engine"
 
 #: v0.8.0 Phase 3: the two OmniVoice units, and the free space kept in reserve beyond what installing them writes (the
 #: same margin the Qwen3 installer keeps; counted once, and only when something is written).
@@ -194,6 +200,18 @@ def kokoro_engine_source() -> Optional[str]:
     return f"uv-lock:scripts/tts/engines/kokoro/uv.lock@sha256:{identity['uv_lock_sha256']}"
 
 
+def chatterbox_engine_source() -> Optional[str]:
+    """The Chatterbox Turbo environment: the engine's uv lock (v0.8.2 Phase 5D: what uv installs, every Windows
+    artifact by its SHA-256), by the hash of the lock itself (line endings normalised,
+    ``shared.engine_env.lock_identity``)."""
+    from shared import chatterbox_env, engine_env
+
+    identity = engine_env.lock_identity(rt.repo_root(), chatterbox_env.KEY)
+    if not identity:
+        return None
+    return f"uv-lock:scripts/tts/engines/chatterbox/uv.lock@sha256:{identity['uv_lock_sha256']}"
+
+
 def omnivoice_engine_source() -> Optional[str]:
     """The OmniVoice environment: the engine's uv lock (v0.8.2 Phase 5B: what uv installs, every artifact by its
     SHA-256, both platforms), by the hash of the lock itself (line endings normalised,
@@ -218,8 +236,9 @@ class ComponentPlan:
     readiness: str
     reason: str
     units: list[str] = field(default_factory=list)
-    #: Chatterbox only: "proved" (its packages load), "broken" (proved not to), "unproved"; None otherwise. (Kokoro's
-    #: packages have their own environment since v0.8.2 Phase 5C: its ``kokoro-engine`` unit says how they are.)
+    #: Kept for the plan's data shape; always None since v0.8.2 Phase 5D. It said how Chatterbox's packages in the app's
+    #: environment were ("proved"/"broken"/"unproved"); since then Kokoro's (5C) and Chatterbox's (5D) environments
+    #: are their own, and their ``kokoro-engine`` / ``chatterbox-engine`` units say how they are.
     engine: Optional[str] = None
 
     @property
@@ -284,17 +303,6 @@ class Facts:
     gpu: Optional[bool] = None
 
 
-def _health_state(facts: Facts, component: str) -> tuple[str, str]:
-    proved = facts.health.get(component)
-    if proved is True:
-        return READY, ""
-    if proved is False:
-        return DAMAGED, (f"the {proto.LABELS[component]} engine's packages were proved not to load in the app's "
-                         "environment; the app's own repair (restart it through Setup_and_Run) fixes them -- "
-                         "downloading models cannot")
-    return UNVERIFIED, f"the {proto.LABELS[component]} engine has not been proved to load on this computer yet"
-
-
 def _local_engine_unsupported(facts: Facts) -> str:
     if not facts.is_64bit:
         return "it needs 64-bit Python"
@@ -324,24 +332,31 @@ def _kokoro_engine_unit(facts: Facts) -> Unit:
     copy whose package cache holds the app's packages fetches: everything else is reused from that cache."""
     from shared import kokoro_env
 
+    return _engine_env_unit(facts, kokoro_env, KOKORO_ENGINE_UNIT, KOKORO_ENGINE_LABEL, KOKORO, "Kokoro",
+                            kokoro_engine_source())
+
+
+def _engine_env_unit(facts: Facts, env, unit_id: str, label: str, component: str, name: str,
+                     source: Optional[str]) -> Unit:
+    """An engine environment built from the app's shared package cache (``env``: ``shared.kokoro_env`` since v0.8.2
+    Phase 5C, ``shared.chatterbox_env`` since 5D) as a unit: ready by its receipt unless a fresh proof (*facts*) says
+    its packages do not load; otherwise missing or damaged, with the most a copy whose cache holds the app's packages
+    would download."""
     root = rt.repo_root()
-    state = kokoro_env.assess(root)
-    source = kokoro_engine_source()
-    environment = Figure(kokoro_env.environment_bytes(), APPROXIMATE)
-    if state.state == kokoro_env.READY and facts.health.get(KOKORO) is not False:
-        return Unit(KOKORO_ENGINE_UNIT, KOKORO_ENGINE_LABEL, [KOKORO], READY, reused=environment, source=source)
-    note = ("the locked Kokoro packages, installed by uv into .venv-engines\\kokoro from the app's package cache, each "
-            "checked against the app's lock; only what the cache does not hold yet is downloaded")
-    if state.state == kokoro_env.READY:
-        reason = (f"the {KOKORO_ENGINE_LABEL}'s packages were proved not to load; installing them again from the kept "
-                  "files repairs it")
+    state = env.assess(root)
+    environment = Figure(env.environment_bytes(), APPROXIMATE)
+    if state.state == env.READY and facts.health.get(component) is not False:
+        return Unit(unit_id, label, [component], READY, reused=environment, source=source)
+    note = (f"the locked {name} packages, installed by uv into .venv-engines\\{env.KEY} from the app's package cache, "
+            "each checked against the app's lock; only what the cache does not hold yet is downloaded")
+    if state.state == env.READY:
+        reason = f"the {label}'s packages were proved not to load; installing them again from the kept files repairs it"
     else:
         reason = state.reason
-    return Unit(KOKORO_ENGINE_UNIT, KOKORO_ENGINE_LABEL, [KOKORO],
-                MISSING if state.state == kokoro_env.ABSENT else DAMAGED,
-                download=Figure(kokoro_env.download_bytes(root), APPROXIMATE), disk=environment,
-                temp=Figure(kokoro_env.install_temp_bytes(), APPROXIMATE), source=source,
-                note=note if state.state == kokoro_env.ABSENT else f"{reason}; {note}")
+    return Unit(unit_id, label, [component], MISSING if state.state == env.ABSENT else DAMAGED,
+                download=Figure(env.download_bytes(root), APPROXIMATE), disk=environment,
+                temp=Figure(env.install_temp_bytes(), APPROXIMATE), source=source,
+                note=note if state.state == env.ABSENT else f"{reason}; {note}")
 
 
 def _spacy_unit(facts: Facts, engine: Unit) -> Unit:
@@ -381,9 +396,14 @@ def _kokoro_units(facts: Facts) -> list[Unit]:
     return units
 
 
-def _chatterbox_units() -> list[Unit]:
-    return [_asset_unit("chatterbox-model", "Chatterbox Turbo model", CHATTERBOX, assets.chatterbox_set(),
-                        assets.CHATTERBOX_FILES)]
+def _chatterbox_units(facts: Facts) -> list[Unit]:
+    """v0.8.2 Phase 5D: the engine's own environment, then its model (two readiness questions, two units)."""
+    from shared import chatterbox_env
+
+    engine = _engine_env_unit(facts, chatterbox_env, CHATTERBOX_ENGINE_UNIT, CHATTERBOX_ENGINE_LABEL, CHATTERBOX,
+                              "Chatterbox Turbo", chatterbox_engine_source())
+    return [engine, _asset_unit("chatterbox-model", "Chatterbox Turbo model", CHATTERBOX, assets.chatterbox_set(),
+                                assets.CHATTERBOX_FILES)]
 
 
 def _qwen_engine_unit() -> tuple[Unit, str]:
@@ -626,6 +646,13 @@ def _estimated_units(selected: tuple[str, ...]) -> list[Unit]:
                           temp=Figure(assets.SPACY_WHEEL_SIZE + SPACY_ENGLISH_INSTALLED_BYTES, APPROXIMATE),
                           source=assets.spacy_source()))
     if CHATTERBOX in selected:
+        from shared import chatterbox_env
+
+        units.append(Unit(CHATTERBOX_ENGINE_UNIT, CHATTERBOX_ENGINE_LABEL, [CHATTERBOX], MISSING,
+                          download=Figure(chatterbox_env.download_bytes(rt.repo_root()), APPROXIMATE),
+                          disk=Figure(chatterbox_env.environment_bytes(), APPROXIMATE),
+                          temp=Figure(chatterbox_env.install_temp_bytes(), APPROXIMATE),
+                          source=chatterbox_engine_source()))
         total = assets.chatterbox_set().size(assets.CHATTERBOX_FILES)
         units.append(Unit("chatterbox-model", "Chatterbox Turbo model", [CHATTERBOX], MISSING,
                           download=Figure(total, MANIFEST), disk=Figure(total, MANIFEST), source=chatterbox_source()))
@@ -718,10 +745,9 @@ def _base_packages() -> dict:
                 "its voice engine and models on top of these packages: the Kokoro and OmniVoice engines have their "
                 "own environments, installed only when chosen.")
     else:
-        note = ("The app's Python packages are installed whatever is chosen here, and include the Chatterbox engine's "
-                "packages (torch among them) even when every optional model is skipped. The sizes above for each "
-                "choice are its voice engine and models on top of these packages: the Kokoro, Qwen3 and OmniVoice "
-                "engines have their own environments, installed only when chosen.")
+        note = ("The app's Python packages are installed whatever is chosen here. The sizes above for each choice are "
+                "its voice engine and models on top of these packages: the Kokoro, Chatterbox Turbo, Qwen3 and "
+                "OmniVoice engines have their own environments, installed only when chosen.")
     return {
         "download": NOT_KNOWN.to_json(),
         "installed": Figure(BASE_PACKAGES_INSTALLED_BYTES, APPROXIMATE).to_json(),
@@ -785,9 +811,6 @@ def _omnivoice_hardware(facts: Facts, context: str) -> str:
     return ov.hardware_disclosure() + " " + (checked or "This computer's GPU is checked before anything is downloaded.")
 
 
-_ENGINE = {True: "proved", False: "broken", None: "unproved"}
-
-
 def _assemble(context: str, selected: tuple[str, ...], states: dict[str, tuple[str, str]], units: list[Unit],
               facts: Facts, upper_bound: bool) -> Plan:
     merged: dict[str, Unit] = {}
@@ -799,10 +822,8 @@ def _assemble(context: str, selected: tuple[str, ...], states: dict[str, tuple[s
     components = []
     for name in proto.COMPONENTS:
         readiness, reason = states.get(name, (UNVERIFIED, "not selected, so not checked"))
-        engine = _ENGINE[facts.health.get(name)] if context == CONTEXT_MAIN and name == CHATTERBOX \
-            and name in selected else None
         components.append(ComponentPlan(name, name in selected, readiness, reason,
-                                        [u.id for u in merged.values() if name in u.components], engine))
+                                        [u.id for u in merged.values() if name in u.components]))
     notes = ["Sizes use decimal units (1 GB = 1,000,000,000 bytes)."]
     if upper_bound:
         notes.append("These are the most each choice could cost. Files already on this computer are found and reused "
@@ -853,19 +874,25 @@ def plan(components: Iterable[str], *, facts: Optional[Facts] = None) -> Plan:
         if local_unsupported:
             states[name] = (UNSUPPORTED, f"{proto.LABELS[name]} cannot run here: {local_unsupported}.")
             continue
-        own = _kokoro_units(facts) if name == KOKORO else _chatterbox_units()
+        if name == CHATTERBOX:
+            from shared import chatterbox_env
+
+            # v0.8.2 Phase 5D: its environment sits deeper than the app's; only an engine not yet ready is refused.
+            too_deep = chatterbox_env.install_depth_problem(rt.repo_root())
+            if too_deep:
+                states[name] = (UNSUPPORTED, too_deep)
+                continue
+        own = _kokoro_units(facts) if name == KOKORO else _chatterbox_units(facts)
         units.extend(own)
-        # v0.8.2 Phase 5C: Kokoro's packages are its own environment's, judged by its unit (above); Chatterbox's are
-        # still the app's, judged by the probe.
-        health, health_reason = (READY, "") if name == KOKORO else _health_state(facts, name)
-        parts = [u.state for u in own] + [health]
+        # v0.8.2 Phases 5C/5D: each engine's packages are its own environment's, judged by its engine unit (above).
+        parts = [u.state for u in own]
         if name == CHATTERBOX and references:
             parts.append(BAD_BUNDLE)
         if name in facts.busy:
             parts.append(proto.BUSY)
         readiness = proto.combine_readiness(parts)
         reason = {BAD_BUNDLE: references, proto.BUSY: "another task is using it right now"}.get(readiness) \
-            or health_reason or next((u.note for u in own if u.state == readiness), "")
+            or next((u.note for u in own if u.state == readiness), "")
         states[name] = (readiness, reason)
 
     qwen = tuple(c for c in (QWEN3_CUSTOMVOICE, QWEN3_BASE) if c in offered)

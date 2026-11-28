@@ -173,6 +173,7 @@ def world(sandbox, tiny_assets, monkeypatch):  # noqa: F811 - pytest fixture inj
     (sandbox / "scripts" / "qwen3-requirements.txt").write_text("tiny==1.0 --hash=sha256:" + "0" * 64 + "\n",
                                                                encoding="utf-8")
     kokoro_engine(sandbox, monkeypatch)
+    chatterbox_engine(sandbox, monkeypatch)
     return sandbox
 
 
@@ -197,6 +198,31 @@ def kokoro_engine(root: Path, monkeypatch, state: str = "ready", reason: str = "
     monkeypatch.setattr(kokoro_env, "assess", lambda r: kokoro_env.State(state, reason))
     monkeypatch.setattr(kokoro_env, "download_bytes", lambda r, platform=None: 1234)
     monkeypatch.setattr(kokoro_env, "environment_bytes", lambda platform=None: 5678)
+    return standin
+
+
+#: v0.8.2 Phase 5D: the Chatterbox engine's tiny stand-in project in the sandbox (its lock is the unit's pinned source).
+CHATTERBOX_LOCK = b'version = 1\nrequires-python = "==3.12.*"\n# chatterbox\n'
+
+
+def chatterbox_engine(root: Path, monkeypatch, state: str = "ready", reason: str = "") -> Path:
+    """v0.8.2 Phase 5D: Chatterbox Turbo's packages live in its own environment (``shared.chatterbox_env``), as
+    Kokoro's do. Unless a test says otherwise it is installed and vouched for, with a stand-in interpreter and a tiny
+    project in the sandbox. Returns the stand-in interpreter."""
+    from shared import chatterbox_env
+
+    project = root / "scripts" / "tts" / "engines" / "chatterbox"
+    project.mkdir(parents=True, exist_ok=True)
+    (project / "pyproject.toml").write_bytes(b'[project]\nname = "act-chatterbox-engine"\nversion = "0.0.0"\n')
+    (project / "uv.lock").write_bytes(CHATTERBOX_LOCK)
+    standin = chatterbox_env.python(root)
+    if state != chatterbox_env.ABSENT:
+        standin.parent.mkdir(parents=True, exist_ok=True)
+        standin.write_bytes(b"")
+    monkeypatch.setattr(chatterbox_env, "assess", lambda r: chatterbox_env.State(state, reason))
+    monkeypatch.setattr(chatterbox_env, "install_depth_problem", lambda r, **k: "")  # the sandbox's depth is not judged
+    monkeypatch.setattr(chatterbox_env, "download_bytes", lambda r, platform=None: 4321)
+    monkeypatch.setattr(chatterbox_env, "environment_bytes", lambda platform=None: 8765)
     return standin
 
 
@@ -317,7 +343,9 @@ def test_nothing_selected_costs_nothing_but_the_base_packages_are_still_disclose
     assert all(not c["selected"] and c["readiness"] == proto.UNVERIFIED for c in data["components"])
     base = data["base_packages"]
     assert base["installed"] == fig(1000, proto.APPROXIMATE) and base["download"] == fig(None, proto.UNKNOWN)
-    assert "Kokoro" in base["note"] and "Chatterbox" in base["note"] and "skipped" in base["note"]
+    # v0.8.2 Phase 5D: no engine's packages are in the base any more, so the note no longer says Chatterbox's are.
+    assert "Kokoro" in base["note"] and "Chatterbox Turbo" in base["note"] and "own environments" in base["note"]
+    assert "torch" not in base["note"] and "skipped" not in base["note"]
     text = json.dumps(data).lower()
     assert "edge-only" not in text and "slim" not in text
     assert tripwire == []
@@ -404,14 +432,18 @@ def test_already_healthy_components_acquire_nothing(world, tripwire):
     assert tripwire == []
 
 
-def test_present_files_without_a_health_proof_stay_unverified(world):
+def test_present_files_are_ready_only_with_their_engine_environment_s_receipt(world, monkeypatch):
     install_kokoro(world)
     install_chatterbox(world)
     data = as_json([K, C], spacy=True)  # no health facts supplied
-    # v0.8.2 Phase 5C: Kokoro's packages are its own environment's, vouched for by that environment's receipt (written
-    # only after its RECORD check and proof); Chatterbox's are still the app's, which only a probe can vouch for.
-    assert [component(data, n)["readiness"] for n in (K, C)] == [proto.READY, proto.UNVERIFIED]
-    assert component(data, C)["consent_scope"] is None
+    # v0.8.2 Phases 5C/5D: Kokoro's and Chatterbox's packages are their own environments', each vouched for by that
+    # environment's receipt (written only after its RECORD check and the proof in its own interpreter). Before 5D
+    # Chatterbox's were the app's, which only a probe could vouch for (it was "unverified" here).
+    assert [component(data, n)["readiness"] for n in (K, C)] == [proto.READY, proto.READY]
+    chatterbox_engine(world, monkeypatch, state="not-ready", reason="its receipt is missing")
+    data = as_json([K, C], spacy=True)
+    assert unit(data, osu.CHATTERBOX_ENGINE_UNIT)["state"] == proto.DAMAGED
+    assert component(data, C)["readiness"] != proto.READY and "receipt" in unit(data, osu.CHATTERBOX_ENGINE_UNIT)["note"]
 
 
 @pytest.mark.parametrize("content", [b"x" * 41, b"x" * 40], ids=["another-size", "same-size-other-content"])
@@ -546,6 +578,7 @@ def test_the_pre_venv_estimate_is_a_manifest_upper_bound_that_proves_nothing(wor
     # The pre-venv estimate still reads the engine's manifest approximation (it may not import the package manifest).
     expected = KOKORO_ALL + SPACY_WHEEL + CHATTERBOX_ALL + 3_100_000_000 + CV_BYTES + BASE_BYTES - SHARED_BYTES
     expected += 1234  # v0.8.2 Phase 5C: the Kokoro engine's own packages beyond the app's cache (the sandbox's figure)
+    expected += 4321  # v0.8.2 Phase 5D: the Chatterbox engine's own packages beyond the app's cache (the same)
     assert data["totals"]["download"] == fig(expected, proto.APPROXIMATE)
     assert data["acquire_units"].count("qwen3-engine") == 1
     assert unit(data, "qwen3-model:base")["local_copy"] == fig(SHARED_BYTES, proto.MANIFEST)
@@ -581,10 +614,40 @@ def test_consent_from_the_wizard_estimate_covers_the_exact_plan_and_nothing_more
     assert not ok and code == proto.CONSENT_STALE
 
 
-def test_consent_never_covers_an_unverified_component(world):
-    # Chatterbox: its packages are the app's, unproved here (Kokoro's own environment is judged by its receipt).
+def unreadable_chatterbox_file(monkeypatch) -> None:
+    """One pinned Chatterbox model file cannot be read (``model_assets.file_state``'s unverified answer): the component
+    is unverified. v0.8.2 Phase 5D: an unproved engine no longer makes it so -- the engine's own environment is judged
+    by its receipt, as Kokoro's is."""
+    first = sorted(assets.chatterbox_set().files)[0]
+    real = assets.file_state
+
+    def file_state(files, name, *, record=None):
+        if files.repo == assets.chatterbox_set().repo and name == first:
+            return assets.UNVERIFIED, f"{name} cannot be read (permission denied)"
+        return real(files, name, record=record)
+
+    monkeypatch.setattr(assets, "file_state", file_state)
+
+
+def test_a_copy_too_deep_for_the_chatterbox_environment_is_told_before_anything_is_planned(world, monkeypatch):
+    """v0.8.2 Phase 5D: Chatterbox Turbo's environment sits deeper than the app's, so its own depth rule
+    (``chatterbox_env.install_depth_problem``) makes the component unsupported, with that reason, and nothing of it is
+    planned or consentable; Kokoro is unaffected."""
+    from shared import chatterbox_env
+
+    chatterbox_engine(world, monkeypatch, state="absent")
+    monkeypatch.setattr(chatterbox_env, "install_depth_problem",
+                        lambda r, **k: "The Chatterbox Turbo voice engine cannot be installed in this copy of the app.")
+    data = as_json([K, C], spacy=True)
+    assert component(data, C)["readiness"] == proto.UNSUPPORTED and "cannot be installed" in component(data, C)["reason"]
+    assert not any(C in u["components"] for u in data["units"]) and component(data, K)["readiness"] != proto.UNSUPPORTED
+
+
+def test_consent_never_covers_an_unverified_component(world, monkeypatch):
+    install_chatterbox(world)
+    unreadable_chatterbox_file(monkeypatch)
     shown = estimate_json([C])
-    ok, code, why = proto.consent_covers(osu.consent_for(shown), as_json([C]), estimate=shown)  # engine not proved
+    ok, code, why = proto.consent_covers(osu.consent_for(shown), as_json([C]), estimate=shown)  # a file not checkable
     assert (ok, code) == (False, proto.NOT_ACQUIRABLE) and "unverified" in why
 
 
@@ -1102,12 +1165,11 @@ def test_the_worker_runs_in_the_apps_environment_and_acquires_nothing(app):
     plan = result["plan"]
     assert plan["context"] == osu.CONTEXT_MAIN
     got = {c["id"]: c["readiness"] for c in plan["components"] if c["selected"]}
-    # The copy has no references, no models and a pip-less environment: the real probe proves the Chatterbox packages
-    # absent (broken, not "unverified"), nothing is ready and nothing is assumed. v0.8.2 Phase 5C: the copy has no
-    # Kokoro environment either, so Kokoro is simply missing (its engine is one of the files to install) and nothing
-    # probes the app's Python for Kokoro packages that no longer live there.
+    # The copy has no references, no models and no engine environments: nothing is ready and nothing is assumed.
+    # v0.8.2 Phases 5C/5D: Kokoro and Chatterbox are simply missing (each engine is one of the things to install) and
+    # nothing probes the app's Python for engine packages that no longer live there.
     readiness = {K: proto.MISSING, C: proto.BAD_BUNDLE, CV: proto.MISSING, B: proto.BAD_BUNDLE}
-    engines = {K: None, C: "broken", CV: None, B: None}
+    engines = {K: None, C: None, CV: None, B: None}
     # macOS P4C: the platform does not offer Chatterbox or Qwen3; the worker says so and never probes them (a probe-able
     # engine that was not probed is "unproved", never "broken" or healthy).
     offered = {c: engine_policy.component_offered(c) for c in ALL}
@@ -1118,7 +1180,7 @@ def test_the_worker_runs_in_the_apps_environment_and_acquires_nothing(app):
     assert tripped(app) == ""  # no network
     probes = started_processes(app)  # the only processes: the bounded engine probes, in the app's own Python
     head = subprocess.list2cmdline([str(proto.main_console_python(app)), "-E", "-s", "-c"])
-    probed = [c for c in (C,) if offered[c]]  # Windows: Chatterbox; a Mac: none (no Kokoro environment to probe)
+    probed = []  # v0.8.2 Phase 5D: no engine environment to probe on either platform
     assert len(probes) == len(probed) and all(p.startswith(head + " ") for p in probes), probes
     modules = child_modules(app, run.process.pid)
     assert not [m for m in modules if m.split(".")[0] in HEAVY]
@@ -1219,7 +1281,7 @@ FORBIDDEN_PRE_VENV = ("subprocess", "socket", "ssl", "urllib.request", "http.cli
 # macOS P4C: shared.engine_policy (standard library only, process-free) answers which engines a platform offers.
 # v0.8.2 Phase 5A: the engine registry and the Qwen3 engine's uv lock identity (shared.engine_env -> shared.uv_runner,
 # whose only process-starting code imports subprocess where it runs) are standard library only and process-free too.
-ALLOWED_PROJECT = {"shared", "shared.engine_env", "shared.engine_policy", "shared.kokoro_env",
+ALLOWED_PROJECT = {"shared", "shared.chatterbox_env", "shared.engine_env", "shared.engine_policy", "shared.kokoro_env",
                    "shared.optional_setup_protocol",
                    "shared.spacy_store", "shared.uv_runner", "shared.venv_integrity", "shared.venv_layout", "tts",
                    "tts.clone_references", "tts.engines", "tts.engines.registry", "tts.model_assets",
@@ -1474,8 +1536,9 @@ def test_install_and_repair_are_agreed_per_component_and_never_stretched(world):
 @pytest.mark.parametrize("state", [proto.UNVERIFIED, proto.BUSY, proto.BAD_BUNDLE, proto.UNSUPPORTED])
 def test_states_that_permit_no_acquisition_stay_distinct_and_cannot_be_consented(world, monkeypatch, state):
     kwargs = {"health": HEALTHY, "spacy": True}
-    if state == proto.UNVERIFIED:
-        kwargs["health"] = {}
+    if state == proto.UNVERIFIED:  # v0.8.2 Phase 5D: a model file that cannot be read (the engine has its receipt)
+        install_chatterbox(world)
+        unreadable_chatterbox_file(monkeypatch)
     elif state == proto.BUSY:
         kwargs["busy"] = [C]
     elif state == proto.UNSUPPORTED:
@@ -1656,11 +1719,18 @@ def test_a_consented_acquisition_succeeds_only_once_its_components_are_proved_wo
     assert tripwire == []
 
 
-@pytest.mark.parametrize("proof", [{}, {C: None}, {C: False}], ids=["none", "unproved", "broken"])
-def test_without_a_post_install_proof_there_is_no_success(world, proof):
+@pytest.mark.parametrize("proof", ["none", "unproved", "broken"], ids=["none", "unproved", "broken"])
+def test_without_a_post_install_proof_there_is_no_success(world, monkeypatch, proof):
+    """v0.8.2 Phase 5D: Chatterbox's packages are its own environment's, so the proof after an install is that
+    environment's receipt -- written only once its build proved it in its own interpreter -- and a fresh probe that does
+    not find it broken. No receipt ("none": the environment was never built; "unproved": its proof did not finish, so
+    none was written) or a probe that fails ("broken") is never a success. (Before 5D: a probe of the app's own Python
+    that was missing, inconclusive or failed.)"""
+    state = {"none": "absent", "unproved": "not-ready", "broken": "ready"}[proof]
+    chatterbox_engine(world, monkeypatch, state=state, reason="its proof did not finish, so it has no receipt")
     request = install_request([C], health=PROVED)
     code, result = run_main(world, request, facts=facts(health=PROVED), acquirer=StandInAcquirer(world),
-                            health=lambda c: proof)
+                            health=lambda c: {C: False} if proof == "broken" else {})
     assert code == proto.EXIT_CODES[proto.FAILED]
     assert result["error"]["code"] == proto.HEALTH_UNPROVED and result["verified"] == []
 

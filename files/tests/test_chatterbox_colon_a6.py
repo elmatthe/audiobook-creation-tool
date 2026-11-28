@@ -25,7 +25,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "dev-tools"))
 
 import chatterbox_colon_matrix as matrix  # noqa: E402
 
-from chatterbox.tts_turbo import punc_norm as wheel_punc_norm  # noqa: E402
+# v0.8.2 Phase 5D: the pinned wheel lives only in the Chatterbox engine's environment; its own code is asked through
+# that environment's interpreter (``chatterbox_wheel``; it skips, unexcused, where this copy has none).
+from chatterbox_wheel import punc_norm as wheel_punc_norm  # noqa: E402
 
 from tts import chatterbox_synth as cbx  # noqa: E402
 from tts.quality_corpus import DIFFICULT_SHORT  # noqa: E402

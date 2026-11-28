@@ -36,6 +36,16 @@ replacement.
 
 PerTh watermarking is applied by the model itself during generation and is left
 exactly as shipped.
+
+**Where the model runs (v0.8.2 Phase 5D).** Chatterbox Turbo's packages live in
+their own environment (``.venv-engines/chatterbox``, ``shared.chatterbox_env``) and
+the model runs only in the local-engine worker started from it
+(``tts.local_engine_host``; ``tts.local_engine_worker``'s Chatterbox adapter), so the
+app never imports chatterbox or torch and Cancel ends a chunk in flight (D17
+superseded for Chatterbox). The app's process does everything else here, as before:
+the text's preparation and chunking, the reference recording's check, the pauses,
+the one assembly and the one encode. The model functions below (``_get_model``,
+``load_conditionals``, ``_synthesize_chunk``) are unchanged and run inside that worker.
 """
 
 from __future__ import annotations
@@ -58,7 +68,6 @@ if "HF_HOME" not in os.environ:
             break
 
 import hashlib
-import importlib.util
 import json
 import re
 import subprocess
@@ -70,7 +79,11 @@ from typing import Callable
 
 import numpy as np
 import soundfile as sf
-from pydub import AudioSegment
+
+try:
+    from pydub import AudioSegment
+except ImportError:  # v0.8.2 Phase 5D: the worker never encodes -- only the app does
+    AudioSegment = None  # type: ignore[assignment,misc]
 
 from shared import engine_policy
 from shared import ffmpeg_utils
@@ -90,9 +103,22 @@ MODEL_REPO_ID = "ResembleAI/chatterbox-turbo"
 MODEL_MODULE = "chatterbox.tts_turbo"
 MODEL_CLASS = "ChatterboxTurboTTS"
 
-# Modules that must resolve for the engine to run at all. Probed with find_spec,
-# which locates without executing, so a health check stays cheap.
-_RUNTIME_MODULES = ("chatterbox", "torch", "torchaudio", "librosa")
+#: The model's own output rate (``ChatterboxTurboTTS.sr`` = ``S3GEN_SR`` in 0.1.7). The worker reports the loaded
+#: model's real rate with every chunk and the app refuses audio at any other (``local_engine_host.validate_pcm``).
+SAMPLE_RATE = 24000
+
+#: What to do when the engine itself will not load (v0.8.2 Phase 5D): its own environment is checked and repaired by
+#: the launcher from the files kept on this computer, and reinstalled by the voice setup. Never "pip install".
+ENGINE_REPAIR_HINT = ("The Chatterbox voice engine's environment may be damaged. Choose a Chatterbox voice and open "
+                      "its voice setup (Install & Continue): it checks the Chatterbox engine and reinstalls what is "
+                      "damaged from the files kept on this computer, showing first anything it would download. "
+                      "Starting the app again with Setup_and_Run-audiobook-creation-tool also repairs an engine an "
+                      "update or a moved folder left unfinished.")
+#: The Chatterbox engine (its own environment) is not installed or not ready.
+ENGINE_NOT_READY = (f"The Chatterbox Turbo voice engine ({PACKAGE_REQUIREMENT}) is not installed or needs to be "
+                    "installed again ({detail}). "
+                    "Nothing was downloaded. Install it from the optional voice setup (Install & Continue; it asks "
+                    "first). Edge and Kokoro voices are unaffected.")
 
 # Derivative specification, taken from the model's own conditioning constants
 # rather than from documentation. ENC_COND_LEN = 15 * 16000, DEC_COND_LEN =
@@ -760,23 +786,15 @@ def _assert_writable_destination(path) -> None:
 # --------------------------------------------------------------------------- #
 # Availability — truthful, cheap, and never raising at import time
 # --------------------------------------------------------------------------- #
-def _find_spec(name: str):
-    """``importlib.util.find_spec`` that answers None instead of raising."""
-    try:
-        return importlib.util.find_spec(name)
-    except (ImportError, ValueError):
-        return None
-
-
 def package_status() -> tuple[bool, str]:
-    """``(ok, reason)`` for the engine package. Locates only — imports nothing."""
-    missing = [name for name in _RUNTIME_MODULES if _find_spec(name) is None]
-    if missing:
-        return False, (
-            "The Chatterbox voice engine is not installed (missing: "
-            f"{', '.join(missing)}). Run setup again, or install "
-            f"{PACKAGE_REQUIREMENT} into this app's environment."
-        )
+    """``(ok, reason)`` for the engine's packages: since v0.8.2 Phase 5D, whether its own environment
+    (``.venv-engines/chatterbox``) is installed and vouched for by its receipt (``shared.chatterbox_env.assess``).
+    Cheap: reads a few files, starts nothing, imports nothing of the engine."""
+    from shared import chatterbox_env
+
+    state = chatterbox_env.assess(_repo_root())
+    if state.state != chatterbox_env.READY:
+        return False, ENGINE_NOT_READY.format(detail=state.reason)
     return True, "ok"
 
 
@@ -1383,6 +1401,128 @@ def generation_defaults() -> dict:
     }
 
 
+# --------------------------------------------------------------------------- #
+# The model in the preemptible local-engine worker (v0.8.2 Phase 5D, Windows)
+# --------------------------------------------------------------------------- #
+def _chatterbox_python() -> str:
+    """The Chatterbox engine environment's own interpreter (``shared.chatterbox_env``), or :class:`ChatterboxUnavailable`
+    when that environment is not installed or not vouched for by its receipt -- nothing is started or downloaded."""
+    ok, reason = package_status()
+    if not ok:
+        raise ChatterboxUnavailable(reason)
+    from shared import chatterbox_env
+
+    return str(chatterbox_env.python(_repo_root()))
+
+
+def _worker_failure(error: Exception) -> RuntimeError:
+    return RuntimeError(f"The Chatterbox Turbo voices could not be loaded. {ENGINE_REPAIR_HINT} (Details: {error})")
+
+
+def _raise_worker_error(exc) -> None:
+    """A worker's answer as the in-process route raised it: an approved model file missing is ``AssetsUnavailable``
+    (nothing downloaded), a reference recording missing or altered is :class:`ChatterboxUnavailable`, a draw that kept
+    its pathological silence is :class:`ChatterboxPathologicalSilence` (the file is not written)."""
+    if exc.kind == "assets":
+        raise model_assets.AssetsUnavailable(str(exc)) from None
+    if exc.kind == "reference":
+        raise ChatterboxUnavailable(str(exc)) from None
+    if exc.type_name == "ChatterboxPathologicalSilence":
+        raise ChatterboxPathologicalSilence(str(exc)) from None
+
+
+def _worker_load_message(info: dict) -> str:
+    if info.get("cached"):
+        return "Chatterbox: the worker's model and voice were already loaded."
+    parts = [f"worker start #{info.get('worker_start')}"]
+    if info.get("load_s") is not None:
+        parts.append(f"model {info.get('load_s')} s")
+    if info.get("conditionals_s") is not None:
+        parts.append(f"voice {info.get('conditionals_s')} s")
+    return f"Chatterbox: model ready in its worker process ({', '.join(parts)}, {info.get('device') or 'cpu'})."
+
+
+def _worker_host(voice_id: str, log: Callable[[str], None], cancel_check: Callable[[], bool] | None = None,
+                 device: str | None = None):
+    """The warm Chatterbox worker with the model loaded and ``voice_id``'s conditioning attached, refusing exactly as
+    the in-process load did: a missing approved file is ``AssetsUnavailable``, a bad reference recording
+    :class:`ChatterboxUnavailable`; a worker in use elsewhere is ``EngineBusy``; anything else is the engine failure."""
+    from tts import local_engine_host as hosts
+
+    host = hosts.host_for("chatterbox", sample_rate=SAMPLE_RATE, log=log, python=_chatterbox_python())
+    try:
+        info = host.load({"voice": voice_id, "device": device}, cancel_check=cancel_check)
+    except hosts.WorkerError as exc:
+        _raise_worker_error(exc)
+        raise _worker_failure(RuntimeError(str(exc))) from exc
+    except hosts.EngineBusy:
+        raise  # in use or being changed -- nothing is damaged, so no repair is suggested
+    except hosts.LocalEngineFailed as exc:
+        raise _worker_failure(exc) from exc
+    if not info.get("reused"):
+        log(_worker_load_message(info))
+    return host
+
+
+def _worker_render(host, text: str, voice_id: str, cancel_check: Callable[[], bool] | None,
+                   generation: dict | None = None, device: str | None = None) -> np.ndarray:
+    """One prepared chunk through the worker: ``_synthesize_chunk`` there (the colon split, the production parameters,
+    the bounded silence retry), its PCM back here; or, with *generation*, one plain ``generate()`` call."""
+    from tts import local_engine_host as hosts
+
+    request = {"text": text, "voice": voice_id, "device": device}
+    if generation is not None:
+        request["generation"] = dict(generation)
+    try:
+        result = host.synthesize(request, cancel_check=cancel_check)
+    except hosts.WorkerError as exc:
+        _raise_worker_error(exc)
+        raise hosts.LocalEngineFailed(f"Chatterbox could not synthesize this text: {exc}") from exc
+    return np.asarray(result.pcm, dtype="float32")
+
+
+def _worker_renderer(voice_id: str, log: Callable[[str], None], cancel_check: Callable[[], bool] | None = None,
+                     device: str | None = None, generation: dict | None = None) -> Callable[[str], np.ndarray]:
+    """``render(text) -> PCM`` for ``voice_id`` through the warm worker (loaded and conditioned here, before the first
+    chunk). The one seam between this module's half of a conversion and the worker's: the tests that stub the model
+    stand in here for the process boundary (conftest ``chatterbox_in_process_worker``) and run the worker's own
+    adapter in-process."""
+    host = _worker_host(voice_id, log, cancel_check, device)
+    return lambda text: _worker_render(host, text, voice_id, cancel_check, generation, device)
+
+
+def _end_worker_after_cancel() -> None:
+    """Cancel ends the worker wherever it was seen (the next run cold-loads, as after a Cancel mid-chunk)."""
+    from tts import local_engine_host as hosts
+
+    host = hosts.current_host()
+    if host is not None and host.engine == "chatterbox":
+        host.kill("cancel")
+
+
+def _finish_worker_use() -> None:
+    """A voice of another engine was chosen while this file used the worker: release it now that the file is done."""
+    from tts import local_engine_host as hosts
+
+    host = hosts.current_host()
+    if host is not None and host.release_when_idle:
+        hosts.release("engine switched")
+
+
+def _one_text(text: str, voice_id: str, log: Callable[[str], None], device: str | None,
+              generation: dict | None) -> np.ndarray:
+    """One whole text through the worker (the single-call entry points below): the PCM, or Cancel/failure as raised."""
+    from shared.cancellation import ConversionCancelled
+
+    try:
+        return _worker_renderer(voice_id, log, None, device, generation)(text)
+    except ConversionCancelled:
+        _end_worker_after_cancel()
+        raise
+    finally:
+        _finish_worker_use()
+
+
 def synthesize_text_to_wav(
     text: str,
     output_path: str,
@@ -1403,20 +1543,18 @@ def synthesize_text_to_wav(
     evaluation command passes :func:`phase9_evaluation_params` instead, so it
     keeps reproducing the historical contract the approved WAVs were made under
     rather than silently re-rendering the approval evidence at a newer
-    temperature.
+    temperature. Since v0.8.2 Phase 5D the one ``generate()`` call runs in the
+    Chatterbox worker.
     """
     engine_policy.require_offered(engine_policy.CHATTERBOX)  # macOS P4C: before anything is written or loaded
     _assert_writable_destination(output_path)
-    model = _get_model(device)
-    load_conditionals(model, voice_id, log=log, device=device)
-    arr = _audio_array(model.generate(
-        text, **(generation_params() if generation is None else generation)))
+    arr = _one_text(text, voice_id, log, device, generation_params() if generation is None else generation)
     if arr.size == 0:
         raise ChatterboxUnavailable(
             f"Chatterbox produced no audio for voice '{voice_id}'.")
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-    sf.write(output_path, arr, model.sr)
-    return model.sr
+    sf.write(output_path, arr, SAMPLE_RATE)
+    return SAMPLE_RATE
 
 
 def synthesize_text_to_mp3(
@@ -1435,16 +1573,15 @@ def synthesize_text_to_mp3(
 
     ``bitrate`` reaches the same single explicit encode the batch path uses, so
     this internal entry point cannot drift into producing a differently-shaped
-    MP3 from the one an audiobook run produces.
+    MP3 from the one an audiobook run produces. Since v0.8.2 Phase 5D the one
+    ``generate()`` call runs in the Chatterbox worker.
     """
     engine_policy.require_offered(engine_policy.CHATTERBOX)  # macOS P4C: before anything is loaded
-    model = _get_model(device)
-    load_conditionals(model, voice_id, log=log, device=device)
-    arr = _audio_array(model.generate(text, **generation_params()))
+    arr = _one_text(text, voice_id, log, device, generation_params())
     if arr.size == 0:
         raise ChatterboxUnavailable(
             f"Chatterbox produced no audio for voice '{voice_id}'.")
-    _export_mp3(arr, model.sr, output_path, bitrate, log=log)
+    _export_mp3(arr, SAMPLE_RATE, output_path, bitrate, log=log)
 
 
 def chatterbox_file_to_mp3(
@@ -1465,8 +1602,11 @@ def chatterbox_file_to_mp3(
     Same shape as ``kokoro_file_to_mp3`` so the GUI worker treats all engines alike.
     ``progress_callback(done, total)`` fires after each chunk on the calling
     (worker) thread — a GUI caller must enqueue from it, never touch Tk directly.
-    Cancellation is honoured **between** chunks: a generation already in flight is
-    allowed to finish rather than being torn down mid-inference.
+
+    **Cancel (v0.8.2 Phase 5D).** Each chunk's model call runs in the Chatterbox
+    worker, so Cancel ends that worker at once -- a generation in flight included --
+    and nothing of the file is written (D17 superseded for Chatterbox; it waited for
+    the chunk before). Between chunks the latch is checked as before.
 
     **Assembly happens in PCM and the file is encoded exactly once.** Until the
     v0.6.1 Plan 4 Phase 12 audio audit this wrote every chunk out as its own MP3,
@@ -1503,14 +1643,33 @@ def chatterbox_file_to_mp3(
         raise ValueError("No text content found after parsing source file.")
 
     voice = get_reference_voice(voice_id)
+    resolve_reference(voice_id)  # here, before any worker starts: a missing or altered recording needs setup
     log(f"Chatterbox: synthesizing {len(chunks)} chunk(s) in {voice.label}…")
 
-    model = _get_model(device)
-    load_conditionals(model, voice_id, log=log, device=device)
+    from shared.cancellation import ConversionCancelled
 
+    try:
+        render = _worker_renderer(voice_id, log, cancel_check, device)
+        _chatterbox_chunks_to_mp3(chunks, output_mp3_path, chunk_pause_ms, log, cancel_check, progress_callback,
+                                  bitrate, render)
+    except ConversionCancelled:
+        _end_worker_after_cancel()
+        raise
+    finally:
+        _finish_worker_use()
+
+    log(f"Chatterbox: saved → {output_mp3_path}")
+
+
+def _chatterbox_chunks_to_mp3(chunks: list[str], output_mp3_path: str, chunk_pause_ms: int,
+                              log: Callable[[str], None], cancel_check: Callable[[], bool] | None,
+                              progress_callback: Callable[[int, int], None] | None, bitrate: str | None,
+                              render: Callable[[str], np.ndarray]) -> None:
+    """The app's half of ``chatterbox_file_to_mp3``: each chunk rendered in order, the pauses between rendered chunks,
+    the Cancel checks, the one assembly and the one encode -- exactly as the released in-process route did them."""
     # Silence is built at the model's own rate, so the configured pauses are exact
     # sample counts rather than something resampled from another rate on the way in.
-    gap = np.zeros(int(model.sr * chunk_pause_ms / 1000.0), dtype="float32")
+    gap = np.zeros(int(SAMPLE_RATE * chunk_pause_ms / 1000.0), dtype="float32")
     rendered: list[np.ndarray] = []
     for idx, chunk in enumerate(chunks, start=1):
         if cancel_check is not None and cancel_check():  # between chunks
@@ -1519,7 +1678,7 @@ def chatterbox_file_to_mp3(
             raise ConversionCancelled("Conversion cancelled by user.")
         log(f"  Chatterbox chunk {idx}/{len(chunks)}…")
 
-        arr = _synthesize_chunk(model, chunk, cancel_check, log=log)
+        arr = render(chunk)
         if arr.size == 0:
             log(f"  Warning: chunk {idx} produced no audio, skipping.")
             if progress_callback is not None:
@@ -1542,6 +1701,4 @@ def chatterbox_file_to_mp3(
 
         raise ConversionCancelled("Conversion cancelled by user.")
     log("  Assembling Chatterbox audio…")
-    _export_mp3(np.concatenate(rendered), model.sr, output_mp3_path, bitrate, log=log)
-
-    log(f"Chatterbox: saved → {output_mp3_path}")
+    _export_mp3(np.concatenate(rendered), SAMPLE_RATE, output_mp3_path, bitrate, log=log)

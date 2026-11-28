@@ -22,6 +22,7 @@ not listed is history, recoverable here and through Git.
 - 2026-07-06 — One commit per drop for the entire v0.5.0 sequence (historical; v0.5.0 only).
 
 **Verification gate**
+- 2026-11-28 — v0.8.2 Phase 5D: the real-wheel Chatterbox contract tests ask the engine environment's interpreter (`files/tests/chatterbox_wheel.py`); where none is installed they skip, unexcused.
 - 2026-11-28 — v0.8.2 Phase 5C: the gate's `deps` check runs `uv lock --check` (offline) on every uv project; the frozen v0.8.1 requirement files stay as parity references.
 - 2026-11-27 — v0.8.2 verification simplification: the routine envelope is retired (it supersedes the routine-envelope parts of the 1A-1, R1, R2 and R3 entries below); standard pytest under a supervised stage with a small guard; routine modes execute; Phase 1A consolidated, 1A-2 reduced and deferred.
 - 2026-11-27 — v0.8.2 Phase 1A-1 R3: launch evidence is the reserving parent's own (one spawn, one terminal observation); an explained stop is one proved action with its exact code; nothing runs before the envelope and admission binds the whole invocation; recipes and stage 0 are bound to their actual commands; privacy fails closed before any read; the exact Qwen3 read-only selfcheck profile restored.
@@ -36,6 +37,7 @@ not listed is history, recoverable here and through Git.
 - 2026-11-22 — v0.8.2: Windows excuses the `files/dev-work/` "no colliding test basename" skip, and only that one.
 
 **Setup, environment and packaging**
+- 2026-11-28 — v0.8.2 Phase 5D: Chatterbox Turbo installed by uv into `.venv-engines/chatterbox` from `scripts/tts/engines/chatterbox/` (113 Windows packages, exact v0.8.1 parity, A3) through the shared cache build; the base keeps only what the app imports (29 Windows / 28 macOS packages); an update moves Chatterbox only where its model is installed; its own install-depth rule.
 - 2026-11-28 — v0.8.2 Phase 5C: Kokoro installed by uv into `.venv-engines/kokoro` from `scripts/tts/engines/kokoro/` (99 Windows / 97 macOS packages, exact v0.8.1 parity, A3) from the app's shared package cache (offline first; a download only with consent), spaCy's English model from the kept wheel into it; Kokoro leaves the base; an update builds it before the base sync removes the old packages.
 - 2026-11-28 — v0.8.2 Phase 5B: OmniVoice installed by uv into `.venv-engines/omnivoice` from `scripts/tts/engines/omnivoice/` (88 Windows / 86 macOS artifacts, exact v0.8.1 parity, no package cache); `omnivoice_manifest.json` holds the model only, the v0.8.1 package sets stay as the lock's parity reference; an earlier `.venv/engines/omnivoice` keeps working until the new engine is proved, then is retired to set-aside (supersedes the 2026-11-13 nested-layout entry for new OmniVoice installs).
 - 2026-11-27 — v0.8.2 Phase 5A: one explicit engine registry (`scripts/tts/engines/registry.py`) that seven consumers derive from; shared engine provisioning (`shared/engine_env.py`); Qwen3 installed by uv into `.venv-engines/qwen3` (89/89 parity, no package cache), an earlier engine kept until the new one is proved, the nested one then retired to set-aside (supersedes the 2026-10-25 nested-layout entry for new Qwen3 installs).
@@ -53,6 +55,7 @@ not listed is history, recoverable here and through Git.
 - 2026-10-24 — Developer mode is a typed `config.toml` boolean, shipped false; reference-transcript tools are developer-only.
 
 **Engines, voices and platforms**
+- 2026-11-28 — v0.8.2 Phase 5D: Chatterbox Turbo runs only in the local-engine worker from its own environment, in a Job Object on Windows (supersedes D17 for Chatterbox); every worker takes its engine's runtime-use lock before loading (5C correction).
 - 2026-11-28 — v0.8.2 Phase 5C: Kokoro runs in the local-engine worker on every platform, from its own environment; on Windows Cancel terminates the worker's own Job Object (supersedes D17 for Kokoro; Chatterbox keeps D17 until 5D).
 - 2026-11-16 — macOS P4C: one platform capability policy (`scripts/shared/engine_policy.py`) decides the engines; macOS offers Edge, Kokoro and OmniVoice (20 voices).
 - 2026-11-16 — Owner decisions Q1=A, Q2=A, Q3=A: Mac-first scope with an approved Edge/Kokoro fallback; unsupported engines removed from the Mac UI.
@@ -89,6 +92,62 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-11-28 — v0.8.2 Phase 5D: Chatterbox Turbo gets its own uv environment `.venv-engines/chatterbox` and runs only in the worker (D17 superseded for Chatterbox); the base keeps only what the app imports; workers take their engine's lock before loading
+
+**Context.** The owner's Phase 5D prompt (plan Revision 13; this phase is recorded as Revision 14), on HOME-PC in `C:\ACT-Dev`, on top
+of 5C. Approved inputs as for 5C (uv 0.13.10, CPython 3.12.15 + PBS 20261009, A1 siblings, A3, A4/D-8 Windows copy and never hardlink,
+bytecode at install, explicit profiles); Chatterbox Turbo stays Windows-only; the prompt directs the 5C lock corrections, Windows
+preemptive cancellation for Chatterbox, the base reduction and the offline Kokoro install in `C:\ACT-Dev`. Agent-verified on Windows,
+not independently reviewed; the combined macOS acceptance of 5C and 5D is owed.
+
+1. **Workers take their engine's runtime-use lock before anything else (5C correction).** `engine_lease.take_runtime_lock` (the existing
+   `FileLock`; a short bounded wait, because Windows frees a dead process's lock asynchronously; "busy" and "cannot be checked" kept
+   apart) is the one acquisition. A worker that cannot take it creates no adapter, loads nothing, admits nothing, reports a `lock`
+   error and exits; the host ends it and raises `EngineBusy` (busy, never damaged; no repair suggested). Builds hold the same lock; the
+   spaCy install (`_acquire_spacy`) holds it around its `uv pip install` -- no nested acquisition. No new locking framework.
+2. **One project, exact parity (A3).** `scripts/tts/engines/chatterbox/` (virtual; Windows x64 only; every package of the v0.8.1
+   Chatterbox closure pinned as a constraint; the hash-pinned setuptools 80.9.0 as the only build constraint): exactly the 113 Windows
+   packages, identical by version, file and SHA-256 to the frozen v0.8.1 Windows lock (`test_chatterbox_uv_project.py`, with a mutation
+   control). The lock needed one online metadata resolution (no package files): offline locking could not read `spacy-pkuseg`'s metadata.
+3. **The base keeps what the app imports.** 32 direct pins and 98 packages per platform leave the root project (every one in
+   Chatterbox's closure, scipy, setuptools, scikit-learn and srsly included: no application module outside the worker imports them, by
+   an AST census); 29 (Windows) / 28 (macOS) packages remain, each unchanged. `REQUIRED_IMPORTS` drops `chatterbox` and names `numpy`
+   and `soundfile`, which the app imports directly. The base, Kokoro and Chatterbox locks together still name exactly the 170 frozen
+   releases; the frozen files stay as the parity reference until Phase 6.
+4. **One shared cache build.** Kokoro's build steps moved unchanged into `engine_env.build_from_cache`; `kokoro_env` and the new
+   `chatterbox_env` call it (offline first from `files/runtime-data/uvc`; a download only with the caller's consent -- Install & Continue
+   and Check and repair may, a launch never does; the RECORD ladder; the bounded proof in the engine's interpreter; the receipt last).
+5. **One worker route (supersedes D17 for Chatterbox).** `isolation_enabled` is true for Chatterbox; `chatterbox_synth` has no in-process
+   route. The existing worker gains `ChatterboxAdapter`, which calls the released functions unchanged (the verified local model files,
+   the device choice, the reference recording's hash check, the cached conditionals, the colon split, the production parameters, the
+   bounded pathological-silence retry); the model stays loaded across chunks, files and voices. Windows runs it in a Job Object of its
+   own; Cancel ends that job at once and nothing of the file is published. The PCM is held to 24 kHz (Turbo's rate): another rate fails
+   the file instead of writing it mis-labelled. One worker at a time, no server, no worker per chunk.
+6. **Migration only where Chatterbox was set up.** v0.8.1 installed Chatterbox's packages into every Windows base, chosen or not, so an
+   update builds `.venv-engines/chatterbox` (offline, before the base sync) only where the pinned model files are present
+   (`chatterbox_env.model_present`, sizes only); elsewhere the base sync simply drops the unused packages. A move that cannot finish
+   never stops the base update; the voice then offers Install & Continue. A launch makes a not-ready environment whole offline and never
+   runs the torch-importing proof on a healthy one (as v0.8.1 never health-checked Chatterbox at launch).
+7. **Two readiness questions.** The voice setup's Chatterbox component has an engine unit (dependency readiness, by the environment's
+   receipt and, when planning, a fresh probe) and the model unit (model readiness), installed in that order.
+8. **Its own depth rule.** The environment's deepest native library is 139 characters below the app's folder and its deepest file 174,
+   past the base's budget (136/172). As for OmniVoice, a stricter rule (143/178) applies only to its own install, before anything is
+   touched; the base budget and every other voice are unchanged.
+9. **Modular for retirement (v0.9.0).** Retiring Chatterbox is deleting `shared/chatterbox_env.py`, `scripts/tts/engines/chatterbox/`,
+   its registry entry, the adapter and the module's worker seam; nothing else depends on them.
+
+**Measured on HOME-PC (same voice, texts and production settings; CPU float32, the PyPI CPU torch v0.8.1 shipped).** In process
+(`0c3e649`) / worker: model load 16.16 / 9.67 s, conditioning 13.31 / 9.05 s, first audio 12.12 / 12.50 s, real-time factor 1.288 /
+1.142, a three-chunk file 43-44 / 38-43 s, **Cancel 2 s into a file 19.60 / 0.034 s**, nothing published. Migration 46.6 s
+(Chatterbox) + 9.9 s (base); offline repair after it 17.9 s. Sizes: the Chatterbox environment 2,140,068,418 bytes; the base 2.24 GB to
+0.20 GB. No perceptual claim.
+
+**Consequences.** Windows Chatterbox pays one worker start per run and gains a Cancel that ends a chunk in flight; the app's own
+environment shrinks by about 2 GB; Kokoro and Chatterbox each carry their own torch. A copy whose Chatterbox model is not installed is
+not migrated; a copy in a very deep folder cannot install Chatterbox any more (told before anything is installed). `C:\ACT-Dev` has no
+Chatterbox environment, so the real-wheel contract tests skip there (owner decision, Handoff). Signed: Claude Code (Opus 5.5) for the
+owner, on the owner's Phase 5D prompt.
 
 ## 2026-11-28 — v0.8.2 Phase 5C: Kokoro gets its own uv environment `.venv-engines/kokoro` and runs in the worker on every platform; Windows Cancel ends a chunk in flight (D17 superseded for Kokoro)
 

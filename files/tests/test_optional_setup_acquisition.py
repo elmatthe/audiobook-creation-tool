@@ -341,6 +341,35 @@ def test_kokoro_alone_is_fetched_at_its_pinned_commit_verified_recorded_and_prov
     assert [opener_.requested for opener_ in acq.openers if opener_.requested]  # through the scoped door only
 
 
+def test_the_spacy_install_holds_the_kokoro_runtime_lock_and_is_refused_while_a_worker_runs(world, server):
+    """v0.8.2 Phase 5D (correcting 5C): installing the English model changes the Kokoro environment, so it takes the
+    Kokoro runtime-use lock as a build does: refused (nothing downloaded or run) while a worker holds it, held while uv
+    installs, and released afterwards."""
+    from shared import engine_lease, kokoro_env
+
+    worker = kokoro_env.hold_runtime_lock(world)  # what a running Kokoro worker holds
+    pip = FakePip()
+    try:
+        with pytest.raises(osa.AcquisitionError, match="using the Kokoro voice engine right now"):
+            acquirer(pip)._acquire_spacy(world, lambda e: None, lambda: False)
+        assert pip.commands == [] and pip.versions[assets.SPACY_ENGLISH] is None, "the environment was not touched"
+    finally:
+        worker.release()
+    held_during: list = []
+
+    def install(cmd, **kwargs):
+        probe = engine_lease.FileLock(kokoro_env.engine_lock_path(world))
+        held_during.append(not probe.acquire())
+        probe.release()
+        return pip(cmd, **kwargs)
+
+    acquirer(pip, runner=install)._acquire_spacy(world, lambda e: None, lambda: False)
+    assert held_during == [True] and pip.versions[assets.SPACY_ENGLISH] == "3.8.0"
+    after = engine_lease.FileLock(kokoro_env.engine_lock_path(world))
+    assert after.acquire(), "released once the install is done"
+    after.release()
+
+
 def test_a_kept_verified_wheel_is_reinstalled_without_downloading_it_again(world, server):
     """A rebuilt .venv lost only the installed English model: the wheel kept from the earlier install is reused."""
     store = assets.spacy_store_dir()
@@ -873,27 +902,36 @@ def test_the_worker_probes_exactly_the_chosen_local_engines(world, probes_are_ex
 
 
 def test_a_proved_broken_local_engine_gets_no_download(world, server):
-    """Chatterbox's packages are the app's (until Phase 5D): proved broken, nothing is downloaded for it. v0.8.2 Phase
-    5C: Kokoro's are its own environment's, so a proved failure is a damaged engine the consented install rebuilds
-    (``shared.kokoro_env.build``, from the kept files) -- its model files are not fetched again."""
-    from shared import kokoro_env
+    """v0.8.2 Phases 5C/5D: Kokoro's and Chatterbox's packages are their own environments', so a proved failure is a
+    damaged engine the consented install rebuilds (``shared.kokoro_env.build`` / ``shared.chatterbox_env.build``, from
+    the kept files) -- no model file is downloaded for it. Chatterbox still proves broken afterwards here, so it fails
+    and only Kokoro is verified. (Before 5D Chatterbox's packages were the app's: nothing was rebuilt for it.)"""
+    from shared import chatterbox_env, kokoro_env
 
     install_kokoro(world)
+    install_chatterbox(world)
     built: list = []
 
     def kokoro_build(root, run, **kwargs):
-        built.append(root)
+        built.append(("kokoro", root))
         return kokoro_env.Result(True, "rebuilt", installed=True, proved=True)
+
+    def chatterbox_build(root, run, **kwargs):
+        built.append(("chatterbox", root))
+        return chatterbox_env.Result(True, "rebuilt", installed=True, proved=True)
 
     pip = FakePip(installed="3.8.0")
     shown = osu.plan_to_json(osu.plan([K, C], facts=local_facts(pip, {K: False, C: False})))
     assert unit(shown, osu.KOKORO_ENGINE_UNIT)["state"] == proto.DAMAGED  # what the consent covers
+    assert unit(shown, osu.CHATTERBOX_ENGINE_UNIT)["state"] == proto.DAMAGED
+    assert unit(shown, "chatterbox-model")["state"] == proto.READY  # its files are not part of the repair
     code, result, _ = install(world, [K, C], pip, health={K: False, C: False}, proof=lambda c: {K: True, C: False},
-                              acq=acquirer(pip, kokoro_build=kokoro_build))
-    assert component(result["plan"], C)["engine"] == "broken" and built == [world]
+                              acq=acquirer(pip, kokoro_build=kokoro_build, chatterbox_build=chatterbox_build))
+    assert sorted(built) == [("chatterbox", world), ("kokoro", world)]
+    assert component(result["plan"], C)["engine"] is None
     assert result["state"] == proto.FAILED and result["verified"] == [K]  # Kokoro was repaired and works
     assert not any("Kokoro-82M" in p or "chatterbox" in p.lower() for p in fetched(server))
-    assert "packages" in result["error"]["message"]
+    assert "Chatterbox" in result["error"]["message"]
 
 
 def test_progress_travels_through_the_worker_events(world, server, capsys):

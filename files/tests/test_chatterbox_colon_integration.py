@@ -31,7 +31,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from chatterbox.tts_turbo import punc_norm as real_punc_norm
+# v0.8.2 Phase 5D: the pinned wheel lives only in the Chatterbox engine's environment; its own code is asked through
+# that environment's interpreter (``chatterbox_wheel``; it skips, unexcused, where this copy has none).
+from chatterbox_wheel import punc_norm as real_punc_norm
 
 from tts import chatterbox_synth as cbx
 

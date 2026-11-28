@@ -302,6 +302,8 @@ def _worker_host(lang_code: str, log: Callable[[str], None], cancel_check: Calla
         if exc.kind == "assets":
             raise model_assets.AssetsUnavailable(str(exc)) from None
         raise _pipeline_failure(RuntimeError(str(exc))) from exc
+    except hosts.EngineBusy:
+        raise  # v0.8.2 Phase 5D: in use or being changed -- nothing is damaged, so no repair is suggested
     except hosts.LocalEngineFailed as exc:
         raise _pipeline_failure(exc) from exc
     if not info.get("reused"):

@@ -64,8 +64,8 @@ def test_every_derived_table_is_exactly_what_v0_8_1_released():
     assert t.component_models == {"qwen3-customvoice": "customvoice", "qwen3-base": "base"}
     assert t.local_host_names == {"kokoro": "Kokoro", "chatterbox": "Chatterbox"}
     # v0.8.2 Phase 5B: OmniVoice has its own uv project and environment too; Phase 5C: Kokoro as well.
-    assert t.engine_projects == {"kokoro": "scripts/tts/engines/kokoro", "qwen3": "scripts/tts/engines/qwen3",
-                                 "omnivoice": "scripts/tts/engines/omnivoice"}
+    assert t.engine_projects == {"kokoro": "scripts/tts/engines/kokoro", "chatterbox": "scripts/tts/engines/chatterbox",
+                                 "qwen3": "scripts/tts/engines/qwen3", "omnivoice": "scripts/tts/engines/omnivoice"}
     assert t.environment_folders == {".venv", ".venv-engines", ".venv-qwen3", ".venv-omnivoice"}
 
 
@@ -86,6 +86,8 @@ def test_every_consumer_holds_the_registry_s_table_not_a_copy_of_its_own():
     assert t.environment_folders <= release.EXCLUDED_DIR_NAMES
     assert release.ENGINE_PROJECT_FILES == ("scripts/tts/engines/kokoro/pyproject.toml",
                                             "scripts/tts/engines/kokoro/uv.lock",
+                                            "scripts/tts/engines/chatterbox/pyproject.toml",
+                                            "scripts/tts/engines/chatterbox/uv.lock",
                                             "scripts/tts/engines/qwen3/pyproject.toml",
                                             "scripts/tts/engines/qwen3/uv.lock",
                                             "scripts/tts/engines/omnivoice/pyproject.toml",
@@ -175,9 +177,15 @@ def test_removing_an_engine_is_deleting_its_definition_and_nothing_refers_to_it_
     assert [c[0] for c in t.optional_choices] == ["kokoro", "qwen3-customvoice", "qwen3-base", "omnivoice"]
     without_qwen3 = registry.tables(d for d in registry.DEFINITIONS if d.key != "qwen3")
     assert without_qwen3.engine_projects == {"kokoro": "scripts/tts/engines/kokoro",
+                                             "chatterbox": "scripts/tts/engines/chatterbox",
                                              "omnivoice": "scripts/tts/engines/omnivoice"}
+    # v0.8.2 Phase 5D: Chatterbox's planned v0.9.0 retirement is this one deletion; its project leaves the tables.
+    without_chatterbox = registry.tables(d for d in registry.DEFINITIONS if d.key != "chatterbox")
+    assert "chatterbox" not in without_chatterbox.engine_projects
+    assert ".venv-engines" in without_chatterbox.environment_folders
     assert ".venv-qwen3" not in without_qwen3.environment_folders and ".venv-engines" in without_qwen3.environment_folders
-    neither = registry.tables(d for d in registry.DEFINITIONS if d.key not in ("kokoro", "qwen3", "omnivoice"))
+    neither = registry.tables(d for d in registry.DEFINITIONS
+                              if d.key not in ("kokoro", "chatterbox", "qwen3", "omnivoice"))
     assert neither.engine_projects == {} and ".venv-engines" not in neither.environment_folders
     assert registry.TABLES.engines == RELEASED_ENGINES
 

@@ -58,7 +58,9 @@ import pytest
 #: macOS P4C: this suite tests the Chatterbox engine as Windows offers it; on a Mac it runs through the engine policy's
 #: platform seam (conftest ``windows_engine_policy``), never as Windows-native evidence. A Mac's own roster
 #: and refusals are pinned in test_engine_policy.py.
-pytestmark = pytest.mark.usefixtures("windows_engine_policy")
+# v0.8.2 Phase 5D: the model runs in the Chatterbox worker; these tests stub it, so the worker's own adapter
+# runs in-process (conftest ``chatterbox_in_process_worker``).
+pytestmark = pytest.mark.usefixtures("windows_engine_policy", "chatterbox_in_process_worker")
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -284,18 +286,15 @@ def _source_body(text: str) -> list[str]:
 
 def test_cancellation_is_still_checked_between_chatterbox_chunks(
         synth_ready, tmp_path):
-    calls = {"n": 0}
-
-    def cancel_after_two() -> bool:
-        calls["n"] += 1
-        return calls["n"] > 2
-
+    """Latched once two chunks have rendered (v0.8.2 Phase 5D: the host ends the worker while a chunk renders, so the
+    latch follows the work done, not a count of checks): no third chunk, no file."""
     with pytest.raises(ConversionCancelled):
         cbx.chatterbox_file_to_mp3(
             str(_source(tmp_path, _prose(300))), str(tmp_path / "out.mp3"),
             "chatterbox-male-1", log=lambda _m: None,
-            cancel_check=cancel_after_two)
+            cancel_check=lambda: len(synth_ready.generated) >= 2)
     assert len(synth_ready.generated) == 2
+    assert not (tmp_path / "out.mp3").exists()
 
 
 def test_a_short_source_still_produces_exactly_one_chunk(synth_ready, tmp_path):

@@ -208,7 +208,9 @@ def test_every_package_is_pinned_by_a_constraint_to_the_version_v0_8_1_reviewed(
 
 
 def test_the_download_shown_before_an_install_is_only_what_the_base_cache_lacks():
-    """The planner's figure: the Kokoro lock's files the base lock does not share (by hash), on this platform."""
+    """The planner's figure: the Kokoro lock's files the base lock does not share (by hash), on this platform. Since
+    v0.8.2 Phase 5D the base no longer carries torch and the rest of the stack Kokoro shared with Chatterbox, so on a
+    fresh copy that is most of the lock (Windows 333 MB, Mac 173 MB when measured; 30-80 MB before 5D)."""
     windows = kokoro_env.download_bytes(REPO, "win32")
     mac = kokoro_env.download_bytes(REPO, "darwin")
-    assert 30_000_000 < windows < 80_000_000 and 20_000_000 < mac < 60_000_000
+    assert 250_000_000 < windows < 450_000_000 and 120_000_000 < mac < 250_000_000

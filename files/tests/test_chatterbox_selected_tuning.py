@@ -33,7 +33,9 @@ import pytest
 #: macOS P4C: this suite tests the Chatterbox engine as Windows offers it; on a Mac it runs through the engine policy's
 #: platform seam (conftest ``windows_engine_policy``), never as Windows-native evidence. A Mac's own roster
 #: and refusals are pinned in test_engine_policy.py.
-pytestmark = pytest.mark.usefixtures("windows_engine_policy")
+# v0.8.2 Phase 5D: the model runs in the Chatterbox worker; these tests stub it, so the worker's own adapter
+# runs in-process (conftest ``chatterbox_in_process_worker``).
+pytestmark = pytest.mark.usefixtures("windows_engine_policy", "chatterbox_in_process_worker")
 
 from tts import chatterbox_synth as cbx  # noqa: E402
 
@@ -242,19 +244,16 @@ def test_every_generated_segment_still_respects_the_ceiling(synth_ready, tmp_pat
 def test_cancellation_still_stops_between_synthesis_units(synth_ready, tmp_path):
     from shared.cancellation import ConversionCancelled
 
-    calls = {"n": 0}
-
-    def cancel_after_two() -> bool:
-        calls["n"] += 1
-        return calls["n"] > 2
-
+    # v0.8.2 Phase 5D: latched after two colon segments' draws, inside the first chunk -- the host ends the worker
+    # while the chunk renders, so no further draw is made and nothing is written.
     text = "Alpha: one. " * 60
     with pytest.raises(ConversionCancelled):
         cbx.chatterbox_file_to_mp3(
             str(_source(tmp_path, text)), str(tmp_path / "out.mp3"),
             "chatterbox-male-1", log=lambda _m: None,
-            cancel_check=cancel_after_two)
-    assert synth_ready.generated, "cancellation fired before any work"
+            cancel_check=lambda: len(synth_ready.generated) >= 2)
+    assert len(synth_ready.generated) == 2, "cancellation fired before any work, or was not honoured"
+    assert not (tmp_path / "out.mp3").exists()
 
 
 def test_the_whole_source_still_reaches_the_engine_in_order(synth_ready, tmp_path):

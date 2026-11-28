@@ -48,26 +48,41 @@ def recorded_runs(monkeypatch):
 # --------------------------------------------------------------------------- #
 # The pinned repair set
 # --------------------------------------------------------------------------- #
-def test_the_chatterbox_repair_set_names_the_proven_engine_release():
-    assert "chatterbox-tts==0.1.7" in bootstrap.CHATTERBOX_PKGS
+# v0.8.2 Phase 5D: the hand-kept CHATTERBOX_PKGS pins are gone -- the Chatterbox engine's own lock
+# (scripts/tts/engines/chatterbox) names the versions and its environment is .venv-engines/chatterbox; what a repair
+# reinstalls is the distributions (shared.chatterbox_env.REPAIR_DISTS). test_chatterbox_env.py holds the repair itself.
+def _engine_locked() -> dict:
+    import tomllib
+
+    locked: dict[str, set] = {}
+    lock = REPO_ROOT / "scripts" / "tts" / "engines" / "chatterbox" / "uv.lock"
+    for package in tomllib.loads(lock.read_text(encoding="utf-8"))["package"]:
+        locked.setdefault(package["name"], set()).add(package.get("version"))
+    return locked
 
 
-def test_the_repair_set_carries_the_setuptools_compatibility_pin():
-    """Without it, PerTh cannot import pkg_resources and the model cannot build."""
-    assert "setuptools==80.9.0" in bootstrap.CHATTERBOX_PKGS
+def test_the_chatterbox_repair_set_names_the_engine_its_watermarker_and_setuptools():
+    from shared import chatterbox_env
+
+    assert not hasattr(bootstrap, "CHATTERBOX_PKGS")
+    assert bootstrap.CHATTERBOX_DISTS == chatterbox_env.REPAIR_DISTS == ("chatterbox-tts", "resemble-perth",
+                                                                         "setuptools")
 
 
-def test_every_repair_package_is_exactly_pinned():
-    for pkg in bootstrap.CHATTERBOX_PKGS:
-        assert "==" in pkg and not any(c in pkg for c in "<>~!")
+def test_the_engine_lock_pins_the_proven_release_and_the_setuptools_compatibility_pin():
+    """Without setuptools 80.9.0, PerTh cannot import pkg_resources and the model cannot build."""
+    locked = _engine_locked()
+    assert locked["chatterbox-tts"] == {"0.1.7"} and locked["setuptools"] == {"80.9.0"}
+    assert locked["resemble-perth"] == {"1.0.1"}
 
 
-def test_the_repair_set_mirrors_requirements_exactly():
+def test_the_engine_lock_matches_what_requirements_txt_pins_for_the_repair_set():
     text = (REPO_ROOT / "scripts" / "requirements.txt").read_text(encoding="utf-8")
-    pinned = {line.split("#", 1)[0].split(";", 1)[0].strip()
-              for line in text.splitlines()}
-    for pkg in bootstrap.CHATTERBOX_PKGS:
-        assert pkg in pinned, f"{pkg} is not the version requirements.txt pins"
+    pinned = dict(line.split("#", 1)[0].split(";", 1)[0].strip().split("==", 1)
+                  for line in text.splitlines() if "==" in line.split("#", 1)[0])
+    locked = _engine_locked()
+    for name in bootstrap.CHATTERBOX_DISTS:
+        assert locked[name] == {pinned[name]}, name
 
 
 def test_the_kokoro_repair_set_is_unchanged():
@@ -141,29 +156,25 @@ def test_a_crashed_probe_is_reported_rather_than_swallowed(monkeypatch, tmp_path
 # --------------------------------------------------------------------------- #
 # The self-heal install
 # --------------------------------------------------------------------------- #
-def test_the_repair_installs_into_the_existing_venv_only(recorded_runs, tmp_path):
-    bootstrap.ensure_chatterbox_installed(tmp_path / "python.exe", lambda _m: None)
-    assert recorded_runs[0] == ["<repair_base_packages>", "chatterbox-tts", "setuptools"]
-    # The one installer syncs the lock, which carries every pin of the Chatterbox repair set.
-    import tomllib
+def test_the_repair_rebuilds_the_engine_environment_never_the_base(recorded_runs, monkeypatch, tmp_path):
+    """v0.8.2 Phase 5D: the repair is the Chatterbox environment's offline rebuild (the repair set reinstalled, then
+    the proof in its own interpreter); the base .venv is never synced for it."""
+    from shared import chatterbox_env
 
-    locked: dict[str, set] = {}
-    for package in tomllib.loads(bootstrap.UV_LOCK_FILE.read_text(encoding="utf-8"))["package"]:
-        locked.setdefault(package["name"], set()).add(package.get("version"))
-    for pkg in bootstrap.CHATTERBOX_PKGS:
-        name, version = pkg.split("==")
-        assert locked[name] == {version}, pkg
-
-
-def test_the_repair_verifies_itself_with_the_health_probe(recorded_runs, tmp_path):
-    bootstrap.ensure_chatterbox_installed(tmp_path / "python.exe", lambda _m: None)
-    assert len(recorded_runs) >= 2, "the repair must re-probe after installing"
-    assert recorded_runs[1][-1] == bootstrap._CHATTERBOX_PROBE
+    builds = []
+    monkeypatch.setattr(chatterbox_env, "build", lambda root, run, **k: builds.append(k) or chatterbox_env.Result(
+        True, "ready"))
+    assert bootstrap.ensure_chatterbox_installed(tmp_path / "python.exe", lambda _m: None) is True
+    assert recorded_runs == [], "nothing ran against the base environment"
+    (build,) = builds
+    assert build["reinstall"] == chatterbox_env.REPAIR_DISTS and build["prove"] is bootstrap.prove_chatterbox_dependencies
 
 
 def test_a_failed_repair_returns_false(monkeypatch, tmp_path):
+    from shared import chatterbox_env
+
     probes = []
-    monkeypatch.setattr(bootstrap, "repair_base_packages", lambda names, log: False)
+    monkeypatch.setattr(chatterbox_env, "build", lambda *a, **k: chatterbox_env.Result(False, "uv could not install"))
     stand_in_for_setups_python_children(monkeypatch, lambda *a, **k: probes.append(a) or SimpleNamespace(
         returncode=0, stdout="OK", stderr=""))
     assert bootstrap.ensure_chatterbox_installed(tmp_path / "python.exe", lambda _m: None) is False
@@ -239,9 +250,12 @@ def test_run_setup_builds_the_base_and_starts_nothing_else(monkeypatch, tmp_path
 # --------------------------------------------------------------------------- #
 # Required imports and startup safety
 # --------------------------------------------------------------------------- #
-def test_chatterbox_is_a_verified_import_with_its_pip_name_mapped():
-    assert "chatterbox" in bootstrap.REQUIRED_IMPORTS
-    assert bootstrap._PIP_NAME["chatterbox"] == "chatterbox-tts"
+def test_chatterbox_is_no_base_import_since_it_has_its_own_environment():
+    """v0.8.2 Phase 5D: the base launches with no local engine installed; the Chatterbox import is proved in
+    .venv-engines/chatterbox (``prove_chatterbox_dependencies``), never required of the base."""
+    for module in ("chatterbox", "torch", "torchaudio", "transformers", "kokoro"):
+        assert module not in bootstrap.REQUIRED_IMPORTS, module
+    assert "chatterbox" not in bootstrap._PIP_NAME
 
 
 def test_the_pre_existing_required_imports_are_untouched():

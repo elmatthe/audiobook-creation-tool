@@ -52,7 +52,9 @@ import pytest
 #: macOS P4C: this suite tests the Chatterbox engine as Windows offers it; on a Mac it runs through the engine policy's
 #: platform seam (conftest ``windows_engine_policy``), never as Windows-native evidence. A Mac's own roster
 #: and refusals are pinned in test_engine_policy.py.
-pytestmark = pytest.mark.usefixtures("windows_engine_policy")
+# v0.8.2 Phase 5D: the model runs in the Chatterbox worker; these tests stub it, so the worker's own adapter
+# runs in-process (conftest ``chatterbox_in_process_worker``).
+pytestmark = pytest.mark.usefixtures("windows_engine_policy", "chatterbox_in_process_worker")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent
                        / "scripts"))

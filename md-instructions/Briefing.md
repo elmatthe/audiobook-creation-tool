@@ -48,7 +48,7 @@ Chatterbox 6, Qwen3 8, OmniVoice 6); macOS offers Edge, Kokoro and OmniVoice, **
 |---|---|---|
 | Edge TTS | network, in the app process | the only engine with real multi-file concurrency; Kokoro, Chatterbox and Qwen3 use one worker |
 | Kokoro-82M | the local-engine worker on every platform, from its own environment `.venv-engines/kokoro` (uv, its own locked project, since v0.8.2 Phase 5C; on Windows in a Job Object, Cancel ends a chunk at once; D17 superseded for Kokoro) | pinned local model files; spaCy's English model installed into its environment from the kept wheel; espeak data under a short path on macOS |
-| Chatterbox Turbo | in-process, Windows; optional, not the default | six bundled reference recordings, verified by SHA-256 on every use; torch device order cuda, mps, cpu; setuptools held at 80.9.0 |
+| Chatterbox Turbo | the local-engine worker, from its own environment `.venv-engines/chatterbox` (uv, its own locked project, since v0.8.2 Phase 5D; in a Job Object, Cancel ends a chunk at once; D17 superseded for Chatterbox), Windows; optional, not the default | six bundled reference recordings, verified by SHA-256 on every use; the PyPI CPU torch 2.6.0 v0.8.1 shipped (device order cuda, mps, cpu; it runs on the CPU); setuptools held at 80.9.0; planned to be retired in v0.9.0 |
 | Qwen3-TTS | isolated worker process in `.venv-engines/qwen3` (uv, its own locked project, since v0.8.2 Phase 5A; an earlier `.venv/engines/qwen3` or `.venv-qwen3` keeps working until replaced), Windows only | per-file subprocess, JSON-lines events, Job Object, one-machine mutex; Python 3.12 exactly; models under `files/runtime-data/models/qwen3-tts` |
 | OmniVoice | isolated worker process in `.venv-engines/omnivoice` (uv, its own locked project, since v0.8.2 Phase 5B; an earlier `.venv/engines/omnivoice` keeps working until replaced) | Windows needs an NVIDIA GPU; macOS uses mps or cpu; offline by audit hook; 300-character chunks, at most 48 per worker; weights are non-commercial (CC-BY-NC) |
 
@@ -97,7 +97,8 @@ files/
   decision D-6) obtains, with consent and pinned hashes, uv 0.13.10 and uv's managed CPython 3.12.15 (python-build-standalone 20261009,
   through ACT's own download metadata) into `files/runtime-data/uv`; nothing is installed on the computer and no Python found on it is used.
   The base environment is `uv sync --locked` of the root `pyproject.toml`/`uv.lock` (one lock for both platforms, a parity translation of the
-  v0.8.1 locks; Kokoro left it for its own project in 5C, Chatterbox stays in the base until 5D) through one wrapper, `scripts/shared/uv_runner.py`: exact interpreter,
+  v0.8.1 locks; Kokoro (5C) and Chatterbox Turbo (5D) left it for their own projects, so it holds what the app itself imports: 29
+  packages on Windows, 28 on a Mac, about 0.2 GB) through one wrapper, `scripts/shared/uv_runner.py`: exact interpreter,
   an explicit user or dev profile (`bootstrap.py --profile`, never inferred), offline first from the repair cache `files/runtime-data/uvc`,
   a download only after consent, link mode copy on Windows and clone on macOS, bytecode at install. The receipt `.venv/.act-environment.json`
   is written only after every installed file matches its RECORD and every required module imports. Damaged packages are reinstalled in
@@ -113,6 +114,14 @@ files/
   receipt follows the RECORD check and the Kokoro proof in its interpreter. An update moves Kokoro out of an earlier `.venv` before the
   base sync; a launch makes a not-ready environment whole offline; a running Kokoro worker holds its runtime-use lock, so a build never
   changes an environment in use. The base no longer carries Kokoro. The gate's `deps` check runs `uv lock --check` on every uv project.
+- **Chatterbox Turbo environment (v0.8.2 Phase 5D, Windows only).** Its packages (113; exactly v0.8.1's: chatterbox-tts 0.1.7, torch
+  2.6.0, numpy 1.26.4, transformers 5.2.0, setuptools 80.9.0) are installed by uv into `.venv-engines/chatterbox` from
+  `scripts/tts/engines/chatterbox/` by `scripts/shared/chatterbox_env.py`, through the same shared cache build as Kokoro's
+  (`engine_env.build_from_cache`: offline first, a download only with consent, never at launch; the receipt after the RECORD check and
+  the Chatterbox proof in its interpreter). An update moves Chatterbox out of an earlier `.venv` before the base sync, where its model is
+  installed; a launch makes a not-ready environment whole offline and never runs its torch-importing proof when it is ready; a running
+  worker holds its runtime-use lock (the Kokoro worker now takes its own the same way before loading anything). Its files sit deeper
+  than the base's, so it has its own install-depth rule. The base no longer carries Chatterbox.
 - **Engine environments (v0.8.2 Phases 5A and 5B).** Qwen3 and OmniVoice are each installed by uv into `.venv-engines/<engine>` (`uv venv`
   on the managed CPython, then `uv sync --locked --no-dev --no-cache --compile-bytecode` of `scripts/tts/engines/<engine>/`, no package
   cache kept) through `scripts/shared/engine_env.py` (identity, RECORD check, receipt, retirement). Qwen3: the v0.8.1 89 packages exactly,
@@ -205,14 +214,14 @@ unknown paths and ACL-locked folders. Retention rules for agents' scratch and ga
 
 ## 11. Direction (Approved future; none of it is built)
 
-The active plan `files/plans/Developer-Experience-Upgrade.md` (Revision 13) sets the v0.8.2 direction: Phases 0 to 3 are done (documentation,
+The active plan `files/plans/Developer-Experience-Upgrade.md` (Revision 14) sets the v0.8.2 direction: Phases 0 to 3 are done (documentation,
 the simplified verification gate, cleanup, uv feasibility on Windows and macOS); **Phase 4, base provisioning through uv, is done**
 (accepted natively on Windows and macOS); **Phase 5A, the engine registry and Qwen3 in `.venv-engines/qwen3`, and Phase 5B, OmniVoice in
 `.venv-engines/omnivoice`, are done on Windows and accepted natively on macOS** (above); **Phase 5C, Kokoro in
-`.venv-engines/kokoro` with the worker on every platform, is done on Windows** (its native macOS acceptance is owed). Still to come: 5D
-Chatterbox Turbo **isolated** into its own environment, 6 migration and legacy retirement, 7 user-facing documentation and
-deterministic distributions (VERSION becomes 0.8.2 only then), 8 performance and native qualification readiness, 9 independent Codex
-review. **Not implemented today**: isolated Chatterbox on Windows. Do not duplicate the plan here.
+`.venv-engines/kokoro` with the worker on every platform, and Phase 5D, Chatterbox Turbo in `.venv-engines/chatterbox` with the
+worker, are done on Windows** (their one combined native macOS acceptance is owed). Still to come: 6 migration and legacy retirement, 7
+user-facing documentation and deterministic distributions (VERSION becomes 0.8.2 only then), 8 performance and native qualification
+readiness, 9 independent Codex review. Do not duplicate the plan here.
 
 **Pending decisions:** D-2 external scratch, D-3 ACL-locked folders, D-4 the owner's uncommitted plan/release-history archiving (see
 `Handoff.md`). D-6 was approved and implemented in Phase 4.
@@ -227,7 +236,7 @@ review. **Not implemented today**: isolated Chatterbox on Windows. Do not duplic
 - **uv provisioning (Phase 4).** One Mac only (HOME-MacOS, administrator; no standard user, fresh account or real browser-quarantined
   ZIP); a moved Mac copy is repaired on its next start (its environment's interpreter link dangles until then); the PowerShell-blocked fallback's download path and a non-admin Windows account are
   untested; the launch health check samples one file per package, so deep pure-Python damage is found by the import proof (7-day window) or
-  Preferences' Check and repair. A repair cache costs about 2 GB beside the 2.1 GB environment.
+  Preferences' Check and repair. A repair cache costs about 2 GB beside the environment (2.1 GB before 5C/5D, about 0.2 GB since).
 - **Qwen3 through uv (Phase 5A).** Every Qwen3 install or rebuild downloads about 3.1 GB again (no package cache, A4/D-8); proved on
   HOME-PC only (one machine, one GPU); real synthesis on the new environment awaits a separately authorized run; a uv scratch folder left
   by a killed operation is cleared only once its owner is provably gone (folders from before owner records are kept).
@@ -238,7 +247,14 @@ review. **Not implemented today**: isolated Chatterbox on Windows. Do not duplic
 - **Kokoro through uv (Phase 5C).** Proved on HOME-PC (Windows, CPU float32: migration, repair, cancel, real synthesis against the
   released route); the macOS acceptance is owed and the planner's macOS environment size is an estimate until then. A v0.8.1 pip-era
   copy has no package cache, so its Kokoro packages are downloaded by Install & Continue (shown first) rather than moved offline. The
-  Kokoro environment costs about 1.95 GB on Windows beside the 2.2 GB base; the developer tools that import Kokoro need its interpreter.
+  Kokoro environment costs about 1.95 GB on Windows beside the base; the developer tools that import Kokoro need its interpreter.
+- **Chatterbox Turbo through uv (Phase 5D).** Proved on HOME-PC only (Windows, CPU float32: migration, repairs, cancel, real synthesis
+  against the released route; Chatterbox is not offered on a Mac). Its environment costs about 2.14 GB; with Kokoro both carry their own
+  torch, so a copy with both engines uses about 0.1 GB more than before 5D, and a copy without Chatterbox about 2 GB less. A copy whose
+  Chatterbox model is not installed is not migrated (Install & Continue installs the engine, from the cache). Its own depth rule refuses
+  an app folder longer than 116 characters with Windows long paths (81 without), stricter than the base's 123/87. The real-wheel contract
+  tests need a Chatterbox environment in the checkout (`C:\ACT-Dev` has none; owner decision); the developer tool
+  `chatterbox_colon_matrix.py` needs the engine's interpreter for its wheel and tokenizer steps.
 - **Engines.** Two app copies can run Qwen3 and OmniVoice on one GPU together; OmniVoice outputs can reach full scale; Qwen3 is English-only
   and slow (RTF about 1.35); Chatterbox says "Tamar" wrongly and has frozen pause tuning (Decisions 2026-11-25); the 900 s worker stall deadline
   was measured only on CUDA.

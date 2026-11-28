@@ -15,6 +15,9 @@ KX-3(a), the phoneme and seeded-PCM parity) are ``test_macos_p2_kokoro_real.py``
 * Windows (v0.8.2 Phase 5C, superseding D17 for Kokoro): Kokoro always renders in its worker, started from the
   Kokoro environment's own interpreter inside a Job Object of its own; Cancel terminates that job -- the worker and
   everything it started, nothing else -- the runtime-use lock goes with it, and the next request starts a new worker.
+* The runtime-use lock (v0.8.2 Phase 5D, correcting 5C): a worker that cannot have it -- another worker holds it, the
+  environment is being changed, or it cannot be checked -- refuses before it loads anything and is retired; a build
+  is refused while a worker runs; a released lock lets the next operation run.
 * Parity: the parent's flow is the same on both routes -- the same prepared chunks (``v1`` and ``off``), in the same
   order, the same pauses, the same assembled PCM.
 """
@@ -94,14 +97,15 @@ def _latch_after(seconds: float):
 
 
 # --------------------------------------------------------------------------- where the route runs
-def test_kokoro_runs_in_its_worker_everywhere_and_other_engines_on_macos_only():
-    """D17 kept Windows in-process; v0.8.2 Phase 5C supersedes it for Kokoro, whose packages live in their own
-    environment. Chatterbox keeps the D17 route until Phase 5D."""
+def test_kokoro_and_chatterbox_run_in_their_worker_everywhere_and_other_engines_on_macos_only():
+    """D17 kept Windows in-process; v0.8.2 Phase 5C supersedes it for Kokoro and 5D for Chatterbox Turbo, whose packages
+    live in environments of their own."""
     assert hosts.isolation_enabled("darwin") is True
+    assert hosts.WORKER_EVERYWHERE == frozenset({"kokoro", "chatterbox"})
     for platform in ("win32", "linux", "cygwin"):
         assert hosts.isolation_enabled(platform) is False, platform
         assert hosts.isolation_enabled(platform, engine="kokoro") is True, platform
-        assert hosts.isolation_enabled(platform, engine="chatterbox") is False, platform
+        assert hosts.isolation_enabled(platform, engine="chatterbox") is True, platform
 
 
 def test_kokoro_never_loads_in_the_apps_process_and_asks_for_its_environments_interpreter(monkeypatch, tmp_path):
@@ -552,6 +556,92 @@ def test_windows_after_a_cancel_the_lock_is_released_and_the_next_request_starts
     again = host.load({"lang_code": "a"})
     assert again["reused"] is False and again["worker_start"] == 2, "the model is loaded again, in a new worker"
     assert host.synthesize(_request()).pcm.size > 0
+
+
+# --------------------------------------------------------------------------- the runtime-use lock (v0.8.2 Phase 5D)
+# Phase 5C let a worker that could not have the lock run on unprotected. Since 5D it refuses before it loads anything,
+# says why, and is retired at once (Windows: its job); nothing is left running or held. These run on Windows (a Job
+# Object) and on a Mac (POSIX containment) alike.
+LOCK_ROUTE = pytest.mark.skipif(sys.platform != "win32" and not child_ownership.supported(), reason=NATIVE_P2)
+
+
+def _refusal_bound_s() -> float:
+    from shared import engine_lease
+
+    return engine_lease.RUNTIME_LOCK_WAIT_S + 10.0  # its brief wait for a predecessor's lock, plus an interpreter start
+
+
+@LOCK_ROUTE
+def test_a_second_worker_is_refused_while_the_first_holds_the_lock_and_runs_once_it_is_released(stub, tmp_path):
+    first = stub("ok", root=tmp_path)
+    first.load({"lang_code": "a"})
+    second = stub("ok", root=tmp_path)
+    began = time.monotonic()
+    with pytest.raises(hosts.EngineBusy, match="in use by another window"):
+        second.load({"lang_code": "a"})
+    assert time.monotonic() - began < _refusal_bound_s()
+    assert not second.alive() and second._proc is None and "refused" in [e.name for e in second.history]
+    assert [r["pid"] for r in stub.requests() if r["op"] == "load"] == [first.hello["pid"]], \
+        "the refused worker loaded nothing"
+    assert first.synthesize(_request()).pcm.size > 0, "the first worker keeps working"
+    first.close("done")
+    assert second.load({"lang_code": "a"})["reused"] is False, "once released, the next worker runs"
+    assert second.synthesize(_request()).pcm.size > 0
+
+
+@LOCK_ROUTE
+def test_a_worker_is_refused_while_its_environment_is_being_changed(stub, tmp_path):
+    from shared import kokoro_env
+
+    change = kokoro_env.hold_runtime_lock(tmp_path)  # what a build or the spaCy model's install holds
+    try:
+        host = stub("ok", root=tmp_path)
+        with pytest.raises(hosts.EngineBusy, match="being installed or repaired"):
+            host.load({"lang_code": "a"})
+        assert not host.alive() and not stub.requests(), "nothing was loaded or asked"
+    finally:
+        change.release()
+    assert host.load({"lang_code": "a"})["reused"] is False and host.synthesize(_request()).pcm.size > 0
+
+
+@LOCK_ROUTE
+def test_a_build_is_refused_while_a_worker_uses_the_environment(stub, tmp_path, monkeypatch):
+    from shared import engine_env, kokoro_env
+
+    monkeypatch.setattr(kokoro_env, "uv_problem", lambda root: "")
+    monkeypatch.setattr(engine_env, "check", lambda root, key: None)
+    host = stub("ok", root=tmp_path)
+    host.load({"lang_code": "a"})
+    result = kokoro_env.build(tmp_path, lambda command, offline: pytest.fail(f"uv ran: {command}"),
+                              prove=lambda python: pytest.fail("proved"), ask_download=lambda why: False,
+                              log=lambda line: None)
+    assert not result.ok and result.message == kokoro_env.IN_USE_MESSAGE
+    assert host.synthesize(_request()).pcm.size > 0, "the worker was not disturbed"
+
+
+@LOCK_ROUTE
+def test_a_lock_that_cannot_be_checked_is_reported_never_ignored(stub, tmp_path):
+    from shared import kokoro_env
+
+    kokoro_env.engine_lock_path(tmp_path).mkdir(parents=True)  # a folder where the lock file belongs: it cannot open
+    host = stub("ok", root=tmp_path)
+    with pytest.raises(hosts.EngineBusy, match="could not be checked"):
+        host.load({"lang_code": "a"})
+    assert not host.alive() and not stub.requests()
+
+
+def test_kokoro_reports_a_refused_worker_as_it_is_never_as_a_damaged_engine(monkeypatch):
+    import tts.kokoro_synth as ks
+
+    class Busy:
+        def load(self, request, cancel_check=None):
+            raise hosts.EngineBusy("The Kokoro voice engine is in use by another window of this app.")
+
+    monkeypatch.setattr(ks, "_kokoro_python", lambda: None)
+    monkeypatch.setattr(hosts, "host_for", lambda *a, **k: Busy())
+    with pytest.raises(hosts.EngineBusy) as caught:
+        ks._worker_host("a", lambda line: None)
+    assert ks.PIPELINE_REPAIR_HINT not in str(caught.value), "nothing is damaged, so no repair is suggested"
 
 
 @WINDOWS

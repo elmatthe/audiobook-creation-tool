@@ -222,6 +222,37 @@ class Lease:
         self.release()
 
 
+#: v0.8.2 Phase 5D: how long a starting worker keeps asking for its engine's runtime-use lock. The operating system
+#: frees a lock when its holder ends, but Windows does so asynchronously once the process is gone (``LockFileEx``), so
+#: the worker the host starts right after a Cancel can find its predecessor's lock for a moment. Never a wait for a
+#: worker or an install that is really running: those keep the lock far longer, and the newcomer is then refused.
+RUNTIME_LOCK_WAIT_S = 3.0
+RUNTIME_LOCK_POLL_S = 0.05
+
+
+def take_runtime_lock(path, *, engine: str, busy: str, unavailable: str, wait_s: float = 0.0) -> FileLock:
+    """The runtime-use lock of an engine's own environment (``files/runtime-data/<engine>/engine.lock``, v0.8.2 Phases
+    5C/5D), held, or :class:`Refused` -- never ignored. A running worker holds it for its whole life and every change
+    of that environment (a build, a repair, an install into it) holds it while it works, so neither runs under the
+    other. *busy* is the sentence for a lock someone else holds (after *wait_s*, see :data:`RUNTIME_LOCK_WAIT_S`);
+    *unavailable* (with ``{detail}``) for a lock that cannot be checked at all, which is a refusal too."""
+    import time
+
+    lock = FileLock(path)
+    deadline = time.monotonic() + max(0.0, wait_s)
+    while True:
+        try:
+            lock.path.parent.mkdir(parents=True, exist_ok=True)
+            if lock.acquire():
+                return lock
+        except OSError as exc:
+            raise Refused(unavailable.format(detail=exc.strerror or exc), lock=ENGINE_LOCK, reason=UNAVAILABLE,
+                          engine=engine) from exc
+        if time.monotonic() >= deadline:
+            raise Refused(busy, lock=ENGINE_LOCK, reason=BUSY, engine=engine, busy_sentence=busy)
+        time.sleep(RUNTIME_LOCK_POLL_S)
+
+
 class EnvironmentLease:
     """The right to move one copy's ``.venv``: every lock of every engine held in it, or none of them.
 

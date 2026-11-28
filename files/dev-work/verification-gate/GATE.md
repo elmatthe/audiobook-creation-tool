@@ -153,8 +153,11 @@ source changed. Count results from pytest's own summary or JUnit XML, never from
   `deps` check holds every uv project (the root and each registered engine's under `scripts/tts/engines/`) to exact pins and
   runs `uv lock --check --offline` through the copy's own uv (`verification.json` `deps.uv_lock_check`, true; only the
   synthetic contract fixture, which has no uv, turns it off); `scripts/requirements.txt` and its hash locks stay a frozen
-  parity reference of the base and Kokoro locks (`test_base_packages.py`, `test_kokoro_uv_project.py`) until the seam is
-  removed. Since 5C this checkout's `.venv` carries no Kokoro (re-sync with `--profile dev` after a lock change). `C:\ACT-Dev` was migrated through the repair transaction on
+  parity reference of the base, Kokoro and Chatterbox locks (`test_base_packages.py`, `test_kokoro_uv_project.py`,
+  `test_chatterbox_uv_project.py`) until the seam is removed. Since 5C this checkout's `.venv` carries no Kokoro and since 5D
+  no Chatterbox Turbo (re-sync with `--profile dev` after a lock change): `C:\ACT-Dev` has a Kokoro environment (5D) but no
+  Chatterbox environment, so the real-wheel Chatterbox contract tests (`files/tests/chatterbox_wheel.py`) skip here (owner
+  decision, Handoff). `C:\ACT-Dev` was migrated through the repair transaction on
   2026-11-27 (Handoff, Phase 4). macOS (Phase 4 macOS acceptance): a new uv dev environment
   (`cpython-3.12.15-macos-aarch64-none`) runs quick and focused gate runs; `conftest.py` excuses that interpreter's own first-import
   standard-library bytecode (`lib/python3.12`, tag from `lib/libpython3.12.dylib`) as it does on Windows. The macOS real-uv stage 0 test

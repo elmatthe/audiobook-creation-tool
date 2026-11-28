@@ -310,8 +310,11 @@ def test_a_mac_health_check_never_probes_chatterbox(on_platform, monkeypatch):
     from shared import kokoro_env
     from tts import optional_setup_health as osh
 
-    # v0.8.2 Phase 5C: Kokoro is probed only in an installed Kokoro environment of its own.
+    # v0.8.2 Phase 5C/5D: Kokoro and Chatterbox are probed only in an installed environment of their own.
+    from shared import chatterbox_env
+
     monkeypatch.setattr(kokoro_env, "assess", lambda root: kokoro_env.State(kokoro_env.READY, ""))
+    monkeypatch.setattr(chatterbox_env, "assess", lambda root: chatterbox_env.State(chatterbox_env.READY, ""))
     asked = []
     monkeypatch.setattr(osh, "kokoro_health", lambda root, **k: (asked.append("kokoro"), (True, ""))[1])
     monkeypatch.setattr(osh, "chatterbox_health", lambda root, **k: (asked.append("chatterbox"), (True, ""))[1])

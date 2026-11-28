@@ -35,12 +35,15 @@ permission to special-case one audiobook. A guard below enforces that.
 from __future__ import annotations
 
 import ast
-import inspect
 from pathlib import Path
 
 import pytest
 
 from tts import chatterbox_synth as cbx  # noqa: E402
+
+# v0.8.2 Phase 5D: the pinned wheel lives only in the Chatterbox engine's environment; its defaults and source are asked through
+# that environment's interpreter (``chatterbox_wheel``; it skips, unexcused, where this copy has none).
+import chatterbox_wheel  # noqa: E402
 
 SRC = Path(cbx.__file__).read_text(encoding="utf-8")
 
@@ -98,11 +101,22 @@ def test_every_synthesis_path_reaches_the_one_setting_set():
             seen[node.name] = "generation_params" in ast.get_source_segment(SRC, node)
     assert seen == expected, seen
 
+    # v0.8.2 Phase 5D: the audiobook path renders each chunk in the Chatterbox worker, whose adapter calls
+    # _synthesize_chunk -- the delegation moved across the process boundary, the parameters did not.
     audiobook = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)
                      and n.name == "chatterbox_file_to_mp3")
     called = {n.func.id for n in ast.walk(audiobook)
               if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
-    assert "_synthesize_chunk" in called
+    assert "_worker_renderer" in called and "_synthesize_chunk" not in called
+    worker_src = (Path(cbx.__file__).parent / "local_engine_worker.py").read_text(encoding="utf-8")
+    adapter = next(n for n in ast.walk(ast.parse(worker_src)) if isinstance(n, ast.ClassDef)
+                   and n.name == "ChatterboxAdapter")
+    adapter_calls = {n.func.attr for n in ast.walk(adapter)
+                     if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)}
+    assert "_synthesize_chunk" in adapter_calls, "the worker renders a chunk only through _synthesize_chunk"
+    for node in ast.walk(adapter):  # its one direct generate() is the evaluation's own explicit parameter set
+        if isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "generate":
+            assert any(kw.arg is None for kw in node.keywords), "a bare generate() in the worker"
 
     synthesize_chunk = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)
                             and n.name == "_synthesize_chunk")
@@ -125,23 +139,16 @@ def test_every_untuned_value_still_equals_the_pinned_wheels_own_default(name):
     divergence. Keeping the other three pinned to the wheel means a future pin
     bump still fails loudly here.
     """
-    pytest.importorskip("chatterbox")
-    assert cbx.generation_params()[name] == cbx.generation_defaults()[name]
+    assert cbx.generation_params()[name] == chatterbox_wheel.generate_defaults()[name]
 
 
 def test_temperature_is_the_one_deliberate_divergence_from_the_wheel():
-    pytest.importorskip("chatterbox")
     assert cbx.generation_params()["temperature"] == 0.72
-    assert cbx.generation_defaults()["temperature"] == 0.8
+    assert chatterbox_wheel.generate_defaults()["temperature"] == 0.8
 
 
 def test_the_reference_exaggeration_matches_the_wheels_own_default():
-    pytest.importorskip("chatterbox")
-    from chatterbox.tts_turbo import ChatterboxTurboTTS
-
-    default = inspect.signature(
-        ChatterboxTurboTTS.prepare_conditionals).parameters["exaggeration"].default
-    assert cbx.REFERENCE_EXAGGERATION == default
+    assert cbx.REFERENCE_EXAGGERATION == chatterbox_wheel.prepare_defaults()["exaggeration"]
 
 
 # --------------------------------------------------------------------------- #
@@ -169,11 +176,7 @@ def test_exaggeration_is_recorded_as_inert_on_turbo():
 
 def test_turbo_really_disables_emotion_adv_in_the_pinned_wheel():
     """Pins the upstream fact the comment above depends on."""
-    pytest.importorskip("chatterbox")
-    import chatterbox.tts_turbo as turbo
-
-    src = Path(turbo.__file__).read_text(encoding="utf-8")
-    assert "hp.emotion_adv = False" in src
+    assert "hp.emotion_adv = False" in chatterbox_wheel.module_source()
 
 
 def test_temperature_is_documented_as_the_only_working_lever():

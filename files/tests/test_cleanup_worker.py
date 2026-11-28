@@ -899,10 +899,14 @@ def test_deletion_of_a_catalog_target_is_reachable_only_from_the_coordinator():
     copy's own uv-built Kokoro environment (uv's ``pyvenv.cfg``, not a link) that no longer fits -- moved app folder,
     another Python -- which uv itself would delete whole to recreate it; anything else found there is moved aside whole,
     never deleted. ``test_kokoro_env.py::test_only_its_own_uv_built_environment_is_removed_and_rebuilt`` pins it.
+    (v0.8.2 Phase 5D) That step moved, unchanged, into ``engine_env.py``'s shared cache build (``build_from_cache``),
+    which Kokoro's and Chatterbox Turbo's environments both use: it holds the tenth place now, with the same single
+    target -- ``.venv-engines/<engine>``, only this copy's own uv-built environment of that engine -- pinned by the same
+    test through Kokoro; ``kokoro_env.py`` and ``chatterbox_env.py`` delete nothing themselves.
     """
     shared = REPO_ROOT / "scripts" / "shared"
     allowed_rmtree = {"bootstrap.py", "metadata.py", "ffmpeg_portable.py", "nltk_store.py", "work_area.py",
-                      "long_paths.py", "child_guardian.py", "child_ownership.py", "uv_runner.py", "kokoro_env.py"}
+                      "long_paths.py", "child_guardian.py", "child_ownership.py", "uv_runner.py", "engine_env.py"}
     allowed_rmdir = {"cleanup_worker.py", "work_area.py", "child_ownership.py"}
     for path in sorted(shared.glob("*.py")):
         source = path.read_text(encoding="utf-8")

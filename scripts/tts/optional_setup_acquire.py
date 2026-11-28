@@ -25,7 +25,9 @@ acquirer still trusts nothing it is handed:
   ``main``; every Hugging Face URL names the pinned commit;
 * free space for the plan's new disk and temporary figures is checked first;
 * Kokoro, Chatterbox and spaCy work runs under the Qwen3 ``InstallLock`` (``setup.lock`` then ``inference.lock``, and a
-  running engine refused): the order every install, Qwen3 repair and repair of the app's own environment uses. The
+  running engine refused): the order every install, Qwen3 repair and repair of the app's own environment uses. Each
+  change of the Kokoro or Chatterbox environment also holds that engine's runtime-use lock (v0.8.2 Phase 5D), so it is
+  refused while one of its workers runs and no worker starts meanwhile. The
   Qwen3 part goes through ``qwen3_setup.install`` / ``repair`` -- the existing installer, its own lock, disk check,
   manifest, hash lock and load proof -- never a second installer;
 * each destination is proved, at the moment of writing, to lie inside its own folder with no link on the way;
@@ -107,6 +109,8 @@ def expected_source(unit_id: str) -> Optional[str]:
         return assets.spacy_source()
     if unit_id == optional_setup.KOKORO_ENGINE_UNIT:
         return optional_setup.kokoro_engine_source()
+    if unit_id == optional_setup.CHATTERBOX_ENGINE_UNIT:
+        return optional_setup.chatterbox_engine_source()
     if unit_id == "qwen3-engine":
         return optional_setup.qwen_engine_source()
     if unit_id.startswith("qwen3-model:"):
@@ -260,10 +264,12 @@ class RealAcquirer:
                  disk_free: Callable[[Path], int] = qwen3_setup.free_bytes, sleep: Callable[[float], None] = time.sleep,
                  version_of: Callable[[str], Optional[str]] = _kokoro_version_of,
                  qwen_install: Optional[Callable] = None, qwen_repair: Optional[Callable] = None,
-                 python: Optional[Path] = None, kokoro_build: Optional[Callable] = None):
+                 python: Optional[Path] = None, kokoro_build: Optional[Callable] = None,
+                 chatterbox_build: Optional[Callable] = None):
         self.opener, self.runner, self.disk_free, self.sleep = opener, runner, disk_free, sleep
         self.version_of, self.python = version_of, python
         self.kokoro_build = kokoro_build  # tests: a stand-in for shared.kokoro_env.build
+        self.chatterbox_build = chatterbox_build  # tests: a stand-in for shared.chatterbox_env.build
         self.qwen_install = qwen_install or qwen3_setup.install
         self.qwen_repair = qwen_repair or qwen3_setup.repair
         self.openers: list[ScopedOpener] = []  # every network door opened, with what it fetched (for the record)
@@ -315,14 +321,9 @@ class RealAcquirer:
         kokoro_order = [optional_setup.KOKORO_ENGINE_UNIT, "spacy-english"]  # the environment first, then its model
         kokoro = sorted((u for u in wanted if u.startswith("kokoro-") or u == "spacy-english"),
                         key=lambda u: kokoro_order.index(u) if u in kokoro_order else len(kokoro_order))
-        for name, members in ((proto.KOKORO, kokoro),
-                              (proto.CHATTERBOX, [u for u in wanted if u == "chatterbox-model"])):
-            entry = next((c for c in plan["components"] if c["id"] == name), {})
-            # Chatterbox's packages are still the app's (until v0.8.2 Phase 5D); Kokoro's have their own unit.
-            if members and name == proto.CHATTERBOX and entry.get("engine") == "broken":
-                failures.append(f"{proto.LABELS[name]}: its packages were proved not to load in the app's environment, "
-                                "so nothing was downloaded for it (the app's own repair at launch fixes packages)")
-                continue
+        # v0.8.2 Phase 5D: Chatterbox's environment (its own unit, repaired by reinstalling it), then its model.
+        chatterbox = [u for u in (optional_setup.CHATTERBOX_ENGINE_UNIT, "chatterbox-model") if u in wanted]
+        for members in (kokoro, chatterbox):
             groups.append(members)
         try:
             if any(groups):
@@ -351,6 +352,8 @@ class RealAcquirer:
                     try:
                         if unit_id == optional_setup.KOKORO_ENGINE_UNIT:
                             self._acquire_kokoro_engine(root, progress, cancel_check)
+                        elif unit_id == optional_setup.CHATTERBOX_ENGINE_UNIT:
+                            self._acquire_chatterbox_engine(root, progress, cancel_check)
                         elif unit_id == "spacy-english":
                             self._acquire_spacy(root, progress, cancel_check)
                         else:
@@ -390,10 +393,13 @@ class RealAcquirer:
         if wrong:
             raise AcquisitionError(f"not the approved files after downloading ({wrong[0]})")
 
-    def _uv_runner(self, root: Path, progress, cancel_check, unit: str):
-        """``shared.kokoro_env``'s runner here: each uv command contained (Job Object / class-A child), stoppable by
-        the person's Cancel, with uv's own environment (``shared.uv_runner``) aimed at the Kokoro environment."""
+    def _uv_runner(self, root: Path, progress, cancel_check, unit: str, env_dir: Optional[Path] = None):
+        """The cache-built engines' runner here (``shared.kokoro_env``, ``shared.chatterbox_env``): each uv command
+        contained (Job Object / class-A child), stoppable by the person's Cancel, with uv's own environment
+        (``shared.uv_runner``) aimed at the environment being built (*env_dir*; Kokoro's by default)."""
         from shared import kokoro_env, uv_runner
+
+        target = env_dir if env_dir is not None else kokoro_env.env_dir(root)
 
         def run(command: list, offline: bool) -> tuple[int, list[str]]:
             lines: list[str] = []
@@ -406,11 +412,36 @@ class RealAcquirer:
                     progress({"unit": unit, "step": "install", "done": 0, "total": 0, "message": shown[:160]})
 
             with uv_runner.Operation(root) as operation:
-                env = uv_runner.environment(root, operation, offline=offline, env_dir=kokoro_env.env_dir(root))
+                env = uv_runner.environment(root, operation, offline=offline, env_dir=target)
                 code = self._run(list(command), env=env, cwd=root, on_line=keep, cancel_check=cancel_check)
             return code, lines
 
         return run
+
+    def _acquire_chatterbox_engine(self, root: Path, progress, cancel_check) -> None:
+        """v0.8.2 Phase 5D: ``.venv-engines/chatterbox`` built (or repaired) by ``shared.chatterbox_env`` from the
+        app's package cache -- online only for what the cache lacks, which this consent covers -- then proved in its
+        own interpreter (bounded, cancellable) before its receipt is written. Its model is the next unit."""
+        from shared import chatterbox_env
+        from tts import optional_setup_health as health
+
+        unit = optional_setup.CHATTERBOX_ENGINE_UNIT
+        progress({"unit": unit, "step": "install", "done": 0, "total": 0,
+                  "message": "Installing the Chatterbox Turbo voice engine (from the app's package cache when it holds "
+                             "it)..."})
+
+        def prove(python: Path) -> tuple:
+            ok, why = health.chatterbox_health(root, cancel_check=cancel_check, runner=self.runner, python=python)
+            return ok, why, {}
+
+        build = self.chatterbox_build or chatterbox_env.build
+        result = build(root, self._uv_runner(root, progress, cancel_check, unit, chatterbox_env.env_dir(root)),
+                       prove=prove, ask_download=lambda why: True,  # the confirmed plan named this unit and its download
+                       log=lambda message: progress({"unit": unit, "step": "install", "done": 0, "total": 0,
+                                                     "message": message}),
+                       check_cancel=lambda: qwen3_setup._check_cancel(cancel_check))
+        if not result.ok:
+            raise AcquisitionError(result.message)
 
     def _acquire_kokoro_engine(self, root: Path, progress, cancel_check) -> None:
         """v0.8.2 Phase 5C: ``.venv-engines/kokoro`` built (or repaired) by ``shared.kokoro_env`` from the app's
@@ -481,11 +512,23 @@ class RealAcquirer:
 
         progress({"unit": "spacy-english", "step": "install", "done": 0, "total": 0,
                   "message": "Installing the spaCy English model"})
-        with uv_runner.Operation(root) as operation:
-            code = self._run(uv_runner.pip_install_command(root, python, requirement,
-                                                           project=kokoro_env.project_dir(root)),
-                             env=uv_runner.environment(root, operation, offline=True), cwd=staging, on_line=keep,
-                             cancel_check=cancel_check)
+        # v0.8.2 Phase 5D (correcting 5C): installing into the Kokoro environment changes it, so it holds the Kokoro
+        # runtime-use lock as a build does -- refused while a Kokoro worker runs, and no worker starts meanwhile. Not
+        # nested: the engine's own unit (``kokoro_env.build``) took and released it before this unit began.
+        from shared import engine_lease
+
+        try:
+            runtime = kokoro_env.hold_runtime_lock(root)
+        except engine_lease.Refused as exc:
+            raise AcquisitionError(str(exc)) from None
+        try:
+            with uv_runner.Operation(root) as operation:
+                code = self._run(uv_runner.pip_install_command(root, python, requirement,
+                                                               project=kokoro_env.project_dir(root)),
+                                 env=uv_runner.environment(root, operation, offline=True), cwd=staging, on_line=keep,
+                                 cancel_check=cancel_check)
+        finally:
+            runtime.release()
         if code != 0:
             raise AcquisitionError("uv could not install the approved spaCy English model ("
                                    + " ".join(line.strip() for line in tail[-PIP_TAIL:] if line.strip()) + ")")

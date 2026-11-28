@@ -31,8 +31,7 @@ proved. Locks, consent and process ownership stay the caller's; the caller's ``r
 from __future__ import annotations
 
 import os
-import shutil
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
@@ -45,17 +44,16 @@ ABSENT = "absent"  # no environment: Kokoro is not installed (Edge and every oth
 READY = "ready"  # this copy's own uv environment, on its managed CPython, with a current receipt
 NOT_READY = "not-ready"  # there, but not vouched for: unfinished, built for another lock or Python, moved, damaged
 
+#: What a person reads (the shared cache build's words, ``shared.engine_env.build_from_cache``).
+NAME = "Kokoro"
 #: The distributions a targeted Kokoro repair always reinstalls (with whatever else fails its RECORD check).
 REPAIR_DISTS = ("kokoro", "misaki", "soundfile", "scipy")
-#: A first load of a new unsigned native file can be refused by Windows Smart App Control while it is evaluated;
-#: the proof is repeated a bounded number of times while that is the only failure (nothing is bypassed).
-APPLICATION_CONTROL_MARKS = ("Application Control policy", "4551")
-PROOF_ATTEMPTS = 3
-
-#: ``run(command, offline) -> (exit code, output lines)``: the caller's contained uv runner.
-Runner = Callable[[list, bool], tuple]
-#: ``prove(python) -> (True/False/None, detail, facts)``: the launcher's Kokoro dependency proof.
-Prover = Callable[[Path], tuple]
+#: v0.8.2 Phase 5D: the build steps Kokoro shares with Chatterbox Turbo live in ``shared.engine_env`` (unchanged).
+APPLICATION_CONTROL_MARKS = engine_env.APPLICATION_CONTROL_MARKS
+PROOF_ATTEMPTS = engine_env.PROOF_ATTEMPTS
+Runner = engine_env.Runner
+Prover = engine_env.Prover
+Result = engine_env.Result
 
 
 @dataclass(frozen=True)
@@ -64,34 +62,35 @@ class State:
     reason: str = ""
 
 
-@dataclass
-class Result:
-    ok: bool
-    message: str = ""
-    #: the cache lacked a file and the caller did not allow a download (nothing was downloaded)
-    needs_download: bool = False
-    #: whether spaCy's English model is installed in the environment afterwards
-    english_model: Optional[bool] = None
-    facts: dict = field(default_factory=dict)
-    #: the packages were synced and their files proved; only the engine proof is left (``proved`` says how it went:
-    #: ``None`` is a proof that could not finish -- unverified, never "broken")
-    installed: bool = False
-    proved: Optional[bool] = None
-
-
 def runtime_dir(root) -> Path:
     """``files/runtime-data/kokoro``: the runtime-use lock and anything a retirement sets aside."""
     return Path(root) / "files" / "runtime-data" / KEY
 
 
 def engine_lock_path(root) -> Path:
-    """Held by every running Kokoro worker (``tts.local_engine_worker``) and by :func:`build`, never waited for: a build
-    is refused while a worker runs, so an environment in use is never changed under it."""
+    """Held by every running Kokoro worker (``tts.local_engine_worker``) and by every change of the environment
+    (:func:`build`, the spaCy model's install), never waited for: a change is refused while a worker runs, and a worker
+    is refused while a change runs (v0.8.2 Phase 5D), so neither ever works under the other."""
     return runtime_dir(root) / "engine.lock"
 
 
 IN_USE_MESSAGE = ("A Kokoro conversion is using the Kokoro voice engine right now, so it was not changed. Let it finish "
                   "(or cancel it), then try again. Nothing was changed.")
+#: v0.8.2 Phase 5D: what a Kokoro worker that cannot have the runtime-use lock says instead of running.
+WORKER_REFUSED_MESSAGE = ("The Kokoro voice engine is in use by another window of this app, or is being installed or "
+                          "repaired right now, so this conversion did not start. Let that finish (or close the other "
+                          "window), then try again. Nothing was changed.")
+LOCK_UNAVAILABLE_MESSAGE = ("whether the Kokoro voice engine is in use could not be checked ({detail}); nothing was "
+                            "changed")
+
+
+def hold_runtime_lock(root, *, busy: str = IN_USE_MESSAGE, wait_s: float = 0.0):
+    """The Kokoro runtime-use lock, held (``engine_lease.FileLock``), or ``engine_lease.Refused`` saying why: a change
+    of the environment takes it before it touches anything, a worker before it loads anything."""
+    from shared import engine_lease
+
+    return engine_lease.take_runtime_lock(engine_lock_path(root), engine=KEY, busy=busy,
+                                          unavailable=LOCK_UNAVAILABLE_MESSAGE, wait_s=wait_s)
 
 
 def env_dir(root) -> Path:
@@ -151,11 +150,6 @@ def uv_problem(root) -> str:
     return ""
 
 
-def _tail(lines: Iterable[str], count: int = 3) -> str:
-    shown = [line.strip() for line in lines if line and line.strip()]
-    return " ".join(shown[-count:])
-
-
 def install_kept_spacy_model(root, run: Runner, log: Callable[[str], None]) -> Optional[bool]:
     """Install spaCy's English model from the verified wheel kept on this computer, offline: ``True`` installed (or
     already there), ``False`` it could not be, ``None`` no kept wheel (the voice setup offers it). A model of another
@@ -195,29 +189,8 @@ def install_kept_spacy_model(root, run: Runner, log: Callable[[str], None]) -> O
 
 def _sync(root, run: Runner, ask_download: Callable[[str], bool], log, *, reinstall=(), refresh=()) -> Result:
     """``uv sync --locked`` of the Kokoro environment from the shared cache: offline first; online only when the cache
-    lacks a file (or *refresh* names damaged cached files) and *ask_download* allows it."""
-    if not refresh:
-        code, lines = run(engine_env.sync_command(root, KEY, offline=True, no_cache=False, reinstall=reinstall), True)
-        if code == 0:
-            return Result(True)
-        if not engine_env.offline_miss(lines):
-            return Result(False, f"uv could not install the Kokoro packages (exit {code}). {_tail(lines)}".strip())
-        why = ("Some of the Kokoro voice engine's packages are not kept on this computer yet, so they cannot be "
-               "installed offline.")
-    else:
-        why = "Some kept Kokoro package files are damaged and must be downloaded again."
-    if not ask_download(why):
-        return Result(False, why + " Nothing was downloaded.", needs_download=True)
-    if refresh:
-        code, lines = run(uv_runner.cache_clean_command(root, refresh), True)
-        if code != 0:
-            return Result(False, f"the damaged kept files could not be removed (exit {code}); nothing was downloaded")
-    log("Downloading the Kokoro packages the app's package cache does not hold yet (each checked against the lock)...")
-    code, lines = run(engine_env.sync_command(root, KEY, offline=False, no_cache=False,
-                                              reinstall=tuple(reinstall) + tuple(refresh)), False)
-    if code != 0:
-        return Result(False, f"uv could not install the Kokoro packages (exit {code}). {_tail(lines)}".strip())
-    return Result(True)
+    lacks a file (or *refresh* names damaged cached files) and *ask_download* allows it (``engine_env.sync_from_cache``)."""
+    return engine_env.sync_from_cache(root, KEY, NAME, run, ask_download, log, reinstall=reinstall, refresh=refresh)
 
 
 def build(root, run: Runner, *, prove: Prover, ask_download: Callable[[str], bool],
@@ -240,14 +213,10 @@ def build(root, run: Runner, *, prove: Prover, ask_download: Callable[[str], boo
         return Result(False, problem + ". Nothing was installed.")
     from shared import engine_lease
 
-    lock = engine_lease.FileLock(engine_lock_path(root))
     try:
-        lock.path.parent.mkdir(parents=True, exist_ok=True)
-        if not lock.acquire():
-            return Result(False, IN_USE_MESSAGE)
-    except OSError as exc:
-        return Result(False, f"whether the Kokoro voice engine is in use could not be checked ({exc}); nothing was "
-                             "changed")
+        lock = hold_runtime_lock(root)
+    except engine_lease.Refused as exc:
+        return Result(False, str(exc))
     try:
         return _build(root, run, prove=prove, ask_download=ask_download, log=log, reinstall=tuple(reinstall),
                       check_cancel=check_cancel)
@@ -256,61 +225,11 @@ def build(root, run: Runner, *, prove: Prover, ask_download: Callable[[str], boo
 
 
 def _build(root: Path, run: Runner, *, prove: Prover, ask_download, log, reinstall: tuple, check_cancel) -> Result:
-    folder = env_dir(root)
-    engine_env.invalidate_receipt(root, KEY)  # an interrupted build never leaves a receipt behind
-    uv_runner.clear_stale_scratch(root)
-    if os.path.lexists(folder) and engine_env.identity_problem(root, KEY):
-        if uv_runner.built_by_uv(folder) and not venv_layout.is_link(folder):
-            log(f"Making the Kokoro environment again ({engine_env.identity_problem(root, KEY)})...")
-            shutil.rmtree(folder)
-        else:
-            moved = engine_env.retire(root, KEY, folder, label="foreign-kokoro",
-                                      note="This folder stood where the app keeps the Kokoro voice engine "
-                                           "(.venv-engines/kokoro) but was not made by the app. It was moved here "
-                                           "whole and never deleted; delete it when you no longer need it.\n")
-            log(f"Something the app did not make stood at .venv-engines/kokoro; it was moved to {moved.parent}.")
-    check_cancel()
-    if not os.path.lexists(folder):
-        log("Creating Kokoro's own Python environment...")
-        code, lines = run(engine_env.venv_command(root, KEY), True)
-        if code != 0 or not python(root).is_file():
-            return Result(False, f"Kokoro's Python environment could not be created. {_tail(lines)}".strip())
-        problem = engine_env.identity_problem(root, KEY)
-        if problem:
-            return Result(False, f"Kokoro's Python environment could not be verified ({problem})")
-    check_cancel()
-    log("Installing the Kokoro voice engine's packages (from the app's package cache when it holds them)...")
-    result = _sync(root, run, ask_download, log, reinstall=tuple(reinstall))
-    if not result.ok:
-        return result
-    check_cancel()
-    for attempt in ("cache", "refresh", None):
-        damaged = engine_env.record_damage(root, KEY)
-        if not damaged:
-            break
-        shown = "; ".join(f"{name}: {why}" for name, why in list(damaged.items())[:3])
-        if attempt is None:
-            return Result(False, f"installed Kokoro files do not match their records ({shown})")
-        log(f"Installed Kokoro files do not match their records ({shown}); reinstalling them...")
-        names = tuple(sorted(damaged))
-        result = (_sync(root, run, ask_download, log, reinstall=names) if attempt == "cache"
-                  else _sync(root, run, ask_download, log, refresh=names))
-        if not result.ok:
-            return result
-    check_cancel()
-    english = install_kept_spacy_model(root, run, log)
-    check_cancel()
-    log("Proving the Kokoro voice engine in its own environment (offline; nothing is downloaded)...")
-    proved, detail, facts = None, "", {}
-    for _attempt in range(PROOF_ATTEMPTS):
-        proved, detail, facts = prove(python(root))
-        if proved is not False or not any(mark in str(detail) for mark in APPLICATION_CONTROL_MARKS):
-            break
-    if proved is not True:
-        return Result(False, f"the Kokoro packages were installed but did not prove to work ({detail})",
-                      english_model=english, facts=dict(facts or {}), installed=True, proved=proved)
-    engine_env.write_receipt(root, KEY, health={"proof": "ok", **dict(facts or {})})
-    return Result(True, "ok", english_model=english, facts=dict(facts or {}), installed=True, proved=True)
+    """The shared cache build (``engine_env.build_from_cache``, under :func:`build`'s lock) with Kokoro's own extra:
+    spaCy's English model from the kept, verified wheel, installed after the files are proved, before the proof."""
+    return engine_env.build_from_cache(root, KEY, NAME, run, prove=prove, ask_download=ask_download, log=log,
+                                       reinstall=reinstall, check_cancel=check_cancel,
+                                       after_sync=lambda: install_kept_spacy_model(root, run, log))
 
 
 def install_temp_bytes() -> int:
@@ -333,29 +252,9 @@ def environment_bytes(platform: Optional[str] = None) -> int:
 
 def download_bytes(root, platform: Optional[str] = None) -> int:
     """The most a Kokoro install downloads into a copy whose package cache holds the base environment's packages: the
-    locked Kokoro artifacts for this platform the base lock does not name (by hash). The PyPI sizes are in the lock."""
+    locked Kokoro artifacts for this platform the base lock does not name (by hash; ``engine_env.cache_download_bytes``).
+    Since v0.8.2 Phase 5D the base no longer carries torch and the rest of the stack Kokoro shared with Chatterbox, so
+    on a fresh copy that is most of the lock; an updated copy's cache still holds them (the figure is an upper bound)."""
     import sys
-    import tomllib
 
-    platform = platform or sys.platform
-    def fits(url: str) -> bool:
-        if platform == "win32":
-            return "win_amd64" in url
-        return "macosx" in url and ("arm64" in url or "universal2" in url)
-
-    try:
-        engine = tomllib.loads((project_dir(root) / "uv.lock").read_text(encoding="utf-8"))
-        base = tomllib.loads((Path(root) / "uv.lock").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return 0
-    known = {artifact.get("hash") for package in base.get("package", [])
-             for artifact in [package.get("sdist", {}), *package.get("wheels", [])] if artifact.get("hash")}
-    total = 0
-    for package in engine.get("package", []):
-        wheels = package.get("wheels", [])
-        chosen = [w for w in wheels if fits(w.get("url", ""))] or [
-            w for w in wheels if w.get("url", "").endswith("-none-any.whl")]
-        artifact = chosen[0] if chosen else package.get("sdist")
-        if artifact and artifact.get("hash") not in known:
-            total += int(artifact.get("size") or 0)
-    return total
+    return engine_env.cache_download_bytes(root, KEY, platform or sys.platform)

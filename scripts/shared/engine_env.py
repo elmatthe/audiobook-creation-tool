@@ -23,6 +23,12 @@ health probe and synthesis:
 * **Retirement.** :func:`retire` moves a superseded environment of an earlier version, whole and on the same volume,
   to ``files/runtime-data/<key>/set-aside/`` with a ``RETIRED-READ-ME.txt`` (the convention OmniVoice set in v0.8.0):
   kept for the owner to delete, never deleted here.
+* **Building from the shared package cache** (v0.8.2 Phase 5D: :func:`build_from_cache`, :func:`sync_from_cache`,
+  :func:`cache_download_bytes`). Kokoro (5C) and Chatterbox Turbo (5D) both start from packages the base environment
+  qualified, so unlike Qwen3 and OmniVoice they sync through the app's repair cache (``uv_runner.cache_dir``): offline
+  first, a download only with the caller's consent, the RECORD-damage ladder, a bounded proof in the engine's own
+  interpreter, the receipt last. Kokoro's steps, moved here unchanged so Chatterbox reuses them instead of a copy; each
+  engine module keeps its own lock, words and extras (Kokoro's spaCy model).
 
 Locks, runtime-use leases, process ownership and cancellation stay the caller's (the engine's own install lock and
 command runner), so this module starts no process and takes no lock.
@@ -32,10 +38,12 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import time
 import uuid
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable, Optional
+from typing import Callable, Iterable, Optional
 
 from shared import uv_runner, venv_integrity, venv_layout
 from tts.engines import registry
@@ -234,3 +242,165 @@ def retire(root, key: str, folder, *, label: str, note: str) -> Path:
         raise
     (holder / RETIRED_NOTE_NAME).write_text(note, encoding="utf-8")
     return destination
+
+
+# --------------------------------------------------------------------------------------------------------------------
+#  Engines that sync through the app's shared package cache (Kokoro since 5C, Chatterbox Turbo since 5D)
+# --------------------------------------------------------------------------------------------------------------------
+#: A first load of a new unsigned native file can be refused by Windows Smart App Control while it is evaluated;
+#: the proof is repeated a bounded number of times while that is the only failure (nothing is bypassed).
+APPLICATION_CONTROL_MARKS = ("Application Control policy", "4551")
+PROOF_ATTEMPTS = 3
+
+#: ``run(command, offline) -> (exit code, output lines)``: the caller's contained uv runner.
+Runner = Callable[[list, bool], tuple]
+#: ``prove(python) -> (True/False/None, detail, facts)``: the engine's own dependency proof.
+Prover = Callable[[Path], tuple]
+
+
+@dataclass
+class Result:
+    ok: bool
+    message: str = ""
+    #: the cache lacked a file and the caller did not allow a download (nothing was downloaded)
+    needs_download: bool = False
+    #: Kokoro only: whether spaCy's English model is installed in the environment afterwards (``None`` elsewhere)
+    english_model: Optional[bool] = None
+    facts: dict = field(default_factory=dict)
+    #: the packages were synced and their files proved; only the engine proof is left (``proved`` says how it went:
+    #: ``None`` is a proof that could not finish -- unverified, never "broken")
+    installed: bool = False
+    proved: Optional[bool] = None
+
+
+def tail(lines: Iterable[str], count: int = 3) -> str:
+    shown = [line.strip() for line in lines if line and line.strip()]
+    return " ".join(shown[-count:])
+
+
+def sync_from_cache(root, key: str, name: str, run: Runner, ask_download: Callable[[str], bool], log, *,
+                    reinstall: Iterable[str] = (), refresh: Iterable[str] = ()) -> Result:
+    """``uv sync --locked`` of *key*'s environment from the shared cache: offline first; online only when the cache
+    lacks a file (or *refresh* names damaged cached files) and *ask_download* allows it. *name* is what a person reads."""
+    reinstall, refresh = tuple(reinstall), tuple(refresh)
+    if not refresh:
+        code, lines = run(sync_command(root, key, offline=True, no_cache=False, reinstall=reinstall), True)
+        if code == 0:
+            return Result(True)
+        if not offline_miss(lines):
+            return Result(False, f"uv could not install the {name} packages (exit {code}). {tail(lines)}".strip())
+        why = (f"Some of the {name} voice engine's packages are not kept on this computer yet, so they cannot be "
+               "installed offline.")
+    else:
+        why = f"Some kept {name} package files are damaged and must be downloaded again."
+    if not ask_download(why):
+        return Result(False, why + " Nothing was downloaded.", needs_download=True)
+    if refresh:
+        code, lines = run(uv_runner.cache_clean_command(root, refresh), True)
+        if code != 0:
+            return Result(False, f"the damaged kept files could not be removed (exit {code}); nothing was downloaded")
+    log(f"Downloading the {name} packages the app's package cache does not hold yet (each checked against the lock)...")
+    code, lines = run(sync_command(root, key, offline=False, no_cache=False, reinstall=reinstall + refresh), False)
+    if code != 0:
+        return Result(False, f"uv could not install the {name} packages (exit {code}). {tail(lines)}".strip())
+    return Result(True)
+
+
+def build_from_cache(root, key: str, name: str, run: Runner, *, prove: Prover, ask_download: Callable[[str], bool],
+                     log: Callable[[str], None], reinstall: tuple = (), check_cancel: Callable[[], None],
+                     after_sync: Optional[Callable[[], Optional[bool]]] = None) -> Result:
+    """Make ``.venv-engines/<key>`` the locked environment and prove it; the receipt is written last. **The caller
+    holds the engine's runtime-use lock** (and the install lock) and owns the processes *run* starts; *check_cancel*
+    raises its cancellation between steps.
+
+    An environment this copy's uv built that no longer fits (moved app folder, another Python) is removed and made
+    again from the cache (uv would delete it whole itself); anything else found there is moved aside whole to
+    ``files/runtime-data/<key>/set-aside/`` (never deleted). An existing environment is synced in place: only what is
+    missing or named in *reinstall* is (re)installed. *after_sync* (Kokoro: its kept spaCy model) runs once the files
+    are proved and before the engine proof; its answer is the result's ``english_model``."""
+    root = Path(root)
+    folder = env_dir(root, key)
+    invalidate_receipt(root, key)  # an interrupted build never leaves a receipt behind
+    uv_runner.clear_stale_scratch(root)
+    if os.path.lexists(folder) and identity_problem(root, key):
+        if uv_runner.built_by_uv(folder) and not venv_layout.is_link(folder):
+            log(f"Making the {name} environment again ({identity_problem(root, key)})...")
+            shutil.rmtree(folder)
+        else:
+            moved = retire(root, key, folder, label=f"foreign-{key}",
+                           note=f"This folder stood where the app keeps the {name} voice engine "
+                                f"({registry.ENGINE_ENVS_DIR}/{key}) but was not made by the app. It was moved here "
+                                "whole and never deleted; delete it when you no longer need it.\n")
+            log(f"Something the app did not make stood at {registry.ENGINE_ENVS_DIR}/{key}; it was moved to "
+                f"{moved.parent}.")
+    check_cancel()
+    python = env_python(root, key)
+    if not os.path.lexists(folder):
+        log(f"Creating {name}'s own Python environment...")
+        code, lines = run(venv_command(root, key), True)
+        if code != 0 or not python.is_file():
+            return Result(False, f"{name}'s Python environment could not be created. {tail(lines)}".strip())
+        problem = identity_problem(root, key)
+        if problem:
+            return Result(False, f"{name}'s Python environment could not be verified ({problem})")
+    check_cancel()
+    log(f"Installing the {name} voice engine's packages (from the app's package cache when it holds them)...")
+    result = sync_from_cache(root, key, name, run, ask_download, log, reinstall=reinstall)
+    if not result.ok:
+        return result
+    check_cancel()
+    for attempt in ("cache", "refresh", None):
+        damaged = record_damage(root, key)
+        if not damaged:
+            break
+        shown = "; ".join(f"{dist}: {why}" for dist, why in list(damaged.items())[:3])
+        if attempt is None:
+            return Result(False, f"installed {name} files do not match their records ({shown})")
+        log(f"Installed {name} files do not match their records ({shown}); reinstalling them...")
+        names = tuple(sorted(damaged))
+        result = (sync_from_cache(root, key, name, run, ask_download, log, reinstall=names) if attempt == "cache"
+                  else sync_from_cache(root, key, name, run, ask_download, log, refresh=names))
+        if not result.ok:
+            return result
+    check_cancel()
+    extra = after_sync() if after_sync is not None else None
+    check_cancel()
+    log(f"Proving the {name} voice engine in its own environment (offline; nothing is downloaded)...")
+    proved, detail, facts = None, "", {}
+    for _attempt in range(PROOF_ATTEMPTS):
+        proved, detail, facts = prove(python)
+        if proved is not False or not any(mark in str(detail) for mark in APPLICATION_CONTROL_MARKS):
+            break
+    if proved is not True:
+        return Result(False, f"the {name} packages were installed but did not prove to work ({detail})",
+                      english_model=extra, facts=dict(facts or {}), installed=True, proved=proved)
+    write_receipt(root, key, health={"proof": "ok", **dict(facts or {})})
+    return Result(True, "ok", english_model=extra, facts=dict(facts or {}), installed=True, proved=True)
+
+
+def cache_download_bytes(root, key: str, platform: str) -> int:
+    """The most an install of *key* downloads into a copy whose package cache holds the base environment's packages:
+    the engine lock's artifacts for *platform* the base lock does not name (by hash). The PyPI sizes are in the lock."""
+    import tomllib
+
+    def fits(url: str) -> bool:
+        if platform == "win32":
+            return "win_amd64" in url
+        return "macosx" in url and ("arm64" in url or "universal2" in url)
+
+    try:
+        engine = tomllib.loads((project_dir(root, key) / "uv.lock").read_text(encoding="utf-8"))
+        base = tomllib.loads((Path(root) / "uv.lock").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0
+    known = {artifact.get("hash") for package in base.get("package", [])
+             for artifact in [package.get("sdist", {}), *package.get("wheels", [])] if artifact.get("hash")}
+    total = 0
+    for package in engine.get("package", []):
+        wheels = package.get("wheels", [])
+        chosen = [w for w in wheels if fits(w.get("url", ""))] or [
+            w for w in wheels if w.get("url", "").endswith("-none-any.whl")]
+        artifact = chosen[0] if chosen else package.get("sdist")
+        if artifact and artifact.get("hash") not in known:
+            total += int(artifact.get("size") or 0)
+    return total
