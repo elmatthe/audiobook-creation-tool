@@ -198,10 +198,10 @@ unknown paths and ACL-locked folders. Retention rules for agents' scratch and ga
 
 ## 11. Direction (Approved future; none of it is built)
 
-The active plan `files/plans/Developer-Experience-Upgrade.md` (Revision 11) sets the v0.8.2 direction: Phases 0 to 3 are done (documentation,
+The active plan `files/plans/Developer-Experience-Upgrade.md` (Revision 12) sets the v0.8.2 direction: Phases 0 to 3 are done (documentation,
 the simplified verification gate, cleanup, uv feasibility on Windows and macOS); **Phase 4, base provisioning through uv, is done**
 (accepted natively on Windows and macOS); **Phase 5A, the engine registry and Qwen3 in `.venv-engines/qwen3`, and Phase 5B, OmniVoice in
-`.venv-engines/omnivoice`, are done on Windows** (above; a combined native macOS acceptance is owed). Still to come: 5C/5D Kokoro and
+`.venv-engines/omnivoice`, are done on Windows and accepted natively on macOS** (above). Still to come: 5C/5D Kokoro and
 Chatterbox Turbo **isolated** into their own environments, 6 migration and legacy retirement, 7 user-facing documentation and
 deterministic distributions (VERSION becomes 0.8.2 only then), 8 performance and native qualification readiness, 9 independent Codex
 review. **Not implemented today**: isolated Kokoro or isolated Chatterbox on Windows. Do not duplicate the plan here.
@@ -223,9 +223,10 @@ review. **Not implemented today**: isolated Kokoro or isolated Chatterbox on Win
 - **Qwen3 through uv (Phase 5A).** Every Qwen3 install or rebuild downloads about 3.1 GB again (no package cache, A4/D-8); proved on
   HOME-PC only (one machine, one GPU); real synthesis on the new environment awaits a separately authorized run; a uv scratch folder left
   by a killed operation is cleared only once its owner is provably gone (folders from before owner records are kept).
-- **OmniVoice through uv (Phase 5B).** Every OmniVoice install or rebuild downloads about 3.7 GB of packages again (no package cache,
-  A4/D-8) and needs about twice the environment's size free while uv unpacks; proved on HOME-PC only (Windows, one GPU) and without a
-  model load or synthesis on the new environment; the Mac route is implemented but not yet run natively (owed on HOME-MacOS).
+- **OmniVoice through uv (Phase 5B).** Every OmniVoice install or rebuild downloads its packages again (no package cache, A4/D-8: about
+  3.7 GB on Windows, about 0.25 GB on an Apple Silicon Mac) and needs about twice the environment's size free while uv unpacks; proved
+  on HOME-PC (Windows, one GPU; no model load or synthesis on the new environment) and natively on HOME-MacOS (one M4 Pro: install,
+  cancel, repair, the real model load and one short synthesis smoke on MPS float32; no quality or parity claim).
 - **Engines.** Two app copies can run Qwen3 and OmniVoice on one GPU together; OmniVoice outputs can reach full scale; Qwen3 is English-only
   and slow (RTF about 1.35); Chatterbox says "Tamar" wrongly and has frozen pause tuning (Decisions 2026-11-25); the 900 s worker stall deadline
   was measured only on CUDA.

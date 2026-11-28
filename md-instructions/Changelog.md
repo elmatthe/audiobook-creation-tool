@@ -31,7 +31,7 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
-**Changed (the OmniVoice voices get their own uv-built environment, v0.8.2 Phase 5B, 2026-11-28; Windows, agent-verified)**
+**Changed (the OmniVoice voices get their own uv-built environment, v0.8.2 Phase 5B, 2026-11-28; Windows and, natively, macOS; agent-verified)**
 - The OmniVoice voice engine is now installed by uv into its own folder beside the app's environment, `.venv-engines\omnivoice`, from a
   locked project that ships with the app (`scripts/tts/engines/omnivoice/`). It installs exactly the same packages as v0.8.1: 88 on
   Windows (torch 2.8.0 with CUDA 12.8 from PyTorch's own index) and 86 on an Apple Silicon Mac (torch 2.8.0 from PyPI), the same versions

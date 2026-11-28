@@ -17,8 +17,9 @@ from shared import engine_env, uv_runner, venv_layout
 
 from test_qwen3_runtime import make_engine_project, make_managed_python, make_uv_engine
 
-pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Qwen3, the one engine under .venv-engines since "
-                                "Phase 5A, is Windows-only; OmniVoice, Kokoro and Chatterbox follow in 5B-5D")
+pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Qwen3 is Windows-only, and these tests build "
+                                "Windows-shaped stand-ins of its .venv-engines environment (on a Mac the shared code "
+                                "is proved through OmniVoice's engine)")
 KEY = "qwen3"
 
 

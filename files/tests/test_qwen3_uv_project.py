@@ -146,7 +146,7 @@ def test_the_lock_identity_a_receipt_binds_to_ignores_line_endings(tmp_path):
 
 @pytest.mark.parametrize("profile_word", ["--no-dev", "--locked", "--no-cache", "--compile-bytecode"])
 def test_the_production_sync_is_locked_cacheless_and_compiled(profile_word):
-    command = engine_env.sync_command(REPO, "qwen3")
+    command = engine_env.sync_command(REPO, "qwen3", platform="win32")  # Qwen3 is installed on Windows only
     assert profile_word in command
     assert "--link-mode" in command and command[command.index("--link-mode") + 1] == "copy"  # never a hardlink
     assert "--offline" not in command and "--upgrade" not in command and "--refresh" not in command

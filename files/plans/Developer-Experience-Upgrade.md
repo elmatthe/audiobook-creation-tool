@@ -25,6 +25,13 @@
 > `.venv-engines/omnivoice` from its own locked project (exact v0.8.1 parity: 88 Windows and 86 macOS artifacts), the model manifest
 > now holds the model only, and an earlier engine is kept working until the new one is proved. No requirement changed. The record is
 > under 5B; **next is the combined native macOS acceptance of 5A and 5B on HOME-MacOS** (Handoff), then 5C on its own prompt.
+> **Revision 12 (2026-11-28, combined native macOS acceptance of 5A and 5B on HOME-MacOS; agent-run, one owner-supervised launch,
+> not independently reviewed):** the 5A regression ran (no production defect; four test-portability defects of 5A/5B corrected: seven failing ids and 19 unexpected skips;
+> the pre-existing Windows-only test debt accounted by id against 930ade9); OmniVoice installed natively through the production
+> `build_engine` (86/86, clone, bytecode, no cache), cancelled once, proved with the real model load on MPS float32, one real
+> synthesis smoke, a damaged file found and a repair completed; the earlier nested engine kept working and was retired whole; one
+> macOS ZIP built and inspected. No requirement or production code changed. The record is under 5B; **next is Phase 5C (Kokoro) on
+> HOME-PC** on its own prompt.
 > **Revision 5 amendment R1 (2026-11-25):** Phase 1A-1 failed independent review; the R1 remediation corrected its contracts without changing this architecture (record under 1A-1).
 > **Revision 5 amendment R3 (2026-11-27):** the R2 remediation failed its independent review; R3 corrected six bounded groups (startup and launch admission, synthetic outputs and stage 0, independent accounting and explained stops, privacy, the Qwen3 selfcheck, documentation) without changing this architecture (record under 1A-1).
 > **Revision 5 amendment R2 (2026-11-26):** the R1 remediation failed its independent review; after a compatibility discovery and planning stop, the owner decided D-R2-1 to D-R2-5 and R2 corrected the remaining contracts without changing this architecture (record under 1A-1).
@@ -492,8 +499,9 @@ Every checkpoint follows §2. Each is separately reviewed; sub-checkpoints are i
     modules and the v3-planning and v3-supervisor guarded groups: 1,783 + 294 + 75 passed, 92 policy-named skips).
   - *Exit criteria on Windows: met.* Legacy paths kept on purpose (seams with removal criteria in `Handoff.md`): the sealed-package
     seam's pip route into the nested place (Phase 6); support for an earlier nested or `.venv-qwen3` engine; the nested carry protocol
-    (OmniVoice until 5B); `qwen3-requirements.txt`/`qwen3-artifacts.json` as parity references. Owed: native macOS regression of the
-    shared changes (Qwen3 itself is not offered there); an authorized real synthesis smoke on the new environment; independent review.
+    (OmniVoice until 5B); `qwen3-requirements.txt`/`qwen3-artifacts.json` as parity references. The native macOS regression of the
+    shared changes ran in the combined acceptance (Revision 12, record under 5B). Owed: an authorized real Qwen3 synthesis smoke on
+    the new environment; independent review.
 
 ### 5B — Migrate OmniVoice
 
@@ -545,8 +553,58 @@ Every checkpoint follows §2. Each is separately reviewed; sub-checkpoints are i
     `scripts/tts/engines/{qwen3,omnivoice}/{pyproject.toml,uv.lock}`, `omnivoice_manifest.json` and `omnivoice_packages.json`
     byte-identical to the commit; no `.venv*`, cache, runtime data, tests, wheels or weights; no CRLF text member. SHA-256 Windows
     `ebfb054d…a3`, macOS `37759658…51`. Not published; VERSION 0.8.1.
-  - *Exit criteria on Windows: met.* Owed: the combined native macOS acceptance (Handoff, Phase 5B, A-D); a model load and real
-    synthesis on the new environment (owner authorization); independent review. Legacy paths kept on purpose (Handoff seams): support for
+  - *Combined native macOS acceptance of 5A and 5B (Revision 12, 2026-11-28, HOME-MacOS, M4 Pro, 24 GiB, macOS 27; candidate
+    `6f08bee` plus the test corrections below; agent-run, one owner-supervised launch, not independently reviewed).* **A+C** (one
+    focused request, 22 modules): `2026-11-28_093403_focused_9578` FAIL, kept (1,276 passed, 138 failed, 81 errors, 47 skipped; 267 s).
+    By id against a clone of 930ade9: 179 failing ids are identical there; 31 more are 5B's renamed successors in the same category
+    (tests that ask as Windows through the `_system` seam and then reach `winreg`, `msvcrt` or `_winapi`); one is environmental
+    (`test_the_app_python_location_agrees_with_setup_and_the_integrity_check` fails in any checkout whose `.venv` is still the v0.8.1
+    one); one passed alone (`test_a_supervised_step_cancelled_is_stopped_reaped_and_forgotten`); seven ids and the 19 unexpected skips
+    were four 5A/5B test-portability defects, corrected: the Qwen3 sync test now asks Windows' command (Qwen3 installs only there; macOS correctly uses `clone`), the
+    `packages_sha256` pin holds each platform's identity (the Mac's `3d98081ba232…` equals a real v0.8.1 Mac receipt), two reference
+    tests judge the Windows-shaped sandbox as Windows (`sys.platform`), and `test_engine_env.py`'s skip reason was false since 5B
+    (corrected; its 19 skips named by the darwin `qwen3-windows-only` rule, max 27). Quick `…_093143_quick_ac8f` and
+    `…_094528_quick_4562` PASS; focused `…_094537_focused_3c81` PASS (29 passed, 19 policy-named skips, scope 6/6); the rule change
+    moved `test_macos_p1b_gate.py`'s pin of it (8 to 27, and the new reason), focused `…_101529_focused_a31e` PASS (41 passed, 19
+    policy-named skips) and the final quick `…_101543_quick_46f9` PASS. No production
+    defect. **B, native** (disposable copy extracted from the D ZIP; stage 0 offline from the pinned archives in 2.4 s; base set up in
+    about 37 s, offline from a clone of the 3B uv cache): a v0.8.1 nested engine (an APFS clone of the owner's, re-pointed at a clone of
+    the legacy interpreter, with a SYNTHETIC version-2 receipt copied from the owner's real one and labelled so) READY and in use, and
+    a `.venv-omnivoice` stand-in. The production `build_engine` under `InstallLock` with `qwen3_setup.run_command`: cancelled 1.3 s in
+    (about 131 MB in uv's scratch): receipt `created`, scratch cleared, the earlier engine still in use, stand-ins hash-identical; then
+    to the end, re-syncing in place: 12.3 s (`Prepared 86 packages in 4.35s`, `Installed 86 packages in 411ms`, `Bytecode compiled
+    13136 files in 3.23s`, RECORD about 2.7 s), the earlier engine imported torch and omnivoice and ran an MPS kernel during the
+    sync. 86/86 by name and version (torch's `WHEEL` tag differs from its file name exactly as in the v0.8.1 engine; its RECORD hashes
+    equal that engine's except two path-bearing launchers), no pip, no hard link, 41,856 files, 1.21 GB logical, about 1.26 GiB
+    physical, peak uv scratch 0.93 GB, deepest file 190 and native library 148 characters below the copy (the depth rule is
+    Windows-only). Identity, listing and RECORD clean; no-load proof in the engine's own `-I` interpreter: version and isolation
+    problems none, imports 15.1 s cold, torch/torchaudio 2.8.0, omnivoice 0.2.1, arm64, base the managed CPython, float32 kernels on
+    MPS and on the CPU = 2048. The model (an APFS clone of the owner's) verified against the manifest through `acquire_model` with
+    an opener that refuses any download (0 bytes). **The production `prove` with the real offline model load**: MPS float32, load
+    1.88 s, worker 5.05 s, footprint 2,967 MiB, `network_attempts` 0, no socket seen; `record_proved`, then the nested engine and the
+    sibling moved whole (content hashes equal), the app's `.venv` unchanged. **Synthesis smoke** (owner-authorized) through
+    `omnivoice_synth.omnivoice_file_to_mp3`, OmniVoice Male 1, "The audiobook creation tool is working correctly.": the new engine's
+    interpreter, MPS float32 by default, model 2.41 s, clone prompt built from the shipped reference in 2.09 s (its identity inputs
+    equal the owner's v0.8.1 prompt's; its bytes differ), one chunk, 2.95 s of audio in 8.9 s, 18.5 s in all; the MP3 decodes (24
+    kHz mono), RMS -16.9 dBFS, peak 0.877, 79% of 20 ms frames above -40 dBFS; no worker, job folder or held lock left; no socket.
+    Not claimed: perceptual quality, word coverage or synthesis parity. **Damage and repair**: a changed `omnivoice/__init__.py`
+    found by the RECORD check (the cheap check still says ready, by design); the rejection recorded through `reject_ready_engine`;
+    the repair removed only this app's own engine and rebuilt it, 14.6 s, RECORD clean, proved again with the model load (load 2.34 s)
+    and recorded ready; set-aside, model and base hash-identical. **D**: one owner-supervised launch of the copy with `open`: its own
+    `.venv` ran `launcher.py` (process path and its own logs), started 11 s after `open` (first launch after setup: the one-time
+    Kokoro proof); the owner saw exactly Edge, Kokoro and OmniVoice offered, OmniVoice ready, no Qwen3 or Chatterbox, and closed the
+    window after a reminder (the process then exited by itself; it was never signalled). `release.py` in
+    a disposable LF clone of `6f08bee`: the macOS ZIP (SHA-256 `172a98bf…a1`, 215 members, 12.3 MiB) carries the six engine and
+    manifest files byte-identical to the commit, the base project, stage 0 and a `0755` launcher; no `.venv*`, cache, runtime data,
+    tests, private file or weights; no CRLF text member (the Windows ZIP was also built by that route and removed with the clone).
+    Downloads: OmniVoice packages about 0.62 GB (131 MB + 247 MB + 247 MB), FFmpeg about 54 MB, NLTK 4.3 MB; no model, no Qwen3
+    package, no base package, no uv or Python. Every protected location (the owner's `.venv`, nested engine, runtime stores, legacy
+    interpreter, default uv/pip/HF/torch folders) identical before and after (two stdlib bytecode files the agent's own helper wrote
+    into the legacy interpreter were removed). Routine verification about 7 minutes. Owed on Windows (HOME-PC): a direct run of the
+    five changed test modules (`test_qwen3_uv_project.py`, `test_omnivoice_setup.py`, `test_omnivoice_reference.py`,
+    `test_engine_env.py`, `test_macos_p1b_gate.py`); no production code changed.
+  - *Exit criteria on Windows and macOS: met.* Owed: a model load and real synthesis on the new environment on Windows (owner
+    authorization); independent review. Legacy paths kept on purpose (Handoff seams): support for
     an earlier nested or sibling engine, `omnivoice_packages.json`, the `nested` placement, the carry protocol (Phase 6).
 
 ### 5C — Isolate Kokoro

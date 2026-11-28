@@ -391,9 +391,9 @@
       },
       {
         "id": "qwen3-windows-only",
-        "max": 8,
-        "pattern": "^(the\\ guard\\ is\\ a\\ Windows\\ named\\ mutex;\\ Qwen3\\ is\\ Windows\\-only|the\\ guard\\ is\\ a\\ Windows\\ named\\ mutex|no\\ Qwen3\\ environment\\ or\\ Base\\ model\\ on\\ this\\ machine)$",
-        "why": "Qwen3-TTS is SKIPPED BY OWNER DECISION on macOS (Q2=A, 2026-11-16): not offered there, and refused by the P4C engine policy; these tests need a Windows mutex or a Qwen3 environment."
+        "max": 27,
+        "pattern": "^(Qwen3\\ is\\ Windows\\-only,\\ and\\ these\\ tests\\ build\\ Windows\\-shaped\\ stand\\-ins\\ of\\ its\\ \\.venv\\-engines\\ environment\\ \\(on\\ a\\ Mac\\ the\\ shared\\ code\\ is\\ proved\\ through\\ OmniVoice's\\ engine\\)|the\\ guard\\ is\\ a\\ Windows\\ named\\ mutex;\\ Qwen3\\ is\\ Windows\\-only|the\\ guard\\ is\\ a\\ Windows\\ named\\ mutex|no\\ Qwen3\\ environment\\ or\\ Base\\ model\\ on\\ this\\ machine)$",
+        "why": "Qwen3-TTS is SKIPPED BY OWNER DECISION on macOS (Q2=A, 2026-11-16): not offered there, and refused by the P4C engine policy; these tests need a Windows mutex or a Qwen3 environment, or (test_engine_env.py, v0.8.2 Phase 5A) build Windows-shaped stand-ins of its .venv-engines environment."
       },
       {
         "id": "local-fixture-absent",

@@ -335,6 +335,7 @@ def sandbox(tmp_path, monkeypatch):
 
 def test_the_environment_must_hold_exactly_the_pinned_packages(sandbox, monkeypatch):
     monkeypatch.setattr(ov, "_system", lambda: "win32")  # Windows' 88-wheel set (torch +cu128), asked on any host
+    monkeypatch.setattr(sys, "platform", "win32")  # and its engine judged as Windows lays it out (the sandbox's shape)
     assert ov.environment_status() == (False, ov.NOT_INSTALLED_MESSAGE)
     sandbox.make_env()
     # v0.8.0 Phase 3: exactly the pinned set is not enough on its own -- it is unchecked until the installer proves it
@@ -366,6 +367,7 @@ def test_the_model_is_ready_only_after_a_full_verification_and_stays_ready_until
 
 def test_availability_says_why_in_order_and_never_offers_an_install_without_a_gpu(sandbox, monkeypatch):
     monkeypatch.setattr(ov, "_system", lambda: "win32")  # Windows' order and words, asked on any host (macOS P4B seam)
+    monkeypatch.setattr(sys, "platform", "win32")  # and its engine judged as Windows lays it out (the sandbox's shape)
     monkeypatch.setattr(ov, "platform_supported", lambda: False)
     assert ov.voice_availability("omnivoice-male-1") == (False, ov.platform_reason())
     monkeypatch.setattr(ov, "platform_supported", lambda: True)

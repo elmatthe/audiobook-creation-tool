@@ -7,22 +7,22 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 ## Execution Snapshot
 
 - **Date:** 2026-11-28
-- **Last agent:** Claude Code (Opus 5.5), v0.8.2 Phase 5B (OmniVoice into `.venv-engines/omnivoice` through uv)
-- **Machine:** HOME-PC (Windows 11, RTX 5070), development checkout `C:\ACT-Dev`; disposable roots only under `files/run-temp/`
-- **Branch:** `0.8.2` (long-running, from published v0.8.1). The owner's primary checkout and its uncommitted work were not touched
-- **Status:** Phase 5B COMPLETE on Windows on `0.8.2` (agent-verified, not independently reviewed): OmniVoice installs through uv into `.venv-engines/omnivoice` from its own locked project (exact v0.8.1 parity: 88 Windows and 86 macOS artifacts, torch 2.8.0+cu128 from the explicit CUDA 12.8 index on Windows), `omnivoice_manifest.json` holds the model and its licences only, and an earlier engine is kept in use until the new one is proved (one real production install, one interrupted install, a damaged-file repair, imports and a CUDA kernel from the new engine; no model load). Phase 5A stays complete on Windows. A **combined native macOS acceptance of 5A and 5B is owed** (Open Issues, Phase 5B). VERSION stays 0.8.1; nothing merged, tagged or released
-- **Active plan:** `files/plans/Developer-Experience-Upgrade.md` (Revision 11)
-- **Current phase:** Phase 5B complete on Windows; **next is the combined macOS acceptance on HOME-MacOS**, then Phase 5C (Kokoro) on its own prompt after the owner reviews 5B
-- **Recommended next execution tier:** owner review of 5A and 5B; the combined macOS acceptance (Open Issues, Phase 5B, steps A-D); optionally the authorized Qwen3 or OmniVoice synthesis smoke (Pending Owner Decisions); then 5C on HOME-PC
-- **Last verification:** v0.8.2 Phase 5B on HOME-PC, agent-run, not independent (Verification and Evidence). The last full gate, on 87dd2bf (2026-11-22), is FAIL/BLOCKED and does not describe this candidate
-- **Manual gate:** owner review of 5A and 5B (and of Phase 4); the combined macOS acceptance; the synthesis-smoke authorizations; owner listening to four regenerated Shadow Slave MP3s; owner decisions D-2 to D-4 and the `files/run-temp/` ignore recommendation; the owner-acceptance items below
-- **Relevant evidence:** `C:\ACT-Dev\files\dev-work\verification-gate\outputs\` (the Phase 5B runs are named under Verification and Evidence); native-proof summaries in `C:\ACT-Dev\files\run-temp\p5b\ev\` (5B) and `n5-ev\` (5A) (local, never committed)
-- **Next exact action:** the owner reviews 5B; on HOME-MacOS, fast-forward and run the combined acceptance (Open Issues, Phase 5B); then Phase 5C on its own prompt. The interim heavyweight rule (GATE.md) stays in force. Do not merge, tag or release
+- **Last agent:** Claude Code (Opus 5.5), v0.8.2 combined native macOS acceptance of Phases 5A and 5B
+- **Machine:** HOME-MacOS (Apple M4 Pro, 24 GiB, macOS 27), the owner's primary macOS checkout; disposable roots only under the ignored `files/dev-work/p5bm/`
+- **Branch:** `0.8.2` (long-running, from published v0.8.1). The owner's uncommitted work and every existing environment and store were not touched (protected locations identical before and after)
+- **Status:** Phases 5A and 5B COMPLETE on Windows and macOS on `0.8.2` (agent-verified, not independently reviewed). The combined macOS acceptance ran on candidate `6f08bee`: the 5A regression found no production defect (four 5A/5B test-portability defects corrected; the pre-existing Windows-only test debt accounted by id); OmniVoice installed natively through the production installer (86/86, clone, bytecode, no cache), cancelled once, proved with the **real model load** on MPS float32, one **real synthesis smoke** passed, a damaged file found and a **repair completed**; one owner-supervised launch; one macOS ZIP inspected. VERSION stays 0.8.1; nothing merged, tagged or released
+- **Active plan:** `files/plans/Developer-Experience-Upgrade.md` (Revision 12)
+- **Current phase:** Phases 5A and 5B complete; **next is Phase 5C (Kokoro isolation) on HOME-PC**, on its own prompt
+- **Recommended next execution tier:** Phase 5C on HOME-PC, starting with the small Windows run of the five changed test modules (Open Issues, Phase 5B); optionally the authorized Qwen3 or Windows OmniVoice synthesis smoke (Pending Owner Decisions)
+- **Last verification:** the combined macOS acceptance on HOME-MacOS, agent-run, not independent (Verification and Evidence). The last full gate, on 87dd2bf (2026-11-22), is FAIL/BLOCKED and does not describe this candidate
+- **Manual gate:** owner review of 5A, 5B and this acceptance (and of Phase 4); the Qwen3 and Windows OmniVoice synthesis-smoke authorizations; owner listening to four regenerated Shadow Slave MP3s; owner decisions D-2 to D-4 and the `files/run-temp/` ignore recommendation; the owner-acceptance items below
+- **Relevant evidence:** HOME-MacOS `files/dev-work/verification-gate/outputs/` (runs named under Verification and Evidence) and `files/dev-work/p5bm/ev/` (the native scenarios' JSON-lines logs, hashes and archive inspection; local, ignored); HOME-PC `C:\ACT-Dev\files\run-temp\p5b\ev\` (5B) and `n5-ev\` (5A)
+- **Next exact action:** on HOME-PC, fast-forward and start Phase 5C on its own prompt; first run the five changed test modules directly (Open Issues, Phase 5B). The interim heavyweight rule (GATE.md) stays in force. Do not merge, tag or release
 
 ## In Progress
 
-**Phase 5B (OmniVoice on uv) is committed on `0.8.2`, verified on Windows** (agent-verified, not independently reviewed). Nothing is in
-progress; the combined native macOS acceptance of 5A and 5B is owed (Open Issues). OmniVoice installs only through uv from
+**Phase 5B (OmniVoice on uv) is committed on `0.8.2`, verified on Windows and, in the combined acceptance with 5A, natively on macOS**
+(agent-verified, not independently reviewed). Nothing is in progress. OmniVoice installs only through uv from
 `scripts/tts/engines/omnivoice/` (`pyproject.toml` + `uv.lock`: the 88 v0.8.1 Windows artifacts, torch/torchaudio 2.8.0+cu128 only from
 the explicit CUDA 12.8 index; the 86 PyPI artifacts on an Apple Silicon Mac; no package cache) into `.venv-engines/omnivoice`, through
 `shared/engine_env.py` and `shared/uv_runner.py`; a RECORD check of every installed file and the worker's existing probe come before the
@@ -54,36 +54,32 @@ layouts (neither engine's production installer uses it any more: Qwen3 since 5A,
 Status words: **FAIL**, **BLOCKED** (could not run), **NOT RUN**, **PENDING** (owner), **UNVERIFIED**. Agent-reported verification is not independent
 review. Items marked (?) could not be proven closed from the record and are kept on purpose.
 
-**Phase 5B (OmniVoice on uv; agent-verified on Windows, not independently reviewed)**
-- **Combined native macOS acceptance OWED (HOME-MacOS; covers 5A's owed regression and 5B), one session.** Fast-forward the owner's
-  macOS checkout to the 5B commit; record `git status --porcelain` and a listing of any `.venv/engines/omnivoice` and `.venv-omnivoice`
-  before and after (the owner's uncommitted work and every existing engine must be untouched); expensive work only in disposable copies
-  under the ignored `files/dev-work/p5bm/`. Nothing else is authorized by this procedure: no model download or load, no synthesis.
-  - **A. 5A regression:** `verify.py --mode quick`; `verify.py --mode focused` with the 14 modules listed under Phase 5A below.
-  - **B. OmniVoice on uv, the Mac route:** focused `test_omnivoice_uv_project.py`, `test_omnivoice_setup.py`, `test_omnivoice_layout.py`,
-    `test_omnivoice_reference.py`, `test_omnivoice_synth.py`, `test_engine_env.py`, `test_uv_provisioning.py`. Then in a disposable copy
-    (a copy of `scripts/`, the managed CPython and uv, a stand-in nested `.venv/engines/omnivoice` and `.venv-omnivoice`, no model), the
-    production `omnivoice_setup.build_engine` under `InstallLock` with `qwen3_setup.run_command`, as HOME-PC ran it (driver pattern under
-    Verification and Evidence, Phase 5B): once cancelled mid-download (the stand-ins unchanged, the earlier engine still the one in use,
-    receipt `created`, uv scratch cleared), then to the end (expect 86 PyPI packages, about 0.25 GB downloaded, clone links, bytecode
-    compiled); `listing_problem`, `engine_identity_problem` and the RECORD check empty; in the engine's own interpreter (`-I`) the worker's
-    `version_problems` and `isolation_problems` empty, imports of torch 2.8.0, torchaudio and omnivoice 0.2.1, and a float32 kernel on MPS
-    and on the CPU (no model load); `record_proved`, then `retire_nested` and `retire_legacy` (stand-ins moved whole, hashes equal); one
-    changed file found by the RECORD check; a rejected engine's repair removes only this app's own engine (cancel it once uv has made the
-    new folder). Record size, file count, deepest path below the copy and that no file is a hard link.
-  - **C. Shared code, macOS side:** focused `test_engine_registry.py`, `test_optional_tts_setup.py`, `test_venv_recovery.py`,
-    `test_release_packaging.py`, `test_epub_retirement.py`, `test_macos_p1b_containment.py`, `test_macos_p1b_gate.py`,
-    `test_bootstrap_host_macos.py`, `test_local_engine_worker.py`, `test_cleanup_engine_lease.py`, `test_cleanup_worker.py`,
-    `test_application_source_boundary.py` (A and C may be one focused request).
-  - **D. Owner-supervised:** one launch of a uv copy to the window (as in Phase 4); one macOS ZIP from `release.py` in a disposable clone
-    with `core.autocrlf=false` and `core.eol=lf`, inspected: `scripts/tts/engines/{qwen3,omnivoice}/{pyproject.toml,uv.lock}`,
-    `scripts/tts/omnivoice_manifest.json` and `omnivoice_packages.json` present; no `.venv*`, cache, weights or runtime data.
-  Report run ids, timings, downloads and disk; a failure is kept as evidence, never rewritten.
-- **Not run:** a model load or real OmniVoice synthesis on the new environment (no authorization; the smallest smoke is proposed under
-  Pending Owner Decisions); the production probe's load stage on the new engine (the native proof ran the worker's own version,
-  isolation, import and CUDA-kernel checks in the engine without loading the model, then recorded the engine from that result); a
-  completed native repair rebuild (the repair ran to the new `uv venv` and the start of the download, then was cancelled; the rebuild
-  itself is the install path proved above).
+**Phase 5B (OmniVoice on uv; agent-verified on Windows and natively on macOS, not independently reviewed)**
+- **Combined native macOS acceptance DONE (HOME-MacOS, 2026-11-28, candidate `6f08bee`; steps A-D; results under Verification and
+  Evidence and in the plan's 5B record).** No production defect. Corrected (test-only, 5A/5B portability): the Qwen3 sync test asks
+  Windows' command; the `packages_sha256` pin holds each platform's identity; two reference tests judge the Windows-shaped sandbox as
+  Windows; `test_engine_env.py`'s false skip reason (its 19 skips named by the darwin `qwen3-windows-only` rule, max 8 to 27).
+  The procedure that stood here is retired (`git show 6f08bee:md-instructions/Handoff.md`).
+- **Owed on Windows (HOME-PC, small):** a direct run of the five changed modules, `test_qwen3_uv_project.py`,
+  `test_omnivoice_setup.py`, `test_omnivoice_reference.py`, `test_engine_env.py` and `test_macos_p1b_gate.py` (all must still pass
+  there; the gate policy change is darwin-only, and `test_macos_p1b_gate.py` pins it, 8 to 27). No shared production code changed, so nothing else is owed.
+- **Pre-existing on macOS, accounted, not fixed (the owed Option A test-portability drop):** in the 22 modules of the A+C request, 210
+  failing ids are tests that ask as Windows through the `_system` seam or a Windows-shaped stand-in and then reach `winreg`, `msvcrt` or
+  `_winapi` (179 identical on a 930ade9 clone; 31 are 5B's renamed successors of the same tests, chiefly in `test_omnivoice_layout.py`,
+  `test_omnivoice_setup.py`, `test_cleanup_engine_lease.py`, `test_optional_tts_setup.py`, `test_venv_recovery.py`); one is
+  environmental (`test_optional_tts_setup.py::test_the_app_python_location_agrees_with_setup_and_the_integrity_check` fails in any
+  checkout whose `.venv` is still the v0.8.1 one, as this owner checkout's is); one passed alone
+  (`test_macos_p1b_containment.py::test_a_supervised_step_cancelled_is_stopped_reaped_and_forgotten`, once, in the 22-module run).
+  The native install path these tests cannot reach on a Mac was proved for real instead.
+- **Run on macOS for the first time (owner-authorized):** the production probe's model load on the new engine (MPS float32, load
+  1.88 s) and one real synthesis smoke (OmniVoice Male 1, one sentence; decodable, not silent; no quality, word-coverage or parity
+  claim); a completed native repair rebuild. **Not run:** a model load or synthesis on the new environment on Windows (proposed under
+  Pending Owner Decisions).
+- **Observations, not changed:** on a Mac the deepest engine file is 190 and the deepest native library 148 characters below the copy
+  (the Mac torch wheel's headers, scikit-learn), above the Windows-only depth constants (176/140); the rule applies only on Windows.
+  Torch's `WHEEL` tag (`cp312-cp312-macosx_14_0_arm64`) differs from its pinned file name (`cp312-none-macosx_11_0_arm64`) upstream,
+  identically in the v0.8.1 engine. A clone prompt rebuilt on MPS is not byte-identical to the one built on 2026-11-16 (identity inputs
+  equal).
 - **Kept on purpose (seams below):** support for an earlier nested or sibling OmniVoice engine; `omnivoice_packages.json` as the parity
   reference; retired engines in set-aside; the `nested` placement in the registry; the nested carry protocol.
 - **Pre-existing, not 5B:** the v3 planning seam's read-only source closure does not carry `shared/long_paths.py`, which
@@ -91,15 +87,10 @@ review. Items marked (?) could not be proven closed from the record and are kept
   so nothing reaches it today (found by a closure smoke in 5B; the parts 5B changed run from the closure).
 
 **Phase 5A (engine registry and Qwen3 isolation; agent-verified on Windows, not independently reviewed)**
-- **macOS regression OWED (HOME-MacOS; now step A of Phase 5B's combined acceptance above)** for the shared changes: the registry and its seven consumers (`voice_registry`, `engine_policy`,
-  `optional_setup_protocol`, `bootstrap`, `local_engine_host`, `venv_layout`, `release`), `uv_runner` (owner records, process-free
-  import), `files/tests/conftest.py` (three new guarded paths). Qwen3 is not offered on macOS and nothing about it changed there.
-  `--mode changed --plan` is INCOMPLETE by design (suite-wide `conftest.py`), so run: `verify.py --mode quick`; `verify.py --mode focused`
-  with `test_engine_registry.py`, `test_qwen3_uv_project.py`, `test_uv_provisioning.py`, `test_suite_isolation.py`,
-  `test_venv_recovery.py`, `test_bootstrap_host_macos.py`, `test_local_engine_worker.py`, `test_chatterbox_integration.py`,
-  `test_optional_tts_setup.py`, `test_omnivoice_layout.py`, `test_release_packaging.py`, `test_macos_p1b_containment.py`,
-  `test_epub_retirement.py`, `test_macos_p1b_gate.py`; then one macOS ZIP from `release.py` in a disposable clone (it carries
-  `scripts/tts/engines/qwen3/` as inert data) and one launch of a uv copy to the window (owner-supervised, as in Phase 4).
+- **macOS regression DONE (HOME-MacOS, step A of the combined acceptance above):** quick PASS; the 14 named modules ran in one
+  22-module focused request with step C's (`…_093403_focused_9578`, FAIL, kept): no production defect; 5A's one portability defect
+  (the Qwen3 sync test's link mode) and its stale `test_engine_env.py` skip reason corrected; the rest accounted under Phase 5B above.
+  The macOS ZIP carries `scripts/tts/engines/qwen3/` as inert data; the launch offered no Qwen3.
 - **Not run:** real Qwen3 synthesis on the new environment (no authorization; the smallest smoke is proposed under Pending Owner
   Decisions); a model load. The library proof ran against the owner's Base `generation_config.json` only.
 - **Kept on purpose (seams below):** the sealed-package seam's pip route; support for an earlier nested or `.venv-qwen3` engine; the
@@ -209,7 +200,8 @@ review. Items marked (?) could not be proven closed from the record and are kept
 - Known flakes (?): `test_cover_importing` processing_cancel (about 2 in 6), `test_m4b_retry` occurrence identity, one interrupted-run case in `test_verify_evidence`, one
   gate-contract test under load. Root-cause only if one recurs. Hazards: synthetic gate processes outlive pytest briefly; Qwen3 supervisor give-up race; the profiler
   `current_thread` pattern in `TkCallsFromWorkers`. Environment skips: Windows real-symlink WinError 1314; PowerShell may pick the WSL `bash.exe` (use Git Bash).
-- macOS cannot run a canonical full gate (Windows-only tests fail instead of skipping; about 60 ids plus 17 errors); the Option A test-portability drop is owed; one Mac test
+- macOS cannot run a canonical full gate (Windows-only tests fail instead of skipping; about 60 ids plus 17 errors were counted earlier; the
+  combined 5A/5B acceptance counted 210 such ids in 22 modules alone, Phase 5B above); the Option A test-portability drop is owed; one Mac test
   leaks an eSpeak link into runtime data. These are not fixed.
 
 **Shadow Slave / OmniVoice (fix `56c83cf`, 24-seed re-rendering)**
@@ -303,6 +295,8 @@ review. Items marked (?) could not be proven closed from the record and are kept
   sentence, in a disposable root with a uv-built `.venv-engines/qwen3` (about 3.1 GB download, 5.5 GB on disk, about 6 minutes), the
   owner's existing CustomVoice model copied in after its hashes are verified (about 4.3 GB; no download), output only in disposable
   scratch, the root removed afterwards. It would prove a model load and generation on the new environment, which 5A did not.
+- **Done on macOS (authorized in the combined-acceptance prompt, 2026-11-28):** the OmniVoice smoke below ran on HOME-MacOS (model
+  load and one sentence on MPS float32; Verification and Evidence). It stays proposed for Windows as written.
 - **NEW (Phase 5B): authorize the smallest real OmniVoice synthesis smoke?** Proposed, not run: one OmniVoice voice, one short
   sentence, in a disposable root with a uv-built `.venv-engines/omnivoice` (about 3.7 GB download, 8.3 GB on disk and about 16.5 GB
   free while it installs, about 6.5 minutes), the owner's existing OmniVoice model copied in after its hashes are verified (about
@@ -313,6 +307,15 @@ review. Items marked (?) could not be proven closed from the record and are kept
 
 ## Development Checkout and Evidence Locations
 
+- **HOME-MacOS (combined 5A/5B acceptance, 2026-11-28):** kept, ignored: `files/dev-work/p5bm/ev/` (764 KB: the native scenarios'
+  JSON-lines logs, stand-in and protected-location hashes, the base-setup and stage-0 logs, the archive inspection, the failing-id
+  lists) and `p5bm/run-focused.sh`. Removed after checking they held no link out of themselves: the disposable app copy, the LF
+  archive clone (with both ZIPs), the 930ade9 comparison clone and the smoke scratch (2.37 GiB physical freed; about 12.7 GB logical,
+  mostly APFS clones), the direct-run basetemps `files/run-temp/p5bm-*`, and the failed run 9578's own gate scratch `act-gate/49d1`
+  (7.8 GiB logical, 3.74 GiB physical freed). Left as found: the other 21 gate scratch folders of earlier runs (`--audit-scratch`,
+  12.2 GiB before this cleanup). The driver, smoke and snapshot helpers were scratch files outside the checkout. Capabilities used:
+  the agent's built-in shell, file, edit and question tools only; no skill, plugin, MCP server or subagent was needed (two configured
+  MCP servers failed to connect and were not needed).
 - **HOME-MacOS (Phase 4 macOS acceptance):** the owner's primary macOS checkout keeps its v0.8.1-era `.venv` (legacy interpreter; the gate
   still runs on it). Kept, ignored: the verified pinned archives `files/temp/bootstrap/uv-aarch64-apple-darwin.tar.gz` and
   `cpython-3.12.15+20261009-aarch64-apple-darwin-install_only.tar.gz` (39 MB, clones of Phase 3B's; the macOS real-uv stage 0 test needs
@@ -351,6 +354,28 @@ review. Items marked (?) could not be proven closed from the record and are kept
 
 ## Verification and Evidence
 
+- **Combined native macOS acceptance of 5A and 5B (HOME-MacOS, M4 Pro, 24 GiB, macOS 27; candidate `6f08bee` fast-forwarded, the
+  owner's uncommitted work identical before and after; agent-run, one owner-supervised launch, not independent).** Full record: the
+  plan's 5B section. **Gate** (routine aggregate about 7 minutes, direct runs included): quick `2026-11-28_093143_quick_ac8f` PASS;
+  focused `2026-11-28_093403_focused_9578` over the 22 modules of steps A and C FAIL, kept (1,276 passed, 138 failed, 81 errors, 47
+  skipped, 19 of them unexpected; 267 s): classified by id against a 930ade9 clone (direct, 103 s: 207 failing ids there) and a direct
+  rerun of the 40 tip-only ids (18 s): see Open Issues, Phase 5B; after the test corrections quick `2026-11-28_094528_quick_4562` PASS
+  and focused `2026-11-28_094537_focused_3c81` PASS (the corrected ids, `test_engine_env.py` and the one-off containment test: 29
+  passed, 19 policy-named skips, scope 6/6, tree unchanged); the rule change moved `test_macos_p1b_gate.py`'s pin, focused
+  `2026-11-28_101529_focused_a31e` PASS (41 passed, 19 policy-named skips) and the final quick `2026-11-28_101543_quick_46f9` PASS. **Native** (disposable copy from the D ZIP under `files/dev-work/p5bm/`,
+  every step through the production functions; logs in `p5bm/ev/`): stage 0 offline 2.4 s; base user profile about 37 s, offline from
+  a clone of the 3B uv cache (FFmpeg and NLTK downloaded); OmniVoice cancelled 1.3 s in (receipt `created`, scratch cleared, earlier
+  engine in use and stand-ins identical), full re-sync 12.3 s (86 packages, clone, 13,136 files compiled, RECORD clean, 1.21 GB
+  logical, 41,856 files, no hard link, no cache), the earlier v0.8.1 engine imported and ran an MPS kernel during the sync; no-load
+  proof clean (MPS and CPU float32 = 2048); the production `prove` with the real model load (MPS float32, load 1.88 s, no network)
+  recorded the engine, then the nested engine and the sibling moved whole; the synthesis smoke through `omnivoice_file_to_mp3` (2.95 s
+  of audio, decodable, RMS -16.9 dBFS, no socket, nothing left running); a damaged file found by RECORD, the repair completed in 14.6 s
+  and proved again; set-aside, model and base identical across it. **Launch** (owner-supervised, `open`): the copy's own `launcher.py`
+  ran (process path, its logs); the owner saw Edge, Kokoro and OmniVoice only, OmniVoice ready. **Distribution:** `release.py` in a
+  disposable LF clone: macOS ZIP `172a98bf…a1`, 215 members, complete and clean (plan record). **Downloads:** OmniVoice packages about
+  0.62 GB in three installs, FFmpeg about 54 MB, NLTK 4.3 MB; no model, base package, uv or Python download. **Disk:** free space never
+  below 512 GiB; peak uv scratch 0.93 GB. NOT RUN by design: full, qualification, journeys, any R1-R3 replay, a broad suite sweep,
+  Qwen3 anything, Windows.
 - **Phase 5B (HOME-PC, `C:\ACT-Dev`, agent-run, not independent).** **Native proof** in the disposable root `files/run-temp/p5b/n`
   (a copy of `scripts/`, the managed CPython and uv, a stand-in app `.venv`, a stand-in nested `.venv/engines/omnivoice` and
   `.venv-omnivoice`, no model; removed afterwards after checking it held no link out of itself; JSON-lines logs kept in
@@ -542,6 +567,7 @@ review. Items marked (?) could not be proven closed from the record and are kept
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- (this commit) Combined native macOS acceptance of 5A and 5B — HOME-MacOS: regression, native OmniVoice install/cancel/repair, real model load and synthesis smoke, owner-supervised launch, macOS ZIP; four test-portability corrections (and the gate-policy pin they move); plan Revision 12.
 - 9cd16e8 Phase 5B — OmniVoice through uv into `.venv-engines/omnivoice` (exact v0.8.1 parity on Windows and macOS), model-only manifest, earlier engine kept until the new one is proved; this commit records its final quick gate and disposable archives.
 - d5d8451 + 3403785 Phase 5A — engine registry, shared engine provisioning, Qwen3 through uv into `.venv-engines/qwen3`, Phase 4 Windows regression, D-6 cold fallback fix.
 - 930ade9 Phase 4 macOS acceptance — native verification on HOME-MacOS, five corrections, census, procedure retired.

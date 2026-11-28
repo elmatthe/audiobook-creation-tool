@@ -189,6 +189,9 @@ def test_the_isolation_guards_link_skip_has_its_own_exact_rule_and_the_generic_o
 DEV_WORK_REASON = "files/dev-work/ currently holds no colliding test basename"
 RUNTIME_DATA_REASON = "files/runtime-data/ currently holds no colliding test basename"
 QWEN3_REASON = "no Qwen3 environment or Base model on this machine"
+#: test_engine_env.py's module skip (v0.8.2 Phase 5A; its reason corrected in the combined 5A/5B macOS acceptance).
+ENGINE_ENV_REASON = ("Qwen3 is Windows-only, and these tests build Windows-shaped stand-ins of its .venv-engines environment "
+                     "(on a Mac the shared code is proved through OmniVoice's engine)")
 
 
 def test_windows_excuses_only_the_dev_work_local_fixture_absence_and_nothing_wider():
@@ -218,7 +221,9 @@ def test_windows_excuses_only_the_dev_work_local_fixture_absence_and_nothing_wid
     # Windows still has no Qwen3 allowance; the macOS rule that excuses it (and the dev-work reason) is untouched.
     assert not any(re.search(rule["pattern"], QWEN3_REASON) for rule in windows)
     darwin_rules = {rule["id"]: rule for rule in darwin}
-    assert darwin_rules["qwen3-windows-only"]["max"] == 8 and re.search(darwin_rules["qwen3-windows-only"]["pattern"], QWEN3_REASON)
+    # 8 for the Qwen3 reasons plus test_engine_env.py's 19 module skips (combined 5A/5B macOS acceptance, 2026-11-28)
+    assert darwin_rules["qwen3-windows-only"]["max"] == 27 and re.search(darwin_rules["qwen3-windows-only"]["pattern"], QWEN3_REASON)
+    assert re.search(darwin_rules["qwen3-windows-only"]["pattern"], ENGINE_ENV_REASON)
     assert darwin_rules["local-fixture-absent"]["max"] == 4 and re.search(darwin_rules["local-fixture-absent"]["pattern"], DEV_WORK_REASON)
     assert "windows-dev-work-local-fixture-absent" not in darwin_rules
 

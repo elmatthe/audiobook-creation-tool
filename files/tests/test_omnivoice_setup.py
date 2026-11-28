@@ -380,7 +380,7 @@ def test_selections_with_omnivoice_are_canonical_and_round_trip_through_the_exis
 # =========================================================================== #
 # B. First-run planning (pre-venv): manifest figures, no heavy imports, the real shipped manifest
 # =========================================================================== #
-def test_the_shipped_manifest_pins_every_wheel_and_model_file_exactly_as_phase_1_verified_them():
+def test_the_shipped_manifest_pins_every_wheel_and_model_file_exactly_as_phase_1_verified_them(monkeypatch):
     """v0.8.2 Phase 5B: the model manifest holds the model and its licences only; the package list moved, unchanged, to
     ``omnivoice_packages.json`` (the lock's parity reference and download sizes)."""
     manifest = json.loads(ov.manifest_path().read_text(encoding="utf-8"))
@@ -403,8 +403,11 @@ def test_the_shipped_manifest_pins_every_wheel_and_model_file_exactly_as_phase_1
         assert "dev-tools" not in json.dumps(data), "a customer install never depends on developer-only files"
     assert "annual active users" in manifest["licenses"]["audio_tokenizer"]  # what audio_tokenizer/LICENSE says
     assert manifest["engine"] == packages["engine"] and manifest["engine"]["omnivoice"] == "0.2.1"
-    # the identities receipts and consents were bound to before the move are unchanged by it
-    assert ov.packages_sha256() == "6f0b2580a0d5" + ov.packages_sha256()[12:]
+    # the identities receipts and consents were bound to before the move are unchanged by it: each platform's own set
+    # (the Mac's is the one a real v0.8.1 nested engine's receipt on HOME-MacOS carries)
+    for system, identity in (("win32", "6f0b2580a0d5"), ("darwin", "3d98081ba232")):
+        monkeypatch.setattr(ov, "_system", lambda system=system: system)
+        assert ov.packages_sha256()[:12] == identity
     assert ov.model_manifest_sha256().startswith("1fda8c175cb3")
 
 
