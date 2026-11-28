@@ -172,7 +172,32 @@ def world(sandbox, tiny_assets, monkeypatch):  # noqa: F811 - pytest fixture inj
     monkeypatch.setattr(rt, "bundle_status", lambda: (True, "ok"))
     (sandbox / "scripts" / "qwen3-requirements.txt").write_text("tiny==1.0 --hash=sha256:" + "0" * 64 + "\n",
                                                                encoding="utf-8")
+    kokoro_engine(sandbox, monkeypatch)
     return sandbox
+
+
+#: v0.8.2 Phase 5C: the Kokoro engine's tiny stand-in project in the sandbox (its lock is the unit's pinned source).
+KOKORO_LOCK = b'version = 1\nrequires-python = "==3.12.*"\n'
+
+
+def kokoro_engine(root: Path, monkeypatch, state: str = "ready", reason: str = "") -> Path:
+    """v0.8.2 Phase 5C: Kokoro's packages live in its own environment (``shared.kokoro_env``). Unless a test says
+    otherwise that environment is installed and vouched for -- what these tests always assumed of the app's own packages
+    -- with a stand-in interpreter and a tiny project in the sandbox. Returns the stand-in interpreter."""
+    from shared import kokoro_env
+
+    project = root / "scripts" / "tts" / "engines" / "kokoro"
+    project.mkdir(parents=True, exist_ok=True)
+    (project / "pyproject.toml").write_bytes(b'[project]\nname = "act-kokoro-engine"\nversion = "0.0.0"\n')
+    (project / "uv.lock").write_bytes(KOKORO_LOCK)
+    standin = kokoro_env.python(root)  # at its own place: uv's target check accepts nothing else
+    if state != kokoro_env.ABSENT:
+        standin.parent.mkdir(parents=True, exist_ok=True)
+        standin.write_bytes(b"")
+    monkeypatch.setattr(kokoro_env, "assess", lambda r: kokoro_env.State(state, reason))
+    monkeypatch.setattr(kokoro_env, "download_bytes", lambda r, platform=None: 1234)
+    monkeypatch.setattr(kokoro_env, "environment_bytes", lambda platform=None: 5678)
+    return standin
 
 
 def versions(*, spacy_model=None, spacy="3.8.16"):
@@ -383,8 +408,10 @@ def test_present_files_without_a_health_proof_stay_unverified(world):
     install_kokoro(world)
     install_chatterbox(world)
     data = as_json([K, C], spacy=True)  # no health facts supplied
-    assert [component(data, n)["readiness"] for n in (K, C)] == [proto.UNVERIFIED] * 2
-    assert all(component(data, n)["consent_scope"] is None for n in (K, C))
+    # v0.8.2 Phase 5C: Kokoro's packages are its own environment's, vouched for by that environment's receipt (written
+    # only after its RECORD check and proof); Chatterbox's are still the app's, which only a probe can vouch for.
+    assert [component(data, n)["readiness"] for n in (K, C)] == [proto.READY, proto.UNVERIFIED]
+    assert component(data, C)["consent_scope"] is None
 
 
 @pytest.mark.parametrize("content", [b"x" * 41, b"x" * 40], ids=["another-size", "same-size-other-content"])
@@ -518,6 +545,7 @@ def test_the_pre_venv_estimate_is_a_manifest_upper_bound_that_proves_nothing(wor
     assert data["hardware"]["python"] is None and data["hardware"]["gpu"]["probed"] is False
     # The pre-venv estimate still reads the engine's manifest approximation (it may not import the package manifest).
     expected = KOKORO_ALL + SPACY_WHEEL + CHATTERBOX_ALL + 3_100_000_000 + CV_BYTES + BASE_BYTES - SHARED_BYTES
+    expected += 1234  # v0.8.2 Phase 5C: the Kokoro engine's own packages beyond the app's cache (the sandbox's figure)
     assert data["totals"]["download"] == fig(expected, proto.APPROXIMATE)
     assert data["acquire_units"].count("qwen3-engine") == 1
     assert unit(data, "qwen3-model:base")["local_copy"] == fig(SHARED_BYTES, proto.MANIFEST)
@@ -554,8 +582,9 @@ def test_consent_from_the_wizard_estimate_covers_the_exact_plan_and_nothing_more
 
 
 def test_consent_never_covers_an_unverified_component(world):
-    shown = estimate_json([K])
-    ok, code, why = proto.consent_covers(osu.consent_for(shown), as_json([K]), estimate=shown)  # engine not proved
+    # Chatterbox: its packages are the app's, unproved here (Kokoro's own environment is judged by its receipt).
+    shown = estimate_json([C])
+    ok, code, why = proto.consent_covers(osu.consent_for(shown), as_json([C]), estimate=shown)  # engine not proved
     assert (ok, code) == (False, proto.NOT_ACQUIRABLE) and "unverified" in why
 
 
@@ -1073,10 +1102,12 @@ def test_the_worker_runs_in_the_apps_environment_and_acquires_nothing(app):
     plan = result["plan"]
     assert plan["context"] == osu.CONTEXT_MAIN
     got = {c["id"]: c["readiness"] for c in plan["components"] if c["selected"]}
-    # The copy has no references, no models and a pip-less environment: the real probes prove the Kokoro and
-    # Chatterbox packages absent (broken, not "unverified"), nothing is ready and nothing is assumed.
-    readiness = {K: proto.DAMAGED, C: proto.BAD_BUNDLE, CV: proto.MISSING, B: proto.BAD_BUNDLE}
-    engines = {K: "broken", C: "broken", CV: None, B: None}
+    # The copy has no references, no models and a pip-less environment: the real probe proves the Chatterbox packages
+    # absent (broken, not "unverified"), nothing is ready and nothing is assumed. v0.8.2 Phase 5C: the copy has no
+    # Kokoro environment either, so Kokoro is simply missing (its engine is one of the files to install) and nothing
+    # probes the app's Python for Kokoro packages that no longer live there.
+    readiness = {K: proto.MISSING, C: proto.BAD_BUNDLE, CV: proto.MISSING, B: proto.BAD_BUNDLE}
+    engines = {K: None, C: "broken", CV: None, B: None}
     # macOS P4C: the platform does not offer Chatterbox or Qwen3; the worker says so and never probes them (a probe-able
     # engine that was not probed is "unproved", never "broken" or healthy).
     offered = {c: engine_policy.component_offered(c) for c in ALL}
@@ -1087,7 +1118,7 @@ def test_the_worker_runs_in_the_apps_environment_and_acquires_nothing(app):
     assert tripped(app) == ""  # no network
     probes = started_processes(app)  # the only processes: the bounded engine probes, in the app's own Python
     head = subprocess.list2cmdline([str(proto.main_console_python(app)), "-E", "-s", "-c"])
-    probed = [c for c in (K, C) if offered[c]]  # Windows: both; a Mac: Kokoro only
+    probed = [c for c in (C,) if offered[c]]  # Windows: Chatterbox; a Mac: none (no Kokoro environment to probe)
     assert len(probes) == len(probed) and all(p.startswith(head + " ") for p in probes), probes
     modules = child_modules(app, run.process.pid)
     assert not [m for m in modules if m.split(".")[0] in HEAVY]
@@ -1188,7 +1219,8 @@ FORBIDDEN_PRE_VENV = ("subprocess", "socket", "ssl", "urllib.request", "http.cli
 # macOS P4C: shared.engine_policy (standard library only, process-free) answers which engines a platform offers.
 # v0.8.2 Phase 5A: the engine registry and the Qwen3 engine's uv lock identity (shared.engine_env -> shared.uv_runner,
 # whose only process-starting code imports subprocess where it runs) are standard library only and process-free too.
-ALLOWED_PROJECT = {"shared", "shared.engine_env", "shared.engine_policy", "shared.optional_setup_protocol",
+ALLOWED_PROJECT = {"shared", "shared.engine_env", "shared.engine_policy", "shared.kokoro_env",
+                   "shared.optional_setup_protocol",
                    "shared.spacy_store", "shared.uv_runner", "shared.venv_integrity", "shared.venv_layout", "tts",
                    "tts.clone_references", "tts.engines", "tts.engines.registry", "tts.model_assets",
                    "tts.omnivoice_runtime", "tts.optional_setup", "tts.qwen3_runtime", "tts.voice_registry"}

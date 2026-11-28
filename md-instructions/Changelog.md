@@ -31,6 +31,22 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Changed (the Kokoro voices get their own uv-built environment and a Cancel that stops at once on Windows, v0.8.2 Phase 5C, 2026-11-28; Windows, agent-verified; macOS owed)**
+- The Kokoro voice engine now lives in its own folder beside the app's environment, `.venv-engines\kokoro`, installed by uv from a
+  locked project that ships with the app (`scripts/tts/engines/kokoro/`). It holds exactly the packages v0.8.1 used for Kokoro: 99 on
+  Windows, 97 on an Apple Silicon Mac, the same versions and file hashes (torch 2.6.0, numpy 1.26.4, transformers 5.2.0, kokoro 0.9.4).
+  The app's own environment no longer carries them (40 fewer packages); Edge and the other tools work with Kokoro not installed.
+- Kokoro installs from the packages already kept on this computer whenever it can, so an update or a repair normally downloads nothing;
+  anything missing is downloaded only after you confirm it (Install & Continue shows it first). Kokoro's English pronunciation model is
+  installed into the new environment from the verified copy kept on this computer.
+- Updating from an earlier v0.8.2 build moves Kokoro into its new environment, from the kept files, before the app's own packages are
+  updated; if that cannot finish, the app still updates and starts, and the Kokoro voices offer Install & Continue. A damaged or
+  unfinished Kokoro environment is made whole again at the next start, from the kept files.
+- On Windows, Kokoro now narrates in a separate worker process, as it already did on a Mac. Cancel stops a Kokoro chunk at once instead
+  of waiting for it to finish (measured: 0.06 s instead of 14 s), and nothing of the cancelled file is written. Narration speed and
+  output are unchanged (measured on the same voice and text).
+- Internal: the verification gate's dependency check now runs `uv lock --check` on every uv project.
+
 **Changed (the OmniVoice voices get their own uv-built environment, v0.8.2 Phase 5B, 2026-11-28; Windows and, natively, macOS; agent-verified)**
 - The OmniVoice voice engine is now installed by uv into its own folder beside the app's environment, `.venv-engines\omnivoice`, from a
   locked project that ships with the app (`scripts/tts/engines/omnivoice/`). It installs exactly the same packages as v0.8.1: 88 on

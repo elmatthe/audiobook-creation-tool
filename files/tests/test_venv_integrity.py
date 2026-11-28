@@ -345,7 +345,9 @@ def test_kokoro_never_tells_a_user_to_pip_install(monkeypatch):
 
     text = str(kokoro_synth._pipeline_failure(ImportError("No module named 'numpy.core'")))
     assert "pip install" not in text and "Setup_and_Run-audiobook-creation-tool" in text
-    assert "Repair App Environment" in text and "numpy.core" in text
+    # v0.8.2 Phase 5C: Kokoro runs from its own environment, which the app environment's repair does not touch; the
+    # launch's Kokoro check repairs it, and Install & Continue reinstalls it.
+    assert "Repair App Environment" not in text and "Install & Continue" in text and "numpy.core" in text
 
 
 # --------------------------------------------------------------------------- #

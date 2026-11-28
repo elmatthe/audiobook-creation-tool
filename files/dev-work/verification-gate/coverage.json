@@ -3538,12 +3538,13 @@
             "_load_pipeline",
             "_export_mp3",
             "_lang_code_for_voice",
-            "_use_worker",
             "_worker_host",
             "_worker_render",
             "_worker_renderer",
             "_kokoro_chunks_to_mp3",
-            "_worker_load_message"
+            "_worker_load_message",
+            "render_with_pipeline",
+            "_kokoro_python"
           ]
         },
         {
@@ -3584,7 +3585,7 @@
         "Cancel is honoured between chunks and again just before the single encode; a cancelled file writes nothing.",
         "The first pipeline load in a process is retried once after 2 s (Windows Application Control); any later load failure is reported with a repair hint, never retried.",
         "The Kokoro speed from the panel is passed to the model unchanged once Start has accepted it: a finite number from 0.5 to 2.0; anything else is refused before anything is frozen or reserved (v0.7.2, ACT72-047).",
-        "On macOS (v0.8.x P2) Kokoro inference runs in one preemptible local-engine worker process started under the app's containment owner: the app sends each prepared chunk (text, voice, speed, split pattern) and keeps speech preparation, chunking, assembly, the one encode and publication; the worker loads through the same verified-files pipeline and hands back float32 PCM that is checked (24 kHz, mono, finite, non-empty) before it is used. A worker that dies or answers out of protocol fails the file with an accurate message and the next file starts a fresh worker. Windows keeps the in-process route unchanged."
+        "On macOS (v0.8.x P2) Kokoro inference runs in one preemptible local-engine worker process started under the app's containment owner: the app sends each prepared chunk (text, voice, speed, split pattern) and keeps speech preparation, chunking, assembly, the one encode and publication; the worker loads through the same verified-files pipeline and hands back float32 PCM that is checked (24 kHz, mono, finite, non-empty) before it is used. A worker that dies or answers out of protocol fails the file with an accurate message and the next file starts a fresh worker. Since v0.8.2 Phase 5C this is Kokoro's only route on every platform (superseding D17 for Kokoro): the worker is started from the Kokoro engine's own environment (.venv-engines/kokoro) and holds its runtime-use lock; on Windows it runs in a Job Object of its own and Cancel terminates that job -- the worker and everything it started, nothing else -- without waiting for the chunk in flight, and nothing of the cancelled file is published."
       ],
       "selection": [
         "files/tests/test_kokoro_timing_wiring.py",
@@ -3601,6 +3602,18 @@
       ],
       "verification": {
         "all_of": [
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_windows_cancel_mid_chunk_ends_the_workers_whole_job_within_the_bound_and_nothing_else"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_windows_a_cancelled_file_publishes_no_audio"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_kokoro_never_loads_in_the_apps_process_and_asks_for_its_environments_interpreter"
+          },
           {
             "kind": "behavior",
             "test": "files/tests/test_kokoro_timing_wiring.py::test_chunk_pause_ms_separates_the_rendered_chunks_only"
@@ -5711,6 +5724,104 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_qwen3_setup.py::test_the_read_only_check_finds_a_damaged_engine_package_the_probe_does_not_import"
+          }
+        ]
+      },
+      "exceptions": []
+    },
+    {
+      "id": "ACT.TTS.SETUP.KOKORO-ENVIRONMENT",
+      "tool": "tts-audiobook",
+      "title": "Kokoro engine environment",
+      "release_required": true,
+      "applicability": {
+        "platforms": [
+          "windows"
+        ]
+      },
+      "source": [
+        {
+          "path": "scripts/shared/kokoro_env.py",
+          "symbols": [
+            "assess",
+            "build",
+            "base_carries_kokoro",
+            "uv_problem",
+            "engine_lock_path",
+            "download_bytes",
+            "environment_bytes",
+            "installed",
+            "package_version"
+          ]
+        },
+        {
+          "path": "scripts/shared/bootstrap.py",
+          "symbols": [
+            "migrate_kokoro_out_of_base",
+            "rebuild_kokoro_engine",
+            "ensure_kokoro_installed",
+            "_check_kokoro_engine",
+            "_kokoro_runner",
+            "kokoro_proof_path",
+            "record_kokoro_proof",
+            "current_kokoro_proof"
+          ]
+        },
+        {
+          "path": "scripts/tts/optional_setup_acquire.py",
+          "symbols": [
+            "RealAcquirer._acquire_kokoro_engine",
+            "RealAcquirer._uv_runner"
+          ]
+        },
+        {
+          "path": "scripts/tts/optional_setup.py",
+          "symbols": [
+            "_kokoro_engine_unit",
+            "kokoro_engine_source"
+          ]
+        }
+      ],
+      "contracts": [
+        "v0.8.2 Phase 5C: Kokoro's packages live in their own environment, .venv-engines/kokoro, built by uv on this copy's managed CPython 3.12.15 from scripts/tts/engines/kokoro/pyproject.toml + uv.lock: exactly the 99 (Windows) / 97 (Apple Silicon) releases, files and SHA-256s the frozen v0.8.1 base locks pinned for them; the app's .venv no longer carries them.",
+        "Every build syncs from the app's shared package cache offline first; a file the cache lacks is downloaded only with the caller's consent (Install & Continue; never at launch); the RECORD check, the kept spaCy model and the offline proof in the environment's own interpreter come before its receipt.",
+        "An update moves Kokoro out of the base before the base sync removes it (offline from the cache); a failed move never stops the base update, and the voice then offers Install & Continue.",
+        "An environment in use by a Kokoro worker is never changed; a cancelled or failed install leaves no receipt and is retried; a receipt that no longer applies is made whole offline by the next launch."
+      ],
+      "selection": [
+        "files/tests/test_kokoro_env.py",
+        "files/tests/test_kokoro_uv_project.py",
+        "files/tests/test_launch_self_heal.py",
+        "files/tests/test_kokoro_health.py",
+        "files/tests/test_optional_setup_acquisition.py",
+        "files/tests/test_optional_tts_setup.py"
+      ],
+      "journeys": [],
+      "verification": {
+        "all_of": [
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_kokoro_uv_project.py::test_on_each_platform_the_lock_installs_exactly_the_v0_8_1_kokoro_set[windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_kokoro_env.py::test_a_first_build_is_offline_from_the_cache_then_proved_and_only_then_receipted"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_kokoro_env.py::test_a_cache_miss_downloads_only_with_consent_and_a_refusal_downloads_nothing"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_kokoro_env.py::test_an_environment_in_use_is_never_changed"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_launch_self_heal.py::test_an_update_moves_kokoro_out_of_the_base_before_the_base_sync"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_launch_self_heal.py::test_a_failed_move_still_lets_the_base_update_and_says_so_once"
           }
         ]
       },
@@ -24691,7 +24802,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_base_packages.py::test_the_base_project_pins_exactly_requirements_txt_with_pytest_in_the_dev_group"
+            "test": "files/tests/test_base_packages.py::test_the_base_project_pins_requirements_txt_less_the_kokoro_stack_with_pytest_in_the_dev_group"
           },
           {
             "kind": "behavior",
@@ -25403,7 +25514,7 @@
     {
       "id": "ACT.SETUP.SPACY-RESTORE",
       "tool": "setup",
-      "title": "Offline restore of Kokoro's spaCy English model after a rebuild",
+      "title": "Offline install of Kokoro's spaCy English model into the Kokoro environment",
       "release_required": true,
       "applicability": {
         "platforms": [
@@ -25416,22 +25527,21 @@
           "symbols": [
             "store_dir",
             "kept_wheel",
-            "requirement_line",
-            "offline_install_command"
+            "requirement_line"
           ]
         },
         {
-          "path": "scripts/shared/bootstrap.py",
+          "path": "scripts/shared/kokoro_env.py",
           "symbols": [
-            "restore_kept_spacy_model"
+            "install_kept_spacy_model"
           ]
         }
       ],
       "contracts": [
-        "After every proved reconcile, a missing spaCy English model is reinstalled offline from the kept wheel, with no index, no dependencies and its hash enforced",
+        "v0.8.2 Phase 5C: after every sync of the Kokoro engine's own environment, a missing spaCy English model is installed into that environment by uv, offline, from the kept wheel, with no index, no dependencies and its hash enforced; the app's own .venv holds no spaCy and its reconcile installs nothing for Kokoro",
         "Nothing runs unless the kept wheel is a plain file of exactly the approved size and SHA-256",
-        "The restore runs only after every required import was proved; an unproved reconcile restores nothing",
-        "A failed reinstall is logged and never fails setup or repair"
+        "A model of another version is never replaced, and spaCy is never changed to fit",
+        "A failed install is reported as not installed, leaves no requirement file behind, and the voice setup offers the model"
       ],
       "selection": [
         "files/tests/test_spacy_restore.py"
@@ -25441,7 +25551,7 @@
         "all_of": [
           {
             "kind": "behavior",
-            "test": "files/tests/test_spacy_restore.py::test_a_missing_model_is_reinstalled_offline_from_the_kept_verified_wheel"
+            "test": "files/tests/test_spacy_restore.py::test_a_missing_model_is_installed_offline_into_the_kokoro_environment_from_the_kept_wheel"
           },
           {
             "kind": "behavior",
@@ -25449,11 +25559,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_spacy_restore.py::test_a_failed_reinstall_is_reported_and_never_fails_setup"
+            "test": "files/tests/test_spacy_restore.py::test_a_failed_install_is_reported_as_not_installed_and_leaves_nothing_behind"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_spacy_restore.py::test_reconcile_restores_only_after_every_required_import_is_proved[False]"
+            "test": "files/tests/test_spacy_restore.py::test_the_base_reconcile_no_longer_touches_the_english_model[True]"
           }
         ]
       },
@@ -29571,7 +29681,7 @@
     "scripts/shared/base_packages.py": "488605d6f4dc545c1809c07fc6587810cbf1c272fdc65b5a3563c7052ff7729d",
     "scripts/shared/book_workspace.py": "1d9f91bf97d33ca45af9ee344286dfb803a790ccac683aeb03acaf042e35e43b",
     "scripts/shared/book_workspace_ui.py": "e6eca05cecd79854b412af6d4d9c3469dbcb5ac614d9fd44752b0cc7103fb553",
-    "scripts/shared/bootstrap.py": "b5ebf6c72186f4b01532d1e19a47ccdcf3cd209ca4475c40bef7f65307d4be15",
+    "scripts/shared/bootstrap.py": "ac8fdc233bc6e686db16a3b543fd384eb54034da83e6a863e2044207d67a129b",
     "scripts/shared/bootstrap_host.ps1": "612bf139092e955f4b6ee16a3ee533a086fb68a0790f771311b1c768c83f4fd5",
     "scripts/shared/bootstrap_host_fallback.cmd": "583e293fb37b0a4fc9e4cd02769c8aef82d25bcc7a4d04c244c1760a763f1c18",
     "scripts/shared/bootstrap_host_macos.sh": "62d1fdae0c84438aee60da85ed5974652b0d4c80b87625c72ca92f5ffcecc973",
@@ -29596,6 +29706,7 @@
     "scripts/shared/importing.py": "5a57e4ed22317e0eba1821fc5dabb9e6b86128b0c942015266fabf7ac3addfbb",
     "scripts/shared/job_control.py": "4efef28b6cdd6cead3f354042b2615f0567ddabd6ecd9627c7c475a1ac9d0143",
     "scripts/shared/job_ui.py": "603782e07f498818304d35ce95652508186fd9ae39c6b07fee1b56c0079f24e9",
+    "scripts/shared/kokoro_env.py": "afecc258657c90cc4dbcb7e388b1899e1469fb8ba934edb75c34a8e7518eab04",
     "scripts/shared/logging_setup.py": "4dcd19cf5528831d58d1afca51f0866ddf3f60c1bad7ade47f2976456bf53495",
     "scripts/shared/long_paths.py": "3c1caaa770166ddfef6ad9fc89292d2a2af49d8eefc4d9e642bcb8aee66c89a1",
     "scripts/shared/macho.py": "3edd3d499287a289a7e1f1fa468ccc5238b2b56bad0a2e1c595399132d5b0c09",
@@ -29621,10 +29732,10 @@
     "scripts/shared/release.py": "b26d5c86c79c27c0fd7d6815aec26a868aa5602fec4167690417b132f75ab8cb",
     "scripts/shared/settings.py": "2f564a150ce9b5f0dce110d711e54e8c00f18dc59a017d59e31936bcc136f84f",
     "scripts/shared/source_readback.py": "73b639ed4777cc1047fc40b7893c9dd292a112fe6ec7fb50a4b51991af0712a8",
-    "scripts/shared/spacy_store.py": "089d966bc82296250c97fa98014ea8a269945f1a237064b24d26a050dd4d42f2",
+    "scripts/shared/spacy_store.py": "debcf0d238bb609170921be4a47a2e0b9862740438188e8ee41ce95fdb16a99b",
     "scripts/shared/subprocess_utils.py": "0448a626eb11ca69e6be944810c7c412b12d77787aa991809b49707b119d1a3d",
     "scripts/shared/ui_theme.py": "6c60ddc9dbc0768e4fef051c38daa7e9979d790471c560cf4a56c1b58d46d2ef",
-    "scripts/shared/uv_runner.py": "07f2c475be7761ad4e0308bf0f448d769bd9bac407c2cf88378640b0f3b9b80b",
+    "scripts/shared/uv_runner.py": "511a17bfc038986eec6a54f6a13e4988f260166a7796a7ecb835c77e29233026",
     "scripts/shared/venv_integrity.py": "5230492addc4a0c00c37cc0e3b6094648b521a92f4791ec63aa7b55c35e1adec",
     "scripts/shared/venv_layout.py": "6a0f29fac5ae0ecc173fdbd8da73903f2f76cf0dc9f20f09ee7b0c1b21fd5207",
     "scripts/shared/version.py": "ebe5a97fa55cc98347f8a9d3a9d8e4238b36ea6373cac1cc08761ab98149a67f",
@@ -29638,25 +29749,25 @@
     "scripts/tts/edge_failures.py": "6935863a33eb1da68cd0521db5b2c0198b28aeae05b36832322303c281a6e2d5",
     "scripts/tts/edge_requests.py": "236de667f09942ef2cd178fad426e54925c7176a05a7256fc8dcc151d571ac55",
     "scripts/tts/engines/__init__.py": "2a1a18ac8a51cc3bbd43d8bafa3b42f4568e9a034664a8c5dde02d5cb45b5336",
-    "scripts/tts/engines/registry.py": "abbd3537a5d0f99c4ca7468e9fd32352bef7d37ff2dc6597cd560561e3a5a144",
+    "scripts/tts/engines/registry.py": "23f35a47fbef61eaaad7687dfb77ab40b87266b7b3f2bb6edaa36ef075f77cbb",
     "scripts/tts/epub2tts_edge/__init__.py": "7074e99d0681b82f6e709a94d1c009f9fe6920d8e7eb16a2b48ebdded15b23b6",
     "scripts/tts/epub2tts_edge/epub2tts_edge.py": "d764b140cd4b36eb950e42c49a4a19ddbef7f7098c84f73b75cffbade2bb5766",
     "scripts/tts/epub2tts_edge/runner.py": "39856844dcca17b495eb74fbec57c75ee56ee72fcb0d8f3a076904ad88a04230",
     "scripts/tts/epub2tts_gui.py": "930d0eff722329a9042b513274746fd253f041937628df5df1130b0efb51d98e",
     "scripts/tts/ffmpeg_watch.py": "cb4a685e0c3e56c3967abae95a87389c355dd1fbfdf88357b1a5923b3dddc192",
     "scripts/tts/generate_voice_samples.py": "a8dcf9947fb3a215f51f14c0544d0df836817a48f207c431454df3704866a72e",
-    "scripts/tts/kokoro_synth.py": "43547792ab50d9b394af0e78810c317cddef243aa5acdc6bbbb7c82aa6965226",
-    "scripts/tts/local_engine_host.py": "c144348c390e57591bbb06a34974d1fe8c76df674ab9306d5f1b0bc7e1432ef4",
-    "scripts/tts/local_engine_worker.py": "0935955b240d134f48c17f15c625ca77557f056fc2e5198d394e7ef46d97cd6a",
-    "scripts/tts/model_assets.py": "d2ffd3493fd459e10235bc96b8fa06ea70f23f84506b92122614ff446b3da013",
+    "scripts/tts/kokoro_synth.py": "a5b7e3b142f4838d12f7f4faa5e21a88f741c2fd65c998da2164429a3aeae2a4",
+    "scripts/tts/local_engine_host.py": "cfad765bb71b3dfebbda17d579d8aa355a189bfcbc5071ca22b477b53b3a6852",
+    "scripts/tts/local_engine_worker.py": "b16d3a82b00983097b1512c2e9aa4087af93862d0d3c75151c93c5be93bbd4c9",
+    "scripts/tts/model_assets.py": "71655dda37e1648f82778b640446c4af839503007b0f1be905e050eb0fb48f94",
     "scripts/tts/omnivoice_runtime.py": "6d415de4f5d537d23860d7ca84d758621359106a14b7379379d1c13157e6ee40",
     "scripts/tts/omnivoice_setup.py": "421ac04338fecf2fe9ae0520ec7a8c4c5496124a4bddd267fed3618b0a44de49",
     "scripts/tts/omnivoice_synth.py": "260f37cf0a5b8877fcb689251dd10db2196ed37dce9ab3a664b3c0dc322f5c73",
     "scripts/tts/omnivoice_worker.py": "85c56d4e56b613f04bb41032354e033eadd3395a4be7c9f557d52612d7896bde",
-    "scripts/tts/optional_setup.py": "e6eca481a580018249657e7a0429928273f66a8e681fe90f953a1421cea66c1c",
-    "scripts/tts/optional_setup_acquire.py": "c5190271d9a40a25f4fd6cc839dd84500804dbffb5c75f8e3159f02c357568a9",
+    "scripts/tts/optional_setup.py": "34428fe5e43e38d4d84614880255b563fc4c121b1aa53b2f7ae21a0fe404ec5a",
+    "scripts/tts/optional_setup_acquire.py": "c647fccf6d7b607eb44b4c5d3d1c976abb89d695a13d1c26c29978413c85692e",
     "scripts/tts/optional_setup_authority.py": "c3f10e7ac1113ead6ebdc55e815c2b793c4f071e2d60472d4a5e126646bd9276",
-    "scripts/tts/optional_setup_health.py": "bae4c951e35b4c38c168bc69fd690caa8b4cb0fbf89a2170346ca5f08051606c",
+    "scripts/tts/optional_setup_health.py": "897c493984039c18fd7c4e6a5fc36e893244d3df8f66a1f75f4f281ac6c0c837",
     "scripts/tts/optional_setup_lifecycle.py": "98de2e70d7ff1f3bb0b1ee912648a58a1fd19229a063ca4eafc8de96b80bf8db",
     "scripts/tts/optional_setup_planning_worker_v3.py": "4111a4c45702c700c80e5a15bbfde54c15b87a169634bf8a902e296743ca5e5b",
     "scripts/tts/optional_setup_readonly_worker_v3.py": "6fa9c0cf53ce267eb70c0a4cf12a17185b07d96b757173e8017ef1a57ffb862a",
@@ -29688,7 +29799,7 @@
     "scripts/tts/speech/pipeline.py": "bf9f5fa72eec994d69eed4429393bae6862ab2db430cbc011ee8bcb56da10752",
     "scripts/tts/speech/profiles.py": "c19d5ecab536546738f1f40b080b72605a03cfc393b073bf904755daba7e3914",
     "scripts/tts/speech/report.py": "4136d3039a462f9f6d2c9354bce6bf468bbbaff466f08df2076e07dcfbe08fa4",
-    "scripts/tts/voice_install.py": "e0f1c1a41c21f9eba22d99ec895e58316a0462ce0f2a470a2d20ee43542a5f74",
+    "scripts/tts/voice_install.py": "3cc5fe523a06e6c8e51ce42e368e5464610a65d2beb5efd6ee29687f389d21eb",
     "scripts/tts/voice_registry.py": "59b0e2658e8b344ba0bd2bb5e055565479e17b65a0ba5d5d3a56747c42d62458",
     "scripts/tts/worker_limits.py": "c86609598b3baae6d42c3151b459fa65a4b3ea9dd590e27c761f07dc3e33a13d"
   },
@@ -30258,6 +30369,15 @@
         "class": "pending",
         "phase": "P2",
         "why": "TTS on macOS belongs to the engine phases; its pure tests run natively, the panel and engines do not yet"
+      },
+      "ACT.TTS.SETUP.KOKORO-ENVIRONMENT": {
+        "tests": {},
+        "skipped_by": {},
+        "journeys": {},
+        "class": "pending",
+        "phase": "P7",
+        "source": "the owner's Phase 5C prompt (section 16), not the census",
+        "why": "Not in the census: added on Windows in v0.8.2 Phase 5C after the census SHA; no macOS test of it has run. Its native macOS acceptance is owed (Handoff, the Phase 5C macOS checklist, recommended together with 5D's) and the macOS release qualification (P7) owns it; its Windows standing is unaffected."
       },
       "ACT.TTS.SETUP.CHATTERBOX": {
         "tests": {

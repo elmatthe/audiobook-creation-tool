@@ -1,144 +1,133 @@
-"""v0.7.0: a rebuilt .venv gets Kokoro's English pronunciation model back offline, from the verified wheel kept locally.
+"""v0.7.0, moved in v0.8.2 Phase 5C: Kokoro's English pronunciation model comes back offline, from the verified wheel
+kept locally, whenever the Kokoro environment is (re)built.
 
-The model is a pip package inside .venv, so a main-environment repair (or a lost .venv) removed it while every other
-Kokoro file under files/ survived, and Kokoro then asked to download it again (found on HOME-PC 2026-10-30 by a real
-repair of an extracted copy). The consented install now keeps its verified wheel under files/runtime-data/models/spacy,
-and bootstrap's one reconcile path reinstalls it from there: no index, no dependencies, hash enforced, nothing
-downloaded. Nothing here runs pip or touches the real installation: interpreter and pip are fakes.
+The model is a package inside an environment, so a rebuilt environment lost it while every other Kokoro file under
+files/ survived, and Kokoro then asked to download it again (found on HOME-PC 2026-10-30 by a real repair of an
+extracted copy). The consented install keeps its verified wheel under files/runtime-data/models/spacy. Until Phase 5C
+bootstrap restored it into the app's .venv after each reconcile; since then the model lives in the Kokoro engine's own
+environment (.venv-engines/kokoro, outside its uv lock), and ``shared.kokoro_env`` installs it there after every sync:
+uv, offline, no index, no dependencies, hash enforced, nothing downloaded. Nothing here runs uv or touches a real
+installation: the runner and the installed versions are fakes.
 """
 
 from __future__ import annotations
 
 import hashlib
-import json
-import subprocess
+from pathlib import Path
 
 import pytest
 
-from shared import bootstrap, spacy_store
-from conftest import stand_in_for_setups_python_children  # noqa: E402  (v0.8.x P5-C: setup's child seam)
+from shared import bootstrap, kokoro_env, spacy_store, uv_runner
 from tts import model_assets as assets
-from tts import qwen3_runtime as rt
 
 WHEEL = b"synthetic en_core_web_sm wheel " * 64
-
-
-class Log:
-    def __init__(self):
-        self.lines: list[str] = []
-
-    def line(self, text: str) -> None:
-        self.lines.append(text)
+ENGLISH = spacy_store.SPACY_ENGLISH
 
 
 @pytest.fixture
 def kept(tmp_path, monkeypatch):
-    monkeypatch.setattr(rt, "repo_root", lambda: tmp_path)
-    monkeypatch.setattr(bootstrap, "REPO_ROOT", tmp_path)
-    for module in (assets, spacy_store):  # bootstrap reads the shared pins, the worker model_assets' names
+    for module in (assets, spacy_store):  # the shared pins, and model_assets' copies of them
         monkeypatch.setattr(module, "SPACY_WHEEL_SIZE", len(WHEEL))
         monkeypatch.setattr(module, "SPACY_WHEEL_SHA256", hashlib.sha256(WHEEL).hexdigest())
-    store = assets.spacy_store_dir()
-    assert store == spacy_store.store_dir(tmp_path)
+    store = spacy_store.store_dir(tmp_path)
     store.mkdir(parents=True)
-    (store / assets.SPACY_WHEEL_NAME).write_bytes(WHEEL)
-    python = tmp_path / ".venv" / "Scripts" / "python.exe"
-    python.parent.mkdir(parents=True)
-    python.write_bytes(b"")
-    monkeypatch.setattr(bootstrap, "venv_python", lambda: python)
-    # v0.8.2 Phase 4: the route depends on who built the environment (pip here: no uv pyvenv.cfg), never on the real one.
-    monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / ".venv")
-    return store / assets.SPACY_WHEEL_NAME
+    (store / spacy_store.SPACY_WHEEL_NAME).write_bytes(WHEEL)
+    project = kokoro_env.project_dir(tmp_path)  # uv installs only into an environment of a real project
+    project.mkdir(parents=True)
+    for name in ("pyproject.toml", "uv.lock"):
+        (project / name).write_text("# stand-in\n", encoding="utf-8")
+    kokoro_env.python(tmp_path).parent.mkdir(parents=True)
+    return store / spacy_store.SPACY_WHEEL_NAME
+
+
+class Uv:
+    """uv, faked: records each command and the requirement it was given, then reports the model installed."""
+
+    def __init__(self) -> None:
+        self.versions: dict = {"spacy": "3.8.16", ENGLISH: None}
+        self.code = 0
+        self.calls: list = []
+        self.requirements: list[str] = []
+
+    def __call__(self, command, offline):
+        command = [str(part) for part in command]
+        self.calls.append((command, offline))
+        self.requirements.append(Path(command[command.index("-r") + 1]).read_text(encoding="utf-8"))
+        if self.code:
+            return self.code, ["error: the wheel is invalid"]
+        self.versions[ENGLISH] = spacy_store.SPACY_ENGLISH_VERSION
+        return 0, []
 
 
 @pytest.fixture
-def pip(monkeypatch):
-    """The venv interpreter, faked: answers the version probe, records every other command."""
-
-    class Fake:
-        versions = {"spacy": "3.8.16", "model": None}
-        code = 0
-        calls: list = []
-        requirements: list[str] = []
-
-        def __call__(self, cmd, **kwargs):
-            cmd = [str(c) for c in cmd]
-            self.calls.append((cmd, kwargs))
-            if "-c" in cmd:
-                return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(self.versions) + "\n", stderr="")
-            self.requirements.append(open(cmd[cmd.index("-r") + 1], encoding="utf-8").read())
-            return subprocess.CompletedProcess(cmd, self.code, stdout="", stderr="")
-
-    fake = Fake()
-    fake.calls, fake.requirements = [], []
-    stand_in_for_setups_python_children(monkeypatch, fake)
+def uv(monkeypatch):
+    fake = Uv()
+    monkeypatch.setattr(kokoro_env, "package_version", lambda root, name: fake.versions.get(name))
     return fake
 
 
-def installs(pip) -> list[list[str]]:
-    return [cmd for cmd, _kw in pip.calls if "-c" not in cmd]
-
-
-def test_a_missing_model_is_reinstalled_offline_from_the_kept_verified_wheel(kept, pip, monkeypatch):
-    monkeypatch.setenv("PIP_INDEX_URL", "https://refused.invalid/simple")
-    log = Log()
-    assert bootstrap.restore_kept_spacy_model(log) is True
-    (cmd,) = installs(pip)
-    for flag in ("--no-index", "--no-deps", "--require-hashes", "--isolated", "--require-virtualenv"):
+def test_a_missing_model_is_installed_offline_into_the_kokoro_environment_from_the_kept_wheel(kept, uv, tmp_path):
+    log: list[str] = []
+    assert kokoro_env.install_kept_spacy_model(tmp_path, uv, log.append) is True
+    ((cmd, offline),) = uv.calls
+    assert offline is True
+    assert cmd[:3] == [str(uv_runner.uv_exe(tmp_path)), "pip", "install"]
+    assert cmd[cmd.index("--python") + 1] == str(kokoro_env.python(tmp_path)), "never the app's own .venv"
+    for flag in ("--offline", "--no-index", "--no-deps", "--require-hashes"):
         assert flag in cmd
-    from shared import child_ownership
-
-    # POSIX (v0.8.x P1A): the contained child starts through child_entry.py, in front of `-m pip`.
-    cmd = [part for part in cmd if part != str(child_ownership.ENTRY)]
-    assert cmd[:3] == [str(bootstrap.venv_python()), "-m", "pip"]
-    (requirement,) = pip.requirements
-    assert requirement == assets.spacy_requirement_line(kept)
-    env = pip.calls[-1][1]["env"]
-    assert not any(name.upper().startswith("PIP_") and name != "PIP_CONFIG_FILE" for name in env)
-    assert not (assets.spacy_store_dir() / "restore-requirement.txt").exists()  # nothing left behind
-    assert any("nothing is downloaded" in line for line in log.lines)
+    (requirement,) = uv.requirements
+    assert requirement == spacy_store.requirement_line(kept)
+    assert not (spacy_store.store_dir(tmp_path) / "kokoro-requirement.txt").exists(), "nothing left behind"
+    assert any("nothing is" in line and "downloaded" in line for line in log)
 
 
-@pytest.mark.parametrize("versions", [
-    {"spacy": "3.8.16", "model": "3.8.0"},   # already there
-    {"spacy": "3.8.16", "model": "3.7.1"},   # another model version is never replaced automatically
-    {"spacy": "3.9.1", "model": None},       # spaCy outside the approved range
-    {"spacy": None, "model": None},          # no spaCy at all
+@pytest.mark.parametrize("versions, expected", [
+    ({"spacy": "3.8.16", ENGLISH: "3.8.0"}, True),    # already there
+    ({"spacy": "3.8.16", ENGLISH: "3.7.1"}, False),   # another model version is never replaced automatically
+    ({"spacy": "3.9.1", ENGLISH: None}, False),       # spaCy outside the approved range
+    ({"spacy": None, ENGLISH: None}, False),          # no spaCy at all
 ])
-def test_nothing_is_installed_unless_the_model_is_absent_and_spacy_is_compatible(kept, pip, versions):
-    pip.versions = versions
-    assert bootstrap.restore_kept_spacy_model(Log()) is False
-    assert installs(pip) == []
+def test_nothing_is_installed_unless_the_model_is_absent_and_spacy_is_compatible(kept, uv, tmp_path, versions,
+                                                                                 expected):
+    uv.versions = dict(versions)
+    assert kokoro_env.install_kept_spacy_model(tmp_path, uv, lambda line: None) is expected
+    assert uv.calls == []
 
 
 @pytest.mark.parametrize("damage", ["absent", "size", "content"])
-def test_without_an_exact_kept_wheel_nothing_runs_at_all(kept, pip, damage):
+def test_without_an_exact_kept_wheel_nothing_runs_at_all(kept, uv, tmp_path, damage):
     if damage == "absent":
         kept.unlink()
     elif damage == "size":
         kept.write_bytes(WHEEL + b"x")
     else:
         kept.write_bytes(WHEEL[:-1] + b"!")
-    assert bootstrap.restore_kept_spacy_model(Log()) is False
-    assert pip.calls == []
+    assert kokoro_env.install_kept_spacy_model(tmp_path, uv, lambda line: None) is None  # the voice setup offers it
+    assert uv.calls == []
 
 
-def test_a_failed_reinstall_is_reported_and_never_fails_setup(kept, pip):
-    pip.code = 1
-    log = Log()
-    assert bootstrap.restore_kept_spacy_model(log) is False
-    assert any("Could not reinstall" in line for line in log.lines)
+def test_a_failed_install_is_reported_as_not_installed_and_leaves_nothing_behind(kept, uv, tmp_path):
+    uv.code = 1
+    assert kokoro_env.install_kept_spacy_model(tmp_path, uv, lambda line: None) is False
+    assert not (spacy_store.store_dir(tmp_path) / "kokoro-requirement.txt").exists()
+
+
+def test_an_environment_outside_the_copy_is_refused_before_anything_runs(kept, uv, tmp_path, monkeypatch):
+    monkeypatch.setattr(kokoro_env, "python", lambda root: tmp_path / "elsewhere" / "Scripts" / "python.exe")
+    assert kokoro_env.install_kept_spacy_model(tmp_path, uv, lambda line: None) is False
+    assert uv.calls == []
 
 
 @pytest.mark.parametrize("validated", [True, False])
-def test_reconcile_restores_only_after_every_required_import_is_proved(monkeypatch, tmp_path, validated):
+def test_the_base_reconcile_no_longer_touches_the_english_model(monkeypatch, tmp_path, validated):
+    """Phase 5C: the app's .venv holds no spaCy; its reconcile stamps and proves only its own packages."""
     calls = []
     monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / ".venv")  # the receipt is withdrawn first: never the real one
     monkeypatch.setattr(bootstrap, "install_requirements", lambda log: True)
     monkeypatch.setattr(bootstrap, "validate_installed_packages", lambda log: validated)
     monkeypatch.setattr(bootstrap, "record_requirements_state", lambda **kw: calls.append("stamp"))
     monkeypatch.setattr(bootstrap, "record_import_proof", lambda: calls.append("proof"))
-    monkeypatch.setattr(bootstrap, "restore_kept_spacy_model", lambda log: calls.append("restore"))
-    ok, _reason = bootstrap.reconcile_requirements(Log())
+    ok, _reason = bootstrap.reconcile_requirements(type("Log", (), {"line": lambda self, text: None})())
     assert ok is validated
-    assert calls == (["stamp", "proof", "restore"] if validated else [])
+    assert calls == (["stamp", "proof"] if validated else [])
+    assert not hasattr(bootstrap, "restore_kept_spacy_model")

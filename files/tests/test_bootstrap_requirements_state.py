@@ -384,8 +384,13 @@ def test_kokoro_self_heal_is_still_wired_into_launch():
               and n.name == "_launch_with_kokoro_healthcheck")
     called = {n.func.id for n in ast.walk(fn)
               if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
-    assert "kokoro_is_healthy" in called
-    assert "ensure_kokoro_installed" in str(ast.dump(fn))
+    # v0.8.2 Phase 5C: the launch's Kokoro check is its own function (the Kokoro engine has its own environment).
+    assert "_check_kokoro_engine" in called
+    check = next(n for n in ast.walk(tree)
+                 if isinstance(n, ast.FunctionDef) and n.name == "_check_kokoro_engine")
+    assert "kokoro_is_healthy" in {n.func.id for n in ast.walk(check)
+                                   if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
+    assert "ensure_kokoro_installed" in str(ast.dump(check))
 
 
 def test_the_batch_launcher_does_not_hard_code_a_requirements_hash():
@@ -625,7 +630,7 @@ def test_the_launch_path_checks_presence_when_the_pins_already_match():
     assert "repair_missing_requirements" in called
     # The existing behaviour it must not have displaced.
     assert "ensure_requirements_current" in called
-    assert "kokoro_is_healthy" in called
+    assert "_check_kokoro_engine" in called  # v0.8.2 Phase 5C: where kokoro_is_healthy is called now
     assert "launch_gui" in called
 
 
@@ -814,5 +819,5 @@ def test_the_launch_path_reproves_imports_and_routes_failures_to_repair():
     # What it must not have displaced.
     assert "required_modules_present" in called
     assert "ensure_requirements_current" in called
-    assert "kokoro_is_healthy" in called
+    assert "_check_kokoro_engine" in called  # v0.8.2 Phase 5C: where kokoro_is_healthy is called now
     assert "launch_gui" in called

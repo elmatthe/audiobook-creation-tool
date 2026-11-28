@@ -18,6 +18,14 @@ translation of these pins), synced by ``shared/uv_runner.py``. ``requirements.tx
 frozen parity reference -- this module's lock rules, the deps gate and the parity tests at the end hold them to
 ``uv.lock`` -- until Phase 6 retires them. The tests of the retired pip installer (``install_base_packages``,
 ``_force_reinstall`` and the store routes) were retired with it; the uv route is held by test_uv_provisioning.py.
+
+**v0.8.2 Phase 5C.** Kokoro left the base for its own project (``scripts/tts/engines/kokoro``): the first base change
+that breaks parity with the frozen pins, which was that seam's removal criterion for the gate's ``deps`` check. That
+check now runs ``uv lock --check`` (offline) on every uv project. The frozen files stay as the v0.8.1 parity
+reference: the base ``uv.lock`` and the Kokoro ``uv.lock`` together name exactly the hash-locked releases, this test
+environment is the base part of them, and the Kokoro part is held artifact by artifact by test_kokoro_uv_project.py.
+The walk of the frozen lock's closure through this environment's metadata was retired: the frozen lock cannot change
+(its requirements hash is recorded) and the base no longer installs its Kokoro half.
 """
 
 from __future__ import annotations
@@ -26,7 +34,6 @@ import ast
 import hashlib
 import inspect
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -89,47 +96,14 @@ def test_the_qualified_smart_app_control_pins_and_formerly_floating_transitives_
     assert "pip" not in locked, "pip is the base Python's own ensurepip pip, never installed or upgraded from the index"
 
 
-def _closure() -> dict[str, set]:
-    """Walk requirements.txt through the installed packages' own metadata, for Windows x86-64 CPython 3.12."""
-    from importlib import metadata
-
-    from packaging.requirements import Requirement
-
-    locked = {entry.key: entry for entry in _lock().entries}
-    todo = []
-    for raw in REQUIREMENTS.read_text(encoding="utf-8").splitlines():
-        line = raw.split("#", 1)[0].strip()
-        if line:
-            requirement = Requirement(line)
-            if requirement.marker is None or requirement.marker.evaluate({**WINDOWS_CP312, "extra": ""}):
-                todo.append((requirement, "requirements.txt"))
-    needed: dict[str, set] = {}
-    seen = set()
-    while todo:
-        requirement, wanted_by = todo.pop()
-        key = base_packages.canonical_name(requirement.name)
-        assert key in locked, f"{requirement} (needed by {wanted_by}) is not in the lock"
-        assert requirement.specifier.contains(locked[key].version, prereleases=True), \
-            f"{wanted_by} needs {requirement}, the lock has {locked[key].version}"
-        needed.setdefault(key, set()).update(requirement.extras)
-        state = (key, frozenset(requirement.extras))
-        if state in seen:
-            continue
-        seen.add(state)
-        for raw in metadata.distribution(locked[key].name).requires or []:
-            child = Requirement(raw)
-            extras = requirement.extras or {""}
-            if child.marker is None or any(child.marker.evaluate({**WINDOWS_CP312, "extra": extra})
-                                           for extra in extras):
-                todo.append((child, f"{locked[key].name}=={locked[key].version}"))
-    return needed
-
-
 def test_this_test_environment_is_exactly_the_locked_set():
-    """The full gate tests what a user installs: every locked package is installed here at its locked version."""
+    """The full gate tests what a user installs: every package of this platform's frozen lock that the base
+    ``uv.lock`` still names is installed here at its locked version, and (v0.8.2 Phase 5C) none of those that moved to
+    the Kokoro engine's own environment is."""
     from importlib import metadata
 
     wrong = []
+    base = _uv_locked()
     # The lock of the machine running the suite: the environment under test is that platform's locked set.
     own = base_packages.parse_lock(base_packages.lock_path(REQUIREMENTS).read_text(encoding="utf-8"))
     for entry in own.entries:
@@ -137,17 +111,11 @@ def test_this_test_environment_is_exactly_the_locked_set():
             installed = metadata.version(entry.name)
         except metadata.PackageNotFoundError:
             installed = None
-        if installed != entry.version:
-            wrong.append(f"{entry.name}: locked {entry.version}, installed {installed}")
-    assert not wrong, ("this environment is not the locked set; reconcile it (start the app, or run "
+        expected = entry.version if entry.key in base else None
+        if installed != expected:
+            wrong.append(f"{entry.name}: expected {expected}, installed {installed}")
+    assert not wrong, ("this environment is not the base's locked set; reconcile it (start the app, or run "
                        "scripts/shared/bootstrap.py --profile dev): " + "; ".join(wrong))
-
-
-def test_the_lock_is_closed_and_minimal_under_its_packages_own_dependency_metadata():
-    needed = _closure()
-    locked = {entry.key for entry in _lock().entries}
-    assert set(needed) == locked, (f"missing from the lock: {sorted(set(needed) - locked)}; "
-                                   f"locked but needed by nothing: {sorted(locked - set(needed))}")
 
 
 # --------------------------------------------------------------------------- #
@@ -212,9 +180,10 @@ def _literal_pip_sites(tree: ast.AST) -> list[str]:
 def test_pip_is_never_upgraded_and_no_shipped_module_builds_an_unmanaged_pip_command():
     source = (SCRIPTS / "shared" / "bootstrap.py").read_text(encoding="utf-8")
     assert '"--upgrade", "pip"' not in source and "install --upgrade pip" not in source
-    # Every literal pip invocation in shipped code lives where its policy is pinned and tested: the three policy modules,
-    # and one approved call site elsewhere (the long-path probe), held by function so a second literal beside it fails too.
-    allowed = {"shared/base_packages.py", "shared/spacy_store.py", "shared/bootstrap.py"}
+    # Every literal pip invocation in shipped code lives where its policy is pinned and tested: the policy modules, and
+    # one approved call site elsewhere (the long-path probe), held by function so a second literal beside it fails too.
+    # v0.8.2 Phase 5C: spaCy's English model is installed by uv (shared/kokoro_env.py), so spacy_store builds none.
+    allowed = {"shared/base_packages.py", "shared/bootstrap.py"}
     elsewhere = []
     for path in application_python_files():  # the one definition of the shipped source
         relative = path.relative_to(SCRIPTS).as_posix()
@@ -228,11 +197,14 @@ def test_pip_is_never_upgraded_and_no_shipped_module_builds_an_unmanaged_pip_com
 
 
 def test_the_other_pip_users_keep_their_own_contained_policy():
-    from shared import spacy_store
+    from shared import spacy_store, uv_runner
     from tts import qwen3_packages, qwen3_setup
 
-    spacy = spacy_store.offline_install_command(Path("python.exe"), Path("req.txt"))
-    assert {"--isolated", "--no-cache-dir", "--no-index", "--require-hashes"} <= set(spacy)
+    # v0.8.2 Phase 5C: the kept spaCy model goes into the Kokoro environment through uv, offline and hash-checked.
+    assert not hasattr(spacy_store, "offline_install_command")
+    source = inspect.getsource(uv_runner.pip_install_command)
+    for flag in ('"--offline"', '"--no-index"', '"--no-deps"', '"--require-hashes"'):
+        assert flag in source, flag
     # v0.8.2 Phase 5A: the Qwen3 engine is installed by uv from its lock; pip is left only behind the sealed-package
     # seam (test-only, removed in Phase 6), which installs only its own sealed wheels (pip_command -> _pip_command).
     assert "qwen3_packages.pip_command(" in inspect.getsource(qwen3_setup._install_sealed_environment)
@@ -473,49 +445,66 @@ def test_real_pip_prefers_a_stray_same_release_file_and_the_sweep_lets_the_insta
 
 
 # --------------------------------------------------------------------------- #
-# Drift and the gate
+# Drift and the gate (v0.8.2 Phase 5C: every uv project, through ``uv lock --check``)
 # --------------------------------------------------------------------------- #
+KOKORO_PROJECT = SCRIPTS / "tts" / "engines" / "kokoro"
+
+
+def _project_copy(tmp_path: Path) -> Path:
+    copy = tmp_path / "kokoro"
+    copy.mkdir()
+    for name in ("pyproject.toml", "uv.lock"):
+        shutil.copyfile(KOKORO_PROJECT / name, copy / name)
+    return copy
+
+
 @pytest.mark.parametrize("damage, expected", [
-    (lambda text: text.replace("filelock==4.2.5", "filelock==4.2.4"), "is not that release"),
-    (lambda text: text.replace("torch==2.6.0", "torch==2.7.0"), "requirements.txt pins 2.6.0"),
-    (lambda text: re.sub(r"(?m)^# artifact: tqdm.*\ntqdm==.*\n", "", text), "tqdm"),
-    (lambda text: text.replace("requirements.txt sha256: ", "requirements.txt sha256: 0"), "different requirements"),
-    (lambda text: text + "colorama>=0.4\n", "not 'name==version"),
-    (lambda text: text.replace("--hash=sha256:", "--hash=md5:", 1), "not 'name==version"),
+    (lambda p: None, None),  # the control: an unchanged copy passes
+    (lambda p: _replace(p / "pyproject.toml", '"kokoro==0.9.4"', '"kokoro>=0.9.4"'), "not exactly pinned"),
+    (lambda p: _replace(p / "pyproject.toml", '"soundfile==0.13.1"', '"soundfile==0.13.0"'), "does not match"),
+    (lambda p: (p / "uv.lock").unlink(), "missing uv.lock"),
 ])
-def test_the_deps_gate_refuses_a_stale_incomplete_or_loosened_lock(tmp_path, monkeypatch, damage, expected):
+def test_the_deps_gate_refuses_a_stale_missing_or_loosened_lock(tmp_path, damage, expected):
     verify = gate_locator.load_gate("act_verify_base_packages")
 
-    requirements = tmp_path / "requirements.txt"
-    shutil.copyfile(REQUIREMENTS, requirements)
-    lock_text = damage(LOCK.read_text(encoding="utf-8"))
-    base_packages.lock_path(requirements).write_text(lock_text, encoding="utf-8")
-    monkeypatch.setattr(verify, "REQUIREMENTS", requirements)
-    name, ok, detail = verify.check_requirements()
-    assert name == "deps" and ok is False and expected in detail, detail
+    copy = _project_copy(tmp_path)
+    damage(copy)
+    name, ok, detail = verify.check_requirements([copy])
+    assert name == "deps", detail
+    if expected is None:
+        assert ok is True and "1 uv projects" in detail, detail
+    else:
+        assert ok is False and expected in detail, detail
 
 
-def test_the_deps_gate_passes_on_the_committed_files_and_requires_the_lock(tmp_path, monkeypatch):
+def _replace(path: Path, old: str, new: str) -> None:
+    """The first occurrence only: the declared dependency (the same pin is repeated among the constraints)."""
+    text = path.read_text(encoding="utf-8")
+    assert old in text, old
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+
+def test_the_deps_gate_checks_the_base_and_every_engine_project_on_the_committed_files():
     verify = gate_locator.load_gate("act_verify_base_packages")
 
+    assert verify.load_policy()["deps"]["uv_lock_check"] is True, "turning this off would let a stale uv.lock pass"
+
+    projects = verify.uv_projects()
+    assert sorted(p.relative_to(REPO_ROOT).as_posix() for p in projects) == [
+        ".", "scripts/tts/engines/kokoro", "scripts/tts/engines/omnivoice", "scripts/tts/engines/qwen3"]
     name, ok, detail = verify.check_requirements()
-    assert ok is True and "locks 170 packages" in detail, detail
-    requirements = tmp_path / "requirements.txt"
-    shutil.copyfile(REQUIREMENTS, requirements)
-    monkeypatch.setattr(verify, "REQUIREMENTS", requirements)
-    name, ok, detail = verify.check_requirements()
-    assert ok is False and base_packages.LOCK_NAME in detail
+    assert ok is True and "4 uv projects" in detail, detail
 
 
 
 # --------------------------------------------------------------------------- #
 # v0.8.2 Phase 4: uv.lock is a parity translation of the frozen hash locks
 # --------------------------------------------------------------------------- #
-def _uv_locked() -> dict[str, set]:
+def _uv_locked(path: Path = REPO_ROOT / "uv.lock") -> dict[str, set]:
     import tomllib
 
     found: dict[str, set] = {}
-    for package in tomllib.loads((REPO_ROOT / "uv.lock").read_text(encoding="utf-8"))["package"]:
+    for package in tomllib.loads(path.read_text(encoding="utf-8"))["package"]:
         if package.get("source", {}).get("virtual") == ".":
             continue  # the project itself
         found.setdefault(base_packages.canonical_name(package["name"]), set()).add(package["version"])
@@ -523,33 +512,47 @@ def _uv_locked() -> dict[str, set]:
 
 
 def test_uv_lock_carries_every_hash_locked_release_and_nothing_else():
-    """Until Phase 6 retires them, the Windows and macOS hash locks and uv.lock name exactly the same releases: uv
-    installs what v0.8.1 qualified, no more and no fewer (Phase 3A measured 170 packages, identical as data)."""
-    uv = _uv_locked()
+    """Until Phase 6 retires them, the Windows and macOS hash locks name exactly the releases the base uv.lock and
+    (v0.8.2 Phase 5C) the Kokoro engine's uv.lock name together: uv installs what v0.8.1 qualified, no more and no
+    fewer (Phase 3A measured 170 packages, identical as data; 40 of them now live only in the Kokoro environment)."""
+    base = _uv_locked()
+    kokoro = _uv_locked(KOKORO_PROJECT / "uv.lock")
     hashed: dict[str, set] = {}
     for platform, machine in (("win32", "AMD64"), ("darwin", "arm64")):
         lock = base_packages.parse_lock(
             base_packages.lock_path(REQUIREMENTS, platform=platform, machine=machine).read_text(encoding="utf-8"))
         for entry in lock.entries:
-            assert entry.version in uv.get(entry.key, set()), f"{platform}: {entry.key}=={entry.version} not in uv.lock"
+            assert entry.version in base.get(entry.key, set()) | kokoro.get(entry.key, set()), \
+                f"{platform}: {entry.key}=={entry.version} in neither uv.lock"
             hashed.setdefault(entry.key, set()).add(entry.version)
-    assert uv == hashed, {name: (uv.get(name), hashed.get(name)) for name in set(uv) | set(hashed)
-                          if uv.get(name) != hashed.get(name)}
-    assert len(uv) == 170
+    union = {name: base.get(name, set()) | kokoro.get(name, set()) for name in set(base) | set(kokoro)}
+    assert union == hashed, {name: (union.get(name), hashed.get(name)) for name in set(union) | set(hashed)
+                             if union.get(name) != hashed.get(name)}
+    shared = set(base) & set(kokoro)
+    assert all(base[name] == kokoro[name] for name in shared), "a package both carry is the same release in both"
+    assert (len(union), len(base), len(kokoro), len(set(kokoro) - set(base))) == (170, 130, 99, 40)
 
 
-def test_the_base_project_pins_exactly_requirements_txt_with_pytest_in_the_dev_group():
+def test_the_base_project_pins_requirements_txt_less_the_kokoro_stack_with_pytest_in_the_dev_group():
+    """v0.8.2 Phase 5C: the base declares exactly requirements.txt's pins except the twelve that moved to the Kokoro
+    engine's own project, which declares or constrains each of them at the same release."""
     import tomllib
 
+    def pins(entries):
+        return {entry.split(";", 1)[0].strip() for entry in entries}
+
     project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    declared = {line.strip() for line in project["project"]["dependencies"]}
+    declared = pins(project["project"]["dependencies"])
     dev = set(project["dependency-groups"]["dev"])
-    required = {line.split("#", 1)[0].strip() for line in REQUIREMENTS.read_text(encoding="utf-8").splitlines()}
-    required.discard("")
-
-    def plain(entries):
-        return {" ".join(entry.replace(" ;", ";").replace("; ", ";").split()) for entry in entries}
-
-    assert plain(declared | dev) == plain(required), plain(declared | dev) ^ plain(required)
+    required = pins(line.split("#", 1)[0] for line in REQUIREMENTS.read_text(encoding="utf-8").splitlines()
+                    if line.split("#", 1)[0].strip())
+    kokoro = tomllib.loads((KOKORO_PROJECT / "pyproject.toml").read_text(encoding="utf-8"))
+    kokoro_pins = pins(kokoro["project"]["dependencies"]) | pins(kokoro["tool"]["uv"]["constraint-dependencies"])
+    moved = required - (declared | dev)
+    assert (declared | dev) <= required, (declared | dev) - required
+    assert {pin.split("==")[0] for pin in moved} == {
+        "kokoro", "blis", "confection", "cymem", "language-tags", "murmurhash", "preshed", "smart-open", "spacy",
+        "thinc", "weasel", "win32-setctime"}, moved
+    assert moved <= kokoro_pins, moved - kokoro_pins
     assert dev == {"pytest==9.1.1"}, "the developer profile adds pytest only"
     assert not any(entry.startswith("pytest") for entry in declared), "a user install never carries pytest"

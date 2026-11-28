@@ -1,4 +1,5 @@
-"""local_engine_host.py -- the parent side of the macOS local-engine worker (v0.8.x P2, plan 11.2.1, MAC-043, D17).
+"""local_engine_host.py -- the parent side of the local-engine worker (v0.8.x P2, plan 11.2.1, MAC-043; Windows too for
+Kokoro since v0.8.2 Phase 5C, which supersedes D17 for Kokoro).
 
 **Why it exists.** "Cancel means stop, at once, everywhere" (Decisions, 2026-11-05). A local model call in flight
 cannot be stopped from Python: a thread cannot be killed and an asynchronous exception is not delivered inside a native
@@ -34,8 +35,18 @@ until the kernel says nothing is left), so nothing it left in that group outlive
 waiting for an unrelated timeout, and a pipe is never closed under a reader still blocked on it. A group that cannot be
 confirmed ended is reported: a Cancel then fails the file instead of claiming a clean stop.
 
-**Where.** :func:`isolation_enabled` is true on macOS only. Windows keeps Kokoro and Chatterbox in-process exactly as
-released (D17); nothing here runs there.
+**Where.** :func:`isolation_enabled`: Kokoro runs in the worker on every platform since v0.8.2 Phase 5C -- its packages
+live only in its own environment ``.venv-engines/kokoro`` (``shared.kokoro_env``), whose interpreter runs the worker, so
+the app never imports Kokoro. Chatterbox stays in-process on Windows exactly as released until Phase 5D (D17 for
+Chatterbox); a Mac does not offer it.
+
+**Windows (v0.8.2 Phase 5C).** There is no process group to signal: the worker is started the way every Qwen3 and
+OmniVoice worker is (``tts.qwen3_process.spawn``, ``require_job=True``): suspended, placed in a Windows Job Object that
+kills every member when it is terminated or closed, then resumed. A worker that cannot be placed in one never runs a
+single instruction. Cancel terminates the job (the worker and anything it started, at once), waits for the worker
+within the same bounds, and closes the job; the app's own exit closes the job's last handle, which ends the worker
+however the app ends. Only this worker's own job is terminated: nothing is found by name, and no other process is
+touched.
 """
 
 from __future__ import annotations
@@ -111,10 +122,35 @@ class WorkerError(RuntimeError):
         self.type_name = type_name
 
 
-def isolation_enabled(platform: Optional[str] = None) -> bool:
-    """True where local-engine inference runs in the preemptible worker: macOS only (D17). Windows keeps the released
-    in-process route."""
+#: The engines whose inference runs in the worker on every platform (v0.8.2 Phase 5C: Kokoro, from its own environment).
+WORKER_EVERYWHERE = frozenset({"kokoro"})
+
+
+def isolation_enabled(platform: Optional[str] = None, engine: Optional[str] = None) -> bool:
+    """True where local-engine inference runs in the preemptible worker: Kokoro on every platform (v0.8.2 Phase 5C,
+    superseding D17 for Kokoro); any other local engine (Chatterbox, until Phase 5D) on macOS only, Windows keeping its
+    released in-process route."""
+    if engine in WORKER_EVERYWHERE:
+        return True
     return (sys.platform if platform is None else platform) == "darwin"
+
+
+def _on_windows() -> bool:
+    return sys.platform == "win32"
+
+
+def _wait_exited(proc: subprocess.Popen, timeout: float, start_time) -> bool:
+    """The worker's exit, waited for at most *timeout*: on POSIX observed without reaping it (its group is ended first,
+    v0.8.x P5-D); on Windows through its handle, which the ``Popen`` keeps (no id can be reused while it is held)."""
+    if _on_windows():
+        try:
+            proc.wait(timeout=max(0.0, timeout))
+        except subprocess.TimeoutExpired:
+            return False
+        return True
+    from shared import child_ownership
+
+    return child_ownership.wait_exited(proc, timeout, start_time)
 
 
 def parse_event(line: str) -> Optional[dict]:
@@ -221,10 +257,14 @@ class WorkerHost:
     def _exited(self) -> bool:
         """True once the worker has exited -- seen WITHOUT reaping it, so its id and its group's stay reserved until its
         group has been ended (v0.8.x P5-D)."""
+        proc = self._proc
+        if proc is None:
+            return True
+        if _on_windows():
+            return proc.poll() is not None  # the Popen keeps the process handle: its id cannot be reused meanwhile
         from shared import child_ownership
 
-        proc = self._proc
-        return proc is None or child_ownership.has_exited(proc, self._start_time)
+        return child_ownership.has_exited(proc, self._start_time)
 
     def alive(self) -> bool:
         return self._proc is not None and not self._exited()
@@ -268,13 +308,33 @@ class WorkerHost:
         # -I: no user site, no PYTHON* variables, no script folder on the path; -B: never writes bytecode into scripts/.
         return [self._python, "-I", "-B", str(WORKER), self.engine]
 
+    def _spawn_windows(self, env: dict) -> subprocess.Popen:
+        """Windows: the worker in a Job Object of its own (``qwen3_process.spawn``, ``require_job=True``), or not at
+        all -- a worker that could not be placed in one is killed while still suspended."""
+        from tts import qwen3_process
+
+        try:
+            proc = qwen3_process.spawn(self._worker_argv(), require_job=True, stdin=subprocess.PIPE,
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
+                                       cwd=str(WORKER.parent))
+        except qwen3_process.ContainmentUnavailable as exc:
+            raise LocalEngineFailed(f"The voice engine could not be started under the app's control ({exc}).") from exc
+        except OSError as exc:
+            raise LocalEngineFailed(f"The voice engine could not be started ({exc}).") from exc
+        self._start_time = None
+        return proc
+
     def _start(self, cancel_check: Optional[Callable[[], bool]] = None) -> None:
-        owner = self._containment()
         env = dict(os.environ if self._env is None else self._env)
         env.setdefault("PYTHONIOENCODING", "utf-8")
         self._events = queue.Queue()
         self._stderr.clear()
         began = time.monotonic()
+        if _on_windows():
+            self._proc = self._spawn_windows(env)
+            self._started(began, cancel_check)
+            return
+        owner = self._containment()
         try:
             proc = owner.popen_python(self._worker_argv(), label=self.label, stdin=subprocess.PIPE,
                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
@@ -298,6 +358,11 @@ class WorkerHost:
             raise LocalEngineFailed("The voice engine could not be started under the app's control (its identity "
                                     "could not be recorded when it started, so it was stopped before it could run).")
         self._proc = proc
+        self._started(began, cancel_check)
+
+    def _started(self, began: float, cancel_check: Optional[Callable[[], bool]]) -> None:
+        """The worker is running: read its output and standard error, then wait for its ``hello``."""
+        proc = self._proc
         self.starts += 1
         self._note("spawned", pid=proc.pid)
         events, tail = self._events, self._stderr
@@ -345,11 +410,9 @@ class WorkerHost:
             self._died(f"it could not be sent the request ({exc})")
 
     def _died(self, how: str, worker: Optional[subprocess.Popen] = None):
-        from shared import child_ownership
-
         proc = self._proc if worker is None else worker  # read once: a Cancel hook may retire it meanwhile
         if proc is not None:  # its exit is waited for (bounded) WITHOUT reaping it: its group is ended first
-            child_ownership.wait_exited(proc, 2.0, self._start_time)
+            _wait_exited(proc, 2.0, self._start_time)
         _seconds, retired = self._end("died", worker)
         returncode = retired.returncode if retired is not None else None
         tail = self._stderr_tail()  # complete: its group has ended, so its standard error has reached its end
@@ -487,6 +550,9 @@ class WorkerHost:
             proc = self._proc
             if proc is None or (expected is not None and proc is not expected):
                 return None
+            if _on_windows():
+                group, returncode = self._end_job(proc)
+                return self._retired(proc, group, returncode)
             group = child_ownership.end_led_group(proc, self._start_time, bound_s=GROUP_END_BOUND_S)
             with contextlib.suppress(OSError, ValueError, AttributeError):
                 proc.stdin.close()  # type: ignore[union-attr]  # only this host writes to it
@@ -501,34 +567,64 @@ class WorkerHost:
                     returncode = None
                 except ChildProcessError:
                     returncode = proc.returncode
-            until = time.monotonic() + OUTPUT_EOF_S
-            for reader in self._readers:
-                reader.join(timeout=max(0.0, until - time.monotonic()))
-            output_open = any(reader.is_alive() for reader in self._readers)
-            for stream, reader in ((proc.stdout, self._readers[0] if self._readers else None),
-                                   (proc.stderr, self._readers[1] if len(self._readers) > 1 else None)):
-                if reader is None or not reader.is_alive():
-                    with contextlib.suppress(OSError, ValueError, AttributeError):
-                        stream.close()  # type: ignore[union-attr]
+            return self._retired(proc, group, returncode)
+
+    def _end_job(self, proc: subprocess.Popen) -> tuple[str, Optional[int]]:
+        """Windows: terminate the worker's own Job Object -- the worker and everything it started, at once -- and wait
+        (bounded) for the worker. Only this job is terminated; nothing else is looked up or signalled."""
+        from shared import child_ownership
+        from tts import qwen3_process
+
+        with contextlib.suppress(OSError, ValueError, AttributeError):
+            proc.stdin.close()  # type: ignore[union-attr]
+        job = getattr(proc, "act_job", None)
+        if job is not None:
+            with contextlib.suppress(OSError):
+                job.terminate()
+        else:  # never admitted without one (require_job): only a test's stand-in gets here
+            with contextlib.suppress(OSError):
+                proc.kill()
+        try:
+            returncode = proc.wait(timeout=GROUP_END_BOUND_S + REAP_BOUND_S)
+        except subprocess.TimeoutExpired:
+            returncode = None
+        qwen3_process.release(proc)  # closes the job's handle: anything still in it is killed with it
+        return (child_ownership.GROUP_ENDED if returncode is not None else child_ownership.GROUP_REMAINING), returncode
+
+    def _retired(self, proc: subprocess.Popen, group: str, returncode: Optional[int]):
+        """The common end of :meth:`_reap_quietly` (under its lock): the worker's output read to its end within
+        :data:`OUTPUT_EOF_S`, its streams closed once their readers finished, and how it was retired recorded."""
+        from shared import child_ownership
+
+        until = time.monotonic() + OUTPUT_EOF_S
+        for reader in self._readers:
+            reader.join(timeout=max(0.0, until - time.monotonic()))
+        output_open = any(reader.is_alive() for reader in self._readers)
+        for stream, reader in ((proc.stdout, self._readers[0] if self._readers else None),
+                               (proc.stderr, self._readers[1] if len(self._readers) > 1 else None)):
+            if reader is None or not reader.is_alive():
+                with contextlib.suppress(OSError, ValueError, AttributeError):
+                    stream.close()  # type: ignore[union-attr]
+        if not _on_windows():  # Windows registers no worker with a containment owner (a Job Object holds it)
             with contextlib.suppress(Exception):
                 self._containment().forget(proc)
-            self._proc = None
-            self.loaded.clear()
-            retired = child_ownership.Retired(returncode=returncode, group=group, output_open=output_open)
-            self.last_end = retired
-            proc.act_retired = retired  # type: ignore[attr-defined]  # v0.8.x P5-D-R2: this worker's own answer
-            problem = retired.problem()
-            if problem:
-                self._note("unconfirmed", pid=proc.pid, group=group, output_open=output_open)
-                with contextlib.suppress(Exception):  # v0.8.x P5-I-R3: no run settles clean while it may still run
-                    from shared import subprocess_utils
+        self._proc = None
+        self.loaded.clear()
+        retired = child_ownership.Retired(returncode=returncode, group=group, output_open=output_open)
+        self.last_end = retired
+        proc.act_retired = retired  # type: ignore[attr-defined]  # v0.8.x P5-D-R2: this worker's own answer
+        problem = retired.problem()
+        if problem:
+            self._note("unconfirmed", pid=proc.pid, group=group, output_open=output_open)
+            with contextlib.suppress(Exception):  # v0.8.x P5-I-R3: no run settles clean while it may still run
+                from shared import subprocess_utils
 
-                    subprocess_utils.note_unresolved(proc.pid, self._start_time,
-                                                     f"{engine_name(self.engine)} voice engine worker")
-                with contextlib.suppress(Exception):
-                    self.log(f"The {engine_name(self.engine)} voice engine (pid {proc.pid}) could not be confirmed "
-                             f"stopped: {problem}.")
-            return retired
+                subprocess_utils.note_unresolved(proc.pid, self._start_time,
+                                                 f"{engine_name(self.engine)} voice engine worker")
+            with contextlib.suppress(Exception):
+                self.log(f"The {engine_name(self.engine)} voice engine (pid {proc.pid}) could not be confirmed "
+                         f"stopped: {problem}.")
+        return retired
 
     def _end(self, reason: str, worker: Optional[subprocess.Popen] = None):
         """:meth:`kill`, also returning how the worker was retired (``child_ownership.Retired``, or None when there was
@@ -554,15 +650,13 @@ class WorkerHost:
 
     def close(self, reason: str = "") -> None:
         """An orderly end (engine switch, tool or test done): ask the worker to exit, give it a second (its exit is
-        waited for without reaping it), then end its group and reap it."""
-        from shared import child_ownership
-
+        waited for without reaping it), then end its group (Windows: its job) and reap it."""
         proc = self._proc
         if proc is not None and not self._exited():
             with contextlib.suppress(OSError, ValueError, AttributeError):
                 proc.stdin.write(b'{"op": "exit"}\n')  # type: ignore[union-attr]
                 proc.stdin.flush()  # type: ignore[union-attr]
-            child_ownership.wait_exited(proc, 1.0, self._start_time)
+            _wait_exited(proc, 1.0, self._start_time)
         self.kill(reason or "closed")
         if self._scratch is not None:
             import shutil
@@ -576,16 +670,20 @@ _HOST: Optional[WorkerHost] = None
 _HOST_LOCK = threading.Lock()
 
 
-def host_for(engine: str, *, sample_rate: int, log: Callable[[str], None] = print) -> WorkerHost:
-    """This process's worker host for ``engine``. A host for another engine is closed first (one worker at a time)."""
+def host_for(engine: str, *, sample_rate: int, log: Callable[[str], None] = print,
+             python: Optional[str] = None) -> WorkerHost:
+    """This process's worker host for ``engine``. A host for another engine -- or for the same engine on another
+    interpreter (*python*: the engine environment's own, v0.8.2 Phase 5C) -- is closed first (one worker at a time)."""
     global _HOST
     with _HOST_LOCK:
         previous = _HOST
-        if previous is not None and previous.engine != engine:
+        wanted = str(python) if python else None
+        if previous is not None and (previous.engine != engine
+                                     or (wanted is not None and previous._python != wanted)):
             _HOST = None
-            previous.close(f"engine switched to {engine}")
+            previous.close(f"engine switched to {engine}" if previous.engine != engine else "engine environment changed")
         if _HOST is None:
-            _HOST = WorkerHost(engine, sample_rate=sample_rate, log=log)
+            _HOST = WorkerHost(engine, sample_rate=sample_rate, log=log, python=wanted)
         _HOST.log = log
         return _HOST
 

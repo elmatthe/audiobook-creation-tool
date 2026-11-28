@@ -107,6 +107,9 @@ from shared import uv_runner  # noqa: E402
 from shared import app_python  # noqa: E402
 # v0.8.2 Phase 5A: the engine registry (standard library only): the first-run choices are read from it.
 from tts.engines import registry as _engine_registry  # noqa: E402
+# v0.8.2 Phase 5C: the Kokoro engine's own environment (standard library only): the launch moves, proves and heals it.
+from shared import engine_env  # noqa: E402
+from shared import kokoro_env  # noqa: E402
 
 IS_WINDOWS = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
@@ -632,7 +635,8 @@ def repair_base_packages(names: tuple, log: Callable[[str], None]) -> bool:
 
 
 def _prove_and_record(log) -> tuple[bool, str]:
-    """The tail every sync shares: RECORD proof, import proof, receipt, import proof record, kept spaCy model."""
+    """The tail every sync shares: RECORD proof, import proof, receipt, import proof record. (spaCy's English model
+    belongs to the Kokoro environment since v0.8.2 Phase 5C: ``shared.kokoro_env`` reinstalls it there.)"""
     if not prove_installed_files(log):
         return False, RECONCILE_PIP_FAILED
     before = _REINSTALLS[0]
@@ -643,7 +647,6 @@ def _prove_and_record(log) -> tuple[bool, str]:
     record_requirements_state(distributions=venv_integrity.installed_distributions(VENV_DIR),
                               health={"record": "ok", "imports": "ok", "proved_at": time.time()})
     record_import_proof()
-    restore_kept_spacy_model(log)
     venv_integrity.package_damage(VENV_DIR)
     return True, RECONCILE_OK
 
@@ -821,7 +824,7 @@ def install_requirements(log: "SetupLog") -> bool:
     """Install the app environment's packages (setup, repair and the drift reconcile all come here): one locked uv
     sync of the whole profile. Nothing else installs into the base environment (Phase 4: uv is its only installer)."""
     log.line("Installing Python packages (this is the slowest step — "
-             "Kokoro/torch are large)…")
+             "torch is large)…")
     if not sync_base_packages(log.line):
         return False
     log.line("  All packages installed.")
@@ -864,76 +867,8 @@ def _prune_cache(log: "SetupLog") -> None:
         log.line(f"  (The package cache could not be tidied, exit {code}; nothing depends on it.)")
 
 
-#: Run in the app environment's interpreter: the installed spaCy and spaCy English model versions, as one JSON line.
-_SPACY_VERSIONS_PROBE = (
-    "import json, importlib.metadata as m\n"
-    "def v(name):\n"
-    "    try:\n"
-    "        return m.version(name)\n"
-    "    except m.PackageNotFoundError:\n"
-    "        return None\n"
-    "print(json.dumps({'spacy': v('spacy'), 'model': v('en_core_web_sm')}))\n"
-)
-
-
-def restore_kept_spacy_model(log: "SetupLog") -> bool:
-    """Reinstall Kokoro's English pronunciation model from the verified wheel kept on this computer. Offline.
-
-    That model is a pip package inside ``.venv``, so a rebuilt environment (repair, or a lost ``.venv``) no longer
-    has it while every other Kokoro file under ``files/`` survives. When an earlier consented install kept its wheel
-    (``tts.model_assets.kept_spacy_wheel``: exact size and SHA-256), it is installed again here with no index, no
-    dependencies and its hash enforced: nothing is downloaded, so no new consent is involved. Without a kept copy, or
-    if anything is unexpected, nothing changes and Kokoro offers Install & Continue as before. Never fails setup.
-    Returns True only when it installed the model.
-    """
-    from shared import spacy_store as store  # standard library only; never anything under tts
-
-    wheel = store.kept_wheel(REPO_ROOT)
-    py = venv_python()
-    if wheel is None or not py.exists():
-        return False
-    try:
-        probe = _child_run([str(py), "-I", "-c", _SPACY_VERSIONS_PROBE], capture_output=True, text=True,
-                               timeout=IMPORT_PROBE_TIMEOUT_S, **_hidden())
-        versions = json.loads(probe.stdout.strip().splitlines()[-1]) if probe.returncode == 0 else None
-    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
-        versions = None
-    if not isinstance(versions, dict):
-        return False
-    if versions.get("model") is not None:
-        return False  # already installed (any version is left exactly as it is)
-    try:
-        spacy_version = tuple(int(part) for part in str(versions.get("spacy")).split(".")[:3])
-    except ValueError:
-        return False
-    low, high = store.SPACY_COMPATIBLE
-    if not low <= spacy_version < high:
-        return False
-    requirement = store.store_dir(REPO_ROOT) / "restore-requirement.txt"
-    log.line("Reinstalling Kokoro's English pronunciation model from the copy kept on this computer "
-             "(nothing is downloaded)…")
-    try:
-        requirement.write_text(store.requirement_line(wheel), encoding="utf-8")
-        if uv_runner.built_by_uv(VENV_DIR):
-            # v0.8.2 Phase 4: a uv environment has no pip; uv installs the one verified local wheel, offline.
-            code, _lines = _uv(uv_runner.pip_install_command(REPO_ROOT, py, requirement), offline=True,
-                               log=lambda line: None, env_dir=None)
-            ok = code == 0
-        else:
-            env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PIP_")}
-            env["PIP_CONFIG_FILE"] = os.devnull
-            proc = _child_run(store.offline_install_command(py, requirement), capture_output=True,
-                              text=True, env=env, cwd=str(requirement.parent), timeout=600, **_hidden())
-            ok = proc.returncode == 0
-    except (OSError, subprocess.SubprocessError, uv_runner.TargetRefused):
-        ok = False
-    finally:
-        try:
-            requirement.unlink()
-        except OSError:
-            pass
-    log.line("  Reinstalled." if ok else "  Could not reinstall it; Kokoro will offer to install it when used.")
-    return ok
+# v0.8.2 Phase 5C: spaCy's English model is installed into the Kokoro engine's own environment from the verified kept
+# wheel after each Kokoro sync (``shared.kokoro_env.install_kept_spacy_model``), never into this base environment.
 
 
 def ensure_requirements_current(log: "SetupLog") -> tuple[bool, str]:
@@ -1272,15 +1207,14 @@ def _locked_distributions(version: Optional[tuple]) -> tuple[str, ...]:
 
 
 # ===========================================================================
-#  Kokoro self-heal (probe + in-venv repair install)
+#  Kokoro self-heal (probe + offline repair of the Kokoro engine's own environment)
 # ===========================================================================
-# The pinned Kokoro stack. These mirror requirements.txt exactly; they are the
-# *wheels* (mandatory — required for `import kokoro` to succeed), distinct from
-# the optional ~300 MB model weights pre-download (gated by the first-run
-# checkbox / --skip-kokoro-download). torch is pulled in transitively by kokoro.
-KOKORO_PKGS = ["kokoro==0.9.4", "soundfile==0.13.1", "scipy==1.17.1"]
+# v0.8.2 Phase 5C: Kokoro's packages live only in ``.venv-engines/kokoro`` (``shared.kokoro_env``), built by uv from
+# ``scripts/tts/engines/kokoro`` through the app's shared package cache; the app's own ``.venv`` no longer holds them.
+# The launcher proves and self-heals that environment exactly as it proved and healed the Kokoro packages of the base
+# before: offline only (a launch never downloads for Kokoro; the voice setup does, with consent).
 #: The distributions a Kokoro self-heal reinstalls (with whatever else fails its RECORD check).
-KOKORO_DISTS = ("kokoro", "misaki", "soundfile", "scipy")
+KOKORO_DISTS = kokoro_env.REPAIR_DISTS
 
 # Every Kokoro subprocess this module launches opens with these lines. Building a
 # KPipeline is what first initializes eSpeak NG in native code, and on an
@@ -1295,8 +1229,9 @@ KOKORO_SUBPROCESS_PREAMBLE = (
 )
 
 
-#: Per-environment record of the last Kokoro dependency proof, inside the venv (so a rebuilt venv never inherits it).
-#: ``tts/kokoro_synth.py`` deletes it (by the same name, under ``sys.prefix``) when a real synthesis cannot load the
+#: Per-environment record of the last Kokoro dependency proof, inside the Kokoro environment (so a rebuilt environment
+#: never inherits it). ``tts/kokoro_synth.py`` deletes it (by the same name, under the worker's ``sys.prefix``: the same
+#: environment) when a real synthesis cannot load the
 #: pipeline, so the next launch proves again instead of trusting a stale success.
 KOKORO_PROOF_NAME = ".kokoro-proof.json"
 #: A successful proof is trusted as long as the general import proof is.
@@ -1414,17 +1349,34 @@ def prove_kokoro_dependencies(venv_py: Path) -> tuple[Optional[bool], str, dict]
 
 
 def kokoro_proof_path() -> Path:
-    return VENV_DIR / KOKORO_PROOF_NAME
+    return kokoro_env.env_dir(REPO_ROOT) / KOKORO_PROOF_NAME
+
+
+def _kokoro_pins() -> str:
+    """The Kokoro engine's lock identity (its ``uv.lock`` hash, line endings normalised), or ``""``."""
+    identity = engine_env.lock_identity(REPO_ROOT, kokoro_env.KEY) or {}
+    return str(identity.get("uv_lock_sha256") or "")
+
+
+def _kokoro_interpreter_identity() -> Optional[list]:
+    """``[path, size, mtime_ns]`` of the Kokoro environment's interpreter (a rebuilt environment writes a new one)."""
+    py = kokoro_env.python(REPO_ROOT)
+    try:
+        stat = py.stat()
+        return [str(py), stat.st_size, stat.st_mtime_ns]
+    except OSError:
+        return None
 
 
 def record_kokoro_proof(ok: bool, detail: str, *, after_repair: bool = False) -> None:
     """Remember a completed proof (success or failure) for these pins and this interpreter. Never fatal."""
     try:
-        kokoro_proof_path().parent.mkdir(parents=True, exist_ok=True)
+        if not kokoro_proof_path().parent.is_dir():
+            return  # no Kokoro environment: nothing to vouch for (never creates the folder)
         kokoro_proof_path().write_text(json.dumps({
             "ok": bool(ok), "detail": detail, "after_repair": bool(after_repair),
-            "requirements_sha256": requirements_fingerprint(),
-            "interpreter": _interpreter_identity(),
+            "requirements_sha256": _kokoro_pins(),
+            "interpreter": _kokoro_interpreter_identity(),
             "proved_at": time.time(),
         }, indent=2), encoding="utf-8")
     except OSError:
@@ -1435,9 +1387,9 @@ def current_kokoro_proof() -> Optional[dict]:
     """The recorded proof if it still applies (same pins, same interpreter, fresh enough), else None."""
     try:
         payload = json.loads(kokoro_proof_path().read_text(encoding="utf-8"))
-        if payload.get("requirements_sha256") != requirements_fingerprint():
+        if payload.get("requirements_sha256") != _kokoro_pins():
             return None
-        if payload.get("interpreter") != _interpreter_identity():
+        if payload.get("interpreter") != _kokoro_interpreter_identity():
             return None
         age = time.time() - float(payload["proved_at"])
         limit = KOKORO_PROOF_MAX_AGE_S if payload.get("ok") is True else KOKORO_FAILED_PROOF_MAX_AGE_S
@@ -1447,7 +1399,8 @@ def current_kokoro_proof() -> Optional[dict]:
 
 
 def kokoro_is_healthy(venv_py: Path) -> tuple[Optional[bool], str]:
-    """Can the Kokoro voices actually run in this venv? Returns ``(ok, reason)``.
+    """Can the Kokoro voices actually run in this environment (the Kokoro engine's own, since v0.8.2 Phase 5C)?
+    Returns ``(ok, reason)``.
 
     Tri-state, like ``prove_kokoro_dependencies``: ``True`` is proved healthy, ``False`` is proved (or known) broken,
     and ``None`` is **unverified** -- the proof timed out or could not run, which is not evidence either way. Callers
@@ -1482,52 +1435,88 @@ def kokoro_repair_is_worthwhile() -> bool:
     """False while a repair has already run and its proof still failed (for these pins, today).
 
     Reinstalling identical pinned files cannot change an Application Control decision, so the launch does not
-    rerun pip (or reload a blocked file) every time; it says what is wrong instead.
+    rerun the installer (or reload a blocked file) every time; it says what is wrong instead.
     """
     recorded = current_kokoro_proof()
     return not (recorded is not None and recorded.get("ok") is False and recorded.get("after_repair"))
 
 
+def _kokoro_runner(log: Callable[[str], None]):
+    """``shared.kokoro_env``'s uv runner for the launcher: :func:`_uv` (contained, stoppable) on the Kokoro environment."""
+    folder = kokoro_env.env_dir(REPO_ROOT)
+
+    def run(command: list, offline: bool) -> tuple[int, list[str]]:
+        return _uv(list(command), offline=offline, log=log, env_dir=folder)
+
+    return run
+
+
+def rebuild_kokoro_engine(log: Callable[[str], None], *, reinstall: tuple = ()) -> "kokoro_env.Result":
+    """Make the Kokoro engine's own environment whole again from the files kept on this computer: offline only (a
+    launch never downloads for Kokoro; Install & Continue does, with consent). Records the proof's outcome."""
+    result = kokoro_env.build(REPO_ROOT, _kokoro_runner(log), prove=prove_kokoro_dependencies,
+                              ask_download=lambda why: False, log=log, reinstall=reinstall)
+    if result.ok:
+        record_kokoro_proof(True, "ok", after_repair=True)
+    return result
+
+
+def kokoro_offline_hint(result: "kokoro_env.Result") -> str:
+    """What a person reads when the Kokoro engine could not be made whole at launch."""
+    if result.needs_download:
+        return ("The local Kokoro AI voices need files that are not kept on this computer. Choose a Kokoro voice and "
+                "Install & Continue to reinstall them (it shows the download first). Edge TTS and the other voices "
+                "still work.")
+    return (f"The local Kokoro AI voices are unavailable: {result.message}. Choose a Kokoro voice and Install & "
+            "Continue to reinstall them. Edge TTS and the other voices still work.")
+
+
 def ensure_kokoro_installed(venv_py: Path, log: Callable[[str], None]) -> Optional[bool]:
-    """Repair the Kokoro stack in the existing venv with the app's one package installer.
+    """Repair the Kokoro engine's own environment with the app's one package installer (uv, offline).
 
     Returns ``True`` when proved working, ``False`` when the repair or its proof failed, and ``None`` when the
     packages installed but the proof could not finish: unverified, so neither claimed as working nor recorded as a
     failed repair (the next launch proves again; an unfinished proof is never a reason to reinstall).
 
-    This is the *self-heal* path: it reinstalls into the venv that already exists, through the base environment's
-    one installer (v0.8.2 Phase 4: a locked uv sync that reinstalls the Kokoro stack and anything whose files no
-    longer match their RECORD, offline from the repair cache first), never a hand-kept package list, so every
-    qualified pin applies, notably ``srsly==2.5.3``, which a resolver left to itself replaced with a build Smart App
-    Control blocks. The receipt is proved again by the same rules as any sync. ``log`` is the same callable the rest of
+    This is the *self-heal* path (v0.8.2 Phase 5C: of ``.venv-engines/kokoro``, ``shared.kokoro_env``): a locked uv
+    sync that reinstalls the Kokoro stack and anything whose files no longer match their RECORD, from the app's
+    package cache, never a hand-kept package list, so every qualified pin applies, notably ``srsly==2.5.3``, which a
+    resolver left to itself replaced with a build Smart App Control blocks. ``log`` is the same callable the rest of
     the bootstrap uses, so output is tee'd to the setup log and the repair dialog's live log pane. The result is
     recorded, so a failed repair is not repeated on every launch. No model weights are downloaded here.
     """
     log("Repairing the Kokoro voice components…")
     try:
-        if not repair_base_packages(KOKORO_DISTS, log):
-            record_kokoro_proof(False, "the Kokoro components could not be reinstalled", after_repair=True)
+        result = rebuild_kokoro_engine(log, reinstall=KOKORO_DISTS)
+        if not result.ok:
+            log(f"  {result.message}")
+            if result.installed and result.proved is None:
+                return None  # unverified: neither working nor a failed repair; the next launch proves again
+            record_kokoro_proof(False, result.message or "the Kokoro components could not be reinstalled",
+                                after_repair=True)
             return False
-        present, reason = kokoro_packages_present(venv_py)
-        if not present:
-            log(f"Post-install presence check: {reason}")
-            record_kokoro_proof(False, reason, after_repair=True)
-            return False
-        proved, detail, facts = prove_kokoro_dependencies(venv_py)
-        log(f"Post-install Kokoro proof: {detail}")
-        if proved is None:
-            log("  The Kokoro components installed, but the proof could not finish; it is retried next launch.")
-            return None
-        record_kokoro_proof(proved, detail, after_repair=True)
-        if proved and not facts.get("weights"):
-            log("  Kokoro model weights are not downloaded yet; they download the first time a Kokoro voice is used.")
-        return proved
+        if not result.facts.get("weights"):
+            log("  Kokoro model weights are not installed yet; the voice setup installs them (it asks first).")
+        return True
     except Exception as exc:
         log(f"ensure_kokoro_installed failed: {exc!r}")
         record_kokoro_proof(False, f"repair could not run: {exc!r}", after_repair=True)
         return False
 
 
+def migrate_kokoro_out_of_base(log: Callable[[str], None]) -> Optional["kokoro_env.Result"]:
+    """v0.8.2 Phase 5C, before an update's base sync removes the Kokoro packages an earlier version kept in ``.venv``:
+    build the Kokoro engine's own environment first, offline from the app's package cache (which holds exactly those
+    packages, so nothing is downloaded). ``None`` when there is nothing to move (no Kokoro in the base, or its own
+    environment is already ready). A failure leaves the package cache, the Kokoro model files and the kept spaCy wheel
+    as they are; the base sync then goes ahead (the app must stay current and launchable). A half-built environment is
+    made whole by the next launch's offline Kokoro check; without one, the Kokoro voices say they need installing and
+    Install & Continue builds the environment from the cache (downloading, with consent, only what it lacks)."""
+    if kokoro_env.assess(REPO_ROOT).state == kokoro_env.READY or not kokoro_env.base_carries_kokoro(REPO_ROOT):
+        return None
+    log("Moving the Kokoro voice engine into its own environment (.venv-engines\\kokoro), from the files kept on "
+        "this computer…")
+    return rebuild_kokoro_engine(log)
 
 
 # ===========================================================================
@@ -2604,8 +2593,8 @@ _PIP_NAME = {
     "edge_tts": "edge-tts",
     "chatterbox": "chatterbox-tts",
 }
-# Required (non-optional) imports to verify after install. Kokoro is intentionally
-# excluded — it is optional and gated to Python <3.13.
+# Required (non-optional) imports to verify after install. Kokoro is not among them: since v0.8.2 Phase 5C its
+# packages are not in this environment at all (``.venv-engines/kokoro``, proved by ``_check_kokoro_engine``).
 REQUIRED_IMPORTS = ["edge_tts", "pydub", "fitz", "mutagen", "PIL", "nltk",
                     "chatterbox"]
 
@@ -4261,7 +4250,7 @@ def _launch_with_kokoro_healthcheck(*, allow_repair_handoff: bool = True,
 
     Runs on *every* launch (both the ``--launch-only`` fast path used by the
     ``.bat``/``.command`` and the ``venv_is_valid()`` path in ``main()``), so a
-    partial first-run install or a manually-uninstalled ``kokoro`` is repaired
+    partial first-run install or a damaged Kokoro engine environment is repaired
     before the user ever hits a Kokoro batch. Never blocks launch: if a repair
     fails, the GUI still opens (Edge TTS works) and one notice follows it.
 
@@ -4331,6 +4320,26 @@ def _launch_with_kokoro_healthcheck(*, allow_repair_handoff: bool = True,
         LOG.line(f"  Launching with limits: {health.detail}")
 
     venv_py = venv_python()
+
+    if not requirements_are_current() and kokoro_env.base_carries_kokoro(REPO_ROOT):
+        # v0.8.2 Phase 5C: the update's base sync is about to remove the Kokoro packages an earlier version kept in
+        # .venv. The Kokoro engine's own environment is built first, offline from the app's package cache (which the
+        # base sync never empties), so the old packages are removed only after their replacement was installed or at
+        # least attempted from the same kept files.
+        moved: dict = {}
+
+        def _move_kokoro() -> bool:
+            moved["result"] = migrate_kokoro_out_of_base(LOG.line)
+            return moved["result"] is None or moved["result"].ok
+
+        show_repair_dialog(_move_kokoro, title="Moving the Kokoro voices…",
+                           detail="The Kokoro voices now have an environment of their own. It is being built from "
+                                  "the files already on this computer; nothing is deleted and your settings are "
+                                  "untouched.")
+        result = moved.get("result")
+        if result is not None and not result.ok:
+            LOG.line(f"  The Kokoro voices could not be moved now: {result.message}")
+            notices.append(kokoro_offline_hint(result))
 
     if not requirements_are_current():
         LOG.line("Requirements changed since this environment was set up.")
@@ -4414,6 +4423,45 @@ def _launch_with_kokoro_healthcheck(*, allow_repair_handoff: bool = True,
     if not ffmpeg.ready:
         notices.append(ffmpeg.notice())
 
+    _check_kokoro_engine(notices)
+
+    launched = launch_gui(LOG)
+    if launched and notices:
+        # One notice, and only now. A messagebox is modal while it is shown, so
+        # this is only acceptable once there is a window behind it.
+        show_warning_dialog(
+            "Some features are unavailable",
+            "\n\n".join(notices) + f"\n\nSee log: {LOG.path}",
+        )
+    LOG.close()
+    return 0 if launched else 1
+
+
+def _check_kokoro_engine(notices: list[str]) -> None:
+    """The launch's Kokoro check (v0.8.2 Phase 5C: of its own environment, ``shared.kokoro_env``). Not installed is
+    no finding (Edge and everything else work; the voice setup offers Kokoro). An environment its receipt does not
+    vouch for (the app folder moved, an update changed Kokoro's lock, an unfinished install) is made whole again
+    offline from the kept files; then the released proof-and-self-heal applies to it. Never blocks the launch."""
+    state = kokoro_env.assess(REPO_ROOT)
+    if state.state == kokoro_env.ABSENT:
+        LOG.line("Kokoro voices: not installed (the voice setup offers them; Edge TTS works without them).")
+        return
+    if state.state != kokoro_env.READY:
+        LOG.line(f"Kokoro environment: {state.reason} — making it whole again from the files kept on this computer…")
+        rebuilt: dict = {}
+
+        def _rebuild() -> bool:
+            rebuilt["result"] = rebuild_kokoro_engine(LOG.line)
+            return rebuilt["result"].ok
+
+        show_repair_dialog(_rebuild)
+        result = rebuilt.get("result")
+        if result is None or not result.ok:
+            message = result.message if result is not None else "the repair could not run"
+            LOG.line(f"  Kokoro environment not repaired: {message}")
+            notices.append(kokoro_offline_hint(result or kokoro_env.Result(False, message)))
+            return
+    venv_py = kokoro_env.python(REPO_ROOT)
     ok, reason = kokoro_is_healthy(venv_py)
     LOG.line(f"Kokoro health-check: {reason}")
     # ``ok is None`` is unverified (the proof could not finish): not healthy, and not broken, so no repair.
@@ -4446,17 +4494,6 @@ def _launch_with_kokoro_healthcheck(*, allow_repair_handoff: bool = True,
         notices.append(
             f"The local Kokoro AI voices are unavailable: {kokoro_failure_message(reason)}. Edge TTS and "
             f"the other voices still work.{fix}")
-
-    launched = launch_gui(LOG)
-    if launched and notices:
-        # One notice, and only now. A messagebox is modal while it is shown, so
-        # this is only acceptable once there is a window behind it.
-        show_warning_dialog(
-            "Some features are unavailable",
-            "\n\n".join(notices) + f"\n\nSee log: {LOG.path}",
-        )
-    LOG.close()
-    return 0 if launched else 1
 
 
 # ===========================================================================
@@ -4552,8 +4589,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                              ".venv exists; it does not run first-run setup.")
     parser.add_argument("--skip-kokoro-download", action="store_true",
                         help="Default the first-run Kokoro voices choice to unchecked. "
-                             "The Kokoro Python wheels are mandatory and always installed "
-                             "regardless of this flag.")
+                             "Since v0.8.2 Phase 5C the Kokoro engine has its own environment, "
+                             "installed with the Kokoro voices by the voice setup.")
     parser.add_argument("--headless", action="store_true",
                         help="Install without requiring a working Tkinter GUI "
                              "(CLI-only fallback, used when Tk cannot be set up).")
@@ -4736,12 +4773,13 @@ def _self_test() -> int:
     LOG.line(f"[self-test] requirements.txt = {REQUIREMENTS_FILE} "
              f"(exists={REQUIREMENTS_FILE.exists()})")
     LOG.line(f"[self-test] HF_HOME          = {os.environ.get('HF_HOME')}")
-    # Exercise the Kokoro health-check path (detection only — never installs here).
-    if venv_python().exists():
-        k_ok, k_reason = kokoro_is_healthy(venv_python())
+    # Exercise the Kokoro health-check path (detection only — never installs here; v0.8.2 Phase 5C: its own environment).
+    kokoro_state = kokoro_env.assess(REPO_ROOT)
+    if kokoro_state.state == kokoro_env.READY:
+        k_ok, k_reason = kokoro_is_healthy(kokoro_env.python(REPO_ROOT))
         LOG.line(f"[self-test] kokoro health    = {k_ok} ({k_reason})")
     else:
-        LOG.line("[self-test] kokoro health    = n/a (no venv interpreter yet)")
+        LOG.line(f"[self-test] kokoro health    = n/a ({kokoro_state.reason})")
     py = find_suitable_python(LOG)
     LOG.line(f"[self-test] suitable Python  = {py}")
     if py is not None:

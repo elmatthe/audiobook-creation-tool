@@ -30,11 +30,12 @@ from dataclasses import dataclass, field
 from typing import Iterable, Optional
 
 #: Where an engine's Python packages live.
-PLACEMENT_BASE = "base"  # in the app's own environment ``.venv`` (Edge; Kokoro until 5C; Chatterbox until 5D)
+PLACEMENT_BASE = "base"  # in the app's own environment ``.venv`` (Edge; Chatterbox until 5D)
 #: An independent environment held at ``.venv/engines/<key>``: OmniVoice's place until v0.8.2 Phase 5B. No engine is
 #: installed there any more; the placement stays only so a definition could still describe one (Phase 6 retires it).
 PLACEMENT_NESTED = "nested"
-PLACEMENT_ENGINE = "engine"  # its own uv project and environment at ``.venv-engines/<key>`` (Qwen3 5A, OmniVoice 5B)
+#: Its own uv project and environment at ``.venv-engines/<key>`` (Qwen3 5A, OmniVoice 5B, Kokoro 5C).
+PLACEMENT_ENGINE = "engine"
 PLACEMENTS = (PLACEMENT_BASE, PLACEMENT_NESTED, PLACEMENT_ENGINE)
 
 #: The folder every independent engine environment is a child of (approved A1, owner 2026-11-27).
@@ -72,7 +73,8 @@ class EngineDefinition:
     model_manifest: str = ""  # repo-relative model integrity manifest, when it has one of its own
     installer: str = ""  # the module that provisions it
     worker: str = ""  # the module its worker process runs
-    local_host: bool = False  # served by ``tts.local_engine_host`` (in process on Windows, a worker on macOS)
+    local_host: bool = False  # served by ``tts.local_engine_host`` (a worker: Kokoro everywhere since 5C; Chatterbox
+    # in process on Windows until 5D)
 
     def __post_init__(self) -> None:
         if self.placement not in PLACEMENTS:
@@ -106,8 +108,8 @@ EDGE = EngineDefinition(
     key="edge", name="Microsoft Edge TTS", platforms=(WINDOWS, MACOS), placement=PLACEMENT_BASE,
 )
 KOKORO = EngineDefinition(
-    key="kokoro", name="Kokoro", platforms=(WINDOWS, MACOS), placement=PLACEMENT_BASE, local_host=True,
-    installer="shared.bootstrap", worker="tts.local_engine_worker",
+    key="kokoro", name="Kokoro", platforms=(WINDOWS, MACOS), placement=PLACEMENT_ENGINE, local_host=True,
+    project="scripts/tts/engines/kokoro", installer="shared.kokoro_env", worker="tts.local_engine_worker",
     components=(Component("kokoro", "Kokoro", "Kokoro voices",
                           "Natural English voices that run on this computer (CPU or GPU).", default=True),),
 )

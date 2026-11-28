@@ -148,6 +148,10 @@
     "about": "Since v0.7.2 Phase 4 the routine gate requires the reviewed inventory: schema 2, inventory_reviewed, every discovered surface mapped, every application source file reviewed as it is now. Required in full and changed runs.",
     "require_reviewed_inventory": true
   },
+  "deps": {
+    "about": "v0.8.2 Phase 5C: every uv project (the base and each engine's own) declares exact pins, and uv lock --check (offline, the copy's own uv) proves each uv.lock matches its pyproject.toml. Off only in a synthetic gate fixture without the app's uv.",
+    "uv_lock_check": true
+  },
   "inventory": {
     "minimum_ordinary": 13000,
     "modules_without_tests": {
@@ -253,7 +257,7 @@
         "id": "native-macos-p2",
         "pattern": "^(native\\ macOS\\ only\\ \\(P2\\):\\ the\\ local\\-engine\\ worker,\\ POSIX\\ containment\\ and\\ real\\ Kokoro)$",
         "max": 33,
-        "why": "v0.8.x P2: the macOS local-engine worker's tests. test_local_engine_worker.py (21 of its 23: the real worker program and host under POSIX containment with a stand-in engine; its Windows guard -- Kokoro never starts a worker and keeps its released in-process route -- and the platform rule run everywhere) and test_macos_p2_kokoro_real.py (12: real Kokoro in the worker, CX-1/6/7/8, KX-1(a)/2(a)/3(a), KX-7, parity). Windows keeps Kokoro in-process (D17); nothing Windows ran before is skipped by this rule."
+        "why": "v0.8.x P2, updated in v0.8.2 Phase 5C: the macOS local-engine worker's POSIX tests. test_local_engine_worker.py (21 of its 28: the real worker program and host under POSIX containment with a stand-in engine; its 7 others run on Windows: the platform rule, the worker interpreter and missing-environment refusals, and since Phase 5C the Windows worker in its own Job Object, Cancel mid-chunk ending that job within the bound, lock release with a new worker next, and a cancelled file publishing nothing) and test_macos_p2_kokoro_real.py (12: real Kokoro in the worker, CX-1/6/7/8, KX-1(a)/2(a)/3(a), KX-7, parity). Since Phase 5C Kokoro runs in the worker on Windows too (D17 superseded for Kokoro); nothing Windows ran before is skipped by this rule."
       },
       {
         "id": "macos-xhe-owner-fixture",

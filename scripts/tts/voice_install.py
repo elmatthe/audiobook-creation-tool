@@ -51,12 +51,23 @@ def models_status(backend: str, voice_id: str) -> tuple[bool, str]:
     try:
         from tts import model_assets as assets
         if backend == "kokoro":
+            # v0.8.2 Phase 5C: the Kokoro engine has its own environment; without it (or with one its receipt does
+            # not vouch for) the voice cannot run, and Install & Continue installs or repairs it.
+            from shared import kokoro_env
+            from tts import qwen3_runtime as rt
+
+            root = rt.repo_root()
+            engine = kokoro_env.assess(root)
+            if engine.state != kokoro_env.READY:
+                return False, ("The Kokoro voice engine is " + NOT_INSTALLED + " (or must be installed again) on this "
+                               "computer. Choose Install & Continue to review it and install it; Edge voices work "
+                               "meanwhile.")
             names = assets.KOKORO_MODEL_NAMES + (assets.kokoro_voice_name(voice_id),)
             states = assets.assess(assets.kokoro_set(), names)
             if any(state != assets.READY for state, _detail in states.values()):
                 return False, ("The Kokoro voices are " + NOT_INSTALLED + " on this computer yet. Choose Install & "
                                "Continue to review the download and install them; Edge voices work meanwhile.")
-            state, detail = assets.spacy_english_state()
+            state, detail = assets.spacy_english_state(lambda name: kokoro_env.package_version(root, name))
             if state == assets.MISSING:
                 return False, ("Kokoro's English pronunciation model is " + NOT_INSTALLED + " yet. Choose Install & "
                                "Continue to review the download and install it.")

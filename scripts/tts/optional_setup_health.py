@@ -2,9 +2,11 @@
 
 v0.7.0 P05B Stage 2 (plan Revision 2 §5.4). Runs in the setup worker, before and after an acquisition:
 
-* **Engine health** of Kokoro and Chatterbox Turbo -- do their *packages* load in the app's environment? Each is the
-  launcher's own proof (``shared.bootstrap``: the Kokoro dependency proof, which also builds the English G2P when the
-  spaCy model is installed, and the Chatterbox import probe), run in a fresh interpreter with the Hugging Face hub
+* **Engine health** of Kokoro and Chatterbox Turbo -- do their *packages* load? Kokoro's in its own environment
+  (``.venv-engines/kokoro``, v0.8.2 Phase 5C; probed only once its receipt says it is installed), Chatterbox's in the
+  app's. Each is the launcher's own proof (``shared.bootstrap``: the Kokoro dependency proof, which also builds the
+  English G2P when the spaCy model is installed, and the Chatterbox import probe), run in a fresh interpreter with the
+  Hugging Face hub
   offline, so a probe can never download anything. A probe is bounded: it runs as a contained child
   (``qwen3_setup.run_command``: a Job Object, ended with its whole tree on cancel or timeout) and gets a time limit. A
   probe that times out, is cancelled or cannot start proves nothing: that component is ``None`` (unverified) -- never
@@ -13,7 +15,8 @@ v0.7.0 P05B Stage 2 (plan Revision 2 §5.4). Runs in the setup worker, before an
 * **Busy** -- held locks, read without creating a lock file: ``setup.lock`` (an install/repair of this copy, or a repair
   of the app's own environment) makes every chosen component busy; ``inference.lock`` / ``engine.lock`` (a Qwen3
   conversion, or a Qwen3 engine still running) make the Qwen3 components busy, and OmniVoice's own pair (v0.8.0) makes
-  OmniVoice busy. A lock whose state cannot be read is treated as held.
+  OmniVoice busy; a running Kokoro worker's ``engine.lock`` (v0.8.2 Phase 5C) makes Kokoro busy. A lock whose state
+  cannot be read is treated as held.
 * **GPU** (v0.8.0) -- whether an NVIDIA GPU is present, asked only when OmniVoice is chosen. OmniVoice's engine health
   is never probed here: like Qwen3's, it is judged from the installer's own record (its receipt).
 """
@@ -99,6 +102,11 @@ def busy_components(components: Iterable[str]) -> frozenset:
 
         if lock_held(ov.inference_lock_path()) is not False or lock_held(ov.engine_lock_path()) is not False:
             busy.add(proto.OMNIVOICE)
+    if proto.KOKORO in chosen:  # v0.8.2 Phase 5C: a Kokoro worker holds its engine lock for as long as it runs
+        from shared import kokoro_env
+
+        if lock_held(kokoro_env.engine_lock_path(rt.repo_root())) is not False:
+            busy.add(proto.KOKORO)
     return frozenset(busy)
 
 
@@ -128,8 +136,9 @@ def probe_environment(root: Path) -> dict:
 
 
 def run_probe(root: Path, source: str, *, timeout_s: float, cancel_check: CancelCheck,
-              runner: Optional[Runner] = None) -> tuple[Optional[int], list[str], str]:
-    """``(exit code, last output lines, why there is no code)``. Contained, bounded, cancellable; never raises."""
+              runner: Optional[Runner] = None, python: Optional[Path] = None) -> tuple[Optional[int], list[str], str]:
+    """``(exit code, last output lines, why there is no code)``. Contained, bounded, cancellable; never raises.
+    *python*: the interpreter it runs in (default: the app's own; Kokoro's own environment since v0.8.2 Phase 5C)."""
     from tts import qwen3_setup
 
     deadline = time.monotonic() + timeout_s
@@ -150,7 +159,7 @@ def run_probe(root: Path, source: str, *, timeout_s: float, cancel_check: Cancel
         lines.append(line)
         del lines[:-OUTPUT_TAIL]
 
-    argv = [str(proto.main_console_python(root)), "-E", "-s", "-c", source]
+    argv = [str(python or proto.main_console_python(root)), "-E", "-s", "-c", source]
     try:
         code = (runner or _default_runner)(argv, env=probe_environment(root), cwd=Path(root) / "scripts",
                                            on_line=keep, cancel_check=stop)
@@ -181,18 +190,24 @@ def retry_application_control(probe: Callable[[], tuple[Optional[bool], str]],
 
 
 def kokoro_health(root: Path, *, cancel_check: CancelCheck, runner: Optional[Runner] = None,
-                  timeout_s: float = KOKORO_PROBE_TIMEOUT_S) -> tuple[Optional[bool], str]:
-    """The launcher's Kokoro dependency proof, offline: ``True`` / ``False`` (proved broken) / ``None`` (unproved)."""
+                  timeout_s: float = KOKORO_PROBE_TIMEOUT_S, python: Optional[Path] = None) -> tuple[Optional[bool], str]:
+    """The launcher's Kokoro dependency proof, offline, in the Kokoro engine's own environment (v0.8.2 Phase 5C;
+    *python* overrides it): ``True`` / ``False`` (proved broken) / ``None`` (unproved)."""
+    if python is None:
+        from shared import kokoro_env
+
+        python = kokoro_env.python(root)
     return retry_application_control(
-        lambda: _kokoro_health_once(root, cancel_check=cancel_check, runner=runner, timeout_s=timeout_s), cancel_check)
+        lambda: _kokoro_health_once(root, cancel_check=cancel_check, runner=runner, timeout_s=timeout_s,
+                                    python=python), cancel_check)
 
 
 def _kokoro_health_once(root: Path, *, cancel_check: CancelCheck, runner: Optional[Runner],
-                        timeout_s: float) -> tuple[Optional[bool], str]:
+                        timeout_s: float, python: Optional[Path] = None) -> tuple[Optional[bool], str]:
     from shared import bootstrap
 
     code, lines, why = run_probe(root, bootstrap._KOKORO_PROOF, timeout_s=timeout_s, cancel_check=cancel_check,
-                                 runner=runner)
+                                 runner=runner, python=python)
     if code is None:
         return None, why
     last = lines[-1] if lines else ""
@@ -229,11 +244,16 @@ def local_health(root: Path, components: Iterable[str], *, cancel_check: CancelC
                  runner: Optional[Runner] = None) -> dict[str, Optional[bool]]:
     """Probe each chosen local engine once. Qwen3 health is judged by the planner from the engine's own record.
 
-    macOS P4C: an engine this platform does not offer is never probed (its package is never imported)."""
+    macOS P4C: an engine this platform does not offer is never probed (its package is never imported). v0.8.2 Phase
+    5C: Kokoro is probed in its own environment, and only once its receipt says it is installed (otherwise its unit
+    already says what installing it does)."""
     chosen = set(engine_policy.offered_components(components))
     health: dict[str, Optional[bool]] = {}
     if proto.KOKORO in chosen:
-        health[proto.KOKORO] = kokoro_health(root, cancel_check=cancel_check, runner=runner)[0]
+        from shared import kokoro_env
+
+        if kokoro_env.assess(root).state == kokoro_env.READY:
+            health[proto.KOKORO] = kokoro_health(root, cancel_check=cancel_check, runner=runner)[0]
     if proto.CHATTERBOX in chosen and not cancel_check():
         health[proto.CHATTERBOX] = chatterbox_health(root, cancel_check=cancel_check, runner=runner)[0]
     return health

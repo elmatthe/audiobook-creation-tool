@@ -105,6 +105,8 @@ def expected_source(unit_id: str) -> Optional[str]:
         return optional_setup.hf_source(files.repo, files.revision)
     if unit_id == "spacy-english":
         return assets.spacy_source()
+    if unit_id == optional_setup.KOKORO_ENGINE_UNIT:
+        return optional_setup.kokoro_engine_source()
     if unit_id == "qwen3-engine":
         return optional_setup.qwen_engine_source()
     if unit_id.startswith("qwen3-model:"):
@@ -221,12 +223,6 @@ def _require_inside(root: Path, folder: Path, path: Path) -> None:
         raise AcquisitionRefused(f"refused to write {path}: {unsafe} is a link or lies outside the app's folder")
 
 
-def _pip_environment() -> dict:
-    env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("PIP_", "PYTHON"))}
-    env.update({"PIP_CONFIG_FILE": os.devnull, "PIP_DISABLE_PIP_VERSION_CHECK": "1", "PIP_NO_INPUT": "1"})
-    return env
-
-
 def _known(figure: dict) -> int:
     return figure["bytes"] or 0
 
@@ -248,6 +244,13 @@ class _Meter:
 # --------------------------------------------------------------------------- #
 # The acquirer
 # --------------------------------------------------------------------------- #
+def _kokoro_version_of(name: str) -> Optional[str]:
+    """v0.8.2 Phase 5C: the installed version of *name* in the Kokoro engine's own environment (metadata only)."""
+    from shared import kokoro_env
+
+    return kokoro_env.package_version(rt.repo_root(), name)
+
+
 class RealAcquirer:
     """Fetches the units of a consented plan. Every seam is a parameter, so tests reach no network and no real pip."""
 
@@ -255,11 +258,12 @@ class RealAcquirer:
 
     def __init__(self, *, opener: Optional[Callable] = None, runner: Optional[Callable] = None,
                  disk_free: Callable[[Path], int] = qwen3_setup.free_bytes, sleep: Callable[[float], None] = time.sleep,
-                 version_of: Callable[[str], Optional[str]] = assets.installed_version,
+                 version_of: Callable[[str], Optional[str]] = _kokoro_version_of,
                  qwen_install: Optional[Callable] = None, qwen_repair: Optional[Callable] = None,
-                 python: Optional[Path] = None):
+                 python: Optional[Path] = None, kokoro_build: Optional[Callable] = None):
         self.opener, self.runner, self.disk_free, self.sleep = opener, runner, disk_free, sleep
         self.version_of, self.python = version_of, python
+        self.kokoro_build = kokoro_build  # tests: a stand-in for shared.kokoro_env.build
         self.qwen_install = qwen_install or qwen3_setup.install
         self.qwen_repair = qwen_repair or qwen3_setup.repair
         self.openers: list[ScopedOpener] = []  # every network door opened, with what it fetched (for the record)
@@ -308,10 +312,14 @@ class RealAcquirer:
         done: list[str] = []
         failures: list[str] = []
         groups = []
-        for name, members in ((proto.KOKORO, [u for u in wanted if u.startswith("kokoro-") or u == "spacy-english"]),
+        kokoro_order = [optional_setup.KOKORO_ENGINE_UNIT, "spacy-english"]  # the environment first, then its model
+        kokoro = sorted((u for u in wanted if u.startswith("kokoro-") or u == "spacy-english"),
+                        key=lambda u: kokoro_order.index(u) if u in kokoro_order else len(kokoro_order))
+        for name, members in ((proto.KOKORO, kokoro),
                               (proto.CHATTERBOX, [u for u in wanted if u == "chatterbox-model"])):
             entry = next((c for c in plan["components"] if c["id"] == name), {})
-            if members and entry.get("engine") == "broken":
+            # Chatterbox's packages are still the app's (until v0.8.2 Phase 5D); Kokoro's have their own unit.
+            if members and name == proto.CHATTERBOX and entry.get("engine") == "broken":
                 failures.append(f"{proto.LABELS[name]}: its packages were proved not to load in the app's environment, "
                                 "so nothing was downloaded for it (the app's own repair at launch fixes packages)")
                 continue
@@ -341,7 +349,9 @@ class RealAcquirer:
                 for unit_id in group:
                     qwen3_setup._check_cancel(cancel_check)
                     try:
-                        if unit_id == "spacy-english":
+                        if unit_id == optional_setup.KOKORO_ENGINE_UNIT:
+                            self._acquire_kokoro_engine(root, progress, cancel_check)
+                        elif unit_id == "spacy-english":
                             self._acquire_spacy(root, progress, cancel_check)
                         else:
                             self._acquire_files(root, unit_id, progress, cancel_check)
@@ -380,18 +390,68 @@ class RealAcquirer:
         if wrong:
             raise AcquisitionError(f"not the approved files after downloading ({wrong[0]})")
 
+    def _uv_runner(self, root: Path, progress, cancel_check, unit: str):
+        """``shared.kokoro_env``'s runner here: each uv command contained (Job Object / class-A child), stoppable by
+        the person's Cancel, with uv's own environment (``shared.uv_runner``) aimed at the Kokoro environment."""
+        from shared import kokoro_env, uv_runner
+
+        def run(command: list, offline: bool) -> tuple[int, list[str]]:
+            lines: list[str] = []
+
+            def keep(line: str) -> None:
+                lines.append(line)
+                del lines[:-200]
+                shown = line.strip()
+                if shown:
+                    progress({"unit": unit, "step": "install", "done": 0, "total": 0, "message": shown[:160]})
+
+            with uv_runner.Operation(root) as operation:
+                env = uv_runner.environment(root, operation, offline=offline, env_dir=kokoro_env.env_dir(root))
+                code = self._run(list(command), env=env, cwd=root, on_line=keep, cancel_check=cancel_check)
+            return code, lines
+
+        return run
+
+    def _acquire_kokoro_engine(self, root: Path, progress, cancel_check) -> None:
+        """v0.8.2 Phase 5C: ``.venv-engines/kokoro`` built (or repaired) by ``shared.kokoro_env`` from the app's
+        package cache -- online only for what the cache lacks, which this consent covers -- then proved in its own
+        interpreter (bounded, cancellable) before its receipt is written."""
+        from shared import bootstrap, kokoro_env
+        from tts import optional_setup_health as health
+
+        unit = optional_setup.KOKORO_ENGINE_UNIT
+        progress({"unit": unit, "step": "install", "done": 0, "total": 0,
+                  "message": "Installing the Kokoro voice engine (from the app's package cache when it holds it)..."})
+
+        def prove(python: Path) -> tuple:
+            ok, why = health.kokoro_health(root, cancel_check=cancel_check, runner=self.runner, python=python)
+            return ok, why, {}
+
+        build = self.kokoro_build or kokoro_env.build
+        result = build(root, self._uv_runner(root, progress, cancel_check, unit), prove=prove,
+                       ask_download=lambda why: True,  # the confirmed plan named this unit and its download
+                       log=lambda message: progress({"unit": unit, "step": "install", "done": 0, "total": 0,
+                                                     "message": message}),
+                       check_cancel=lambda: qwen3_setup._check_cancel(cancel_check))
+        if not result.ok:
+            raise AcquisitionError(result.message)
+        bootstrap.record_kokoro_proof(True, "ok")
+
     def _acquire_spacy(self, root: Path, progress, cancel_check) -> None:
         problem = assets.spacy_problem(self.version_of)
         if problem:
             raise AcquisitionError(problem)
         installed = self.version_of(assets.SPACY_ENGLISH)
         if installed == assets.SPACY_ENGLISH_VERSION:
-            return  # already there (installed meanwhile): nothing to do
+            return  # already there (installed meanwhile, or with the Kokoro environment from the kept wheel)
         if installed is not None:
             raise AcquisitionError(f"spaCy English model {installed} is installed; it is not replaced automatically")
-        python = Path(self.python) if self.python is not None else proto.main_console_python(root)
-        if proto.interpreter_problem(root, python):  # the launch's rule: on POSIX the venv's own link is judged whole
-            raise AcquisitionError("the app's own Python environment could not be found where it belongs")
+        from shared import kokoro_env, uv_runner
+
+        # v0.8.2 Phase 5C: into the Kokoro engine's own environment, by uv (that environment has no pip).
+        python = Path(self.python) if self.python is not None else kokoro_env.python(root)
+        if kokoro_env.assess(root).state == kokoro_env.ABSENT or not python.is_file():
+            raise AcquisitionError("the Kokoro voice engine is not installed, so its English model cannot be")
         exchange = proto.exchange_root(root)
         staging = exchange / "downloads"
         # A verified wheel kept from an earlier install (a rebuilt .venv lost only the installed package) is reused:
@@ -421,10 +481,13 @@ class RealAcquirer:
 
         progress({"unit": "spacy-english", "step": "install", "done": 0, "total": 0,
                   "message": "Installing the spaCy English model"})
-        code = self._run(assets.spacy_offline_install_command(python, requirement),
-                         env=_pip_environment(), cwd=staging, on_line=keep, cancel_check=cancel_check)
+        with uv_runner.Operation(root) as operation:
+            code = self._run(uv_runner.pip_install_command(root, python, requirement,
+                                                           project=kokoro_env.project_dir(root)),
+                             env=uv_runner.environment(root, operation, offline=True), cwd=staging, on_line=keep,
+                             cancel_check=cancel_check)
         if code != 0:
-            raise AcquisitionError("pip could not install the approved spaCy English model ("
+            raise AcquisitionError("uv could not install the approved spaCy English model ("
                                    + " ".join(line.strip() for line in tail[-PIP_TAIL:] if line.strip()) + ")")
         after = self.version_of(assets.SPACY_ENGLISH)
         if after != assets.SPACY_ENGLISH_VERSION:

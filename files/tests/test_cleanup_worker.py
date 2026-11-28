@@ -894,10 +894,15 @@ def test_deletion_of_a_catalog_target_is_reachable_only_from_the_coordinator():
     ``files/runtime-data/uv/t/<random id>/`` (uv's temporary files and its Python download cache), which the call
     created a moment before and removes when it ends -- only that folder, only directly under ``t``, never through a
     link. ``test_uv_provisioning.py::test_an_operations_scratch_is_its_own_and_is_removed_alone`` pins it.
+
+    (v0.8.2 Phase 5C) ``kokoro_env.py`` is the tenth: it removes ``.venv-engines/kokoro`` only when that folder is this
+    copy's own uv-built Kokoro environment (uv's ``pyvenv.cfg``, not a link) that no longer fits -- moved app folder,
+    another Python -- which uv itself would delete whole to recreate it; anything else found there is moved aside whole,
+    never deleted. ``test_kokoro_env.py::test_only_its_own_uv_built_environment_is_removed_and_rebuilt`` pins it.
     """
     shared = REPO_ROOT / "scripts" / "shared"
     allowed_rmtree = {"bootstrap.py", "metadata.py", "ffmpeg_portable.py", "nltk_store.py", "work_area.py",
-                      "long_paths.py", "child_guardian.py", "child_ownership.py", "uv_runner.py"}
+                      "long_paths.py", "child_guardian.py", "child_ownership.py", "uv_runner.py", "kokoro_env.py"}
     allowed_rmdir = {"cleanup_worker.py", "work_area.py", "child_ownership.py"}
     for path in sorted(shared.glob("*.py")):
         source = path.read_text(encoding="utf-8")

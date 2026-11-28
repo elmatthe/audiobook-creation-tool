@@ -10,6 +10,12 @@ approved file -- before ``kokoro`` could call ``hf_hub_download`` or misaki coul
 run ``spacy.cli.download``. The bootstrap/launcher redirect the HuggingFace cache
 into the project tree (``files/runtime-data/models/huggingface/``); the fallback
 below covers the standalone CLI/debug path where neither set ``HF_HOME`` first.
+
+Since v0.8.2 Phase 5C Kokoro's packages live in their own environment
+(``.venv-engines/kokoro``, ``shared.kokoro_env``) and the model runs only in the
+local-engine worker started from it (``tts.local_engine_host``), on every platform:
+the app's process prepares the text, sends each chunk and assembles and encodes the
+PCM it gets back; the pipeline functions below run inside that worker.
 """
 
 from __future__ import annotations
@@ -38,7 +44,11 @@ from typing import Callable
 
 import numpy as np
 import soundfile as sf
-from pydub import AudioSegment
+
+try:
+    from pydub import AudioSegment
+except ImportError:  # v0.8.2 Phase 5C: the Kokoro worker's own environment has no pydub -- only the app encodes
+    AudioSegment = None  # type: ignore[assignment,misc]
 
 from shared import espeak_data
 from shared import ffmpeg_utils
@@ -52,12 +62,16 @@ from tts.speech.profiles import KOKORO as KOKORO_ROUTE
 #: Kokoro's model rate. Fixed by the model, not a choice made here.
 SAMPLE_RATE = 24000
 
-#: What to do when the Kokoro stack itself will not load (v0.7.0 acceptance D3). Never "pip install": the app's own
-#: environment holds these packages, so a failure here means that environment is damaged, and the app's launcher
-#: checks and repairs it from the package files kept on this computer.
-PIPELINE_REPAIR_HINT = ("The app's Python environment may be damaged. Close the app and start it again with "
-                        "Setup_and_Run-audiobook-creation-tool, which checks the environment and repairs it; if it "
-                        "still fails, choose Preferences & Data > Repair App Environment first.")
+#: What to do when the Kokoro stack itself will not load (v0.7.0 acceptance D3). Never "pip install": since v0.8.2
+#: Phase 5C the Kokoro voice engine has its own environment (``.venv-engines/kokoro``, ``shared.kokoro_env``), and the
+#: app's launcher checks and repairs it from the package files kept on this computer; the voice setup reinstalls it.
+PIPELINE_REPAIR_HINT = ("The Kokoro voice engine's environment may be damaged. Close the app and start it again with "
+                        "Setup_and_Run-audiobook-creation-tool, which checks the Kokoro engine and repairs it from the "
+                        "files kept on this computer; if it still fails, choose Install & Continue for a Kokoro voice "
+                        "to reinstall it.")
+#: The Kokoro voice engine (its own environment) is not installed or not ready (v0.8.2 Phase 5C).
+ENGINE_NOT_READY = ("The Kokoro voice engine is not installed or needs to be installed again ({detail}). Nothing was "
+                    "downloaded. Install it from the optional voice setup (Install & Continue; it asks first).")
 
 
 def _pipeline_failure(error: Exception) -> RuntimeError:
@@ -235,18 +249,36 @@ def _load_pipeline(lang_code: str):
 
 
 # --------------------------------------------------------------------------- #
-#  macOS: the model in the preemptible local-engine worker (v0.8.x P2, D17)
+#  The model in the preemptible local-engine worker: macOS since v0.8.x P2, every platform since v0.8.2 Phase 5C
 # --------------------------------------------------------------------------- #
-#: The pipeline call's one setting besides voice and speed, the same on both routes.
+#: The pipeline call's one setting besides voice and speed (the worker's call and the released in-process one alike).
 SPLIT_PATTERN = r"\n+"
 
 
-def _use_worker() -> bool:
-    """True where the model runs in the local-engine worker, so that Cancel can stop a chunk in flight: macOS only.
-    Windows keeps the released in-process route exactly (plan section 11.2.1, D17)."""
-    from tts import local_engine_host
+def render_with_pipeline(pipeline, text: str, voice_id: str, speed: float) -> list[np.ndarray]:
+    """One prepared chunk through a loaded ``KPipeline``: every segment it yields with audio, in order (the released
+    call, exactly). Runs where the pipeline is: in the Kokoro worker (``tts.local_engine_worker``)."""
+    audio_chunks: list[np.ndarray] = []
+    for _, _, audio in pipeline(text, voice=voice_id, speed=speed, split_pattern=SPLIT_PATTERN):
+        if audio is not None:
+            audio_chunks.append(audio.numpy() if hasattr(audio, "numpy") else np.array(audio))
+    return audio_chunks
 
-    return local_engine_host.isolation_enabled()
+
+def _repo_root() -> Path:
+    return Path(__file__).resolve().parents[2]
+
+
+def _kokoro_python() -> str:
+    """The Kokoro engine environment's own interpreter (``shared.kokoro_env``), or ``AssetsUnavailable`` when that
+    environment is not installed or not vouched for by its receipt -- nothing is started, imported or downloaded."""
+    from shared import kokoro_env
+
+    root = _repo_root()
+    state = kokoro_env.assess(root)
+    if state.state != kokoro_env.READY:
+        raise model_assets.AssetsUnavailable(ENGINE_NOT_READY.format(detail=state.reason))
+    return str(kokoro_env.python(root))
 
 
 def _worker_load_message(info: dict) -> str:
@@ -263,7 +295,7 @@ def _worker_host(lang_code: str, log: Callable[[str], None], cancel_check: Calla
     approved file missing is ``AssetsUnavailable`` (nothing downloaded); anything else is the pipeline failure."""
     from tts import local_engine_host as hosts
 
-    host = hosts.host_for("kokoro", sample_rate=SAMPLE_RATE, log=log)
+    host = hosts.host_for("kokoro", sample_rate=SAMPLE_RATE, log=log, python=_kokoro_python())
     try:
         info = host.load({"lang_code": lang_code}, cancel_check=cancel_check)
     except hosts.WorkerError as exc:
@@ -280,7 +312,7 @@ def _worker_host(lang_code: str, log: Callable[[str], None], cancel_check: Calla
 def _worker_render(host, text: str, voice_id: str, speed: float,
                    cancel_check: Callable[[], bool] | None) -> list[np.ndarray]:
     """One prepared chunk through the worker: the same pipeline call, its segments' PCM concatenated in order, or an
-    empty list when no segment had audio (as the in-process route returns)."""
+    empty list when no segment had audio (as the released in-process route returned)."""
     from tts import local_engine_host as hosts
 
     try:
@@ -321,27 +353,7 @@ def synthesize_text_to_mp3(
 ) -> None:
     """Synthesize `text` using Kokoro and save the result as an MP3 file at `output_path`."""
     lang_code = _lang_code_for_voice(voice_id)
-    if _use_worker():
-        host = _worker_host(lang_code, log)
-        audio_chunks = _worker_render(host, text, voice_id, speed, None)
-        if not audio_chunks:
-            raise RuntimeError(f"Kokoro produced no audio for voice '{voice_id}'.")
-        _export_mp3(np.concatenate(audio_chunks), SAMPLE_RATE, output_path, bitrate, log=log)
-        return
-    try:
-        pipeline = _get_pipeline(lang_code)
-    except model_assets.AssetsUnavailable:
-        raise  # says exactly which approved file is missing; not an installation problem
-    except Exception as e:
-        raise _pipeline_failure(e) from e
-
-    audio_chunks: list[np.ndarray] = []
-    generator = pipeline(text, voice=voice_id, speed=speed, split_pattern=r"\n+")
-    for _, _, audio in generator:
-        if audio is not None:
-            arr = audio.numpy() if hasattr(audio, "numpy") else np.array(audio)
-            audio_chunks.append(arr)
-
+    audio_chunks = _worker_renderer(lang_code, voice_id, speed, log, None)(text)
     if not audio_chunks:
         raise RuntimeError(f"Kokoro produced no audio for voice '{voice_id}'.")
 
@@ -434,41 +446,20 @@ def kokoro_file_to_mp3(
     log(f"Kokoro: synthesizing {len(chunks)} chunk(s) with voice '{voice_id}' speed={speed}...")
 
     lang_code = _lang_code_for_voice(voice_id)
-    if _use_worker():
-        # macOS: the same chunks, in the same order, each through the same pipeline call -- in the local-engine worker,
-        # where Cancel ends a chunk in flight instead of waiting for it (plan section 11.2.1). Everything else here is
-        # unchanged and stays in this process.
-        from shared.cancellation import ConversionCancelled
-
-        try:
-            _kokoro_chunks_to_mp3(chunks, output_mp3_path, voice_id, speed, chunk_pause_ms, log, cancel_check,
-                                  progress_callback, bitrate,
-                                  _worker_renderer(lang_code, voice_id, speed, log, cancel_check))
-        except ConversionCancelled:
-            _end_worker_after_cancel()
-            raise
-        finally:
-            _finish_worker_use()
-        return
+    # The same chunks, in the same order, each through the same pipeline call -- in the local-engine worker running in
+    # the Kokoro engine's own environment, where Cancel ends a chunk in flight instead of waiting for it (plan section
+    # 11.2.1; every platform since v0.8.2 Phase 5C). Everything else here stays in this process.
+    from shared.cancellation import ConversionCancelled
 
     try:
-        pipeline = _get_pipeline(lang_code)
-    except model_assets.AssetsUnavailable:
-        raise  # says exactly which approved file is missing; not an installation problem
-    except Exception as e:
-        raise _pipeline_failure(e) from e
-
-    def render(chunk: str) -> list[np.ndarray]:
-        audio_chunks: list[np.ndarray] = []
-        generator = pipeline(chunk, voice=voice_id, speed=speed, split_pattern=SPLIT_PATTERN)
-        for _, _, audio in generator:
-            if audio is not None:
-                arr = audio.numpy() if hasattr(audio, "numpy") else np.array(audio)
-                audio_chunks.append(arr)
-        return audio_chunks
-
-    _kokoro_chunks_to_mp3(chunks, output_mp3_path, voice_id, speed, chunk_pause_ms, log, cancel_check,
-                          progress_callback, bitrate, render)
+        _kokoro_chunks_to_mp3(chunks, output_mp3_path, voice_id, speed, chunk_pause_ms, log, cancel_check,
+                              progress_callback, bitrate,
+                              _worker_renderer(lang_code, voice_id, speed, log, cancel_check))
+    except ConversionCancelled:
+        _end_worker_after_cancel()
+        raise
+    finally:
+        _finish_worker_use()
 
 
 def _worker_renderer(lang_code: str, voice_id: str, speed: float, log: Callable[[str], None],

@@ -456,19 +456,16 @@ def test_creating_the_environment_uses_uv_on_the_managed_python_only(uv_env):
         == "3.12.15"
 
 
-def test_the_spacy_model_is_restored_by_uv_in_a_uv_environment(uv_env, monkeypatch, tmp_path):
-    from shared import spacy_store
+def test_the_spacy_model_is_installed_by_uv_into_the_kokoro_environment_not_the_base():
+    """v0.8.2 Phase 5C: the base holds no spaCy; ``shared.kokoro_env`` installs the kept model by uv after each sync of
+    the Kokoro environment (held in detail by test_spacy_restore.py)."""
+    import inspect
 
-    wheel = tmp_path / "en_core_web_sm-3.8.0-py3-none-any.whl"
-    wheel.write_bytes(b"wheel")
-    monkeypatch.setattr(spacy_store, "kept_wheel", lambda root: wheel)
-    monkeypatch.setattr(spacy_store, "store_dir", lambda root: tmp_path)
-    monkeypatch.setattr(spacy_store, "requirement_line", lambda path: f"{path} --hash=sha256:{'a' * 64}\n")
-    monkeypatch.setattr(bootstrap, "_child_run", lambda *a, **k: SimpleNamespace(
-        returncode=0, stdout=json.dumps({"spacy": "3.8.7", "model": None}), stderr=""))
-    assert bootstrap.restore_kept_spacy_model(_Log()) is True
-    [call] = uv_env.calls
-    assert call.command[1:3] == ["pip", "install"] and "--offline" in call.command and "--require-hashes" in call.command
+    from shared import kokoro_env
+
+    assert not hasattr(bootstrap, "restore_kept_spacy_model")
+    assert "uv_runner.pip_install_command(" in inspect.getsource(kokoro_env.install_kept_spacy_model)
+    assert "install_kept_spacy_model(" in inspect.getsource(kokoro_env._build)
 
 
 # --------------------------------------------------------------------------- #

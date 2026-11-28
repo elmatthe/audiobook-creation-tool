@@ -99,7 +99,6 @@ if not _on_path:
     sys.path.remove(str(GATE_DIR))
 
 SCRIPTS_DIR = REPO_ROOT / "scripts"
-REQUIREMENTS = SCRIPTS_DIR / "requirements.txt"
 # The pytest suite is dev-only and lives under files/tests/ (not shipped).
 TESTS_DIR = REPO_ROOT / "files" / "tests"
 # TESTS_DIR / GUARDED_SPEC_NAME lists the suites that run only under the guarded runner, their groups and the reviewed
@@ -357,52 +356,101 @@ def check_guarded_specification(membership: dict | None = None) -> tuple[str, bo
     return _pass("guarded", f"{len(spec['groups'])} groups, {len(guarded_modules())} modules")
 
 
-def check_requirements() -> tuple[str, bool, str]:
-    if not REQUIREMENTS.exists():
-        return _fail("deps", f"missing {REQUIREMENTS}")
-    bad: list[str] = []
-    for raw in REQUIREMENTS.read_text(encoding="utf-8").splitlines():
-        line = raw.split("#", 1)[0].strip()
-        if not line:
-            continue
-        if line in PINNING_ALLOWLIST:
-            continue
-        # Recursive includes / editable / option lines are not allowed.
-        if line.startswith("-"):
-            bad.append(f"{line!r} (recursive include / option line)")
-            continue
-        # The pin rule applies to the requirement itself, not the PEP 508
-        # environment marker (e.g. `kokoro==0.9.4 ; python_version < "3.13"`).
-        spec = line.split(";", 1)[0].strip()
-        # Reject any non-'==' version operator in the spec.
-        if re.search(r"(>=|<=|~=|!=|>|<)", spec):
-            bad.append(f"{line!r} (non-'==' operator)")
-            continue
-        # Must be pinned with exactly one '=='.
-        if "==" not in spec:
-            bad.append(f"{line!r} (bare/unpinned package)")
-            continue
-    if bad:
-        return _fail("deps", "; ".join(bad))
-    # v0.7.0: the hash lock beside requirements.txt is what setup installs on Windows; it must exist, record this
-    # requirements.txt, contain every pin of it at the same version, and name one hashed artifact per package.
+def uv_projects() -> list[Path]:
+    """The app's base project and every engine's own (``tts.engines.registry`` names them). A synthetic gate fixture
+    carries no engine registry: its base project is its only one."""
+    if not (IMPORT_ROOT / "tts" / "engines" / "registry.py").is_file():
+        return [REPO_ROOT]
     if str(IMPORT_ROOT) not in sys.path:
         sys.path.insert(0, str(IMPORT_ROOT))
-    try:
-        from shared import base_packages
-    except Exception as exc:  # noqa: BLE001 - report, never crash the gate
-        return _fail("deps", f"could not import the lock reader: {exc}")
+    from tts.engines import registry
 
-    lock = base_packages.lock_path(REQUIREMENTS)
-    if not lock.is_file():
-        return _fail("deps", f"missing {lock.name} (regenerate it with files/dev-tools/lock_base_requirements.py)")
-    # v0.8.x: the header's digest is of requirements.txt as text, whatever line endings this checkout holds.
-    problems = base_packages.lock_problems(REQUIREMENTS.read_text(encoding="utf-8"), lock.read_text(encoding="utf-8"),
-                                           base_packages.requirements_digest(REQUIREMENTS.read_bytes()))
-    if problems:
-        return _fail("deps", f"{lock.name}: " + "; ".join(problems[:5]))
-    count = len(base_packages.parse_lock(lock.read_text(encoding="utf-8")).entries)
-    return _pass("deps", f"all dependencies '=='-pinned; {lock.name} locks {count} packages by SHA-256")
+    return [REPO_ROOT] + [REPO_ROOT.joinpath(*item.project.split("/")) for item in registry.DEFINITIONS if item.project]
+
+
+def _unpinned(entries) -> list[str]:
+    """Declared dependencies that are not exactly one ``==`` pin (the marker is not part of the rule)."""
+    bad = []
+    for entry in entries:
+        spec = str(entry).split(";", 1)[0].strip()
+        if spec in PINNING_ALLOWLIST:
+            continue
+        if re.search(r"(>=|<=|~=|!=|>|<)", spec) or "==" not in spec:
+            bad.append(str(entry))
+    return bad
+
+
+def _project_name(project: Path) -> str:
+    try:
+        return project.relative_to(REPO_ROOT).as_posix() or "."
+    except ValueError:  # a test's own copy of a project
+        return str(project)
+
+
+def check_requirements(projects: list | None = None) -> tuple[str, bool, str]:
+    """Every uv project (the base and each engine's own) declares only exact pins, and its ``uv.lock`` matches its
+    ``pyproject.toml`` (``uv lock --check --offline`` through ``shared/uv_runner.py``: no network, nothing written).
+
+    v0.8.2 Phase 5C: this replaces the check of ``scripts/requirements.txt`` against its hash lock -- the removal
+    criterion of that frozen-parity seam (the first base change that breaks parity with the v0.8.1 pins) was met when
+    Kokoro left the base. The frozen v0.8.1 files stay as the parity reference the dependency tests read.
+    *projects*: the project folders to check (default: :func:`uv_projects`; tests pass their own copies)."""
+    import tomllib
+
+    try:
+        projects = uv_projects() if projects is None else [Path(p) for p in projects]
+    except Exception as exc:  # noqa: BLE001 - report, never crash the gate
+        return _fail("deps", f"could not read the engine registry: {exc}")
+    bad: list[str] = []
+    for project in projects:
+        name = _project_name(project)
+        missing = [f for f in ("pyproject.toml", "uv.lock") if not (project / f).is_file()]
+        if missing:
+            bad.append(f"{name}: missing {', '.join(missing)}")
+            continue
+        try:
+            data = tomllib.loads((project / "pyproject.toml").read_text(encoding="utf-8"))
+        except ValueError as exc:
+            bad.append(f"{name}: pyproject.toml is not valid TOML ({exc})")
+            continue
+        groups = data.get("dependency-groups", {})
+        declared = list(data.get("project", {}).get("dependencies", [])) + [
+            entry for group in groups.values() for entry in group if isinstance(entry, str)]
+        bad += [f"{name}: {entry!r} (not exactly pinned)" for entry in _unpinned(declared)]
+    if bad:
+        return _fail("deps", "; ".join(bad[:5]))
+    try:
+        lock_check = load_policy().get("deps", {}).get("uv_lock_check", True) is not False
+    except PolicyError as exc:
+        return _fail("deps", str(exc))
+    if not lock_check:  # a synthetic gate fixture: no uv or managed Python of its own (the real policy pins true)
+        return _pass("deps", f"{len(projects)} uv project(s) exactly pinned; uv lock --check NOT RUN "
+                             "(verification.json deps.uv_lock_check is false)")
+    from shared import uv_runner
+
+    problem = uv_runner.uv_problem(REPO_ROOT)
+    if problem:
+        return _fail("deps", f"the pinned uv is not installed in this copy ({problem}); start Setup_and_Run once")
+    stale: list[str] = []
+    flags = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if sys.platform == "win32" else {}
+    with uv_runner.Operation(REPO_ROOT) as operation:
+        env = uv_runner.environment(REPO_ROOT, operation, offline=True)
+        for project in projects:
+            name = _project_name(project)
+            command = uv_runner.lock_command(REPO_ROOT, check=True, project=project) + ["--offline"]
+            try:
+                proc = subprocess.run(command, env=env, capture_output=True, text=True, encoding="utf-8",
+                                      errors="replace", timeout=120, stdin=subprocess.DEVNULL, **flags)
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                stale.append(f"{name}: uv could not check it ({exc})")
+                continue
+            if proc.returncode != 0:
+                lines = [line.strip() for line in (proc.stderr + proc.stdout).splitlines() if line.strip()]
+                stale.append(f"{name}: {lines[-1] if lines else f'exit {proc.returncode}'}")
+    if stale:
+        return _fail("deps", "uv.lock does not match pyproject.toml: " + "; ".join(stale[:5]))
+    return _pass("deps", f"{len(projects)} uv projects exactly pinned; every uv.lock matches its pyproject.toml "
+                         "(uv lock --check, offline)")
 
 
 def _is_templated(text: str) -> str | None:

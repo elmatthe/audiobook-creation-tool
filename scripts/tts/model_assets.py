@@ -155,10 +155,6 @@ def kept_spacy_wheel() -> Optional[Path]:
     return spacy_store.kept_wheel(rt.repo_root(), size=SPACY_WHEEL_SIZE, sha256=SPACY_WHEEL_SHA256)
 
 
-def spacy_offline_install_command(python: Path, requirement: Path) -> list[str]:
-    return spacy_store.offline_install_command(python, requirement)
-
-
 def spacy_requirement_line(wheel: Path) -> str:
     return spacy_store.requirement_line(wheel, SPACY_WHEEL_SHA256)
 

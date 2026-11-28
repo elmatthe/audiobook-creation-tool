@@ -8,12 +8,16 @@ resolved srsly 2.5.4, Smart App Control refused its ``_epoch`` extension, every 
   so the healthy launch does not pay for it every time;
 * a blocked or broken import is a failure with its native detail kept, and a plain-language reason that never blames
   "Python 3.13+" for a DLL problem;
-* every repair installs from ``requirements.txt`` (so ``srsly==2.5.3`` applies), and a repair that still fails is not
+* every repair installs what the lock names (so ``srsly==2.5.3`` applies), and a repair that still fails is not
   rerun on every launch;
 * missing model weights are reported, never downloaded, and are not a broken install;
 * a real synthesis that cannot load the pipeline forgets the recorded success.
 
-Everything runs against a temporary ``VENV_DIR``; the real environment is never written (conftest guards it).
+v0.8.2 Phase 5C: the Kokoro engine has its own environment (``.venv-engines/kokoro``, ``shared.kokoro_env``); the
+proof runs in its interpreter, its record lives in that environment and is bound to the Kokoro lock, and a repair is
+an offline ``kokoro_env.build`` of that environment (stood in for here: nothing is installed).
+
+Everything runs against a temporary copy; the real environments are never written (conftest guards them).
 """
 
 from __future__ import annotations
@@ -27,7 +31,7 @@ from pathlib import Path
 
 import pytest
 
-from shared import bootstrap
+from shared import bootstrap, kokoro_env
 from conftest import stand_in_for_setups_python_children  # noqa: E402  (v0.8.x P5-C: setup's child seam)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -40,6 +44,10 @@ def venv(monkeypatch, tmp_path):
     folder = tmp_path / "venv"
     folder.mkdir()
     monkeypatch.setattr(bootstrap, "VENV_DIR", folder)
+    # v0.8.2 Phase 5C: the proof record lives in the Kokoro environment of this temporary copy.
+    copy = tmp_path / "copy"
+    kokoro_env.env_dir(copy).mkdir(parents=True)
+    monkeypatch.setattr(bootstrap, "REPO_ROOT", copy)
     return folder
 
 
@@ -50,13 +58,20 @@ class Child:
         self.present, self.proof, self.facts = present, proof, facts or {"english_model": True, "weights": True}
         self.calls: list[list[str]] = []
         stand_in_for_setups_python_children(monkeypatch, self.run)
-        # v0.7.0: every package install goes through the one installer; v0.8.2 Phase 4: a targeted locked uv sync
-        # (``repair_base_packages``). Recorded as a pip call.
-        monkeypatch.setattr(bootstrap, "repair_base_packages", self.install)
+        # v0.7.0: every package install goes through the one installer; v0.8.2 Phase 5C: an offline locked uv sync of
+        # the Kokoro engine's own environment (``kokoro_env.build``), proved by the real proof function. Recorded as a
+        # pip call.
+        monkeypatch.setattr(kokoro_env, "build", self.build)
+        self.builds: list[dict] = []
 
-    def install(self, names, log):
-        self.calls.append(["<repair_base_packages>", "pip", *names])
-        return True
+    def build(self, root, run, *, prove, ask_download, log=print, reinstall=(), check_cancel=lambda: None):
+        self.calls.append(["<kokoro_env.build>", "pip", *reinstall])
+        self.builds.append({"root": root, "downloads": ask_download("a test asks"), "reinstall": tuple(reinstall)})
+        proved, detail, facts = prove(kokoro_env.python(root))
+        if proved is not True:
+            return kokoro_env.Result(False, f"the Kokoro packages were installed but did not prove to work ({detail})",
+                                     facts=dict(facts or {}), installed=True, proved=proved)
+        return kokoro_env.Result(True, "ok", facts=dict(facts or {}), installed=True, proved=True)
 
     def run(self, argv, **kwargs):
         self.calls.append(list(argv))
@@ -120,9 +135,9 @@ def test_a_recorded_proof_stops_applying_when_anything_it_vouched_for_changes(ve
     child = Child(monkeypatch)
     bootstrap.kokoro_is_healthy(PY)
     if change == "requirements":
-        monkeypatch.setattr(bootstrap, "requirements_fingerprint", lambda: "different pins")
+        monkeypatch.setattr(bootstrap, "_kokoro_pins", lambda: "a different Kokoro lock")
     elif change == "interpreter":
-        monkeypatch.setattr(bootstrap, "_interpreter_identity", lambda: ["another python", 1, 2])
+        monkeypatch.setattr(bootstrap, "_kokoro_interpreter_identity", lambda: ["another python", 1, 2])
     else:
         record = json.loads(bootstrap.kokoro_proof_path().read_text(encoding="utf-8"))
         record["proved_at"] = time.time() - bootstrap.KOKORO_PROOF_MAX_AGE_S - 60
@@ -195,30 +210,37 @@ def test_each_failure_class_gets_its_own_plain_reason(detail, expected):
 # Repair honours the authoritative requirements and is not repeated blindly
 # --------------------------------------------------------------------------- #
 def test_every_repair_goes_through_the_one_package_installer(venv, monkeypatch):
-    """v0.7.0: the repair installs what the lock (or requirements.txt) names, never a hand-kept list."""
+    """v0.7.0: the repair installs what the lock names, never a hand-kept list. v0.8.2 Phase 5C: an offline build of
+    the Kokoro engine's own environment, in this copy, reinstalling the Kokoro stack; a launch never downloads."""
     child = Child(monkeypatch)
     assert bootstrap.ensure_kokoro_installed(PY, lambda line: None) is True
     pip = [a for a in child.calls if "pip" in a]
-    assert pip == [["<repair_base_packages>", "pip", *bootstrap.KOKORO_DISTS]]
+    assert pip == [["<kokoro_env.build>", "pip", *bootstrap.KOKORO_DISTS]]
+    assert child.builds == [{"root": bootstrap.REPO_ROOT, "downloads": False, "reinstall": bootstrap.KOKORO_DISTS}]
     source = inspect.getsource(bootstrap.ensure_kokoro_installed)
     assert "KOKORO_PKGS" not in source and '"pip"' not in source, "a hand-kept list would bypass the srsly pin"
+    assert bootstrap.current_kokoro_proof()["ok"] is True
 
 
-def test_the_base_project_carries_the_qualified_srsly_pin_and_the_kokoro_pins():
-    """v0.8.2 Phase 4: the pins live in the base project (``pyproject.toml``) and its lock (``uv.lock``)."""
+def test_the_kokoro_project_carries_the_qualified_srsly_pin_and_the_kokoro_pins():
+    """v0.8.2 Phase 5C: the Kokoro pins live in the Kokoro engine's own project and lock; the app's base project keeps
+    srsly (Chatterbox's spacy-pkuseg needs it until Phase 5D) and no longer carries the Kokoro stack."""
     import tomllib
 
-    project = tomllib.loads(bootstrap.PYPROJECT_FILE.read_text(encoding="utf-8"))
+    folder = kokoro_env.project_dir(REPO_ROOT)
+    project = tomllib.loads((folder / "pyproject.toml").read_text(encoding="utf-8"))
     lines = {entry.split(";")[0].strip() for entry in project["project"]["dependencies"]}
-    assert "srsly==2.5.3" in lines
-    assert set(bootstrap.KOKORO_PKGS) <= lines
+    pins = ("srsly==2.5.3", "kokoro==0.9.4", "spacy==3.8.16", "torch==2.6.0", "numpy==1.26.4")
+    assert set(pins) <= lines | {c.split(";")[0].strip() for c in project["tool"]["uv"]["constraint-dependencies"]}
     locked: dict[str, set] = {}
-    for package in tomllib.loads(bootstrap.UV_LOCK_FILE.read_text(encoding="utf-8"))["package"]:
+    for package in tomllib.loads((folder / "uv.lock").read_text(encoding="utf-8"))["package"]:
         locked.setdefault(package["name"], set()).add(package.get("version"))
-    for pin in ("srsly==2.5.3", *bootstrap.KOKORO_PKGS):
+    for pin in pins:
         name, version = pin.split("==")
         assert locked[name] == {version}, pin
     assert set(bootstrap.KOKORO_DISTS) <= set(locked), "a targeted repair names only locked distributions"
+    base = {p["name"] for p in tomllib.loads(bootstrap.UV_LOCK_FILE.read_text(encoding="utf-8"))["package"]}
+    assert "srsly" in base and not {"kokoro", "misaki", "spacy", "en-core-web-sm"} & base
 
 
 def test_a_repair_whose_proof_still_fails_is_recorded_and_not_rerun_today(venv, monkeypatch):
@@ -254,7 +276,7 @@ def test_missing_weights_are_reported_not_downloaded_and_not_a_failure(venv, mon
     child = Child(monkeypatch, facts={"english_model": True, "weights": False})
     lines: list[str] = []
     assert bootstrap.ensure_kokoro_installed(PY, lines.append) is True
-    assert any("not downloaded yet" in line for line in lines)
+    assert any("not installed yet" in line for line in lines)
     assert child.count("pip") == 1
 
 
@@ -269,8 +291,8 @@ def test_the_proof_is_offline_and_builds_no_model():
 # The real proof script, run for real
 # --------------------------------------------------------------------------- #
 def _real_venv_python() -> Path:
-    exe = REPO_ROOT / ".venv" / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
-    return exe
+    """v0.8.2 Phase 5C: the Kokoro engine's own environment of this checkout (the app's .venv holds no Kokoro)."""
+    return kokoro_env.python(REPO_ROOT)
 
 
 def test_the_real_proof_reports_a_shadowed_blocked_srsly_as_broken(tmp_path, monkeypatch):
@@ -284,12 +306,13 @@ def test_the_real_proof_reports_a_shadowed_blocked_srsly_as_broken(tmp_path, mon
     assert detail.startswith("import: ImportError") and "4551" in detail
 
 
-@pytest.mark.skipif(not _real_venv_python().is_file(), reason="no development .venv")
+@pytest.mark.skipif(not _real_venv_python().is_file(), reason="no Kokoro engine environment in this checkout")
 def test_the_real_proof_passes_on_the_qualified_environment():
-    """End to end on this checkout's own venv: the chain imports and the G2P builds, offline, writing nothing."""
+    """End to end on this checkout's Kokoro environment: the chain imports and the G2P builds, offline, writing
+    nothing."""
     py = _real_venv_python()
-    if subprocess.run([str(py), "-c", "import kokoro"], capture_output=True).returncode != 0:
-        pytest.skip("Kokoro is not installed in this checkout's venv")
+    if subprocess.run([str(py), "-I", "-B", "-c", "import kokoro"], capture_output=True).returncode != 0:
+        pytest.skip("Kokoro is not installed in this checkout's Kokoro environment")
     proved, detail, facts = bootstrap.prove_kokoro_dependencies(py)
     assert (proved, detail) == (True, "ok")
     assert set(facts) == {"english_model", "weights"}

@@ -904,7 +904,9 @@ def test_the_launch_check_still_leaves_kokoro_and_requirements_alone():
         "shared/bootstrap.py", "_launch_with_kokoro_healthcheck"))
 
     assert "requirements_are_current" in called
-    assert "kokoro_is_healthy" in called
+    # v0.8.2 Phase 5C: the Kokoro check is its own function (the Kokoro engine has its own environment).
+    assert "_check_kokoro_engine" in called
+    assert "kokoro_is_healthy" in source_probe.calls(source_probe.function("shared/bootstrap.py", "_check_kokoro_engine"))
 
 
 def test_a_launch_with_no_usable_ffmpeg_repairs_instead_of_warning(monkeypatch,

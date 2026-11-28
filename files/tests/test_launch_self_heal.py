@@ -638,6 +638,14 @@ def launch(monkeypatch, tmp_path, sandbox):
                         lambda py: (True, "ok"))
     monkeypatch.setattr(bootstrap, "import_proof_is_current", lambda: True)
     monkeypatch.setattr(bootstrap, "kokoro_is_healthy", lambda py: (True, "ok"))
+    # v0.8.2 Phase 5C: the Kokoro engine has its own environment; here it is installed and vouched for, and the app's
+    # .venv no longer carries it (never the real copy's state: an update's migration would otherwise act on it).
+    from shared import kokoro_env
+
+    monkeypatch.setattr(kokoro_env, "assess", lambda root: kokoro_env.State(kokoro_env.READY, ""))
+    monkeypatch.setattr(kokoro_env, "base_carries_kokoro", lambda root: False)
+    monkeypatch.setattr(bootstrap, "rebuild_kokoro_engine",
+                        lambda log, reinstall=(): pytest.fail("the Kokoro environment was rebuilt"))
 
     def repair_dialog(work, **kwargs):
         events.append("repair-dialog")
@@ -1076,3 +1084,107 @@ def test_a_proved_repair_is_still_rechecked_and_launches_quietly(
     assert launch.run() == 0
 
     assert launch.warnings == []
+
+
+# --------------------------------------------------------------------------- #
+# v0.8.2 Phase 5C: the Kokoro engine's own environment at launch, and the update that moves it there
+# --------------------------------------------------------------------------- #
+def _kokoro_state(monkeypatch, state, reason=""):
+    from shared import kokoro_env
+
+    monkeypatch.setattr(kokoro_env, "assess", lambda root: kokoro_env.State(state, reason))
+    return kokoro_env
+
+
+def test_no_kokoro_environment_is_no_finding_and_starts_nothing(
+        launch, windows, tools, commands, ffmpeg_ready, monkeypatch):
+    kokoro_env = _kokoro_state(monkeypatch, "absent", "not installed")
+    monkeypatch.setattr(bootstrap, "kokoro_is_healthy", lambda py: pytest.fail("an absent engine was probed"))
+
+    assert launch.run() == 0
+
+    assert launch.warnings == [] and "repair-dialog" not in launch.events
+    assert any("Kokoro voices: not installed" in line for line in launch.log.lines)
+    assert kokoro_env.ABSENT == "absent"
+
+
+def test_an_environment_its_receipt_does_not_vouch_for_is_rebuilt_offline_then_proved(
+        launch, windows, tools, commands, ffmpeg_ready, monkeypatch):
+    kokoro_env = _kokoro_state(monkeypatch, "not-ready", "the app folder moved")
+    rebuilt: list = []
+    probed: list = []
+    monkeypatch.setattr(bootstrap, "rebuild_kokoro_engine",
+                        lambda log, reinstall=(): rebuilt.append(reinstall) or kokoro_env.Result(True, "ok"))
+    monkeypatch.setattr(bootstrap, "kokoro_is_healthy", lambda py: probed.append(py) or (True, "ok"))
+
+    assert launch.run() == 0
+
+    assert rebuilt == [()] and "repair-dialog" in launch.events
+    assert probed == [kokoro_env.python(bootstrap.REPO_ROOT)], "proved in the Kokoro environment's own interpreter"
+    assert launch.warnings == []
+
+
+def test_a_rebuild_that_needs_a_download_launches_with_one_honest_notice(
+        launch, windows, tools, commands, ffmpeg_ready, monkeypatch):
+    kokoro_env = _kokoro_state(monkeypatch, "not-ready", "no receipt")
+    monkeypatch.setattr(bootstrap, "rebuild_kokoro_engine",
+                        lambda log, reinstall=(): kokoro_env.Result(False, "offline", needs_download=True))
+    monkeypatch.setattr(bootstrap, "kokoro_is_healthy", lambda py: pytest.fail("a failed rebuild was probed"))
+
+    assert launch.run() == 0
+
+    assert launch.events.index("launch_gui") < launch.events.index("warning")
+    message = launch.warnings[0][1]
+    assert "Install & Continue" in message and "Kokoro" in message and "Edge TTS" in message
+
+
+def test_an_update_moves_kokoro_out_of_the_base_before_the_base_sync(
+        launch, windows, tools, commands, ffmpeg_ready, monkeypatch):
+    kokoro_env = _kokoro_state(monkeypatch, "absent", "not installed")
+    order: list = []
+    carried = {"base": True}
+    monkeypatch.setattr(kokoro_env, "base_carries_kokoro", lambda root: carried["base"])
+    monkeypatch.setattr(bootstrap, "requirements_are_current", lambda: order.count("base-sync") > 0)
+
+    def rebuild(log, reinstall=()):
+        order.append("kokoro-built")
+        monkeypatch.setattr(kokoro_env, "assess", lambda root: kokoro_env.State(kokoro_env.READY, ""))
+        return kokoro_env.Result(True, "ok")
+
+    def base_sync(log):
+        order.append("base-sync")
+        carried["base"] = False
+        return True, "ok"
+
+    monkeypatch.setattr(bootstrap, "rebuild_kokoro_engine", rebuild)
+    monkeypatch.setattr(bootstrap, "ensure_requirements_current", base_sync)
+
+    assert launch.run() == 0
+
+    assert order == ["kokoro-built", "base-sync"], "the replacement is built before the old packages are removed"
+    assert launch.warnings == []
+
+
+def test_a_failed_move_still_lets_the_base_update_and_says_so_once(
+        launch, windows, tools, commands, ffmpeg_ready, monkeypatch):
+    kokoro_env = _kokoro_state(monkeypatch, "absent", "not installed")
+    order: list = []
+    carried = {"base": True}
+    monkeypatch.setattr(kokoro_env, "base_carries_kokoro", lambda root: carried["base"])
+    monkeypatch.setattr(bootstrap, "requirements_are_current", lambda: order.count("base-sync") > 0)
+    monkeypatch.setattr(bootstrap, "rebuild_kokoro_engine",
+                        lambda log, reinstall=(): order.append("kokoro-failed") or kokoro_env.Result(
+                            False, "offline", needs_download=True))
+
+    def base_sync(log):
+        order.append("base-sync")
+        carried["base"] = False
+        return True, "ok"
+
+    monkeypatch.setattr(bootstrap, "ensure_requirements_current", base_sync)
+
+    assert launch.run() == 0
+
+    assert order == ["kokoro-failed", "base-sync"], "the app stays current and launchable"
+    assert launch.events.count("warning") == 1
+    assert "Install & Continue" in launch.warnings[0][1]

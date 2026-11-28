@@ -95,17 +95,23 @@ SPACY_ENGLISH = assets.SPACY_ENGLISH
 #: The English model's installed size, measured on HOME-PC (3.8.0): the disk figure (pip unpacks the wheel).
 SPACY_ENGLISH_INSTALLED_BYTES = 15_248_495
 
-#: The app's own ``.venv`` (main requirements, Kokoro and Chatterbox packages included; the Qwen3 engine under
-#: ``engines/`` excluded), measured on HOME-PC 2026-10-25: 53,417 files. What pip downloads to build it is not recorded
-#: anywhere local, so that figure is unknown rather than guessed.
-BASE_PACKAGES_INSTALLED_BYTES = 2_494_787_313
+#: The app's own ``.venv`` (its packages with the Chatterbox ones; the engines' own environments excluded), measured on
+#: HOME-PC 2026-11-28 after v0.8.2 Phase 5C moved Kokoro's packages to ``.venv-engines/kokoro``: a uv-built user-profile
+#: environment, copy mode, bytecode compiled, 46,700 files. What uv downloads to build it is not recorded anywhere
+#: local, so that figure is unknown rather than guessed.
+BASE_PACKAGES_INSTALLED_BYTES = 2_240_177_133
 
 #: ``qwen3_setup.DISK_MARGIN_BYTES``: the free space the Qwen3 installer insists on beyond what it writes (a test pins
 #: that they agree; repeated so the pre-venv estimate need not import the installer).
 QWEN3_DISK_MARGIN_BYTES = 2 * 10**9
 
-#: Kokoro and Chatterbox run in the app's own environment; their pinned wheels need CPython 3.11 or 3.12 (64-bit).
+#: Chatterbox runs in the app's own environment and Kokoro (v0.8.2 Phase 5C) in its own, on the app's managed CPython;
+#: their pinned wheels need CPython 3.11 or 3.12 (64-bit).
 LOCAL_ENGINE_PYTHON = ((3, 11), (3, 12))
+
+#: v0.8.2 Phase 5C: the Kokoro engine's own environment (``.venv-engines/kokoro``, ``shared.kokoro_env``) as a unit.
+KOKORO_ENGINE_UNIT = "kokoro-engine"
+KOKORO_ENGINE_LABEL = "Kokoro voice engine"
 
 #: v0.8.0 Phase 3: the two OmniVoice units, and the free space kept in reserve beyond what installing them writes (the
 #: same margin the Qwen3 installer keeps; counted once, and only when something is written).
@@ -177,6 +183,17 @@ def qwen_model_source(spec: "rt.ModelSpec") -> str:
     return f"{hf_source(spec.repo, spec.revision)}#manifest-sha256:{spec.manifest_sha256()}"
 
 
+def kokoro_engine_source() -> Optional[str]:
+    """The Kokoro environment: the engine's uv lock (v0.8.2 Phase 5C: what uv installs, every artifact by its SHA-256,
+    both platforms), by the hash of the lock itself (line endings normalised, ``shared.engine_env.lock_identity``)."""
+    from shared import engine_env, kokoro_env
+
+    identity = engine_env.lock_identity(rt.repo_root(), kokoro_env.KEY)
+    if not identity:
+        return None
+    return f"uv-lock:scripts/tts/engines/kokoro/uv.lock@sha256:{identity['uv_lock_sha256']}"
+
+
 def omnivoice_engine_source() -> Optional[str]:
     """The OmniVoice environment: the engine's uv lock (v0.8.2 Phase 5B: what uv installs, every artifact by its
     SHA-256, both platforms), by the hash of the lock itself (line endings normalised,
@@ -201,7 +218,8 @@ class ComponentPlan:
     readiness: str
     reason: str
     units: list[str] = field(default_factory=list)
-    #: Kokoro/Chatterbox only: "proved" (its packages load), "broken" (proved not to), "unproved"; None otherwise.
+    #: Chatterbox only: "proved" (its packages load), "broken" (proved not to), "unproved"; None otherwise. (Kokoro's
+    #: packages have their own environment since v0.8.2 Phase 5C: its ``kokoro-engine`` unit says how they are.)
     engine: Optional[str] = None
 
     @property
@@ -241,6 +259,13 @@ def _asset_unit(unit_id: str, label: str, component: str, files: assets.AssetSet
 # --------------------------------------------------------------------------- #
 # Facts the caller supplies (what only a probe, a lock or a running process knows)
 # --------------------------------------------------------------------------- #
+def _kokoro_env_version(name: str) -> Optional[str]:
+    """The installed version of *name* in the Kokoro engine's own environment (v0.8.2 Phase 5C), metadata only."""
+    from shared import kokoro_env
+
+    return kokoro_env.package_version(rt.repo_root(), name)
+
+
 @dataclass(frozen=True)
 class Facts:
     """Caller-supplied facts. ``health`` maps a component to ``True`` (its engine was proved to load), ``False``
@@ -251,8 +276,9 @@ class Facts:
     python: tuple = tuple(sys.version_info[:2])
     is_64bit: bool = sys.maxsize > 2**32
     probe_hardware: bool = False
-    #: The installed version of a distribution in the app's environment, or ``None`` (metadata only, never imported).
-    package_version: Callable[[str], Optional[str]] = assets.installed_version
+    #: The installed version of a distribution where Kokoro's spaCy lives, or ``None`` (metadata only, never imported):
+    #: the Kokoro engine's own environment since v0.8.2 Phase 5C (it was the app's before).
+    package_version: Callable[[str], Optional[str]] = field(default=lambda name: _kokoro_env_version(name))
     #: v0.8.0: whether an NVIDIA GPU was found (``True``), proved absent (``False``) or not asked (``None``). OmniVoice
     #: needs one; without the answer it is unverified, never installable.
     gpu: Optional[bool] = None
@@ -291,9 +317,57 @@ def _reference_problem() -> str:
 # --------------------------------------------------------------------------- #
 # The main-context units, from the real state
 # --------------------------------------------------------------------------- #
+def _kokoro_engine_unit(facts: Facts) -> Unit:
+    """The Kokoro engine's own environment as a unit (v0.8.2 Phase 5C), judged by ``shared.kokoro_env.assess`` (its
+    receipt, written only after the RECORD check and the proof) and, when one was asked for, a fresh proof (*facts*:
+    ``health``; a proved failure is damage, which a reinstall from the kept files repairs). Its download is the most a
+    copy whose package cache holds the app's packages fetches: everything else is reused from that cache."""
+    from shared import kokoro_env
+
+    root = rt.repo_root()
+    state = kokoro_env.assess(root)
+    source = kokoro_engine_source()
+    environment = Figure(kokoro_env.environment_bytes(), APPROXIMATE)
+    if state.state == kokoro_env.READY and facts.health.get(KOKORO) is not False:
+        return Unit(KOKORO_ENGINE_UNIT, KOKORO_ENGINE_LABEL, [KOKORO], READY, reused=environment, source=source)
+    note = ("the locked Kokoro packages, installed by uv into .venv-engines\\kokoro from the app's package cache, each "
+            "checked against the app's lock; only what the cache does not hold yet is downloaded")
+    if state.state == kokoro_env.READY:
+        reason = (f"the {KOKORO_ENGINE_LABEL}'s packages were proved not to load; installing them again from the kept "
+                  "files repairs it")
+    else:
+        reason = state.reason
+    return Unit(KOKORO_ENGINE_UNIT, KOKORO_ENGINE_LABEL, [KOKORO],
+                MISSING if state.state == kokoro_env.ABSENT else DAMAGED,
+                download=Figure(kokoro_env.download_bytes(root), APPROXIMATE), disk=environment,
+                temp=Figure(kokoro_env.install_temp_bytes(), APPROXIMATE), source=source,
+                note=note if state.state == kokoro_env.ABSENT else f"{reason}; {note}")
+
+
+def _spacy_unit(facts: Facts, engine: Unit) -> Unit:
+    """spaCy's English model, in the Kokoro engine's environment (v0.8.2 Phase 5C). Until that environment is ready it
+    is installed with it: from the verified wheel kept on this computer (nothing downloaded), or downloaded."""
+    kept = assets.kept_spacy_wheel() is not None
+    if engine.state != READY:
+        state, detail = MISSING, "installed into the Kokoro voice engine's environment once it is ready"
+    else:
+        state, detail = assets.spacy_english_state(facts.package_version)
+    if state == MISSING:
+        download = ZERO if kept else Figure(assets.SPACY_WHEEL_SIZE, MANIFEST)
+        return Unit("spacy-english", "spaCy English model", [KOKORO], MISSING, download=download,
+                    disk=Figure(SPACY_ENGLISH_INSTALLED_BYTES, APPROXIMATE),
+                    temp=Figure((0 if kept else assets.SPACY_WHEEL_SIZE) + SPACY_ENGLISH_INSTALLED_BYTES, APPROXIMATE),
+                    source=assets.spacy_source(),
+                    note=("the approved wheel kept on this computer, installed with no index or dependencies (hash "
+                          "checked)" if kept else
+                          "the approved wheel, installed with no index or dependencies (hash checked)"))
+    return Unit("spacy-english", "spaCy English model", [KOKORO], state, note=detail, source=assets.spacy_source())
+
+
 def _kokoro_units(facts: Facts) -> list[Unit]:
     files = assets.kokoro_set()
-    units = [_asset_unit("kokoro-model", "Kokoro model", KOKORO, files, assets.KOKORO_MODEL_NAMES)]
+    engine = _kokoro_engine_unit(facts)
+    units = [engine, _asset_unit("kokoro-model", "Kokoro model", KOKORO, files, assets.KOKORO_MODEL_NAMES)]
     for voice in kokoro_roster():
         unit_id, name = f"kokoro-voice:{voice}", assets.kokoro_voice_name(voice)
         if name not in files.files:  # a roster voice with no approved identity: never acquired, never vouched for
@@ -303,17 +377,7 @@ def _kokoro_units(facts: Facts) -> list[Unit]:
                               note="no approved identity for this voice", source=None))
             continue
         units.append(_asset_unit(unit_id, f"Kokoro voice {voice}", KOKORO, files, (name,)))
-    state, detail = assets.spacy_english_state(facts.package_version)
-    if state == MISSING:
-        units.append(Unit("spacy-english", "spaCy English model", [KOKORO], MISSING,
-                          download=Figure(assets.SPACY_WHEEL_SIZE, MANIFEST),
-                          disk=Figure(SPACY_ENGLISH_INSTALLED_BYTES, APPROXIMATE),
-                          temp=Figure(assets.SPACY_WHEEL_SIZE + SPACY_ENGLISH_INSTALLED_BYTES, APPROXIMATE),
-                          source=assets.spacy_source(),
-                          note="the approved wheel, installed with pip (no dependencies, hash checked)"))
-    else:
-        units.append(Unit("spacy-english", "spaCy English model", [KOKORO], state, note=detail,
-                          source=assets.spacy_source()))
+    units.append(_spacy_unit(facts, engine))
     return units
 
 
@@ -540,8 +604,14 @@ def _omnivoice_plan(facts: Facts) -> tuple[tuple[str, str], list[Unit]]:
 def _estimated_units(selected: tuple[str, ...]) -> list[Unit]:
     units: list[Unit] = []
     if KOKORO in selected:
+        from shared import kokoro_env
+
         kokoro = assets.kokoro_set()
         model = kokoro.size(assets.KOKORO_MODEL_NAMES)
+        environment = Figure(kokoro_env.environment_bytes(), APPROXIMATE)
+        units.append(Unit(KOKORO_ENGINE_UNIT, KOKORO_ENGINE_LABEL, [KOKORO], MISSING,
+                          download=Figure(kokoro_env.download_bytes(rt.repo_root()), APPROXIMATE), disk=environment,
+                          temp=Figure(kokoro_env.install_temp_bytes(), APPROXIMATE), source=kokoro_engine_source()))
         units.append(Unit("kokoro-model", "Kokoro model", [KOKORO], MISSING, download=Figure(model, MANIFEST),
                           disk=Figure(model, MANIFEST), source=kokoro_source()))
         for voice in kokoro_roster():
@@ -644,13 +714,14 @@ def _mac_roster() -> bool:
 
 def _base_packages() -> dict:
     if _mac_roster():
-        note = ("The app's Python packages are installed whatever is chosen here, and include the Kokoro engine's "
-                "packages (torch among them) even when every optional model is skipped. The sizes above for each "
-                "choice are the models and the OmniVoice engine only, on top of these packages.")
+        note = ("The app's Python packages are installed whatever is chosen here. The sizes above for each choice are "
+                "its voice engine and models on top of these packages: the Kokoro and OmniVoice engines have their "
+                "own environments, installed only when chosen.")
     else:
-        note = ("The app's Python packages are installed whatever is chosen here, and include the Kokoro and "
-                "Chatterbox engines' packages (torch among them) even when every optional model is skipped. The sizes "
-                "above for each choice are the models and the Qwen3 engine only, on top of these packages.")
+        note = ("The app's Python packages are installed whatever is chosen here, and include the Chatterbox engine's "
+                "packages (torch among them) even when every optional model is skipped. The sizes above for each "
+                "choice are its voice engine and models on top of these packages: the Kokoro, Qwen3 and OmniVoice "
+                "engines have their own environments, installed only when chosen.")
     return {
         "download": NOT_KNOWN.to_json(),
         "installed": Figure(BASE_PACKAGES_INSTALLED_BYTES, APPROXIMATE).to_json(),
@@ -681,7 +752,7 @@ def _hardware(facts: Facts, context: str) -> dict:
         "limits": MAC_LIMITS if _mac_roster() else [
             "Windows 10/11 x64 are qualification targets; other Windows builds and security policies are unproved.",
             "Qwen3 is Windows-only and needs the app's CPython 3.12 (its packages are locked for Windows x64).",
-            "Kokoro and Chatterbox need the app's environment on CPython 3.11 or 3.12, 64-bit.",
+            "Kokoro and Chatterbox need the app's CPython 3.12, 64-bit (Kokoro in its own environment).",
             "No speed is promised: Kokoro, Chatterbox and Qwen3 also run on the CPU, more slowly.",
             OMNIVOICE_MAC_LIMIT if ov._system() == "darwin" else
             "OmniVoice is Windows-only and needs an NVIDIA GPU; it does not run on the CPU alone.",
@@ -695,7 +766,7 @@ OMNIVOICE_MAC_LIMIT = ("OmniVoice on a Mac needs Apple Silicon: it runs on the M
                        "config.toml; no speed is promised.")
 #: macOS P4C: a Mac's limits name only the engines it offers (Windows' list is unchanged).
 MAC_LIMITS = [
-    "Kokoro needs the app's environment on CPython 3.11 or 3.12, 64-bit.",
+    "Kokoro needs the app's CPython 3.12, 64-bit (in its own environment).",
     "No speed is promised for Kokoro.",
     OMNIVOICE_MAC_LIMIT,
 ]
@@ -728,7 +799,7 @@ def _assemble(context: str, selected: tuple[str, ...], states: dict[str, tuple[s
     components = []
     for name in proto.COMPONENTS:
         readiness, reason = states.get(name, (UNVERIFIED, "not selected, so not checked"))
-        engine = _ENGINE[facts.health.get(name)] if context == CONTEXT_MAIN and name in (KOKORO, CHATTERBOX) \
+        engine = _ENGINE[facts.health.get(name)] if context == CONTEXT_MAIN and name == CHATTERBOX \
             and name in selected else None
         components.append(ComponentPlan(name, name in selected, readiness, reason,
                                         [u.id for u in merged.values() if name in u.components], engine))
@@ -784,7 +855,9 @@ def plan(components: Iterable[str], *, facts: Optional[Facts] = None) -> Plan:
             continue
         own = _kokoro_units(facts) if name == KOKORO else _chatterbox_units()
         units.extend(own)
-        health, health_reason = _health_state(facts, name)
+        # v0.8.2 Phase 5C: Kokoro's packages are its own environment's, judged by its unit (above); Chatterbox's are
+        # still the app's, judged by the probe.
+        health, health_reason = (READY, "") if name == KOKORO else _health_state(facts, name)
         parts = [u.state for u in own] + [health]
         if name == CHATTERBOX and references:
             parts.append(BAD_BUNDLE)

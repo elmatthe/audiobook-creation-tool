@@ -34,7 +34,7 @@ from tts import qwen3_runtime as rt
 from tts import qwen3_setup as su
 from test_optional_tts_setup import (ALL, B, C, CV, K, SESSION, WHEEL, as_json, component, facts, install_chatterbox,  # noqa: F401
                                      install_kokoro, install_request, make_venv, own_base_python, probes_are_explicit,
-                                     relink, run_main, sandbox, tiny_assets, tripwire, unit, world)
+                                     kokoro_engine, relink, run_main, sandbox, tiny_assets, tripwire, unit, world)
 from test_qwen3_runtime import BASE_ONLY, CUSTOM_ONLY, TINY_FILES, install_environment, install_model
 from test_qwen3_setup import Hub, fake_runner, no_sleep, opener, url_path
 from test_optional_setup_authority import (authority_world, b1_zero_consent_control,  # noqa: F401
@@ -325,9 +325,13 @@ def test_kokoro_alone_is_fetched_at_its_pinned_commit_verified_recorded_and_prov
     record = json.loads(assets.record_path(kokoro).read_text(encoding="utf-8"))
     assert record["revision"] == kokoro.revision and set(record["files"]) == set(kokoro.files)
     (cmd,), (requirement,) = pip.commands, pip.requirements
-    for flag in ("--no-deps", "--no-index", "--require-hashes", "--isolated", "--require-virtualenv", "--no-input"):
+    # v0.8.2 Phase 5C: uv installs it, offline and hash-checked, into the Kokoro engine's own environment.
+    from shared import kokoro_env, uv_runner
+
+    for flag in ("--no-deps", "--no-index", "--require-hashes", "--offline"):
         assert flag in cmd
-    assert cmd[:3] == [str(proto.main_console_python(world)), "-m", "pip"]
+    assert cmd[:3] == [str(uv_runner.uv_exe(world)), "pip", "install"]
+    assert cmd[cmd.index("--python") + 1] == str(kokoro_env.python(world))
     assert requirement.startswith(f"{assets.SPACY_ENGLISH} @ file:///") and \
         requirement.rstrip().endswith(f"--hash=sha256:{assets.SPACY_WHEEL_SHA256}")
     assert not (proto.exchange_root(world) / "downloads" / assets.SPACY_WHEEL_NAME).exists()  # nothing left staged
@@ -543,7 +547,7 @@ def test_a_wheel_pip_rejects_is_a_failure_and_nothing_is_claimed(world, server):
     install_kokoro(world)
     pip = FakePip(code=1)
     code, result, _ = install(world, [K], pip, health=KOKORO_HEALTHY)
-    assert result["state"] == proto.FAILED and "pip could not install" in result["error"]["message"]
+    assert result["state"] == proto.FAILED and "could not install the approved spaCy" in result["error"]["message"]
     assert pip.versions[assets.SPACY_ENGLISH] is None and result["verified"] == []
 
 
@@ -726,6 +730,9 @@ def test_a_refusal_is_not_mistaken_for_a_broken_engine(world, fake_kokoro, monke
         kokoro_synth._get_pipeline("a")
     assert forgotten == [] and slept == []
     assert not issubclass(assets.AssetsUnavailable, (RuntimeError, OSError, ImportError))
+    # v0.8.2 Phase 5C: synthesis runs in the Kokoro engine's worker; with that environment absent it refuses the same
+    # way before anything is started.
+    kokoro_engine(world, monkeypatch, state="absent")
     with pytest.raises(assets.AssetsUnavailable):
         kokoro_synth.synthesize_text_to_mp3("Hello.", str(world / "out.mp3"), voice_id="af_heart")
 
@@ -832,7 +839,10 @@ def test_the_engine_probes_are_offline_bounded_and_tri_state(world):
     ok = runner_lines(['OK:{"english_model": true, "weights": true}'])
     assert osh.kokoro_health(world, cancel_check=lambda: False, runner=ok) == (True, "ok")
     (call,) = ok.calls
-    assert call["cmd"][:4] == [str(proto.main_console_python(world)), "-E", "-s", "-c"]
+    from shared import kokoro_env
+
+    # v0.8.2 Phase 5C: Kokoro's probe runs in the Kokoro engine's own interpreter; Chatterbox's in the app's.
+    assert call["cmd"][:4] == [str(kokoro_env.python(world)), "-E", "-s", "-c"]
     assert call["env"]["HF_HUB_OFFLINE"] == "1" and call["env"]["TRANSFORMERS_OFFLINE"] == "1"
     assert not any(k.upper().startswith(("PYTHON", "PIP_")) for k in call["env"])
     broken = runner_lines(['BROKEN:{"stage": "import"}'], code=1)
@@ -853,6 +863,7 @@ def test_the_engine_probes_are_offline_bounded_and_tri_state(world):
         raise AssertionError("cannot start")
     assert osh.kokoro_health(world, cancel_check=lambda: False, runner=explodes)[0] is None
     assert not (world / ".venv" / ".kokoro-proof.json").exists()  # a probe never records anything
+    assert not (kokoro_env.env_dir(world) / ".kokoro-proof.json").exists()
 
 
 def test_the_worker_probes_exactly_the_chosen_local_engines(world, probes_are_explicit):
@@ -862,11 +873,27 @@ def test_the_worker_probes_exactly_the_chosen_local_engines(world, probes_are_ex
 
 
 def test_a_proved_broken_local_engine_gets_no_download(world, server):
+    """Chatterbox's packages are the app's (until Phase 5D): proved broken, nothing is downloaded for it. v0.8.2 Phase
+    5C: Kokoro's are its own environment's, so a proved failure is a damaged engine the consented install rebuilds
+    (``shared.kokoro_env.build``, from the kept files) -- its model files are not fetched again."""
+    from shared import kokoro_env
+
+    install_kokoro(world)
+    built: list = []
+
+    def kokoro_build(root, run, **kwargs):
+        built.append(root)
+        return kokoro_env.Result(True, "rebuilt", installed=True, proved=True)
+
     pip = FakePip(installed="3.8.0")
-    code, result, _ = install(world, [K, C], pip, health={K: False, C: True}, proof=lambda c: {K: False, C: True})
-    assert component(result["plan"], K)["engine"] == "broken"
-    assert result["state"] == proto.FAILED and result["verified"] == [C]  # Chatterbox still went ahead and works
-    assert not any("Kokoro-82M" in p for p in fetched(server)) and "packages" in result["error"]["message"]
+    shown = osu.plan_to_json(osu.plan([K, C], facts=local_facts(pip, {K: False, C: False})))
+    assert unit(shown, osu.KOKORO_ENGINE_UNIT)["state"] == proto.DAMAGED  # what the consent covers
+    code, result, _ = install(world, [K, C], pip, health={K: False, C: False}, proof=lambda c: {K: True, C: False},
+                              acq=acquirer(pip, kokoro_build=kokoro_build))
+    assert component(result["plan"], C)["engine"] == "broken" and built == [world]
+    assert result["state"] == proto.FAILED and result["verified"] == [K]  # Kokoro was repaired and works
+    assert not any("Kokoro-82M" in p or "chatterbox" in p.lower() for p in fetched(server))
+    assert "packages" in result["error"]["message"]
 
 
 def test_progress_travels_through_the_worker_events(world, server, capsys):

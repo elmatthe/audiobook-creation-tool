@@ -98,6 +98,9 @@ class Tree:
         # This small tree carries a one-feature seed inventory, so it does not require the reviewed one. The real policy does
         # (test_verification_coverage pins that), and test_an_unreviewed_inventory_stops_a_full_run turns it on here.
         policy["coverage"] = {"require_reviewed_inventory": False}
+        # v0.8.2 Phase 5C: the deps check runs uv lock --check with the copy's own uv and managed Python, which this small
+        # tree does not carry; it still judges the pins. The real policy runs it (test_base_packages pins that).
+        policy["deps"] = {"uv_lock_check": False}
         policy["process"] = {"drain_seconds": 3, "kill_wait_seconds": 10}
         policy["stages"] = {"preflight": {"timeout_seconds": 60}, "collect": {"timeout_seconds": 90, "stall_seconds": 60},
                             "pytest": {"timeout_seconds": 120, "stall_seconds": 60},

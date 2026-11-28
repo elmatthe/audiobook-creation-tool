@@ -494,11 +494,11 @@ Everything that gets the Audiobook Creation Tool onto a computer, starts it, kee
 - **Chatterbox:** its health probe runs in a subprocess against `.venv` and also downloads nothing and builds no model.
 - **Failure:** never blocks the launch; the single notice explains what is unavailable.
 
-### Offline restore of Kokoro's spaCy English model
+### Offline install of Kokoro's spaCy English model
 `ACT.SETUP.SPACY-RESTORE`
 
 - **Purpose:** keep Kokoro usable after an environment rebuild, with no new download or consent, when an earlier consented install kept the model's wheel.
-- **Behaviour:** this runs only after a fully proved package reconcile. If the kept wheel in `files/runtime-data/models/spacy` is exactly the approved size and SHA-256, the model is absent and spaCy is compatible, it is reinstalled offline (no index, no dependencies, hash enforced). Otherwise nothing runs, and Kokoro offers Install & Continue as before. A failed reinstall is logged and never fails setup.
+- **Behaviour:** since v0.8.2 Phase 5C the model lives in the Kokoro engine's own environment (`ACT.TTS.SETUP.KOKORO-ENVIRONMENT`), outside its lock: after every sync of that environment, if the kept wheel in `files/runtime-data/models/spacy` is exactly the approved size and SHA-256, the model is absent and spaCy is compatible, uv installs it offline (no index, no dependencies, hash enforced). A model of another version is never replaced. Otherwise nothing runs, and Kokoro offers Install & Continue as before. The app's own `.venv` holds no spaCy, and its reconcile installs nothing for Kokoro.
 
 ### Engine lease
 `ACT.SETUP.ENGINE-LEASE`

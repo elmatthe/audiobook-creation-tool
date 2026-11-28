@@ -149,9 +149,12 @@ source changed. Count results from pytest's own summary or JUnit XML, never from
 - **Development environment (v0.8.2 Phase 4).** The checkout's `.venv` is uv's, built on the managed CPython 3.12.15 in
   `files/runtime-data/uv/python` with the **dev** profile: `python scripts/shared/bootstrap.py --profile dev` records the
   choice (it is never inferred from pytest) and every later sync keeps it. The gate's one pytest pin is the `dev` dependency
-  group of the root `pyproject.toml` (`verify.py` `_pinned_pytest`, the interpreter preflight); `scripts/requirements.txt`
-  and its hash locks are a frozen parity reference that the `deps` check still validates, held equal to `pyproject.toml`
-  by `test_base_packages.py`, until the seam is removed. `C:\ACT-Dev` was migrated through the repair transaction on
+  group of the root `pyproject.toml` (`verify.py` `_pinned_pytest`, the interpreter preflight). Since v0.8.2 Phase 5C the
+  `deps` check holds every uv project (the root and each registered engine's under `scripts/tts/engines/`) to exact pins and
+  runs `uv lock --check --offline` through the copy's own uv (`verification.json` `deps.uv_lock_check`, true; only the
+  synthetic contract fixture, which has no uv, turns it off); `scripts/requirements.txt` and its hash locks stay a frozen
+  parity reference of the base and Kokoro locks (`test_base_packages.py`, `test_kokoro_uv_project.py`) until the seam is
+  removed. Since 5C this checkout's `.venv` carries no Kokoro (re-sync with `--profile dev` after a lock change). `C:\ACT-Dev` was migrated through the repair transaction on
   2026-11-27 (Handoff, Phase 4). macOS (Phase 4 macOS acceptance): a new uv dev environment
   (`cpython-3.12.15-macos-aarch64-none`) runs quick and focused gate runs; `conftest.py` excuses that interpreter's own first-import
   standard-library bytecode (`lib/python3.12`, tag from `lib/libpython3.12.dylib`) as it does on Windows. The macOS real-uv stage 0 test
@@ -212,7 +215,6 @@ Consumers of the five-document contract: `verify.py` `CANONICAL_DOCS` and `check
 
 ## Next
 
-Phase 4 (production uv-based base provisioning) is committed with the D1-D3 corrections above and accepted natively on both
-platforms (macOS: 2026-11-27); next is the small Windows regression the macOS corrections owe (Handoff), then Phase 5A, on its own
-prompt. The reduced Phase 1A-2 admission is built only when the first genuinely needed heavyweight run requires it. See the plan's "Verification simplification"
+Phases 4, 5A and 5B are accepted on both platforms; Phase 5C (Kokoro) is done on Windows, its macOS acceptance owed with 5D's
+(Handoff). Next is Phase 5D, on its own prompt. The reduced Phase 1A-2 admission is built only when the first genuinely needed heavyweight run requires it. See the plan's "Verification simplification"
 amendment for the consolidated checkpoint dispositions.

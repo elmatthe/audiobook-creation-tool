@@ -32,6 +32,12 @@
 > synthesis smoke, a damaged file found and a repair completed; the earlier nested engine kept working and was retired whole; one
 > macOS ZIP built and inspected. No requirement or production code changed. The record is under 5B; **next is Phase 5C (Kokoro) on
 > HOME-PC** on its own prompt.
+> **Revision 13 (2026-11-28, Phase 5C on HOME-PC; agent-verified on Windows, not independently reviewed):** Kokoro moved to uv in
+> `.venv-engines/kokoro` from its own locked project (exact v0.8.1 parity: 99 Windows / 97 macOS packages, A3) through the app's shared
+> package cache; spaCy's English model follows it; Kokoro left the base; the worker is Kokoro's only route on every platform, with
+> Windows Job-Object Cancel (D17 superseded for Kokoro); the gate's `deps` check moved to `uv lock --check` (the frozen-parity seam's
+> criterion met). No requirement changed. The record is under 5C; **next is Phase 5D (Chatterbox) on HOME-PC**, then one combined native
+> macOS acceptance of 5C and 5D.
 > **Revision 5 amendment R1 (2026-11-25):** Phase 1A-1 failed independent review; the R1 remediation corrected its contracts without changing this architecture (record under 1A-1).
 > **Revision 5 amendment R3 (2026-11-27):** the R2 remediation failed its independent review; R3 corrected six bounded groups (startup and launch admission, synthetic outputs and stage 0, independent accounting and explained stops, privacy, the Qwen3 selfcheck, documentation) without changing this architecture (record under 1A-1).
 > **Revision 5 amendment R2 (2026-11-26):** the R1 remediation failed its independent review; after a compatibility discovery and planning stop, the owner decided D-R2-1 to D-R2-5 and R2 corrected the remaining contracts without changing this architecture (record under 1A-1).
@@ -612,6 +618,60 @@ Every checkpoint follows §2. Each is separately reviewed; sub-checkpoints are i
 - **Touchpoints:** `kokoro_synth.py`, `local_engine_host.py` (`isolation_enabled` becomes all-platform for Kokoro; supersede D17 in Decisions), `local_engine_worker.py`, `model_assets.py`, `spacy_store.py`/`spacy_consumer.py` and optional setup's `en_core_web_sm` placement, `espeak_data.py`, base `pyproject.toml` (remove Kokoro stack), `bootstrap.REQUIRED_IMPORTS`.
 - **Work:** Kokoro project (exact current pins, A3), worker on both platforms using the Kokoro env interpreter, spaCy/eSpeak assets follow the engine; default selection unchanged; Edge/base work with no Kokoro installed; package its dependency project and lockfile (transitional rule 8).
 - **Verify:** Kokoro setup/health/voice/timing/pipeline/golden tests; worker protocol/cancellation (now preemptive on Windows); optional/default/deferred setup; Windows/macOS profiles; cold/warm/large-batch overhead measured as authorized and compared with in-process baseline; no regression hidden by mock-only claims. Retain actual output contracts.
+- **Record (Revision 13, 2026-11-28, HOME-PC, `C:\ACT-Dev` from `710d2a1`; agent-verified, not independently reviewed).**
+  - *Initial regression (prompt section 3, before any change):* the five modules 5B owed on Windows, 167 passed, 1 skipped by its own
+    reason, 0 failed (32 s).
+  - *Project and parity:* `scripts/tts/engines/kokoro/` (virtual; environments win32/AMD64 and darwin/arm64; every closure package
+    pinned as a constraint; setuptools 80.9.0 hash-pinned as the build constraint, `require-build-hashes`); locked with
+    `uv_runner.py lock --engine kokoro` (100 entries). `test_kokoro_uv_project.py` walks the lock as an installer would (markers, extras,
+    best wheel by tag order, the two sdist-only releases): 99 Windows / 97 macOS 15 arm64 packages, identical by version, file name and
+    SHA-256 to the frozen v0.8.1 hash locks; a mutation control (changed hash, extra package) is caught. spaCy's English model is not in
+    the lock. The registry places Kokoro at `.venv-engines/kokoro` (installer `shared.kokoro_env`, worker `tts.local_engine_worker`);
+    `release.ENGINE_PROJECT_FILES` derives the two Kokoro project files from it.
+  - *Base:* 12 direct pins and 40 packages (Kokoro-only by the lock graph) removed; the 127 Windows / 126 macOS left unchanged (re-lock:
+    0 changed, 0 added, 40 removed); real import relationships checked (no application module outside the worker imports a removed
+    distribution; `espeak_data`'s lazy loader runs in the worker). `REQUIRED_IMPORTS` never named Kokoro. The base `uv.lock` plus the
+    Kokoro `uv.lock` name exactly the 170 frozen releases (`test_base_packages.py`).
+  - *Provisioning (`shared/kokoro_env.py`, standard library only, reusing `engine_env`/`uv_runner`/`venv_integrity`, no new wrapper):*
+    `assess` (absent / ready by receipt / not ready); `build` (refused while the runtime-use lock is held; receipt invalidated first; this
+    copy's own uv-built environment that no longer fits is deleted, anything else retired to set-aside; `uv venv`; `uv sync --locked`
+    from the shared cache offline first, online only with the caller's consent; the RECORD ladder: reinstall from the cache, then `uv
+    cache clean` + fetch with consent; the kept spaCy wheel by `uv pip install`; the proof in the engine's interpreter, repeated up to
+    three times only on an Application Control refusal; receipt last). Callers: the launcher (migration before the base sync, offline
+    self-heal of a not-ready environment, the released proof record and targeted repair now bound to the Kokoro lock and interpreter),
+    Install & Continue / Check and repair (the `kokoro-engine` unit, download allowed by the confirmed plan, cancellable through the
+    contained runner).
+  - *Runtime:* `local_engine_host.isolation_enabled` is true for Kokoro on every platform; `kokoro_synth` has no in-process route; the host
+    starts the worker from `kokoro_env.python` (a host on another interpreter is replaced); Windows spawns through
+    `qwen3_process.spawn(require_job=True)` and ends a worker by terminating its job; the worker holds
+    `files/runtime-data/kokoro/engine.lock`. The stand-in worker tests now run on Windows too (Job Object membership, Cancel mid-chunk
+    ending the worker and its own child within the 2 s bound while a process outside the job survives, lock release, the next request a
+    new worker, a cancelled file publishing nothing).
+  - *Disk and downloads:* before larger operations 22 GB free (floor 15 GB kept; lowest 17 GB); the disposable copy hard-linked
+    `C:\ACT-Dev`'s uv runtime and package cache (no extra space, nothing modified) and copied only the 317 MB model. Downloads: none
+    (every sync offline from the cache; no model weights). Sizes: Kokoro environment 1,945,543,243 bytes (38,257 files), base
+    2,240,177,133 bytes (46,700 files); Kokoro's deepest file 165 and deepest native library 134 characters below the copy, inside the
+    base's budget (172/136), so no new depth constant.
+  - *Native proofs, measurements, repairs:* Handoff, Verification and Evidence (Phase 5C). In short: migration Kokoro 52.4 s then base
+    29.4 s, an offline full rebuild after the prune 38.6 s; real Kokoro in process / in the worker: load 5.68 / 5.07 s, first audio 1.87 /
+    1.78 s, warm 1.00 / 0.98 s, RTF 0.091 / 0.091, a file 7.4-7.5 s both (identical MP3 size and duration), Cancel 14.06 / 0.058 s; repairs
+    of a damaged package (18.5 s), a missing receipt (15.7 s) and a cancelled consented install (retry 34.0 s); a build refused while a
+    worker runs.
+  - *Gate:* `verify.py`'s `deps` check now holds every uv project to exact pins and runs `uv lock --check --offline` with the copy's own
+    uv (`verification.json` `deps.uv_lock_check`; the synthetic contract fixture sets it false). Coverage: the new feature
+    `ACT.TTS.SETUP.KOKORO-ENVIRONMENT`, the Kokoro and spaCy features updated, the edited sources restamped (`inventory.py check`: 0
+    problems). Gate runs on the candidate tree (focused, named selections): `2026-11-28_120756_focused_de01` FAIL found two real
+    defects, corrected (the `tts` README path of `kokoro_env.py`; the new feature's missing macOS standing, now `pending` P7), and 268
+    guarded v3-planning failures that were this phase's own artifact (the disposable copy's hard links gave `C:\ACT-Dev`'s managed
+    CPython a second link, which the planning bridge refuses; cleared when the copy was removed); `2026-11-28_122044_focused_4d44` on
+    the final tree: every check PASS (pytest 250, v3-planning 459, v3-supervisor 75) except `skips` (the real Kokoro proof test skips:
+    `C:\ACT-Dev` has no Kokoro environment; owner decision, Handoff). Routine verification time: about 25 minutes of direct runs (one
+    direct run of the 10-minute gate-contract module was a mistake) plus 5.8 and 18.7 minutes of gate (the guarded v3-planning group
+    alone takes 17.7 minutes when it passes), about 50 minutes in all, well over the 10-15 minute target; installs and synthesis
+    measured separately (about 6 minutes).
+  - *Distribution:* one disposable archive built with `release.py` from an LF worktree of the commit and inspected (follow-up commit).
+  - *Exit criteria on Windows: met, except the gate's one environment-only skip (owner decision, Handoff).* Owed: native macOS acceptance (Handoff checklist; recommended with 5D's); independent review. Seams
+    and limitations: Handoff.
 
 ### 5D — Isolate Chatterbox Turbo
 

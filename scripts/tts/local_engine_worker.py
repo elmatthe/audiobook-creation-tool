@@ -1,11 +1,20 @@
-"""local_engine_worker.py -- the child side of the macOS local-engine worker (v0.8.x P2, plan section 11.2.1, MAC-043).
+"""local_engine_worker.py -- the child side of the local-engine worker (v0.8.x P2, plan section 11.2.1, MAC-043; Windows
+too since v0.8.2 Phase 5C, for Kokoro).
 
     <python> -I -B <scripts>/shared/child_entry.py <scripts>/tts/local_engine_worker.py <engine>
 
-Started only by :mod:`tts.local_engine_host`, as an ACT-authored class-A child of its owner
+Started only by :mod:`tts.local_engine_host`. On macOS as an ACT-authored class-A child of its owner
 (:mod:`shared.child_ownership`): it leads its own process group, and ``child_entry.py`` has already started the thread
-that ends that group when the owner's lifeline closes -- before this file, torch or the model is imported. Cancel does
-not ask this process anything: the host sends SIGKILL to its group, because it holds no state worth saving.
+that ends that group when the owner's lifeline closes -- before this file, torch or the model is imported. On Windows
+(v0.8.2 Phase 5C) in a Job Object of its own that kills it, and anything it started, when the host terminates the job
+or the app's last handle to it closes. Cancel does not ask this process anything: the host ends its group (Windows: its
+job) at once, because it holds no state worth saving.
+
+**Which interpreter.** Kokoro's worker runs in the Kokoro engine's own environment, ``.venv-engines/kokoro``
+(``shared.kokoro_env``, v0.8.2 Phase 5C): the only place Kokoro, torch and spaCy are installed for it. It imports only
+this checkout's ``scripts/`` (standard library modules, numpy and soundfile) besides them -- never the app's ``.venv``
+(``-I``: no user site, no ``PYTHON*`` variables). While it runs it holds the Kokoro runtime-use lock
+(``files/runtime-data/kokoro/engine.lock``), so a repair never rebuilds the environment under it.
 
 **What runs here, and nothing else.** The model load and the per-chunk model call. Speech preparation, chunking, the
 Cancel checks, PCM assembly, the one encode, publication and every report stay in the parent, in the same functions as
@@ -86,7 +95,7 @@ def _memory() -> dict:
 
 # --------------------------------------------------------------------------- engines
 class KokoroAdapter:
-    """Kokoro-82M through the same functions the in-process route uses: the verified local files only
+    """Kokoro-82M through the same functions the released in-process route used: the verified local files only
     (``kokoro_synth._get_pipeline``: ``model_assets``, spaCy's pinned model, the eSpeak NG data path, the first-load
     retry), the device ``kokoro_synth`` chooses (CUDA, else the CPU in fp32), and the same pipeline call."""
 
@@ -134,7 +143,7 @@ class KokoroAdapter:
         return info
 
     def synthesize(self, request: dict):
-        """``(pcm, details)``: the chunk's PCM exactly as the in-process route builds it (every segment the pipeline
+        """``(pcm, details)``: the chunk's PCM exactly as the released in-process route built it (every segment the pipeline
         yields with audio, concatenated in order), or an empty array when no segment had audio."""
         import numpy as np
 
@@ -177,10 +186,29 @@ def _write_pcm(pcm, out: str) -> None:
     os.replace(part, out)
 
 
+def _hold_engine_lock(engine: str):
+    """Hold this engine's runtime-use lock for as long as this process runs (the OS drops it however the process ends),
+    so an install or repair sees the engine in use. Another worker of the same copy may hold it already (a second app
+    window): that one keeps it, and this one runs as before."""
+    if engine != "kokoro":
+        return None
+    try:
+        from shared import engine_lease, kokoro_env
+
+        lock = engine_lease.FileLock(kokoro_env.engine_lock_path(_SCRIPTS.parent))
+        lock.path.parent.mkdir(parents=True, exist_ok=True)
+        return lock if lock.acquire() else None
+    except OSError:
+        return None
+
+
 def serve(engine: str) -> int:
+    held = _hold_engine_lock(engine)  # noqa: F841 - kept open for the life of the process
     adapter = ADAPTERS[engine]()
-    emit("hello", protocol=PROTOCOL_VERSION, engine=engine, pid=os.getpid(), pgid=os.getpgrp(),
-         python=sys.version.split()[0], versions=adapter.versions())
+    # Windows has no process groups (the host keeps the worker in a Job Object instead).
+    emit("hello", protocol=PROTOCOL_VERSION, engine=engine, pid=os.getpid(),
+         pgid=os.getpgrp() if hasattr(os, "getpgrp") else None, python=sys.version.split()[0],
+         versions=adapter.versions())
     for raw in sys.stdin:
         raw = raw.strip()
         if not raw:

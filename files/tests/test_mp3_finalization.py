@@ -500,9 +500,10 @@ def test_kokoro_output_is_internally_consistent(monkeypatch, tmp_path):
             yield ("g", "p", _pcm(1.0))
 
     monkeypatch.setattr(ks, "_get_pipeline", lambda lang_code: _Pipeline())
-    # The in-process route (Windows); on macOS the same parent flow runs through the local-engine worker, tested in
-    # test_local_engine_worker.py.
-    monkeypatch.setattr(ks, "_use_worker", lambda: False)
+    # v0.8.2 Phase 5C: Kokoro always renders in its worker (test_local_engine_worker.py); here the worker's half is the
+    # same pipeline call in this process, so only the parent's flow is under test.
+    monkeypatch.setattr(ks, "_worker_renderer", lambda lang_code, voice_id, speed, log, cancel_check: (
+        lambda chunk: ks.render_with_pipeline(ks._get_pipeline(lang_code), chunk, voice_id, speed)))
     source = tmp_path / "k.txt"
     source.write_text(("This is a sentence that fills the chunk. " * 90).strip(),
                       encoding="utf-8")

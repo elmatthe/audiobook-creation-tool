@@ -11,7 +11,12 @@ lifeline thread is watching before this file is read. Behaviour comes from ``ACT
   ``ignore-term`` (ignores SIGTERM and blocks inside a native call, ``select``, until killed), ``noise`` (prints
   library-like lines to fd 1 and Python's stdout before answering), ``assets`` (load refused as a missing model);
 * ``seconds``: how long each chunk's "inference" takes (a native ``select`` wait, so no Python check can interrupt it);
-* ``record``: a file each request is appended to (JSON), so a test can prove what was and was not asked.
+* ``record``: a file each request is appended to (JSON), so a test can prove what was and was not asked;
+* ``root`` (v0.8.2 Phase 5C): the copy whose Kokoro runtime-use lock the worker holds (a test's own folder); without
+  it the worker holds none, so a test never touches the repository's ``files/runtime-data``.
+
+v0.8.2 Phase 5C: it also runs on Windows, where the host starts it in a Job Object of its own; there ``grandchild``
+starts a child process of the worker's own (recorded) and then blocks, so a test can prove the whole job is ended.
 Never shipped.
 """
 
@@ -41,7 +46,15 @@ def _record(request: dict) -> None:
 
 
 def _native_wait(seconds: float) -> None:
-    """Block inside a C call for ``seconds`` (forever when negative): what a torch operation looks like to Python."""
+    """Block inside a C call for ``seconds`` (forever when negative): what a torch operation looks like to Python.
+    Windows: ``select`` takes sockets only there, so native sleeps stand in."""
+    if sys.platform == "win32":
+        import time
+
+        deadline = None if seconds < 0 else time.monotonic() + seconds
+        while deadline is None or time.monotonic() < deadline:
+            time.sleep(0.5 if deadline is None else max(0.0, min(0.5, deadline - time.monotonic())))
+        return
     read, _write = os.pipe()
     select.select([read], [], [], None if seconds < 0 else seconds)
 
@@ -70,6 +83,13 @@ class StubAdapter:
             print("stub: ignoring SIGTERM, blocked in a native call", file=sys.stderr, flush=True)
             _native_wait(-1)
         if MODE == "hang":
+            _native_wait(-1)
+        if MODE == "grandchild":
+            import subprocess
+
+            child = subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(120)"],
+                                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            _record({"op": "grandchild", "child": child.pid})
             _native_wait(-1)
         if MODE == "crash":
             print("stub: the engine's last words before it fell over", file=sys.stderr, flush=True)
@@ -100,6 +120,10 @@ def _short_file_write(pcm, out: str) -> None:
 
 
 worker.ADAPTERS["kokoro"] = StubAdapter
+if BEHAVIOUR.get("root"):
+    worker._SCRIPTS = Path(BEHAVIOUR["root"]) / "scripts"  # the lock lives in the test's own copy
+else:
+    worker._hold_engine_lock = lambda engine: None
 if MODE == "short-file":
     worker._write_pcm = _short_file_write
 

@@ -75,10 +75,3 @@ def requirement_line(wheel: Path, sha256: Optional[str] = None) -> str:
     """A requirement naming exactly this local file, with its hash enforced."""
     return f"{SPACY_ENGLISH} @ {Path(wheel).resolve().as_uri()} --hash=sha256:{sha256 or SPACY_WHEEL_SHA256}\n"
 
-
-def offline_install_command(python: Path, requirement: Path) -> list[str]:
-    """pip reads only the one verified local wheel the requirement file names: no index, no dependencies, its hash
-    enforced a second time. The single command both the setup worker and bootstrap's offline restore use."""
-    return [str(python), "-m", "pip", "install", "--isolated", "--require-virtualenv", "--no-deps", "--no-index",
-            "--require-hashes", "--no-input", "--disable-pip-version-check", "--no-cache-dir",
-            "--no-warn-script-location", "--progress-bar", "off", "-r", str(requirement)]

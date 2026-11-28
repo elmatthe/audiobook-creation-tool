@@ -516,12 +516,13 @@ def sync_command(root, env_dir, *, profile: str, offline: bool, reinstall_packag
     return command
 
 
-def pip_install_command(root, python, requirement, *, platform: Optional[str] = None) -> list[str]:
+def pip_install_command(root, python, requirement, *, project=None, platform: Optional[str] = None) -> list[str]:
     """Install exactly the verified local files a hash-pinned requirement file names into one environment of this
-    copy, offline, with no dependencies (the kept spaCy English model, until Phase 5C moves it to Kokoro)."""
+    copy, offline, with no dependencies (the kept spaCy English model, into the Kokoro engine's environment since
+    v0.8.2 Phase 5C). *project*: the dependency project that environment belongs to (default: the base project)."""
     python = Path(python)
     env_dir = python.parent.parent
-    check_target(root, env_dir)
+    check_target(root, env_dir, project=project)
     return [str(uv_exe(root, platform)), "pip", "install", "--python", str(python), "--offline", "--no-index",
             "--no-deps", "--require-hashes", "--link-mode", pins(platform).link_mode, "--compile-bytecode",
             *_common(), "-r", str(requirement)]

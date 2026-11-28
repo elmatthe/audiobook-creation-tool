@@ -12,7 +12,9 @@ KX-3(a), the phoneme and seeded-PCM parity) are ``test_macos_p2_kokoro_real.py``
 * Failures: an exit mid-chunk, a hang, a broken message, and audio that is not what was reported (float64, not finite,
   another rate, short) each end the worker and fail with an accurate message; nothing waits beyond its bound.
 * Release: an engine switch closes an idle worker (off the caller's thread) and never one serving a run.
-* Windows: no worker is ever started; Kokoro stays in-process exactly as released.
+* Windows (v0.8.2 Phase 5C, superseding D17 for Kokoro): Kokoro always renders in its worker, started from the
+  Kokoro environment's own interpreter inside a Job Object of its own; Cancel terminates that job -- the worker and
+  everything it started, nothing else -- the runtime-use lock goes with it, and the next request starts a new worker.
 * Parity: the parent's flow is the same on both routes -- the same prepared chunks (``v1`` and ``off``), in the same
   order, the same pauses, the same assembled PCM.
 """
@@ -48,8 +50,16 @@ def stub(monkeypatch, tmp_path):
     made: list[hosts.WorkerHost] = []
     record = tmp_path / "requests.jsonl"
 
-    def make(mode: str = "ok", *, seconds: float = 0.0, owner=None, **kwargs) -> hosts.WorkerHost:
-        monkeypatch.setenv("ACT_STUB_BEHAVIOUR", json.dumps({"mode": mode, "seconds": seconds, "record": str(record)}))
+    import tts.kokoro_synth as ks
+
+    # v0.8.2 Phase 5C: these hosts run the stand-in on this interpreter, never the Kokoro environment's.
+    monkeypatch.setattr(ks, "_kokoro_python", lambda: None)
+
+    def make(mode: str = "ok", *, seconds: float = 0.0, owner=None, root=None, **kwargs) -> hosts.WorkerHost:
+        behaviour = {"mode": mode, "seconds": seconds, "record": str(record)}
+        if root is not None:
+            behaviour["root"] = str(root)
+        monkeypatch.setenv("ACT_STUB_BEHAVIOUR", json.dumps(behaviour))
         host = hosts.WorkerHost("kokoro", sample_rate=24000, argv=[sys.executable, "-I", "-B", str(STUB), "kokoro"],
                                 owner=owner or child_ownership.Owner(), log=lambda _s: None, **kwargs)
         made.append(host)
@@ -83,35 +93,64 @@ def _latch_after(seconds: float):
     return state, (lambda: state["set"])
 
 
-# --------------------------------------------------------------------------- the route is macOS-only (D17)
-def test_isolation_is_macos_only():
+# --------------------------------------------------------------------------- where the route runs
+def test_kokoro_runs_in_its_worker_everywhere_and_other_engines_on_macos_only():
+    """D17 kept Windows in-process; v0.8.2 Phase 5C supersedes it for Kokoro, whose packages live in their own
+    environment. Chatterbox keeps the D17 route until Phase 5D."""
     assert hosts.isolation_enabled("darwin") is True
     for platform in ("win32", "linux", "cygwin"):
         assert hosts.isolation_enabled(platform) is False, platform
+        assert hosts.isolation_enabled(platform, engine="kokoro") is True, platform
+        assert hosts.isolation_enabled(platform, engine="chatterbox") is False, platform
 
 
-def test_on_windows_kokoro_never_starts_a_worker_and_keeps_its_in_process_route(monkeypatch, tmp_path):
-    """The released Windows route, byte for byte: the pipeline call in this process, no host, no worker."""
+def test_kokoro_never_loads_in_the_apps_process_and_asks_for_its_environments_interpreter(monkeypatch, tmp_path):
+    """No in-process route remains on any platform: the host is asked for on the Kokoro environment's interpreter,
+    and the chunk goes to it with the released pipeline arguments."""
+    import types
+
     import tts.kokoro_synth as ks
 
     monkeypatch.setattr(hosts.sys, "platform", "win32")
-    assert ks._use_worker() is False
-    monkeypatch.setattr(hosts, "host_for", lambda *a, **k: pytest.fail("a worker host was asked for on Windows"))
-    calls: list[tuple] = []
+    monkeypatch.setattr(ks, "_kokoro_python", lambda: "C:/copy/.venv-engines/kokoro/Scripts/python.exe")
+    monkeypatch.setattr(ks, "_get_pipeline", lambda lang_code: pytest.fail("Kokoro was loaded in the app's process"))
+    asked: list = []
 
-    class Pipeline:
-        def __call__(self, text, voice=None, speed=1.0, split_pattern=None):
-            calls.append((text, voice, speed, split_pattern))
-            yield ("g", "p", np.full(2400, 0.1, dtype=np.float32))
+    class Host:
+        release_when_idle = False
 
-    monkeypatch.setattr(ks, "_get_pipeline", lambda lang_code: Pipeline())
+        def load(self, request, cancel_check=None):
+            return {"reused": True}
+
+        def synthesize(self, request, cancel_check=None):
+            asked.append((request["text"], request["voice"], request["speed"], request["split_pattern"]))
+            return types.SimpleNamespace(pcm=np.full(2400, 0.1, dtype=np.float32))
+
+    def host_for(engine, *, sample_rate, log, python=None):
+        asked.append((engine, python))
+        return Host()
+
+    monkeypatch.setattr(hosts, "host_for", host_for)
     written: dict = {}
     monkeypatch.setattr(ks, "_export_mp3", lambda arr, rate, out, bitrate=None, log=None: written.update(pcm=arr))
     source = tmp_path / "w.txt"
     source.write_text("One sentence here. Another one there.", encoding="utf-8")
     ks.kokoro_file_to_mp3(str(source), str(tmp_path / "w.mp3"), voice_id="af_heart", log=lambda s: None)
-    assert calls == [("One sentence here. Another one there.", "af_heart", 1.0, r"\n+")]
+    assert asked == [("kokoro", "C:/copy/.venv-engines/kokoro/Scripts/python.exe"),
+                     ("One sentence here. Another one there.", "af_heart", 1.0, r"\n+")]
     assert written["pcm"].size == 2400
+
+
+def test_without_its_environment_kokoro_refuses_before_starting_anything(monkeypatch, tmp_path):
+    import tts.kokoro_synth as ks
+    from shared import kokoro_env
+    from tts import model_assets
+
+    monkeypatch.setattr(ks, "_repo_root", lambda: tmp_path)
+    monkeypatch.setattr(hosts, "host_for", lambda *a, **k: pytest.fail("a worker was asked for"))
+    assert kokoro_env.assess(tmp_path).state == kokoro_env.ABSENT
+    with pytest.raises(model_assets.AssetsUnavailable, match="Kokoro voice engine"):
+        ks.synthesize_text_to_mp3("Hello.", str(tmp_path / "out.mp3"), voice_id="af_heart", log=lambda s: None)
 
 
 # --------------------------------------------------------------------------- protocol
@@ -312,7 +351,6 @@ def _run_route(monkeypatch, tmp_path, *, worker: bool, speech_prep, stub_factory
     if worker:
         host = stub_factory()
         monkeypatch.setattr(hosts, "_HOST", host)
-        monkeypatch.setattr(ks, "_use_worker", lambda: True)
     else:
         class Pipeline:
             def __call__(self, text, voice=None, speed=1.0, split_pattern=None):
@@ -320,8 +358,9 @@ def _run_route(monkeypatch, tmp_path, *, worker: bool, speech_prep, stub_factory
                 length = 240 * max(1, len(text))
                 yield ("g", text[::-1], (0.25 * np.sin(2 * np.pi * 220 * np.arange(length) / 24000)).astype(np.float32))
 
-        monkeypatch.setattr(ks, "_use_worker", lambda: False)
-        monkeypatch.setattr(ks, "_get_pipeline", lambda lang_code: Pipeline())
+        # The pipeline call in this process (the worker's half, as before Phase 5C), so the two parents compare.
+        monkeypatch.setattr(ks, "_worker_renderer", lambda lang_code, voice_id, speed, log, cancel_check: (
+            lambda chunk: ks.render_with_pipeline(Pipeline(), chunk, voice_id, speed)))
     written: dict = {}
     monkeypatch.setattr(ks, "_export_mp3", lambda arr, rate, out, bitrate=None, log=None: written.update(pcm=arr))
     source = tmp_path / f"parity-{worker}-{getattr(speech_prep, 'setting', speech_prep)}.txt"
@@ -411,3 +450,124 @@ def test_cancel_of_a_run_ends_its_idle_worker_and_leaves_a_busy_one_to_its_own_p
         time.sleep(0.01)
     assert _gone(pid, start), "the idle worker ends within the bound"
     assert host.load({"lang_code": "a"})["worker_start"] == 2, "the next run cold-starts a new worker"
+
+
+# --------------------------------------------------------------------------- Windows (v0.8.2 Phase 5C: D17 superseded)
+WINDOWS = pytest.mark.skipif(sys.platform != "win32", reason="the Windows worker route: a Job Object of its own")
+
+
+def _running(pid: int) -> bool:
+    """Windows: whether *pid* names a running process (opened for a zero-length wait only; nothing is signalled)."""
+    import ctypes
+    from ctypes import wintypes
+
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.OpenProcess.restype = wintypes.HANDLE
+    k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    k.CloseHandle.argtypes = [wintypes.HANDLE]
+    handle = k.OpenProcess(0x00100000 | 0x1000, False, pid)  # SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return False
+    try:
+        return k.WaitForSingleObject(handle, 0) == 0x102  # WAIT_TIMEOUT: still running
+    finally:
+        k.CloseHandle(handle)
+
+
+def _until(condition, seconds: float) -> bool:
+    deadline = time.monotonic() + seconds
+    while not condition() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    return bool(condition())
+
+
+@WINDOWS
+def test_windows_the_worker_runs_in_a_job_of_its_own_loads_once_and_returns_validated_pcm(stub):
+    host = stub()
+    first = host.load({"lang_code": "a"})
+    assert first["reused"] is False and first["worker_start"] == 1
+    job = getattr(host._proc, "act_job", None)
+    assert job is not None and job.accounting()[0] >= 1, "admitted only inside a Job Object of its own"
+    assert host.hello["engine"] == "kokoro" and host.hello["pgid"] is None and _running(host.hello["pid"])
+    assert host.load({"lang_code": "a"})["reused"] is True, "a warm worker answers a repeated load at once"
+    result = host.synthesize(_request("Hello there."))
+    assert result.pcm.dtype == np.float32 and result.pcm.size == 240 * len("Hello there.")
+    assert result.phonemes == [".ereht olleH"]
+    assert not list(Path(host._scratch).glob("*")), "the chunk's file is removed once read"
+
+
+@WINDOWS
+def test_windows_cancel_mid_chunk_ends_the_workers_whole_job_within_the_bound_and_nothing_else(stub, tmp_path):
+    """A chunk blocked in a native call while a child process of the worker's own runs: Cancel terminates the worker's
+    job -- the worker (its venv launcher and interpreter) and that child -- within the bound, never waits for the chunk,
+    and leaves a process outside the job running."""
+    import subprocess
+
+    bystander = subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(60)"],
+                                 creationflags=subprocess.CREATE_NO_WINDOW)
+    try:
+        host = stub("grandchild", root=tmp_path)
+        host.load({"lang_code": "a"})
+        worker = host.hello["pid"]
+        seen: dict = {}
+
+        def cancelled() -> bool:  # latched once the worker's own child runs, mid-chunk
+            if "at" not in seen and any(r["op"] == "grandchild" for r in stub.requests()):
+                seen["at"] = time.monotonic()
+            return "at" in seen
+
+        began = time.monotonic()
+        with pytest.raises(ConversionCancelled):
+            host.synthesize(_request("x" * 3000), cancel_check=cancelled)
+        stopped = time.monotonic()
+        assert stopped - seen["at"] <= CANCEL_BOUND_S, f"stopped {stopped - seen['at']:.3f} s after the latch"
+        assert stopped - began < 10.0, "never after the chunk"
+        child = next(r["child"] for r in stub.requests() if r["op"] == "grandchild")
+        assert _until(lambda: not _running(worker) and not _running(child), 2.0), "the whole job is ended"
+        assert not host.alive() and "killed" in [e.name for e in host.history]
+        assert bystander.poll() is None, "a process outside the worker's job is never touched"
+    finally:
+        bystander.kill()
+        bystander.wait(10)
+
+
+@WINDOWS
+def test_windows_after_a_cancel_the_lock_is_released_and_the_next_request_starts_a_new_worker(stub, tmp_path,
+                                                                                            monkeypatch):
+    from shared import engine_lease, kokoro_env
+
+    lock = engine_lease.FileLock(kokoro_env.engine_lock_path(tmp_path))
+    host = stub("ok", seconds=30.0, root=tmp_path)
+    host.load({"lang_code": "a"})
+    assert not lock.acquire(), "the worker holds the Kokoro runtime-use lock while it runs"
+    latch, cancelled = _latch_after(0.3)
+    with pytest.raises(ConversionCancelled):
+        host.synthesize(_request(), cancel_check=cancelled)
+    assert time.monotonic() - latch["at"] <= CANCEL_BOUND_S
+    assert _until(lock.acquire, 2.0), "the lock goes with the worker (an install or repair may proceed)"
+    lock.release()
+    monkeypatch.setenv("ACT_STUB_BEHAVIOUR", json.dumps({"mode": "ok", "record": str(stub.record),
+                                                         "root": str(tmp_path)}))
+    again = host.load({"lang_code": "a"})
+    assert again["reused"] is False and again["worker_start"] == 2, "the model is loaded again, in a new worker"
+    assert host.synthesize(_request()).pcm.size > 0
+
+
+@WINDOWS
+def test_windows_a_cancelled_file_publishes_no_audio(stub, monkeypatch, tmp_path):
+    import tts.kokoro_synth as ks
+
+    host = stub("ok", seconds=30.0)
+    monkeypatch.setattr(hosts, "_HOST", host)
+    exported: list = []
+    monkeypatch.setattr(ks, "_export_mp3", lambda *a, **k: exported.append(a))
+    source = tmp_path / "c.txt"
+    source.write_text(SOURCE, encoding="utf-8")
+    latch, cancelled = _latch_after(1.0)
+    with pytest.raises(ConversionCancelled):
+        ks.kokoro_file_to_mp3(str(source), str(tmp_path / "c.mp3"), voice_id="af_heart", log=lambda s: None,
+                              cancel_check=cancelled)
+    assert time.monotonic() - latch["at"] <= CANCEL_BOUND_S
+    assert exported == [] and not (tmp_path / "c.mp3").exists(), "nothing is encoded or published"
+    assert not host.alive(), "the worker is ended with the file"

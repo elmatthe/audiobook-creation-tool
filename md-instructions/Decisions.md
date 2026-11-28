@@ -22,6 +22,7 @@ not listed is history, recoverable here and through Git.
 - 2026-07-06 — One commit per drop for the entire v0.5.0 sequence (historical; v0.5.0 only).
 
 **Verification gate**
+- 2026-11-28 — v0.8.2 Phase 5C: the gate's `deps` check runs `uv lock --check` (offline) on every uv project; the frozen v0.8.1 requirement files stay as parity references.
 - 2026-11-27 — v0.8.2 verification simplification: the routine envelope is retired (it supersedes the routine-envelope parts of the 1A-1, R1, R2 and R3 entries below); standard pytest under a supervised stage with a small guard; routine modes execute; Phase 1A consolidated, 1A-2 reduced and deferred.
 - 2026-11-27 — v0.8.2 Phase 1A-1 R3: launch evidence is the reserving parent's own (one spawn, one terminal observation); an explained stop is one proved action with its exact code; nothing runs before the envelope and admission binds the whole invocation; recipes and stage 0 are bound to their actual commands; privacy fails closed before any read; the exact Qwen3 read-only selfcheck profile restored.
 - 2026-11-26 — v0.8.2 Phase 1A-1 R2: explained termination only (D-R2-1); exact reviewed startup, footprint, native, multiprocessing and shell profiles (D-R2-2..4); bounded compatibility campaigns (D-R2-5, D-R2-10); positive synthetic recipes, one launch decision, pre-launch reservations, collection reconciliation, privacy before reads, ambiguous imports as gaps; the bypass test replaced (D-R2-6); worker network-guard measurements (D-R2-7); inert fast-cancellation stand-ins (D-R2-8); scrubbed guarded workers (D-R2-9); recovery accounting corrections.
@@ -35,6 +36,7 @@ not listed is history, recoverable here and through Git.
 - 2026-11-22 — v0.8.2: Windows excuses the `files/dev-work/` "no colliding test basename" skip, and only that one.
 
 **Setup, environment and packaging**
+- 2026-11-28 — v0.8.2 Phase 5C: Kokoro installed by uv into `.venv-engines/kokoro` from `scripts/tts/engines/kokoro/` (99 Windows / 97 macOS packages, exact v0.8.1 parity, A3) from the app's shared package cache (offline first; a download only with consent), spaCy's English model from the kept wheel into it; Kokoro leaves the base; an update builds it before the base sync removes the old packages.
 - 2026-11-28 — v0.8.2 Phase 5B: OmniVoice installed by uv into `.venv-engines/omnivoice` from `scripts/tts/engines/omnivoice/` (88 Windows / 86 macOS artifacts, exact v0.8.1 parity, no package cache); `omnivoice_manifest.json` holds the model only, the v0.8.1 package sets stay as the lock's parity reference; an earlier `.venv/engines/omnivoice` keeps working until the new engine is proved, then is retired to set-aside (supersedes the 2026-11-13 nested-layout entry for new OmniVoice installs).
 - 2026-11-27 — v0.8.2 Phase 5A: one explicit engine registry (`scripts/tts/engines/registry.py`) that seven consumers derive from; shared engine provisioning (`shared/engine_env.py`); Qwen3 installed by uv into `.venv-engines/qwen3` (89/89 parity, no package cache), an earlier engine kept until the new one is proved, the nested one then retired to set-aside (supersedes the 2026-10-25 nested-layout entry for new Qwen3 installs).
 - 2026-11-27 — v0.8.2 Phase 4 macOS acceptance: a dangling `.venv/bin/python` link takes the repair route; a person's download answer stands for the process; the test guard excuses the macOS managed interpreter's stdlib bytecode; census standings for ROUTINE-EFFECTS and SCRATCH.
@@ -51,6 +53,7 @@ not listed is history, recoverable here and through Git.
 - 2026-10-24 — Developer mode is a typed `config.toml` boolean, shipped false; reference-transcript tools are developer-only.
 
 **Engines, voices and platforms**
+- 2026-11-28 — v0.8.2 Phase 5C: Kokoro runs in the local-engine worker on every platform, from its own environment; on Windows Cancel terminates the worker's own Job Object (supersedes D17 for Kokoro; Chatterbox keeps D17 until 5D).
 - 2026-11-16 — macOS P4C: one platform capability policy (`scripts/shared/engine_policy.py`) decides the engines; macOS offers Edge, Kokoro and OmniVoice (20 voices).
 - 2026-11-16 — Owner decisions Q1=A, Q2=A, Q3=A: Mac-first scope with an approved Edge/Kokoro fallback; unsupported engines removed from the Mac UI.
 - 2026-11-16 — P4B owner-accepted with its memory performance exception: the Mac-GPU worker keeps its 16-chunk bound.
@@ -86,6 +89,71 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-11-28 — v0.8.2 Phase 5C: Kokoro gets its own uv environment `.venv-engines/kokoro` and runs in the worker on every platform; Windows Cancel ends a chunk in flight (D17 superseded for Kokoro)
+
+**Context.** The owner's Phase 5C prompt (plan Revision 12; this phase is recorded as Revision 13), on HOME-PC in `C:\ACT-Dev`, on top
+of 5A/5B and their combined macOS acceptance. Approved inputs: uv 0.13.10, CPython 3.12.15 + PBS 20261009 through ACT's metadata, A1
+siblings `.venv-engines/<engine>/`, A3 (Kokoro and Chatterbox as two independent projects that both start from the exact current pins),
+A4/D-8 (Windows copy, macOS clone, never hardlink; the base repair cache kept), bytecode at install, explicit user/dev profiles. The
+prompt directs Windows preemptive cancellation for Kokoro (superseding D17 for Kokoro) and a persistent shared cache for Kokoro.
+Agent-verified on Windows, not independently reviewed; macOS owed.
+
+1. **One project, exact parity (A3).** `scripts/tts/engines/kokoro/` (`pyproject.toml` + `uv.lock`; a virtual project; environments
+   `win32/AMD64` and `darwin/arm64`; every package of the v0.8.1 Kokoro closure pinned as a constraint; the hash-pinned setuptools
+   80.9.0 as the only build constraint, for the two releases PyPI publishes without a wheel): on Windows exactly 99 packages, on an
+   Apple Silicon Mac exactly 97, identical by version, file and SHA-256 to the frozen v0.8.1 base locks -- torch 2.6.0, numpy 1.26.4,
+   transformers 5.2.0, kokoro 0.9.4, spaCy 3.8.16 and srsly 2.5.3 from PyPI. `test_kokoro_uv_project.py` holds it (with a mutation
+   control). Kokoro is not requalified; nothing is upgraded; no new CUDA stack.
+2. **The base loses only what only Kokoro needed.** The root project drops 12 direct pins (kokoro, spacy, thinc, blis, confection,
+   cymem, murmurhash, preshed, weasel, smart-open, language-tags, win32-setctime) and the lock 40 packages; the 127 (Windows) / 126
+   (macOS) left are unchanged, Chatterbox's whole stack with them until 5D (torch 2.6.0, numpy, transformers and srsly are shared with
+   it). `bootstrap.REQUIRED_IMPORTS` never named Kokoro (its comment now says where Kokoro is proved); the launch's Kokoro presence
+   probe and proof run in the Kokoro environment's interpreter; Edge and the base work with no Kokoro installed. `release.py` ships the
+   Kokoro project through the registry (transitional rule 8).
+3. **The shared package cache, offline first, consent for anything else.** Unlike Qwen3 and OmniVoice, Kokoro syncs through the app's
+   repair cache `files/runtime-data/uvc`: its packages are the base's qualified ones, so a rebuild or repair is normally offline. Every
+   build tries offline first; a file the cache lacks is downloaded only when the caller allows it: Install & Continue and Check and
+   repair (whose plan names the Kokoro engine unit and its download) may; a launch never does. `uv cache prune` after a base sync keeps
+   Kokoro's entries (measured: a full rebuild after the prune stayed offline).
+4. **spaCy's English model follows the engine.** It is not in the lock; after every Kokoro sync the verified wheel kept in
+   `files/runtime-data/models/spacy` is installed into `.venv-engines/kokoro` by uv (offline, no index, no dependencies, hash enforced);
+   a model of another version is never replaced and spaCy is never changed to fit. The base reconcile no longer installs it
+   (`bootstrap.restore_kept_spacy_model` and the pip helpers it used are removed). eSpeak NG resolves from the worker, in the Kokoro
+   environment (`espeakng-loader`), as before.
+5. **One worker route on every platform (supersedes D17 for Kokoro).** `local_engine_host.isolation_enabled` is true for Kokoro
+   everywhere; `kokoro_synth` has no in-process route left. The host starts the existing `local_engine_worker.py` from the Kokoro
+   environment's interpreter: on macOS under the containment owner as before; on Windows through `qwen3_process.spawn(require_job=True)`
+   in a Job Object of its own (kill-on-close; a worker that cannot be placed in one is killed while still suspended). Cancel, a hang
+   and a protocol failure terminate that job -- the worker and everything it started, nothing else -- and the next request starts a
+   new worker. The protocol, inputs, PCM validation, warm reuse, model settings, voices and offline guard are unchanged; there is no
+   second worker, server or per-chunk process. Chatterbox keeps D17's route until 5D.
+6. **An environment in use is never changed.** The worker holds `files/runtime-data/kokoro/engine.lock` for its life; `kokoro_env.build`
+   refuses (changing nothing) while it is held, and the optional setup reports Kokoro busy.
+7. **Readiness, migration and self-heal.** `kokoro_env.assess`: absent (no finding), ready (its receipt, written only after the RECORD
+   check, the spaCy model and the proof in its own interpreter), not ready (anything else). An update whose `.venv` still holds Kokoro
+   builds the new environment first, offline, before the base sync removes the old packages; a move that cannot finish never stops the
+   base update (the voice then offers Install & Continue). A launch makes a not-ready environment whole offline; the released proof
+   record (now in the Kokoro environment, bound to its lock and interpreter) and the targeted self-heal (`KOKORO_DISTS`, through the same
+   build) apply to it. Only this copy's own uv-built environment that no longer fits is deleted and made again; anything else found there
+   moves whole to `files/runtime-data/kokoro/set-aside/`.
+8. **Setup.** The Kokoro component's plan gains the engine unit `kokoro-engine` (download: what the cache lacks; disk: the measured
+   1.95 GB on Windows, an estimate on macOS until measured) ahead of the model and the spaCy wheel; the default first-run selection is
+   unchanged; Skip, Cancel and consent behave as for every unit.
+9. **The `deps` gate.** The frozen-parity seam's criterion (the first base change that breaks parity) was met: the gate's `deps` check
+   now holds every uv project (the base and each registered engine) to exact pins and runs `uv lock --check --offline` through the copy's
+   own uv (verification.json `deps.uv_lock_check`, true; only the synthetic gate fixture, which has no uv, sets it false). The frozen
+   v0.8.1 files stay as the parity reference of the base and Kokoro locks until 5D's parity is proved the same way, at the latest Phase 6.
+
+**Measured on HOME-PC (same voice, texts and speed; CPU float32).** In-process (710d2a1) / worker: load 5.68 / 5.07 s (start included),
+first audio 1.87 / 1.78 s, warm 1.00 / 0.98 s, real-time factor 0.091 / 0.091, a whole file 7.4-7.5 s both (identical MP3 size and
+duration), **Cancel 1.0 s into a long chunk 14.06 / 0.058 s**, nothing published. Migration 52.4 s (Kokoro) + 29.4 s (base); offline
+rebuild after the prune 38.6 s. No perceptual claim.
+
+**Consequences.** Windows Kokoro now pays one worker start per run (about the cost of the in-process load it replaces) and gains a Cancel
+that ends a chunk in flight. A copy built before 5C with no uv cache (a v0.8.1 pip-era `.venv`) cannot move Kokoro offline; its base is
+rebuilt by Phase 4's migration and Kokoro is then installed by Install & Continue (what the cache lacks, shown first). The macOS
+acceptance is owed (Handoff checklist). Signed: Claude Code (Opus 5.5) for the owner, on the owner's Phase 5C prompt.
 
 ## 2026-11-28 — v0.8.2 Phase 5B: the OmniVoice engine is installed by uv into `.venv-engines/omnivoice`; its manifest holds the model only; an earlier engine keeps working until the new one is proved
 

@@ -71,7 +71,10 @@ def test_the_repair_set_mirrors_requirements_exactly():
 
 
 def test_the_kokoro_repair_set_is_unchanged():
-    assert bootstrap.KOKORO_PKGS == ["kokoro==0.9.4", "soundfile==0.13.1", "scipy==1.17.1"]
+    # v0.8.2 Phase 5C: the hand-kept KOKORO_PKGS pins are gone (the Kokoro engine's own lock names the versions); the
+    # distributions a Kokoro self-heal reinstalls are unchanged.
+    assert not hasattr(bootstrap, "KOKORO_PKGS")
+    assert bootstrap.KOKORO_DISTS == ("kokoro", "misaki", "soundfile", "scipy")
 
 
 # --------------------------------------------------------------------------- #

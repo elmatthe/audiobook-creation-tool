@@ -7,22 +7,34 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 ## Execution Snapshot
 
 - **Date:** 2026-11-28
-- **Last agent:** Claude Code (Opus 5.5), v0.8.2 combined native macOS acceptance of Phases 5A and 5B
-- **Machine:** HOME-MacOS (Apple M4 Pro, 24 GiB, macOS 27), the owner's primary macOS checkout; disposable roots only under the ignored `files/dev-work/p5bm/`
-- **Branch:** `0.8.2` (long-running, from published v0.8.1). The owner's uncommitted work and every existing environment and store were not touched (protected locations identical before and after)
-- **Status:** Phases 5A and 5B COMPLETE on Windows and macOS on `0.8.2` (agent-verified, not independently reviewed). The combined macOS acceptance ran on candidate `6f08bee`: the 5A regression found no production defect (four 5A/5B test-portability defects corrected; the pre-existing Windows-only test debt accounted by id); OmniVoice installed natively through the production installer (86/86, clone, bytecode, no cache), cancelled once, proved with the **real model load** on MPS float32, one **real synthesis smoke** passed, a damaged file found and a **repair completed**; one owner-supervised launch; one macOS ZIP inspected. VERSION stays 0.8.1; nothing merged, tagged or released
-- **Active plan:** `files/plans/Developer-Experience-Upgrade.md` (Revision 12)
-- **Current phase:** Phases 5A and 5B complete; **next is Phase 5C (Kokoro isolation) on HOME-PC**, on its own prompt
-- **Recommended next execution tier:** Phase 5C on HOME-PC, starting with the small Windows run of the five changed test modules (Open Issues, Phase 5B); optionally the authorized Qwen3 or Windows OmniVoice synthesis smoke (Pending Owner Decisions)
-- **Last verification:** the combined macOS acceptance on HOME-MacOS, agent-run, not independent (Verification and Evidence). The last full gate, on 87dd2bf (2026-11-22), is FAIL/BLOCKED and does not describe this candidate
-- **Manual gate:** owner review of 5A, 5B and this acceptance (and of Phase 4); the Qwen3 and Windows OmniVoice synthesis-smoke authorizations; owner listening to four regenerated Shadow Slave MP3s; owner decisions D-2 to D-4 and the `files/run-temp/` ignore recommendation; the owner-acceptance items below
-- **Relevant evidence:** HOME-MacOS `files/dev-work/verification-gate/outputs/` (runs named under Verification and Evidence) and `files/dev-work/p5bm/ev/` (the native scenarios' JSON-lines logs, hashes and archive inspection; local, ignored); HOME-PC `C:\ACT-Dev\files\run-temp\p5b\ev\` (5B) and `n5-ev\` (5A)
-- **Next exact action:** on HOME-PC, fast-forward and start Phase 5C on its own prompt; first run the five changed test modules directly (Open Issues, Phase 5B). The interim heavyweight rule (GATE.md) stays in force. Do not merge, tag or release
+- **Last agent:** Claude Code (Opus 5.5), v0.8.2 Phase 5C (Kokoro isolation)
+- **Machine:** HOME-PC (Windows 11), the development checkout `C:\ACT-Dev`; disposable roots only under its ignored `files/run-temp/c5/` (removed after use; the evidence kept in `files/run-temp/c5ev/`)
+- **Branch:** `0.8.2` (long-running, from published v0.8.1). The owner's primary checkout, its environments and its model store were not touched (the Kokoro model was copied from it read-only and hash-checked)
+- **Status:** Phase 5C COMPLETE on Windows on `0.8.2` (agent-verified, not independently reviewed). Kokoro's packages left the app's `.venv` for their own environment `.venv-engines/kokoro` (uv, its own locked project, exact v0.8.1 parity: 99 Windows / 97 Apple Silicon packages); Kokoro runs in the local-engine worker on every platform, and on Windows Cancel now ends a chunk in flight (D17 superseded for Kokoro). Real Kokoro measured against the released in-process route (no regression; Cancel 14.1 s to 0.06 s). The native macOS acceptance of 5C is owed (checklist under Open Issues; recommended together with 5D's). VERSION stays 0.8.1; nothing merged, tagged or released
+- **Active plan:** `files/plans/Developer-Experience-Upgrade.md` (Revision 13)
+- **Current phase:** Phase 5C complete on Windows; **next is Phase 5D (Chatterbox isolation) on HOME-PC**, on its own prompt, then one combined native macOS acceptance of 5C and 5D on HOME-MacOS
+- **Recommended next execution tier:** owner review of 5C; then Phase 5D on HOME-PC; optionally the authorized Qwen3 or Windows OmniVoice synthesis smoke (Pending Owner Decisions)
+- **Last verification:** Phase 5C on HOME-PC, agent-run, not independent (Verification and Evidence). The last full gate, on 87dd2bf (2026-11-22), is FAIL/BLOCKED and does not describe this candidate
+- **Manual gate:** owner review of 5A, 5B, 5C (and of Phase 4); the macOS acceptance of 5C; the `C:\ACT-Dev` Kokoro-environment decision (5C gate skip, Open Issues); the Qwen3 and Windows OmniVoice synthesis-smoke authorizations; owner listening to four regenerated Shadow Slave MP3s; owner decisions D-2 to D-4 and the `files/run-temp/` ignore recommendation; the owner-acceptance items below
+- **Relevant evidence:** HOME-PC `C:\ACT-Dev\files\dev-work\verification-gate\outputs\` (runs named under Verification and Evidence) and `C:\ACT-Dev\files\run-temp\c5ev\` (5C: baseline and candidate measurements, migration, repair and archive logs; local, ignored); HOME-MacOS `files/dev-work/p5bm/ev/` (5A/5B)
+- **Next exact action:** owner review of Phase 5C; then Phase 5D on its own prompt. The interim heavyweight rule (GATE.md) stays in force. Do not merge, tag or release
 
 ## In Progress
 
-**Phase 5B (OmniVoice on uv) is committed on `0.8.2`, verified on Windows and, in the combined acceptance with 5A, natively on macOS**
-(agent-verified, not independently reviewed). Nothing is in progress. OmniVoice installs only through uv from
+**Phase 5C (Kokoro isolation) is committed on `0.8.2`, verified on Windows (agent-verified, not independently reviewed); its native
+macOS acceptance is owed.** Nothing is in progress. Kokoro installs only through uv from `scripts/tts/engines/kokoro/` (`pyproject.toml` +
+`uv.lock`: exactly the 99 Windows / 97 Apple Silicon packages, files and SHA-256s the frozen v0.8.1 base locks pinned for Kokoro --
+torch 2.6.0, numpy 1.26.4, transformers 5.2.0, kokoro 0.9.4, spaCy 3.8.16 -- from PyPI) into `.venv-engines/kokoro`, by
+`scripts/shared/kokoro_env.py` through `engine_env` and `uv_runner`, from the app's shared package cache (offline first; a download only
+with consent: Install & Continue, never a launch); spaCy's English model is installed into it from the kept verified wheel after each sync;
+the RECORD check and the Kokoro proof in its own interpreter come before its receipt. The root `pyproject.toml`/`uv.lock` lost the 12 pins
+and 40 packages only Kokoro needed (127 Windows / 126 macOS packages left, every one unchanged). Kokoro runs in the existing local-engine
+worker on every platform, started from the Kokoro environment's interpreter: on Windows in a Job Object of its own, so Cancel terminates
+that job at once (D17 superseded for Kokoro); the worker holds the Kokoro runtime-use lock, which every build honours. An update moves
+Kokoro out of an earlier `.venv` before the base sync removes it; a launch makes an environment its receipt no longer vouches for whole
+again offline; Chatterbox's route, Qwen3, OmniVoice and Edge are unchanged. The gate's `deps` check now runs `uv lock --check` on every uv
+project (the frozen-parity seam's criterion was met). **Phase 5B (OmniVoice on uv)** is committed and verified on Windows and natively on
+macOS: OmniVoice installs only through uv from
 `scripts/tts/engines/omnivoice/` (`pyproject.toml` + `uv.lock`: the 88 v0.8.1 Windows artifacts, torch/torchaudio 2.8.0+cu128 only from
 the explicit CUDA 12.8 index; the 86 PyPI artifacts on an Apple Silicon Mac; no package cache) into `.venv-engines/omnivoice`, through
 `shared/engine_env.py` and `shared/uv_runner.py`; a RECORD check of every installed file and the worker's existing probe come before the
@@ -37,13 +49,13 @@ generation behaviour, the worker protocols, the offline guard and process owners
 `venv_layout` and `release` derive their tables from it. `scripts/shared/engine_env.py` holds what every `.venv-engines/<engine>` shares
 (place, project, `uv venv`/`uv sync` through `uv_runner`, identity on the managed CPython, RECORD check, receipt, retirement of an earlier
 version's environment). Qwen3 installs only through uv from `scripts/tts/engines/qwen3/` into `.venv-engines/qwen3` (5A, unchanged by 5B).
-Kokoro and Chatterbox stay in the base environment (5C/5D).
+Chatterbox stays in the base environment until 5D (Kokoro left it in 5C).
 The base application environment `ACT_ROOT/.venv` is now provisioned only by uv on both platforms: stage 0 obtains the pinned uv 0.13.10 and
 uv's managed CPython 3.12.15 (PBS 20261009, ACT-owned download metadata) into `files/runtime-data/uv` with consent and hash checks; D-6's
 `curl.exe`/`certutil`/`tar.exe` fallback replaces the PATH-Python fallback; one wrapper (`scripts/shared/uv_runner.py`) runs every uv
 command (`--python 3.12.15`, `--locked`, explicit user/dev profile, offline-first from the repair cache `files/runtime-data/uvc`, consent
 before any download, copy on Windows / clone on macOS, bytecode at install); the root `pyproject.toml` + `uv.lock` are a parity translation
-of the v0.8.1 locks (Kokoro and Chatterbox stay in the base; pytest is the `dev` group and the gate's only pin); the receipt
+of the v0.8.1 locks (Kokoro moved to its own project in 5C; Chatterbox stays in the base until 5D; pytest is the `dev` group and the gate's only pin); the receipt
 `.venv/.act-environment.json` is written only after a direct RECORD check (a missing RECORD is damage) and real imports; a v0.8.1 `.venv`
 is migrated through the set-aside transaction with its engines carried byte for byte and the legacy interpreter kept; one resolver
 (`scripts/shared/app_python.py`) gives Qwen3's sealed-package seam, cleanup and the setup protocol a valid base on fresh and legacy
@@ -54,15 +66,55 @@ layouts (neither engine's production installer uses it any more: Qwen3 since 5A,
 Status words: **FAIL**, **BLOCKED** (could not run), **NOT RUN**, **PENDING** (owner), **UNVERIFIED**. Agent-reported verification is not independent
 review. Items marked (?) could not be proven closed from the record and are kept on purpose.
 
+**Phase 5C (Kokoro isolation; agent-verified on Windows, not independently reviewed)**
+- **Initial regression (prompt section 3, unmodified `710d2a1`, before any change):** the five modules owed by 5B
+  (`test_qwen3_uv_project.py`, `test_omnivoice_setup.py`, `test_omnivoice_reference.py`, `test_engine_env.py`,
+  `test_macos_p1b_gate.py`) ran directly with the uv dev environment: 167 passed, 1 skipped by its own reason (a macOS simulation that
+  imports `fcntl`), 0 failed, 32 s. The 5B Windows debt is closed.
+- **Done on Windows (details under Verification and Evidence):** lock parity by file and hash (mutation control); the update migration
+  of an earlier `.venv` (Kokoro first, then the base sync and cache prune; a full Kokoro rebuild from the cache afterwards stayed offline);
+  real Kokoro on the released in-process route and on the isolated worker, same voice and texts (no regression; Cancel 14.1 s to 0.06 s,
+  no output published, the next run cold-starts); a damaged package repaired by the launch's self-heal, a missing receipt rebuilt
+  offline, a consented install cancelled mid-sync and retried, an environment in use refused; Windows Job Object tests (only the
+  worker's own tree ended, the lock released, the next request a new worker); one disposable distribution built and inspected.
+- **Owed: native macOS acceptance (HOME-MacOS; recommended in one session with 5D's).** Not claimed from Windows:
+  1. fast-forward; quick gate; directly `test_kokoro_uv_project.py`, `test_kokoro_env.py`, `test_local_engine_worker.py` (its POSIX
+     cases with the stand-in host), `test_launch_self_heal.py`, `test_kokoro_health.py`, `test_spacy_restore.py`,
+     `test_optional_tts_setup.py`, `test_optional_setup_acquisition.py`, `test_voice_install_models_status.py`, `test_base_packages.py`;
+  2. in a disposable copy from a macOS ZIP of this commit: base user sync (126 packages, clone), then Install & Continue for Kokoro
+     (97 packages, clone, from the cache; spaCy model from the kept wheel; RECORD clean; proof in the engine's interpreter; receipt);
+  3. the update migration from an earlier `.venv` holding Kokoro (Kokoro first, then the base sync; the rebuild stays offline after the
+     prune); a missing receipt rebuilt by the launch; a damaged file repaired;
+  4. real Kokoro (`af_heart`, the measurement texts) through the worker on MPS or CPU: load, first audio, warm, one file, Cancel
+     mid-chunk (process group ended, nothing published), next run; record the environment's size (the planner's macOS figure is an
+     estimate until then);
+  5. one macOS ZIP: `scripts/tts/engines/kokoro/` present, no environment inside.
+- **Gate: FAIL on one environment-only skip; PENDING owner decision.** Focused `2026-11-28_122044_focused_4d44` on the final candidate
+  tree: every check PASS (pytest 250 passed, guarded v3-planning 459 and v3-supervisor 75 passed, coverage inventory, tree) except
+  `skips`: `test_kokoro_health.py::test_the_real_proof_passes_on_the_qualified_environment` skips because `C:\ACT-Dev` has no Kokoro
+  environment (its `.venv` no longer carries Kokoro, and the prompt authorized installs only in disposable roots). The same proof passed
+  natively in the disposable copy (migration, repairs). Not excused by the agent: the win32 policy does not excuse a missing real
+  engine. Owner choice: **(a, recommended)** authorize an offline Kokoro environment in `C:\ACT-Dev` (about 1.95 GB from its own
+  cache, nothing downloaded) so the real proof keeps running in Windows gates, or (b) excuse that reason in the win32 skip policy.
+- **Kept on purpose (seams below):** the frozen v0.8.1 requirement files as parity references (base and Kokoro); Chatterbox in the base
+  until 5D.
+- **Limitations, recorded:** the developer tools `files/dev-tools/macos_p2_qualify.py` and `speech_ab.py` import Kokoro and now need the
+  Kokoro environment's interpreter (the app's `.venv` no longer carries it); `test_kokoro_health.py`'s real-proof test skips in a
+  checkout without a Kokoro environment (as `C:\ACT-Dev` is now); `files/tests/test_verification_gate_contract.py` cases that copy a
+  real runner into a synthetic tree are refused by the routine-effects guard when run directly (owner authorization; unchanged by 5C);
+  the proof's `weights` fact reads the Hugging Face `refs/` layout, which the app's verified snapshot store does not keep, so a copy
+  logs "Kokoro model weights are not installed yet" after a repair even when they are (pre-existing wording, harmless; seen in the
+  migration).
+- **Pre-existing, accounted:** 13 coverage `verification` ids name tests that no longer exist (`test_omnivoice_layout.py`,
+  `test_omnivoice_setup.py`, `test_qwen3_setup.py`; from 5A/5B renames); the four 5C made stale were corrected.
+
 **Phase 5B (OmniVoice on uv; agent-verified on Windows and natively on macOS, not independently reviewed)**
 - **Combined native macOS acceptance DONE (HOME-MacOS, 2026-11-28, candidate `6f08bee`; steps A-D; results under Verification and
   Evidence and in the plan's 5B record).** No production defect. Corrected (test-only, 5A/5B portability): the Qwen3 sync test asks
   Windows' command; the `packages_sha256` pin holds each platform's identity; two reference tests judge the Windows-shaped sandbox as
   Windows; `test_engine_env.py`'s false skip reason (its 19 skips named by the darwin `qwen3-windows-only` rule, max 8 to 27).
   The procedure that stood here is retired (`git show 6f08bee:md-instructions/Handoff.md`).
-- **Owed on Windows (HOME-PC, small):** a direct run of the five changed modules, `test_qwen3_uv_project.py`,
-  `test_omnivoice_setup.py`, `test_omnivoice_reference.py`, `test_engine_env.py` and `test_macos_p1b_gate.py` (all must still pass
-  there; the gate policy change is darwin-only, and `test_macos_p1b_gate.py` pins it, 8 to 27). No shared production code changed, so nothing else is owed.
+- **Owed on Windows: DONE in 5C** (the five changed modules, 167 passed and 1 skipped by its own reason, before any 5C change).
 - **Pre-existing on macOS, accounted, not fixed (the owed Option A test-portability drop):** in the 22 modules of the A+C request, 210
   failing ids are tests that ask as Windows through the `_system` seam or a Windows-shaped stand-in and then reach `winreg`, `msvcrt` or
   `_winapi` (179 identical on a 930ade9 clone; 31 are 5B's renamed successors of the same tests, chiefly in `test_omnivoice_layout.py`,
@@ -133,9 +185,10 @@ review. Items marked (?) could not be proven closed from the record and are kept
   | `scripts/tts/omnivoice_packages.json` (the v0.8.1 package sets) as the parity reference of `engines/omnivoice/uv.lock` (`test_omnivoice_uv_project.py`), the source of the stated download size and the pinned set an earlier engine is judged by | the PyTorch index publishes no sizes; earlier engines are judged by their pins | the first OmniVoice dependency change, at the latest Phase 6 |
   | v0.8.0-v0.8.1 OmniVoice wheel store `files/runtime-data/omnivoice/cache/wheels` | removed after a successful uv install (only the pinned files, its lock and record; never through a link) | gone on each copy after its first 5B install |
   | uv scratch folders under `files/runtime-data/uv/t/` without an `owner.json` (made before 5A) | an owner that cannot be proved gone is left alone | Phase 6 cleanup |
-  | `scripts/requirements.txt`, the two v0.8.1 hash locks, `base_packages.py`, `files/dev-tools/lock_base_requirements.py`, the gate's `deps` check | frozen parity reference held equal to `pyproject.toml` by `test_base_packages.py`; the app never installs from them | the first base change that breaks parity (5C/5D), at the latest Phase 6; the `deps` check then moves to `uv lock --check` |
-  | Kokoro and Chatterbox (torch 2.6.0 stacks) in the base project | transitional rule 4 | 5C (Kokoro) and 5D (Chatterbox) isolate them |
-  | The kept spaCy English model reinstalled by `uv pip install` of its verified wheel after each sync | it belongs to Kokoro | 5C moves it into the Kokoro environment |
+  | `scripts/requirements.txt`, the two v0.8.1 hash locks, `base_packages.py`, `files/dev-tools/lock_base_requirements.py` | frozen v0.8.1 parity reference: the base `uv.lock` and the Kokoro `uv.lock` together name exactly their releases (`test_base_packages.py`), Kokoro's by file and hash (`test_kokoro_uv_project.py`); the app never installs from them. **The `deps` check moved to `uv lock --check` in 5C** (its criterion met) | after 5D's parity is proved the same way, at the latest Phase 6 |
+  | Chatterbox (its torch 2.6.0 stack) in the base project | transitional rule 4 | 5D isolates it (**Kokoro: resolved by 5C**) |
+  | The kept spaCy English model installed by `uv pip install` of its verified wheel after each sync | it belongs to Kokoro | **Resolved by 5C:** installed into `.venv-engines/kokoro` after each Kokoro sync, never into `.venv` |
+  | The gate policy's `deps.uv_lock_check` switch (true; only the synthetic gate fixture sets it false, having no uv of its own) | the contract fixture cannot carry the app's uv and managed Python | when the fixture can run uv cheaply, or Phase 6 |
   | v0.8.1 `python-packages` store and `pip-cache` under `files/runtime-data` | protected runtime data: no longer used, never deleted by an agent | Phase 6 cleanup, with the owner's consent |
   | A v0.8.1 `.requirements-state.json` stamp | recognised as "not a receipt", so the environment is rebuilt | Phase 6 |
 - **Gate defects D1-D3 (Phase 3B report §7): corrected, Windows-verified, confirmed natively on macOS** (runs `5673`, `2d89`, `160f`:
@@ -307,6 +360,12 @@ review. Items marked (?) could not be proven closed from the record and are kept
 
 ## Development Checkout and Evidence Locations
 
+- **HOME-PC (Phase 5C, 2026-11-28):** kept, ignored: `C:\ACT-Dev\files\run-temp\c5ev\` (the baseline and candidate measurement
+  JSON and logs, two MP3s and the WAVs of each route, the migration, repair and archive-inspection logs, the measurement and experiment
+  drivers). Removed after use: the disposable copies `files/run-temp/c5/n` (candidate; its uv runtime and package cache were hard links
+  of `C:\ACT-Dev`'s, nothing there modified) and `c5/o` (baseline), the LF archive worktree and its ZIP, and the direct-run basetemps
+  `files/run-temp/c5*`. `C:\ACT-Dev\.venv` was re-synced (dev profile, offline) to the new base lock: 41 Kokoro-only distributions
+  removed; the checkout has no Kokoro environment.
 - **HOME-MacOS (combined 5A/5B acceptance, 2026-11-28):** kept, ignored: `files/dev-work/p5bm/ev/` (764 KB: the native scenarios'
   JSON-lines logs, stand-in and protected-location hashes, the base-setup and stage-0 logs, the archive inspection, the failing-id
   lists) and `p5bm/run-focused.sh`. Removed after checking they held no link out of themselves: the disposable app copy, the LF
@@ -354,6 +413,36 @@ review. Items marked (?) could not be proven closed from the record and are kept
 
 ## Verification and Evidence
 
+- **Phase 5C (HOME-PC, Windows 11, `C:\ACT-Dev` from `710d2a1`; agent-run, not independent).** Full record: the plan's 5C section.
+  **Locks:** `uv_runner.py lock --engine kokoro` resolved 100 entries (99 packages + the project); the root re-lock removed 40 packages
+  and changed none; `test_kokoro_uv_project.py` walks the Kokoro lock as an installer would (markers, extras, best wheel by tag order,
+  the two sdist-only releases) and finds 99 (Windows) / 97 (macOS 15 arm64) packages identical by version, file name and SHA-256 to the
+  frozen v0.8.1 hash locks, with a mutation control (a changed hash, an extra package) that it catches.
+  **Native (disposable copy `files/run-temp/c5/n`, the uv runtime and package cache hard-linked from `C:\ACT-Dev`, the Kokoro model
+  copied from the owner's store and all 11 files checked against their pinned SHA-256s):** an earlier-version base from `710d2a1`'s
+  lock built offline (167 packages, 23.6 s); then, through the new launcher's own functions in launch order: Kokoro moved into
+  `.venv-engines/kokoro` offline from the cache (52.4 s: venv, 99 packages, RECORD check, the spaCy model from the kept wheel, the proof
+  in its interpreter, receipt), the base re-synced (29.4 s; 127 packages, no kokoro/misaki/spaCy; cache pruned), the environment deleted
+  and rebuilt offline from the pruned cache (38.6 s, nothing downloaded). Sizes: `.venv-engines/kokoro` 1,945,543,243 bytes (38,257
+  files), the base `.venv` 2,240,177,133 bytes (46,700 files), copy mode, bytecode compiled. Repairs: a damaged `misaki/__init__.py`
+  found by the launch proof and repaired offline by `ensure_kokoro_installed` (18.5 s, file restored, proof passes); a removed receipt
+  made whole by `rebuild_kokoro_engine` (15.7 s, offline); Install & Continue's engine step cancelled 8 s into its sync (no receipt,
+  `not-ready`) and retried (34.0 s, ready, spaCy model 3.8.0); with a worker running, the setup sees Kokoro busy and a build is refused
+  with nothing changed. **Real Kokoro, same voice (`af_heart`), texts and speed** (CPU float32, 8 threads; baseline: `710d2a1`'s code
+  in process on `C:\ACT-Dev`'s then Kokoro-carrying `.venv`; candidate: this tree's worker from `.venv-engines/kokoro`): model load
+  5.68 s in process / worker start + load 5.07 s (load 4.83 s); first audio of a 207-character text 1.87 / 1.78 s; warm 1.00 / 0.98 s
+  (three repeats each); a 1,247-character text 6.0-9.0 / 6.0-9.3 s (real-time factor 0.091 both); a whole file through
+  `kokoro_file_to_mp3` 7.4-7.5 s both, the MP3s identical in size (1,590,764 bytes) and duration (79.46 s, 24 kHz mono, decodable,
+  -26.3 dBFS); every PCM non-silent, sample counts identical; **Cancel 1.0 s into a 2,911-character chunk: 14.06 s in process (it waits
+  for the chunk) / 0.058 s through the worker**, no output file either way, the worker ended, the next load a new worker (5.14 s) and
+  its first audio 1.71 s. No perceptual claim. **Tests** (direct, dev environment): the changed and new modules in focused batches, plus
+  the meta-guards (`test_cleanup_worker.py`, `test_verification_coverage.py`, `test_layout_canary.py`,
+  `test_application_source_boundary.py`, `inventory.py check`: 0 problems, 286 features). **Gate** (focused, named selections, on the
+  candidate tree): `2026-11-28_120756_focused_de01` FAIL: two real findings, corrected (the `tts` README named `kokoro_env.py` from
+  the wrong folder; the new feature had no macOS standing, now `pending` P7 like every post-census Windows addition), and 268 guarded
+  v3-planning failures caused by this phase's own disposable copy (its hard links gave `C:\ACT-Dev`'s managed CPython a second link,
+  which the planning bridge refuses; cleared when the copy was removed); `2026-11-28_122044_focused_4d44` on the final tree: FAIL on
+  `skips` only (pytest 250 passed, v3-planning 459, v3-supervisor 75; the real Kokoro proof skip, Open Issues).
 - **Combined native macOS acceptance of 5A and 5B (HOME-MacOS, M4 Pro, 24 GiB, macOS 27; candidate `6f08bee` fast-forwarded, the
   owner's uncommitted work identical before and after; agent-run, one owner-supervised launch, not independent).** Full record: the
   plan's 5B section. **Gate** (routine aggregate about 7 minutes, direct runs included): quick `2026-11-28_093143_quick_ac8f` PASS;
@@ -567,7 +656,8 @@ review. Items marked (?) could not be proven closed from the record and are kept
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
-- (this commit) Combined native macOS acceptance of 5A and 5B — HOME-MacOS: regression, native OmniVoice install/cancel/repair, real model load and synthesis smoke, owner-supervised launch, macOS ZIP; four test-portability corrections (and the gate-policy pin they move); plan Revision 12.
+- (this commit) Phase 5C — Kokoro into its own uv environment `.venv-engines/kokoro` (exact v0.8.1 parity, shared cache, kept spaCy model), worker on every platform with Windows Job-Object Cancel (D17 superseded for Kokoro), update migration, `deps` check on `uv lock --check`; plan Revision 13.
+- 710d2a1 Combined native macOS acceptance of 5A and 5B — HOME-MacOS: regression, native OmniVoice install/cancel/repair, real model load and synthesis smoke, owner-supervised launch, macOS ZIP; four test-portability corrections (and the gate-policy pin they move); plan Revision 12.
 - 9cd16e8 Phase 5B — OmniVoice through uv into `.venv-engines/omnivoice` (exact v0.8.1 parity on Windows and macOS), model-only manifest, earlier engine kept until the new one is proved; this commit records its final quick gate and disposable archives.
 - d5d8451 + 3403785 Phase 5A — engine registry, shared engine provisioning, Qwen3 through uv into `.venv-engines/qwen3`, Phase 4 Windows regression, D-6 cold fallback fix.
 - 930ade9 Phase 4 macOS acceptance — native verification on HOME-MacOS, five corrections, census, procedure retired.
