@@ -2255,3 +2255,43 @@ def test_every_delete_of_a_whole_environment_is_guarded_by_the_held_engine_check
                 if isinstance(n.func, ast.Attribute) and n.func.attr == "holds_environments"]
         deletes = [n.lineno for n in calls if isinstance(n.func, ast.Attribute) and n.func.attr == "rmtree"]
         assert asks and deletes and min(asks) < min(deletes), name
+
+
+# --- v0.8.2 Phase 6: an earlier version's engines leave its base before the repair replaces it ---------------- #
+@pytest.mark.parametrize("move_ok", [True, False], ids=["moved", "not-moved-now"])
+def test_an_earlier_versions_engines_are_moved_out_before_the_repair_replaces_their_base(env, monkeypatch, move_ok):
+    """Found by the Phase 6 rehearsal from a genuine v0.8.1 copy: its pip-built ``.venv`` is repaired before the launch
+    path runs, and the rebuilt base carries neither engine, so the move must come first here too. A move that cannot be
+    made now never stops the repair."""
+    from shared import kokoro_env
+
+    keepsake = _existing_venv(env)
+    _successful_repair_fakes(monkeypatch)
+    order = []
+    monkeypatch.setattr(kokoro_env, "base_carries_kokoro", lambda root: True)
+    monkeypatch.setattr(bootstrap, "chatterbox_migration_due", lambda: True)
+    monkeypatch.setattr(bootstrap, "migrate_kokoro_out_of_base",
+                        lambda log: order.append("kokoro") or SimpleNamespace(ok=move_ok, message="no consent"))
+    monkeypatch.setattr(bootstrap, "migrate_chatterbox_out_of_base",
+                        lambda log: order.append("chatterbox") or SimpleNamespace(ok=move_ok, message="no consent"))
+    real_lease = bootstrap._take_engine_lease
+    monkeypatch.setattr(bootstrap, "_take_engine_lease", lambda log, what: order.append("lease") or real_lease(log, what))
+    log = _Log()
+    ok, message = bootstrap.repair_venv(log)
+    assert ok, message
+    assert order == ["kokoro", "chatterbox", "lease"], "moved before the repair takes the lease and replaces the base"
+    assert not keepsake.exists(), "the repair still replaced the base"
+    assert any("could not be moved now: no consent" in line for line in log.lines) is (not move_ok)
+
+
+def test_a_base_that_carries_no_engine_moves_nothing_before_a_repair(env, monkeypatch):
+    from shared import kokoro_env
+
+    _existing_venv(env)
+    _successful_repair_fakes(monkeypatch)
+    monkeypatch.setattr(kokoro_env, "base_carries_kokoro", lambda root: False)
+    monkeypatch.setattr(bootstrap, "chatterbox_migration_due", lambda: False)
+    monkeypatch.setattr(bootstrap, "migrate_kokoro_out_of_base", lambda log: pytest.fail("nothing to move"))
+    monkeypatch.setattr(bootstrap, "migrate_chatterbox_out_of_base", lambda log: pytest.fail("nothing to move"))
+    assert bootstrap.repair_venv(_Log())[0]
+

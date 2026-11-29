@@ -2762,6 +2762,29 @@ def _repair_damaged_packages_in_place(log: SetupLog, headless: bool) -> Optional
     return "The app's damaged Python packages were reinstalled; the rest of the environment was kept."
 
 
+def _move_engines_out_of_base(log: SetupLog) -> None:
+    """Before an environment an earlier version built is replaced, move Kokoro and Chatterbox Turbo out of it into their
+    own environments, from the files kept on this computer, as the launch path does before a sync.
+
+    v0.8.2 Phase 6, found by the migration rehearsal from a genuine v0.8.1 copy: an environment pip built is judged
+    repairable, so the launcher repairs it before the launch path ever runs, and the rebuilt base no longer carries
+    either engine -- the launch path's move never happened and working voices were left to be installed again. Taken
+    before the repair takes the environment lease (each build takes its own locks). A move that cannot be made now (a
+    file the cache lacks and no consent) changes nothing and the repair goes ahead, as on the launch path: those voices
+    then offer Install & Continue."""
+    for name, due, move in (("Kokoro", lambda: kokoro_env.base_carries_kokoro(REPO_ROOT), migrate_kokoro_out_of_base),
+                            ("Chatterbox", chatterbox_migration_due, migrate_chatterbox_out_of_base)):
+        try:
+            if not due():
+                continue
+            result = move(log.line)
+        except Exception as exc:  # noqa: BLE001 - the repair itself must still run
+            log.line(f"  The {name} voices could not be moved now: {exc!r}")
+            continue
+        if result is not None and not result.ok:
+            log.line(f"  The {name} voices could not be moved now: {result.message}")
+
+
 def repair_venv(log: SetupLog, *, headless: bool = False) -> tuple[bool, str]:
     """Rebuild the Python environment, and **only** the Python environment.
 
@@ -2769,7 +2792,9 @@ def repair_venv(log: SetupLog, *, headless: bool = False) -> tuple[bool, str]:
     :func:`assess_venv_health` says the venv is repairable. It is deliberately
     *not* ``run_setup``, which owns general first-run installation: this
     function locates a base interpreter, replaces the venv, reconciles the
-    Python packages, and stops. It never looks at FFmpeg.
+    Python packages, and stops. It never looks at FFmpeg. (v0.8.2 Phase 6: first,
+    a Kokoro or Chatterbox Turbo an earlier version installed in that environment
+    is moved to its own, :func:`_move_engines_out_of_base`.)
 
     FFmpeg is not left unrepaired by a repair run, though. ``--repair-venv``
     (:func:`_repair_and_launch`) goes on to the normal launch path,
@@ -2788,6 +2813,7 @@ def repair_venv(log: SetupLog, *, headless: bool = False) -> tuple[bool, str]:
     if too_deep:
         log.line(too_deep)
         return False, too_deep
+    _move_engines_out_of_base(log)
 
     # v0.7.0 P04C: before anything below can rename this environment -- recovery
     # included -- take the right to move what it holds, or is about to hold,

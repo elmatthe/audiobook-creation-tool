@@ -24368,7 +24368,8 @@
             "_carry_held_environments",
             "_replace_retrying",
             "_repair_damaged_packages_in_place",
-            "repair_base_packages"
+            "repair_base_packages",
+            "_move_engines_out_of_base"
           ]
         },
         {
@@ -24395,7 +24396,8 @@
         "A .venv folder that is present but holds no Python interpreter is replaced like any environment that cannot run -- set aside, rebuilt, its engines carried home byte for byte -- by first-run setup and by the repair alike; it is never kept as it is, and it comes back whole when the rebuild fails",
         "Package damage in a uv environment on the exact managed Python is first repaired in place (the damaged distributions reinstalled from the repair cache, then RECORD and import proof); only if that does not make it whole is the environment rebuilt",
         "uv never syncs an environment it could recreate (and so delete a voice engine held in it): anything else is rebuilt through the set-aside transaction, which carries .venv/engines across byte for byte",
-        "v0.8.2 Phase 5A: the independent engine environments beside .venv (.venv-engines; Qwen3) are outside every repair and are never touched by it; a Qwen3 install and a repair of the app's environment still refuse each other, whichever starts first, and a half-made engine an interrupted install left beside .venv is redone by the next install."
+        "v0.8.2 Phase 5A: the independent engine environments beside .venv (.venv-engines; Qwen3) are outside every repair and are never touched by it; a Qwen3 install and a repair of the app's environment still refuse each other, whichever starts first, and a half-made engine an interrupted install left beside .venv is redone by the next install.",
+        "Before a repair replaces an environment an earlier version built, a Kokoro or Chatterbox Turbo it still carries is moved to its own environment from the files kept on this computer, before the environment lease is taken (v0.8.2 Phase 6: a v0.8.1 pip-built .venv is repaired before the launch path runs); a move that cannot be made now never stops the repair"
       ],
       "selection": [
         "files/tests/test_omnivoice_layout.py",
@@ -24560,6 +24562,18 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_qwen3_nested_adoption.py::test_an_installer_that_dies_mid_creation_frees_the_repair_and_its_leftover_is_redone"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_earlier_versions_engines_are_moved_out_before_the_repair_replaces_their_base[moved]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_earlier_versions_engines_are_moved_out_before_the_repair_replaces_their_base[not-moved-now]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_base_that_carries_no_engine_moves_nothing_before_a_repair"
           }
         ]
       },
@@ -29406,7 +29420,7 @@
     "scripts/shared/appearance.py": "1083d4880cc44d146c4ee6682a3f00630f4ada1e1cfa298a33c04e5a502a2d71",
     "scripts/shared/book_workspace.py": "1d9f91bf97d33ca45af9ee344286dfb803a790ccac683aeb03acaf042e35e43b",
     "scripts/shared/book_workspace_ui.py": "e6eca05cecd79854b412af6d4d9c3469dbcb5ac614d9fd44752b0cc7103fb553",
-    "scripts/shared/bootstrap.py": "108476ead1d7fd49b591d69f1b561e642e47c0f36e318c4cb33d7db70d2731c2",
+    "scripts/shared/bootstrap.py": "2edb85a6824506a1e1a4c2e985ccb4a99b6911b4c87629f6b74290639f8c4338",
     "scripts/shared/bootstrap_host.ps1": "612bf139092e955f4b6ee16a3ee533a086fb68a0790f771311b1c768c83f4fd5",
     "scripts/shared/bootstrap_host_fallback.cmd": "583e293fb37b0a4fc9e4cd02769c8aef82d25bcc7a4d04c244c1760a763f1c18",
     "scripts/shared/bootstrap_host_macos.sh": "62d1fdae0c84438aee60da85ed5974652b0d4c80b87625c72ca92f5ffcecc973",
