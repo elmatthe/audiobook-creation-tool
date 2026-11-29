@@ -222,6 +222,55 @@ def test_the_bat_says_setup_was_cancelled():
 
 
 # --------------------------------------------------------------------------- #
+# E2. v0.8.2 Phase 8 (owner-approved): both launchers tell the truth about a Cancel
+# --------------------------------------------------------------------------- #
+COMMAND = REPO_ROOT / "Setup_and_Run-audiobook-creation-tool.command"
+
+
+def _bat_cancel_branch() -> str:
+    text = _bat_text()
+    start = text.index(f'if "%RC%"=="{bootstrap.EXIT_SETUP_CANCELLED}" (')
+    return text[start:text.index("\n)", start)]
+
+
+def _command_text() -> str:
+    return COMMAND.read_text(encoding="utf-8")
+
+
+def _command_cancel_branch() -> str:
+    text = _command_text()
+    start = text.index('if [ "$RC" -eq "$SETUP_CANCELLED" ]; then')
+    return text[start:text.index("\nfi", start)]
+
+
+def test_the_command_handles_the_cancellation_code_before_the_failure_message():
+    """Natively on a Mac (Phase 8) Cancel printed "Setup did not complete successfully (exit code 2)": the .command had
+    no branch for the cancellation code. Its value is the bootstrap's own, and it is taken before the failure text."""
+    text = _command_text()
+    assert f"SETUP_CANCELLED={bootstrap.EXIT_SETUP_CANCELLED}\n" in text
+    assert text.index('if [ "$RC" -eq "$SETUP_CANCELLED" ]; then') < text.index("Setup did not complete successfully")
+    assert "Setup did not complete successfully (exit code $RC)." in text, "a real failure is still reported as one"
+
+
+@pytest.mark.parametrize("launcher", ["bat", "command"])
+def test_a_cancel_says_what_is_installed_and_names_no_log_folder(launcher):
+    """Nothing is logged before Begin Setup, so no log folder exists to point at; the app's own Python from stage 0 is
+    already in the folder, so "nothing was installed" was not true either."""
+    branch = _bat_cancel_branch() if launcher == "bat" else _command_cancel_branch()
+    assert "Setup cancelled. The app and its voices were not installed." in branch
+    assert "The app's own Python, prepared in the step before, stays in this folder for next time." in branch
+    assert "log" not in branch.lower(), branch
+    assert "Nothing was installed" not in branch
+
+
+def test_the_cancellation_exit_status_contract_is_unchanged():
+    """The .bat closes cleanly with 0 (as since v0.6.1); the .command keeps the bootstrap's own status, as before."""
+    assert "exit /b 0" in _bat_cancel_branch()
+    assert _command_cancel_branch().rstrip().endswith("exit $RC")
+    assert bootstrap.setup_exit_code(started=False, done=False, ok=False) == bootstrap.EXIT_SETUP_CANCELLED == 2
+
+
+# --------------------------------------------------------------------------- #
 # F. Everything else about the launcher is untouched
 # --------------------------------------------------------------------------- #
 def test_the_daily_fast_path_launches_on_the_console_interpreter_never_pythonw():

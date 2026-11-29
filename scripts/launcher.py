@@ -41,6 +41,7 @@ hides their console windows too.
 
 from __future__ import annotations
 
+import errno
 import gc
 import importlib
 import importlib.util
@@ -49,6 +50,7 @@ import sys
 import traceback
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
 try:
     import tkinter as tk
@@ -1095,6 +1097,60 @@ def _end_local_engine_worker() -> None:
             pass
 
 
+#: v0.8.2 Phase 8 (owner-approved): the errors that mean "this folder cannot be written to" -- permission refused (a
+#: protected or read-only folder, its permissions) or a read-only volume (a locked disk image or share).
+UNWRITABLE_FOLDER_ERRNOS = frozenset({errno.EACCES, errno.EPERM, errno.EROFS})
+#: The exit status when the app's own folder cannot be written to: a failure to start, never a success.
+EXIT_FOLDER_NOT_WRITABLE = 1
+
+
+def unwritable_folder_message(error: OSError, platform: str | None = None) -> str:
+    """What a person reads when the app's own folder cannot be written to (v0.8.2 Phase 8, owner-approved): the folder,
+    why the app needs it, and what to do -- in place of a ``PermissionError`` traceback nobody could act on."""
+    platform = sys.platform if platform is None else platform
+    example = ("your Desktop or Documents folder" if platform == "darwin"
+               else r"C:\AudiobookTool or your Documents folder")
+    detail = error.strerror or str(error)
+    return (f"{APP_TITLE} cannot start: it cannot write to its own folder\n\n{paths.REPO_ROOT}\n\n"
+            "The app keeps its settings, logs and work in progress inside that folder. Move the whole app folder to "
+            f"a place you can write to, for example {example}, and start it again from there.\n\n"
+            f"(The system said: {detail}.)")
+
+
+def _show_startup_error(title: str, message: str) -> None:
+    """One error dialog before any app window exists. On Windows the app runs with no console, so a dialog is the
+    only place a person can read why it did not start."""
+    from tkinter import messagebox
+
+    root = tk.Tk()
+    root.withdraw()
+    try:
+        messagebox.showerror(title, message, parent=root)
+    finally:
+        root.destroy()
+
+
+def _open_session_log(show: Callable[[str, str], None] | None = None):
+    """The session logger -- the first thing the window writes inside the app's folder -- or ``None`` when that folder
+    cannot be written to, after saying so (stderr, and a dialog). Only the folder's write refusals are caught here
+    (:data:`UNWRITABLE_FOLDER_ERRNOS`); any other failure is a startup defect and is raised as it always was."""
+    try:
+        return logging_setup.get_logger()
+    except OSError as error:
+        if error.errno not in UNWRITABLE_FOLDER_ERRNOS:
+            raise
+        message = unwritable_folder_message(error)
+        try:
+            sys.stderr.write(message + "\n")  # the launch log, a Mac's Terminal; None under pythonw
+        except Exception:  # noqa: BLE001 - the dialog below still says it
+            pass
+        try:
+            (show or _show_startup_error)(APP_TITLE, message)
+        except Exception:  # noqa: BLE001 - no display: stderr is all there is
+            pass
+        return None
+
+
 def main() -> int:
     global _ROOT
     # Install the global no-window guard first, before anything imports pydub /
@@ -1103,9 +1159,12 @@ def main() -> int:
     sp.install_no_window_guard()
     _configure_hf_cache()
     raised = _raise_open_file_limit()
+    session_log = _open_session_log()
+    if session_log is None:  # v0.8.2 Phase 8: the app's own folder cannot be written to; said, not a traceback
+        return EXIT_FOLDER_NOT_WRITABLE
     # POSIX (v0.8.x P1B): this window owns every FFmpeg and ffprobe it starts, and the optional-setup workers; they end
     # with it however it ends. None on Windows (Job Objects and the Toolhelp stop, unchanged).
-    owner = sp.enable_containment(logging_setup.get_logger().info)
+    owner = sp.enable_containment(session_log.info)
     if owner is not None:
         import atexit
 

@@ -167,9 +167,13 @@ REM Exit code 2 means the user closed the setup window without starting it.
 REM Declining an optional install is not a failure, so say so plainly and close
 REM cleanly rather than showing the error text and holding the window open.
 REM Anything else non-zero is still treated as a genuine failure.
+REM v0.8.2 Phase 8: the app's own Python, prepared by the step before the setup
+REM window, is already in this folder, so "nothing was installed" was not true;
+REM and nothing was logged yet, so no log folder is named here.
 if "%RC%"=="2" (
     echo.
-    echo Setup cancelled. Nothing was installed.
+    echo Setup cancelled. The app and its voices were not installed.
+    echo The app's own Python, prepared in the step before, stays in this folder for next time.
     echo Run this file again whenever you are ready to set the app up.
     exit /b 0
 )

@@ -206,6 +206,20 @@ else
 fi
 RC=$?
 
+# Exit code 2 (bootstrap's EXIT_SETUP_CANCELLED) means the setup window was
+# closed before Begin Setup: a choice, not a failure (v0.8.2 Phase 8). Nothing
+# was logged yet, so no log folder is named; the app's own Python from stage 0
+# is already in this folder. The exit status stays the bootstrap's own.
+SETUP_CANCELLED=2
+if [ "$RC" -eq "$SETUP_CANCELLED" ]; then
+    echo
+    echo "Setup cancelled. The app and its voices were not installed."
+    echo "The app's own Python, prepared in the step before, stays in this folder for next time."
+    echo "Double-click this file again whenever you are ready to set the app up."
+    echo
+    exit $RC
+fi
+
 if [ "$RC" -ne 0 ]; then
     echo
     echo "Setup did not complete successfully (exit code $RC)."

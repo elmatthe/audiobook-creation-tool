@@ -603,3 +603,87 @@ def test_the_launcher_keeps_the_model_cache_inside_the_project_before_any_window
 
     assert os.environ["HF_HOME"] == str(cache)
     assert os.environ["HUGGINGFACE_HUB_CACHE"] == str(tmp_path / "chosen-hub"), "an explicit hub cache is left as it is"
+
+
+# --------------------------------------------------------------------------- an app folder it cannot write to (v0.8.2 Phase 8)
+@pytest.fixture
+def startup(monkeypatch):
+    """``launcher.main`` up to its session log, with its process-wide steps and any window replaced: returns
+    (launcher, the dialogs it showed). A test chooses what ``get_logger`` does."""
+    import launcher
+
+    monkeypatch.setattr(launcher.sp, "install_no_window_guard", lambda: None)
+    monkeypatch.setattr(launcher, "_configure_hf_cache", lambda: None)
+    monkeypatch.setattr(launcher, "_raise_open_file_limit", lambda: None)
+
+    def never(*args, **kwargs):
+        raise AssertionError("the app went on past a session log it could not open")
+
+    monkeypatch.setattr(launcher.sp, "enable_containment", never)
+    monkeypatch.setattr(launcher.tk, "Tk", never)
+    shown: list = []
+    monkeypatch.setattr(launcher, "_show_startup_error", lambda title, message: shown.append((title, message)))
+    return launcher, shown
+
+
+def _refusing(error):
+    def get_logger():
+        raise error
+
+    return get_logger
+
+
+@pytest.mark.parametrize("code", ["EACCES", "EPERM", "EROFS"])
+def test_an_app_folder_that_cannot_be_written_to_is_said_plainly_never_a_traceback(startup, monkeypatch, capsys, code):
+    """Phase 8, natively on both platforms: a read-only copy died with a ``PermissionError`` traceback from its session
+    log -- in a Mac's Terminal, and on Windows nowhere at all (the window has no console). Now: one dialog and the same
+    words on stderr, the folder named, what to do, and a failed start's status. Nothing after the log runs."""
+    import errno
+
+    launcher, shown = startup
+    target = launcher.paths.LOGS_DIR / "session_2026-11-29_140357.log"
+    monkeypatch.setattr(launcher.logging_setup, "get_logger",
+                        _refusing(OSError(getattr(errno, code), "Permission denied", str(target))))
+    assert launcher.main() == launcher.EXIT_FOLDER_NOT_WRITABLE != 0
+    (title, message), = shown
+    assert title == launcher.APP_TITLE
+    assert f"cannot write to its own folder\n\n{launcher.paths.REPO_ROOT}\n\n" in message
+    assert "Move the whole app folder to a place you can write to" in message
+    assert "(The system said: Permission denied.)" in message
+    err = capsys.readouterr().err
+    assert message in err and "Traceback" not in err
+
+
+@pytest.mark.parametrize("error", [OSError(28, "No space left on device"), RuntimeError("a startup defect")],
+                         ids=["another-os-error", "not-an-os-error"])
+def test_any_other_startup_failure_is_never_hidden_behind_that_message(startup, monkeypatch, error):
+    """Only a refusal to write is caught: a full disk or a defect is raised as it always was."""
+    launcher, shown = startup
+    monkeypatch.setattr(launcher.logging_setup, "get_logger", _refusing(error))
+    with pytest.raises(type(error)):
+        launcher.main()
+    assert shown == []
+
+
+def test_without_a_display_the_message_still_reaches_stderr(startup, monkeypatch, capsys):
+    import errno
+
+    launcher, _shown = startup
+
+    def no_display(title, message):
+        raise tk.TclError("no display name and no $DISPLAY environment variable")
+
+    monkeypatch.setattr(launcher, "_show_startup_error", no_display)
+    monkeypatch.setattr(launcher.logging_setup, "get_logger", _refusing(PermissionError(errno.EACCES, "Access is denied")))
+    assert launcher.main() == launcher.EXIT_FOLDER_NOT_WRITABLE
+    assert "cannot write to its own folder" in capsys.readouterr().err
+
+
+def test_the_advice_names_a_writable_place_for_each_platform():
+    import errno
+
+    import launcher
+
+    error = PermissionError(errno.EACCES, "Access is denied")
+    assert "for example your Desktop or Documents folder" in launcher.unwritable_folder_message(error, "darwin")
+    assert r"for example C:\AudiobookTool or your Documents folder" in launcher.unwritable_folder_message(error, "win32")

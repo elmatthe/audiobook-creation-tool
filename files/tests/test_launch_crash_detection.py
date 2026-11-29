@@ -145,6 +145,24 @@ def test_a_window_that_closes_cleanly_inside_the_grace_is_not_called_a_crash(lau
     assert not any("ERROR" in line for line in log.lines)
 
 
+def test_a_log_folder_that_cannot_be_made_is_no_crash_of_the_launch_and_no_missing_log_is_named(launch, monkeypatch,
+                                                                                                  tmp_path):
+    """v0.8.2 Phase 8: in an app folder that cannot be written to, the log folder cannot be made (``mkdir`` was outside
+    the launch's ``try``) and the launch log cannot be opened; the window is still started, so it can say why it cannot
+    run, and the report never points at a log file that does not exist."""
+    start, log, _logs, children = launch
+    blocker = tmp_path / "not-a-folder"
+    blocker.write_text("a file where the log folder's parent should be", encoding="utf-8")
+    monkeypatch.setattr(bootstrap, "LOGS_DIR", blocker / "logs")
+    assert start("raise SystemExit(1)") is False
+    child, = children
+    assert child.returncode == 1, "the window was started all the same"
+    assert any(line.startswith("Launching launcher.py via ") and "GUI output not kept" in line for line in log.lines)
+    assert "  ERROR: the app window failed to start (exited with code 1)." in log.lines
+    assert not any("Full launch log" in line for line in log.lines), log.lines
+    assert "  The window's output could not be kept: the app's log folder cannot be written to." in log.lines
+
+
 def test_a_crash_after_the_grace_is_outside_what_the_launch_can_report(launch, monkeypatch):
     """The grace is a window, not a watch: the launching process has gone by then. What the window said is still in
     the launch log, which is where a later failure is found."""

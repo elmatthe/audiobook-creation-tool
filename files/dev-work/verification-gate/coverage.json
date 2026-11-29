@@ -20159,7 +20159,12 @@
             "LauncherApp.__init__",
             "LauncherApp.present_configuration_warnings",
             "LauncherApp.present_downloaded_data_report",
-            "LauncherApp.present_startup_notice"
+            "LauncherApp.present_startup_notice",
+            "_open_session_log",
+            "unwritable_folder_message",
+            "_show_startup_error",
+            "UNWRITABLE_FOLDER_ERRNOS",
+            "EXIT_FOLDER_NOT_WRITABLE"
           ]
         },
         {
@@ -20172,7 +20177,8 @@
         "A start-up notice handed over by the launch appears once in the status bar, never as a dialog, and is removed from the environment.",
         "Fatal-fault diagnostics are armed and pydub is pointed at the proven FFmpeg before any tool panel is built.",
         "The HuggingFace model cache is redirected into files/runtime-data/models/huggingface before any engine import.",
-        "Starting the app creates no output folder."
+        "Starting the app creates no output folder.",
+        "v0.8.2 Phase 8 (owner-approved): when the app's own folder cannot be written to -- the session log, the first thing the window writes there, is refused with EACCES, EPERM or EROFS -- the window says so in one dialog and the same words on stderr (the folder, why the app needs it, move the whole folder to a place you can write to) and exits 1 before anything else runs; any other failure is raised as before. On Windows the window has no console, so before this the failure was silent"
       ],
       "selection": [
         "files/tests/test_launcher_smoke.py",
@@ -20206,6 +20212,34 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_launcher_smoke.py::test_the_launcher_keeps_the_model_cache_inside_the_project_before_any_window_exists"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_launcher_smoke.py::test_an_app_folder_that_cannot_be_written_to_is_said_plainly_never_a_traceback[EACCES]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_launcher_smoke.py::test_an_app_folder_that_cannot_be_written_to_is_said_plainly_never_a_traceback[EPERM]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_launcher_smoke.py::test_an_app_folder_that_cannot_be_written_to_is_said_plainly_never_a_traceback[EROFS]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_launcher_smoke.py::test_any_other_startup_failure_is_never_hidden_behind_that_message[another-os-error]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_launcher_smoke.py::test_any_other_startup_failure_is_never_hidden_behind_that_message[not-an-os-error]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_launcher_smoke.py::test_without_a_display_the_message_still_reaches_stderr"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_launcher_smoke.py::test_the_advice_names_a_writable_place_for_each_platform"
           }
         ]
       },
@@ -23644,7 +23678,8 @@
         "Recoverable problems are collected and shown as exactly one warning, and only after launch_gui reports the window started; a fatal environment still reports before any GUI",
         "launch_gui starts scripts/launcher.py on the venv's python.exe (never pythonw.exe) with CREATE_NO_WINDOW alone on Windows, with its output captured in files/runtime-data/logs/launch_<date>.log, without leaking the hand-off marker into the window, and reports failure if the child exits non-zero inside a 1.5 s grace window",
         "A leftover pre-v0.6.7 scripts/Universal folder is reported once through ACT_STARTUP_NOTICE and never deleted",
-        "The repair window's live log follows new lines while its reader is at the bottom, keeps a reader who scrolled up in place and follows again once back at the bottom"
+        "The repair window's live log follows new lines while its reader is at the bottom, keeps a reader who scrolled up in place and follows again once back at the bottom",
+        "v0.8.2 Phase 8: a log folder that cannot be made or a launch log that cannot be opened never stops the launch (the window is started and says why it cannot run); a failed start then names the launch log only when that file exists"
       ],
       "selection": [
         "files/tests/test_launch_self_heal.py",
@@ -23755,6 +23790,10 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_venv_recovery.py::test_a_launch_that_did_not_start_is_reported_and_fails_the_launcher"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_launch_crash_detection.py::test_a_log_folder_that_cannot_be_made_is_no_crash_of_the_launch_and_no_missing_log_is_named"
           }
         ]
       },
@@ -24035,7 +24074,8 @@
         "v0.8.x P5-I-R3 remediation: a launch gate waits for its go byte in poll() and the owner takes an unread byte back on revocation (definitive even with unlink, rename, chmod and the kill refused); a start that still cannot be kept inside its ordering is a run fault reported by containment_problem after the process is gone; a grant in progress when the app begins closing is cut.",
         "v0.8.x P5-I-R3 remediation 2: every class-A child carries its owner's child token in its environment; once the owner is gone its guardian ends every process of this account carrying it (start time read before and right before the signal), so an unannounced or stopped worker and a descendant that left its group with setsid end too; a worker whose group cannot be confirmed ended is never reaped by its caller (the owner keeps ending it).",
         "On macOS the guardian's sweep matches an exact environment entry only, and a process created by a Popen that then raised is kept, retired and reported (v0.8.x P5-I-R3 remediation 3).",
-        "On macOS the owner's own retirement of a Python worker also ends its tagged descendants that left its session, and the start-up record is parsed exactly (v0.8.x P5-I-R3 remediation 4)."
+        "On macOS the owner's own retirement of a Python worker also ends its tagged descendants that left its session, and the start-up record is parsed exactly (v0.8.x P5-I-R3 remediation 4).",
+        "v0.8.2 Phase 8 (owner-approved): after a Cancel before Begin Setup the launcher says the app and its voices were not installed and that the app's own Python from stage 0 stays in the folder for next time, and names no log folder (none exists yet); the .bat still closes with 0, the .command keeps the bootstrap's status 2, and every other non-zero status is still reported as a failed setup"
       ],
       "selection": [
         "files/tests/test_bootstrap_setup_cancel.py",
@@ -24112,6 +24152,18 @@
           {
             "kind": "native",
             "scenario": "setup.first-run-choices-and-cancel"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_bootstrap_setup_cancel.py::test_a_cancel_says_what_is_installed_and_names_no_log_folder[bat]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_bootstrap_setup_cancel.py::test_a_cancel_says_what_is_installed_and_names_no_log_folder[command]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_bootstrap_setup_cancel.py::test_the_cancellation_exit_status_contract_is_unchanged"
           }
         ]
       },
@@ -26771,12 +26823,14 @@
         "Run without its scripts/ folder beside it (Gatekeeper App Translocation or a copied .command), it explains how to move the folder and keeps the window open",
         "With an executable .venv/bin/python it runs --launch-only in the foreground; exit 3 takes the repair route and a present but unrunnable interpreter is also repaired, including a .venv/bin/python link left dangling by a moved or copied folder (v0.8.2 Phase 4 macOS acceptance)",
         "First run and repair run stage 0 (bootstrap_host_macos.sh, bash 3.2), which proves or, with consent, downloads the app's own Python, and setup then runs on that interpreter only: no Python on PATH, no Homebrew, no login password and no headless fallback (v0.8.x P1A, D1/D2)",
-        "After a successful launch a detached helper closes the Terminal window without the 'terminate running processes' prompt"
+        "After a successful launch a detached helper closes the Terminal window without the 'terminate running processes' prompt",
+        "v0.8.2 Phase 8 (owner-approved): exit code 2 from the first-run window (Cancel before Begin Setup) is its own branch, taken before the failure message, and never says setup failed or points at a log folder"
       ],
       "selection": [
         "files/tests/test_venv_recovery.py",
         "files/tests/test_release_packaging.py",
-        "files/tests/test_hardening_matrix.py"
+        "files/tests/test_hardening_matrix.py",
+        "files/tests/test_bootstrap_setup_cancel.py"
       ],
       "journeys": [],
       "verification": {
@@ -26801,6 +26855,14 @@
             "kind": "owner",
             "check": "macos-native",
             "detail": "On a real Mac: first run, fast path, repair on exit code 3, translocation message and Terminal auto-close. Native macOS is NOT RUN for v0.7.x."
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_bootstrap_setup_cancel.py::test_the_command_handles_the_cancellation_code_before_the_failure_message"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_bootstrap_setup_cancel.py::test_a_cancel_says_what_is_installed_and_names_no_log_folder[command]"
           }
         ]
       },
@@ -29620,14 +29682,14 @@
     }
   ],
   "source_review": {
-    "Setup_and_Run-audiobook-creation-tool.bat": "11f57d7a996d1ad7e49d5f90646e745dd1e317fb32a1a78b10b72d1300b2c3ec",
-    "Setup_and_Run-audiobook-creation-tool.command": "f5fc6c1a36f5aac90e1edf6abadb38330d979c94ee6aadec2d9eefe6866e529d",
+    "Setup_and_Run-audiobook-creation-tool.bat": "f1437031afb646288e59411112db3f49e2b346cc6e71d19f420a8f76ad03893f",
+    "Setup_and_Run-audiobook-creation-tool.command": "ba58e8f014cae89134967d297be3b5fae65ff1eeb0e02dc82756c8febe5d200a",
     "scripts/artwork/__init__.py": "f80bd6a1c3c51bd518d6aecc063e654d4c629de6dc85c627483bda87485fb400",
     "scripts/artwork/cover_resizer.py": "54e6a6242a774e63abdef4c499ca1665ece7395e8d744b6a4f7b5874262c6214",
     "scripts/artwork/m4b_artwork.py": "3e509b1be7fcf736bc1509042531dedb4eaeb566195e897e6f6adc0e3bbc1b81",
     "scripts/artwork/m4b_artwork_ui.py": "d7f6f01e6f16136fe2b898670f6409e8fd5d9f8c16c4c8361613bacc30c8a2c1",
     "scripts/artwork/mp3_artwork.py": "2c3066ab4539c48a405a88c595e44d60539bd49e635f4f4d75cbc03ca6b8608e",
-    "scripts/launcher.py": "bc19deefefea016f824731d7c5c38197451f8408e4da7bcf4e5400311eb93a3c",
+    "scripts/launcher.py": "dd303945c3f8cde8c2963a3440db06e813e7971123e64524a16cd06f04c53ee2",
     "scripts/m4b/__init__.py": "37d58cfa7a545cf9b301a6085b72b3f1b2d406b92b2fdd039355df7bfd9df088",
     "scripts/m4b/converter/__init__.py": "bf3f0e0a418cce997b167e32ef449b1d152f9c9086dab1a5bf9b9018f8e8c142",
     "scripts/m4b/converter/m4b_converter.py": "fd0a8920bb66589fb1982f5a83e10bb384319f917b4f2c7c30cf00e52feb74cd",
@@ -29667,7 +29729,7 @@
     "scripts/shared/appearance.py": "1083d4880cc44d146c4ee6682a3f00630f4ada1e1cfa298a33c04e5a502a2d71",
     "scripts/shared/book_workspace.py": "1d9f91bf97d33ca45af9ee344286dfb803a790ccac683aeb03acaf042e35e43b",
     "scripts/shared/book_workspace_ui.py": "e6eca05cecd79854b412af6d4d9c3469dbcb5ac614d9fd44752b0cc7103fb553",
-    "scripts/shared/bootstrap.py": "dc3a2c7796620cd60c5b091785bc1d3a43a92ff2f8525e529e5fc18a4a692d8d",
+    "scripts/shared/bootstrap.py": "9e0899ce92e9b4299ac2d8cd8e58a66a994f358d1a2f08451e1fc6c84be29672",
     "scripts/shared/bootstrap_host.ps1": "612bf139092e955f4b6ee16a3ee533a086fb68a0790f771311b1c768c83f4fd5",
     "scripts/shared/bootstrap_host_fallback.cmd": "583e293fb37b0a4fc9e4cd02769c8aef82d25bcc7a4d04c244c1760a763f1c18",
     "scripts/shared/bootstrap_host_macos.sh": "62d1fdae0c84438aee60da85ed5974652b0d4c80b87625c72ca92f5ffcecc973",

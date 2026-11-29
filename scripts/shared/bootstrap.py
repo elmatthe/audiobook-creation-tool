@@ -3357,9 +3357,11 @@ def launch_gui(log: SetupLog) -> bool:
         env["PATH"] = str(BIN_DIR) + os.pathsep + env.get("PATH", "")
 
     # Capture the GUI's stdout+stderr to a dated log so a startup crash is visible.
-    LOGS_DIR.mkdir(parents=True, exist_ok=True)
     launch_log_path = LOGS_DIR / f"launch_{datetime.now():%Y-%m-%d}.log"
     try:
+        # v0.8.2 Phase 8: inside the try -- an app folder that cannot be written to has no log folder to make, and the
+        # window itself then says why it cannot start (launcher._open_session_log).
+        LOGS_DIR.mkdir(parents=True, exist_ok=True)
         launch_fh = open(launch_log_path, "a", encoding="utf-8")
         launch_fh.write(f"\n===== Launch {datetime.now():%Y-%m-%d %H:%M:%S} : "
                         f"{py} {target} =====\n")
@@ -3370,7 +3372,8 @@ def launch_gui(log: SetupLog) -> bool:
         launch_fh = None
 
     log.line(f"Launching {target.name} via {py.name} "
-             f"(GUI output -> {launch_log_path.name})…")
+             + (f"(GUI output -> {launch_log_path.name})…" if launch_fh is not None
+                else "(GUI output not kept: the log folder cannot be written to)…"))
     try:
         kwargs: dict = {"cwd": str(SCRIPTS_DIR), "env": env}
         if launch_fh is not None:
@@ -3406,7 +3409,10 @@ def launch_gui(log: SetupLog) -> bool:
             for line in tail.splitlines():
                 log.line("    " + line)
             log.line("  --- end ---")
-        log.line(f"  Full launch log: {launch_log_path}")
+        if launch_log_path.is_file():  # v0.8.2 Phase 8: never point at a log that could not be created
+            log.line(f"  Full launch log: {launch_log_path}")
+        else:
+            log.line("  The window's output could not be kept: the app's log folder cannot be written to.")
         return False
     return True
 

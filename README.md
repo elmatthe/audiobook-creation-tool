@@ -152,7 +152,7 @@ Nothing is installed on the computer itself: no administrator rights, no change 
 
 - **Preferences & Data › Clear Downloaded Data** reviews the models and other downloaded data, lets you choose what to remove, and removes it after the app closes. Nothing is deleted until you confirm.
 - **Preferences & Data › Remove Earlier-Version Files…** removes only what earlier versions left behind and nothing uses (old package stores, retired engine folders and similar), after a Yes. Models, voices, settings, books and your audio are never part of it.
-- **Uninstall:** close the app and delete its whole folder. That removes everything the app installed. Your finished audio stays in its output folder until you delete it. If you let setup switch on Windows long paths, that Windows setting stays as it is. If the app's folder has a very long path, or (on Windows) a name with non-English letters, Kokoro may have left a small link named `act-espeak-ng-…` in the computer's temporary folder, which you can delete.
+- **Uninstall:** close the app and delete its whole folder. That removes everything the app installed. Your finished audio stays in its output folder until you delete it. If you let setup switch on Windows long paths, that Windows setting stays as it is. If the app's folder has a very long path, or (on Windows) a name with non-English letters, Kokoro may have left a small link named `act-espeak-ng-…` in the computer's temporary folder, which you can delete. The app also leaves one or two small empty folders there, `act-tts` (where a conversion keeps its work in progress) and, on a Mac, `ACT-permits-` followed by a number; they hold nothing once the app has closed normally, and you can delete them.
 
 ## Voice samples
 
