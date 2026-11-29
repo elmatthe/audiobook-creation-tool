@@ -31,6 +31,12 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Fixed (v0.8.2 Phase 8 final macOS regression, 2026-11-29; HOME-MacOS, agent-verified)**
+- On a Mac, the message that says the app cannot write to its own folder now appears in the middle of the screen. Before, part of it
+  was off the left edge and the start of every line could not be read.
+- The truthful first-time setup Cancel message was checked on a Mac (exit status unchanged). The two "Mac check is still to come"
+  notes in the Windows follow-up below are now done.
+
 **Fixed (v0.8.2 Phase 8 Windows follow-up, 2026-11-29; HOME-PC, agent-verified)**
 - Windows: stopping a Kokoro conversion could still leave the voice engine's own temporary folder behind, holding four copies of the
   eSpeak library, because the folder was removed a moment before the engine had fully closed. The app now waits until every part of

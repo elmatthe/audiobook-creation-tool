@@ -221,6 +221,7 @@ Phases 4 to 7 are accepted on both platforms; Phase 8 is done on Windows (2026-1
 native proof needed the gate's heavyweight path, so 1A-2 stays unbuilt) and natively on macOS (2026-11-29: focused `000f` and `e81a`
 PASS, the failed `1686` and `0a52` kept; `test_macos_p2_kokoro_real.py` was withheld as real-engine and proved by native drivers
 instead, still without the heavyweight path), and its final Windows follow-up is done (2026-11-29: focused `70a1`, `071d` and `92f5`
-PASS, the failed `8c0d` kept, quick `3dce` PASS; native proofs again from disposable drivers outside the heavyweight path). Next is a
-short macOS regression of `6fd54b7`, then Phase 9 (Handoff). The reduced Phase 1A-2 admission is built only when the first genuinely needed heavyweight run requires it. See the plan's "Verification simplification"
+PASS, the failed `8c0d` kept, quick `3dce` PASS; native proofs again from disposable drivers outside the heavyweight path). The short macOS
+regression of `6fd54b7` is done (2026-11-29: focused `8571` and `61dd` PASS, the failed `df8a` and `59a8` kept, quick `72bc` and
+`04db` PASS). Next is Phase 9 (Handoff). The reduced Phase 1A-2 admission is built only when the first genuinely needed heavyweight run requires it. See the plan's "Verification simplification"
 amendment for the consolidated checkpoint dispositions.

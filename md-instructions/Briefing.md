@@ -236,8 +236,10 @@ source ZIP, the write audit, native Qwen3 and OmniVoice synthesis, an OmniVoice 
 **and natively on macOS** (measurements and Kokoro throughput against v0.8.1, a GUI journey from the release ZIP, the write audit, a
 concurrent launch, a read-only copy and a disk-full image; each local-engine worker's temporary files now go with it), **and its final
 Windows follow-up** (the regression of that change, which found and corrected a Windows timing gap in it; Kokoro throughput against
-v0.8.1; Chatterbox; read-only, permission, concurrent-launch and FFmpeg-download cases; three owner-approved minor corrections). Still
-to come: a short macOS regression of those corrections, then 9 independent Codex review. Do not duplicate the plan here.
+v0.8.1; Chatterbox; read-only, permission, concurrent-launch and FFmpeg-download cases; three owner-approved minor corrections), **and
+the final macOS regression of those corrections** (first-run Cancel proved; the read-only dialog, clipped off the screen's left edge,
+corrected). Still to come: 9 independent Codex review and release qualification (a Windows Job Object cleanup finding is among its
+items). Do not duplicate the plan here.
 
 **Pending decisions:** D-2 external scratch, D-3 ACL-locked folders, D-4 the owner's uncommitted plan/release-history archiving (see
 `Handoff.md`). D-6 was approved and implemented in Phase 4.
@@ -260,7 +262,7 @@ to come: a short macOS regression of those corrections, then 9 independent Codex
   own that goes with it (`65c022c`; on Windows only once every process of the worker's Job Object is confirmed ended, `86ebf7d`;
   proved natively on both platforms). A crash or force-quit can still leave that one folder, and the app keeps two small roots in the
   temporary folder (`act-tts/`, `ACT-permits-<uid>/`; the README says so). A read-only app folder stops with one dialog that says to
-  move the app (`6fd54b7`). In a folder whose name is not ASCII uv 0.13.10 kept little of its install-time bytecode (the app runs; cause not
+  move the app (`6fd54b7`; centred on a Mac since `2c46e45`; the Mac `.command` still exits 0 while it is open). In a folder whose name is not ASCII uv 0.13.10 kept little of its install-time bytecode (the app runs; cause not
   established).
 - **uv provisioning (Phase 4).** One Mac only (HOME-MacOS, administrator; no standard user, fresh account or real browser-quarantined
   ZIP); a moved Mac copy is repaired on its next start (its environment's interpreter link dangles until then); the PowerShell-blocked fallback's download path and a non-admin Windows account are

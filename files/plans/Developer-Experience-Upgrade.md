@@ -117,6 +117,12 @@
 > v0.8.1; a concurrent launch, a read-only copy, an unwritable output folder and an FFmpeg download. Long paths off stayed BLOCKED (the
 > UAC prompt was not approved). No requirement changed. Record and matrix under 8; Phase 8 owes only a short native macOS regression of
 > `6fd54b7` and the owner's BLOCKED and acceptance items; **next is Phase 9 on its own prompt** (Handoff).
+> **Revision 23 (2026-11-29, Phase 8 final macOS regression and closeout on HOME-MacOS; agent-run, the owner at the Mac for the
+> desktop steps, not independently reviewed):** the owed regression of `6fd54b7` ran. The first-run Cancel passed natively. The
+> read-only dialog appeared with the right words but hung off the left edge of the screen; corrected for macOS (`2c46e45`) and proved
+> natively. The planning review's Windows Job Object finding on `86ebf7d` is recorded for Phase 9, not changed. Phase 8's remaining
+> obligations are restated in one current table under 8. No requirement changed. **Phase 8 development is done; next is Phase 9 on its
+> own prompt.** Not release-ready.
 > **Revision 5 amendment R1 (2026-11-25):** Phase 1A-1 failed independent review; the R1 remediation corrected its contracts without changing this architecture (record under 1A-1).
 > **Revision 5 amendment R3 (2026-11-27):** the R2 remediation failed its independent review; R3 corrected six bounded groups (startup and launch admission, synthetic outputs and stage 0, independent accounting and explained stops, privacy, the Qwen3 selfcheck, documentation) without changing this architecture (record under 1A-1).
 > **Revision 5 amendment R2 (2026-11-26):** the R1 remediation failed its independent review; after a compatibility discovery and planning stop, the owner decided D-R2-1 to D-R2-5 and R2 corrected the remaining contracts without changing this architecture (record under 1A-1).
@@ -1465,9 +1471,90 @@ Every checkpoint follows §2. Each is separately reviewed; sub-checkpoints are i
     qualification: the component regressions over the changed-mode budget, Edge, the non-TTS tools natively, disk full on Windows, an
     official release ZIP, and the full gate. Not release-ready.
 
+- **Record, final macOS regression (Revision 23, 2026-11-29, HOME-MacOS: Apple M4 Pro, macOS 27.0.1; the primary checkout
+  fast-forwarded from `42a9859` to the start `6c6d0a5`, the owner's uncommitted work identical; commit `2c46e45`; agent-run, the owner
+  authorizing the desktop steps, at the Mac; not independently reviewed).** Evidence, ignored and kept: `files/dev-work/p8f/ev/`.
+  Disposable work under `files/run-temp/p8f/` (a gate clone with its own offline dev environment; installations extracted from the
+  commit's committed bytes with `git archive`, no release packaging; local inputs APFS clones, no hard link), removed afterwards.
+  - *Gate on `6c6d0a5`:* the exact Handoff selection, focused `2026-11-29_154026_focused_df8a` **FAIL**, kept (174 collected, 155
+    passed, 0 failed, 19 skipped; the `skips` check refused 10 of them). Nine skips are policy-named (`windows-design-shell` 5,
+    `local-engine-windows-only` 4). The other 10 are `test_launch_crash_detection.py`'s fresh-windows qualification ids (7 functions
+    behind one fixture of `10a2fc4`, 2026-11-18, no darwin rule): historical; the module run alone on `42a9859` skips the same 10.
+    With that module named by its 18 other functions, focused `2026-11-29_154335_focused_8571` **PASS** (22 scope items, 155 passed,
+    9 policy-named skips) and quick `2026-11-29_154429_quick_72bc` **PASS**. Skip policy unchanged.
+  - *First-run Cancel (real `.command`, real window, agent-clicked):* in a pseudo-terminal with outbound network denied, and again
+    through `open` into Terminal.app: "Setup cancelled. The app and its voices were not installed." / "The app's own Python, prepared
+    in the step before, stays in this folder for next time." / "Double-click this file again whenever you are ready to set the app
+    up." Exit status **2**; no failure text, no log folder named, no `.venv`, `.venv-engines` or `files/runtime-data/logs`; only
+    stage 0's Python (kept), an empty model-cache folder and compiled bytecode; no process left.
+  - *Read-only installation (`chmod -R a-w` on a disposable set-up copy):* the `.command` printed the new words, no traceback, no log
+    path; the Aqua alert said the folder, why, "move the whole app folder to a place you can write to, for example your Desktop or
+    Documents folder" and "Permission denied". **Defect (confirmed by the owner's eyes):** the alert's left edge was at x = -155 on a
+    1512-point screen, hiding the start of every line. Cause, established by four probe variants: `_show_startup_error` passed
+    `parent=` a withdrawn, never-placed 200x200 Tk root, and Aqua centres a parented alert on its parent. **Correction (`2c46e45`):**
+    no `parent` on macOS (Tk centres it on the screen); Windows keeps the call proved there. Test first (the darwin case failed, the
+    win32 control passed), its coverage entry and stamp. Gate on `2c46e45`: focused `2026-11-29_155203_focused_59a8` **FAIL**, kept
+    (156 passed, 1 failed: `test_library_output_never_reaches_the_protocol`, a pre-existing race of 2026-11-16 -- it reads the
+    worker's stderr before the separate stderr reader need have run; 40 of 40 isolated passes, and a temporary delay in that reader
+    alone reproduces the failure), then the same selection focused `2026-11-29_155649_focused_61dd` **PASS** (157 passed, 9
+    policy-named skips) and quick `2026-11-29_155257_quick_04db` **PASS**. The changed-mode plan for `2c46e45` is INCOMPLETE
+    (`launcher.py` over the 40-module budget; 208 selectors) and was not run.
+    Natively after it, on a fresh read-only copy: the alert at x = 496 (centred), **whole and centred by the owner's observation**,
+    who clicked OK; the window process exit status **1**; no traceback; no write inside the copy (46,563 entries identical). Through
+    `open`, the alert is centred too (agent-observed). Both read-only copies' recorded modes were restored (0 mismatches, symlink modes included),
+    and the first then launched normally, wrote its session log and quit by exact pid.
+  - *Observed, not changed (owner decisions):* (a) the launch watches the window for 1.5 s, so with the alert still open the
+    `.command` exits **0** and its Terminal window closes; no message claims success, the alert carries the truth, but the launcher's
+    status does not. Before `6fd54b7` a Mac's Terminal stayed open saying the window did not start. (b) The download-consent question
+    `_ask_download_consent` (`scripts/shared/bootstrap.py`, since `7a45222`) builds its dialog the same parented way: probably off
+    screen on a Mac too; not measured, not changed.
+  - *Integrity:* protected resources (162,300 entries: the checkout's `.venv`, `files/runtime-data`, `files/bin`, `files/temp`,
+    `files/output`, earlier evidence, `files/run-temp/`, `dist/`, the owner's untracked files) compared before and after (Handoff).
+  - *Downloads:* none. *Verification:* about 4 minutes of gate time (seven runs, 229 s, plus the closeout quick `2026-11-29_161149_quick_5e08` PASS) plus short direct
+    classification, RED/GREEN and race runs. *Capabilities:* shell, file and question tools; the verification, systematic-debugging
+    and test-driven-development skills; `sandbox-exec`, `osascript`, window-only `screencapture`; no MCP server or subagent.
+- **Carried to Phase 9: independent Codex review finding (planning review of `86ebf7d`; Windows only; not changed, not examined from
+  a Mac).** `ProcessJob.member_handles()` (`scripts/tts/qwen3_process.py:158-184`) may return an empty or incomplete list: a failed
+  job query returns `[]` (:163, :172), a failed `OpenProcess` is skipped as "already gone" (:176-178) and unconfirmed membership drops
+  the process (:180-183). `WorkerHost._end_job` (`scripts/tts/local_engine_host.py:640-658`, which also suppresses `OSError` and
+  `AttributeError` around the call) records an empty list as `None`, and `_retired` (:679) removes the temporary folder whenever
+  `act_members_ended` is not `False`; a partial list that ends in time records `True`. So incomplete enumeration can permit removal
+  (`_remove_temp`, :353, errors ignored) without complete termination evidence. Membership changing between the enumeration (:643) and
+  `job.terminate()` (:645) also needs review. The native Windows successes recorded above stand for what they observed. **Required
+  follow-up:** bounded verification of complete membership evidence, conservative retention on uncertainty, and a native Windows
+  regression if a fix is made.
+- **Phase 8 status now (supersedes the "Remaining" and "NOT RUN" cells of the earlier tables and lists, which stay as history):**
+
+  | Matrix row | Windows | macOS | Still unproved |
+  |---|---|---|---|
+  | Official release ZIP and source ZIP | Candidate ZIPs from Git blobs; source ZIP through the GUI | Candidate ZIP and source ZIP, quarantine, Open Anyway | The final candidate's ZIPs before publication; the public downloads only after an authorized publication |
+  | First-run defaults, Skip, Cancel, choices | Defaults, Cancel, Begin with no voice | Same; Cancel re-proved (this record) | Chatterbox and Qwen3 installed from the window (Windows); OmniVoice ticked from the window (Mac) |
+  | Deferred install and engine repair | Kokoro (GUI); Qwen3, OmniVoice (worker route); FFmpeg download | Kokoro (GUI); 5C and OmniVoice repairs | Chatterbox, Qwen3, OmniVoice deferred install from the GUI (Windows) |
+  | Legacy v0.8.1 migration | Phase 6 rehearsal | Phase 6 | A consented re-download natively |
+  | Deleted environments | Kokoro, base | Kokoro, base | Deleting the Chatterbox, Qwen3 or OmniVoice environment |
+  | Damaged installation or cache | OmniVoice damaged file | 5A/5B, Phase 6 | A damaged interpreter, native library or model file (Windows) |
+  | Offline complete and incomplete cache | Complete cache offline | Complete and incomplete (disk full) | A consented download after an incomplete cache (Windows) |
+  | Interrupt, cancel, competing launch | Done, concurrent launch included | Done, concurrent launch included | - |
+  | Relocation, Unicode, long paths | `Ä ñ 文` Kokoro | Phase 6 | Long paths off (**BLOCKED**, owner); the non-ASCII bytecode observation |
+  | Disk full, permissions, read-only, quarantine | Read-only, unwritable output, Mark of the Web | Disk full, read-only, quarantine | Disk full (Windows) |
+  | Real engines and non-TTS tools | Kokoro, Chatterbox, Qwen3, OmniVoice; Kokoro throughput equal to v0.8.1 | Kokoro and throughput, OmniVoice, Edge (5C/5D) | Edge (Windows; Mac only reused); the non-TTS tools natively (both) |
+  | No global installation, folder uninstall | Audit | Audit | A standard user (**BLOCKED** on Windows; none on the Mac either) |
+  | Release evidence and archives | Disposable pairs | Disposable pairs | The final candidate's pair, identities and qualification |
+
+  Also outstanding for final qualification: the component regressions the changed-mode plans named over budget (setup and
+  tts-audiobook for `3d21386`, `65c022c`, `86ebf7d`, `2c46e45`); the withheld heavyweight tests (`test_macos_p2_kokoro_real.py`; the
+  Windows application arms of `test_root_lifetime.py` and the first-run force-quit test), which need the reduced Phase 1A-2 admission;
+  a Windows run of `launcher.py` as changed by `2c46e45` (its Windows call is unchanged and pinned by test; not run on Windows); the
+  full gate on both platforms; the final independent review.
+
 ### 9 — Final independent Codex review, remediation and release qualification
 
 Start a fresh Codex context at the exact pushed candidate, in the D-1-approved location (not a deep worktree; record where Codex writes its own session data). Claude Code may assist in a parallel terminal, but one exclusive writer and one heavyweight runner per machine (the A5 lock enforces the latter). Codex inspects the diff vs baseline/released branch, architecture, locks/source provenance, packaging and user setup, containment/repair/rollback, cross-engine and existing behaviour, docs/hygiene, verification false-pass cases, selection/evidence reuse and test integrity; verifies actual test results, not agent prose; adds adversarial focused regression tests where useful. Findings include severity, reproducible evidence, root cause, affected paths/contracts, proposed fix/verification, platform/impact. Codex fixes small well-bounded defects directly, verifies, cleans, commits/pushes `0.8.2`. Major/high-risk or cross-contract refactors (shared architecture, dependency boundary, migration, safety, evidence integrity) are delegated to Claude via explicit Handoff ownership; Codex independently re-verifies and does not silently implement them. No concurrent overlapping writes, no stale-branch overwrite (fetch and compare before every push), no two heavy runs, no automatic publication. Reorient after each pushed remediation. Obtain owner consent for final heavy runs; cheap preflight first; run the full initial release verification on both native platforms and required qualification scenarios, or use already-valid candidate-specific stage evidence within the approved protocol. Final full release scope must all be executed/passed or be an explicitly identified limitation, never replaced by routine focused evidence. Small defects use incremental requalification, not an automatic full restart. Rebuild/revalidate only affected distributions/evidence. Produce `agent-review.md` (final independent verdict) and a compact release-history qualification record with explicit pending/manual/accepted limitations; record/plan cleanup must not change packaged bytes without revalidation. Move lasting plan facts into permanent docs or tests, retire this completed plan per the approved archival policy at closeout, commit/push and reconcile final identity. **Verify:** full required release scope, native qualifications, independently reverified fixes, final archives hash/member/extraction, clean working branch and hygiene. Report READY FOR OWNER APPROVAL only when Done criteria are satisfied; otherwise FAIL/BLOCKED with the exact next action. Never merge/tag/publish.
+- **Entry requirements (Revision 23):** its own owner prompt; the pushed `0.8.2` tip, fetched and compared first; a fresh Codex context
+  in `C:\ACT-Dev` (D-1) on HOME-PC; the carried Job Object finding (record under 8) among its review items; the current table and
+  list under 8 as the qualification backlog; owner authorization for each heavyweight run, and the reduced 1A-2 admission before the
+  withheld heavyweight tests can pass; the owner's decisions in `Handoff.md` taken or left recorded as limitations. Candidate release
+  ZIPs are qualified before publication; verifying publicly downloadable assets can only follow an authorized publication.
 
 ## Native acceptance matrix
 

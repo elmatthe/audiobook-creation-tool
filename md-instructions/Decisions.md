@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-11-29 — v0.8.2 Phase 8 final macOS regression: the startup dialog is unparented on a Mac; the launcher's status and the skip policy are left to the owner.
 - 2026-11-29 — v0.8.2 Phase 8 Windows follow-up: the owner's eight explicit authorizations (three minor corrections, the Kokoro comparison, one Chatterbox proof, the concurrency, read-only and permission experiments, a pinned FFmpeg download, a supervised long-path window) and what was not authorized.
 - 2026-11-29 — v0.8.2 Phase 7: VERSION is 0.8.2 (supersedes the 2026-11-21 line's "identity stays 0.8.1"); the README is a user guide, its verification history in `files/release-history/`; native, narrowly scoped unblock guidance (never a protection turned off); `dist/SHA256SUMS.txt` is left for the owner.
 - 2026-11-27 — v0.8.2 Phase 2: DOC-1 archival (entries before 2026-11-13 in `files/documentation-history/`), tracked historical cleanup, simple manual retention (GATE.md).
@@ -24,6 +25,7 @@ not listed is history, recoverable here and through Git.
 - 2026-07-06 — One commit per drop for the entire v0.5.0 sequence (historical; v0.5.0 only).
 
 **Verification gate**
+- 2026-11-29 — v0.8.2 Phase 8 final macOS regression: a historical Windows-only skip with no darwin rule is left out of a Mac selection by naming the module's other functions; the whole-module FAIL is kept.
 - 2026-11-29 — v0.8.2 Phase 8 Windows follow-up: a FAIL is kept and corrected by a new commit; a selector file local to another machine is reconstructed with its differences stated; macOS-only exclusions are never carried to Windows; an unconfirmed process end or failed cleanup is never reported as success.
 - 2026-11-29 — v0.8.2 Phase 8 macOS: a test that pinned a bare word in `launcher.py` judges its imports instead; `own_base_python` fixture debt is left out by function (now also three `test_normal_exit_group_retirement.py` functions, identical on `0b19bea`); a real-engine module the gate withholds is proved by native drivers, never rerouted.
 - 2026-11-29 — v0.8.2 Phase 8 Windows: native proofs drive the production route from disposable drivers, one at a time, outside the gate's heavyweight path (1A-2 stays unbuilt); every expensive, network or desktop scenario is authorized on its own.
@@ -110,6 +112,20 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-11-29 — v0.8.2 Phase 8 final macOS regression: the startup dialog is unparented on a Mac; the launcher's status and the skip policy are left to the owner
+
+**Decision.** `launcher._show_startup_error` gives its dialog no `parent` on macOS and keeps `parent=root` elsewhere (`2c46e45`).
+Aqua centres a parented alert on its parent; the hidden root is never placed, so the alert hung off the left edge (confirmed by the
+owner at the Mac; four probe variants). Windows keeps the call it was proved with. Not changed: the 1.5 s launch watch (so the Mac
+`.command` exits 0 while the dialog is open), the similarly parented download-consent question, the flaky worker stderr test and the
+darwin skip policy. A Windows Job Object cleanup finding from planning review is recorded for Phase 9, not examined from a Mac.
+A historical Windows-only skip with no darwin rule is left out of a Mac selection by naming the module's other functions; the
+whole-module FAIL is kept.
+
+**Why.** The assignment was a short regression: correct what the checkpoint introduced, proportionately; flag the rest.
+
+**Signed:** Claude Code (Sonnet 5.5).
 
 ## 2026-11-29 — v0.8.2 Phase 8 Windows follow-up: a worker's folder goes only once every process of its job has ended; an unwritable app folder and a first-run Cancel are said plainly; the owner's eight authorizations
 
