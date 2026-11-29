@@ -276,8 +276,14 @@ def test_the_diagnostic_spawns_no_subprocess():
 
 
 def test_requirements_are_untouched_by_this_diagnostic():
-    text = (REPO_ROOT / "scripts" / "requirements.txt").read_text(encoding="utf-8")
-    assert "faulthandler" not in text
+    """faulthandler is the standard library's: no dependency project names it (v0.8.2 Phase 6 retired
+    scripts/requirements.txt; the base project, its lock and every engine project are what the app installs)."""
+    projects = [REPO_ROOT / "pyproject.toml", REPO_ROOT / "uv.lock",
+                *(REPO_ROOT / "scripts" / "tts" / "engines").glob("*/pyproject.toml"),
+                *(REPO_ROOT / "scripts" / "tts" / "engines").glob("*/uv.lock")]
+    assert len(projects) == 10
+    for path in projects:
+        assert "faulthandler" not in path.read_text(encoding="utf-8"), path
 
 
 def test_the_launcher_still_registers_exactly_six_tools():

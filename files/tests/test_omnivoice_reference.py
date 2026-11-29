@@ -272,7 +272,7 @@ def test_a_phase2_excerpt_prompt_can_never_be_reused():
 # --------------------------------------------------------------------------- #
 @pytest.fixture()
 def sandbox(tmp_path, monkeypatch):
-    """A repository root with its own runtime folder, managed CPython, engine project, a three-package reference and a
+    """A repository root with its own runtime folder, managed CPython, engine project, three pinned packages and a
     two-file model manifest."""
     from test_omnivoice_setup import make_project
     from test_qwen3_runtime import make_managed_python, make_uv_engine
@@ -297,15 +297,11 @@ def sandbox(tmp_path, monkeypatch):
                   "load_required": sorted(files),
                   "files": {n: {"size": len(b), "sha256": hashlib.sha256(b).hexdigest()} for n, b in files.items()}},
     }
-    packages = {
-        "schema": "act-omnivoice-packages", "version": 1, "packages": pins,
-        "wheels": [{"name": n, "version": v, "filename": f"{n}-{v}-py3-none-any.whl",
-                    "url": f"https://files.pythonhosted.org/packages/00/{n}-{v}-py3-none-any.whl", "size": 7,
-                    "sha256": hashlib.sha256(n.encode()).hexdigest()} for n, v in pins],
-    }
-    assert ov.manifest_problems(manifest) == [] and ov.packages_problems(packages) == []
+    assert ov.manifest_problems(manifest) == []
     monkeypatch.setattr(ov, "load_manifest", lambda: manifest)
-    monkeypatch.setattr(ov, "load_packages", lambda: packages)
+    # v0.8.2 Phase 6: the pinned set is read from the engine's uv.lock (the sandbox's is a stand-in naming none), so the
+    # three pins are answered as the lock would answer them.
+    monkeypatch.setattr(ov, "pinned_packages", lambda: {ov.canonical_name(n): v for n, v in pins})
 
     class Sandbox:
         def make_env(self, packages=(("omnivoice", "0.2.1"), ("torch", "2.8.0+cu128"), ("huggingface-hub", "1.7.2"))):
@@ -390,42 +386,35 @@ def test_availability_says_why_in_order_and_never_offers_an_install_without_a_gp
 
 
 def test_on_a_mac_the_package_set_is_the_mac_s_own_and_only_apple_silicon_is_supported(monkeypatch):
-    """macOS P4B: an Apple Silicon Mac reads the manifest's darwin_arm64 set -- the same upstream lock, 86 PyPI wheels,
-    plain torch 2.8.0, no Windows-only packages -- while Windows keeps its 88 exactly as released. Rosetta (x86_64) and
-    any other platform are not supported."""
+    """macOS P4B: an Apple Silicon Mac installs the lock's darwin set -- the same upstream lock, 86 PyPI wheels, plain
+    torch 2.8.0, no Windows-only packages -- while Windows keeps its 88 exactly as released. Rosetta (x86_64) and any
+    other platform are not supported. (v0.8.2 Phase 6: both sets are read from the engine's uv.lock alone.)"""
+    import tomllib
+    from urllib.parse import unquote
+
+    urls = {}
+    for package in tomllib.loads((ov.project_dir() / "uv.lock").read_text(encoding="utf-8"))["package"]:
+        for entry in [*package.get("wheels", []), *([package["sdist"]] if "sdist" in package else [])]:
+            urls[unquote(entry["url"].rsplit("/", 1)[-1])] = entry["url"]
     monkeypatch.setattr(ov, "_system", lambda: "win32")
-    windows = {w.name: w for w in ov.wheels()}
-    windows_digest = ov.packages_sha256()
-    assert len(windows) == 88 and windows["torch"].version == "2.8.0+cu128" and "colorama" in windows
+    windows, windows_digest = ov.pinned_packages(), ov.packages_sha256()
+    assert len(windows) == 88 and windows["torch"] == "2.8.0+cu128" and "colorama" in windows
+    assert ov.engine_installed_bytes() == 8_346_271_361  # measured from the 88 wheels on HOME-PC
     monkeypatch.setattr(ov, "_system", lambda: "darwin")
-    mac = {w.name: w for w in ov.wheels()}
+    mac = ov.pinned_packages()
     assert len(mac) == 86 and set(windows) - set(mac) == {"colorama", "tzdata"}
-    assert mac["torch"].version == mac["torchaudio"].version == "2.8.0" and mac["omnivoice"].version == "0.2.1"
-    assert all(w.url.startswith(ov.PYPI_HOSTS) for w in mac.values()), "never PyTorch's CUDA index on a Mac"
-    assert ov.pinned_packages()["torch"] == "2.8.0" and ov.packages_sha256() != windows_digest
-    assert ov.engine_installed_bytes() == ov.load_packages()[ov.DARWIN_SET]["installed_bytes"]["environment"]
+    assert mac["torch"] == mac["torchaudio"] == "2.8.0" and mac["omnivoice"] == "0.2.1"
+    assert len(ov.locked_filenames()) == 86
+    assert all(urls[name].startswith("https://files.pythonhosted.org/packages/") for name in ov.locked_filenames()), \
+        "never PyTorch's CUDA index on a Mac"
+    assert ov.packages_sha256() != windows_digest
+    assert ov.engine_installed_bytes() == 1_221_103_674  # measured from the 86 wheels on HOME-MacOS
     monkeypatch.setattr(ov, "_machine", lambda: "arm64")
     assert ov.platform_supported() is True
     monkeypatch.setattr(ov, "_machine", lambda: "x86_64")
     assert ov.platform_supported() is False, "an Intel Mac or Rosetta cannot load the arm64 wheels"
     monkeypatch.setattr(ov, "_system", lambda: "linux")
     assert ov.platform_supported() is False and "Apple Silicon" in ov.platform_reason()
-
-
-def test_the_package_reference_refuses_a_mac_set_that_could_come_from_anywhere_but_pypi():
-    """v0.8.2 Phase 5B: the package sets moved from the model manifest to ``omnivoice_packages.json``, checked alike."""
-    import copy
-
-    data = copy.deepcopy(ov.load_packages())
-    assert ov.packages_problems(data) == []
-    data[ov.DARWIN_SET]["wheels"][0]["url"] = "https://download-r2.pytorch.org/whl/cu128/x.whl"
-    assert any("Mac package set" in p for p in ov.packages_problems(data))
-    data = copy.deepcopy(ov.load_packages())
-    data[ov.DARWIN_SET]["platform"] = "win_amd64"
-    assert any("not for macOS arm64" in p for p in ov.packages_problems(data))
-    data = copy.deepcopy(ov.load_packages())
-    data[ov.DARWIN_SET]["packages"].append(["torch", "2.8.0"])
-    assert any("pinned twice" in p or "exactly the pinned packages" in p for p in ov.packages_problems(data))
 
 
 def test_on_a_mac_availability_and_the_device_policy_say_why_without_a_fallback(sandbox, monkeypatch):

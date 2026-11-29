@@ -30,37 +30,20 @@ Turns PDF and TXT files into narrated MP3s. One queue, four engines, 28 voices.
 
 ## The engines
 
-Optional-setup v3 planning and the disposable locked model-acquisition seam live in `optional_setup_authority.py`.
-See the [Stage 4B-3A contract](../../files/plans/ACT-v0.7.0-P05B-Stage4B3A-Authority.md).
-Production installs (v0.7.0) go through `optional_setup_worker.py` and `optional_setup_acquire.py` instead: the
-Qwen3 engine is installed by uv from its own locked project in `engines/qwen3/` (v0.8.2 Phase 5A; `qwen3_wheels.py`
-states its download size from the reviewed manifest), OmniVoice's likewise from `engines/omnivoice/` (Phase 5B;
-`omnivoice_packages.json` states its size), Kokoro's from `engines/kokoro/` by `../shared/kokoro_env.py` (Phase 5C;
-from the app's shared package cache, offline first, with the kept spaCy model), Chatterbox Turbo's from
-`engines/chatterbox/` by `../shared/chatterbox_env.py` (Phase 5D, Windows only; the same cache build), and `voice_install.py` tells
-the TTS panel which component a voice needs (Install & Continue). The rest of that pipeline: `optional_setup.py` (the
-planner: readiness and every download/reuse/disk figure), `optional_setup_lifecycle.py` (one request, one terminal
-outcome), `optional_setup_health.py` (bounded offline engine proofs and busy locks) and `model_assets.py` (the pinned
-Kokoro, Chatterbox Turbo and spaCy identities inference loads). `optional_setup_planning_worker_v3.py` and
-`optional_setup_readonly_worker_v3.py` belong to the v3 qualification harness and are not used by production. The explicitly injected disposable engine runner uses
-`qwen3_packages.py` (live protected wheel sets) and `qwen3_engine_authority.py` (spent engine mutation authority)
-through the existing installer; see the [Stage 4B-3B contract](../../files/plans/ACT-v0.7.0-P05B-Stage4B3B-Offline-Execution.md).
-Manual Qwen install/repair is uv's locked, cacheless sync outside v3 (v0.8.2 Phase 5A); the seam above still installs
-into the nested place it was designed for and goes with the pip paths in Phase 6. spaCy installation remains deferred.
-
-`spacy_consumer.py` provides a separate versioned **disposable-only** M3 qualification:
-an exact wheel, retained v3 confirmation, pinned target, sealed offline pip and
-distinct installed/import-health results. It cannot authorize production `.venv`
-mutation; v1 acquisition terms still lack consumer-target/recovery authority.
-Portable sox production supply remains pending; local provenance checks grant no redistribution approval.
-
-`../qwen3-artifacts.json` (in `scripts/`) version 2 adds one closed `sox_derivative.distribution` record: the exact
-commit-pinned raw URL of ACT's published sox derivative (repository, full commit, path, size, SHA-256, tags),
-checked against code constants in `qwen3_package_manifest.py`. It is artifact **identity**, not eligibility:
-`portable_supply` stays `pending`, `publisher_wheel`/`build_authorized` stay false, the original lock and the
-89-wheel effective lock are unchanged, and the production `fresh-machine` Planner still refuses sox. Only the
-explicit non-production `published-supply-qualification` purpose emits it as a real `pinned-https` transfer
-(revision = the supply commit). It contains no native `sox.exe`; clean-Windows runtime qualification is pending.
+Production installs (v0.7.0) go through `optional_setup_worker.py` and `optional_setup_acquire.py`: the Qwen3 engine
+is installed by uv from its own locked project in `engines/qwen3/` (v0.8.2 Phase 5A), OmniVoice's likewise from
+`engines/omnivoice/` (Phase 5B), Kokoro's from `engines/kokoro/` by `../shared/kokoro_env.py` (Phase 5C; from the app's
+shared package cache, offline first, with the kept spaCy model), Chatterbox Turbo's from `engines/chatterbox/` by
+`../shared/chatterbox_env.py` (Phase 5D, Windows only; the same cache build), and `voice_install.py` tells the TTS panel
+which component a voice needs (Install & Continue). Each engine's `uv.lock` is the one source of its packages (v0.8.2
+Phase 6 retired the v0.8.1 package lists that stood beside the locks): `../shared/engine_env.py` reads what a lock
+installs on a platform, which is both the pinned set an earlier version's engine is judged by and the download a person
+is shown, `qwen3_wheels.py` and `omnivoice_runtime.py` naming only the few file sizes the PyTorch index does not
+publish. The rest of that pipeline: `optional_setup.py` (the planner: readiness and every download/reuse/disk figure),
+`optional_setup_lifecycle.py` (one request, one terminal outcome), `optional_setup_health.py` (bounded offline engine
+proofs and busy locks) and `model_assets.py` (the pinned Kokoro, Chatterbox Turbo and spaCy identities inference
+loads). The v0.7.0 P05B v3 sealed-package seam (a pip install of Qwen3 into the nested place, with no production
+caller) was retired in v0.8.2 Phase 6.
 
 | Engine | Modules | Notes |
 |---|---|---|
@@ -69,7 +52,7 @@ explicit non-production `published-supply-qualification` purpose emits it as a r
 | Chatterbox Turbo (local, cloned, Windows) | `chatterbox_synth.py`, `local_engine_host.py`, `local_engine_worker.py`, `engines/chatterbox/` | six voices from Chatterbox's own bundled recordings (`files/Cloned-Voice-Uploads/Chatterbox/`); 300-character chunks. Since v0.8.2 Phase 5D (superseding D17 for Chatterbox) the model runs only in the preemptible local-engine worker, started from the engine's own environment (`.venv-engines/chatterbox`, built by `../shared/chatterbox_env.py` from `engines/chatterbox/`: the 113 Windows packages v0.8.1 pinned, exact by file and hash) in a Job Object of its own: Cancel ends it at once, a chunk in flight included; the app keeps preparation, chunking, assembly, the one encode and publication. Retiring Chatterbox (planned for v0.9.0) is deleting this row's modules' Chatterbox parts, `engines/chatterbox/`, `../shared/chatterbox_env.py` and its registry entry |
 | Shared speech preparation | `speech/document.py` | one decode and `Title:`/`Author:`/`#` structure loader for Kokoro, Chatterbox and Qwen3 (A1); standard library only |
 | Qwen3-TTS (local, optional, Windows first) | `qwen3_runtime.py`, `qwen3_synth.py`, `qwen3_worker.py`, `qwen3_process.py`, `qwen3_setup.py`, `qwen3_install_ui.py`, `qwen3_clone_setup.py`, `qwen3_clone_setup_ui.py`, `qwen3_models.json`, `data/bundled_clone_transcripts.json`, `engines/qwen3/` | eight voices in their own environment, `.venv-engines/qwen3` since v0.8.2 Phase 5A (built by uv on the app's managed Python from `engines/qwen3/pyproject.toml` + `uv.lock`; an engine an earlier version put in `.venv/engines/qwen3` or `.venv-qwen3` keeps working until the new one is installed to the end); only `qwen3_worker.py` runs inside it. The six clones' owner-approved reference transcripts ship in `data/bundled_clone_transcripts.json`, each bound to its recording's SHA-256 (v0.7.0 P03C); `qwen3_runtime.load_bundle` checks the whole file and narration reads nothing else. `qwen3_clone_setup` is the maintainer's local draft-and-approve workflow, a developer tool since v0.7.0 P03D: its "Developer tools → Reference transcripts" entry and every restricted step exist only with `[development] developer_mode = true` in `config.toml` (shipped `false`); a locally approved text reaches narration only after a deliberate per-voice selection bound to the voice id and the recording and text hashes |
-| OmniVoice (local, optional, Windows + NVIDIA GPU) | `omnivoice_runtime.py`, `omnivoice_synth.py`, `omnivoice_worker.py`, `omnivoice_setup.py`, `omnivoice_manifest.json`, `clone_references.py`, `data/clone_references.json` | six cloned voices (v0.8.0) in their own environment beside the app's (`.venv-engines/omnivoice`, built by uv from `engines/omnivoice/` since v0.8.2 Phase 5B; an engine v0.8.0-v0.8.1 installed inside the app's, `.venv/engines/omnivoice`, is used until the new one is installed to the end, then moved whole to `files/runtime-data/omnivoice/set-aside/`); only `omnivoice_worker.py` runs inside it, offline, one bounded batch of chunks per process. Each voice is conditioned on its own owner-curated recording (`files/Cloned-Voice-Uploads/OmniVoice/`, 44.1 kHz, used whole: at most 10 s, one hash-bound Male 1 exception of 10.227 s) with the owner-written transcript; both are pinned by SHA-256 and listed with all 18 clone references in `data/clone_references.json`, and the recording is only ever read. `omnivoice_manifest.json` pins the model snapshot (files, sizes, SHA-256, revision) and its licences; the packages are `engines/omnivoice/pyproject.toml` + `uv.lock` (88 artifacts on Windows with torch 2.8.0+cu128 from the CUDA 12.8 index, 86 PyPI artifacts on an Apple Silicon Mac), and `omnivoice_packages.json` keeps the v0.8.1 lists only as the lock's parity reference (`../../files/tests/test_omnivoice_uv_project.py`) and for the stated download size. `omnivoice_setup.py` is the fifth component of the existing optional installer (v0.8.0 Phase 3): it installs with uv through `../shared/engine_env.py`, adopts (a uv environment on the managed Python holding exactly the locked set is RECORD-checked and proved, never rebuilt) or repairs (an environment it built is removed and built again; anything else is moved to `files/runtime-data/omnivoice/set-aside/`, never deleted), and only a passed proof writes the receipts the engine's readiness requires. Text is prepared once by the shared speech pipeline (route `omnivoice`) before any worker |
+| OmniVoice (local, optional, Windows + NVIDIA GPU) | `omnivoice_runtime.py`, `omnivoice_synth.py`, `omnivoice_worker.py`, `omnivoice_setup.py`, `omnivoice_manifest.json`, `clone_references.py`, `data/clone_references.json` | six cloned voices (v0.8.0) in their own environment beside the app's (`.venv-engines/omnivoice`, built by uv from `engines/omnivoice/` since v0.8.2 Phase 5B; an engine v0.8.0-v0.8.1 installed inside the app's, `.venv/engines/omnivoice`, is used until the new one is installed to the end, then moved whole to `files/runtime-data/omnivoice/set-aside/`); only `omnivoice_worker.py` runs inside it, offline, one bounded batch of chunks per process. Each voice is conditioned on its own owner-curated recording (`files/Cloned-Voice-Uploads/OmniVoice/`, 44.1 kHz, used whole: at most 10 s, one hash-bound Male 1 exception of 10.227 s) with the owner-written transcript; both are pinned by SHA-256 and listed with all 18 clone references in `data/clone_references.json`, and the recording is only ever read. `omnivoice_manifest.json` pins the model snapshot (files, sizes, SHA-256, revision) and its licences; the packages are `engines/omnivoice/pyproject.toml` + `uv.lock` (88 artifacts on Windows with torch 2.8.0+cu128 from the CUDA 12.8 index, 86 PyPI artifacts on an Apple Silicon Mac), which install exactly the v0.8.1 sets (`../../files/tests/test_omnivoice_uv_project.py`). `omnivoice_setup.py` is the fifth component of the existing optional installer (v0.8.0 Phase 3): it installs with uv through `../shared/engine_env.py`, adopts (a uv environment on the managed Python holding exactly the locked set is RECORD-checked and proved, never rebuilt) or repairs (an environment it built is removed and built again; anything else is moved to `files/runtime-data/omnivoice/set-aside/`, never deleted), and only a passed proof writes the receipts the engine's readiness requires. Text is prepared once by the shared speech pipeline (route `omnivoice`) before any worker |
 
 ### Adding or removing an engine (the registry, v0.8.2 Phase 5A)
 

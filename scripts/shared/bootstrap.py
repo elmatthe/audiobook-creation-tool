@@ -16,7 +16,7 @@ Responsibilities, in order:
    on a worker thread:
    - locate or install Python 3.11/3.12 (Kokoro wheels require <3.13),
    - create ``<repo_root>/.venv`` with that interpreter,
-   - ``pip install`` the pinned ``scripts/requirements.txt``,
+   - sync the locked base project (``pyproject.toml`` + ``uv.lock``) with the app's pinned uv,
    - ensure ffmpeg (the app's own pinned build in ``files/bin/``, never an install on the computer; v0.8.x P1A:
      macOS too, with no Homebrew),
    - optionally pre-download the Kokoro model (~300 MB).
@@ -61,10 +61,8 @@ FILES_DIR = REPO_ROOT / "files"
 RESOURCES_DIR = FILES_DIR / "runtime-data"
 LOGS_DIR = RESOURCES_DIR / "logs"
 BIN_DIR = FILES_DIR / "bin"
-REQUIREMENTS_FILE = REPO_ROOT / "scripts" / "requirements.txt"
-#: v0.8.2 Phase 4: the base environment's project and lock, installed only through ``shared.uv_runner``. (The old
-#: ``scripts/requirements.txt`` and its hash locks stay for the gate's parity checks until Phase 6; setup no longer
-#: installs from them.)
+#: v0.8.2 Phase 4: the base environment's project and lock, installed only through ``shared.uv_runner``. (The pip-era
+#: ``scripts/requirements.txt`` and its two hash locks, kept as a parity reference until then, were retired in Phase 6.)
 PYPROJECT_FILE = REPO_ROOT / "pyproject.toml"
 UV_LOCK_FILE = REPO_ROOT / "uv.lock"
 VENV_DIR = REPO_ROOT / ".venv"
@@ -123,9 +121,6 @@ for _stream in (sys.stdout, sys.stderr):
     except Exception:
         pass
 
-# Python versions acceptable for the venv. Kokoro's PyPI wheels require <3.13,
-# so 3.12 is the sweet spot; 3.11 is also fine. 3.13+ works but loses Kokoro.
-PREFERRED_PY = ("3.12", "3.11")
 #: v0.8.2 Phase 4: the app's own interpreter is the uv-managed CPython 3.12.15 (PBS 20261009) that stage 0
 #: (bootstrap_host.ps1 / bootstrap_host_macos.sh) installs from ACT's own verified archive into
 #: files/runtime-data/uv/python/<versioned folder>. Outside .venv on purpose: a repair sets .venv aside while this
@@ -285,8 +280,8 @@ def venv_python(windowed: bool = False) -> Path:
 #  two features were quietly missing. The only cure was deleting the venv by
 #  hand, which no non-technical user would ever discover.
 #
-#  So an environment now carries a stamp of the exact requirements.txt it was
-#  last successfully reconciled against. The comparison is one hash of one file:
+#  So an environment now carries a receipt of the exact project and lock it was
+#  last successfully synced against. The comparison is one hash of two files:
 #  cheap enough to do on every launch, which is what keeps the fast path fast.
 #
 #  The stamp lives INSIDE the venv on purpose. It is disposable local state that
@@ -296,7 +291,8 @@ def venv_python(windowed: bool = False) -> Path:
 #: Filename of the per-environment receipt, inside the venv. v0.8.2 Phase 4: it is uv's environment receipt -- the
 #: lock identity (pyproject.toml + uv.lock), the interpreter identity, the installation profile, the distributions the
 #: sync installed and the health it proved -- written only after the RECORD check and the real import proof. (Until
-#: v0.8.1 it was ``.requirements-state.json``, a hash of requirements.txt; such an environment is a legacy one.)
+#: v0.8.1 it was ``.requirements-state.json``, a hash of the retired requirements.txt; an environment pip built is not
+#: uv's, so it is rebuilt through the set-aside transaction, and the old stamp goes with it.)
 REQUIREMENTS_STATE_NAME = ".act-environment.json"
 RECEIPT_SCHEMA = 1
 #: The installation profile chosen for this copy, outside .venv so a rebuilt environment keeps it. Absent means the
@@ -313,7 +309,7 @@ IMPORT_PROOF_NAME = ".import-proof.json"
 
 #: How long a real-import proof is trusted before it is re-established.
 #:
-#: This is the bound on the one thing a content hash cannot see. ``requirements.txt``
+#: This is the bound on the one thing a content hash cannot see. The lock
 #: does not change when a native extension is damaged, a DLL dependency goes
 #: missing, or an antivirus quarantines a file inside an installed package — so a
 #: fingerprint match can hide a genuinely broken import. Re-proving on a schedule
@@ -1245,7 +1241,9 @@ KOKORO_PROOF_TIMEOUT_S = 300
 # The proof: import the whole synthesis chain (kokoro -> torch, misaki -> spaCy -> srsly, soundfile, scipy) and, when
 # spaCy's English model is already installed, build the English G2P exactly as a real pipeline does -- spaCy model,
 # srsly, eSpeak NG -- but with no Kokoro model (model=False) and the Hugging Face hub offline, so it never downloads
-# anything. Missing model weights are reported separately: they are an optional download, not a broken install.
+# anything. Missing model weights are reported separately: they are an optional download, not a broken install. They
+# are read from the app's own verified model store (``tts.model_assets``); until v0.8.2 Phase 6 they were looked up in
+# the Hugging Face ``refs/`` layout, which that store does not keep, so installed weights were reported missing.
 _KOKORO_PROOF = (
     "import os, sys, json\n"
     "os.environ['HF_HUB_OFFLINE'] = '1'\n"
@@ -1261,8 +1259,9 @@ _KOKORO_PROOF = (
     "        espeak_data.configure()\n"
     "        KPipeline(lang_code='a', repo_id='hexgrad/Kokoro-82M', model=False)\n"
     "    try:\n"
-    "        from huggingface_hub import try_to_load_from_cache\n"
-    "        weights = isinstance(try_to_load_from_cache('hexgrad/Kokoro-82M', 'kokoro-v1_0.pth'), str)\n"
+    "        from tts import model_assets\n"
+    "        model_assets.kokoro_model_paths()\n"
+    "        weights = True\n"
     "    except Exception:\n"
     "        weights = False\n"
     "except BaseException as exc:\n"
@@ -1514,8 +1513,8 @@ def migrate_kokoro_out_of_base(log: Callable[[str], None]) -> Optional["kokoro_e
     Install & Continue builds the environment from the cache (downloading, with consent, only what it lacks)."""
     if kokoro_env.assess(REPO_ROOT).state == kokoro_env.READY or not kokoro_env.base_carries_kokoro(REPO_ROOT):
         return None
-    log("Moving the Kokoro voice engine into its own environment (.venv-engines\\kokoro), from the files kept on "
-        "this computer…")
+    log(venv_layout.shown("Moving the Kokoro voice engine into its own environment (.venv-engines\\kokoro), from the "
+                          "files kept on this computer…"))
     return rebuild_kokoro_engine(log)
 
 
@@ -1529,7 +1528,7 @@ def migrate_kokoro_out_of_base(log: Callable[[str], None]) -> Optional["kokoro_e
 # Chatterbox (the voice setup does, with consent) and never runs the torch-importing proof on a healthy launch.
 #: The distributions a Chatterbox self-heal reinstalls (with whatever else fails its RECORD check): the engine, its
 #: watermarker and the setuptools whose ``pkg_resources`` that watermarker imports (setuptools 82 removed it; see the
-#: note in requirements.txt). Their versions are the Chatterbox engine's own lock's.
+#: note in the Chatterbox engine's pyproject.toml). Their versions are its own lock's.
 CHATTERBOX_DISTS = chatterbox_env.REPAIR_DISTS
 
 # The exact symbol the published 0.1.7 wheel ships. The package root exports only
@@ -1654,8 +1653,8 @@ def migrate_chatterbox_out_of_base(log: Callable[[str], None]) -> Optional["chat
     builds the environment from the cache (downloading, with consent, only what it lacks)."""
     if not chatterbox_migration_due():
         return None
-    log("Moving the Chatterbox Turbo voice engine into its own environment (.venv-engines\\chatterbox), from the "
-        "files kept on this computer…")
+    log(venv_layout.shown("Moving the Chatterbox Turbo voice engine into its own environment "
+                          "(.venv-engines\\chatterbox), from the files kept on this computer…"))
     return rebuild_chatterbox_engine(log)
 
 
@@ -1754,7 +1753,8 @@ def prove_long_paths(root: Optional[Path] = None) -> "long_paths.ProbeResult":
     """Prove, in a fresh process of the interpreter running setup, that this folder's depth really works."""
     return long_paths.verify_runtime(
         Path(REPO_ROOT if root is None else root),
-        deepest_file=max(DEEPEST_FILE_CHARS, long_paths.OMNIVOICE_DEEPEST_FILE_CHARS),
+        deepest_file=max(DEEPEST_FILE_CHARS, long_paths.OMNIVOICE_DEEPEST_FILE_CHARS,
+                         long_paths.CHATTERBOX_DEEPEST_FILE_CHARS),
         deepest_native=DEEPEST_NATIVE_LIBRARY_CHARS)
 
 
@@ -1912,121 +1912,39 @@ def preflight_report(py, log: "SetupLog") -> dict:
 # ===========================================================================
 #  Locate / install a suitable Python interpreter for the venv
 # ===========================================================================
-def _candidate_interpreters() -> list[list[str]]:
-    """Build an ordered list of interpreter **argv sequences** to probe.
-
-    Each candidate is a real argv from the moment it is created — a one-element
-    list for an executable (whose single element may legitimately contain
-    spaces) or ``["py", "-3.12"]`` for a launcher invocation. Nothing downstream
-    re-parses a command string, which is what used to shatter
-    ``C:\\Program Files\\Python312\\python.exe`` into two arguments and make a
-    machine-scope Python undiscoverable.
-    """
-    # v0.8.2 Phase 4: the app's own uv-managed Python and nothing else, on every platform. uv builds the environment
-    # only on it (``--python 3.12.15`` with managed Pythons only), so a Python that merely happens to be installed on
-    # this computer -- the py launcher, PATH, python.org, Homebrew -- is never a base any more (this retires the
-    # Windows PATH fallback and the unhashed pip route for an interpreter the lock did not describe).
-    return [[str(APP_PYTHON)]]
-
-
-def _is_path_like(token: str) -> bool:
-    """True when a token names a location rather than a command on PATH."""
-    return os.sep in token or (os.altsep is not None and os.altsep in token)
-
-
-def _candidate_is_worth_probing(argv: list[str]) -> bool:
-    """Cheap pre-spawn filter, applied to the argv itself.
-
-    Three cases, each decided on structure rather than on whether some string
-    happened to contain a space:
-
-    * a launcher invocation (``py -3.12``) is worth probing only when the
-      launcher itself resolves — HOME-PC has no ``py``, and spawning it once per
-      preferred version is pure waste;
-    * a path candidate is worth probing only if the file is actually there;
-    * a bare command is worth probing only if it resolves on PATH.
-    """
-    if not argv:
-        return False
-    head = argv[0]
-    if len(argv) > 1:
-        return shutil.which(head) is not None
-    if _is_path_like(head):
-        return Path(head).exists()
-    return shutil.which(head) is not None
-
-
 def find_suitable_python(log: SetupLog, prefer_tk: bool = True) -> Optional[list[str]]:
-    """Return the argv prefix for a Python suitable for the venv, else None.
+    """The argv of the app's own uv-managed Python (``APP_PYTHON``) when it is there and runs, else None.
 
-    Preference order:
-      1. The interpreter already running this bootstrap, when it is 3.11/3.12 and
-         (if ``prefer_tk``) GUI-capable — the launcher selected it and, on macOS,
-         verified Tk works, so the venv base stays consistent with that choice.
-      2. A discovered 3.12/3.11 that is GUI-capable.
-      3. A full-feature Python that lacks Tk (the GUI may then be unavailable).
-      4. Any 3.11+ interpreter (warning that Kokoro needs <3.13).
-
-    Every platform (v0.8.2 Phase 4; macOS since v0.8.x P1A, D1/D2): only the app's own uv-managed Python
-    (``APP_PYTHON``) is ever selected, including as the running interpreter in step 1; nothing is installed through
-    winget or Homebrew, and no Python found on the computer is used.
-
-    With ``prefer_tk=False`` (the ``--headless`` path) Tk is not required, so the
-    first 3.12/3.11 found is accepted. Returns a *list* because ``py -3.12`` is
-    two tokens.
+    The environment is built by uv on this interpreter only, which stage 0 installs from ACT's own verified archive
+    (v0.8.2 Phase 4 retired the py launcher, python.org and PATH discovery; Phase 6 removed the candidate walk that
+    was left around this one interpreter), so a Python that merely happens to be on this computer is never started.
+    The running interpreter is taken without a probe when it is the app's own. With ``prefer_tk`` (the GUI path) a
+    missing Tk is reported, but the interpreter is still returned: the command line still works. A version outside the
+    project's range is returned as a degraded fallback, never as the preferred result. A *list*, because it is an argv.
     """
-    log.line("Locating a suitable Python interpreter (3.12 preferred)…")
-
-    # 1. Prefer the running interpreter when it is already a good target. Only
-    #    accept <3.13 here so we never silently pick 3.13 over an available 3.12
-    #    (3.13 loses Kokoro); a 3.13-only system still falls through to step 4.
+    log.line("Locating the app's own Python…")
     cur_ver = sys.version_info[:2]
-    # v0.8.2 Phase 4: on every platform the running interpreter counts only when it is the app's own managed Python
-    # (a developer's ``python bootstrap.py`` on another Python must not become the environment's base).
     if sys.executable and is_full_feature_python(cur_ver) and _is_app_python(sys.executable):
         if not prefer_tk or _tcl_tk_ok([sys.executable]):
             log.line(f"  Using the current interpreter: {sys.executable} "
                      f"(Python {cur_ver[0]}.{cur_ver[1]})")
             return [sys.executable]
-
-    best_any: Optional[list[str]] = None      # a >=3.11 but out-of-range fallback
-    pref_no_tk: Optional[list[str]] = None    # a full-feature Python that lacks Tk
-    for argv in _candidate_interpreters():
-        if not _candidate_is_worth_probing(argv):
-            continue
-        ver = _interp_version_argv(argv)
-        if ver is None:
-            continue
-        ver_str = f"{ver[0]}.{ver[1]}"
-        if is_full_feature_python(ver):
-            if not prefer_tk or _tcl_tk_ok(argv):
-                log.line(f"  Found GUI-capable Python {ver_str}: {_shown(argv)}")
-                return argv
-            if pref_no_tk is None:
-                pref_no_tk = argv
-        elif ver >= FULL_FEATURE_MIN and best_any is None:
-            best_any = argv
-
-    # 3. A full-feature Python exists but has no Tk.
-    if pref_no_tk is not None:
-        log.line(f"  Using {_shown(pref_no_tk)} (GUI may be unavailable; the "
-                 "command line still works).")
-        return pref_no_tk
-
-    if best_any is not None:
-        bv = _interp_version_argv(best_any)
-        # Returned, but never as the preferred fully-compatible answer: outside
-        # >=3.11,<3.13 the pinned Kokoro/Chatterbox wheels do not install, so
-        # this is a degraded target that setup then tries to replace with 3.12.
-        shown = f"{bv[0]}.{bv[1]}" if bv else "unknown"
-        log.line(f"  No fully compatible Python ({FULL_FEATURE_MIN[0]}."
-                 f"{FULL_FEATURE_MIN[1]}–{FULL_FEATURE_BELOW[0]}."
-                 f"{FULL_FEATURE_BELOW[1] - 1}) found; Python {shown} is a "
-                 "degraded fallback — local Kokoro/Chatterbox voices are "
-                 "unavailable on it.")
-        return best_any
-    log.line("  No suitable Python found on this system.")
-    return None
+    argv = [str(APP_PYTHON)]
+    ver = _interp_version_argv(argv) if Path(argv[0]).exists() else None
+    if ver is None:
+        log.line("  No suitable Python found: the app's own Python is missing from this folder or does not run.")
+        return None
+    ver_str = f"{ver[0]}.{ver[1]}"
+    if not is_full_feature_python(ver):
+        log.line(f"  No fully compatible Python ({FULL_FEATURE_MIN[0]}.{FULL_FEATURE_MIN[1]}–{FULL_FEATURE_BELOW[0]}."
+                 f"{FULL_FEATURE_BELOW[1] - 1}) found; Python {ver_str} is a degraded fallback — local "
+                 "Kokoro/Chatterbox voices are unavailable on it.")
+        return argv
+    if prefer_tk and not _tcl_tk_ok(argv):
+        log.line(f"  Using {_shown(argv)} (GUI may be unavailable; the command line still works).")
+        return argv
+    log.line(f"  Found Python {ver_str}: {_shown(argv)}")
+    return argv
 
 
 def _is_app_python(executable) -> bool:
@@ -2668,7 +2586,7 @@ _PIP_NAME = {
 # Chatterbox's import used to prove numpy along the way.
 REQUIRED_IMPORTS = ["edge_tts", "pydub", "fitz", "mutagen", "PIL", "nltk", "numpy", "soundfile"]
 
-# Imports that requirements.txt gates to Python <3.13. On a newer interpreter the
+# Imports that the lock gates to Python <3.13. On a newer interpreter the
 # wheel is legitimately absent, so probing it would report a false failure and
 # trigger a reinstall that cannot succeed. Skip them there instead. (Empty since v0.8.2 Phase 5D: Chatterbox, the
 # last such import, left the base environment.)
@@ -3594,7 +3512,7 @@ def run_setup(progress: Callable[[int, str], None], log: SetupLog,
     progress(2, "Installing packages (largest step — please wait)…")
     # One owner for pip → real import proof → stamp, shared with the drift path.
     # The environment is bound to the pins it was just built from only once those
-    # pins are proved to import, so a later release that changes requirements.txt
+    # pins are proved to import, so a later release that changes the lock
     # is detected instead of ignored, and a broken install is never remembered as
     # a success.
     ok_req, reason = reconcile_requirements(log)
@@ -4463,7 +4381,7 @@ def _launch_with_kokoro_healthcheck(*, allow_repair_handoff: bool = True,
         #      only thing that catches a module whose spec is fine but whose
         #      import raises (damaged native extension, missing DLL, broken
         #      import-time initialisation). None of those changes
-        #      requirements.txt, so without this a fingerprint match would hide
+        #      the lock, so without this a fingerprint match would hide
         #      them for as long as the pins stayed still.
         #
         # The proof costs ~6.8 s and is therefore not on every launch; the
@@ -4580,8 +4498,8 @@ def _check_kokoro_engine(notices: list[str]) -> None:
         notices.append(kokoro_unverified_message(reason))
     elif not ok:
         fix = ("" if "application control" in reason.lower() or "4551" in reason else
-               " Starting the app again on another day repeats the repair; the setup log is in "
-               "files\\runtime-data\\logs.")
+               venv_layout.shown(" Starting the app again on another day repeats the repair; the setup log is in "
+                                 "files\\runtime-data\\logs."))
         notices.append(
             f"The local Kokoro AI voices are unavailable: {kokoro_failure_message(reason)}. Edge TTS and "
             f"the other voices still work.{fix}")
@@ -4890,8 +4808,7 @@ def _self_test() -> int:
     LOG.line(f"[self-test] REPO_ROOT        = {REPO_ROOT}")
     LOG.line(f"[self-test] VENV_DIR         = {VENV_DIR} (exists={VENV_DIR.exists()})")
     LOG.line(f"[self-test] venv_is_valid    = {venv_is_valid()}")
-    LOG.line(f"[self-test] requirements.txt = {REQUIREMENTS_FILE} "
-             f"(exists={REQUIREMENTS_FILE.exists()})")
+    LOG.line(f"[self-test] uv.lock          = {UV_LOCK_FILE} (exists={UV_LOCK_FILE.exists()})")
     LOG.line(f"[self-test] HF_HOME          = {os.environ.get('HF_HOME')}")
     # Exercise the Kokoro health-check path (detection only — never installs here; v0.8.2 Phase 5C: its own environment).
     kokoro_state = kokoro_env.assess(REPO_ROOT)

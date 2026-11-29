@@ -81,8 +81,7 @@ class Tree:
         shutil.copytree(REPO_ROOT / "scripts" / "shared", root / "scripts" / "shared",
                         ignore=shutil.ignore_patterns("__pycache__"))
         # v0.8.2 Phase 4: the gate's pytest pin is the base project's dev group (pyproject.toml), its lock beside it.
-        for name in ("scripts/requirements.txt", "scripts/requirements-lock-windows-py312.txt", "config.toml",
-                     "pyproject.toml", "uv.lock"):
+        for name in ("config.toml", "pyproject.toml", "uv.lock"):
             shutil.copyfile(REPO_ROOT / name, root / name)
         self.write("scripts/launcher.py", "# the entry point config.toml names\n")
         for name in ("Briefing.md", "Decisions.md", "Feature-Map.md", "Handoff.md"):
@@ -98,9 +97,9 @@ class Tree:
         # This small tree carries a one-feature seed inventory, so it does not require the reviewed one. The real policy does
         # (test_verification_coverage pins that), and test_an_unreviewed_inventory_stops_a_full_run turns it on here.
         policy["coverage"] = {"require_reviewed_inventory": False}
-        # v0.8.2 Phase 5C: the deps check runs uv lock --check with the copy's own uv and managed Python, which this small
-        # tree does not carry; it still judges the pins. The real policy runs it (test_base_packages pins that).
-        policy["deps"] = {"uv_lock_check": False}
+        # The deps check runs uv lock --check with the copy's own uv and managed Python, which this small tree does not
+        # carry: as a declared synthetic fixture (above) it still judges the pins and reports the lock check NOT RUN. No
+        # policy setting turns it off (v0.8.2 Phase 6; test_dependency_locks.py pins that).
         policy["process"] = {"drain_seconds": 3, "kill_wait_seconds": 10}
         policy["stages"] = {"preflight": {"timeout_seconds": 60}, "collect": {"timeout_seconds": 90, "stall_seconds": 60},
                             "pytest": {"timeout_seconds": 120, "stall_seconds": 60},
@@ -1641,8 +1640,7 @@ def test_no_active_caller_depends_on_the_retired_gate_path():
     What may still name it, and why: the plans and the permanent history record past commands and stay true as history;
     so do the review reports kept as Markdown in ``files/dev-work/phase9-remote-review/`` (v0.7.2 Phase 9: an independent
     reviewer's report is never edited afterwards, and two say the retired path was not run); this test and the packaging
-    test assert its absence; and one comment in ``scripts/requirements.txt`` is byte-hash-locked into setup (editing it
-    would make every installed environment look stale), so it waits for the next dependency change.
+    test assert its absence. (``scripts/requirements.txt``, whose one comment named it, was retired in v0.8.2 Phase 6.)
     """
     assert not (REPO_ROOT / "scripts" / "verify.py").exists()
     done = subprocess.run(["git", "grep", "-l", "-F", "scripts/verify.py"], cwd=REPO_ROOT, capture_output=True, text=True,
@@ -1655,7 +1653,7 @@ def test_no_active_caller_depends_on_the_retired_gate_path():
 def active_callers_of_the_retired_path(listed: str) -> list[str]:
     """Of ``git grep -l`` output naming ``scripts/verify.py``, the paths that are not history or the tests asserting absence."""
     allowed = {"files/tests/test_verification_gate_contract.py", "files/tests/test_release_packaging.py",
-               "scripts/requirements.txt", "md-instructions/Handoff.md", "md-instructions/Decisions.md",
+               "md-instructions/Handoff.md", "md-instructions/Decisions.md",
                "md-instructions/Changelog.md", "md-instructions/Briefing.md"}
     return [path for path in listed.splitlines()
             if path not in allowed and not path.startswith(("files/plans/", "files/release-history/", "files/documentation-history/"))

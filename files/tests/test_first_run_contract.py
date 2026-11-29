@@ -159,7 +159,7 @@ def test_the_bootstrap_probes_only_the_apps_own_python(monkeypatch):
     """
     monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
     monkeypatch.setenv("LOCALAPPDATA", r"C:\Users\someone\AppData\Local")
-    assert bootstrap._candidate_interpreters() == [[str(bootstrap.APP_PYTHON)]]
+    assert not hasattr(bootstrap, "_candidate_interpreters"), "no discovery walk: the app's own Python is the only base"
     assert bootstrap.APP_PYTHON == bootstrap.uv_runner.managed_python(bootstrap.REPO_ROOT)
 
 

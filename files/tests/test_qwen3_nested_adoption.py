@@ -18,8 +18,8 @@ the real runtime folder.
 
 **v0.8.2 Phase 5A.** New installs now go to the independent ``.venv-engines/qwen3``, built by uv from the engine's
 locked project on this copy's managed CPython (``tts.qwen3_setup._install_uv_environment``); the base-interpreter
-checks above belonged to the retired ``python -m venv`` + pip installer and live on only behind the test-only sealed
-seam. What this module still proves: an earlier version's nested engine keeps working and is judged exactly as before
+checks above belonged to the retired ``python -m venv`` + pip installer (the test-only sealed seam that still used
+them was retired in Phase 6). What this module still proves: an earlier version's nested engine keeps working and is judged exactly as before
 until the new one is installed; nothing is created through a link; and an install and a repair of the app's own
 environment still refuse each other in both orders -- now with the engine beside ``.venv``, which a repair never
 touches.
@@ -446,6 +446,8 @@ _INSTALLER = textwrap.dedent("""
     rt.repo_root = lambda: root
     rt.MACHINE_GUARD_NAME = guard
     uv_runner.uv_problem = lambda root, platform=None: ""  # the stand-in uv is never run: its identity is answered
+    from tts import qwen3_wheels
+    qwen3_wheels.total_bytes = lambda: 32  # the sandbox's stand-in uv.lock names no artifacts: its size is answered
 
     def runner(cmd, *, env, cwd, on_line, cancel_check=None):
         cmd = [str(c) for c in cmd]
@@ -503,7 +505,6 @@ def first_install(env, sandbox, monkeypatch):
         return made
 
     monkeypatch.setattr(bootstrap, "create_venv", create_a_real_looking_parent)
-    (sandbox / "scripts" / "qwen3-requirements.txt").write_bytes(b"torch==1.0\n")
     base = sandbox.parent / f"{sandbox.name}-base" / "python.exe"
     base.parent.mkdir(parents=True, exist_ok=True)
     base.write_bytes(b"base interpreter")

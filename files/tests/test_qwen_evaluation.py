@@ -1658,9 +1658,15 @@ def test_dev_tooling_imports_without_qwen_or_torch():
 def test_production_requirements_and_release_packaging_ignore_the_evaluation_tooling():
     import re
 
-    lines = (REPO_ROOT / "scripts" / "requirements.txt").read_text(encoding="utf-8", errors="replace").splitlines()
-    names = {re.split(r"[=<>!~\[ ;]", ln.strip())[0].lower().replace("_", "-")
-             for ln in lines if ln.strip() and not ln.lstrip().startswith("#")}
+    import tomllib
+
+    # v0.8.2 Phase 6: what scripts/requirements.txt pinned is now the base project and the two engine projects split
+    # out of it (Kokoro 5C, Chatterbox 5D); the Qwen3 engine was always its own environment.
+    lines = []
+    for project in (REPO_ROOT / "pyproject.toml", REPO_ROOT / "scripts" / "tts" / "engines" / "kokoro" / "pyproject.toml",
+                    REPO_ROOT / "scripts" / "tts" / "engines" / "chatterbox" / "pyproject.toml"):
+        lines += tomllib.loads(project.read_text(encoding="utf-8"))["project"]["dependencies"]
+    names = {re.split(r"[=<>!~\[ ;]", ln.strip())[0].lower().replace("_", "-") for ln in lines if ln.strip()}
     assert not names & {"qwen-tts", "gradio", "openai-whisper", "onnxruntime", "sox", "accelerate"}
     assert "torch" in names and "transformers" in names  # the production stack the evaluation must not disturb
     constraints = (TOOLS / "qwen_eval_constraints.txt").read_text(encoding="utf-8")

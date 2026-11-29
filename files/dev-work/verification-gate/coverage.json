@@ -677,7 +677,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_edge_tts_pin.py::test_requirements_pin_edge_tts_once_at_the_fixed_version"
+            "test": "files/tests/test_edge_tts_pin.py::test_the_base_project_and_its_lock_pin_edge_tts_at_the_fixed_version"
           },
           {
             "kind": "native",
@@ -5831,7 +5831,7 @@
         "all_of": [
           {
             "kind": "behavior",
-            "test": "files/tests/test_kokoro_uv_project.py::test_on_each_platform_the_lock_installs_exactly_the_v0_8_1_kokoro_set[windows]"
+            "test": "files/tests/test_kokoro_uv_project.py::test_on_each_platform_the_lock_installs_the_qualified_kokoro_set[windows]"
           },
           {
             "kind": "behavior",
@@ -5929,7 +5929,7 @@
         "all_of": [
           {
             "kind": "behavior",
-            "test": "files/tests/test_chatterbox_uv_project.py::test_on_windows_the_lock_installs_exactly_the_v0_8_1_chatterbox_set"
+            "test": "files/tests/test_chatterbox_uv_project.py::test_on_windows_the_lock_installs_the_qualified_chatterbox_set"
           },
           {
             "kind": "behavior",
@@ -5985,19 +5985,10 @@
         {
           "path": "scripts/tts/qwen3_wheels.py",
           "symbols": [
-            "reviewed",
-            "wheels",
+            "UNSIZED_BYTES",
             "total_bytes",
             "earlier_store",
             "discard_earlier_store"
-          ]
-        },
-        {
-          "path": "scripts/tts/qwen3_package_manifest.py",
-          "symbols": [
-            "load_manifest",
-            "effective_lock",
-            "ReviewedManifest"
           ]
         },
         {
@@ -6052,7 +6043,7 @@
       ],
       "contracts": [
         "v0.8.2 Phase 5A: a new or rebuilt engine is built at .venv-engines/qwen3 by uv -- uv venv on this copy's managed CPython 3.12.15, then uv sync --locked --no-dev --no-cache --compile-bytecode --link-mode copy of scripts/tts/engines/qwen3/uv.lock -- never from the app's own interpreter and never inside .venv; CustomVoice and Base share this one environment.",
-        "The lock installs exactly the 89 artifacts v0.8.1 reviewed (scripts/qwen3-requirements.txt and scripts/qwen3-artifacts.json stay its parity references): torch and torchaudio 2.10.0+cu128 only from the explicit CUDA 12.8 index, sox as ACT's commit-pinned derivative wheel, Windows x64 only, nothing built from source, no other index.",
+        "The lock installs exactly the 89 artifacts v0.8.1 reviewed (pinned by count and digest in files/tests/test_dependency_locks.py since v0.8.2 Phase 6 retired the parity references scripts/qwen3-requirements.txt and scripts/qwen3-artifacts.json; the download shown before an install is read from the lock, with the three sizes it cannot state named in qwen3_wheels.UNSIZED_BYTES, and an earlier engine is still judged by the v0.8.1 requirement identity, qwen3_runtime.V081_REQUIREMENTS_SHA256): torch and torchaudio 2.10.0+cu128 only from the explicit CUDA 12.8 index, sox as ACT's commit-pinned derivative wheel, Windows x64 only, nothing built from source, no other index.",
         "No Qwen3 package cache is kept: a failed or cancelled install keeps no packages and the next one downloads them again; the download stated before an install is every reviewed wheel. The wheel store of v0.7.0-v0.8.1 is removed after a successful install, only when its record shows it is this app's.",
         "The engine is in use only once installed to the end: created, synced, every installed file checked against its RECORD, the worker's probe passed, then the receipt (lock, interpreter, profile) and last the install record. It is ready only with that record, as this copy's own uv-built environment on the managed CPython at its own place through no link, for the current lock, with a current receipt; otherwise the status says to repair.",
         "An engine of an earlier version (.venv/engines/qwen3 from v0.7.0-v0.8.1, or .venv-qwen3) keeps working unchanged until the new one is installed to the end; a new install that was interrupted or failed never takes over, and a repair finishes it. Then the nested engine is moved whole to files/runtime-data/qwen3/set-aside/ beside a note (never deleted; left in place while a file in it is in use); .venv-qwen3 is never moved or deleted.",
@@ -6064,13 +6055,13 @@
         "files/tests/test_qwen3_setup.py",
         "files/tests/test_release_installer.py",
         "files/tests/test_qwen3_runtime.py",
-        "files/tests/test_qwen3_package_manifest.py",
         "files/tests/test_qwen3_environment_layout.py",
         "files/tests/test_qwen3_nested_adoption.py",
         "files/tests/test_qwen3_worker.py",
         "files/tests/test_normal_exit_group_retirement.py",
         "files/tests/test_engine_env.py",
-        "files/tests/test_qwen3_uv_project.py"
+        "files/tests/test_qwen3_uv_project.py",
+        "files/tests/test_dependency_locks.py"
       ],
       "journeys": [],
       "verification": {
@@ -6081,7 +6072,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_package_manifest.py::test_manually_forged_manifest_cannot_insert_package_options_or_alternative_hashes"
+            "test": "files/tests/test_dependency_locks.py::test_each_lock_installs_exactly_its_qualified_set[qwen3-win32]"
           },
           {
             "kind": "qualification",
@@ -6101,11 +6092,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_uv_project.py::test_every_locked_version_is_exactly_the_reviewed_requirements_pin"
+            "test": "files/tests/test_qwen3_uv_project.py::test_every_locked_version_is_exactly_its_own_constraint"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_uv_project.py::test_every_reviewed_wheel_is_in_the_lock_by_its_exact_file_and_hash"
+            "test": "files/tests/test_qwen3_uv_project.py::test_what_installs_on_windows_is_a_wheel_of_every_package_by_its_exact_hash"
           },
           {
             "kind": "behavior",
@@ -6154,6 +6145,14 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_release_installer.py::test_the_earlier_wheel_store_is_given_back_only_when_it_is_this_apps"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_qwen3_uv_project.py::test_the_download_size_shown_before_an_install_is_every_locked_wheel"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_qwen3_uv_project.py::test_an_earlier_engine_is_still_judged_by_the_v0_8_1_pins_identity"
           }
         ]
       },
@@ -6333,7 +6332,6 @@
             "LICENSE_SUMMARY",
             "TOKENIZER_ATTRIBUTION",
             "HARDWARE_DISCLOSURE",
-            "wheels",
             "model_file_states",
             "verify_model_files",
             "model_bad_files",
@@ -6356,10 +6354,6 @@
             "engine_venv_dir",
             "project_dir",
             "lock_identity",
-            "packages_path",
-            "load_packages",
-            "packages_problems",
-            "package_set",
             "pinned_packages",
             "engine_identity_problem",
             "assess_install",
@@ -6369,7 +6363,12 @@
             "read_nested_receipt",
             "write_nested_receipt",
             "engine_installed_bytes",
-            "install_temp_bytes"
+            "install_temp_bytes",
+            "lock_platform",
+            "locked_filenames",
+            "UNSIZED_BYTES",
+            "wheels_total_bytes",
+            "packages_sha256"
           ]
         },
         {
@@ -6398,7 +6397,7 @@
       "contracts": [
         "OmniVoice - Six Cloned Voices is the fifth optional component, last and unchecked; the other four keep their order, labels and defaults; it is offered by the existing first-run window and Install & Continue, never by a separate installer, launcher or button.",
         "Its licence and hardware terms are shown on the review screen before any consent -- Apache-2.0 engine code, CC-BY-NC non-commercial model weights, and the audio tokenizer's Boson Higgs Audio 2 Community License with its attribution, Notice-file and acceptable-use terms and its 100,000 annual active-user threshold -- and a View licence terms window opens each text at its pinned revision; reading them is never a consent.",
-        "A fresh install (v0.8.2 Phase 5B) downloads only the pinned model's 11 files, each by URL, size and SHA-256, within the consented byte budget, then builds .venv-engines/omnivoice with uv at its final place beside the app's environment, never inside it: uv venv on this copy's managed CPython 3.12.15, then uv sync --locked --no-dev --no-cache --compile-bytecode of scripts/tts/engines/omnivoice (exactly the 88 v0.8.1 Windows artifacts, torch and torchaudio 2.8.0+cu128 only from the explicit CUDA 12.8 index; the 86 PyPI artifacts on an Apple Silicon Mac); it checks every installed file against its RECORD, proves the engine (versions, isolation, imports, a CUDA kernel and an offline model load) and only then writes the environment's own receipt and, last, the install receipt (uv-engine-receipt.json, version 3, bound to that folder and the engine's lock); readiness requires both. The model and its licences are pinned in omnivoice_manifest.json; the package sets of v0.8.1 stay only as uv.lock's parity reference and the source of the stated download size (omnivoice_packages.json).",
+        "A fresh install (v0.8.2 Phase 5B) downloads only the pinned model's 11 files, each by URL, size and SHA-256, within the consented byte budget, then builds .venv-engines/omnivoice with uv at its final place beside the app's environment, never inside it: uv venv on this copy's managed CPython 3.12.15, then uv sync --locked --no-dev --no-cache --compile-bytecode of scripts/tts/engines/omnivoice (exactly the 88 v0.8.1 Windows artifacts, torch and torchaudio 2.8.0+cu128 only from the explicit CUDA 12.8 index; the 86 PyPI artifacts on an Apple Silicon Mac); it checks every installed file against its RECORD, proves the engine (versions, isolation, imports, a CUDA kernel and an offline model load) and only then writes the environment's own receipt and, last, the install receipt (uv-engine-receipt.json, version 3, bound to that folder and the engine's lock); readiness requires both. The model and its licences are pinned in omnivoice_manifest.json; since v0.8.2 Phase 6 the lock is the one package list: what an engine is judged by and the download shown before an install are read from it (shared.engine_env), with the two Windows sizes it cannot state named in omnivoice_runtime.UNSIZED_BYTES; omnivoice_packages.json is retired and an earlier engine is still judged by its v0.8.1 package-set identity (omnivoice_runtime.V081_PACKAGES_SHA256).",
         "An environment at .venv-engines/omnivoice that uv built on this copy's managed CPython and that holds exactly the locked set is adopted after a RECORD check and the same proof, without downloading, rebuilding or changing it; a damaged file is found before the proof and nothing is adopted. A broken environment is replaced only under repair consent: one this app's own receipt says it built is removed and built again, anything else is moved aside whole to files/runtime-data/omnivoice/set-aside (never deleted). No package cache is kept: a cancelled or failed sync leaves an unfinished environment that the next repair syncs again in place, and a killed operation's partial downloads are cleared by the next install.",
         "No NVIDIA GPU makes it unsupported and an unchecked GPU unverified, and neither can be consented; Cancel at any step records nothing; a GPU, memory, timeout or busy failure rejects nothing, and Smart App Control first-load refusals are retried.",
         "An earlier sibling .venv-omnivoice is recognised and named, and never used, adopted, repaired, moved into place or deleted; its version-1 receipt never vouches for the new engine. The engine is built again in .venv-engines/omnivoice and proved first; only then is the sibling moved whole, with its old receipt and a note, to files/runtime-data/omnivoice/set-aside. A failure, cancel or interruption before that, a link, or a sibling that cannot be moved leaves it exactly where it was, and the install still stands. v0.8.2 Phase 5B: an engine v0.8.0-v0.8.1 installed at .venv/engines/omnivoice stays the one in use, untouched, until the new engine is installed to the end; only then is it moved whole, with its version-2 receipt and RETIRED-READ-ME.txt, to set-aside/nested-omnivoice-*; an interrupted or failed replacement leaves it in use and byte-identical, and one that cannot be moved stays, unused, and is said.",
@@ -6408,7 +6407,8 @@
       "selection": [
         "files/tests/test_omnivoice_setup.py",
         "files/tests/test_omnivoice_layout.py",
-        "files/tests/test_omnivoice_uv_project.py"
+        "files/tests/test_omnivoice_uv_project.py",
+        "files/tests/test_dependency_locks.py"
       ],
       "journeys": [],
       "verification": {
@@ -6631,11 +6631,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_uv_project.py::test_on_each_platform_the_lock_installs_exactly_the_v0_8_1_set[mac]"
+            "test": "files/tests/test_omnivoice_uv_project.py::test_on_each_platform_the_lock_installs_the_qualified_count_and_the_app_reads_it_alike[mac]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_uv_project.py::test_on_each_platform_the_lock_installs_exactly_the_v0_8_1_set[windows]"
+            "test": "files/tests/test_omnivoice_uv_project.py::test_on_each_platform_the_lock_installs_the_qualified_count_and_the_app_reads_it_alike[windows]"
           },
           {
             "kind": "behavior",
@@ -6651,15 +6651,15 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_uv_project.py::test_every_package_is_pinned_by_a_constraint_to_the_version_v0_8_1_reviewed"
+            "test": "files/tests/test_omnivoice_uv_project.py::test_every_package_is_pinned_by_a_constraint_to_the_version_it_installs"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_uv_project.py::test_the_download_shown_before_an_install_is_every_pinned_wheel_of_this_platform"
+            "test": "files/tests/test_omnivoice_uv_project.py::test_the_download_shown_before_an_install_is_every_locked_wheel_of_this_platform"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_uv_project.py::test_the_model_manifest_holds_only_the_model_and_the_package_reference_only_packages"
+            "test": "files/tests/test_omnivoice_uv_project.py::test_the_model_manifest_holds_only_the_model_and_no_package_list_is_shipped"
           },
           {
             "kind": "behavior",
@@ -6672,6 +6672,10 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_omnivoice_uv_project.py::test_the_production_sync_is_locked_cacheless_compiled_and_never_hardlinks[darwin-clone]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_omnivoice_layout.py::test_folder_names_in_messages_a_mac_reads_use_its_separator"
           }
         ]
       },
@@ -7039,157 +7043,6 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_qwen3_runtime.py::test_full_verification_catches_same_size_corruption_that_the_cheap_check_cannot"
-          }
-        ]
-      },
-      "exceptions": []
-    },
-    {
-      "id": "ACT.TTS.SETUP.V3-PLANNING",
-      "tool": "tts-audiobook",
-      "title": "v3 authoritative planner and read-only workers (not wired)",
-      "release_required": false,
-      "applicability": {
-        "platforms": [
-          "windows"
-        ]
-      },
-      "source": [
-        {
-          "path": "scripts/tts/optional_setup_authority.py",
-          "symbols": [
-            "Planner",
-            "Planner.plan",
-            "Planner.acquire_disposable",
-            "observe",
-            "file_state"
-          ]
-        },
-        {
-          "path": "scripts/tts/optional_setup_planning_worker_v3.py",
-          "symbols": [
-            "main",
-            "DisposablePlanningContext"
-          ]
-        },
-        {
-          "path": "scripts/tts/optional_setup_readonly_worker_v3.py",
-          "symbols": [
-            "main"
-          ]
-        }
-      ],
-      "contracts": [
-        "The v3 planning worker's entry is disabled without an injected disposable context (exit code 2) and has no confirmation, installer or acquirer path.",
-        "Changed or forged v3 terms never spend a consent and fetch nothing; an all-ready plan is a no-op and planning spends nothing.",
-        "The read-only worker observes without filesystem writes, sockets or subprocesses and publishes only to its fixed exchange."
-      ],
-      "selection": [
-        "files/tests/test_optional_setup_authority.py",
-        "files/tests/test_optional_setup_planning_worker_v3.py",
-        "files/tests/test_optional_setup_readonly_context_v3.py"
-      ],
-      "journeys": [],
-      "verification": {
-        "all_of": [
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_planning_worker_v3.py::test_worker_entry_without_context_is_disabled"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_authority.py::test_forged_or_changed_v3_terms_never_spend[forged]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_authority.py::test_all_ready_is_no_operation_and_normal_planning_does_not_spend"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_readonly_context_v3.py::test_real_readonly_context_planner_without_fixture_adapters"
-          }
-        ]
-      },
-      "exceptions": []
-    },
-    {
-      "id": "ACT.TTS.SETUP.V3-LOCKED-EXECUTION",
-      "tool": "tts-audiobook",
-      "title": "v3 sealed package and engine authority (not wired)",
-      "release_required": false,
-      "applicability": {
-        "platforms": [
-          "windows"
-        ]
-      },
-      "source": [
-        {
-          "path": "scripts/tts/qwen3_engine_authority.py",
-          "symbols": [
-            "preflight",
-            "snapshot",
-            "execution",
-            "current",
-            "_Execution.removal"
-          ]
-        },
-        {
-          "path": "scripts/tts/qwen3_packages.py",
-          "symbols": [
-            "VerifiedPackageSet",
-            "sealed_packages",
-            "checked",
-            "pip_command",
-            "consumer_finished"
-          ]
-        },
-        {
-          "path": "scripts/tts/qwen3_package_manifest.py",
-          "symbols": [
-            "verified_wheel_lock",
-            "verify_local",
-            "supply_reference"
-          ]
-        },
-        {
-          "path": "scripts/tts/spacy_consumer.py",
-          "symbols": [
-            "DisposableConsumer",
-            "DisposableConsumer.qualify",
-            "production_consumer",
-            "verify_source"
-          ]
-        }
-      ],
-      "contracts": [
-        "Packages can be consumed only under a held InstallLock and a live, spent operation; receipts, paths or plain objects grant nothing.",
-        "A rebuild never treats a missing or uncertain engine as approved damage.",
-        "The spaCy consumer is disposable-only: production v1 terms never grant it main-environment authority."
-      ],
-      "selection": [
-        "files/tests/test_qwen3_offline_engine.py",
-        "files/tests/test_qwen3_packages.py",
-        "files/tests/test_spacy_consumer.py",
-        "files/tests/test_qwen3_package_manifest.py"
-      ],
-      "journeys": [],
-      "verification": {
-        "all_of": [
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_offline_engine.py::test_no_consumption_without_install_lock_or_live_spent_operation"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_packages.py::test_receipts_and_plain_objects_cannot_grant_consumption[None]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_offline_engine.py::test_rebuild_never_treats_missing_or_uncertain_as_approved_damage[uncertain]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_spacy_consumer.py::test_production_v1_terms_never_grant_main_consumer_authority"
           }
         ]
       },
@@ -22930,7 +22783,7 @@
         }
       ],
       "contracts": [
-        "Every approved button takes one of four outlined colour roles from its stable action: red (stop, discard, clear, remove, reset), green (start, build, save, install), yellow (pause, resume, retry) or blue (Book Previous, Next, Add and Duplicate, repair, review and developer tools); every other button, and the application's own navigation, stays normal. The roles are the owner's 146-control matrix, and the ten blue Book controls are MP3 Tool and M4B Maker Previous, Next, Add Book and Duplicate Book, and M4B Metadata Previous and Next.",
+        "Every approved button takes one of four outlined colour roles from its stable action: red (stop, discard, clear, remove, reset), green (start, build, save, install), yellow (pause, resume, retry) or blue (Book Previous, Next, Add and Duplicate, repair, review and developer tools); every other button, and the application's own navigation, stays normal. The roles are the owner's 146-control matrix and v0.8.2 Phase 6's one addition (Remove Earlier-Version Files…, red like its neighbour Clear Downloaded Data): 147, and the ten blue Book controls are MP3 Tool and M4B Maker Previous, Next, Add Book and Duplicate Book, and M4B Metadata Previous and Next.",
         "A role colours only the text and the border. Its background is a neutral grey in every state (resting, hover, pressed, focused, selected, default and disabled), in Light and in Dark; nothing ever fills with red, green, yellow or blue.",
         "Role text meets 4.5:1 on its own background in every live state; a disabled button shows the neutral disabled text and border, never its role colour; a keyboard-focused button keeps its role border and shows the focus ring.",
         "A button keeps its role through a live Light/Dark switch, with no widget rebuilt.",
@@ -22954,7 +22807,7 @@
         "all_of": [
           {
             "kind": "behavior",
-            "test": "files/tests/test_button_roles.py::test_the_inventory_is_146_controls_with_appendix_a_counts"
+            "test": "files/tests/test_button_roles.py::test_the_inventory_is_147_controls_with_appendix_a_counts_and_phase_6_s_one"
           },
           {
             "kind": "behavior",
@@ -24241,8 +24094,6 @@
             "install_python",
             "is_full_feature_python",
             "_is_kokoro_compatible",
-            "_candidate_interpreters",
-            "_candidate_is_worth_probing",
             "probe_capabilities",
             "_tcl_tk_ok",
             "preflight_report",
@@ -24343,7 +24194,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_bootstrap_python_selection.py::test_the_only_candidate_on_every_platform_is_the_apps_own_python"
+            "test": "files/tests/test_bootstrap_python_selection.py::test_the_apps_own_python_is_the_managed_one"
           },
           {
             "kind": "behavior",
@@ -24380,6 +24231,10 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_bootstrap_host.py::test_cmd_really_mangles_a_percent_encoded_url_passed_through_call_and_not_one_passed_by_name"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_bootstrap_python_selection.py::test_the_retired_discovery_walk_is_gone"
           }
         ]
       },
@@ -24836,34 +24691,34 @@
           ]
         },
         {
-          "path": "scripts/shared/base_packages.py",
+          "path": "scripts/shared/engine_env.py",
           "symbols": [
-            "parse_lock",
-            "lock_problems",
-            "requirement_pins",
-            "lock_applies",
-            "lock_path",
-            "requirement_text",
-            "lock_target"
+            "LockedArtifact",
+            "LOCK_PLATFORMS",
+            "LockUnreadable",
+            "canonical_name",
+            "locked_artifacts",
+            "locked_versions",
+            "lock_download_bytes"
           ]
         }
       ],
       "contracts": [
         "The base environment is installed only by `uv sync --locked` of the root pyproject.toml and uv.lock (one lock for Windows x86-64 and Apple Silicon macOS), with the pinned uv 0.13.10 on exactly the managed CPython 3.12.15, an explicit user or dev profile, link mode copy on Windows and clone on macOS (never a hard link), and bytecode compiled at install",
-        "Every locked artifact carries its SHA-256, the two source-only builds are hash-pinned too, and uv refuses a file whose hash differs; the lock is a parity translation of the v0.8.1 hash locks (same releases, same hashes)",
+        "Every locked artifact carries its SHA-256, the two source-only builds are hash-pinned too, and uv refuses a file whose hash differs; the lock is a parity translation of the v0.8.1 hash locks (same releases, same hashes; held since Phase 6 by the qualified-set digests)",
         "Every uv call runs through scripts/shared/uv_runner.py: inherited UV_/PIP_/PYTHON*/SSL_CERT_ and activation settings are dropped, uv's cache, Python downloads and scratch stay inside the app folder, and a sync targets only .venv or an engine environment under .venv-engines",
         "A sync runs offline from the persistent repair cache (files/runtime-data/uvc) first; only when the cache lacks a file is the person asked, once and on the main thread (a person's answer stands for the rest of that process), and a yes syncs online once; a no, no one to ask, or any other failure downloads nothing",
         "A package whose kept files are themselves damaged is fetched again only after consent, and only after its cache entries are removed (uv cache clean <package>), since a revalidation alone reinstalls the same damaged unpacked files; a no removes and downloads nothing",
         "The cache is tidied (uv cache prune) only after a real successful sync, never after a failed one",
         "The dev profile adds the dev group, whose one pytest pin is the gate's only pytest pin; a chosen profile is kept by every sync and never inferred from pytest",
-        "scripts/requirements.txt, its two v0.8.1 hash locks and base_packages.py are kept only as the developer lock generator's input until that seam is removed (Handoff seam table); the app never installs from them"
+        "v0.8.2 Phase 6 retired scripts/requirements.txt, its two v0.8.1 hash locks, base_packages.py and the lock generator: each project's pyproject.toml and uv.lock are the only package list; files/tests/test_dependency_locks.py pins what every lock installs (count and digest per platform), holds the app's own stdlib lock reader (shared.engine_env: versions, files and sizes) to an independent walk, and keeps every engine package out of the base; the deps check runs uv lock --check on every project with no switch"
       ],
       "selection": [
         "files/tests/test_uv_provisioning.py",
-        "files/tests/test_base_packages.py",
         "files/tests/test_macos_foundation.py",
         "files/tests/test_bootstrap_import_validation.py",
-        "files/tests/test_normal_exit_group_retirement.py"
+        "files/tests/test_normal_exit_group_retirement.py",
+        "files/tests/test_dependency_locks.py"
       ],
       "journeys": [],
       "verification": {
@@ -24926,11 +24781,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_base_packages.py::test_uv_lock_carries_every_hash_locked_release_and_nothing_else"
+            "test": "files/tests/test_dependency_locks.py::test_each_lock_installs_exactly_its_qualified_set[base-win32]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_base_packages.py::test_the_base_project_pins_requirements_txt_less_the_engine_stacks_with_pytest_in_the_dev_group"
+            "test": "files/tests/test_dependency_locks.py::test_every_uv_project_is_exactly_pinned_and_hash_locked"
           },
           {
             "kind": "behavior",
@@ -24947,6 +24802,34 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_uv_provisioning.py::test_cleaning_the_cache_always_names_its_packages"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_dependency_locks.py::test_each_lock_installs_exactly_its_qualified_set[base-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_dependency_locks.py::test_a_moved_hash_or_an_extra_package_changes_the_digest"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_dependency_locks.py::test_the_application_reads_every_engine_lock_as_the_independent_walk_does[omnivoice]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_dependency_locks.py::test_a_marker_or_lock_the_reader_does_not_understand_is_refused_never_guessed"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_dependency_locks.py::test_the_download_figures_are_the_lock_s_sizes_and_the_few_it_cannot_state"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_dependency_locks.py::test_the_base_installs_no_engine_package_so_nothing_heavy_can_be_imported_there[win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_dependency_locks.py::test_the_retired_frozen_lists_and_their_tools_are_gone"
           }
         ]
       },
@@ -25348,7 +25231,7 @@
         "The Kokoro proof imports the synthesis chain offline and builds no model; it never downloads weights or spaCy's model",
         "A broken Kokoro install gets one in-environment repair through the one package installer; a repair whose proof still fails is recorded and not rerun the same day",
         "A proof that cannot finish is 'unverified': no repair, an honest notice, nothing recorded as healthy",
-        "Missing Kokoro weights are reported, not downloaded, and are not a failure; an Application Control block is explained in plain words",
+        "Missing Kokoro weights are reported, not downloaded, and are not a failure (read from the app's own verified model store since v0.8.2 Phase 6; the Hugging Face refs/ lookup before it called installed weights missing); an Application Control block is explained in plain words",
         "The Chatterbox health probe runs in a subprocess against the venv, downloads no weights and builds no model"
       ],
       "selection": [
@@ -25386,6 +25269,10 @@
           {
             "kind": "qualification",
             "scenario": "optional-engines"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_kokoro_health.py::test_the_real_proof_passes_on_the_qualified_environment"
           }
         ]
       },
@@ -25824,8 +25711,8 @@
       ],
       "contracts": [
         "The long-path setting is read with a read-only handle; on, off, absent and unreadable are told apart, and a setting that cannot be read is never changed",
-        "The app's real folder length, in Windows' UTF-16 units, is compared with the enforced limits for both Windows configurations (app 87/123, OmniVoice 83/119), as are the fresh-process proof's depths; a change is offered only where the setting is off and switching it on would be enough -- a folder too long even then is told to move and is still refused afterwards",
-        "The first-run window shows the two ways forward (move the app, recommended; or switch long paths on) instead of the welcome page, says the change is system-wide, needs an administrator and may need a restart, and changes nothing unless the person presses the second; where only OmniVoice is too deep the question comes when OmniVoice is chosen and setup can go on without it",
+        "The app's real folder length, in Windows' UTF-16 units, is compared with the enforced limits for both Windows configurations (app 87/123, OmniVoice 83/119, Chatterbox Turbo 81/116 since v0.8.2 Phase 6), as are the fresh-process proof's depths (its deepest file is the deepest engine's); a change is offered only where the setting is off and switching it on would be enough -- a folder too long even then is told to move and is still refused afterwards",
+        "The first-run window shows the two ways forward (move the app, recommended; or switch long paths on) instead of the welcome page, says the change is system-wide, needs an administrator and may need a restart, and changes nothing unless the person presses the second; where only OmniVoice is too deep the question comes when OmniVoice is chosen and setup can go on without it; every engine too deep even with long paths on (OmniVoice, Chatterbox Turbo) is named, never 'every other voice' while one of them cannot",
         "The elevated helper is Windows' own reg.exe from the system directory Windows reports, started through Windows' consent prompt with one constant command line that sets only LongPathsEnabled to 1; nothing can be passed into it, setup itself stays unelevated, and it is started at most once per request",
         "A declined or cancelled prompt, a standard account with no administrator, elevation blocked by policy, a failed registry write and a value put back by a managed computer each come back as a sentence, with nothing retried, nothing else changed and both ways still open",
         "A registry value of 1 is not proof: a fresh process must have long paths, write and read a file, install a package with pip and load a native library at the installation's real depth; setup and repair refuse before touching anything when that fails, say 'restart Windows' when the value is on but not yet applied, and after a successful change setup starts again in a new process and passes the same rules",
@@ -26100,6 +25987,18 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_long_paths.py::test_negative_control_the_old_stand_in_is_refused_before_it_writes_below_a_synthetic_root[150-1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_long_paths.py::test_the_first_run_page_names_every_engine_that_cannot_fit_even_with_long_paths[117-named1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_long_paths.py::test_the_first_run_page_names_every_engine_that_cannot_fit_even_with_long_paths[120-named2]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_long_paths.py::test_the_long_path_proof_goes_as_deep_as_the_deepest_engine_file"
           }
         ]
       },
@@ -26666,409 +26565,6 @@
             "kind": "owner",
             "check": "macos-native",
             "detail": "On a real Mac: first run, fast path, repair on exit code 3, translocation message and Terminal auto-close. Native macOS is NOT RUN for v0.7.x."
-          }
-        ]
-      },
-      "exceptions": []
-    },
-    {
-      "id": "ACT.SETUP.V3.CONSENT",
-      "tool": "setup",
-      "title": "Optional-setup protocol v3 consent and wire codecs (production-disconnected)",
-      "release_required": false,
-      "applicability": {
-        "platforms": [
-          "windows"
-        ]
-      },
-      "source": [
-        {
-          "path": "scripts/shared/optional_setup_v3.py",
-          "symbols": [
-            "validate_terms",
-            "acquisition_fingerprint",
-            "ConsentV3",
-            "encode_consent",
-            "decode_consent",
-            "new_consent",
-            "validate_and_spend"
-          ]
-        },
-        {
-          "path": "scripts/shared/optional_setup_wire_v3.py",
-          "symbols": [
-            "PlanningRequest",
-            "Disclosure",
-            "Confirmation",
-            "decode_planning_request",
-            "encode_planning_request",
-            "decode_disclosure",
-            "encode_disclosure",
-            "decode_confirmation_request",
-            "encode_confirmation_request",
-            "encode_planning_result",
-            "decode_planning_result"
-          ]
-        }
-      ],
-      "contracts": [
-        "A v3 consent round-trips deterministically and is spent once",
-        "Any changed authoritative term requires a new consent before spending",
-        "v2 and v3 authorities are never read as each other",
-        "A read-only planning result never permits confirmation"
-      ],
-      "selection": [
-        "files/tests/test_optional_setup_v3.py",
-        "files/tests/test_optional_setup_wire_v3.py"
-      ],
-      "journeys": [],
-      "verification": {
-        "all_of": [
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_v3.py::test_v3_round_trip_and_one_time_spending"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_v3.py::test_any_changed_authoritative_term_requires_new_consent_before_spending[artifact-set]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_v3.py::test_v2_and_v3_authorities_are_never_interpreted_as_each_other"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_wire_v3.py::test_read_only_planning_result_never_permits_confirmation[all-ready]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_wire_v3.py::test_v2_decoders_never_accept_v3_controls_or_consent"
-          }
-        ]
-      },
-      "exceptions": []
-    },
-    {
-      "id": "ACT.SETUP.V3.EXCHANGE",
-      "tool": "setup",
-      "title": "Optional-setup v3 exchange folder (production-disconnected)",
-      "release_required": false,
-      "applicability": {
-        "platforms": [
-          "windows"
-        ]
-      },
-      "source": [
-        {
-          "path": "scripts/shared/optional_setup_exchange_v3.py",
-          "symbols": [
-            "publish_planning_request",
-            "publish_planning_response",
-            "read_planning_exchange",
-            "prepare_confirmation",
-            "read_confirmation_exchange",
-            "ExchangeError",
-            "PlanningExchange",
-            "UntrustedPlanningCandidate"
-          ]
-        }
-      ],
-      "contracts": [
-        "Planning requests and responses round-trip through a fixed, bounded Windows exchange with exact bytes",
-        "A junction at any exchange ancestor is refused without writing outside",
-        "Concurrent duplicate publishers have exactly one winner and nothing is overwritten",
-        "A forged but consistent exchange cannot replace the trusted original; interrupted responses refuse readback and retry"
-      ],
-      "selection": [
-        "files/tests/test_optional_setup_exchange_v3.py"
-      ],
-      "journeys": [],
-      "verification": {
-        "all_of": [
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_exchange_v3.py::test_planning_request_and_complete_response_round_trip"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_exchange_v3.py::test_junction_at_every_exchange_ancestor_is_refused_without_external_write[files/runtime-data/optional-setup]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_exchange_v3.py::test_concurrent_duplicate_publishers_have_exactly_one_winner[confirmation]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_exchange_v3.py::test_forged_but_consistent_exchange_cannot_replace_trusted_original"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_exchange_v3.py::test_interrupted_planning_response_refuses_readback_and_retry[result.json]"
-          }
-        ]
-      },
-      "exceptions": []
-    },
-    {
-      "id": "ACT.SETUP.V3.SUPERVISOR",
-      "tool": "setup",
-      "title": "Optional-setup v3 read-only planning supervision (production-disconnected)",
-      "release_required": false,
-      "applicability": {
-        "platforms": [
-          "windows"
-        ]
-      },
-      "source": [
-        {
-          "path": "scripts/shared/optional_setup_supervisor_v3.py",
-          "symbols": [
-            "FakePlanningRun",
-            "FakePlanningRun.for_test",
-            "FakePlanningRun.start",
-            "FakePlanningRun.cancel",
-            "FakePlanningRun.stop",
-            "FakePlanningRun.wait",
-            "FakePlanningRun.result",
-            "Outcome"
-          ]
-        },
-        {
-          "path": "scripts/shared/optional_setup_planning_bridge_v3.py",
-          "symbols": [
-            "ApprovedDisposableContext",
-            "ApprovedDisposableContext.for_test",
-            "PlanningRun",
-            "PlanningRun.for_test",
-            "PlanningRun.candidate"
-          ]
-        },
-        {
-          "path": "scripts/shared/optional_setup_readonly_context_v3.py",
-          "symbols": [
-            "qualify_main_origin",
-            "qualify_tk_runtime",
-            "issue_controlled_context",
-            "ReadOnlyContext",
-            "ReadOnlyPlanningRun",
-            "ReadOnlyPlanningRun.create",
-            "OriginUnavailable",
-            "process_identity",
-            "native_modules"
-          ]
-        }
-      ],
-      "contracts": [
-        "The only launch entries are test factories with a fixed program, fixed module and scrubbed environment; production roots have no launch authority",
-        "A timeout is finite and empties the job; a success claim with a live grandchild is rejected and the grandchild reaped",
-        "Cancel before start never executes anything",
-        "A non-main interpreter is refused before native qualification"
-      ],
-      "selection": [
-        "files/tests/test_optional_setup_supervisor_v3.py",
-        "files/tests/test_optional_setup_planning_worker_v3.py",
-        "files/tests/test_optional_setup_readonly_context_v3.py",
-        "files/tests/test_p05b_isolation.py"
-      ],
-      "journeys": [],
-      "verification": {
-        "all_of": [
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_supervisor_v3.py::test_native_timeout_is_finite_and_empties_job[hang]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_supervisor_v3.py::test_native_success_claim_with_live_grandchild_is_rejected_and_reaped[child-left]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_supervisor_v3.py::test_cancel_before_start_never_executes"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_supervisor_v3.py::test_launch_is_fixed_and_environment_is_scrubbed"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_planning_worker_v3.py::test_unissued_context_and_production_roots_have_no_launch_authority"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_readonly_context_v3.py::test_non_main_interpreter_is_refused_before_native_qualification"
-          }
-        ]
-      },
-      "exceptions": []
-    },
-    {
-      "id": "ACT.SETUP.V3.DISPLAY",
-      "tool": "setup",
-      "title": "Optional-setup v3 presentation and confirmation harness (production-disconnected)",
-      "release_required": false,
-      "applicability": {
-        "platforms": [
-          "windows"
-        ]
-      },
-      "source": [
-        {
-          "path": "scripts/shared/optional_setup_display_controller_v3.py",
-          "symbols": [
-            "DisplayLifecycle",
-            "DisplayLifecycle.admit_candidate",
-            "DisplayLifecycle.prepare_presentation",
-            "DisplayLifecycle.acknowledge_display",
-            "DisplayLifecycle.retain_original",
-            "DisplayLifecycle.readback",
-            "DisplayLifecycle.confirm",
-            "DisplayLifecycle.cancel",
-            "DisposableDisplayController",
-            "Presentation",
-            "RetainedOriginal",
-            "ControllerError"
-          ]
-        },
-        {
-          "path": "scripts/shared/optional_setup_tk_harness_v3.py",
-          "symbols": [
-            "TkPlanningHarness",
-            "TkPlanningHarness.for_test",
-            "TkPlanningHarness._initialize",
-            "TkPlanningHarness._install",
-            "TkPlanningHarness.close",
-            "TkDisplayController"
-          ]
-        }
-      ],
-      "contracts": [
-        "Presentation never issues consent and has no execution or launch API",
-        "Delivery is acknowledged only after a real Tk Expose and idle paint; the original is retained and read back strictly",
-        "Cancel before delivery cannot retain; the final click composes exactly one confirmation of the exact original",
-        "At most one consent even with re-entry, and a decline (skip, cancel, window close, failure) never resurrects the final intention"
-      ],
-      "selection": [
-        "files/tests/test_optional_setup_display_controller_v3.py",
-        "files/tests/test_optional_setup_tk_harness_v3.py",
-        "files/tests/test_optional_setup_confirmation_v3.py"
-      ],
-      "journeys": [],
-      "verification": {
-        "all_of": [
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_display_controller_v3.py::test_presentation_never_issues_consent_and_has_no_execution_or_launch_api"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_tk_harness_v3.py::test_real_tk_delivery_retains_original_and_strict_readback"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_tk_harness_v3.py::test_real_tk_cancel_before_delivery_cannot_retain"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_confirmation_v3.py::test_final_click_composes_one_exact_original_confirmation"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_confirmation_v3.py::test_at_most_one_consent_even_with_reentry[rapid]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_confirmation_v3.py::test_decline_never_resurrects_final_intention[window-close]"
-          }
-        ]
-      },
-      "exceptions": []
-    },
-    {
-      "id": "ACT.SETUP.V3.ARTIFACTS",
-      "tool": "setup",
-      "title": "Verified artifact store, transfer ledger and resource budget (production-disconnected)",
-      "release_required": false,
-      "applicability": {
-        "platforms": [
-          "windows"
-        ]
-      },
-      "source": [
-        {
-          "path": "scripts/shared/artifact_store.py",
-          "symbols": [
-            "ArtifactStore",
-            "ArtifactStore.verify",
-            "ArtifactStore.promote",
-            "ArtifactStore.import_local",
-            "Catalog",
-            "publish",
-            "write_once",
-            "boundary",
-            "ArtifactError"
-          ]
-        },
-        {
-          "path": "scripts/shared/artifact_transfer.py",
-          "symbols": [
-            "TransferLedger",
-            "TransferLedger.begin",
-            "TransferOperation",
-            "TransferOperation.finish",
-            "acquire",
-            "https_open",
-            "TransferCancelled",
-            "MetadataLimit"
-          ]
-        },
-        {
-          "path": "scripts/shared/optional_setup_resource_budget.py",
-          "symbols": [
-            "Budget",
-            "Budget.charge",
-            "Budget.encode",
-            "ResourceLimit",
-            "Cancelled"
-          ]
-        }
-      ],
-      "contracts": [
-        "Wrong bytes never publish, and publication has no overwrite or copy fallback",
-        "Transfers never follow redirects, and a finished consent cannot be reused",
-        "Metadata admission has fixed ceilings (16 MiB canonical plan, exact limits) that a caller cannot supply, using the standard library only"
-      ],
-      "selection": [
-        "files/tests/test_artifact_store.py",
-        "files/tests/test_artifact_transfer.py",
-        "files/tests/test_optional_setup_resource_budget.py",
-        "files/tests/test_m3_artifact_delivery.py"
-      ],
-      "journeys": [],
-      "verification": {
-        "all_of": [
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_artifact_store.py::test_wrong_bytes_never_publish[ABCDEFGH]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_artifact_store.py::test_publication_has_no_overwrite_or_copy_fallback"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_artifact_transfer.py::test_real_redirect_handler_never_follows_location"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_artifact_transfer.py::test_finished_consent_cannot_be_reused"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_resource_budget.py::test_exact_16_mib_serialization_and_one_over"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_resource_budget.py::test_budget_has_only_stdlib_imports_and_fixed_ceilings"
           }
         ]
       },
@@ -28166,6 +27662,115 @@
         ]
       },
       "exceptions": []
+    },
+    {
+      "id": "ACT.SETUP.EARLIER-VERSION-CLEANUP",
+      "tool": "setup",
+      "title": "Remove what earlier versions left behind (Preferences & Data, with consent)",
+      "release_required": true,
+      "applicability": {
+        "platforms": [
+          "windows"
+        ]
+      },
+      "source": [
+        {
+          "path": "scripts/shared/legacy_cleanup.py",
+          "symbols": [
+            "Item",
+            "Outcome",
+            "survey",
+            "offered",
+            "describe",
+            "remove",
+            "summary",
+            "interpreter_users",
+            "APP_RETIRED_PREFIXES",
+            "UNOWNED_SCRATCH_AGE_S"
+          ]
+        },
+        {
+          "path": "scripts/shared/preferences_ui.py",
+          "symbols": [
+            "PreferencesDialog.review_earlier_files",
+            "PreferencesDialog._off_tk",
+            "PreferencesDialog._earlier_surveyed",
+            "PreferencesDialog._earlier_removed",
+            "EARLIER_BUTTON_LABEL"
+          ]
+        }
+      ],
+      "contracts": [
+        "Remove Earlier-Version Files… in Preferences & Data surveys this copy off the Tk thread and lists, with every size, only fixed places earlier versions used: the v0.8.1 package store and pip cache, the earlier Qwen3 and OmniVoice wheel stores, engines the app itself retired to a set-aside folder (named and noted by the app), uv scratch older than a day with no owner record, and the earlier interpreter files/runtime-data/python",
+        "Nothing is removed without the person's Yes to that list; with nothing to offer nothing is asked",
+        "The earlier interpreter is offered only when no environment of this copy names it in pyvenv.cfg (the app's .venv, an earlier engine still in use, a new engine, a repair's set-aside), or only the retired engines being removed with it do; it is removed last and re-checked first",
+        "Removal holds the copy's environment lease and surveys again under it: an install, a repair or a Qwen3/OmniVoice conversion refuses it and nothing is removed; only what is still offered then is removed",
+        "Nothing that is, holds, or is reached through a link is offered or followed; a set-aside the app did not make, models, voices, settings, outputs and audio are never candidates"
+      ],
+      "selection": [
+        "files/tests/test_legacy_cleanup.py",
+        "files/tests/test_preferences_ui.py"
+      ],
+      "journeys": [
+        "inventory.live-surfaces"
+      ],
+      "verification": {
+        "all_of": [
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_legacy_cleanup.py::test_the_survey_offers_only_superseded_app_owned_things_with_their_sizes"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_legacy_cleanup.py::test_the_interpreter_is_never_offered_while_a_working_environment_runs_on_it"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_legacy_cleanup.py::test_a_recent_unowned_scratch_folder_is_not_offered"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_legacy_cleanup.py::test_nothing_reached_through_or_holding_a_link_is_offered_or_followed"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_legacy_cleanup.py::test_removal_takes_only_what_was_accepted_and_keeps_everything_else"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_legacy_cleanup.py::test_the_interpreter_is_kept_when_its_retired_engine_is_not_removed_with_it"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_legacy_cleanup.py::test_something_that_is_not_offered_is_never_removed_even_when_asked"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_legacy_cleanup.py::test_an_install_repair_or_running_engine_refuses_the_removal_and_nothing_is_removed"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_preferences_ui.py::test_earlier_version_files_are_listed_with_sizes_and_removed_only_after_a_yes[yes]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_preferences_ui.py::test_earlier_version_files_are_listed_with_sizes_and_removed_only_after_a_yes[no]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_preferences_ui.py::test_with_nothing_left_by_earlier_versions_nothing_is_asked"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_preferences_ui.py::test_every_primary_action_is_reachable_at_the_minimum"
+          },
+          {
+            "kind": "native",
+            "scenario": "inventory.live-surfaces"
+          }
+        ]
+      },
+      "exceptions": []
     }
   ],
   "surfaces": {
@@ -28220,11 +27825,6 @@
       "binding:scripts/shared/job_ui.py::bind_list_shortcuts::bind:sequence#2": "ACT.SHARED.FILE-LIST",
       "binding:scripts/shared/optional_setup_panel.py::OptionalSetupPanel.__init__::bind:<Configure>": "ACT.SETUP.OPTIONAL-VOICES",
       "binding:scripts/shared/optional_setup_panel.py::OptionalSetupPanel.show_terms::protocol:WM_DELETE_WINDOW": "ACT.SETUP.OPTIONAL-VOICES",
-      "binding:scripts/shared/optional_setup_tk_harness_v3.py::TkPlanningHarness._initialize::bind:<Alt-d>": "ACT.SETUP.V3.DISPLAY",
-      "binding:scripts/shared/optional_setup_tk_harness_v3.py::TkPlanningHarness._initialize::bind:<Escape>": "ACT.SETUP.V3.DISPLAY",
-      "binding:scripts/shared/optional_setup_tk_harness_v3.py::TkPlanningHarness._initialize::bind:<Expose>": "ACT.SETUP.V3.DISPLAY",
-      "binding:scripts/shared/optional_setup_tk_harness_v3.py::TkPlanningHarness._initialize::bind:<Return>": "ACT.SETUP.V3.DISPLAY",
-      "binding:scripts/shared/optional_setup_tk_harness_v3.py::TkPlanningHarness._initialize::protocol:WM_DELETE_WINDOW": "ACT.SETUP.V3.DISPLAY",
       "binding:scripts/shared/preferences_ui.py::CleanupConfirmationDialog.__init__::bind:<Escape>": "ACT.SETUP.CLEAR-DOWNLOADED-DATA",
       "binding:scripts/shared/preferences_ui.py::CleanupConfirmationDialog.__init__::protocol:WM_DELETE_WINDOW": "ACT.SETUP.CLEAR-DOWNLOADED-DATA",
       "binding:scripts/shared/preferences_ui.py::CleanupDialog.__init__::bind:<Escape>": "ACT.SETUP.CLEAR-DOWNLOADED-DATA",
@@ -28468,9 +28068,6 @@
       "widget:scripts/shared/optional_setup_panel.py::OptionalSetupPanel.show_terms::Button:Open": "ACT.SETUP.OPTIONAL-VOICES",
       "widget:scripts/shared/optional_setup_panel.py::OptionalSetupPanel.show_terms::Text:@body": "ACT.SETUP.OPTIONAL-VOICES",
       "widget:scripts/shared/optional_setup_panel.py::OptionalSetupPanel.show_terms::Toplevel:@top": "ACT.SETUP.OPTIONAL-VOICES",
-      "widget:scripts/shared/optional_setup_tk_harness_v3.py::TkPlanningHarness._initialize::Button:Install Selected Components": "ACT.SETUP.V3.DISPLAY",
-      "widget:scripts/shared/optional_setup_tk_harness_v3.py::TkPlanningHarness._initialize::Button:text=label": "ACT.SETUP.V3.DISPLAY",
-      "widget:scripts/shared/optional_setup_tk_harness_v3.py::TkPlanningHarness._initialize::Text:@self.details": "ACT.SETUP.V3.DISPLAY",
       "widget:scripts/shared/preferences_ui.py::CleanupConfirmationDialog.__init__::Button:text=maintenance.CANCEL_BUTTON_LABEL": "ACT.SETUP.CLEAR-DOWNLOADED-DATA",
       "widget:scripts/shared/preferences_ui.py::CleanupConfirmationDialog.__init__::Button:text=maintenance.confirmation_button_label(count)": "ACT.SETUP.CLEAR-DOWNLOADED-DATA",
       "widget:scripts/shared/preferences_ui.py::CleanupDialog._build::Button:text=maintenance.CANCEL_BUTTON_LABEL": "ACT.SETUP.CLEAR-DOWNLOADED-DATA",
@@ -28480,6 +28077,7 @@
       "widget:scripts/shared/preferences_ui.py::ConfigWarningDialog.__init__::Button:Continue": "ACT.SHARED.CONFIG",
       "widget:scripts/shared/preferences_ui.py::PreferencesDialog._build::Button:Close": "ACT.SHARED.PREFERENCES",
       "widget:scripts/shared/preferences_ui.py::PreferencesDialog._build_cleanup_section::Button:text=CLEANUP_BUTTON_LABEL": "ACT.SETUP.CLEAR-DOWNLOADED-DATA",
+      "widget:scripts/shared/preferences_ui.py::PreferencesDialog._build_cleanup_section::Button:text=EARLIER_BUTTON_LABEL": "ACT.SETUP.EARLIER-VERSION-CLEANUP",
       "widget:scripts/shared/preferences_ui.py::PreferencesDialog._build_cleanup_section::Button:text=REPAIR_BUTTON_LABEL": "ACT.SETUP.REPAIR",
       "widget:scripts/shared/preferences_ui.py::PreferencesDialog._build_output_section::Button:Browse…": "ACT.SHARED.PREFERENCES.OUTPUT-LOCATION",
       "widget:scripts/shared/preferences_ui.py::PreferencesDialog._build_output_section::Button:Save": "ACT.SHARED.PREFERENCES.OUTPUT-LOCATION",
@@ -28575,6 +28173,7 @@
         "preferences_dialog.button_browse": "ACT.SHARED.PREFERENCES.OUTPUT-LOCATION",
         "preferences_dialog.button_cleanup": "ACT.SETUP.CLEAR-DOWNLOADED-DATA",
         "preferences_dialog.button_close": "ACT.SHARED.PREFERENCES",
+        "preferences_dialog.button_earlier": "ACT.SETUP.EARLIER-VERSION-CLEANUP",
         "preferences_dialog.button_repair": "ACT.SETUP.REPAIR",
         "preferences_dialog.button_reset": "ACT.SHARED.PREFERENCES.RESET",
         "preferences_dialog.button_save": "ACT.SHARED.PREFERENCES.OUTPUT-LOCATION",
@@ -29805,12 +29404,9 @@
     "scripts/shared/__init__.py": "7cdb3a3d2a4b1c757d93646a31f9c8d2f64af265b4dfbd01e570a566ad4e72fc",
     "scripts/shared/app_python.py": "92891f5dc7d397b00951cdc2e1adba107a165e99c94bf3ab70ec2f70b8b60fb0",
     "scripts/shared/appearance.py": "1083d4880cc44d146c4ee6682a3f00630f4ada1e1cfa298a33c04e5a502a2d71",
-    "scripts/shared/artifact_store.py": "84ebb78a1787037d5feb64e5ffe0ef3a97edcda290c8ca8a359bffa3b306692c",
-    "scripts/shared/artifact_transfer.py": "983713a2d2661a0ead741e83f3435363fb091567889ead3ee3fca9828f3c9ebf",
-    "scripts/shared/base_packages.py": "488605d6f4dc545c1809c07fc6587810cbf1c272fdc65b5a3563c7052ff7729d",
     "scripts/shared/book_workspace.py": "1d9f91bf97d33ca45af9ee344286dfb803a790ccac683aeb03acaf042e35e43b",
     "scripts/shared/book_workspace_ui.py": "e6eca05cecd79854b412af6d4d9c3469dbcb5ac614d9fd44752b0cc7103fb553",
-    "scripts/shared/bootstrap.py": "bf5f0926b831d46ee5880ed2e9b38af0f51076b4becd6feab50a09e618fb7dcf",
+    "scripts/shared/bootstrap.py": "108476ead1d7fd49b591d69f1b561e642e47c0f36e318c4cb33d7db70d2731c2",
     "scripts/shared/bootstrap_host.ps1": "612bf139092e955f4b6ee16a3ee533a086fb68a0790f771311b1c768c83f4fd5",
     "scripts/shared/bootstrap_host_fallback.cmd": "583e293fb37b0a4fc9e4cd02769c8aef82d25bcc7a4d04c244c1760a763f1c18",
     "scripts/shared/bootstrap_host_macos.sh": "62d1fdae0c84438aee60da85ed5974652b0d4c80b87625c72ca92f5ffcecc973",
@@ -29824,7 +29420,7 @@
     "scripts/shared/cleanup_worker.py": "e259423a3b193817099c4caeff08ec66f2f152cedf16f4535bee4d08ddb768f9",
     "scripts/shared/close_terminal.py": "ebf6086b42f695bcb7ef59b605804677cd12ea0aa0b0ab1aa3f6fec8b05dc56f",
     "scripts/shared/config.py": "6a02527d142252815899d80d7701cb326edb77a30dfaed5f80e495f81a7a6401",
-    "scripts/shared/engine_env.py": "02c1294827194c53711d06d400042b87870fba7db0924c0d66ba5d0b9b96c096",
+    "scripts/shared/engine_env.py": "2e2cfc05218f58bb884d63299c981fc779fe283ba2e054a7e90112f930f4d9c5",
     "scripts/shared/engine_lease.py": "d2c82747a2068fa67648db82c95c34d5b3833f581fee73ae3c4a9baf7807c8de",
     "scripts/shared/engine_policy.py": "a357c45b004f46ddcaee86bb855a5efd00a87efbf18a968484ca5cdecf72bcbb",
     "scripts/shared/espeak_data.py": "d6580373565c5140a7be8f098d3285d22f48edf67406b766df4952fb4c2328c4",
@@ -29837,37 +29433,29 @@
     "scripts/shared/job_control.py": "4efef28b6cdd6cead3f354042b2615f0567ddabd6ecd9627c7c475a1ac9d0143",
     "scripts/shared/job_ui.py": "603782e07f498818304d35ce95652508186fd9ae39c6b07fee1b56c0079f24e9",
     "scripts/shared/kokoro_env.py": "fba410bd2ec92ff7b6a14fb672b73aa9723b563327bded9bb36f28bc34a0244a",
+    "scripts/shared/legacy_cleanup.py": "04a4dc65c92b9864806430624d144d5da1f39f76ba585641d0a1af5f6140baa3",
     "scripts/shared/logging_setup.py": "4dcd19cf5528831d58d1afca51f0866ddf3f60c1bad7ade47f2976456bf53495",
-    "scripts/shared/long_paths.py": "3c1caaa770166ddfef6ad9fc89292d2a2af49d8eefc4d9e642bcb8aee66c89a1",
+    "scripts/shared/long_paths.py": "ae4272c308ffd76db1b27c33442bc6f1d4c5edf1519e21718a57db3b7a542e67",
     "scripts/shared/macho.py": "3edd3d499287a289a7e1f1fa468ccc5238b2b56bad0a2e1c595399132d5b0c09",
     "scripts/shared/maintenance.py": "da4d04832a15f63a65bd2c759832da098df2a4901613062d483027bcff471aa3",
     "scripts/shared/metadata.py": "a9c835dfd88d736921d80efa907bba755bb5f25c70874087cd34f1dfbd0b4f0e",
     "scripts/shared/nltk_store.py": "c7773eddd7987c4faeafb30f5681cb0c3267c8392c0258db0bd7912d1f25f375",
     "scripts/shared/numbering.py": "8d74816c8945c51d8a95be3ec5864581a651eb5a9d3345059b8a6e6438bd391f",
     "scripts/shared/optional_setup_client.py": "d3824930f351f2617c78cf5817c1d0765cfafcf58f401e0fe807c66379c49587",
-    "scripts/shared/optional_setup_display_controller_v3.py": "ead9254b7bb897147e1a9748191392e63fe7906fd8f3f59754d732cce717037c",
-    "scripts/shared/optional_setup_exchange_v3.py": "103c21cc4ab7e4c4a40ace206626677a04cc264bd453f1e7a65084393708a042",
     "scripts/shared/optional_setup_panel.py": "d4329092d8aab5caeda4bfc95e03b0687f5b17ce54629257434b096b1eec9a01",
-    "scripts/shared/optional_setup_planning_bridge_v3.py": "6d6248228824fc41d1f0b74a5fa2de043d36c5fa05addd212602a954dda7c136",
-    "scripts/shared/optional_setup_protocol.py": "023b29e242974550b779f123212f7d3c3e39e79ccb081445446204df6a901966",
-    "scripts/shared/optional_setup_readonly_context_v3.py": "27389fc26c915de5fd4945d73902dd0a606b69e26d6e6eabacd88a71c7c38084",
-    "scripts/shared/optional_setup_resource_budget.py": "271a73b61458f77b439f7114ec2063511d14d2fe7fc07b588d48117c7598642b",
-    "scripts/shared/optional_setup_supervisor_v3.py": "dce3016d8df5dd0750d25bf84014f1e05ab8190923e23e0a6a46dc663b2304fc",
-    "scripts/shared/optional_setup_tk_harness_v3.py": "23727d8ea3d09d7ac49d523a05055748f378593c9cacd6b7c9942241562afb26",
-    "scripts/shared/optional_setup_v3.py": "1a3fa01225bbc10dd68a5f41092ab5c9134546835b6035279301626f04c18d43",
-    "scripts/shared/optional_setup_wire_v3.py": "f7f6a600afa84cfc1e0362609c1e812b200da18742f40509d7de5ec42883eee3",
+    "scripts/shared/optional_setup_protocol.py": "24f649ab4d293beb51eae82c12281ea87f732ef111e488f8148eb1acbb872663",
     "scripts/shared/output_paths.py": "eba1ef6ddb1aa05f7d337785fe2b9aecd040b77794a956a1d9a54de37c0fdcca",
-    "scripts/shared/paths.py": "9486c2afc0362d7b401da94b24d660ab5887ae581c97b754524a5524168f098f",
-    "scripts/shared/preferences_ui.py": "a587859b3e8d0385baf8bf757c6bf669040d2edfa81bdb923375076377c62ef4",
-    "scripts/shared/release.py": "b26d5c86c79c27c0fd7d6815aec26a868aa5602fec4167690417b132f75ab8cb",
+    "scripts/shared/paths.py": "dce964e71e62245e638b70ac829c5e24780d7bc699faf9fc8ae1eecfbe6293f3",
+    "scripts/shared/preferences_ui.py": "9656396f629493d8566e8b158afb536a9a422137ccfd2b0a954115e184c04f8b",
+    "scripts/shared/release.py": "56713f459eb38c0cc7ff0f967c4f8d2f05b3f682119a871dd7561c7b26ff32b1",
     "scripts/shared/settings.py": "2f564a150ce9b5f0dce110d711e54e8c00f18dc59a017d59e31936bcc136f84f",
     "scripts/shared/source_readback.py": "73b639ed4777cc1047fc40b7893c9dd292a112fe6ec7fb50a4b51991af0712a8",
     "scripts/shared/spacy_store.py": "debcf0d238bb609170921be4a47a2e0b9862740438188e8ee41ce95fdb16a99b",
-    "scripts/shared/subprocess_utils.py": "0448a626eb11ca69e6be944810c7c412b12d77787aa991809b49707b119d1a3d",
+    "scripts/shared/subprocess_utils.py": "d1797b7c853d77323be1ab123d326f8793457bcd92300799fd05ec4cf55db6bd",
     "scripts/shared/ui_theme.py": "6c60ddc9dbc0768e4fef051c38daa7e9979d790471c560cf4a56c1b58d46d2ef",
     "scripts/shared/uv_runner.py": "511a17bfc038986eec6a54f6a13e4988f260166a7796a7ecb835c77e29233026",
     "scripts/shared/venv_integrity.py": "5230492addc4a0c00c37cc0e3b6094648b521a92f4791ec63aa7b55c35e1adec",
-    "scripts/shared/venv_layout.py": "6a0f29fac5ae0ecc173fdbd8da73903f2f76cf0dc9f20f09ee7b0c1b21fd5207",
+    "scripts/shared/venv_layout.py": "516d0f64dc228b2cae556e7025b86189306b4a513b2994a841d8a9e592c0a696",
     "scripts/shared/version.py": "ebe5a97fa55cc98347f8a9d3a9d8e4238b36ea6373cac1cc08761ab98149a67f",
     "scripts/shared/work_area.py": "dcbcf2ef2c9691e1c22ad023ae6d985ca44c1cc53c9263255cbb858fbf4c0e97",
     "scripts/tts/__init__.py": "ae2a96121ae6db400b4330367485b2bd6c4d1deaccbe749f13b05b5d43e1a4ea",
@@ -29879,7 +29467,7 @@
     "scripts/tts/edge_failures.py": "6935863a33eb1da68cd0521db5b2c0198b28aeae05b36832322303c281a6e2d5",
     "scripts/tts/edge_requests.py": "236de667f09942ef2cd178fad426e54925c7176a05a7256fc8dcc151d571ac55",
     "scripts/tts/engines/__init__.py": "2a1a18ac8a51cc3bbd43d8bafa3b42f4568e9a034664a8c5dde02d5cb45b5336",
-    "scripts/tts/engines/registry.py": "1226dd885165188156a56dcdc9c23df7ca7c69c06b6ebbd0779e7541e4f8a4db",
+    "scripts/tts/engines/registry.py": "b3bb5075367075e2eb8e05a7260255bc3955fd0b0006147d4288e0062f34c9ed",
     "scripts/tts/epub2tts_edge/__init__.py": "7074e99d0681b82f6e709a94d1c009f9fe6920d8e7eb16a2b48ebdded15b23b6",
     "scripts/tts/epub2tts_edge/epub2tts_edge.py": "d764b140cd4b36eb950e42c49a4a19ddbef7f7098c84f73b75cffbade2bb5766",
     "scripts/tts/epub2tts_edge/runner.py": "39856844dcca17b495eb74fbec57c75ee56ee72fcb0d8f3a076904ad88a04230",
@@ -29890,17 +29478,14 @@
     "scripts/tts/local_engine_host.py": "1ec074a83cf2f78f568b0ae479b84ec69402e085de377ff6e2674643348e9357",
     "scripts/tts/local_engine_worker.py": "772eb6298483867d57b42cbe9441bf06328f9bda53307bc4bccf388975638702",
     "scripts/tts/model_assets.py": "71655dda37e1648f82778b640446c4af839503007b0f1be905e050eb0fb48f94",
-    "scripts/tts/omnivoice_runtime.py": "6d415de4f5d537d23860d7ca84d758621359106a14b7379379d1c13157e6ee40",
-    "scripts/tts/omnivoice_setup.py": "421ac04338fecf2fe9ae0520ec7a8c4c5496124a4bddd267fed3618b0a44de49",
+    "scripts/tts/omnivoice_runtime.py": "ca671fb3c5270d6c1576dd9fafe440fe9ba956adcafb011e6a83fa300f08c940",
+    "scripts/tts/omnivoice_setup.py": "19ccb3f0dd70e314deda6f87572c8c3c66f5dc62e0ea598d788f6c6b20db78d2",
     "scripts/tts/omnivoice_synth.py": "260f37cf0a5b8877fcb689251dd10db2196ed37dce9ab3a664b3c0dc322f5c73",
     "scripts/tts/omnivoice_worker.py": "85c56d4e56b613f04bb41032354e033eadd3395a4be7c9f557d52612d7896bde",
-    "scripts/tts/optional_setup.py": "6f17db34f3689e33e8de097476bcee6cfb66af2eb2dac89ee1770d685601e2cb",
-    "scripts/tts/optional_setup_acquire.py": "94af1e24565e83014a4c0a7463952f3fa97f15466ad644a182b3850a45cd86c9",
-    "scripts/tts/optional_setup_authority.py": "c3f10e7ac1113ead6ebdc55e815c2b793c4f071e2d60472d4a5e126646bd9276",
+    "scripts/tts/optional_setup.py": "1dcb7e6c0c9621160a2bc4db4737902b9b28b1cd945b222d44ed3d912ec42e87",
+    "scripts/tts/optional_setup_acquire.py": "6c512a9f4c96fb8d7d4844f19811c5ba20fe0ceebfb634cb13b3a0b90737249a",
     "scripts/tts/optional_setup_health.py": "920d5c799cf1ecbc9a1d60fc44aed59f998eff9b5bcc89397d1839d30f2b5348",
     "scripts/tts/optional_setup_lifecycle.py": "98de2e70d7ff1f3bb0b1ee912648a58a1fd19229a063ca4eafc8de96b80bf8db",
-    "scripts/tts/optional_setup_planning_worker_v3.py": "4111a4c45702c700c80e5a15bbfde54c15b87a169634bf8a902e296743ca5e5b",
-    "scripts/tts/optional_setup_readonly_worker_v3.py": "6fa9c0cf53ce267eb70c0a4cf12a17185b07d96b757173e8017ef1a57ffb862a",
     "scripts/tts/optional_setup_worker.py": "1875161eca60b92efc3cf749114c70d30724bad936656e6eeaf533855b6bb0d9",
     "scripts/tts/output_names.py": "f07e71c43fbc278831f7839ec1d7110a6b697c853a998008f365b884242d4d08",
     "scripts/tts/pdf_extractor.py": "dc1396d0459a4ca9d281a5abb6a7f32dda0c164953b98982af6f38ebac176562",
@@ -29908,17 +29493,13 @@
     "scripts/tts/quality_corpus.py": "48f9526c5c8d2dd608c4cdf773e19419ffd12defb9d6f246aab1d736a592699a",
     "scripts/tts/qwen3_clone_setup.py": "58d4109a90738a13cafb5c4ab14a4fb7deebf04d07baa905ab78df2d90049471",
     "scripts/tts/qwen3_clone_setup_ui.py": "a987c97ecb77ac9ae162ebea4784e08104fdc63a2e2589fdb786fabf8554e4b2",
-    "scripts/tts/qwen3_engine_authority.py": "9510a90689cb9f3065c434863039dd6d6bbcf1dc05c66fe9e4022ed4c6bc9738",
     "scripts/tts/qwen3_install_ui.py": "c35b9278ef2e2338385a6f4e7a01bea9bdee10f718116ec086d98103889185c0",
-    "scripts/tts/qwen3_package_manifest.py": "ecbdbe80aabe6379741bb4070bd1e702fff85775236a31d8760d2bd50955a566",
-    "scripts/tts/qwen3_packages.py": "5a5d9c75dd7f601e2a9d1de43bdca866dd2b67bafa99adde34b052aceecf306f",
     "scripts/tts/qwen3_process.py": "bd5f6b222e4b1a2eec8de7394eadcc1a81ce50db809401b4788ded09ee7c189c",
-    "scripts/tts/qwen3_runtime.py": "50c26d21f46a5632f03225bd86217b81d16ebe3c8c95f8bab7519e83ef1354e8",
-    "scripts/tts/qwen3_setup.py": "0ed140bf8523eff9da69fc2d854e22dcf4562998dff3cf38c95d4d91a2b220fa",
+    "scripts/tts/qwen3_runtime.py": "972136251f67318b534b70a7a28d97c9caa26c9be36b7a751cbf361d43efdba0",
+    "scripts/tts/qwen3_setup.py": "128aca694830d178f26620152360550ba40a5ae8914c3c683c844fe4e98794f1",
     "scripts/tts/qwen3_synth.py": "5268d3b7e2a8096de6696d75c6056b04ca124ffd04d3773ee87f5aa3689687aa",
-    "scripts/tts/qwen3_wheels.py": "cb0829266c631e0cd27f67f05d03987c286ec84f0e3238fbc3d9d128d0cb6446",
+    "scripts/tts/qwen3_wheels.py": "14029b622bc0db4769ed3f2f65765e558337dd4b6537333d1f75efa0ae4c09f8",
     "scripts/tts/qwen3_worker.py": "a21a7e8a23338bae1f7b09ab1bd38335f8561b33c3bf433edf3949ed647773bc",
-    "scripts/tts/spacy_consumer.py": "4531483832fcb8bcedcf523ca91b57475bded8429de720673318ee0dd7528768",
     "scripts/tts/speech/__init__.py": "46f8f554ac4f4097da70c7e3093d01cd44968de4b5b79b799d9088e9af985837",
     "scripts/tts/speech/classes.py": "abf23a42084e0c3b2427b2c6770c27faa1e4fa34602c3f3b3e6a4490e363411d",
     "scripts/tts/speech/document.py": "e0fa5cc3c9a0cd7350f98e68ebbfae6b2ca7f7cdb60438e45645e574dcabec9c",
@@ -30679,36 +30260,6 @@
           "pass": 3
         },
         "skipped_by": {},
-        "class": "pending",
-        "phase": "P2",
-        "why": "TTS on macOS belongs to the engine phases; its pure tests run natively, the panel and engines do not yet"
-      },
-      "ACT.TTS.SETUP.V3-PLANNING": {
-        "tests": {
-          "pass": 1,
-          "fail": 3
-        },
-        "skipped_by": {},
-        "failing": [
-          "files/tests/test_optional_setup_authority.py::test_forged_or_changed_v3_terms_never_spend[forged]",
-          "files/tests/test_optional_setup_authority.py::test_all_ready_is_no_operation_and_normal_planning_does_not_spend",
-          "files/tests/test_optional_setup_readonly_context_v3.py::test_real_readonly_context_planner_without_fixture_adapters"
-        ],
-        "class": "pending",
-        "phase": "P2",
-        "why": "TTS on macOS belongs to the engine phases; its pure tests run natively, the panel and engines do not yet"
-      },
-      "ACT.TTS.SETUP.V3-LOCKED-EXECUTION": {
-        "tests": {
-          "fail": 2,
-          "outside the census": 1,
-          "pass": 1
-        },
-        "skipped_by": {},
-        "failing": [
-          "files/tests/test_qwen3_offline_engine.py::test_no_consumption_without_install_lock_or_live_spent_operation",
-          "files/tests/test_qwen3_offline_engine.py::test_rebuild_never_treats_missing_or_uncertain_as_approved_damage[uncertain]"
-        ],
         "class": "pending",
         "phase": "P2",
         "why": "TTS on macOS belongs to the engine phases; its pure tests run natively, the panel and engines do not yet"
@@ -32807,73 +32358,6 @@
         "class": "native",
         "why": "its routine tests run natively on macOS and pass"
       },
-      "ACT.SETUP.V3.CONSENT": {
-        "tests": {
-          "pass": 5
-        },
-        "skipped_by": {},
-        "class": "native",
-        "why": "its routine tests run natively on macOS and pass"
-      },
-      "ACT.SETUP.V3.EXCHANGE": {
-        "tests": {
-          "fail": 5
-        },
-        "skipped_by": {},
-        "failing": [
-          "files/tests/test_optional_setup_exchange_v3.py::test_planning_request_and_complete_response_round_trip",
-          "files/tests/test_optional_setup_exchange_v3.py::test_junction_at_every_exchange_ancestor_is_refused_without_external_write[files/runtime-data/optional-setup]",
-          "files/tests/test_optional_setup_exchange_v3.py::test_concurrent_duplicate_publishers_have_exactly_one_winner[confirmation]",
-          "files/tests/test_optional_setup_exchange_v3.py::test_forged_but_consistent_exchange_cannot_replace_trusted_original",
-          "files/tests/test_optional_setup_exchange_v3.py::test_interrupted_planning_response_refuses_readback_and_retry[result.json]"
-        ],
-        "class": "native-with-failures",
-        "why": "its tests run natively; 5 fail on macOS, all of them failing before P1B too (baseline)"
-      },
-      "ACT.SETUP.V3.SUPERVISOR": {
-        "tests": {
-          "fail": 4,
-          "pass": 2
-        },
-        "skipped_by": {},
-        "failing": [
-          "files/tests/test_optional_setup_supervisor_v3.py::test_native_timeout_is_finite_and_empties_job[hang]",
-          "files/tests/test_optional_setup_supervisor_v3.py::test_native_success_claim_with_live_grandchild_is_rejected_and_reaped[child-left]",
-          "files/tests/test_optional_setup_supervisor_v3.py::test_cancel_before_start_never_executes",
-          "files/tests/test_optional_setup_supervisor_v3.py::test_launch_is_fixed_and_environment_is_scrubbed"
-        ],
-        "class": "native-with-failures",
-        "why": "its tests run natively; 4 fail on macOS, all of them failing before P1B too (baseline)"
-      },
-      "ACT.SETUP.V3.DISPLAY": {
-        "tests": {
-          "fail": 6
-        },
-        "skipped_by": {},
-        "failing": [
-          "files/tests/test_optional_setup_display_controller_v3.py::test_presentation_never_issues_consent_and_has_no_execution_or_launch_api",
-          "files/tests/test_optional_setup_tk_harness_v3.py::test_real_tk_delivery_retains_original_and_strict_readback",
-          "files/tests/test_optional_setup_tk_harness_v3.py::test_real_tk_cancel_before_delivery_cannot_retain",
-          "files/tests/test_optional_setup_confirmation_v3.py::test_final_click_composes_one_exact_original_confirmation",
-          "files/tests/test_optional_setup_confirmation_v3.py::test_at_most_one_consent_even_with_reentry[rapid]",
-          "files/tests/test_optional_setup_confirmation_v3.py::test_decline_never_resurrects_final_intention[window-close]"
-        ],
-        "class": "native-with-failures",
-        "why": "its tests run natively; 6 fail on macOS, all of them failing before P1B too (baseline)"
-      },
-      "ACT.SETUP.V3.ARTIFACTS": {
-        "tests": {
-          "pass": 4,
-          "fail": 2
-        },
-        "skipped_by": {},
-        "failing": [
-          "files/tests/test_artifact_store.py::test_publication_has_no_overwrite_or_copy_fallback",
-          "files/tests/test_artifact_transfer.py::test_finished_consent_cannot_be_reused"
-        ],
-        "class": "native-with-failures",
-        "why": "its tests run natively; 2 fail on macOS, all of them failing before P1B too (baseline)"
-      },
       "ACT.GATE.RUNNER": {
         "tests": {
           "fail": 2,
@@ -33060,6 +32544,15 @@
         "journeys": {},
         "class": "not-applicable",
         "why": "SKIPPED BY OWNER DECISION on macOS (Q2=A, 2026-11-16): Chatterbox Turbo is not offered there and its environment is never built there (shared.chatterbox_env refuses before anything is touched). Added on Windows in v0.8.2 Phase 5D; its pure tests still run on a Mac."
+      },
+      "ACT.SETUP.EARLIER-VERSION-CLEANUP": {
+        "tests": {},
+        "skipped_by": {},
+        "journeys": {},
+        "class": "pending",
+        "phase": "P7",
+        "source": "the owner's Phase 6 prompt (section 14), not the census",
+        "why": "Not in the census: added on Windows in v0.8.2 Phase 6 after the census SHA; no macOS test of it has run. Its native macOS acceptance is owed (Handoff, the Phase 6 macOS checklist) and the macOS release qualification (P7) owns it; its Windows standing is unaffected."
       }
     }
   }

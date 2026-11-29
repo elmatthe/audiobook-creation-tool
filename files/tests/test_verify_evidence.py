@@ -922,7 +922,7 @@ def test_each_class_of_file_moves_only_its_own_digest(tmp_path):
     module = load_gate("act_verify_evidence_classes")
     root = (tmp_path / "repo").resolve()
     files = {"scripts/app.py": "source_digest", "files/tests/test_x.py": "test_digest", "pytest.ini": "policy_digest",
-             "scripts/requirements.txt": "locks_digest", "md-instructions/Handoff.md": "docs_digest", "stray.txt": "other_digest"}
+             "uv.lock": "locks_digest", "md-instructions/Handoff.md": "docs_digest", "stray.txt": "other_digest"}
     for relative in files:
         (root / relative).parent.mkdir(parents=True, exist_ok=True)
         (root / relative).write_text("one\n", encoding="utf-8")

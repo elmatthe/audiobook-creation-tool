@@ -332,7 +332,7 @@ def _write_archive(os_name: str, zip_path: Path) -> tuple[list[tuple[str, Path]]
             zf.write(REPO_ROOT / name, arcname=name)
             written.append((name, REPO_ROOT / name))
 
-        # The whole scripts/ tree (application code + requirements.txt), archived
+        # The whole scripts/ tree (application code and the engines' uv projects), archived
         # under "scripts/..." beside the launcher — matching the launcher's
         # <repo_root>/scripts/shared/bootstrap.py expectation.
         for path in sorted(SCRIPTS_DIR.rglob("*")):

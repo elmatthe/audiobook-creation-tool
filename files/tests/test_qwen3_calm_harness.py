@@ -234,8 +234,9 @@ def test_the_production_clone_job_carries_the_profile_and_no_other_sampling_cont
 
 
 def test_the_pinned_qwen_tts_version_is_unchanged():
-    pins = (REPO_ROOT / "scripts" / "qwen3-requirements.txt").read_text(encoding="utf-8")
-    assert any(line.startswith("qwen-tts==0.1.1") for line in pins.splitlines())
+    import lock_pins
+
+    assert lock_pins.engine_versions("qwen3")["qwen-tts"] == "0.1.1"  # the Qwen3 engine's uv.lock (v0.8.2 Phase 5A)
 
 
 # --------------------------------------------------------------------------- #

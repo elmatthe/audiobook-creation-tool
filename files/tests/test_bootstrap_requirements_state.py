@@ -9,9 +9,10 @@ that silently had no ``chatterbox-tts`` and no ``pillow-heif``, leaving the loca
 voices and HEIC support unavailable with nothing anywhere saying why. Only
 deleting the whole environment by hand fixed it.
 
-**The contract.** An environment is bound to the exact ``scripts/requirements.txt``
-it was last successfully reconciled against, by content hash. Launch compares the
-two:
+**The contract.** An environment is bound to the exact base project and lock
+(``pyproject.toml`` + ``uv.lock``; until v0.8.1 ``scripts/requirements.txt``, retired
+in v0.8.2 Phase 6) it was last successfully reconciled against, by content hash.
+Launch compares the two:
 
 * stamp matches  -> fast path, no pip, no cost;
 * stamp missing  -> an older environment, reconcile **once**;
@@ -394,7 +395,7 @@ def test_kokoro_self_heal_is_still_wired_into_launch():
 
 
 def test_the_batch_launcher_does_not_hard_code_a_requirements_hash():
-    """Dependency truth stays in requirements.txt/bootstrap, not the .bat."""
+    """Dependency truth stays in the locked base project and bootstrap, not the .bat."""
     bat = (REPO_ROOT / "Setup_and_Run-audiobook-creation-tool.bat").read_text(
         encoding="utf-8", errors="replace")
     assert "sha256" not in bat.lower()
@@ -641,7 +642,7 @@ def test_the_launch_path_checks_presence_when_the_pins_already_match():
 # presence probe. That probe cannot close the neighbouring one: a module whose
 # spec resolves perfectly but whose *import* raises -- a damaged native
 # extension, a missing DLL dependency, a package whose import-time
-# initialisation blows up. None of those changes requirements.txt, so the
+# initialisation blows up. None of those changes the lock, so the
 # fingerprint still matches and presence still says yes.
 #
 # The authority for that question is a real import, and the reason it is not on
@@ -768,7 +769,7 @@ def test_a_failed_reconcile_records_no_proof(fake_env, install_spy):
 def test_a_broken_import_is_repaired_proved_and_then_recorded(fake_env, install_spy):
     """Detection -> repair -> real proof -> success state, in one round trip.
 
-    The environment is not deleted and requirements.txt is not touched.
+    The environment is not deleted and the lock is not touched.
     """
     bootstrap.record_requirements_state()          # current pins, no proof yet
     before = fake_env.reqs.read_text(encoding="utf-8")

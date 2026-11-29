@@ -83,12 +83,12 @@ asserts its own child's behaviour (exit codes, cancellation, cleanup), and the g
 
 ## Guarded groups
 
-`files/tests/guarded_groups.json` lists the guarded modules (`v3-planning`, `v3-supervisor`). They run only through the gate,
-each group once, under `files/tests/guarded_pytest.py`: process-site pins by SHA-256, `ProcessPolicy` exact profiles,
-write tripwire, network/model guard and the lifetime report through teardown. A guard finding fails its group even when
-its tests passed. The guarded runner no longer stacks the routine envelope or a ledger verdict on top (simplification);
-`conftest.py` still installs the routine guard inside it. A module that installs a synthetic wheel into a disposable venv
-(the spaCy consumer control) runs only where that offline fixture installation is authorized.
+`files/tests/guarded_groups.json` lists the guarded modules: since v0.8.2 Phase 6 one group, `v3-planning`, holding
+`test_p05b_isolation.py` (the name is kept as a stable selector; the v3 optional-setup stack it was named after, and the
+`v3-supervisor` group, were retired with it). It runs only through the gate, once, under `files/tests/guarded_pytest.py`:
+process-site pins by SHA-256, `ProcessPolicy` exact profiles, write tripwire, network/model guard and the lifetime report
+through teardown. A guard finding fails the group even when its tests passed. The guarded runner no longer stacks the
+routine envelope or a ledger verdict on top (simplification); `conftest.py` still installs the routine guard inside it.
 
 ## Heavyweight operations: owner authorization required
 
@@ -151,10 +151,11 @@ source changed. Count results from pytest's own summary or JUnit XML, never from
   choice (it is never inferred from pytest) and every later sync keeps it. The gate's one pytest pin is the `dev` dependency
   group of the root `pyproject.toml` (`verify.py` `_pinned_pytest`, the interpreter preflight). Since v0.8.2 Phase 5C the
   `deps` check holds every uv project (the root and each registered engine's under `scripts/tts/engines/`) to exact pins and
-  runs `uv lock --check --offline` through the copy's own uv (`verification.json` `deps.uv_lock_check`, true; only the
-  synthetic contract fixture, which has no uv, turns it off); `scripts/requirements.txt` and its hash locks stay a frozen
-  parity reference of the base, Kokoro and Chatterbox locks (`test_base_packages.py`, `test_kokoro_uv_project.py`,
-  `test_chatterbox_uv_project.py`) until the seam is removed. Since 5C this checkout's `.venv` carries no Kokoro and since 5D
+  runs `uv lock --check --offline` through the copy's own uv. Since Phase 6 there is no switch for it: only a tree that
+  declares itself a synthetic gate fixture (`helpers/routine_context.py`), which has no uv, reports the check as not run;
+  a real checkout always runs it. The frozen v0.8.1 requirement files are retired; `files/tests/test_dependency_locks.py`
+  pins each project's qualified set (count and digest per platform) and the app's own lock reader against an independent
+  walk. The workflow for changing a package is in `scripts/README.md`. Since 5C this checkout's `.venv` carries no Kokoro and since 5D
   no Chatterbox Turbo (re-sync with `--profile dev` after a lock change): `C:\ACT-Dev` has a Kokoro environment (5D) but no
   Chatterbox environment, so the real-wheel Chatterbox contract tests (`files/tests/chatterbox_wheel.py`) skip here (owner
   decision, Handoff). `C:\ACT-Dev` was migrated through the repair transaction on
@@ -207,10 +208,8 @@ Simple rules, applied by hand; nothing deletes historical evidence automatically
 Phase 2 removed the four obsolete `files/dev-tools/*` programs that nothing imports; the other 13 the entrypoint table calls
 obsolete stay, because a maintained tool or a test that runs production code imports them.
 
-Still open from earlier phases: `scripts/requirements.txt`'s dev/test comment names the retired gate path; Phase 4 left
-it unchanged on purpose (the file is now a frozen parity reference whose bytes its v0.8.1 hash locks record; it goes with
-the seam, Handoff seam table); `coverage.require_reviewed_inventory` and the `source_review` stamps (moved off the routine
-path; Phase 2 or later).
+Still open from earlier phases: `coverage.require_reviewed_inventory` and the `source_review` stamps (moved off the
+routine path; Phase 2 or later). (`scripts/requirements.txt`, whose comment named the retired gate path, went in Phase 6.)
 
 Consumers of the five-document contract: `verify.py` `CANONICAL_DOCS` and `check_doc_names`;
 `files/tests/test_repository_contract.py`; `files/tests/test_plan3_boundaries.py`; the synthetic tree of
@@ -218,6 +217,6 @@ Consumers of the five-document contract: `verify.py` `CANONICAL_DOCS` and `check
 
 ## Next
 
-Phases 4, 5A and 5B are accepted on both platforms; Phase 5C (Kokoro) is done on Windows, its macOS acceptance owed with 5D's
-(Handoff). Next is Phase 5D, on its own prompt. The reduced Phase 1A-2 admission is built only when the first genuinely needed heavyweight run requires it. See the plan's "Verification simplification"
+Phases 4 to 5D are accepted on both platforms; Phase 6 (migration, recovery and legacy retirement) is done on Windows, its
+short macOS acceptance owed (Handoff). Next is Phase 7, on its own prompt. The reduced Phase 1A-2 admission is built only when the first genuinely needed heavyweight run requires it. See the plan's "Verification simplification"
 amendment for the consolidated checkpoint dispositions.

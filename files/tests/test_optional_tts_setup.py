@@ -166,12 +166,10 @@ CHATTERBOX_ALL = 407  # the three stand-in files Turbo loads (no s3gen.safetenso
 
 @pytest.fixture
 def world(sandbox, tiny_assets, monkeypatch):  # noqa: F811 - pytest fixture injection
-    """The sandbox with the bundled references and transcript bundle reported intact (their own tests prove those),
-    and a stand-in hash-locked Qwen3 requirements file (the engine's pinned source is the sandbox's stand-in uv.lock)."""
+    """The sandbox with the bundled references and transcript bundle reported intact (their own tests prove those).
+    The Qwen3 engine's pinned source is the sandbox's stand-in uv.lock."""
     monkeypatch.setattr(rt, "reference_status", lambda voice: (True, "ok"))
     monkeypatch.setattr(rt, "bundle_status", lambda: (True, "ok"))
-    (sandbox / "scripts" / "qwen3-requirements.txt").write_text("tiny==1.0 --hash=sha256:" + "0" * 64 + "\n",
-                                                               encoding="utf-8")
     kokoro_engine(sandbox, monkeypatch)
     chatterbox_engine(sandbox, monkeypatch)
     return sandbox
@@ -533,10 +531,9 @@ def test_unknown_and_changed_estimates_are_never_passed_off_as_known(world, monk
     assert unit(data, f"kokoro-voice:{roster[0]}")["source"] is None  # so no consent can acquire it
     assert data["totals"]["download"]["basis"] == proto.AT_LEAST
     before = as_json([CV])
-    from tts import qwen3_wheels  # v0.7.0: the engine download is the exact wheel set; a changed set is a new plan
-    wheels = qwen3_wheels.wheels()
-    monkeypatch.setattr(qwen3_wheels, "wheels", lambda: wheels + (qwen3_wheels.Wheel(
-        "extra", "extra-1.0-py3-none-any.whl", "https://wheels.invalid/extra-1.0-py3-none-any.whl", 1, "0" * 64),))
+    from tts import qwen3_wheels  # the engine download is every locked artifact; a changed set is a new plan
+    size = qwen3_wheels.total_bytes()
+    monkeypatch.setattr(qwen3_wheels, "total_bytes", lambda: size + 1)  # one more byte to fetch: another lock
     after = as_json([CV])
     assert after["fingerprint"] != before["fingerprint"]
     assert after["acquisition_fingerprint"] != before["acquisition_fingerprint"]
@@ -1088,8 +1085,6 @@ def app(tmp_path_factory):
     for package in ("shared", "tts"):
         shutil.copytree(REPO / "scripts" / package, root / "scripts" / package,
                         ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copyfile(REPO / "scripts" / "qwen3-requirements.txt", root / "scripts" / "qwen3-requirements.txt")
-    shutil.copyfile(REPO / "scripts" / "qwen3-artifacts.json", root / "scripts" / "qwen3-artifacts.json")
     (root / "files").mkdir()
     make_venv(venv_base(root), root / ".venv")
     python = proto.main_console_python(root)

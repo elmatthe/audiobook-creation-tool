@@ -44,8 +44,8 @@ of the Windows set (torch 2.8.0+cu128). An Apple Silicon Mac runs the same pinne
 the owner accepted after the P4A experiment (Decisions, 2026-11-16): the Apple GPU (MPS) in float32 by default, or the
 CPU in float32 when ``config.toml`` says so (``[tts] omnivoice_device = "cpu"``); MPS float16 is never offered. Its
 packages are the ``darwin_arm64`` set (the same upstream lock, 86 PyPI wheels). Both sets are one ``uv.lock`` since
-v0.8.2 Phase 5B; ``omnivoice_packages.json`` keeps the v0.8.1 lists as its parity reference and download sizes, and
-``omnivoice_manifest.json`` holds the model and its licences only. :func:`device_policy` is the one answer to "which
+v0.8.2 Phase 5B, read through ``shared.engine_env.locked_artifacts`` (v0.8.2 Phase 6 retired the v0.8.1 lists that
+stood beside it), and ``omnivoice_manifest.json`` holds the model and its licences only. :func:`device_policy` is the one answer to "which
 device and dtype", and nothing ever falls back from one device to another on its own.
 """
 
@@ -314,11 +314,6 @@ def manifest_path() -> Path:
     return Path(__file__).resolve().with_name("omnivoice_manifest.json")
 
 
-def packages_path() -> Path:
-    """The v0.8.1 package sets, kept as ``uv.lock``'s parity reference and for their download sizes (v0.8.2 Phase 5B)."""
-    return Path(__file__).resolve().with_name("omnivoice_packages.json")
-
-
 def refuse_link(folder: Path) -> None:
     if _qwen3.is_link(folder):
         raise OmniVoiceUnavailable(f"The OmniVoice data folder {Path(folder).name!r} is a link to another folder; the "
@@ -378,9 +373,6 @@ _HEX64 = re.compile(r"[0-9a-f]{64}")
 _MANIFEST_CACHE: dict = {}
 
 
-_PACKAGES_CACHE: dict = {}
-
-
 def _load_validated(path: Path, cache: dict, check: Callable[[object], list[str]]) -> dict:
     try:
         stamp = (path.stat().st_size, path.stat().st_mtime_ns)
@@ -401,19 +393,13 @@ def load_manifest() -> dict:
     return _load_validated(manifest_path(), _MANIFEST_CACHE, manifest_problems)
 
 
-def load_packages() -> dict:
-    """The v0.8.1 package sets (``tts/omnivoice_packages.json``), validated: ``uv.lock``'s parity reference and download
-    sizes, and the pinned set an earlier version's engine is judged by. Nothing is installed from it."""
-    return _load_validated(packages_path(), _PACKAGES_CACHE, packages_problems)
-
-
 def manifest_problems(data: object) -> list[str]:
     """Why *data* is not the model-integrity manifest (version 2: the model and its licences, no packages)."""
     problems: list[str] = []
     if not isinstance(data, dict) or data.get("schema") != "act-omnivoice-engine" or data.get("version") != 2:
         return ["not an act-omnivoice-engine manifest, version 2"]
     if any(key in data for key in ("packages", "wheels", DARWIN_SET)):
-        problems.append("the model manifest lists packages (they belong in omnivoice_packages.json)")
+        problems.append("the model manifest lists packages (they belong in the engine's uv.lock)")
     model = data.get("model") or {}
     if model.get("repo") != "k2-fsa/OmniVoice" or not _HEX40.fullmatch(str(model.get("revision", ""))):
         problems.append("the model is not k2-fsa/OmniVoice at a pinned commit")
@@ -440,69 +426,10 @@ def manifest_problems(data: object) -> list[str]:
     return problems
 
 
-def packages_problems(data: object) -> list[str]:
-    """Why *data* is not the package reference: each platform's set exactly pinned, every wheel by name, file, host,
-    size and SHA-256 (Windows: PyPI and PyTorch's CUDA 12.8 index; the Mac: PyPI alone)."""
-    problems: list[str] = []
-    if not isinstance(data, dict) or data.get("schema") != "act-omnivoice-packages" or data.get("version") != 1:
-        return ["not an act-omnivoice-packages list, version 1"]
-    packages = data.get("packages")
-    if not isinstance(packages, list) or not packages or not all(
-            isinstance(p, list) and len(p) == 2 and all(isinstance(x, str) and x for x in p) for p in packages):
-        problems.append("the package set is not a list of [name, version] pins")
-    elif len({canonical_name(p[0]) for p in packages}) != len(packages):
-        problems.append("a package is pinned twice")
-    problems += _wheel_problems(data)
-    darwin = data.get(DARWIN_SET)
-    if darwin is not None:  # macOS P4B: the Mac's own package set, from PyPI only
-        if not isinstance(darwin, dict) or darwin.get("platform") != "macosx_arm64":
-            problems.append("the Mac package set is not for macOS arm64")
-        else:
-            packages = darwin.get("packages")
-            if not isinstance(packages, list) or not packages or not all(
-                    isinstance(p, list) and len(p) == 2 and all(isinstance(x, str) and x for x in p) for p in packages):
-                problems.append("the Mac package set is not a list of [name, version] pins")
-            elif len({canonical_name(p[0]) for p in packages}) != len(packages):
-                problems.append("a Mac package is pinned twice")
-            problems += [f"the Mac package set: {p}" for p in _wheel_problems(darwin, hosts=PYPI_HOSTS)]
-    return problems
-
-
 #: The only form a model file is ever fetched in: the pinned repository at the pinned commit.
 HUB_URL_TEMPLATE = "https://huggingface.co/{repo}/resolve/{revision}/{path}"
-#: Where a wheel may come from: PyPI's file host, or PyTorch's own index for its CUDA 12.8 builds.
-WHEEL_HOSTS = ("https://files.pythonhosted.org/packages/", "https://download-r2.pytorch.org/whl/cu128/")
-#: The Mac set comes from PyPI alone: PyTorch's CUDA index has nothing for a Mac and must never be used there.
-PYPI_HOSTS = ("https://files.pythonhosted.org/packages/",)
-#: The manifest key of the Apple Silicon package set (macOS P4B). The top-level ``packages``/``wheels`` stay Windows'.
+#: The manifest key the v0.8.1 Apple Silicon package set had; a model manifest never carries it.
 DARWIN_SET = "darwin_arm64"
-_WHEEL_NAME = re.compile(r"[A-Za-z0-9_.+-]+\.whl")
-
-
-def _wheel_problems(data: dict, *, hosts: tuple = WHEEL_HOSTS) -> list[str]:
-    """The wheels must be exactly the pinned packages, each by name, file name, host, size and SHA-256 (v0.8.0 Phase 3:
-    the installer fetches these and nothing else, so the application never re-resolves a dependency)."""
-    wheels = data.get("wheels")
-    packages = data.get("packages")
-    if not isinstance(wheels, list) or not wheels:
-        return ["the package set has no pinned wheels"]
-    problems: list[str] = []
-    names: set[str] = set()
-    for entry in wheels:
-        if not (isinstance(entry, dict) and isinstance(entry.get("name"), str) and isinstance(entry.get("version"), str)
-                and isinstance(entry.get("filename"), str) and _WHEEL_NAME.fullmatch(entry["filename"])
-                and isinstance(entry.get("url"), str) and entry["url"].startswith(hosts)
-                and type(entry.get("size")) is int and entry["size"] > 0
-                and _HEX64.fullmatch(str(entry.get("sha256", "")))):
-            problems.append(f"wheel {entry!r:.80} is not a pinned file (name, file, host, size, SHA-256)")
-            continue
-        names.add(entry["filename"].lower())
-    if len(names) != len(wheels):
-        problems.append("a wheel file is pinned twice")
-    if isinstance(packages, list) and [[w.get("name"), w.get("version")] for w in wheels if isinstance(w, dict)] != \
-            [list(p) for p in packages]:
-        problems.append("the wheels are not exactly the pinned packages, in order")
-    return problems
 
 
 def model_spec() -> dict:
@@ -526,45 +453,50 @@ def canonical_name(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def package_set() -> dict:
-    """The v0.8.1 package set of THIS platform (``omnivoice_packages.json``): its top level on Windows, its
-    ``darwin_arm64`` set on a Mac. ``packages`` and ``wheels`` are read from here, never from the other platform's."""
-    data = load_packages()
-    if _system() == "darwin":
-        darwin = data.get(DARWIN_SET)
-        if not isinstance(darwin, dict):
-            raise OmniVoiceUnavailable("The OmniVoice engine list shipped with the app has no package set for a Mac.")
-        return darwin
-    return data
+def lock_platform() -> str:
+    """The platform whose locked set applies here: ``darwin`` on a Mac, else Windows' ``win32``."""
+    return "darwin" if _system() == "darwin" else "win32"
 
 
 def pinned_packages() -> dict[str, str]:
-    """``{canonical name: version}`` of this platform's pinned set: what ``uv.lock`` installs here (the parity test
-    holds the two equal) and what an engine is judged by, by its folder listing and in the worker's own check."""
-    return {canonical_name(name): version for name, version in package_set()["packages"]}
+    """``{canonical name: version}`` of what ``uv.lock`` installs on this platform (88 on Windows, 86 on a Mac; the
+    v0.8.1 sets, ``files/tests/test_omnivoice_uv_project.py``): what an engine is judged by, by its folder listing and in
+    the worker's own check. ``OmniVoiceUnavailable`` when the lock cannot be read."""
+    from shared import engine_env
+
+    try:
+        return engine_env.locked_versions(repo_root(), ENGINE_KEY, lock_platform())
+    except engine_env.LockUnreadable as exc:
+        raise OmniVoiceUnavailable(f"The OmniVoice engine's package lock could not be read ({exc}).") from exc
 
 
-@dataclass(frozen=True)
-class Wheel:
-    name: str
-    version: str
-    filename: str
-    url: str
-    size: int
-    sha256: str
+def locked_filenames() -> frozenset[str]:
+    """The file names of the artifacts the lock installs on this platform (the v0.8.1 wheel store held the same)."""
+    from shared import engine_env
+
+    try:
+        return frozenset(a.filename for a in engine_env.locked_artifacts(repo_root(), ENGINE_KEY, lock_platform()).values())
+    except engine_env.LockUnreadable as exc:
+        raise OmniVoiceUnavailable(f"The OmniVoice engine's package lock could not be read ({exc}).") from exc
 
 
-def wheels() -> tuple[Wheel, ...]:
-    """The pinned wheels of the environment on this platform (88 on Windows, 86 on a Mac), in list order. uv installs
-    exactly these files from the lock; their sizes are the download a person is shown (``uv.lock`` records none for the
-    PyTorch index's wheels)."""
-    return tuple(Wheel(w["name"], w["version"], w["filename"], w["url"], w["size"], w["sha256"])
-                 for w in package_set()["wheels"])
+#: The sizes of the locked Windows files the lock cannot state (PyTorch's CUDA 12.8 index publishes none), as the
+#: reviewed v0.8.1 package list measured them (the same files, by name and SHA-256). Every other size is in ``uv.lock``;
+#: a lock change that brings another unsized file makes :func:`wheels_total_bytes` refuse until its size is added here.
+UNSIZED_BYTES = {
+    "torch-2.8.0+cu128-cp312-cp312-win_amd64.whl": 3_461_384_651,
+    "torchaudio-2.8.0+cu128-cp312-cp312-win_amd64.whl": 4_673_203,
+}
 
 
 def wheels_total_bytes() -> int:
-    """What installing the engine downloads on this platform: every pinned wheel (no package cache is kept)."""
-    return sum(w.size for w in wheels())
+    """What installing the engine downloads on this platform: every locked artifact (no package cache is kept)."""
+    from shared import engine_env
+
+    try:
+        return engine_env.lock_download_bytes(repo_root(), ENGINE_KEY, lock_platform(), UNSIZED_BYTES)
+    except engine_env.LockUnreadable as exc:
+        raise OmniVoiceUnavailable(f"The OmniVoice engine's package lock could not be read ({exc}).") from exc
 
 
 #: The v0.8.0-v0.8.1 installer's record of the wheels it verified (removed with them, ``omnivoice_setup.discard_wheels``).
@@ -579,11 +511,18 @@ def regular_file_stat(path: Path) -> Optional[os.stat_result]:
     return info if stat.S_ISREG(info.st_mode) else None
 
 
+#: The identity of each platform's v0.8.1 pinned package set (every wheel's name, version, file name, size and
+#: SHA-256), which the version-2 receipt of an earlier version's nested engine is bound to. v0.8.2 Phase 6 retired the
+#: list it was computed from (``omnivoice_packages.json``); the lock installs exactly that set, so the values are kept.
+V081_PACKAGES_SHA256 = {
+    "win32": "6f0b2580a0d5d169f225553c3051d9d89b834dba93ceb9fc9f350e181dff39ac",
+    "darwin": "3d98081ba232cc81ec3a08d622f575032037a558ea6456a80566c08643bc1853",
+}
+
+
 def packages_sha256() -> str:
-    """The identity of the v0.8.1 pinned package set: every wheel's name, version, file name, size and SHA-256. What a
-    nested engine's (version 2) receipt was bound to; unchanged by the move of the list to its own file."""
-    rows = [[w.name, w.version, w.filename, w.size, w.sha256] for w in wheels()]
-    return hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode("utf-8")).hexdigest()
+    """This platform's :data:`V081_PACKAGES_SHA256`: what a nested engine's (version 2) receipt must name."""
+    return V081_PACKAGES_SHA256[lock_platform()]
 
 
 def lock_identity() -> Optional[dict]:
@@ -603,17 +542,14 @@ def model_url(name: str) -> str:
     return spec["url_template"].format(repo=spec["repo"], revision=spec["revision"], path=name)
 
 
-#: The environment once built from the 88 wheels, measured on HOME-PC (2026-11-13): an estimate, never a promise.
-ENGINE_INSTALLED_BYTES_FALLBACK = 8_346_271_361
+#: The environment's size once built, measured: from the 88 Windows wheels on HOME-PC (2026-11-13), from the 86 Mac
+#: wheels on HOME-MacOS (2026-11-16). Estimates, never promises.
+ENGINE_INSTALLED_BYTES = {"win32": 8_346_271_361, "darwin": 1_221_103_674}
 
 
 def engine_installed_bytes() -> int:
     """The environment's size on disk once installed (measured; an estimate, never a promise)."""
-    try:
-        value = (package_set().get("installed_bytes") or {}).get("environment")
-    except OmniVoiceUnavailable:
-        value = None
-    return value if type(value) is int and value > 0 else ENGINE_INSTALLED_BYTES_FALLBACK
+    return ENGINE_INSTALLED_BYTES[lock_platform()]
 
 
 def install_temp_bytes() -> int:
@@ -865,20 +801,20 @@ UNCHECKED_MESSAGE = ("An OmniVoice voice engine is on this computer, but this ve
                      "replaced when it is complete.")
 INCOMPLETE_MESSAGE = "The OmniVoice voice engine was not installed completely. " + INSTALL_ACTION + " to repair it."
 #: An engine at the v0.8.0-v0.8.1 place that no receipt of that version vouches for: this version never adopts one there.
-NESTED_UNPROVED_MESSAGE = ("The OmniVoice voice engine in .venv\\engines\\omnivoice was never checked by this app, so it is "
-                           "not used. " + INSTALL_ACTION + ": a new engine is built in .venv-engines\\omnivoice and "
-                           "checked; the old folder is then moved to files\\runtime-data\\omnivoice\\set-aside -- kept, "
-                           "never deleted.")
+NESTED_UNPROVED_MESSAGE = venv_layout.shown(
+    "The OmniVoice voice engine in .venv\\engines\\omnivoice was never checked by this app, so it is not used. "
+    + INSTALL_ACTION + ": a new engine is built in .venv-engines\\omnivoice and checked; the old folder is then moved "
+    "to files\\runtime-data\\omnivoice\\set-aside -- kept, never deleted.")
 LINKED_MESSAGE = ("The OmniVoice environment is reached through a link to another folder, so the app will not use it. "
                   "Remove the link (not its target).")
 #: Nothing installed by this version, an earlier environment beside the app's: said instead of "not installed", because
 #: the person did install it. Installing builds it again where it now belongs; nothing of the old one is reused or
 #: deleted.
-LEGACY_MOVE_MESSAGE = ("The OmniVoice voice engine on this computer is in a folder this version of the app no longer "
-                       "uses (.venv-omnivoice). " + INSTALL_ACTION + ": it is built again in its own environment "
-                       "(.venv-engines\\omnivoice) from its locked packages and checked there; a model that is already on "
-                       "this computer is reused. Only once the new engine works is the old folder moved to "
-                       "files\\runtime-data\\omnivoice\\set-aside -- kept, never deleted.")
+LEGACY_MOVE_MESSAGE = venv_layout.shown(
+    "The OmniVoice voice engine on this computer is in a folder this version of the app no longer uses "
+    "(.venv-omnivoice). " + INSTALL_ACTION + ": it is built again in its own environment (.venv-engines\\omnivoice) "
+    "from its locked packages and checked there; a model that is already on this computer is reused. Only once the "
+    "new engine works is the old folder moved to files\\runtime-data\\omnivoice\\set-aside -- kept, never deleted.")
 #: Appended when the engine in use is present but not usable and the earlier sibling is still there: it is said, never
 #: silently preferred and never silently ignored.
 LEGACY_NOT_USED_NOTE = (" (The earlier environment in .venv-omnivoice is not used in its place; it is kept as it is "
@@ -886,16 +822,16 @@ LEGACY_NOT_USED_NOTE = (" (The earlier environment in .venv-omnivoice is not use
 #: A sibling still beside an engine that is ready (it could not be moved when the engine was proved, or it was put
 #: back by hand). It promises only what is true: nothing moves it while the engine stays ready -- the acquirer runs
 #: only when something has to be installed or repaired, and tries the move again then.
-LEGACY_LEFTOVER_NOTE = ("The earlier OmniVoice environment in .venv-omnivoice is no longer used by the app and is still "
-                        "in the app's folder (about 8 GB). You may move or delete that folder yourself; the app will "
-                        "not use it, and moves it to files\\runtime-data\\omnivoice\\set-aside itself only if "
-                        "OmniVoice ever has to be installed or repaired again.")
+LEGACY_LEFTOVER_NOTE = venv_layout.shown(
+    "The earlier OmniVoice environment in .venv-omnivoice is no longer used by the app and is still in the app's "
+    "folder (about 8 GB). You may move or delete that folder yourself; the app will not use it, and moves it to "
+    "files\\runtime-data\\omnivoice\\set-aside itself only if OmniVoice ever has to be installed or repaired again.")
 #: The v0.8.0-v0.8.1 engine inside .venv still there beside a new engine that is ready (it could not be moved aside when
 #: the new one was proved: a file in it was open). Same promise as above.
-NESTED_LEFTOVER_NOTE = ("The earlier OmniVoice environment in .venv\\engines\\omnivoice is no longer used by the app (the "
-                        "engine now lives in .venv-engines\\omnivoice) and is still in the app's folder (about 8 GB). "
-                        "The app moves it to files\\runtime-data\\omnivoice\\set-aside the next time OmniVoice is "
-                        "installed or repaired; it never deletes it.")
+NESTED_LEFTOVER_NOTE = venv_layout.shown(
+    "The earlier OmniVoice environment in .venv\\engines\\omnivoice is no longer used by the app (the engine now lives "
+    "in .venv-engines\\omnivoice) and is still in the app's folder (about 8 GB). The app moves it to "
+    "files\\runtime-data\\omnivoice\\set-aside the next time OmniVoice is installed or repaired; it never deletes it.")
 
 
 # --------------------------------------------------------------------------- #

@@ -12,8 +12,19 @@ Everything a fresh copy of the Audiobook Creation Tool needs in order to run liv
 | `mp3/` | The MP3 Tool |
 | `m4b/` | The M4B Converter (`m4b/converter/`), M4B Maker (`m4b/maker/`) and M4B Metadata Editor (`m4b/metadata/`), plus the M4B code they share |
 | `artwork/` | The Cover Image tool, plus the artwork code the MP3 Tool, M4B Maker and M4B Metadata Editor share |
-| `requirements.txt` | Pinned packages for the main environment (`.venv`) |
-| `qwen3-requirements.txt` | Hash-pinned packages for the optional Qwen3 environment (`.venv-qwen3`) |
+| `tts/engines/<engine>/` | Each local voice engine's own uv project (`pyproject.toml` + `uv.lock`), installed into `../.venv-engines/<engine>` |
+
+The main environment (`.venv`) is the locked uv project at the repository root (`../pyproject.toml` + `../uv.lock`).
+
+## Updating, adding or removing a package (developers, v0.8.2 Phase 6)
+
+Every package is pinned exactly (`==`) in a `pyproject.toml` -- the root one for the app's `.venv`, `tts/engines/<engine>/pyproject.toml` for an engine -- and locked, with its SHA-256, in the `uv.lock` beside it. These two files are the only package list; there is no other to keep in step.
+
+1. Edit the pin in that `pyproject.toml`: the dependency and, when it has one, its line under `constraint-dependencies`.
+2. Re-lock with the copy's own uv: `python scripts/shared/uv_runner.py lock` (`--engine <key>` for an engine); `check-lock` confirms the lock matches. Read the `uv.lock` diff: nothing else may have moved.
+3. Update the qualified set in `../files/tests/test_dependency_locks.py` (its count and digest; the failing test prints both) on purpose. Download sizes are read from the lock; only a file the lock gives no size for is named beside the engine (`tts/qwen3_wheels.py`, `tts/omnivoice_runtime.py`).
+4. Re-sync: the app's `.venv` with `python scripts/shared/bootstrap.py --profile dev`, an engine from the voice setup (Install / Repair). A changed project or lock is a new identity, so every copy re-syncs that environment the next time it is used.
+5. Verify: `python files/dev-work/verification-gate/verify.py --mode changed` (the `deps` check runs `uv lock --check` on every project).
 
 ## Which module is which tool
 

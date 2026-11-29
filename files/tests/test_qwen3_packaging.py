@@ -34,7 +34,9 @@ SHIPPED = (
     "scripts/tts/qwen3_setup.py",
     "scripts/tts/qwen3_install_ui.py",
     "scripts/tts/qwen3_models.json",
-    "scripts/qwen3-requirements.txt",
+    # v0.8.2 Phase 5A: the engine's own uv project (Phase 6 retired scripts/qwen3-requirements.txt, its parity reference)
+    "scripts/tts/engines/qwen3/pyproject.toml",
+    "scripts/tts/engines/qwen3/uv.lock",
 )
 
 _NEVER = re.compile(r"(\.venv-qwen3|runtime-data|qwen3-tts[/\\]|\.safetensors|transcript|last-failure|ACT-VERIFIED"
@@ -124,7 +126,7 @@ def test_the_shipped_requirements_and_manifest_are_the_committed_bytes(archives,
     import zipfile
 
     with zipfile.ZipFile(archives[os_name]) as zf:
-        for path in ("scripts/qwen3-requirements.txt", "scripts/tts/qwen3_models.json"):
+        for path in ("scripts/tts/engines/qwen3/uv.lock", "scripts/tts/qwen3_models.json"):
             assert zf.read(path) == (REPO_ROOT / path).read_bytes(), path
 
 
@@ -228,7 +230,7 @@ def test_every_environment_folder_name_is_excluded_wherever_it_appears(rel):
 
 
 @pytest.mark.parametrize("rel", ["scripts/shared/venv_layout.py", "scripts/tts/engines.py", "scripts/engines/qwen3.py",
-                                 "scripts/tts/qwen3_runtime.py", "scripts/qwen3-requirements.txt",
+                                 "scripts/tts/qwen3_runtime.py", "scripts/tts/engines/qwen3/uv.lock",
                                  "scripts/shared/.venv-notes.txt"])
 def test_the_environment_rules_do_not_drop_application_files(rel):
     assert not release._is_excluded(release.Path(rel)), rel

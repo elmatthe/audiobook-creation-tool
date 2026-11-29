@@ -76,7 +76,7 @@ Every pytest process of this checkout installs the routine guard (`files/tests/r
 
 `ACT.GATE.GUARDED`
 
-The optional-setup v3 suites run under `files/tests/guarded_pytest.py`, each exactly once and never in the ordinary run. The process, network and write policy holds for the life of the process, and a guard finding fails the group even when its tests passed. Their workers keep their production six-name environment under the guarded runner's exact reviewed profiles.
+The guarded suite (since v0.8.2 Phase 6 one group, `v3-planning`, holding `test_p05b_isolation.py`; the v3 optional-setup stack it was named after is retired) runs under `files/tests/guarded_pytest.py`, exactly once and never in the ordinary run. The process, network and write policy holds for the life of the process, and a guard finding fails the group even when its tests passed. Their workers keep their production six-name environment under the guarded runner's exact reviewed profiles.
 
 ### Real input and the observation channel
 

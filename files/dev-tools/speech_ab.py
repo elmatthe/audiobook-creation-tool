@@ -6,7 +6,8 @@ with only that class's cell set to ``expand``. Every other setting is identical 
 where B differs from A. Clips get neutral, shuffled names in ``listen/``; which clip is A or B lives only in
 ``key/manifest.json``, outside the listening folder.
 
-Commands (run from the repository root with the root ``.venv``):
+Commands (run from the repository root with the root ``.venv``; ``probe`` imports Kokoro's misaki, which lives in
+``.venv-engines/kokoro`` since v0.8.2 Phase 5C, so it runs itself again with Kokoro's interpreter):
 
   plan      write ``key/plan.json`` (texts, edits, source offsets, integrity proof); no audio
   probe     Kokoro's misaki G2P on cue / no-cue four-digit numbers (evidence for decision D8); no audio
@@ -848,6 +849,11 @@ def main(argv: list[str]) -> int:
         print(f"{len(plan['pairs'])} pairs ({len(plan['pairs']) * 2} clips); integrity failures: {bad or 'none'}")
         return 1 if bad else 0
     if command == "probe":
+        import engine_python
+
+        routed = engine_python.run_under("kokoro", "misaki", root=ROOT)
+        if routed is not None:
+            return routed
         data = kokoro_probe()
         write_json(KEY / "kokoro-probe.json", data)
         for row in data["rows"]:

@@ -125,10 +125,14 @@ def test_cancelling_never_writes_a_requirements_stamp(monkeypatch, tmp_path):
     """A cancelled setup must not look like a reconciled environment."""
     venv = tmp_path / ".venv"
     (venv / "Scripts").mkdir(parents=True)
-    reqs = tmp_path / "requirements.txt"
-    reqs.write_text("pillow==12.2.0\n", encoding="utf-8")
+    # v0.8.2: the receipt is bound to the base project and its lock (Phase 6 retired requirements.txt).
+    project, lock = tmp_path / "pyproject.toml", tmp_path / "uv.lock"
+    project.write_text('[project]\nname = "x"\ndependencies = ["pillow==12.2.0"]\n', encoding="utf-8")
+    lock.write_text("version = 1\n", encoding="utf-8")
     monkeypatch.setattr(bootstrap, "VENV_DIR", venv)
-    monkeypatch.setattr(bootstrap, "REQUIREMENTS_FILE", reqs)
+    monkeypatch.setattr(bootstrap, "PYPROJECT_FILE", project)
+    monkeypatch.setattr(bootstrap, "UV_LOCK_FILE", lock)
+    assert bootstrap.requirements_fingerprint(), "there is a lock to be current against"
 
     # The cancel path returns without ever entering run_setup.
     assert bootstrap.setup_exit_code(started=False, done=False, ok=False) == \

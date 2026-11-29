@@ -1836,11 +1836,14 @@ def test_the_committed_configuration_and_requirements_are_unchanged_in_shape():
     text = (REPO_ROOT / "config.toml").read_text(encoding="utf-8")
     for key in ("base_directory", "max_sessions", "large_result_warning_threshold"):
         assert key in text
-    for line in (REPO_ROOT / "scripts" / "requirements.txt").read_text(
-            encoding="utf-8").splitlines():
-        stripped = line.split("#", 1)[0].strip()
-        if stripped:
-            assert "==" in stripped.split(";", 1)[0], stripped
+    import tomllib
+
+    # v0.8.2 Phase 6: the base environment's pins are the root project's (scripts/requirements.txt was retired).
+    project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    specs = list(project["project"]["dependencies"]) + list(project["dependency-groups"]["dev"])
+    assert specs
+    for spec in specs:
+        assert "==" in spec.split(";", 1)[0], spec
 
 
 def test_both_root_launchers_are_still_present():

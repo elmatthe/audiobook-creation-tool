@@ -1893,17 +1893,22 @@ def test_the_only_engine_dependency_added_since_is_the_authorized_one():
     boundary is unchanged and still asserted by
     ``test_no_chatterbox_or_later_phase_vocabulary_arrived`` above.
     """
-    requirements = (Path(__file__).resolve().parent.parent.parent
-                    / "scripts" / "requirements.txt")
-    text = requirements.read_text(encoding="utf-8").lower()
+    # v0.8.2 Phase 6: the stack lives in the Chatterbox engine's own uv project (Phase 5D); the base project and the
+    # Kokoro project are the rest of what scripts/requirements.txt used to pin.
+    root = Path(__file__).resolve().parent.parent.parent
+    engines = root / "scripts" / "tts" / "engines"
+    chatterbox = (engines / "chatterbox" / "pyproject.toml").read_text(encoding="utf-8").lower()
     for authorized in ("chatterbox-tts==0.1.7", "resemble-perth==1.0.1",
                        "torchaudio==2.6.0"):
-        assert authorized in text, authorized
+        assert authorized in chatterbox, authorized
     # No second engine, no CUDA pivot, no unpinned source — none of which is
     # authorized by any phase up to and including 8.
-    for unauthorized in ("+cu", "download.pytorch.org", "--extra-index-url",
-                         "git+", "chatterbox-vc", "chatterbox-nano"):
-        assert unauthorized not in text, unauthorized
+    for path in (root / "pyproject.toml", root / "uv.lock", engines / "kokoro" / "pyproject.toml",
+                 engines / "kokoro" / "uv.lock", engines / "chatterbox" / "pyproject.toml", engines / "chatterbox" / "uv.lock"):
+        text = path.read_text(encoding="utf-8").lower()
+        for unauthorized in ("+cu", "download.pytorch.org", "--extra-index-url",
+                             "git+", "chatterbox-vc", "chatterbox-nano"):
+            assert unauthorized not in text, (path.name, unauthorized)
 
 
 def test_epub_stays_retired_and_the_archive_stays_inert():

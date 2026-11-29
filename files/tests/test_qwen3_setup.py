@@ -232,7 +232,6 @@ def fake_runner(sandbox: Path, monkeypatch, name: str = "base-python") -> FakeRu
 
 @pytest.fixture()
 def runner(sandbox, monkeypatch):
-    (sandbox / "scripts" / "qwen3-requirements.txt").write_bytes(b"torch==1.0\n")
     return fake_runner(sandbox, monkeypatch)
 
 

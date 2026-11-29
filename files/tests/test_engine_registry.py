@@ -194,7 +194,7 @@ def test_removing_an_engine_is_deleting_its_definition_and_nothing_refers_to_it_
     (dict(placement="elsewhere"), "unknown placement"),
     (dict(project=""), "dependency project"),
     (dict(placement=registry.PLACEMENT_BASE), "dependency project"),
-    (dict(placement=registry.PLACEMENT_NESTED, project="", nested_environment=""), "nested environment"),
+    (dict(placement="nested", project="", nested_environment=".venv/engines/demo"), "unknown placement"),
 ])
 def test_a_definition_that_contradicts_itself_is_refused(change, words):
     fields = dict(key="demo", name="Demo", platforms=(registry.WINDOWS,), placement=registry.PLACEMENT_ENGINE,

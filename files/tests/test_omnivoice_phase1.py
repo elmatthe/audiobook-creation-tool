@@ -125,16 +125,20 @@ def test_manifest_problems_name_each_disagreement(manifest, damage, expected):
 
 
 def test_the_app_and_qwen3_locks_are_not_where_omnivoice_lives(manifest):
-    """Why the sibling environment: each existing environment pins a transformers OmniVoice cannot use."""
-    def pinned(text: str, name: str) -> str:
-        line = next(l for l in text.splitlines() if l.lower().startswith(name + "=="))
-        return line.split("==", 1)[1].split()[0]
+    """Why the sibling environment: each existing environment pins a transformers OmniVoice cannot use.
 
-    app = (REPO_ROOT / "scripts" / "requirements.txt").read_text(encoding="utf-8")
-    qwen = (REPO_ROOT / "scripts" / "qwen3-requirements.txt").read_text(encoding="utf-8")
-    assert "omnivoice" not in app.lower() and "omnivoice" not in qwen.lower()
+    v0.8.2 Phase 6: the app's own environment and the other engines' are their uv projects (the base no longer carries
+    transformers at all since 5D; Kokoro, Chatterbox Turbo and Qwen3 each lock their own)."""
+    import lock_pins
+
+    engines = REPO_ROOT / "scripts" / "tts" / "engines"
+    others = ("kokoro", "chatterbox", "qwen3")
+    for project in (REPO_ROOT / "pyproject.toml", REPO_ROOT / "uv.lock",
+                    *(engines / key / name for key in others for name in ("pyproject.toml", "uv.lock"))):
+        assert "omnivoice" not in project.read_text(encoding="utf-8").lower(), project
+    assert "transformers" not in lock_pins.base_lock_versions()
     ours = {w["name"]: w["version"] for w in manifest["wheels"]}["transformers"]
-    assert {pinned(app, "transformers"), pinned(qwen, "transformers")}.isdisjoint({ours})
+    assert {lock_pins.engine_versions(key)["transformers"] for key in others}.isdisjoint({ours})
     assert manifest["lock"]["path"] == "files/dev-tools/omnivoice_p1_requirements.txt"
 
 

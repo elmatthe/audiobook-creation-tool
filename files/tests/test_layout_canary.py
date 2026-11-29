@@ -35,10 +35,10 @@ OLD_LAYOUT_ALLOWED = {
     "scripts/shared/bootstrap.py",                  # the leftover-folder warning names it on purpose
 }
 CODE_SUFFIXES = {".py", ".toml", ".bat", ".command", ".txt", ".cfg", ".ini"}
-TOP_LEVEL_SCRIPTS = {"launcher.py", "requirements.txt", "qwen3-requirements.txt", "README.md",
-                     "qwen3-artifacts.json",  # v0.7.0 M3: the reviewed Qwen3 package manifest (ships)
-                     "requirements-lock-windows-py312.txt",  # v0.7.0: the app environment's hash lock (ships)
-                     "requirements-lock-macos-arm64-py312.txt"}  # v0.8.x P1A: its macOS arm64 lock (ships)
+#: v0.8.2 Phase 6 retired the pip-era package lists that also stood here (requirements.txt and its two hash locks,
+#: qwen3-requirements.txt, qwen3-artifacts.json): the base project is the root pyproject.toml + uv.lock, each engine's
+#: is under tts/engines/.
+TOP_LEVEL_SCRIPTS = {"launcher.py", "README.md"}
 PACKAGES = ("shared", "tts", "mp3", "m4b", "artwork")
 #: Sub-packages whose modules their parent package README also maps (B2 split ``m4b`` by tool).
 README_SUBPACKAGES = {"m4b": ("converter", "maker", "metadata")}
@@ -109,7 +109,7 @@ def test_the_data_locations_did_not_move():
     from shared import paths
 
     assert paths.FILES_DIR == REPO_ROOT / "files" and paths.RESOURCES_DIR == REPO_ROOT / "files" / "runtime-data"
-    assert paths.REQUIREMENTS_FILE == SCRIPTS / "requirements.txt"
+    assert not hasattr(paths, "REQUIREMENTS_FILE") and not (SCRIPTS / "requirements.txt").exists()  # retired (Phase 6)
     # The session redirects shared.paths.LOGS_DIR / SETTINGS_FILE to scratch (conftest._isolated_runtime_data), so the
     # production values are read from a fresh load of the module's own source instead of the live, redirected object.
     spec = importlib.util.spec_from_file_location("_production_paths_canary", SCRIPTS / "shared" / "paths.py")

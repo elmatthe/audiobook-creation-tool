@@ -66,6 +66,12 @@ _DARWIN_PC_CASE_SENSITIVE = 11
 _CASE_BLIND_BY_DEVICE: dict = {}
 
 
+def shown(text: str, sep: Optional[str] = None) -> str:
+    """*text*, whose folder names are written the Windows way (``.venv-engines\\omnivoice``), the way this system writes
+    them: unchanged on Windows, ``/`` on a Mac (v0.8.2 Phase 6: a Mac was told ``.venv-engines\\kokoro``)."""
+    return text.replace("\\", sep or os.sep)
+
+
 def case_insensitive(path) -> bool:
     """Whether two case-only spellings of ``path`` name one location. Windows: always (unchanged). macOS (v0.8.x
     P1A, MAC-015): the volume's own answer (APFS is case-insensitive by default, a case-sensitive APFS volume is not),

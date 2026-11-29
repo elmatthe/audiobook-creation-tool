@@ -319,6 +319,12 @@ def test_the_real_proof_passes_on_the_qualified_environment():
     proved, detail, facts = bootstrap.prove_kokoro_dependencies(py)
     assert (proved, detail) == (True, "ok")
     assert set(facts) == {"english_model", "weights"}
+    # v0.8.2 Phase 6: the weights fact is the app's own verified store's answer (it once read the Hugging Face refs/
+    # layout, which that store does not keep, and said "not installed" of installed weights)
+    from tts import model_assets
+
+    states = model_assets.assess(model_assets.kokoro_set(), model_assets.KOKORO_MODEL_NAMES)
+    assert facts["weights"] is all(state == model_assets.READY for state, _detail in states.values())
 
 
 # --------------------------------------------------------------------------- #

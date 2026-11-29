@@ -1,0 +1,221 @@
+"""v0.8.2 Phase 6 -- the uv locks are the one source of every environment's packages.
+
+Until Phase 6 each lock was held equal, by name, version, file and SHA-256, to a frozen v0.8.1 package list kept beside
+it (``scripts/requirements.txt`` and its two hash locks for the base, Kokoro and Chatterbox; ``qwen3-requirements.txt``
+and ``qwen3-artifacts.json``; ``tts/omnivoice_packages.json``). Those lists were retired once every environment was
+installed from its lock; the parity they proved is in the history (the parity tests at ``fdd0790``). What stays here:
+
+* **The qualified sets.** What each lock installs on each platform -- walked here independently of the application, with
+  ``packaging``'s own marker evaluation and wheel-tag order, the way an installer reads a lock -- is pinned by count and
+  by a digest of every (name, version, file, SHA-256). Those are the v0.8.1 sets. A re-lock that moved anything fails
+  here before it could reach an installer; a deliberate dependency update (the developer workflow in
+  ``scripts/tts/README.md``) measures and records the new set in the same reviewed change.
+* **The application's own reader.** ``shared.engine_env.locked_artifacts`` (standard library only: the judgement of an
+  earlier engine and the download figures run before any package exists) must read every engine lock exactly as the
+  independent walk does, and must refuse what it does not understand.
+* **No off-switch for the gate's lock check** (``deps.uv_lock_check`` retired in Phase 6).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import tomllib
+from pathlib import Path
+from urllib.parse import unquote
+
+import pytest
+from packaging import tags
+from packaging.markers import Marker
+from packaging.utils import parse_wheel_filename
+
+from shared import engine_env
+from tts.engines import registry
+
+REPO = Path(__file__).resolve().parents[2]
+PLATFORMS = {
+    "win32": {"markers": {"sys_platform": "win32", "platform_machine": "AMD64", "platform_system": "Windows",
+                          "os_name": "nt"}, "tags": ["win_amd64"]},
+    "darwin": {"markers": {"sys_platform": "darwin", "platform_machine": "arm64", "platform_system": "Darwin",
+                           "os_name": "posix"}, "tags": list(tags.mac_platforms(version=(15, 0), arch="arm64"))},
+}
+#: (count, SHA-256 of the sorted (name, version, file, sha256) rows) of what each lock installs, per platform. The base
+#: is the root project with its dev group (pytest) left out, as a user profile installs it.
+QUALIFIED_SETS = {
+    ("base", "win32"): (29, "38a091fa554275f483f01453ef25dfed7915a0f841b6844ed512952442f20242"),
+    ("base", "darwin"): (28, "2589033d02e5daa43ea614218ed87b20787b6705ceab2df8e27a2f887d7a8d26"),
+    ("kokoro", "win32"): (99, "a1f5969f88bb24bea677e3cfec5df5d753d4f78494ed922b47e81cd2f5681ccb"),
+    ("kokoro", "darwin"): (97, "4c0f786f9951abd28c3186b4c14271cea90562b10f7fe52a2faff9bf89eee469"),
+    ("chatterbox", "win32"): (113, "e9bf5ae90f7f75357b7af7a6c9126fd38653e19292b0c70bfbf2045e5bcb3a86"),
+    ("qwen3", "win32"): (89, "d4cbe495cbfacb7fa29caa74ef8fe1805f04a9a01604ee6633d207a32cb0d7de"),
+    ("omnivoice", "win32"): (88, "417d4e5835c2d953002a0b2ff1a8b7cc06624f281d98052f82ffb99610a75a18"),
+    ("omnivoice", "darwin"): (86, "7bf7a3033a7f0c128c4b3c01305a25464a8da723e38d79d5430273fc4d8c2088"),
+}
+
+
+def norm(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def project_dir(key: str) -> Path:
+    return REPO if key == "base" else REPO.joinpath(*registry.definition(key).project.split("/"))
+
+
+def installed(key: str, platform: str) -> dict:
+    """What *key*'s lock installs on *platform*, read independently of the app: ``{name: (version, file, sha256, size,
+    source)}``. The dependency graph from the project (its ``dev`` group left out) under ``packaging``'s marker
+    evaluation, extras followed, and per package the best wheel by the standard tag order of CPython 3.12 (the source
+    archive when no wheel fits)."""
+    lock = tomllib.loads((project_dir(key) / "uv.lock").read_text(encoding="utf-8"))
+    env = {"python_version": "3.12", "python_full_version": "3.12.15", "implementation_name": "cpython",
+           "platform_python_implementation": "CPython", "platform_release": "", "platform_version": "", "extra": "",
+           **PLATFORMS[platform]["markers"]}
+    by_name: dict = {}
+    for package in lock["package"]:
+        by_name.setdefault(norm(package["name"]), []).append(package)
+
+    def resolve(dep: dict) -> dict:
+        found = [p for p in by_name[norm(dep["name"])]
+                 if ("version" not in dep or p["version"] == dep["version"])
+                 and ("source" not in dep or p["source"] == dep["source"])]
+        if len(found) > 1:
+            found = [p for p in found if any(Marker(m).evaluate(env) for m in p.get("resolution-markers", []))]
+        assert len(found) == 1, dep
+        return found[0]
+
+    roots = [p for p in lock["package"] if p.get("source") in ({"virtual": "."}, {"editable": "."})]
+    assert len(roots) == 1, f"{key}: one project"
+    seen: dict = {}
+    pending = [(roots[0], ())]
+    while pending:
+        package, extras = pending.pop()
+        edges = list(package.get("dependencies", []))
+        for extra in extras:
+            edges += package.get("optional-dependencies", {}).get(extra, [])
+        for dep in edges:
+            if "marker" in dep and not Marker(dep["marker"]).evaluate(env):
+                continue
+            target = resolve(dep)
+            name, wanted = norm(target["name"]), set(dep.get("extra", ()))
+            if name in seen and wanted <= seen[name][1]:
+                assert seen[name][0] is target, f"two versions of {name} on {platform}"
+                continue
+            seen[name] = (target, (seen[name][1] if name in seen else set()) | wanted)
+            pending.append((target, tuple(wanted)))
+    order = {tag: rank for rank, tag in enumerate(
+        list(tags.cpython_tags(python_version=(3, 12), abis=["cp312"], platforms=PLATFORMS[platform]["tags"]))
+        + list(tags.compatible_tags(python_version=(3, 12), interpreter="cp312", platforms=PLATFORMS[platform]["tags"])))}
+    result = {}
+    for name, (package, _extras) in seen.items():
+        best = None
+        for wheel in package.get("wheels", []):
+            filename = unquote(wheel["url"].rsplit("/", 1)[1])
+            rank = min((order[t] for t in parse_wheel_filename(filename)[3] if t in order), default=None)
+            if rank is not None and (best is None or rank < best[0]):
+                best = (rank, filename, wheel)
+        if best is None:
+            artifact = package["sdist"]
+            filename = unquote(artifact["url"].rsplit("/", 1)[1])
+        else:
+            _rank, filename, artifact = best
+        result[name] = (package["version"], filename, artifact["hash"].removeprefix("sha256:"), artifact.get("size"),
+                        package["source"])
+    return result
+
+
+def set_digest(found: dict) -> str:
+    rows = sorted([name, item[0], item[1], item[2]] for name, item in found.items())
+    return hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+@pytest.mark.parametrize("key, platform", sorted(QUALIFIED_SETS))
+def test_each_lock_installs_exactly_its_qualified_set(key, platform):
+    count, digest = QUALIFIED_SETS[(key, platform)]
+    found = installed(key, platform)
+    assert len(found) == count, f"{key} on {platform}: {len(found)} packages"
+    assert set_digest(found) == digest, (f"{key} on {platform}: what the lock installs moved; a deliberate update records "
+                                         "the new set here in the same reviewed change")
+
+
+#: What only a voice engine's own environment may hold (v0.8.2 Phases 5A-5D moved each out of the base).
+ENGINE_ONLY = {"torch", "torchaudio", "transformers", "accelerate", "kokoro", "misaki", "spacy", "chatterbox-tts",
+               "diffusers", "gradio", "qwen-tts", "omnivoice", "scipy", "numba", "onnxruntime", "librosa"}
+
+
+@pytest.mark.parametrize("platform", sorted(PLATFORMS))
+def test_the_base_installs_no_engine_package_so_nothing_heavy_can_be_imported_there(platform):
+    """Plan Phase 6, "no heavy imports in base", checked statically: what the base lock does not install, no module of
+    the app running in ``.venv`` can import."""
+    assert ENGINE_ONLY & set(installed("base", platform)) == set()
+
+
+def test_a_moved_hash_or_an_extra_package_changes_the_digest():
+    found = installed("omnivoice", "win32")
+    first = next(iter(sorted(found)))
+    moved = dict(found)
+    moved[first] = (found[first][0], found[first][1], "0" * 64, found[first][3], found[first][4])
+    assert set_digest(moved) != set_digest(found)
+    assert set_digest({**found, "extra-package": ("1.0", "extra-1.0-py3-none-any.whl", "1" * 64, 1, {})}) != set_digest(found)
+
+
+@pytest.mark.parametrize("key", [d.key for d in registry.DEFINITIONS if d.placement == registry.PLACEMENT_ENGINE])
+def test_the_application_reads_every_engine_lock_as_the_independent_walk_does(key):
+    for platform in registry.definition(key).platforms:
+        expected = {name: (item[0], item[1], item[3]) for name, item in installed(key, platform).items()}
+        got = {name: (a.version, a.filename, a.size) for name, a in engine_env.locked_artifacts(REPO, key, platform).items()}
+        assert got == expected, f"{key} on {platform}"
+
+
+def test_a_marker_or_lock_the_reader_does_not_understand_is_refused_never_guessed():
+    values = engine_env.LOCK_PLATFORMS["win32"]
+    assert engine_env._marker_holds("sys_platform == 'win32' and platform_machine == 'AMD64'", values) is True
+    assert engine_env._marker_holds("sys_platform != 'win32'", values) is False
+    for marker in ("python_full_version < '3.13'", "sys_platform == 'win32' or sys_platform == 'darwin'",
+                   "extra == 'en'", "sys_platform == win32"):
+        with pytest.raises(engine_env.LockUnreadable):
+            engine_env._marker_holds(marker, values)
+    with pytest.raises(engine_env.LockUnreadable):
+        engine_env.locked_artifacts(REPO, "chatterbox", "darwin")  # Windows only: nothing installable for a Mac
+    with pytest.raises(engine_env.LockUnreadable, match="no size"):
+        engine_env.lock_download_bytes(REPO, "qwen3", "win32", {})  # the PyTorch index states no size
+
+
+def test_the_download_figures_are_the_lock_s_sizes_and_the_few_it_cannot_state():
+    from tts import omnivoice_runtime as ov, qwen3_wheels
+
+    for key, platform, unsized in (("qwen3", "win32", qwen3_wheels.UNSIZED_BYTES),
+                                   ("omnivoice", "win32", ov.UNSIZED_BYTES), ("omnivoice", "darwin", ov.UNSIZED_BYTES)):
+        found = installed(key, platform)
+        missing = {item[1] for item in found.values() if item[3] is None}
+        assert missing <= set(unsized), f"{key} on {platform}: a locked file has no size: {missing - set(unsized)}"
+        assert engine_env.lock_download_bytes(REPO, key, platform, unsized) == sum(
+            item[3] if item[3] is not None else unsized[item[1]] for item in found.values())
+    # The v0.8.1 figures, unchanged by the move from the retired lists to the locks.
+    assert qwen3_wheels.total_bytes() == 3_074_017_943
+    assert engine_env.lock_download_bytes(REPO, "omnivoice", "win32", ov.UNSIZED_BYTES) == 3_663_315_198
+    assert engine_env.lock_download_bytes(REPO, "omnivoice", "darwin", ov.UNSIZED_BYTES) == 246_737_206
+
+
+def test_every_uv_project_is_exactly_pinned_and_hash_locked():
+    projects = ["base"] + [d.key for d in registry.DEFINITIONS if d.placement == registry.PLACEMENT_ENGINE]
+    for key in projects:
+        lock = tomllib.loads((project_dir(key) / "uv.lock").read_text(encoding="utf-8"))
+        for package in lock["package"]:
+            for artifact in [*package.get("wheels", []), *([package["sdist"]] if "sdist" in package else [])]:
+                assert str(artifact.get("hash", "")).startswith("sha256:"), (key, package["name"])
+    # The gate holds them to exact pins and runs uv lock --check; no policy setting turns that off any more.
+    policy = json.loads((REPO / "files" / "dev-work" / "verification-gate" / "verification.json").read_text(encoding="utf-8"))
+    assert "deps" not in policy, "the retired deps.uv_lock_check switch is not back"
+    gate = (REPO / "files" / "dev-work" / "verification-gate" / "verify.py").read_text(encoding="utf-8")
+    assert 'get("uv_lock_check"' not in gate and 'get("deps"' not in gate, "nothing reads a lock-check switch"
+    assert "routine_context.synthetic_fixture(REPO_ROOT)" in gate, "only a declared synthetic fixture skips uv lock --check"
+
+
+def test_the_retired_frozen_lists_and_their_tools_are_gone():
+    for relative in ("scripts/requirements.txt", "scripts/requirements-lock-windows-py312.txt",
+                     "scripts/requirements-lock-macos-arm64-py312.txt", "scripts/shared/base_packages.py",
+                     "files/dev-tools/lock_base_requirements.py", "scripts/qwen3-requirements.txt",
+                     "scripts/qwen3-artifacts.json", "scripts/tts/omnivoice_packages.json",
+                     "scripts/tts/qwen3_package_manifest.py", "scripts/tts/qwen3_packages.py"):
+        assert not (REPO / relative).exists(), relative

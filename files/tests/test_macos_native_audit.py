@@ -19,7 +19,27 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-MACOS_LOCK = REPO_ROOT / "scripts" / "requirements-lock-macos-arm64-py312.txt"
+#: Every uv lock the app installs from (v0.8.2 Phase 6 retired the macOS hash lock these exceptions were reviewed
+#: against; the same wheels, by file name and SHA-256, are now in the base and engine locks).
+LOCKS = (REPO_ROOT / "uv.lock", *sorted((REPO_ROOT / "scripts" / "tts" / "engines").glob("*/uv.lock")))
+#: Approved in v0.8.x P1A for the Chatterbox stack then in the Mac base; since v0.8.2 Phase 5D (Chatterbox Turbo is
+#: Windows-only) no lock installs these wheels on a Mac, so their exceptions can match nothing installed.
+NO_LONGER_INSTALLED_ON_A_MAC = {"onnx-1.23.2-cp312-abi3-macosx_13_0_universal2.whl",
+                                "protobuf-7.36.2-cp310-abi3-macosx_10_9_universal2.whl",
+                                "ml_dtypes-0.5.4-cp312-cp312-macosx_10_13_universal2.whl"}
+
+
+def _locked_wheels() -> dict:
+    """``{wheel file name: {sha256, ...}}`` over every lock."""
+    import tomllib
+    from urllib.parse import unquote
+
+    found: dict = {}
+    for lock in LOCKS:
+        for package in tomllib.loads(lock.read_text(encoding="utf-8"))["package"]:
+            for wheel in package.get("wheels", []):
+                found.setdefault(unquote(wheel["url"].rsplit("/", 1)[-1]), set()).add(wheel["hash"])
+    return found
 ARM64, X86_64 = 0x0100000C, 0x01000007
 
 
@@ -169,14 +189,16 @@ def test_the_audit_fails_closed_when_any_file_fails_and_reports_unused_exception
 
 
 def test_the_approved_list_is_exactly_seven_files_from_hash_locked_wheels():
-    lock = MACOS_LOCK.read_text(encoding="utf-8")
+    locked = _locked_wheels()
     items = audit.SIGNING_EXCEPTIONS
     assert len(items) == 7 and len({item.relative for item in items}) == 7
     assert [item.kind for item in items].count(audit.UNIVERSAL2) == 6
     (omp,) = [item for item in items if item.kind == audit.UNSIGNED_UPSTREAM]
     assert omp.relative == "torch/lib/libomp.dylib" and omp.architectures == ("arm64",)
     for item in items:
-        assert f"# artifact: {item.wheel}" in lock, item.wheel
-        assert f"--hash=sha256:{item.wheel_sha256}" in lock, item.wheel
+        if item.wheel in NO_LONGER_INSTALLED_ON_A_MAC:
+            assert item.wheel not in locked, item.wheel  # inert: nothing installs it, so it excuses no installed file
+        else:
+            assert f"sha256:{item.wheel_sha256}" in locked.get(item.wheel, set()), item.wheel
         assert ("universal2" in item.wheel) is (item.kind == audit.UNIVERSAL2)
         assert len(item.sha256) == 64 and int(item.sha256, 16)

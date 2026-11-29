@@ -1,8 +1,8 @@
 """edge-tts is pinned to 7.3.1 (2026-10-20): Microsoft's read-aloud endpoint refuses 7.2.8 with HTTP 403 at the WebSocket
 handshake (upstream rany2/edge-tts issue #490). Offline checks only: the pin, the installed version, the part of the edge_tts
 API that ACT calls, and that a changed pin reaches existing installs through the bootstrap's requirements fingerprint.
-v0.8.2 Phase 4: the base project (pyproject.toml) and its uv.lock carry the pin the app installs; the v0.8.1
-requirements.txt keeps the same pin until that seam is removed.
+v0.8.2 Phase 4: the base project (pyproject.toml) and its uv.lock carry the pin the app installs (Phase 6 retired the
+v0.8.1 requirements.txt that held the same pin).
 """
 
 from __future__ import annotations
@@ -14,19 +14,11 @@ from pathlib import Path
 
 import pytest
 
-REQUIREMENTS = Path(__file__).resolve().parents[2] / "scripts" / "requirements.txt"
+SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 PYPROJECT = Path(__file__).resolve().parents[2] / "pyproject.toml"
 UV_LOCK = Path(__file__).resolve().parents[2] / "uv.lock"
 PINNED = "7.3.1"
 BROKEN = "7.2.8"
-
-
-def pins() -> list[str]:
-    return re.findall(r"^edge-tts==(\S+)", REQUIREMENTS.read_text(encoding="utf-8"), re.MULTILINE)
-
-
-def test_requirements_pin_edge_tts_once_at_the_fixed_version():
-    assert pins() == [PINNED]
 
 
 def test_the_base_project_and_its_lock_pin_edge_tts_at_the_fixed_version():
@@ -54,7 +46,7 @@ def test_the_edge_tts_api_act_calls_is_still_there():
 
 
 def test_the_production_callers_use_only_that_api():
-    scripts = REQUIREMENTS.parent
+    scripts = SCRIPTS
     calls = []
     for relative in ("tts/batch_convert.py", "tts/epub2tts_edge/epub2tts_edge.py", "tts/generate_voice_samples.py"):
         calls += re.findall(r"edge_tts\.(\w+)", (scripts / relative).read_text(encoding="utf-8"))

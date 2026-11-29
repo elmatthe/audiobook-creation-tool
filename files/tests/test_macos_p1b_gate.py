@@ -228,6 +228,34 @@ def test_windows_excuses_only_the_dev_work_local_fixture_absence_and_nothing_wid
     assert "windows-dev-work-local-fixture-absent" not in darwin_rules
 
 
+#: The two reasons of the five Windows-only local-engine test bodies (owner-approved darwin rule, v0.8.2 Phase 6).
+JOB_OBJECT_REASON = "the Windows worker route: a Job Object of its own"
+CHATTERBOX_WINDOWS_REASON = "Chatterbox Turbo is offered on Windows only"
+
+
+def test_the_local_engine_windows_only_rule_excuses_exactly_its_two_reasons_up_to_five_on_darwin_only():
+    windows, darwin = POLICY["skip_policy"]["win32"], POLICY["skip_policy"]["darwin"]
+    rule = {r["id"]: r for r in darwin}["local-engine-windows-only"]
+    assert rule["max"] == 5 and rule["pattern"].startswith("^") and rule["pattern"].endswith("$")
+    # The reasons are the tests' own words, not a paraphrase.
+    worker = (REPO_ROOT / "files" / "tests" / "test_local_engine_worker.py").read_text(encoding="utf-8")
+    depth = (REPO_ROOT / "files" / "tests" / "test_chatterbox_env.py").read_text(encoding="utf-8")
+    assert f'reason="{JOB_OBJECT_REASON}"' in worker and f'reason="{CHATTERBOX_WINDOWS_REASON}"' in depth
+    five = [{"id": f"test_local_engine_worker.py::test_windows_{n}", "reason": JOB_OBJECT_REASON} for n in range(4)]
+    five.append({"id": "test_chatterbox_env.py::test_its_own_depth_rule", "reason": CHATTERBOX_WINDOWS_REASON})
+    problems, tally = pytest_reports.skip_policy_problems(five, [], darwin)
+    assert problems == [] and tally == {"local-engine-windows-only": 5}
+    problems, _ = pytest_reports.skip_policy_problems(five + [{"id": "t::six", "reason": JOB_OBJECT_REASON}], [], darwin)
+    assert any("more than" in p and "local-engine-windows-only" in p for p in problems), "a sixth is over the ceiling"
+    for other in (JOB_OBJECT_REASON + ".", "x " + CHATTERBOX_WINDOWS_REASON, "the Windows worker route",
+                  "Chatterbox Turbo is offered on Windows", "Kokoro is offered on Windows only", ""):
+        problems, _ = pytest_reports.skip_policy_problems([{"id": "t::x", "reason": other}], [], darwin)
+        assert problems and problems[0].startswith("unexpected skip"), other
+    # Windows runs these bodies; it excuses neither reason.
+    for reason in (JOB_OBJECT_REASON, CHATTERBOX_WINDOWS_REASON):
+        assert not any(re.search(r["pattern"], reason) for r in windows), reason
+
+
 def test_fresh_macos_is_a_darwin_scenario_and_windows_keeps_its_frozen_set():
     verify = load_gate("act_verify_p1b_gate")
 

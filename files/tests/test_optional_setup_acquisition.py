@@ -37,10 +37,6 @@ from test_optional_tts_setup import (ALL, B, C, CV, K, SESSION, WHEEL, as_json, 
                                      kokoro_engine, relink, run_main, sandbox, tiny_assets, tripwire, unit, world)
 from test_qwen3_runtime import BASE_ONLY, CUSTOM_ONLY, TINY_FILES, install_environment, install_model
 from test_qwen3_setup import Hub, fake_runner, no_sleep, opener, url_path
-from test_optional_setup_authority import (authority_world, b1_zero_consent_control,  # noqa: F401
-                                            b2_model_only_control,
-                                            test_chatterbox_race_is_checked_after_real_lock_before_any_transfer as
-                                            chatterbox_race_control)
 
 pytestmark = pytest.mark.usefixtures("production_writes_refused")
 
@@ -429,8 +425,7 @@ class FakeQwen:
         if not self.ok:
             return su.SetupResult(False, "Installing the Qwen3 packages failed.")
         if not rt.environment_status()[0]:
-            install_environment(self.root, requirements=(self.root / "scripts" / "qwen3-requirements.txt")
-                                .read_text(encoding="utf-8"))
+            install_environment(self.root)
         for key in keys:
             install_model(self.root, key)
         return su.SetupResult(True, "done")
@@ -467,7 +462,7 @@ def test_both_qwen3_models_through_the_real_installer_fetch_the_shared_files_onc
 
 
 def test_a_second_qwen3_model_added_later_installs_only_that_model(world, server):
-    install_environment(world, requirements=(world / "scripts" / "qwen3-requirements.txt").read_text(encoding="utf-8"))
+    install_environment(world)
     install_model(world, "customvoice")
     qwen = FakeQwen(world)
     code, result, _ = install(world, [CV, B], FakePip(installed="3.8.0"), health={},
@@ -476,7 +471,7 @@ def test_a_second_qwen3_model_added_later_installs_only_that_model(world, server
 
 
 def test_a_damaged_qwen3_model_goes_through_the_installers_own_repair(world, server):
-    install_environment(world, requirements=(world / "scripts" / "qwen3-requirements.txt").read_text(encoding="utf-8"))
+    install_environment(world)
     install_model(world, "customvoice")
     (rt.model_spec("customvoice").directory / "model.safetensors").unlink()
     qwen = FakeQwen(world)
@@ -647,8 +642,18 @@ def test_the_real_pins_are_the_approved_ones():
     assert len(real.KOKORO_FILES) == 11 and len(real.CHATTERBOX_FILES) == 9
     assert "s3gen.safetensors" not in real.CHATTERBOX_FILES
     assert all(len(sha) == 64 and size > 0 for size, sha in [*real.KOKORO_FILES.values(), *real.CHATTERBOX_FILES.values()])
-    requirements = (REPO / "scripts" / "requirements.txt").read_text(encoding="utf-8").lower()
-    assert "en_core_web_sm" not in requirements and "en-core-web-sm" not in requirements  # never unconditional
+    # never unconditional: no uv project the app installs from depends on or locks the English model (it is the kept,
+    # consented wheel, installed into the Kokoro environment after each sync)
+    import tomllib
+
+    engines = REPO / "scripts" / "tts" / "engines"
+    for project in (REPO / "pyproject.toml", *engines.glob("*/pyproject.toml")):
+        data = tomllib.loads(project.read_text(encoding="utf-8"))
+        specs = [*data["project"]["dependencies"], *data.get("tool", {}).get("uv", {}).get("constraint-dependencies", [])]
+        assert not [s for s in specs if s.lower().replace("_", "-").startswith("en-core-web-sm")], project
+    for lock in (REPO / "uv.lock", *engines.glob("*/uv.lock")):
+        names = {p["name"].lower().replace("_", "-") for p in tomllib.loads(lock.read_text(encoding="utf-8"))["package"]}
+        assert "en-core-web-sm" not in names, lock
 
 
 # =========================================================================== #
@@ -1133,23 +1138,16 @@ def test_exactly_one_terminal_result_whatever_the_acquirer_does(world, server):
         assert proto.publish_once(path.with_name("result.json"), b"{}") is False  # never a second one
 
 
-# =========================================================================== #
-# P05B Stage 3 independent consent-safety reproductions
-# =========================================================================== #
-def test_qwen_same_sized_corruption_cannot_exceed_confirmed_zero_download(authority_world):
-    """Stage 3 B1, migrated to v3 in 4B-3A; original red patch retained in checkpoint evidence.
+def test_an_engine_size_the_lock_reader_cannot_state_adds_nothing_to_the_budget_and_stops_nothing(monkeypatch):
+    """v0.8.2 Phase 6: ``qwen3_wheels.total_bytes`` reads the lock; ``LockUnreadable`` (a ValueError) once escaped here
+    and aborted an install uv itself could complete. uv fetches the engine's packages; the app's budget is its own."""
+    from shared import engine_env
+    from tts import qwen3_wheels
 
-    Initial corruption now requires repair bytes. Preserve the zero-consent attack
-    by corrupting the same-sized file after legitimate zero-byte confirmation.
-    """
-    b1_zero_consent_control(authority_world)
+    def unreadable():
+        raise engine_env.LockUnreadable("a marker the reader does not know")
 
-
-def test_model_only_repair_cannot_rebuild_an_unconsented_engine(authority_world):
-    """A later failed engine probe must stop model-only repair before any package or download action."""
-    b2_model_only_control(authority_world)
-
-
-def test_chatterbox_change_at_lock_cannot_expand_the_confirmed_download(authority_world, monkeypatch):
-    """A previously verified weight disappearing at lock acquisition cannot expand a seven-byte plan."""
-    chatterbox_race_control(authority_world, monkeypatch)
+    monkeypatch.setattr(qwen3_wheels, "total_bytes", unreadable)
+    assert osa.unit_ceiling("qwen3-engine") == 0
+    monkeypatch.setattr(qwen3_wheels, "total_bytes", lambda: 123)
+    assert osa.unit_ceiling("qwen3-engine") == 123

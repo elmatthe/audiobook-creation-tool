@@ -1,10 +1,11 @@
-"""v0.8.2 Phase 5A — the Qwen3 engine's uv project is an exact translation of the pins v0.8.1 reviewed.
+"""v0.8.2 Phase 5A — the Qwen3 engine's uv project installs exactly the 89 artifacts v0.8.1 reviewed.
 
-``scripts/tts/engines/qwen3/pyproject.toml`` and its ``uv.lock`` are what the production installer now syncs. They must
-install exactly the 89 artifacts ``scripts/qwen3-requirements.txt`` pins and ``scripts/qwen3-artifacts.json`` reviewed
-(same names, versions and wheel hashes; torch/torchaudio 2.10.0+cu128 only from the explicit CUDA 12.8 index; sox as
-ACT's own commit-pinned derivative wheel; Windows x64 only; nothing built from source). No dependency is upgraded here:
-a re-lock that moved anything fails these tests before it could reach an installer.
+``scripts/tts/engines/qwen3/pyproject.toml`` and its ``uv.lock`` are what the production installer syncs: torch/torchaudio
+2.10.0+cu128 only from the explicit CUDA 12.8 index, sox as ACT's own commit-pinned derivative wheel, everything else
+from PyPI; Windows x64 only; nothing built from source. Until v0.8.2 Phase 6 they were held equal, by version, file and
+SHA-256, to ``scripts/qwen3-requirements.txt`` and ``scripts/qwen3-artifacts.json`` (the reviewed v0.8.1 manifest);
+those files were retired and the set they pinned is now held by ``test_dependency_locks.py`` (count and digest). What
+stays here is what is particular to this engine. No dependency is upgraded here.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from urllib.parse import unquote
 import pytest
 
 from shared import engine_env, uv_runner
-from tts import qwen3_package_manifest as qm
+from tts import qwen3_runtime as rt
 from tts import qwen3_wheels
 from tts.engines import registry
 
@@ -26,7 +27,9 @@ PROJECT = REPO / "scripts" / "tts" / "engines" / "qwen3"
 CU128 = "https://download.pytorch.org/whl/cu128"
 PYPI = "https://pypi.org/simple"
 WINDOWS_X64 = "sys_platform == 'win32' and platform_machine == 'AMD64'"
-_PIN = re.compile(r"^([A-Za-z0-9_.-]+)==(\S+) --hash=sha256:([0-9a-f]{64})$")
+#: ACT's derivative sox wheel, as the reviewed v0.8.1 manifest recorded it (its upstream source archive would need a build).
+SOX_WHEEL = ("sox-1.5.0-py3-none-any.whl", "d7f2d5a2390fa235b4195700e72d5bd9b507d88e4598cadcfd17aaccae2b8934", 40_164)
+SOX_COMMIT = "b7e1b1aea9cd78c67c540b556a64392f22d0bfc1"
 
 
 def _norm(name: str) -> str:
@@ -44,16 +47,6 @@ def _lock() -> dict:
 def _locked() -> dict:
     """The locked packages by normalised name, without the project itself."""
     return {_norm(p["name"]): p for p in _lock()["package"] if p["source"] != {"virtual": "."}}
-
-
-def _requirements() -> dict:
-    pins = {}
-    for line in (REPO / "scripts" / "qwen3-requirements.txt").read_text(encoding="utf-8").splitlines():
-        if line.strip() and not line.startswith("#"):
-            match = _PIN.match(line.strip())
-            assert match, line
-            pins[_norm(match[1])] = (match[2], match[3])
-    return pins
 
 
 def _wheel(entry: dict) -> tuple[str, str]:
@@ -75,33 +68,27 @@ def test_the_project_is_the_registry_s_and_installs_nothing_of_its_own():
     assert virtual == [("act-qwen3-engine", "0.0.0")]
 
 
-def test_every_locked_version_is_exactly_the_reviewed_requirements_pin():
-    pins, locked = _requirements(), _locked()
-    assert len(pins) == len(locked) == 89
-    assert {name: entry["version"] for name, entry in locked.items()} == {name: v for name, (v, _) in pins.items()}
-    assert {c["name"]: c.get("specifier") for c in _lock()["manifest"]["constraints"] if "url" not in c} == {
-        name: f"=={version}" for name, (version, _) in pins.items() if name != "sox"}
-
-
-def test_every_reviewed_wheel_is_in_the_lock_by_its_exact_file_and_hash():
-    manifest = qwen3_wheels.reviewed()
+def test_every_locked_version_is_exactly_its_own_constraint():
+    """Each of the 89 packages is pinned by an exact constraint (sox by its one URL), and the lock holds that version."""
     locked = _locked()
-    assert len(manifest.wheels) == 89
-    for artifact in manifest.wheels:
-        entry = locked[_norm(artifact.name)]
-        assert entry["version"] == artifact.version, artifact.name
-        assert (artifact.filename, artifact.sha256) in {_wheel(w) for w in entry["wheels"]}, artifact.name
-
-
-def test_every_requirements_hash_is_the_installed_wheel_except_sox_s_source_archive():
-    """The requirements file pins wheels by hash; for sox it pins the upstream source archive, from which ACT built
-    the derivative wheel the lock (and the reviewed manifest) install. Nothing else is installed from a source."""
-    manifest = {(_norm(a.name)): a for a in qwen3_wheels.reviewed().wheels}
-    for name, (_, sha) in _requirements().items():
+    assert len(locked) == 89
+    constraints = {_norm(c["name"]): c for c in _lock()["manifest"]["constraints"]}
+    assert set(constraints) == set(locked)
+    for name, entry in locked.items():
         if name == "sox":
-            assert sha == qm.SOX_SOURCE_SHA256 != qwen3_wheels.reviewed().sox_wheel.sha256
+            assert "url" in constraints[name] and "specifier" not in constraints[name]
             continue
-        assert manifest[name].sha256 == sha, name
+        assert constraints[name].get("specifier") == f"=={entry['version']}", name
+
+
+def test_what_installs_on_windows_is_a_wheel_of_every_package_by_its_exact_hash():
+    """``no-build`` forbids a source build; every package must therefore have a wheel Windows x64 installs."""
+    from test_dependency_locks import installed
+
+    found = installed("qwen3", "win32")
+    assert len(found) == 89
+    for name, (_version, filename, sha, _size, _source) in found.items():
+        assert filename.endswith(".whl") and re.fullmatch(r"[0-9a-f]{64}", sha), f"{name} would be built from source"
 
 
 def test_torch_and_torchaudio_come_only_from_the_explicit_cuda_12_8_index():
@@ -119,21 +106,30 @@ def test_torch_and_torchaudio_come_only_from_the_explicit_cuda_12_8_index():
 
 
 def test_sox_is_act_s_commit_pinned_derivative_wheel():
-    manifest = qwen3_wheels.reviewed()
-    published = qm.published_sox_source(manifest)
     sox = _locked()["sox"]
-    assert sox["source"] == {"url": published["url"]} and sox["version"] == "1.5.0"
-    assert [_wheel(w) for w in sox["wheels"]] == [(manifest.sox_wheel.filename, manifest.sox_wheel.sha256)]
-    assert manifest.sox_distribution.url == published["url"]
-    assert manifest.sox_distribution.sha256 == manifest.sox_wheel.sha256
-    assert "sdist" not in sox
-    assert re.search(r"/[0-9a-f]{40}/", published["url"]), published["url"]  # one commit, never a branch
-    assert _pyproject()["tool"]["uv"]["sources"]["sox"] == {"url": published["url"]}
+    url = sox["source"]["url"]
+    assert sox["version"] == "1.5.0" and "sdist" not in sox
+    assert [_wheel(w) for w in sox["wheels"]] == [SOX_WHEEL[:2]]
+    assert url == (f"https://raw.githubusercontent.com/elmatthe/audiobook-creation-tool/{SOX_COMMIT}/supply/python/sox/"
+                   f"1.5.0/sha256-{SOX_WHEEL[1]}/{SOX_WHEEL[0]}")  # one commit, never a branch
+    assert _pyproject()["tool"]["uv"]["sources"]["sox"] == {"url": url}
+    assert qwen3_wheels.UNSIZED_BYTES[SOX_WHEEL[0]] == SOX_WHEEL[2], "its size is the reviewed one"
 
 
-def test_the_download_size_shown_before_an_install_is_every_reviewed_wheel():
-    assert qwen3_wheels.total_bytes() == sum(a.size for a in qwen3_wheels.reviewed().wheels)
-    assert 2_500_000_000 < qwen3_wheels.total_bytes() < 3_500_000_000
+def test_the_download_size_shown_before_an_install_is_every_locked_wheel():
+    """No Qwen3 package cache is kept, so an install downloads every locked artifact; the lock states every size but
+    torch's, torchaudio's (the PyTorch index publishes none) and sox's (ACT's own), which qwen3_wheels names."""
+    assert qwen3_wheels.total_bytes() == 3_074_017_943  # the reviewed v0.8.1 manifest's total, unchanged
+    installs = engine_env.locked_artifacts(REPO, "qwen3", "win32")
+    assert {a.filename for a in installs.values() if a.size is None} == set(qwen3_wheels.UNSIZED_BYTES)
+    assert qwen3_wheels.total_bytes() == sum(a.size or qwen3_wheels.UNSIZED_BYTES[a.filename] for a in installs.values())
+
+
+def test_an_earlier_engine_is_still_judged_by_the_v0_8_1_pins_identity():
+    """Phase 6 retired qwen3-requirements.txt; an earlier version's engine records its hash, so that value is kept."""
+    assert rt.requirements_sha256() == rt.V081_REQUIREMENTS_SHA256
+    assert re.fullmatch(r"[0-9a-f]{64}", rt.V081_REQUIREMENTS_SHA256)
+    assert not (REPO / "scripts" / "qwen3-requirements.txt").exists()
 
 
 def test_the_lock_identity_a_receipt_binds_to_ignores_line_endings(tmp_path):

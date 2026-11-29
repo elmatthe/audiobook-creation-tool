@@ -1,4 +1,5 @@
-"""The owner-approved v0.8.1 button-role inventory (Roadmap Appendix A, 146 controls).
+"""The owner-approved v0.8.1 button-role inventory (Roadmap Appendix A, 146 controls), plus v0.8.2 Phase 6's one
+addition: Preferences & Data's Remove Earlier-Version Files… (role A, red, as its neighbour Clear Downloaded Data): 147.
 
 A helper, not a test module: ``test_button_roles`` pins the table itself, and each
 surface's own test file builds the real widgets and hands them to :func:`audit`.
@@ -66,7 +67,7 @@ INVENTORY: dict[str, list[tuple[str, str]]] = {
     "preferences": [
         ("Output Location — Browse…", "E"), ("Save", "B"),
         ("Reset Preferences…", "A"), ("Clear Downloaded Data", "A"),
-        ("Repair App Environment…", "D"), ("Close", "E"),
+        ("Repair App Environment…", "D"), ("Remove Earlier-Version Files…", "A"), ("Close", "E"),
     ],
     "navigation": [
         ("TTS Audiobook navigation", "E"), ("M4B Converter navigation", "E"),
@@ -99,10 +100,10 @@ INVENTORY: dict[str, list[tuple[str, str]]] = {
     ],
 }
 
-#: Appendix A's own per-surface totals; the grand total is 146.
+#: Appendix A's own per-surface totals (146), with Preferences at 7 since v0.8.2 Phase 6: the grand total is 147.
 APPROVED_COUNTS = {
     "tts": 16, "converter": 14, "mp3": 23, "maker": 23, "cover": 13,
-    "metadata": 20, "preferences": 6, "navigation": 9,
+    "metadata": 20, "preferences": 7, "navigation": 9,
     "setup": 9, "qwen3": 7, "cleanup": 4, "cover_replacement": 2,
 }
 

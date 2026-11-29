@@ -903,10 +903,17 @@ def test_deletion_of_a_catalog_target_is_reachable_only_from_the_coordinator():
     which Kokoro's and Chatterbox Turbo's environments both use: it holds the tenth place now, with the same single
     target -- ``.venv-engines/<engine>``, only this copy's own uv-built environment of that engine -- pinned by the same
     test through Kokoro; ``kokoro_env.py`` and ``chatterbox_env.py`` delete nothing themselves.
+
+    (v0.8.2 Phase 6) ``legacy_cleanup.py`` is the eleventh: after a person's Yes in Preferences & Data it removes what
+    earlier versions left behind and nothing uses -- only fixed places under ``files/runtime-data`` (the v0.8.1 package
+    store and pip cache, the earlier wheel stores, app-made set-aside folders, unowned uv scratch older than a day, the
+    earlier interpreter once no environment names it), re-surveyed under the environment lease, never through a link,
+    never a catalog target. ``test_legacy_cleanup.py`` pins it.
     """
     shared = REPO_ROOT / "scripts" / "shared"
     allowed_rmtree = {"bootstrap.py", "metadata.py", "ffmpeg_portable.py", "nltk_store.py", "work_area.py",
-                      "long_paths.py", "child_guardian.py", "child_ownership.py", "uv_runner.py", "engine_env.py"}
+                      "long_paths.py", "child_guardian.py", "child_ownership.py", "uv_runner.py", "engine_env.py",
+                      "legacy_cleanup.py"}
     allowed_rmdir = {"cleanup_worker.py", "work_area.py", "child_ownership.py"}
     for path in sorted(shared.glob("*.py")):
         source = path.read_text(encoding="utf-8")

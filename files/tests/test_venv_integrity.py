@@ -157,7 +157,8 @@ def test_a_uv_environment_on_another_interpreter_is_rebuilt(env, tmp_path):
 @pytest.mark.skipif(not bootstrap.IS_WINDOWS, reason="the app's own base Python is the Windows layout")
 def test_the_rebuild_happens_on_this_copys_own_python_first():
     """bootstrap.find_suitable_python tries the app's own Python before anything on the computer."""
-    assert bootstrap._candidate_interpreters()[0] == [str(bootstrap.APP_PYTHON)]
+    assert bootstrap.APP_PYTHON == bootstrap.uv_runner.managed_python(bootstrap.REPO_ROOT)
+    assert not hasattr(bootstrap, "_candidate_interpreters"), "nothing on the computer is ever a candidate"
 
 
 def test_the_recorded_ffmpeg_of_another_copy_is_never_this_copys_pin(monkeypatch, tmp_path):

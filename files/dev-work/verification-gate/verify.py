@@ -49,8 +49,8 @@ The gates of a full run, always in this order and all of them even after a failu
             unqualified process and no network or model use. Its basetemps stay below files/dev-work/p05b-stage4c because six
             production modules pin that root and its prefixes (Decisions.md, v0.7.2 Phase 2); its reports are copied into
             this run's evidence.
-  deps      requirements.txt is '=='-pinned, PEP 508 markers allowed, no recursive includes, and the hash lock beside it
-            records this file and locks every pin.
+  deps      every uv project (the base and each engine's own) declares only exact pins, and uv lock --check (offline,
+            the copy's own uv) proves each uv.lock matches its pyproject.toml.
   docs      Changelog.md and Briefing.md are de-templated, with a real version entry.
   docnames  md-instructions/ holds the five canonical documents under their exact names and nothing else (active plans
             live in files/plans/).
@@ -140,7 +140,8 @@ DIGEST_CLASSES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("policy", ("files/dev-work/verification-gate/", "files/dev-work/feature-map/", "files/tests/guarded_groups.json",
                 "pytest.ini", ".gitignore", ".gitattributes")),
     ("tests", ("files/tests/", "files/test-files/")),
-    ("locks", ("scripts/requirements", "scripts/qwen3-requirements", "scripts/qwen3-artifacts")),
+    ("locks", ("pyproject.toml", "uv.lock", "scripts/tts/engines/chatterbox/", "scripts/tts/engines/kokoro/",
+               "scripts/tts/engines/omnivoice/", "scripts/tts/engines/qwen3/")),
     ("source", ("scripts/", "config.toml", "Setup_and_Run-")),
     ("docs", ("md-instructions/", "files/plans/", "files/release-history/", "files/documentation-history/", "README.md",
               "REPO-STRUCTURE.md")),
@@ -289,10 +290,7 @@ def guarded_run_config(spec: dict) -> dict:
             raise GuardedSpecError(f"tool {name!r} is not on PATH")
         resolved = Path(found).resolve()
         tools[name] = {"path": str(resolved), "sha256": _sha256_of(resolved)}
-    config = {"version": 1, "process_sites": sites, "tools": tools}
-    if "spacy_fixture" in spec:
-        config["spacy_fixture"] = spec["spacy_fixture"]
-    return config
+    return {"version": 1, "process_sites": sites, "tools": tools}
 
 
 def _guarded_command(config: Path, report: Path, basetemp: Path, targets: list[str], *, extra=()) -> list[str]:
@@ -391,9 +389,10 @@ def check_requirements(projects: list | None = None) -> tuple[str, bool, str]:
     """Every uv project (the base and each engine's own) declares only exact pins, and its ``uv.lock`` matches its
     ``pyproject.toml`` (``uv lock --check --offline`` through ``shared/uv_runner.py``: no network, nothing written).
 
-    v0.8.2 Phase 5C: this replaces the check of ``scripts/requirements.txt`` against its hash lock -- the removal
-    criterion of that frozen-parity seam (the first base change that breaks parity with the v0.8.1 pins) was met when
-    Kokoro left the base. The frozen v0.8.1 files stay as the parity reference the dependency tests read.
+    v0.8.2 Phase 5C replaced the check of ``scripts/requirements.txt`` against its hash lock; Phase 6 retired those files.
+    The lock check is not run only for a declared synthetic gate fixture (``helpers/routine_context.synthetic_fixture``:
+    a test's disposable tree inside routine verification, which carries no uv of its own); the real checkout can never be
+    one, and no policy setting turns it off (Phase 6 retired the ``deps.uv_lock_check`` switch).
     *projects*: the project folders to check (default: :func:`uv_projects`; tests pass their own copies)."""
     import tomllib
 
@@ -419,13 +418,9 @@ def check_requirements(projects: list | None = None) -> tuple[str, bool, str]:
         bad += [f"{name}: {entry!r} (not exactly pinned)" for entry in _unpinned(declared)]
     if bad:
         return _fail("deps", "; ".join(bad[:5]))
-    try:
-        lock_check = load_policy().get("deps", {}).get("uv_lock_check", True) is not False
-    except PolicyError as exc:
-        return _fail("deps", str(exc))
-    if not lock_check:  # a synthetic gate fixture: no uv or managed Python of its own (the real policy pins true)
+    if routine_context.synthetic_fixture(REPO_ROOT) is not None:  # a test's declared tree: no uv of its own
         return _pass("deps", f"{len(projects)} uv project(s) exactly pinned; uv lock --check NOT RUN "
-                             "(verification.json deps.uv_lock_check is false)")
+                             "(a declared synthetic gate fixture)")
     from shared import uv_runner
 
     problem = uv_runner.uv_problem(REPO_ROOT)
@@ -2089,8 +2084,7 @@ def _guard_identity_problems(report: dict, config: Path) -> list[str]:
 
 def _pinned_pytest() -> str | None:
     """The gate's one pytest pin: the ``dev`` dependency group of the root ``pyproject.toml`` (v0.8.2 Phase 4; the
-    developer profile installs exactly it through uv). ``scripts/requirements.txt`` is a frozen parity reference until
-    Phase 6 and is not read here."""
+    developer profile installs exactly it through uv)."""
     import tomllib
 
     try:

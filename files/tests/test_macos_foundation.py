@@ -1,15 +1,16 @@
-"""v0.8.x P1A -- the macOS foundation: platform-keyed hash locks, Mach-O reading, the app-owned FFmpeg rules and
-acquisition, the per-volume case probe, the coordinator's interpreter, the launcher, and the Git index invariants.
+"""v0.8.x P1A -- the macOS foundation: the base lock (one uv.lock for both platforms since v0.8.2 Phase 4; Phase 6
+retired the per-platform pip hash locks, their store and cache folders and their generator), Mach-O reading, the
+app-owned FFmpeg rules and acquisition, the per-volume case probe, the coordinator's interpreter, the launcher, and the
+Git index invariants.
 
-Most of these run on every platform (the platform is injected), so the Windows answers are held here too: the Windows
-lock, its store and cache folders, its generator output and its requirements stamp are byte-for-byte what v0.8.0
-shipped. The few that need a real Mac (Mach-O of real binaries, codesign, APFS) carry the one native-macOS reason.
+Most of these run on every platform (the platform is injected), so the Windows answers are held here too: the one lock
+installs Windows the same versions as a Mac, and the receipt stamp is the same on both. The few that need a real Mac
+(Mach-O of real binaries, codesign, APFS) carry the one native-macOS reason.
 """
 
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import io
 import os
 import re
@@ -23,53 +24,53 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = REPO_ROOT / "scripts"
-REQUIREMENTS = SCRIPTS / "requirements.txt"
-WINDOWS_LOCK = SCRIPTS / "requirements-lock-windows-py312.txt"
-MACOS_LOCK = SCRIPTS / "requirements-lock-macos-arm64-py312.txt"
+PYPROJECT = REPO_ROOT / "pyproject.toml"
+BASE_LOCK = REPO_ROOT / "uv.lock"
 LAUNCHER = REPO_ROOT / "Setup_and_Run-audiobook-creation-tool.command"
 STAGE0 = SCRIPTS / "shared" / "bootstrap_host_macos.sh"
 NATIVE_MACOS = "native macOS only (P1A): bash 3.2 stage 0, POSIX process groups, Mach-O and codesign checks"
 native = pytest.mark.skipif(sys.platform != "darwin", reason=NATIVE_MACOS)
 
-from shared import base_packages, bootstrap, ffmpeg_health, ffmpeg_portable, macho  # noqa: E402
+from shared import bootstrap, engine_env, ffmpeg_health, ffmpeg_portable, macho  # noqa: E402
 
 #: The real macOS own-build route, before conftest's _no_real_provisioning refuses it for every test.
 REAL_MAC_ROUTE = bootstrap._download_portable_ffmpeg_macos
 
 
 # --------------------------------------------------------------------------- #
-#  Locks (MAC-005): one per platform; Windows unchanged
+#  Locks (MAC-005): one uv.lock for both platforms (v0.8.2 Phase 4)
 # --------------------------------------------------------------------------- #
-def test_each_platform_has_its_own_lock_and_windows_keeps_its_released_one():
-    win = base_packages.lock_path(REQUIREMENTS, platform="win32", machine="AMD64")
-    mac = base_packages.lock_path(REQUIREMENTS, platform="darwin", machine="arm64")
-    assert win == WINDOWS_LOCK and base_packages.LOCK_NAME == WINDOWS_LOCK.name
-    assert mac == MACOS_LOCK
-    # Where no lock applies the answers stay the released ones, and nothing is installed from them.
-    assert base_packages.lock_path(REQUIREMENTS, platform="darwin", machine="x86_64") == WINDOWS_LOCK
-    assert base_packages.lock_path(REQUIREMENTS, platform="linux", machine="x86_64") == WINDOWS_LOCK
+# Retired in v0.8.2 Phase 6 with shared/base_packages.py and the pip hash locks:
+# test_each_platform_has_its_own_lock_and_windows_keeps_its_released_one (one lock serves both platforms since Phase 4,
+# held by the fingerprint and hash tests below) and test_store_cache_and_quarantine_are_platform_scoped_on_a_mac_only
+# (the pip wheel store, cache and quarantine folders it named are no longer used).
+def _base_lock() -> dict:
+    import tomllib
+
+    return tomllib.loads(BASE_LOCK.read_text(encoding="utf-8"))
+
+
+def _base_artifacts(monkeypatch, platform: str) -> dict:
+    """What ``uv sync`` of the base lock installs on *platform*, by the engines' own lock reader (the base project has no
+    engine key: it is read at the repository root)."""
+    monkeypatch.setattr(engine_env, "project_dir", lambda root, key: Path(root))
+    return engine_env.locked_artifacts(REPO_ROOT, "base", platform)
 
 
 @pytest.mark.parametrize("platform, machine, version, applies", [
-    ("win32", "AMD64", (3, 12), True), ("win32", "x86_64", (3, 12, 15), True), ("win32", "AMD64", (3, 11), False),
+    ("win32", "AMD64", (3, 12), True), ("win32", "AMD64", (3, 11), False),
     ("win32", "ARM64", (3, 12), False), ("darwin", "arm64", (3, 12), True), ("darwin", "arm64", (3, 13), False),
     ("darwin", "x86_64", (3, 12), False), ("linux", "x86_64", (3, 12), False), ("darwin", "arm64", None, False),
 ])
 def test_lock_applies_per_platform(platform, machine, version, applies):
-    assert base_packages.lock_applies(version, platform=platform, machine=machine) is applies
-
-
-def test_store_cache_and_quarantine_are_platform_scoped_on_a_mac_only(tmp_path):
-    rd = tmp_path / "files" / "runtime-data"
-    assert base_packages.store_dir(tmp_path, platform="win32", machine="AMD64") == rd / "python-packages"
-    assert base_packages.cache_dir(tmp_path, platform="win32", machine="AMD64") == rd / "pip-cache"
-    assert base_packages.quarantine_dir(tmp_path, platform="win32", machine="AMD64") == \
-        rd / "python-packages-quarantine"
-    assert base_packages.store_dir(tmp_path, platform="darwin", machine="arm64") == \
-        rd / "python-packages" / "macosx_arm64"
-    assert base_packages.cache_dir(tmp_path, platform="darwin", machine="arm64") == rd / "pip-cache" / "macosx_arm64"
-    assert base_packages.quarantine_dir(tmp_path, platform="darwin", machine="arm64") == \
-        rd / "python-packages-quarantine" / "macosx_arm64"
+    """The lock is resolved for Windows x64 and Apple Silicon on CPython 3.12 alone: Windows on Arm, an Intel Mac or
+    Rosetta, Linux and any other Python have nothing locked. (The released pip-era ``win32``/``x86_64`` alias is gone:
+    CPython on Windows x64 reports ``AMD64``, the machine uv's marker names.)"""
+    lock = _base_lock()
+    assert lock["requires-python"] == "==3.12.*"
+    values = {"sys_platform": platform, "platform_machine": machine}
+    marked = any(engine_env._marker_holds(marker, values) for marker in lock["supported-markers"])
+    assert (marked and version is not None and tuple(version[:2]) == (3, 12)) is applies
 
 
 def _artifact_kind(name: str) -> str:
@@ -84,74 +85,66 @@ def _artifact_kind(name: str) -> str:
     return "foreign"
 
 
-def test_the_macos_lock_is_complete_hashed_native_and_freezes_the_windows_versions():
-    text = MACOS_LOCK.read_text(encoding="utf-8")
-    assert "\r" not in text
-    problems = base_packages.lock_problems(REQUIREMENTS.read_text(encoding="utf-8"), text,
-                                           base_packages.requirements_digest(REQUIREMENTS.read_bytes()))
-    assert problems == []
-    mac = base_packages.parse_lock(text)
-    win = base_packages.parse_lock(WINDOWS_LOCK.read_text(encoding="utf-8"))
-    assert mac.header[base_packages.HEADER_RESOLVER].endswith("CPython 3.12 macosx_arm64")
+def test_the_macos_lock_is_complete_hashed_native_and_freezes_the_windows_versions(monkeypatch):
+    """What the one lock installs on a Mac: every package a native arm64, universal2 or pure-Python wheel (no source
+    build, nothing foreign), each hash-pinned, at exactly the versions Windows gets; only the Windows-only colorama drops
+    out. (Since v0.8.2 Phase 5C/5D the two source-only packages and torch left the base for the engines' own locks.)"""
+    assert "\r" not in BASE_LOCK.read_bytes().decode("utf-8")
+    mac, win = _base_artifacts(monkeypatch, "darwin"), _base_artifacts(monkeypatch, "win32")
+    from urllib.parse import unquote
+
+    hashes = {}
+    for package in _base_lock()["package"]:
+        for artifact in [*package.get("wheels", []), *([package["sdist"]] if "sdist" in package else [])]:
+            hashes[unquote(artifact["url"].rsplit("/", 1)[-1])] = artifact.get("hash", "")
     kinds = {}
-    for entry in mac.entries:
-        assert len(entry.sha256) == 1, entry.name
-        kinds.setdefault(_artifact_kind(entry.artifact), []).append(entry.artifact)
+    for item in mac.values():
+        assert hashes[item.filename].startswith("sha256:"), item.name
+        kinds.setdefault(_artifact_kind(item.filename), []).append(item.filename)
     assert "foreign" not in kinds, kinds.get("foreign")
-    assert sorted(kinds["sdist"]) == ["antlr4-python3-runtime-4.9.3.tar.gz", "docopt-0.6.2.tar.gz"]
+    assert "sdist" not in kinds, kinds.get("sdist")
     # The same versions as Windows: nothing upgraded, nothing added; only the Windows-only colorama drops out.
-    assert {e.key: e.version for e in mac.entries} == {e.key: e.version for e in win.entries if e.key != "colorama"}
-    by_key = mac.by_key()
-    assert by_key["torch"].artifact == "torch-2.6.0-cp312-none-macosx_11_0_arm64.whl"
-    assert by_key["numpy"].version == "1.26.4" and by_key["torch"].version == "2.6.0"
+    assert {n: a.version for n, a in mac.items()} == {n: a.version for n, a in win.items() if n != "colorama"}
+    assert set(win) - set(mac) == {"colorama"} and len(mac) == 28
+    assert mac["numpy"].version == "1.26.4" and mac["numpy"].filename.endswith("macosx_11_0_arm64.whl")
+    assert "torch" not in mac, "torch belongs to the engines' locks, never the base"
 
 
-#: The ``requirements.txt sha256`` both committed locks record (the released Windows lock's own header value).
-RELEASED_REQUIREMENTS_DIGEST = "a4805b76bd0732ed8a4433b47bebf3ba55c57c20c9355064af70643a0b2742dc"
-
-
-def test_the_requirements_digest_names_the_file_not_the_checkouts_line_endings():
+def test_the_requirements_digest_names_the_file_not_the_checkouts_line_endings(monkeypatch, tmp_path):
     """A CRLF checkout (Windows, this Mac's inherited tree), a clean LF worktree and an extracted archive hold the same
-    file; the digest the locks record is the same for all of them, and is exactly the released value."""
-    lf = REQUIREMENTS.read_bytes().replace(b"\r\n", b"\n")
-    crlf = lf.replace(b"\n", b"\r\n")
-    assert base_packages.requirements_digest(lf) == base_packages.requirements_digest(crlf) \
-        == RELEASED_REQUIREMENTS_DIGEST
-    # On a CRLF checkout the value is the raw bytes' SHA-256, computed as the released Windows lock was.
-    assert hashlib.sha256(crlf).hexdigest() == RELEASED_REQUIREMENTS_DIGEST
-    for header in (WINDOWS_LOCK, MACOS_LOCK):
-        parsed = base_packages.parse_lock(header.read_text(encoding="utf-8"))
-        assert parsed.header[base_packages.HEADER_REQUIREMENTS] == RELEASED_REQUIREMENTS_DIGEST, header.name
-    # Anything but line endings is still a different file.
-    for changed in (lf + b"\n", lf.replace(b"==", b"===", 1), lf[:-1], lf.replace(b"\n", b"\r")):
-        assert base_packages.requirements_digest(changed) != RELEASED_REQUIREMENTS_DIGEST
+    project and lock; the receipt fingerprint is the same for all of them (v0.8.2 Phase 4, the stamp that replaced the
+    ``requirements.txt`` digest), and anything but line endings is a different one."""
+    project, lock = tmp_path / "pyproject.toml", tmp_path / "uv.lock"
+    monkeypatch.setattr(bootstrap, "PYPROJECT_FILE", project)
+    monkeypatch.setattr(bootstrap, "UV_LOCK_FILE", lock)
+    lf_project = PYPROJECT.read_bytes().replace(b"\r\n", b"\n")
+    lf_lock = BASE_LOCK.read_bytes().replace(b"\r\n", b"\n")
+
+    def fingerprint(project_bytes: bytes, lock_bytes: bytes) -> str:
+        project.write_bytes(project_bytes)
+        lock.write_bytes(lock_bytes)
+        return bootstrap.requirements_fingerprint()
+
+    released = fingerprint(lf_project, lf_lock)
+    assert fingerprint(lf_project.replace(b"\n", b"\r\n"), lf_lock.replace(b"\n", b"\r\n")) == released
+    for changed in ((lf_project + b"\n", lf_lock), (lf_project, lf_lock + b"\n"),
+                    (lf_project.replace(b"==", b"===", 1), lf_lock), (lf_project, lf_lock[:-1]),
+                    (lf_project.replace(b"\n", b"\r"), lf_lock)):
+        assert fingerprint(*changed) != released
 
 
-def test_a_lock_from_another_requirements_file_is_still_refused():
-    other = base_packages.requirements_digest(REQUIREMENTS.read_bytes() + b"# edited\n")
-    problems = base_packages.lock_problems(REQUIREMENTS.read_text(encoding="utf-8"),
-                                           MACOS_LOCK.read_text(encoding="utf-8"), other)
-    assert any("different requirements.txt" in problem for problem in problems)
+def test_a_lock_from_another_requirements_file_is_still_refused(tmp_path):
+    """Every base sync, on either platform and in either profile, is ``uv sync --locked``: uv refuses a lock that was not
+    made from the project as it stands (the pip-era header digest check retired with it in v0.8.2 Phase 6)."""
+    for platform in ("win32", "darwin"):
+        for profile in ("user", "dev"):
+            command = bootstrap.uv_runner.sync_command(REPO_ROOT, REPO_ROOT / ".venv", profile=profile, offline=True,
+                                                       platform=platform)
+            assert "--locked" in command and "--frozen" not in command, (platform, profile)
 
 
-def _generator():
-    spec = importlib.util.spec_from_file_location("act_lock_generator",
-                                                  REPO_ROOT / "files" / "dev-tools" / "lock_base_requirements.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-@pytest.mark.parametrize("platform, lock", [("win_amd64", WINDOWS_LOCK), ("macosx_arm64", MACOS_LOCK)])
-def test_the_generator_renders_each_committed_lock_byte_for_byte(platform, lock):
-    """The Windows lock's rendering is unchanged by the platform parameter (and the macOS one is reproducible)."""
-    generator = _generator()
-    parsed = base_packages.parse_lock(lock.read_text(encoding="utf-8"))
-    entries = [{"name": e.name, "version": e.version, "sha256": e.sha256[0], "artifact": e.artifact}
-               for e in parsed.entries]
-    pip_version = parsed.header[base_packages.HEADER_RESOLVER].split(",")[0].split()[1]
-    rendered = generator._render(entries, parsed.header[base_packages.HEADER_SOURCE], pip_version, platform)
-    assert rendered == lock.read_text(encoding="utf-8")
+# Retired in v0.8.2 Phase 6: test_the_generator_renders_each_committed_lock_byte_for_byte (the pip hash locks and their
+# dev-tools generator are gone; uv writes uv.lock itself).
 
 
 def test_the_receipt_fingerprint_is_the_same_project_and_lock_on_both_platforms(monkeypatch):
@@ -418,14 +411,17 @@ def test_the_adopted_build_passes_proofs_1_to_7_through_the_production_acquisiti
 # --------------------------------------------------------------------------- #
 #  Interpreter: the app's own only (D1/D2, MAC-004, MAC-028)
 # --------------------------------------------------------------------------- #
-def test_a_mac_builds_its_environment_only_on_the_apps_own_python(monkeypatch):
+def test_a_mac_builds_its_environment_only_on_the_apps_own_python(monkeypatch, tmp_path):
+    """(v0.8.2 Phase 6: the candidate walk around this one interpreter is gone; the rule is unchanged.)"""
     monkeypatch.setattr(bootstrap, "IS_MAC", True)
     monkeypatch.setattr(bootstrap, "IS_WINDOWS", False)
-    assert bootstrap._candidate_interpreters() == [[str(bootstrap.APP_PYTHON)]]
     monkeypatch.setattr(bootstrap, "_is_app_python", lambda exe: False)
     monkeypatch.setattr(bootstrap, "_tcl_tk_ok", lambda argv: True)
-    monkeypatch.setattr(bootstrap, "_candidate_is_worth_probing", lambda argv: False)
+    monkeypatch.setattr(bootstrap, "APP_PYTHON", tmp_path / "files" / "runtime-data" / "uv" / "python" / "bin" / "python3.12")
+    started = []
+    monkeypatch.setattr(bootstrap, "_interp_version_argv", lambda argv: started.append(argv) or (3, 12))
     assert bootstrap.find_suitable_python(_Log()) is None, "the running Python is not the app's own: never used"
+    assert started == [], "nothing but the app's own Python is ever started, and it is not in this folder"
     assert bootstrap.install_python(_Log()) is None
 
 

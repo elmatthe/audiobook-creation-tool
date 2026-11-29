@@ -1,12 +1,12 @@
-"""v0.8.2 Phase 5C -- the Kokoro engine's uv project is an exact translation of what v0.8.1 pinned for it.
+"""v0.8.2 Phase 5C -- the Kokoro engine's uv project installs exactly what v0.8.1 pinned for it.
 
 ``scripts/tts/engines/kokoro/pyproject.toml`` and its ``uv.lock`` are what ``shared/kokoro_env.py`` syncs into
-``.venv-engines/kokoro``. On each supported platform the lock must install exactly the Kokoro part of the frozen v0.8.1
-base hash locks (``scripts/requirements-lock-windows-py312.txt`` and its macOS twin) -- 99 packages on Windows x64, 97
-on an Apple Silicon Mac -- by name, version, file and SHA-256: torch 2.6.0, numpy 1.26.4, transformers 5.2.0 and
-kokoro 0.9.4 from PyPI, nothing from anywhere else. spaCy's English model is not in the lock (it stays the kept,
-verified wheel ``shared/spacy_store.py`` names). No dependency is upgraded here: a re-lock that moved anything fails
-these tests before it could reach an installer. The base's half of the same parity is test_base_packages.py's.
+``.venv-engines/kokoro``. On each supported platform the lock installs the Kokoro part of the v0.8.1 base -- 99 packages
+on Windows x64, 97 on an Apple Silicon Mac -- by name, version, file and SHA-256: torch 2.6.0, numpy 1.26.4,
+transformers 5.2.0 and kokoro 0.9.4 from PyPI, nothing from anywhere else. Until v0.8.2 Phase 6 that was held against
+the frozen v0.8.1 base hash locks; those were retired and the sets are now pinned by ``test_dependency_locks.py``.
+spaCy's English model is not in the lock (it stays the kept, verified wheel ``shared/spacy_store.py`` names). No
+dependency is upgraded here.
 
 "What the lock installs" is derived from the lock itself, the way an installer reads it: the dependency graph walked
 from the project under the platform's markers, and for each package the most specific wheel by the standard tag order
@@ -16,7 +16,6 @@ releases PyPI publishes without a wheel (built by the locked, hash-pinned setupt
 
 from __future__ import annotations
 
-import copy
 import re
 import tomllib
 from pathlib import Path
@@ -27,12 +26,11 @@ from packaging import tags
 from packaging.markers import Marker
 from packaging.utils import parse_wheel_filename
 
-from shared import base_packages, engine_env, kokoro_env, spacy_store
+from shared import engine_env, kokoro_env, spacy_store
 from tts.engines import registry
 
 REPO = Path(__file__).resolve().parents[2]
 PROJECT = REPO / "scripts" / "tts" / "engines" / "kokoro"
-REQUIREMENTS = REPO / "scripts" / "requirements.txt"
 PYPI = "https://pypi.org/simple"
 WINDOWS_X64 = "sys_platform == 'win32' and platform_machine == 'AMD64'"
 MAC_ARM64 = "sys_platform == 'darwin' and platform_machine == 'arm64'"
@@ -58,13 +56,6 @@ def _pyproject() -> dict:
 
 def _lock() -> dict:
     return tomllib.loads((PROJECT / "uv.lock").read_text(encoding="utf-8"))
-
-
-def _frozen(platform: str) -> dict:
-    """The frozen v0.8.1 lock of *platform*: ``{name: LockEntry}``."""
-    system, machine = PLATFORMS[platform]["lock"]
-    path = base_packages.lock_path(REQUIREMENTS, platform=system, machine=machine)
-    return base_packages.parse_lock(path.read_text(encoding="utf-8")).by_key()
 
 
 def _environment(platform: str) -> dict:
@@ -129,14 +120,6 @@ def _installed(platform: str, lock: dict | None = None) -> dict:
     return installed
 
 
-def _mismatches(platform: str, installed: dict) -> dict:
-    frozen = _frozen(platform)
-    return {name: (version, filename, sha, frozen.get(name))
-            for name, (version, filename, sha, _source) in installed.items()
-            if name not in frozen or (frozen[name].version, frozen[name].artifact) != (version, filename)
-            or sha not in frozen[name].sha256}
-
-
 def test_the_project_is_the_registry_s_and_installs_nothing_of_its_own():
     definition = registry.definition("kokoro")
     assert definition.project == "scripts/tts/engines/kokoro" and definition.environment == ".venv-engines/kokoro"
@@ -156,33 +139,14 @@ def test_the_project_is_the_registry_s_and_installs_nothing_of_its_own():
 
 
 @pytest.mark.parametrize("platform", sorted(PLATFORMS))
-def test_on_each_platform_the_lock_installs_exactly_the_v0_8_1_kokoro_set(platform):
-    """Same names, versions, files and SHA-256 as the frozen v0.8.1 lock -- 99 on Windows, 97 on a Mac."""
+def test_on_each_platform_the_lock_installs_the_qualified_kokoro_set(platform):
+    """99 on Windows, 97 on a Mac (the whole set by file and hash: test_dependency_locks.py), its anchors, PyPI only."""
     installed = _installed(platform)
     assert len(installed) == PLATFORMS[platform]["count"]
-    assert _mismatches(platform, installed) == {}
     for name, pin in (("torch", "2.6.0"), ("numpy", "1.26.4"), ("transformers", "5.2.0"), ("kokoro", "0.9.4"),
                       ("spacy", "3.8.16"), ("srsly", "2.5.3")):
         assert installed[name][0] == pin, name
     assert {str(source) for *_rest, source in installed.values()} == {str({"registry": PYPI})}
-
-
-@pytest.mark.parametrize("platform", sorted(PLATFORMS))
-def test_the_parity_check_sees_a_changed_hash_and_an_extra_package(platform):
-    """The mutation control: with nothing changed the check is clean (above); a changed hash or a package the frozen
-    lock does not name is reported."""
-    lock = copy.deepcopy(_lock())
-    target = next(p for p in lock["package"] if p["name"] == "misaki")
-    for wheel in target.get("wheels", []):
-        wheel["hash"] = "sha256:" + "0" * 64
-    assert "misaki" in _mismatches(platform, _installed(platform, lock))
-    lock = copy.deepcopy(_lock())
-    root = next(p for p in lock["package"] if p["source"] == {"virtual": "."})
-    root["dependencies"].append({"name": "act-not-frozen"})
-    lock["package"].append({"name": "act-not-frozen", "version": "1.0", "source": {"registry": PYPI},
-                            "wheels": [{"url": "https://x/act_not_frozen-1.0-py3-none-any.whl",
-                                        "hash": "sha256:" + "1" * 64}]})
-    assert "act-not-frozen" in _mismatches(platform, _installed(platform, lock))
 
 
 def test_the_english_model_is_not_in_the_lock_but_the_kept_wheel_spacy_fits():
@@ -193,7 +157,7 @@ def test_the_english_model_is_not_in_the_lock_but_the_kept_wheel_spacy_fits():
     assert low <= tuple(int(part) for part in spacy.split(".")) < high
 
 
-def test_every_package_is_pinned_by_a_constraint_to_the_version_v0_8_1_reviewed():
+def test_every_package_is_pinned_by_a_constraint_to_the_version_it_installs():
     """Re-locking can never drift: every package of either platform's set is constrained to its exact version."""
     constraints: dict[str, set] = {}
     for line in _pyproject()["tool"]["uv"]["constraint-dependencies"]:

@@ -603,8 +603,15 @@ def test_preferences_itself_still_deletes_spawns_and_persists_nothing():
                         "wait_for_exit", "CleanupCoordinator"):
         assert phase_seven not in defined
 
+    # v0.8.2 Phase 6: the one removal Preferences may ask for is ``legacy_cleanup.remove`` (earlier versions' leftovers
+    # that nothing uses, after a Yes, under the environment lease) -- the deleting is that module's, not this one's.
+    delegated = {(n.func.value.id, n.func.attr) for n in ast.walk(tree)
+                 if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name)
+                 and n.func.value.id == "legacy_cleanup"}
+    assert ("legacy_cleanup", "remove") in delegated
     called = {n.func.attr for n in ast.walk(tree)
-              if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)}
+              if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+              and not (isinstance(n.func.value, ast.Name) and n.func.value.id == "legacy_cleanup")}
     for destructive in ("rmtree", "unlink", "remove", "rmdir", "Popen", "run",
                         "system", "quit", "write_text", "write_bytes"):
         assert destructive not in called
@@ -922,6 +929,7 @@ def test_every_primary_action_is_reachable_at_the_minimum(fresh_root, monkeypatc
         ("Reset", dialog.button_reset),
         ("Close", dialog.button_close),
         ("Browse", dialog.button_browse),
+        ("Remove Earlier-Version Files", dialog.button_earlier),
     ):
         bottom = widget.winfo_y() + widget.winfo_reqheight()
         assert bottom <= height, f"{name} sits below the dialog's own height"
@@ -929,6 +937,51 @@ def test_every_primary_action_is_reachable_at_the_minimum(fresh_root, monkeypatc
         # enabled widget in the Tab order; only a literal "0" removes it.
         assert str(widget.cget("takefocus")) != "0", f"{name} is not keyboard-reachable"
         assert "disabled" not in widget.state(), f"{name} is disabled"
+
+
+def _turn_until(dialog, done, seconds: float = 10.0) -> None:
+    import time
+
+    deadline = time.monotonic() + seconds
+    while not done() and time.monotonic() < deadline:
+        dialog.update()
+        time.sleep(0.01)
+    assert done()
+
+
+@pytest.mark.parametrize("answer", [True, False], ids=["yes", "no"])
+def test_earlier_version_files_are_listed_with_sizes_and_removed_only_after_a_yes(fresh_root, tmp_path, answer):
+    """v0.8.2 Phase 6, on a synthetic stand-in copy: survey and removal off the Tk thread, one question, models kept."""
+    copy = tmp_path / "copy"
+    store = copy / "files" / "runtime-data" / "python-packages"
+    store.mkdir(parents=True)
+    (store / "pkg-1.0-py3-none-any.whl").write_bytes(b"x" * 2048)
+    model = copy / "files" / "runtime-data" / "models" / "kokoro" / "weights.bin"
+    model.parent.mkdir(parents=True)
+    model.write_bytes(b"m")
+    confirm = _Confirm(answer)
+    dialog = preferences_ui.PreferencesDialog(fresh_root, {}, confirm=confirm, ask_directory=lambda: None,
+                                              repo_root=copy)
+    dialog.review_earlier_files()
+    assert dialog.var_status.get() == preferences_ui.EARLIER_SEARCHING_TEXT
+    assert str(dialog.button_earlier.cget("state")) == "disabled"
+    _turn_until(dialog, lambda: str(dialog.button_earlier.cget("state")) == "normal")
+    assert [title for title, _ in confirm.calls] == [preferences_ui.EARLIER_CONFIRM_TITLE]
+    assert "files/runtime-data/python-packages" in confirm.calls[0][1] and "2.0 KB" in confirm.calls[0][1]
+    assert store.exists() is not answer and model.is_file()
+    if answer:
+        assert dialog.status_kind == "success" and dialog.var_status.get().startswith("Removed 1 item(s)")
+    else:
+        assert dialog.var_status.get() == preferences_ui.EARLIER_CANCELLED_TEXT
+
+
+def test_with_nothing_left_by_earlier_versions_nothing_is_asked(fresh_root, tmp_path):
+    confirm = _Confirm(True)
+    dialog = preferences_ui.PreferencesDialog(fresh_root, {}, confirm=confirm, ask_directory=lambda: None,
+                                              repo_root=tmp_path)
+    dialog.review_earlier_files()
+    _turn_until(dialog, lambda: str(dialog.button_earlier.cget("state")) == "normal")
+    assert confirm.calls == [] and dialog.var_status.get() == preferences_ui.EARLIER_NOTHING_TEXT
 
 
 def test_the_dialog_uses_no_whole_dialog_scrolling(fresh_root):

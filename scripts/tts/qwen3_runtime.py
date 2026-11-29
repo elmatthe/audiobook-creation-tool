@@ -252,10 +252,6 @@ def models_root() -> Path:
     return repo_root() / "files" / "runtime-data" / "models" / "qwen3-tts"
 
 
-def requirements_path() -> Path:
-    return repo_root() / "scripts" / "qwen3-requirements.txt"
-
-
 def state_path() -> Path:
     return runtime_dir() / "state.json"
 
@@ -440,13 +436,18 @@ def atomic_write_json(path: Path, data: dict) -> None:
     atomic_write_text(path, json.dumps(data, indent=2, sort_keys=True))
 
 
+#: The identity of the Qwen3 package pins v0.7.0 to v0.8.1 installed (the SHA-256 of ``scripts/qwen3-requirements.txt``,
+#: line endings normalised), which the install record of an earlier version's engine (``.venv/engines/qwen3`` or
+#: ``.venv-qwen3``) carries. v0.8.2 Phase 6 retired that file -- the engine's ``uv.lock`` is the one source of its
+#: packages and installs exactly those pins (``files/tests/test_qwen3_uv_project.py``) -- so the value is kept here: an
+#: earlier engine stays current until a new one replaces it, exactly as before.
+V081_REQUIREMENTS_SHA256 = "b1851204f0852fbdbf179186800727cba0e99b006adca0c43e6301d858a0ae6e"
+
+
 def requirements_sha256() -> str:
-    """Hash of the pinned requirements, line endings normalised so a CRLF checkout matches an LF one."""
-    path = requirements_path()
-    if not path.is_file():
-        return ""
-    text = path.read_bytes().replace(b"\r\n", b"\n")
-    return hashlib.sha256(text).hexdigest()
+    """What an install record's ``requirements_sha256`` must be for its engine to be current: the v0.8.1 pins'
+    identity (:data:`V081_REQUIREMENTS_SHA256`), which the locked engine still installs."""
+    return V081_REQUIREMENTS_SHA256
 
 
 # --------------------------------------------------------------------------- #
@@ -814,8 +815,8 @@ def _write_record(key: str, record: Optional[dict]) -> None:
 
 
 def record_environment_stage(folder: Path, stage: str) -> None:
-    """Record that an install of the engine at *folder* (``.venv-engines/qwen3``, or the v0.7.0 nested place for the
-    sealed-package seam, :mod:`tts.qwen3_engine_authority`) reached *stage*.
+    """Record that an install of the engine at *folder* (``.venv-engines/qwen3``; an earlier version's nested engine
+    keeps the record it was given) reached *stage*.
 
     :data:`STAGE_CREATING` and :data:`STAGE_REMOVING` are written before the step they name, so an interruption leaves
     a record of what was under way. :data:`STAGE_CREATED` captures the identity of the Python *folder* was just built

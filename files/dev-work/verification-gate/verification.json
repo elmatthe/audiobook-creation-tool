@@ -148,32 +148,17 @@
     "about": "Since v0.7.2 Phase 4 the routine gate requires the reviewed inventory: schema 2, inventory_reviewed, every discovered surface mapped, every application source file reviewed as it is now. Required in full and changed runs.",
     "require_reviewed_inventory": true
   },
-  "deps": {
-    "about": "v0.8.2 Phase 5C: every uv project (the base and each engine's own) declares exact pins, and uv lock --check (offline, the copy's own uv) proves each uv.lock matches its pyproject.toml. Off only in a synthetic gate fixture without the app's uv.",
-    "uv_lock_check": true
-  },
   "inventory": {
     "minimum_ordinary": 13000,
     "modules_without_tests": {
       "test_kokoro_voices.py": "a manual five-voice harness run as a script; it is named test_ but defines no pytest test"
     },
     "minimum_guarded": {
-      "v3-planning": 450,
-      "v3-supervisor": 70
+      "v3-planning": 10
     },
     "guarded_membership": {
       "v3-planning": [
-        "test_optional_setup_exchange_v3.py",
-        "test_optional_setup_confirmation_v3.py",
-        "test_optional_setup_display_controller_v3.py",
-        "test_optional_setup_planning_worker_v3.py",
-        "test_optional_setup_readonly_context_v3.py",
-        "test_optional_setup_tk_harness_v3.py",
-        "test_spacy_consumer.py",
         "test_p05b_isolation.py"
-      ],
-      "v3-supervisor": [
-        "test_optional_setup_supervisor_v3.py"
       ]
     }
   },
@@ -400,6 +385,12 @@
         "why": "Qwen3-TTS is SKIPPED BY OWNER DECISION on macOS (Q2=A, 2026-11-16): not offered there, and refused by the P4C engine policy; these tests need a Windows mutex or a Qwen3 environment, or (test_engine_env.py, v0.8.2 Phase 5A) build Windows-shaped stand-ins of its .venv-engines environment."
       },
       {
+        "id": "local-engine-windows-only",
+        "max": 5,
+        "pattern": "^(the\\ Windows\\ worker\\ route:\\ a\\ Job\\ Object\\ of\\ its\\ own|Chatterbox\\ Turbo\\ is\\ offered\\ on\\ Windows\\ only)$",
+        "why": "Owner-approved 2026-11-28 (v0.8.2 Phase 6, from the combined 5C/5D macOS acceptance): exactly five Windows-only test bodies -- the four test_local_engine_worker.py test_windows_* cases (the worker in a Job Object of its own) and test_chatterbox_env.py's own depth rule (Chatterbox Turbo is offered on Windows only). Their macOS counterparts ran natively: the POSIX worker cases, Cancel of the real worker's process group, the Chatterbox refusal."
+      },
+      {
         "id": "local-fixture-absent",
         "max": 4,
         "pattern": "^(files/dev\\-work/\\ currently\\ holds\\ no\\ colliding\\ test\\ basename|files/runtime\\-data/\\ currently\\ holds\\ no\\ colliding\\ test\\ basename|the\\ Riedl\\ 9\\.0\\.1\\ ZIPs\\ are\\ not\\ downloaded\\ here|no\\ development\\ \\.venv)$",
@@ -519,14 +510,29 @@
         "files/tests/test_cleanup_state.py",
         "files/tests/test_release_packaging.py"
       ],
-      "scripts/requirements.txt": [
-        "files/tests/test_base_packages.py"
+      "pyproject.toml": [
+        "files/tests/test_dependency_locks.py",
+        "files/tests/test_uv_provisioning.py"
       ],
-      "scripts/requirements-lock-windows-py312.txt": [
-        "files/tests/test_base_packages.py"
+      "uv.lock": [
+        "files/tests/test_dependency_locks.py",
+        "files/tests/test_uv_provisioning.py"
       ],
-      "scripts/requirements-lock-macos-arm64-py312.txt": [
-        "files/tests/test_base_packages.py"
+      "scripts/tts/engines/chatterbox/": [
+        "files/tests/test_dependency_locks.py",
+        "files/tests/test_chatterbox_uv_project.py"
+      ],
+      "scripts/tts/engines/kokoro/": [
+        "files/tests/test_dependency_locks.py",
+        "files/tests/test_kokoro_uv_project.py"
+      ],
+      "scripts/tts/engines/omnivoice/": [
+        "files/tests/test_dependency_locks.py",
+        "files/tests/test_omnivoice_uv_project.py"
+      ],
+      "scripts/tts/engines/qwen3/": [
+        "files/tests/test_dependency_locks.py",
+        "files/tests/test_qwen3_uv_project.py"
       ]
     },
     "static": {
@@ -562,17 +568,26 @@
       "files/tests/guarded_groups.json": [
         "json-validity"
       ],
-      "scripts/requirements.txt": [
-        "deps"
-      ],
-      "scripts/requirements-lock-windows-py312.txt": [
-        "deps"
-      ],
-      "scripts/requirements-lock-macos-arm64-py312.txt": [
-        "deps"
-      ],
       "config.toml": [
         "config"
+      ],
+      "pyproject.toml": [
+        "deps"
+      ],
+      "uv.lock": [
+        "deps"
+      ],
+      "scripts/tts/engines/chatterbox/": [
+        "deps"
+      ],
+      "scripts/tts/engines/kokoro/": [
+        "deps"
+      ],
+      "scripts/tts/engines/omnivoice/": [
+        "deps"
+      ],
+      "scripts/tts/engines/qwen3/": [
+        "deps"
       ]
     },
     "obligations": {
@@ -588,17 +603,29 @@
         "kind": "platform",
         "why": "the macOS launcher: native macOS verification is owed"
       },
-      "scripts/requirements.txt": {
+      "pyproject.toml": {
         "kind": "qualification",
-        "why": "a dependency change: setup and repair qualification is owed"
+        "why": "a base dependency change: setup and repair qualification is owed"
       },
-      "scripts/requirements-lock-windows-py312.txt": {
+      "uv.lock": {
         "kind": "qualification",
-        "why": "a dependency lock change: setup and repair qualification is owed"
+        "why": "a base dependency lock change: setup and repair qualification is owed (both platforms)"
       },
-      "scripts/requirements-lock-macos-arm64-py312.txt": {
-        "kind": "platform",
-        "why": "the macOS dependency lock: native macOS setup verification is owed"
+      "scripts/tts/engines/chatterbox/": {
+        "kind": "qualification",
+        "why": "a chatterbox engine dependency change: its install, repair and synthesis qualification is owed"
+      },
+      "scripts/tts/engines/kokoro/": {
+        "kind": "qualification",
+        "why": "a kokoro engine dependency change: its install, repair and synthesis qualification is owed"
+      },
+      "scripts/tts/engines/omnivoice/": {
+        "kind": "qualification",
+        "why": "a omnivoice engine dependency change: its install, repair and synthesis qualification is owed"
+      },
+      "scripts/tts/engines/qwen3/": {
+        "kind": "qualification",
+        "why": "a qwen3 engine dependency change: its install, repair and synthesis qualification is owed"
       }
     },
     "suite_wide": {
@@ -693,7 +720,7 @@
       },
       {
         "id": "deps",
-        "what": "requirements.txt is '=='-pinned and its hash lock records and locks it (check_requirements)"
+        "what": "every uv project (the base and each engine's own) is exactly pinned and uv lock --check (offline, the copy's own uv) proves each uv.lock matches its pyproject.toml (check_requirements)"
       },
       {
         "id": "config",
@@ -1014,14 +1041,6 @@
       "effects": [],
       "routine": "refused",
       "why": "v0.7.0 P03A no-echo transcript extraction (historical; tests import it in-process)"
-    },
-    "files/dev-tools/lock_base_requirements.py": {
-      "class": "maintained",
-      "effects": [
-        "external-network"
-      ],
-      "routine": "refused",
-      "why": "regenerates the base hash locks (Phase 3/4 replace it with uv)"
     },
     "files/dev-tools/macos_act_process_check.py": {
       "class": "maintained",

@@ -1,12 +1,11 @@
-"""v0.8.2 Phase 5D -- the Chatterbox Turbo engine's uv project is an exact translation of what v0.8.1 pinned for it.
+"""v0.8.2 Phase 5D -- the Chatterbox Turbo engine's uv project installs exactly what v0.8.1 pinned for it.
 
 ``scripts/tts/engines/chatterbox/pyproject.toml`` and its ``uv.lock`` are what ``shared/chatterbox_env.py`` syncs into
 ``.venv-engines/chatterbox``. Chatterbox Turbo is offered on Windows only, so the project names Windows x64 alone, and
-there the lock must install exactly the Chatterbox part of the frozen v0.8.1 Windows base hash lock
-(``scripts/requirements-lock-windows-py312.txt``) -- 113 packages -- by name, version, file and SHA-256:
-chatterbox-tts 0.1.7, torch/torchaudio 2.6.0 (the PyPI CPU build, as before), numpy 1.26.4, transformers 5.2.0,
-setuptools 80.9.0, nothing from anywhere else. No dependency is upgraded here: a re-lock that moved anything fails
-these tests before it could reach an installer. The base's half of the same parity is test_base_packages.py's.
+there the lock installs the Chatterbox part of the v0.8.1 Windows base -- 113 packages -- by name, version, file and
+SHA-256: chatterbox-tts 0.1.7, torch/torchaudio 2.6.0 (the PyPI CPU build, as before), numpy 1.26.4, transformers 5.2.0,
+setuptools 80.9.0, nothing from anywhere else. Until v0.8.2 Phase 6 that was held against the frozen v0.8.1 Windows
+base hash lock; it was retired and the set is now pinned by ``test_dependency_locks.py``. No dependency is upgraded here.
 
 The lock is walked the way an installer reads it (``test_kokoro_uv_project._installed``: the graph under the
 platform's markers, the most specific wheel by the standard tag order, or the source archive of the one release PyPI
@@ -15,14 +14,13 @@ publishes without a wheel, antlr4-python3-runtime, built by the locked, hash-pin
 
 from __future__ import annotations
 
-import copy
 import tomllib
 from pathlib import Path
 
 from packaging.markers import Marker
 
 from shared import chatterbox_env, engine_env
-from test_kokoro_uv_project import PYPI, WINDOWS_X64, _environment, _installed, _mismatches, _norm
+from test_kokoro_uv_project import PYPI, WINDOWS_X64, _environment, _installed, _norm
 from tts.engines import registry
 
 REPO = Path(__file__).resolve().parents[2]
@@ -59,11 +57,10 @@ def test_the_project_is_the_registry_s_windows_only_and_installs_nothing_of_its_
     assert virtual == [("act-chatterbox-engine", "0.0.0")]
 
 
-def test_on_windows_the_lock_installs_exactly_the_v0_8_1_chatterbox_set():
-    """Same names, versions, files and SHA-256 as the frozen v0.8.1 Windows lock: 113 packages."""
+def test_on_windows_the_lock_installs_the_qualified_chatterbox_set():
+    """113 packages (the whole set by file and hash: test_dependency_locks.py), its anchors, PyPI only."""
     installed = _installed("windows", _lock())
     assert len(installed) == WINDOWS_COUNT
-    assert _mismatches("windows", installed) == {}
     for name, pin in (("chatterbox-tts", "0.1.7"), ("torch", "2.6.0"), ("torchaudio", "2.6.0"), ("numpy", "1.26.4"),
                       ("transformers", "5.2.0"), ("setuptools", "80.9.0"), ("resemble-perth", "1.0.1"),
                       ("srsly", "2.5.3"), ("scikit-learn", "1.9.0")):
@@ -73,24 +70,7 @@ def test_on_windows_the_lock_installs_exactly_the_v0_8_1_chatterbox_set():
     assert {str(source) for *_rest, source in installed.values()} == {str({"registry": PYPI})}
 
 
-def test_the_parity_check_sees_a_changed_hash_and_an_extra_package():
-    """The mutation control: with nothing changed the check is clean (above); a changed hash or a package the frozen
-    lock does not name is reported."""
-    lock = copy.deepcopy(_lock())
-    target = next(p for p in lock["package"] if p["name"] == "chatterbox-tts")
-    for wheel in target.get("wheels", []):
-        wheel["hash"] = "sha256:" + "0" * 64
-    assert "chatterbox-tts" in _mismatches("windows", _installed("windows", lock))
-    lock = copy.deepcopy(_lock())
-    root = next(p for p in lock["package"] if p["source"] == {"virtual": "."})
-    root["dependencies"].append({"name": "act-not-frozen"})
-    lock["package"].append({"name": "act-not-frozen", "version": "1.0", "source": {"registry": PYPI},
-                            "wheels": [{"url": "https://x/act_not_frozen-1.0-py3-none-any.whl",
-                                        "hash": "sha256:" + "1" * 64}]})
-    assert "act-not-frozen" in _mismatches("windows", _installed("windows", lock))
-
-
-def test_every_package_is_pinned_by_a_constraint_to_the_version_v0_8_1_reviewed():
+def test_every_package_is_pinned_by_a_constraint_to_the_version_it_installs():
     """Re-locking can never drift: every package of the Windows set is constrained to its exact version."""
     constraints: dict[str, set] = {}
     for line in _pyproject()["tool"]["uv"]["constraint-dependencies"]:

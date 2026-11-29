@@ -6,8 +6,8 @@ depends on the current working directory or hardcodes an absolute path.
 Layout (repo root)::
 
     <repo_root>/
+        pyproject.toml, uv.lock   <- the base environment's locked project
         scripts/
-            requirements.txt
             shared/paths.py       <- this file
             tts/
             mp3/                  <- MP3 Tool
@@ -42,8 +42,6 @@ RESOURCES_DIR: Path = FILES_DIR / "runtime-data"
 LOGS_DIR: Path = RESOURCES_DIR / "logs"
 BIN_DIR: Path = FILES_DIR / "bin"
 SETTINGS_FILE: Path = RESOURCES_DIR / "settings.json"
-
-REQUIREMENTS_FILE: Path = REPO_ROOT / "scripts" / "requirements.txt"
 
 
 def ensure_dir(path: Path) -> Path:

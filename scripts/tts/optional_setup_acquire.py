@@ -128,8 +128,13 @@ def unit_ceiling(unit_id: str) -> int:
     if unit_id.startswith("qwen3-model:") and unit_id.split(":", 1)[1] in rt.MODEL_KEYS:
         return sum(int(f["size"]) for f in rt.model_spec(unit_id.split(":", 1)[1]).files.values())
     if unit_id == "qwen3-engine":
+        from shared import engine_env
         from tts import qwen3_wheels
-        return qwen3_wheels.total_bytes()
+
+        try:
+            return qwen3_wheels.total_bytes()
+        except engine_env.LockUnreadable:
+            return 0  # uv fetches the engine's packages itself; an unstated size adds nothing to the app's budget
     return 0
 
 

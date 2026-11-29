@@ -1,9 +1,9 @@
-"""v0.8.2 Phase 5B -- the OmniVoice engine's uv project is an exact translation of the sets v0.8.1 pinned.
+"""v0.8.2 Phase 5B -- the OmniVoice engine's uv project installs exactly the sets v0.8.1 pinned.
 
 ``scripts/tts/engines/omnivoice/pyproject.toml`` and its ``uv.lock`` are what the production installer now syncs into
-``.venv-engines/omnivoice``. On each supported platform the lock must install exactly the artifacts
-``scripts/tts/omnivoice_packages.json`` pinned at v0.8.1 -- 88 on Windows x64, 86 on an Apple Silicon Mac -- by name,
-version, file and SHA-256: torch and torchaudio 2.8.0+cu128 only from the explicit CUDA 12.8 index on Windows, the plain
+``.venv-engines/omnivoice``. On each supported platform the lock installs exactly the v0.8.1 artifacts -- 88 on Windows
+x64, 86 on an Apple Silicon Mac -- by name, version, file and SHA-256 (held equal to ``tts/omnivoice_packages.json``
+until v0.8.2 Phase 6 retired that list; the sets are now pinned by ``test_dependency_locks.py``): torch and torchaudio 2.8.0+cu128 only from the explicit CUDA 12.8 index on Windows, the plain
 PyPI 2.8.0 on a Mac, nothing else from anywhere but PyPI, and nothing built from source. The model is not a package
 (``omnivoice_manifest.json``). No dependency is upgraded here: a re-lock that moved anything fails these tests before
 it could reach an installer.
@@ -57,13 +57,6 @@ def _pyproject() -> dict:
 
 def _lock() -> dict:
     return tomllib.loads((PROJECT / "uv.lock").read_text(encoding="utf-8"))
-
-
-def _reference(platform: str) -> dict:
-    """The v0.8.1 set of *platform*: ``{name: (version, filename, sha256, size)}``."""
-    data = json.loads(ov.packages_path().read_text(encoding="utf-8"))
-    wheels = data["wheels"] if platform == "windows" else data["darwin_arm64"]["wheels"]
-    return {_norm(w["name"]): (w["version"], w["filename"], w["sha256"], w["size"]) for w in wheels}
 
 
 def _environment(platform: str) -> dict:
@@ -137,13 +130,12 @@ def test_the_project_is_the_registry_s_and_installs_nothing_of_its_own():
 
 
 @pytest.mark.parametrize("platform", sorted(PLATFORMS))
-def test_on_each_platform_the_lock_installs_exactly_the_v0_8_1_set(platform):
-    """Same names, versions, files and SHA-256 -- 88 on Windows, 86 on a Mac -- and not one package more or less."""
-    installed, reference = _installed(platform), _reference(platform)
-    assert len(installed) == len(reference) == PLATFORMS[platform]["count"]
-    assert {n: i[:3] for n, i in installed.items()} == {n: r[:3] for n, r in reference.items()}
-    for name, (*_, size) in installed.items():  # where the lock records a size, it is the reference's
-        assert size is None or size == reference[name][3], name
+def test_on_each_platform_the_lock_installs_the_qualified_count_and_the_app_reads_it_alike(platform):
+    """88 on Windows, 86 on a Mac; what the app judges an engine by (``pinned_packages``) is exactly that set."""
+    installed = _installed(platform)
+    assert len(installed) == PLATFORMS[platform]["count"]
+    system = "win32" if platform == "windows" else "darwin"
+    assert engine_env.locked_versions(REPO, "omnivoice", system) == {n: i[0] for n, i in installed.items()}
 
 
 @pytest.mark.parametrize("platform", sorted(PLATFORMS))
@@ -168,7 +160,7 @@ def test_the_cuda_index_is_explicit_and_only_windows_torch_uses_it():
     assert {p["source"]["registry"] for p in _lock()["package"] if "registry" in p["source"]} == {PYPI, CU128}
 
 
-def test_every_package_is_pinned_by_a_constraint_to_the_version_v0_8_1_reviewed():
+def test_every_package_is_pinned_by_a_constraint_to_the_version_it_installs():
     """Re-locking can never drift: every package of either set is constrained to its exact version."""
     constraints = {}
     for line in _pyproject()["tool"]["uv"]["constraint-dependencies"]:
@@ -177,29 +169,32 @@ def test_every_package_is_pinned_by_a_constraint_to_the_version_v0_8_1_reviewed(
         constraints.setdefault(_norm(name), set()).add((version, marker.strip()))
     for platform in PLATFORMS:
         env = _environment(platform)
-        for name, (version, *_rest) in _reference(platform).items():
+        for name, (version, *_rest) in _installed(platform).items():
             pinned = {v for v, marker in constraints[name] if not marker or Marker(marker).evaluate(env)}
             assert pinned == {version}, (platform, name, pinned)
 
 
-def test_the_download_shown_before_an_install_is_every_pinned_wheel_of_this_platform():
-    """``uv.lock`` records no size for the PyTorch index's wheels, so the reference keeps every file's size."""
+def test_the_download_shown_before_an_install_is_every_locked_wheel_of_this_platform():
+    """``uv.lock`` records no size for the PyTorch index's two Windows wheels; ``omnivoice_runtime`` names those alone."""
     cu128_sizes = [w.get("size") for p in _lock()["package"] if p["source"] == {"registry": CU128}
                    for w in p["wheels"]]
     assert cu128_sizes == [None, None]
-    reference = _reference("windows" if ov._system() != "darwin" else "mac")
-    assert ov.wheels_total_bytes() == sum(size for *_, size in reference.values())
-    assert 3_400_000_000 < sum(size for *_, size in _reference("windows").values()) < 4_000_000_000
-    assert 200_000_000 < sum(size for *_, size in _reference("mac").values()) < 300_000_000
+    windows = engine_env.locked_artifacts(REPO, "omnivoice", "win32")
+    assert {a.filename for a in windows.values() if a.size is None} == set(ov.UNSIZED_BYTES)
+    mac = engine_env.locked_artifacts(REPO, "omnivoice", "darwin")
+    assert all(a.size is not None for a in mac.values())
+    # The v0.8.1 totals, unchanged by the move from the retired list to the lock.
+    assert engine_env.lock_download_bytes(REPO, "omnivoice", "win32", ov.UNSIZED_BYTES) == 3_663_315_198
+    assert engine_env.lock_download_bytes(REPO, "omnivoice", "darwin", ov.UNSIZED_BYTES) == 246_737_206
+    assert ov.wheels_total_bytes() == engine_env.lock_download_bytes(REPO, "omnivoice", ov.lock_platform(), ov.UNSIZED_BYTES)
 
 
-def test_the_model_manifest_holds_only_the_model_and_the_package_reference_only_packages():
+def test_the_model_manifest_holds_only_the_model_and_no_package_list_is_shipped():
     model = json.loads(ov.manifest_path().read_text(encoding="utf-8"))
     assert ov.manifest_problems(model) == [] and model["version"] == 2
     assert not {"packages", "wheels", "installed_bytes", "darwin_arm64"} & set(model)
     assert model["engine"]["omnivoice"] == "0.2.1" and model["model"]["revision"]
-    packages = json.loads(ov.packages_path().read_text(encoding="utf-8"))
-    assert ov.packages_problems(packages) == [] and "model" not in packages and "licenses" not in packages
+    assert not (REPO / "scripts" / "tts" / "omnivoice_packages.json").exists(), "the lock is the one package source"
 
 
 def test_the_lock_identity_a_receipt_binds_to_ignores_line_endings(tmp_path):

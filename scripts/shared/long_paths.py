@@ -52,6 +52,9 @@ WINDOWS_MAX_PATH = 259
 #: ``DEEPEST_FILE_CHARS``; this file may not import anything under ``tts``, so a test holds the two pairs equal).
 OMNIVOICE_DEEPEST_NATIVE_LIBRARY_CHARS = 140
 OMNIVOICE_DEEPEST_FILE_CHARS = 176
+#: The Chatterbox Turbo engine's (v0.8.2 Phase 5D, ``shared.chatterbox_env``; held equal by the same test). Windows only.
+CHATTERBOX_DEEPEST_NATIVE_LIBRARY_CHARS = 143
+CHATTERBOX_DEEPEST_FILE_CHARS = 178
 ERROR_CANCELLED = 1223  # the person closed or declined Windows' consent prompt
 
 ENABLED = "enabled"
@@ -124,6 +127,9 @@ def limits_from(deepest_native_library: int, deepest_file: int) -> Limits:
 
 
 OMNIVOICE_LIMITS = limits_from(OMNIVOICE_DEEPEST_NATIVE_LIBRARY_CHARS, OMNIVOICE_DEEPEST_FILE_CHARS)
+CHATTERBOX_LIMITS = limits_from(CHATTERBOX_DEEPEST_NATIVE_LIBRARY_CHARS, CHATTERBOX_DEEPEST_FILE_CHARS)
+#: The engines deeper than the app itself, each refused at its own install when the folder is too deep for it.
+DEEPER_ENGINES = (("OmniVoice", "omnivoice"), ("Chatterbox Turbo", "chatterbox"))
 
 
 @dataclass(frozen=True)
@@ -535,9 +541,13 @@ def offer_text(assessment: Assessment, *, omnivoice_only: bool = False) -> dict:
                    "need a restart before the setting takes effect. With it on, this folder "
                    f"({assessment.length} characters) is within the limit of {limits.long_paths}.")
     notes = []
-    if not omnivoice_only and assessment.length > assessment.omnivoice.long_paths:
-        notes.append("Even with long paths on, the OmniVoice voices cannot be installed in this folder (they need "
-                     f"{assessment.omnivoice.long_paths} characters or fewer). Every other voice can.")
+    if not omnivoice_only:  # v0.8.2 Phase 6: every engine deeper than the app is named, not OmniVoice alone
+        limits_of = {"omnivoice": assessment.omnivoice, "chatterbox": CHATTERBOX_LIMITS}
+        cannot = [f"Even with long paths on, the {name} voices cannot be installed in this folder (they need "
+                  f"{limits_of[key].long_paths} characters or fewer)." for name, key in DEEPER_ENGINES
+                  if assessment.length > limits_of[key].long_paths]
+        if cannot:
+            notes.append(" ".join(cannot) + " Every other voice can.")
     return {"heading": heading, "body": body, "move": move, "enable": enable_text, "notes": notes,
             "move_button": "Close - I will move the app", "enable_button": "Switch on Windows long paths...",
             "skip_button": "Continue without OmniVoice" if omnivoice_only else None}

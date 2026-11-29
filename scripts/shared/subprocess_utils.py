@@ -633,8 +633,7 @@ def _cancelled(supervision: _Supervision, child: Optional[subprocess.Popen], rea
                grace_seconds: float) -> None:
     """Acknowledge a Cancel that stopped (or prevented) a child and raise it. Never a failure code."""
     # Imported here, never at the top: this module must import alone. ffmpeg_health imports it bare off scripts/shared
-    # before the venv exists, and the optional-setup planning worker's reviewed source closure
-    # (optional_setup_planning_bridge_v3.SOURCES) carries it without shared/cancellation.py. Neither ever cancels.
+    # before the venv exists, and that caller never cancels.
     try:
         from .cancellation import ConversionCancelled
     except ImportError:  # pragma: no cover - imported bare off scripts/shared

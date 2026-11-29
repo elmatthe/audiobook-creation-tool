@@ -42,6 +42,10 @@ LAUNCHERS = {
 }
 #: v0.8.2 Phase 4: the base environment's project and lock ship too (setup installs them through uv).
 ROOT_MEMBERS = {"README.md", "config.toml", "LICENSE", "pyproject.toml", "uv.lock"}
+#: The pip-era package lists v0.8.2 Phase 6 retired: none may ship again.
+RETIRED_PACKAGE_LISTS = ("scripts/requirements.txt", "scripts/requirements-lock-windows-py312.txt",
+                         "scripts/requirements-lock-macos-arm64-py312.txt", "scripts/qwen3-requirements.txt",
+                         "scripts/qwen3-artifacts.json", "scripts/tts/omnivoice_packages.json")
 #: The canonical GNU GPL v3 text (https://www.gnu.org/licenses/gpl-3.0.txt, 674 lines), byte for byte. The upstream
 #: project (aedocw/epub2tts-edge) carries the identical file. Pinned so a paraphrase, an edit or a line-ending change fails.
 GPL3_SHA256 = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
@@ -100,7 +104,6 @@ SHIPPABLE_CONFIG = '[project]\nname = "x"\n\n[development]\ndeveloper_mode = fal
 def fake_repo(root: Path, config_text: str = SHIPPABLE_CONFIG) -> Path:
     """A miniature repository carrying every kind of file that must not ship."""
     (root / "scripts" / "shared").mkdir(parents=True)
-    (root / "scripts" / "requirements.txt").write_text("pydub==0.25.1\n", encoding="utf-8")
     (root / "scripts" / "launcher.py").write_text("x = 1\n", encoding="utf-8")
     (root / "scripts" / "shared" / "version.py").write_text(
         'VERSION = "9.9.9"\n', encoding="utf-8")
@@ -417,7 +420,10 @@ def test_the_scripts_tree_is_complete(archives, os_name):
     }
     packaged = {name for name in names(archives[os_name]) if name.startswith("scripts/")}
     assert packaged == expected
-    assert "scripts/requirements.txt" in packaged
+    # v0.8.2 Phase 6 retired the pip-era package lists; every uv project ships instead (transitional rule 8).
+    for retired in RETIRED_PACKAGE_LISTS:
+        assert retired not in packaged and not (REPO_ROOT / retired).exists(), retired
+    assert set(release.ENGINE_PROJECT_FILES) <= packaged
     assert "scripts/launcher.py" in packaged
     assert "scripts/verify.py" not in packaged  # a development gate since v0.6.7 (ACT67-AUD-012); gone from scripts/ since v0.7.2
 
@@ -1148,7 +1154,7 @@ def test_every_tool_and_the_qwen3_worker_still_ship(archives, os_name):
     assert len(launcher.TOOLS) == 6
     for spec in launcher.TOOLS:
         assert "scripts/" + spec.module.replace(".", "/") + ".py" in members, spec.module
-    for required in ("scripts/launcher.py", "scripts/requirements.txt", "scripts/qwen3-requirements.txt",
+    for required in ("scripts/launcher.py", *release.ENGINE_PROJECT_FILES,
                      "scripts/tts/qwen3_worker.py", "scripts/tts/qwen3_runtime.py", "scripts/tts/qwen3_models.json",
                      "scripts/tts/voice_registry.py", "scripts/shared/bootstrap.py", "scripts/shared/bootstrap_host.ps1"):
         assert required in members, required

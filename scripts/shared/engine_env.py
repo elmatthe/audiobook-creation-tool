@@ -29,6 +29,12 @@ health probe and synthesis:
   first, a download only with the caller's consent, the RECORD-damage ladder, a bounded proof in the engine's own
   interpreter, the receipt last. Kokoro's steps, moved here unchanged so Chatterbox reuses them instead of a copy; each
   engine module keeps its own lock, words and extras (Kokoro's spaCy model).
+* **What a lock installs** (v0.8.2 Phase 6: :func:`locked_artifacts`, :func:`lock_download_bytes`). The engine's
+  ``uv.lock`` is the one source of its packages: the dependency graph walked from the project under one platform's
+  markers, one wheel per package by tag preference. It replaced the v0.8.1 package lists the app kept beside the locks
+  (Qwen3's requirements and artifacts manifest, OmniVoice's package sets): the pinned set an earlier version's engine
+  is judged by, and the download a person is shown (the PyTorch index publishes no sizes, so each engine names only
+  those few files' sizes itself). A marker shape it does not know is refused, never guessed.
 
 Locks, runtime-use leases, process ownership and cancellation stay the caller's (the engine's own install lock and
 command runner), so this module starts no process and takes no lock.
@@ -38,6 +44,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import time
 import uuid
@@ -403,4 +410,166 @@ def cache_download_bytes(root, key: str, platform: str) -> int:
         artifact = chosen[0] if chosen else package.get("sdist")
         if artifact and artifact.get("hash") not in known:
             total += int(artifact.get("size") or 0)
+    return total
+
+
+# --------------------------------------------------------------------------- #
+# What an engine's lock installs on one platform (v0.8.2 Phase 6)
+# --------------------------------------------------------------------------- #
+@dataclass(frozen=True)
+class LockedArtifact:
+    name: str  # the distribution's canonical name (PEP 503)
+    version: str
+    filename: str
+    size: Optional[int]  # None where the index publishes no size (PyTorch's)
+
+
+#: The marker values of the two platforms ACT supports (CPython 3.12.15, the managed interpreter).
+LOCK_PLATFORMS = {
+    "win32": {"sys_platform": "win32", "platform_machine": "AMD64", "platform_system": "Windows", "os_name": "nt",
+              "implementation_name": "cpython"},
+    "darwin": {"sys_platform": "darwin", "platform_machine": "arm64", "platform_system": "Darwin", "os_name": "posix",
+               "implementation_name": "cpython"},
+}
+#: The newest macOS whose wheels count (where the Mac package sets were acquired; uv may take an older one's).
+LOCK_MACOS_MAJOR = 15
+
+
+class LockUnreadable(ValueError):
+    """The lock holds something this reader does not understand; nothing is guessed from it."""
+
+
+def canonical_name(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", str(name)).lower()
+
+
+_MARKER_CLAUSE = re.compile(r"\s*([a-z_]+)\s*(==|!=)\s*'([^']*)'\s*")
+
+
+def _marker_holds(marker: str, values: dict) -> bool:
+    """``name ==|!= 'value'`` clauses joined by ``and`` -- the only shape ACT's engine locks use. Anything else
+    (``or``, a version comparison, an unknown name) is :class:`LockUnreadable`."""
+    if " or " in marker:
+        raise LockUnreadable(f"unsupported marker in the lock: {marker}")
+    for clause in marker.split(" and "):
+        found = _MARKER_CLAUSE.fullmatch(clause)
+        if not found or found.group(1) not in values:
+            raise LockUnreadable(f"unsupported marker in the lock: {marker}")
+        if (values[found.group(1)] == found.group(3)) != (found.group(2) == "=="):
+            return False
+    return True
+
+
+def _wheel_rank(filename: str, platform: str) -> Optional[tuple]:
+    """How strongly CPython 3.12 on *platform* prefers *filename* (smaller is better), or None when it cannot install
+    it: a platform-specific wheel before a pure one; cp312 before the stable ABI before a pure-Python tag; on a Mac the
+    newest macOS tag up to :data:`LOCK_MACOS_MAJOR`."""
+    if not filename.endswith(".whl"):
+        return None
+    parts = filename[:-4].rsplit("-", 3)
+    if len(parts) != 4:
+        return None
+    pythons, abis, plats = (set(part.split(".")) for part in parts[1:])
+    stable = "abi3" in abis and any(tag.startswith("cp3") for tag in pythons)
+    if not ({"cp312", "py3", "py312"} & pythons or stable):
+        return None
+    interp = 0 if "cp312" in abis else 1 if stable else 2
+    if "any" in plats:
+        return (1, interp, 0)
+    if platform == "win32":
+        return (0, interp, 0) if "win_amd64" in plats else None
+    best = None
+    for plat in plats:
+        bits = plat.split("_")
+        if bits[0] == "macosx" and len(bits) >= 4 and bits[-1] in ("arm64", "universal2") and bits[1].isdigit():
+            major = int(bits[1])
+            if major <= LOCK_MACOS_MAJOR and (best is None or major > best):
+                best = major
+    return None if best is None else (0, interp, -best)
+
+
+def locked_artifacts(root, key: str, platform: str) -> dict:
+    """``{canonical name: LockedArtifact}`` that ``uv sync`` of *key*'s lock installs on *platform* (``win32`` or
+    ``darwin``): the dependency graph from the project under that platform's markers, extras included, one artifact
+    per package by :func:`_wheel_rank` (the source archive only when no wheel fits). :class:`LockUnreadable` when the
+    lock cannot be read that way."""
+    import tomllib
+    from urllib.parse import unquote
+
+    values = LOCK_PLATFORMS[platform]
+    try:
+        lock = tomllib.loads((project_dir(root, key) / "uv.lock").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise LockUnreadable(f"the {key} lock could not be read ({exc})") from exc
+    packages = lock.get("package", [])
+    by_name: dict = {}
+    for package in packages:
+        by_name.setdefault(canonical_name(package["name"]), []).append(package)
+    roots = [p for p in packages if (p.get("source") or {}).get("virtual") == "."]
+    if len(roots) != 1:
+        raise LockUnreadable(f"the {key} lock has no single project")
+
+    def resolve(dependency: dict) -> dict:
+        found = by_name.get(canonical_name(dependency["name"]), [])
+        if "version" in dependency:
+            found = [p for p in found if p.get("version") == dependency["version"]]
+        if len(found) > 1:
+            found = [p for p in found if any(_marker_holds(m, values) for m in p.get("resolution-markers", []))]
+        if len(found) != 1:
+            raise LockUnreadable(f"the {key} lock names {dependency['name']} ambiguously")
+        return found[0]
+
+    chosen: dict = {}
+    queue = [(roots[0], ())]
+    while queue:
+        package, extras = queue.pop()
+        edges = list(package.get("dependencies", []))
+        for extra in extras:
+            edges += package.get("optional-dependencies", {}).get(extra, [])
+        for dependency in edges:
+            if "marker" in dependency and not _marker_holds(dependency["marker"], values):
+                continue
+            target = resolve(dependency)
+            name = canonical_name(target["name"])
+            wanted = set(dependency.get("extra", ()))
+            seen = chosen.get(name)
+            if seen is not None and wanted <= seen[1]:
+                continue
+            chosen[name] = (target, (seen[1] if seen else set()) | wanted)
+            queue.append((target, tuple(wanted)))
+    result = {}
+    for name, (package, _extras) in chosen.items():
+        ranked = []
+        for wheel in package.get("wheels", []):
+            filename = unquote(wheel.get("url", "").rsplit("/", 1)[-1])
+            rank = _wheel_rank(filename, platform)
+            if rank is not None:
+                ranked.append((rank, filename, wheel))
+        if ranked:
+            _rank, filename, artifact = min(ranked, key=lambda item: item[0])
+        elif package.get("sdist"):
+            artifact = package["sdist"]
+            filename = unquote(artifact.get("url", "").rsplit("/", 1)[-1])
+        else:
+            raise LockUnreadable(f"the {key} lock has nothing installable for {name} on {platform}")
+        size = artifact.get("size")
+        result[name] = LockedArtifact(name, str(package["version"]), filename, int(size) if size is not None else None)
+    return result
+
+
+def locked_versions(root, key: str, platform: str) -> dict:
+    """``{canonical name: version}`` of :func:`locked_artifacts`: the pinned set an engine is judged by."""
+    return {name: item.version for name, item in locked_artifacts(root, key, platform).items()}
+
+
+def lock_download_bytes(root, key: str, platform: str, unsized: dict) -> int:
+    """Every artifact *key*'s lock installs on *platform* (Qwen3 and OmniVoice keep no package cache, so an install
+    downloads them all). *unsized* gives the sizes the index does not publish, by file name; a file with neither is
+    :class:`LockUnreadable`: a download figure is never under-reported."""
+    total = 0
+    for item in locked_artifacts(root, key, platform).values():
+        size = item.size if item.size is not None else unsized.get(item.filename)
+        if size is None:
+            raise LockUnreadable(f"no size is known for {item.filename}")
+        total += int(size)
     return total

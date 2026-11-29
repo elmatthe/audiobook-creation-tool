@@ -76,10 +76,12 @@ def test_the_engine_lock_pins_the_proven_release_and_the_setuptools_compatibilit
     assert locked["resemble-perth"] == {"1.0.1"}
 
 
-def test_the_engine_lock_matches_what_requirements_txt_pins_for_the_repair_set():
-    text = (REPO_ROOT / "scripts" / "requirements.txt").read_text(encoding="utf-8")
-    pinned = dict(line.split("#", 1)[0].split(";", 1)[0].strip().split("==", 1)
-                  for line in text.splitlines() if "==" in line.split("#", 1)[0])
+def test_the_engine_lock_matches_what_the_engine_project_pins_for_the_repair_set():
+    import tomllib
+
+    project = tomllib.loads((REPO_ROOT / "scripts" / "tts" / "engines" / "chatterbox" / "pyproject.toml")
+                            .read_text(encoding="utf-8"))
+    pinned = dict(spec.split(";", 1)[0].strip().split("==", 1) for spec in project["project"]["dependencies"])
     locked = _engine_locked()
     for name in bootstrap.CHATTERBOX_DISTS:
         assert locked[name] == {pinned[name]}, name

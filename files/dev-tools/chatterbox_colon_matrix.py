@@ -13,6 +13,8 @@ result answers A6 criterion 1 mechanically: which colons still reach ``generate(
 the patch, and which prose colons rely on the assembly-level pause.
 
 Run from the repository root with the root ``.venv``:  python files/dev-tools/chatterbox_colon_matrix.py
+(v0.8.2 Phase 6: the wheel and tokenizer steps need Chatterbox's packages, which live in ``.venv-engines/chatterbox``
+since Phase 5D, so the tool runs itself again with that interpreter: ``engine_python.run_under``.)
 Writes ``files/dev-work/speech-ab/a6/text-matrix.json`` and ``text-matrix.md``.
 """
 
@@ -156,6 +158,11 @@ def markdown(matrix: dict) -> str:
 
 
 def main() -> int:
+    import engine_python
+
+    routed = engine_python.run_under("chatterbox", "chatterbox", root=REPO_ROOT)
+    if routed is not None:
+        return routed
     matrix = build()
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "text-matrix.json").write_text(json.dumps(matrix, indent=1, ensure_ascii=False), encoding="utf-8")

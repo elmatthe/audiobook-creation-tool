@@ -37,7 +37,6 @@ from tts.edge_failures import EdgeFailureKind as Kind
 from tts.edge_failures import EdgeServiceError
 from tts.epub2tts_edge import epub2tts_edge as engine
 
-REQUIREMENTS = Path(__file__).resolve().parents[2] / "scripts" / "requirements.txt"
 TOKEN_URL = (
     "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1"
     "?TrustedClientToken=6A5AA1D4EAFF4E9FB37E23D68491D6F4&Sec-MS-GEC=ABCDEF0123456789&Sec-MS-GEC-Version=1-143.0.1"
@@ -174,8 +173,10 @@ def test_scrub_removes_url_queries_and_bare_token_parameters_but_keeps_the_host(
 
 
 def test_the_expected_version_constant_is_the_pinned_one():
-    pins = re.findall(r"^edge-tts==(\S+)", REQUIREMENTS.read_text(encoding="utf-8"), re.MULTILINE)
-    assert pins == [edge_failures.EXPECTED_EDGE_TTS]
+    import lock_pins
+
+    assert lock_pins.direct_pins()["edge-tts"] == edge_failures.EXPECTED_EDGE_TTS
+    assert lock_pins.base_lock_versions()["edge-tts"] == edge_failures.EXPECTED_EDGE_TTS
     assert edge_tts.__version__ == edge_failures.EXPECTED_EDGE_TTS
 
 

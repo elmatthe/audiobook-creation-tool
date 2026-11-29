@@ -17,7 +17,6 @@ from shared import optional_setup_protocol as proto
 from tts import model_assets as assets
 from tts import optional_setup as osu
 from tts import optional_setup_acquire as osa
-from tts import qwen3_package_manifest as qm
 from tts import qwen3_runtime as rt
 from tts import qwen3_setup as su
 from tts import qwen3_wheels as qw
@@ -63,16 +62,34 @@ class Served:
 # --------------------------------------------------------------------------- #
 # The real wheel list
 # --------------------------------------------------------------------------- #
+#: ACT's own sox derivative wheel: the supply commit and the wheel's SHA-256 (v0.7.0 M3; what the reviewed manifest that
+#: v0.8.2 Phase 6 retired pinned, and what the engine's uv.lock still names).
+SOX_SUPPLY_COMMIT = "b7e1b1aea9cd78c67c540b556a64392f22d0bfc1"
+SOX_WHEEL_SHA256 = "d7f2d5a2390fa235b4195700e72d5bd9b507d88e4598cadcfd17aaccae2b8934"
+
+
 def test_the_engine_is_the_reviewed_manifests_89_wheels_with_sox_from_its_pinned_supply_commit():
-    wheels = qw.wheels()
-    assert len(wheels) == 89 and len({w.filename for w in wheels}) == 89
-    assert all(w.filename.endswith(".whl") for w in wheels)  # never a source archive: nothing is built
-    sox = next(w for w in wheels if w.name == "sox")
-    assert (sox.url, sox.size, sox.sha256) == (qm.SOX_SUPPLY_URL, 40164, qm.SOX_WHEEL_SHA256)
-    assert qm.SOX_SUPPLY_COMMIT in sox.url and "/main/" not in sox.url
-    hosts = {w.url.split("/")[2] for w in wheels if w.name != "sox"}
+    """The engine's uv.lock on Windows: the 89 wheels the reviewed v0.8.1 manifest listed, sox from its pinned supply
+    commit, nothing from anywhere else, and the download stated before anything is fetched is all of them."""
+    import tomllib
+    from urllib.parse import unquote
+
+    from shared import engine_env
+
+    artifacts = engine_env.locked_artifacts(rt.repo_root(), rt.ENGINE_KEY, "win32")
+    assert len(artifacts) == 89 and len({a.filename for a in artifacts.values()}) == 89
+    assert all(a.filename.endswith(".whl") for a in artifacts.values())  # never a source archive: nothing is built
+    lock = tomllib.loads((rt.repo_root() / "scripts" / "tts" / "engines" / "qwen3" / "uv.lock").read_text("utf-8"))
+    urls = {unquote(w["url"].rsplit("/", 1)[-1]): w for p in lock["package"] for w in p.get("wheels", [])}
+    sox = urls[artifacts["sox"].filename]
+    assert sox["hash"] == "sha256:" + SOX_WHEEL_SHA256
+    assert f"/{SOX_SUPPLY_COMMIT}/" in sox["url"] and "/main/" not in sox["url"]
+    assert sox["url"].startswith("https://raw.githubusercontent.com/elmatthe/audiobook-creation-tool/")
+    hosts = {urls[a.filename]["url"].split("/")[2] for name, a in artifacts.items() if name != "sox"}
     assert hosts <= {"files.pythonhosted.org", "download-r2.pytorch.org"}
-    assert qw.total_bytes() == sum(w.size for w in wheels)
+    stated = sum(a.size if a.size is not None else qw.UNSIZED_BYTES[a.filename] for a in artifacts.values())
+    assert qw.total_bytes() == stated == 3_074_017_943  # unchanged by the retirement of the manifest
+    assert qw.UNSIZED_BYTES["sox-1.5.0-py3-none-any.whl"] == 40164
 
 
 def test_the_earlier_wheel_store_is_given_back_only_when_it_is_this_apps(tmp_path, monkeypatch):

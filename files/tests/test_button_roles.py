@@ -2,7 +2,7 @@
 
 Pins, without any one tool panel, that
 
-* the approved inventory is 146 controls with Appendix A's per-surface counts and
+* the approved inventory is 147 controls (Appendix A's 146 and v0.8.2 Phase 6's one) with its per-surface counts and
   the ten blue Book controls (the live per-surface audits live in each panel's own
   test file and call ``button_role_inventory.audit``; the last test here proves
   every surface is audited);
@@ -90,10 +90,10 @@ def _hex(root, color) -> str:
 # --------------------------------------------------------------------------- #
 
 
-def test_the_inventory_is_146_controls_with_appendix_a_counts():
+def test_the_inventory_is_147_controls_with_appendix_a_counts_and_phase_6_s_one():
     assert {surface: len(rows) for surface, rows in inventory.INVENTORY.items()} \
         == inventory.APPROVED_COUNTS
-    assert sum(len(rows) for rows in inventory.INVENTORY.values()) == 146
+    assert sum(len(rows) for rows in inventory.INVENTORY.values()) == 147
     for surface, rows in inventory.INVENTORY.items():
         labels = [label for label, _letter in rows]
         assert len(labels) == len(set(labels)), f"{surface} repeats a row"
@@ -454,7 +454,6 @@ UNCLASSIFIED_BUTTON_SOURCES = {
     "launcher.py": "application shell: navigation, toggle, Preferences, log folder (all E)",
     "shared/bootstrap.py": "first-run wizard's own Begin Setup / Cancel / Close (pre-app, native)",
     "shared/long_paths.py": "stage-0 long-path prompt (pre-app, native)",
-    "shared/optional_setup_tk_harness_v3.py": "developer harness",
     "tts/qwen3_clone_setup_ui.py": "Qwen3 developer clone tools (not in Appendix A)",
 }
 ROLE_HELPERS = {"_action_style", "action_style", "role"}

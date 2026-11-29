@@ -44,7 +44,7 @@ OmniVoice install needs is a caller fact (``Facts.gpu``), and the licence and ha
 
 v0.8.2 Phase 5B: the engine is installed by uv into ``.venv-engines/omnivoice`` from its locked project
 (``scripts/tts/engines/omnivoice``; the unit's source is that lock), with no package cache, so an install downloads
-every locked package (the sizes come from ``omnivoice_packages.json``: the lock records none for PyTorch's index). An
+every locked package (``omnivoice_runtime.wheels_total_bytes``: the lock's sizes, and the two it cannot state). An
 environment there that uv built and that holds exactly the pinned set, but that no receipt vouches for, is planned as
 an install that downloads nothing: the installer RECORD-checks it, proves it and adopts it. An engine v0.8.0-v0.8.1
 installed at ``.venv/engines/omnivoice`` stays the one in use (and the unit stays ready) until a new one is installed;
@@ -347,8 +347,9 @@ def _engine_env_unit(facts: Facts, env, unit_id: str, label: str, component: str
     environment = Figure(env.environment_bytes(), APPROXIMATE)
     if state.state == env.READY and facts.health.get(component) is not False:
         return Unit(unit_id, label, [component], READY, reused=environment, source=source)
-    note = (f"the locked {name} packages, installed by uv into .venv-engines\\{env.KEY} from the app's package cache, "
-            "each checked against the app's lock; only what the cache does not hold yet is downloaded")
+    note = venv_layout.shown(f"the locked {name} packages, installed by uv into .venv-engines\\{env.KEY} from the app's "
+                             "package cache, each checked against the app's lock; only what the cache does not hold yet "
+                             "is downloaded")
     if state.state == env.READY:
         reason = f"the {label}'s packages were proved not to load; installing them again from the kept files repairs it"
     else:
@@ -426,8 +427,9 @@ def _qwen_engine_unit() -> tuple[Unit, str]:
     install = dict(download=Figure(fetch, MANIFEST),
                    disk=Figure(rt.environment_installed_bytes(), APPROXIMATE),
                    temp=Figure(fetch, MANIFEST),
-                   note="the engine's locked packages, each checked by uv against the app's lock (SHA-256), installed "
-                        "in .venv-engines\\qwen3; no package files are kept afterwards", source=source)
+                   note=venv_layout.shown("the engine's locked packages, each checked by uv against the app's lock "
+                                          "(SHA-256), installed in .venv-engines\\qwen3; no package files are kept "
+                                          "afterwards"), source=source)
     problem = rt.environment_location_problem(folder)
     if problem:  # a link or an outside location: no install can fix that, and nothing here can vouch for it
         return Unit(unit_id, label, [], UNVERIFIED, note=problem, source=source), reason
@@ -473,29 +475,29 @@ def _qwen_model_units(selected: tuple[str, ...]) -> list[Unit]:
 # --------------------------------------------------------------------------- #
 OMNIVOICE_ENGINE_LABEL = "OmniVoice voice engine (its own Python packages)"
 OMNIVOICE_MODEL_LABEL = "OmniVoice model and audio tokenizer"
-ADOPT_NOTE = ("An OmniVoice environment holding exactly the locked packages is already in .venv-engines\\omnivoice, but "
+ADOPT_NOTE = venv_layout.shown("An OmniVoice environment holding exactly the locked packages is already in .venv-engines\\omnivoice, but "
               "this version of the app has not checked it. Installing checks it -- every installed file against its "
               "record, its packages, its isolation, the GPU and a model load -- and adopts it: nothing is downloaded, "
               "replaced or removed.")
-REBUILD_NOTE = ("Repairing builds a fresh environment in .venv-engines\\omnivoice from the locked packages, downloading "
+REBUILD_NOTE = venv_layout.shown("Repairing builds a fresh environment in .venv-engines\\omnivoice from the locked packages, downloading "
                 "them again (no package files are kept). An environment this app did not make is not deleted: it is moved "
                 "to files\\runtime-data\\omnivoice\\set-aside for you to remove once the new one works.")
 UNFINISHED_NOTE = ("This app's own earlier install of it did not finish; repairing completes it (or removes it and builds "
                    "it again) from the locked packages, downloading what is missing.")
 #: An engine v0.8.0-v0.8.1 installed inside ``.venv`` that is not ready: repaired by building the new one beside it.
-NESTED_REPAIR_NOTE = (" Repairing builds the engine in .venv-engines\\omnivoice, where this version keeps it; the earlier "
+NESTED_REPAIR_NOTE = venv_layout.shown(" Repairing builds the engine in .venv-engines\\omnivoice, where this version keeps it; the earlier "
                       "folder is moved to files\\runtime-data\\omnivoice\\set-aside -- kept, never deleted -- once the "
                       "new one works.")
 #: This version's own engine is not installed yet while an earlier one in ``.venv`` is still the one in use.
-NESTED_IN_USE_NOTE = (" Until then the voices keep using the earlier engine in .venv\\engines\\omnivoice, which is moved "
+NESTED_IN_USE_NOTE = venv_layout.shown(" Until then the voices keep using the earlier engine in .venv\\engines\\omnivoice, which is moved "
                       "to files\\runtime-data\\omnivoice\\set-aside -- kept, never deleted -- once the new one works.")
 #: Nothing installed by this version, an earlier environment beside the app's (``.venv-omnivoice``): built again where
 #: it now belongs, the old folder moved aside -- kept -- only once the new engine is proved.
-MOVE_NOTE = ("OmniVoice was installed in a folder this version no longer uses (.venv-omnivoice). Installing builds its "
+MOVE_NOTE = venv_layout.shown("OmniVoice was installed in a folder this version no longer uses (.venv-omnivoice). Installing builds its "
              "environment again in .venv-engines\\omnivoice from the locked packages, each checked by its SHA-256, and "
              "proves it there. Only then is the old folder moved to files\\runtime-data\\omnivoice\\set-aside -- "
              "kept, never deleted; if anything fails, it stays exactly where it is.")
-LEGACY_KEPT_NOTE = (" The earlier environment in .venv-omnivoice is not used; it is moved to files\\runtime-data\\"
+LEGACY_KEPT_NOTE = venv_layout.shown(" The earlier environment in .venv-omnivoice is not used; it is moved to files\\runtime-data\\"
                     "omnivoice\\set-aside (kept, never deleted) only once the new one is proved.")
 
 
@@ -521,8 +523,9 @@ def _omnivoice_engine_unit() -> Unit:
         return Unit(OMNIVOICE_ENGINE_UNIT, OMNIVOICE_ENGINE_LABEL, [OMNIVOICE], MISSING, reused=environment,
                     note=ADOPT_NOTE + in_use + (LEGACY_KEPT_NOTE if legacy else ""), source=source)
     fetch = ov.wheels_total_bytes()  # uv downloads every locked package: no package cache is kept (approved A4/D-8)
-    fresh = (f"{len(ov.wheels())} locked packages, downloaded and installed by uv into .venv-engines\\omnivoice, each "
-             "checked against the app's lock; no package files are kept afterwards")
+    fresh = venv_layout.shown(f"{len(ov.pinned_packages())} locked packages, downloaded and installed by uv into "
+                              ".venv-engines\\omnivoice, each checked against the app's lock; no package files are kept "
+                              "afterwards")
     if assessment.state == ov.ENGINE_ABSENT:
         note = MOVE_NOTE if legacy else fresh
     elif assessment.state == ov.ENGINE_INCOMPLETE:

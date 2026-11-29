@@ -70,7 +70,7 @@ PROMPT_S = 5.0
 #: sleeps 300 s, so this cannot mistake one for gone.
 EXIT_S = 2.0
 #: The real ``qwen3_setup.run_command``: the suite's guard (conftest ``_no_real_qwen3_install``) replaces the module
-#: attribute for every test, and these tests run only the stand-in "pip" through it (as test_spacy_consumer does).
+#: attribute for every test, and these tests run only the stand-in "pip" through it.
 NATIVE_RUN = qwen3_setup.run_command
 
 # --------------------------------------------------------------------------- #

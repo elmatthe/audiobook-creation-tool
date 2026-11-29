@@ -2,6 +2,9 @@
 
     <app python> files/dev-tools/macos_p2_qualify.py <command> --out <folder> [--pack <listening folder>]
 
+(v0.8.2 Phase 6: ``eb1`` and ``eb2`` import Kokoro, which lives in ``.venv-engines/kokoro`` since Phase 5C; run with the
+app's python as before and those two run themselves again with Kokoro's interpreter: ``engine_python.run_under``.)
+
 Run from the checkout under test (P2: the disposable worktree holding the verified Kokoro files). Every synthesis goes
 through the REAL ``TtsPanel`` and its Start path (``run_job``: the frozen run, the file workers, the engine route,
 assembly, the one encode, publication), exactly as ``generate_voice_samples._run_voice_through_production`` does; on
@@ -1042,6 +1045,12 @@ def main() -> int:
     parser.add_argument("--label", help="chapter: the source/record name")
     parser.add_argument("--hide-app", action="store_true", help="chapter: the application hides itself (Cmd+H) at start")
     args = parser.parse_args()
+    if args.command in ("eb1", "eb2"):
+        import engine_python
+
+        routed = engine_python.run_under("kokoro", "kokoro", root=ROOT)
+        if routed is not None:
+            return routed
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     downloads_before = downloads_fingerprint()

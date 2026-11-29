@@ -16,6 +16,13 @@ positively acknowledged the request, and if anything at all goes wrong it says
 so plainly, keeps every window open and leaves every asset untouched. The
 deletion itself happens in another process, after this one has exited.
 
+v0.8.2 Phase 6 adds one more consented action, Remove Earlier-Version Files…:
+what earlier versions left behind and nothing uses any more is listed with its
+sizes and, after a Yes, handed to ``shared.legacy_cleanup.remove``, which
+removes it on a worker thread under this copy's environment lease (none of it
+is in use by this process, so no exit is needed). This module still calls no
+deleting primitive itself.
+
 Every dialog here is an **app-owned dialog** under the v0.6.6 Frozen UI
 Contract, so ``theme`` is a ``shared.appearance`` compact bundle (built by the
 launcher from the remembered Light/Dark setting), not the ``shared.ui_theme``
@@ -41,7 +48,8 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import appearance, cleanup_state, config, engine_policy, maintenance, output_paths, paths, settings, venv_integrity
+from . import (appearance, cleanup_state, config, engine_policy, legacy_cleanup, maintenance, output_paths, paths,
+               settings, venv_integrity)
 
 DIALOG_TITLE = "Preferences & Data"
 
@@ -87,6 +95,15 @@ REPAIR_SCHEDULED_TEXT = ("Repair scheduled. Close the app and start it again wit
                          "Setup_and_Run-audiobook-creation-tool to repair the environment.")
 
 #: Keyboard accelerators — the platform-conventional Preferences shortcuts.
+#: v0.8.2 Phase 6: what earlier versions left behind that nothing uses any more (``shared.legacy_cleanup``). Listed with
+#: every size, removed only after a Yes, and only what is still unused when the environment lease is held.
+EARLIER_BUTTON_LABEL = "Remove Earlier-Version Files…"
+EARLIER_CONFIRM_TITLE = "Remove what earlier versions left behind?"
+EARLIER_SEARCHING_TEXT = "Looking for files earlier versions left behind…"
+EARLIER_REMOVING_TEXT = "Removing the files earlier versions left behind…"
+EARLIER_NOTHING_TEXT = "Nothing that earlier versions left behind needs removing."
+EARLIER_CANCELLED_TEXT = "Nothing was removed."
+
 ACCELERATORS = ("<Control-comma>", "<Command-comma>")
 
 _SOURCE_TEXT = {
@@ -335,25 +352,35 @@ class PreferencesDialog(tk.Toplevel):
         gap_sm = _metric(t, "gap_sm", 8)
         card = self._card(parent, row, "Downloaded data", last=True)
         card.columnconfigure(1, weight=1)
+        # Half the usual gap below the heading row: the button there already separates it, and the bounded form
+        # stays inside 920x600 on Windows.
+        row_gap = max(gap_sm // 2, 2)
+
+        # v0.8.2 Phase 6: on the heading row, like Reset Preferences…, so the card gains no height.
+        self.button_earlier = ttk.Button(
+            card, text=EARLIER_BUTTON_LABEL, style=_action_style(t, "clear_data"),
+            command=self.review_earlier_files,
+        )
+        self.button_earlier.grid(row=0, column=2, sticky="e", padx=(gap_sm, 0))
 
         # Beside Clear Downloaded Data on its row, so the bounded form gains no height (v0.7.0 D3).
         self.button_repair = ttk.Button(
             card, text=REPAIR_BUTTON_LABEL, style=_action_style(t, "repair"),
             command=self.repair_environment,
         )
-        self.button_repair.grid(row=1, column=2, sticky="e", padx=(gap_sm, 0), pady=(gap_sm, 0))
+        self.button_repair.grid(row=1, column=2, sticky="e", padx=(gap_sm, 0), pady=(row_gap, 0))
 
         self.button_cleanup = ttk.Button(
             card, text=CLEANUP_BUTTON_LABEL, style=_action_style(t, "clear_data"),
             command=self.open_cleanup,
         )
-        self.button_cleanup.grid(row=1, column=0, sticky="w", pady=(gap_sm, 0))
+        self.button_cleanup.grid(row=1, column=0, sticky="w", pady=(row_gap, 0))
         self.label_cleanup_placeholder = ttk.Label(
             card, text=CLEANUP_PLACEHOLDER_TEXT, style=_style(t, "secondary_label"),
             wraplength=self.WRAP - 160, justify="left",
         )
         self.label_cleanup_placeholder.grid(row=1, column=1, sticky="w",
-                                            padx=(gap_sm, 0), pady=(gap_sm, 0))
+                                            padx=(gap_sm, 0), pady=(row_gap, 0))
 
     # -- state ------------------------------------------------------------- #
 
@@ -524,6 +551,78 @@ class PreferencesDialog(tk.Toplevel):
         self._set_status(REPAIR_SCHEDULED_TEXT, "success")
         self._log("preferences: environment repair scheduled for the next start")
         return True
+
+    def review_earlier_files(self) -> None:
+        """v0.8.2 Phase 6: list what earlier versions left behind and remove what the person accepts.
+
+        Both the survey and the removal run off the Tk thread (``shared.legacy_cleanup``); this only asks and reports.
+        The removal holds this copy's environment lease, so an install, a repair or a Qwen3/OmniVoice conversion
+        refuses it and nothing is removed. Models, voices, settings and audio are never part of it.
+        """
+        if str(self.button_earlier.cget("state")) == "disabled":
+            return
+        self.button_earlier.configure(state="disabled")
+        self._set_status(EARLIER_SEARCHING_TEXT, "info")
+        root = Path(self._repo_root)
+        self._off_tk(lambda: legacy_cleanup.survey(root), self._earlier_surveyed, daemon=True)
+
+    def _off_tk(self, work, then, *, daemon: bool) -> None:
+        """Run *work* on a worker thread and hand ``(ok, result)`` to *then* on the Tk thread (never after close)."""
+        results: queue.Queue = queue.Queue()
+
+        def run():
+            try:
+                results.put((True, work()))
+            except Exception as exc:  # reported, never raised on a worker
+                results.put((False, exc))
+
+        threading.Thread(target=run, daemon=daemon).start()
+
+        def poll():
+            if not _is_alive(self):
+                return
+            try:
+                ok, result = results.get_nowait()
+            except queue.Empty:
+                self.after(60, poll)
+                return
+            then(ok, result)
+
+        poll()
+
+    def _earlier_finished(self, message: str, kind: str) -> None:
+        self._set_status(message, kind)
+        try:
+            self.button_earlier.configure(state="normal")
+        except tk.TclError:
+            pass
+
+    def _earlier_surveyed(self, ok: bool, items) -> None:
+        if not ok:
+            self._log(f"preferences: the earlier-version survey failed: {items!r}")
+            self._earlier_finished("What earlier versions left behind could not be checked. Nothing was removed.",
+                                   "error")
+            return
+        accepted = [item.id for item in legacy_cleanup.offered(items)]
+        if not accepted:
+            self._earlier_finished(EARLIER_NOTHING_TEXT, "info")
+            return
+        if not self._confirm(EARLIER_CONFIRM_TITLE, legacy_cleanup.describe(items) + "\n\nRemove them now?"):
+            self._earlier_finished(EARLIER_CANCELLED_TEXT, "info")
+            return
+        self._set_status(EARLIER_REMOVING_TEXT, "info")
+        root = Path(self._repo_root)
+        # Not a daemon: closing the app waits for the removal to finish rather than cutting it short.
+        self._off_tk(lambda: legacy_cleanup.remove(root, accepted), self._earlier_removed, daemon=False)
+
+    def _earlier_removed(self, ok: bool, outcome) -> None:
+        if not ok:
+            self._log(f"preferences: removing earlier-version files failed: {outcome!r}")
+            self._earlier_finished("The files could not be removed. What is left stays; try again later.", "error")
+            return
+        self._log("preferences: earlier-version files: " + legacy_cleanup.summary(outcome))
+        clean = outcome.removed and not outcome.refused and not outcome.skipped
+        self._earlier_finished(legacy_cleanup.summary(outcome), "success" if clean else "error")
 
     def open_cleanup(self):
         """Open the Clear Downloaded Data review, or focus the open one."""

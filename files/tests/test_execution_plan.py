@@ -718,7 +718,7 @@ def test_the_real_policy_resolves_every_mode_without_importing_a_test():
 # =========================================================================== #
 from helpers import repo_files  # noqa: E402
 
-GUARDED_V3 = "files/tests/test_optional_setup_exchange_v3.py"
+GUARDED_V3 = "files/tests/test_p05b_isolation.py"
 CASE_INSENSITIVE_CHECKOUT = not repo_files.probe_case_sensitive(REPO_ROOT)
 
 
@@ -749,7 +749,7 @@ def _real_plan(*selectors: str) -> dict:
 @pytest.mark.skipif(not CASE_INSENSITIVE_CHECKOUT, reason="needs a case-insensitive checkout (native Windows; APFS default "
                     "is pending native macOS verification); the portable simulation below covers case-sensitive behaviour")
 def test_r1_h4_a_windows_case_variant_of_a_guarded_module_never_reaches_ordinary_pytest():
-    variant = "files/tests/test_Optional_setup_exchange_v3.py"
+    variant = "files/tests/test_P05b_isolation.py"
     assert (REPO_ROOT / variant).is_file(), "the variant names the same file on this filesystem"
     plan = _real_plan(variant)
     assert "refused" in plan or variant not in plan["ordinary"], plan
@@ -761,12 +761,12 @@ def test_r1_h4_a_windows_case_variant_of_a_guarded_module_never_reaches_ordinary
 
 def test_r1_h4_the_canonical_selector_routes_to_its_guarded_group():
     plan = _real_plan(GUARDED_V3)
-    assert plan["guarded"].get("v3-planning") == ["test_optional_setup_exchange_v3.py"], plan
-    assert all("test_optional_setup_exchange_v3" not in item for item in plan["ordinary"])
+    assert plan["guarded"].get("v3-planning") == ["test_p05b_isolation.py"], plan
+    assert all("test_p05b_isolation" not in item for item in plan["ordinary"])
 
 
 def test_r1_h4_a_guarded_basename_in_another_directory_is_not_a_test_identity_nor_a_member():
-    for raw in ("files/tests/sub/test_optional_setup_exchange_v3.py", "scripts/test_optional_setup_exchange_v3.py",
+    for raw in ("files/tests/sub/test_p05b_isolation.py", "scripts/test_p05b_isolation.py",
                 "../elsewhere/files/tests/test_guarded.py"):
         with pytest.raises(selection.SelectorError):
             selection.parse_selector(raw)
@@ -790,7 +790,7 @@ def test_r1_h4_the_gate_refuses_a_guarded_member_in_its_ordinary_pytest_command(
 
     gate = load_gate("act_verify_r1_ordinary_scope")
     assert gate._ordinary_scope(["files/tests/test_cancel_semantics.py"]) == ["files/tests/test_cancel_semantics.py"]
-    for target in (GUARDED_V3, GUARDED_V3 + "::test_x", "files/tests/test_Optional_setup_exchange_v3.py"):
+    for target in (GUARDED_V3, GUARDED_V3 + "::test_x", "files/tests/test_P05b_isolation.py"):
         with pytest.raises(ValueError, match="guarded"):
             gate._ordinary_scope([target])
 

@@ -28,7 +28,6 @@ The three things that can go wrong on a user's machine each have an explicit, bo
 from __future__ import annotations
 
 import contextlib
-import contextvars
 import http.client
 import os
 import queue
@@ -507,9 +506,6 @@ def install_model(key: str, *, progress: ProgressCallback = _noop_progress, canc
     ``trusted`` maps file names to ``(size, mtime_ns)`` for files a full check has just proved good: those are not
     hashed again if they are unchanged. Every target path is proved to lie inside this model's own folder first.
     """
-    authority = _MODEL_ACQUISITION.get()
-    if authority is not None:
-        authority.before_model(key)  # before marker deletion or any file/package mutation
     spec = rt.model_spec(key)
     other = rt.model_spec(MODEL_BASE if key == MODEL_CUSTOMVOICE else MODEL_CUSTOMVOICE)
     step = f"model:{key}"
@@ -526,10 +522,6 @@ def install_model(key: str, *, progress: ProgressCallback = _noop_progress, canc
     for name, want in spec.files.items():
         _check_cancel(cancel_check)
         target = rt.safe_model_path(spec, name)
-        if authority is not None:
-            authority.ensure_file(key, name, target)
-            report(f"{name}: verified under v3 authority.", want["size"])
-            continue  # no legacy downloader, twin fallback or implicit retries in the scoped path
         if target.is_file() and target.stat().st_size == want["size"]:
             stat = target.stat()
             if trusted and trusted.get(name) == (stat.st_size, stat.st_mtime_ns):
@@ -552,7 +544,7 @@ def install_model(key: str, *, progress: ProgressCallback = _noop_progress, canc
         download_file(hub_url(spec, name), target, want["size"], want["sha256"], opener=opener,
                       progress=lambda n: report(f"Downloading {name} ({rt.format_bytes(want['size'])})...", n),
                       cancel_check=cancel_check, sleep=sleep)  # reports a resumed .part's bytes on its first call
-    problems = rt.model_file_problems(key, full=authority is not None)
+    problems = rt.model_file_problems(key)
     if problems:
         raise SetupError(f"The {spec.label} model is incomplete after installing ({problems[0]}).")
     rt.write_model_marker(key)
@@ -629,14 +621,9 @@ def run_command(cmd: list[str], *, env: dict, cwd: Path, on_line: Callable[[str]
 
 
 def _command_finished(cmd: list[str], proc) -> None:
-    """The end of every :func:`run_command`, whichever way it went: the offline package consumer is told, and the
-    process is released (Windows: its Job Object is closed, which ends any straggler)."""
-    try:
-        from tts import qwen3_packages
-        if len(cmd) > 4 and cmd[1:5] == ['-I', '-B', '-c', qwen3_packages.OFFLINE_BOOTSTRAP]:
-            qwen3_packages.consumer_finished(proc)
-    finally:
-        qwen3_process.release(proc)
+    """The end of every :func:`run_command`, whichever way it went: the process is released (Windows: its Job Object
+    is closed, which ends any straggler)."""
+    qwen3_process.release(proc)
 
 
 def _follow_led_command(cmd: list[str], proc, on_line: Callable[[str], None],
@@ -870,25 +857,6 @@ def install_lock_held():
         yield
 
 
-_MODEL_ACQUISITION = contextvars.ContextVar('qwen3_model_acquisition', default=None)
-
-
-@contextlib.contextmanager
-def scoped_model_acquisition(authority):
-    """Internal v3 contract: caller holds InstallLock, native model files use its authority.
-
-    CLI/manual callers retain their existing contract outside this scope. Environment
-    mutation also requires the separate live, spent engine/package capability.
-    """
-    if not InstallLock.held_by_this_thread() or _MODEL_ACQUISITION.get() is not None:
-        raise SetupError('Scoped model acquisition requires one already-held InstallLock.')
-    token = _MODEL_ACQUISITION.set(authority)
-    try:
-        yield
-    finally:
-        _MODEL_ACQUISITION.reset(token)
-
-
 def install_environment(*, progress: ProgressCallback = _noop_progress, cancel_check: Optional[CancelCheck] = None,
                         runner: Optional[CommandRunner] = None, rebuild: bool = False,
                         opener: Optional[Opener] = None, sleep: Callable[[float], None] = time.sleep) -> dict:
@@ -899,9 +867,6 @@ def install_environment(*, progress: ProgressCallback = _noop_progress, cancel_c
     ``rebuild`` an existing engine environment is removed first (only ever that folder -- see
     :func:`safe_to_remove_environment`; an earlier version's engine is never touched before the new one is proved).
     No package cache is kept, so a failed or cancelled install downloads its packages again next time.
-
-    Inside the v3 sealed-package seam (``tts.qwen3_engine_authority``, no production caller) a separate live
-    engine/package capability supplies only protected local wheels and the effective hash lock instead.
 
     :class:`InstallLock` is held from the first check to the last record (taken here if the caller does not hold it), so
     no conversion, worker or other install of this copy runs while the engine is built, and a repair of the app's own
@@ -914,12 +879,6 @@ def install_environment(*, progress: ProgressCallback = _noop_progress, cancel_c
 def _install_environment(progress: ProgressCallback, cancel_check: Optional[CancelCheck], runner: CommandRunner,
                          rebuild: bool, opener: Optional[Opener] = None,
                          sleep: Callable[[float], None] = time.sleep) -> dict:
-    from tts import qwen3_engine_authority
-    execution = qwen3_engine_authority.current()
-    if _MODEL_ACQUISITION.get() is not None and execution is None:
-        raise SetupError('Environment mutation is not authorized by this model acquisition scope.')
-    if execution is not None:
-        return _install_sealed_environment(execution, progress, cancel_check, runner, rebuild)
     return _install_uv_environment(progress, cancel_check, runner, rebuild)
 
 
@@ -1024,8 +983,12 @@ def _install_uv_environment(progress: ProgressCallback, cancel_check: Optional[C
             rt.record_environment_stage(venv, rt.STAGE_CREATED)  # re-synced: not "installed" again until proved
         _check_cancel(cancel_check)
         engine_env.invalidate_receipt(root, key)
-        progress(Progress(step, "Downloading and installing the Qwen3 packages (about "
-                                f"{rt.format_bytes(qwen3_wheels.total_bytes())}, each checked against the app's lock)..."))
+        try:  # the figure is only shown: uv installs from the lock itself, read or not by the app's reader
+            about = f"about {rt.format_bytes(qwen3_wheels.total_bytes())}, "
+        except engine_env.LockUnreadable:
+            about = ""
+        progress(Progress(step, f"Downloading and installing the Qwen3 packages ({about}each checked against the app's "
+                                "lock)..."))
         code = runner(engine_env.sync_command(root, key), env=env, cwd=cwd, on_line=on_line, cancel_check=cancel_check)
         if code != 0:
             raise SetupError("Installing the Qwen3 packages failed. No package files are kept, so Install / repair "
@@ -1071,102 +1034,6 @@ def _retire_nested(progress: ProgressCallback) -> Optional[Path]:
     progress(Progress("environment", f"The earlier engine is no longer used; it was moved, unchanged, to "
                                      f"{rt.shown_path(moved.parent)}."))
     return moved
-
-
-def _install_sealed_environment(execution, progress: ProgressCallback, cancel_check: Optional[CancelCheck],
-                                runner: CommandRunner, rebuild: bool) -> dict:
-    """The v0.7.0 P05B Stage 4B-3B sealed-package seam (``tts.qwen3_engine_authority``), unchanged: pip installs the
-    protected private wheel copies a live, spent package capability supplies, offline, into the nested place it was
-    designed for. It has no production caller (``optional_setup_authority.acquire_disposable`` is an explicit test
-    seam); the production installer is uv (:func:`_install_uv_environment`). Seam: removed with the pip paths in Phase 6.
-    """
-    from tts import qwen3_packages
-    execution.before('entry', rebuild=rebuild)
-    check_python()
-    requirements = rt.requirements_path()
-    if not requirements.is_file():
-        raise SetupError("The Qwen3 requirements file is missing from this copy of the app; reinstall the app.")
-    venv = rt.nested_venv_dir()
-    problem = rt.environment_location_problem(venv) or parent_problem()
-    if problem:
-        raise SetupError(problem)  # never run pip in, create or delete an environment that is not provably the app's own
-    step = "environment"
-    tail: list[str] = []
-
-    pip_progress = PipProgress(progress, rt.environment_download_bytes())
-
-    def on_line(line: str) -> None:
-        if pip_progress.feed(line):
-            return  # a byte-counted progress line: shown as progress, not kept as log text
-        tail.append(line)
-        del tail[:-40]
-        shown = line.strip()
-        if shown.startswith(("Collecting", "Downloading", "Installing collected", "Successfully", "Building", "Using cached")):
-            progress(Progress(step, shown[:140]))
-
-    unfinished = rt.environment_record(venv).get("stage") in (rt.STAGE_CREATING, rt.STAGE_REMOVING)
-    # Scoped operations verify the base BEFORE an approved old engine is removed.
-    # A failed base proof must leave that engine and its recovery record intact.
-    approved_base = verified_base_python(runner=runner, cancel_check=cancel_check)
-    if os.path.lexists(venv) and (rebuild or unfinished):
-        if not safe_to_remove_environment(venv):
-            raise SetupError(f"Refusing to delete {venv}: it is not the Qwen3 environment this app created. Move it out "
-                             "of the app's folder yourself, then run Install / repair again.")
-        progress(Progress(step, "Clearing an install that did not finish..." if unfinished and not rebuild
-                          else "Removing the old Qwen3 environment..."))
-        with execution.removal() as remove:
-            rt.record_environment_stage(venv, rt.STAGE_REMOVING)
-            remove()
-        execution.before('removed')
-        rt.clear_environment_state(venv)
-    elif os.path.lexists(venv):
-        assessment = rt.nested_assessment(venv)
-        if not assessment.identity_ok:  # pip is never run into an environment that cannot be shown to be the app's own
-            raise SetupError(f"The Qwen3 voice engine in {rt.shown_path(venv)} cannot be verified ({assessment.reason}), "
-                             "so it was left as it is. Choose \"Check and repair\" to rebuild it.")
-    env = installer_environment()
-    cwd = rt.repo_root()
-    python = venv_layout.interpreter(venv)
-    if not os.path.lexists(venv):
-        base = approved_base
-        progress(Progress(step, "Creating the isolated Python environment..."))
-        execution.claim_creation()
-        rt.record_environment_stage(venv, rt.STAGE_CREATING)
-        code = runner([str(base), "-I", "-m", "venv", str(venv)], env=env, cwd=cwd, on_line=on_line,
-                      cancel_check=cancel_check)
-        if code != 0 or not python.is_file():
-            raise SetupError("The isolated Python environment could not be created. " + _tail_text(tail))
-        built = venv_layout.read_pyvenv_cfg(venv) or {}
-        if not venv_layout.same_path(built.get("home", ""), base.parent) or \
-                not venv_layout.same_path(built.get("executable") or base, base):
-            raise SetupError("The isolated Python environment was not built from the Python it was created with, so it "
-                             "is not used. Choose \"Check and repair\" to rebuild it.")
-        rt.record_environment_stage(venv, rt.STAGE_CREATED)
-        assessment = rt.nested_assessment(venv)
-        if not assessment.identity_ok:
-            raise SetupError(f"The isolated Python environment could not be verified ({assessment.reason}). Choose "
-                             "\"Check and repair\" to rebuild it.")
-        execution.before('created')
-    _check_cancel(cancel_check)
-    progress(Progress(step, "Installing the Qwen3 packages from the verified downloads..."))
-    # --isolated ignores user configuration and PIP_* steering; PIP_CONFIG_FILE=NUL disables other config files.
-    # --require-virtualenv refuses to touch anything but a
-    # virtual environment; --require-hashes installs only the exact artifacts whose SHA-256 the requirements file lists.
-    execution.before('pip')
-    command = qwen3_packages.pip_command(python, execution.packages, execution.operation,
-                                         cancelled=cancel_check or (lambda: False))
-    pip_cwd = qwen3_packages.checked(execution.packages, execution.operation)['wheels']
-    code = runner(command, env=env, cwd=pip_cwd, on_line=on_line, cancel_check=cancel_check)
-    if code != 0:
-        raise SetupError('Offline package installation failed; the canonical engine remains incomplete. ' +
-                         _tail_text(tail))
-    probe = probe_environment(runner=runner, progress=progress, cancel_check=cancel_check, folder=venv)
-    execution.before('record')
-    rt.write_environment_state(probe, venv)
-    shutil.rmtree(pip_cache_dir(), ignore_errors=True)  # a full success gives the download cache's disk space back
-    clear_scratch()
-    progress(Progress(step, "The Qwen3 voice engine is installed."))
-    return probe
 
 
 def _tail_text(tail: list[str], count: int = PIP_SUMMARY_LINES) -> str:

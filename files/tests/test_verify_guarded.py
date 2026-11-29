@@ -47,8 +47,8 @@ def test_every_guarded_suite_runs_in_exactly_one_group_and_the_ordinary_gate_lea
 def test_each_group_basetemp_prefix_is_one_its_fixtures_accept():
     spec = load_verify().load_guarded_spec()
     prefixes = {group["name"]: group["basetemp_prefix"] for group in spec["groups"]}
-    # The planning bridge needs stage4d2d-, the read-only context stage4d2d-m1-, the supervisor stage4d2b-.
-    assert prefixes == {"v3-planning": "stage4d2d-m1-", "v3-supervisor": "stage4d2b-"}
+    # v0.8.2 Phase 6 retired the v3 stack (and its v3-supervisor group); the one group left keeps its name and prefix.
+    assert prefixes == {"v3-planning": "stage4d2d-m1-"}
 
 
 def test_the_policy_pins_the_same_membership_as_the_specification():
@@ -63,7 +63,7 @@ def test_the_policy_pins_the_same_membership_as_the_specification():
 def test_a_specification_that_drifts_from_the_policy_fails():
     verify = load_verify()
     membership = json.loads(json.dumps(verify.load_policy()["inventory"]["guarded_membership"]))
-    membership["v3-supervisor"].append("test_moved_here.py")
+    membership["v3-planning"].append("test_moved_here.py")
     _, ok, detail = verify.check_guarded_specification(membership)
     assert not ok and "differs from the policy" in detail
 
@@ -107,7 +107,8 @@ def test_the_run_configuration_pins_each_reviewed_source_by_its_current_bytes():
     # NumPy's Windows-unavailable SVE probe is refused before launch only when its caller is pinned.
     assert config["process_sites"][".venv/Lib/site-packages/numpy/testing/_private/utils.py"]["functions"] == \
         ["check_support_sve"]
-    assert config["spacy_fixture"] == spec["spacy_fixture"]
+    # v0.8.2 Phase 6: the synthetic spaCy consumer (and its sealed offline pip) was retired with the v3 stack.
+    assert "spacy_fixture" not in config and "spacy_fixture" not in spec
 
 
 def test_a_missing_reviewed_source_fails_rather_than_being_dropped():

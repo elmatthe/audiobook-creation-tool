@@ -104,12 +104,10 @@ def tiny_wheel_opener(request):
 
 
 def serve_tiny_wheels(monkeypatch) -> None:
-    """v0.8.2 Phase 5A: uv downloads the engine's locked packages itself; the manifest's wheel list only states their
-    sizes. In the sandbox that list is two tiny stand-ins."""
+    """v0.8.2 Phase 5A: uv downloads the engine's locked packages itself; the app only states their size (since Phase 6
+    read from the engine's ``uv.lock``). The sandbox's lock is a stand-in, so the stated size is two tiny wheels'."""
     from tts import qwen3_wheels
-    wheels = tuple(qwen3_wheels.Wheel(name.split("-")[0], name, TINY_WHEEL_BASE + name, len(data),
-                                      hashlib.sha256(data).hexdigest()) for name, data in TINY_WHEELS.items())
-    monkeypatch.setattr(qwen3_wheels, "wheels", lambda: wheels)
+    monkeypatch.setattr(qwen3_wheels, "total_bytes", lambda: sum(len(data) for data in TINY_WHEELS.values()))
 
 
 def make_managed_python(root: Path, monkeypatch) -> Path:
@@ -191,15 +189,13 @@ def install_model(root: Path, key: str, *, corrupt: str | None = None, marker: b
     return spec.directory
 
 
-def install_environment(root: Path, *, requirements: str = "torch==1.0\n") -> None:
+def install_environment(root: Path) -> None:
     """A complete install of the engine in use (``.venv-engines/qwen3`` unless an earlier version's folder is already
     there), as the installer leaves it: environment files, the creation record (engine and nested), the uv receipt
-    (engine only) and the probe's install record."""
-    # bytes, not write_text: on Windows write_text would silently turn these LFs into CRLFs
-    (root / "scripts" / "qwen3-requirements.txt").write_bytes(requirements.encode("utf-8"))
+    (engine only) and the probe's install record (naming the v0.8.1 pins' identity, ``rt.requirements_sha256``)."""
     env = rt.venv_dir()
     if rt.is_canonical(env):
-        install_engine_environment(root, requirements=requirements)
+        install_engine_environment(root)
         return
     make_engine(env, root / "base-python")
     if rt.is_nested(env):
@@ -207,11 +203,10 @@ def install_environment(root: Path, *, requirements: str = "torch==1.0\n") -> No
     rt.write_environment_state({"torch": "2.10.0+cu128", "cuda_available": True}, env)
 
 
-def install_engine_environment(root: Path, *, requirements: str = "torch==1.0\n") -> Path:
+def install_engine_environment(root: Path) -> Path:
     """A complete install at ``.venv-engines/qwen3`` -- whatever earlier engine is also there -- as the v0.8.2 uv
     installer leaves it: uv's environment files, the creation record, the receipt, then the probe's install record."""
     from shared import engine_env
-    (root / "scripts" / "qwen3-requirements.txt").write_bytes(requirements.encode("utf-8"))
     env = rt.engine_venv_dir()
     make_uv_engine(env, root)
     rt.record_environment_stage(env, rt.STAGE_CREATED)
@@ -220,10 +215,9 @@ def install_engine_environment(root: Path, *, requirements: str = "torch==1.0\n"
     return env
 
 
-def install_nested_environment(root: Path, *, requirements: str = "torch==1.0\n") -> Path:
+def install_nested_environment(root: Path) -> Path:
     """A complete install of the engine v0.7.0 P04C to v0.8.1 made at ``.venv/engines/qwen3`` (pip, on the base
-    interpreter), as that version's installer left it (and as the sealed-package seam still makes it)."""
-    (root / "scripts" / "qwen3-requirements.txt").write_bytes(requirements.encode("utf-8"))
+    interpreter), as that version's installer left it."""
     env = rt.nested_venv_dir()
     make_engine(env, root / "base-python")
     rt.record_environment_stage(env, rt.STAGE_CREATED)
@@ -341,15 +335,13 @@ def test_environment_missing_says_how_to_install_and_that_nothing_downloads_unas
 
 def test_the_uv_engine_is_ready_only_installed_to_the_end_on_the_managed_python_for_this_lock(sandbox):
     """v0.8.2 Phase 5A: ``.venv-engines/qwen3`` is judged by its install record, its uv identity on this copy's managed
-    CPython, the lock it was synced from and its receipt -- not by qwen3-requirements.txt (a parity reference now)."""
+    CPython, the lock it was synced from and its receipt."""
     from shared import uv_runner
     install_environment(sandbox)
     assert rt.is_canonical() and rt.venv_dir() == rt.engine_venv_dir()
     assert rt.environment_status() == (True, "ok")
 
     lock = sandbox / "scripts" / "tts" / "engines" / "qwen3" / "uv.lock"
-    (sandbox / "scripts" / "qwen3-requirements.txt").write_bytes(b"torch==2.0\n")  # the parity reference alone moved
-    assert rt.environment_status() == (True, "ok")
     lock.write_bytes(ENGINE_LOCK + b"# a new lock\n")  # the lock moved on
     ok, reason = rt.environment_status()
     assert not ok and "out of date" in reason
@@ -383,12 +375,14 @@ def test_environment_ready_only_with_interpreter_a_live_base_python_a_probe_and_
     assert rt.is_nested() is (layout == "nested") and not rt.is_canonical()
     assert rt.environment_status() == (True, "ok")
 
-    (sandbox / "scripts" / "qwen3-requirements.txt").write_bytes(b"torch==2.0\n")  # pins moved on
-    ok, reason = rt.environment_status()
+    # Its record names the v0.8.1 pins' identity (v0.8.2 Phase 6 keeps it as a constant: the file it was the hash of is
+    # retired, and the locked engine installs exactly those pins), so it stays current until a newer engine replaces it.
+    assert rt.environment_record().get("requirements_sha256") == rt.V081_REQUIREMENTS_SHA256
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(rt, "V081_REQUIREMENTS_SHA256", "0" * 64)  # an engine recorded against other pins
+        ok, reason = rt.environment_status()
     assert not ok and "out of date" in reason
-
-    (sandbox / "scripts" / "qwen3-requirements.txt").write_bytes(b"torch==1.0\r\n")  # same pins, CRLF endings
-    assert rt.environment_status() == (True, "ok")  # line endings must not look like a version change
+    assert rt.environment_status() == (True, "ok")
 
     rt.clear_environment_state()
     ok, reason = rt.environment_status()
@@ -673,18 +667,23 @@ def test_atomic_json_write_leaves_no_temp_file(tmp_path):
 
 
 def test_requirements_file_is_exactly_pinned_and_covers_the_stack():
-    lines = [l.strip() for l in (REPO_ROOT / "scripts" / "qwen3-requirements.txt").read_text("utf-8").splitlines()
-             if l.strip() and not l.lstrip().startswith("#")]
-    assert len(lines) == 89
-    # every line pins one exact artifact: name==version plus the SHA-256 of that wheel (pip runs with --require-hashes)
-    assert all(re.fullmatch(r"[A-Za-z0-9_.\-]+==[A-Za-z0-9_.+\-]+ --hash=sha256:[0-9a-f]{64}", l) for l in lines), \
-        [l for l in lines if "--hash=sha256:" not in l]
-    hashes = [l.rsplit("sha256:", 1)[1] for l in lines]
+    """The engine's uv.lock (v0.8.2 Phase 5A; Phase 6 retired qwen3-requirements.txt): 89 exact artifacts on Windows,
+    each hashed, the stack the app was qualified on; the reason the engine has its own environment still holds."""
+    import tomllib
+
+    from shared import engine_env
+
+    artifacts = engine_env.locked_artifacts(REPO_ROOT, rt.ENGINE_KEY, "win32")
+    assert len(artifacts) == 89
+    lock = tomllib.loads((REPO_ROOT / "scripts" / "tts" / "engines" / "qwen3" / "uv.lock").read_text("utf-8"))
+    hashes = [w["hash"] for p in lock["package"] for w in p.get("wheels", [])]
+    assert hashes and all(re.fullmatch(r"sha256:[0-9a-f]{64}", h) for h in hashes)
     assert len(set(hashes)) == len(hashes)  # no two pins share an artifact
-    pins = dict(l.split(" ")[0].split("==") for l in lines)
+    pins = {name: item.version for name, item in artifacts.items()}
     assert pins["qwen-tts"] == "0.1.1" and pins["transformers"] == "4.57.3" and pins["torch"] == "2.10.0+cu128"
-    root = (REPO_ROOT / "scripts" / "requirements.txt").read_text("utf-8")
-    assert "transformers==5.2.0" in root and "qwen-tts" not in root  # the reason the second environment exists
+    others = {engine_env.locked_versions(REPO_ROOT, key, "win32").get("transformers") for key in ("kokoro", "chatterbox")}
+    assert others == {"5.2.0"} and "qwen-tts" not in engine_env.locked_versions(REPO_ROOT, "kokoro", "win32")
+    # the reason the second environment exists: no other environment can hold qwen-tts's transformers 4.57.3
 
 
 def test_no_hardware_claim_is_made_where_the_voices_are_not_yet_available(sandbox, monkeypatch):

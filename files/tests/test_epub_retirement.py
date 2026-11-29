@@ -27,6 +27,7 @@ from __future__ import annotations
 import ast
 import importlib.metadata as importlib_metadata
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -38,7 +39,8 @@ TTS = UNIVERSAL / "tts"
 SHARED = UNIVERSAL / "shared"
 FILES = REPO_ROOT / "files"
 ARCHIVE = FILES / "Archives" / "archived-code" / "epub-tts"
-REQUIREMENTS = REPO_ROOT / "scripts" / "requirements.txt"
+#: Every uv project the app installs from (v0.8.2 Phase 6 retired scripts/requirements.txt and its hash locks).
+PROJECTS = (REPO_ROOT / "pyproject.toml", *sorted((REPO_ROOT / "scripts" / "tts" / "engines").glob("*/pyproject.toml")))
 README = REPO_ROOT / "README.md"
 
 #: Every production file Phase 5 touched or had to reason about. The guards below
@@ -114,15 +116,7 @@ PRODUCTION_TTS_SOURCES = (
     "tts/optional_setup_acquire.py",
     "tts/optional_setup_health.py",
     "tts/model_assets.py",
-    # M3: keep the exhaustive guard over accepted P05 helpers and the new
-    # disposable consumer. These modules were absent from the older roster.
-    "tts/optional_setup_authority.py",
-    "tts/optional_setup_planning_worker_v3.py",
-    "tts/optional_setup_readonly_worker_v3.py",
-    "tts/qwen3_engine_authority.py",
-    "tts/qwen3_package_manifest.py",
-    "tts/qwen3_packages.py",
-    "tts/spacy_consumer.py",
+    # (v0.8.2 Phase 6 retired the v0.7.0 P05B v3 sealed-package seam's modules that M3 had added here.)
     # v0.7.0 release installer.
     "tts/qwen3_wheels.py",
     "tts/voice_install.py",
@@ -149,7 +143,7 @@ REMOVED_IMPORT_NAMES = ("ebooklib", "bs4", "lxml")
 #: Retained pins that must not drift while the three above are removed.
 RETAINED_PINS = {
     # Moved 7.2.8 -> 7.3.1 on 2026-10-20 (owner-authorized): the read-aloud endpoint began refusing 7.2.8 with HTTP 403.
-    # Unrelated to the EPUB retirement; tracked so it cannot drift silently. See scripts/requirements.txt.
+    # Unrelated to the EPUB retirement; tracked so it cannot drift silently. See test_edge_tts_pin.py.
     "edge-tts": "7.3.1",
     "mutagen": "1.47.0",
     "nltk": "3.9.4",
@@ -162,7 +156,7 @@ RETAINED_PINS = {
     # Stepped back from 82.0.1 by v0.6.1 Plan 4 Phase 8 (maintainer-authorized):
     # 82 removed `pkg_resources`, which Chatterbox's watermark dependency still
     # imports. Unrelated to the EPUB retirement — the pin is tracked here only so
-    # it cannot drift silently. See the note in scripts/requirements.txt.
+    # it cannot drift silently. See the note in scripts/tts/engines/chatterbox/pyproject.toml.
     "setuptools": "80.9.0",
     "soundfile": "0.13.1",
     "tqdm": "4.67.3",
@@ -206,21 +200,30 @@ def string_constants(tree: ast.AST) -> list[str]:
 
 
 def requirement_lines() -> list[str]:
+    """Every direct dependency of every uv project the app installs from (the base and each engine), as written."""
     lines = []
-    for raw in REQUIREMENTS.read_text(encoding="utf-8").splitlines():
-        stripped = raw.split("#", 1)[0].strip()
-        if stripped:
-            lines.append(stripped)
+    for project in PROJECTS:
+        data = tomllib.loads(project.read_text(encoding="utf-8"))
+        lines += [spec.strip() for spec in data["project"]["dependencies"]]
+        for group in data.get("dependency-groups", {}).values():
+            lines += [spec.strip() for spec in group if isinstance(spec, str)]
     return lines
 
 
 def requirement_names() -> dict[str, str]:
-    """``{normalized distribution name: pinned version}`` from requirements.txt."""
-    pins: dict[str, str] = {}
-    for line in requirement_lines():
-        spec = line.split(";", 1)[0].strip()
-        name, _, version = spec.partition("==")
-        pins[name.strip().lower().replace("_", "-")] = version.strip()
+    """``{normalized distribution name: pinned version}`` of everything the app's locks install: the base lock and each
+    engine's lock on both platforms (direct and transitive), so a removed package cannot hide in any of them."""
+    import lock_pins
+
+    pins: dict[str, str] = dict(lock_pins.base_lock_versions())
+    for engine in sorted(path.parent.name for path in PROJECTS[1:]):
+        for platform in ("win32", "darwin"):
+            try:
+                found = lock_pins.engine_versions(engine, platform)
+            except ValueError:  # an engine its lock does not offer on this platform (Chatterbox, Qwen3 on a Mac)
+                continue
+            for name, version in found.items():
+                pins.setdefault(name, version)
     return pins
 
 
@@ -877,17 +880,22 @@ def test_a_retained_dependency_keeps_its_exact_pin(package, version):
 
 
 def test_every_requirement_is_still_exactly_pinned():
-    for line in requirement_lines():
+    lines = requirement_lines()
+    assert lines
+    for line in lines:
         spec = line.split(";", 1)[0].strip()
         assert "==" in spec, line
         assert not re.search(r"(>=|<=|~=|!=|(?<!=)>|(?<!=)<)", spec), line
 
 
 def test_the_kokoro_and_heic_pins_did_not_drift():
-    text = REQUIREMENTS.read_text(encoding="utf-8")
-    assert 'kokoro==0.9.4 ; python_version < "3.13"' in text
-    assert "pillow-heif==1.5.0" in text
-    assert 'audioop-lts==0.2.2 ; python_version >= "3.13"' in text
+    import lock_pins
+
+    base = tomllib.loads(PROJECTS[0].read_text(encoding="utf-8"))["project"]["dependencies"]
+    assert "pillow-heif==1.5.0" in base
+    assert 'audioop-lts==0.2.2 ; python_version >= "3.13"' in base
+    # Kokoro has its own project since v0.8.2 Phase 5C: the same release on both platforms.
+    assert lock_pins.engine_versions("kokoro", "win32")["kokoro"] == lock_pins.engine_versions("kokoro", "darwin")["kokoro"] == "0.9.4"
 
 
 # --------------------------------------------------------------------------- #

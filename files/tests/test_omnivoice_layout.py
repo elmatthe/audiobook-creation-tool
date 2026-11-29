@@ -264,9 +264,11 @@ def test_a_link_at_or_above_the_engine_s_place_is_unverified_and_nothing_is_buil
     outside = tmp_path / "outside"
     outside.mkdir()
     if where == "engines folder":
+        # (the sandbox's Kokoro and Chatterbox stand-in interpreters live there since 5C/5D: the link replaces them)
+        shutil.rmtree(omni.root / ".venv-engines", ignore_errors=True)
         _winapi.CreateJunction(str(outside), str(omni.root / ".venv-engines"))
     else:
-        (omni.root / ".venv-engines").mkdir()
+        (omni.root / ".venv-engines").mkdir(exist_ok=True)
         _winapi.CreateJunction(str(outside), str(ov.engine_venv_dir()))
     assert ov.assess_engine().state == ov.ENGINE_UNVERIFIED and ov.assess_install().state == ov.ENGINE_UNVERIFIED
     data = omni.plan()
@@ -1519,3 +1521,40 @@ def test_locks_that_cannot_even_be_checked_refuse_a_repair_with_nothing_changed(
     assert ok is False and "could not check whether the Qwen3 or OmniVoice voices are in use" in message
     assert "Nothing was changed" in message and _tree(env.venv) == before
     assert not any(p.name.startswith(".venv.") for p in env.tmp.iterdir())
+
+
+def _docstrings(tree) -> set:
+    import ast
+
+    found = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
+            first = node.body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
+                found.add(id(first.value))
+    return found
+
+
+def test_folder_names_in_messages_a_mac_reads_use_its_separator():
+    """v0.8.2 Phase 6: a Mac was told ``.venv-engines\\kokoro``. Every message naming a folder in the modules a Mac runs
+    is written through ``venv_layout.shown`` (the Windows wording, unchanged on Windows)."""
+    import ast
+    import re
+
+    assert venv_layout.shown(".venv-engines\\omnivoice", "/") == ".venv-engines/omnivoice"
+    assert venv_layout.shown("files\\runtime-data\\logs", "\\") == "files\\runtime-data\\logs"
+    folder = re.compile(r"(\.venv|files|runtime-data|engines|omnivoice)\\")
+    for module in (ov, ovs, osu):
+        tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
+        wrapped = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "shown":
+                wrapped.update(id(inner) for inner in ast.walk(node))
+        docs = _docstrings(tree)
+        bare = [node.value[:70] for node in ast.walk(tree)
+                if isinstance(node, ast.Constant) and isinstance(node.value, str) and folder.search(node.value)
+                and id(node) not in wrapped and id(node) not in docs]
+        assert bare == [], (module.__name__, bare)
+    source = Path(bootstrap.__file__).read_text(encoding="utf-8")
+    assert 'venv_layout.shown("Moving the Kokoro voice engine into its own environment' in source
+

@@ -31,12 +31,11 @@ from typing import Iterable, Optional
 
 #: Where an engine's Python packages live.
 PLACEMENT_BASE = "base"  # in the app's own environment ``.venv`` (Edge; Chatterbox until 5D, Kokoro until 5C)
-#: An independent environment held at ``.venv/engines/<key>``: OmniVoice's place until v0.8.2 Phase 5B. No engine is
-#: installed there any more; the placement stays only so a definition could still describe one (Phase 6 retires it).
-PLACEMENT_NESTED = "nested"
 #: Its own uv project and environment at ``.venv-engines/<key>`` (Qwen3 5A, OmniVoice 5B, Kokoro 5C, Chatterbox 5D).
+#: (v0.7.0-v0.8.1 also had a "nested" placement, ``.venv/engines/<key>``; nothing is installed there since 5B, so v0.8.2
+#: Phase 6 retired it. An engine of an earlier version may still be found there: ``nested_environment`` names that place.)
 PLACEMENT_ENGINE = "engine"
-PLACEMENTS = (PLACEMENT_BASE, PLACEMENT_NESTED, PLACEMENT_ENGINE)
+PLACEMENTS = (PLACEMENT_BASE, PLACEMENT_ENGINE)
 
 #: The folder every independent engine environment is a child of (approved A1, owner 2026-11-27).
 ENGINE_ENVS_DIR = ".venv-engines"
@@ -68,7 +67,7 @@ class EngineDefinition:
     components: tuple[Component, ...] = ()
     short_name: str = ""  # the local worker's shorter name, where it differs
     project: str = ""  # repo-relative folder of its uv project (``pyproject.toml`` + ``uv.lock``), engine placement
-    nested_environment: str = ""  # repo-relative ``.venv/engines/<key>`` (current for nested, legacy for engine)
+    nested_environment: str = ""  # repo-relative ``.venv/engines/<key>`` an earlier version used (still run until replaced)
     sibling_environment: str = ""  # repo-relative ``.venv-<key>`` an earlier version used (never installed into)
     model_manifest: str = ""  # repo-relative model integrity manifest, when it has one of its own
     installer: str = ""  # the module that provisions it
@@ -81,16 +80,12 @@ class EngineDefinition:
         if (self.placement == PLACEMENT_ENGINE) != bool(self.project):
             raise ValueError(f"{self.key}: a dependency project is named exactly when the engine has its own uv "
                              "environment")
-        if self.placement == PLACEMENT_NESTED and not self.nested_environment:
-            raise ValueError(f"{self.key}: a nested engine names its nested environment")
 
     @property
     def environment(self) -> str:
         """Repo-relative folder of the environment new installs use, or ``""`` (the base environment)."""
         if self.placement == PLACEMENT_ENGINE:
             return f"{ENGINE_ENVS_DIR}/{self.key}"
-        if self.placement == PLACEMENT_NESTED:
-            return self.nested_environment
         return ""
 
     @property

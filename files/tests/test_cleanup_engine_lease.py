@@ -89,7 +89,6 @@ def copy(sandbox):
     write(root / "files" / "runtime-data" / "logs" / "session.log", b"l" * 50)
     write(root / "files" / "runtime-data" / "settings.json", b"{}")
     write(root / "files" / "runtime-data" / "qwen3" / "transcripts.json", b'{"private": true}')
-    (root / "scripts" / "qwen3-requirements.txt").write_bytes(b"torch==1.0\n")
     base = root.parent / f"{root.name}-base" / "python.exe"
     write(base, b"base interpreter")
     assert not os.path.lexists(root / ".venv" / "engines")  # the child does not exist yet

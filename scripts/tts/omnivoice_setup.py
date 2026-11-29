@@ -12,7 +12,7 @@ import (the first-run window never imports it).
   packages on Windows (torch 2.8.0+cu128 only from the explicit CUDA 12.8 index), 86 on an Apple Silicon Mac (PyPI).
   No package cache is kept (approved A4/D-8): an interrupted or failed install keeps no packages, and the next one
   downloads them again. The v0.8.0-v0.8.1 route (verified wheels and offline pip into ``.venv/engines/omnivoice``) is
-  gone; its package lists stay in ``omnivoice_packages.json`` only as the lock's parity reference and download sizes.
+  gone, and v0.8.2 Phase 6 retired its package lists: the lock is the one source of the engine's packages.
 * **Model.** Exactly the shipped manifest's snapshot (``tts/omnivoice_manifest.json``), each file by size and SHA-256,
   fetched through the caller's opener (the acquirer's scoped, budgeted door) and ``qwen3_setup.download_file`` (resumes a
   ``.part``, accepts a file only at its exact size and hash). Package problems never re-download the model.
@@ -110,7 +110,7 @@ def discard_wheels() -> None:
     folder = ov.wheel_cache_dir()
     if venv_layout.unsafe_component(ov.repo_root(), folder) is not None or not folder.is_dir():
         return
-    for name in [w.filename for w in ov.wheels()] + [LOCK_NAME, RECORD_NAME]:
+    for name in sorted(ov.locked_filenames()) + [LOCK_NAME, RECORD_NAME]:
         path = folder / name
         try:
             if ov.regular_file_stat(path) is not None:
@@ -425,9 +425,13 @@ def build_engine(*, runner, progress: Progress, cancel_check: CancelCheck) -> No
             ov.write_receipt(ov.STAGE_CREATED)
         _check_cancel(cancel_check)
         engine_env.invalidate_receipt(root, key)
+        try:  # the figure is only shown: uv installs from the lock itself, read or not by the app's reader
+            about = f"about {rt.format_bytes(ov.wheels_total_bytes())}, "
+        except ov.OmniVoiceUnavailable:
+            about = ""
         progress({"unit": "omnivoice-engine", "step": "install", "done": 0, "total": 0,
-                  "message": "Downloading and installing the OmniVoice packages (about "
-                             f"{rt.format_bytes(ov.wheels_total_bytes())}, each checked against the app's lock)..."})
+                  "message": f"Downloading and installing the OmniVoice packages ({about}each checked against the app's "
+                             "lock)..."})
         code = runner(engine_env.sync_command(root, key), env=env, cwd=cwd, on_line=on_line, cancel_check=cancel_check)
         if code != 0:
             raise OmniVoiceSetupError("Installing the OmniVoice packages failed. No package files are kept, so trying "
@@ -446,7 +450,7 @@ def adopt_engine(*, progress: Progress) -> None:
 # Earlier engines: retired only after the new engine is proved, and never deleted
 # --------------------------------------------------------------------------- #
 #: The note left beside the v0.8.0-v0.8.1 nested engine once a new one has passed its checks.
-RETIRED_NESTED_NOTE = (
+RETIRED_NESTED_NOTE = venv_layout.shown(
     "This is the OmniVoice voice engine an earlier version of the Audiobook Creation Tool installed in "
     ".venv\\engines\\omnivoice.\nSince v0.8.2 the engine is installed in .venv-engines\\omnivoice, and the new one passed "
     "its checks before this folder was moved here,\nwhole and unchanged. The app no longer uses it and never runs anything "
@@ -492,7 +496,7 @@ RETIRED_PREFIX = "legacy-venv-omnivoice-"
 #: Inside it: the environment under its own old name, its old receipt, and this note.
 RETIRED_NOTE_NAME = "RETIRED-READ-ME.txt"
 RETIRED_RECORD_NAME = "retired.json"
-RETIRED_NOTE = """This folder holds an OmniVoice environment that the Audiobook Creation Tool no longer uses.
+RETIRED_NOTE = venv_layout.shown("""This folder holds an OmniVoice environment that the Audiobook Creation Tool no longer uses.
 
 It was installed beside the app's own environment, as  {original}
 The app now keeps the OmniVoice engine in its own environment, at  {engine}
@@ -507,7 +511,7 @@ Some files in it have very long names. If Windows says a path is too long when y
 "{name}" to the top of the drive and give it a short name (for example "x"), then delete it there.
 To put it back exactly as it was, move "{name}" back to the app's folder (and "install-receipt.json", if present,
 back to files\\runtime-data\\omnivoice\\); the app still will not use it.
-"""
+""")
 
 
 def retire_legacy() -> Optional[Path]:

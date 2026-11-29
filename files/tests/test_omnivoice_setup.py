@@ -311,16 +311,14 @@ def omni(world, tmp_path_factory, monkeypatch):
                   "load_required": ["config.json", "audio_tokenizer/config.json"],
                   "files": {n: {"size": len(b), "sha256": hashlib.sha256(b).hexdigest()} for n, b in MODEL_FILES.items()}},
     }
-    packages = {
-        "schema": "act-omnivoice-packages", "version": 1,
-        "packages": [[n, v] for n, v in PINS],
-        "wheels": [{"name": n, "version": v, "filename": f, "url": f"https://files.pythonhosted.org/packages/{f}",
-                    "size": len(WHEELS[f]), "sha256": hashlib.sha256(WHEELS[f]).hexdigest()}
-                   for (n, v), f in zip(PINS, WHEELS)],
-        "installed_bytes": {"environment": ENV_BYTES},
-    }
     monkeypatch.setattr(ov, "load_manifest", lambda: manifest)
-    monkeypatch.setattr(ov, "load_packages", lambda: packages)
+    # v0.8.2 Phase 6: the pinned set, its files and their download are read from the engine's uv.lock (the sandbox's is
+    # a stand-in naming none, make_project), so the three pins are answered as the lock would answer them; the measured
+    # environment size is a per-platform constant.
+    monkeypatch.setattr(ov, "pinned_packages", lambda: {ov.canonical_name(n): v for n, v in PINS})
+    monkeypatch.setattr(ov, "locked_filenames", lambda: frozenset(WHEELS))
+    monkeypatch.setattr(ov, "wheels_total_bytes", lambda: WHEEL_BYTES)
+    monkeypatch.setattr(ov, "ENGINE_INSTALLED_BYTES", {"win32": ENV_BYTES, "darwin": ENV_BYTES})
     monkeypatch.setattr(ov, "reference_status", lambda voice: (True, "ok"))
     monkeypatch.setattr(su, "HUB_URL", base_url + "/{repo}/resolve/{revision}/{path}")
     make_project(world)  # scripts/tts/engines/omnivoice: the engine's uv project
@@ -381,28 +379,39 @@ def test_selections_with_omnivoice_are_canonical_and_round_trip_through_the_exis
 # B. First-run planning (pre-venv): manifest figures, no heavy imports, the real shipped manifest
 # =========================================================================== #
 def test_the_shipped_manifest_pins_every_wheel_and_model_file_exactly_as_phase_1_verified_them(monkeypatch):
-    """v0.8.2 Phase 5B: the model manifest holds the model and its licences only; the package list moved, unchanged, to
-    ``omnivoice_packages.json`` (the lock's parity reference and download sizes)."""
+    """v0.8.2 Phase 5B: the model manifest holds the model and its licences only. v0.8.2 Phase 6 retired the v0.8.1
+    package list beside it: the engine's ``uv.lock`` alone pins every wheel, each by name, version, URL, size and SHA-256
+    exactly as Phase 1 verified it (PyTorch's index states no sizes; ``ov.UNSIZED_BYTES`` holds those two)."""
+    import tomllib
+    from urllib.parse import unquote
+
     manifest = json.loads(ov.manifest_path().read_text(encoding="utf-8"))
-    packages = json.loads(ov.packages_path().read_text(encoding="utf-8"))
-    assert ov.manifest_problems(manifest) == [] and ov.packages_problems(packages) == []
+    assert ov.manifest_problems(manifest) == []
     assert not {"packages", "wheels", "darwin_arm64", "installed_bytes"} & set(manifest), "no packages in the model's"
-    assert not {"model", "licenses", "license_documents"} & set(packages), "no model in the packages' list"
+    lock_text = (REPO / "scripts" / "tts" / "engines" / "omnivoice" / "uv.lock").read_text(encoding="utf-8")
+    locked = {}
+    for package in tomllib.loads(lock_text)["package"]:
+        for entry in [*package.get("wheels", []), *([package["sdist"]] if "sdist" in package else [])]:
+            locked[unquote(entry["url"].rsplit("/", 1)[-1])] = entry
+    wheels = sorted((a.name, a.version, locked[a.filename]["url"],
+                     ov.UNSIZED_BYTES[a.filename] if a.size is None else a.size, locked[a.filename]["hash"])
+                    for a in engine_env.locked_artifacts(REPO, ov.ENGINE_KEY, "win32").values())
     dev = json.loads((REPO / "files" / "dev-tools" / "omnivoice_p1_manifest.json").read_text(encoding="utf-8"))
-    assert [(w["name"], w["version"], w["url"], w["size"], w["sha256"]) for w in packages["wheels"]] == \
-        [(w["name"], w["version"], w["url"], w["size"], w["sha256"]) for w in
-         sorted(dev["wheels"], key=lambda w: [p[0] for p in packages["packages"]].index(w["name"]))]
-    assert len(packages["wheels"]) == 88 and sum(w["size"] for w in packages["wheels"]) == 3_663_315_198
-    assert len(packages["darwin_arm64"]["wheels"]) == 86
+    assert wheels == sorted((engine_env.canonical_name(w["name"]), w["version"], w["url"], w["size"],
+                             "sha256:" + w["sha256"]) for w in dev["wheels"])
+    monkeypatch.setattr(ov, "_system", lambda: "win32")
+    assert len(wheels) == 88 and ov.wheels_total_bytes() == sum(w[3] for w in wheels) == 3_663_315_198
+    assert len(engine_env.locked_artifacts(REPO, ov.ENGINE_KEY, "darwin")) == 86
     files = manifest["model"]["files"]
     assert all(dev["model"]["files"][n]["sha256"] == e["sha256"] for n, e in files.items())
     assert sum(e["size"] for e in files.values()) == 3_267_467_171  # Phase 1's 3,267,470,260 less two .gitattributes
     assert manifest["model"]["url_template"] == ov.HUB_URL_TEMPLATE
-    assert all(w["url"].startswith(ov.WHEEL_HOSTS) for w in packages["wheels"])
-    for data in (manifest, packages):
-        assert "dev-tools" not in json.dumps(data), "a customer install never depends on developer-only files"
+    assert all(w[2].startswith(("https://files.pythonhosted.org/packages/", "https://download-r2.pytorch.org/whl/cu128/"))
+               for w in wheels), "PyPI, or PyTorch's own index for its CUDA 12.8 builds: nowhere else"
+    for text in (json.dumps(manifest), lock_text):
+        assert "dev-tools" not in text, "a customer install never depends on developer-only files"
     assert "annual active users" in manifest["licenses"]["audio_tokenizer"]  # what audio_tokenizer/LICENSE says
-    assert manifest["engine"] == packages["engine"] and manifest["engine"]["omnivoice"] == "0.2.1"
+    assert manifest["engine"]["omnivoice"] == ov.pinned_packages()["omnivoice"] == "0.2.1"
     # the identities receipts and consents were bound to before the move are unchanged by it: each platform's own set
     # (the Mac's is the one a real v0.8.1 nested engine's receipt on HOME-MacOS carries)
     for system, identity in (("win32", "6f0b2580a0d5"), ("darwin", "3d98081ba232")):

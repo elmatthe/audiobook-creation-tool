@@ -246,9 +246,6 @@ PROTOCOL = "act-optional-setup"
 #: 1 = P05A (a consent named a fingerprint nothing checked); 2 = P05B Stage 1 (the consent is bound to checked terms).
 #: Only this version is accepted: a v1 consent cannot be trusted, so it is refused, never upgraded.
 PROTOCOL_VERSION = 2
-# Stage 4B-1: the separately decoded consent foundation in shared.optional_setup_v3. The live request/event/result
-# bridge stays v2; neither decoder upgrades old consent and v3 is not wired to an acquirer.
-ACQUISITION_PROTOCOL_VERSION = 3
 ACTION_PLAN = "plan"  # report readiness and the plan; acquires nothing
 ACTION_INSTALL = "install"  # acquire under consent; this build checks the consent, then acquires nothing
 ACTIONS: tuple[str, ...] = (ACTION_PLAN, ACTION_INSTALL)
