@@ -214,12 +214,13 @@ unknown paths and ACL-locked folders. Retention rules for agents' scratch and ga
 
 ## 11. Direction (Approved future; none of it is built)
 
-The active plan `files/plans/Developer-Experience-Upgrade.md` (Revision 14) sets the v0.8.2 direction: Phases 0 to 3 are done (documentation,
+The active plan `files/plans/Developer-Experience-Upgrade.md` (Revision 15) sets the v0.8.2 direction: Phases 0 to 3 are done (documentation,
 the simplified verification gate, cleanup, uv feasibility on Windows and macOS); **Phase 4, base provisioning through uv, is done**
 (accepted natively on Windows and macOS); **Phase 5A, the engine registry and Qwen3 in `.venv-engines/qwen3`, and Phase 5B, OmniVoice in
 `.venv-engines/omnivoice`, are done on Windows and accepted natively on macOS** (above); **Phase 5C, Kokoro in
 `.venv-engines/kokoro` with the worker on every platform, and Phase 5D, Chatterbox Turbo in `.venv-engines/chatterbox` with the
-worker, are done on Windows** (their one combined native macOS acceptance is owed). Still to come: 6 migration and legacy retirement, 7
+worker, are done on Windows and accepted natively on macOS** (Kokoro installed, repaired and run there; Chatterbox is not offered on a
+Mac, so 5D's macOS part is the reduced base and the refusals). Still to come: 6 migration and legacy retirement, 7
 user-facing documentation and deterministic distributions (VERSION becomes 0.8.2 only then), 8 performance and native qualification
 readiness, 9 independent Codex review. Do not duplicate the plan here.
 
@@ -245,11 +246,14 @@ readiness, 9 independent Codex review. Do not duplicate the plan here.
   on HOME-PC (Windows, one GPU; no model load or synthesis on the new environment) and natively on HOME-MacOS (one M4 Pro: install,
   cancel, repair, the real model load and one short synthesis smoke on MPS float32; no quality or parity claim).
 - **Kokoro through uv (Phase 5C).** Proved on HOME-PC (Windows, CPU float32: migration, repair, cancel, real synthesis against the
-  released route); the macOS acceptance is owed and the planner's macOS environment size is an estimate until then. A v0.8.1 pip-era
+  released route) and natively on HOME-MacOS (one M4 Pro, CPU float32 as before: install, migration, repairs, runtime locks, cancel,
+  a short synthesis smoke; no quality or parity claim). A v0.8.1 pip-era
   copy has no package cache, so its Kokoro packages are downloaded by Install & Continue (shown first) rather than moved offline. The
-  Kokoro environment costs about 1.95 GB on Windows beside the base; the developer tools that import Kokoro need its interpreter.
+  Kokoro environment costs about 1.95 GB on Windows and about 0.93 GB on an Apple Silicon Mac (clones of the cache, so less new disk)
+  beside the base; the developer tools that import Kokoro need its interpreter.
 - **Chatterbox Turbo through uv (Phase 5D).** Proved on HOME-PC only (Windows, CPU float32: migration, repairs, cancel, real synthesis
-  against the released route; Chatterbox is not offered on a Mac). Its environment costs about 2.14 GB; with Kokoro both carry their own
+  against the released route; Chatterbox is not offered on a Mac, where the reduced 28-package base and the refusals were accepted
+  natively). Its environment costs about 2.14 GB; with Kokoro both carry their own
   torch, so a copy with both engines uses about 0.1 GB more than before 5D, and a copy without Chatterbox about 2 GB less. A copy whose
   Chatterbox model is not installed is not migrated (Install & Continue installs the engine, from the cache). Its own depth rule refuses
   an app folder longer than 116 characters with Windows long paths (81 without), stricter than the base's 123/87. The real-wheel contract

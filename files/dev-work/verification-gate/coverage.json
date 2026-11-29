@@ -29836,7 +29836,7 @@
     "scripts/shared/importing.py": "5a57e4ed22317e0eba1821fc5dabb9e6b86128b0c942015266fabf7ac3addfbb",
     "scripts/shared/job_control.py": "4efef28b6cdd6cead3f354042b2615f0567ddabd6ecd9627c7c475a1ac9d0143",
     "scripts/shared/job_ui.py": "603782e07f498818304d35ce95652508186fd9ae39c6b07fee1b56c0079f24e9",
-    "scripts/shared/kokoro_env.py": "5a9866328b7917777ab196ebafe44f2ed35fd83c6ae43df8c997a41c6c935a9c",
+    "scripts/shared/kokoro_env.py": "fba410bd2ec92ff7b6a14fb672b73aa9723b563327bded9bb36f28bc34a0244a",
     "scripts/shared/logging_setup.py": "4dcd19cf5528831d58d1afca51f0866ddf3f60c1bad7ade47f2976456bf53495",
     "scripts/shared/long_paths.py": "3c1caaa770166ddfef6ad9fc89292d2a2af49d8eefc4d9e642bcb8aee66c89a1",
     "scripts/shared/macho.py": "3edd3d499287a289a7e1f1fa468ccc5238b2b56bad0a2e1c595399132d5b0c09",

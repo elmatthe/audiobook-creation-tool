@@ -223,8 +223,8 @@ def test_every_repair_goes_through_the_one_package_installer(venv, monkeypatch):
 
 
 def test_the_kokoro_project_carries_the_qualified_srsly_pin_and_the_kokoro_pins():
-    """v0.8.2 Phase 5C: the Kokoro pins live in the Kokoro engine's own project and lock; the app's base project keeps
-    srsly (Chatterbox's spacy-pkuseg needs it until Phase 5D) and no longer carries the Kokoro stack."""
+    """v0.8.2 Phase 5C: the Kokoro pins live in the Kokoro engine's own project and lock; the app's base project no
+    longer carries the Kokoro stack, nor (since Phase 5D moved Chatterbox's spacy-pkuseg out) srsly."""
     import tomllib
 
     folder = kokoro_env.project_dir(REPO_ROOT)
@@ -240,7 +240,7 @@ def test_the_kokoro_project_carries_the_qualified_srsly_pin_and_the_kokoro_pins(
         assert locked[name] == {version}, pin
     assert set(bootstrap.KOKORO_DISTS) <= set(locked), "a targeted repair names only locked distributions"
     base = {p["name"] for p in tomllib.loads(bootstrap.UV_LOCK_FILE.read_text(encoding="utf-8"))["package"]}
-    assert "srsly" in base and not {"kokoro", "misaki", "spacy", "en-core-web-sm"} & base
+    assert not {"kokoro", "misaki", "spacy", "en-core-web-sm", "srsly"} & base
 
 
 def test_a_repair_whose_proof_still_fails_is_recorded_and_not_rerun_today(venv, monkeypatch):
@@ -295,13 +295,16 @@ def _real_venv_python() -> Path:
     return kokoro_env.python(REPO_ROOT)
 
 
+@pytest.mark.skipif(not _real_venv_python().is_file(), reason="no Kokoro engine environment in this checkout")
 def test_the_real_proof_reports_a_shadowed_blocked_srsly_as_broken(tmp_path, monkeypatch):
-    """The proof script itself, in a real interpreter, with srsly replaced by one that refuses to load."""
+    """The proof script itself, in a real interpreter, with srsly replaced by one that refuses to load. The Kokoro
+    environment's own interpreter: since Phase 5D the app's base holds none of the chain the proof imports before srsly
+    (scipy first), so only there does srsly's refusal decide the outcome."""
     fake = tmp_path / "shadow" / "srsly"
     fake.mkdir(parents=True)
     (fake / "__init__.py").write_text(f"raise ImportError({BLOCKED!r})\n", encoding="utf-8")
     monkeypatch.setenv("PYTHONPATH", str(fake.parent))
-    proved, detail, _ = bootstrap.prove_kokoro_dependencies(Path(sys.executable))
+    proved, detail, _ = bootstrap.prove_kokoro_dependencies(_real_venv_python())
     assert proved is False
     assert detail.startswith("import: ImportError") and "4551" in detail
 

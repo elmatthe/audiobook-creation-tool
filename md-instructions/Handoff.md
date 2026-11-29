@@ -7,22 +7,22 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 ## Execution Snapshot
 
 - **Date:** 2026-11-28
-- **Last agent:** Claude Code (Opus 5.5), v0.8.2 Phase 5D (Chatterbox Turbo isolation, with the approved 5C corrections)
-- **Machine:** HOME-PC (Windows 11), the development checkout `C:\ACT-Dev`; disposable roots only under its ignored `files/run-temp/d5/` (removed after use; the evidence kept in `files/run-temp/d5ev/`)
-- **Branch:** `0.8.2` (long-running, from published v0.8.1). The owner's primary checkout, its environments and its model store were not touched (the Chatterbox model was copied from it read-only and hash-checked)
-- **Status:** Phase 5D COMPLETE on Windows on `0.8.2` (agent-verified, not independently reviewed). Chatterbox Turbo's packages left the app's `.venv` for their own environment `.venv-engines/chatterbox` (uv, its own locked project, exact v0.8.1 parity: 113 Windows packages; Windows only); Chatterbox runs only in the local-engine worker, and Cancel now ends a chunk in flight (D17 superseded for Chatterbox; 19.6 s to 0.03 s). The base now holds only what the app imports (29 Windows / 28 macOS packages, about 0.2 GB). The 5C corrections landed (a Kokoro worker takes its runtime-use lock before loading; the spaCy install holds it) and `C:\ACT-Dev` now has a Kokoro environment. The combined native macOS acceptance of 5C and 5D is owed (checklist under Open Issues). VERSION stays 0.8.1; nothing merged, tagged or released
-- **Active plan:** `files/plans/Developer-Experience-Upgrade.md` (Revision 14)
-- **Current phase:** Phase 5D complete on Windows; **next is the combined native macOS acceptance of 5C and 5D on HOME-MacOS**, then Phase 6 on its own prompt
-- **Recommended next execution tier:** owner review of 5C and 5D; then the combined macOS acceptance; optionally the authorized Qwen3 or Windows OmniVoice synthesis smoke (Pending Owner Decisions)
-- **Last verification:** Phase 5D on HOME-PC, agent-run, not independent (Verification and Evidence). The last full gate, on 87dd2bf (2026-11-22), is FAIL/BLOCKED and does not describe this candidate
-- **Manual gate:** owner review of 5A, 5B, 5C, 5D (and of Phase 4); the combined macOS acceptance of 5C and 5D; the `C:\ACT-Dev` Chatterbox-environment decision (Open Issues); the Qwen3 and Windows OmniVoice synthesis-smoke authorizations; owner listening to four regenerated Shadow Slave MP3s; owner decisions D-2 to D-4 and the `files/run-temp/` ignore recommendation; the owner-acceptance items below
-- **Relevant evidence:** HOME-PC `C:\ACT-Dev\files\dev-work\verification-gate\outputs\` (runs named under Verification and Evidence), `C:\ACT-Dev\files\run-temp\d5ev\` (5D: measurements, migration, repair, wheel-test and archive logs; local, ignored) and `C:\ACT-Dev\files\run-temp\c5ev\` (5C); HOME-MacOS `files/dev-work/p5bm/ev/` (5A/5B)
-- **Next exact action:** owner review of Phase 5D; then the combined macOS acceptance on its own prompt. The interim heavyweight rule (GATE.md) stays in force. Do not merge, tag or release
+- **Last agent:** Claude Code (Opus 5.5), the combined native macOS acceptance of Phases 5C and 5D
+- **Machine:** HOME-MacOS (Apple Silicon M4 Pro, arm64, macOS 27.0.1), the owner's primary checkout fast-forwarded to `e8f0f02` (its uncommitted work and its legacy `.venv`, interpreter, models and caches identical before and after); every install, migration, repair and synthesis in disposable roots under the ignored `files/dev-work/p5cd/` (removed after use; the evidence kept in `files/dev-work/p5cd/ev/`)
+- **Branch:** `0.8.2` (long-running, from published v0.8.1)
+- **Status:** Phases 5C and 5D accepted natively on macOS (agent-run, not independently reviewed; no production defect). The reduced base installs as 28 packages; Kokoro installs through the production acquirer into `.venv-engines/kokoro` (97 packages plus spaCy's English model, clone, offline from the cache, proved, receipt; 0.93 GB), migrates out of an earlier base, repairs offline, honours the runtime locks and runs for real on CPU float32 with Cancel ending its worker's process group in 0.11 s; Chatterbox and Qwen3 are refused and never offered. Four test defects of 5C/5D corrected and the macOS Kokoro size measured (Open Issues). VERSION stays 0.8.1; nothing merged, tagged or released
+- **Active plan:** `files/plans/Developer-Experience-Upgrade.md` (Revision 15)
+- **Current phase:** Phases 5A-5D complete on Windows and accepted on macOS; **next is Phase 6 (end-to-end migration, recovery and legacy retirement) on HOME-PC**, on its own prompt
+- **Recommended next execution tier:** owner review of 5C, 5D and this acceptance; then Phase 6, starting with the small owed Windows regression (Open Issues)
+- **Last verification:** the combined 5C/5D macOS acceptance, agent-run, not independent (Verification and Evidence). The last full gate, on 87dd2bf (2026-11-22), is FAIL/BLOCKED and does not describe this candidate
+- **Manual gate:** owner review of 5A-5D, of Phase 4 and of this acceptance; the darwin skip-policy decision (Pending Owner Decisions); the `C:\ACT-Dev` Chatterbox-environment decision; the Qwen3 and Windows OmniVoice synthesis-smoke authorizations; owner listening to four regenerated Shadow Slave MP3s; owner decisions D-2 to D-4 and the `files/run-temp/` ignore recommendation; the owner-acceptance items below
+- **Relevant evidence:** HOME-MacOS `files/dev-work/p5cd/ev/` (5C/5D: setup, install, migration, repair, lock, synthesis and launch logs, the gate runs' reports) and `files/dev-work/p5bm/ev/` (5A/5B); HOME-PC `C:\ACT-Dev\files\run-temp\d5ev\` (5D) and `c5ev\` (5C), its gate `outputs\`
+- **Next exact action:** owner review; then Phase 6 on HOME-PC on its own prompt, beginning with the owed Windows regression. The interim heavyweight rule (GATE.md) stays in force. Do not merge, tag or release
 
 ## In Progress
 
-**Phase 5D (Chatterbox Turbo isolation) is committed on `0.8.2`, verified on Windows (agent-verified, not independently reviewed);
-the combined native macOS acceptance of 5C and 5D is owed.** Nothing is in progress. Chatterbox Turbo installs only through uv from
+**Phase 5D (Chatterbox Turbo isolation) is committed on `0.8.2`, verified on Windows (agent-verified, not independently reviewed)
+and accepted natively on macOS with 5C (Open Issues).** Nothing is in progress. Chatterbox Turbo installs only through uv from
 `scripts/tts/engines/chatterbox/` (`pyproject.toml` + `uv.lock`: exactly the 113 packages, files and SHA-256s the frozen v0.8.1 Windows
 base lock pinned for Chatterbox -- chatterbox-tts 0.1.7, torch 2.6.0 (PyPI, CPU), numpy 1.26.4, transformers 5.2.0, setuptools 80.9.0;
 Windows x64 only) into `.venv-engines/chatterbox`, by `scripts/shared/chatterbox_env.py` through the shared cache build both engines now
@@ -37,7 +37,7 @@ base sync, only where its model is installed; a launch makes a not-ready environ
 environment and the model as two units. Its environment sits deeper than the base's, so it has its own install-depth rule. Edge,
 Kokoro, Qwen3 and OmniVoice are unchanged.
 
-**Phase 5C (Kokoro isolation)** is committed and verified on Windows; its native macOS acceptance is owed with 5D's. Kokoro installs only through uv from `scripts/tts/engines/kokoro/` (`pyproject.toml` +
+**Phase 5C (Kokoro isolation)** is committed, verified on Windows and accepted natively on macOS (with 5D's). Kokoro installs only through uv from `scripts/tts/engines/kokoro/` (`pyproject.toml` +
 `uv.lock`: exactly the 99 Windows / 97 Apple Silicon packages, files and SHA-256s the frozen v0.8.1 base locks pinned for Kokoro --
 torch 2.6.0, numpy 1.26.4, transformers 5.2.0, kokoro 0.9.4, spaCy 3.8.16 -- from PyPI) into `.venv-engines/kokoro`, by
 `scripts/shared/kokoro_env.py` through `engine_env` and `uv_runner`, from the app's shared package cache (offline first; a download only
@@ -91,25 +91,30 @@ review. Items marked (?) could not be proven closed from the record and are kept
   settings (no regression; Cancel 19.6 s to 0.03 s, nothing published, an unrelated process unaffected, the next run a new worker, an
   engine switch releasing worker, lock and scratch); the real-wheel contract tests against that environment (84 passed); one disposable
   distribution (below).
-- **Owed: the combined native macOS acceptance of 5C and 5D (HOME-MacOS, one session).** Not claimed from Windows. Chatterbox Turbo is
-  not offered on a Mac, so 5D's part is the base reduction, the shared code and the refusals:
-  1. fast-forward; quick gate; directly `test_kokoro_uv_project.py`, `test_kokoro_env.py`, `test_chatterbox_uv_project.py`,
-     `test_chatterbox_env.py` (its darwin cases: the platform refusal; the Windows-only depth case skips by its own reason),
-     `test_local_engine_worker.py` (its POSIX cases with the stand-in host, the lock tests included), `test_launch_self_heal.py`,
-     `test_kokoro_health.py`, `test_spacy_restore.py`, `test_optional_tts_setup.py`, `test_optional_setup_acquisition.py`,
-     `test_voice_install_models_status.py`, `test_base_packages.py`, `test_engine_policy.py`, `test_chatterbox_bootstrap.py`;
-  2. in a disposable copy from a macOS ZIP of the 5D commit: the base user sync (**28** packages since 5D, clone; record its size), then
-     Install & Continue for Kokoro (97 packages, clone, from the cache; spaCy model from the kept wheel; RECORD clean; proof in the
-     engine's interpreter; receipt);
-  3. the update migration from an earlier `.venv` holding Kokoro and the v0.8.1 Chatterbox-era packages (Kokoro first, then the base
-     sync removes both stacks; nothing for Chatterbox is built on a Mac; the Kokoro rebuild stays offline after the prune); a missing
-     receipt rebuilt by the launch; a damaged file repaired; a second Kokoro worker refused while one runs (busy, not damaged);
-  4. real Kokoro (`af_heart`, the measurement texts) through the worker on MPS or CPU: load, first audio, warm, one file, Cancel
-     mid-chunk (process group ended, nothing published), next run; record the environment's size (the planner's macOS figure is an
-     estimate until then);
-  5. the app launches and Edge narrates with no local engine installed; the voice setup never offers Chatterbox;
-  6. one macOS ZIP: `scripts/tts/engines/kokoro/` and `scripts/tts/engines/chatterbox/` present (the latter is inert on a Mac), no
-     environment inside.
+- **Combined native macOS acceptance of 5C and 5D DONE (HOME-MacOS, 2026-11-28, candidate `e8f0f02`; agent-run, not independently
+  reviewed; results under Verification and Evidence and in the plan's 5D record).** No production defect. Every checklist step ran
+  (steps 2-6 natively; step 1 through the gate in a disposable checkout of the candidate, its exact scope below). Corrected
+  (test-only, 5C/5D): `test_kokoro_health.py`'s srsly pin test still expected srsly in the base and its shadowed-srsly proof ran in the
+  base interpreter, which since 5D has no scipy (it now uses the Kokoro environment's interpreter, skipping where none exists, as the
+  real-proof test does); the POSIX-only `test_local_engine_worker.py::test_the_parent_flow_is_identical_on_both_routes` (the in-process
+  route's monkeypatch outlived it, so the worker route never reached the stub: the worker route now runs first);
+  `test_optional_tts_setup.py::test_planning_the_real_installation_is_read_only_offline_and_never_claims_unproved_health` (a
+  receipt-vouched engine environment is ready by design since 5C). Product: the planner's macOS Kokoro size is now the measured
+  935,000,000 bytes (was a 1.0 GB estimate); restamped. **Excluded from the gate selection, by exact function:** 48
+  `test_optional_tts_setup.py` functions (the 87 documented Windows-simulation ids), 29 `test_optional_setup_acquisition.py` functions
+  (32 ids that ask as Windows and reach `msvcrt`: 31 identical on a `6f08bee` worktree, one new 5D test,
+  `test_the_spacy_install_holds_the_kokoro_runtime_lock_and_is_refused_while_a_worker_runs`, in the same Windows-shaped fixture; its
+  behaviour was proved natively), and five Windows-only bodies that skip under reasons no darwin rule names (four
+  `test_local_engine_worker.py` `test_windows_*`, `test_chatterbox_env.py::test_its_own_depth_rule_is_stricter_than_the_app_s_and_spares_a_ready_environment`;
+  owner decision below). The first focused run, which included them, stays FAIL in the record.
+- **Owed on Windows at the start of Phase 6 (small, from these corrections):** on `C:\ACT-Dev`, `verify.py --mode focused --test
+  files/tests/test_kokoro_health.py --test files/tests/test_kokoro_env.py --test files/tests/test_local_engine_worker.py --test
+  files/tests/test_optional_tts_setup.py::test_planning_the_real_installation_is_read_only_offline_and_never_claims_unproved_health`
+  (the two `test_kokoro_health.py` corrections fail in any checkout with the 5D base before them; not seen on Windows).
+- **Observations, not changed:** the launcher's migration line names `.venv-engines\kokoro` with a Windows separator on a Mac (the
+  same wording as Qwen3's and OmniVoice's); a fresh install's receipt lists the 97 locked packages and not spaCy's model when the model
+  unit installs after the engine unit (the receipt stays current; the model is checked by its own unit); the proof's `weights` fact
+  still reads no on the verified store (pre-existing, 5C).
 - **Gate:** see Verification and Evidence (Phase 5D). The real-wheel Chatterbox contract tests (`test_chatterbox_tuning.py`,
   `test_chatterbox_colon_a6.py`, `test_chatterbox_colon_integration.py`, `test_chatterbox_punc_norm_evidence.py`: 60 tests) now ask the
   engine's own interpreter (`files/tests/chatterbox_wheel.py`); `C:\ACT-Dev` has no Chatterbox environment, so they skip there with an
@@ -140,7 +145,7 @@ review. Items marked (?) could not be proven closed from the record and are kept
   no output published, the next run cold-starts); a damaged package repaired by the launch's self-heal, a missing receipt rebuilt
   offline, a consented install cancelled mid-sync and retried, an environment in use refused; Windows Job Object tests (only the
   worker's own tree ended, the lock released, the next request a new worker); one disposable distribution built and inspected.
-- **Owed: native macOS acceptance -- now the combined 5C+5D checklist under Phase 5D above.**
+- **Native macOS acceptance DONE with 5D's (Phase 5D above).**
 - **Gate: FAIL on one environment-only skip (historical record, kept); the decision was taken by the 5D prompt.** Focused `2026-11-28_122044_focused_4d44` on the final candidate
   tree: every check PASS (pytest 250 passed, guarded v3-planning 459 and v3-supervisor 75 passed, coverage inventory, tree) except
   `skips`: `test_kokoro_health.py::test_the_real_proof_passes_on_the_qualified_environment` skips because `C:\ACT-Dev` has no Kokoro
@@ -392,6 +397,14 @@ review. Items marked (?) could not be proven closed from the record and are kept
 
 ## Pending Owner Decisions
 
+- **NEW (combined 5C/5D macOS acceptance): a darwin skip rule for five Windows-only test bodies?** On a Mac,
+  `test_local_engine_worker.py`'s four `test_windows_*` tests skip with "the Windows worker route: a Job Object of its own" and
+  `test_chatterbox_env.py`'s depth test with "Chatterbox Turbo is offered on Windows only"; no darwin rule names either reason, so a gate
+  that selects those modules whole reports unexpected skips. Proposed (not made: the acceptance prompt forbade weakening the skip
+  policy): one darwin rule `local-engine-windows-only`, max 5, exactly those two reasons, pinned in `test_macos_p1b_gate.py`; meanwhile
+  Mac gates select those modules by function. Their macOS counterparts ran natively (the POSIX worker cases; Cancel of the real worker;
+  the Chatterbox refusal).
+
 - **NEW (Phase 5D): an offline Chatterbox environment in `C:\ACT-Dev`?** (a, recommended) about 2.14 GB from the checkout's own package
   cache, nothing downloaded, no model needed, so the 60 real-wheel contract tests run in Windows gates; or (b) a win32 skip rule for
   their reason. Open Issues, Phase 5D. (The 5C Kokoro decision was resolved by the 5D prompt: option a.)
@@ -416,6 +429,18 @@ review. Items marked (?) could not be proven closed from the record and are kept
 - Also awaiting the owner: controlled testing versus independent review of Checkpoints 1–6; supplying the canonical `AI-WORKSPACE.md`; the macOS permissions correction; ACT72-030 and ACT72-064; M4B scan-refusal and junction handling.
 
 ## Development Checkout and Evidence Locations
+
+- **HOME-MacOS (combined 5C/5D acceptance, 2026-11-28):** kept, ignored: `files/dev-work/p5cd/ev/` (about 6 MB: the stage-0,
+  base-setup, dev-profile, Kokoro install and verify, synthesis, lock, migration, repair, spaCy-lock, Edge and launch logs; the
+  archive inspection; the two smoke MP3s and the three synthetic texts; the four gate runs' reports and selections; the failing-id
+  lists). Removed after checking they held no hard link and no link out of themselves: the disposable app copy (also the gate's
+  checkout), the migration root, the LF archive clone with both ZIPs, the `6f08bee` comparison worktree, the smoke scratch, the
+  direct-run basetemps, and the failed run 357e's own gate scratch `act-gate/f6e5` (1.34 GiB physical freed in all; about 9 GB
+  logical, mostly APFS clones). Left as found: the 21 other gate scratch folders of earlier runs. The owner's checkout, its legacy
+  `.venv` and interpreter, `files/runtime-data`, `files/temp/bootstrap` and `files/dev-work/uv-3b` are identical before and after
+  (155,030 entries compared); the drivers were scratch files outside the checkout, run with `-B` or `/usr/bin/python3 -I -B`.
+  Capabilities used: the agent's built-in shell, file, edit and question tools; no skill, plugin, MCP server or subagent was needed
+  (two configured MCP servers failed to connect and were not needed).
 
 - **HOME-PC (Phase 5D, 2026-11-28):** kept, ignored: `C:\ACT-Dev\files\run-temp\d5ev\` (the in-process and worker measurement JSON and
   logs, the MP3s and WAVs of each route, the migration, repair, in-use, engine-switch, wheel-test and archive logs, the lock-graph and
@@ -477,6 +502,28 @@ review. Items marked (?) could not be proven closed from the record and are kept
 - Historical (Phase 1A-1, superseded by the owner's cleanup above): Phase 1A-1 left two folders of its own that it was not permitted to delete: `%TEMP%\act-gate\fd57` (1.06 GiB, the retained scratch of its failed iteration run `2026-11-25_192340_focused_5fd4`; `--audit-scratch` reports it abandoned and owned by that run) and `C:\t\p1a1` (about 0.46 GB of direct-run basetemps). Both are disposable; the owner may remove them. Free space on C: was about 6 GiB at the end of Phase 1A-1: check it before any expensive run.
 
 ## Verification and Evidence
+
+- **Combined native macOS acceptance of 5C and 5D (HOME-MacOS, M4 Pro, arm64, macOS 27.0.1; candidate `e8f0f02` fast-forwarded; agent-run,
+  one launch with the owner away from the screen, not independent).** Full record: the plan's 5D section (Revision 15). **Gate**, in a
+  disposable checkout of the candidate (the distribution copy made a clean `e8f0f02` checkout, its dev profile synced offline: 33
+  distributions): quick `2026-11-28_185904_quick_cde1` PASS; focused `2026-11-28_185952_focused_357e` **FAIL, kept** (13 checklist
+  modules whole plus 93 functions of `test_optional_tts_setup.py`; 731 executed, 688 passed, 37 failed, 6 skipped of which 5 unexpected;
+  69 s), classified (Open Issues, Phase 5D; a direct `6f08bee` comparison of `test_optional_setup_acquisition.py`, 24 s); on the
+  corrected tree focused `2026-11-28_190617_focused_004d` **PASS** (175 selectors, 694 executed, 693 passed, 1 policy-named skip,
+  requested scope complete, tree unchanged; the real Kokoro proof against the native `.venv-engines/kokoro` passed in 8.5 s; 55 s) and
+  quick `2026-11-28_190717_quick_f936` PASS. Routine verification about 4 minutes, direct runs included. **Native** (disposable copy from
+  the macOS ZIP; every step through the production functions; logs in `p5cd/ev/`): stage 0 offline 2.5 s; base user profile 8.1 s,
+  28 packages, 172,312,168 bytes, 3,454 files, no engine importable; warm launch preparation 0.35 + 0.38 s; one Edge smoke (2.8 s,
+  MP3 4.34 s); Kokoro through `RealAcquirer` 22.2 s (97 packages offline from the cache, then the consented spaCy wheel), 98
+  distributions equal to the frozen macOS pins, RECORD, identity and receipt clean, 931,446,674 bytes, 38,275 files, about 0.32 GB of new
+  disk; real Kokoro (`af_heart`, CPU float32): start and load 6.4 s, first audio 0.89 s (real-time factor 0.065), warm 0.058-0.062,
+  one file 4.1 s (MP3 24 kHz mono 67.4 s, -26.2 dB), **Cancel: process group gone 0.107 s**, nothing published, unrelated process
+  alive, next worker 3.97 s load; runtime locks (busy, never damaged) and the spaCy install lock; migration from a `710d2a1` base (166
+  packages) 29.7 s, then offline with the network denied: rebuild 21.8 s, missing receipt 6.0 s, damaged file 12.4 s. **Launch**
+  (`open`, owner-approved): the copy's own launcher, Kokoro health ok, no engine library in the app process; the engine list was not
+  owner-observed (the owner was away); ended by a Quit request to its exact pid. **Distribution:** macOS ZIP `0f20527b...2ae5`, 221
+  members, complete and clean. **Downloads:** the spaCy wheel (12.8 MB) and two Edge requests only. NOT RUN by design: full,
+  qualification, journeys, a broad sweep, the 210 historical ids, anything of Qwen3, Chatterbox or OmniVoice beyond policy, Windows.
 
 - **Phase 5D (HOME-PC, Windows 11, `C:\ACT-Dev` from `0c3e649`; agent-run, not independent).** Full record: the plan's 5D section.
   **Locks:** `uv_runner.py lock --engine chatterbox` (online, metadata only, 0.6 s) resolved 114 entries (113 packages + the project);
@@ -765,6 +812,8 @@ review. Items marked (?) could not be proven closed from the record and are kept
   Release records: `files/release-history/` (v0.8.1 acceptance record, v0.8.0 records). The local review bundle and reconciliation ledger: `files/run-temp/p0b/` (never committed).
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
+
+- (this commit) Combined native macOS acceptance of 5C and 5D on HOME-MacOS: no production defect; four 5C/5D test defects corrected, the macOS Kokoro size measured; plan Revision 15.
 
 - 22e4516 Phase 5D — Chatterbox Turbo into its own uv environment `.venv-engines/chatterbox` (exact v0.8.1 parity, shared cache build, Windows only), worker-only with Job-Object Cancel (D17 superseded for Chatterbox), the base reduced to the app's own imports, the 5C lock corrections, its own install-depth rule; the next commit records its quick gate and disposable archive.
 

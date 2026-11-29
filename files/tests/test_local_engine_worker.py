@@ -391,8 +391,10 @@ def test_the_parent_flow_is_identical_on_both_routes(monkeypatch, tmp_path, stub
 
     prep = build_snapshot(speech_prep, user_dir=None)
     assert prep.enabled is (speech_prep == "v1")
-    in_process = _run_route(monkeypatch, tmp_path, worker=False, speech_prep=prep)
+    # The worker route first: the in-process route replaces ``_worker_renderer`` for the rest of this test, so run
+    # after it the "worker" route would never reach the stub worker (seen natively on macOS, 5C/5D acceptance).
     via_worker = _run_route(monkeypatch, tmp_path, worker=True, speech_prep=prep, stub_factory=stub)
+    in_process = _run_route(monkeypatch, tmp_path, worker=False, speech_prep=prep)
     assert len(in_process["texts"]) >= 2, "a multi-chunk text"
     assert via_worker["texts"] == in_process["texts"]
     assert np.array_equal(via_worker["pcm"], in_process["pcm"])

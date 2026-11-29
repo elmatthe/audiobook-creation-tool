@@ -1350,7 +1350,12 @@ def test_planning_the_real_installation_is_read_only_offline_and_never_claims_un
     data = osu.plan_to_json(osu.plan(ALL))  # no health facts, no hardware probe
     assert _fingerprint(watched) == before and tripwire == []
     assert all(c["readiness"] in proto.READINESS for c in data["components"])
-    assert component(data, K)["readiness"] != proto.READY and component(data, C)["readiness"] != proto.READY
+    # Since 5C/5D an engine is ready only on its environment's receipt, written after that environment's proof; a
+    # checkout holding such an environment (and the verified model) is ready without any health fact here.
+    from shared import chatterbox_env, kokoro_env
+
+    for key, env in ((K, kokoro_env), (C, chatterbox_env)):
+        assert component(data, key)["readiness"] != proto.READY or env.assess(REPO).state == env.READY, key
     assert data["hardware"]["gpu"]["probed"] is False
 
 

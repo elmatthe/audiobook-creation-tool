@@ -238,10 +238,11 @@ def install_temp_bytes() -> int:
 
 
 #: About how large the installed Kokoro environment is, bytecode compiled. Windows: measured on HOME-PC (v0.8.2 Phase
-#: 5C: 1,945,543,243 bytes, 38,257 files, copy mode). macOS: estimated by the same ratio from the lock's Apple Silicon
-#: wheels (175 MiB against Windows' 336 MiB) until it is measured natively.
+#: 5C: 1,945,543,243 bytes, 38,257 files, copy mode). macOS: measured on HOME-MacOS (v0.8.2 combined 5C/5D macOS
+#: acceptance: 931,446,674 bytes, 38,275 files, the 97 locked packages plus spaCy's English model, clone mode; APFS
+#: clones of the package cache share their blocks, so the new disk space used is smaller).
 ENVIRONMENT_BYTES_WINDOWS = 1_950_000_000
-ENVIRONMENT_BYTES_MACOS = 1_000_000_000
+ENVIRONMENT_BYTES_MACOS = 935_000_000
 
 
 def environment_bytes(platform: Optional[str] = None) -> int:

@@ -31,7 +31,7 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
-**Changed (the Chatterbox Turbo voices get their own uv-built environment and a Cancel that stops at once, v0.8.2 Phase 5D, 2026-11-28; Windows, agent-verified)**
+**Changed (the Chatterbox Turbo voices get their own uv-built environment and a Cancel that stops at once, v0.8.2 Phase 5D, 2026-11-28; Windows, agent-verified; on macOS the reduced base and the refusals accepted natively)**
 - The Chatterbox Turbo voice engine now lives in its own folder beside the app's environment, `.venv-engines\chatterbox`, installed by
   uv from a locked project that ships with the app (`scripts/tts/engines/chatterbox/`). It holds exactly the 113 packages v0.8.1 used for
   Chatterbox on Windows, the same versions and file hashes (chatterbox-tts 0.1.7, torch 2.6.0, numpy 1.26.4, transformers 5.2.0).
@@ -53,7 +53,7 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
   repair can never use or change the engine at the same time; a refused worker is reported as busy, never as damaged. The spaCy model's
   install honours the same lock.
 
-**Changed (the Kokoro voices get their own uv-built environment and a Cancel that stops at once on Windows, v0.8.2 Phase 5C, 2026-11-28; Windows, agent-verified; macOS owed)**
+**Changed (the Kokoro voices get their own uv-built environment and a Cancel that stops at once on Windows, v0.8.2 Phase 5C, 2026-11-28; Windows and, natively, macOS; agent-verified)**
 - The Kokoro voice engine now lives in its own folder beside the app's environment, `.venv-engines\kokoro`, installed by uv from a
   locked project that ships with the app (`scripts/tts/engines/kokoro/`). It holds exactly the packages v0.8.1 used for Kokoro: 99 on
   Windows, 97 on an Apple Silicon Mac, the same versions and file hashes (torch 2.6.0, numpy 1.26.4, transformers 5.2.0, kokoro 0.9.4).
@@ -68,6 +68,8 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
   of waiting for it to finish (measured: 0.06 s instead of 14 s), and nothing of the cancelled file is written. Narration speed and
   output are unchanged (measured on the same voice and text).
 - Internal: the verification gate's dependency check now runs `uv lock --check` on every uv project.
+- On a Mac (combined 5C/5D macOS acceptance): the voice setup now states the Kokoro engine's size as measured there, about
+  0.94 GB (it estimated 1.0 GB).
 
 **Changed (the OmniVoice voices get their own uv-built environment, v0.8.2 Phase 5B, 2026-11-28; Windows and, natively, macOS; agent-verified)**
 - The OmniVoice voice engine is now installed by uv into its own folder beside the app's environment, `.venv-engines\omnivoice`, from a

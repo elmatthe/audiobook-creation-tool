@@ -45,6 +45,14 @@
 > packages remain); the worker is Chatterbox's only route, with Windows Job-Object Cancel (D17 superseded for Chatterbox); its
 > environment has its own install-depth rule. No requirement changed. The record is under 5D; **next is one combined native macOS
 > acceptance of 5C and 5D on HOME-MacOS** (Handoff checklist), then Phase 6 on its own prompt.
+> **Revision 15 (2026-11-28, combined native macOS acceptance of 5C and 5D on HOME-MacOS; agent-run, one launch with the owner
+> away from the screen, not independently reviewed):** no production defect. Natively: the reduced 28-package base from a macOS ZIP of
+> `e8f0f02`; Kokoro through the production acquirer (97 packages plus spaCy's English model, clone, offline from the cache, proved,
+> receipt); the migration from a `710d2a1` base; repairs; the runtime locks; real Kokoro on CPU float32 with Cancel ending the worker's
+> process group in 0.11 s; Chatterbox refused and never offered; Qwen3 refused. Corrected: four stale or POSIX-only test defects of
+> 5C/5D and the macOS Kokoro size (now measured). Five Windows-only test bodies skip under reasons the darwin policy does not name: left
+> out of the selection, the policy unchanged (owner decision, Handoff). The record is under 5D; **next is Phase 6 on HOME-PC** on its
+> own prompt.
 > **Revision 5 amendment R1 (2026-11-25):** Phase 1A-1 failed independent review; the R1 remediation corrected its contracts without changing this architecture (record under 1A-1).
 > **Revision 5 amendment R3 (2026-11-27):** the R2 remediation failed its independent review; R3 corrected six bounded groups (startup and launch admission, synthetic outputs and stage 0, independent accounting and explained stops, privacy, the Qwen3 selfcheck, documentation) without changing this architecture (record under 1A-1).
 > **Revision 5 amendment R2 (2026-11-26):** the R1 remediation failed its independent review; after a compatibility discovery and planning stop, the owner decided D-R2-1 to D-R2-5 and R2 corrected the remaining contracts without changing this architecture (record under 1A-1).
@@ -758,7 +766,70 @@ Every checkpoint follows §2. Each is separately reviewed; sub-checkpoints are i
     removed. Gates: focused `2026-11-28_142526_focused_dc98` PASS on the final code and tests; quick `2026-11-28_142725_quick_613a` PASS
     on the commit's tree.
   - *Exit criteria on Windows: met, except that `C:\ACT-Dev` has no Chatterbox environment, so the real-wheel contract tests skip there
-    (owner decision, Handoff).* Owed: the combined native macOS acceptance of 5C and 5D (Handoff checklist); independent review.
+    (owner decision, Handoff).* Owed: the combined native macOS acceptance of 5C and 5D (Handoff checklist; done, below); independent review.
+- **Combined native macOS acceptance of 5C and 5D (Revision 15, 2026-11-28, HOME-MacOS: M4 Pro, arm64, macOS 27.0.1; candidate
+  `e8f0f02` fast-forwarded into the owner's checkout, the owner's uncommitted work and every protected location identical before and
+  after; agent-run, not independently reviewed).** Evidence (ignored, local): `files/dev-work/p5cd/ev/`.
+  - *Route:* one macOS ZIP built by `release.py` in a disposable LF clone (12,948,115 bytes, 221 members, SHA-256 `0f20527b...2ae5`;
+    base, Qwen3, OmniVoice, Kokoro and Chatterbox projects and locks, `LICENSE`, the 18 reference recordings; no environment, cache,
+    model, test or evidence; every member identical to the commit; LF; the two executable bits; VERSION 0.8.1) and extracted into a
+    disposable root. Its uv cache, FFmpeg 9.0.1, NLTK data and the verified Kokoro model are APFS clones of verified local copies (the
+    3B uv cache, the owner's store; never hard links). Stage 0 offline from the pinned archives (uv 0.13.10, CPython 3.12.15 build
+    20261009) in 2.5 s. Every helper ran with `-B` or `/usr/bin/python3 -I -B`.
+  - *Reduced base (user profile):* headless setup 8.1 s, offline: **28 packages** (as expected), RECORD clean, 172,312,168 bytes, 3,454
+    files, no hard link; no torch, Kokoro, spaCy, transformers, Chatterbox, scipy or OmniVoice importable; the app modules import none
+    of them. Dev profile later (offline, network denied): 33 distributions in 3.0 s. Offered: Edge, Kokoro, OmniVoice; first-run
+    choices Kokoro and OmniVoice; Chatterbox and Qwen3 refused by `require_offered` and Chatterbox's build refused before any uv command
+    or file. Warm launch preparation (three samples): stage 0's check 0.35 s plus the launcher's preparation 0.38 s. One consented Edge
+    smoke through the app's own Edge job (two short synthetic requests: a title and one sentence): published in 2.8 s, MP3 24 kHz mono
+    4.34 s, mean -21.0 dB.
+  - *Kokoro (production acquirer, `RealAcquirer.acquire` on the production plan and its consent):* 22.2 s in all: `uv venv`, 97
+    packages installed offline from the cache in 0.38 s, 12,204 files compiled, RECORD clean, the proof in the engine's interpreter,
+    the receipt; then the consented spaCy wheel (12,806,118 bytes, SHA-256 checked, kept in the store) installed into the engine. 98
+    distributions, every version equal to the frozen v0.8.1 macOS pins (torch 2.6.0, kokoro and misaki 0.9.4, spaCy 3.8.16,
+    en_core_web_sm 3.8.0, numpy 1.26.4, transformers 5.2.0, espeakng-loader 0.2.4, phonemizer-fork 3.3.2); interpreter the managed
+    CPython; identity and receipt clean; the plan afterwards ready, nothing to acquire. **Size: 931,446,674 bytes, 38,275 files** (1.03 GB
+    allocated; free space fell 0.32 GB, the rest shared with the cache): `kokoro_env.ENVIRONMENT_BYTES_MACOS` now 935,000,000 (was the
+    1.0 GB estimate). Dependency proof 4.1 s (English model yes; `weights` reads no, the known refs-layout wording).
+  - *Real Kokoro (`af_heart`, the production worker route, CPU float32 as before, 10 threads; synthetic texts of 231, 1,215 and 2,855
+    characters, since the Windows measurement texts are not on this Mac):* worker start and load 6.4 s (load 6.06 s, footprint 1.3 GB);
+    first audio 0.89 s for 13.7 s of audio (real-time factor 0.065); warm 0.79 s (0.058); 1,215 characters 4.18 s for 67.7 s (0.062);
+    one file through `kokoro_file_to_mp3` 4.1 s (MP3 24 kHz mono, 67.38 s, -26.2 dB) on the same worker; the worker is
+    `.venv-engines/kokoro/bin/python` in its own process group. **Cancel 1.0 s into the 2,855-character chunk: the run raised and the
+    worker's process group was gone in 0.107 s**, no output, an unrelated process alive, the lock free; the next request a new worker
+    (load 3.97 s). Release ended the group and freed the lock. No quality, word-coverage or parity claim.
+  - *Runtime locks (real worker):* while it ran, the lock was refused, a build was refused with no uv command and the receipt kept, and
+    a second worker was refused as `EngineBusy` (busy, not damaged) while the first kept serving; with the lock held as a build holds
+    it, a worker was refused as `EngineBusy`; after release a worker ran. The spaCy install, natively in the migration root: refused
+    while the lock was held (nothing run), held the lock while uv installed, released it.
+  - *Migration (disposable root from `710d2a1`: its base, 166 locked packages with Kokoro, torch, chatterbox-tts, gradio and
+    diffusers, 1.46 GB, built offline in 36.7 s; then the candidate's archive laid over it and the launcher's own path run):* 29.7 s:
+    Kokoro moved first (offline, 97 packages and spaCy from the kept wheel, proved), then the base sync removed 139 distributions
+    (28 left), the cache prune ran; no Chatterbox environment was built; the model and the kept wheel byte-identical. With the network
+    denied by a sandbox profile: the environment deleted and rebuilt by `rebuild_kokoro_engine` in 21.8 s; a missing receipt made whole
+    by the launch in 6.0 s; a damaged `misaki/__init__.py` (found by the RECORD check and the real proof; the cheap launch check trusts
+    its recorded proof by design) made a real conversion fail with nothing published, which forgot the record, and the next launch
+    repaired it in 12.4 s (four packages from the cache), the file's hash restored, RECORD and proof clean.
+  - *Launch (owner-approved `open` of the copy's `.command`):* the copy's own `launcher.py` on its own `.venv`; its log: environment
+    healthy, FFmpeg verified, Kokoro health-check ok; the app process loaded no engine library. **The owner was away from the screen**,
+    so the window's engine list was not observed (the same list is proven above from the app's code); the app was ended by a macOS
+    Quit request to its exact pid at the owner's approval, and nothing of the copy remained.
+  - *Gate (disposable checkout: the copy turned into a clean `e8f0f02` checkout, dev profile):* quick `2026-11-28_185904_quick_cde1`
+    PASS; focused `2026-11-28_185952_focused_357e` **FAIL, kept** (731 executed: 688 passed, 37 failed, 6 skipped, 5 unexpected).
+    Classified: two `test_kokoro_health.py` tests stale since 5D (the base no longer holds srsly or scipy), the POSIX-only parent-flow
+    parity test (5C: the in-process route's monkeypatch outlived it), the real-installation planning test (a receipt-vouched Kokoro is
+    ready by design since 5C) -- all corrected; 32 `test_optional_setup_acquisition.py` ids that ask as Windows (`msvcrt`), 31 of them
+    identical on a `6f08bee` worktree (direct, 24 s) and one new 5D test in the same Windows-shaped fixture (its behaviour proved
+    natively above); five Windows-only bodies skipping by their own reasons. On the corrected tree: focused
+    `2026-11-28_190617_focused_004d` **PASS** (175 requested selectors: ten modules whole plus named functions of the other four; 694
+    executed, 693 passed, one policy-named skip; the real Kokoro proof passed against the real environment in 8.5 s; 55 s) and quick
+    `2026-11-28_190717_quick_f936` PASS. Excluded by function: `test_optional_tts_setup.py` 48 functions (the 87 documented ids),
+    `test_optional_setup_acquisition.py` 29 functions (the 32 ids), the five Windows-only bodies. Routine verification about 4 minutes.
+  - *Downloads:* the spaCy wheel (12.8 MB) and the two Edge requests; no package, Python, uv, model, FFmpeg or NLTK download. Free space
+    never below about 515 GiB at the points measured; the disposable roots and this session's failed-run gate scratch (`act-gate/f6e5`) removed (1.34 GiB physical).
+  - *Owed on Windows at the start of Phase 6:* focused `test_kokoro_health.py`, `test_kokoro_env.py`, `test_local_engine_worker.py` and
+    `test_optional_tts_setup.py::test_planning_the_real_installation_is_read_only_offline_and_never_claims_unproved_health` on
+    `C:\ACT-Dev` (which has a Kokoro environment).
 
 ### 6 — End-to-end migration, recovery and legacy retirement
 
