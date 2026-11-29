@@ -721,32 +721,176 @@ def test_a_reused_worker_keeps_its_temporary_folder_and_the_next_worker_gets_a_n
     assert second != first and second.is_dir() and not first.exists()
 
 
-@pytest.mark.parametrize("members_ended", [True, None, False], ids=["all-ended", "none-recorded", "one-still-ending"])
-def test_the_folder_is_removed_only_when_every_process_of_the_worker_has_ended(tmp_path, members_ended):
-    """v0.8.2 Phase 8 Windows follow-up, found natively: the job counted its processes ended while the venv launcher's
-    interpreter -- the one with the eSpeak library copies mapped -- was still ending, so the removal failed silently and
-    the folder stayed. Now the host waits for each member's own end; a worker with a member not proved ended keeps its
-    folder, and says so, instead of a removal that cannot have happened."""
-    from shared import child_ownership
+# --------------------------------------------------------------------------- #
+#  v0.8.2 Phase 9B-1 (independent finding 9A-02): the Windows retirement decision, proved before the folder goes
+#
+#  The Phase 8 Windows follow-up (found natively) waited for each member of the worker's job before removing its folder,
+#  but took a membership it could not read, an empty one and a partial one as "nothing to wait for", and reported the
+#  worker ended (GROUP_ENDED) whenever its venv launcher had exited. These run the production host methods
+#  (``_reap_quietly`` -> ``_end_job`` -> ``ProcessJob.end_and_confirm`` -> ``_retired``) with the Windows route chosen,
+#  a stand-in kernel (job_kernel_standin.py) and a stand-in launcher, on every platform; no real process is touched.
+# --------------------------------------------------------------------------- #
+import io  # noqa: E402
+import subprocess  # noqa: E402
 
+import job_kernel_standin as ks  # noqa: E402
+
+
+class _Leader:
+    """The worker's venv launcher as its ``Popen`` looks to the host: in a (stand-in) job, with its own folder."""
+
+    def __init__(self, job, folder, *, code: int = 1, reaped: bool = True) -> None:
+        self.pid, self.returncode, self.stdout, self.stderr = 4242, None, None, None
+        self.stdin = io.BytesIO()
+        self.act_job, self.act_temp = job, folder
+        self._code, self._reaped = code, reaped
+
+    def wait(self, timeout=None):
+        if not self._reaped:
+            raise subprocess.TimeoutExpired("venv launcher", timeout)
+        self.returncode = self._code
+        return self._code
+
+    def poll(self):
+        return self.returncode
+
+    def kill(self):
+        pass
+
+
+@pytest.fixture
+def windows_end(monkeypatch, tmp_path):
+    """A host on the Windows route whose worker is a stand-in launcher in a job on a stand-in kernel, with its own
+    temporary folder (a library copy inside) and, beside it, a bystander folder that is not the worker's."""
+    monkeypatch.setattr(hosts, "_on_windows", lambda: True)
     folder = tmp_path / "act-kokoro-worker-temp-x"
     (folder / "tmpcopy").mkdir(parents=True)
     (folder / "tmpcopy" / "espeak-ng.dll").write_bytes(b"\0")
+    bystander = tmp_path / "act-kokoro-worker-temp-bystander"
+    bystander.mkdir()
+    (bystander / "keep.txt").write_text("not this worker's", encoding="utf-8")
 
-    class Ended:
-        pid, returncode, stdout, stderr = 4242, 1, None, None
-        act_temp = folder
-        act_members_ended = members_ended
+    def make(kernel: ks.StandInKernel, *, job: bool = True, **leader):
+        logs: list[str] = []
+        host = hosts.WorkerHost("kokoro", sample_rate=24000, owner=object(), log=logs.append)
+        proc = host._proc = _Leader(ks.job_with(kernel) if job else None, folder, **leader)
+        return host, proc, logs
 
-    host = hosts.WorkerHost("kokoro", sample_rate=24000, owner=object())
-    proc = host._proc = Ended()
-    host._retired(proc, child_ownership.GROUP_ENDED, 1)
-    if members_ended is False:
-        assert folder.is_dir(), "a folder a still-ending process may hold is never reported removed"
-        assert [e.name for e in host.history] == ["temp-kept"]
+    make.folder, make.bystander = folder, bystander  # type: ignore[attr-defined]
+    return make
+
+
+def _names(host) -> list[str]:
+    return [event.name for event in host.history]
+
+
+@pytest.mark.parametrize("row", ["query-raises", "empty-but-unverified", "partial-signalled", "unsignalled"])
+def test_9a_02_baseline_rows_neither_remove_the_folder_nor_report_the_worker_ended(windows_end, row):
+    """The four rows of the independent reproduction (9A-02), now: no removal, no GROUP_ENDED, the folder kept and the
+    retirement reported unconfirmed through the existing route (the history, the log and ``Retired.problem``)."""
+    kernel = ks.StandInKernel([101, 102, 103])
+    if row == "query-raises":
+        kernel.query_raises = OSError(5, "stand-in refusal")
+    elif row == "empty-but-unverified":
+        kernel.report_assigned, kernel.report_listed = 3, 0
+    elif row == "partial-signalled":
+        kernel.report_assigned, kernel.report_listed = 3, 1
     else:
-        assert not folder.exists()
-        assert "temp-kept" not in [e.name for e in host.history]
+        kernel.wait_result = {102: ks.WAIT_TIMEOUT}
+    host, proc, logs = windows_end(kernel)
+    retired = host._reap_quietly()
+    from shared import child_ownership
+
+    assert retired.group != child_ownership.GROUP_ENDED and retired.problem()
+    assert windows_end.folder.is_dir(), "never removed without proof that every process of the worker has ended"
+    assert (windows_end.bystander / "keep.txt").is_file()
+    assert "temp-kept" in _names(host) and "unconfirmed" in _names(host) and "temp-removed" not in _names(host)
+    cleanup = host.last_cleanup
+    assert cleanup is proc.act_cleanup and not cleanup.termination_confirmed and cleanup.termination_problem
+    assert cleanup.retained and cleanup.removed is None and cleanup.unresolved
+    assert any("could not be confirmed stopped" in line for line in logs)
+    assert kernel.terminated == 1 and kernel.every_process_handle_closed_once()
+    assert kernel.closed.count(ks.JOB) == 1, "the job is still closed (kill on close stays the ownership protection)"
+    assert host._proc is None
+
+
+@pytest.mark.parametrize("members", [[101, 102, 103], []], ids=["every-member-ended", "job-proved-empty"])
+def test_a_confirmed_retirement_removes_only_the_workers_own_folder_and_says_so(windows_end, members):
+    kernel = ks.StandInKernel(members)
+    host, proc, logs = windows_end(kernel)
+    retired = host._reap_quietly()
+    from shared import child_ownership
+
+    assert retired.group == child_ownership.GROUP_ENDED and retired.problem() is None and retired.returncode == 1
+    assert not windows_end.folder.exists() and (windows_end.bystander / "keep.txt").is_file()
+    assert "temp-removed" in _names(host) and "temp-kept" not in _names(host) and "unconfirmed" not in _names(host)
+    cleanup = host.last_cleanup
+    assert cleanup.termination_confirmed and not cleanup.retained and cleanup.removed is True
+    assert not cleanup.unresolved and cleanup.folder == str(windows_end.folder)
+    assert proc.act_job_end.confirmed and kernel.every_process_handle_closed_once()
+    assert kernel.closed.count(ks.JOB) == 1 and not logs
+
+
+def test_confirmed_termination_with_a_folder_that_would_not_go_is_unresolved_cleanup_not_success(windows_end,
+                                                                                                monkeypatch):
+    """The worker is proved ended, so its retirement is clean -- but the folder's removal failed, and that is reported
+    (noted, logged, ``unresolved``), never as a cleanup that happened."""
+    import shutil
+
+    def refuse(path, *args, onexc=None, **kwargs):
+        onexc(os.unlink, str(path), PermissionError(13, "stand-in: the file is in use"))
+
+    monkeypatch.setattr(shutil, "rmtree", refuse)
+    host, _proc, logs = windows_end(ks.StandInKernel([101, 102]))
+    retired = host._reap_quietly()
+
+    assert retired.problem() is None, "the worker itself was proved ended"
+    assert windows_end.folder.is_dir()
+    cleanup = host.last_cleanup
+    assert cleanup.termination_confirmed and not cleanup.retained
+    assert cleanup.removed is False and "in use" in cleanup.removal_problem and cleanup.unresolved
+    assert "temp-remove-failed" in _names(host) and "temp-removed" not in _names(host)
+    assert any("could not be removed" in line for line in logs)
+
+
+def test_a_launcher_not_reaped_in_time_is_not_a_confirmed_end(windows_end):
+    host, _proc, _logs = windows_end(ks.StandInKernel([101, 102]), reaped=False)
+    retired = host._reap_quietly()
+    assert retired.returncode is None and retired.problem()
+    assert windows_end.folder.is_dir() and host.last_cleanup.retained
+
+
+def test_a_worker_with_no_job_is_never_taken_as_ended(windows_end):
+    host, proc, _logs = windows_end(ks.StandInKernel([]), job=False)
+    retired = host._reap_quietly()
+    assert retired.problem() and windows_end.folder.is_dir()
+    assert not proc.act_job_end.confirmed and host.last_cleanup.retained
+
+
+@pytest.mark.parametrize("proved", [True, False], ids=["proved-ended", "not-proved"])
+def test_a_cancel_is_clean_only_when_the_retirement_was_proved(windows_end, proved):
+    kernel = ks.StandInKernel([101, 102])
+    if not proved:
+        kernel.open_error[102] = ks.ERROR_INVALID_PARAMETER
+    host, _proc, _logs = windows_end(kernel)
+    if proved:
+        with pytest.raises(ConversionCancelled):
+            host._cancel()
+    else:
+        with pytest.raises(hosts.LocalEngineFailed, match="could not be confirmed stopped"):
+            host._cancel()
+
+
+def test_a_repeated_end_keeps_the_workers_own_answer_and_ends_its_job_once(windows_end):
+    kernel = ks.StandInKernel([101, 102])
+    kernel.wait_result = {102: ks.WAIT_FAILED}
+    host, proc, _logs = windows_end(kernel)
+    _seconds, first = host._end("cancel", proc)
+    _seconds, second = host._end("cancel", proc)
+    assert second is first and first.problem(), "an unconfirmed end never turns into a clean one on a second request"
+    assert host.kill("again") == 0.0 and host.last_end is first
+    assert kernel.terminated == 1 and kernel.closed.count(ks.JOB) == 1 and kernel.every_process_handle_closed_once()
+    assert "could not be waited on" in proc.act_job_end.problem and windows_end.folder.is_dir()
 
 
 def test_the_espeak_fallback_link_stays_in_the_apps_temp_folder_not_the_workers(stub, system_temp):

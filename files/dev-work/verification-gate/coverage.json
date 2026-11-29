@@ -4541,7 +4541,9 @@
             "WorkerHost._worker_temp",
             "WorkerHost._remove_temp",
             "WorkerHost._end_job",
-            "WorkerHost._retired"
+            "WorkerHost._retired",
+            "WorkerHost._settle_temp",
+            "WorkerCleanup"
           ]
         },
         {
@@ -4553,8 +4555,11 @@
         {
           "path": "scripts/tts/qwen3_process.py",
           "symbols": [
-            "ProcessJob.member_handles",
-            "wait_members_ended"
+            "ProcessJob.capture_members",
+            "ProcessJob.end_and_confirm",
+            "ProcessJob.terminate",
+            "Membership",
+            "JobEnd"
           ]
         }
       ],
@@ -4565,14 +4570,16 @@
         "On macOS (v0.8.x P2) there is at most one local-engine worker process; it stays loaded between the files of a run and while paused, choosing a voice of another engine releases it unless it is serving a run, and closing the app ends it with the app's other owned children.",
         "On macOS (v0.8.x P5-D) an engine switch's close asks the worker to exit, waits for that exit without reaping it, then ends its process group and only then reaps it: nothing the worker started outlives it, and output held open by a leftover cannot hang the close.",
         "On macOS (v0.8.x P5-D-R1) choosing a voice of another engine also retires a worker that has already exited on its own -- its process group is ended, then it is reaped, off the panel's thread -- instead of leaving what it started to the next run of its engine or the app's end; and a worker whose identity could not be recorded when it started is never admitted: its group is never signalled, its leader alone is ended through Popen's guarded kill before it runs and reaped, and the file fails saying the voice engine could not be started under the app's control.",
-        "v0.8.2 Phase 8: each local-engine worker's TMPDIR/TEMP/TMP is a folder its host made for it in the app's temp folder and removes once the worker is confirmed ended (Cancel, a kill, an engine switch, the app's orderly end), so the phonemizer's eSpeak library copies never outlive it; nothing else in the temp folder is touched and the installation's eSpeak fallback link stays in the app's temp folder. On Windows (the Phase 8 Windows follow-up, found natively) the folder is removed only once every process of the worker's job -- the venv launcher's interpreter included, which ends after the job already counts it ended -- is proved ended by its own handle (bounded); a member not proved ended leaves the folder, noted, never a removal that cannot have happened"
+        "v0.8.2 Phase 8: each local-engine worker's TMPDIR/TEMP/TMP is a folder its host made for it in the app's temp folder and removes once the worker is confirmed ended (Cancel, a kill, an engine switch, the app's orderly end), so the phonemizer's eSpeak library copies never outlive it; nothing else in the temp folder is touched and the installation's eSpeak fallback link stays in the app's temp folder. On Windows (the Phase 8 Windows follow-up, found natively) the folder is removed only once every process of the worker's job -- the venv launcher's interpreter included, which ends after the job already counts it ended -- is proved ended by its own handle (bounded); a member not proved ended leaves the folder, noted, never a removal that cannot have happened",
+        "v0.8.2 Phase 9B-1 (independent finding 9A-02): on Windows a worker is reported ended (GROUP_ENDED), and its own temporary folder removed, only when ProcessJob.end_and_confirm proves it within one bound: the job's members read completely before termination (the OS's two counts agree, each listed process opened and proved a member, none joined while it was read), TerminateJobObject succeeded, every member's handle signalled (WAIT_FAILED kept apart from a timeout), a process that joined before termination found and waited for too, no active process left, and the venv launcher reaped; every handle opened is closed exactly once. Anything less keeps the folder and reports the worker not confirmed stopped (a Cancel then fails the file), never a clean end because the launcher exited. A removal that fails after a confirmed end is reported (temp-remove-failed, the log, WorkerHost.last_cleanup), never taken for a cleanup that happened. macOS (process groups) keeps its removal rule; only the removal's result is now reported there too."
       ],
       "selection": [
         "files/tests/test_worker_limits.py",
         "files/tests/test_tts_worker_concurrency.py",
         "files/tests/test_qwen3_gui.py",
         "files/tests/test_local_engine_worker.py",
-        "files/tests/test_synthesis_worker_group_retirement.py"
+        "files/tests/test_synthesis_worker_group_retirement.py",
+        "files/tests/test_qwen3_process.py"
       ],
       "journeys": [],
       "verification": {
@@ -4623,15 +4630,143 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_local_engine_worker.py::test_the_folder_is_removed_only_when_every_process_of_the_worker_has_ended[all-ended]"
+            "test": "files/tests/test_qwen3_process.py::test_a_complete_membership_that_all_ended_is_confirmed_and_every_handle_is_closed_once"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_local_engine_worker.py::test_the_folder_is_removed_only_when_every_process_of_the_worker_has_ended[none-recorded]"
+            "test": "files/tests/test_qwen3_process.py::test_a_job_proved_empty_by_the_os_is_confirmed"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_local_engine_worker.py::test_the_folder_is_removed_only_when_every_process_of_the_worker_has_ended[one-still-ending]"
+            "test": "files/tests/test_qwen3_process.py::test_a_membership_that_could_not_be_read_is_never_confirmed_and_the_job_is_still_ended[query-fails]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_qwen3_process.py::test_a_membership_that_could_not_be_read_is_never_confirmed_and_the_job_is_still_ended[more-data]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_qwen3_process.py::test_a_membership_that_could_not_be_read_is_never_confirmed_and_the_job_is_still_ended[query-raises]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_qwen3_process.py::test_a_list_whose_counts_disagree_is_incomplete_even_when_what_it_held_ended[advertised-but-empty]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_qwen3_process.py::test_a_list_whose_counts_disagree_is_incomplete_even_when_what_it_held_ended[partial]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_qwen3_process.py::test_a_list_whose_counts_disagree_is_incomplete_even_when_what_it_held_ended[overflow]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_qwen3_process.py::test_a_list_whose_counts_disagree_is_incomplete_even_when_what_it_held_ended[more-listed-than-assigned]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_qwen3_process.py::test_a_member_whose_identity_cannot_be_proved_leaves_the_retirement_unconfirmed[open-fails]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_qwen3_process.py::test_a_member_whose_identity_cannot_be_proved_leaves_the_retirement_unconfirmed[not-in-the-job]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_qwen3_process.py::test_a_member_whose_identity_cannot_be_proved_leaves_the_retirement_unconfirmed[membership-check-fails]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_qwen3_process.py::test_a_member_whose_identity_cannot_be_proved_leaves_the_retirement_unconfirmed[membership-check-raises]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_qwen3_process.py::test_a_process_that_joined_while_the_members_were_read_is_not_a_complete_reading"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_qwen3_process.py::test_a_process_that_joined_before_termination_and_is_still_listed_is_waited_for_too"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_qwen3_process.py::test_a_process_that_joined_before_termination_and_left_the_list_cannot_be_accounted_for"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_qwen3_process.py::test_a_failed_termination_is_never_confirmed_even_when_every_member_ended"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_qwen3_process.py::test_an_unsignalled_member_is_a_timeout_within_one_shared_budget_not_one_per_process"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_qwen3_process.py::test_a_failed_wait_is_reported_as_such_not_as_a_timeout"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_qwen3_process.py::test_a_job_that_still_counts_an_active_process_is_not_confirmed"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_qwen3_process.py::test_a_closed_job_proves_nothing"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_qwen3_process.py::test_a_reading_returns_proved_members_and_says_why_one_is_incomplete"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_qwen3_process.py::test_terminate_reports_whether_the_kernel_did_it"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_9a_02_baseline_rows_neither_remove_the_folder_nor_report_the_worker_ended[query-raises]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_9a_02_baseline_rows_neither_remove_the_folder_nor_report_the_worker_ended[empty-but-unverified]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_9a_02_baseline_rows_neither_remove_the_folder_nor_report_the_worker_ended[partial-signalled]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_9a_02_baseline_rows_neither_remove_the_folder_nor_report_the_worker_ended[unsignalled]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_a_confirmed_retirement_removes_only_the_workers_own_folder_and_says_so[every-member-ended]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_a_confirmed_retirement_removes_only_the_workers_own_folder_and_says_so[job-proved-empty]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_confirmed_termination_with_a_folder_that_would_not_go_is_unresolved_cleanup_not_success"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_a_launcher_not_reaped_in_time_is_not_a_confirmed_end"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_a_worker_with_no_job_is_never_taken_as_ended"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_a_cancel_is_clean_only_when_the_retirement_was_proved[proved-ended]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_a_cancel_is_clean_only_when_the_retirement_was_proved[not-proved]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_a_repeated_end_keeps_the_workers_own_answer_and_ends_its_job_once"
           }
         ]
       },
@@ -29855,7 +29990,7 @@
     "scripts/tts/ffmpeg_watch.py": "cb4a685e0c3e56c3967abae95a87389c355dd1fbfdf88357b1a5923b3dddc192",
     "scripts/tts/generate_voice_samples.py": "a8dcf9947fb3a215f51f14c0544d0df836817a48f207c431454df3704866a72e",
     "scripts/tts/kokoro_synth.py": "f673d839aa52fd6544d93fe8b26b1fb1fb282cae608ee7566f09fb7915725da0",
-    "scripts/tts/local_engine_host.py": "7c34e7b736d51706831952869e0214d0e243789ce4c349c5455bdf8715813432",
+    "scripts/tts/local_engine_host.py": "bb41a309f0eec6933c03e0547accd12327f89bef2477eae5e59241f63db903e8",
     "scripts/tts/local_engine_worker.py": "772eb6298483867d57b42cbe9441bf06328f9bda53307bc4bccf388975638702",
     "scripts/tts/model_assets.py": "71655dda37e1648f82778b640446c4af839503007b0f1be905e050eb0fb48f94",
     "scripts/tts/omnivoice_runtime.py": "ca671fb3c5270d6c1576dd9fafe440fe9ba956adcafb011e6a83fa300f08c940",
@@ -29874,7 +30009,7 @@
     "scripts/tts/qwen3_clone_setup.py": "58d4109a90738a13cafb5c4ab14a4fb7deebf04d07baa905ab78df2d90049471",
     "scripts/tts/qwen3_clone_setup_ui.py": "a987c97ecb77ac9ae162ebea4784e08104fdc63a2e2589fdb786fabf8554e4b2",
     "scripts/tts/qwen3_install_ui.py": "c35b9278ef2e2338385a6f4e7a01bea9bdee10f718116ec086d98103889185c0",
-    "scripts/tts/qwen3_process.py": "4fd572bbf25a545fe5ebf7547c25185d8b4c8d8fed83a4676d82bf216a51044b",
+    "scripts/tts/qwen3_process.py": "f0b53cc0c1c7b1807484bb50dd2b6be0045d8a466fabe7ed02ca222290acf6c3",
     "scripts/tts/qwen3_runtime.py": "972136251f67318b534b70a7a28d97c9caa26c9be36b7a751cbf361d43efdba0",
     "scripts/tts/qwen3_setup.py": "128aca694830d178f26620152360550ba40a5ae8914c3c683c844fe4e98794f1",
     "scripts/tts/qwen3_synth.py": "5268d3b7e2a8096de6696d75c6056b04ca124ffd04d3773ee87f5aa3689687aa",

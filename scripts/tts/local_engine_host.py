@@ -222,6 +222,25 @@ class HostEvent:
     detail: dict
 
 
+@dataclass(frozen=True)
+class WorkerCleanup:
+    """How a retired worker's own temporary folder was settled (v0.8.2 Phase 9B-1, independent finding 9A-02), kept
+    apart from how the worker itself was retired (``child_ownership.Retired``): whether its end was confirmed, whether
+    its folder was kept for want of that proof, and whether a removal that was attempted really removed it."""
+
+    termination_confirmed: bool
+    termination_problem: str  # why the end was not confirmed ("" when it was)
+    folder: Optional[str]  # the worker's own temporary folder, or None when it had none
+    retained: bool = False  # kept because the worker's end was not confirmed
+    removed: Optional[bool] = None  # None: no removal was attempted
+    removal_problem: str = ""
+
+    @property
+    def unresolved(self) -> bool:
+        """True while the folder may still be there: kept, or a removal that did not remove it."""
+        return self.retained or self.removed is False
+
+
 class WorkerHost:
     """One worker for one engine. Requests are made one at a time (each engine's ceiling is one file at a time)."""
 
@@ -257,6 +276,8 @@ class WorkerHost:
         self._end_lock = threading.Lock()  # one end of a worker at a time (a Cancel and a run's own end can meet)
         #: How the last worker this host ended was retired (``child_ownership.Retired``), or None.
         self.last_end = None
+        #: How that worker's own temporary folder was settled (:class:`WorkerCleanup`), or None.
+        self.last_cleanup: Optional[WorkerCleanup] = None
 
     # -- state ----------------------------------------------------------------------------------------------------
     def _note(self, name: str, **detail) -> None:
@@ -350,14 +371,23 @@ class WorkerHost:
         return folder
 
     @staticmethod
-    def _remove_temp(proc, folder: Optional[Path] = None) -> None:
+    def _remove_temp(proc, folder: Optional[Path] = None) -> tuple[bool, str]:
         """Remove the worker's own temporary folder (:meth:`_worker_temp`) -- that folder only, never anything else in
-        the temp folder. Only for a worker that is no longer running. Never raises."""
+        the temp folder. Only for a worker that is no longer running. Never raises. Returns ``(removed, why not)``:
+        removed only when the folder is really gone afterwards (v0.8.2 Phase 9B-1; it was ``ignore_errors``)."""
         folder = folder if folder is not None else getattr(proc, "act_temp", None)
-        if folder is not None:
-            import shutil
+        if folder is None:
+            return True, ""
+        import shutil
 
-            shutil.rmtree(folder, ignore_errors=True)
+        errors: list = []
+        try:
+            shutil.rmtree(folder, onexc=lambda _call, path, exc: errors.append(f"{path}: {exc}"))
+        except Exception as exc:  # noqa: BLE001 - never raises; the folder's presence below is the answer
+            errors.append(f"{type(exc).__name__}: {exc}")
+        if os.path.lexists(folder):
+            return False, (errors[0] if errors else "it is still there")[:300]
+        return True, ""
 
     def _start(self, cancel_check: Optional[Callable[[], bool]] = None) -> None:
         env = dict(os.environ if self._env is None else self._env)
@@ -629,39 +659,77 @@ class WorkerHost:
             return self._retired(proc, group, returncode)
 
     def _end_job(self, proc: subprocess.Popen) -> tuple[str, Optional[int]]:
-        """Windows: terminate the worker's own Job Object -- the worker and everything it started, at once -- and wait
-        (bounded) for the worker. Only this job is terminated; nothing else is looked up or signalled."""
+        """Windows: terminate the worker's own Job Object -- the worker and everything it started, at once -- and prove
+        that every process it held has ended (``ProcessJob.end_and_confirm``), all within one bound
+        (:data:`GROUP_END_BOUND_S` + :data:`REAP_BOUND_S`). Only this job is terminated; nothing else is looked up or
+        signalled.
+
+        v0.8.2 Phase 8, found natively: the job counts its processes ended, and the venv launcher (this Popen) has
+        exited, while the interpreter it started -- the one holding the engine's libraries mapped -- is still ending.
+        v0.8.2 Phase 9B-1 (independent finding 9A-02): the worker is reported ended (``GROUP_ENDED``) only when that
+        proof is complete and the launcher was reaped; a membership that could not be read completely, a termination
+        that failed, a member that did not signal in time or a wait that failed is ``GROUP_REMAINING`` -- the launcher's
+        exit alone is never taken for the end of what it started. The proof is kept as ``proc.act_job_end``."""
         from shared import child_ownership
         from tts import qwen3_process
 
+        deadline = time.monotonic() + GROUP_END_BOUND_S + REAP_BOUND_S
         with contextlib.suppress(OSError, ValueError, AttributeError):
             proc.stdin.close()  # type: ignore[union-attr]
         job = getattr(proc, "act_job", None)
-        members: list = []
         if job is not None:
-            with contextlib.suppress(OSError, AttributeError):
-                members = job.member_handles()  # every process of the job, by handle, before it is ended
-            with contextlib.suppress(OSError):
-                job.terminate()
-        else:  # never admitted without one (require_job): only a test's stand-in gets here
+            try:
+                ending = job.end_and_confirm(deadline)
+            except Exception as exc:  # noqa: BLE001 - never raises; an end that could not be proved is unconfirmed
+                ending = qwen3_process.JobEnd(False, problems=[f"its job could not be ended ({exc})"])
+        else:  # never admitted without one (require_job): only a test's stand-in gets here, and nothing proves its end
             with contextlib.suppress(OSError):
                 proc.kill()
+            ending = qwen3_process.JobEnd(False, problems=["it has no Job Object, so nothing proves what it started "
+                                                           "has ended"])
         try:
-            returncode = proc.wait(timeout=GROUP_END_BOUND_S + REAP_BOUND_S)
+            returncode = proc.wait(timeout=max(0.0, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
             returncode = None
-        # v0.8.2 Phase 8, found natively on Windows: the job counts its processes ended, and the venv launcher (this
-        # Popen) has exited, while the interpreter it started -- the one holding the engine's libraries mapped -- is
-        # still ending, so the worker's temporary folder could not be removed yet. Each member's own end is waited for
-        # (bounded); only a worker all of whose processes are proved ended has its folder removed (_retired).
-        proc.act_members_ended = (  # type: ignore[attr-defined]
-            qwen3_process.wait_members_ended(members, REAP_BOUND_S) if members else None)
-        qwen3_process.release(proc)  # closes the job's handle: anything still in it is killed with it
-        return (child_ownership.GROUP_ENDED if returncode is not None else child_ownership.GROUP_REMAINING), returncode
+        proc.act_job_end = ending  # type: ignore[attr-defined]
+        qwen3_process.release(proc)  # closes the job's handle: anything still in it is killed with it (proves nothing)
+        confirmed = returncode is not None and ending.confirmed
+        return (child_ownership.GROUP_ENDED if confirmed else child_ownership.GROUP_REMAINING), returncode
+
+    def _settle_temp(self, proc: subprocess.Popen, returncode: Optional[int]) -> "WorkerCleanup":
+        """The worker's own temporary folder, once it is retired (v0.8.2 Phase 9B-1): removed only when the worker is
+        confirmed ended, otherwise kept; and a removal that failed is said, never taken for a cleanup that happened.
+
+        Windows: confirmed means its job's proof (``act_job_end``, :meth:`_end_job`) and its launcher reaped. Elsewhere
+        (unchanged): the worker reaped, its group ended first (:meth:`_reap_quietly`)."""
+        folder = getattr(proc, "act_temp", None)
+        ending = getattr(proc, "act_job_end", None)
+        if ending is not None or _on_windows():
+            confirmed = returncode is not None and ending is not None and ending.confirmed
+            why = ("" if confirmed else ending.problem if ending is not None and not ending.confirmed
+                   else "its launcher was not reaped in time" if returncode is None else "its job was never ended")
+        else:
+            confirmed, why = returncode is not None, "" if returncode is not None else "it was not reaped in time"
+        if not confirmed:
+            if folder is not None:
+                self._note("temp-kept", pid=proc.pid, folder=str(folder))
+            return WorkerCleanup(False, why, None if folder is None else str(folder), retained=folder is not None)
+        if folder is None:
+            return WorkerCleanup(True, "", None)
+        removed, problem = self._remove_temp(proc)
+        if removed:
+            self._note("temp-removed", pid=proc.pid, folder=str(folder))
+        else:
+            self._note("temp-remove-failed", pid=proc.pid, folder=str(folder), problem=problem)
+            with contextlib.suppress(Exception):
+                self.log(f"The {engine_name(self.engine)} voice engine has stopped, but its temporary folder {folder} "
+                         f"could not be removed: {problem}.")
+        return WorkerCleanup(True, "", str(folder), removed=removed, removal_problem=problem)
 
     def _retired(self, proc: subprocess.Popen, group: str, returncode: Optional[int]):
         """The common end of :meth:`_reap_quietly` (under its lock): the worker's output read to its end within
-        :data:`OUTPUT_EOF_S`, its streams closed once their readers finished, and how it was retired recorded."""
+        :data:`OUTPUT_EOF_S`, its streams closed once their readers finished, its temporary folder settled
+        (:meth:`_settle_temp`), and how it was retired recorded."""
         from shared import child_ownership
 
         until = time.monotonic() + OUTPUT_EOF_S
@@ -676,11 +744,9 @@ class WorkerHost:
         if not _on_windows():  # Windows registers no worker with a containment owner (a Job Object holds it)
             with contextlib.suppress(Exception):
                 self._containment().forget(proc)
-        if returncode is not None and getattr(proc, "act_members_ended", None) is not False:
-            # ended and reaped -- on Windows every process of its job too -- so nothing of it still uses that folder
-            self._remove_temp(proc)
-        elif returncode is not None:  # Windows: a member of its job not proved ended in time; the folder is left
-            self._note("temp-kept", pid=proc.pid, folder=str(getattr(proc, "act_temp", None)))
+        cleanup = self._settle_temp(proc, returncode)
+        self.last_cleanup = cleanup
+        proc.act_cleanup = cleanup  # type: ignore[attr-defined]
         self._proc = None
         self.loaded.clear()
         retired = child_ownership.Retired(returncode=returncode, group=group, output_open=output_open)
@@ -688,7 +754,8 @@ class WorkerHost:
         proc.act_retired = retired  # type: ignore[attr-defined]  # v0.8.x P5-D-R2: this worker's own answer
         problem = retired.problem()
         if problem:
-            self._note("unconfirmed", pid=proc.pid, group=group, output_open=output_open)
+            detail = cleanup.termination_problem
+            self._note("unconfirmed", pid=proc.pid, group=group, output_open=output_open, detail=detail)
             with contextlib.suppress(Exception):  # v0.8.x P5-I-R3: no run settles clean while it may still run
                 from shared import subprocess_utils
 
@@ -696,7 +763,7 @@ class WorkerHost:
                                                  f"{engine_name(self.engine)} voice engine worker")
             with contextlib.suppress(Exception):
                 self.log(f"The {engine_name(self.engine)} voice engine (pid {proc.pid}) could not be confirmed "
-                         f"stopped: {problem}.")
+                         f"stopped: {problem}" + (f" ({detail})" if detail else "") + ".")
         return retired
 
     def _end(self, reason: str, worker: Optional[subprocess.Popen] = None):

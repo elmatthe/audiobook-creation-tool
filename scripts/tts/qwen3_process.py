@@ -30,6 +30,7 @@ import subprocess
 import sys
 import time
 from ctypes import wintypes
+from dataclasses import dataclass, field
 from typing import Optional
 
 from shared import subprocess_utils
@@ -98,27 +99,49 @@ def _kernel32():
 _JOB_OBJECT_BASIC_PROCESS_ID_LIST_CLASS = 3
 _SYNCHRONIZE = 0x00100000
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-_WAIT_OBJECT_0 = 0
+_WAIT_OBJECT_0 = 0x00000000
+_WAIT_TIMEOUT = 0x00000102
+_WAIT_FAILED = 0xFFFFFFFF
+_ERROR_MORE_DATA = 234
 #: Room for this many members in one process-id query; a worker's job holds three (the venv launcher, its interpreter
-#: and their console host).
+#: and their console host). A job with more is read as incomplete, never as the first 64.
 _MEMBER_QUERY_LIMIT = 64
+#: What :meth:`ProcessJob.end_and_confirm` records for a member whose own handle signalled.
+ENDED = "ended"
 
 
-def wait_members_ended(members: list, timeout_s: float) -> bool:
-    """Wait, within *timeout_s* in all, until every process of *members* (:meth:`ProcessJob.member_handles`) has really
-    ended -- its own handle signalled -- and close those handles. True when all of them ended in time (also for none).
-    v0.8.2 Phase 8, found natively: a job counts its processes ended before the last of them has finished ending."""
-    k = _kernel32()
-    deadline = time.monotonic() + max(0.0, timeout_s)
-    ended = True
-    for _pid, handle in members:
-        try:
-            remaining_ms = max(0, int((deadline - time.monotonic()) * 1000))
-            if k.WaitForSingleObject(handle, remaining_ms) != _WAIT_OBJECT_0:
-                ended = False
-        finally:
-            k.CloseHandle(handle)
-    return ended
+class _ProcessIdList(ctypes.Structure):
+    _fields_ = [("NumberOfAssignedProcesses", wintypes.DWORD), ("NumberOfProcessIdsInList", wintypes.DWORD),
+                ("ProcessIdList", ctypes.c_size_t * _MEMBER_QUERY_LIMIT)]
+
+
+@dataclass
+class Membership:
+    """One reading of a job's members (:meth:`ProcessJob.capture_members`, v0.8.2 Phase 9B-1)."""
+
+    complete: bool  # the OS listed every member and each was opened and proved to be in this job
+    members: list  # ``[(pid, handle)]``: each proved a member; the caller owns (and closes) the handles
+    problem: str = ""  # why the reading is not complete
+    total: Optional[int] = None  # ``TotalProcesses`` when it was read: how many processes have ever joined the job
+
+
+@dataclass
+class JobEnd:
+    """How :meth:`ProcessJob.end_and_confirm` went (v0.8.2 Phase 9B-1, independent finding 9A-02)."""
+
+    terminated: bool  # ``TerminateJobObject`` said it ended the job
+    members: dict = field(default_factory=dict)  # pid -> :data:`ENDED`, or why that process is not proved ended
+    problems: list = field(default_factory=list)  # every reason the retirement is not confirmed
+
+    @property
+    def confirmed(self) -> bool:
+        """True only when every process the job ever held is proved ended by its own handle (see ``end_and_confirm``)."""
+        return self.terminated and not self.problems and all(state == ENDED for state in self.members.values())
+
+    @property
+    def problem(self) -> str:
+        unended = [f"process {pid} {state}" for pid, state in self.members.items() if state != ENDED]
+        return "; ".join([*self.problems, *unended])
 
 
 class ProcessJob:
@@ -141,9 +164,19 @@ class ProcessJob:
         if not self._k.AssignProcessToJobObject(self.handle, int(proc._handle)):  # type: ignore[attr-defined]
             raise OSError(ctypes.get_last_error(), "AssignProcessToJobObject failed")
 
-    def terminate(self) -> None:
-        if self.handle:
-            self._k.TerminateJobObject(self.handle, _TERMINATE_EXIT_CODE)
+    def _last_error(self) -> int:
+        return ctypes.get_last_error()
+
+    def terminate(self) -> bool:
+        """End every process in the job. True when the kernel says it did (an empty job included); False when the job
+        is closed or the call failed (its error is kept as ``terminate_error``)."""
+        self.terminate_error = None
+        if not self.handle:
+            return False
+        if self._k.TerminateJobObject(self.handle, _TERMINATE_EXIT_CODE):
+            return True
+        self.terminate_error = self._last_error()
+        return False
 
     def accounting(self) -> tuple[int, int]:
         """``(members alive now, members ever)``: how a caller confirms that ending the job really ended everything."""
@@ -152,36 +185,167 @@ class ProcessJob:
         info = _BasicAccounting()
         if not self._k.QueryInformationJobObject(self.handle, _JOB_OBJECT_BASIC_ACCOUNTING_INFORMATION_CLASS,
                                                  ctypes.byref(info), ctypes.sizeof(info), None):
-            raise OSError(ctypes.get_last_error(), "QueryInformationJobObject failed")
+            raise OSError(self._last_error(), "QueryInformationJobObject failed")
         return int(info.ActiveProcesses), int(info.TotalProcesses)
 
-    def member_handles(self) -> list:
-        """``[(pid, handle)]`` for every process in this job now, each handle opened only to wait on it and proved to be
-        of a process in this job (``IsProcessInJob``), so an id reused meanwhile is never waited on. The caller closes
-        them (:func:`wait_members_ended`). Empty when the job is closed or cannot be read."""
+    def capture_members(self) -> Membership:
+        """Read the job's members, each by a handle opened only to wait on it and proved to be of a process in this job
+        (``IsProcessInJob``), so an id another process has meanwhile been given is never waited on (v0.8.2 Phase 9B-1).
+
+        The reading is *complete* only when the process-id query succeeded, the job's own count of its members equals
+        the number listed (and fits the query), every listed process was opened and proved a member, and no process
+        joined while it was read (``TotalProcesses`` the same before and after). Anything else is said in ``problem``:
+        an empty list is evidence of an empty job only when the OS says so. A process that could not be opened is not
+        taken as ended -- nothing here proves that. The caller closes every handle returned; on an exception, the
+        handles opened so far are closed here."""
         if not self.handle:
-            return []
-
-        class _ProcessIdList(ctypes.Structure):
-            _fields_ = [("NumberOfAssignedProcesses", wintypes.DWORD), ("NumberOfProcessIdsInList", wintypes.DWORD),
-                        ("ProcessIdList", ctypes.c_size_t * _MEMBER_QUERY_LIMIT)]
-
-        ids = _ProcessIdList()
-        if not self._k.QueryInformationJobObject(self.handle, _JOB_OBJECT_BASIC_PROCESS_ID_LIST_CLASS,
-                                                 ctypes.byref(ids), ctypes.sizeof(ids), None):
-            return []
-        members = []
-        for index in range(min(int(ids.NumberOfProcessIdsInList), _MEMBER_QUERY_LIMIT)):
-            pid = int(ids.ProcessIdList[index])
-            handle = self._k.OpenProcess(_SYNCHRONIZE | _PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
-            if not handle:
-                continue  # already gone
-            inside = wintypes.BOOL(False)
-            if self._k.IsProcessInJob(handle, self.handle, ctypes.byref(inside)) and inside.value:
-                members.append((pid, handle))
-            else:
+            return Membership(False, [], "the job is already closed")
+        members: list = []
+        try:
+            try:
+                _active, total_before = self.accounting()
+            except OSError as exc:
+                return Membership(False, [], f"its accounting could not be read ({exc})")
+            ids = _ProcessIdList()
+            if not self._k.QueryInformationJobObject(self.handle, _JOB_OBJECT_BASIC_PROCESS_ID_LIST_CLASS,
+                                                     ctypes.byref(ids), ctypes.sizeof(ids), None):
+                error = self._last_error()
+                why = (f"it has more members than one reading holds ({_MEMBER_QUERY_LIMIT})" if error == _ERROR_MORE_DATA
+                       else f"its member list could not be read (error {error})")
+                return Membership(False, [], why, total_before)
+            assigned, listed = int(ids.NumberOfAssignedProcesses), int(ids.NumberOfProcessIdsInList)
+            problems = []
+            if listed != assigned or listed > _MEMBER_QUERY_LIMIT:
+                problems.append(f"it counts {assigned} member(s) but listed {listed}")
+            for index in range(min(listed, _MEMBER_QUERY_LIMIT)):
+                pid = int(ids.ProcessIdList[index])
+                handle = self._k.OpenProcess(_SYNCHRONIZE | _PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+                if not handle:
+                    problems.append(f"member {pid} could not be opened (error {self._last_error()})")
+                    continue
+                try:
+                    inside = wintypes.BOOL(False)
+                    checked = self._k.IsProcessInJob(handle, self.handle, ctypes.byref(inside))
+                    error = "" if checked else f"error {self._last_error()}"
+                except Exception as exc:  # noqa: BLE001 - this member is unproved; the reading goes on
+                    checked, error = False, f"{type(exc).__name__}: {exc}"
+                except BaseException:
+                    self._k.CloseHandle(handle)
+                    raise
+                if checked and inside.value:
+                    members.append((pid, handle))
+                    continue
                 self._k.CloseHandle(handle)
-        return members
+                problems.append(f"process {pid} is no longer in the job (its id may now be another process's)" if checked
+                                else f"member {pid}'s membership could not be checked ({error})")
+            try:
+                _active, total = self.accounting()
+            except OSError as exc:
+                problems.append(f"its accounting could not be read again ({exc})")
+                total = None
+            if total is not None and total != total_before:
+                problems.append(f"{total - total_before} process(es) joined it while it was read")
+            return Membership(not problems, members, "; ".join(problems), total if total is not None else total_before)
+        except BaseException:
+            for _pid, handle in members:
+                self._k.CloseHandle(handle)
+            raise
+
+    def _await_members(self, held: dict, outcome: dict, deadline: float) -> None:
+        """Wait for each held member not yet proved ended, all within *deadline* (one budget: each wait gets only what
+        is left; once it is spent, each remaining one is still asked once, without waiting). ``WAIT_FAILED`` is kept
+        apart from a timeout."""
+        for pid, handle in held.items():
+            if outcome.get(pid) == ENDED:
+                continue
+            remaining_ms = max(0, int((deadline - time.monotonic()) * 1000))
+            result = self._k.WaitForSingleObject(handle, remaining_ms)
+            if result == _WAIT_OBJECT_0:
+                outcome[pid] = ENDED
+            elif result == _WAIT_TIMEOUT:
+                outcome[pid] = "not ended in time"
+            elif result == _WAIT_FAILED:
+                outcome[pid] = f"could not be waited on (error {self._last_error()})"
+            else:
+                outcome[pid] = f"gave an unexpected wait answer ({int(result):#x})"
+
+    def end_and_confirm(self, deadline: float) -> JobEnd:
+        """Terminate the job and prove, before *deadline* (``time.monotonic()``), that every process it ever held has
+        ended -- each by its own handle signalling, which on Windows comes after the process has released what it
+        held (v0.8.2 Phase 8, found natively: the job counts a process ended, and the venv launcher has exited, while
+        the interpreter is still ending). v0.8.2 Phase 9B-1 (independent finding 9A-02): confirmed only when
+
+        * the members were read completely before termination (:meth:`capture_members`),
+        * ``TerminateJobObject`` succeeded,
+        * every member's handle signalled within the one budget,
+        * a reading after termination finds no member that is not already held -- one that joined between the first
+          reading and termination is opened, proved and waited for too, and one that joined but can no longer be found
+          (``TotalProcesses`` grew by more than was found) leaves the result unconfirmed --,
+        * and the job then counts no active process.
+
+        Termination is always attempted, whatever the first reading found. Every handle opened here is closed exactly
+        once, on every path. Never raises: anything that goes wrong is a reason in the result. Closing the job (kill on
+        close, :func:`release`) stays the caller's ownership protection; it proves nothing and is not done here."""
+        held: dict = {}
+        outcome: dict = {}
+        problems: list = []
+        terminated = False
+
+        def read(when: str) -> Optional[Membership]:
+            try:
+                reading = self.capture_members()
+            except Exception as exc:  # noqa: BLE001 - a reading that failed is a reason, never a pass
+                problems.append(f"its members could not be read {when} ({type(exc).__name__}: {exc})")
+                return None
+            if not reading.complete:
+                problems.append(f"{when}, {reading.problem}")
+            return reading
+
+        def hold(reading: Membership) -> int:
+            """Keep each newly found member's handle; close one for a process already held (its first handle has been
+            held throughout, so the id is still that process's). Returns how many were new."""
+            new = 0
+            for pid, handle in reading.members:
+                if pid in held:
+                    self._k.CloseHandle(handle)
+                else:
+                    held[pid] = handle
+                    new += 1
+            return new
+
+        try:
+            before = read("before it was ended")
+            if before is not None:
+                hold(before)
+            terminated = self.terminate()
+            if not terminated:
+                problems.append("the job could not be terminated"
+                                + ("" if self.handle else ": it is already closed")
+                                + (f" (error {self.terminate_error})" if self.terminate_error is not None else ""))
+            self._await_members(held, outcome, deadline)
+            after = read("after it was ended")
+            if after is not None:
+                found = hold(after)
+                if before is not None and before.total is not None and after.total is not None:
+                    joined = after.total - before.total
+                    if joined > found:
+                        problems.append(f"{joined - found} process(es) joined it after it was read and could not be "
+                                        "found to wait for")
+                self._await_members(held, outcome, deadline)
+            try:
+                active, _total = self.accounting()
+                if active:
+                    problems.append(f"it still counts {active} active process(es)")
+            except OSError as exc:
+                problems.append(f"its accounting could not be read after it was ended ({exc})")
+        except Exception as exc:  # noqa: BLE001 - never raises; the reason is the result
+            problems.append(f"ending it could not be confirmed ({type(exc).__name__}: {exc})")
+        finally:
+            for handle in held.values():
+                with contextlib.suppress(Exception):
+                    self._k.CloseHandle(handle)
+            held.clear()
+        return JobEnd(terminated, outcome, problems)
 
     def close(self) -> None:
         """Closing the last handle kills any member still alive (KILL_ON_JOB_CLOSE)."""
