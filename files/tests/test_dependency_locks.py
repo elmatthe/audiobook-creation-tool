@@ -206,7 +206,10 @@ def test_the_first_run_window_states_the_base_download_and_installed_size_of_its
                 f"about {client.format_bytes(osu.BASE_PACKAGES_INSTALLED_BYTES)} once installed")
     assert bootstrap.base_packages_estimate(platform) == expected
     text = bootstrap.welcome_text(bootstrap.base_packages_estimate(platform))
-    assert f"its packages ({expected}; each package checked against a fixed SHA-256)" in text
+    assert f"its packages (the packages alone: {expected}; each package checked against a fixed SHA-256)" in text
+    # Phase 8 planning review (owner-approved): the figure is the packages', never the whole app's storage.
+    assert ("The app's own Python, its package tool, the copy of the packages kept for repairs and the audio tools take "
+            "more space than these package figures.") in text
     assert "2.5 GB" not in text and download < 100 * 10**6 < osu.BASE_PACKAGES_INSTALLED_BYTES < 300 * 10**6
 
 
@@ -229,6 +232,7 @@ def test_an_unreadable_base_lock_leaves_the_download_out_never_guessed(monkeypat
         patch.setattr(osu, "base_package_figures", unreadable)
         assert bootstrap.base_packages_estimate("win32") == ""
     assert "(each package checked against a fixed SHA-256)" in bootstrap.welcome_text("")
+    assert "these package figures" not in bootstrap.welcome_text(""), "no figures shown, none referred to"
 
 
 def test_a_marker_or_lock_the_reader_does_not_understand_is_refused_never_guessed():

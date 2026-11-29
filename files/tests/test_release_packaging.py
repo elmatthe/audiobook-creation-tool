@@ -1221,7 +1221,17 @@ def test_the_packager_imports_nothing_from_the_application():
 def test_building_is_not_part_of_application_startup():
     """The launcher never builds, and the packager only runs as ``__main__``."""
     launcher = (UNIVERSAL / "launcher.py").read_text(encoding="utf-8")
-    assert "release" not in launcher and "zipfile" not in launcher
+    # v0.8.2 Phase 8: judged by what the launcher imports, not by a word -- its teardown calls the local-engine
+    # host's ``release`` (a worker's orderly end), which has nothing to do with the packager.
+    imported = set()
+    for node in ast.walk(ast.parse(launcher)):
+        if isinstance(node, ast.Import):
+            imported.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            imported.update(f"{node.module}.{alias.name}" if node.module else alias.name for alias in node.names)
+            imported.add(node.module or "")
+    assert not [name for name in imported if name.split(".")[-1] in ("release", "zipfile")], imported
+    assert "zipfile" not in launcher and "shared.release" not in launcher
     source = (UNIVERSAL / "shared" / "release.py").read_text(encoding="utf-8")
     assert source.rstrip().endswith("raise SystemExit(main())")
     assert '__name__ == "__main__"' in source
@@ -1729,6 +1739,9 @@ def test_the_readme_security_guidance_is_native_and_narrowly_scoped():
     for distinct in ("Mark of the Web", "SmartScreen", "Smart App Control", "application-control policies"):
         assert distinct in windows, distinct
     assert "never asks you to switch off Smart App Control" in windows
+    # Phase 8 (HOME-PC, owner-approved wording): Smart App Control refused a browser-marked launcher outright, no prompt
+    assert "refuse the launcher outright, with no prompt to continue" in windows
+    assert "Removing the download mark does not override Smart App Control" in windows
     mac = README_TEXT[README_TEXT.index("## macOS: extract"):README_TEXT.index("## First run")]
     assert "**System Settings › Privacy & Security**" in mac and "**Open Anyway**" in mac
     assert "`xattr -d com.apple.quarantine Setup_and_Run-audiobook-creation-tool.command`" in mac

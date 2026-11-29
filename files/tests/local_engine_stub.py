@@ -14,6 +14,9 @@ lifeline thread is watching before this file is read. Behaviour comes from ``ACT
 * ``record``: a file each request is appended to (JSON), so a test can prove what was and was not asked;
 * ``root`` (v0.8.2 Phase 5C): the copy whose Kokoro runtime-use lock the worker holds (a test's own folder); without
   it the worker holds none, so a test never touches the repository's ``files/runtime-data``.
+* ``tempcopy`` (v0.8.2 Phase 8): on load, copy a library-like file into a new ``tempfile.mkdtemp()`` folder and report
+  that folder as ``tempdir`` -- what Kokoro's phonemizer does with its eSpeak library -- with no cleanup of its own;
+  also report where eSpeak's temporary fallback root would be (``espeak_temp_root``).
 
 v0.8.2 Phase 5C: it also runs on Windows, where the host starts it in a Job Object of its own; there ``grandchild``
 starts a child process of the worker's own (recorded) and then blocks, so a test can prove the whole job is ended.
@@ -71,8 +74,18 @@ class StubAdapter:
             from tts.model_assets import AssetsUnavailable
 
             raise AssetsUnavailable("Kokoro's model file kokoro-v1_0.pth is missing. Nothing was downloaded.")
-        return {"lang_code": request.get("lang_code"), "cached": False, "load_s": 0.01, "device": "cpu",
+        info = {"lang_code": request.get("lang_code"), "cached": False, "load_s": 0.01, "device": "cpu",
                 "dtype": "float32", "threads": 1}
+        if BEHAVIOUR.get("tempcopy"):
+            import tempfile
+
+            folder = tempfile.mkdtemp()
+            Path(folder, "libstub-espeak.dylib").write_bytes(b"\0" * 4096)
+            info["tempdir"] = folder
+            from shared import espeak_data
+
+            info["espeak_temp_root"] = str(espeak_data.candidate_roots()[-1])
+        return info
 
     def synthesize(self, request: dict):
         import numpy as np

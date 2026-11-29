@@ -49,6 +49,9 @@ LINK_PARENT_NAME = "espeak-ng"
 #: Name of the short-root directory used when even the runtime data is too deep: ``act-espeak-ng-<installation>``,
 #: one per installation (:func:`installation_tag`), so two copies of the app never re-point each other's link.
 TEMP_ROOT_NAME = "act-espeak-ng"
+#: v0.8.2 Phase 8: the app's own temp folder, which a local-engine worker is given because its ``TMPDIR`` is a folder of
+#: its own that goes with it (``local_engine_host``); the fallback link is the installation's, so it stays in the app's.
+APP_TEMP_ENV = "ACT_APP_TEMP_DIR"
 
 #: Set once per process so repeated pipeline builds do no filesystem work.
 _configured: str | None = None
@@ -114,7 +117,7 @@ def candidate_roots() -> tuple[Path, ...]:
     """
     return (
         paths.RESOURCES_DIR / LINK_PARENT_NAME,
-        Path(tempfile.gettempdir()) / f"{TEMP_ROOT_NAME}-{installation_tag()}",
+        Path(os.environ.get(APP_TEMP_ENV) or tempfile.gettempdir()) / f"{TEMP_ROOT_NAME}-{installation_tag()}",
     )
 
 

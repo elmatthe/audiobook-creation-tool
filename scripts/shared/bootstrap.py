@@ -3666,12 +3666,15 @@ def base_packages_estimate(platform: Optional[str] = None) -> str:
 
 
 def welcome_text(base_sizes: str) -> str:
-    """The first-run window's opening paragraphs; *base_sizes* from :func:`base_packages_estimate` (empty: no size)."""
-    sizes = f"{base_sizes}; " if base_sizes else ""
+    """The first-run window's opening paragraphs; *base_sizes* from :func:`base_packages_estimate` (empty: no size).
+    The figures are the packages' alone (v0.8.2 Phase 8 planning review): what else setup keeps is named, not sized."""
+    sizes = f"the packages alone: {base_sizes}; " if base_sizes else ""
+    beyond = (" The app's own Python, its package tool, the copy of the packages kept for repairs and the audio tools "
+              "take more space than these package figures.") if base_sizes else ""
     return ("This one-time setup installs what the app needs: a private Python environment with its packages "
             f"({sizes}each package checked against a fixed SHA-256), the audio tools (ffmpeg) and the English "
             f"sentence data the Edge voices use ({nltk_store.DOWNLOAD_SIZE_TEXT} from NLTK's data repository). "
-            "Everything is kept inside this folder. Edge TTS voices work as soon as that is done.\n\n"
+            f"Everything is kept inside this folder.{beyond} Edge TTS voices work as soon as that is done.\n\n"
             "Choose the voices to install on this computer. Their exact downloads are shown for your review "
             "before anything is downloaded, and you can add or skip any of them later from the app.")
 

@@ -1082,6 +1082,19 @@ def _raise_open_file_limit() -> tuple[int, int] | None:
 OPEN_FILE_TARGET = 4096
 
 
+def _end_local_engine_worker() -> None:
+    """Give a warm local-engine worker (Kokoro, Chatterbox) its own orderly end as the app closes (v0.8.2 Phase 8): an
+    exit request, then its end, and the temporary folder its host made for it goes with it -- the containment's
+    shutdown and a Windows Job Object only ever kill it, and a killed worker's engine libraries leave their temporary
+    copies behind. Bounded by the host's own close; nothing when no local engine was used. Never raises."""
+    engines = sys.modules.get("tts.local_engine_host")
+    if engines is not None:
+        try:
+            engines.release("app closing")
+        except Exception:  # noqa: BLE001 - the containment's shutdown still ends the worker
+            pass
+
+
 def main() -> int:
     global _ROOT
     # Install the global no-window guard first, before anything imports pydub /
@@ -1110,6 +1123,7 @@ def main() -> int:
     _finish_tk_objects(root)
     # The window is gone and each panel has cancelled its run, but a worker blocked on FFmpeg cannot act on that before the interpreter ends it.
     sp.stop_media_children()
+    _end_local_engine_worker()
     # POSIX: the rest of the orderly end -- the optional-setup worker, then the lifeline and the guardian. Bounded.
     sp.shutdown_containment()
     return 0

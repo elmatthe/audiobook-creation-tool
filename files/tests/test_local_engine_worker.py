@@ -18,6 +18,9 @@ KX-3(a), the phoneme and seeded-PCM parity) are ``test_macos_p2_kokoro_real.py``
 * The runtime-use lock (v0.8.2 Phase 5D, correcting 5C): a worker that cannot have it -- another worker holds it, the
   environment is being changed, or it cannot be checked -- refuses before it loads anything and is retired; a build
   is refused while a worker runs; a released lock lets the next operation run.
+* Temporary files (v0.8.2 Phase 8): a worker's temporary folder is one the host made for that worker alone, and it is
+  removed once the worker is confirmed ended -- by Cancel, a kill or an orderly close -- so a library copy the engine
+  left there (the phonemizer's eSpeak library) never outlives the worker; nothing else in the temp folder is touched.
 * Parity: the parent's flow is the same on both routes -- the same prepared chunks (``v1`` and ``off``), in the same
   order, the same pauses, the same assembled PCM.
 """
@@ -58,8 +61,9 @@ def stub(monkeypatch, tmp_path):
     # v0.8.2 Phase 5C: these hosts run the stand-in on this interpreter, never the Kokoro environment's.
     monkeypatch.setattr(ks, "_kokoro_python", lambda: None)
 
-    def make(mode: str = "ok", *, seconds: float = 0.0, owner=None, root=None, **kwargs) -> hosts.WorkerHost:
-        behaviour = {"mode": mode, "seconds": seconds, "record": str(record)}
+    def make(mode: str = "ok", *, seconds: float = 0.0, owner=None, root=None, tempcopy: bool = False,
+             **kwargs) -> hosts.WorkerHost:
+        behaviour = {"mode": mode, "seconds": seconds, "record": str(record), "tempcopy": tempcopy}
         if root is not None:
             behaviour["root"] = str(root)
         monkeypatch.setenv("ACT_STUB_BEHAVIOUR", json.dumps(behaviour))
@@ -663,3 +667,80 @@ def test_windows_a_cancelled_file_publishes_no_audio(stub, monkeypatch, tmp_path
     assert time.monotonic() - latch["at"] <= CANCEL_BOUND_S
     assert exported == [] and not (tmp_path / "c.mp3").exists(), "nothing is encoded or published"
     assert not host.alive(), "the worker is ended with the file"
+
+
+# --------------------------------------------------------------------------- temporary files (v0.8.2 Phase 8)
+@pytest.fixture
+def system_temp(monkeypatch, tmp_path):
+    """The app process's temp folder, with an unrelated ``tmp*`` folder in it that must survive everything."""
+    import tempfile
+
+    folder = tmp_path / "system-temp"
+    folder.mkdir()
+    unrelated = folder / "tmpunrelated"
+    unrelated.mkdir()
+    (unrelated / "keep.txt").write_text("not the app's")
+    monkeypatch.setattr(tempfile, "tempdir", str(folder))
+    return folder
+
+
+def _ended_by(host: hosts.WorkerHost, how: str) -> None:
+    if how == "cancel":
+        latch, cancelled = _latch_after(0.3)
+        with pytest.raises(ConversionCancelled):
+            host.synthesize(_request(), cancel_check=cancelled)
+    elif how == "kill":
+        host.kill("cancel")
+    else:
+        host.close("orderly")
+
+
+@pytest.mark.parametrize("how", ["cancel", "kill", "close"])
+def test_a_workers_temporary_copy_never_outlives_the_worker(stub, system_temp, how):
+    """The phonemizer copies its eSpeak library into a new temporary folder per worker and removes it only at a normal
+    exit, which Cancel and the app's exit never give it (Phase 8 finding, both platforms)."""
+    host = stub("ok", seconds=10.0 if how == "cancel" else 0.0, tempcopy=True)
+    copy = Path(host.load({"lang_code": "a"})["tempdir"])
+    assert (copy / "libstub-espeak.dylib").is_file()
+    own = copy.parent
+    assert own.parent == system_temp and own.name.startswith("act-kokoro-worker-"), \
+        "the worker's temporary folder is a fresh one the host made in the app's temp folder"
+    _ended_by(host, how)
+    assert not own.exists(), "the worker's own temporary folder is removed once the worker has ended"
+    assert (system_temp / "tmpunrelated" / "keep.txt").read_text() == "not the app's", "nothing else is touched"
+
+
+def test_a_reused_worker_keeps_its_temporary_folder_and_the_next_worker_gets_a_new_one(stub, system_temp):
+    host = stub("ok", tempcopy=True)
+    first = Path(host.load({"lang_code": "a"})["tempdir"]).parent
+    assert host.synthesize(_request()).pcm.size > 0
+    assert first.is_dir(), "a warm worker keeps its folder between requests"
+    host.kill("cancel")
+    second = Path(host.load({"lang_code": "a"})["tempdir"]).parent
+    assert second != first and second.is_dir() and not first.exists()
+
+
+def test_the_espeak_fallback_link_stays_in_the_apps_temp_folder_not_the_workers(stub, system_temp):
+    """The installation's own eSpeak fallback link (``act-espeak-ng-<tag>``, v0.8.2 Phases 6-7) is where it always was:
+    in the temp folder of the app's own account, never inside a worker's folder that goes when the worker does."""
+    from shared import espeak_data
+
+    host = stub("ok", tempcopy=True)
+    loaded = host.load({"lang_code": "a"})
+    assert Path(loaded["tempdir"]).parent != system_temp
+    assert Path(loaded["espeak_temp_root"]) == system_temp / f"{espeak_data.TEMP_ROOT_NAME}-{espeak_data.installation_tag()}"
+
+
+def test_the_apps_orderly_end_gives_a_warm_worker_its_own_exit_and_removes_its_folder(stub, system_temp, monkeypatch):
+    """Closing the app with a warm worker: the launcher's teardown releases it (an exit request, then its end) before
+    the containment's shutdown would signal it, so nothing of the worker is left in the temp folder."""
+    import launcher
+
+    host = stub("ok", tempcopy=True)
+    folder = Path(host.load({"lang_code": "a"})["tempdir"]).parent
+    monkeypatch.setattr(hosts, "_HOST", host)
+    launcher._end_local_engine_worker()
+    assert hosts.current_host() is None
+    assert [r["op"] for r in stub.requests()] == ["load"], "nothing new is asked of it"
+    assert not folder.exists()
+    assert (system_temp / "tmpunrelated" / "keep.txt").is_file()

@@ -332,14 +332,47 @@ class WorkerHost:
         self._start_time = None
         return proc
 
+    def _worker_temp(self, env: dict) -> Optional[Path]:
+        """v0.8.2 Phase 8: a new temporary folder for the worker about to start, made by this host in the app's own
+        temp folder and named in the worker's ``TMPDIR``/``TEMP``/``TMP``, so whatever the engine's libraries put there
+        -- Kokoro's phonemizer copies its eSpeak library into a new ``tmp*`` folder and removes it only at a normal
+        exit, which Cancel and the app's own exit never give the worker -- goes with the worker (:meth:`_retired`). The
+        app's temp folder is passed on for the one thing that must stay there, the installation's eSpeak fallback link
+        (``espeak_data.APP_TEMP_ENV``). None when no folder can be made: the worker then uses the app's, as before."""
+        try:
+            folder = Path(tempfile.mkdtemp(prefix=f"act-{self.engine}-worker-temp-"))
+        except OSError:
+            return None
+        from shared import espeak_data
+
+        env[espeak_data.APP_TEMP_ENV] = tempfile.gettempdir()
+        env.update(TMPDIR=str(folder), TEMP=str(folder), TMP=str(folder))
+        return folder
+
+    @staticmethod
+    def _remove_temp(proc, folder: Optional[Path] = None) -> None:
+        """Remove the worker's own temporary folder (:meth:`_worker_temp`) -- that folder only, never anything else in
+        the temp folder. Only for a worker that is no longer running. Never raises."""
+        folder = folder if folder is not None else getattr(proc, "act_temp", None)
+        if folder is not None:
+            import shutil
+
+            shutil.rmtree(folder, ignore_errors=True)
+
     def _start(self, cancel_check: Optional[Callable[[], bool]] = None) -> None:
         env = dict(os.environ if self._env is None else self._env)
         env.setdefault("PYTHONIOENCODING", "utf-8")
         self._events = queue.Queue()
         self._stderr.clear()
         began = time.monotonic()
+        temp = self._worker_temp(env)
         if _on_windows():
-            self._proc = self._spawn_windows(env)
+            try:
+                self._proc = self._spawn_windows(env)
+            except LocalEngineFailed:
+                self._remove_temp(None, temp)
+                raise
+            self._proc.act_temp = temp  # type: ignore[attr-defined]
             self._started(began, cancel_check)
             return
         owner = self._containment()
@@ -348,7 +381,9 @@ class WorkerHost:
                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
                                       cwd=str(WORKER.parent))
         except RuntimeError as exc:  # ContainmentUnavailable (the app is closing, or no guardian): nothing started
+            self._remove_temp(None, temp)
             raise LocalEngineFailed(f"The voice engine could not be started under the app's control ({exc}).") from exc
+        proc.act_temp = temp  # type: ignore[attr-defined]
         from shared import child_ownership
 
         child = owner.child(proc) if hasattr(owner, "child") else None
@@ -363,6 +398,8 @@ class WorkerHost:
             qwen3_process.end_unadmitted(proc)
             with contextlib.suppress(Exception):
                 owner.forget(proc)
+            if proc.returncode is not None:
+                self._remove_temp(proc)
             raise LocalEngineFailed("The voice engine could not be started under the app's control (its identity "
                                     "could not be recorded when it started, so it was stopped before it could run).")
         self._proc = proc
@@ -630,6 +667,8 @@ class WorkerHost:
         if not _on_windows():  # Windows registers no worker with a containment owner (a Job Object holds it)
             with contextlib.suppress(Exception):
                 self._containment().forget(proc)
+        if returncode is not None:  # ended and reaped: nothing of it can still be using its temporary folder
+            self._remove_temp(proc)
         self._proc = None
         self.loaded.clear()
         retired = child_ownership.Retired(returncode=returncode, group=group, output_open=output_open)
