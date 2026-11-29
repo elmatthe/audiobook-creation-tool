@@ -62,6 +62,13 @@
 > The earlier interpreter, nested and sibling engines and the v0.8.1 recognition stay as migration capability (Decisions). No
 > requirement changed. The record is under 6; **next is the native macOS acceptance of Phase 6 on HOME-MacOS** (Handoff checklist),
 > then Phase 7 on its own prompt.
+> **Revision 17 (2026-11-29, native macOS acceptance of Phase 6 on HOME-MacOS; agent-run, GUI steps agent-observed, not owner-observed,
+> not independently reviewed):** every step of the Handoff checklist ran natively in disposable roots. Both planning-review findings were
+> confirmed and corrected: the earlier interpreter's retirement now fails closed on an incomplete or unreadable inventory and protects a
+> recoverable `.venv.replaced`'s engines, and off Windows a Python layout's own file links no longer keep it (a Mac could never retire
+> it); the eSpeak temporary fallback is named for its installation. The refused-repair wording and a developer-tool defect
+> (`speech_ab.py probe`) were corrected. No requirement changed. The record is under 6; **next is Phase 7** on HOME-PC on its own
+> prompt, which first runs the small Windows regression this acceptance owes (Handoff).
 > **Revision 5 amendment R1 (2026-11-25):** Phase 1A-1 failed independent review; the R1 remediation corrected its contracts without changing this architecture (record under 1A-1).
 > **Revision 5 amendment R3 (2026-11-27):** the R2 remediation failed its independent review; R3 corrected six bounded groups (startup and launch admission, synthetic outputs and stage 0, independent accounting and explained stops, privacy, the Qwen3 selfcheck, documentation) without changing this architecture (record under 1A-1).
 > **Revision 5 amendment R2 (2026-11-26):** the R1 remediation failed its independent review; after a compatibility discovery and planning stop, the owner decided D-R2-1 to D-R2-5 and R2 corrected the remaining contracts without changing this architecture (record under 1A-1).
@@ -910,13 +917,53 @@ Every checkpoint follows §2. Each is separately reviewed; sub-checkpoints are i
   - **Distribution (section 13):** one Windows ZIP built by `release._package_os("Windows")` from an LF clone (`core.autocrlf=false`, `--no-hardlinks`) of `911ac8f` (the closeout commit changes no shipped file): `AudiobookTool-Windows-v0.8.1.zip`, 197 entries, 12,786,001 bytes, SHA-256 `402bc14ac7b5679b5f18a5e0290de4cbd6bd2a626e2b6f9a105c63aed5e450bf`; the builder's own validation passed; no retired file; every engine's `pyproject.toml`/`uv.lock`, `legacy_cleanup.py` and the D-6 fallback present; no test, developer or document folder; text files LF, the launcher `.bat` CRLF. The clone and the ZIP were deleted; nothing was published (inspection: `files/run-temp/p6ev/dist-inspection.json`).
   - **Exit criteria (section 15):** no pip installer, stale lock generator or open seam remains; surviving model assets, migration and
     recovery state and removed files are reported above and in Handoff. The real-engine, Qwen3/OmniVoice synthesis and full-gate
-    scenarios stay deferred to authorized qualification (Phase 8-9). **macOS:** native acceptance owed (Handoff checklist).
+    scenarios stay deferred to authorized qualification (Phase 8-9). **macOS:** accepted natively (Revision 17, below).
   - **Limitations and observations (none blocks Phase 7):** where the cache lacks a voice engine's packages, a migrated Kokoro or
     Chatterbox waits for Install & Continue (a download needs consent; the earlier engine's files stay until then); a launch attempts
     an offline Kokoro build up to three times when it cannot finish; a refused repair's notice always adds "connect to the internet",
-    which does not fit a refusal caused by a running install (Minor, flagged for the owner); the Windows eSpeak fix links through
+    which does not fit a refusal caused by a running install (Minor, flagged for the owner; corrected in the macOS acceptance, below); the Windows eSpeak fix links through
     the temporary folder when the install folder's name is not ASCII (a user name that is not ASCII leaves Kokoro unavailable, as
     before).
+  - **Native macOS acceptance (Revision 17, 2026-11-29, HOME-MacOS, M4 Pro, macOS 27.0.1; `45c140f` fast-forwarded; corrections
+    `fe635b3` and `2d3b8c0`; agent-run, not independently reviewed).** All in disposable roots under `files/run-temp/p6m/` (removed;
+    evidence `files/dev-work/p6m/ev/`); the owner's checkout and its legacy `.venv`/interpreter only read (150,854 protected entries
+    identical before and after); nothing downloaded (a verified spaCy wheel already on disk cloned in).
+    - *Planning review finding A (confirmed by fixtures and natively, corrected in `fe635b3`):* `legacy_cleanup` offered the earlier
+      interpreter when `.venv-engines` could not be listed (or listed but not searched), when an existing `pyvenv.cfg` could not be read,
+      and when a recoverable `.venv.replaced` still held an engine on it. An unread place now makes the inventory incomplete: the
+      interpreter is kept with the place named, the check repeats under the environment lease, unrelated items stay offered; a
+      `pyvenv.cfg` naming no home counts as unknown. On a Mac the interpreter (10 internal file links such as `bin/python3 ->
+      python3.12`) and every app-retired environment (`bin/python`) were never offered: off Windows a file link inside a candidate is
+      now removed as a name, never followed (`shutil.rmtree` unlinks it; the retry never `chmod`s through a link); a link to a folder, a
+      junction, any Windows reparse point and anything reached through a link still keep the candidate. Tests: an unreadable inventory,
+      an unreadable or home-less `pyvenv.cfg`, eligibility decided again under the lease, live references incl. `.venv.replaced/engines`,
+      removal once references are gone with link targets unchanged, folder links never followed (POSIX symlink / Windows junction; the
+      earlier Windows-only test now runs everywhere), the retry; each failed on `45c140f`.
+    - *Planning review finding B (confirmed natively with two installations, corrected in `fe635b3`):* the shared temporary root
+      `act-espeak-ng` let a second installation re-point the first's link. The root is now `act-espeak-ng-<10 hex digits of the
+      installation's runtime-data path>` (ASCII, short; both eSpeak limits still checked): a copy or a moved installation gets its own;
+      a stale link under the same name is still replaced; a real folder is never touched. A moved installation's earlier folder (one
+      link) stays in the temporary folder, dangling and harmless (Decisions).
+    - *Also corrected:* a repair refused by another install, repair or voice of this copy now says to start again once that has
+      finished (only other failures mention the internet); `speech_ab.py probe` stopped with `NameError: ROOT` on every platform before
+      it could reroute (`2d3b8c0`; its test now checks the name exists); on a Mac the Chatterbox dev tool says Chatterbox Turbo is not
+      available instead of asking for an install.
+    - *Checklist, natively:* lock reader (OmniVoice 86 files / 246,737,206 bytes, no unsized file; Kokoro 97 = installed; base 28 / 33;
+      five lock checks clean); messages with `/`; Remove Earlier-Version Files… in Light and Dark at the 810x444 minimum, its question,
+      No (nothing changed) and Yes (exactly the two stand-ins, 77.2 MB) through the real app (agent-observed); the earlier interpreter
+      kept while a real environment ran on it, then removed (73.9 MB) once none did; a requested repair of a `710d2a1`-era base moved
+      Kokoro first (35.3 s offline, no Chatterbox environment, models byte-identical) and the reduced base launched; Kokoro proved under
+      `Ä b` and, past the buffer, through a per-installation temporary root (a path short enough to need no link: fixture tests only); the proof's weights and the self-heal wording; Chatterbox
+      and Qwen3 refused on a Mac before any package or model step; dev tools routed to Kokoro's interpreter; competing lease: cleanup and
+      repair refused with nothing changed.
+    - *Gate:* quick `2026-11-29_001550_quick_3af8` PASS; focused `2026-11-29_001559_focused_1d0e` FAIL kept (18 pre-existing
+      `test_long_paths.py` ids, identical on `fdd0790`); focused `2026-11-29_001835_focused_4d70` PASS on `fe635b3`, the skip rule on
+      its five bodies `2026-11-29_002007_focused_4083` PASS, focused `2026-11-29_005705_focused_8e07` PASS on `2d3b8c0` (215 selectors,
+      exclusions by function in Handoff); quick `2026-11-29_010343_quick_635c` PASS. About 5 minutes of routine verification in all.
+    - *Distribution:* one macOS ZIP from a clean LF worktree of `2d3b8c0` (197 members, SHA-256 `c6e7c4e2...e580`): complete and clean
+      (Handoff); deleted, nothing published.
+    - *Owed on Windows (start of Phase 7):* the four changed test modules through the gate on `C:\ACT-Dev`, and natively the
+      per-installation temporary root through a junction and one consented cleanup with a junction-holding candidate kept (Handoff).
 
 ### 7 — User documentation and deterministic distributions
 

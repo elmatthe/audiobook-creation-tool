@@ -31,11 +31,21 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
-**Added (space back from earlier versions, only with your Yes; v0.8.2 Phase 6, 2026-11-28; Windows, agent-verified; macOS acceptance owed)**
+**Added (space back from earlier versions, only with your Yes; v0.8.2 Phase 6, 2026-11-28; Windows, agent-verified; accepted natively on macOS 2026-11-29)**
 - Preferences & Data has a new button on the "Downloaded data" card, **Remove Earlier-Version Files…**. It lists what earlier
   versions of the app left behind that nothing uses any more (for example v0.8.1's 0.5 GB package store, earlier engine folders the app
   itself set aside, and the earlier Python once no environment runs on it), with each item's size and the total, and removes them only
   after you say Yes. Models, voices, settings, books and your audio are never part of it. The app still never removes these on its own.
+
+**Fixed (v0.8.2 Phase 6 native macOS acceptance, 2026-11-29; agent-verified on macOS, Windows confirmation owed)**
+- Remove Earlier-Version Files… now keeps the earlier Python whenever it cannot check every environment that might still use it (a
+  folder or settings file it cannot read, or an engine kept by an unfinished repair), and says which one. On a Mac it can now offer and
+  remove the earlier Python and earlier engine folders the app set aside once nothing uses them (their own internal shortcuts are removed
+  as shortcuts; what a shortcut points to is never touched).
+- The local Kokoro voices: two copies of the app installed in very deep folders no longer redirect each other's English pronunciation
+  data in the temporary folder.
+- When a repair could not start because another install, repair or voice of the same copy was busy, the app now says to start again once
+  that has finished, instead of suggesting an internet connection.
 
 **Fixed (found by rehearsing an update from a real v0.8.1 installation)**
 - Updating an older installation no longer loses the Kokoro or Chatterbox Turbo voices: when the app's environment has to be rebuilt,

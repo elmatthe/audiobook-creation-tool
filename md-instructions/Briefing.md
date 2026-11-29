@@ -105,7 +105,8 @@ files/
   carried; a repair moves Kokoro and Chatterbox Turbo out of an earlier base first (Phase 6). The v0.8.1 interpreter in
   `files/runtime-data/python` is kept, as migration capability, only while an environment still runs on it; Remove Earlier-Version
   Files… (Preferences & Data, Phase 6) offers it, v0.8.1's package store and the app's set-aside engines, with sizes, once nothing uses
-  them, and removes them only after a Yes. `scripts/shared/app_python.py` is the one
+  them, and removes them only after a Yes; a place it cannot read keeps the interpreter (an incomplete inventory is never proof that
+  nothing runs on it), and a link is never followed (off Windows a Python layout's own file links go as names). `scripts/shared/app_python.py` is the one
   resolver of the base interpreter. NLTK and Hugging Face caches stay inside the app folder. First run prepares the base app only; the
   optional-component panel then offers five components (OmniVoice last and unchecked) acquired from pinned identities under a one-use
   consent (Decisions 2026-10-25, 2026-10-27).
@@ -261,8 +262,9 @@ readiness, 9 independent Codex review. Do not duplicate the plan here.
   an app folder longer than 116 characters with Windows long paths (81 without), stricter than the base's 123/87. The real-wheel contract
   tests need a Chatterbox environment in the checkout (`C:\ACT-Dev` has one since Phase 6, built offline; owner decision); the
   developer tool `chatterbox_colon_matrix.py` reruns its wheel and tokenizer steps under the engine's interpreter.
-- **Migration, recovery and cleanup (Phase 6).** Proved on HOME-PC only, in disposable copies of a genuine v0.8.1 install with
-  downloads declined (a uv cache copied in stood for an earlier consented download); the native macOS acceptance is owed. On Windows,
+- **Migration, recovery and cleanup (Phase 6).** Proved on HOME-PC in disposable copies of a genuine v0.8.1 install with downloads
+  declined (a uv cache copied in stood for an earlier consented download), and accepted natively on HOME-MacOS (2026-11-29, a
+  `710d2a1`-era copy; the GUI agent-observed, not owner-observed); the consented-download path itself is proved by tests only. On Windows,
   when both the app folder's and the temporary folder's paths are not ASCII, the Kokoro voices stay unavailable (eSpeak NG can open
   neither). The earlier interpreter, nested and sibling engines stay supported as migration capability until a person removes them.
 - **Engines.** Two app copies can run Qwen3 and OmniVoice on one GPU together; OmniVoice outputs can reach full scale; Qwen3 is English-only

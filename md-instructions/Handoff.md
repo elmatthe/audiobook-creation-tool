@@ -6,23 +6,23 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
-- **Date:** 2026-11-28
-- **Last agent:** Claude Code (Opus 5.5), Phase 6 (end-to-end migration, recovery and legacy retirement)
-- **Machine:** HOME-PC, `C:\ACT-Dev` (branch `0.8.2` from `fdd0790`); every install, migration, repair and cleanup in disposable copies under the ignored-by-policy `files/run-temp/p6r/` (removed after use; the evidence kept in `C:\ACT-Dev\files\run-temp\p6ev\`, `reh-a` and `reh-b`); the owner's daily checkout only read (two models copied from it, never linked)
+- **Date:** 2026-11-29
+- **Last agent:** Claude Code (Opus 5.5), the native macOS acceptance of Phase 6
+- **Machine:** HOME-MacOS (M4 Pro, macOS 27.0.1). The owner's checkout was fast-forwarded to `45c140f` (its deletions and untracked files untouched) and only read otherwise; every test, install, migration, repair, cleanup and the GUI session ran in disposable roots under `files/run-temp/p6m/` (removed after use; evidence kept in `files/dev-work/p6m/ev/`)
 - **Branch:** `0.8.2` (long-running, from published v0.8.1)
-- **Status:** Phase 6 done on Windows (agent-verified, not independently reviewed). The pip era is retired: each `pyproject.toml` + `uv.lock` is the only package list, and the app reads versions, files and sizes from the locks. Earlier versions' leftovers can be removed with a person's Yes (Preferences & Data). A native migration rehearsal from a genuine v0.8.1 install found and fixed three defects. The earlier interpreter, nested and sibling engines and the v0.8.1 recognition stay as migration capability (Decisions). VERSION stays 0.8.1; nothing merged, tagged or released
-- **Active plan:** `files/plans/Developer-Experience-Upgrade.md` (Revision 16)
-- **Current phase:** Phase 6 complete on Windows; **next is the native macOS acceptance of Phase 6 on HOME-MacOS** (checklist under Open Issues), then Phase 7 (user documentation and deterministic distributions) on its own prompt
-- **Recommended next execution tier:** owner review of Phase 6 and the new owner items (Pending Owner Decisions); then the macOS acceptance
-- **Last verification:** Phase 6 on Windows, agent-run, not independent (Verification and Evidence). The last full gate, on 87dd2bf (2026-11-22), is FAIL/BLOCKED and does not describe this candidate
-- **Manual gate:** owner review of 5A-5D, their macOS acceptances and Phase 6; acknowledgment of the 147th control and of the migration-capability classification; the Qwen3 and Windows OmniVoice synthesis-smoke authorizations; owner listening to four regenerated Shadow Slave MP3s; owner decisions D-2 to D-4 and the `files/run-temp/` ignore recommendation; the owner-acceptance items below
-- **Relevant evidence:** HOME-PC `C:\ACT-Dev\files\run-temp\p6ev\` (Phase 6: `reh-a`, `reh-b`, the direct-run log, the developer-workflow demonstration, the distribution inspection) and its gate `outputs\`; HOME-MacOS `files/dev-work/p5cd/ev/` (5C/5D) and `files/dev-work/p5bm/ev/` (5A/5B)
-- **Next exact action:** owner review; then the Phase 6 macOS acceptance on HOME-MacOS on its own prompt. The interim heavyweight rule (GATE.md) stays in force. Do not merge, tag or release
+- **Status:** Phase 6 done on Windows and accepted natively on macOS (agent-verified, not independently reviewed; the GUI steps agent-observed, not owner-observed). The acceptance confirmed both planning-review findings and corrected them (`fe635b3`: the earlier interpreter's retirement fails closed and works on a Mac's link layout; the eSpeak temporary fallback is per installation), corrected the refused-repair wording and one Phase 6 developer-tool defect (`2d3b8c0`). VERSION stays 0.8.1; nothing merged, tagged or released
+- **Active plan:** `files/plans/Developer-Experience-Upgrade.md` (Revision 17)
+- **Current phase:** Phase 6 complete on both platforms; **next is Phase 7** (user documentation and deterministic distributions) on HOME-PC on its own prompt, which first runs the small Windows regression this acceptance owes (Open Issues)
+- **Recommended next execution tier:** owner review of Phase 6 (both platforms) and the owner items (Pending Owner Decisions); then Phase 7 on HOME-PC
+- **Last verification:** the Phase 6 macOS acceptance, agent-run, not independent (Verification and Evidence): focused `2026-11-29_005705_focused_8e07` PASS on `2d3b8c0`, quick `2026-11-29_010343_quick_635c` PASS on the closeout tree. The last full gate, on 87dd2bf (2026-11-22), is FAIL/BLOCKED and does not describe this candidate
+- **Manual gate:** owner review of 5A-5D, their macOS acceptances and Phase 6 (both platforms); acknowledgment of the 147th control and of the migration-capability classification; **owner visual acceptance of Remove Earlier-Version Files… on a Mac** (agent-observed only, Light and Dark at the minimum size); the macOS privacy prompt left open on HOME-MacOS (below); the Qwen3 and Windows OmniVoice synthesis-smoke authorizations; owner listening to four regenerated Shadow Slave MP3s; owner decisions D-2 to D-4 and the `files/run-temp/` ignore recommendation; the owner-acceptance items below
+- **Relevant evidence:** HOME-MacOS `files/dev-work/p6m/ev/` (Phase 6 macOS: probes, migration, repair, Kokoro, dev-tool, GUI screenshots, gate records and the distribution inspection); HOME-PC `C:\ACT-Dev\files\run-temp\p6ev\` (Phase 6 Windows); HOME-MacOS `files/dev-work/p5cd/ev/` (5C/5D) and `files/dev-work/p5bm/ev/` (5A/5B)
+- **Next exact action:** owner review; then Phase 7 on HOME-PC on its own prompt, beginning with the owed Windows regression. The interim heavyweight rule (GATE.md) stays in force. Do not merge, tag or release
 
 ## In Progress
 
 **Phase 6 (end-to-end migration, recovery and legacy retirement) is committed on `0.8.2` and verified on Windows (agent-verified, not
-independently reviewed); its native macOS acceptance is owed (Open Issues).** Nothing is in progress. Each project's `pyproject.toml` +
+independently reviewed), and accepted natively on macOS (2026-11-29; corrections `fe635b3`, `2d3b8c0`; Open Issues).** Nothing is in progress. Each project's `pyproject.toml` +
 `uv.lock` is the only package list: the v0.8.1 requirement files, their generator, the Qwen3 and OmniVoice reference lists, every pip
 path and the never-wired v3 optional-setup stack (owner decision) are gone, and the app reads versions, files and download sizes from
 the locks (`shared/engine_env.py`), pinned by `files/tests/test_dependency_locks.py`. A repair of an earlier version's `.venv` first moves
@@ -92,7 +92,7 @@ layouts (neither engine's production installer uses it any more: Qwen3 since 5A,
 Status words: **FAIL**, **BLOCKED** (could not run), **NOT RUN**, **PENDING** (owner), **UNVERIFIED**. Agent-reported verification is not independent
 review. Items marked (?) could not be proven closed from the record and are kept on purpose.
 
-**Phase 6 (end-to-end migration, recovery and legacy retirement; agent-verified on Windows, not independently reviewed)**
+**Phase 6 (end-to-end migration, recovery and legacy retirement; agent-verified on Windows and accepted natively on macOS, not independently reviewed)**
 - **Done on Windows (details under Verification and Evidence and the plan's Phase 6 record, Revision 16):** the owed regression; the
   pip era retired (48 files removed, the v3 stack by owner decision); the locks as the only package list with
   `test_dependency_locks.py`; Remove Earlier-Version Files… (`ACT.SETUP.EARLIER-VERSION-CLEANUP`); the developer-tool, separator,
@@ -125,32 +125,60 @@ review. Items marked (?) could not be proven closed from the record and are kept
   | The gate's `deps.uv_lock_check` switch | **Removed.** Only the declared synthetic fixture skips `uv lock --check` |
   | v0.8.1 `python-packages` store and `pip-cache` | **Consented cleanup** (the rehearsal removed a real 528.7 MB store through the removal a Yes runs) |
   | Engine installers' own routes; Chatterbox in the base; spaCy's model in the base | Resolved in 5A/5B, 5D and 5C (unchanged) |
-- **Native macOS acceptance of Phase 6 (owed; HOME-MacOS, on the pushed Phase 6 commit, disposable roots only):**
-  1. Regression: `verify.py --mode quick`, then focused on `test_dependency_locks.py`, `test_legacy_cleanup.py`,
-     `test_preferences_ui.py`, `test_preferences_maintenance_ui.py`, `test_omnivoice_layout.py`, `test_omnivoice_uv_project.py`,
-     `test_kokoro_uv_project.py`, `test_macos_foundation.py`, `test_macos_p1b_gate.py`, `test_bootstrap_python_selection.py`,
-     `test_long_paths.py`, `test_dev_tool_engine_python.py`, `test_espeak_data.py`, `test_venv_recovery.py`. Expect the darwin rule
-     `local-engine-windows-only` to excuse at most five skips with its two exact reasons, and nothing else to need a new rule.
-  2. Lock reader on the Mac: the OmniVoice plan shows 86 packages and 246,737,206 bytes to download (no unsized file on a Mac);
-     Kokoro's lock (97) installs offline from the cache as before.
-  3. Messages: an earlier-engine OmniVoice note and the Kokoro migration line name `.venv-engines/omnivoice` and
-     `.venv-engines/kokoro` with `/`.
-  4. Preferences & Data: Remove Earlier-Version Files… is on the Downloaded data card's heading row, inside the window at the
-     minimum size in Light and Dark (Aqua), red outline; on a disposable copy holding a stand-in `files/runtime-data/python-packages`
-     and an app-made set-aside, one question lists both with sizes, No removes nothing, Yes removes exactly them; models untouched.
-  5. On a disposable copy whose `.venv` still runs on `files/runtime-data/python`: the earlier interpreter is listed as kept
-     ("still used by .venv"), never offered.
-  6. Dev tools: `speech_ab.py probe` and `macos_p2_qualify.py eb2 --out <ignored folder>` rerun themselves with
-     `.venv-engines/kokoro/bin/python3.12` (or say Kokoro is not installed); no Chatterbox tool is offered on a Mac.
-  7. Kokoro proof after a repair on a copy with the verified Kokoro model: the log no longer says "Kokoro model weights are not
-     installed yet".
-  8. A disposable copy under a folder whose name is not ASCII (for example `Ä b`): Kokoro proves (on a Mac eSpeak NG opens UTF-8
-     paths, so no link is made unless the path is longer than its 160-byte buffer, now counted in bytes).
-  9. A repair of a copy whose base still carries Kokoro (a `710d2a1`-era base) moves Kokoro out before the base is replaced.
+- **Native macOS acceptance of Phase 6 DONE (HOME-MacOS, 2026-11-29, candidate `45c140f` fast-forwarded; corrections `fe635b3` and
+  `2d3b8c0`; agent-run, not independently reviewed; details under Verification and Evidence and in the plan's Phase 6 record,
+  Revision 17).** Every checklist step ran natively in disposable roots:
+  1. Regression through the gate (exact scope and exclusions under Verification and Evidence): quick PASS; focused FAIL kept (18
+     pre-existing `test_long_paths.py` ids), then PASS on `fe635b3` and on `2d3b8c0`; the darwin rule `local-engine-windows-only`
+     exercised on its five bodies alone (five skips, both reasons; no other test carries either reason).
+  2. Lock reader: OmniVoice 86 files and 246,737,206 bytes, no unsized file; Kokoro's 97 locked packages installed offline from the
+     cache (same versions, plus spaCy's model from the kept verified wheel); base 28 (user) / 33 (dev), no engine package; all five
+     `uv lock --check` clean.
+  3. Messages: the Kokoro migration line and every OmniVoice earlier-engine note name `.venv-engines/...` with `/`.
+  4. Preferences & Data (agent-observed from screenshots of the copy's own windows; **not owner-observed**): the button on the
+     Downloaded data card's heading row, red like Clear Downloaded Data, inside the 810x444 minimum (the dialog's own; asked for 300x200
+     it stays there) in Light and Dark; one question listing a stand-in `python-packages` (66.1 MB) and an app-retired set-aside (11.2
+     MB) with the interpreter kept; No removed nothing (93,350 entries identical); Yes removed exactly the two (982 entries) and showed
+     "Removed 2 item(s), 77.2 MB freed."; models untouched.
+  5. The earlier interpreter (a clone of the owner's, the real macOS layout) kept, "still used by .venv/engines/omnivoice", while a real
+     environment ran on it (it runs); once that was gone, offered and removed (73.9 MB) by the production removal under the lease; the
+     base still healthy.
+  6. Dev tools: `macos_p2_qualify.py eb2` and `speech_ab.py probe` rerun with `.venv-engines/kokoro/bin/python` (eb2 PASS offline;
+     probe after `2d3b8c0`) and say Kokoro is not installed when it is not; `chatterbox_colon_matrix.py` says on a Mac that Chatterbox
+     Turbo is not available there (after `2d3b8c0`).
+  7. After a repair with the verified model the proof reports the weights, and the launch's Kokoro repair no longer says "model weights
+     are not installed yet".
+  8. Under `Ä b`: Kokoro proved through the copy's own runtime-data link (159 bytes); a copy whose in-installation root is 160 bytes but
+     159 characters used its own temporary root `act-espeak-ng-<tag>` and proved. No copy inside this repository is short enough to
+     need no link at all (the wheel's own path is at least 172 bytes here): that case is proved by the fixture tests only.
+  9. A repair of a `710d2a1`-era base (166 packages with Kokoro, torch and chatterbox-tts), network denied: Kokoro moved and proved
+     (26.8 s) before the base was replaced (28 packages, 35.3 s in all); no Chatterbox environment; the 14 model files byte-identical;
+     the reduced base launched (healthy, FFmpeg verified, Kokoro ok).
+- **Planning review findings, both confirmed natively and corrected (`fe635b3`):** **A** -- `legacy_cleanup` treated an unreadable or
+  unsearchable `.venv-engines`, an unreadable `pyvenv.cfg` and an engine held in a recoverable `.venv.replaced` as "nothing runs on it"
+  and offered the interpreter; it now keeps it and says which place could not be read, decides again under the lease, and leaves
+  unrelated items offered. On a Mac the interpreter (10 internal links such as `bin/python3 -> python3.12`) and every app-retired
+  environment (`bin/python` links) could never be offered: off Windows a file link inside a candidate is now removed as a name, never
+  followed; links to folders, junctions and anything reached through a link stay refused; the removal's retry never `chmod`s through a
+  link. **B** -- two installations on the shared `act-espeak-ng` re-pointed each other's link (demonstrated); the temporary root is
+  now `act-espeak-ng-<10 hex digits of the installation's runtime-data path>`.
+- **Also corrected:** the refused-repair notice (a lease refusal says to start again once the other install, repair or voice has
+  finished; proved natively with a competing lease, the app opening with it); `speech_ab.py probe` stopped with `NameError: ROOT` on
+  every platform (a Phase 6 defect that its text-only test pinned; `2d3b8c0`); the Chatterbox dev tool's install advice on a Mac.
+- **Not fixed, classified (historical macOS portability debt):** three `test_long_paths.py` functions (18 ids) do Windows path arithmetic
+  on a Mac, failing identically on `fdd0790` (before Phase 6); 35 `test_omnivoice_layout.py`/`test_venv_recovery.py` functions import
+  `winreg`/`msvcrt`/`_winapi` or set `IS_WINDOWS` (all on the 5A/5B list).
+- **Owed on Windows at the start of Phase 7 (HOME-PC, `C:\ACT-Dev`):** `verify.py --mode focused --test files/tests/test_legacy_cleanup.py
+  --test files/tests/test_espeak_data.py --test files/tests/test_venv_integrity.py --test files/tests/test_dev_tool_engine_python.py`
+  (the junction branches of the new link tests, `_retry_writable` on Windows, the per-installation temporary root, the renamed
+  `test_nothing_reached_through_or_holding_a_link_to_a_folder_is_offered_or_followed`); then natively, in a disposable copy under a
+  folder whose name is not ASCII: Kokoro proves through `%TEMP%\act-espeak-ng-<tag>` (an earlier `%TEMP%\act-espeak-ng` is left alone),
+  and one consented cleanup removes a stand-in store while a candidate holding a junction is kept. Nothing Windows-native is claimed
+  from macOS.
 - **Limitations and observations (none blocks Phase 7):** a migrated Kokoro or Chatterbox waits for Install & Continue where the cache
   lacks its packages (the earlier engine's files stay until then); a launch that cannot finish an offline Kokoro build tries it up to
-  three times; **Minor (flagged, not changed):** a refused repair's notice always adds "connect to the internet and start the app
-  again", which does not fit a refusal caused by a running install; on Windows, when both the app folder's and the temporary folder's
+  three times; a refused repair's notice no longer adds "connect to the internet" when another install, repair or voice holds the
+  environment (corrected in the macOS acceptance); on Windows, when both the app folder's and the temporary folder's
   paths are not ASCII, the Kokoro voices stay unavailable (as before); the rehearsal's copies used `C:\ACT-Dev`'s uv cache as a
   stand-in for a cache an earlier consented download filled, and nothing was downloaded, so the consented-download path itself was
   proved by tests only.
@@ -477,6 +505,9 @@ review. Items marked (?) could not be proven closed from the record and are kept
 - **NEW (Phase 6): confirm the migration-capability classification** (Decisions 2026-11-28 Phase 6, item 4): the earlier interpreter,
   nested and sibling earlier engines and the v0.8.1 `.venv` recognition stay, because published v0.8.1 copies hold them. The
   alternative, removing that code in a later phase, would make an update break a working earlier voice.
+- **NEW (Phase 6 macOS acceptance): owner visual acceptance of Remove Earlier-Version Files… on a Mac.** The agent observed it on HOME-MacOS from screenshots of the disposable copy's own windows (heading row, red outline like Clear Downloaded Data, inside the 810x444 minimum, Light and Dark; the question, No, Yes); the owner was on Remote Control and did not see it.
+- **NEW (HOME-MacOS): a macOS privacy prompt is left open.** The agent's window screenshots made "Visual Studio Code is requesting to bypass the system private window picker and directly access your screen and audio" appear (Allow / Open System Settings). It was neither allowed nor opened; a script cannot focus it. Answer it as you prefer (declining costs nothing here).
+- **Resolved by the macOS acceptance (2026-11-29):** the refused-repair notice's wording (a refusal by another install, repair or voice of this copy now says to start again once that has finished; only other failures mention the internet).
 - **NEW (Phase 6, Minor): the refused-repair notice's wording.** `_repair_and_launch` always adds "connect to the internet and start
   the app again", which does not fit a refusal caused by a running install (seen in the rehearsal's lock drill). Not changed (minors
   are flagged first).
@@ -504,6 +535,23 @@ review. Items marked (?) could not be proven closed from the record and are kept
 - Also awaiting the owner: controlled testing versus independent review of Checkpoints 1–6; supplying the canonical `AI-WORKSPACE.md`; the macOS permissions correction; ACT72-030 and ACT72-064; M4B scan-refusal and junction handling.
 
 ## Development Checkout and Evidence Locations
+
+- **HOME-MacOS (Phase 6 macOS acceptance, 2026-11-29):** kept, ignored: `files/dev-work/p6m/ev/` (the two findings' probes before and
+  after the fix, stage-0, base, Kokoro, migration, repair, self-heal, competing-lease, refusal, message, lock-reader and dev-tool logs,
+  the GUI screenshots `gui/` with the tree snapshots that checked No and Yes, the distribution inspection, the gate selections and the
+  copied gate run folders). Removed after checking they held no hard link and no link out of themselves: the disposable checkout
+  `files/run-temp/p6m/d` (built from a local LF clone; stage 0 offline from the pinned archives; `files/dev-work/uv-3b/cache` cloned in as
+  the package cache; the gate's checkout), the migration and GUI copy and the deep copy under `p6m/Ä b/`, the fixture roots, the
+  contained temporary folder, the release worktree and its ZIP, the direct-run basetemps, and the failed run 1d0e's own gate scratch
+  `act-gate/569c` (about 5.7 GB logical, 1 GiB physical, freed). Left as found: the 21 other gate scratch folders of earlier runs. The
+  owner's checkout (only fast-forwarded), its legacy `.venv` and interpreter, `files/runtime-data`, `files/temp/bootstrap`,
+  `files/dev-work/uv-3b`, `p5cd`, `p5bm` and the owner's untracked files are identical before and after (150,854 entries compared); every
+  driver was a scratch file outside the checkout, run with `-B` or `/usr/bin/python3 -I -B`; nothing was ever run with the owner's
+  `.venv`. A verified spaCy English wheel already on disk (`files/dev-work/worktrees/p2`, its pinned SHA-256) was cloned in, so nothing
+  was downloaded. The system appearance was switched to Light for the GUI check (owner-approved) and set back to Dark. Two agent clicks
+  that landed on the Dock launched Calendar and TV, which were quit again at the owner's go-ahead. Capabilities used: the agent's
+  built-in shell, file, edit and question tools and the TDD process skill; macOS `osascript`/`screencapture` for the GUI step; no
+  plugin, MCP server or subagent (four configured MCP servers failed to connect and were not needed).
 
 - **HOME-MacOS (combined 5C/5D acceptance, 2026-11-28):** kept, ignored: `files/dev-work/p5cd/ev/` (about 6 MB: the stage-0,
   base-setup, dev-profile, Kokoro install and verify, synthesis, lock, migration, repair, spaCy-lock, Edge and launch logs; the
@@ -577,6 +625,36 @@ review. Items marked (?) could not be proven closed from the record and are kept
 - Historical (Phase 1A-1, superseded by the owner's cleanup above): Phase 1A-1 left two folders of its own that it was not permitted to delete: `%TEMP%\act-gate\fd57` (1.06 GiB, the retained scratch of its failed iteration run `2026-11-25_192340_focused_5fd4`; `--audit-scratch` reports it abandoned and owned by that run) and `C:\t\p1a1` (about 0.46 GB of direct-run basetemps). Both are disposable; the owner may remove them. Free space on C: was about 6 GiB at the end of Phase 1A-1: check it before any expensive run.
 
 ## Verification and Evidence
+
+- **Phase 6 native macOS acceptance (HOME-MacOS, M4 Pro, arm64, macOS 27.0.1; `45c140f` fast-forwarded, corrections `fe635b3` and
+  `2d3b8c0`; agent-run, not independent).** Full record: the plan's Phase 6 section (Revision 17). **Gate**, in a disposable LF checkout
+  with its own uv dev environment (33 distributions, offline): quick `2026-11-29_001550_quick_3af8` PASS; focused
+  `2026-11-29_001559_focused_1d0e` **FAIL, kept** (164 selectors; 18 failed, 639 passed, 32 policy-named skips): the 18 are three
+  `test_long_paths.py` functions doing Windows path arithmetic, identical on `fdd0790` (classified, not fixed); focused
+  `2026-11-29_001835_focused_4d70` **PASS** on `fe635b3` (215 selectors, 630 passed, 32 policy-named skips, requested scope complete,
+  tree unchanged, 63 s); focused `2026-11-29_002007_focused_4083` **PASS** (the five Windows-only bodies alone: five skips, all
+  `local-engine-windows-only`, both reasons); focused `2026-11-29_005705_focused_8e07` **PASS** on `2d3b8c0` (the same 215 selectors, 631
+  passed, 32 policy-named skips, 62 s); quick `2026-11-29_010343_quick_635c` PASS on the closeout tree. **Selection:** the 14 checklist modules plus the
+  changed `test_venv_integrity.py`, `test_verification_coverage.py` and the source-boundary guard, whole, except `test_long_paths.py` (52
+  of 55 functions), `test_omnivoice_layout.py` and `test_venv_recovery.py` (149 of 184 functions): **excluded by function**, 3
+  `test_long_paths.py` functions (above) and 35 `test_omnivoice_layout.py`/`test_venv_recovery.py` functions that import
+  `winreg`/`msvcrt`/`_winapi` or set `IS_WINDOWS` (direct classification run, 26 s; every one on the 5A/5B list). The selection
+  is not the whole original checklist passing. The 32 skips: `windows-design-shell` 10, `windows-filesystem-mechanics` 11,
+  `windows-launch-layout` 8, `windows-process-and-job-mechanics` 2, `local-fixture-absent` 1. Routine verification about 5 minutes in all
+  (direct and gate). **Native** (disposable roots; network denied by a sandbox profile wherever offline was claimed; logs in
+  `files/dev-work/p6m/ev/`): stage 0 offline 2.6 s; dev base 8.4 s (33 packages); Kokoro through `rebuild_kokoro_engine` 23.7 s (97
+  packages from the cache, spaCy from the kept wheel, proved, weights yes); the 710d2a1 base (166 packages + spaCy) built offline, the
+  candidate laid over it, a requested repair 35.3 s (Kokoro moved and proved in 26.8 s first); the launch's Kokoro self-heal 15.1 s; a
+  deep copy's Kokoro 22.7 s through its own temporary root; `eb2` 6 s and `probe` 2 s through Kokoro's interpreter; the GUI launch
+  through `open` (healthy, FFmpeg, Kokoro ok) ended by a Quit request to its exact pid. **Distribution:** one macOS ZIP built by
+  `release._package_os("MacOS")` from a clean LF worktree of `2d3b8c0` (the closeout changes no shipped file):
+  `AudiobookTool-MacOS-v0.8.1.zip`, 197 members, 12,788,485 bytes, SHA-256
+  `c6e7c4e2a0e8930a0315a90170887e29d840fb9bb4725a7ab76887c5d018e580`; all five `pyproject.toml`/`uv.lock`, the bootstrap, provisioning
+  and `legacy_cleanup.py` present, launchers 0755, both model metadata files and 18 bundled reference voices; no retired file, no
+  environment, cache, weight, test, developer or document folder; no CRLF text member (`bootstrap_host_fallback.cmd` is CRLF by
+  `.gitattributes`); `VERSION = "0.8.1"`. The worktree and the ZIP were deleted; nothing was published. **Downloads:** none (no package,
+  Python, uv, model, FFmpeg or NLTK download). NOT RUN by design: full, qualification, journeys, a broad sweep, the historical portability
+  ids, anything of Qwen3, OmniVoice or Chatterbox beyond policy, Windows.
 
 - **Phase 6 on HOME-PC (`C:\ACT-Dev`, from `fdd0790`; agent-run, not independent).** Full record: the plan's Phase 6 section
   (Revision 16). **Gate:** the owed regression on `fdd0790`, focused `2026-11-28_203054_focused_1b06` PASS (86 collected, 65 passed,
@@ -906,7 +984,10 @@ review. Items marked (?) could not be proven closed from the record and are kept
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
-- (this commit) Phase 6 closeout: plan Revision 16, the five documents, the final gate records and the distribution inspection.
+- (this commit) Phase 6 macOS acceptance closeout: plan Revision 17, the five documents, the gate and native records.
+- 2d3b8c0 Phase 6 macOS acceptance — `speech_ab.py probe` routes from a root it defines; no Chatterbox install advice on a Mac.
+- fe635b3 Phase 6 macOS acceptance — the earlier interpreter's retirement fails closed (planning review finding A) and works on a Mac's link layout; the per-installation eSpeak fallback (finding B); the refused-repair wording.
+- 45c140f Phase 6 closeout: plan Revision 16, the five documents, the final gate records and the distribution inspection.
 - 677b622 + 911ac8f Phase 6 — Kokoro's eSpeak data from a Windows folder whose name is not ASCII; a stale eSpeak link replaced after a move (both found by the migration rehearsal).
 - e6199bf Phase 6 — a repair moves Kokoro and Chatterbox Turbo out of an earlier base before replacing it (found by the migration rehearsal).
 - ae11c7f Phase 6 — the pip era and the v3 optional-setup stack retired, the locks as the only package list, Remove Earlier-Version Files…, developer-tool, separator, Kokoro-weights, long-path and lock-size fixes.

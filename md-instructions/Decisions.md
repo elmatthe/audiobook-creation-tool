@@ -22,6 +22,7 @@ not listed is history, recoverable here and through Git.
 - 2026-07-06 — One commit per drop for the entire v0.5.0 sequence (historical; v0.5.0 only).
 
 **Verification gate**
+- 2026-11-29 — v0.8.2 Phase 6 macOS acceptance: Windows-simulation test debt on a Mac is left out of a gate selection by whole function, each proved identical before the change (18 `test_long_paths.py` ids at `fdd0790`); the darwin skip rules are unchanged.
 - 2026-11-28 — v0.8.2 Phase 6: `files/tests/test_dependency_locks.py` pins what every lock installs and keeps engine packages out of the base; the `deps.uv_lock_check` switch is retired; the darwin skip rule `local-engine-windows-only` (owner-approved; five skips, two exact reasons); the v3 guarded group retired (supersedes the 5C line's parity references).
 - 2026-11-28 — v0.8.2 Phase 5D: the real-wheel Chatterbox contract tests ask the engine environment's interpreter (`files/tests/chatterbox_wheel.py`); where none is installed they skip, unexcused.
 - 2026-11-28 — v0.8.2 Phase 5C: the gate's `deps` check runs `uv lock --check` (offline) on every uv project; the frozen v0.8.1 requirement files stay as parity references.
@@ -38,6 +39,7 @@ not listed is history, recoverable here and through Git.
 - 2026-11-22 — v0.8.2: Windows excuses the `files/dev-work/` "no colliding test basename" skip, and only that one.
 
 **Setup, environment and packaging**
+- 2026-11-29 — v0.8.2 Phase 6 macOS acceptance: the earlier interpreter is retired only on a complete inventory (an unread folder or `pyvenv.cfg` keeps it; a repair's `.venv.replaced` and its engines count); off Windows a Python layout's own file links are removed as names, never followed; a refused repair advises waiting, not the internet.
 - 2026-11-28 — v0.8.2 Phase 6: the pip era and the v3 optional-setup stack retired; each `uv.lock` is the only package list, read by the app itself; a repair moves Kokoro and Chatterbox out of an earlier base first; the earlier interpreter, nested and sibling engines and the v0.8.1 recognition stay as migration capability; earlier versions' leftovers are removed only after a person's Yes.
 - 2026-11-28 — v0.8.2 Phase 5D: Chatterbox Turbo installed by uv into `.venv-engines/chatterbox` from `scripts/tts/engines/chatterbox/` (113 Windows packages, exact v0.8.1 parity, A3) through the shared cache build; the base keeps only what the app imports (29 Windows / 28 macOS packages); an update moves Chatterbox only where its model is installed; its own install-depth rule.
 - 2026-11-28 — v0.8.2 Phase 5C: Kokoro installed by uv into `.venv-engines/kokoro` from `scripts/tts/engines/kokoro/` (99 Windows / 97 macOS packages, exact v0.8.1 parity, A3) from the app's shared package cache (offline first; a download only with consent), spaCy's English model from the kept wheel into it; Kokoro leaves the base; an update builds it before the base sync removes the old packages.
@@ -57,6 +59,7 @@ not listed is history, recoverable here and through Git.
 - 2026-10-24 — Developer mode is a typed `config.toml` boolean, shipped false; reference-transcript tools are developer-only.
 
 **Engines, voices and platforms**
+- 2026-11-29 — v0.8.2 Phase 6 macOS acceptance: Kokoro's eSpeak temporary fallback is per installation (`act-espeak-ng-<10 hex digits>`); a moved installation's earlier one is left, dangling and harmless.
 - 2026-11-28 — v0.8.2 Phase 6: Kokoro's eSpeak data: on Windows a root whose path is not ASCII does not fit (the buffer counted in bytes), so the short-root link is used; a link left by a moved or deleted installation is replaced.
 - 2026-11-28 — v0.8.2 Phase 5D: Chatterbox Turbo runs only in the local-engine worker from its own environment, in a Job Object on Windows (supersedes D17 for Chatterbox); every worker takes its engine's runtime-use lock before loading (5C correction).
 - 2026-11-28 — v0.8.2 Phase 5C: Kokoro runs in the local-engine worker on every platform, from its own environment; on Windows Cancel terminates the worker's own Job Object (supersedes D17 for Kokoro; Chatterbox keeps D17 until 5D).
@@ -96,6 +99,43 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-11-29 — v0.8.2 Phase 6 macOS acceptance: the earlier interpreter is retired only on a complete inventory; a Python layout's own links do not keep it off Windows; the eSpeak temporary fallback is per installation
+
+**Context.** The owner's prompt for the native macOS acceptance of Phase 6 (plan Revision 16; recorded as Revision 17), on HOME-MacOS,
+named two planning-review findings to validate. Both were confirmed with small fixtures and natively before any change.
+
+1. **Unknown is not absent.** `legacy_cleanup` built its list of environments that may run on the earlier interpreter by skipping every
+   folder it could not list and reading each `pyvenv.cfg` through `uv_runner.read_pyvenv_home`, which answers `None` when the file cannot
+   be read. An unreadable `.venv-engines` (or a listable but unsearchable one), an unreadable `pyvenv.cfg` and an engine held in a
+   recoverable `.venv.replaced` were therefore all read as "nothing runs on it", and the interpreter was offered for deletion. Now the
+   inventory records every place it could not read (a missing folder or file is still absence); any such place, or a `pyvenv.cfg` that
+   names no home (its own interpreter link may still reach the earlier one), keeps the interpreter with the place named; `.venv.replaced`'s
+   `engines` are part of the inventory; `remove` decides again under the environment lease. Everything unrelated stays offered. The fix
+   stays inside `legacy_cleanup.py`: `read_pyvenv_home`'s contract is shared by the launcher and is unchanged.
+2. **A Python layout's own links, off Windows.** Every macOS interpreter holds file links (`bin/python3 -> python3.12` and nine more in
+   the PBS build) and every environment holds `bin/python`, so "never through a link" meant the earlier interpreter and every
+   app-retired environment could never be offered on a Mac. Off Windows a link inside a candidate that does not lead to a folder is now
+   removed as a name: `shutil.rmtree` unlinks it without following it (`avoids_symlink_attacks` is true here), and the removal's
+   read-only retry never `chmod`s through a link (it would change the target). A link to a folder, a Windows junction or other reparse
+   point, and anything that is or is reached through a link still keep the candidate. Windows behaviour is unchanged by construction
+   (its layouts hold no links); its junction branches are owed a native run at the start of Phase 7.
+3. **The eSpeak temporary fallback is per installation.** The shared root `<temp>/act-espeak-ng` plus the Phase 6 rule that replaces a
+   link leading elsewhere let two copies that both needed the fallback re-point each other's link (and leave it dangling when one moved or
+   was removed). The root is now `act-espeak-ng-<first 10 hex digits of SHA-256 of the installation's runtime-data path>`: ASCII and short,
+   so both eSpeak limits still apply as before; a copy or a moved installation is another installation. A path is used rather than an id
+   stored in the copy because a copied installation would carry the id with it. Accepted cost: a moved installation's earlier folder (one
+   link) is left in the temporary folder, dangling and harmless (macOS purges it on its own schedule); the app never removes another
+   installation's entry, and an earlier shared `act-espeak-ng` is left alone.
+4. **A refused repair advises waiting.** A repair refused because another install, repair or voice of this copy holds the environment
+   lease (`bootstrap.REPAIR_REFUSED`) now says to start the app again once that has finished; every other failure keeps the advice to
+   connect to the internet if it keeps happening (a missing or damaged package file is then downloaded, with consent).
+
+Also: `speech_ab.py probe` named a `ROOT` it never defined (Phase 6), so the step failed on every platform; its test checked only the
+call's text and now checks that each routed tool's root is a name the tool defines. Where a platform does not offer an engine at all
+(Chatterbox Turbo on a Mac) the developer-tool routing says so instead of asking for an install.
+
+Signed: Claude Code (Opus 5.5), for the maintainer's review.
 
 ## 2026-11-28 — v0.8.2 Phase 6: the pip era is retired; the locks are the only package list; earlier versions' leftovers are removed only with a person's Yes; the earlier interpreter and engines stay as migration capability
 
