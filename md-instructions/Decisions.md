@@ -22,6 +22,7 @@ not listed is history, recoverable here and through Git.
 - 2026-07-06 — One commit per drop for the entire v0.5.0 sequence (historical; v0.5.0 only).
 
 **Verification gate**
+- 2026-11-28 — v0.8.2 Phase 6: `files/tests/test_dependency_locks.py` pins what every lock installs and keeps engine packages out of the base; the `deps.uv_lock_check` switch is retired; the darwin skip rule `local-engine-windows-only` (owner-approved; five skips, two exact reasons); the v3 guarded group retired (supersedes the 5C line's parity references).
 - 2026-11-28 — v0.8.2 Phase 5D: the real-wheel Chatterbox contract tests ask the engine environment's interpreter (`files/tests/chatterbox_wheel.py`); where none is installed they skip, unexcused.
 - 2026-11-28 — v0.8.2 Phase 5C: the gate's `deps` check runs `uv lock --check` (offline) on every uv project; the frozen v0.8.1 requirement files stay as parity references.
 - 2026-11-27 — v0.8.2 verification simplification: the routine envelope is retired (it supersedes the routine-envelope parts of the 1A-1, R1, R2 and R3 entries below); standard pytest under a supervised stage with a small guard; routine modes execute; Phase 1A consolidated, 1A-2 reduced and deferred.
@@ -37,6 +38,7 @@ not listed is history, recoverable here and through Git.
 - 2026-11-22 — v0.8.2: Windows excuses the `files/dev-work/` "no colliding test basename" skip, and only that one.
 
 **Setup, environment and packaging**
+- 2026-11-28 — v0.8.2 Phase 6: the pip era and the v3 optional-setup stack retired; each `uv.lock` is the only package list, read by the app itself; a repair moves Kokoro and Chatterbox out of an earlier base first; the earlier interpreter, nested and sibling engines and the v0.8.1 recognition stay as migration capability; earlier versions' leftovers are removed only after a person's Yes.
 - 2026-11-28 — v0.8.2 Phase 5D: Chatterbox Turbo installed by uv into `.venv-engines/chatterbox` from `scripts/tts/engines/chatterbox/` (113 Windows packages, exact v0.8.1 parity, A3) through the shared cache build; the base keeps only what the app imports (29 Windows / 28 macOS packages); an update moves Chatterbox only where its model is installed; its own install-depth rule.
 - 2026-11-28 — v0.8.2 Phase 5C: Kokoro installed by uv into `.venv-engines/kokoro` from `scripts/tts/engines/kokoro/` (99 Windows / 97 macOS packages, exact v0.8.1 parity, A3) from the app's shared package cache (offline first; a download only with consent), spaCy's English model from the kept wheel into it; Kokoro leaves the base; an update builds it before the base sync removes the old packages.
 - 2026-11-28 — v0.8.2 Phase 5B: OmniVoice installed by uv into `.venv-engines/omnivoice` from `scripts/tts/engines/omnivoice/` (88 Windows / 86 macOS artifacts, exact v0.8.1 parity, no package cache); `omnivoice_manifest.json` holds the model only, the v0.8.1 package sets stay as the lock's parity reference; an earlier `.venv/engines/omnivoice` keeps working until the new engine is proved, then is retired to set-aside (supersedes the 2026-11-13 nested-layout entry for new OmniVoice installs).
@@ -55,6 +57,7 @@ not listed is history, recoverable here and through Git.
 - 2026-10-24 — Developer mode is a typed `config.toml` boolean, shipped false; reference-transcript tools are developer-only.
 
 **Engines, voices and platforms**
+- 2026-11-28 — v0.8.2 Phase 6: Kokoro's eSpeak data: on Windows a root whose path is not ASCII does not fit (the buffer counted in bytes), so the short-root link is used; a link left by a moved or deleted installation is replaced.
 - 2026-11-28 — v0.8.2 Phase 5D: Chatterbox Turbo runs only in the local-engine worker from its own environment, in a Job Object on Windows (supersedes D17 for Chatterbox); every worker takes its engine's runtime-use lock before loading (5C correction).
 - 2026-11-28 — v0.8.2 Phase 5C: Kokoro runs in the local-engine worker on every platform, from its own environment; on Windows Cancel terminates the worker's own Job Object (supersedes D17 for Kokoro; Chatterbox keeps D17 until 5D).
 - 2026-11-16 — macOS P4C: one platform capability policy (`scripts/shared/engine_policy.py`) decides the engines; macOS offers Edge, Kokoro and OmniVoice (20 voices).
@@ -77,6 +80,7 @@ not listed is history, recoverable here and through Git.
 - 2026-11-21 — v0.8.2: no persistence feature for the MP3 workspace; the guarantee is responsiveness and kept edits within the session.
 
 **User interface**
+- 2026-11-28 — v0.8.2 Phase 6: Remove Earlier-Version Files… in Preferences & Data (the 147th control, red like Clear Downloaded Data; owner acknowledgment owed).
 - 2026-11-20 — v0.8.1 Checkpoint A: shared identity 0.8.1; engine roster decided only by the capability policy; dialog history written only on accepted selection.
 - 2026-11-20 — v0.8.1 Checkpoint E: on Aqua the four outlined role styles draw a same-size outline image element.
 
@@ -92,6 +96,47 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-11-28 — v0.8.2 Phase 6: the pip era is retired; the locks are the only package list; earlier versions' leftovers are removed only with a person's Yes; the earlier interpreter and engines stay as migration capability
+
+**Context.** The owner's Phase 6 prompt (plan Revision 15; this phase is recorded as Revision 16), on HOME-PC in `C:\ACT-Dev`, from
+`fdd0790`. Owner decisions taken at the start (by question): the `C:\ACT-Dev` Chatterbox environment is built offline only (Option A);
+the narrow darwin skip rule below; the whole v3 optional-setup stack is retired; native work is one migration rehearsal and one
+distribution build. Agent-verified on Windows, not independently reviewed; the native macOS acceptance is owed.
+
+1. **The locks are the only package list.** `scripts/requirements.txt`, both v0.8.1 hash locks, `shared/base_packages.py`,
+   `files/dev-tools/lock_base_requirements.py`, `scripts/qwen3-requirements.txt`, `scripts/qwen3-artifacts.json` and
+   `scripts/tts/omnivoice_packages.json` are removed. Versions, files and download sizes are read from each project's `uv.lock` by a
+   standard-library reader (`shared/engine_env.py`), held to an independent walk; the three Qwen3 files the PyTorch index publishes no
+   size for are sized by name, and another such file is refused until it is. `files/tests/test_dependency_locks.py` pins what every
+   lock installs (count and digest per platform) and that no engine package is in the base. Supersedes the 5C entry's "the frozen v0.8.1
+   requirement files stay as parity references".
+2. **The v3 optional-setup stack is retired whole (owner decision).** It never had a production caller; with the uv installers its pip
+   paths were the last users of the v0.8.1 lists. Its modules, suites, seven coverage features and the `v3-supervisor` guarded group are
+   gone; the `v3-planning` group keeps its name as a stable selector for `test_p05b_isolation.py`.
+3. **The gate's `deps.uv_lock_check` switch is retired.** `uv lock --check` runs on every uv project; only the declared synthetic gate
+   fixture, which has no uv of its own, skips it.
+4. **Migration capability, not seams.** The earlier interpreter `files/runtime-data/python` (named only for an environment that still
+   runs on it), earlier nested and sibling engines with their carry and retirement, and the recognition and migration of a v0.8.1
+   `.venv` stay: published v0.8.1 copies hold them, and removing the code would break a working voice on update ("removing a legacy
+   production code path is not permission to delete a user's existing interpreter"). No new environment is built on the earlier
+   interpreter. The owner may reverse this classification in a later phase.
+5. **A repair moves earlier engines out first.** A v0.8.1 `.venv` is judged repairable, so the launcher repairs it before the launch
+   path runs; `repair_venv` therefore moves Kokoro and Chatterbox Turbo out of the base (from the files kept on the computer) before it
+   takes the environment lease and replaces the base. A move that cannot be made now never stops the repair; the earlier engine's
+   files are never deleted by it.
+6. **Earlier versions' leftovers go only with a person's Yes.** `shared/legacy_cleanup.py` and Remove Earlier-Version Files… in
+   Preferences & Data: fixed places only, listed with sizes in one question, removed under the environment lease after a fresh survey,
+   never through a link; the earlier interpreter only once no environment of the copy names it; models, voices, settings and audio
+   never. The app still never deletes these on its own. The button is the 147th control (Appendix A's 146 plus one; owner
+   acknowledgment owed).
+7. **Kokoro's eSpeak data on Windows.** phonemizer hands eSpeak NG its data path UTF-8 encoded and eSpeak NG opens it with ANSI calls
+   on Windows, so a root whose path is not ASCII does not fit, exactly as a too-long one does (the buffer is now counted in bytes), and
+   the existing short-root link is used. A short-root link is kept only when it leads to this installation's data; one left by a moved
+   or deleted installation is replaced (the link alone). Found by the migration rehearsal under a folder named `Ä b`; the same
+   libraries failed there before Phase 6.
+8. **The darwin skip rule `local-engine-windows-only`** (owner-approved): at most five skips, two exact reasons (the four Windows
+   Job-Object worker tests and Chatterbox Turbo's own depth rule), their macOS counterparts having run natively.
 
 ## 2026-11-28 — v0.8.2 Phase 5D: Chatterbox Turbo gets its own uv environment `.venv-engines/chatterbox` and runs only in the worker (D17 superseded for Chatterbox); the base keeps only what the app imports; workers take their engine's lock before loading
 

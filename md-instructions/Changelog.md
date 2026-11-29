@@ -31,6 +31,25 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Added (space back from earlier versions, only with your Yes; v0.8.2 Phase 6, 2026-11-28; Windows, agent-verified; macOS acceptance owed)**
+- Preferences & Data has a new button on the "Downloaded data" card, **Remove Earlier-Version Files…**. It lists what earlier
+  versions of the app left behind that nothing uses any more (for example v0.8.1's 0.5 GB package store, earlier engine folders the app
+  itself set aside, and the earlier Python once no environment runs on it), with each item's size and the total, and removes them only
+  after you say Yes. Models, voices, settings, books and your audio are never part of it. The app still never removes these on its own.
+
+**Fixed (found by rehearsing an update from a real v0.8.1 installation)**
+- Updating an older installation no longer loses the Kokoro or Chatterbox Turbo voices: when the app's environment has to be rebuilt,
+  their engines are first moved into their own folders from the files already on the computer.
+- The Kokoro voices now work when the app is installed in a Windows folder whose name has letters outside plain English (for example
+  `Ä`), and keep working after the app's folder is moved.
+- An install no longer stops because the size of a download could not be worked out in advance.
+- Messages on a Mac name folders with `/`; the first-run long-path page also names Chatterbox Turbo when its files would not fit.
+
+**Removed (developers)**
+- The pip-era package lists (`scripts/requirements.txt`, the two v0.8.1 hash locks and their generator, the Qwen3 and OmniVoice
+  reference lists) and the never-used v3 optional-setup groundwork. Each `pyproject.toml` and `uv.lock` is now the only package list;
+  `scripts/README.md` describes how to update, add or remove a package.
+
 **Changed (the Chatterbox Turbo voices get their own uv-built environment and a Cancel that stops at once, v0.8.2 Phase 5D, 2026-11-28; Windows, agent-verified; on macOS the reduced base and the refusals accepted natively)**
 - The Chatterbox Turbo voice engine now lives in its own folder beside the app's environment, `.venv-engines\chatterbox`, installed by
   uv from a locked project that ships with the app (`scripts/tts/engines/chatterbox/`). It holds exactly the 113 packages v0.8.1 used for

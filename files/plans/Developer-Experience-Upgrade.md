@@ -53,6 +53,15 @@
 > 5C/5D and the macOS Kokoro size (now measured). Five Windows-only test bodies skip under reasons the darwin policy does not name: left
 > out of the selection, the policy unchanged (owner decision, Handoff). The record is under 5D; **next is Phase 6 on HOME-PC** on its
 > own prompt.
+> **Revision 16 (2026-11-28, Phase 6 on HOME-PC; agent-verified on Windows, not independently reviewed):** the pip era is retired (the
+> v0.8.1 package lists and their generator, every pip path, the never-wired v3 optional-setup stack by owner decision); each
+> `pyproject.toml` + `uv.lock` is the only package list and the app reads versions, files and sizes from the locks. A person can remove
+> what earlier versions left behind (Preferences & Data, listed with sizes, removed only after a Yes, under the environment lease). A
+> native migration rehearsal from a genuine v0.8.1 install found and fixed three defects (a repair now moves Kokoro and Chatterbox out
+> before it replaces their base; Kokoro's eSpeak data from a Windows folder with a non-ASCII name; a stale eSpeak link after a move).
+> The earlier interpreter, nested and sibling engines and the v0.8.1 recognition stay as migration capability (Decisions). No
+> requirement changed. The record is under 6; **next is the native macOS acceptance of Phase 6 on HOME-MacOS** (Handoff checklist),
+> then Phase 7 on its own prompt.
 > **Revision 5 amendment R1 (2026-11-25):** Phase 1A-1 failed independent review; the R1 remediation corrected its contracts without changing this architecture (record under 1A-1).
 > **Revision 5 amendment R3 (2026-11-27):** the R2 remediation failed its independent review; R3 corrected six bounded groups (startup and launch admission, synthetic outputs and stage 0, independent accounting and explained stops, privacy, the Qwen3 selfcheck, documentation) without changing this architecture (record under 1A-1).
 > **Revision 5 amendment R2 (2026-11-26):** the R1 remediation failed its independent review; after a compatibility discovery and planning stop, the owner decided D-R2-1 to D-R2-5 and R2 corrected the remaining contracts without changing this architecture (record under 1A-1).
@@ -837,6 +846,77 @@ Every checkpoint follows §2. Each is separately reviewed; sub-checkpoints are i
 - **Work:** one user setup/repair path; consolidate duplicate package-provisioning code; review legacy fallback removal and every path named in guarded specifications (`guarded_groups.json` process sites); recoverable pre-uv migration of a v0.8.1 install (profile per transitional rule 3); interrupted install, base parent repair with nested-engine preservation, cache corruption/partial cache, relocation and path limits; developer update/add/remove workflow documented and proven; no heavy imports in base (static check).
 - **Verify:** targeted setup/repair/recovery and cross-engine regression incl. competing launch/runtime locks, offline/no consent, all choices, missing/corrupt cache, partial migration rollback, Unicode/spaces/path limits, profile isolation, non-TTS tools; no silent global config/network changes. Real expensive scenarios deferred to authorized qualification.
 - **Exit criteria:** no pip installer, stale lock generator or open seam remains; report surviving model assets, migration/recovery state and removed files.
+- **Record (Revision 16, 2026-11-28, HOME-PC, `C:\ACT-Dev` from `fdd0790`; agent-verified on Windows, not independently reviewed).**
+  Commits `ae11c7f` (retirement, consented cleanup, fixes), `e6199bf` (engines moved out before a repair), `677b622` and `911ac8f`
+  (Kokoro's eSpeak data under a non-ASCII folder; a stale link) and the closeout. Owner decisions taken at the start: the `C:\ACT-Dev`
+  Chatterbox environment built offline only (Option A); the narrow darwin skip rule `local-engine-windows-only` (at most five skips,
+  two exact reasons); the whole v3 optional-setup stack retired; native work limited to a migration rehearsal and one distribution
+  build.
+  - **Owed regression (prompt section 3):** on `fdd0790`, focused `2026-11-28_203054_focused_1b06` PASS (86 collected: 65 passed, 21
+    skipped under policy-named reasons) and, after Option A, `2026-11-28_203814_focused_77ea` PASS (97 passed, the Chatterbox
+    real-wheel tests included).
+  - **Retired (sections 4-5; 48 files deleted, 6 added, about 23,100 lines removed):** `scripts/requirements.txt`, both v0.8.1 hash
+    locks, `shared/base_packages.py`, `files/dev-tools/lock_base_requirements.py`, `scripts/qwen3-requirements.txt`,
+    `scripts/qwen3-artifacts.json`, `scripts/tts/omnivoice_packages.json`, the pip paths (`tts/qwen3_packages.py`,
+    `qwen3_package_manifest.py`, `qwen3_engine_authority.py`, `spacy_consumer.py`, `optional_setup_authority.py`), the v3 stack (19
+    modules, 22 suites, seven coverage features, the `v3-supervisor` guarded group; `v3-planning` keeps its name for
+    `test_p05b_isolation.py`), the gate's `deps.uv_lock_check` switch, the registry's unused nested placement and the bootstrap's
+    candidate walk around the one app Python. The app reads versions, files and download sizes from the locks
+    (`shared/engine_env.py`, a standard-library reader held to an independent walk); `files/tests/test_dependency_locks.py` pins what
+    every lock installs (count and digest per platform) and that no engine package is in the base. The v0.8.1 figures are unchanged
+    (Qwen3 3,074,017,943 bytes; OmniVoice 3,663,315,198 on Windows and 246,737,206 on a Mac). Kept: model manifests and metadata,
+    the D-6 fallback and `bootstrap_host_fallback.cmd`, the four local-engine worker routes, Cancel and model settings.
+  - **Kept by design as migration capability (Decisions):** the earlier interpreter `files/runtime-data/python` (named only for an
+    environment that still runs on it), earlier nested and sibling engines with their carry and retirement, and the recognition and
+    migration of a v0.8.1 `.venv`: published v0.8.1 copies hold all three. Every seam of the Handoff table is resolved (removed,
+    offered by the consented cleanup, or reclassified so); the table with each disposition is in Handoff.
+  - **Setup and repair (section 6):** one route for both. Found by the rehearsal and fixed (`e6199bf`): a v0.8.1 `.venv` is judged
+    repairable, so the launcher repaired it before the launch path's move of Kokoro and Chatterbox out of the base ran, and the rebuilt
+    base no longer carried them. `repair_venv` now makes that move first, from the files kept on the computer, before it takes the
+    environment lease; a move that cannot be made now never stops the repair.
+  - **Consented cleanup (section 8):** `scripts/shared/legacy_cleanup.py` and Remove Earlier-Version Files… on the Downloaded data card
+    of Preferences & Data (feature `ACT.SETUP.EARLIER-VERSION-CLEANUP`). Fixed places only (the v0.8.1 stores, the earlier wheel stores,
+    app-made set-asides, unowned uv scratch older than a day, the earlier interpreter once nothing names it); one question with sizes;
+    removal re-surveys under the environment lease; never through a link; models, voices, settings and audio never. The button makes
+    147 controls (Appendix A's 146 plus one, red like Clear Downloaded Data): owner acknowledgment owed.
+  - **Developer tools and messages (section 9):** Kokoro and Chatterbox dev-tool steps rerun under the engine's interpreter
+    (`files/dev-tools/engine_python.py`); messages a Mac shows use its separator (`venv_layout.shown`); the Kokoro proof's weights fact
+    reads the app's verified store; the first-run long-path page and proof cover Chatterbox Turbo's depth; an unreadable lock size no
+    longer aborts an install uv could finish.
+  - **Developer workflow (section 10):** `scripts/README.md` "Updating, adding or removing a package"; demonstrated on a scratch copy of
+    the root project: `uv lock --check` fails after a pin is removed, `uv lock` removes the package, adding it back re-locks
+    byte-identical to the committed lock. One pytest pin: the root `dev` group (`verify.py` `_pinned_pytest`).
+  - **Native migration rehearsal (sections 7 and 11; owner-authorized; disposable copies under `files/run-temp/p6r`, removed; evidence
+    `C:\ACT-Dev\files\run-temp\p6ev\reh-a` and `reh-b`).** A genuine v0.8.1 install (tag `v0.8.1` archive, its own headless setup on
+    its own interpreter from its own store: 172 packages) under a folder named `Ä b`, the candidate extracted over it as a person
+    extracts a release, stage 0, the launcher sequence; downloads declined throughout and an unreachable proxy. Copied, never linked:
+    the Kokoro and Chatterbox models from the owner's checkout (read only), `C:\ACT-Dev`'s uv cache as a stand-in for an earlier
+    consented download. Synthetic and labelled: a nested Qwen3 folder naming the earlier interpreter.
+    - Copy A: no cache: the repair rolled back, nothing downloaded, the base kept, one warning; interrupted at 8 s: no receipt, base
+      intact; complete: base rebuilt on the managed Python (29 packages), the nested engine carried, settings and models unchanged;
+      Kokoro failed its proof here (the eSpeak defect), fixed by `677b622`, then ready offline in 17 s; consented cleanup: the 528.7 MB
+      v0.8.1 store removed through the removal a Yes runs, the interpreter kept while the nested engine named it, then offered and removed (153.6 MB) and
+      the base still healthy; a deleted installed file: found by the RECORD check and reinstalled in place offline (4 s,
+      byte-identical); a corrupt cached file: the reinstall still mismatched, a download was needed and declined, the previous
+      environment was restored and the app opened with one warning (Kokoro unaffected); the cache restored: healed in 4 s; a
+      competing install holding the environment lease: the repair refused with nothing changed and the app opened with a notice, then
+      healed once released; moved to `Ö c moved`: the base rebuilt offline (65 s), Kokoro rebuilt for the new folder and proved, the
+      eSpeak link that the move left dangling replaced (`911ac8f`); the explicit dev profile through `bootstrap.py --profile dev`
+      (5 packages, 2.8 s offline), kept by the next launch.
+    - Copy B (both models present): one launch, offline, 115 s: Kokoro and then Chatterbox Turbo moved into their own proved
+      environments before the base was replaced; both ready, neither in the base, both models byte-identical, no warning.
+  - **Verification (section 12):** a direct targeted run of 63 modules (3,598 passed, 104 skipped, 4 failed: a stale 5D engine-env check, the cleanup guard not yet naming `legacy_cleanup.py`, and two junction cases broken since 5C by sandbox stand-ins, all corrected) and focused re-runs of what changed; the eSpeak fixes mutation-controlled (the new tests fail
+    on the earlier code, a darwin control passes on both); the final focused gate on `911ac8f` focused `2026-11-28_220907_focused_0ee3` **PASS** (64 requested modules: the direct run's 63 less `test_omnivoice_phase1.py`, whose real-engine node would be withheld, plus `test_espeak_data.py` and the guarded `test_p05b_isolation.py`; 3,664 executed, 3,561 passed, 103 policy-named skips, the guarded group 10 of 10, requested scope complete, tree unchanged; 427 s; `test_omnivoice_phase1.py` run directly: 76 passed, that node deselected); quick quick `2026-11-28_221628_quick_c9a2` **PASS** (`deps`: five uv projects, every lock checked offline).
+  - **Distribution (section 13):** one Windows ZIP built by `release._package_os("Windows")` from an LF clone (`core.autocrlf=false`, `--no-hardlinks`) of `911ac8f` (the closeout commit changes no shipped file): `AudiobookTool-Windows-v0.8.1.zip`, 197 entries, 12,786,001 bytes, SHA-256 `402bc14ac7b5679b5f18a5e0290de4cbd6bd2a626e2b6f9a105c63aed5e450bf`; the builder's own validation passed; no retired file; every engine's `pyproject.toml`/`uv.lock`, `legacy_cleanup.py` and the D-6 fallback present; no test, developer or document folder; text files LF, the launcher `.bat` CRLF. The clone and the ZIP were deleted; nothing was published (inspection: `files/run-temp/p6ev/dist-inspection.json`).
+  - **Exit criteria (section 15):** no pip installer, stale lock generator or open seam remains; surviving model assets, migration and
+    recovery state and removed files are reported above and in Handoff. The real-engine, Qwen3/OmniVoice synthesis and full-gate
+    scenarios stay deferred to authorized qualification (Phase 8-9). **macOS:** native acceptance owed (Handoff checklist).
+  - **Limitations and observations (none blocks Phase 7):** where the cache lacks a voice engine's packages, a migrated Kokoro or
+    Chatterbox waits for Install & Continue (a download needs consent; the earlier engine's files stay until then); a launch attempts
+    an offline Kokoro build up to three times when it cannot finish; a refused repair's notice always adds "connect to the internet",
+    which does not fit a refusal caused by a running install (Minor, flagged for the owner); the Windows eSpeak fix links through
+    the temporary folder when the install folder's name is not ASCII (a user name that is not ASCII leaves Kokoro unavailable, as
+    before).
 
 ### 7 — User documentation and deterministic distributions
 

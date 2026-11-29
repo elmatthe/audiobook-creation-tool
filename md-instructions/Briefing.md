@@ -66,9 +66,8 @@ README.md  LICENSE  config.toml  pytest.ini
 pyproject.toml  uv.lock     the base environment's project and its one lock (v0.8.2 Phase 4; shipped in the ZIP)
 Setup_and_Run-audiobook-creation-tool.bat / .command   the only files a user double-clicks
 scripts/        all program code (the single import root): launcher.py, shared/, tts/ (tts/engines/: the registry and each engine's
-                uv project, Qwen3's since 5A, OmniVoice's since 5B), mp3/, m4b/{converter,maker,metadata}/, artwork/;
-                qwen3-requirements.txt, qwen3-artifacts.json, tts/omnivoice_packages.json, requirements.txt and the two
-                v0.8.1 hash locks stay only as frozen parity references
+                uv project: Qwen3 since 5A, OmniVoice 5B, Kokoro 5C, Chatterbox Turbo 5D), mp3/, m4b/{converter,maker,metadata}/,
+                artwork/; since v0.8.2 Phase 6 each pyproject.toml + uv.lock is the only package list
 md-instructions/  exactly five permanent documents (below)
 files/
   plans/                    active implementation plans (current: Developer-Experience-Upgrade.md)
@@ -81,8 +80,8 @@ files/
   UI-Tool-Screenshots/  voice-previews/  Cloned-Voice-Uploads/  tracked supporting assets
 .venv/          the application environment (uv's); an earlier version's .venv/engines/qwen3 or .venv/engines/omnivoice stays
                 held in it until a new install of that engine replaces it; rebuilt on each machine, never committed
-.venv-engines/  independent engine environments (owner decision A1, 2026-11-27): qwen3/ since 5A, omnivoice/ since 5B; never
-                committed or shipped
+.venv-engines/  independent engine environments (owner decision A1, 2026-11-27): qwen3/ since 5A, omnivoice/ since 5B,
+                kokoro/ since 5C, chatterbox/ since 5D; never committed or shipped
 ```
 
 `scripts/Universal/` no longer exists (Retired: the v0.5.0 layout was lifted to `scripts/` in v0.6.7; any mention of it is stale).
@@ -103,7 +102,10 @@ files/
   a download only after consent, link mode copy on Windows and clone on macOS, bytecode at install. The receipt `.venv/.act-environment.json`
   is written only after every installed file matches its RECORD and every required module imports. Damaged packages are reinstalled in
   place; anything uv could only recreate (a v0.8.1 pip environment, a moved copy) is rebuilt through the set-aside transaction, engines
-  carried. The v0.8.1 interpreter in `files/runtime-data/python` is kept for engines built on it; `scripts/shared/app_python.py` is the one
+  carried; a repair moves Kokoro and Chatterbox Turbo out of an earlier base first (Phase 6). The v0.8.1 interpreter in
+  `files/runtime-data/python` is kept, as migration capability, only while an environment still runs on it; Remove Earlier-Version
+  Files… (Preferences & Data, Phase 6) offers it, v0.8.1's package store and the app's set-aside engines, with sizes, once nothing uses
+  them, and removes them only after a Yes. `scripts/shared/app_python.py` is the one
   resolver of the base interpreter. NLTK and Hugging Face caches stay inside the app folder. First run prepares the base app only; the
   optional-component panel then offers five components (OmniVoice last and unchecked) acquired from pinned identities under a one-use
   consent (Decisions 2026-10-25, 2026-10-27).
@@ -214,14 +216,14 @@ unknown paths and ACL-locked folders. Retention rules for agents' scratch and ga
 
 ## 11. Direction (Approved future; none of it is built)
 
-The active plan `files/plans/Developer-Experience-Upgrade.md` (Revision 15) sets the v0.8.2 direction: Phases 0 to 3 are done (documentation,
+The active plan `files/plans/Developer-Experience-Upgrade.md` (Revision 16) sets the v0.8.2 direction: Phases 0 to 3 are done (documentation,
 the simplified verification gate, cleanup, uv feasibility on Windows and macOS); **Phase 4, base provisioning through uv, is done**
 (accepted natively on Windows and macOS); **Phase 5A, the engine registry and Qwen3 in `.venv-engines/qwen3`, and Phase 5B, OmniVoice in
 `.venv-engines/omnivoice`, are done on Windows and accepted natively on macOS** (above); **Phase 5C, Kokoro in
 `.venv-engines/kokoro` with the worker on every platform, and Phase 5D, Chatterbox Turbo in `.venv-engines/chatterbox` with the
 worker, are done on Windows and accepted natively on macOS** (Kokoro installed, repaired and run there; Chatterbox is not offered on a
-Mac, so 5D's macOS part is the reduced base and the refusals). Still to come: 6 migration and legacy retirement, 7
-user-facing documentation and deterministic distributions (VERSION becomes 0.8.2 only then), 8 performance and native qualification
+Mac, so 5D's macOS part is the reduced base and the refusals). **Phase 6, migration and legacy retirement, is done on Windows** (its macOS acceptance
+is owed). Still to come: 7 user-facing documentation and deterministic distributions (VERSION becomes 0.8.2 only then), 8 performance and native qualification
 readiness, 9 independent Codex review. Do not duplicate the plan here.
 
 **Pending decisions:** D-2 external scratch, D-3 ACL-locked folders, D-4 the owner's uncommitted plan/release-history archiving (see
@@ -250,15 +252,19 @@ readiness, 9 independent Codex review. Do not duplicate the plan here.
   a short synthesis smoke; no quality or parity claim). A v0.8.1 pip-era
   copy has no package cache, so its Kokoro packages are downloaded by Install & Continue (shown first) rather than moved offline. The
   Kokoro environment costs about 1.95 GB on Windows and about 0.93 GB on an Apple Silicon Mac (clones of the cache, so less new disk)
-  beside the base; the developer tools that import Kokoro need its interpreter.
+  beside the base; the developer tools that import Kokoro rerun themselves under its interpreter (Phase 6).
 - **Chatterbox Turbo through uv (Phase 5D).** Proved on HOME-PC only (Windows, CPU float32: migration, repairs, cancel, real synthesis
   against the released route; Chatterbox is not offered on a Mac, where the reduced 28-package base and the refusals were accepted
   natively). Its environment costs about 2.14 GB; with Kokoro both carry their own
   torch, so a copy with both engines uses about 0.1 GB more than before 5D, and a copy without Chatterbox about 2 GB less. A copy whose
   Chatterbox model is not installed is not migrated (Install & Continue installs the engine, from the cache). Its own depth rule refuses
   an app folder longer than 116 characters with Windows long paths (81 without), stricter than the base's 123/87. The real-wheel contract
-  tests need a Chatterbox environment in the checkout (`C:\ACT-Dev` has none; owner decision); the developer tool
-  `chatterbox_colon_matrix.py` needs the engine's interpreter for its wheel and tokenizer steps.
+  tests need a Chatterbox environment in the checkout (`C:\ACT-Dev` has one since Phase 6, built offline; owner decision); the
+  developer tool `chatterbox_colon_matrix.py` reruns its wheel and tokenizer steps under the engine's interpreter.
+- **Migration, recovery and cleanup (Phase 6).** Proved on HOME-PC only, in disposable copies of a genuine v0.8.1 install with
+  downloads declined (a uv cache copied in stood for an earlier consented download); the native macOS acceptance is owed. On Windows,
+  when both the app folder's and the temporary folder's paths are not ASCII, the Kokoro voices stay unavailable (eSpeak NG can open
+  neither). The earlier interpreter, nested and sibling engines stay supported as migration capability until a person removes them.
 - **Engines.** Two app copies can run Qwen3 and OmniVoice on one GPU together; OmniVoice outputs can reach full scale; Qwen3 is English-only
   and slow (RTF about 1.35); Chatterbox says "Tamar" wrongly and has frozen pause tuning (Decisions 2026-11-25); the 900 s worker stall deadline
   was measured only on CUDA.
@@ -273,7 +279,8 @@ readiness, 9 independent Codex review. Do not duplicate the plan here.
 
 EPUB input and `ebooklib`/`bs4`/`lxml` (v0.6.1); the root `.venv-omnivoice` and `.venv-qwen3` locations; `scripts/Universal/` and
 `scripts/verify.py`; a four-document contract and the exact-four tests; `pythonw.exe` launching; the macOS-only `0.8.0+macos.1` tag (it shipped
-inside v0.8.1); per-version sections of the old Briefing. Release lineage: v0.6.6 (2026-09-30), v0.7.0 (2026-11-02), v0.7.2, v0.7.3
+inside v0.8.1); per-version sections of the old Briefing; the pip-era package lists (`scripts/requirements.txt`, the two v0.8.1 hash locks and their
+generator, the Qwen3 and OmniVoice reference lists) and the v3 optional-setup groundwork (v0.8.2 Phase 6). Release lineage: v0.6.6 (2026-09-30), v0.7.0 (2026-11-02), v0.7.2, v0.7.3
 (2026-11-12), v0.8.0 (2026-11-14, owner exception, Windows), v0.8.1 (2026-11-21 UTC, Windows and macOS); see `Changelog.md`'s index and
 `files/release-history/`.
 
