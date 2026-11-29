@@ -26,6 +26,7 @@ import subprocess
 import sys
 import time
 import tomllib
+import unicodedata
 import zipfile
 from pathlib import Path
 
@@ -212,6 +213,10 @@ def fake_repo(root: Path, config_text: str = SHIPPABLE_CONFIG) -> Path:
     (archive / "retired.py").write_text("raise RuntimeError('archive')\n", encoding="utf-8")
     (root / "files" / "UI-Prototype-Screenshots").mkdir()
     (root / "files" / "UI-Prototype-Screenshots" / "shot.png").write_bytes(b"\x89PNG")
+    # Executable in the working tree too, not only in the index: on macOS (core.filemode) a mode the index alone
+    # carries reads as an uncommitted change, which the build refuses (v0.8.2 Phase 7, found on macOS).
+    for name in (LAUNCHERS["MacOS"], "scripts/shared/host.sh"):
+        os.chmod(root / name, 0o755)
     git(root, "init", "-q")
     git(root, "add", "-A", "-f")
     git(root, "update-index", "--chmod=+x", "--", LAUNCHERS["MacOS"], "scripts/shared/host.sh")
@@ -963,6 +968,14 @@ def test_no_member_is_absolute_traversing_or_duplicated(archives, os_name):
     members = names(archives[os_name])
     assert len(members) == len(set(members)), "duplicate member"
     assert len({m.casefold() for m in members}) == len(members), "duplicate once extracted on NTFS/APFS"
+    key = lambda path: unicodedata.normalize("NFC", path).casefold()  # noqa: E731
+    spellings: dict[str, set] = {}
+    for member in members:
+        parts = member.split("/")
+        for depth in range(1, len(parts)):
+            spellings.setdefault(key("/".join(parts[:depth])), set()).add("/".join(parts[:depth]))
+    assert all(len(s) == 1 for s in spellings.values()), "one folder spelled two ways"
+    assert not {key(m) for m in members} & set(spellings), "a file where another member needs a folder"
     for member in members:
         assert not member.startswith("/"), member
         assert "\\" not in member, member
@@ -1017,6 +1030,71 @@ def test_two_committed_names_that_collide_once_extracted_are_refused(tmp_path):
     commit_entry(root, "100644", "scripts/notes.py", b"a = 2\n")
     with pytest.raises(release.ReleaseError, match="same file once extracted"):
         build(root, tmp_path / "dist", "Windows")
+
+
+def commit_entries(root: Path, names) -> None:
+    """Commit index entries spelled exactly as given: Git's case folding and its macOS Unicode precomposition are
+    off, so names a case-insensitive or normalising working tree cannot hold side by side reach the commit unchanged."""
+    oid = subprocess.run(["git", "-C", str(root), "hash-object", "-w", "--stdin"], input=b"x = 1\n",
+                         capture_output=True, check=True).stdout.decode("ascii").strip()
+    info = "".join(f"100644 {oid}\t{name}\n" for name in names).encode("utf-8")
+    subprocess.run(["git", "-C", str(root), "-c", "core.ignorecase=false", "-c", "core.precomposeunicode=false",
+                    "update-index", "--add", "--index-info"], input=info, capture_output=True, check=True)
+    git(root, "commit", "-q", "-m", "add colliding names")
+    committed = {name for _, _, _, name in release._tree_entries(root, release.resolve_commit(root), ["scripts"])}
+    assert set(names) <= committed, "the fixture must commit every spelling as given"
+
+
+#: Planning review finding B (v0.8.2 Phase 7, confirmed on macOS): a file and a folder that APFS and NTFS see as one
+#: name. The unfixed packager wrote such an archive; ditto and unzip then failed and the module was never extracted.
+FILE_AND_FOLDER = {
+    "case-file-first": ("scripts/Example", "scripts/example/module.py"),
+    "case-folder-first": ("scripts/example", "scripts/Example/module.py"),
+    "nfc-file-nfd-folder": ("scripts/café", "scripts/café/module.py"),
+    "nfd-file-nfc-folder": ("scripts/café", "scripts/café/module.py"),
+}
+
+
+@pytest.mark.parametrize("names", FILE_AND_FOLDER.values(), ids=FILE_AND_FOLDER)
+def test_a_file_and_a_folder_that_collide_once_extracted_are_refused(tmp_path, names):
+    root = fake_repo(tmp_path / "repo")
+    commit_entries(root, names)
+    with pytest.raises(release.ReleaseError, match="collide once extracted"):
+        build(root, tmp_path / "dist", "MacOS")
+
+
+#: One folder spelled two ways: one folder on APFS and NTFS, two on a case-sensitive disk, so the same archive would
+#: extract to different trees there (and an import would depend on the disk).
+TWO_SPELLINGS = {
+    "case": ("scripts/Tools/a.py", "scripts/tools/b.py"),
+    "unicode": ("scripts/café/a.py", "scripts/café/b.py"),
+    "nested": ("scripts/tts/Data/a.py", "scripts/tts/data/b.py"),
+}
+
+
+@pytest.mark.parametrize("names", TWO_SPELLINGS.values(), ids=TWO_SPELLINGS)
+def test_two_spellings_of_one_folder_are_refused(tmp_path, names):
+    root = fake_repo(tmp_path / "repo")
+    commit_entries(root, names)
+    with pytest.raises(release.ReleaseError, match="collide once extracted"):
+        build(root, tmp_path / "dist", "Windows")
+
+
+def test_two_unicode_spellings_of_one_file_are_refused(tmp_path):
+    root = fake_repo(tmp_path / "repo")
+    commit_entries(root, ("scripts/café.py", "scripts/café.py"))
+    with pytest.raises(release.ReleaseError, match="same file once extracted"):
+        build(root, tmp_path / "dist", "MacOS")
+
+
+def test_names_that_only_look_alike_are_accepted(tmp_path):
+    """Only whole path components are compared: a longer name, a shared spelling and a name that is a text prefix of a
+    folder are all ordinary."""
+    root = fake_repo(tmp_path / "repo")
+    names = ("scripts/Example.py", "scripts/example/module.py", "scripts/example/other.py", "scripts/exam",
+             "scripts/exampled/x.py")
+    commit_entries(root, names)
+    assert set(names) <= set(zipfile.ZipFile(build(root, tmp_path / "dist", "MacOS")).namelist())
 
 
 def test_a_traversing_or_reserved_committed_name_never_reaches_an_archive(tmp_path):
@@ -1130,9 +1208,10 @@ def test_the_packager_imports_nothing_from_the_application():
     # running it), hashlib/json (the manifest), platform (its toolchain), re, unicodedata (name collisions) and
     # dataclasses; tomllib reads config.toml's developer_mode (v0.7.0 P03D). v0.8.2 Phase 5A: the engine registry
     # (standard library only) names the environment folders and the engine projects -- that one module of the app.
-    assert imported <= {"__future__", "argparse", "ast", "dataclasses", "hashlib", "json", "os", "pathlib",
-                        "platform", "re", "subprocess", "sys", "tempfile", "tomllib", "unicodedata", "version",
-                        "zipfile", "zlib", "tts"}
+    # v0.8.2 Phase 7 (macOS): ctypes and errno for the publishing rename that never replaces (renamex_np on macOS).
+    assert imported <= {"__future__", "argparse", "ast", "ctypes", "dataclasses", "errno", "hashlib", "json", "os",
+                        "pathlib", "platform", "re", "subprocess", "sys", "tempfile", "tomllib", "unicodedata",
+                        "version", "zipfile", "zlib", "tts"}
     application = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
                    and (node.module or "").split(".")[0] == "tts"}
     assert application == {"tts.engines"} and "from tts.engines import registry" in \
@@ -1229,22 +1308,91 @@ def test_a_truncated_archive_fails_validation_and_leaves_no_candidate(tmp_path, 
     assert os.listdir(dist / release.CANDIDATES_DIRNAME) == []
 
 
-def test_a_candidate_appearing_during_the_build_is_left_untouched(tmp_path, monkeypatch):
+#: What someone else may put at a publication's destination name between the check and the rename. A POSIX folder
+#: rename silently replaces an EMPTY folder (planning review finding A, v0.8.2 Phase 7, confirmed on macOS).
+OCCUPANTS = ("folder", "empty-folder", "file", *(("dangling-link",) if os.name != "nt" else ()))
+
+
+def make_occupant(path: Path, kind: str) -> tuple:
+    if kind == "folder":
+        path.mkdir()
+        (path / "theirs.txt").write_text("written by someone else", encoding="utf-8")
+    elif kind == "empty-folder":
+        path.mkdir()
+    elif kind == "file":
+        path.write_bytes(b"someone else's file")
+    else:
+        os.symlink(path.parent / "nowhere", path)
+    return occupant_state(path)
+
+
+def occupant_state(path: Path) -> tuple:
+    """Which object holds the name and what it holds: the same inode and contents mean it was never replaced."""
+    st = os.lstat(path)
+    if os.path.islink(path):
+        return st.st_ino, "link", os.readlink(path)
+    if path.is_dir():
+        return st.st_ino, "folder", sorted(os.listdir(path))
+    return st.st_ino, "file", path.read_bytes()
+
+
+@pytest.mark.parametrize("occupant", OCCUPANTS)
+def test_a_candidate_appearing_during_the_build_is_left_untouched(tmp_path, monkeypatch, capsys, occupant):
+    """It appears after the existence check, while the archives are written: it is kept exactly (even an empty
+    folder), no candidate is made and no building folder is left."""
     root = fake_repo(tmp_path / "repo")
     dist = tmp_path / "dist"
     real = release.build_archives
     racer = candidate_of(root, dist)
+    state = {}
 
     def racing(*args, **kwargs):
         facts = real(*args, **kwargs)
-        racer.mkdir()
-        (racer / "theirs.txt").write_text("written by a concurrent build", encoding="utf-8")
+        state["before"] = make_occupant(racer, occupant)
         return facts
 
     monkeypatch.setattr(release, "build_archives", racing)
     assert run_main(root, dist) != 0
-    assert os.listdir(racer) == ["theirs.txt"]
-    assert_no_building_left(dist)
+    assert "without replacing anything" in capsys.readouterr().out
+    assert occupant_state(racer) == state["before"]
+    assert os.listdir(dist / release.CANDIDATES_DIRNAME) == [racer.name]
+
+
+@pytest.mark.parametrize("occupant", OCCUPANTS)
+def test_the_publishing_rename_never_replaces_anything(tmp_path, occupant):
+    """The one rename that publishes a candidate or a release refuses every existing destination and changes
+    neither side; a plain folder rename would have replaced the empty folder."""
+    source = tmp_path / "staged"
+    source.mkdir()
+    (source / "pair.zip").write_bytes(b"qualified")
+    target = tmp_path / "published"
+    before = make_occupant(target, occupant)
+    with pytest.raises(OSError):
+        release.rename_no_replace(source, target)
+    assert occupant_state(target) == before
+    assert os.listdir(source) == ["pair.zip"] and (source / "pair.zip").read_bytes() == b"qualified"
+
+
+def test_the_publishing_rename_moves_the_whole_folder_to_a_free_name(tmp_path):
+    source = tmp_path / "staged"
+    source.mkdir()
+    (source / "pair.zip").write_bytes(b"qualified")
+    inode = os.stat(source).st_ino
+    release.rename_no_replace(source, tmp_path / "published")
+    assert not source.exists() and os.stat(tmp_path / "published").st_ino == inode
+    assert (tmp_path / "published" / "pair.zip").read_bytes() == b"qualified"
+
+
+def test_without_a_known_exclusive_rename_publication_is_refused(tmp_path, monkeypatch):
+    """Windows and macOS are the supported platforms; elsewhere no rename that refuses an existing folder is relied
+    on, so the step is refused rather than risking a replacement, and nothing moves."""
+    source = tmp_path / "staged"
+    source.mkdir()
+    with monkeypatch.context() as patch:
+        patch.setattr(release.sys, "platform", "linux")
+        with pytest.raises(OSError, match="refuses an existing"):
+            release.rename_no_replace(source, tmp_path / "published")
+    assert source.is_dir() and not os.path.lexists(tmp_path / "published")
 
 
 INTERRUPTED_BUILD = r"""
@@ -1403,7 +1551,7 @@ def test_an_interrupted_promotion_is_recoverable(tmp_path, monkeypatch):
         raise KeyboardInterrupt
 
     with monkeypatch.context() as patch:
-        patch.setattr(release.os, "rename", interrupted)
+        patch.setattr(release, "rename_no_replace", interrupted)
         with pytest.raises(KeyboardInterrupt):
             release.promote(candidate, dist)
     assert snapshot(candidate) == qualified and release.verify_pair(candidate)
@@ -1413,25 +1561,28 @@ def test_an_interrupted_promotion_is_recoverable(tmp_path, monkeypatch):
     assert_historical_intact(dist, history)
 
 
-def test_a_destination_created_during_promotion_is_never_overwritten(tmp_path, monkeypatch):
-    """Every check passed, then someone else wrote the release folder just before the rename: theirs is kept, the
-    candidate is unchanged. (One that appears before the checks is refused by the occupancy check instead.)"""
+@pytest.mark.parametrize("occupant", OCCUPANTS)
+def test_a_destination_created_during_promotion_is_never_overwritten(tmp_path, monkeypatch, occupant):
+    """Every check passed, then someone else's release folder -- even an empty one -- or a file of that name appeared
+    just before the rename: it is kept exactly and the candidate is unchanged. (One that appears before the checks is
+    refused by the occupancy check instead.)"""
     root, dist, candidate, history = built_candidate(tmp_path)
     qualified = snapshot(candidate)
-    real = os.rename
+    real = release.rename_no_replace
     target = dist / release.release_dir_name(FAKE_VERSION)
+    state = {}
 
     def racing(src, dst):
-        target.mkdir()
-        (target / "theirs.txt").write_text("written meanwhile", encoding="utf-8")
+        state["before"] = make_occupant(target, occupant)
         return real(src, dst)
 
     with monkeypatch.context() as patch:
-        patch.setattr(release.os, "rename", racing)
+        patch.setattr(release, "rename_no_replace", racing)
         with pytest.raises(release.ReleaseError, match="without replacing anything"):
             release.promote(candidate, dist)
-    assert os.listdir(target) == ["theirs.txt"]
+    assert occupant_state(target) == state["before"]
     assert snapshot(candidate) == qualified
+    assert_historical_intact(dist, history)
 
 
 def test_an_unrelated_file_appearing_in_the_pair_during_promotion_is_reported_never_deleted(tmp_path, monkeypatch):

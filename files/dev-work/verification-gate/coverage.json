@@ -26423,6 +26423,8 @@
             "build_candidate",
             "verify_pair",
             "promote",
+            "rename_no_replace",
+            "_claim_extraction_path",
             "uncommitted_changes",
             "_refuse_developer_mode",
             "ReleaseError"
@@ -26442,7 +26444,9 @@
         "v0.8.2 Phase 7: a committed link, submodule, unsafe, traversing, reserved or case-colliding member name, a missing required file, lock or version, and anything committed under scripts/ that must never ship (environments, bytecode, binaries, nested archives, folder metadata) stop the build; untracked files never ship and never stop it",
         "v0.8.2 Phase 7: a build writes into dist/candidates/.building-*, checks both archives, writes manifest.json (commit, tree, version, names, sizes, SHA-256, member counts, ZIP settings, toolchain) and renames the folder to dist/candidates/<tag>-<commit[:12]> in one step; an ordinary failure removes its own folder, an interrupted run leaves only a .building-* folder that is never a candidate, and an existing candidate is never replaced",
         "v0.8.2 Phase 7: promote checks a candidate's listing, manifest, sizes and SHA-256 (and, when given, its commit) and renames the whole folder to dist/AudiobookTool-<tag>/ in one step: both archives or neither, exactly the qualified bytes; an existing release folder or same-version archive refuses it, an interrupted promotion leaves the candidate complete, a file appearing meanwhile is reported and never deleted, and nothing else in dist/ is touched",
-        "v0.8.2 Phase 7: a GitHub source ZIP (git archive) carries every runtime file and no .git; the application finds its own folder from where it was extracted, and no application module runs Git"
+        "v0.8.2 Phase 7: a GitHub source ZIP (git archive) carries every runtime file and no .git; the application finds its own folder from where it was extracted, and no application module runs Git",
+        "v0.8.2 Phase 7 (macOS, planning review finding A): the rename that publishes a candidate or a release refuses every existing destination in the same system call (Windows rename; macOS renamex_np RENAME_EXCL), so a folder, an EMPTY folder, a file or a link that appears after the check is kept exactly and nothing is published; no other platform is trusted and the step is refused there",
+        "v0.8.2 Phase 7 (macOS, planning review finding B): members are compared component by component as a case-insensitive, Unicode-normalising file system sees them: a file where another member needs a folder of the same name, and one folder spelled two ways, stop the build like the same file twice"
       ],
       "selection": [
         "files/tests/test_release_packaging.py",
@@ -26566,6 +26570,38 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_release_packaging.py::test_an_interrupted_promotion_is_recoverable"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_a_candidate_appearing_during_the_build_is_left_untouched[empty-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_a_destination_created_during_promotion_is_never_overwritten[empty-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_the_publishing_rename_never_replaces_anything[empty-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_without_a_known_exclusive_rename_publication_is_refused"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_a_file_and_a_folder_that_collide_once_extracted_are_refused[case-file-first]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_a_file_and_a_folder_that_collide_once_extracted_are_refused[nfc-file-nfd-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_two_spellings_of_one_folder_are_refused[case]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_names_that_only_look_alike_are_accepted"
           },
           {
             "kind": "behavior",
@@ -29619,7 +29655,7 @@
     "scripts/shared/output_paths.py": "eba1ef6ddb1aa05f7d337785fe2b9aecd040b77794a956a1d9a54de37c0fdcca",
     "scripts/shared/paths.py": "dce964e71e62245e638b70ac829c5e24780d7bc699faf9fc8ae1eecfbe6293f3",
     "scripts/shared/preferences_ui.py": "9656396f629493d8566e8b158afb536a9a422137ccfd2b0a954115e184c04f8b",
-    "scripts/shared/release.py": "86613203167967b5501b9262b2d579e67edb3eaa2ecf1fd383c54190f2e50b37",
+    "scripts/shared/release.py": "08b761ed3cd71fd28fc207900b1dbc96da740ce97d2699b47b54c66b70e3d637",
     "scripts/shared/settings.py": "2f564a150ce9b5f0dce110d711e54e8c00f18dc59a017d59e31936bcc136f84f",
     "scripts/shared/source_readback.py": "73b639ed4777cc1047fc40b7893c9dd292a112fe6ec7fb50a4b51991af0712a8",
     "scripts/shared/spacy_store.py": "debcf0d238bb609170921be4a47a2e0b9862740438188e8ee41ce95fdb16a99b",

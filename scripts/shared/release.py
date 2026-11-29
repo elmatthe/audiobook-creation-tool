@@ -38,14 +38,18 @@ one tree (``scripts/``) is walked -- in the commit, not on disk. Nothing is copi
 this module does not name cannot leak because somebody forgot an exclusion. Inside ``scripts/`` the two developer
 entry points (:data:`DEVELOPER_ONLY_SCRIPTS`) stay behind by name; anything committed there that must never ship (an
 environment, bytecode, a binary, a nested archive, folder metadata) **stops the build** rather than being dropped
-silently, as does a link, a submodule, an unsafe or duplicate member name, a missing required file or engine project,
-or a ``config.toml`` that does not say ``developer_mode = false``.
+silently, as does a link, a submodule, an unsafe member name, two members that would collide once extracted (the same
+file, or a file where another needs a folder, or one folder spelled two ways, on a case-insensitive or
+Unicode-normalising file system), a missing required file or engine project, or a ``config.toml`` that does not say
+``developer_mode = false``.
 
 **Candidates and promotion.** A build writes into a fresh ``dist/candidates/.building-*`` folder, checks every member
 of each archive against the committed bytes, writes ``manifest.json`` (commit, version, archive names, sizes, SHA-256,
 member counts, ZIP settings, toolchain) and only then renames that folder to ``dist/candidates/<tag>-<commit[:12]>``.
 A folder rename is atomic, so a candidate folder is always complete; an interrupted build leaves only a
-``.building-*`` folder, which is never a candidate (an ordinary failure removes its own). ``promote`` checks a
+``.building-*`` folder, which is never a candidate (an ordinary failure removes its own). Every publishing rename is
+one that refuses an existing destination in the same system call (:func:`rename_no_replace`): a plain POSIX rename
+would silently replace an *empty* folder that appeared after the existence check. ``promote`` checks a
 candidate's manifest against its archives and renames the whole folder to ``dist/AudiobookTool-<tag>/``: one atomic
 rename publishes both archives or neither, and the published pair is exactly the bytes that were qualified, never a
 rebuild. Nothing in ``dist/`` is ever overwritten or deleted: an existing candidate, release folder or same-version
@@ -59,6 +63,8 @@ from __future__ import annotations
 
 import argparse
 import ast
+import ctypes
+import errno
 import hashlib
 import json
 import os
@@ -174,6 +180,8 @@ MANIFEST_NAME = "manifest.json"
 MANIFEST_SCHEMA = 1
 CANDIDATES_DIRNAME = "candidates"
 BUILDING_PREFIX = ".building-"
+#: ``renamex_np`` flag (macOS ``<sys/stdio.h>``): fail with EEXIST when the destination exists in any form.
+_RENAME_EXCL = 0x00000004
 _WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),
                      *(f"LPT{i}" for i in range(1, 10))}
 _SHA1 = re.compile(r"[0-9a-f]{40}")
@@ -335,6 +343,34 @@ def check_member_name(name: str) -> None:
             raise ReleaseError(f"unsupported archive path {name!r}: {part!r} is a reserved Windows name")
 
 
+def _extraction_key(path: str) -> str:
+    """*path* as a case-insensitive, Unicode-normalising file system (APFS, NTFS) compares it (NFC, case-folded)."""
+    return unicodedata.normalize("NFC", path).casefold()
+
+
+def _claim_extraction_path(name: str, files: dict, folders: dict) -> None:
+    """Record *name* in *files* (key -> member) and its folders in *folders* (key -> spelling), or refuse it when,
+    extracted on APFS or NTFS, it would be an earlier member's file, a file where an earlier member needs a folder (or
+    the reverse), or a second spelling of an earlier member's folder (v0.8.2 Phase 7, planning review finding B)."""
+    parts = name.split("/")
+    for depth in range(1, len(parts)):
+        folder = "/".join(parts[:depth])
+        key = _extraction_key(folder)
+        if key in files:
+            raise ReleaseError(f"{files[key]} and {name} would collide once extracted: one is a file, the other "
+                               "needs a folder of that name")
+        spelled = folders.setdefault(key, folder)
+        if spelled != folder:
+            raise ReleaseError(f"{spelled}/ and {folder}/ would collide once extracted: one folder spelled two ways")
+    key = _extraction_key(name)
+    if key in files:
+        raise ReleaseError(f"{name} and {files[key]} would be the same file once extracted")
+    if key in folders:
+        raise ReleaseError(f"{name} and {folders[key]}/ would collide once extracted: one is a file, the other needs "
+                           "a folder of that name")
+    files[key] = name
+
+
 def _never_packaged(name: str) -> str:
     """Why a committed path under ``scripts/`` must not ship, or ``""``."""
     parts = name.split("/")
@@ -408,13 +444,11 @@ def select(repo_root: Path, commit: str, os_names=None) -> Selection:
         launcher = ENTRY_FILES[os_name]
         order = [*ROOT_FILES, launcher, *REFERENCE_ASSETS, *scripts]
         chosen = []
-        seen: dict[str, str] = {}
+        files: dict[str, str] = {}
+        folders: dict[str, str] = {}
         for name in order:
             check_member_name(name)
-            key = unicodedata.normalize("NFC", name).casefold()
-            if key in seen:
-                raise ReleaseError(f"{name} and {seen[key]} would be the same file once extracted")
-            seen[key] = name
+            _claim_extraction_path(name, files, folders)
             mode, oid = by_name[name]
             chosen.append(Member(name, _mode_of(mode, name, name == launcher), checkout_bytes(name, blobs[oid])))
         members[os_name] = chosen
@@ -500,6 +534,29 @@ def manifest_bytes(facts: dict, tree: str) -> bytes:
 # --------------------------------------------------------------------------------------------------------------------
 #  Candidates and promotion
 # --------------------------------------------------------------------------------------------------------------------
+def rename_no_replace(src: Path, dst: Path) -> None:
+    """Rename *src* to *dst* in one atomic step that never replaces anything already at *dst*; raise OSError.
+
+    A plain POSIX ``rename`` of a folder replaces an EMPTY destination folder, so checking first leaves a window
+    (v0.8.2 Phase 7, planning review finding A, confirmed on macOS). Windows' rename (``MoveFileExW`` without
+    ``MOVEFILE_REPLACE_EXISTING``) refuses every existing destination; on macOS ``renamex_np`` with ``RENAME_EXCL``
+    does the same in the kernel (APFS and HFS+; a volume without it refuses the step). No other platform is
+    supported, so none is trusted: the step is refused there rather than risking a replacement."""
+    if sys.platform == "win32":
+        os.rename(src, dst)
+        return
+    if sys.platform == "darwin":
+        renamex_np = ctypes.CDLL(None, use_errno=True).renamex_np
+        renamex_np.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint)
+        renamex_np.restype = ctypes.c_int
+        if renamex_np(os.fsencode(src), os.fsencode(dst), _RENAME_EXCL) != 0:
+            code = ctypes.get_errno()
+            raise OSError(code, os.strerror(code), os.fspath(src), None, os.fspath(dst))
+        return
+    raise OSError(errno.ENOTSUP, f"no rename that refuses an existing destination is known on {sys.platform}; "
+                  "build and promote on Windows or macOS", os.fspath(src))
+
+
 def build_candidate(repo_root: Path = None, dist_dir: Path = None, os_names=None) -> Path:
     """Package HEAD into a complete candidate folder under ``<dist>/candidates/`` and return it.
 
@@ -534,10 +591,10 @@ def build_candidate(repo_root: Path = None, dist_dir: Path = None, os_names=None
         with open(manifest, "xb") as fh:
             fh.write(manifest_bytes(facts, tree))
         try:
-            os.rename(building, final)  # atomic; refuses an existing destination on Windows, a non-empty one on POSIX
+            rename_no_replace(building, final)
         except OSError as exc:
-            raise ReleaseError(f"{final.name} appeared while building; it was left untouched and no candidate "
-                               f"was made ({exc})") from exc
+            raise ReleaseError(f"{final.name} could not be published without replacing anything; whatever is there "
+                               f"was left untouched and no candidate was made ({exc})") from exc
     except BaseException:
         # Only this run's own files and folder; anything else found there is left for a person to look at.
         try:
@@ -608,7 +665,7 @@ def promote(candidate: Path, dist_dir: Path = None, expect_commit: str | None = 
         raise ReleaseError(f"{', '.join(p.name for p in occupied)} already exist(s) in {dist_dir}. A published or "
                            "existing same-version artifact is never replaced; nothing was moved.")
     try:
-        os.rename(candidate, destination)
+        rename_no_replace(candidate, destination)
     except OSError as exc:
         raise ReleaseError(f"could not promote {candidate.name} to {destination.name} without replacing anything "
                            f"({exc}); the candidate is unchanged") from exc
