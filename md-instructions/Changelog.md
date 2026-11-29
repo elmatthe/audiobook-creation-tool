@@ -31,11 +31,25 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Fixed (v0.8.2 Phase 8 Windows follow-up, 2026-11-29; HOME-PC, agent-verified)**
+- Windows: stopping a Kokoro conversion could still leave the voice engine's own temporary folder behind, holding four copies of the
+  eSpeak library, because the folder was removed a moment before the engine had fully closed. The app now waits until every part of
+  the voice engine has closed before removing its folder, and leaves the folder in place rather than claim it is gone when that cannot
+  be confirmed. Proved on Windows for Kokoro and Chatterbox Turbo, after Cancel, after several conversions and when closing the app,
+  also from a folder whose name is not plain English letters.
+- If the app's folder cannot be written to (for example a read-only folder), the app no longer fails with a technical error or
+  silently: it says, in one message, that it cannot write to its own folder and to move the whole folder somewhere you can write to
+  (proved on Windows; the Mac check is still to come).
+- Cancelling the first-time setup window now says truthfully what happened: the app and its voices were not installed, the app's own
+  Python prepared just before stays in the folder for next time, and no log folder is named. On a Mac the launcher no longer reports a
+  cancelled setup as a failure (checked by its tests; the native Mac check is still to come).
+- The README's uninstall steps now mention the one or two small empty folders the app may leave in the temporary folder.
+
 **Fixed (v0.8.2 Phase 8 macOS, 2026-11-29; HOME-MacOS, agent-verified)**
 - Stopping a Kokoro conversion, or closing the app while a Kokoro voice was loaded, no longer leaves copies of the eSpeak library
-  behind in the computer's temporary folder (two of about 0.5 MB each time on a Mac; one on Windows). Each voice engine now works in a
-  temporary folder of its own that is removed when it stops, and closing the app lets a loaded voice engine finish cleanly first
-  (proved on a Mac; the Windows check is still to come).
+  behind in the computer's temporary folder (two of about 0.5 MB each time on a Mac; four of about 0.4 MB on Windows). Each voice
+  engine now works in a temporary folder of its own that is removed when it stops, and closing the app lets a loaded voice engine
+  finish cleanly first (proved on a Mac; on Windows after the follow-up correction above).
 - The first-run window now says its download and installed sizes are for the app's packages alone, and that the app's own Python, its
   package tool, the copy kept for repairs and the audio tools need more space.
 - The README now says plainly that with Smart App Control on, Windows may refuse the launcher of a downloaded ZIP outright, without

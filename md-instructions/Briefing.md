@@ -234,8 +234,10 @@ on macOS** (VERSION 0.8.2, the committed-tree packager, the user README with bot
 performance and native qualification readiness, is done on Windows** (measurements against v0.8.1, a GUI journey from a downloaded
 source ZIP, the write audit, native Qwen3 and OmniVoice synthesis, an OmniVoice repair; the first-run window's base size corrected)
 **and natively on macOS** (measurements and Kokoro throughput against v0.8.1, a GUI journey from the release ZIP, the write audit, a
-concurrent launch, a read-only copy and a disk-full image; each local-engine worker's temporary files now go with it). Still to come:
-a short Windows regression of that change, then 9 independent Codex review. Do not duplicate the plan here.
+concurrent launch, a read-only copy and a disk-full image; each local-engine worker's temporary files now go with it), **and its final
+Windows follow-up** (the regression of that change, which found and corrected a Windows timing gap in it; Kokoro throughput against
+v0.8.1; Chatterbox; read-only, permission, concurrent-launch and FFmpeg-download cases; three owner-approved minor corrections). Still
+to come: a short macOS regression of those corrections, then 9 independent Codex review. Do not duplicate the plan here.
 
 **Pending decisions:** D-2 external scratch, D-3 ACL-locked folders, D-4 the owner's uncommitted plan/release-history archiving (see
 `Handoff.md`). D-6 was approved and implemented in Phase 4.
@@ -249,15 +251,17 @@ a short Windows regression of that change, then 9 independent Codex review. Do n
   transitive wheels. With it enforcing, a launcher extracted from a browser-marked ZIP is refused outright until the ZIP is unblocked
   (Phase 8; the README says so since the macOS part). WinError 206 appears on over-deep paths.
 - **Performance and native readiness (Phase 8, HOME-PC and HOME-MacOS).** Windows, against released v0.8.1 on the same machine: base setup about 7 s
-  (plus stage 0, 3 s) against 90-98 s, `.venv` 0.2 GB against 2.5 GB, warm launch 1.3 s against 2.0 s. Not measured on Windows: Kokoro
-  throughput against v0.8.1. Long paths off and a standard user are BLOCKED (owner); the FFmpeg download path was not
-  exercised (the machine's own FFmpeg was found). OmniVoice's first synthesis took commit headroom from about 8.9 GB to 0.3 GB on
-  HOME-PC without failing. **macOS (HOME-MacOS):** base setup about 8 s against 57-60 s, `.venv` 172 MB against 1.48 GB, warm launch
-  1.4 s against 2.2 s, Kokoro warm RTF 0.065 on both (+0.8 %). Until v0.8.2 Phase 8's macOS part each Kokoro worker ended by Cancel or
-  the app's exit left its phonemizer's eSpeak library copies in a `tmp*` folder (both platforms); each worker now has a temporary folder
-  of its own that goes with it (`65c022c`; proved natively on macOS, Windows owed). A crash or force-quit can still leave that one
-  folder, and the app keeps two small roots in the temporary folder (`act-tts/`, `ACT-permits-<uid>/`). A read-only app folder fails
-  with a raw traceback rather than a sentence.
+  (plus stage 0, 3 s) against 90-98 s, `.venv` 0.2 GB against 2.5 GB, warm launch 1.3 s against 2.0 s, Kokoro warm RTF 0.084 on both
+  (worker against in-process). Long paths off and a standard user are BLOCKED (owner). The app's own FFmpeg download works when the
+  machine has none (about 239 MB). OmniVoice's first synthesis took commit headroom from about 8.9 GB to 0.3 GB on HOME-PC without
+  failing. **macOS (HOME-MacOS):** base setup about 8 s against 57-60 s, `.venv` 172 MB against 1.48 GB, warm launch 1.4 s against
+  2.2 s, Kokoro warm RTF 0.065 on both (+0.8 %). Until v0.8.2 Phase 8 each Kokoro worker ended by Cancel or the app's exit left its
+  phonemizer's eSpeak library copies in a `tmp*` folder (four on Windows, two on a Mac); each worker now has a temporary folder of its
+  own that goes with it (`65c022c`; on Windows only once every process of the worker's Job Object is confirmed ended, `86ebf7d`;
+  proved natively on both platforms). A crash or force-quit can still leave that one folder, and the app keeps two small roots in the
+  temporary folder (`act-tts/`, `ACT-permits-<uid>/`; the README says so). A read-only app folder stops with one dialog that says to
+  move the app (`6fd54b7`). In a folder whose name is not ASCII uv 0.13.10 kept little of its install-time bytecode (the app runs; cause not
+  established).
 - **uv provisioning (Phase 4).** One Mac only (HOME-MacOS, administrator; no standard user, fresh account or real browser-quarantined
   ZIP); a moved Mac copy is repaired on its next start (its environment's interpreter link dangles until then); the PowerShell-blocked fallback's download path and a non-admin Windows account are
   untested; the launch health check samples one file per package, so deep pure-Python damage is found by the import proof (7-day window) or

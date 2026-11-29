@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-11-29 — v0.8.2 Phase 8 Windows follow-up: the owner's eight explicit authorizations (three minor corrections, the Kokoro comparison, one Chatterbox proof, the concurrency, read-only and permission experiments, a pinned FFmpeg download, a supervised long-path window) and what was not authorized.
 - 2026-11-29 — v0.8.2 Phase 7: VERSION is 0.8.2 (supersedes the 2026-11-21 line's "identity stays 0.8.1"); the README is a user guide, its verification history in `files/release-history/`; native, narrowly scoped unblock guidance (never a protection turned off); `dist/SHA256SUMS.txt` is left for the owner.
 - 2026-11-27 — v0.8.2 Phase 2: DOC-1 archival (entries before 2026-11-13 in `files/documentation-history/`), tracked historical cleanup, simple manual retention (GATE.md).
 - 2026-11-25 — v0.8.2 Pre-Phase 1A: `C:\ACT-Dev` development checkout (D-1), the main application environment is always root `.venv/`, A5 and A6 approved in principle, DOC-1 archival in Phase 2.
@@ -23,6 +24,7 @@ not listed is history, recoverable here and through Git.
 - 2026-07-06 — One commit per drop for the entire v0.5.0 sequence (historical; v0.5.0 only).
 
 **Verification gate**
+- 2026-11-29 — v0.8.2 Phase 8 Windows follow-up: a FAIL is kept and corrected by a new commit; a selector file local to another machine is reconstructed with its differences stated; macOS-only exclusions are never carried to Windows; an unconfirmed process end or failed cleanup is never reported as success.
 - 2026-11-29 — v0.8.2 Phase 8 macOS: a test that pinned a bare word in `launcher.py` judges its imports instead; `own_base_python` fixture debt is left out by function (now also three `test_normal_exit_group_retirement.py` functions, identical on `0b19bea`); a real-engine module the gate withholds is proved by native drivers, never rerouted.
 - 2026-11-29 — v0.8.2 Phase 8 Windows: native proofs drive the production route from disposable drivers, one at a time, outside the gate's heavyweight path (1A-2 stays unbuilt); every expensive, network or desktop scenario is authorized on its own.
 - 2026-11-29 — v0.8.2 Phase 6 macOS acceptance: Windows-simulation test debt on a Mac is left out of a gate selection by whole function, each proved identical before the change (18 `test_long_paths.py` ids at `fdd0790`); the darwin skip rules are unchanged.
@@ -42,6 +44,7 @@ not listed is history, recoverable here and through Git.
 - 2026-11-22 — v0.8.2: Windows excuses the `files/dev-work/` "no colliding test basename" skip, and only that one.
 
 **Setup, environment and packaging**
+- 2026-11-29 — v0.8.2 Phase 8 Windows follow-up: on Windows a worker's temporary folder is removed only once every process of its Job Object is confirmed ended (kept and noted otherwise); an unwritable app folder ends the launch with one dialog; a first-run Cancel says what is and is not installed (exit statuses unchanged); the empty temporary roots are documented, not removed.
 - 2026-11-29 — v0.8.2 Phase 8 macOS: the first-run window's figures are named as the packages' alone and what else takes space is named, not sized; the README says Smart App Control may refuse a marked launcher outright (owner-authorized wording).
 - 2026-11-29 — v0.8.2 Phase 8 Windows: the first-run window's base download is read from the root lock for its platform (a read-only `engine_env.BASE_KEY`) and its installed size from the planner's one figure; an unreadable lock leaves the download out (owner-approved).
 - 2026-11-29 — v0.8.2 Phase 7 macOS follow-up: the publishing rename refuses any existing destination in the same call (`renamex_np` `RENAME_EXCL` on macOS, Windows' rename; refused elsewhere), superseding Phase 7's accepted empty-folder limit; members colliding by a folder prefix stop the build; the README says v0.8.2 is unpublished until it is published.
@@ -107,6 +110,43 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-11-29 — v0.8.2 Phase 8 Windows follow-up: a worker's folder goes only once every process of its job has ended; an unwritable app folder and a first-run Cancel are said plainly; the owner's eight authorizations
+
+**Context.** The final Windows follow-up of Phase 8 (plan Revision 22) on HOME-PC. The owner decided explicitly, in the prompt:
+(1) correct the read-only startup traceback; (2) correct the first-run Cancel message, keeping the exit-code contract; (3) accept the
+two empty temporary roots and document them, with no shared-root cleanup machinery; (4) compare Kokoro against released v0.8.1 using
+existing verified resources; (5) one bounded Chatterbox synthesis with the worker cleanup proof; (6) concurrent-launch, read-only and
+permission experiments in disposable installations; (7) a pinned FFmpeg download into a disposable installation if needed; (8) a
+supervised long-path-disabled experiment that records and restores the original value. Not authorized: creating or changing Windows
+user accounts, new model-weight downloads, unrelated package downloads, repeating the Qwen3 or OmniVoice campaigns, deleting historical
+temporary resources, disabling security protections, the final heavyweight gate, Phase 9, merging, tagging, releasing or publishing.
+The README's Smart App Control wording (`65c022c`) stays as written; its acceptance is recorded only when the owner gives it (not yet).
+Signed: the owner (decisions 1-8); Claude Code (implementation and evidence).
+
+1. **On Windows a worker's temporary folder is removed only when every process of its Job Object is confirmed ended (`86ebf7d`).**
+   The native proof of `65c022c` found a Kokoro Cancel leaving `act-kokoro-worker-temp-*` with four `espeak-ng.dll` copies. Cause,
+   established before any change: the venv's `python.exe` is a launcher whose interpreter child shares the job; after
+   `TerminateJobObject` the job's accounting already said no process was active while the interpreter's handle was not yet signalled,
+   its libraries still mapped, so the removal ran too early and failed silently. The host now opens a handle to every member of the
+   job before ending it (identity proved by `IsProcessInJob`), waits for each within the reap bound, and removes the folder only when
+   all are proved ended; otherwise it keeps the folder and notes `temp-kept`, never reporting it removed. Rejected: retrying the delete
+   until it succeeds (it would hide an unconfirmed end); trusting the job's active count (the false signal); a temporary-folder scanner
+   or recovery at the next start (excluded by the prompt). macOS (process groups) is unchanged. Accepted limit: a member that outlives
+   the bound leaves its folder, like a crash does.
+2. **An app folder the window cannot write to is said, not a traceback (`6fd54b7`).** Only `EACCES`, `EPERM` and `EROFS` from creating
+   the session log are caught; any other failure is raised as before. One dialog and the same words on stderr (the folder, why the app
+   needs it, move the whole folder somewhere writable, the system's reason), then exit 1, before anything else runs; no log folder is
+   assumed to exist. `bootstrap.launch_gui` names a launch log only when that file exists.
+3. **A first-run Cancel says what is true (`6fd54b7`).** Both launchers say the app and its voices were not installed and that the
+   app's own Python from the step before stays; neither names a log folder; the exit statuses are unchanged (`.bat` 0, `.command` 2).
+4. **The empty temporary roots are documented, not removed** (the README's uninstall line; decision 3).
+5. **Gate and evidence discipline.** The FAIL `8c0d` (the new dialog was an unmapped inventory surface) is kept and corrected by a
+   new commit, never amended. A selector file that lives on another machine is reconstructed and its differences stated, not assumed
+   equal; macOS-only exclusions are never carried to Windows. An unconfirmed process end or a failed cleanup is reported as such.
+6. **Noted, not changed:** in a folder whose name is not ASCII uv 0.13.10 kept little of its install-time bytecode (cause not
+   established; the app runs); the output-folder error dialog's terse wording. Long paths off stays BLOCKED: the supervisor's UAC
+   prompt was cancelled, nothing changed.
 
 ## 2026-11-29 — v0.8.2 Phase 8 macOS: a worker's temporary files go with it; packages-only size wording; Smart App Control wording; native proofs beside a withheld real-engine module
 

@@ -104,6 +104,19 @@
 > conversion); the persistent-write audit and folder uninstall; a concurrent launch, a read-only copy and a disk-full disk image.
 > OmniVoice's earlier macOS repair proof is reused (owner decision). Phase 8's macOS part is complete; Phase 8 as a whole still owes a
 > short native Windows regression of `65c022c` and its BLOCKED Windows rows. No requirement changed. Record and matrix under 8.
+> **Revision 22 (2026-11-29, the final Windows follow-up of Phase 8 on HOME-PC; agent-run under the owner's eight explicit
+> authorizations, not independently reviewed):** the owed native Windows regression of `65c022c` passed (the `e81a` focused selection,
+> reconstructed with its Windows bodies, and quick). With the owner's approval three macOS minors were corrected (`6fd54b7`, its
+> inventory mapping `9f26032`): a read-only app folder now stops with a plain message instead of a traceback; the first-run Cancel says
+> truthfully what is and is not installed, in both launchers, with the exit-code contract unchanged; the README names the two empty
+> temporary roots. Natively the worker temporary-folder correction proved incomplete on Windows -- a Cancel left the folder with four
+> eSpeak copies, because the Job Object reported no active process while the worker's interpreter was still ending -- and it was
+> corrected at that cause (`86ebf7d`: the host waits for every member process of the worker's job before removing the folder, and
+> keeps the folder when one is not confirmed ended). Then proved natively: Kokoro Cancel mid-chunk, warm reuse and the app's close, from
+> an ASCII and a non-ASCII folder (the fallback link still in `%TEMP%`), the same for Chatterbox; Kokoro throughput equal to released
+> v0.8.1; a concurrent launch, a read-only copy, an unwritable output folder and an FFmpeg download. Long paths off stayed BLOCKED (the
+> UAC prompt was not approved). No requirement changed. Record and matrix under 8; Phase 8 owes only a short native macOS regression of
+> `6fd54b7` and the owner's BLOCKED and acceptance items; **next is Phase 9 on its own prompt** (Handoff).
 > **Revision 5 amendment R1 (2026-11-25):** Phase 1A-1 failed independent review; the R1 remediation corrected its contracts without changing this architecture (record under 1A-1).
 > **Revision 5 amendment R3 (2026-11-27):** the R2 remediation failed its independent review; R3 corrected six bounded groups (startup and launch admission, synthetic outputs and stage 0, independent accounting and explained stops, privacy, the Qwen3 selfcheck, documentation) without changing this architecture (record under 1A-1).
 > **Revision 5 amendment R2 (2026-11-26):** the R1 remediation failed its independent review; after a compatibility discovery and planning stop, the owner decided D-R2-1 to D-R2-5 and R2 corrected the remaining contracts without changing this architecture (record under 1A-1).
@@ -1333,6 +1346,124 @@ Every checkpoint follows §2. Each is separately reviewed; sub-checkpoints are i
     bodies; Kokoro Cancel and the app's close leaving no `%TEMP%\tmp*\espeak-ng.dll`; Kokoro from a non-ASCII folder with the fallback
     link still in `%TEMP%`), plus the Windows rows still NOT RUN or BLOCKED in the table above; on both platforms the component
     regressions the changed-mode plan named (over budget), the non-TTS tools natively and the full gate (Phase 9).
+- **Record, Windows follow-up (Revision 22, 2026-11-29, HOME-PC as above; `C:\ACT-Dev` fast-forwarded to the start `42a9859`; commits
+  `6fd54b7`, `9f26032`, `86ebf7d`; agent-run under the owner's eight explicit authorizations (Decisions 2026-11-29 Phase 8 Windows
+  follow-up), not independently reviewed).** Evidence, ignored and kept: `C:\ACT-Dev\files\run-temp\p8w\` (283 MB, most of it the
+  benchmark's MP3s: the drivers, the integrity snapshots, JSON and logs per scenario, screenshots, the mutation results). Every
+  scenario ran in disposable roots under `files/run-temp/w8/` and `lp8/` (removed afterwards, about 44 GB), each extracted from a
+  candidate ZIP that `release.py build` made from the commit's Git blobs into a disposable dist (Windows `cc927495…72a0` for `42a9859`,
+  `5ad3fa64…de5c` for `9f26032`, `220192c4…2ce8` for `86ebf7d`), or from the genuine v0.8.1 Windows ZIP (read from the owner's
+  `dist/`, `3f5d377a…91ba1`, the published asset's hash). Local inputs (uv and its Python archive, the package cache, NLTK, the spaCy
+  wheel) were copied, never hard-linked, and the environments were built offline from them (uv checks every package against the
+  lock's hashes, the app its RECORD); the Kokoro and Chatterbox model copies were checked file by file against their start hashes and
+  for hard links.
+  Protected resources were snapshotted before and after (the owner's checkout with every entry's size and time and its Git status,
+  `dist/` and `SHA256SUMS.txt` and both local-engine models by SHA-256, `C:\t\` and `%TEMP%\act-gate` top levels, the eleven
+  historical `%TEMP%\tmp*` eSpeak folders with their files, the copy sources): identical, apart from this session's own gate scratch,
+  which was removed.
+  - *Owed regression of `65c022c`:* the `e81a` selector file is local to HOME-MacOS and was not available here, so the selection was
+    reconstructed from the Handoff's checklist as 18 whole modules (`test_local_engine_worker.py`, `test_normal_exit_group_retirement.py`,
+    `test_synthesis_worker_group_retirement.py`, `test_tts_worker_concurrency.py`, `test_worker_limits.py`, `test_cancel_semantics.py`,
+    `test_espeak_data.py`, `test_long_paths.py`, `test_dependency_locks.py`, `test_first_run_contract.py`,
+    `test_first_run_wrap_margin.py`, `test_bootstrap_setup_dialog_fit.py`, `test_sentence_data.py`, `test_release_packaging.py`,
+    `test_launcher_smoke.py`, `test_close_stops_media_children.py`, `test_verification_coverage.py`,
+    `test_application_source_boundary.py`): worker lifecycle, Windows cancellation and retirement, normal-exit group retirement,
+    the eSpeak path and fallback, the first-run size disclosure, the README's security contracts, the packaging import boundary.
+    Focused `2026-11-29_135330_focused_70a1` **PASS** on `42a9859` (1,016 collected, 915 passed, 101 policy-named skips, 254 s; the
+    four `test_windows_*` bodies of `test_local_engine_worker.py` ran). Differences from `e81a`, as far as they can be stated without
+    its file: whole modules here where the Mac named 22 functions; no macOS exclusion carried (the three
+    `test_normal_exit_group_retirement.py` functions the Mac left out ran and skipped by policy as POSIX-only); the Mac's exact module
+    list could not be compared. Quick `2026-11-29_151038_quick_3dce` **PASS** on `86ebf7d` (9 s; the five uv projects' locks check).
+  - *Owner-approved corrections (`6fd54b7`; inventory mapping `9f26032`):* **A** -- an app folder that cannot be written to: the
+    launcher's session log is its first write there, and its `EACCES`/`EPERM`/`EROFS` now ends the launch with one dialog and the same
+    words on stderr (the folder, why the app needs it, "move the whole app folder to a place you can write to", the system's own reason)
+    and exit 1; any other failure is raised as before; `bootstrap.launch_gui` makes the log folder inside its `try` and names the launch
+    log only when it exists. **B** -- the first-run Cancel: the `.bat` said "Nothing was installed" though stage 0's Python was already
+    in the folder; the `.command` had no branch for exit 2 and printed the failure text with a log folder that did not exist. Both now
+    say the app and its voices were not installed and the app's own Python stays for next time, and name no log folder; the exit
+    statuses are unchanged (`.bat` 0, `.command` 2). **C** -- the README's uninstall line names the empty `act-tts` (and, on a Mac,
+    `ACT-permits-<uid>`) folders; no removal machinery. **D** -- the Smart App Control wording of `65c022c` is unchanged; the owner has
+    not yet recorded acceptance. Tests: `test_launcher_smoke.py`, `test_launch_crash_detection.py`, `test_bootstrap_setup_cancel.py`;
+    mutation check with a control (five mutants caught: 7, 1, 1, 3 and 1 failures; control 80 passed). Gate: focused
+    `2026-11-29_141309_focused_8c0d` **FAIL**, kept (1,102 passed; the inventory test found the new dialog an unmapped surface), focused
+    `2026-11-29_141703_focused_071d` **PASS** on `9f26032` (20 scope items, 1,103 passed, no skip, 187 s). Native, before (`42a9859`)
+    and after (`86ebf7d`): a copy denied writes for the user by one inherited deny entry (write data, append, write attributes and
+    extended attributes, delete child; removed afterwards) -- before, the window died with a `PermissionError` traceback in its launch
+    output and the console named a launch log the folder could not hold; after, the dialog above (screenshot) and exit 1. Cancel in the
+    real first-run window: before "Setup cancelled. Nothing was installed."; after the three truthful lines.
+  - *The worker's temporary folder on Windows (finding, corrected; `86ebf7d`):* with `9f26032` a Kokoro Cancel mid-chunk ended the
+    worker's three processes at once, but its `act-kokoro-worker-temp-*` folder stayed with four `tmp*\espeak-ng.dll` copies (Windows'
+    phonemizer makes four per worker, the Mac two); warm conversions and the app's close removed theirs. Cause, established before any
+    change: the venv's `python.exe` is a launcher whose interpreter child sits in the same Job Object; after `TerminateJobObject` the job
+    already reported no active process while the interpreter's handle was not yet signalled, its DLLs still mapped, so the host's removal
+    ran too early and failed. Correction: the host opens every member process of the worker's job (`ProcessJob.member_handles`, from
+    the job's process list, each checked to be in the job) before terminating it, then waits for each within the reap bound
+    (`qwen3_process.wait_members_ended`); the folder is removed only when every member is confirmed ended and is otherwise kept and
+    noted (`temp-kept`), never reported removed; macOS (process groups) is unchanged. Tests: the stub worker now loads a real DLL copy
+    from its temporary folder on Windows, so a premature removal fails there (the existing temporary-folder tests failed 3 of 3 runs
+    before the correction and passed 5 of 5 after); three new cases (all ended, none recorded, one still ending); mutation check with a control (no
+    member wait: 3 failures; removal regardless: 1; control 42 passed). Gate: focused `2026-11-29_145901_focused_92f5` **PASS** on
+    `86ebf7d` (16 modules: the worker, Qwen3-process, cancellation, retirement, concurrency, Kokoro and Chatterbox pipeline, coverage
+    and source-boundary modules; 795 collected, 694 passed, 101 policy-named skips, 191 s). The rest of the changed-mode plan (37 modules
+    named; two sources over budget) stays with Phase 9.
+  - *Native worker proof after the correction* (`86ebf7d`, real Kokoro `af_heart` on CPU, the production conversion function, an
+    unrelated sentinel folder planted in `%TEMP%`): Cancel 3.0 s into a long chunk ended the conversion 0.11 s later; the launcher,
+    its interpreter and their console host were gone, no process held `espeak-ng.dll`, the worker's folder (four copies during the chunk)
+    was removed. Two warm conversions (420 and 380 characters) ran in one worker (one start, the same folder; 8.1 s with a 4.6 s cold
+    load, then 2.9 s) and published their MP3s; the app's close took 0.42 s and left nothing. In every run: no new `%TEMP%\tmp*` folder
+    with `espeak-ng.dll`, the eleven historical ones unchanged, the sentinel kept, no `act-kokoro-worker-temp-*` left (only the folder
+    from the pre-correction Cancel, removed by hand after the proof). The same from a copy in `files/run-temp/w8/Ä ñ 文` (base set up
+    offline in 7.0 s, Kokoro built offline in 48 s): Cancel ended 0.08 s after the request, warm reuse and close as above, and the
+    installation's eSpeak fallback link is `%TEMP%\act-espeak-ng-0c78dc5748\espeak-ng-data`, a junction to that copy's own
+    `espeak-ng-data` (made by the worker when absent, reused when present). Chatterbox (the verified model copied, 2.99 GB; its
+    environment built offline in 55 s): Cancel 3.0 s into a chunk ended 0.12 s later, its worker folder removed; two warm conversions
+    (50.4 s cold, 31.9 s warm) and a 0.74 s close removed it too; Chatterbox makes no eSpeak copy. In a GUI journey from the
+    `86ebf7d` copy a Kokoro conversion published its MP3 in 7.2 s, the warm worker's folder held its four copies, and closing the window
+    ended every process of the copy within 0.78 s and removed the folder. A driver that calls the conversion outside the app's work
+    area also leaves the host's empty `act-<engine>-worker-*` scratch folder when it exits without the host's orderly close (four,
+    this session's, removed); the app's conversions use their work area and its close calls that orderly close.
+  - *Kokoro throughput against released v0.8.1* (the genuine ZIP set up offline, 76.2 s, `.venv` 2.49 GB; the `86ebf7d` copy; the same
+    2,531-character synthetic text, `af_heart`, speed 1.0, CPU float32; three alternating rounds, each a new process converting the text
+    four times; 142.2 s of audio per file; no model download): cold file 23.6-25.0 s against 23.3-25.5 s (load 5.2-5.7 s in-process
+    against 4.7-6.4 s in the worker); warm RTF mean **0.0839 (0.0823-0.0849) against 0.0838 (0.0827-0.0850)**, inside the spread. No
+    regression from the worker on Windows; no quality or long-form claim.
+  - *Further native rows (owner-authorized, disposable copies):* a concurrent second launch of one copy opened a second, independent
+    window (both healthy; engine use stays serialized by the runtime locks); an output folder the user could not write to gave the
+    dialog "the folder for this tool could not be created: <path>" and wrote nothing (observation: terse, lower-case wording; not
+    changed); with the machine's WinGet FFmpeg removed from that copy's `PATH`, base setup found no usable FFmpeg and downloaded the app's
+    own verified build (`ffmpeg-9.0.1-full_build.zip`, about 239 MB, 35 s) into the copy, nothing outside it.
+  - *BLOCKED:* long paths off. Three roots were prepared with long paths on (80, 85 and 100 characters, against the app's 87 and 123
+    limits) and an owner-supervised supervisor script that records the original `LongPathsEnabled`, sets 0, waits while the three launches
+    run and restores the exact value in a `finally` block; the UAC prompt was cancelled (14:56), the supervisor never ran, an abort file was written
+    and `LongPathsEnabled` is 1, as before. A standard-user account: none (creating one is not authorized).
+  - *Not run:* Edge synthesis (network not authorized for it); first-run installs of Chatterbox and Qwen3 from the window; disk full;
+    the non-TTS tools natively; Qwen3 and OmniVoice (not repeated, by instruction); the full gate. Routine verification: about 13.6
+    minutes of gate time (`70a1`, `8c0d`, `071d`, `92f5`, `3dce`) plus about 3 minutes of direct and mutation runs -- above the 10-15
+    minute aim, because the worker finding needed its own correction and focused run.
+  - *Findings and observations (not changed):* in the folder named `Ä ñ 文` uv 0.13.10 reported "Bytecode compiled 1268 files" in
+    0.18 s (0.94 s in an ASCII folder), but after the runs the base `.venv` held 448 `.pyc` files against 1,268 in the ASCII copy, and
+    the Kokoro environment 3,450 against 12,220: uv's install-time bytecode was not kept there (Minor; cause not established; the app
+    ran, Python compiling what it imports). The output-folder wording above. Windows' Kokoro worker makes four eSpeak copies.
+  - *Downloads:* FFmpeg about 239 MB (authorized); nothing else -- no model weights, no packages, no tools.
+  - *Evidence matrix (Windows follow-up; it updates the Windows table above, whose other cells stand):*
+
+    | Matrix row | Phase 8 Windows (`3d21386`) | Follow-up (`86ebf7d` unless named; kind) | Remaining on Windows |
+    |---|---|---|---|
+    | Official release ZIP and GitHub source ZIP | Candidate ZIP headless 3x; the source ZIP through the GUI | Candidate ZIPs of `42a9859`, `9f26032` and `86ebf7d` built from Git blobs; 11 disposable copies extracted from them; the genuine v0.8.1 ZIP (real) | An official ZIP from a real release |
+    | First-run defaults, Skip, Cancel, all choices | Defaults, Cancel, Begin with no voice | Cancel before and after its wording correction (real, GUI) | Every-choice install from the window (Chatterbox, Qwen3) |
+    | Deferred install and engine repair | Kokoro via the GUI; Qwen3, OmniVoice | Kokoro and Chatterbox environments built offline through the production rebuild; FFmpeg absent: the app's own build downloaded and verified (real) | Chatterbox deferred install from the GUI |
+    | Interrupt, cancel, competing launch | Reused; first-run Cancel | Kokoro and Chatterbox Cancel mid-chunk with every worker process confirmed ended and the folder removed; a concurrent second launch (real) | - |
+    | Relocation, spaces/Unicode, long paths | Long paths off BLOCKED | Kokoro from `Ä ñ 文`, fallback link in `%TEMP%` (real); long paths off BLOCKED again (UAC not approved) | Long paths off (owner) |
+    | Disk full, permissions, read-only, quarantine | Mark of the Web and Smart App Control | A read-only app folder (traceback before, plain dialog after); an unwritable output folder (dialog, nothing written) (real) | Disk full |
+    | Real engine and non-TTS regression | Kokoro (GUI), Qwen3, OmniVoice | Kokoro throughput equal to v0.8.1; Chatterbox synthesis (real; no quality claim) | Edge; the non-TTS tools |
+    | No global installation / folder uninstall | Audit; the eSpeak finding | No new `%TEMP%\tmp*` eSpeak copy in any run; worker folders removed; the README names the two empty roots (real) | A standard user (BLOCKED) |
+    | Release evidence and archives | `3d21386` pair (disposable) | Three disposable pairs (above) | The final candidate's pair (Phase 9) |
+
+  - *Phase 8 exit status:* done on both platforms for every scenario that could run, except a short native macOS regression of
+    `6fd54b7` (the `.command`'s Cancel branch and the read-only dialog on a Mac; `86ebf7d` changes Windows-only paths) and the owner's
+    items: long paths off and a standard user (BLOCKED), acceptance of the Smart App Control wording. Transferred to Phase 9's final
+    qualification: the component regressions over the changed-mode budget, Edge, the non-TTS tools natively, disk full on Windows, an
+    official release ZIP, and the full gate. Not release-ready.
 
 ### 9 — Final independent Codex review, remediation and release qualification
 
