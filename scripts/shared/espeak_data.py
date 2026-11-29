@@ -54,8 +54,18 @@ _configured_for: str | None = None
 
 
 def root_fits(root: object) -> bool:
-    """Whether eSpeak NG can hold ``<root>/espeak-ng-data`` without truncating."""
-    return len(f"{os.fspath(root)}{os.sep}{DATA_DIR_NAME}") < PATH_HOME_LIMIT
+    """Whether eSpeak NG can open ``<root>/espeak-ng-data`` by the name it is given.
+
+    Two limits, both ending in the same fallback to the build machine's path and ``exit()``: the buffer is 160 *bytes*
+    (``phonemizer`` hands the path over UTF-8 encoded), and on Windows eSpeak NG opens its files through the C library's
+    ANSI functions, so a path with any non-ASCII character names a folder that does not exist there. The v0.8.2 Phase 6
+    migration rehearsal found the second one: an installation under a folder named ``Ä b`` had no Kokoro voices.
+    Either way the existing short-root link is the answer; only a root that passes both checks is used.
+    """
+    text = f"{os.fspath(root)}{os.sep}{DATA_DIR_NAME}"
+    if sys.platform == "win32" and not text.isascii():
+        return False
+    return len(text.encode("utf-8")) < PATH_HOME_LIMIT
 
 
 def bundled_data_dir(loader: object = None) -> Path | None:

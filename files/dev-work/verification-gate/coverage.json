@@ -25632,7 +25632,7 @@
       ],
       "contracts": [
         "Setup and repair refuse an app folder too deep for Windows before anything is installed, with one clear instruction; the limit depends on whether Windows long-path support is on (87 characters off, 123 on -- the deepest native library of every environment held in .venv, Qwen3's included), lengths are counted as Windows counts them (UTF-16 units, so a character beyond the Basic Multilingual Plane counts twice), and the rule itself changes no Windows setting; its refusal names the long-path way only where that would be enough",
-        "When the bundled espeak-ng-data path is too long for eSpeak NG's buffer it is linked (never copied) under a short project-owned root that fits",
+        "When the bundled espeak-ng-data path is too long for eSpeak NG's buffer (counted in the UTF-8 bytes eSpeak is given), or on Windows holds any non-ASCII character (eSpeak opens it with ANSI calls; found by the v0.8.2 Phase 6 migration rehearsal under a folder named \"Ä b\"), it is linked (never copied) under a short root eSpeak can open",
         "An installation that already fits is left completely alone, and when no short root can be used the failure stays truthful"
       ],
       "selection": [
@@ -25674,6 +25674,14 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_long_paths.py::test_the_depth_rule_is_asked_first_and_its_refusal_is_never_softened_by_the_probe"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_espeak_data.py::test_a_windows_installation_under_a_non_ascii_folder_is_relinked_under_one_espeak_can_open"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_espeak_data.py::test_the_buffer_is_counted_in_the_bytes_espeak_is_given"
           }
         ]
       },
@@ -29437,7 +29445,7 @@
     "scripts/shared/engine_env.py": "2e2cfc05218f58bb884d63299c981fc779fe283ba2e054a7e90112f930f4d9c5",
     "scripts/shared/engine_lease.py": "d2c82747a2068fa67648db82c95c34d5b3833f581fee73ae3c4a9baf7807c8de",
     "scripts/shared/engine_policy.py": "a357c45b004f46ddcaee86bb855a5efd00a87efbf18a968484ca5cdecf72bcbb",
-    "scripts/shared/espeak_data.py": "d6580373565c5140a7be8f098d3285d22f48edf67406b766df4952fb4c2328c4",
+    "scripts/shared/espeak_data.py": "5c18b4f47bed4cc1f576753b13d207858021b8ed1680cc55030cd58d3ea8ade2",
     "scripts/shared/ffmpeg_health.py": "55d2564cec45e117e7a64c0b25a16715c4b942096976b15cee203ac57ae3c5c7",
     "scripts/shared/ffmpeg_portable.py": "21fe4552e7295b510a2b63af2586773c6cc215156e11783da8f1919ca9a815d2",
     "scripts/shared/ffmpeg_utils.py": "97dfa2d46a7e4e86a4b84cb81dafe9db2b556cf245f9fd497ed4a8545036f838",

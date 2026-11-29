@@ -197,6 +197,36 @@ def test_configuring_twice_is_idempotent(tmp_path, monkeypatch):
     assert sorted(p.name for p in short.iterdir()) == before == [espeak_data.DATA_DIR_NAME]
 
 
+@pytest.mark.parametrize("platform, fits", [("win32", False), ("darwin", True)])
+def test_a_windows_path_espeak_cannot_open_by_name_does_not_fit(monkeypatch, platform, fits):
+    """v0.8.2 Phase 6: eSpeak NG gets the path UTF-8 encoded and opens it with ANSI calls on Windows."""
+    monkeypatch.setattr(sys, "platform", platform)
+    assert espeak_data.root_fits("Ä b") is fits
+    assert espeak_data.root_fits("a b") is True
+
+
+def test_the_buffer_is_counted_in_the_bytes_espeak_is_given(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    budget = espeak_data.PATH_HOME_LIMIT - len(os.sep) - len(espeak_data.DATA_DIR_NAME)
+    two_bytes_each = budget // 2 + 1  # few enough characters to fit, too many bytes
+    assert espeak_data.root_fits("r" * two_bytes_each)
+    assert not espeak_data.root_fits("Ä" * two_bytes_each)
+    assert espeak_data.root_fits("Ä" * ((budget - 1) // 2))
+
+
+def test_a_windows_installation_under_a_non_ascii_folder_is_relinked_under_one_espeak_can_open(
+        tmp_path, monkeypatch):
+    """The rehearsal's case: a short path whose folder name is not ASCII uses the existing short-root link."""
+    monkeypatch.chdir(tmp_path)
+    data = make_data_dir(tmp_path / "Ä b" / "pkg")
+    monkeypatch.setattr(sys, "platform", "win32")
+    environ: dict = {}
+    root = espeak_data.configure(data_dir=data, candidates=[Path("Ä"), Path("s")], environ=environ)
+    assert root == "s" and environ["ESPEAK_DATA_PATH"] == "s"
+    assert (Path("s") / espeak_data.DATA_DIR_NAME / "phontab").exists()
+    assert not (Path("Ä") / espeak_data.DATA_DIR_NAME).exists()
+
+
 def test_a_candidate_that_is_itself_too_long_is_skipped_for_one_that_fits(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     data = make_data_dir(deep_dir(tmp_path / "deep", 150))
