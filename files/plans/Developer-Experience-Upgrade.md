@@ -69,6 +69,13 @@
 > it); the eSpeak temporary fallback is named for its installation. The refused-repair wording and a developer-tool defect
 > (`speech_ab.py probe`) were corrected. No requirement changed. The record is under 6; **next is Phase 7** on HOME-PC on its own
 > prompt, which first runs the small Windows regression this acceptance owes (Handoff).
+> **Revision 18 (2026-11-29, Phase 7 on HOME-PC; agent-verified on Windows, not independently reviewed):** the Windows regression the
+> Phase 6 macOS acceptance owed passed (gate and native). VERSION is 0.8.2 (D-7; a metadata-only re-lock, no dependency moved).
+> `release.py` packages one exact commit's Git blobs, never the working tree, deterministically (byte-identical repeat builds and LF or
+> CRLF checkouts on one toolchain), stages the pair in `dist/candidates/<tag>-<commit[:12]>/` with a manifest and promotes it whole by
+> one rename, never overwriting. The README is a user guide with native, narrowly scoped unblock guidance and a real Windows screenshot
+> (the macOS one is pending natively); its verification history moved to `files/release-history/`. No requirement changed. The record is
+> under 7; **next is the native macOS follow-up of Phase 7 on HOME-MacOS** (Handoff checklist), then Phase 8 on its own prompt.
 > **Revision 5 amendment R1 (2026-11-25):** Phase 1A-1 failed independent review; the R1 remediation corrected its contracts without changing this architecture (record under 1A-1).
 > **Revision 5 amendment R3 (2026-11-27):** the R2 remediation failed its independent review; R3 corrected six bounded groups (startup and launch admission, synthetic outputs and stage 0, independent accounting and explained stops, privacy, the Qwen3 selfcheck, documentation) without changing this architecture (record under 1A-1).
 > **Revision 5 amendment R2 (2026-11-26):** the R1 remediation failed its independent review; after a compatibility discovery and planning stop, the owner decided D-R2-1 to D-R2-5 and R2 corrected the remaining contracts without changing this architecture (record under 1A-1).
@@ -970,6 +977,60 @@ Every checkpoint follows §2. Each is separately reviewed; sub-checkpoints are i
 - **Touchpoints:** `README.md` (+ its pinning tests `test_long_paths.py:984-1040`, `test_epub_retirement.py:770-790`), `scripts/shared/release.py`, `scripts/shared/version.py` (`0.8.2`, D-7) with `test_repository_contract.py::test_the_application_version_is_unchanged` and the ~20 test modules that mention `0.8.1`, Changelog/Briefing/Feature-Map sync, `files/UI-Tool-Screenshots/` with `test_plan3_boundaries.py::test_the_current_upstream_screenshot_set_is_exact_and_unchanged` (exactly 14 names today; the two unblock screenshots change that contract deliberately), `test_release_packaging.py`.
 - **Work:** concise README + real native unblock guides; release builder: read file bytes from the committed tree (`git` blobs) rather than the working tree (removes EOL dependence on the checkout), fixed `date_time`, stable ordering and permissions, explicit allowlist including all `pyproject.toml`/`uv.lock` files, required runtime assets and licence notices, no environments/caches/weights/dev files/secrets/nested archives; distinct candidate staging under `dist/` with atomic promotion of the exact qualified pair; never overwrite. Validate the GitHub source ZIP path (no `.git`, executable bit behaviour). Remove or regenerate the stale `dist/SHA256SUMS.txt` only with owner agreement.
 - **Verify:** packaging tests incl. missing lock, unexpected file, dirty tree, existing destination/no overwrite, interrupted pair publication, deterministic repeat from the same commit (byte-identical on the same toolchain/platform; document any toolchain/platform compression differences), source/extracted ZIP structure, traversal/unsafe links; doc links and commands; native screenshots redacted. No tag/publish.
+- **Record (Revision 18, 2026-11-29, HOME-PC, `C:\ACT-Dev` from `5859c86`; commits `9c30a77` (screenshot, README history) and
+  `c62d99a` (packager, VERSION, README, tests); agent-verified on Windows, not independently reviewed).**
+  - *Owed regression (Phase 6 macOS acceptance):* focused `2026-11-29_011846_focused_4597` PASS on `5859c86` (the four modules, 98
+    passed, no skip, 14 s). Natively, in a disposable copy under `files/run-temp/p7n/Ä b` (uv, the managed Python and the caches copied,
+    never linked): Kokoro rebuilt offline (44.9 s, spaCy from the kept wheel) and proved (4.7 s) through `%TEMP%\act-espeak-ng-cb78ea16e0`
+    (the in-installation root does not fit); a stand-in earlier `%TEMP%\act-espeak-ng` (made only after checking none existed) byte-identical
+    before and after; one consented cleanup through `legacy_cleanup` (survey, question, removal) removed a stand-in `python-packages` store
+    (12.4 KB) and kept `pip-cache`, which held a junction ("reached through a link"); the junction's external target unchanged. Links were
+    removed before their folders; nothing was left in the temporary folder.
+  - *VERSION 0.8.2 (D-7):* `version.py`, `config.toml`, the root `pyproject.toml` and the root package's own entry in `uv.lock` (an offline
+    re-lock changed that one line; every dependency, version and hash unchanged; `uv lock --check` clean on all five projects). The
+    genuine current-version pins moved (eight test modules); historical 0.8.1 references stay.
+  - *Packager (`scripts/shared/release.py`, rewritten):* HEAD resolved once; members are that commit's Git blobs (`ls-tree`, `cat-file
+    --batch`); the one transformation is the checkout form `.gitattributes` declares for `*.bat`/`*.cmd` (CRLF), and a commit that stops
+    declaring it is refused. Fixed order (root files, launcher, references, then `scripts/` in Git's order), one timestamp (1980-02-01),
+    Unix modes 0755 (launchers, Git-executable files) / 0644, DEFLATE level 9, UTF-8 names, no directory entries, extras or comment.
+    Refused: uncommitted changes in the packaged scope, a missing required file, lock or engine project, links and submodules, unsafe,
+    traversing, reserved or case-colliding names, anything under `scripts/` that must never ship, `developer_mode = true`. Untracked
+    files never ship. `build` writes `dist/candidates/.building-*`, checks both archives member by member against the commit, writes
+    `manifest.json` (commit, tree, version, names, sizes, SHA-256, member counts, ZIP settings, toolchain) and renames to
+    `dist/candidates/<tag>-<commit[:12]>`; `promote` re-checks it and renames the whole folder to `dist/AudiobookTool-<tag>/` (both or
+    neither; an existing release folder or flat same-version archive refuses it; nothing else in `dist/` touched). Byte identity is
+    claimed per toolchain (Python, zlib), recorded in the manifest; another zlib may compress differently.
+  - *Tests:* `test_release_packaging.py` (221 tests) covers every refusal, determinism, LF/CRLF independence, interrupted and racing
+    builds and promotions, identity tampering, the untouched `SHA256SUMS.txt`, the README's images, downloads and security guidance, the
+    source ZIP and that no application module runs Git; README pins in `test_long_paths.py`, the screenshot contract in
+    `test_plan3_boundaries.py` (14 tool screenshots byte-unchanged, one security screenshot pinned by SHA-256, `macos-open-anyway.png`
+    absent until captured). Mutation check with a control: five mutants (no CRLF rule, working-tree bytes, no dirty check, no occupancy
+    check, no hash check) each failed its tests; the control passed (26 s).
+  - *README:* a user guide (what ACT does, computers, voices and their measured download and disk sizes from the registry and the
+    planner, model licences, download by release or source ZIP, unblock/extract/start on Windows and macOS, path length, first run,
+    updating, repair, removing data and earlier-version files, uninstall, voice samples, links). The verification history moved verbatim
+    to `files/release-history/ACT-README-Release-History-v0.7.3-to-v0.8.1.md`. Images are pinned public URLs of committed screenshots, so
+    the README renders from either distribution.
+  - *Screenshot:* `windows-unblock-zip-properties.png` (419x516) captured by PrintWindow from the real Properties dialog of the
+    owner-approved GitHub source ZIP download (Mark of the Web ZoneId=3); the Location box redacted; no other window, name or path.
+  - *Source ZIP:* the GitHub branch download (29,807,003 bytes) equals a local `git archive` (`core.eol=lf`) member for member: 842
+    entries in one order, identical bytes and commit comment; only the stored times differ (local time versus UTC). No `.git`;
+    `Setup_and_Run-audiobook-creation-tool.command` and `bootstrap_host_macos.sh` carry 0755. Extracted under a path with a space, the
+    launch path's `--venv-check` found its folder. Evidence level: a real browser download on Windows; macOS extraction and the exec bit
+    are owed natively.
+  - *Disposable release pair (the real CLI, `files/run-temp/p7dist/`, deleted):* candidate `v0.8.2-c62d99aa3d47`;
+    `AudiobookTool-Windows-v0.8.2.zip` 12,775,148 bytes, SHA-256 `96cff6bb9754af221735c37cb38fceac30adf4b90d87de839ede2b428c6331e6`;
+    `AudiobookTool-MacOS-v0.8.2.zip` 12,775,863 bytes, SHA-256 `2a2b135da2739aa95f1c9fc6bc4cec2602aeba24d5cd7ac46ad1aa46907a478d`; 197
+    members each; CPython 3.12.15, zlib 1.3.2, Git 2.53.0.windows.2, win32 AMD64. Two builds in `C:\ACT-Dev`, one from an LF clone and one
+    from a CRLF clone: identical archives and manifests. Inspected independently against the commit: every member equals its blob (CRLF
+    only in the two batch files), 18 reference WAVs, 8 engine project files, `VERSION = "0.8.2"`, `developer_mode = false`, one timestamp,
+    modes 0644/0755, nothing forbidden. Promoted inside the disposable dist: exactly the qualified bytes; a second promotion refused. The
+    extracted Windows archive's `--venv-check` ran with no Git on PATH and found its folder. The owner's `dist/` was only listed.
+  - *`dist/SHA256SUMS.txt`:* stale (only the two v0.6.6 archives, which are no longer in `dist/`); untouched; proposal in Handoff.
+  - *Gate:* focused `2026-11-29_020448_focused_d005` PASS on `c62d99a` (346 passed, no skip, 122 s); quick
+    `2026-11-29_020758_quick_65b8` PASS (12.7 s). About 11 minutes of routine verification in all (direct, mutation and gate).
+  - *Owed natively on macOS (Handoff checklist):* Open Anyway wording and screenshot, source and release ZIP extraction and the exec bit,
+    a native deterministic build and comparison, the macOS archive's inspection and launch at 0.8.2, and the owner's visual acceptance.
 
 ### 8 — Performance and native qualification readiness (Windows + macOS)
 

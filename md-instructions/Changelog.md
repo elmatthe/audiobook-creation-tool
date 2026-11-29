@@ -31,6 +31,24 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Changed (v0.8.2 Phase 7, 2026-11-29; Windows, agent-verified; the macOS steps are owed natively)**
+- The app's version is now 0.8.2 (still unreleased: nothing is tagged or published).
+- The README is now a short guide for people using the app: what it does, which computers and voices it supports with their download
+  and disk sizes, how to download, unblock, extract and start it on Windows and macOS, the first run, updating, repair, removing data
+  and earlier-version files, and uninstalling. The earlier verification notes moved to
+  `files/release-history/ACT-README-Release-History-v0.7.3-to-v0.8.1.md`.
+- Windows: the README shows how to unblock the downloaded ZIP before extracting it (with a real screenshot), a one-file `Unblock-File`
+  command for a launcher that is still blocked, and how SmartScreen and Smart App Control differ. macOS: Open Anyway, and one-file
+  `xattr` and `chmod +x` commands for the launcher. Nothing asks you to turn a protection off.
+
+**Changed (developers: release packaging, v0.8.2 Phase 7)**
+- `scripts/shared/release.py` builds both release ZIPs from one exact commit (Git's own copies of the files), never from the working
+  folder, so checkouts with Windows or Unix line endings give the same archives; the Windows launcher keeps its CRLF line endings. Two
+  builds of one commit on the same Python and zlib are byte-identical.
+- A build goes into `dist/candidates/<version>-<commit>/` with a `manifest.json` (commit, version, names, sizes, SHA-256, toolchain);
+  `release.py promote <candidate>` moves the exact checked pair to `dist/AudiobookTool-v<version>/` in one step and never overwrites
+  anything. A build refuses uncommitted changes, missing files or locks, links, unsafe names and anything that must never ship.
+
 **Added (space back from earlier versions, only with your Yes; v0.8.2 Phase 6, 2026-11-28; Windows, agent-verified; accepted natively on macOS 2026-11-29)**
 - Preferences & Data has a new button on the "Downloaded data" card, **Remove Earlier-Version Files…**. It lists what earlier
   versions of the app left behind that nothing uses any more (for example v0.8.1's 0.5 GB package store, earlier engine folders the app

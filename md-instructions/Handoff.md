@@ -7,19 +7,28 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 ## Execution Snapshot
 
 - **Date:** 2026-11-29
-- **Last agent:** Claude Code (Opus 5.5), the native macOS acceptance of Phase 6
-- **Machine:** HOME-MacOS (M4 Pro, macOS 27.0.1). The owner's checkout was fast-forwarded to `45c140f` (its deletions and untracked files untouched) and only read otherwise; every test, install, migration, repair, cleanup and the GUI session ran in disposable roots under `files/run-temp/p6m/` (removed after use; evidence kept in `files/dev-work/p6m/ev/`)
+- **Last agent:** Claude Code (Opus 5.5), Phase 7 (user documentation and deterministic distributions)
+- **Machine:** HOME-PC, `C:\ACT-Dev` (from `5859c86`). The owner's primary checkout was only read (its `dist/` listed, never written); every native check, build, promotion and extraction ran in disposable roots under `C:\ACT-Dev\files\run-temp\` (removed after use; small local evidence kept in `files/run-temp/p7ev/`)
 - **Branch:** `0.8.2` (long-running, from published v0.8.1)
-- **Status:** Phase 6 done on Windows and accepted natively on macOS (agent-verified, not independently reviewed; the GUI steps agent-observed, not owner-observed). The acceptance confirmed both planning-review findings and corrected them (`fe635b3`: the earlier interpreter's retirement fails closed and works on a Mac's link layout; the eSpeak temporary fallback is per installation), corrected the refused-repair wording and one Phase 6 developer-tool defect (`2d3b8c0`). VERSION stays 0.8.1; nothing merged, tagged or released
-- **Active plan:** `files/plans/Developer-Experience-Upgrade.md` (Revision 17)
-- **Current phase:** Phase 6 complete on both platforms; **next is Phase 7** (user documentation and deterministic distributions) on HOME-PC on its own prompt, which first runs the small Windows regression this acceptance owes (Open Issues)
-- **Recommended next execution tier:** owner review of Phase 6 (both platforms) and the owner items (Pending Owner Decisions); then Phase 7 on HOME-PC
-- **Last verification:** the Phase 6 macOS acceptance, agent-run, not independent (Verification and Evidence): focused `2026-11-29_005705_focused_8e07` PASS on `2d3b8c0`, quick `2026-11-29_010343_quick_635c` PASS on the closeout tree. The last full gate, on 87dd2bf (2026-11-22), is FAIL/BLOCKED and does not describe this candidate
-- **Manual gate:** owner review of 5A-5D, their macOS acceptances and Phase 6 (both platforms); acknowledgment of the 147th control and of the migration-capability classification; **owner visual acceptance of Remove Earlier-Version Files… on a Mac** (agent-observed only, Light and Dark at the minimum size); the macOS privacy prompt left open on HOME-MacOS (below); the Qwen3 and Windows OmniVoice synthesis-smoke authorizations; owner listening to four regenerated Shadow Slave MP3s; owner decisions D-2 to D-4 and the `files/run-temp/` ignore recommendation; the owner-acceptance items below
-- **Relevant evidence:** HOME-MacOS `files/dev-work/p6m/ev/` (Phase 6 macOS: probes, migration, repair, Kokoro, dev-tool, GUI screenshots, gate records and the distribution inspection); HOME-PC `C:\ACT-Dev\files\run-temp\p6ev\` (Phase 6 Windows); HOME-MacOS `files/dev-work/p5cd/ev/` (5C/5D) and `files/dev-work/p5bm/ev/` (5A/5B)
-- **Next exact action:** owner review; then Phase 7 on HOME-PC on its own prompt, beginning with the owed Windows regression. The interim heavyweight rule (GATE.md) stays in force. Do not merge, tag or release
+- **Status:** Phase 7 done on Windows (agent-verified, not independently reviewed): the Windows regression the Phase 6 macOS acceptance owed passed; VERSION is 0.8.2; `release.py` packages one exact commit deterministically into a staged candidate and promotes the exact pair whole; the README is a user guide with native unblock guidance and a real Windows screenshot. Nothing merged, tagged, released, or promoted into a real `dist/`
+- **Active plan:** `files/plans/Developer-Experience-Upgrade.md` (Revision 18)
+- **Current phase:** Phase 7 complete on Windows; **next is the native macOS follow-up of Phase 7 on HOME-MacOS** (the checklist under Open Issues), then Phase 8 on its own prompt
+- **Recommended next execution tier:** owner review of Phase 7 and the owner items (Pending Owner Decisions); then the macOS follow-up
+- **Last verification:** Phase 7, agent-run, not independent (Verification and Evidence): focused `2026-11-29_020448_focused_d005` PASS on `c62d99a`, quick `2026-11-29_020758_quick_65b8` PASS, and a quick run on the closeout tree (Verification and Evidence). The last full gate, on 87dd2bf (2026-11-22), is FAIL/BLOCKED and does not describe this candidate
+- **Manual gate:** owner review of 5A-5D, Phase 6 and Phase 7; acknowledgment of the 147th control and of the migration-capability classification; **owner visual acceptance of Remove Earlier-Version Files… on a Mac** (agent-observed only); the README and its Windows screenshot; the `dist/SHA256SUMS.txt` proposal; the macOS privacy prompt left open on HOME-MacOS (below); the Qwen3 and Windows OmniVoice synthesis-smoke authorizations; owner listening to four regenerated Shadow Slave MP3s; owner decisions D-2 to D-4 and the `files/run-temp/` ignore recommendation; the owner-acceptance items below
+- **Relevant evidence:** HOME-PC `C:\ACT-Dev\files\run-temp\p7ev\` (Phase 7: `native/` JSON for the owed regression, `dist/` JSON for the disposable pair, mutation results, gate logs); HOME-MacOS `files/dev-work/p6m/ev/` (Phase 6 macOS); HOME-PC `C:\ACT-Dev\files\run-temp\p6ev\` (Phase 6 Windows); HOME-MacOS `files/dev-work/p5cd/ev/` (5C/5D) and `files/dev-work/p5bm/ev/` (5A/5B)
+- **Next exact action:** owner review; then the Phase 7 macOS follow-up on HOME-MacOS on its own prompt. The interim heavyweight rule (GATE.md) stays in force. Do not merge, tag, release or promote into a real `dist/`
 
 ## In Progress
+
+**Phase 7 (user documentation and deterministic distributions) is committed on `0.8.2` and verified on Windows (agent-verified, not
+independently reviewed); its native macOS follow-up is owed (Open Issues).** Nothing is in progress. VERSION is 0.8.2 (`version.py`,
+`config.toml`, the root project and its lock entry). `scripts/shared/release.py` builds both ZIPs from one exact commit's Git blobs,
+never the working tree, deterministically, into `dist/candidates/<tag>-<commit[:12]>/` with a `manifest.json`; `release.py promote
+<candidate>` renames the exact qualified pair into `dist/AudiobookTool-<tag>/` and never overwrites. `README.md` is a user guide (the
+verification history is in `files/release-history/ACT-README-Release-History-v0.7.3-to-v0.8.1.md`) with native, narrowly scoped
+unblock guidance and the real screenshot `files/UI-Tool-Screenshots/windows-unblock-zip-properties.png`; the macOS screenshot is a
+placeholder until it is captured natively. The application's behaviour is unchanged.
 
 **Phase 6 (end-to-end migration, recovery and legacy retirement) is committed on `0.8.2` and verified on Windows (agent-verified, not
 independently reviewed), and accepted natively on macOS (2026-11-29; corrections `fe635b3`, `2d3b8c0`; Open Issues).** Nothing is in progress. Each project's `pyproject.toml` +
@@ -91,6 +100,41 @@ layouts (neither engine's production installer uses it any more: Qwen3 since 5A,
 
 Status words: **FAIL**, **BLOCKED** (could not run), **NOT RUN**, **PENDING** (owner), **UNVERIFIED**. Agent-reported verification is not independent
 review. Items marked (?) could not be proven closed from the record and are kept on purpose.
+
+**Phase 7 (user documentation and deterministic distributions; agent-verified on Windows, not independently reviewed)**
+- **Done on Windows (details under Verification and Evidence and the plan's Phase 7 record, Revision 18):** the owed Windows regression
+  of the Phase 6 macOS acceptance (gate `4597` PASS; natively Kokoro through `%TEMP%\act-espeak-ng-<tag>` with an earlier shared root
+  untouched, and one consented cleanup that kept a junction-holding candidate with its target unchanged); VERSION 0.8.2 with a
+  metadata-only re-lock; the committed-tree deterministic packager with candidate staging and whole-pair promotion (221 packaging tests,
+  a mutation check with a control); the user README and the release-history move; the real Windows unblock screenshot; the source ZIP
+  validated against a real GitHub download; a disposable release pair built four ways (two runs, an LF clone, a CRLF clone: identical),
+  inspected independently, promoted in a disposable dist and launched from its extraction without Git.
+- **Not done, by design:** no tag, release, upload, merge or promotion into a real `dist/`; `dist/SHA256SUMS.txt` untouched (Pending
+  Owner Decisions); no full gate; no Qwen3 or OmniVoice install; no new model download (one owner-approved download: the GitHub source
+  ZIP of `0.8.2` at `5859c86`, about 28 MB, for the screenshot and the source-ZIP comparison; deleted afterwards).
+- **Limitations:** byte identity is proved for one toolchain (CPython 3.12.15, zlib 1.3.2 on Windows); whether a Mac build matches
+  it is unproved (its manifest records its own zlib). The README's macOS steps (Open Anyway wording, `xattr`, `chmod +x`) are not yet
+  observed natively; its macOS screenshot is a placeholder line.
+- **Native macOS follow-up checklist (HOME-MacOS, on its own prompt; nothing Mac-native is claimed from Windows):**
+  1. In a disposable checkout of the Phase 7 closeout: quick gate; focused `test_release_packaging.py`, `test_long_paths.py`'s README
+     nodes and `test_plan3_boundaries.py`'s screenshot and version nodes.
+  2. `python3 scripts/shared/release.py build --dist <disposable>` twice and once from a CRLF clone (`core.autocrlf=true`): identical
+     archives; compare with the Windows-built pair of the same packaged content (`c62d99a`: Windows `96cff6bb...31e6`, macOS
+     `2a2b135d...478d`; the closeout changes no packaged file). A difference across machines is a toolchain fact to record, not a defect.
+  3. The macOS archive natively: extract with Finder (Archive Utility) and with `ditto -x -k`; 197 files, the launcher executable,
+     `VERSION = "0.8.2"`; one launch from a disposable location (healthy or the first-run consent; nothing downloaded without consent).
+  4. The source ZIP natively: a browser download of the `0.8.2` branch ZIP (owner consent for the download), extracted in Finder: is the
+     `.command` launcher still executable, is it quarantined, what does the first double-click say; verify the README's `chmod +x` and
+     the launcher-only `xattr -d com.apple.quarantine` lines literally (never recursive, never Gatekeeper off).
+  5. Open Anyway: record the exact System Settings wording on the current macOS for a quarantined `.command`; capture
+     `files/UI-Tool-Screenshots/macos-open-anyway.png` from a real, trusted quarantined launcher (no manufactured warning, no policy
+     change, no broad screen permission; names and paths redacted); then replace the README's placeholder line with the pinned image URL
+     and turn `test_plan3_boundaries.py`'s absence pin into a SHA-256 pin.
+  6. The README's Mac statements against a native install: the engine list (Edge, Kokoro, OmniVoice) and the sizes (Kokoro about
+     0.5 GB download / 1.3 GB disk; OmniVoice about 3.5 / 4.5 GB).
+  7. Owner: visual acceptance of Remove Earlier-Version Files… (carried from Phase 6) and of the README on GitHub.
+- **Carried, unchanged (Pending Owner Decisions):** the 147th control and the migration-capability classification; the macOS privacy
+  prompt; the Qwen3 and Windows OmniVoice smokes; D-2 to D-4; the historical macOS portability ids; ACT72-030 and ACT72-064.
 
 **Phase 6 (end-to-end migration, recovery and legacy retirement; agent-verified on Windows and accepted natively on macOS, not independently reviewed)**
 - **Done on Windows (details under Verification and Evidence and the plan's Phase 6 record, Revision 16):** the owed regression; the
@@ -168,7 +212,8 @@ review. Items marked (?) could not be proven closed from the record and are kept
 - **Not fixed, classified (historical macOS portability debt):** three `test_long_paths.py` functions (18 ids) do Windows path arithmetic
   on a Mac, failing identically on `fdd0790` (before Phase 6); 35 `test_omnivoice_layout.py`/`test_venv_recovery.py` functions import
   `winreg`/`msvcrt`/`_winapi` or set `IS_WINDOWS` (all on the 5A/5B list).
-- **Owed on Windows at the start of Phase 7 (HOME-PC, `C:\ACT-Dev`):** `verify.py --mode focused --test files/tests/test_legacy_cleanup.py
+- **Owed on Windows at the start of Phase 7: DONE (Phase 7, 2026-11-29: focused `2026-11-29_011846_focused_4597` PASS and the native
+  checks; Phase 7 block above).** As written: `verify.py --mode focused --test files/tests/test_legacy_cleanup.py
   --test files/tests/test_espeak_data.py --test files/tests/test_venv_integrity.py --test files/tests/test_dev_tool_engine_python.py`
   (the junction branches of the new link tests, `_retry_writable` on Windows, the per-installation temporary root, the renamed
   `test_nothing_reached_through_or_holding_a_link_to_a_folder_is_offered_or_followed`); then natively, in a disposable copy under a
@@ -499,6 +544,15 @@ review. Items marked (?) could not be proven closed from the record and are kept
 
 ## Pending Owner Decisions
 
+- **NEW (Phase 7): `dist/SHA256SUMS.txt` in the primary checkout is stale.** It lists only the two v0.6.6 archives (written
+  2026-09-30), neither of which is in `dist/` any more; `dist/` holds the v0.1.0 to v0.8.1 ZIPs. Not touched. Every promoted release
+  now carries its own `manifest.json` (names, sizes, SHA-256, commit, toolchain) inside `dist/AudiobookTool-<tag>/`. Proposal: (a,
+  recommended) retire the file (move it to `files/Archives/` or delete it; your choice, by hand); (b) keep it as a historical record
+  of v0.6.6 unchanged. The packager never reads or writes it either way (pinned by a test).
+- **NEW (Phase 7): accept the README and its Windows screenshot.** The README is rewritten as a user guide (the old text is kept in
+  `files/release-history/ACT-README-Release-History-v0.7.3-to-v0.8.1.md`); the screenshot is the real Properties dialog of a downloaded
+  GitHub ZIP with its Location box greyed. Wording changes are cheap; the README tests pin only the facts (links, versions, the security
+  guidance's scope, the engine table against the registry).
 - **NEW (Phase 6): acknowledge the 147th control?** Remove Earlier-Version Files… joins Appendix A's 146 controls in Preferences &
   Data (red outline like Clear Downloaded Data; `button_role_inventory.py` counts 147). Removing the button would leave the cleanup
   without a person-facing route; the space can still be reclaimed by hand.
@@ -536,6 +590,10 @@ review. Items marked (?) could not be proven closed from the record and are kept
 
 ## Development Checkout and Evidence Locations
 
+- **HOME-PC (Phase 7, 2026-11-29):** kept, ignored: `C:\ACT-Dev\files\run-temp\p7ev\` (the drivers `native.py`, `archives.py`,
+  `mutate.py`, `edit_coverage.py`, `edit_version_pins.py`; `native/` and `dist/` JSON; the mutation and focused JUnit files; gate logs;
+  `uv.lock.before`). Removed after use: the disposable copy `p7n`, the disposable dists and clones `p7dist`, the downloaded source ZIP and
+  the unredacted capture `p7shot`, the extracted source ZIP `p7src`, and the direct-run basetemps.
 - **HOME-MacOS (Phase 6 macOS acceptance, 2026-11-29):** kept, ignored: `files/dev-work/p6m/ev/` (the two findings' probes before and
   after the fix, stage-0, base, Kokoro, migration, repair, self-heal, competing-lease, refusal, message, lock-reader and dev-tool logs,
   the GUI screenshots `gui/` with the tree snapshots that checked No and Yes, the distribution inspection, the gate selections and the
@@ -625,6 +683,27 @@ review. Items marked (?) could not be proven closed from the record and are kept
 - Historical (Phase 1A-1, superseded by the owner's cleanup above): Phase 1A-1 left two folders of its own that it was not permitted to delete: `%TEMP%\act-gate\fd57` (1.06 GiB, the retained scratch of its failed iteration run `2026-11-25_192340_focused_5fd4`; `--audit-scratch` reports it abandoned and owned by that run) and `C:\t\p1a1` (about 0.46 GB of direct-run basetemps). Both are disposable; the owner may remove them. Free space on C: was about 6 GiB at the end of Phase 1A-1: check it before any expensive run.
 
 ## Verification and Evidence
+
+- **Phase 7 on HOME-PC (`C:\ACT-Dev`, from `5859c86`; candidate `c62d99a`; agent-run, not independent).** Full record: the plan's
+  Phase 7 section (Revision 18). **Gate:** the owed regression, focused `2026-11-29_011846_focused_4597` PASS on `5859c86`
+  (`test_legacy_cleanup.py`, `test_espeak_data.py`, `test_venv_integrity.py`, `test_dev_tool_engine_python.py`: 98 passed, no skip,
+  14 s); focused `2026-11-29_020448_focused_d005` **PASS** on `c62d99a` (21 scope items: `test_release_packaging.py`,
+  `test_dependency_locks.py`, `test_config.py` and `test_application_source_boundary.py` whole, the README nodes of
+  `test_long_paths.py` and `test_epub_retirement.py`, the screenshot and version nodes of `test_plan3_boundaries.py`, eight version-pin
+  nodes; 346 passed, no skip, requested scope complete, tree unchanged, 122 s); quick `2026-11-29_020758_quick_65b8` **PASS** (`deps`: five
+  uv projects, every lock checked offline; `config` version 0.8.2; 12.7 s). **Direct:** the packaging module 216 passed in 94 s before
+  its README tests were added; the mutation check (five mutants failed, control passed, 26 s). Routine verification about 11 minutes in
+  all. **Native (disposable, `files/run-temp/p7n/Ä b`; JSON in `files/run-temp/p7ev/native/`):** Kokoro rebuilt offline (44.9 s) and
+  proved (4.7 s) through `%TEMP%\act-espeak-ng-cb78ea16e0`; the stand-in `%TEMP%\act-espeak-ng` byte-identical; the cleanup removed
+  `python-packages` (12.4 KB) and kept the junction-holding `pip-cache`, its target unchanged; teardown removed links first, nothing
+  left in TEMP. **Disposable pair (`files/run-temp/p7ev/dist/` JSON):** candidate `v0.8.2-c62d99aa3d47`,
+  `AudiobookTool-Windows-v0.8.2.zip` 12,775,148 bytes SHA-256 `96cff6bb9754af221735c37cb38fceac30adf4b90d87de839ede2b428c6331e6`,
+  `AudiobookTool-MacOS-v0.8.2.zip` 12,775,863 bytes SHA-256 `2a2b135da2739aa95f1c9fc6bc4cec2602aeba24d5cd7ac46ad1aa46907a478d`, 197
+  members each; built 2.5 s; identical from `C:\ACT-Dev` twice, an LF clone and a CRLF clone; promoted in the disposable dist (exactly
+  the qualified bytes; a second promotion refused); the extracted Windows copy's `--venv-check` ran without Git on PATH. **Source ZIP:**
+  the GitHub `0.8.2` branch download equals `git archive` of `5859c86` (`core.eol=lf`) member for member (842 entries; only stored times
+  differ). **Downloads:** that one source ZIP (owner-approved); nothing else. NOT RUN by design: full, journeys, qualification, Qwen3,
+  OmniVoice, anything on macOS.
 
 - **Phase 6 native macOS acceptance (HOME-MacOS, M4 Pro, arm64, macOS 27.0.1; `45c140f` fast-forwarded, corrections `fe635b3` and
   `2d3b8c0`; agent-run, not independent).** Full record: the plan's Phase 6 section (Revision 17). **Gate**, in a disposable LF checkout
@@ -984,7 +1063,10 @@ review. Items marked (?) could not be proven closed from the record and are kept
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
-- (this commit) Phase 6 macOS acceptance closeout: plan Revision 17, the five documents, the gate and native records.
+- (this commit) Phase 7 closeout: plan Revision 18, the five documents, GATE.md, the gate, native and disposable-distribution records.
+- c62d99a Phase 7 — the committed-tree deterministic packager with candidate staging and whole-pair promotion; VERSION 0.8.2; the user README; the packaging, README, screenshot and version tests.
+- 9c30a77 Phase 7 — the real Windows unblock screenshot; the README's verification history kept in `files/release-history/`.
+- 5859c86 Phase 6 macOS acceptance closeout: plan Revision 17, the five documents, the gate and native records.
 - 2d3b8c0 Phase 6 macOS acceptance — `speech_ab.py probe` routes from a root it defines; no Chatterbox install advice on a Mac.
 - fe635b3 Phase 6 macOS acceptance — the earlier interpreter's retirement fails closed (planning review finding A) and works on a Mac's link layout; the per-installation eSpeak fallback (finding B); the refused-repair wording.
 - 45c140f Phase 6 closeout: plan Revision 16, the five documents, the final gate records and the distribution inspection.

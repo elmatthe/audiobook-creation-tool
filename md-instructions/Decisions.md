@@ -11,11 +11,12 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-11-29 — v0.8.2 Phase 7: VERSION is 0.8.2 (supersedes the 2026-11-21 line's "identity stays 0.8.1"); the README is a user guide, its verification history in `files/release-history/`; native, narrowly scoped unblock guidance (never a protection turned off); `dist/SHA256SUMS.txt` is left for the owner.
 - 2026-11-27 — v0.8.2 Phase 2: DOC-1 archival (entries before 2026-11-13 in `files/documentation-history/`), tracked historical cleanup, simple manual retention (GATE.md).
 - 2026-11-25 — v0.8.2 Pre-Phase 1A: `C:\ACT-Dev` development checkout (D-1), the main application environment is always root `.venv/`, A5 and A6 approved in principle, DOC-1 archival in Phase 2.
 - 2026-11-25 — v0.8.2 Phase 0B: Handoff and Briefing compaction, this index, the open pronunciation requirement, D17 recorded.
 - 2026-11-25 — v0.8.2 Phase 0A: five permanent documents (exact case), plans in `files/plans/`, a local-only AI Workspace (D-5), v0.8.1 published (D-7), interim verification rule.
-- 2026-11-21 — v0.8.2 is a long-running development branch: nothing is merged, tagged or released per fix; identity stays 0.8.1.
+- 2026-11-21 — v0.8.2 is a long-running development branch: nothing is merged, tagged or released per fix; identity stays 0.8.1 (superseded by 2026-11-29 Phase 7: VERSION 0.8.2).
 - 2026-08-29 — Project work lives in the repository; external workspaces need permission.
 - 2026-07-08 — AI-WORKSPACE.md and the vibe-coding templates are excluded from version control (reaffirmed by Phase 0A).
 - 2026-07-07 — No AI co-author trailers in commit messages, ever (maintainer is sole author; a harness attribution reminder does not override it).
@@ -39,6 +40,7 @@ not listed is history, recoverable here and through Git.
 - 2026-11-22 — v0.8.2: Windows excuses the `files/dev-work/` "no colliding test basename" skip, and only that one.
 
 **Setup, environment and packaging**
+- 2026-11-29 — v0.8.2 Phase 7: a release is one exact commit's Git blobs (never the working tree), deterministic per toolchain, staged in `dist/candidates/<tag>-<commit[:12]>/` with a manifest and promoted whole by one rename, never overwriting; batch files are CRLF exactly as `.gitattributes` declares; a source ZIP needs no Git.
 - 2026-11-29 — v0.8.2 Phase 6 macOS acceptance: the earlier interpreter is retired only on a complete inventory (an unread folder or `pyvenv.cfg` keeps it; a repair's `.venv.replaced` and its engines count); off Windows a Python layout's own file links are removed as names, never followed; a refused repair advises waiting, not the internet.
 - 2026-11-28 — v0.8.2 Phase 6: the pip era and the v3 optional-setup stack retired; each `uv.lock` is the only package list, read by the app itself; a repair moves Kokoro and Chatterbox out of an earlier base first; the earlier interpreter, nested and sibling engines and the v0.8.1 recognition stay as migration capability; earlier versions' leftovers are removed only after a person's Yes.
 - 2026-11-28 — v0.8.2 Phase 5D: Chatterbox Turbo installed by uv into `.venv-engines/chatterbox` from `scripts/tts/engines/chatterbox/` (113 Windows packages, exact v0.8.1 parity, A3) through the shared cache build; the base keeps only what the app imports (29 Windows / 28 macOS packages); an update moves Chatterbox only where its model is installed; its own install-depth rule.
@@ -99,6 +101,50 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-11-29 — v0.8.2 Phase 7: a release is one exact commit's Git blobs, packaged deterministically, staged as a candidate and promoted whole; VERSION is 0.8.2; the README is a user guide with native, narrowly scoped unblock guidance
+
+**Context.** Phase 7 of the plan (Revision 17; recorded as Revision 18) on HOME-PC. The old builder read the working tree: a CRLF
+and an LF checkout gave different archives (which is why earlier releases were built from an LF worktree), file times and modes came
+from the disk, and an uncommitted edit could ship.
+
+1. **The commit, not the working tree.** `release.py` resolves HEAD once and packages that commit's Git blobs (`git ls-tree`,
+   `git cat-file --batch`). The one transformation is the checkout form `.gitattributes` declares for batch files (`*.bat`, `*.cmd text
+   eol=crlf`): a lone LF becomes CRLF, so the Windows launcher keeps its CRLF contract from any checkout. A commit whose `.gitattributes`
+   stops declaring that is refused, so the packager's rule can never drift from Git's. Uncommitted changes in the packaged scope are
+   refused; untracked files never ship and never stop a build.
+2. **Deterministic, per toolchain.** Fixed member order (root files, launcher, reference voices, then `scripts/` in Git's order), one
+   timestamp (1980-02-01 00:00:00: not the commit's date, so a documentation-only commit changes no archive byte; not the ZIP epoch
+   itself, so no extractor's time-zone handling can push it before 1980), Unix modes 0755 (launchers and Git-executable files) or 0644, DEFLATE
+   level 9, UTF-8 names, no directory entries, extra fields or comment. One commit on one Python and zlib gives byte-identical archives;
+   another zlib may compress differently, so the manifest records the toolchain and the claim is made per toolchain only.
+3. **Refusals.** A missing required file, lock or engine project; a link or submodule; an unsafe, absolute, traversing, reserved or
+   case-colliding name (NFC and case-folded); anything under `scripts/` that must never ship (environments, bytecode, binaries, nested
+   archives, folder metadata); `developer_mode = true`.
+4. **Candidates and promotion.** `build` writes `dist/candidates/.building-*`, checks every member of both archives against the commit,
+   writes `manifest.json` (commit, tree, version, names, sizes, SHA-256, member counts, ZIP settings, toolchain) and renames the folder
+   to `dist/candidates/<tag>-<commit[:12]>` in one step; it never replaces an existing candidate, and an interrupted build leaves only a
+   `.building-*` folder that is never a candidate. `promote` checks the listing, manifest, sizes and SHA-256 (and the commit when given)
+   and renames the whole folder to `dist/AudiobookTool-<tag>/`: both archives or neither, exactly the qualified bytes, no copy. An
+   existing release folder or a flat same-version archive refuses it; an interrupted promotion leaves the candidate complete; a file
+   appearing meanwhile is reported, never deleted; nothing else in `dist/` is touched. Accepted limit: on POSIX `rename` would replace
+   an empty destination folder (a non-empty one is refused, and the occupancy check runs first).
+5. **`dist/SHA256SUMS.txt`** (primary checkout) is stale: it lists only the v0.6.6 pair, which is no longer in `dist/`. It is left
+   untouched for the owner (Handoff proposal); each promoted release carries its own `manifest.json`.
+6. **VERSION 0.8.2 (D-7).** `version.py`, `config.toml`, the root `pyproject.toml` and the root package's entry in `uv.lock` (an
+   offline, metadata-only re-lock; no dependency, version or hash moved). Historical 0.8.1 references stay as written.
+7. **The README is for people using the app.** Its verification history moved verbatim to
+   `files/release-history/ACT-README-Release-History-v0.7.3-to-v0.8.1.md`. Engine and size statements come from the registry and the
+   planner; images are pinned public URLs of committed screenshots, so the README renders from a release ZIP (which carries no
+   screenshots) and on GitHub. Security guidance is native and narrow: Windows Properties > Unblock on the ZIP, `Unblock-File
+   -LiteralPath` for one file, the D-6 fallback named, SmartScreen and Smart App Control told apart; macOS Open Anyway, `xattr -d
+   com.apple.quarantine` and `chmod +x` on the launcher only. It never advises turning a protection off, recursive quarantine removal or
+   Gatekeeper changes (pinned by a test). The screenshot contract becomes 14 byte-unchanged tool screenshots plus one security
+   screenshot pinned by SHA-256; `macos-open-anyway.png` must stay absent until it is captured natively.
+8. **The source ZIP.** A GitHub source ZIP carries every runtime file and no `.git`; the application finds its folder from where it was
+   extracted, and no application module runs Git (pinned by a test).
+
+Signed: Claude Code (Opus 5.5), for the maintainer's review.
 
 ## 2026-11-29 — v0.8.2 Phase 6 macOS acceptance: the earlier interpreter is retired only on a complete inventory; a Python layout's own links do not keep it off Windows; the eSpeak temporary fallback is per installation
 

@@ -18,7 +18,7 @@ A desktop application for Windows and Apple Silicon Macs that turns PDF and TXT 
 files: combining, converting, tagging and building M4B. Its users are **non-technical**: they download a ZIP, extract it, double-click one
 setup/launch file and use one window. No terminal, no console flashes, no manual installs, nothing silently overwritten. The current release is
 **v0.8.1** (published 2026-11-21 UTC, Windows and macOS ZIPs, on a maintainer verification exception); the `0.8.2` branch is long-running
-development (nothing merged, tagged or released per fix). The source is GPL-3.0; it credits epub2tts-edge, edge-tts and Kokoro-82M.
+development (nothing merged, tagged or released per fix) and carries VERSION 0.8.2 since its Phase 7 (unreleased). The source is GPL-3.0; it credits epub2tts-edge, edge-tts and Kokoro-82M.
 
 Owner ground rules: every dependency exactly pinned; the repository root stays minimal; Tkinter/ttk is the only GUI toolkit; commits carry no AI
 co-author trailer (Decisions, 2026-07-07).
@@ -142,7 +142,9 @@ files/
 - **FFmpeg** is user-scope (winget or Homebrew) or a pinned portable copy under `files/bin/ffmpeg/<version>`, proved by running it; no PATH fallback.
 - **Path depth.** Windows paths are counted in UTF-16 (`shared.long_paths`): the app folder may be 87 characters or fewer with long paths off
   (83 with OmniVoice), 123 (119) with the Win32 long-paths switch; README documents the limits.
-- **Portability.** A release ZIP holds committed files only (README, config.toml, launchers, tracked `scripts/`), built clean; setup self-heals
+- **Portability.** A release ZIP holds one commit's files only (README, LICENSE, config.toml, the root `pyproject.toml` and `uv.lock`, the
+  platform launcher, the 18 reference voices and the commit's `scripts/` less two developer tools), read from Git, never from the working
+  tree (v0.8.2 Phase 7); a GitHub source ZIP needs no Git either (no application module runs it); setup self-heals
   Kokoro on every launch; Clear Downloaded Data is a closed four-id catalog run by a post-exit helper.
 
 ## 6. Architecture invariants (Implemented; the rules behind the code, with their Decisions entries)
@@ -162,8 +164,11 @@ files/
   Retry Failed can reach it. Cancel acknowledgement target is about 1 s on macOS.
 - **Acquisition.** Observation is not permission: a model, wheel or binary is acquired only from a pinned identity (commit, size, SHA-256 in
   `scripts/tts/model_assets.py` and the manifests), under consent, and inference loads only verified local copies and never downloads.
-- **Release.** The ZIP is built clean from committed files; launchers are byte-proved; reference WAVs are the 18 tracked recordings; a release,
-  tag and publication are separate, separately authorized steps (never done by an agent unasked).
+- **Release (v0.8.2 Phase 7).** `scripts/shared/release.py` packages both ZIPs from one exact commit's Git blobs, deterministically (fixed
+  order, timestamp, modes and DEFLATE level 9: byte-identical for one commit on one Python and zlib, whatever the checkout's line endings;
+  batch files CRLF as `.gitattributes` declares), into `dist/candidates/<tag>-<commit[:12]>/` with a `manifest.json`; `release.py promote`
+  moves the exact qualified pair to `dist/AudiobookTool-<tag>/` in one rename and never overwrites. Reference WAVs are the 18 tracked
+  recordings; a release, tag and publication are separate, separately authorized steps (never done by an agent unasked).
 - **Private artifacts.** Clone transcripts, approved selections and listening packs are private: never opened, copied or committed.
 
 ## 7. User data and output safety (Implemented; never weaken)
@@ -217,14 +222,15 @@ unknown paths and ACL-locked folders. Retention rules for agents' scratch and ga
 
 ## 11. Direction (Approved future; none of it is built)
 
-The active plan `files/plans/Developer-Experience-Upgrade.md` (Revision 16) sets the v0.8.2 direction: Phases 0 to 3 are done (documentation,
+The active plan `files/plans/Developer-Experience-Upgrade.md` (Revision 18) sets the v0.8.2 direction: Phases 0 to 3 are done (documentation,
 the simplified verification gate, cleanup, uv feasibility on Windows and macOS); **Phase 4, base provisioning through uv, is done**
 (accepted natively on Windows and macOS); **Phase 5A, the engine registry and Qwen3 in `.venv-engines/qwen3`, and Phase 5B, OmniVoice in
 `.venv-engines/omnivoice`, are done on Windows and accepted natively on macOS** (above); **Phase 5C, Kokoro in
 `.venv-engines/kokoro` with the worker on every platform, and Phase 5D, Chatterbox Turbo in `.venv-engines/chatterbox` with the
 worker, are done on Windows and accepted natively on macOS** (Kokoro installed, repaired and run there; Chatterbox is not offered on a
-Mac, so 5D's macOS part is the reduced base and the refusals). **Phase 6, migration and legacy retirement, is done on Windows** (its macOS acceptance
-is owed). Still to come: 7 user-facing documentation and deterministic distributions (VERSION becomes 0.8.2 only then), 8 performance and native qualification
+Mac, so 5D's macOS part is the reduced base and the refusals). **Phase 6, migration and legacy retirement, is done on Windows and
+accepted natively on macOS.** **Phase 7, user documentation and deterministic distributions, is done on Windows** (VERSION 0.8.2, the
+committed-tree packager, the user README; its native macOS follow-up is owed). Still to come: 8 performance and native qualification
 readiness, 9 independent Codex review. Do not duplicate the plan here.
 
 **Pending decisions:** D-2 external scratch, D-3 ACL-locked folders, D-4 the owner's uncommitted plan/release-history archiving (see
@@ -267,6 +273,10 @@ readiness, 9 independent Codex review. Do not duplicate the plan here.
   `710d2a1`-era copy; the GUI agent-observed, not owner-observed); the consented-download path itself is proved by tests only. On Windows,
   when both the app folder's and the temporary folder's paths are not ASCII, the Kokoro voices stay unavailable (eSpeak NG can open
   neither). The earlier interpreter, nested and sibling engines stay supported as migration capability until a person removes them.
+- **Distributions (Phase 7).** Byte identity is proved on Windows (CPython 3.12.15, zlib 1.3.2) for repeat builds and LF/CRLF
+  checkouts; another zlib may compress differently (the manifest records the toolchain). A native macOS build, the macOS archive, a
+  source ZIP extracted on a Mac (the launcher's exec bit) and the README's macOS Open Anyway wording and screenshot are not yet proved
+  natively. `dist/SHA256SUMS.txt` is stale (v0.6.6 only) and left for the owner.
 - **Engines.** Two app copies can run Qwen3 and OmniVoice on one GPU together; OmniVoice outputs can reach full scale; Qwen3 is English-only
   and slow (RTF about 1.35); Chatterbox says "Tamar" wrongly and has frozen pause tuning (Decisions 2026-11-25); the 900 s worker stall deadline
   was measured only on CUDA.
