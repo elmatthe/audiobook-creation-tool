@@ -20,6 +20,7 @@ from __future__ import annotations
 import ast
 import inspect
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -225,6 +226,33 @@ def test_a_windows_installation_under_a_non_ascii_folder_is_relinked_under_one_e
     assert root == "s" and environ["ESPEAK_DATA_PATH"] == "s"
     assert (Path("s") / espeak_data.DATA_DIR_NAME / "phontab").exists()
     assert not (Path("Ä") / espeak_data.DATA_DIR_NAME).exists()
+
+
+def test_a_link_left_by_a_moved_or_deleted_installation_is_replaced_and_its_target_never_touched(tmp_path):
+    """v0.8.2 Phase 6: a junction to a folder that is gone must not block the link for good (relocation, uninstall)."""
+    ours = make_data_dir(tmp_path / "ours")
+    other = make_data_dir(tmp_path / "other")
+    gone = make_data_dir(tmp_path / "gone")
+    link = tmp_path / "s" / espeak_data.DATA_DIR_NAME
+
+    assert espeak_data._link_to(other, link) and espeak_data._leads_to(link, other)
+    assert espeak_data._link_to(ours, link) and espeak_data._leads_to(link, ours)
+    assert (other / "phontab").exists(), "replacing a link never touches what it pointed at"
+
+    assert espeak_data._link_to(gone, link)
+    shutil.rmtree(gone)
+    assert not link.exists() and (link.is_symlink() or link.is_junction()), "a dangling link"
+    assert espeak_data._link_to(ours, link) and (link / "phontab").exists()
+    assert espeak_data._link_to(ours, link), "a link that already leads there is kept"
+
+
+def test_a_real_folder_in_the_links_place_is_never_touched(tmp_path):
+    ours = make_data_dir(tmp_path / "ours")
+    real = tmp_path / "s" / espeak_data.DATA_DIR_NAME
+    real.mkdir(parents=True)
+    (real / "keep.txt").write_text("x")
+    assert espeak_data._link_to(ours, real) is False
+    assert (real / "keep.txt").exists() and not (real.is_symlink() or real.is_junction())
 
 
 def test_a_candidate_that_is_itself_too_long_is_skipped_for_one_that_fits(tmp_path, monkeypatch):

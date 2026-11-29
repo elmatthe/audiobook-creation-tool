@@ -102,20 +102,28 @@ def candidate_roots() -> tuple[Path, ...]:
     )
 
 
-def _link_to(target: Path, link_path: Path) -> bool:
-    """Point ``link_path`` at ``target`` without copying it. Never raises."""
+def _leads_to(link_path: Path, target: Path) -> bool:
     try:
-        if link_path.is_symlink() or link_path.exists():
-            if link_path.is_symlink() and Path(os.readlink(link_path)) == target:
+        return os.path.normcase(os.path.realpath(link_path)) == os.path.normcase(os.path.realpath(target))
+    except (OSError, ValueError):
+        return False
+
+
+def _link_to(target: Path, link_path: Path) -> bool:
+    """Point ``link_path`` at ``target`` without copying it. Never raises.
+
+    A link already there (a symlink, or a Windows junction) is kept when it leads to *target* and replaced when it
+    leads anywhere else: another installation's data, or a folder since moved or deleted -- a dangling junction, which
+    ``exists()`` does not see and which, before v0.8.2 Phase 6, blocked the link for good. Replacing removes the link
+    alone, never what it pointed at. A real folder found there is never touched: it is used only if it holds the tables.
+    """
+    try:
+        if link_path.is_symlink() or link_path.is_junction():
+            if _leads_to(link_path, target):
                 return True
-            if link_path.is_symlink():
-                link_path.unlink()
-            elif link_path.is_dir():
-                # A junction (Windows) reports as a directory; replace it only if
-                # it does not already lead to the same data.
-                if (link_path / "phontab").exists():
-                    return True
-                return False
+            link_path.unlink()  # the link itself (a junction too), never its target
+        elif link_path.exists():
+            return (link_path / "phontab").exists()
         link_path.parent.mkdir(parents=True, exist_ok=True)
         os.symlink(target, link_path, target_is_directory=True)
         return True
