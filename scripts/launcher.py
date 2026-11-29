@@ -1119,13 +1119,16 @@ def unwritable_folder_message(error: OSError, platform: str | None = None) -> st
 
 def _show_startup_error(title: str, message: str) -> None:
     """One error dialog before any app window exists. On Windows the app runs with no console, so a dialog is the
-    only place a person can read why it did not start."""
+    only place a person can read why it did not start.
+
+    On macOS it is given no ``parent``: Aqua centres a parented alert on its parent, and this hidden root was never
+    placed, so the alert hung off the left of the screen (found natively, v0.8.2 Phase 8). Unparented, Tk centres it."""
     from tkinter import messagebox
 
     root = tk.Tk()
     root.withdraw()
     try:
-        messagebox.showerror(title, message, parent=root)
+        messagebox.showerror(title, message, **({} if sys.platform == "darwin" else {"parent": root}))
     finally:
         root.destroy()
 

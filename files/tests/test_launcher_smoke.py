@@ -687,3 +687,33 @@ def test_the_advice_names_a_writable_place_for_each_platform():
     error = PermissionError(errno.EACCES, "Access is denied")
     assert "for example your Desktop or Documents folder" in launcher.unwritable_folder_message(error, "darwin")
     assert r"for example C:\AudiobookTool or your Documents folder" in launcher.unwritable_folder_message(error, "win32")
+
+
+@pytest.mark.parametrize("platform, parented", [("darwin", False), ("win32", True)])
+def test_the_startup_dialog_is_not_parented_to_the_hidden_root_on_a_mac(monkeypatch, platform, parented):
+    """v0.8.2 Phase 8 final macOS regression, found natively: on Aqua a parented alert is centred on its parent, and
+    the parent here is a withdrawn, never-placed 200x200 root near the screen's left edge, so the 520-point alert hung
+    off the screen and the start of every line was hidden. Without ``parent`` Tk centres it on the screen. Windows
+    keeps the parent it was proved with."""
+    from tkinter import messagebox
+
+    import launcher
+
+    class Root:
+        withdrawn = destroyed = False
+
+        def withdraw(self):
+            self.withdrawn = True
+
+        def destroy(self):
+            self.destroyed = True
+
+    root, calls = Root(), []
+    monkeypatch.setattr(launcher.tk, "Tk", lambda: root)
+    monkeypatch.setattr(messagebox, "showerror", lambda title, message, **options: calls.append((title, message, options)))
+    monkeypatch.setattr(launcher.sys, "platform", platform)
+
+    launcher._show_startup_error("title", "message")
+
+    assert calls == [("title", "message", {"parent": root} if parented else {})]
+    assert root.withdrawn and root.destroyed
