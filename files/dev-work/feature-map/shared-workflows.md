@@ -593,7 +593,7 @@ The groundwork for a v3 optional-setup protocol (consent and wire codecs, the ex
 
 ### Not verified here
 
-- A genuinely fresh Windows install and repair: first run with no assets, offline reuse, and recovery after controlled damage to a disposable copy. This is the `fresh-windows` qualification (`qualification/fresh_windows.py` since v0.7.2 Phase 8), which the routine gate does not run. It is a fresh extraction under this Windows 11 account, not a new Windows installation, and Windows 11 evidence does not cover Windows 10.
+- A genuinely fresh Windows install and repair: first run with no assets, offline reuse, and recovery after controlled damage to a disposable copy. This is the `fresh-windows` qualification (`qualification/fresh_windows.py` since v0.7.2 Phase 8, adapted to the uv-era setup and the deterministic packager in v0.8.2 Phase 9B-1), which the routine gate does not run. It is a fresh extraction under this Windows 11 account, not a new Windows installation, and Windows 11 evidence does not cover Windows 10. The adapted runner has not yet run natively.
 - Real local-engine health and installs (Kokoro, Chatterbox Turbo, both Qwen3 choices) through the optional-voices panel: the `optional-engines` qualification.
 - The real first-run window and the launch progress and warning windows, driven by real input: no native journey covers them.
 - Display scaling other than 100% for the first-run window and the review panel: an owner check.

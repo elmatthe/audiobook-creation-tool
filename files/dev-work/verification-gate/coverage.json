@@ -27116,6 +27116,44 @@
             "StagingCensus",
             "DirectoryWatch"
           ]
+        },
+        {
+          "path": "files/dev-work/verification-gate/qualification/fresh_windows.py",
+          "symbols": [
+            "resolve_stage_zero",
+            "committed_tree",
+            "expected_members",
+            "audit_members",
+            "version_problems",
+            "recording_problems",
+            "launcher_problems",
+            "project_problems",
+            "candidate_binding",
+            "offline_problems",
+            "readiness_problems",
+            "stop_problems",
+            "prerequisites",
+            "Fresh.package",
+            "Fresh.seed"
+          ]
+        },
+        {
+          "path": "files/dev-work/verification-gate/qualification/fresh_copy.py",
+          "symbols": [
+            "is_base_sync",
+            "RunnerSeam",
+            "ConsentSeam",
+            "readiness_published",
+            "engine_state"
+          ]
+        },
+        {
+          "path": "files/dev-work/verification-gate/qualification/optional_engines.py",
+          "symbols": [
+            "engine_environments",
+            "model_needs",
+            "watched_folders"
+          ]
         }
       ],
       "contracts": [
@@ -27125,11 +27163,13 @@
         "Every qualification scenario has a runner (m4b-scaling since Phase 7B; edge-low-memory, optional-engines and fresh-windows since Phase 8, under qualification/). A scenario that needs the network runs only with the --network policy it declares, handed on by name, and is BLOCKED without it; a missing application, engine or model is BLOCKED, never a pass.",
         "a sealed qualification result is read through its scenario: PASS only when the scenario's verdict is part of the sealed evidence, says PASS with checks that all passed and at least one run, and its runner exited 0; a verdict or a runner exit that does not lead to the sealed result makes the record invalid",
         "the m4b-scaling harness reads what it compares: no handle to an exited child is kept, the decoder's console host is found and measured, and everything the application stages is read exactly before every removal, rename, truncation and writing-open of its process (not before two helper functions only), held to Windows' own report of the output base, with a staged file counted as diagnostics only when a child was handed it as its output; a figure that was not measured, or not read completely, fails its check. T5 is the frozen budget to the letter: the exact peak of everything staged no higher than the seeking route's largest, with no allowance (v0.7.2 Phase 9, ACT72-073)",
-        "the gate itself seals a scenario PASS only when the scenario's verdict bears it out (this scenario, its runner exited 0, at least one run, every check passed) and the whole scenario is beside it: its own identity names the run's HEAD, its runs are recorded, and every check the policy requires of that scenario's PASS is there (pass_requires). Anything else is sealed FAIL by the gate, a scenario is called satisfied only by a run that itself passed, and the reader derives the same from the sealed evidence (v0.7.2 Phase 9, ACT72-072)"
+        "the gate itself seals a scenario PASS only when the scenario's verdict bears it out (this scenario, its runner exited 0, at least one run, every check passed) and the whole scenario is beside it: its own identity names the run's HEAD, its runs are recorded, and every check the policy requires of that scenario's PASS is there (pass_requires). Anything else is sealed FAIL by the gate, a scenario is called satisfied only by a run that itself passed, and the reader derives the same from the sealed evidence (v0.7.2 Phase 9, ACT72-072)",
+        "The Windows qualification adapters are the uv-era ones (v0.8.2 Phase 9B-1, independent findings 9A-01 and 9A-06), proved with inert layouts and stand-ins only, never as a qualification PASS. fresh-windows: the archive is built by the packager's supported interfaces (uncommitted_changes, resolve_commit, select, write_archive, validate_archive; no retired private one, no scripts/requirements.txt) and audited against an expectation derived independently from the commit's own tree, with rules of its own for what may never ship (an environment, cache, model, test, plan or private file; scripts/tts/engines ships), the commit's own version, the six sanctioned recordings per cloned engine, the CRLF executable launcher and every registry engine's project and lock; its SHA-256 is recorded with the commit and bound to the commit's release candidate when one exists; stage 0's answer is resolved against the extracted copy and accepted only as the copy's own present managed interpreter, reached through no link inside it; offline arms refuse every connection, every download question and every uv command without --offline; the stop is asked of the production stop only once the copy's own base uv sync is seen running as a process setup started, and is judged on the runner's own answer, the end of everything setup started and no readiness published. optional-engines: each engine is the environment the application itself selects, this version's .venv-engines/<engine>, ready by the application's own check with its interpreter present; an earlier version's engine is BLOCKED, never qualified in its place, and the selected environment is what is fingerprinted. Each scenario's pass_requires states exactly the checks its runner records on a pass."
       ],
       "selection": [
         "files/tests/test_verification_gate_contract.py",
-        "files/tests/test_verify_evidence.py"
+        "files/tests/test_verify_evidence.py",
+        "files/tests/test_windows_qualification_adapters.py"
       ],
       "journeys": [],
       "verification": {
@@ -27301,6 +27341,270 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_verification_gate_contract.py::test_the_real_policy_states_the_whole_of_every_scenarios_pass"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_fresh_windows_runner_uses_the_current_packager_and_none_of_the_retired_interfaces"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_stage_zero_answer_is_resolved_against_the_extracted_copy_whatever_the_working_directory[spaces]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_stage_zero_answer_is_resolved_against_the_extracted_copy_whatever_the_working_directory[unicode]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_stage_zero_refuses_anything_but_the_copys_own_present_managed_interpreter[empty]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_stage_zero_refuses_anything_but_the_copys_own_present_managed_interpreter[two-lines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_stage_zero_refuses_anything_but_the_copys_own_present_managed_interpreter[climbs-out]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_stage_zero_refuses_anything_but_the_copys_own_present_managed_interpreter[earlier-interpreter]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_stage_zero_refuses_anything_but_the_copys_own_present_managed_interpreter[unrelated-interpreter]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_stage_zero_refuses_anything_but_the_copys_own_present_managed_interpreter[another-copy]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_stage_zero_refuses_anything_but_the_copys_own_present_managed_interpreter[missing]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_stage_zero_refuses_an_interpreter_reached_through_a_link_inside_the_copy_but_not_a_copy_below_one"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_expected_archive_is_derived_from_the_commit_alone"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_archive_holding_exactly_the_commits_files_passes_the_audit"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_archive_that_differs_from_the_commit_in_any_way_is_refused_by_name[extra]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_archive_that_differs_from_the_commit_in_any_way_is_refused_by_name[missing]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_archive_that_differs_from_the_commit_in_any_way_is_refused_by_name[changed]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_archive_that_differs_from_the_commit_in_any_way_is_refused_by_name[launcher-mode]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_archive_that_differs_from_the_commit_in_any_way_is_refused_by_name[engine-env]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_archive_that_differs_from_the_commit_in_any_way_is_refused_by_name[nested-env]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_archive_that_differs_from_the_commit_in_any_way_is_refused_by_name[uv-cache]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_archive_that_differs_from_the_commit_in_any_way_is_refused_by_name[model]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_archive_that_differs_from_the_commit_in_any_way_is_refused_by_name[private]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_archive_that_differs_from_the_commit_in_any_way_is_refused_by_name[bytecode]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_archive_that_differs_from_the_commit_in_any_way_is_refused_by_name[test-file]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_archive_that_differs_from_the_commit_in_any_way_is_refused_by_name[macos-launcher]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_archive_that_differs_from_the_commit_in_any_way_is_refused_by_name[folder-entry]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_expectation_that_wrongly_includes_what_never_ships_does_not_make_it_pass"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_independent_expectation_and_the_packager_agree_on_this_commit"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_version_is_the_commits_wherever_it_is_stated_and_never_a_fixed_one"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_exactly_the_sanctioned_recordings_six_per_cloned_engine_each_the_commits"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_windows_launcher_must_be_the_commits_crlf_executable_and_the_macos_one_absent"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_root_project_and_every_registry_engines_project_and_lock_must_be_committed_and_shipped"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_prerequisites_are_the_current_projects_and_locks_not_the_retired_requirements_file"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_offline_arm_record_passes_only_when_it_shows_nothing_could_go_online[online-arm]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_offline_arm_record_passes_only_when_it_shows_nothing_could_go_online[connection]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_offline_arm_record_passes_only_when_it_shows_nothing_could_go_online[refused-uv]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_offline_arm_record_passes_only_when_it_shows_nothing_could_go_online[online-uv]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_offline_arm_record_passes_only_when_it_shows_nothing_could_go_online[no-uv-record]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_offline_arm_record_passes_only_when_it_shows_nothing_could_go_online[no-consent-record]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_readiness_is_judged_from_what_the_copy_published"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_only_the_copys_own_base_uv_sync_is_the_one_to_stop"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_setup_is_stopped_through_the_production_stop_while_its_own_base_sync_runs"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_uv_command_that_is_not_the_base_sync_is_never_stopped[uv-venv]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_uv_command_that_is_not_the_base_sync_is_never_stopped[engine-sync]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_uv_command_that_is_not_the_base_sync_is_never_stopped[repair-reinstall]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_unrelated_registered_process_is_never_stopped_and_the_wait_is_bounded"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_sync_that_had_already_ended_when_seen_is_not_an_interruption"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_stop_the_runner_did_not_report_is_not_evidence_of_an_interruption"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_process_not_proved_to_be_setups_own_fails_the_identity"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_sync_that_ends_unseen_releases_the_runner_at_once_and_a_late_one_times_out"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_what_the_stopped_setup_left_behind_is_judged[child-left]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_what_the_stopped_setup_left_behind_is_judged[no-child-record]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_what_the_stopped_setup_left_behind_is_judged[premature-receipt]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_what_the_stopped_setup_left_behind_is_judged[no-readiness-record]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_what_the_stopped_setup_left_behind_is_judged[not-stopped]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_what_the_stopped_setup_left_behind_is_judged[slow]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_offline_arm_never_starts_a_uv_command_that_could_go_online_and_refuses_downloads"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_policy_states_exactly_the_fresh_windows_runners_checks"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_fresh_windows_pass_missing_any_required_evidence_is_refused"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_current_sibling_engines_are_accepted_and_are_what_is_fingerprinted"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_earlier_qwen3_engine_the_app_would_still_run_is_blocked_never_qualified_in_its_place"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_finished_sibling_qwen3_beside_an_earlier_one_is_the_one_selected_and_watched"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_missing_interpreter_or_an_engine_the_app_says_is_not_ready_is_blocked"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_damaged_or_unreceipted_engine_is_judged_by_the_apps_own_readiness_check"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_absent_engines_are_blocked_by_name"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_qwen3_engine_code_must_answer_for_this_folder"
           }
         ]
       },

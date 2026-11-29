@@ -1,33 +1,47 @@
-"""The ``fresh-windows`` qualification: the committed application packaged, extracted and set up as a new user would (v0.7.2 Phase 8).
+"""The ``fresh-windows`` qualification: the committed application packaged, extracted and set up as a new user would (v0.7.2 Phase 8;
+adapted to the uv-era installer and the deterministic packager in v0.8.2 Phase 9B-1, independent finding 9A-01).
 
     verify.py --mode qualification --scenario fresh-windows --network online-setup
 
 What it does, all of it in disposable folders in the gate's own scratch:
 
-  package    the real packager's writer and validator build a candidate archive from the commit; every member is compared with the
-             commit, and anything that is not the application (an environment, a model, a cache, a test, a plan, evidence, a private
-             file) fails it. It is written into this run's evidence, never into ``dist/``, and is not a release.
-  extract A  stage 0 as the launcher runs it (the app's own Python, downloaded and proved), then the REAL first-run base setup
-             (``bootstrap.run_setup``): environment, hash-locked packages, portable FFmpeg, sentence data. Then: the environment
-             check, every optional voice reported absent with no connection attempted, all six tools built by the real launcher,
-             and the real window started and closed.
-  repair     a package is deleted from A's environment; the real repair restores it with the network blocked, from the package
-             files A kept.
-  extract B  seeded only with what A downloaded (its Python, its package files, its FFmpeg, its sentence data), network blocked:
-             setup is stopped while pip runs (everything it started must be gone), then run again to completion. That is reuse of
-             valid assets, offline, and recovery after a stop.
-  extract C  nothing seeded but Python, network blocked: setup must fail and say so. Then the next start, still offline, with the
-             launch path's own functions: it must not take the failed setup for a finished installation, must say what it could
-             not do, and the application must still open. Then the same next start with the network back: it must finish the
-             installation by itself.
+  package    the real packager (``release.select``, ``write_archive``, ``validate_archive``) builds the Windows archive of the clean
+             commit the gate qualifies (HEAD) into this run's evidence -- never into ``dist/``; not a release. Its members are then
+             audited against an expectation derived independently from the commit itself (``git ls-tree``): every member is the
+             commit's own file in its checkout form, nothing that is not the application (an environment, a model, a cache, a
+             test, a plan, evidence, a private file) is inside, nothing that ships is missing, the root project and every engine's
+             project and lock ship, the version is one version, developer mode is off, the six reference recordings of each
+             cloned engine are byte-identical and the Windows launcher is executable. Its SHA-256 is recorded with the commit, so
+             the release qualification can bind its archive to this one; when this commit's candidate pair is already built
+             (``dist/candidates/<tag>-<commit>``, read only), the archive must be byte-identical to its Windows archive.
+  extract A  stage 0 as the launcher runs it (the app's own uv and Python, downloaded and proved), its answer resolved against the
+             extracted copy and held to the copy's own managed interpreter; then the REAL first-run base setup
+             (``bootstrap.run_setup``): environment, the locked packages through uv, portable FFmpeg, sentence data. Then: the
+             environment check, the environment's receipt, every optional voice reported absent by the panel's own readiness
+             path with no connection attempted, no optional engine installed (from the engine registry, OmniVoice included), all
+             six tools built by the real launcher, and the real window started and closed (the one desktop step).
+  repair     a package is deleted from A's environment; the real repair restores it from the copy's own uv cache, offline.
+  extract B  seeded only with what A verified and downloaded -- its pinned uv, the Python archive and the managed Python (stage
+             0's outputs), the uv package cache, its FFmpeg and sentence data; no environment, receipt or link -- and offline:
+             setup is stopped while ITS OWN base ``uv sync`` runs (everything it started must be gone, and no readiness may be
+             published), then run again to completion offline.
+  extract C  seeded with stage 0's outputs only (no package cache, no FFmpeg, no sentence data), offline: setup must fail and say
+             so, publishing no readiness. Then the next start, still offline (headless: the launch path's own functions, not the
+             desktop launch): it must not take the failed setup for a finished installation and must say what it could not do,
+             and the launcher must still build every tool. Then the same next start with the network back and the download
+             agreed to: it must finish the installation by itself.
+
+**Offline arms.** Repair, B and C run with ``fresh_copy.py --offline``: every connection of the child's own Python is refused,
+every download question the copy asks is answered No and recorded, and a uv command that could go online is never started --
+so no fallback reaches the network from the copy's own code. The proxy variables set for the child are one more layer, not
+the proof. Stage 0 never runs in an offline arm.
 
 **What this is and is not.** It is a fresh *extraction* on this Windows 11 computer under this user account, with PATH reduced to
-Windows' own folders and an empty LOCALAPPDATA, so no Python, FFmpeg or pip cache already on the machine can be found. It is not a
+Windows' own folders and an empty LOCALAPPDATA, so no Python, FFmpeg or uv cache already on the machine can be found. It is not a
 new Windows installation, not Windows 10, and not another computer; this account's Windows settings still apply. No optional voice
-is downloaded: their absent state is what is checked. The launch path's repair dialogs and its one warning box are not driven
-here: the functions behind them are called directly, and the native journeys cover the setup window itself. It needs the network
-for extract A and for C's recovery (about 1.6 GB in all, measured: Python 46 MB once, package files 0.5 GB twice, FFmpeg 0.25 GB
-twice, sentence data 4 MB), so it runs only with ``--network online-setup``; without it, it is BLOCKED.
+is downloaded: their absent state is what is checked. Only A's window is a desktop launch; the next-start arms are headless
+constituent checks, and the first-run window itself is covered by the native journeys. It needs the network for A and for C's
+recovery, so it runs only with ``--network online-setup``; without it, it is BLOCKED.
 """
 
 from __future__ import annotations
@@ -44,7 +58,7 @@ import sys
 import time
 import tomllib
 import zipfile
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -52,18 +66,37 @@ import common  # noqa: E402
 
 REPO = common.REPO_ROOT
 BAT = "Setup_and_Run-audiobook-creation-tool.bat"
-FORBIDDEN = re.compile(r"(^|/)(\.venv[^/]*|engines|supply|runtime-data|dev-work|dev-tools|tests|test-files|voice-previews|run-temp|temp|"
-                       r"Archives|release-history|plans|md-instructions|__pycache__|\.git|\.ai|\.claude|\.codex|test-logs|"
-                       r"test-for-manual-listen[^/]*|UI-Tool-Screenshots|Chatterbox-Voice-Uploads)(/|$)", re.IGNORECASE)
+MAC_LAUNCHER = "Setup_and_Run-audiobook-creation-tool.command"
+#: The root files a distribution carries besides its launcher (the archive contract, ``scripts/shared/release.py``).
+ROOT_FILES = ("README.md", "config.toml", "LICENSE", "pyproject.toml", "uv.lock")
+#: Tracked under ``scripts/`` but never shipped: the packager itself and a developer evaluation helper.
+DEVELOPER_ONLY = ("scripts/shared/release.py", "scripts/tts/generate_voice_samples.py")
+#: Where each cloned engine's reference recordings live; each ships exactly six (owner decision 2026-11-13).
+REFERENCE_ROOT = "files/Cloned-Voice-Uploads/"
+RECORDINGS_PER_ENGINE = 6
+#: What must never ship, by a folder anywhere in its path. ``scripts/tts/engines/`` -- the engines' own projects and locks -- is
+#: application source and ships; an engine *environment* (``.venv-engines``, ``.venv/engines``) is matched by ``.venv*``.
+FORBIDDEN = re.compile(r"(^|/)(\.venv[^/]*|supply|runtime-data|uvc|dev-work|dev-tools|tests|test-files|voice-previews|run-temp|temp|"
+                       r"Archives|release-history|plans|md-instructions|__pycache__|\.pytest_cache|\.git|\.ai|\.claude|\.codex|"
+                       r"test-logs|test-for-manual-listen[^/]*|UI-Tool-Screenshots|Chatterbox-Voice-Uploads|dist|node_modules)(/|$)",
+                       re.IGNORECASE)
+FORBIDDEN_SUFFIXES = (".command", ".pyc", ".pyo", ".pyd", ".exe", ".dll", ".so", ".dylib", ".whl", ".zip", ".tar", ".gz", ".7z",
+                      ".env", ".log", ".m4b", ".mp3", ".epub", ".pdf", ".npy", ".pt", ".safetensors", ".bin")
 OFFLINE = {"HTTP_PROXY": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9", "ALL_PROXY": "http://127.0.0.1:9", "NO_PROXY": ""}
-SEEDS = ("files/runtime-data/python", "files/runtime-data/python-packages", "files/bin", "files/runtime-data/nltk_data")
+WINDOWS = "win32"
+
+
+def _app_modules() -> None:
+    if str(common.SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(common.SCRIPTS))
 
 
 def clean_environment(local: Path, temp: Path, **more) -> dict:
     """What a computer with nothing installed offers a first run: Windows' own folders on PATH, an empty LOCALAPPDATA and its own TEMP."""
     system = os.environ.get("SystemRoot", r"C:\Windows")
     env = {key: value for key, value in os.environ.items()
-           if key.upper() not in ("PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "VIRTUAL_ENV", "PIP_CACHE_DIR", "PSMODULEPATH", "HF_HOME")}
+           if key.upper() not in ("PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "VIRTUAL_ENV", "PIP_CACHE_DIR", "PSMODULEPATH", "HF_HOME")
+           and not key.upper().startswith("UV_")}
     for folder in (local, temp):
         folder.mkdir(parents=True, exist_ok=True)
     env.update(PATH=f"{system}\\System32;{system};{system}\\System32\\Wbem;{system}\\System32\\WindowsPowerShell\\v1.0",
@@ -187,67 +220,387 @@ def stop_owned(root: int, copy: Path, table: dict[int, tuple[int, str]], image_o
     return ended
 
 
+# --------------------------------------------------------------------------- stage 0's answer
+def resolve_stage_zero(copy: Path, answer: str) -> tuple[Path | None, str]:
+    """The interpreter stage 0 named, as an absolute path inside *copy*, or ``(None, why not)``.
+
+    ``bootstrap_host.ps1 -OutFile`` writes the interpreter relative to the app's folder (``files\\runtime-data\\uv\\python\\<pinned
+    build>\\python.exe``: plain ASCII, read by cmd.exe from that folder). It is resolved against the EXTRACTED COPY -- never this
+    runner's working directory -- and accepted only when it is exactly the copy's own managed interpreter
+    (``app_python.managed``), reached through no link, and present. An absolute answer is judged the same way; a path that
+    climbs out (``..``), another interpreter (an earlier version's ``files\\runtime-data\\python``, a system Python) or an empty
+    answer is refused."""
+    _app_modules()
+    from shared import app_python
+
+    text = (answer or "").strip().strip('"')
+    if not text:
+        return None, "stage 0 named no interpreter"
+    if any(ord(character) < 32 for character in text):
+        return None, f"stage 0's answer is not one path: {text!r}"
+    named = PureWindowsPath(text)
+    if named.drive or named.root:
+        candidate = Path(text)
+    else:
+        if any(part in ("..", ".") for part in named.parts):
+            return None, f"stage 0's answer climbs out of the app's folder: {text}"
+        candidate = Path(copy).joinpath(*named.parts)
+    expected = app_python.managed(copy, platform=WINDOWS)
+    if os.path.normcase(os.path.abspath(candidate)) != os.path.normcase(os.path.abspath(expected)):
+        return None, f"{text} is not the copy's own managed interpreter ({expected})"
+    try:
+        # Judged inside the copy: the copy's own folder may sit below a link (a temporary root), a link INSIDE it may not.
+        relative = Path(os.path.abspath(candidate)).relative_to(Path(os.path.abspath(copy)))
+        real, base = Path(os.path.realpath(candidate)), Path(os.path.realpath(copy))
+    except (OSError, ValueError) as exc:
+        return None, f"{candidate} cannot be resolved inside the copy ({exc})"
+    if os.path.normcase(str(real)) != os.path.normcase(str(base.joinpath(relative))):
+        return None, f"{candidate} is reached through a link or lies outside the copy"
+    if not candidate.is_file():
+        return None, f"{candidate} is missing"
+    return Path(os.path.abspath(candidate)), ""
+
+
+# --------------------------------------------------------------------------- the commit's own expectation of the archive
+def _git_bytes(repo: Path, *args: str, stdin: bytes | None = None) -> bytes:
+    done = subprocess.run(["git", "-C", str(repo), "--literal-pathspecs", *args], input=stdin, capture_output=True,
+                          creationflags=common._NO_WINDOW)
+    if done.returncode != 0:
+        raise common.Blocked(f"git {' '.join(args[:2])} failed: {done.stderr.decode('utf-8', 'replace').strip()[:300]}")
+    return done.stdout
+
+
+def committed_tree(commit: str, repo: Path = REPO) -> dict[str, tuple[str, bytes]]:
+    """``{path: (git mode, blob bytes)}`` for every file of *commit*, read from Git -- independently of the packager."""
+    listing = _git_bytes(repo, "ls-tree", "-r", "-z", "--full-tree", commit)
+    entries = []
+    for record in listing.split(b"\0"):
+        if not record:
+            continue
+        meta, _tab, path = record.partition(b"\t")
+        mode, kind, oid = meta.decode("ascii").split(" ")
+        if kind == "blob":
+            entries.append((path.decode("utf-8"), mode, oid))
+    if not entries:
+        return {}
+    out = _git_bytes(repo, "cat-file", "--batch", stdin=("\n".join(oid for _p, _m, oid in entries) + "\n").encode("ascii"))
+    blobs, position = {}, 0
+    for path, mode, _oid in entries:
+        end = out.index(b"\n", position)
+        size = int(out[position:end].split(b" ")[2])
+        blobs[path] = (mode, out[end + 1:end + 1 + size])
+        position = end + 1 + size + 1
+    return blobs
+
+
+def checkout_form(name: str, data: bytes) -> bytes:
+    """A Windows batch file as a checkout writes it (``.gitattributes``: ``*.bat text eol=crlf``); every other file as committed."""
+    if name.lower().endswith((".bat", ".cmd")):
+        return re.sub(rb"(?<!\r)\n", b"\r\n", data)
+    return data
+
+
+def expected_members(tree: dict[str, tuple[str, bytes]]) -> dict[str, tuple[int, bytes]]:
+    """What the Windows archive of a commit must hold, from the commit alone: the root files, the Windows launcher, the committed
+    reference recordings and every committed file under ``scripts/`` but the developer-only ones -- each ``(mode, bytes)`` in its
+    checkout form (``0755`` for the launcher and for a file Git records as executable, ``0644`` otherwise)."""
+    wanted = [*ROOT_FILES, BAT]
+    wanted += sorted(name for name in tree if name.startswith(REFERENCE_ROOT) and name.lower().endswith(".wav"))
+    wanted += sorted(name for name in tree if name.startswith("scripts/") and name not in DEVELOPER_ONLY)
+    expected = {}
+    for name in wanted:
+        if name in tree:
+            mode, data = tree[name]
+            expected[name] = (0o755 if name == BAT or mode == "100755" else 0o644, checkout_form(name, data))
+    return expected
+
+
+def audit_members(archive: Path, expected: dict[str, tuple[int, bytes]]) -> tuple[list[str], list[str]]:
+    """``(problems, members)``: the archive held to *expected* member by member -- nothing more, nothing missing, the same bytes
+    and modes -- and, independently of any expectation, to what may never ship (:data:`FORBIDDEN`, :data:`FORBIDDEN_SUFFIXES`,
+    anything outside ``scripts/``, the root files and the reference recordings)."""
+    problems: list[str] = []
+    members: list[str] = []
+    with zipfile.ZipFile(archive) as bundle:
+        for info in bundle.infolist():
+            name = info.filename
+            if info.is_dir() or name.endswith("/"):
+                problems.append(f"a folder entry: {name}")
+                continue
+            members.append(name)
+            if FORBIDDEN.search(name):
+                problems.append(f"must never ship: {name}")
+            if name.lower().endswith(FORBIDDEN_SUFFIXES):
+                problems.append(f"a kind of file that must not ship: {name}")
+            top = name.split("/")[0]
+            if "/" not in name and name not in (*ROOT_FILES, BAT):
+                problems.append(f"unexpected at the top: {name}")
+            elif top not in ("scripts", "files") and "/" in name:
+                problems.append(f"unexpected folder: {name}")
+            elif top == "files" and not (name.startswith(REFERENCE_ROOT) and name.lower().endswith(".wav")):
+                problems.append(f"unexpected under files/: {name}")
+            if name not in expected:
+                problems.append(f"not in the commit's expected set: {name}")
+                continue
+            mode, data = expected[name]
+            if bundle.read(info) != data:
+                problems.append(f"differs from the commit: {name}")
+            if info.external_attr >> 16 != 0o100000 | mode:
+                problems.append(f"mode {oct((info.external_attr >> 16) & 0o777)} instead of {oct(mode)}: {name}")
+    problems += [f"missing: {name}" for name in sorted(set(expected) - set(members))]
+    return problems, members
+
+
+def engine_projects(tree: dict[str, tuple[str, bytes]]) -> dict[str, list[str]]:
+    """Each committed engine project folder under ``scripts/tts/engines/`` and which of its project and lock files it holds."""
+    found: dict[str, list[str]] = {}
+    for name in tree:
+        parts = name.split("/")
+        if len(parts) == 5 and parts[:3] == ["scripts", "tts", "engines"] and parts[4] in ("pyproject.toml", "uv.lock"):
+            found.setdefault("/".join(parts[:4]), []).append(parts[4])
+    return {folder: sorted(names) for folder, names in sorted(found.items())}
+
+
+def version_problems(bundle_files: dict[str, bytes], committed: str) -> list[str]:
+    """One version, the commit's: ``version.py``'s ``VERSION`` (read without running it), ``config.toml``'s ``[project] version``
+    and the root ``pyproject.toml``'s ``[project] version`` all equal the committed version."""
+    _app_modules()
+    from shared import release
+
+    problems = []
+    try:
+        found = {"version.py": release.committed_version(bundle_files["scripts/shared/version.py"])}
+        found["config.toml"] = tomllib.loads(bundle_files["config.toml"].decode("utf-8")).get("project", {}).get("version")
+        found["pyproject.toml"] = tomllib.loads(bundle_files["pyproject.toml"].decode("utf-8")).get("project", {}).get("version")
+    except (KeyError, ValueError, release.ReleaseError) as exc:
+        return [f"the version cannot be read ({type(exc).__name__}: {exc})"]
+    for where, value in found.items():
+        if value != committed:
+            problems.append(f"{where} says {value!r}, the commit's version.py says {committed!r}")
+    return problems
+
+
+def recording_problems(members: list[str], tree: dict[str, tuple[str, bytes]], bundle_files: dict[str, bytes]) -> list[str]:
+    """The sanctioned reference recordings (``release.REFERENCE_ASSETS``) and no other: six per cloned engine, each the commit's
+    bytes."""
+    _app_modules()
+    from shared import release
+
+    problems = []
+    shipped = sorted(name for name in members if name.startswith("files/"))
+    if shipped != sorted(release.REFERENCE_ASSETS):
+        problems.append(f"the archive's recordings are not exactly the sanctioned ones ({len(shipped)} shipped, "
+                        f"{len(release.REFERENCE_ASSETS)} sanctioned)")
+    per_engine: dict[str, int] = {}
+    for name in shipped:
+        per_engine[name.split("/")[2]] = per_engine.get(name.split("/")[2], 0) + 1
+        if name not in tree or hashlib.sha256(bundle_files[name]).digest() != hashlib.sha256(tree[name][1]).digest():
+            problems.append(f"not the commit's recording: {name}")
+    if not per_engine or any(count != RECORDINGS_PER_ENGINE for count in per_engine.values()):
+        problems.append(f"each cloned engine ships {RECORDINGS_PER_ENGINE} recordings; found {per_engine}")
+    return problems
+
+
+def launcher_problems(mode: int | None, data: bytes | None, tree: dict[str, tuple[str, bytes]], members: list[str]) -> list[str]:
+    """Why the archive's Windows launcher is not the commit's: present, a regular executable file (``0100755``), the committed
+    batch file in its CRLF checkout form; and the macOS launcher absent."""
+    problems = []
+    if mode is None or data is None:
+        problems.append("the Windows launcher is not in the archive")
+    else:
+        if mode != 0o100755:
+            problems.append(f"the Windows launcher's mode is {oct(mode)}, not an executable regular file")
+        if BAT not in tree:
+            problems.append("the commit holds no Windows launcher to compare with")
+        elif data != checkout_form(BAT, tree[BAT][1]) or re.search(rb"(?<!\r)\n", data):
+            problems.append("the Windows launcher is not the commit's in its CRLF checkout form")
+    if MAC_LAUNCHER in members:
+        problems.append("the macOS launcher is in the Windows archive")
+    return problems
+
+
+def project_problems(tree: dict[str, tuple[str, bytes]], members: list[str]) -> list[str]:
+    """Why the dependency projects do not all ship: the root ``pyproject.toml`` and ``uv.lock``, and the project and lock of
+    every engine the engine registry names -- each committed and in the archive -- and of any other committed engine project."""
+    _app_modules()
+    from tts.engines import registry
+
+    wanted = {definition.project for definition in registry.DEFINITIONS if definition.project}
+    folders = sorted(wanted | set(engine_projects(tree)))
+    needed = ["pyproject.toml", "uv.lock", *(f"{folder}/{name}" for folder in folders for name in ("pyproject.toml", "uv.lock"))]
+    problems = [f"not committed: {name}" for name in needed if name not in tree]
+    problems += [f"not shipped: {name}" for name in needed if name in tree and name not in members]
+    return problems
+
+
+def candidate_binding(commit: str, version: str, sha256: str) -> tuple[bool | None, str]:
+    """Whether this commit's release candidate pair, if it is already built, holds byte-for-byte this archive.
+
+    ``(None, why)`` when there is no candidate of this commit yet: the recorded SHA-256 is then what the release qualification
+    compares. Read only (``release.verify_pair``); nothing in ``dist/`` is written."""
+    _app_modules()
+    from shared import release
+
+    folder = REPO / "dist" / release.CANDIDATES_DIRNAME / release.candidate_dir_name(version, commit)
+    if not folder.is_dir():
+        return None, f"no release candidate of {commit[:12]} yet; the release qualification binds its Windows archive to {sha256}"
+    try:
+        manifest = release.verify_pair(folder, commit)
+    except release.ReleaseError as exc:
+        return False, f"the candidate {folder.name} does not check out: {exc}"
+    windows = [item for item in manifest.get("archives", []) if item.get("platform") == "Windows"]
+    if len(windows) != 1:
+        return False, f"the candidate {folder.name} has no single Windows archive"
+    if windows[0].get("sha256") != sha256:
+        return False, f"the candidate's Windows archive is {windows[0].get('sha256')}, this run's is {sha256}"
+    return True, f"byte-identical to {folder.name}/{windows[0].get('name')}"
+
+
+# --------------------------------------------------------------------------- what the copy's offline arms and stop must show
+def offline_problems(result: dict) -> list[str]:
+    """Why an offline arm's record does not show that nothing could reach the network from the copy's own code."""
+    problems = []
+    if result.get("offline") is not True:
+        problems.append("the step was not run as an offline arm")
+    if result.get("network_attempts"):
+        problems.append(f"connections were attempted: {result['network_attempts'][:3]}")
+    if result.get("uv_refused"):
+        problems.append(f"a uv command that could go online was asked for: {result['uv_refused'][:2]}")
+    commands = result.get("uv_commands")
+    if not isinstance(commands, list):
+        problems.append("no record of the uv commands")
+    elif any(not entry.get("offline") for entry in commands):
+        problems.append("a uv command ran without --offline")
+    if result.get("consent_asked") is None:
+        problems.append("no record of the download questions")
+    return problems
+
+
+def readiness_problems(readiness, *, expect_ready: bool, copy: Path | None = None) -> list[str]:
+    """Why what the copy published about its environment is not what it must be: nothing at all after a stopped or failed setup
+    (no receipt, nothing current, no import proof); a current receipt and an import proof after a completed one, for the user
+    profile, on the copy's own interpreter."""
+    if not isinstance(readiness, dict):
+        return ["no record of the environment's readiness"]
+    if not expect_ready:
+        found = [key for key in ("receipt", "current", "import_proof") if readiness.get(key)]
+        return [f"readiness was published although setup did not finish: {found}"] if found else []
+    problems = [f"{key} is missing" for key in ("receipt", "current", "import_proof") if readiness.get(key) is not True]
+    if readiness.get("receipt_profile") != "user":
+        problems.append(f"the receipt's profile is {readiness.get('receipt_profile')!r}, not the user profile")
+    home = readiness.get("receipt_home")
+    if copy is not None and (not home or not inside(str(Path(home) / "python.exe"), copy)):
+        problems.append(f"the receipt names an interpreter outside the copy: {home}")
+    return problems
+
+
+def stop_problems(result: dict, copy: Path, uv_exe: Path) -> dict[str, list[str]]:
+    """What the B-stop record must show, check by check (an empty list passes): the copy's own base sync seen running, as a
+    process this setup started, and stopped through the production stop, that sync ended by it, setup ended as stopped and said so promptly, nothing it started left
+    running, and no readiness published."""
+    stop = result.get("stop")
+    identity, interrupted = [], []
+    if not isinstance(stop, dict) or not stop:
+        identity.append("no record of the stop")
+        stop = {}
+    intended = stop.get("intended") or {}
+    if not stop.get("observed"):
+        identity.append("the copy's base uv sync was never seen running" + (" before the bound ran out" if stop.get("timed_out") else ""))
+    if intended.get("subcommand") != "sync" or Path(str(intended.get("program") or "")).name != uv_exe.name \
+            or not intended.get("project") or os.path.normcase(os.path.abspath(intended["project"])) != os.path.normcase(os.path.abspath(copy)):
+        identity.append(f"the command stopped is not the copy's base sync: {intended}")
+    if stop.get("observed") and stop.get("owned_by_setup") is not True:
+        identity.append(f"the process seen ({stop.get('pid')}) was not proved to be one this setup started")
+    if stop.get("running_when_asked") is not True:
+        identity.append("the sync was not running when the stop was asked for (it had already ended)")
+    if stop.get("production_said_running") is not True:
+        identity.append("the production stop did not find that sync running")
+    if "runner_answered" not in stop or stop.get("runner_answered") != stop.get("runner_stopped_code") or stop.get("runner_stopped_code") is None:
+        interrupted.append(f"the setup runner did not report that sync stopped (answered {stop.get('runner_answered')!r})")
+    if stop.get("watcher_finished") is not True:
+        interrupted.append("the stop's own watcher did not finish")
+    if result.get("ok") is not False or result.get("final") != result.get("stopped_message"):
+        interrupted.append(f"setup did not end as stopped: {str(result.get('final'))[:120]}")
+    elif "asked_at" in stop and isinstance(result.get("seconds"), (int, float)) and result["seconds"] - stop["asked_at"] > 20:
+        interrupted.append(f"setup ended {result['seconds'] - stop['asked_at']:.1f} s after the stop")
+    left = result.get("started_by_setup_and_still_running")
+    retired = [] if left == [] else [f"left running: {left}" if left else "no record of what setup left running"]
+    return {"identity": identity, "interrupted": interrupted, "retired": retired,
+            "readiness": readiness_problems(result.get("readiness"), expect_ready=False)}
+
+
 class Fresh:
     def __init__(self, run: common.Scenario, scratch: Path) -> None:
         self.run = run
         self.scratch = scratch
+        self.archive_facts: dict = {}
 
     # ------------------------------------------------------------------ the package
     def package(self) -> Path:
         run = self.run
-        sys.path.insert(0, str(common.SCRIPTS / "shared"))
-        import release
+        _app_modules()
+        from shared import release
 
-        dirty = release._uncommitted_changes()
+        try:
+            dirty = release.uncommitted_changes(REPO)
+            commit = release.resolve_commit(REPO)
+        except release.ReleaseError as exc:
+            raise common.Blocked(f"the commit cannot be read: {exc}") from exc
         if dirty and not run.args.smoke:
             raise common.Blocked(f"packaged paths have uncommitted changes, so no archive can stand for a commit: {dirty[:6]}")
-        head = common.git("rev-parse", "HEAD")
+        if commit != common.git("rev-parse", "HEAD"):
+            raise common.Blocked(f"the packager resolved {commit}, the gate qualifies {common.git('rev-parse', 'HEAD')}")
         folder = run.root / "package"
         folder.mkdir()
-        archive = folder / f"AudiobookTool-Windows-candidate-{head[:12]}.zip"
-        written, left_behind = release._write_archive("Windows", archive)
-        release._validate_archive(archive, written, release.ENTRY_FILES["Windows"])
-        problems: list[str] = []
-        members: list[str] = []
+        try:
+            selection = release.select(REPO, commit, ["Windows"])
+            members = selection.members["Windows"]
+            archive = folder / release.archive_name("Windows", selection.version)
+            release.write_archive(archive, members)
+            release.validate_archive(archive, members, release.ENTRY_FILES["Windows"])
+            built = True, f"{len(members)} members, version {selection.version}"
+        except release.ReleaseError as exc:
+            built = False, str(exc)
+        run.check("package: the release packager built and validated the Windows archive of this commit", built[0], built[1])
+        if not built[0]:
+            return None
+        tree = committed_tree(commit)
+        expected = expected_members(tree)
+        problems, shipped = audit_members(archive, expected)
+        sha256 = common.sha256(archive)
         with zipfile.ZipFile(archive) as bundle:
-            for name in (item for item in bundle.namelist() if not item.endswith("/")):
-                members.append(name)
-                data = bundle.read(name)
-                committed = subprocess.run(["git", "-C", str(REPO), "show", f"{head}:{name}"], capture_output=True)
-                if committed.returncode != 0:
-                    problems.append(f"not in the commit: {name}")
-                elif committed.stdout != data and committed.stdout.replace(b"\r\n", b"\n") != data.replace(b"\r\n", b"\n") and not dirty:
-                    problems.append(f"differs from the commit: {name}")
-                top = name.split("/")[0]
-                if FORBIDDEN.search(name) and not name.startswith("files/Cloned-Voice-Uploads/"):
-                    problems.append(f"must never ship: {name}")
-                if top not in ("scripts", "files") and name not in ("README.md", "config.toml", BAT):
-                    problems.append(f"unexpected at the top: {name}")
-                if top == "files" and not (name.startswith("files/Cloned-Voice-Uploads/") and name.endswith(".wav")):
-                    problems.append(f"unexpected under files/: {name}")
-                if name.endswith((".command", ".pyc", ".pyd", ".env", ".log", ".m4b", ".mp3", ".epub", ".pdf")):
-                    problems.append(f"a kind of file that must not ship: {name}")
-            config = tomllib.loads(bundle.read("config.toml").decode("utf-8"))
-            version_py = re.search(r'VERSION\s*=\s*"([^"]+)"', bundle.read("scripts/shared/version.py").decode("utf-8")).group(1)
-            wavs = {name: hashlib.sha256(bundle.read(name)).hexdigest() for name in members if name.startswith("files/")}
-        committed_wavs = {name: hashlib.sha256(subprocess.run(["git", "-C", str(REPO), "show", f"{head}:{name}"],
-                                                              capture_output=True).stdout).hexdigest() for name in release.REFERENCE_ASSETS}
-        facts = {"archive": archive.name, "sha256": common.sha256(archive), "bytes": archive.stat().st_size, "members": len(members),
-                 "version_py": version_py, "config_version": config.get("project", {}).get("version"),
-                 "developer_mode": config.get("development", {}).get("developer_mode"), "untracked_left_behind": left_behind,
-                 "reference_wavs": wavs, "commit": head}
+            files = {name: bundle.read(name) for name in shipped}
+            launcher = bundle.getinfo(BAT) if BAT in shipped else None
+        committed = release.committed_version(tree["scripts/shared/version.py"][1]) if "scripts/shared/version.py" in tree else "?"
+        facts = {"archive": archive.name, "sha256": sha256, "bytes": archive.stat().st_size, "members": len(shipped), "commit": commit,
+                 "tree": common.git("rev-parse", f"{commit}^{{tree}}"), "version": committed, "toolchain": release.toolchain()}
+        self.archive_facts = facts
         (folder / "package.json").write_text(json.dumps(facts, indent=1), encoding="utf-8")
-        run.check("package: every member is the commit's own file and nothing else is inside", not problems, problems[:8] or
-                  f"{len(members)} members, {archive.stat().st_size} bytes, sha256 {facts['sha256'][:16]}", **facts)
-        run.check("package: the version is one version, and it is this release's", version_py == facts["config_version"] == "0.7.2",
-                  f"version.py {version_py}, config.toml {facts['config_version']}")
-        run.check("package: developer mode ships off", facts["developer_mode"] is False, facts["developer_mode"])
-        run.check("package: exactly the six approved reference recordings, byte for byte", wavs == committed_wavs and len(wavs) == 6,
-                  sorted(Path(name).name for name in wavs))
-        for needed in (BAT, "README.md", "config.toml", "scripts/launcher.py", "scripts/requirements.txt",
-                       "scripts/shared/bootstrap.py", "scripts/shared/bootstrap_host.ps1", "scripts/tts/data/bundled_clone_transcripts.json"):
-            if needed not in members:
-                run.check(f"package: {needed} is present", False, "missing")
+        run.check("package: every member is the commit's own file, nothing else is inside and nothing that ships is missing",
+                  not problems, problems[:8] or f"{len(shipped)} members, {facts['bytes']} bytes, sha256 {sha256[:16]}", **facts)
+        run.check("package: the version is one version, and it is the commit's", not version_problems(files, committed),
+                  version_problems(files, committed) or committed)
+        try:
+            release._refuse_developer_mode(files.get("config.toml", b""), archive.name)
+            developer = ""
+        except release.ReleaseError as exc:
+            developer = str(exc)
+        run.check("package: developer mode ships off", not developer, developer or "developer_mode = false")
+        run.check(f"package: exactly the sanctioned reference recordings, {RECORDINGS_PER_ENGINE} per cloned engine, byte for byte",
+                  not recording_problems(shipped, tree, files), recording_problems(shipped, tree, files)
+                  or sorted(Path(name).name for name in shipped if name.startswith("files/")))
+        mode = launcher.external_attr >> 16 if launcher is not None else None
+        wrong = launcher_problems(mode, files.get(BAT), tree, shipped)
+        run.check("package: the Windows launcher is the commit's, in its CRLF checkout form, executable, and the macOS one is absent",
+                  not wrong, wrong or {"mode": oct(mode & 0o777)})
+        unshipped = project_problems(tree, shipped)
+        run.check("package: the root project and every engine's own project and lock ship", not unshipped,
+                  unshipped or {"engines": sorted(engine_projects(tree))})
+        bound, detail = candidate_binding(commit, committed, sha256)
+        if bound is not None:
+            run.check("package: the archive is byte-identical to this commit's release candidate", bound, detail)
+        else:
+            run.log(f"package: {detail}")
         return archive
 
     def extract(self, archive: Path, name: str) -> Path:
@@ -270,14 +623,15 @@ class Fresh:
                                "-OutFile", str(target), "-AssumeYes"], cwd=copy, env=self.env(name, offline=False), capture_output=True,
                               text=True, timeout=1200, creationflags=0x08000000)
         (self.run.root / f"{name}-stage0.log").write_text(done.stdout + "\n--- stderr\n" + done.stderr, encoding="utf-8")
-        chosen = target.read_text(encoding="utf-8").strip() if target.is_file() else ""
-        inside = bool(chosen) and Path(chosen).resolve().is_relative_to(copy)
-        self.run.check(f"{name}: stage 0 gave the app its own Python, inside its folder", done.returncode == 0 and inside,
-                       f"exit {done.returncode} in {time.monotonic() - began:.0f} s; {chosen or done.stdout[-300:]}")
-        return chosen if done.returncode == 0 and inside else None
+        answer = target.read_text(encoding="utf-8", errors="replace") if target.is_file() else ""
+        python, why = resolve_stage_zero(copy, answer) if done.returncode == 0 else (None, f"stage 0 exited {done.returncode}")
+        self.run.check(f"{name}: stage 0 gave the app its own Python, inside its folder", python is not None,
+                       f"exit {done.returncode} in {time.monotonic() - began:.0f} s; {python or why}; {done.stdout[-200:] if python is None else ''}")
+        return str(python) if python is not None else None
 
     def act(self, label: str, copy: Path, python: str, mode: str, *, offline: bool, name: str, timeout: float, extra=()) -> dict | None:
-        record = self.run.child(label, HERE / "fresh_copy.py", ["--copy", str(copy), "--mode", mode, *extra], timeout=timeout,
+        flags = ["--offline"] if offline else []
+        record = self.run.child(label, HERE / "fresh_copy.py", ["--copy", str(copy), "--mode", mode, *flags, *extra], timeout=timeout,
                                 env=self.env(name, offline=offline), python=python, exact_env=True)
         result = record["result"]
         if result is None or not result.get("finished"):
@@ -292,6 +646,48 @@ class Fresh:
             return None
         return subprocess.run([str(python), str(copy / "scripts" / "shared" / "bootstrap.py"), "--venv-check"], cwd=copy,
                               env=self.env(name, offline=True), capture_output=True, timeout=300, creationflags=0x08000000).returncode
+
+    def seed(self, source: Path, target: Path, *, cache: bool) -> dict:
+        """Give a new extraction what A verified, never more: stage 0's outputs (the pinned uv, the Python archive in the app's
+        mirror, the managed Python's own versioned folder -- never the minor-version link uv puts beside it) and, with
+        *cache*, the uv package cache, the app's FFmpeg and its sentence data. Nothing that is a link is copied; no environment,
+        receipt or recorded state goes across. Each stage 0 output is proved again where it lands."""
+        _app_modules()
+        from shared import nltk_store, uv_runner
+
+        def relative(path: Path) -> Path:
+            return Path(path).relative_to(source)
+
+        items = [relative(uv_runner.uv_exe(source, WINDOWS)), relative(uv_runner.mirror_archive(source, WINDOWS)),
+                 relative(uv_runner.managed_python_home(source, WINDOWS))]
+        if cache:
+            items += [relative(uv_runner.cache_dir(source)), Path("files") / "bin", relative(nltk_store.data_dir(source))]
+        copied = {}
+        for item in items:
+            origin, destination = source / item, target / item
+            if origin.is_symlink() or getattr(origin, "is_junction", lambda: False)():
+                raise common.Blocked(f"what A left to reuse is a link, which is never copied: {origin}")
+            for folder, folders, files in os.walk(origin):
+                for entry in [*folders, *files]:
+                    path = Path(folder) / entry
+                    if path.is_symlink() or getattr(path, "is_junction", lambda: False)():
+                        raise common.Blocked(f"what A left to reuse holds a link, which is never copied: {path}")
+            if origin.is_dir():
+                shutil.copytree(origin, destination, symlinks=False)
+            elif origin.is_file():
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(origin, destination)
+            else:
+                raise common.Blocked(f"A left nothing to reuse at {item}")
+            copied[str(item)] = tree_size(destination)[0] if destination.is_dir() else 1
+        pins = uv_runner.pins(WINDOWS)
+        proved = {"uv": uv_runner.uv_problem(target, WINDOWS) or "the pinned uv",
+                  "python archive": "the pinned archive" if uv_runner.file_sha256(uv_runner.mirror_archive(target, WINDOWS)) == pins.python_sha256
+                  else "not the pinned archive",
+                  "managed python": uv_runner.interpreter_build(target, WINDOWS) or "no BUILD stamp"}
+        transplanted = [name for name in (".venv", ".venv-engines", "files/runtime-data/environment-profile.json",
+                                          "files/runtime-data/ffmpeg-state.json") if os.path.lexists(target / name)]
+        return {"copied": copied, "proved": proved, "transplanted": transplanted}
 
     def launch_and_close(self, copy: Path, name: str) -> None:
         """The real window, started as the launcher starts it, seen on the desktop, closed, and gone with exit status 0.
@@ -346,8 +742,9 @@ class Fresh:
         run, name = self.run, "A"
         copy = self.extract(archive, name)
         before = {item.name for item in copy.iterdir()}
-        run.check("A: a fresh extraction holds the application and nothing set up", before == {"scripts", "files", "README.md", "config.toml", BAT}
-                  and not (copy / ".venv").exists(), sorted(before))
+        run.check("A: a fresh extraction holds the application and nothing set up",
+                  before == {"scripts", "files", *ROOT_FILES, BAT} and not any(os.path.lexists(copy / folder) for folder in (".venv", ".venv-engines")),
+                  sorted(before))
         python = self.stage_zero(copy, name)
         if python is None:
             return None
@@ -359,8 +756,9 @@ class Fresh:
         run.check("A: it went through its five steps in order", [step[0] for step in result["steps"]] == [0, 1, 2, 3, 4, 5],
                   [step[:2] for step in result["steps"]])
         run.check("A: the environment check now says it can launch", self.venv_check(copy, name) == 0, self.venv_check(copy, name))
-        store = tree_size(copy / "files" / "runtime-data" / "python-packages")
-        run.check("A: the package files were kept for an offline repair", store[0] > 20, f"{store[0]} files, {store[1] // 2**20} MB")
+        run.check("A: the environment's receipt is current for this copy's lock, interpreter and user profile, and its imports are proved",
+                  not readiness_problems(result.get("readiness"), expect_ready=True, copy=copy),
+                  readiness_problems(result.get("readiness"), expect_ready=True, copy=copy) or result.get("readiness"))
         programs = sorted(str(item.relative_to(copy)) for item in (copy / "files" / "bin").rglob("ff*.exe"))
         run.check("A: FFmpeg is the app's own, inside its folder", any(Path(item).name == "ffmpeg.exe" for item in programs)
                   and any(Path(item).name == "ffprobe.exe" for item in programs), programs)
@@ -371,16 +769,31 @@ class Fresh:
                       and status["venv_python"], status["imports"])
             run.check("A: FFmpeg is proved and the sentence data is in place", status["ffmpeg_verified"] and not status["sentence_data_problem"]
                       and Path(status["ffmpeg"]).resolve().is_relative_to(copy), [status["ffmpeg"], status["sentence_data_problem"]])
+            cache = status.get("repair_cache") or {}
+            run.check("A: the uv package cache is the app's own, inside its folder (its sufficiency is what the offline repair proves)",
+                      bool(cache.get("exists")) and not cache.get("link") and inside(str(Path(cache.get("path", "")) / "x"), copy), cache)
             voices, counts = status["voices"], status["voice_counts"]
+            _app_modules()
+            from tts.engines import registry
+
+            backends = [definition.key for definition in registry.DEFINITIONS if WINDOWS in definition.platforms]
             optional = {key: value for key, value in voices.items() if not key.startswith("edge:")}
             run.check("A: every engine's voices are listed, and the Edge voices need nothing installed", all(counts.get(backend, 0) > 0
-                      for backend in ("edge", "kokoro", "chatterbox", "qwen3")) and all(value["usable"] is True for key, value in
-                                                                                         voices.items() if key.startswith("edge:")), counts)
+                      for backend in backends) and all(value["usable"] is True for key, value in voices.items() if key.startswith("edge:")),
+                      {"expected": backends, "counts": counts})
             wrong = {key: value for key, value in optional.items() if value["usable"] is not False or not value["reason"].strip()}
             run.check("A: every optional voice says it is not installed, with a reason, and asking made no connection",
-                      bool(optional) and not wrong and not status["network_attempts"] and not any(status["optional_files"].values()),
-                      wrong or {"voices": len(optional), "attempts": status["network_attempts"], "model and engine files": status["optional_files"],
-                                "folders": status["optional_folders"], "reasons": sorted({value["reason"] for value in optional.values()})})
+                      bool(optional) and not wrong and not status["network_attempts"],
+                      wrong or {"voices": len(optional), "attempts": status["network_attempts"],
+                                "reasons": sorted({value["reason"] for value in optional.values()})})
+            engines = status.get("engines") or {}
+            installed = {key: value for key, value in engines.items() if value.get("environment") or any(value.get("earlier", {}).values())
+                         or not value.get("receipt_problem")}
+            wanted = [definition.key for definition in registry.DEFINITIONS
+                      if definition.placement == registry.PLACEMENT_ENGINE and WINDOWS in definition.platforms]
+            run.check("A: no optional engine is installed by the base setup: no engine environment, earlier engine or model",
+                      sorted(engines) == sorted(wanted) and not installed and not status.get("model_files"),
+                      installed or {"engines": sorted(engines), "model files": status.get("model_files")})
             unoffered = sorted(key for key, value in optional.items() if not value["offered"])
             run.check("A: the app would offer Install & Continue for each of them, and installs none by itself", not unoffered,
                       unoffered or sorted({str(value["offered"]) for value in optional.values()}))
@@ -413,44 +826,66 @@ class Fresh:
         result = self.act("A-repair", copy, python, "repair", offline=True, name=name, timeout=3600)
         if result is None:
             return
-        run.check("repair: the real repair restored the environment with the network blocked", result["ok"] and victim.is_dir(),
+        run.check("repair: the real repair restored the environment from the copy's own uv cache", result["ok"] and victim.is_dir(),
                   f"{result['final']} in {result['seconds']} s (the check before it answered {damaged})")
+        run.check("repair: nothing could go online", not offline_problems(result), offline_problems(result) or
+                  {"uv commands": len(result.get("uv_commands") or []), "download questions refused": result.get("consent_asked")})
+        run.check("repair: the receipt is current again and the imports are proved",
+                  not readiness_problems(result.get("readiness"), expect_ready=True, copy=copy),
+                  readiness_problems(result.get("readiness"), expect_ready=True, copy=copy) or "current")
         run.check("repair: the environment check says it can launch again", self.venv_check(copy, name) == 0, self.venv_check(copy, name))
 
     def second(self, archive: Path, first: Path) -> None:
         run, name = self.run, "B"
         copy = self.extract(archive, name)
-        for seed in SEEDS:
-            shutil.copytree(first / seed, copy / seed)
-        python = str(copy / "files" / "runtime-data" / "python" / "python.exe")
-        stopped = self.act("B-stop", copy, python, "install", offline=True, name=name, timeout=1800, extra=["--stop-after-pip", "4"])
+        seeded = self.seed(first, copy, cache=True)
+        run.check("B: seeded only with what A verified -- stage 0's outputs, the uv cache, FFmpeg, sentence data -- and nothing set up",
+                  not seeded["transplanted"] and seeded["proved"]["uv"] == "the pinned uv"
+                  and seeded["proved"]["python archive"] == "the pinned archive", seeded)
+        _app_modules()
+        from shared import app_python, uv_runner
+
+        python = str(app_python.managed(copy, platform=WINDOWS))
+        stopped = self.act("B-stop", copy, python, "install", offline=True, name=name, timeout=1800, extra=["--stop-at-base-sync", "600"])
         if stopped is not None:
-            stop = stopped["stop"]
-            run.check("B: setup was stopped while pip was running", bool(stop.get("asked")) and stop.get("told_a_running_pip") is True
-                      and stop.get("watcher_finished") is True, stop)
-            run.check("B: it then ended as stopped, promptly, and said so", stopped["ok"] is False and stopped["final"] == stopped.get("stopped_message")
-                      and "at" in stop and stopped["seconds"] - stop["at"] <= 20,
-                      f"{stopped['final'][:80]} {stopped['seconds'] - stop.get('at', 0):.1f} s after the stop was asked for")
-            # The list has to be there and empty: a record with no list was never looked at, and is not a pass.
-            run.check("B: nothing the stopped setup started was left running", stopped.get("started_by_setup_and_running_three_seconds_later") == [],
-                      {"before setup": stopped.get("children_before_setup"), "at once": stopped.get("started_by_setup_and_running_when_it_returned"),
-                       "after 3 s": stopped.get("started_by_setup_and_running_three_seconds_later")})
+            judged = stop_problems(stopped, copy, uv_runner.uv_exe(copy, WINDOWS))
+            run.check("B: setup was stopped while its own base uv sync was running, through the production stop", not judged["identity"],
+                      judged["identity"] or stopped.get("stop"))
+            run.check("B: the stop ended that sync, and setup ended as stopped and said so, promptly", not judged["interrupted"],
+                      judged["interrupted"] or f"{stopped['final'][:80]}")
+            run.check("B: nothing the stopped setup started was left running", not judged["retired"],
+                      judged["retired"] or {"before setup": stopped.get("children_before_setup"),
+                                            "at once": stopped.get("started_by_setup_and_running_when_it_returned")})
+            run.check("B: the stopped setup published no readiness (no receipt, no import proof)", not judged["readiness"],
+                      judged["readiness"] or stopped.get("readiness"))
+            run.check("B: nothing could go online while it was stopped", not offline_problems(stopped), offline_problems(stopped) or "offline")
         again = self.act("B-install", copy, python, "install", offline=True, name=name, timeout=3600)
         if again is not None:
-            run.check("B: run again, setup completed with the network blocked, from the files already here", again["ok"],
-                      f"{again['final']} in {again['seconds']} s")
+            run.check("B: run again, setup completed offline from the reused files", again["ok"], f"{again['final']} in {again['seconds']} s")
+            run.check("B: its receipt is current and its imports are proved", not readiness_problems(again.get("readiness"), expect_ready=True,
+                      copy=copy), readiness_problems(again.get("readiness"), expect_ready=True, copy=copy) or "current")
+            run.check("B: nothing could go online when it ran again", not offline_problems(again), offline_problems(again) or "offline")
             run.check("B: the environment check says it can launch", self.venv_check(copy, name) == 0, self.venv_check(copy, name))
 
     def third(self, archive: Path, first: Path) -> None:
         run, name = self.run, "C"
         copy = self.extract(archive, name)
-        shutil.copytree(first / SEEDS[0], copy / SEEDS[0])
-        python = str(copy / "files" / "runtime-data" / "python" / "python.exe")
+        seeded = self.seed(first, copy, cache=False)
+        _app_modules()
+        from shared import app_python
+
+        run.check("C: seeded with stage 0's outputs only: no package cache, FFmpeg or sentence data",
+                  not seeded["transplanted"] and len(seeded["copied"]) == 3 and seeded["proved"]["uv"] == "the pinned uv", seeded)
+        python = str(app_python.managed(copy, platform=WINDOWS))
         failed = self.act("C-offline", copy, python, "install", offline=True, name=name, timeout=1800)
         if failed is None:
             return
-        run.check("C: with no network and nothing to reuse, setup fails and says so", failed["ok"] is False and bool(failed["final"].strip()),
+        run.check("C: offline and with no package cache, setup fails and says so", failed["ok"] is False and bool(failed["final"].strip()),
                   f"{failed['final'][:160]} after {failed['seconds']} s")
+        run.check("C: the failed setup published no readiness", not readiness_problems(failed.get("readiness"), expect_ready=False),
+                  readiness_problems(failed.get("readiness"), expect_ready=False) or failed.get("readiness"))
+        run.check("C: nothing could go online (any download question was refused)", not offline_problems(failed),
+                  offline_problems(failed) or {"refused": failed.get("consent_asked")})
         run.check("C: the setup log is there to read", any((copy / "files" / "runtime-data" / "logs").glob("setup_*.log")), "")
         # ``--venv-check`` answers only whether the environment's Python can run; whether the installation is finished is decided by
         # the launch that follows it. So the next start is what is asked, with the launch path's own functions (fresh_copy.py).
@@ -460,25 +895,28 @@ class Fresh:
         offline = self.act("C-next-start-offline", copy, venv, "next-start", offline=True, name=name, timeout=1800)
         if offline is not None:
             before, after = offline["before"], offline["after"]
-            run.check("C: the next start does not take the failed setup for a finished installation",
+            run.check("C: (headless) the next start does not take the failed setup for a finished installation",
                       before["requirements_current"] is False and before["modules_present"] is False, before)
-            run.check("C: still offline it cannot finish, says so, and records nothing as installed", offline["reconciled"] is False
-                      and bool(offline["message"].strip()) and after["requirements_current"] is False and after["modules_present"] is False,
-                      {"message": offline["message"], "after": after})
-            run.check("C: FFmpeg is said to be unavailable, with the reason", offline["ffmpeg_ready"] is False and bool(offline["ffmpeg_notice"].strip()),
-                      offline["ffmpeg_notice"][:200])
+            run.check("C: (headless) still offline it cannot finish, says so, and records nothing as installed", offline["reconciled"] is False
+                      and bool(offline["message"].strip()) and after["requirements_current"] is False and after["modules_present"] is False
+                      and not readiness_problems(after.get("readiness"), expect_ready=False), {"message": offline["message"], "after": after})
+            run.check("C: (headless) FFmpeg is said to be unavailable, with the reason", offline["ffmpeg_ready"] is False
+                      and bool(offline["ffmpeg_notice"].strip()), offline["ffmpeg_notice"][:200])
+            run.check("C: (headless) the offline next start could not go online", not offline_problems(offline), offline_problems(offline) or "offline")
         tools = self.act("C-tools", copy, venv, "tools", offline=True, name=name, timeout=600)
         if tools is not None:
             run.check("C: as its message says, the application still opens: the launcher builds all six tools with no error",
                       Path(tools["output_base"]).is_relative_to(run.root) and len(tools["offered"]) == 6 and all(shown for _key, shown in tools["visited"])
                       and not tools["errors"] and not tools["output_created"], {"offered": tools["offered"], "errors": tools["errors"][:2]})
-        online = self.act("C-next-start-online", copy, venv, "next-start", offline=False, name=name, timeout=5400)
+        online = self.act("C-next-start-online", copy, venv, "next-start", offline=False, name=name, timeout=5400, extra=["--consent-yes"])
         if online is None:
             return
         after = online["after"]
-        run.check("C: with the network back, the next start finishes the installation by itself", online["reconciled"] is True
-                  and after["requirements_current"] is True and after["modules_present"] is True and online["imports_proved"][0] is True,
-                  {"message": online["message"], "after": after, "imports": online["imports_proved"], "seconds": online["seconds"]})
+        run.check("C: (headless) with the network back and the download agreed to, the next start finishes the installation by itself",
+                  online["reconciled"] is True and after["requirements_current"] is True and after["modules_present"] is True
+                  and online["imports_proved"][0] is True and bool(online.get("consent_asked")),
+                  {"message": online["message"], "after": after, "imports": online["imports_proved"], "asked": online.get("consent_asked"),
+                   "seconds": online["seconds"]})
         run.check("C: and FFmpeg is the app's own again, proved", online["ffmpeg_ready"] is True, online["ffmpeg_notice"] or "ready")
         status = self.act("C-status", copy, venv, "status", offline=True, name=name, timeout=600)
         if status is not None:
@@ -488,14 +926,30 @@ class Fresh:
                                                                                    "sentence data": status["sentence_data_problem"] or "in place"})
 
 
+def prerequisites(repo: Path) -> list[str]:
+    """What must be in this checkout for there to be anything to package and set up: the application, its stage 0, the root
+    project and lock, and every engine's own project and lock (from the engine registry, read only once the application is
+    there). The retired ``scripts/requirements.txt`` is not one of them."""
+    needed = ["scripts/shared/release.py", "scripts/launcher.py", "scripts/tts/epub2tts_gui.py", "scripts/shared/bootstrap.py",
+              "scripts/shared/bootstrap_host.ps1", "scripts/tts/engines/registry.py", *ROOT_FILES, BAT]
+    missing = [name for name in needed if not (Path(repo) / name).is_file()]
+    if missing:
+        return missing
+    _app_modules()
+    from tts.engines import registry
+
+    projects = [f"{definition.project}/{name}" for definition in registry.DEFINITIONS if definition.project
+                for name in ("pyproject.toml", "uv.lock")]
+    return [name for name in projects if not (Path(repo) / name).is_file()]
+
+
 def body(run: common.Scenario) -> None:
     if run.args.network != "online-setup":
-        raise common.Blocked("a first-run setup downloads the app's Python, packages and FFmpeg (about 1.6 GB in this scenario) and this run was not given "
+        raise common.Blocked("a first-run setup downloads the app's Python, packages and FFmpeg and this run was not given "
                              "--network online-setup; nothing was downloaded")
     if sys.platform != "win32":
         raise common.Blocked("this scenario is Windows'")
-    needed = ("scripts/shared/release.py", "scripts/launcher.py", "scripts/requirements.txt", "scripts/tts/epub2tts_gui.py", "README.md", BAT)
-    missing = [name for name in needed if not (REPO / name).is_file()]
+    missing = prerequisites(REPO)
     if missing:
         raise common.Blocked(f"the application is not complete here, so there is nothing to package: missing {missing}")
     temp = Path(os.environ["TEMP"]).resolve()
@@ -503,12 +957,14 @@ def body(run: common.Scenario) -> None:
         raise common.Blocked(f"TEMP is {temp}, not the gate's own scratch: run this through verify.py so its folders are owned and removed by the gate")
     scratch = temp.parent / "fw"
     scratch.mkdir()
-    identity = run.identity(elevated=bool(ctypes.windll.shell32.IsUserAnAdmin()), scratch=str(scratch), long_paths=long_paths_enabled())
+    facts = {"elevated": bool(ctypes.windll.shell32.IsUserAnAdmin()), "scratch": str(scratch), "long_paths": long_paths_enabled()}
+    identity = run.identity(**facts)
     run.log(f"identity: HEAD {identity['head']}, elevated {identity['elevated']}, scratch {scratch}")
     run.check("this run is not elevated: setup needs no administrator rights", not identity["elevated"], identity["elevated"])
     fresh = Fresh(run, scratch)
     archive = fresh.package()
-    if run.args.smoke:
+    run.identity(**facts, archive=fresh.archive_facts)  # the qualified archive is named beside the HEAD the gate checks
+    if archive is None or run.args.smoke:
         return
     first = fresh.first(archive)
     if first is None:

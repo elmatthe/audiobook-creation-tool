@@ -2364,9 +2364,12 @@ def test_the_gates_rule_and_the_readers_rule_for_a_scenario_verdict_agree_on_eve
 def test_the_real_policy_states_the_whole_of_every_scenarios_pass():
     """Every frozen scenario says what its PASS contains, and the named checks and the families account for every check of it:
     a scenario cannot lose a budget's check and still be accepted. The numbers are those of each scenario's own PASS on the
-    v0.7.2 Phase 8 candidate (79, 61, 76 and 43 checks; 207, 6, 6 and 11 runs)."""
+    v0.7.2 Phase 8 candidate (79, 61, 76 and 43 checks; 207, 6, 6 and 11 runs), raised by v0.8.2 Phase 9B-1 for the two
+    adapted Windows runners (independent findings 9A-01 and 9A-06): optional-engines watches each engine's own selected
+    environment (78 checks) and fresh-windows proves the uv-era archive, stop and recovery (60 checks); neither has a
+    native PASS at these numbers yet."""
     policy = json.loads((GATE_DIR / "verification.json").read_text(encoding="utf-8"))
-    whole = {"m4b-scaling": (79, 207), "edge-low-memory": (61, 6), "optional-engines": (76, 6), "fresh-windows": (43, 11)}
+    whole = {"m4b-scaling": (79, 207), "edge-low-memory": (61, 6), "optional-engines": (78, 6), "fresh-windows": (60, 11)}
     assert set(policy["scenarios"]) == set(whole)
     for name, (checks, runs) in whole.items():
         requires = policy["scenarios"][name]["pass_requires"]

@@ -8,7 +8,17 @@ are asked for every time, because the local engines must stay at one whatever is
 
 **Offline, and nothing is installed.** The engines and models already on this computer are read where the application keeps them.
 Every panel process refuses any non-loopback connection for its whole life and records each attempt; a missing model or engine is
-BLOCKED with its name, never a download. The models and the Qwen3 engine are fingerprinted before and after and must be unchanged.
+BLOCKED with its name, never a download. The models and each engine's environment are fingerprinted before and after and must be
+unchanged.
+
+**Which engine is qualified** (v0.8.2 Phase 9B-1, independent finding 9A-06). Each engine is the one the application itself would
+run, asked of the application: the environment its own selection names (``kokoro_env.env_dir``, ``chatterbox_env.env_dir``,
+``qwen3_runtime.venv_dir``), judged ready by its own readiness check (``kokoro_env.assess``, ``chatterbox_env.assess``,
+``qwen3_runtime.environment_status``: install record, identity, lock and receipt), with its interpreter present -- and it must be
+this version's own engine environment, ``.venv-engines/<engine>`` from the engine registry. An earlier version's engine the app
+would still run (Qwen3's ``.venv/engines/qwen3`` or ``.venv-qwen3``) is not this version's engine, so it is BLOCKED, never
+qualified in its place; so is an engine that is absent, unfinished, damaged or without its interpreter. What is fingerprinted is
+that selected environment, never a folder beside it.
 
 What is judged is the published MP3, decoded independently: that it is all there (a duration the text's length allows, speech
 throughout, no long hole where a chunk went missing), that it ends as a narration ends (quiet, not cut off, no long tail), and
@@ -31,15 +41,11 @@ sys.path.insert(0, str(HERE))
 import common  # noqa: E402
 
 RUNTIME = common.REPO_ROOT / "files" / "runtime-data"
-HUB = RUNTIME / "models" / "huggingface" / "hub"
-#: engine -> (what must already be installed, the two voices narrated)
-ENGINES = {
-    "kokoro": ((HUB / "models--hexgrad--Kokoro-82M",),
-               ("Kokoro Female (Default) - Heart (en-US)", "Kokoro Male - George (en-UK)")),
-    "chatterbox": ((HUB / "models--ResembleAI--chatterbox-turbo", common.REPO_ROOT / "files" / "Cloned-Voice-Uploads"),
-                   ("Chatterbox - Female 1", "Chatterbox - Male 3")),
-    "qwen3": ((RUNTIME / "models" / "qwen3-tts", common.REPO_ROOT / ".venv" / "engines" / "qwen3" / "Scripts" / "python.exe"),
-              ("Qwen3 - Ryan", "Qwen3 - Male 2")),
+#: engine -> the two voices narrated (the reviewed scope: three engines, two voices each)
+VOICES = {
+    "kokoro": ("Kokoro Female (Default) - Heart (en-US)", "Kokoro Male - George (en-UK)"),
+    "chatterbox": ("Chatterbox - Female 1", "Chatterbox - Male 3"),
+    "qwen3": ("Qwen3 - Ryan", "Qwen3 - Male 2"),
 }
 TEXT = """Chapter One.
 
@@ -76,6 +82,68 @@ The answer took a month to come back, and it was longer than the letter that had
 The keeper read it twice and put it under the lamp glass, where he kept the things he meant to answer. The boy read it nine times. Then he went down to the rocks to wait for the boat, although it was not due for another three weeks, and the keeper let him.
 """
 TEXTS = {"kokoro": TEXT + MORE, "chatterbox": TEXT, "qwen3": TEXT}
+
+
+def model_needs(root: Path) -> dict[str, tuple[Path, ...]]:
+    """What each engine's two voices need besides the engine itself: the models (and Chatterbox's reference recordings)."""
+    runtime = Path(root) / "files" / "runtime-data"
+    hub = runtime / "models" / "huggingface" / "hub"
+    return {"kokoro": (hub / "models--hexgrad--Kokoro-82M",),
+            "chatterbox": (hub / "models--ResembleAI--chatterbox-turbo", Path(root) / "files" / "Cloned-Voice-Uploads"),
+            "qwen3": (runtime / "models" / "qwen3-tts",)}
+
+
+def _shown(path: Path, root: Path) -> str:
+    try:
+        return Path(path).relative_to(root).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def engine_environments(root: Path) -> tuple[dict[str, dict], list[str]]:
+    """``({engine: {"environment", "python"}}, [why not])``: the environment the application itself would run each engine in, and
+    why any of them cannot be qualified (see the module docstring). Cheap: the application's own checks start no process."""
+    if str(common.SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(common.SCRIPTS))
+    from shared import chatterbox_env, kokoro_env, venv_layout
+    from tts import qwen3_runtime
+    from tts.engines import registry
+
+    root = Path(root)
+    selected: dict[str, dict] = {}
+    problems: list[str] = []
+    for key in VOICES:
+        own = root.joinpath(*registry.definition(key).environment.split("/"))
+        if key == "qwen3":
+            if not venv_layout.same_path(qwen3_runtime.repo_root(), root):
+                problems.append(f"qwen3: the engine code answers for {qwen3_runtime.repo_root()}, not {root}")
+                continue
+            folder, python = qwen3_runtime.venv_dir(), qwen3_runtime.venv_python()
+            ready, reason = qwen3_runtime.environment_status()
+        else:
+            module = kokoro_env if key == "kokoro" else chatterbox_env
+            folder, python = module.env_dir(root), module.python(root)
+            state = module.assess(root)
+            ready, reason = state.state == module.READY, state.reason
+        selected[key] = {"environment": Path(folder), "python": Path(python)}
+        if not venv_layout.same_path(folder, own):
+            problems.append(f"{key}: the application would run an earlier version's engine ({_shown(folder, root)}), not this "
+                            f"version's {_shown(own, root)}, which is not installed; install it before qualifying")
+            continue
+        if not ready:
+            problems.append(f"{key}: {reason or 'not ready'}")
+        if not Path(python).is_file():
+            problems.append(f"{key}: its interpreter {_shown(python, root)} is missing")
+    return selected, problems
+
+
+def watched_folders(root: Path, environments: dict[str, dict]) -> dict[str, Path]:
+    """What must be unchanged by the run: the models, the environment the application selected for each engine (never another
+    folder beside it), Chatterbox's conditionals cache and the reference recordings."""
+    runtime = Path(root) / "files" / "runtime-data"
+    return {"models": runtime / "models",
+            **{f"{engine}-engine": Path(entry["environment"]) for engine, entry in environments.items()},
+            "chatterbox-conditionals": runtime / "chatterbox", "reference-voices": Path(root) / "files" / "Cloned-Voice-Uploads"}
 
 
 def fingerprint(root: Path) -> dict:
@@ -159,19 +227,21 @@ def judge(run: common.Scenario, engine: str, voice: str, record: dict) -> None:
 def body(run: common.Scenario) -> None:
     if not (common.SCRIPTS / "tts" / "epub2tts_gui.py").is_file():
         raise common.Blocked("the application's TTS code is not here")
-    missing = [f"{engine}: {path.relative_to(common.REPO_ROOT)}" for engine, (needed, _voices) in ENGINES.items()
-               for path in needed if not path.exists()]
-    if missing:
-        raise common.Blocked(f"not installed on this computer, and this scenario never downloads: {missing}")
+    root = common.REPO_ROOT
+    environments, unready = engine_environments(root)
+    missing = [f"{engine}: {_shown(path, root)}" for engine, needed in model_needs(root).items() for path in needed if not path.exists()]
+    if missing or unready:
+        raise common.Blocked(f"not installed or not ready on this computer, and this scenario never downloads or repairs: "
+                             f"{missing + unready}")
     card = gpu()
-    watched = {"models": RUNTIME / "models", "qwen3-engine": common.REPO_ROOT / ".venv" / "engines" / "qwen3",
-               "chatterbox-conditionals": RUNTIME / "chatterbox", "reference-voices": common.REPO_ROOT / "files" / "Cloned-Voice-Uploads"}
+    watched = watched_folders(root, environments)
     before = {name: fingerprint(path) for name, path in watched.items()}
-    identity = run.identity(gpu=card, installed=before)
+    identity = run.identity(gpu=card, installed=before,
+                            engines={engine: {name: _shown(path, root) for name, path in entry.items()}
+                                     for engine, entry in environments.items()})
     run.log(f"identity: HEAD {identity['head']}, code {identity['code_digest'][:12]}, GPU {card['line']}")
-    engines = ENGINES
     measured = []
-    for engine, (_needed, voices) in engines.items():
+    for engine, voices in VOICES.items():
         source = run.root / "source" / engine / "The Keeper.txt"
         source.parent.mkdir(parents=True)
         source.write_text(TEXTS[engine], encoding="utf-8")
@@ -192,7 +262,7 @@ def body(run: common.Scenario) -> None:
         run.check(f"installed {name}: unchanged by the run", before[name] == after[name], f"{before[name]} -> {after[name]}")
     if not run.args.smoke:
         kinds = {item["engine"] for item in measured}
-        run.check("every engine produced a measured sample", kinds == set(ENGINES), sorted(kinds))
+        run.check("every engine produced a measured sample", kinds == set(VOICES), sorted(kinds))
         qwen = [item for item in measured if item["engine"] == "qwen3"]
         run.check("Qwen3 ran in its own engine process", all(any("python" in image for image in item["child_images_seen"]) for item in qwen)
                   and bool(qwen), [item["child_images_seen"] for item in qwen])

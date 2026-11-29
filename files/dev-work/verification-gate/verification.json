@@ -92,9 +92,9 @@
       "phase": 8,
       "network": [],
       "runner": "qualification/optional_engines.py",
-      "detail": "bounded real synthesis, offline, on the Kokoro, Chatterbox Turbo and Qwen3-TTS already installed on this computer: two voices each, multi-chunk text, eight workers asked for and one used, the published MP3 decoded and measured (qualification/optional_engines.py); never downloads, a missing engine or model is BLOCKED",
+      "detail": "bounded real synthesis, offline, on the Kokoro, Chatterbox Turbo and Qwen3-TTS already installed on this computer: two voices each, multi-chunk text, eight workers asked for and one used, the published MP3 decoded and measured (qualification/optional_engines.py); each engine is the environment the application itself selects, this version's .venv-engines/<engine>, ready by the application's own check, and that environment is what is fingerprinted (v0.8.2 Phase 9B-1); never downloads or repairs: a missing, unready or earlier-version engine or a missing model is BLOCKED",
       "pass_requires": {
-        "checks": 76,
+        "checks": 78,
         "runs": 6,
         "names": [
           "every engine produced a measured sample",
@@ -105,7 +105,7 @@
           "kokoro / ": 22,
           "chatterbox / ": 22,
           "qwen3 / ": 22,
-          "installed ": 4,
+          "installed ": 6,
           "containment:": 3
         }
       },
@@ -120,19 +120,19 @@
         "online-setup"
       ],
       "runner": "qualification/fresh_windows.py",
-      "detail": "the committed application packaged by the real packager and audited, extracted fresh, set up by the real first-run base setup, launched, repaired offline after controlled damage, stopped during setup and completed offline from kept files, failed cleanly offline with nothing to reuse and then finished by the next start once the network was back (qualification/fresh_windows.py); downloads about 1.6 GB into the gate's scratch, so it runs only with --network online-setup and is BLOCKED without it; a fresh extraction on this Windows 11 account, not a new Windows installation",
+      "detail": "the committed application packaged by the real packager and audited, extracted fresh, set up by the real first-run base setup, launched, repaired offline after controlled damage, stopped through the production stop while its own base uv sync ran and completed offline from kept files, failed cleanly offline with nothing to reuse and then finished by the next start once the network was back (qualification/fresh_windows.py); downloads about 1.6 GB into the gate's scratch, so it runs only with --network online-setup and is BLOCKED without it; a fresh extraction on this Windows 11 account, not a new Windows installation",
       "pass_requires": {
-        "checks": 43,
+        "checks": 60,
         "runs": 11,
         "names": [
           "this run is not elevated: setup needs no administrator rights"
         ],
         "families": {
-          "package:": 4,
-          "A:": 17,
-          "B:": 5,
-          "C:": 10,
-          "repair:": 3,
+          "package:": 7,
+          "A:": 20,
+          "B:": 10,
+          "C:": 14,
+          "repair:": 5,
           "containment:": 3
         }
       },
