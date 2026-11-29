@@ -42,10 +42,35 @@ def test_with_the_engine_the_same_command_line_runs_under_its_interpreter(tmp_pa
     assert calls == [([str(python), "tool.py", "--x"], str(tmp_path))]
 
 
-@pytest.mark.parametrize("tool, call", [
-    ("macos_p2_qualify.py", 'run_under("kokoro", "kokoro", root=ROOT)'),
-    ("speech_ab.py", 'run_under("kokoro", "misaki", root=ROOT)'),
-    ("chatterbox_colon_matrix.py", 'run_under("chatterbox", "chatterbox", root=REPO_ROOT)'),
+def test_where_the_engine_is_not_offered_it_says_so_instead_of_asking_for_an_install(tmp_path, monkeypatch, capsys):
+    """v0.8.2 Phase 6 macOS acceptance: a Mac was told to "install the chatterbox voices first", which it cannot."""
+    from shared import engine_policy
+
+    monkeypatch.setattr(engine_policy, "is_offered", lambda engine, platform=None: engine != "chatterbox")
+    calls = []
+    monkeypatch.setattr(engine_python.subprocess, "call", lambda *a, **k: calls.append(a) or 0)
+    assert engine_python.run_under("chatterbox", "no_such_module_act", root=tmp_path, argv=["tool.py"]) == 2
+    err = capsys.readouterr().err
+    assert calls == [] and engine_policy.not_offered_message("chatterbox") in err and "Install" not in err
+
+
+@pytest.mark.parametrize("tool, engine, module", [
+    ("macos_p2_qualify.py", "kokoro", "kokoro"),
+    ("speech_ab.py", "kokoro", "misaki"),
+    ("chatterbox_colon_matrix.py", "chatterbox", "chatterbox"),
 ])
-def test_each_engine_step_routes_itself(tool, call):
-    assert call in (DEV_TOOLS / tool).read_text(encoding="utf-8")
+def test_each_engine_step_routes_itself_from_a_root_the_tool_defines(tool, engine, module):
+    """v0.8.2 Phase 6 macOS acceptance: ``speech_ab.py probe`` named a ``ROOT`` it never defined (a NameError on every
+    platform), which a check of the call's text alone could not see."""
+    import ast
+
+    tree = ast.parse((DEV_TOOLS / tool).read_text(encoding="utf-8"))
+    defined = {target.id for node in tree.body if isinstance(node, ast.Assign) for target in ast.walk(node)
+               if isinstance(target, ast.Name) and isinstance(target.ctx, ast.Store)}
+    calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
+             and getattr(node.func, "attr", None) == "run_under"]
+    assert len(calls) == 1, tool
+    call = calls[0]
+    assert [arg.value for arg in call.args] == [engine, module]
+    root = {keyword.arg: keyword.value for keyword in call.keywords}["root"]
+    assert isinstance(root, ast.Name) and root.id in defined, f"{tool} routes with root={ast.unparse(root)}"

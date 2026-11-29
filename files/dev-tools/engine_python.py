@@ -4,8 +4,9 @@ Since v0.8.2 Phases 5C and 5D, Kokoro and Chatterbox are installed in their own 
 the app's ``.venv`` no longer carries them. A developer-tool step that imports an engine's packages in-process calls
 :func:`run_under` first. Where the package is importable it returns ``None`` and the step runs in this process; under
 the root ``.venv`` it runs the same command line again with the engine's interpreter and returns that exit code; and
-when the engine is not installed it says so and returns 2. Both engine environments import the app's own ``scripts``
-modules (their workers run them), so a tool needs nothing else.
+when the engine is not installed it says so and returns 2 (where this platform does not offer the engine at all, as a
+Mac does not offer Chatterbox Turbo, it says that instead of asking for an install). Both engine environments import
+the app's own ``scripts`` modules (their workers run them), so a tool needs nothing else.
 """
 
 from __future__ import annotations
@@ -30,6 +31,12 @@ def run_under(key: str, module: str, *, root: Path = REPO_ROOT, argv: Optional[l
 
     python = engine_env.env_python(root, key)
     if not python.is_file():
+        from shared import engine_policy
+
+        if not engine_policy.is_offered(key):
+            print(f"{module} is not importable by {sys.executable}: {engine_policy.not_offered_message(key)}",
+                  file=sys.stderr)
+            return 2
         print(f"{module} is not importable by {sys.executable}, and the {key} environment is not installed "
               f"({python.relative_to(root).as_posix()} is missing). Install the {key} voices first.", file=sys.stderr)
         return 2

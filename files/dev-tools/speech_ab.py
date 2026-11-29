@@ -851,7 +851,7 @@ def main(argv: list[str]) -> int:
     if command == "probe":
         import engine_python
 
-        routed = engine_python.run_under("kokoro", "misaki", root=ROOT)
+        routed = engine_python.run_under("kokoro", "misaki", root=REPO_ROOT)
         if routed is not None:
             return routed
         data = kokoro_probe()
