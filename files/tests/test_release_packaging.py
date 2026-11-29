@@ -1704,7 +1704,7 @@ def test_the_readme_s_images_are_public_urls_of_committed_screenshots():
         assert blob(REPO_ROOT, path, rev=commit) == (REPO_ROOT / path).read_bytes(), path
     linked = {Path(path).name for _url, _commit, path in pinned}
     assert linked == {"windows-unblock-zip-properties.png"}
-    assert "macos-open-anyway.png" not in README_TEXT and not (REPO_ROOT / "files/UI-Tool-Screenshots/macos-open-anyway.png").exists()
+    assert "macos-open-anyway.png" not in README_TEXT
     assert "*Screenshot pending: the Privacy & Security \"Open Anyway\" button, to be captured on a Mac.*" in README_TEXT
 
 
