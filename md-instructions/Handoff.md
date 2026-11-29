@@ -811,10 +811,10 @@ independently reviewed; a short macOS regression of `6fd54b7` owed)**
 
 ## Development Checkout and Evidence Locations
 
-- **HOME-PC (Phase 8 Windows follow-up, 2026-11-29):** kept, ignored: `C:\ACT-Dev\files\run-temp\p8w\` (283 MB, mostly the
-  benchmark's 24 MP3s: the drivers `integrity.py`, `roots.py`, `wproof.py`, `kbench.py`, `bench_run.py`, `lp8.py`,
+- **HOME-PC (Phase 8 Windows follow-up, 2026-11-29):** kept, ignored: `C:\ACT-Dev\files\run-temp\p8w\` (101 MB in 165
+  files, mostly the benchmark's 24 MP3s and the three gzipped snapshots: the drivers `integrity.py`, `roots.py`, `wproof.py`, `kbench.py`, `bench_run.py`, `lp8.py`,
   `lp_supervisor.ps1`, `typetext.py`, `mutate.py`, `mutate2.py`, `map_surface.py` and the edit scripts; `integrity/` the start and end
-  snapshots; `wk/` (before) and `wk2/` (after) the Kokoro worker proofs; `wn/`, `wn2/` the non-ASCII copy; `wc/` Chatterbox; `bench/`
+  snapshots (gzipped JSON; `integrity.py diff` reads them unzipped); `wk/` (before) and `wk2/` (after) the Kokoro worker proofs; `wn/`, `wn2/` the non-ASCII copy; `wc/` Chatterbox; `bench/`
   the six throughput rounds; `gj2/` the GUI journey; `ro/`, `fc/` the read-only and first-run Cancel records; `cl/`, `perm/` the
   concurrent and output-permission screenshots; `lp/` the long-path preparation, the supervisor and its abort file; `roots/` every
   copy's preparation log; `mutation/`, `mutation2/`). Gate run folders `70a1`, `8c0d` (FAIL), `071d`, `92f5`, `3dce` stay under the
@@ -1402,7 +1402,8 @@ independently reviewed; a short macOS regression of `6fd54b7` owed)**
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
-- (this commit) Phase 8 Windows follow-up closeout: plan Revision 22 with the follow-up evidence matrix, the five documents, GATE.md, the gate and native records.
+- (this commit) Phase 8 Windows follow-up record correction: the evidence folder's size after its snapshots were gzipped.
+- 4ab320e Phase 8 Windows follow-up closeout: plan Revision 22 with the follow-up evidence matrix, the five documents, GATE.md, the gate and native records.
 - 86ebf7d Phase 8 Windows — a worker's temporary folder goes only once every process of its Job Object has ended (found natively); its tests and coverage entry.
 - 9f26032 Phase 8 Windows — the startup dialog's surface mapped in the coverage inventory (after the kept FAIL `8c0d`).
 - 6fd54b7 Phase 8 Windows — a read-only app folder is said in one dialog; the first-run Cancel tells the truth in both launchers; the README's empty temporary roots (owner-approved minors); their tests and coverage entries.

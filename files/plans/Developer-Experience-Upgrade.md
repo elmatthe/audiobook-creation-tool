@@ -1348,8 +1348,8 @@ Every checkpoint follows §2. Each is separately reviewed; sub-checkpoints are i
     regressions the changed-mode plan named (over budget), the non-TTS tools natively and the full gate (Phase 9).
 - **Record, Windows follow-up (Revision 22, 2026-11-29, HOME-PC as above; `C:\ACT-Dev` fast-forwarded to the start `42a9859`; commits
   `6fd54b7`, `9f26032`, `86ebf7d`; agent-run under the owner's eight explicit authorizations (Decisions 2026-11-29 Phase 8 Windows
-  follow-up), not independently reviewed).** Evidence, ignored and kept: `C:\ACT-Dev\files\run-temp\p8w\` (283 MB, most of it the
-  benchmark's MP3s: the drivers, the integrity snapshots, JSON and logs per scenario, screenshots, the mutation results). Every
+  follow-up), not independently reviewed).** Evidence, ignored and kept: `C:\ACT-Dev\files\run-temp\p8w\` (101 MB, most of it the
+  benchmark's MP3s and the gzipped integrity snapshots: the drivers, JSON and logs per scenario, screenshots, the mutation results). Every
   scenario ran in disposable roots under `files/run-temp/w8/` and `lp8/` (removed afterwards, about 44 GB), each extracted from a
   candidate ZIP that `release.py build` made from the commit's Git blobs into a disposable dist (Windows `cc927495…72a0` for `42a9859`,
   `5ad3fa64…de5c` for `9f26032`, `220192c4…2ce8` for `86ebf7d`), or from the genuine v0.8.1 Windows ZIP (read from the owner's
