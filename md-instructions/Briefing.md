@@ -238,8 +238,9 @@ concurrent launch, a read-only copy and a disk-full image; each local-engine wor
 Windows follow-up** (the regression of that change, which found and corrected a Windows timing gap in it; Kokoro throughput against
 v0.8.1; Chatterbox; read-only, permission, concurrent-launch and FFmpeg-download cases; three owner-approved minor corrections), **and
 the final macOS regression of those corrections** (first-run Cancel proved; the read-only dialog, clipped off the screen's left edge,
-corrected). Still to come: 9 independent Codex review and release qualification (a Windows Job Object cleanup finding is among its
-items). Do not duplicate the plan here.
+corrected). **Phase 9**: Codex's independent review (9A) is final; its Windows remediation (9B-1: Job Object retirement proof,
+the `fresh-windows` and `optional-engines` qualification adapters) is implemented and awaits Codex's re-verification. Still to come:
+reduced heavyweight admission (9B-2), the macOS items and release qualification. Do not duplicate the plan here.
 
 **Pending decisions:** D-2 external scratch, D-3 ACL-locked folders, D-4 the owner's uncommitted plan/release-history archiving (see
 `Handoff.md`). D-6 was approved and implemented in Phase 4.
@@ -260,7 +261,8 @@ items). Do not duplicate the plan here.
   2.2 s, Kokoro warm RTF 0.065 on both (+0.8 %). Until v0.8.2 Phase 8 each Kokoro worker ended by Cancel or the app's exit left its
   phonemizer's eSpeak library copies in a `tmp*` folder (four on Windows, two on a Mac); each worker now has a temporary folder of its
   own that goes with it (`65c022c`; on Windows only once every process of the worker's Job Object is confirmed ended, `86ebf7d`;
-  proved natively on both platforms). A crash or force-quit can still leave that one folder, and the app keeps two small roots in the
+  proved natively on both platforms; since Phase 9B-1, `9465b86`, only on complete, identity-checked proof, the folder kept and the
+  worker reported not confirmed stopped otherwise; that change is not yet proved natively). A crash or force-quit can still leave that one folder, and the app keeps two small roots in the
   temporary folder (`act-tts/`, `ACT-permits-<uid>/`; the README says so). A read-only app folder stops with one dialog that says to
   move the app (`6fd54b7`; centred on a Mac since `2c46e45`; the Mac `.command` still exits 0 while it is open). In a folder whose name is not ASCII uv 0.13.10 kept little of its install-time bytecode (the app runs; cause not
   established).

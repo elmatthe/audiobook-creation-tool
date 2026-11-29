@@ -31,6 +31,18 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Fixed (v0.8.2 Phase 9B-1 Windows remediation, 2026-11-29; HOME-PC, agent-verified with routine tests, not yet independently re-verified or proved natively)**
+- Windows: when a Kokoro or Chatterbox Turbo conversion is cancelled, or a voice engine is closed, the app now says the engine stopped
+  only when it can confirm that every part of it ended. If it cannot confirm that, the file is reported as not confirmed stopped and the
+  engine's temporary folder is left in place instead of being removed early. If the folder cannot be removed after a confirmed stop,
+  that is recorded as such rather than as a clean-up that happened.
+
+**Changed (developers: Windows qualification runners, v0.8.2 Phase 9B-1; the app is unchanged)**
+- The `fresh-windows` qualification follows the uv-based setup and the deterministic packager: it audits its archive against the
+  commit's own files, uses the app's own managed Python from the extracted copy, keeps its offline steps offline and stops setup only
+  while the copy's own package sync runs. The `optional-engines` qualification runs and checks the voice engine environments the app
+  itself uses (`.venv-engines`). Neither has been run natively yet.
+
 **Fixed (v0.8.2 Phase 8 final macOS regression, 2026-11-29; HOME-MacOS, agent-verified)**
 - On a Mac, the message that says the app cannot write to its own folder now appears in the middle of the screen. Before, part of it
   was off the left edge and the start of every line could not be read.

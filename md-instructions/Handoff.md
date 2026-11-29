@@ -7,19 +7,26 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 ## Execution Snapshot
 
 - **Date:** 2026-11-29
-- **Agent and machine:** Codex, HOME-PC (Windows), D-1 checkout `C:\ACT-Dev`
-- **Branch and base:** `0.8.2`, fetched and fast-forwarded to the exact Phase 8 closeout `b4944c8b732aa297428cb15a9c56a16f28921767`
-- **Status:** Phase 9A finalized for commit and push on `0.8.2`. Phase 9B and release qualification remain pending.
-- **Active plan:** [Developer Experience Upgrade](../files/plans/Developer-Experience-Upgrade.md#9--final-independent-codex-review-remediation-and-release-qualification), Revision 24
+- **Agent and machine:** Claude Code, HOME-PC (Windows), D-1 checkout `C:\ACT-Dev`
+- **Branch and base:** `0.8.2` from the Phase 9A commit `eef84a21b7894a85f090fbdeb70092ca1b30b85a`; Phase 9B-1 is `9465b86` (Group B), `4da0c86` (Group A) and this record, each fetched, compared and pushed normally
+- **Status:** Phase 9B-1, the Windows remediation of independent findings 9A-01, 9A-06 and 9A-02, is implemented and pushed, agent-verified with routine inert evidence only, and awaits Codex's independent re-verification. Phase 9B-2 (9A-07), the macOS items and release qualification remain pending.
+- **Active plan:** [Developer Experience Upgrade](../files/plans/Developer-Experience-Upgrade.md#9--final-independent-codex-review-remediation-and-release-qualification), Revision 25
 - **Owner decisions:** Accept the revised Smart App Control wording, the 147th control **Remove Earlier-Version Files…**, retained earlier-version migration capability and the output-folder wording. Accept the early macOS launcher exit subject to independent review and provisionally accept the Windows non-ASCII bytecode discrepancy. Long paths off on Windows and standard-user operation on both platforms remain **UNVERIFIED**. Preserve the declined UAC outcome, global settings and user accounts. D-2 through D-4 are deferred through release qualification with their resources and records preserved.
-- **Bounded work:** The darwin skip policy recognizes exactly ten Windows fresh-install harness node IDs with one exact reason. The macOS download-consent dialog investigation found the same withdrawn-parent pattern as the previously clipped startup alert. Native clipping remains unconfirmed and a scenario-specific authorization is required for desktop execution.
-- **Last verification:** Windows focused gate `2026-11-29_162304_focused_1115`, **74 passed, 0 skipped**. Quick gate `2026-11-29_162652_quick_5699` passed the document, policy, offline lock and import checks. The preceding `a98f` run recorded the expected failure with the rule absent. The synthetic Job Object retirement probe reproduced cleanup with uncertain member evidence. The native macOS gate and qualification remain pending.
-- **Planning blockers:** Windows fresh-install and adjacent optional-engine adapter drift, Job Object retirement proof, macOS collection and fixture debt, and reduced heavyweight admission. The [Phase 9A review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9a-finalization-and-authoritative-phase-9b-handoff) is the authoritative Phase 9B assignment.
-- **Next exact action:** Planning review of the committed handoff, then assign the fresh-install adapter and Job Object integrity corrections to Claude Code. Review reduced admission separately. Codex independently re-verifies. Scenario-specific authorizations remain pending. See [Decisions](Decisions.md#2026-11-29--v082-phase-9a-owner-decisions-and-qualification-boundaries).
+- **Bounded work:** Group B (`9465b86`, production): a Windows local-engine worker is reported ended, and its temporary folder removed, only on complete, identity-checked Job Object proof within one bound; anything else is the existing unresolved retirement, the folder is kept, and a failed removal after a confirmed end is recorded as such. Group A (`4da0c86`, qualification tooling): `fresh_windows.py`/`fresh_copy.py` and `optional_engines.py` follow the uv-era setup, the deterministic packager and the sibling engine environments; `pass_requires` 60 and 78 checks. Dispositions and design choices for planning review: [Phase 9A review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1-implementation-dispositions-claude-code-2026-11-29-for-codexs-independent-re-verification).
+- **Last verification:** Windows focused gates `2026-11-29_170651_focused_ec5f` (Group B, 1082 passed) and `2026-11-29_173606_focused_beea` (Group A, 822 passed) PASS, skips within policy; quick `2026-11-29_174837_quick_119e` PASS on the records. `0596` and `5a41` are kept as FAIL (pre-existing Phase 7 test debt, Open Issues). No native, changed-mode, full or qualification run.
+- **Planning blockers:** native evidence for the changed retirement and both adapters (exact experiments in the review); reduced heavyweight admission (9A-07); macOS collection and fixture debt (9A-03), the macOS consent dialog (9A-04) and the stderr race (9A-05); three pre-existing Phase 7 test failures. The [Phase 9A review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9a-finalization-and-authoritative-phase-9b-handoff) stays the authoritative Phase 9B assignment.
+- **Next exact action:** Planning review of Phase 9B-1 and Codex's independent re-verification of `9465b86` and `4da0c86`; then Phase 9B-2 (9A-07) under its own reviewed scope. Scenario-specific authorizations remain pending. See [Decisions](Decisions.md#2026-11-29--v082-phase-9a-owner-decisions-and-qualification-boundaries).
 
 ## In Progress
 
-Phase 9A is at the planning stop. The Phase 8 entries below preserve development history.
+**Phase 9B-1 (Windows remediation of 9A-01, 9A-06 and 9A-02) is done and pushed (agent-verified, not independently re-verified).**
+Nothing is in progress. `9465b86`: `qwen3_process.ProcessJob.capture_members` and `end_and_confirm` replace `member_handles` and
+`wait_members_ended`; `local_engine_host.WorkerHost._end_job` reports `GROUP_ENDED` only on that proof and a reaped launcher, and
+`_settle_temp`/`WorkerCleanup` keep the termination proof, the folder's retention and the removal's result apart (POSIX removal rule
+unchanged). `4da0c86`: the `fresh-windows` runner packages with the packager's supported interfaces and audits the archive against
+the commit's own Git tree, resolves stage 0's answer against the extracted copy, seeds uv-era stage 0 outputs and caches, enforces its
+offline arms and stops setup only at the copy's own base `uv sync` through the production stop; `optional-engines` qualifies and
+fingerprints the engine environment the app selects. Phase 9A's review is final; the Phase 8 entries below preserve development history.
 
 **Phase 8's final macOS regression is done (agent-run, not independently reviewed; Open Issues).** Nothing is in progress. One code
 change (`2c46e45`): on macOS the read-only startup dialog is given no parent, so it is centred on the screen.
@@ -31,7 +38,7 @@ says the app and its voices were not installed and the app's own Python stays, w
 README's uninstall line names the two empty temporary roots (`6fd54b7`); the dialog's surface is mapped in the coverage inventory
 (`9f26032`); on Windows the local-engine host records every member process of a worker's Job Object before ending it and removes the
 worker's temporary folder only once each is confirmed ended, keeping it otherwise (`qwen3_process.ProcessJob.member_handles`,
-`wait_members_ended`; `86ebf7d`).
+`wait_members_ended`; `86ebf7d`; replaced by complete-proof retirement in Phase 9B-1, `9465b86`).
 
 **Phase 8 was done natively on macOS (agent-run, not independently reviewed; Open Issues) and owed a short Windows regression of
 `65c022c` (done by the follow-up above).** The one code change (`65c022c`, owner-authorized): each local-engine worker (Kokoro, Chatterbox)
@@ -137,12 +144,16 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 - **Done:** Windows (Revisions 20 and 22) and macOS (Revisions 21 and 23) measurement and native proof, including on Windows the
   Kokoro throughput comparison with v0.8.1 (equal), a Chatterbox synthesis, an FFmpeg download, a concurrent launch and read-only and
   permission cases; the final macOS regression of `6fd54b7` with its one correction (`2c46e45`).
-- **NEW for Phase 9 (planning review of `86ebf7d`; Windows; not changed):** the Job Object member list can be empty or incomplete
-  (failed query, failed `OpenProcess`, unconfirmed membership) in `ProcessJob.member_handles` (`scripts/tts/qwen3_process.py:158-184`);
-  `WorkerHost._end_job` takes an empty list as `None` and `_retired` (`scripts/tts/local_engine_host.py:640-681`) removes the worker's
-  temporary folder unless the value is `False`. Removal is then possible without complete termination evidence; membership can also
-  change between enumeration and `job.terminate()`. Required: bounded verification of complete evidence, retention on uncertainty, a
-  native Windows regression if fixed. The recorded native successes stand for what they observed.
+- **Phase 9A findings, Windows part (implemented in Phase 9B-1, awaiting Codex's re-verification; not resolved):** 9A-02, the Job
+  Object retirement found in the planning review of `86ebf7d` (`9465b86`); 9A-01, the `fresh-windows` runner, and 9A-06, the
+  `optional-engines` adapter (`4da0c86`). Native evidence is owed for each (the review lists the exact experiments: a warm worker
+  cancelled mid-work with an owned descendant holding a temporary file and a bystander kept; the named `fresh-windows` A/repair/B/C run
+  on the exact candidate; `optional-engines` on the installed sibling engines), each after 9A-07 and its own authorization. The
+  earlier native successes of `86ebf7d` stand for what they observed and are not evidence for the changed retirement.
+- **FAIL, pre-existing, newly found in Phase 9B-1 (not fixed; Phase 7 test debt):** `test_qwen3_packaging.py` cannot be collected (it
+  imports `commit_everything`, removed by `c62d99a`); `test_epub_retirement.py::test_no_archived_path_appears_in_the_built_release_file_list`
+  reads the removed `release._is_excluded`; `test_macos_p1b_containment.py::test_kx9_every_direct_spawn_is_the_ownership_helper_a_routed_wrapper_or_named`
+  does not list the `release.toolchain` spawn. Focused runs `0596` and `5a41` that met them are kept.
 - **BLOCKED:** long paths off and a standard user on Windows (no standard user on the Mac either).
 - **Not yet proved (Phase 9's final qualification):** Edge on Windows (the Mac has only reused evidence); the non-TTS tools natively;
   disk full on Windows; Chatterbox, Qwen3 and (Mac) OmniVoice installs chosen from the window or GUI; deleted Chatterbox, Qwen3 or
@@ -1326,7 +1337,11 @@ The ten-node skip rule is implemented. Native download-consent placement remains
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
-- (this commit) Phase 8 final macOS regression closeout: plan Revision 23, the permanent documents, GATE.md.
+- (this commit) Phase 9B-1 records: plan Revision 25, the Phase 9A review's implementation dispositions, the permanent documents, GATE.md.
+- 4da0c86 Phase 9B-1 Group A — the Windows qualification adapters follow the uv-era setup and packager (9A-01, 9A-06); their tests, policy and coverage.
+- 9465b86 Phase 9B-1 Group B — a Windows worker is reported ended, and its folder removed, only on complete proof (9A-02); its tests and coverage.
+- eef84a2 Phase 9A review finalized with the authoritative Phase 9B handoff.
+- b4944c8 Phase 8 final macOS regression closeout: plan Revision 23, the permanent documents, GATE.md.
 - 2c46e45 Phase 8 macOS — the read-only startup dialog centred on the screen; its test, coverage entry and stamp.
 - 6c6d0a5 Phase 8 Windows follow-up record correction: the evidence folder's size after its snapshots were gzipped.
 - 4ab320e Phase 8 Windows follow-up closeout: plan Revision 22 with the follow-up evidence matrix, the five documents, GATE.md, the gate and native records.
