@@ -4537,13 +4537,24 @@
             "WorkerHost.busy",
             "WorkerHost.close",
             "WorkerHost._start",
-            "EngineBusy"
+            "EngineBusy",
+            "WorkerHost._worker_temp",
+            "WorkerHost._remove_temp",
+            "WorkerHost._end_job",
+            "WorkerHost._retired"
           ]
         },
         {
           "path": "scripts/tts/epub2tts_gui.py",
           "symbols": [
             "TtsPanel._on_voice_selected"
+          ]
+        },
+        {
+          "path": "scripts/tts/qwen3_process.py",
+          "symbols": [
+            "ProcessJob.member_handles",
+            "wait_members_ended"
           ]
         }
       ],
@@ -4553,7 +4564,8 @@
         "No concurrency expansion: the per-process Kokoro pipeline and Chatterbox model caches are not reentrant and are never shared by two files at once.",
         "On macOS (v0.8.x P2) there is at most one local-engine worker process; it stays loaded between the files of a run and while paused, choosing a voice of another engine releases it unless it is serving a run, and closing the app ends it with the app's other owned children.",
         "On macOS (v0.8.x P5-D) an engine switch's close asks the worker to exit, waits for that exit without reaping it, then ends its process group and only then reaps it: nothing the worker started outlives it, and output held open by a leftover cannot hang the close.",
-        "On macOS (v0.8.x P5-D-R1) choosing a voice of another engine also retires a worker that has already exited on its own -- its process group is ended, then it is reaped, off the panel's thread -- instead of leaving what it started to the next run of its engine or the app's end; and a worker whose identity could not be recorded when it started is never admitted: its group is never signalled, its leader alone is ended through Popen's guarded kill before it runs and reaped, and the file fails saying the voice engine could not be started under the app's control."
+        "On macOS (v0.8.x P5-D-R1) choosing a voice of another engine also retires a worker that has already exited on its own -- its process group is ended, then it is reaped, off the panel's thread -- instead of leaving what it started to the next run of its engine or the app's end; and a worker whose identity could not be recorded when it started is never admitted: its group is never signalled, its leader alone is ended through Popen's guarded kill before it runs and reaped, and the file fails saying the voice engine could not be started under the app's control.",
+        "v0.8.2 Phase 8: each local-engine worker's TMPDIR/TEMP/TMP is a folder its host made for it in the app's temp folder and removes once the worker is confirmed ended (Cancel, a kill, an engine switch, the app's orderly end), so the phonemizer's eSpeak library copies never outlive it; nothing else in the temp folder is touched and the installation's eSpeak fallback link stays in the app's temp folder. On Windows (the Phase 8 Windows follow-up, found natively) the folder is removed only once every process of the worker's job -- the venv launcher's interpreter included, which ends after the job already counts it ended -- is proved ended by its own handle (bounded); a member not proved ended leaves the folder, noted, never a removal that cannot have happened"
       ],
       "selection": [
         "files/tests/test_worker_limits.py",
@@ -4584,6 +4596,42 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_worker_limits.py::test_local_engines_stay_at_one_file_on_any_machine[100-omnivoice-OmniVoice]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_a_workers_temporary_copy_never_outlives_the_worker[cancel]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_a_workers_temporary_copy_never_outlives_the_worker[kill]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_a_workers_temporary_copy_never_outlives_the_worker[close]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_a_reused_worker_keeps_its_temporary_folder_and_the_next_worker_gets_a_new_one"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_the_espeak_fallback_link_stays_in_the_apps_temp_folder_not_the_workers"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_the_apps_orderly_end_gives_a_warm_worker_its_own_exit_and_removes_its_folder"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_the_folder_is_removed_only_when_every_process_of_the_worker_has_ended[all-ended]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_the_folder_is_removed_only_when_every_process_of_the_worker_has_ended[none-recorded]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_the_folder_is_removed_only_when_every_process_of_the_worker_has_ended[one-still-ending]"
           }
         ]
       },
@@ -29799,7 +29847,7 @@
     "scripts/tts/ffmpeg_watch.py": "cb4a685e0c3e56c3967abae95a87389c355dd1fbfdf88357b1a5923b3dddc192",
     "scripts/tts/generate_voice_samples.py": "a8dcf9947fb3a215f51f14c0544d0df836817a48f207c431454df3704866a72e",
     "scripts/tts/kokoro_synth.py": "f673d839aa52fd6544d93fe8b26b1fb1fb282cae608ee7566f09fb7915725da0",
-    "scripts/tts/local_engine_host.py": "03e518967224c0c4964fc2500c8153503040fbea68e6f0b1aad9aab19dae8fa6",
+    "scripts/tts/local_engine_host.py": "7c34e7b736d51706831952869e0214d0e243789ce4c349c5455bdf8715813432",
     "scripts/tts/local_engine_worker.py": "772eb6298483867d57b42cbe9441bf06328f9bda53307bc4bccf388975638702",
     "scripts/tts/model_assets.py": "71655dda37e1648f82778b640446c4af839503007b0f1be905e050eb0fb48f94",
     "scripts/tts/omnivoice_runtime.py": "ca671fb3c5270d6c1576dd9fafe440fe9ba956adcafb011e6a83fa300f08c940",
@@ -29818,7 +29866,7 @@
     "scripts/tts/qwen3_clone_setup.py": "58d4109a90738a13cafb5c4ab14a4fb7deebf04d07baa905ab78df2d90049471",
     "scripts/tts/qwen3_clone_setup_ui.py": "a987c97ecb77ac9ae162ebea4784e08104fdc63a2e2589fdb786fabf8554e4b2",
     "scripts/tts/qwen3_install_ui.py": "c35b9278ef2e2338385a6f4e7a01bea9bdee10f718116ec086d98103889185c0",
-    "scripts/tts/qwen3_process.py": "bd5f6b222e4b1a2eec8de7394eadcc1a81ce50db809401b4788ded09ee7c189c",
+    "scripts/tts/qwen3_process.py": "4fd572bbf25a545fe5ebf7547c25185d8b4c8d8fed83a4676d82bf216a51044b",
     "scripts/tts/qwen3_runtime.py": "972136251f67318b534b70a7a28d97c9caa26c9be36b7a751cbf361d43efdba0",
     "scripts/tts/qwen3_setup.py": "128aca694830d178f26620152360550ba40a5ae8914c3c683c844fe4e98794f1",
     "scripts/tts/qwen3_synth.py": "5268d3b7e2a8096de6696d75c6056b04ca124ffd04d3773ee87f5aa3689687aa",

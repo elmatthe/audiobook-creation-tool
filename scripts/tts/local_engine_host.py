@@ -637,7 +637,10 @@ class WorkerHost:
         with contextlib.suppress(OSError, ValueError, AttributeError):
             proc.stdin.close()  # type: ignore[union-attr]
         job = getattr(proc, "act_job", None)
+        members: list = []
         if job is not None:
+            with contextlib.suppress(OSError, AttributeError):
+                members = job.member_handles()  # every process of the job, by handle, before it is ended
             with contextlib.suppress(OSError):
                 job.terminate()
         else:  # never admitted without one (require_job): only a test's stand-in gets here
@@ -647,6 +650,12 @@ class WorkerHost:
             returncode = proc.wait(timeout=GROUP_END_BOUND_S + REAP_BOUND_S)
         except subprocess.TimeoutExpired:
             returncode = None
+        # v0.8.2 Phase 8, found natively on Windows: the job counts its processes ended, and the venv launcher (this
+        # Popen) has exited, while the interpreter it started -- the one holding the engine's libraries mapped -- is
+        # still ending, so the worker's temporary folder could not be removed yet. Each member's own end is waited for
+        # (bounded); only a worker all of whose processes are proved ended has its folder removed (_retired).
+        proc.act_members_ended = (  # type: ignore[attr-defined]
+            qwen3_process.wait_members_ended(members, REAP_BOUND_S) if members else None)
         qwen3_process.release(proc)  # closes the job's handle: anything still in it is killed with it
         return (child_ownership.GROUP_ENDED if returncode is not None else child_ownership.GROUP_REMAINING), returncode
 
@@ -667,8 +676,11 @@ class WorkerHost:
         if not _on_windows():  # Windows registers no worker with a containment owner (a Job Object holds it)
             with contextlib.suppress(Exception):
                 self._containment().forget(proc)
-        if returncode is not None:  # ended and reaped: nothing of it can still be using its temporary folder
+        if returncode is not None and getattr(proc, "act_members_ended", None) is not False:
+            # ended and reaped -- on Windows every process of its job too -- so nothing of it still uses that folder
             self._remove_temp(proc)
+        elif returncode is not None:  # Windows: a member of its job not proved ended in time; the folder is left
+            self._note("temp-kept", pid=proc.pid, folder=str(getattr(proc, "act_temp", None)))
         self._proc = None
         self.loaded.clear()
         retired = child_ownership.Retired(returncode=returncode, group=group, output_open=output_open)

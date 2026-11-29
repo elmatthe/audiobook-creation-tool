@@ -700,8 +700,9 @@ def test_a_workers_temporary_copy_never_outlives_the_worker(stub, system_temp, h
     """The phonemizer copies its eSpeak library into a new temporary folder per worker and removes it only at a normal
     exit, which Cancel and the app's exit never give it (Phase 8 finding, both platforms)."""
     host = stub("ok", seconds=10.0 if how == "cancel" else 0.0, tempcopy=True)
-    copy = Path(host.load({"lang_code": "a"})["tempdir"])
-    assert (copy / "libstub-espeak.dylib").is_file()
+    loaded = host.load({"lang_code": "a"})
+    copy = Path(loaded["tempdir"])
+    assert Path(loaded["tempcopy"]).is_file() and Path(loaded["tempcopy"]).parent == copy
     own = copy.parent
     assert own.parent == system_temp and own.name.startswith("act-kokoro-worker-"), \
         "the worker's temporary folder is a fresh one the host made in the app's temp folder"
@@ -718,6 +719,34 @@ def test_a_reused_worker_keeps_its_temporary_folder_and_the_next_worker_gets_a_n
     host.kill("cancel")
     second = Path(host.load({"lang_code": "a"})["tempdir"]).parent
     assert second != first and second.is_dir() and not first.exists()
+
+
+@pytest.mark.parametrize("members_ended", [True, None, False], ids=["all-ended", "none-recorded", "one-still-ending"])
+def test_the_folder_is_removed_only_when_every_process_of_the_worker_has_ended(tmp_path, members_ended):
+    """v0.8.2 Phase 8 Windows follow-up, found natively: the job counted its processes ended while the venv launcher's
+    interpreter -- the one with the eSpeak library copies mapped -- was still ending, so the removal failed silently and
+    the folder stayed. Now the host waits for each member's own end; a worker with a member not proved ended keeps its
+    folder, and says so, instead of a removal that cannot have happened."""
+    from shared import child_ownership
+
+    folder = tmp_path / "act-kokoro-worker-temp-x"
+    (folder / "tmpcopy").mkdir(parents=True)
+    (folder / "tmpcopy" / "espeak-ng.dll").write_bytes(b"\0")
+
+    class Ended:
+        pid, returncode, stdout, stderr = 4242, 1, None, None
+        act_temp = folder
+        act_members_ended = members_ended
+
+    host = hosts.WorkerHost("kokoro", sample_rate=24000, owner=object())
+    proc = host._proc = Ended()
+    host._retired(proc, child_ownership.GROUP_ENDED, 1)
+    if members_ended is False:
+        assert folder.is_dir(), "a folder a still-ending process may hold is never reported removed"
+        assert [e.name for e in host.history] == ["temp-kept"]
+    else:
+        assert not folder.exists()
+        assert "temp-kept" not in [e.name for e in host.history]
 
 
 def test_the_espeak_fallback_link_stays_in_the_apps_temp_folder_not_the_workers(stub, system_temp):

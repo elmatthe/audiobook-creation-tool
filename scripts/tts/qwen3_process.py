@@ -86,7 +86,39 @@ def _kernel32():
                                             ctypes.POINTER(wintypes.DWORD)]
     k.CloseHandle.restype = wintypes.BOOL
     k.CloseHandle.argtypes = [wintypes.HANDLE]
+    k.OpenProcess.restype = wintypes.HANDLE
+    k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k.IsProcessInJob.restype = wintypes.BOOL
+    k.IsProcessInJob.argtypes = [wintypes.HANDLE, wintypes.HANDLE, ctypes.POINTER(wintypes.BOOL)]
+    k.WaitForSingleObject.restype = wintypes.DWORD
+    k.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
     return k
+
+
+_JOB_OBJECT_BASIC_PROCESS_ID_LIST_CLASS = 3
+_SYNCHRONIZE = 0x00100000
+_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+_WAIT_OBJECT_0 = 0
+#: Room for this many members in one process-id query; a worker's job holds three (the venv launcher, its interpreter
+#: and their console host).
+_MEMBER_QUERY_LIMIT = 64
+
+
+def wait_members_ended(members: list, timeout_s: float) -> bool:
+    """Wait, within *timeout_s* in all, until every process of *members* (:meth:`ProcessJob.member_handles`) has really
+    ended -- its own handle signalled -- and close those handles. True when all of them ended in time (also for none).
+    v0.8.2 Phase 8, found natively: a job counts its processes ended before the last of them has finished ending."""
+    k = _kernel32()
+    deadline = time.monotonic() + max(0.0, timeout_s)
+    ended = True
+    for _pid, handle in members:
+        try:
+            remaining_ms = max(0, int((deadline - time.monotonic()) * 1000))
+            if k.WaitForSingleObject(handle, remaining_ms) != _WAIT_OBJECT_0:
+                ended = False
+        finally:
+            k.CloseHandle(handle)
+    return ended
 
 
 class ProcessJob:
@@ -122,6 +154,34 @@ class ProcessJob:
                                                  ctypes.byref(info), ctypes.sizeof(info), None):
             raise OSError(ctypes.get_last_error(), "QueryInformationJobObject failed")
         return int(info.ActiveProcesses), int(info.TotalProcesses)
+
+    def member_handles(self) -> list:
+        """``[(pid, handle)]`` for every process in this job now, each handle opened only to wait on it and proved to be
+        of a process in this job (``IsProcessInJob``), so an id reused meanwhile is never waited on. The caller closes
+        them (:func:`wait_members_ended`). Empty when the job is closed or cannot be read."""
+        if not self.handle:
+            return []
+
+        class _ProcessIdList(ctypes.Structure):
+            _fields_ = [("NumberOfAssignedProcesses", wintypes.DWORD), ("NumberOfProcessIdsInList", wintypes.DWORD),
+                        ("ProcessIdList", ctypes.c_size_t * _MEMBER_QUERY_LIMIT)]
+
+        ids = _ProcessIdList()
+        if not self._k.QueryInformationJobObject(self.handle, _JOB_OBJECT_BASIC_PROCESS_ID_LIST_CLASS,
+                                                 ctypes.byref(ids), ctypes.sizeof(ids), None):
+            return []
+        members = []
+        for index in range(min(int(ids.NumberOfProcessIdsInList), _MEMBER_QUERY_LIMIT)):
+            pid = int(ids.ProcessIdList[index])
+            handle = self._k.OpenProcess(_SYNCHRONIZE | _PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+            if not handle:
+                continue  # already gone
+            inside = wintypes.BOOL(False)
+            if self._k.IsProcessInJob(handle, self.handle, ctypes.byref(inside)) and inside.value:
+                members.append((pid, handle))
+            else:
+                self._k.CloseHandle(handle)
+        return members
 
     def close(self) -> None:
         """Closing the last handle kills any member still alive (KILL_ON_JOB_CLOSE)."""

@@ -15,8 +15,10 @@ lifeline thread is watching before this file is read. Behaviour comes from ``ACT
 * ``root`` (v0.8.2 Phase 5C): the copy whose Kokoro runtime-use lock the worker holds (a test's own folder); without
   it the worker holds none, so a test never touches the repository's ``files/runtime-data``.
 * ``tempcopy`` (v0.8.2 Phase 8): on load, copy a library-like file into a new ``tempfile.mkdtemp()`` folder and report
-  that folder as ``tempdir`` -- what Kokoro's phonemizer does with its eSpeak library -- with no cleanup of its own;
-  also report where eSpeak's temporary fallback root would be (``espeak_temp_root``).
+  that folder as ``tempdir`` and the copy as ``tempcopy`` -- what Kokoro's phonemizer does with its eSpeak library --
+  with no cleanup of its own; also report where eSpeak's temporary fallback root would be (``espeak_temp_root``). On
+  Windows the copy is a real library (the interpreter's own ``sqlite3.dll``) loaded from the copy, so it stays mapped
+  until the worker's process has really ended (the Phase 8 Windows follow-up).
 
 v0.8.2 Phase 5C: it also runs on Windows, where the host starts it in a Job Object of its own; there ``grandchild``
 starts a child process of the worker's own (recorded) and then blocks, so a test can prove the whole job is ended.
@@ -39,6 +41,7 @@ from tts import local_engine_worker as worker  # noqa: E402
 
 BEHAVIOUR = json.loads(os.environ.get("ACT_STUB_BEHAVIOUR", "{}"))
 MODE = BEHAVIOUR.get("mode", "ok")
+_LOADED: list = []  # ``tempcopy`` on Windows: the loaded copy stays mapped for the worker's lifetime
 
 
 def _record(request: dict) -> None:
@@ -80,8 +83,21 @@ class StubAdapter:
             import tempfile
 
             folder = tempfile.mkdtemp()
-            Path(folder, "libstub-espeak.dylib").write_bytes(b"\0" * 4096)
+            if sys.platform == "win32":
+                # v0.8.2 Phase 8 Windows: a real library copied and LOADED from the copy, as the phonemizer loads its
+                # eSpeak library -- Windows cannot delete a file that a process still has mapped, so the copy goes
+                # only once every process of the worker (the venv launcher's interpreter included) has really ended.
+                import ctypes
+                import shutil
+
+                copy = Path(folder, "libstub-espeak.dll")
+                shutil.copyfile(Path(sys.base_prefix, "DLLs", "sqlite3.dll"), copy)
+                _LOADED.append(ctypes.CDLL(str(copy)))
+            else:
+                copy = Path(folder, "libstub-espeak.dylib")
+                copy.write_bytes(b"\0" * 4096)
             info["tempdir"] = folder
+            info["tempcopy"] = str(copy)
             from shared import espeak_data
 
             info["espeak_temp_root"] = str(espeak_data.candidate_roots()[-1])
