@@ -28188,6 +28188,7 @@
       "dialog:scripts/artwork/cover_resizer.py::CoverResizerUI.start_resize::messagebox.showerror:Bad size": "ACT.COVER.SIZE",
       "dialog:scripts/artwork/cover_resizer.py::CoverResizerUI.start_resize::messagebox.showwarning:No files": "ACT.COVER.RUN",
       "dialog:scripts/artwork/m4b_artwork_ui.py::ask_artwork::filedialog.askopenfilename:title": "ACT.MAKER.ARTWORK",
+      "dialog:scripts/launcher.py::_show_startup_error::messagebox.showerror:title": "ACT.LAUNCHER.STARTUP",
       "dialog:scripts/m4b/converter/m4b_converter.py::M4BConverterUI._choose_files::filedialog.askopenfilenames:Select .m4b files": "ACT.CONVERTER.IMPORT",
       "dialog:scripts/m4b/converter/m4b_converter.py::M4BConverterUI._choose_folder::filedialog.askdirectory:Select a folder of .m4b files": "ACT.CONVERTER.IMPORT",
       "dialog:scripts/m4b/converter/m4b_converter.py::M4BConverterUI.open_outdir::messagebox.showerror:Output folder": "ACT.CONVERTER.OUTPUT-FOLDER",
