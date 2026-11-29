@@ -984,31 +984,41 @@ def test_setup_started_again_runs_this_same_program_with_the_same_arguments_and_
 # --------------------------------------------------------------------------- the README says what the code does
 def section() -> str:
     start = README.index("### " + lp.README_SECTION)
-    return README[start:README.index("First run opens a setup window", start)]
+    return README[start:README.index("\n## ", start)]
 
 
-def test_the_readme_has_the_path_length_section_under_download_install_before_the_first_run_instructions():
+#: v0.8.2 Phase 7: the README became a user guide; the release notes and verification records of v0.7.3 to v0.8.1 it
+#: held moved, verbatim, to this file (still pinned below, where their facts now live).
+RELEASE_HISTORY = (REPO / "files" / "release-history" / "ACT-README-Release-History-v0.7.3-to-v0.8.1.md").read_text(
+    encoding="utf-8")
+
+
+def test_the_readme_has_the_path_length_section_in_the_windows_instructions_before_the_first_run():
     assert README.count(lp.README_SECTION) == 1
-    assert README.index("## Download / Install") < README.index("### " + lp.README_SECTION) \
-        < README.index("First run opens a setup window") < README.index("## What's new in v0.8.0")
+    assert README.index("## Windows: unblock, extract and start") < README.index("### " + lp.README_SECTION) \
+        < README.index("## macOS: extract, open and start") < README.index("## First run")
 
 
 def test_the_readme_states_the_limits_the_installer_enforces_for_both_windows_configurations():
     text = section()
-    assert f"| Default Windows (long paths off) | {APP.default} characters or fewer | {OMNI.default} characters or fewer |" \
-        in text
-    assert f"| \"Enable Win32 long paths\" switched on | {APP.long_paths} characters or fewer | " \
-           f"{OMNI.long_paths} characters or fewer |" in text
+    cbx = lp.CHATTERBOX_LIMITS
+    assert (f"| Default Windows (long paths off) | {APP.default} characters or fewer | {OMNI.default} characters or fewer"
+            f" | {cbx.default} characters or fewer |") in text
+    assert (f"| \"Enable Win32 long paths\" switched on | {APP.long_paths} characters or fewer | "
+            f"{OMNI.long_paths} characters or fewer | {cbx.long_paths} characters or fewer |") in text
+    # v0.8.2 Phase 7: a column for every engine the first-run page names as deeper than the app (Chatterbox Turbo's
+    # own rule since 5D; the v0.8.1 README still put Chatterbox under the app's limits)
+    header = text[text.index("| Windows setting |"):].splitlines()[0]
+    assert all(f"| With {name} |" in header for name, _key in lp.DEEPER_ENGINES)
     assert "this app's own limits, enforced by its setup" in text and "not general Windows limits" in text
     # R2: the limits are in Windows' own units, and the README says so in words a person can use
     assert "Windows counts a few characters, such as emoji, as two" in text
     # the limits are measured and enforced; what was installed and run for real is narrower and is said apart
     assert "tested limits" not in text
-    assert "measured depth of the deepest files in two real installations" in text
-    assert "one Windows 11 computer with long paths switched on, in folders of 89 and 102 characters" in text
-    assert "No installation has yet been run for real on a computer with long paths off" in text
+    assert "measured depth of the deepest files in real installations" in text
+    assert "real installations have run only on one Windows 11 computer with long paths switched on" in text
     assert "checks the folder before it downloads the app's packages or any voice" in text
-    assert "Only the app's own Python, about 46 MB, may already have been fetched" in text
+    assert "Only the app's package tool and its own Python, about 16 MB and 46 MB, may already have been fetched" in text
 
 
 def test_the_readme_recommends_a_short_folder_first_and_explains_the_optional_setting_plainly():
@@ -1029,28 +1039,25 @@ def test_the_readme_recommends_a_short_folder_first_and_explains_the_optional_se
     # the real change through Windows' approval prompt is still an open qualification item, and the README says so
     assert "has not yet been tried for real on a computer where the setting is off" in text
     assert "tested only with the Windows setting simulated" in text
-    assert "v0.8.0 was released without that check" in text
 
 
-def test_the_readme_gives_no_command_or_script_that_changes_the_setting_and_names_the_open_items_of_the_release():
+def test_the_readme_gives_no_command_or_script_that_changes_the_setting_and_the_release_history_is_kept():
     lowered = README.lower()
     for command in ("reg add", "reg.exe add", "set-itemproperty", "new-itemproperty", ".reg file", "regedit /s"):
         assert command not in lowered, command
-    # v0.8.1 is the current release for Windows and macOS (one shared version). The earlier Windows v0.8.0 stays linked as
-    # the previous release. The macOS revision v0.8.0+macos.1 was never tagged or published, so it is NOT linked (no dead link).
-    assert "v0.8.1 is the current release for Windows and macOS" in README and "(v0.8.0)" in section()
-    assert "in development" not in section() and "there is no v0.8.1 download" not in README
-    assert README.count("releases/download/v0.8.1/AudiobookTool-Windows-v0.8.1.zip") == 1
-    assert README.count("releases/download/v0.8.1/AudiobookTool-MacOS-v0.8.1.zip") == 1
-    assert "releases/download/v0.8.1/AudiobookTool-MacOS-v0.8.1-macos" not in README
-    assert README.count("releases/download/v0.8.0/AudiobookTool-Windows-v0.8.0.zip") == 1
-    assert "releases/download/v0.8.0/AudiobookTool-MacOS" not in README and "AudiobookTool-MacOS-v0.8.0.zip" not in README
-    assert "releases/download/v0.8.0-macos.1" not in README and "AudiobookTool-MacOS-v0.8.0-macos.1.zip" not in README
-    # the v0.8.1 gallery claim and review verdict are stated exactly
-    assert "exactly **28 published previews** in v0.8.1" in README and "PASS WITH LIMITATIONS" in README
-    open_items = README[README.index("## Release verification and what is not yet qualified"):]
-    open_items = open_items[:open_items.index("\n## ", 1)]
+    # v0.8.2 Phase 7: the README describes v0.8.2 and links the Releases page, never an asset URL of a release that is
+    # not published yet (the v0.8.2 assets exist only after the owner publishes them) and never a dead macOS revision.
+    assert "This README describes **v0.8.2**" in README
+    assert "https://github.com/elmatthe/audiobook-creation-tool/releases)" in README
+    assert "releases/download/" not in README and "in development" not in section()
+    assert "## Release verification" not in README and "What's new in v0.8" not in README
+    # the moved records keep the v0.8.1 gallery claim, the review verdict and the open long-path items exactly
+    assert "the published gallery still has **28 previews**" in RELEASE_HISTORY and "PASS WITH LIMITATIONS" in RELEASE_HISTORY
+    assert "Short samples of 28 voices" in README and "The six OmniVoice voices have no samples yet." in README
+    open_items = RELEASE_HISTORY[RELEASE_HISTORY.index("## Release verification and what is not yet qualified"):]
+    open_items = open_items[:open_items.index("\n## Earlier", 1)]
     assert "on a computer where the setting is off" in open_items and "with long paths off" in open_items
+    assert "ACT-README-Release-History-v0.7.3-to-v0.8.1.md" in README
 
 
 @pytest.mark.parametrize("length, named", [

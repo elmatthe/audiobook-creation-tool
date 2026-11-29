@@ -1,71 +1,77 @@
 """Developer release-packaging helper — NOT part of the running application.
 
-Run this by hand from a dev checkout to produce the distributable zips:
+Run this by hand from a dev checkout (it needs Git; the application never does):
 
-    python scripts/shared/release.py
+    python scripts/shared/release.py build              # a candidate pair from HEAD, under dist/candidates/
+    python scripts/shared/release.py promote <folder>    # publish one qualified candidate pair, all or nothing
 
-It builds two archives under ``<repo-root>/dist/``:
+``build`` (also what the script does with no arguments) packages **one exact commit**: HEAD, resolved once. Every
+member is read from that commit's Git tree -- the blob bytes, never the working tree's -- so a checkout with CRLF
+conversion and one with LF package the same bytes, and nothing of the working tree (its files, their timestamps or
+modes) reaches an archive (v0.8.2 Phase 7). The one transformation is the repository's own declared checkout form for
+Windows batch files: ``.gitattributes`` says ``*.bat`` and ``*.cmd`` are ``text eol=crlf``, so their lone LFs become
+CRLF exactly as a checkout writes them (cmd.exe misparses an LF-only batch file); the build refuses if the committed
+``.gitattributes`` stops saying so. The build still refuses while a packaged path has uncommitted changes, so a
+candidate is never mistaken for the state of a dirty working tree.
 
-    dist/AudiobookTool-Windows-vX.Y.Z.zip
-    dist/AudiobookTool-MacOS-vX.Y.Z.zip
+Two archives per candidate:
 
-(``vX.Y.Z`` is :func:`release_tag`: a version with build metadata, ``0.8.0+macos.1``, is named after its tag,
-``v0.8.0-macos.1``, because GitHub rewrites ``+`` in release asset names.) Which of the two an ordinary build makes is
-``RELEASE_OS_NAMES``.
+    AudiobookTool-Windows-vX.Y.Z.zip
+    AudiobookTool-MacOS-vX.Y.Z.zip
 
-Since v0.5.0 there is a single cross-platform code tree (``scripts``),
-so both archives contain the same ``scripts/`` folder; they differ only in which
-double-click launcher sits at the archive root (``.bat`` vs ``.command``), plus
-``README.md`` and the committed ``config.toml``. All machine-specific /
-regenerable artifacts (venv, caches, dev assets and runtime data — recreated on
-first run) are excluded. Exactly 18 named clone reference WAVs ship from
-``files/Cloned-Voice-Uploads/<Engine>/`` (v0.8.0: six per cloned engine, one copy
-each -- Chatterbox, Qwen3 and OmniVoice each have their own); nothing loose at that
-folder's root, nothing from the pre-v0.7.0 ``files/Chatterbox-Voice-Uploads/`` folder
-and no other ``files/`` content ships.
-The version string comes from the single
-source of truth in ``version.py``.
+(``vX.Y.Z`` is :func:`release_tag` of the **committed** ``scripts/shared/version.py``: a version with build metadata,
+``0.8.0+macos.1``, is named after its tag, ``v0.8.0-macos.1``, because GitHub rewrites ``+`` in release asset names.)
+Both carry the same ``scripts/`` tree; they differ only in which double-click launcher sits at the archive root
+(``.bat`` vs ``.command``). Exactly 18 named clone reference WAVs ship from ``files/Cloned-Voice-Uploads/<Engine>/``;
+no other ``files/`` content ships.
 
-Packaging works by **explicit scope**: the root files are a named list and
-exactly one tree (``scripts/``) is walked. Nothing is ever copied wholesale and
-then pruned, so a file this module does not name — the maintainer's unrelated
-untracked root template beside ``config.toml``, for one — cannot leak because
-somebody forgot to extend an exclusion list.
+**Deterministic archives.** Members are written in a fixed order (the root files as named, the launcher, the
+reference WAVs as named, then ``scripts/`` in Git's own path order), every member with the same timestamp
+(:data:`ZIP_DATE_TIME`), Unix as the originating system and an explicit mode (``0755`` for the launchers and for a
+file Git records as executable, ``0644`` otherwise), DEFLATE at level :data:`COMPRESS_LEVEL`, UTF-8 names, no
+directory entries, no extra fields and no comment. The same commit built again with the same Python and zlib gives
+byte-identical archives; other zlib versions may compress differently (the names, order, sizes, CRCs and contents
+stay the same), and the manifest records the toolchain.
 
-Only **committed** content ships (v0.6.6 Phase 11). Inside ``scripts/`` a file
-is packaged only if git tracks it, so local-only work in a dev checkout (the
-maintainer's uncommitted ``scripts/project-status.py`` used to land in both
-archives) stays behind whatever its name. ``main()`` also refuses to build while
-any packaged path has uncommitted changes, so an archive is always the committed
-state rather than a dirty working tree. Outside a git checkout the packager
-refuses rather than guessing.
+**Packaging by explicit scope.** The root files are a named list, the clone references are a named list, and exactly
+one tree (``scripts/``) is walked -- in the commit, not on disk. Nothing is copied wholesale and then pruned, so a file
+this module does not name cannot leak because somebody forgot an exclusion. Inside ``scripts/`` the two developer
+entry points (:data:`DEVELOPER_ONLY_SCRIPTS`) stay behind by name; anything committed there that must never ship (an
+environment, bytecode, a binary, a nested archive, folder metadata) **stops the build** rather than being dropped
+silently, as does a link, a submodule, an unsafe or duplicate member name, a missing required file or engine project,
+or a ``config.toml`` that does not say ``developer_mode = false``.
 
-**Existing archives are never replaced** (v0.6.7, audit ACT67-AUD-001). The
-packager used to delete a same-version zip before writing the new one, which
-once destroyed the local copies of published release assets; a failure part-way
-through would have left neither the old archive nor a complete new one. Now both
-destinations are checked before anything is written and the build refuses if
-either is occupied. Each archive is written to a fresh staging folder inside
-``dist/``, checked member by member against its source, and only then published
-with a hard link, which the OS refuses if the destination appeared in the
-meantime. If one platform cannot be published, the other's just-published link
-is withdrawn (only when it is still this build's own file), so a run publishes
-both archives or neither. To rebuild a version, move the old archives aside by
-hand first.
+**Candidates and promotion.** A build writes into a fresh ``dist/candidates/.building-*`` folder, checks every member
+of each archive against the committed bytes, writes ``manifest.json`` (commit, version, archive names, sizes, SHA-256,
+member counts, ZIP settings, toolchain) and only then renames that folder to ``dist/candidates/<tag>-<commit[:12]>``.
+A folder rename is atomic, so a candidate folder is always complete; an interrupted build leaves only a
+``.building-*`` folder, which is never a candidate (an ordinary failure removes its own). ``promote`` checks a
+candidate's manifest against its archives and renames the whole folder to ``dist/AudiobookTool-<tag>/``: one atomic
+rename publishes both archives or neither, and the published pair is exactly the bytes that were qualified, never a
+rebuild. Nothing in ``dist/`` is ever overwritten or deleted: an existing candidate, release folder or same-version
+archive refuses the step and is left as it was. Historical archives at the root of ``dist/`` are never touched.
 
-This module must never be imported by the launcher or any tool — it is a
-build-time developer utility only and depends on nothing inside the app.
+This module must never be imported by the launcher or any tool — it is a build-time developer utility only and
+depends on nothing inside the app (the engine registry aside, standard library only).
 """
 
 from __future__ import annotations
 
+import argparse
+import ast
+import hashlib
+import json
 import os
+import platform
+import re
 import subprocess
 import sys
 import tempfile
 import tomllib
+import unicodedata
 import zipfile
 import zlib
+from dataclasses import dataclass
 from pathlib import Path
 
 # release.py lives at <repo>/scripts/shared/release.py
@@ -75,9 +81,8 @@ SCRIPTS_DIR = SHARED_DIR.parent             # <repo>/scripts
 REPO_ROOT = SCRIPTS_DIR.parent
 DIST_DIR = REPO_ROOT / "dist"
 
-# Pull the version from the single source of truth next to this file. Running a
-# script makes its own directory sys.path[0], but be explicit so the import
-# works no matter what the current working directory is.
+# The checkout's own version, used only as the default of ``release_tag``; a build names its archives after the
+# committed ``version.py`` of the commit it packages.
 sys.path.insert(0, str(SHARED_DIR))
 from version import VERSION  # noqa: E402
 
@@ -87,8 +92,7 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(1, str(SCRIPTS_DIR))
 from tts.engines import registry as _engines  # noqa: E402
 
-# v0.8.1: one shared source again, so the ordinary build makes both archives. (0.8.0+macos.1, D16, was the macOS-only
-# revision of v0.8.0 and made the macOS archive alone; the published Windows v0.8.0 came from d1701e9.)
+# v0.8.1: one shared source again, so the ordinary build makes both archives.
 RELEASE_OS_NAMES = ("Windows", "MacOS")
 
 # Per OS: the launcher that belongs at the archive root.
@@ -97,28 +101,17 @@ ENTRY_FILES = {
     "MacOS": "Setup_and_Run-audiobook-creation-tool.command",
 }
 
-# Root files shipped verbatim in both archives, in the order they are written.
-# ``config.toml`` is packaged byte-for-byte as committed — the packager never
-# generates, edits or substitutes it, and a clean extraction reads its documented
-# defaults from the archive root.
-# ``LICENSE`` (v0.8.0 macOS Revision 1) is the complete, unmodified GNU GPL v3 text. The project inherits GPL-3.0 from
-# epub2tts-edge (README, Credits / License), and a distributed copy has to carry the licence itself, not only a link.
-# Like every root file it must be tracked and committed: ``_write_archive`` refuses an untracked one.
-# ``pyproject.toml`` and ``uv.lock`` (v0.8.2 Phase 4, transitional rule 8): the base environment's project and lock,
-# which setup installs through uv. Without them a release cannot build its environment, so they ship in both archives.
-# (The Python download pin, ``scripts/shared/python-downloads.json``, ships with the tracked ``scripts/`` tree.)
+# Root files shipped in both archives, in the order they are written, each the committed blob byte for byte.
+# ``config.toml`` is never generated or edited; ``LICENSE`` is the complete GNU GPL v3 text (the project inherits
+# GPL-3.0 from epub2tts-edge, and a distributed copy carries the licence itself); ``pyproject.toml`` and ``uv.lock``
+# (v0.8.2 Phase 4) are the base environment's project and lock, without which a copy cannot build its environment.
 ROOT_FILES = ("README.md", "config.toml", "LICENSE", "pyproject.toml", "uv.lock")
 # v0.8.2 Phase 5A (transitional rule 8): each engine that installs into its own ``.venv-engines/<engine>`` through uv
-# ships its project and lock (Qwen3: ``scripts/tts/engines/qwen3/``; OmniVoice since 5B:
-# ``scripts/tts/engines/omnivoice/``, beside its model-integrity manifest ``scripts/tts/omnivoice_manifest.json``).
-# They travel with the tracked ``scripts/`` tree; an archive without any of them is refused, because that engine could
-# not be installed from it.
+# ships its project and lock with the ``scripts/`` tree; a commit without any of them is refused.
 ENGINE_PROJECT_FILES = tuple(f"{project}/{name}" for project in _engines.TABLES.engine_projects.values()
                              for name in ("pyproject.toml", "uv.lock"))
 
-# CLOSED ALLOWLIST: never walk files/ or the reference directory. MP3 originals,
-# extra recordings, transcripts, the owner's upload archive, derivatives and caches
-# are not distributable assets. v0.8.0 (owner decision 2026-11-13): each cloned
+# CLOSED ALLOWLIST: never walk files/ or the reference directory. v0.8.0 (owner decision 2026-11-13): each cloned
 # engine's own six recordings, by exact name, in its own folder.
 REFERENCE_ASSETS = (
     "files/Cloned-Voice-Uploads/Chatterbox/Chatterbox - Female 1.wav",
@@ -141,52 +134,164 @@ REFERENCE_ASSETS = (
     "files/Cloned-Voice-Uploads/Qwen3/Qwen3 - Male 4.wav",
 )
 
-# Directory names that are excluded wherever they appear in the tree.
-# Every Python environment lives at the repository root, outside the ``scripts/`` tree the packager walks, so none
-# can be reached in the first place: the app's ``.venv``, with the two optional engines earlier versions held inside
-# it -- Qwen3-TTS at ``.venv/engines/qwen3`` (v0.7.0 P04C to v0.8.1) and OmniVoice at ``.venv/engines/omnivoice``
-# (v0.8.0-v0.8.1, owner decision 2026-11-13) -- the engines' own ``.venv-engines`` beside it (v0.8.2), the older
-# ``.venv-qwen3`` beside it (v0.6.7 CP6, still used where it is the only engine), the earlier ``.venv-omnivoice`` beside
-# it (never used; only retired), the bootstrap's set-aside ``.venv.replaced*``/``.venv.discarded*`` during a repair,
-# and the owner's preserved ``*.act67-preserved-*`` copies. They are named here too -- exactly, or by the prefixes below -- so that a
-# copy force-committed under ``scripts/`` or a future widening of the walk can never package a multi-gigabyte
-# environment by accident.
-# v0.8.2 Phase 5A: the environment folders come from the engine registry: ``.venv``, ``.venv-engines`` (every
-# independent engine environment: Qwen3 since Phase 5A, OmniVoice since 5B) and the earlier versions' ``.venv-qwen3``
-# and ``.venv-omnivoice``.
+# The only tree walked, and the only one Git is asked about besides the named files.
+PACKAGED_TREE = "scripts"
+VERSION_FILE = "scripts/shared/version.py"
+# The committed attributes whose checkout form the packager reproduces (see the module docstring).
+ATTRIBUTES_FILE = ".gitattributes"
+CRLF_SUFFIXES = (".bat", ".cmd")
+CRLF_ATTRIBUTE_LINES = ("*.bat text eol=crlf", "*.cmd text eol=crlf")
+
+# What must never be committed under ``scripts/`` for a release: a committed one stops the build. Every Python
+# environment lives at the repository root -- the app's ``.venv``, the engines' ``.venv-engines``, the earlier versions'
+# ``.venv-qwen3``/``.venv-omnivoice`` (all from the engine registry) and the bootstrap's set-aside ``.venv.*`` -- so none
+# is reached by the walk in the first place; they are named here so that a copy force-committed under ``scripts/`` can
+# never package a multi-gigabyte environment by accident.
 EXCLUDED_DIR_NAMES = {*_engines.TABLES.environment_folders, "__pycache__", ".pytest_cache"}
-# Directory-name prefixes excluded wherever they appear: ``.venv.replaced``, ``.venv.discarded-…``,
-# ``.venv-qwen3.act67-preserved-…`` and the like.
 EXCLUDED_DIR_PREFIXES = (".venv.", ".venv-")
-# File suffixes that are always excluded.
-EXCLUDED_SUFFIXES = {".pyc", ".pyo", ".pyd"}
+EXCLUDED_SUFFIXES = {".pyc", ".pyo", ".pyd", ".exe", ".dll", ".so", ".dylib",
+                     ".zip", ".whl", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".7z", ".rar"}
+EXCLUDED_FILE_NAMES = {".DS_Store", "Thumbs.db", "desktop.ini"}
 # Tracked developer entry points under scripts/ that the application never imports or runs (v0.6.7, audit
-# ACT67-AUD-012): this packager (needs .git) and the voice-sample evaluation helper (needs files/dev-tools). The
-# verification gate moved to files/dev-work/verification-gate in v0.7.2 and cannot ship: nothing under files/ is walked.
-# Named exactly, so nothing else can be dropped by accident; each is repo-relative POSIX.
+# ACT67-AUD-012): this packager (needs Git) and the voice-sample evaluation helper (needs files/dev-tools). Named
+# exactly, so nothing else can be dropped by accident; each is repo-relative POSIX.
 DEVELOPER_ONLY_SCRIPTS = frozenset({
     "scripts/shared/release.py",
     "scripts/tts/generate_voice_samples.py",
 })
-# Exact file names that are always excluded, wherever they appear in the tree.
-# Folder-metadata artifacts a real OS drops just from browsing a folder in
-# Finder/Explorer -- gitignored (never committed), so they cannot be relied on
-# to be absent from a real dev checkout at packaging time, the way a v0.6.5
-# Phase 8 real-Mac packaging run found (scripts/.DS_Store on a checkout that
-# had simply been opened in Finder).
-EXCLUDED_FILE_NAMES = {".DS_Store", "Thumbs.db"}
+
+# Git tree modes: a regular file and an executable one are packaged; a link (120000) or a submodule (160000) is not.
+MODE_FILE = "100644"
+MODE_EXECUTABLE = "100755"
+#: Every member's timestamp. A fixed value, not the commit's date, so the same packaged content always gives the same
+#: bytes (a documentation-only commit changes nothing in an archive). 1980-02-01, not the ZIP epoch itself, so no
+#: extractor's time-zone handling can push it before 1980.
+ZIP_DATE_TIME = (1980, 2, 1, 0, 0, 0)
+COMPRESS_LEVEL = 9
+ZIP_UNIX = 3
+#: The manifest written into every candidate folder (and kept, unchanged, by promotion).
+MANIFEST_NAME = "manifest.json"
+MANIFEST_SCHEMA = 1
+CANDIDATES_DIRNAME = "candidates"
+BUILDING_PREFIX = ".building-"
+_WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),
+                     *(f"LPT{i}" for i in range(1, 10))}
+_SHA1 = re.compile(r"[0-9a-f]{40}")
 
 
 class ReleaseError(RuntimeError):
-    """The checkout cannot be packaged as it stands."""
+    """The commit cannot be packaged, or a candidate cannot be promoted, as it stands."""
 
 
+@dataclass(frozen=True)
+class Member:
+    name: str  # archive member name (repo-relative POSIX)
+    mode: int  # Unix permission bits stored for it
+    data: bytes  # exactly what the archive holds
+
+
+def release_tag(version: str = VERSION) -> str:
+    """The tag (and archive-name) form of *version*: ``v`` + the version, with SemVer build metadata joined by ``-``
+    instead of ``+`` (``0.8.0+macos.1`` -> ``v0.8.0-macos.1``). GitHub rewrites ``+`` in asset names, which would make
+    the published name differ from the audited one."""
+    return "v" + version.replace("+", "-")
+
+
+def archive_name(os_name: str, version: str = VERSION) -> str:
+    return f"AudiobookTool-{os_name}-{release_tag(version)}.zip"
+
+
+def candidate_dir_name(version: str, commit: str) -> str:
+    return f"{release_tag(version)}-{commit[:12]}"
+
+
+def release_dir_name(version: str) -> str:
+    return f"AudiobookTool-{release_tag(version)}"
+
+
+# --------------------------------------------------------------------------------------------------------------------
+#  Git: one resolved commit, its tree and its blobs
+# --------------------------------------------------------------------------------------------------------------------
+def _git(repo_root: Path, *args: str, stdin: bytes | None = None) -> bytes:
+    """Run git in *repo_root* (pathspecs literal) and return its stdout bytes; raise ReleaseError."""
+    try:
+        result = subprocess.run(["git", "-C", str(repo_root), "--literal-pathspecs", *args],
+                                input=stdin, capture_output=True)
+    except OSError as exc:  # git not installed
+        raise ReleaseError(f"git is required to package a release: {exc}") from exc
+    if result.returncode != 0:
+        raise ReleaseError(f"git {' '.join(args)} failed in {repo_root}: "
+                           f"{result.stderr.decode('utf-8', 'replace').strip()}")
+    return result.stdout
+
+
+def resolve_commit(repo_root: Path) -> str:
+    """HEAD as one full commit id; every later read uses this id, never ``HEAD`` again."""
+    if not (Path(repo_root) / ".git").exists():
+        raise ReleaseError(f"{repo_root} is not a git checkout; only a commit can be packaged.")
+    commit = _git(repo_root, "rev-parse", "--verify", "HEAD^{commit}").decode("ascii").strip()
+    if not _SHA1.fullmatch(commit):
+        raise ReleaseError(f"HEAD did not resolve to a commit id ({commit!r})")
+    return commit
+
+
+def _tree_entries(repo_root: Path, commit: str, paths) -> list[tuple[str, str, str, str]]:
+    """``(mode, type, object, path)`` for every entry at or under *paths* in *commit*, in Git's path order."""
+    raw = _git(repo_root, "ls-tree", "-r", "-z", "--full-tree", commit, "--", *paths)
+    entries = []
+    for record in raw.split(b"\0"):
+        if not record:
+            continue
+        meta, _, path = record.partition(b"\t")
+        mode, kind, oid = meta.decode("ascii").split(" ")
+        try:
+            name = path.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ReleaseError(f"a committed path is not valid UTF-8: {path!r}") from exc
+        entries.append((mode, kind, oid, name))
+    return entries
+
+
+def _read_blobs(repo_root: Path, oids) -> dict[str, bytes]:
+    """The bytes of each blob, read in one ``git cat-file --batch``."""
+    wanted = list(dict.fromkeys(oids))
+    if not wanted:
+        return {}
+    out = _git(repo_root, "cat-file", "--batch", stdin=("\n".join(wanted) + "\n").encode("ascii"))
+    blobs: dict[str, bytes] = {}
+    pos = 0
+    for oid in wanted:
+        end = out.index(b"\n", pos)
+        header = out[pos:end].decode("ascii").split(" ")
+        if len(header) != 3 or header[0] != oid or header[1] != "blob":
+            raise ReleaseError(f"git could not read blob {oid}: {' '.join(header)}")
+        size = int(header[2])
+        blobs[oid] = out[end + 1:end + 1 + size]
+        pos = end + 1 + size + 1
+    return blobs
+
+
+def uncommitted_changes(repo_root: Path) -> list[str]:
+    """Packaged paths whose working tree or index differs from HEAD (untracked files are never packaged)."""
+    scope = [PACKAGED_TREE, ATTRIBUTES_FILE, *ROOT_FILES, *ENTRY_FILES.values(), *REFERENCE_ASSETS]
+    status = _git(repo_root, "status", "--porcelain=v1", "-z", "--untracked-files=no", "--", *scope)
+    return [entry[3:].decode("utf-8", "replace") for entry in status.split(b"\0") if len(entry) > 3]
+
+
+def untracked_under_scripts(repo_root: Path) -> list[str]:
+    status = _git(repo_root, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", PACKAGED_TREE)
+    return [entry[3:].decode("utf-8", "replace") for entry in status.split(b"\0") if entry.startswith(b"?? ")]
+
+
+# --------------------------------------------------------------------------------------------------------------------
+#  What a commit packages
+# --------------------------------------------------------------------------------------------------------------------
 def _refuse_developer_mode(config_bytes: bytes, where: str) -> None:
     """An archive ships ``[development] developer_mode = false`` exactly (v0.7.0 P03D).
 
     Developer mode exposes the maintainer's transcript tools, so a developer's local ``true`` -- or a file that no
-    longer states the value at all -- must never reach a user. Checked on the source before anything is written and
-    again on the finished archive's own member.
+    longer states the value at all -- must never reach a user. Checked on the committed file before anything is written
+    and again on the finished archive's own member.
     """
     try:
         data = tomllib.loads(config_bytes.decode("utf-8"))
@@ -199,271 +304,335 @@ def _refuse_developer_mode(config_bytes: bytes, where: str) -> None:
                            f"(found {value!r}); a release never ships developer mode")
 
 
-def _git(*args: str) -> str:
-    """Run git in the repository root and return its stdout; raise ReleaseError."""
+def committed_version(source: bytes) -> str:
+    """``VERSION`` from the committed ``version.py``, read without running it."""
     try:
-        result = subprocess.run(
-            ["git", "-C", str(REPO_ROOT), *args],
-            capture_output=True, text=True, encoding="utf-8",
-        )
-    except OSError as exc:  # git not installed
-        raise ReleaseError(f"git is required to package a release: {exc}") from exc
-    if result.returncode != 0:
-        raise ReleaseError(
-            f"git {' '.join(args)} failed in {REPO_ROOT}: {result.stderr.strip()}")
-    return result.stdout
+        tree = ast.parse(source.decode("utf-8"))
+    except (UnicodeDecodeError, SyntaxError) as exc:
+        raise ReleaseError(f"{VERSION_FILE} cannot be read ({exc})") from exc
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and [getattr(t, "id", None) for t in node.targets] == ["VERSION"] \
+                and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            version = node.value.value
+            if re.fullmatch(r"\d+\.\d+\.\d+(\+[0-9A-Za-z.-]+)?", version):
+                return version
+            raise ReleaseError(f"{VERSION_FILE} holds an unusable version {version!r}")
+    raise ReleaseError(f"{VERSION_FILE} does not assign VERSION a string")
 
 
-def _tracked_scripts() -> set[str]:
-    """The repo-relative POSIX paths git tracks under ``scripts/``."""
-    if not (REPO_ROOT / ".git").exists():
-        raise ReleaseError(
-            f"{REPO_ROOT} is not a git checkout; only committed files can be packaged.")
-    return {p for p in _git("ls-files", "-z", "--", "scripts").split("\0") if p}
+def check_member_name(name: str) -> None:
+    """Refuse a name that is not a plain relative path every supported extractor writes inside its folder."""
+    if not name or name.startswith("/") or "\\" in name or ":" in name:
+        raise ReleaseError(f"unsafe archive path {name!r}: it must be relative, with '/' and no drive or stream")
+    if any(ord(c) < 32 or ord(c) == 127 for c in name):
+        raise ReleaseError(f"unsafe archive path {name!r}: it contains a control character")
+    for part in name.split("/"):
+        if part in ("", ".", ".."):
+            raise ReleaseError(f"unsafe archive path {name!r}: empty, '.' or '..' component")
+        if part != part.rstrip(" .") or any(c in '<>"|?*' for c in part):
+            raise ReleaseError(f"unsupported archive path {name!r}: Windows cannot create {part!r}")
+        if part.split(".")[0].upper() in _WINDOWS_RESERVED:
+            raise ReleaseError(f"unsupported archive path {name!r}: {part!r} is a reserved Windows name")
 
 
-def _uncommitted_changes() -> list[str]:
-    """Packaged paths whose working tree or index differs from HEAD.
-
-    Untracked files are not listed: they are never packaged in the first place.
-    """
-    scope = ["scripts", *ROOT_FILES, *ENTRY_FILES.values(), *REFERENCE_ASSETS]
-    status = _git("status", "--porcelain=v1", "-z", "--untracked-files=no", "--", *scope)
-    return [entry[3:] for entry in status.split("\0") if len(entry) > 3]
-
-
-def _write_executable(zf: zipfile.ZipFile, src: Path, arcname: str) -> None:
-    """Add *src* to the archive as *arcname* with a forced 0o755 mode.
-
-    The double-click launcher MUST be executable the instant a user extracts the
-    zip. ``ZipFile.write`` only preserves whatever mode the source file happens to
-    have, so a dev checkout that lost its +x bit (a clone with ``core.filemode``
-    off, a plain file copy) would otherwise ship a non-runnable launcher and force
-    the user to ``chmod +x``. Storing an explicit Unix mode of ``rwxr-xr-x`` makes
-    packaging robust regardless of the source file's mode; macOS Archive Utility
-    and ``unzip`` both honour the stored mode on extract.
-    """
-    zi = zipfile.ZipInfo.from_file(src, arcname)
-    # Unix attributes must be declared Unix even when building on Windows;
-    # otherwise an extractor may interpret the stored mode as DOS attributes.
-    zi.create_system = 3
-    zi.external_attr = (0o100755 << 16)  # high 16 bits = Unix st_mode (reg file + 0755)
-    zi.compress_type = zipfile.ZIP_DEFLATED
-    with open(src, "rb") as fh:
-        zf.writestr(zi, fh.read())
+def _never_packaged(name: str) -> str:
+    """Why a committed path under ``scripts/`` must not ship, or ``""``."""
+    parts = name.split("/")
+    if set(parts[:-1]) & EXCLUDED_DIR_NAMES or any(p.startswith(EXCLUDED_DIR_PREFIXES) for p in parts[:-1]):
+        return "an environment or cache folder"
+    lowered = parts[-1].lower()
+    if any(lowered.endswith(suffix) for suffix in EXCLUDED_SUFFIXES):
+        return "compiled code, a binary or an archive"
+    if parts[-1] in EXCLUDED_FILE_NAMES:
+        return "folder metadata"
+    return ""
 
 
-def _is_excluded(rel: Path) -> bool:
-    """True if *rel* (relative to the repo root) must not be packaged."""
-    parts = set(rel.parts)
-    if parts & EXCLUDED_DIR_NAMES:
-        return True
-    if any(part.startswith(EXCLUDED_DIR_PREFIXES) for part in rel.parts[:-1]):
-        return True
-    if rel.suffix in EXCLUDED_SUFFIXES:
-        return True
-    if rel.name in EXCLUDED_FILE_NAMES:
-        return True
-    return False
+def checkout_bytes(name: str, data: bytes) -> bytes:
+    """What a checkout writes for *name*: the blob itself, except a batch file's lone LFs become CRLF."""
+    if name.lower().endswith(CRLF_SUFFIXES):
+        return re.sub(rb"(?<!\r)\n", b"\r\n", data)
+    return data
 
 
-def release_tag(version: str = VERSION) -> str:
-    """The tag (and archive-name) form of *version*: ``v`` + the version, with SemVer build metadata joined by ``-``
-    instead of ``+`` (``0.8.0+macos.1`` -> ``v0.8.0-macos.1``). GitHub rewrites ``+`` in asset names, which would make
-    the published name differ from the audited one."""
-    return "v" + version.replace("+", "-")
+def _mode_of(entry_mode: str, name: str, launcher: bool) -> int:
+    if entry_mode not in (MODE_FILE, MODE_EXECUTABLE):
+        kind = "a symbolic link" if entry_mode == "120000" else "a submodule" if entry_mode == "160000" else entry_mode
+        raise ReleaseError(f"{name} is {kind} in the commit; only regular files are packaged")
+    return 0o755 if launcher or entry_mode == MODE_EXECUTABLE else 0o644
 
 
-def _destination(os_name: str) -> Path:
-    return DIST_DIR / f"AudiobookTool-{os_name}-{release_tag()}.zip"
+@dataclass(frozen=True)
+class Selection:
+    commit: str
+    version: str
+    members: dict  # os name -> list[Member], in archive order
 
 
-def _refuse_occupied(os_names) -> None:
-    """Fail before anything is written if any destination already exists (file, folder or link)."""
-    occupied = [p for p in (_destination(n) for n in os_names) if os.path.lexists(p)]
-    if occupied:
-        listed = ", ".join(p.name for p in occupied)
-        raise ReleaseError(
-            f"{listed} already exist(s) in {DIST_DIR}. Existing archives are never replaced; "
-            "move them aside by hand to rebuild this version.")
-
-
-def _write_archive(os_name: str, zip_path: Path) -> tuple[list[tuple[str, Path]], list[str]]:
-    """Write the archive for *os_name* to the fresh path *zip_path*.
-
-    Returns the ``(arcname, source)`` pairs written, in order, and the untracked
-    paths left behind.
-    """
-    if not SCRIPTS_DIR.is_dir():
-        raise FileNotFoundError(f"Expected scripts tree not found: {SCRIPTS_DIR}")
-
-    entry_name = ENTRY_FILES[os_name]
-    entry_file = REPO_ROOT / entry_name
-    root_files = [REPO_ROOT / name for name in ROOT_FILES]
-    for required in [entry_file, *root_files]:
-        if not required.is_file():
-            raise FileNotFoundError(f"Required root file missing: {required}")
-    _refuse_developer_mode((REPO_ROOT / "config.toml").read_bytes(), "the checkout")
-    tracked = _tracked_scripts()
-    tracked_root = set(_git("ls-files", "-z", "--", *ROOT_FILES).split("\0"))
-    for name in ROOT_FILES:
-        if name not in tracked_root:
-            raise ReleaseError(f"Required root file is not tracked by git: {name}")
-    tracked_assets = set(_git("ls-files", "-z", "--", *REFERENCE_ASSETS).split("\0"))
-    for name in REFERENCE_ASSETS:
-        if name not in tracked_assets or not (REPO_ROOT / name).is_file():
-            raise ReleaseError(f"Required tracked clone reference missing: {name}")
-
-    written: list[tuple[str, Path]] = []
-    left_behind: list[str] = []
-    # "x": the staging path is fresh, so an existing file there is a bug, never something to overwrite.
-    with zipfile.ZipFile(zip_path, "x", zipfile.ZIP_DEFLATED) as zf:
-        # The launcher, README and config sit at the archive root so they're the
-        # first thing a user sees on extract, and so bootstrap/config resolution
-        # finds config.toml exactly where a dev checkout keeps it.
-        for source, name in zip(root_files, ROOT_FILES):
-            zf.write(source, arcname=name)
-            written.append((name, source))
-        # Force the launcher executable so a user never has to `chmod +x`.
-        _write_executable(zf, entry_file, entry_name)
-        written.append((entry_name, entry_file))
-
-        for name in REFERENCE_ASSETS:
-            zf.write(REPO_ROOT / name, arcname=name)
-            written.append((name, REPO_ROOT / name))
-
-        # The whole scripts/ tree (application code and the engines' uv projects), archived
-        # under "scripts/..." beside the launcher — matching the launcher's
-        # <repo_root>/scripts/shared/bootstrap.py expectation.
-        for path in sorted(SCRIPTS_DIR.rglob("*")):
-            if not path.is_file():
-                continue
-            rel = path.relative_to(REPO_ROOT)
-            if _is_excluded(rel) or rel.as_posix() in DEVELOPER_ONLY_SCRIPTS:
-                continue
-            if rel.as_posix() not in tracked:
-                left_behind.append(rel.as_posix())
-                continue
-            zf.write(path, arcname=rel.as_posix())
-            written.append((rel.as_posix(), path))
-    names = {name for name, _ in written}
+def select(repo_root: Path, commit: str, os_names=None) -> Selection:
+    """Every member of each archive, read from *commit*, checked before anything is written."""
+    os_names = list(os_names or RELEASE_OS_NAMES)
+    named = [*ROOT_FILES, *(ENTRY_FILES[n] for n in os_names), *REFERENCE_ASSETS, VERSION_FILE, ATTRIBUTES_FILE]
+    entries = _tree_entries(repo_root, commit, [*named, PACKAGED_TREE])
+    by_name = {}
+    for mode, kind, oid, name in entries:
+        if kind != "blob":
+            raise ReleaseError(f"{name} is {'a submodule' if kind == 'commit' else kind} in the commit; "
+                               "only regular files are packaged")
+        by_name[name] = (mode, oid)
+    for name in named:
+        if name not in by_name:
+            raise ReleaseError(f"Required file missing from commit {commit[:12]}: {name}")
+    scripts = [name for _, _, _, name in entries if name.startswith(PACKAGED_TREE + "/")
+               and name not in DEVELOPER_ONLY_SCRIPTS]
+    for name in scripts:
+        why = _never_packaged(name)
+        if why:
+            raise ReleaseError(f"{name} is committed under scripts/ but is {why}, which a release never ships; "
+                               "remove it from the commit")
     for name in ENGINE_PROJECT_FILES:
-        if name not in names:
-            raise ReleaseError(f"Required engine project file missing or not tracked by git: {name}")
-    return written, left_behind
+        if name not in by_name:
+            raise ReleaseError(f"Required engine project file missing from commit {commit[:12]}: {name}")
+
+    blobs = _read_blobs(repo_root, [by_name[n][1] for n in [*named, *scripts]])
+    attributes = blobs[by_name[ATTRIBUTES_FILE][1]].decode("utf-8", "replace").splitlines()
+    for line in CRLF_ATTRIBUTE_LINES:
+        if line not in (a.strip() for a in attributes):
+            raise ReleaseError(f"the committed {ATTRIBUTES_FILE} no longer says {line!r}; the packager writes batch "
+                               "files with CRLF as that rule's checkout does, so the two must change together")
+    _refuse_developer_mode(blobs[by_name["config.toml"][1]], f"commit {commit[:12]}")
+    version = committed_version(blobs[by_name[VERSION_FILE][1]])
+
+    members: dict[str, list[Member]] = {}
+    for os_name in os_names:
+        launcher = ENTRY_FILES[os_name]
+        order = [*ROOT_FILES, launcher, *REFERENCE_ASSETS, *scripts]
+        chosen = []
+        seen: dict[str, str] = {}
+        for name in order:
+            check_member_name(name)
+            key = unicodedata.normalize("NFC", name).casefold()
+            if key in seen:
+                raise ReleaseError(f"{name} and {seen[key]} would be the same file once extracted")
+            seen[key] = name
+            mode, oid = by_name[name]
+            chosen.append(Member(name, _mode_of(mode, name, name == launcher), checkout_bytes(name, blobs[oid])))
+        members[os_name] = chosen
+    return Selection(commit, version, members)
 
 
-def _validate_archive(zip_path: Path, written: list[tuple[str, Path]], entry_name: str) -> None:
-    """Re-read the finished archive: every member present once, in order, intact and equal to its source."""
+# --------------------------------------------------------------------------------------------------------------------
+#  Writing and checking one archive
+# --------------------------------------------------------------------------------------------------------------------
+def _zip_info(member: Member) -> zipfile.ZipInfo:
+    info = zipfile.ZipInfo(member.name, date_time=ZIP_DATE_TIME)
+    info.create_system = ZIP_UNIX  # the mode bits below are Unix ones, wherever the archive is built
+    info.external_attr = (0o100000 | member.mode) << 16  # regular file + permissions
+    info.compress_type = zipfile.ZIP_DEFLATED
+    return info
+
+
+def write_archive(zip_path: Path, members: list[Member]) -> None:
+    """Write *members* to the fresh path *zip_path*, deterministically ("x": an existing file is never overwritten)."""
+    with zipfile.ZipFile(zip_path, "x", zipfile.ZIP_DEFLATED, compresslevel=COMPRESS_LEVEL) as zf:
+        for member in members:
+            zf.writestr(_zip_info(member), member.data, compress_type=zipfile.ZIP_DEFLATED,
+                        compresslevel=COMPRESS_LEVEL)
+
+
+def validate_archive(zip_path: Path, members: list[Member], launcher: str) -> None:
+    """Re-read the finished archive: every member once, in order, with its mode and timestamp, equal to the commit."""
     try:
         with zipfile.ZipFile(zip_path) as zf:
             infos = zf.infolist()
-            if [i.filename for i in infos] != [name for name, _ in written]:
-                raise ReleaseError(f"{zip_path.name}: the member list does not match what was written")
+            if [i.filename for i in infos] != [m.name for m in members]:
+                raise ReleaseError(f"{zip_path.name}: the member list does not match the commit")
             bad = zf.testzip()
             if bad is not None:
                 raise ReleaseError(f"{zip_path.name}: member {bad} fails its CRC check")
-            for info, (name, source) in zip(infos, written):
-                data = source.read_bytes()
-                if info.file_size != len(data) or info.CRC != zlib.crc32(data):
-                    raise ReleaseError(f"{zip_path.name}: member {name} differs from its source")
-            if (zf.getinfo(entry_name).external_attr >> 16) != 0o100755:
+            for info, member in zip(infos, members):
+                if info.file_size != len(member.data) or info.CRC != zlib.crc32(member.data) \
+                        or zf.read(info) != member.data:
+                    raise ReleaseError(f"{zip_path.name}: member {member.name} differs from the commit")
+                if info.date_time != ZIP_DATE_TIME or info.create_system != ZIP_UNIX \
+                        or info.external_attr >> 16 != 0o100000 | member.mode or info.is_dir():
+                    raise ReleaseError(f"{zip_path.name}: member {member.name} has unexpected metadata")
+            if zf.getinfo(launcher).external_attr >> 16 != 0o100755:
                 raise ReleaseError(f"{zip_path.name}: the launcher lost its executable mode")
             _refuse_developer_mode(zf.read("config.toml"), zip_path.name)
     except zipfile.BadZipFile as exc:
         raise ReleaseError(f"{zip_path.name} is not a readable zip: {exc}") from exc
 
 
-def _publish(staged: dict[str, Path]) -> list[Path]:
-    """Link every staged archive to its destination, all or nothing, never replacing anything.
+def build_archives(repo_root: Path, commit: str, out_dir: Path, os_names=None,
+                   selection: Selection | None = None) -> dict:
+    """Write and check one archive per OS from *commit* into the existing folder *out_dir*; return their facts."""
+    selection = selection or select(repo_root, commit, os_names)
+    facts = {"commit": commit, "version": selection.version, "archives": []}
+    for os_name, members in selection.members.items():
+        path = Path(out_dir) / archive_name(os_name, selection.version)
+        write_archive(path, members)
+        validate_archive(path, members, ENTRY_FILES[os_name])
+        data = path.read_bytes()
+        facts["archives"].append({"platform": os_name, "name": path.name, "size": len(data),
+                                  "sha256": hashlib.sha256(data).hexdigest(), "members": len(members)})
+    return facts
 
-    ``os.link`` fails if the destination exists, so a file created after the
-    preflight is never overwritten. If a later link fails, the links this call
-    already made are removed again -- only while they are still the staged file
-    itself, so nothing anyone else wrote is ever deleted.
-    """
-    published: list[tuple[Path, Path]] = []
+
+def toolchain() -> dict:
+    git = subprocess.run(["git", "--version"], capture_output=True, text=True).stdout.strip()
+    return {"python": platform.python_version(), "zlib": zlib.ZLIB_RUNTIME_VERSION, "git": git,
+            "platform": sys.platform, "machine": platform.machine()}
+
+
+def manifest_bytes(facts: dict, tree: str) -> bytes:
+    manifest = {
+        "schema": MANIFEST_SCHEMA, "product": "Audiobook Creation Tool", "version": facts["version"],
+        "tag": release_tag(facts["version"]), "commit": facts["commit"], "tree": tree,
+        "archives": facts["archives"],
+        "zip": {"date_time": list(ZIP_DATE_TIME), "compression": "deflate", "level": COMPRESS_LEVEL,
+                "create_system": "unix", "modes": {"launcher_or_executable": "0755", "other": "0644"}},
+        "toolchain": toolchain(),
+    }
+    return (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
+
+
+# --------------------------------------------------------------------------------------------------------------------
+#  Candidates and promotion
+# --------------------------------------------------------------------------------------------------------------------
+def build_candidate(repo_root: Path = None, dist_dir: Path = None, os_names=None) -> Path:
+    """Package HEAD into a complete candidate folder under ``<dist>/candidates/`` and return it.
+
+    Refuses a dirty packaged scope and an existing candidate of the same commit. Everything is written inside a fresh
+    ``.building-*`` folder, which becomes the candidate in one rename once both archives and the manifest are written
+    and checked; an ordinary failure removes it, an interrupted run leaves it (never a candidate)."""
+    repo_root = Path(repo_root or REPO_ROOT)
+    dist_dir = Path(dist_dir or DIST_DIR)
+    os_names = tuple(os_names or RELEASE_OS_NAMES)
+    commit = resolve_commit(repo_root)
+    dirty = uncommitted_changes(repo_root)
+    if dirty:
+        raise ReleaseError("these packaged paths have uncommitted changes; commit or discard them first, so the "
+                           "candidate is a commit: " + ", ".join(dirty))
+    selection = select(repo_root, commit, os_names)  # every check on the commit, before anything is written
+    version = selection.version
+    candidates = dist_dir / CANDIDATES_DIRNAME
+    final = candidates / candidate_dir_name(version, commit)
+    if os.path.lexists(final):
+        raise ReleaseError(f"a candidate of this commit already exists: {final}. Candidates are never replaced; "
+                           "build into another dist folder (--dist) or move it aside by hand.")
+    candidates.mkdir(parents=True, exist_ok=True)
+    building = Path(tempfile.mkdtemp(prefix=BUILDING_PREFIX, dir=candidates))
+    created: list[Path] = []
     try:
-        for os_name, staged_path in staged.items():
-            dest = _destination(os_name)
-            try:
-                os.link(staged_path, dest)
-            except FileExistsError as exc:
-                raise ReleaseError(
-                    f"{dest.name} appeared in {DIST_DIR} while building; it was left untouched "
-                    "and nothing was published.") from exc
-            except OSError as exc:
-                raise ReleaseError(
-                    f"could not publish {dest.name} without replacing anything ({exc}); "
-                    "dist/ must be on a drive that supports hard links (NTFS, APFS, ext4).") from exc
-            published.append((dest, staged_path))
-    except BaseException:
-        for dest, staged_path in published:
-            try:
-                if os.path.samefile(dest, staged_path):
-                    os.unlink(dest)
-            except OSError:
-                pass
-        raise
-    return [dest for dest, _ in published]
-
-
-def _package(os_names) -> list[Path]:
-    """Build, validate and publish one archive per OS into ``DIST_DIR``; return the published paths.
-
-    Nothing in ``DIST_DIR`` is ever deleted or overwritten except this run's own
-    staging folder.
-    """
-    os_names = list(os_names)
-    _refuse_occupied(os_names)
-    DIST_DIR.mkdir(parents=True, exist_ok=True)
-    staging = Path(tempfile.mkdtemp(prefix=".staging-", dir=DIST_DIR))
-    # The only files ever created in the staging folder; cleanup removes exactly these (no directory listing: the
-    # packager walks one tree, scripts/, and nothing else).
-    candidates = [staging / _destination(os_name).name for os_name in os_names]
-    try:
-        staged: dict[str, Path] = {}
-        reports = []
-        for os_name, zip_path in zip(os_names, candidates):
-            written, left_behind = _write_archive(os_name, zip_path)
-            _validate_archive(zip_path, written, ENTRY_FILES[os_name])
-            staged[os_name] = zip_path
-            reports.append((os_name, zip_path, len(written) - len(ROOT_FILES) - 1, left_behind))
-        built = _publish(staged)
-    finally:
-        # Best effort: a staged file is at most a second link to a published archive, so removing it loses
-        # nothing, and a failure here must not hide the error that ended the build.
+        names = [building / archive_name(n, version) for n in os_names]
+        created += names
+        facts = build_archives(repo_root, commit, building, os_names, selection)
+        tree = _git(repo_root, "rev-parse", f"{commit}^{{tree}}").decode("ascii").strip()
+        manifest = building / MANIFEST_NAME
+        created.append(manifest)
+        with open(manifest, "xb") as fh:
+            fh.write(manifest_bytes(facts, tree))
         try:
-            for leftover in candidates:
-                leftover.unlink(missing_ok=True)
-            staging.rmdir()
+            os.rename(building, final)  # atomic; refuses an existing destination on Windows, a non-empty one on POSIX
         except OSError as exc:
-            print(f"  note: could not remove the staging folder {staging.name}: {exc}")
-    for os_name, zip_path, file_count, left_behind in reports:
-        size_mb = _destination(os_name).stat().st_size / (1024 * 1024)
-        print(f"  [{os_name}] {zip_path.name}  ({file_count} files, {size_mb:.1f} MB)")
-        for rel in left_behind:
-            print(f"      not packaged (untracked): {rel}")
-    return built
+            raise ReleaseError(f"{final.name} appeared while building; it was left untouched and no candidate "
+                               f"was made ({exc})") from exc
+    except BaseException:
+        # Only this run's own files and folder; anything else found there is left for a person to look at.
+        try:
+            for path in created:
+                if path.parent == building:
+                    path.unlink(missing_ok=True)
+            building.rmdir()
+        except OSError as exc:
+            print(f"  note: could not remove the unfinished build folder {building}: {exc}")
+        raise
+    return final
 
 
-def _package_os(os_name: str) -> Path:
-    """Build dist/AudiobookTool-<os_name>-<release_tag()>.zip and return its path; refuse if it already exists."""
-    return _package([os_name])[0]
+def read_manifest(folder: Path) -> dict:
+    try:
+        manifest = json.loads((folder / MANIFEST_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ReleaseError(f"{folder.name} has no readable {MANIFEST_NAME}: {exc}") from exc
+    if not isinstance(manifest, dict) or manifest.get("schema") != MANIFEST_SCHEMA:
+        raise ReleaseError(f"{folder.name}: {MANIFEST_NAME} is not a schema-{MANIFEST_SCHEMA} manifest")
+    return manifest
 
 
-def _print_checklist() -> None:
-    """Echo the Briefing release process so nothing is forgotten."""
+def verify_pair(folder: Path, expect_commit: str | None = None) -> dict:
+    """The folder is exactly one complete pair: its manifest, and archives that are the manifest's bytes."""
+    manifest = read_manifest(folder)
+    version, commit = manifest.get("version"), manifest.get("commit")
+    if not isinstance(version, str) or not isinstance(commit, str) or not _SHA1.fullmatch(commit):
+        raise ReleaseError(f"{folder.name}: the manifest names no usable version and commit")
+    if manifest.get("tag") != release_tag(version):
+        raise ReleaseError(f"{folder.name}: the manifest's tag does not match its version")
+    if expect_commit is not None and commit != expect_commit:
+        raise ReleaseError(f"{folder.name} was built from {commit}, not the expected {expect_commit}")
+    archives = manifest.get("archives")
+    if not isinstance(archives, list) or sorted(a.get("platform") for a in archives) != sorted(RELEASE_OS_NAMES):
+        raise ReleaseError(f"{folder.name}: the manifest does not describe exactly the {RELEASE_OS_NAMES} pair")
+    expected = {MANIFEST_NAME, *(archive_name(a["platform"], version) for a in archives)}
+    present = set(os.listdir(folder))
+    if present != expected:
+        raise ReleaseError(f"{folder.name} holds {sorted(present - expected) or 'no'} unexpected and "
+                           f"{sorted(expected - present) or 'no'} missing entries")
+    for archive in archives:
+        path = folder / archive_name(archive["platform"], version)
+        if archive.get("name") != path.name or path.is_symlink() or not path.is_file():
+            raise ReleaseError(f"{folder.name}: {path.name} is not the manifest's regular file")
+        data = path.read_bytes()
+        if len(data) != archive.get("size") or hashlib.sha256(data).hexdigest() != archive.get("sha256"):
+            raise ReleaseError(f"{folder.name}: {path.name} is not the archive its manifest records")
+    return manifest
+
+
+def promote(candidate: Path, dist_dir: Path = None, expect_commit: str | None = None) -> Path:
+    """Publish one verified candidate pair as ``<dist>/AudiobookTool-<tag>/`` in one atomic rename; return it."""
+    dist_dir = Path(dist_dir or DIST_DIR)
+    candidate = Path(candidate)
+    candidates = dist_dir / CANDIDATES_DIRNAME
+    if candidate.parent.resolve() != candidates.resolve() or candidate.name.startswith(".") \
+            or candidate.is_symlink() or not candidate.is_dir():
+        raise ReleaseError(f"{candidate} is not a candidate folder in {candidates}")
+    manifest = verify_pair(candidate, expect_commit)
+    version, commit = manifest["version"], manifest["commit"]
+    if candidate.name != candidate_dir_name(version, commit):
+        raise ReleaseError(f"{candidate.name} is not named after its manifest ({candidate_dir_name(version, commit)})")
+    destination = dist_dir / release_dir_name(version)
+    occupied = [p for p in (destination, *(dist_dir / archive_name(n, version) for n in RELEASE_OS_NAMES))
+                if os.path.lexists(p)]
+    if occupied:
+        raise ReleaseError(f"{', '.join(p.name for p in occupied)} already exist(s) in {dist_dir}. A published or "
+                           "existing same-version artifact is never replaced; nothing was moved.")
+    try:
+        os.rename(candidate, destination)
+    except OSError as exc:
+        raise ReleaseError(f"could not promote {candidate.name} to {destination.name} without replacing anything "
+                           f"({exc}); the candidate is unchanged") from exc
+    try:
+        verify_pair(destination, commit)
+    except ReleaseError as exc:  # something slipped in between the check and the rename: reported, never deleted
+        raise ReleaseError(f"{destination.name} was published but no longer checks out ({exc}); nothing was "
+                           "deleted, inspect it by hand") from exc
+    return destination
+
+
+# --------------------------------------------------------------------------------------------------------------------
+#  Command line
+# --------------------------------------------------------------------------------------------------------------------
+def _print_checklist(version: str) -> None:
     print()
     print("=" * 64)
-    print(f"  Release checklist  (Audiobook Creation Tool v{VERSION})")
+    print(f"  Release checklist  (Audiobook Creation Tool v{version})")
     print("=" * 64)
     steps = [
-        "Required automated gates PASS; manual deferrals recorded (see Handoff).",
-        f"Changelog.md records v{VERSION} publication/rebuild state truthfully.",
-        f"Application identity in scripts/shared/version.py = {VERSION}.",
-        "Everything committed (this script refuses uncommitted packaged paths).",
-        f"Build the {' and '.join(RELEASE_OS_NAMES)} zip(s) (this script) from a clean LF checkout -> dist/.",
+        "Required automated gates PASS on this commit; manual deferrals recorded (see Handoff).",
+        f"Changelog.md records v{version} publication/rebuild state truthfully.",
+        "Qualify THIS candidate pair (its manifest names the commit and both SHA-256s).",
+        "Promote exactly that candidate: release.py promote <candidate folder> --commit <sha>.",
         "STOP for maintainer integration/release/publication authorization.",
         "Only after publication: date the release notes and update download links.",
     ]
@@ -472,27 +641,39 @@ def _print_checklist() -> None:
     print("=" * 64)
 
 
-def main() -> int:
-    print(f"Packaging Audiobook Creation Tool v{VERSION}")
-    print(f"Repo root: {REPO_ROOT}")
-    print(f"Output:    {DIST_DIR}")
-    print()
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(prog="release.py", description=__doc__.split("\n\n")[0])
+    sub = parser.add_subparsers(dest="command")
+    build = sub.add_parser("build", help="package HEAD into a candidate pair (the default)")
+    build.add_argument("--dist", type=Path, default=None, help="the dist folder (default: <repo>/dist)")
+    prom = sub.add_parser("promote", help="publish one qualified candidate pair")
+    prom.add_argument("candidate", type=Path)
+    prom.add_argument("--dist", type=Path, default=None)
+    prom.add_argument("--commit", default=None, help="refuse unless the candidate was built from this commit")
+    args = parser.parse_args(argv)
     try:
-        print(f"Source commit: {_git('rev-parse', 'HEAD').strip()}")
-        dirty = _uncommitted_changes()
-        if dirty:
-            print("Refusing to package: these packaged paths have uncommitted changes.")
-            print("Commit or discard them first, so the archives match a commit.")
-            for rel in dirty:
-                print(f"  {rel}")
-            return 1
-        built = _package(RELEASE_OS_NAMES)
+        if args.command == "promote":
+            published = promote(args.candidate, args.dist, args.commit)
+            manifest = read_manifest(published)
+            print(f"Promoted {args.candidate.name} -> {published}")
+            for archive in manifest["archives"]:
+                print(f"  {archive['name']}  {archive['size']} bytes  sha256 {archive['sha256']}")
+            return 0
+        dist = args.dist if args.command == "build" else None
+        print(f"Packaging Audiobook Creation Tool from {REPO_ROOT}")
+        folder = build_candidate(REPO_ROOT, dist)
     except ReleaseError as exc:
-        print(f"Refusing to package: {exc}")
+        print(f"Refusing: {exc}")
         return 1
-    _print_checklist()
-    print()
-    print(f"Done. {len(built)} archive(s) written to {DIST_DIR}.")
+    manifest = read_manifest(folder)
+    print(f"Candidate: {folder}")
+    print(f"  commit {manifest['commit']}  version {manifest['version']}")
+    for archive in manifest["archives"]:
+        print(f"  [{archive['platform']}] {archive['name']}  {archive['members']} members, {archive['size']} bytes, "
+              f"sha256 {archive['sha256']}")
+    for rel in untracked_under_scripts(REPO_ROOT):
+        print(f"      not packaged (untracked): {rel}")
+    _print_checklist(manifest["version"])
     return 0
 
 

@@ -1,28 +1,30 @@
-"""The release-archive contract: what ships, what must never ship.
+"""The release-archive contract: what ships, what must never ship, and how a pair is staged and promoted.
 
-``shared/release.py`` is a developer-only build helper. It packages by *explicit
-scope* — it names the handful of root files it wants and walks exactly one tree —
-rather than copying the repository and deleting the parts that must not ship. That
-distinction is the whole safety argument: a file the packager never names cannot
-leak because someone forgot to add it to an exclusion list.
+``shared/release.py`` is a developer-only build helper. It packages by *explicit scope* -- it names the handful of
+root files it wants and walks exactly one tree -- rather than copying the repository and deleting the parts that must
+not ship. Since v0.8.2 Phase 7 it reads **one exact commit**: every member is that commit's Git blob (batch files in
+the checkout form ``.gitattributes`` declares), never a working-tree file, so a CRLF checkout and an LF one give the
+same archives, and the same commit built again gives byte-identical archives. A build writes a complete candidate
+folder under ``dist/candidates/`` in one rename; ``promote`` publishes one verified candidate pair in one rename.
 
-``config-template.toml`` is the file that argument was built around. It used to
-sit untracked directly beside the real ``config.toml``; the maintainer removed it
-on 2026-08-08 and the v0.6.0 Drop 3 contract keeps the repository root free of it.
-The proof therefore moved rather than weakened: the *synthetic* fixture below
-deliberately creates one, so the packager is still exercised against a template it
-must refuse, and the real-repository test asserts the root stays clean.
+``config-template.toml`` is the file the explicit-scope argument was built around; the synthetic fixture still creates
+one, so the packager is exercised against a template it must not ship.
 
-Every archive here is built into a pytest temporary directory. Nothing in this
-suite writes to ``dist/``, and nothing extracts outside ``tmp_path``.
+Every archive here is built into a pytest temporary directory. Nothing in this suite writes to the repository's own
+``dist/``, and nothing extracts outside ``tmp_path``.
 """
 
 from __future__ import annotations
 
 import ast
+import functools
 import hashlib
+import json
 import os
+import re
 import subprocess
+import sys
+import time
 import tomllib
 import zipfile
 from pathlib import Path
@@ -56,36 +58,68 @@ REFERENCE_MEMBERS = {
     for voice in ("Female 1", "Female 2", "Male 1", "Male 2", "Male 3", "Male 4")
 }
 LEGACY_REFERENCE_DIR = "files/Chatterbox-Voice-Uploads"
+#: The version the synthetic repository commits in its own ``version.py``: a build names its archives after it.
+FAKE_VERSION = "9.9.9"
 
 
 # --------------------------------------------------------------------------- #
-# Building
+# Git and building
 # --------------------------------------------------------------------------- #
 
 
-def build(repo_root: Path, dist: Path, os_name: str) -> Path:
-    """Build one archive with the packager pointed at *repo_root*.
+def git(root: Path, *args: str) -> str:
+    result = subprocess.run(
+        ["git", "-C", str(root), "-c", "user.name=packager-test",
+         "-c", "user.email=packager-test@example.invalid", "-c", "core.autocrlf=false",
+         # A throwaway fixture repository, never the project's: a global signing
+         # setting must not make the fixture commit fail on some machines.
+         "-c", "commit.gpgsign=false",
+         *args],
+        capture_output=True, text=True, check=True)
+    return result.stdout
 
-    The module resolves its own location at import time, so redirecting it is a
-    matter of swapping the three module globals and putting them back. The real
-    ``main()`` path is not used because it would write into the repository's own
-    ``dist/``.
-    """
-    saved = (release.REPO_ROOT, release.SCRIPTS_DIR, release.DIST_DIR)
-    release.REPO_ROOT = repo_root
-    release.SCRIPTS_DIR = repo_root / "scripts"
-    release.DIST_DIR = dist
-    try:
-        return release._package_os(os_name)
-    finally:
-        release.REPO_ROOT, release.SCRIPTS_DIR, release.DIST_DIR = saved
+
+@functools.lru_cache(maxsize=1)
+def _repository_blobs() -> dict:
+    """Every committed file of the real repository's HEAD, read once (one ``ls-tree``, one ``cat-file --batch``)."""
+    commit = release.resolve_commit(REPO_ROOT)
+    entries = release._tree_entries(REPO_ROOT, commit, [])
+    data = release._read_blobs(REPO_ROOT, [oid for _, kind, oid, _ in entries if kind == "blob"])
+    return {name: data[oid] for _, kind, oid, name in entries if kind == "blob"}
+
+
+def blob(root: Path, name: str, rev: str = "HEAD") -> bytes:
+    """The committed bytes of *name* (what the packager reads)."""
+    if Path(root) == REPO_ROOT and rev == "HEAD":
+        return _repository_blobs()[name]
+    return subprocess.run(["git", "-C", str(root), "cat-file", "blob", f"{rev}:{name}"],
+                          capture_output=True, check=True).stdout
+
+
+def stand_in_wav(name: str) -> bytes:
+    """A small stand-in for a clone reference in the synthetic repository (names are what those tests check; the
+    real recordings' bytes and hashes are pinned against the real repository's archives)."""
+    return b"RIFF stand-in " + Path(name).name.encode("utf-8")
+
+
+def shipped_form(root: Path, name: str) -> bytes:
+    """What an archive must hold for *name*: the blob, a batch file in its declared CRLF checkout form."""
+    return release.checkout_bytes(name, blob(root, name))
+
+
+def build(repo_root: Path, out: Path, os_name: str) -> Path:
+    """One archive of *repo_root*'s HEAD, written into *out* (no candidate folder, no dirty check)."""
+    out.mkdir(parents=True, exist_ok=True)
+    facts = release.build_archives(repo_root, release.resolve_commit(repo_root), out, [os_name])
+    return out / facts["archives"][0]["name"]
 
 
 @pytest.fixture(scope="module")
 def archives(tmp_path_factory):
-    """Both archives, built from the real repository into a temporary dist."""
-    dist = tmp_path_factory.mktemp("dist")
-    return {name: build(REPO_ROOT, dist, name) for name in OS_NAMES}
+    """Both archives of the real repository's HEAD, built into a temporary folder."""
+    out = tmp_path_factory.mktemp("dist")
+    facts = release.build_archives(REPO_ROOT, release.resolve_commit(REPO_ROOT), out)
+    return {a["platform"]: out / a["name"] for a in facts["archives"]}
 
 
 def names(archive: Path) -> list[str]:
@@ -97,19 +131,27 @@ def top_level(archive: Path) -> set[str]:
     return {name.split("/", 1)[0] for name in names(archive)}
 
 
+def sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 #: What a shippable root config.toml must state (v0.7.0 P03D); the fixture repository carries it.
 SHIPPABLE_CONFIG = '[project]\nname = "x"\n\n[development]\ndeveloper_mode = false\n'
 
 
 def fake_repo(root: Path, config_text: str = SHIPPABLE_CONFIG) -> Path:
-    """A miniature repository carrying every kind of file that must not ship."""
+    """A miniature repository: everything a release needs, committed beside every kind of file that must not ship.
+
+    Its ``.gitattributes`` is the real repository's, so text files are committed normalised to LF and the batch
+    launcher is a ``text eol=crlf`` file, exactly as in the project."""
     (root / "scripts" / "shared").mkdir(parents=True)
+    (root / ".gitattributes").write_bytes(blob(REPO_ROOT, ".gitattributes"))
     (root / "scripts" / "launcher.py").write_text("x = 1\n", encoding="utf-8")
-    (root / "scripts" / "shared" / "version.py").write_text(
-        'VERSION = "9.9.9"\n', encoding="utf-8")
+    (root / "scripts" / "shared" / "version.py").write_text(f'VERSION = "{FAKE_VERSION}"\n', encoding="utf-8")
+    (root / "scripts" / "shared" / "host.sh").write_text("#!/bin/bash\necho stage0\n", encoding="utf-8")
     (root / "README.md").write_text("readme\n", encoding="utf-8")
     (root / "config.toml").write_text(config_text, encoding="utf-8")
-    (root / "LICENSE").write_bytes((REPO_ROOT / "LICENSE").read_bytes())
+    (root / "LICENSE").write_bytes(blob(REPO_ROOT, "LICENSE"))
     (root / "pyproject.toml").write_text('[project]\nname = "x"\n', encoding="utf-8")
     (root / "uv.lock").write_text("version = 1\n", encoding="utf-8")
     # v0.8.2 Phase 5A (transitional rule 8): every engine with its own uv project ships its project and lock.
@@ -117,41 +159,35 @@ def fake_repo(root: Path, config_text: str = SHIPPABLE_CONFIG) -> Path:
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(f"# {name}\n", encoding="utf-8")
     (root / "config-template.toml").write_text("# unrelated maintainer file\n", encoding="utf-8")
-    for launcher in LAUNCHERS.values():
-        (root / launcher).write_text("launcher\n", encoding="utf-8")
+    (root / LAUNCHERS["Windows"]).write_text("@echo off\nrem launcher\n", encoding="utf-8")
+    (root / LAUNCHERS["MacOS"]).write_text("#!/bin/bash\necho launcher\n", encoding="utf-8")
 
     for name in REFERENCE_MEMBERS:
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes((REPO_ROOT / name).read_bytes())
+        path.write_bytes(stand_in_wav(name))
     # Even accidentally tracked extra audio/state must not broaden the allowlist -- in the canonical folder, and
     # in the pre-v0.7.0 folder, where a byte-identical old copy of every reference is planted too (v0.7.0 P03A).
     legacy = root / LEGACY_REFERENCE_DIR
     legacy.mkdir(parents=True)
     for name in REFERENCE_MEMBERS:
-        (legacy / Path(name).name).write_bytes((REPO_ROOT / name).read_bytes())
+        (legacy / Path(name).name).write_bytes(stand_in_wav(name))
     references = root / "files/Cloned-Voice-Uploads"
     engine_folders = [references / engine for engine in ("Chatterbox", "OmniVoice", "Qwen3")]
     for folder in (references, legacy, *engine_folders):
         for name in ["Female-1.mp3", "Male-4.mp3", "Extra.wav", "Another.WAV",
                      "derivative.wav", "conditional.pt", "manifest.json"]:
             (folder / name).write_bytes(b"excluded")
-    # v0.8.0: byte-identical copies loose at the reference folder's root (where the v0.7 shared WAVs were), another
-    # engine's file in an engine folder, the owner's upload archive and transcript document: none of them ships.
     for name in REFERENCE_MEMBERS:
-        (references / Path(name).name).write_bytes((REPO_ROOT / name).read_bytes())
+        (references / Path(name).name).write_bytes(stand_in_wav(name))
     (references / "OmniVoice" / "Qwen3 - Female 1.wav").write_bytes(b"another engine's recording")
     (references / "Cloned-Voice-Uploads.zip").write_bytes(b"PK")
     (references / "Cloned-Voice-Transcripts-Personally-written-and-owner-approved.md").write_text("t", encoding="utf-8")
     (root / "files/arbitrary.txt").write_text("excluded", encoding="utf-8")
 
-    # Everything below is developer or runtime state and must stay behind.
-    (root / "scripts" / "__pycache__").mkdir()
-    (root / "scripts" / "__pycache__" / "launcher.cpython-312.pyc").write_bytes(b"\x00")
-    (root / "scripts" / "stale.pyc").write_bytes(b"\x00")
+    # Developer and runtime state outside scripts/, committed (forced past any ignore rule): out of scope, never shipped.
     (root / ".venv" / "Scripts").mkdir(parents=True)
     (root / ".venv" / "Scripts" / "python.exe").write_bytes(b"\x00")
-    # (.git/ itself is created for real by commit_everything below.)
     (root / ".claude").mkdir()
     (root / ".claude" / "CLAUDE.md").write_text("agent\n", encoding="utf-8")
     (root / "dist").mkdir()
@@ -171,42 +207,59 @@ def fake_repo(root: Path, config_text: str = SHIPPABLE_CONFIG) -> Path:
     (root / "files" / "bin" / "ffmpeg.exe").write_bytes(b"\x00")
     (root / "files" / "tests").mkdir()
     (root / "files" / "tests" / "test_thing.py").write_text("def test_x(): pass\n", encoding="utf-8")
-    # Prove explicit scope excludes archives even if mistakenly tracked.
     archive = root / "files" / "Archives" / "archived-code"
     archive.mkdir(parents=True)
     (archive / "retired.py").write_text("raise RuntimeError('archive')\n", encoding="utf-8")
     (root / "files" / "UI-Prototype-Screenshots").mkdir()
     (root / "files" / "UI-Prototype-Screenshots" / "shot.png").write_bytes(b"\x89PNG")
-    # Folder-metadata artifacts a real OS drops just from browsing a folder in
-    # Finder/Explorer -- gitignored, so a real dev checkout is never
-    # guaranteed to be free of them at packaging time (v0.6.5 Phase 8: a real
-    # Mac checkout that had simply been opened in Finder shipped
-    # scripts/.DS_Store before this was caught).
+    git(root, "init", "-q")
+    git(root, "add", "-A", "-f")
+    git(root, "update-index", "--chmod=+x", "--", LAUNCHERS["MacOS"], "scripts/shared/host.sh")
+    git(root, "commit", "-q", "-m", "fixture")
+    # Untracked state in the working tree, as a real checkout has: bytecode, folder metadata, a local helper.
+    (root / "scripts" / "__pycache__").mkdir()
+    (root / "scripts" / "__pycache__" / "launcher.cpython-312.pyc").write_bytes(b"\x00")
+    (root / "scripts" / "stale.pyc").write_bytes(b"\x00")
     (root / "scripts" / ".DS_Store").write_bytes(b"\x00")
     (root / "scripts" / "Thumbs.db").write_bytes(b"\x00")
-    # Everything above is committed -- forced past any ignore rule -- so the
-    # name/suffix exclusions are proved on tracked junk too, not only on files
-    # the tracked-only rule would already have dropped.
-    commit_everything(root)
     return root
 
 
-def git(root: Path, *args: str) -> str:
-    result = subprocess.run(
-        ["git", "-C", str(root), "-c", "user.name=packager-test",
-         "-c", "user.email=packager-test@example.invalid", "-c", "core.autocrlf=false",
-         # A throwaway fixture repository, never the project's: a global signing
-         # setting must not make the fixture commit fail on some machines.
-         "-c", "commit.gpgsign=false",
-         *args],
-        capture_output=True, text=True, check=True)
-    return result.stdout
+def commit_entry(root: Path, mode: str, name: str, data: bytes = b"x = 1\n") -> None:
+    """Commit an index entry directly (a link, a submodule, a name the working tree cannot hold)."""
+    staged = root / "staged-blob.tmp"
+    staged.write_bytes(data)
+    oid = git(root, "hash-object", "-w", "--", str(staged)).strip()
+    staged.unlink()
+    if mode == "160000":
+        oid = git(root, "rev-parse", "HEAD").strip()
+    git(root, "update-index", "--add", "--cacheinfo", f"{mode},{oid},{name}")
+    git(root, "commit", "-q", "-m", f"add {name}")
 
 
-def commit_everything(root: Path) -> None:
-    git(root, "init", "-q")
-    git(root, "add", "-A", "-f")
-    git(root, "commit", "-q", "-m", "fixture")
+def run_main(root: Path, dist: Path, os_names=OS_NAMES) -> int:
+    """``release.main(["build", ...])`` on *root*. By default both platforms, so the pair stays covered; the shipped
+    default (v0.8.1: Windows and macOS) is pinned separately."""
+    saved = (release.REPO_ROOT, release.RELEASE_OS_NAMES)
+    release.REPO_ROOT, release.RELEASE_OS_NAMES = root, tuple(os_names)
+    try:
+        return release.main(["build", "--dist", str(dist)])
+    finally:
+        release.REPO_ROOT, release.RELEASE_OS_NAMES = saved
+
+
+def candidate_of(root: Path, dist: Path) -> Path:
+    commit = git(root, "rev-parse", "HEAD").strip()
+    return dist / release.CANDIDATES_DIRNAME / release.candidate_dir_name(FAKE_VERSION, commit)
+
+
+def assert_no_building_left(dist: Path) -> None:
+    folder = dist / release.CANDIDATES_DIRNAME
+    assert not folder.exists() or [p.name for p in folder.iterdir() if p.name.startswith(".building-")] == []
+
+
+def fake_archive_name(os_name: str) -> str:
+    return release.archive_name(os_name, FAKE_VERSION)
 
 
 # --------------------------------------------------------------------------- #
@@ -221,28 +274,17 @@ def test_each_archive_carries_config_toml_at_its_root_exactly_once(archives, os_
 
 @pytest.mark.parametrize("os_name", OS_NAMES)
 def test_the_packaged_config_is_byte_identical_to_the_committed_file(archives, os_name):
-    """Packaged, never regenerated — comments and all."""
-    committed = (REPO_ROOT / "config.toml").read_bytes()
+    """Packaged, never regenerated — comments and all: the committed blob itself."""
     with zipfile.ZipFile(archives[os_name]) as zf:
-        assert zf.read("config.toml") == committed
-    assert hashlib.sha256(committed).hexdigest() == hashlib.sha256(
-        (REPO_ROOT / "config.toml").read_bytes()).hexdigest()
+        assert zf.read("config.toml") == blob(REPO_ROOT, "config.toml")
 
 
 @pytest.mark.parametrize("os_name", OS_NAMES)
 def test_the_untracked_template_beside_it_is_still_absent(archives, os_name):
     """The real root carries ``config.toml`` and no template, and neither ships.
 
-    The precondition changed with the repository, not with the requirement. Until
-    2026-08-08 the maintainer's untracked ``config-template.toml`` sat beside
-    ``config.toml`` and this test asserted that coexistence; the file has since
-    been removed by instruction and must stay absent, so the precondition now
-    asserts the current contract. The substantive assertion underneath is
-    untouched: whatever the root holds, no archive may contain a template.
-
-    ``os.listdir`` is used rather than ``Path.exists`` on purpose — a path lookup
-    on NTFS and APFS is case-insensitive and would happily confirm a name that is
-    not actually there.
+    ``os.listdir`` is used rather than ``Path.exists`` on purpose — a path lookup on NTFS and APFS is
+    case-insensitive and would happily confirm a name that is not actually there.
     """
     entries = os.listdir(REPO_ROOT)
     assert "config.toml" in entries, (
@@ -255,10 +297,9 @@ def test_the_untracked_template_beside_it_is_still_absent(archives, os_name):
 
 @pytest.mark.parametrize("os_name", OS_NAMES)
 def test_a_template_in_a_synthetic_root_is_excluded_by_scope(tmp_path, os_name):
-    """Proved again where the fixture, not the repository, guarantees the file."""
+    """Proved again where the fixture, not the repository, guarantees the file (committed, even)."""
     root = fake_repo(tmp_path / "repo")
-    archive = build(root, tmp_path / "dist", os_name)
-    members = names(archive)
+    members = names(build(root, tmp_path / "dist", os_name))
     assert "config.toml" in members
     assert not any("config-template" in name for name in members)
 
@@ -272,30 +313,28 @@ def test_local_archives_are_excluded_even_if_tracked(tmp_path, os_name):
 
 
 def test_the_packager_never_names_the_template_at_all():
-    """Excluded by explicit scope — not copied and then deleted.
-
-    ``test_repository_contract`` already forbids the string anywhere under
-    ``scripts/`` except the protected-path list; this states the packaging half
-    of that contract in the place a future reader of ``release.py`` will look.
-    """
+    """Excluded by explicit scope — not copied and then deleted."""
     source = (UNIVERSAL / "shared" / "release.py").read_text(encoding="utf-8")
     assert "config-template" not in source
     assert "shutil" not in source and "copytree" not in source
 
 
-def test_the_packaged_root_files_are_a_closed_named_set():
-    """Root packaging is an enumerated list, not a directory walk.
+def test_the_packaged_members_are_chosen_from_the_commit_by_name_and_one_tree():
+    """Member choice is a named list plus one committed tree, never a walk of the disk.
 
-    ``_write_archive`` is the one function that chooses members (v0.6.7 split it out of ``_package_os``, which now
-    only stages, validates and publishes).
-    """
-    tree = ast.parse((UNIVERSAL / "shared" / "release.py").read_text(encoding="utf-8"))
-    function = next(n for n in ast.walk(tree)
-                    if isinstance(n, ast.FunctionDef) and n.name == "_write_archive")
-    attributes = [n.attr for n in ast.walk(function) if isinstance(n, ast.Attribute)]
-    assert "iterdir" not in attributes, "the repository root must never be walked"
-    assert "walk" not in attributes
-    assert attributes.count("rglob") == 1, "exactly one tree is walked: scripts/"
+    ``select`` is the one function that chooses members: it asks Git for the named files and the ``scripts/`` tree
+    of the commit, once, and nothing in the module walks a folder on disk (the one listing, in ``verify_pair``, reads
+    a candidate folder to refuse an unexpected entry)."""
+    source = (UNIVERSAL / "shared" / "release.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    attributes = [n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)]
+    for walker in ("rglob", "glob", "iterdir", "walk", "scandir"):
+        assert walker not in attributes, walker
+    assert attributes.count("listdir") == 1
+    function = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "select")
+    calls = [n.func.id for n in ast.walk(function) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)]
+    assert calls.count("_tree_entries") == 1 and calls.count("_read_blobs") == 1
+    assert release.PACKAGED_TREE == "scripts"
 
 
 # --------------------------------------------------------------------------- #
@@ -334,22 +373,30 @@ def test_bundled_wav_bytes_and_hashes_match_production(archives, os_name):
         for asset in cr.load().values():  # all 18, each against the hash its engine is bound to
             member = "/".join(asset.parts)
             data = zf.read(member)
-            assert data == (REPO_ROOT / member).read_bytes()
+            assert data == blob(REPO_ROOT, member)
             assert hashlib.sha256(data).hexdigest() == asset.wav_sha256
         for voice in cbx.REFERENCE_VOICES.values():
             data = zf.read(cbx.reference_source_path(voice.voice_id).relative_to(REPO_ROOT).as_posix())
             assert hashlib.sha256(data).hexdigest() == voice.source_sha256
 
 
-@pytest.mark.parametrize("action", ["delete", "untrack"])
-def test_a_missing_or_untracked_engine_project_stops_the_build(tmp_path, action):
+@pytest.mark.parametrize("required", ["pyproject.toml", "uv.lock", "LICENSE", "config.toml", "README.md",
+                                      LAUNCHERS["Windows"], sorted(REFERENCE_MEMBERS)[0],
+                                      "scripts/shared/version.py", ".gitattributes"])
+def test_a_commit_without_a_required_file_is_refused(tmp_path, required):
+    """A missing root file, lock, launcher, clone reference, version or attributes file in the commit stops the build."""
     root = fake_repo(tmp_path / "repo")
-    name = release.ENGINE_PROJECT_FILES[-1]
-    if action == "delete":
-        (root / name).unlink()
-    else:
-        git(root, "rm", "--cached", "-q", "--", name)
-        git(root, "commit", "-qm", "untrack the engine lock")
+    git(root, "rm", "--cached", "-q", "--", required)
+    git(root, "commit", "-qm", f"drop {required}")
+    with pytest.raises(release.ReleaseError, match="missing from commit"):
+        build(root, tmp_path / "dist", "Windows")
+
+
+@pytest.mark.parametrize("name", list(release.ENGINE_PROJECT_FILES))
+def test_a_commit_without_an_engine_project_or_lock_is_refused(tmp_path, name):
+    root = fake_repo(tmp_path / "repo")
+    git(root, "rm", "--cached", "-q", "--", name)
+    git(root, "commit", "-qm", "untrack an engine project file")
     with pytest.raises(release.ReleaseError, match="engine project file"):
         build(root, tmp_path / "dist", OS_NAMES[0])
 
@@ -368,7 +415,8 @@ def test_reference_assets_cannot_be_missing_untracked_or_dirty(tmp_path, action)
         git(root, "add", "--", name)
     dist = tmp_path / "dist"
     assert run_main(root, dist) != 0
-    assert not dist.exists() or not any(dist.iterdir())
+    assert not list(dist.rglob("*.zip"))
+    assert_no_building_left(dist)
 
 
 @pytest.mark.parametrize("os_name", OS_NAMES)
@@ -396,49 +444,63 @@ def test_the_macos_launcher_keeps_its_executable_mode(archives):
     assert info.create_system == 3
 
 
-@pytest.mark.parametrize("os_name", OS_NAMES)
-def test_the_scripts_tree_is_complete(archives, os_name):
-    """Every source file the application needs, and no compiled leftovers.
+def committed_scripts(root: Path) -> list[str]:
+    """Every file of the commit's ``scripts/`` tree, in Git's order, less the developer entry points."""
+    listing = subprocess.run(["git", "-C", str(root), "ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD",
+                              "--", "scripts"], capture_output=True, check=True).stdout.decode("utf-8")
+    return [n for n in listing.split("\0") if n and n not in release.DEVELOPER_ONLY_SCRIPTS]
 
-    Mirrors ``release._is_excluded`` by importing its own exclusion sets
-    rather than hand-copying them -- a hand-copied literal here is exactly
-    how this test went stale of a real exclusion (v0.6.5 Phase 8: a real Mac
-    checkout's stray ``.DS_Store`` was excluded from packaging by
-    ``release.py`` before this test's own copy of the exclusion rule knew
-    about it).
-    """
-    tracked = set(git(REPO_ROOT, "ls-files", "--", "scripts").splitlines())
-    expected = {
-        path.relative_to(REPO_ROOT).as_posix()
-        for path in (REPO_ROOT / "scripts").rglob("*")
-        if path.is_file()
-        and path.relative_to(REPO_ROOT).as_posix() in tracked
-        and not release.EXCLUDED_DIR_NAMES & set(path.relative_to(REPO_ROOT).parts)
-        and path.suffix not in release.EXCLUDED_SUFFIXES
-        and path.name not in release.EXCLUDED_FILE_NAMES
-        and path.relative_to(REPO_ROOT).as_posix() not in release.DEVELOPER_ONLY_SCRIPTS
-    }
-    packaged = {name for name in names(archives[os_name]) if name.startswith("scripts/")}
-    assert packaged == expected
+
+@pytest.mark.parametrize("os_name", OS_NAMES)
+def test_the_scripts_tree_is_the_committed_tree(archives, os_name):
+    """Every committed file the application needs, and nothing else (no untracked or compiled leftover)."""
+    packaged = [name for name in names(archives[os_name]) if name.startswith("scripts/")]
+    assert packaged == committed_scripts(REPO_ROOT)
     # v0.8.2 Phase 6 retired the pip-era package lists; every uv project ships instead (transitional rule 8).
     for retired in RETIRED_PACKAGE_LISTS:
         assert retired not in packaged and not (REPO_ROOT / retired).exists(), retired
-    assert set(release.ENGINE_PROJECT_FILES) <= packaged
+    assert set(release.ENGINE_PROJECT_FILES) <= set(packaged)
     assert "scripts/launcher.py" in packaged
     assert "scripts/verify.py" not in packaged  # a development gate since v0.6.7 (ACT67-AUD-012); gone from scripts/ since v0.7.2
 
 
 @pytest.mark.parametrize("os_name", OS_NAMES)
-def test_the_version_in_the_archive_name_comes_from_version_py(archives, os_name):
+def test_the_version_in_the_archive_name_is_the_committed_version(archives, os_name):
+    committed = release.committed_version(blob(REPO_ROOT, "scripts/shared/version.py"))
+    assert archives[os_name].name == f"AudiobookTool-{os_name}-{release.release_tag(committed)}.zip"
+    with zipfile.ZipFile(archives[os_name]) as zf:
+        assert release.committed_version(zf.read("scripts/shared/version.py")) == committed
+
+
+def test_the_version_is_one_identity_across_version_config_project_and_lock():
+    """v0.8.2 Phase 7: ``VERSION`` 0.8.2, stated identically by config.toml, the root project and its lock."""
     from shared.version import VERSION
 
-    assert archives[os_name].name == f"AudiobookTool-{os_name}-{release.release_tag(VERSION)}.zip"
+    assert VERSION == "0.8.2"
+    assert tomllib.loads((REPO_ROOT / "config.toml").read_text(encoding="utf-8"))["project"]["version"] == VERSION
+    assert tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == VERSION
+    lock = tomllib.loads((REPO_ROOT / "uv.lock").read_text(encoding="utf-8"))
+    assert [p["version"] for p in lock["package"] if p.get("source") == {"virtual": "."}] == [VERSION]
+    assert release.release_tag(VERSION) == "v0.8.2"
 
 
-@pytest.mark.parametrize("version,tag", [("0.8.0", "v0.8.0"), ("0.8.1", "v0.8.1"), ("0.8.0+macos.1", "v0.8.0-macos.1")])
+@pytest.mark.parametrize("version,tag", [("0.8.0", "v0.8.0"), ("0.8.1", "v0.8.1"), ("0.8.2", "v0.8.2"),
+                                         ("0.8.0+macos.1", "v0.8.0-macos.1")])
 def test_an_archive_and_its_tag_never_carry_a_plus_sign(version, tag):
     """D16 (2026-11-20): GitHub rewrites ``+`` in asset names, so a version with build metadata is named after its tag."""
     assert release.release_tag(version) == tag
+
+
+@pytest.mark.parametrize("source,ok", [
+    (b'VERSION = "1.2.3"\n', "1.2.3"), (b'"""doc"""\nVERSION = "0.8.0+macos.1"\n', "0.8.0+macos.1"),
+    (b'VERSION = "latest"\n', None), (b'VERSION = 3\n', None), (b"x = 1\n", None), (b"VERSION = (\n", None),
+])
+def test_the_committed_version_is_read_without_running_it(source, ok):
+    if ok:
+        assert release.committed_version(source) == ok
+    else:
+        with pytest.raises(release.ReleaseError):
+            release.committed_version(source)
 
 
 # --------------------------------------------------------------------------- #
@@ -447,13 +509,14 @@ def test_an_archive_and_its_tag_never_carry_a_plus_sign(version, tag):
 
 
 LEAKY_PREFIXES = (
-    ".venv/", ".git/", ".github/", ".claude/", ".codex/", "md-instructions/",
+    ".venv/", ".git/", ".github/", ".claude/", ".codex/", ".ai/", "md-instructions/",
     "dist/", "test-logs/", "scripts/__pycache__/",
 )
 LEAKY_FRAGMENTS = (
     "__pycache__", ".pytest_cache", "settings.json", "cleanup-request", "cleanup-result",
-    "cleanup-coordinator", "maintenance/", "UI-Prototype-Screenshots", "session.log",
-    ".pyc", ".pyo", ".pyd", ".DS_Store", "Thumbs.db",
+    "cleanup-coordinator", "maintenance/", "UI-Prototype-Screenshots", "UI-Tool-Screenshots", "session.log",
+    ".pyc", ".pyo", ".pyd", ".DS_Store", "Thumbs.db", "AGENTS.md", "AI-WORKSPACE.md", "CLAUDE.md",
+    "runtime-data", ".venv-engines", "project-status", ".zip", ".whl",
 )
 
 
@@ -468,7 +531,7 @@ def test_no_developer_or_runtime_state_leaks(archives, os_name):
 
 @pytest.mark.parametrize("os_name", OS_NAMES)
 def test_a_repository_full_of_state_still_ships_nothing_extra(tmp_path, os_name):
-    """The synthetic root plants every forbidden artifact; none may appear."""
+    """The synthetic root commits every forbidden artifact outside scripts/ and leaves more untracked inside it."""
     root = fake_repo(tmp_path / "repo")
     members = names(build(root, tmp_path / "dist", os_name))
     # Each canonical reference exactly once; the planted, committed pre-v0.7.0 duplicates and MP3s never.
@@ -483,13 +546,8 @@ def test_a_repository_full_of_state_still_ships_nothing_extra(tmp_path, os_name)
 
 @pytest.mark.parametrize("os_name", OS_NAMES)
 def test_an_untracked_file_under_scripts_never_ships(tmp_path, os_name):
-    """Only committed content ships (v0.6.6 Phase 11).
-
-    Walking ``scripts/`` on disk used to package whatever happened to be there:
-    the maintainer's local-only, never-committed ``scripts/project-status.py``
-    landed in both archives. Uncommitted work -- notes, helpers, a stray ``.env``
-    -- is not part of the product, whatever its name.
-    """
+    """Only committed content ships (v0.6.6 Phase 11): a local helper or a stray ``.env`` stays behind, whatever
+    its name, and does not stop the build either."""
     root = fake_repo(tmp_path / "repo")
     (root / "scripts" / "local-helper.py").write_text("x = 2\n", encoding="utf-8")
     (root / "scripts" / ".env").write_text("TOKEN=not-real\n", encoding="utf-8")
@@ -497,6 +555,22 @@ def test_an_untracked_file_under_scripts_never_ships(tmp_path, os_name):
     assert "scripts/local-helper.py" not in members
     assert "scripts/.env" not in members
     assert "scripts/launcher.py" in members
+    assert run_main(root, tmp_path / "dist2") == 0
+
+
+@pytest.mark.parametrize("junk", [
+    "scripts/__pycache__/launcher.cpython-312.pyc", "scripts/stale.pyc", "scripts/native.pyd", "scripts/.DS_Store",
+    "scripts/Thumbs.db", "scripts/tools/helper.exe", "scripts/tools/lib.dll", "scripts/vendor/nested.zip",
+    "scripts/vendor/pkg-1.0-py3-none-any.whl", "scripts/x/.venv/pyvenv.cfg", "scripts/x/.venv-engines/kokoro/a.py",
+    "scripts/x/.venv.replaced/a.py",
+])
+def test_a_committed_file_that_must_never_ship_stops_the_build(tmp_path, junk):
+    """Committed environments, bytecode, binaries, nested archives and folder metadata are a mistake to fix in the
+    commit, never something to drop silently."""
+    root = fake_repo(tmp_path / "repo")
+    commit_entry(root, "100644", junk)
+    with pytest.raises(release.ReleaseError, match="never ships"):
+        build(root, tmp_path / "dist", "Windows")
 
 
 def test_the_real_archives_carry_no_untracked_file(archives):
@@ -512,8 +586,9 @@ def test_the_real_archives_carry_no_untracked_file(archives):
 
 
 def test_the_committed_license_is_the_canonical_gpl3_text_byte_for_byte():
-    data = (REPO_ROOT / "LICENSE").read_bytes()
+    data = blob(REPO_ROOT, "LICENSE")
     assert hashlib.sha256(data).hexdigest() == GPL3_SHA256
+    assert data == (REPO_ROOT / "LICENSE").read_bytes(), "pinned to LF, so the checkout holds the same bytes"
     assert b"\r" not in data, "the text ships with LF endings on every platform"
     assert data.startswith(b"                    GNU GENERAL PUBLIC LICENSE\n                       Version 3, 29 June 2007\n")
     assert data.rstrip().endswith(b"<https://www.gnu.org/licenses/why-not-lgpl.html>.")
@@ -534,14 +609,14 @@ def test_the_packager_allowlist_names_the_license_the_base_project_and_no_other_
 @pytest.mark.parametrize("os_name", OS_NAMES)
 def test_each_archive_carries_the_uv_provisioning_inputs_byte_for_byte(archives, os_name):
     """v0.8.2 Phase 4: without the project, its lock, the Python download pin and the uv runner a copy cannot build
-    its environment. They ship as committed; no environment, cache, uv or interpreter ever does. v0.8.2 Phase 5A: the
-    same for every engine's own uv project (Qwen3: ``scripts/tts/engines/qwen3``), which Install / repair syncs."""
+    its environment. They ship as committed -- now the committed bytes exactly, whatever the checkout's line endings;
+    no environment, cache, uv or interpreter ever does. v0.8.2 Phase 5A: the same for every engine's own uv project."""
     shipped = names(archives[os_name])
     with zipfile.ZipFile(archives[os_name]) as zf:
         for name in ("pyproject.toml", "uv.lock", "scripts/shared/python-downloads.json",
                      "scripts/shared/uv_runner.py", "scripts/shared/app_python.py", *release.ENGINE_PROJECT_FILES):
             assert shipped.count(name) == 1, name
-            assert zf.read(name).replace(b"\r\n", b"\n") == (REPO_ROOT / name).read_bytes().replace(b"\r\n", b"\n"), name
+            assert zf.read(name) == blob(REPO_ROOT, name), name
     stage0 = {"Windows": ("scripts/shared/bootstrap_host.ps1", "scripts/shared/bootstrap_host_fallback.cmd"),
               "MacOS": ("scripts/shared/bootstrap_host_macos.sh",)}[os_name]
     for name in stage0:
@@ -557,7 +632,7 @@ def test_each_archive_carries_the_complete_unmodified_license_at_its_root_once(a
     assert names(archives[os_name]).count("LICENSE") == 1
     with zipfile.ZipFile(archives[os_name]) as zf:
         data = zf.read("LICENSE")
-        assert data == (REPO_ROOT / "LICENSE").read_bytes(), "the member is the committed file, byte for byte"
+        assert data == blob(REPO_ROOT, "LICENSE"), "the member is the committed file, byte for byte"
         assert hashlib.sha256(data).hexdigest() == GPL3_SHA256
         assert zf.getinfo("LICENSE").file_size == len(data) and zf.testzip() is None
 
@@ -566,26 +641,12 @@ def test_each_archive_carries_the_complete_unmodified_license_at_its_root_once(a
 def test_the_license_is_not_executable_and_is_not_a_link(archives, os_name):
     with zipfile.ZipFile(archives[os_name]) as zf:
         mode = zf.getinfo("LICENSE").external_attr >> 16
-    assert mode in (0, 0o100644, 0o100666, 0o100664) or not (mode & 0o111), oct(mode)
-    assert (mode & 0o170000) != 0o120000
+    assert mode == 0o100644, oct(mode)
 
 
 @pytest.mark.parametrize("os_name", OS_NAMES)
 def test_the_license_does_not_displace_the_other_root_members(archives, os_name):
     assert {n for n in names(archives[os_name]) if "/" not in n} == ROOT_MEMBERS | {LAUNCHERS[os_name]}
-
-
-@pytest.mark.parametrize("action", ["delete", "untrack"])
-def test_the_license_cannot_be_missing_or_untracked(tmp_path, action):
-    root = fake_repo(tmp_path / "repo")
-    if action == "delete":
-        (root / "LICENSE").unlink()
-    else:
-        git(root, "rm", "--cached", "--", "LICENSE")
-        git(root, "commit", "-qm", "untrack the licence in the fixture")
-    dist = tmp_path / "dist"
-    assert run_main(root, dist) != 0
-    assert not dist.exists() or not any(dist.iterdir())
 
 
 def test_the_readme_points_at_the_bundled_license_and_that_link_resolves():
@@ -595,46 +656,53 @@ def test_the_readme_points_at_the_bundled_license_and_that_link_resolves():
 
 
 def test_packaging_outside_a_git_checkout_is_refused(tmp_path):
-    """Fail closed: without git there is no way to tell committed from local."""
+    """Fail closed: without Git there is no commit to package."""
     root = tmp_path / "plain"
     (root / "scripts").mkdir(parents=True)
     (root / "scripts" / "launcher.py").write_text("x = 1\n", encoding="utf-8")
     for name in (*ROOT_MEMBERS, *LAUNCHERS.values()):
         (root / name).write_text("x\n", encoding="utf-8")
-    with pytest.raises(release.ReleaseError):
-        build(root, tmp_path / "dist", "Windows")
-    assert not (tmp_path / "dist").exists() or not any((tmp_path / "dist").iterdir())
-
-
-def run_main(root: Path, dist: Path, os_names=OS_NAMES) -> int:
-    """``release.main()`` on a fake repository. By default both platforms, so the two-archive all-or-nothing
-    transaction stays covered; the shipped default (v0.8.1: Windows and macOS) is pinned separately."""
-    saved = (release.REPO_ROOT, release.SCRIPTS_DIR, release.DIST_DIR, release.RELEASE_OS_NAMES)
-    release.REPO_ROOT, release.SCRIPTS_DIR, release.DIST_DIR = root, root / "scripts", dist
-    release.RELEASE_OS_NAMES = tuple(os_names)
-    try:
-        return release.main()
-    finally:
-        release.REPO_ROOT, release.SCRIPTS_DIR, release.DIST_DIR, release.RELEASE_OS_NAMES = saved
+    with pytest.raises(release.ReleaseError, match="not a git checkout"):
+        release.resolve_commit(root)
+    dist = tmp_path / "dist"
+    assert run_main(root, dist) != 0
+    assert not dist.exists()
 
 
 @pytest.mark.parametrize("edited", [
-    "scripts/launcher.py", "README.md", "config.toml", "LICENSE", "pyproject.toml", "uv.lock",
+    "scripts/launcher.py", "README.md", "config.toml", "LICENSE", "pyproject.toml", "uv.lock", ".gitattributes",
     "Setup_and_Run-audiobook-creation-tool.bat",
     "Setup_and_Run-audiobook-creation-tool.command",
 ] + sorted(REFERENCE_MEMBERS))
 def test_the_release_build_refuses_uncommitted_changes(tmp_path, edited):
-    """A release archive is the committed state, never a dirty working tree."""
+    """A candidate is a commit, never a dirty working tree: the build refuses and writes nothing."""
     root = fake_repo(tmp_path / "repo")
     (root / edited).write_text("edited, not committed\n", encoding="utf-8")
-    assert run_main(root, tmp_path / "dist") != 0
-    assert not (tmp_path / "dist").exists() or not any((tmp_path / "dist").iterdir())
+    dist = tmp_path / "dist"
+    assert run_main(root, dist) != 0
+    assert not dist.exists()
 
 
 def test_a_staged_but_uncommitted_change_is_refused_too(tmp_path):
     root = fake_repo(tmp_path / "repo")
     (root / "scripts" / "launcher.py").write_text("x = 3\n", encoding="utf-8")
     git(root, "add", "scripts/launcher.py")
+    assert run_main(root, tmp_path / "dist") != 0
+
+
+def test_the_working_tree_never_reaches_an_archive(tmp_path):
+    """Committed-tree identity: the bytes, modes and times of the working tree play no part. An edit the dirty check
+    refuses at the candidate level is still never read by the archive writer itself."""
+    root = fake_repo(tmp_path / "repo")
+    launcher = root / "scripts" / "launcher.py"
+    launcher.write_text("x = 'edited, not committed'\n", encoding="utf-8")
+    os.utime(launcher, (1_000_000_000, 1_000_000_000))
+    (root / "README.md").unlink()
+    archive = build(root, tmp_path / "out", "Windows")
+    with zipfile.ZipFile(archive) as zf:
+        assert zf.read("scripts/launcher.py") == blob(root, "scripts/launcher.py") == b"x = 1\n"
+        assert zf.read("README.md") == blob(root, "README.md")
+        assert {i.date_time for i in zf.infolist()} == {release.ZIP_DATE_TIME}
     assert run_main(root, tmp_path / "dist") != 0
 
 
@@ -650,45 +718,56 @@ def test_a_staged_but_uncommitted_change_is_refused_too(tmp_path):
     '[project]\nname = "x"\ndevelopment = "developer_mode = false"\n',      # not a section
     'this is [[ not toml\n',
 ], ids=["no-section", "no-key", "true", "string", "integer", "not-a-table", "malformed"])
-def test_a_checkout_that_does_not_ship_developer_mode_false_is_refused(tmp_path, config_text):
+def test_a_commit_that_does_not_ship_developer_mode_false_is_refused(tmp_path, config_text):
     root = fake_repo(tmp_path / "repo", config_text=config_text)
     for os_name in OS_NAMES:
         with pytest.raises(release.ReleaseError, match="config.toml"):
-            build(root, tmp_path / "dist", os_name)
-    assert run_main(root, tmp_path / "dist") != 0
-    assert not list((tmp_path / "dist").glob("*.zip"))
-    assert_no_staging_left(tmp_path / "dist")
+            build(root, tmp_path / "out", os_name)
+    dist = tmp_path / "dist"
+    assert run_main(root, dist) != 0
+    assert not list(dist.rglob("*.zip"))
+    assert_no_building_left(dist)
 
 
 def test_the_finished_archive_is_checked_for_developer_mode_false_too(tmp_path, monkeypatch):
-    """Not only the source: the config.toml member each archive actually carries is re-read before publication."""
+    """Not only the committed file: the config.toml member each archive actually carries is re-read."""
     root = fake_repo(tmp_path / "repo")
     seen = []
     real = release._refuse_developer_mode
     monkeypatch.setattr(release, "_refuse_developer_mode", lambda data, where: (seen.append((where, data)), real(data, where)))
     build(root, tmp_path / "dist", "Windows")
-    assert [where for where, _ in seen] == ["the checkout", f"AudiobookTool-Windows-{release.release_tag()}.zip"]
-    assert seen[1][1] == (root / "config.toml").read_bytes()
+    commit = git(root, "rev-parse", "HEAD").strip()
+    assert [where for where, _ in seen] == [f"commit {commit[:12]}", fake_archive_name("Windows")]
+    assert seen[1][1] == blob(root, "config.toml")
     with pytest.raises(release.ReleaseError, match="found True"):
         real(SHIPPABLE_CONFIG.replace("false", "true").encode("utf-8"), "an archive")
 
 
 def test_the_committed_config_toml_ships_developer_mode_false():
-    """O: the real root file, byte for byte what both archives carry, says exactly ``developer_mode = false``."""
-    release._refuse_developer_mode((REPO_ROOT / "config.toml").read_bytes(), "the repository")
-    data = tomllib.loads((REPO_ROOT / "config.toml").read_text(encoding="utf-8"))
+    """The committed root file, byte for byte what both archives carry, says exactly ``developer_mode = false``."""
+    release._refuse_developer_mode(blob(REPO_ROOT, "config.toml"), "the repository")
+    data = tomllib.loads(blob(REPO_ROOT, "config.toml").decode("utf-8"))
     assert data["development"] == {"developer_mode": False}
 
 
-def test_a_clean_checkout_builds_both_archives(tmp_path):
+def test_a_clean_checkout_builds_one_complete_candidate(tmp_path):
     root = fake_repo(tmp_path / "repo")
     (root / "scripts" / "local-helper.py").write_text("x = 2\n", encoding="utf-8")
-    assert run_main(root, tmp_path / "dist") == 0
-    built = sorted(p.name for p in (tmp_path / "dist").iterdir())
-    # The name carries the packager's own VERSION, read once at import.
-    assert built == [f"AudiobookTool-MacOS-{release.release_tag()}.zip",
-                     f"AudiobookTool-Windows-{release.release_tag()}.zip"]
-    assert "scripts/local-helper.py" not in names(tmp_path / "dist" / built[0])
+    dist = tmp_path / "dist"
+    assert run_main(root, dist) == 0
+    folder = candidate_of(root, dist)
+    assert sorted(p.name for p in (dist / release.CANDIDATES_DIRNAME).iterdir()) == [folder.name]
+    assert sorted(os.listdir(folder)) == sorted([release.MANIFEST_NAME, *(fake_archive_name(n) for n in OS_NAMES)])
+    assert "scripts/local-helper.py" not in names(folder / fake_archive_name("Windows"))
+    manifest = release.verify_pair(folder)
+    assert manifest["commit"] == git(root, "rev-parse", "HEAD").strip() and manifest["version"] == FAKE_VERSION
+    assert manifest["tree"] == git(root, "rev-parse", "HEAD^{tree}").strip()
+    for archive in manifest["archives"]:
+        data = (folder / archive["name"]).read_bytes()
+        assert archive["size"] == len(data) and archive["sha256"] == hashlib.sha256(data).hexdigest()
+        assert archive["members"] == len(names(folder / archive["name"]))
+    assert set(manifest["toolchain"]) == {"python", "zlib", "git", "platform", "machine"}
+    assert manifest["zip"]["date_time"] == list(release.ZIP_DATE_TIME) and manifest["zip"]["level"] == 9
 
 
 # --------------------------------------------------------------------------- #
@@ -697,11 +776,15 @@ def test_a_clean_checkout_builds_both_archives(tmp_path):
 
 
 def test_the_windows_launcher_ships_with_crlf_line_endings(archives):
-    """cmd.exe misparses labels and blocks in an LF-only batch file."""
+    """cmd.exe misparses labels and blocks in an LF-only batch file: the declared ``eol=crlf`` checkout form ships."""
     with zipfile.ZipFile(archives["Windows"]) as zf:
         data = zf.read(LAUNCHERS["Windows"])
-    assert data.count(b"\n") > 0
-    assert data.count(b"\n") == data.count(b"\r\n")
+        fallback = zf.read("scripts/shared/bootstrap_host_fallback.cmd")
+    for text in (data, fallback):
+        assert text.count(b"\n") > 0
+        assert text.count(b"\n") == text.count(b"\r\n")
+    assert data == shipped_form(REPO_ROOT, LAUNCHERS["Windows"])
+    assert data.replace(b"\r\n", b"\n") == blob(REPO_ROOT, LAUNCHERS["Windows"])
 
 
 def test_the_macos_launcher_ships_lf_only_with_its_shebang(archives):
@@ -710,6 +793,7 @@ def test_the_macos_launcher_ships_lf_only_with_its_shebang(archives):
         data = zf.read(LAUNCHERS["MacOS"])
     assert data.startswith(b"#!/bin/bash\n")
     assert b"\r" not in data
+    assert data == blob(REPO_ROOT, LAUNCHERS["MacOS"])
 
 
 def test_the_macos_launcher_is_committed_executable():
@@ -828,6 +912,33 @@ def test_the_launcher_line_endings_are_pinned_by_gitattributes():
     rules = (REPO_ROOT / ".gitattributes").read_text(encoding="utf-8").splitlines()
     assert "*.command text eol=lf" in rules
     assert "*.bat text eol=crlf" in rules
+    assert set(release.CRLF_ATTRIBUTE_LINES) <= set(rules)
+
+
+def test_the_packager_s_crlf_rule_is_exactly_the_committed_attributes(archives):
+    """Every packaged path Git checks out with CRLF is a ``.bat``/``.cmd``, and every one of those is; any other
+    member keeps the committed blob's bytes."""
+    members = sorted(set(names(archives["Windows"])) | set(names(archives["MacOS"])))
+    out = subprocess.run(["git", "-C", str(REPO_ROOT), "check-attr", "-z", "eol", "--stdin"],
+                         input="\0".join(members).encode("utf-8") + b"\0",
+                         capture_output=True, check=True).stdout.decode("utf-8").split("\0")
+    triples = [out[i:i + 3] for i in range(0, len(out) - 1, 3)]
+    crlf = {path for path, attr, value in triples if attr == "eol" and value == "crlf"}
+    assert crlf == {m for m in members if m.lower().endswith(release.CRLF_SUFFIXES)} and crlf
+    with zipfile.ZipFile(archives["Windows"]) as zf:
+        for name in zf.namelist():
+            if name not in crlf:
+                assert zf.read(name) == blob(REPO_ROOT, name), name
+
+
+@pytest.mark.parametrize("line", release.CRLF_ATTRIBUTE_LINES)
+def test_a_commit_whose_attributes_drop_the_crlf_rule_is_refused(tmp_path, line):
+    root = fake_repo(tmp_path / "repo")
+    attributes = (root / ".gitattributes").read_text(encoding="utf-8").replace(line + "\n", "")
+    (root / ".gitattributes").write_text(attributes, encoding="utf-8")
+    git(root, "commit", "-qam", "drop a line-ending rule")
+    with pytest.raises(release.ReleaseError, match="gitattributes"):
+        build(root, tmp_path / "dist", "Windows")
 
 
 @pytest.mark.parametrize("os_name", OS_NAMES)
@@ -851,6 +962,7 @@ def test_maintenance_state_can_never_be_packaged(archives, os_name):
 def test_no_member_is_absolute_traversing_or_duplicated(archives, os_name):
     members = names(archives[os_name])
     assert len(members) == len(set(members)), "duplicate member"
+    assert len({m.casefold() for m in members}) == len(members), "duplicate once extracted on NTFS/APFS"
     for member in members:
         assert not member.startswith("/"), member
         assert "\\" not in member, member
@@ -870,24 +982,120 @@ def test_every_member_extracts_inside_the_extraction_root(tmp_path, archives, os
             destination = (root / info.filename).resolve()
             assert destination == root or root in destination.parents, info.filename
         zf.extractall(target)
-    assert (target / "config.toml").read_bytes() == (REPO_ROOT / "config.toml").read_bytes()
+    assert (target / "config.toml").read_bytes() == blob(REPO_ROOT, "config.toml")
     assert (target / "scripts" / "launcher.py").is_file()
 
 
+@pytest.mark.parametrize("name", [
+    "", "/abs.py", "scripts/../escape.py", "scripts/./x.py", "scripts//x.py", "scripts\\x.py", "C:/x.py",
+    "scripts/a:stream.py", "scripts/con.py", "scripts/NUL", "scripts/lpt1.txt", "scripts/trailing.", "scripts/space ",
+    "scripts/q?.py", "scripts/tab\tname.py", "scripts/x\x7f.py",
+])
+def test_an_unsafe_or_unsupported_member_name_is_refused(name):
+    with pytest.raises(release.ReleaseError):
+        release.check_member_name(name)
+
+
+@pytest.mark.parametrize("name", ["scripts/a.py", "files/Cloned-Voice-Uploads/Qwen3/Qwen3 - Male 1.wav",
+                                  "scripts/tts/speech/data/units.json", "scripts/x.y/äb.py", "Setup_and_Run-x.command"])
+def test_an_ordinary_member_name_is_accepted(name):
+    release.check_member_name(name)
+
+
+@pytest.mark.parametrize("mode,why", [("120000", "symbolic link"), ("160000", "submodule")])
+def test_a_link_or_submodule_in_the_commit_is_refused(tmp_path, mode, why):
+    root = fake_repo(tmp_path / "repo")
+    commit_entry(root, mode, "scripts/shared/linked.py", b"../../README.md")
+    with pytest.raises(release.ReleaseError, match=why):
+        build(root, tmp_path / "dist", "MacOS")
+
+
+def test_two_committed_names_that_collide_once_extracted_are_refused(tmp_path):
+    """NTFS and APFS are case-insensitive: ``Notes.py`` and ``notes.py`` would be one file, the second winning."""
+    root = fake_repo(tmp_path / "repo")
+    commit_entry(root, "100644", "scripts/Notes.py", b"a = 1\n")
+    commit_entry(root, "100644", "scripts/notes.py", b"a = 2\n")
+    with pytest.raises(release.ReleaseError, match="same file once extracted"):
+        build(root, tmp_path / "dist", "Windows")
+
+
+def test_a_traversing_or_reserved_committed_name_never_reaches_an_archive(tmp_path):
+    """Git itself refuses ``..`` in an index entry; a reserved Windows name it can hold is refused by the packager."""
+    root = fake_repo(tmp_path / "repo")
+    with pytest.raises(subprocess.CalledProcessError):
+        commit_entry(root, "100644", "scripts/../escape.py")
+    try:
+        commit_entry(root, "100644", "scripts/aux.py")
+    except subprocess.CalledProcessError:
+        accepted = False  # Git for Windows refuses the name itself (core.protectNTFS): it can never be committed here
+    else:
+        accepted = True
+    if accepted:
+        with pytest.raises(release.ReleaseError, match="reserved Windows name"):
+            build(root, tmp_path / "dist", "Windows")
+    assert git(root, "ls-files", "--", "scripts/aux.py").strip() == ("scripts/aux.py" if accepted else "")
+
+
 # --------------------------------------------------------------------------- #
-# Determinism and the dev-only boundary
+# Determinism: one commit, the same bytes
 # --------------------------------------------------------------------------- #
 
 
 @pytest.mark.parametrize("os_name", OS_NAMES)
-def test_two_builds_produce_the_same_manifest(tmp_path, os_name):
-    """Names, order, sizes and CRCs are stable; only zip metadata may differ."""
-    def manifest(dist_name):
-        archive = build(REPO_ROOT, tmp_path / dist_name, os_name)
-        with zipfile.ZipFile(archive) as zf:
-            return [(i.filename, i.file_size, i.CRC) for i in zf.infolist()]
+def test_two_builds_of_the_same_commit_are_byte_identical(tmp_path, os_name):
+    first = build(REPO_ROOT, tmp_path / "one", os_name)
+    second = build(REPO_ROOT, tmp_path / "two", os_name)
+    assert first.read_bytes() == second.read_bytes()
 
-    assert manifest("one") == manifest("two")
+
+@pytest.mark.parametrize("os_name", OS_NAMES)
+def test_member_order_timestamps_permissions_and_encoding_are_fixed(archives, os_name):
+    executable = set(git(REPO_ROOT, "ls-files", "-s", "--", "scripts").splitlines())
+    executable = {line.split("\t", 1)[1] for line in executable if line.startswith("100755 ")}
+    with zipfile.ZipFile(archives[os_name]) as zf:
+        infos = zf.infolist()
+        assert zf.comment == b""
+    assert [i.filename for i in infos] == [*release.ROOT_FILES, LAUNCHERS[os_name], *release.REFERENCE_ASSETS,
+                                          *committed_scripts(REPO_ROOT)]
+    for info in infos:
+        assert info.date_time == release.ZIP_DATE_TIME == (1980, 2, 1, 0, 0, 0), info.filename
+        assert info.create_system == 3 and info.compress_type == zipfile.ZIP_DEFLATED, info.filename
+        assert info.extra == b"" and not info.is_dir() and info.flag_bits & 0x08 == 0, info.filename
+        assert info.flag_bits & 0x800 == (0 if info.filename.isascii() else 0x800), info.filename
+        expected = 0o100755 if info.filename == LAUNCHERS[os_name] or info.filename in executable else 0o100644
+        assert info.external_attr >> 16 == expected, info.filename
+    assert "scripts/shared/bootstrap_host_macos.sh" in executable
+
+
+def test_a_crlf_checkout_and_an_lf_checkout_package_the_same_bytes(tmp_path):
+    """The working tree's line endings no longer matter: two clones of one commit, one converting to CRLF and one
+    keeping LF, build byte-identical archives and identical candidate manifests."""
+    origin = fake_repo(tmp_path / "origin")
+    crlf, lf = tmp_path / "crlf", tmp_path / "lf"
+    subprocess.run(["git", "clone", "-q", "-c", "core.autocrlf=true", str(origin), str(crlf)], check=True)
+    subprocess.run(["git", "clone", "-q", "-c", "core.autocrlf=false", "-c", "core.eol=lf", str(origin), str(lf)],
+                   check=True)
+    assert (crlf / "scripts" / "launcher.py").read_bytes() == b"x = 1\r\n"  # the scenario is real
+    assert (lf / "scripts" / "launcher.py").read_bytes() == b"x = 1\n"
+    for os_name in OS_NAMES:
+        a, b = build(crlf, tmp_path / "a", os_name), build(lf, tmp_path / "b", os_name)
+        assert a.read_bytes() == b.read_bytes(), os_name
+    with zipfile.ZipFile(tmp_path / "a" / fake_archive_name("Windows")) as zf:
+        assert zf.read("scripts/launcher.py") == b"x = 1\n"
+        assert zf.read(LAUNCHERS["Windows"]) == b"@echo off\r\nrem launcher\r\n"
+    assert run_main(crlf, tmp_path / "dist-crlf") == 0 and run_main(lf, tmp_path / "dist-lf") == 0
+    ma = release.read_manifest(candidate_of(crlf, tmp_path / "dist-crlf"))
+    mb = release.read_manifest(candidate_of(lf, tmp_path / "dist-lf"))
+    assert ma["archives"] == mb["archives"] and ma["commit"] == mb["commit"]
+
+
+def test_a_documentation_only_commit_packages_the_same_bytes(tmp_path):
+    """Fixed timestamps, not the commit's: a commit that changes nothing packaged gives the same archives."""
+    root = fake_repo(tmp_path / "repo")
+    first = build(root, tmp_path / "one", "Windows").read_bytes()
+    (root / "md-instructions" / "Handoff.md").write_text("later notes\n", encoding="utf-8")
+    git(root, "commit", "-qam", "notes only")
+    assert build(root, tmp_path / "two", "Windows").read_bytes() == first
 
 
 def test_the_packager_is_never_imported_by_the_application():
@@ -910,7 +1118,7 @@ def test_the_packager_is_never_imported_by_the_application():
 
 
 def test_the_packager_imports_nothing_from_the_application():
-    """It depends only on the stdlib plus the version constant."""
+    """It depends only on the standard library, the version constant and the engine registry."""
     tree = ast.parse((UNIVERSAL / "shared" / "release.py").read_text(encoding="utf-8"))
     imported = set()
     for node in ast.walk(tree):
@@ -918,12 +1126,13 @@ def test_the_packager_imports_nothing_from_the_application():
             imported.update(alias.name.split(".")[0] for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.level == 0:
             imported.add((node.module or "").split(".")[0])
-    # subprocess is for git alone: v0.6.6 Phase 11 packages only committed files. os/tempfile/zlib are the
-    # v0.6.7 no-replace staging, link-based publication and per-member CRC validation; tomllib reads config.toml's
-    # developer_mode (v0.7.0 P03D). v0.8.2 Phase 5A: the engine registry (standard library only) names the environment
-    # folders and the engine projects -- that one module of the application, and nothing else of it.
-    assert imported <= {"__future__", "subprocess", "sys", "zipfile", "pathlib", "version",
-                        "os", "tempfile", "zlib", "tomllib", "tts"}
+    # subprocess is for git alone. v0.8.2 Phase 7: argparse (build/promote), ast (the committed version, read without
+    # running it), hashlib/json (the manifest), platform (its toolchain), re, unicodedata (name collisions) and
+    # dataclasses; tomllib reads config.toml's developer_mode (v0.7.0 P03D). v0.8.2 Phase 5A: the engine registry
+    # (standard library only) names the environment folders and the engine projects -- that one module of the app.
+    assert imported <= {"__future__", "argparse", "ast", "dataclasses", "hashlib", "json", "os", "pathlib",
+                        "platform", "re", "subprocess", "sys", "tempfile", "tomllib", "unicodedata", "version",
+                        "zipfile", "zlib", "tts"}
     application = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
                    and (node.module or "").split(".")[0] == "tts"}
     assert application == {"tts.engines"} and "from tts.engines import registry" in \
@@ -940,185 +1149,316 @@ def test_building_is_not_part_of_application_startup():
 
 
 # --------------------------------------------------------------------------- #
-# Existing archives are never replaced (v0.6.7, audit ACT67-AUD-001)
+# Candidates: complete or absent, never replaced (v0.6.7 ACT67-AUD-001; v0.8.2 Phase 7)
 # --------------------------------------------------------------------------- #
 
 
-def archive_name(os_name: str) -> str:
-    return f"AudiobookTool-{os_name}-{release.release_tag()}.zip"
-
-
-def sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def occupy(dist: Path, os_name: str, payload: bytes = b"published release bytes") -> Path:
+def historical_dist(dist: Path) -> dict:
+    """A dist/ as the maintainer's holds: older published archives and the stale SHA256SUMS.txt."""
     dist.mkdir(parents=True, exist_ok=True)
-    path = dist / archive_name(os_name)
-    path.write_bytes(payload + os_name.encode())
-    return path
+    files = {"AudiobookTool-Windows-v0.8.1.zip": b"published 0.8.1 windows",
+             "AudiobookTool-MacOS-v0.8.1.zip": b"published 0.8.1 macos",
+             "SHA256SUMS.txt": b"0000  AudiobookTool-Windows-v0.6.6.zip\n"}
+    for name, data in files.items():
+        (dist / name).write_bytes(data)
+    return files
 
 
-def assert_no_staging_left(dist: Path) -> None:
-    assert [p.name for p in dist.iterdir() if p.name.startswith(".staging-")] == []
+def assert_historical_intact(dist: Path, files: dict) -> None:
+    for name, data in files.items():
+        assert (dist / name).read_bytes() == data, name
 
 
-@pytest.mark.parametrize("occupied", [("Windows",), ("MacOS",), ("Windows", "MacOS")])
-def test_an_occupied_destination_refuses_the_whole_build_and_keeps_its_bytes(tmp_path, occupied):
-    """One occupied platform blocks both: nothing is deleted, nothing new appears."""
+def test_an_existing_candidate_of_the_same_commit_is_never_replaced(tmp_path):
     root = fake_repo(tmp_path / "repo")
     dist = tmp_path / "dist"
-    before = {name: sha(occupy(dist, name)) for name in occupied}
-    (dist / "AudiobookTool-Windows-v0.0.1.zip").write_bytes(b"an older release")
+    occupant = candidate_of(root, dist)
+    occupant.mkdir(parents=True)
+    (occupant / "keep.txt").write_text("keep", encoding="utf-8")
     assert run_main(root, dist) != 0
-    assert {name: sha(dist / archive_name(name)) for name in occupied} == before
-    for name in set(OS_NAMES) - set(occupied):
-        assert not (dist / archive_name(name)).exists()
-    assert (dist / "AudiobookTool-Windows-v0.0.1.zip").read_bytes() == b"an older release"
-    assert_no_staging_left(dist)
+    assert os.listdir(occupant) == ["keep.txt"] and (occupant / "keep.txt").read_text(encoding="utf-8") == "keep"
+    assert_no_building_left(dist)
 
 
-@pytest.mark.parametrize("os_name", OS_NAMES)
-def test_a_single_platform_build_refuses_an_occupied_destination(tmp_path, os_name):
+@pytest.mark.parametrize("failing", OS_NAMES)
+def test_a_failure_while_building_either_archive_leaves_no_candidate(tmp_path, monkeypatch, failing):
     root = fake_repo(tmp_path / "repo")
     dist = tmp_path / "dist"
-    before = sha(occupy(dist, os_name))
-    with pytest.raises(release.ReleaseError, match="never replaced"):
-        build(root, dist, os_name)
-    assert sha(dist / archive_name(os_name)) == before
+    history = historical_dist(dist)
+    real = release.write_archive
 
-
-def test_a_folder_at_the_destination_counts_as_occupied(tmp_path):
-    root = fake_repo(tmp_path / "repo")
-    dist = tmp_path / "dist"
-    (dist / archive_name("MacOS")).mkdir(parents=True)
-    (dist / archive_name("MacOS") / "keep.txt").write_text("keep", encoding="utf-8")
-    assert run_main(root, dist) != 0
-    assert (dist / archive_name("MacOS") / "keep.txt").read_text(encoding="utf-8") == "keep"
-    assert not (dist / archive_name("Windows")).exists()
-
-
-def wrap(monkeypatch, name, after):
-    """Run release.<name> for real, then ``after(os_name_or_args, result)``."""
-    real = getattr(release, name)
-
-    def wrapper(*args, **kwargs):
-        result = real(*args, **kwargs)
-        after(args, result)
-        return result
-
-    monkeypatch.setattr(release, name, wrapper)
-
-
-def test_an_interrupted_write_publishes_nothing(tmp_path, monkeypatch):
-    """The second platform dies mid-archive: the first, already staged, must not be published either."""
-    root = fake_repo(tmp_path / "repo")
-    dist = tmp_path / "dist"
-    real = release._write_executable
-
-    def dying(zf, src, arcname):
-        if arcname.endswith(".command"):
+    def dying(path, members):
+        if failing in path.name:
+            path.write_bytes(b"PK partial")
             raise OSError("simulated: disk full while writing")
-        return real(zf, src, arcname)
+        return real(path, members)
 
-    monkeypatch.setattr(release, "_write_executable", dying)
+    monkeypatch.setattr(release, "write_archive", dying)
     with pytest.raises(OSError, match="disk full"):
         run_main(root, dist)
-    assert sorted(p.name for p in dist.iterdir()) == []
+    assert os.listdir(dist / release.CANDIDATES_DIRNAME) == []
+    assert_historical_intact(dist, history)
 
 
-def test_a_keyboard_interrupt_mid_build_leaves_existing_archives_alone(tmp_path, monkeypatch):
+def test_a_keyboard_interrupt_mid_build_leaves_no_candidate_and_no_building_folder(tmp_path, monkeypatch):
     root = fake_repo(tmp_path / "repo")
     dist = tmp_path / "dist"
-    unrelated = dist / "AudiobookTool-Windows-v0.0.1.zip"
-    dist.mkdir()
-    unrelated.write_bytes(b"older")
+    history = historical_dist(dist)
 
     def interrupted(*args, **kwargs):
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(release, "_validate_archive", interrupted)
+    monkeypatch.setattr(release, "validate_archive", interrupted)
     with pytest.raises(KeyboardInterrupt):
         run_main(root, dist)
-    assert sorted(p.name for p in dist.iterdir()) == [unrelated.name]
-    assert unrelated.read_bytes() == b"older"
+    assert os.listdir(dist / release.CANDIDATES_DIRNAME) == []
+    assert_historical_intact(dist, history)
 
 
-def test_a_truncated_archive_fails_validation_and_is_not_published(tmp_path, monkeypatch):
+def test_a_truncated_archive_fails_validation_and_leaves_no_candidate(tmp_path, monkeypatch):
     root = fake_repo(tmp_path / "repo")
     dist = tmp_path / "dist"
+    real = release.write_archive
 
-    def truncate(args, result):
-        path = args[1]
+    def truncating(path, members):
+        real(path, members)
         path.write_bytes(path.read_bytes()[:-200])
 
-    wrap(monkeypatch, "_write_archive", truncate)
+    monkeypatch.setattr(release, "write_archive", truncating)
     assert run_main(root, dist) != 0
-    assert sorted(p.name for p in dist.iterdir()) == []
+    assert os.listdir(dist / release.CANDIDATES_DIRNAME) == []
 
 
-def test_a_source_changed_during_the_build_fails_validation(tmp_path, monkeypatch):
-    """A member that no longer equals its source is caught by the per-member check, not just the CRC scan."""
+def test_a_candidate_appearing_during_the_build_is_left_untouched(tmp_path, monkeypatch):
     root = fake_repo(tmp_path / "repo")
     dist = tmp_path / "dist"
+    real = release.build_archives
+    racer = candidate_of(root, dist)
 
-    def edit_source(args, result):
-        (root / "scripts" / "launcher.py").write_text("x = 'changed after writing'\n", encoding="utf-8")
+    def racing(*args, **kwargs):
+        facts = real(*args, **kwargs)
+        racer.mkdir()
+        (racer / "theirs.txt").write_text("written by a concurrent build", encoding="utf-8")
+        return facts
 
-    wrap(monkeypatch, "_write_archive", edit_source)
+    monkeypatch.setattr(release, "build_archives", racing)
     assert run_main(root, dist) != 0
-    assert sorted(p.name for p in dist.iterdir()) == []
+    assert os.listdir(racer) == ["theirs.txt"]
+    assert_no_building_left(dist)
 
 
-@pytest.mark.parametrize("racer", OS_NAMES)
-def test_a_destination_created_during_the_build_is_never_overwritten(tmp_path, monkeypatch, racer):
-    """The preflight passed, then someone else wrote the archive. Their bytes win; this build publishes nothing."""
+INTERRUPTED_BUILD = r"""
+import sys, time
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from shared import release
+root, dist, marker = map(Path, sys.argv[2:5])
+real = release.write_archive
+def slow(path, members):
+    real(path, members)
+    marker.write_text(path.name, encoding="utf-8")
+    time.sleep(120)
+release.write_archive = slow
+release.build_candidate(root, dist)
+"""
+
+
+def test_an_interrupted_build_leaves_only_a_building_folder_that_is_never_a_candidate(tmp_path):
+    """A build killed outright (no exception handler runs) after its first archive leaves a ``.building-*`` folder
+    without a manifest: no candidate exists, ``promote`` refuses it, and the next build ignores it and succeeds."""
     root = fake_repo(tmp_path / "repo")
     dist = tmp_path / "dist"
-    foreign = b"written by a concurrent build"
-
-    def race(args, result):
-        if args[2] == release.ENTRY_FILES["MacOS"]:  # after the last validation, just before publication
-            (dist / archive_name(racer)).write_bytes(foreign)
-
-    wrap(monkeypatch, "_validate_archive", race)
-    assert run_main(root, dist) != 0
-    assert (dist / archive_name(racer)).read_bytes() == foreign
-    other = next(name for name in OS_NAMES if name != racer)
-    # Windows is published first; when MacOS loses the race its link is withdrawn again.
-    assert not (dist / archive_name(other)).exists()
-    assert_no_staging_left(dist)
-
-
-def test_a_drive_without_hard_links_publishes_nothing(tmp_path, monkeypatch):
-    root = fake_repo(tmp_path / "repo")
-    dist = tmp_path / "dist"
-
-    def no_links(src, dst):
-        raise OSError(1, "simulated: hard links not supported")
-
-    monkeypatch.setattr(release.os, "link", no_links)
-    assert run_main(root, dist) != 0
-    assert sorted(p.name for p in dist.iterdir()) == []
-
-
-def test_a_successful_build_validates_publishes_and_cleans_up(tmp_path):
-    root = fake_repo(tmp_path / "repo")
-    dist = tmp_path / "dist"
-    dist.mkdir()
-    (dist / "AudiobookTool-MacOS-v0.0.1.zip").write_bytes(b"older")
+    history = historical_dist(dist)
+    marker = tmp_path / "first-archive-written"
+    child = subprocess.Popen([sys.executable, "-c", INTERRUPTED_BUILD, str(UNIVERSAL), str(root), str(dist),
+                              str(marker)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        deadline = time.monotonic() + 60
+        while not marker.exists() and child.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert marker.exists(), child.stderr.read().decode("utf-8", "replace") if child.poll() is not None else "timeout"
+    finally:
+        child.kill()
+        child.wait(timeout=30)
+        child.stderr.close()
+    leftovers = os.listdir(dist / release.CANDIDATES_DIRNAME)
+    assert len(leftovers) == 1 and leftovers[0].startswith(release.BUILDING_PREFIX)
+    building = dist / release.CANDIDATES_DIRNAME / leftovers[0]
+    assert release.MANIFEST_NAME not in os.listdir(building)
+    with pytest.raises(release.ReleaseError, match="not a candidate folder"):
+        release.promote(building, dist)
     assert run_main(root, dist) == 0
-    assert sorted(p.name for p in dist.iterdir()) == sorted(
-        ["AudiobookTool-MacOS-v0.0.1.zip", *(archive_name(n) for n in OS_NAMES)])
-    assert (dist / "AudiobookTool-MacOS-v0.0.1.zip").read_bytes() == b"older"
-    for os_name in OS_NAMES:
-        with zipfile.ZipFile(dist / archive_name(os_name)) as zf:
-            assert zf.testzip() is None
-            assert zf.getinfo(LAUNCHERS[os_name]).external_attr >> 16 == 0o100755
-    # A second run of the same version refuses rather than replacing what the first published.
-    first = {n: sha(dist / archive_name(n)) for n in OS_NAMES}
-    assert run_main(root, dist) != 0
-    assert {n: sha(dist / archive_name(n)) for n in OS_NAMES} == first
+    assert sorted(os.listdir(dist / release.CANDIDATES_DIRNAME)) == sorted([leftovers[0], candidate_of(root, dist).name])
+    assert_historical_intact(dist, history)
+
+
+# --------------------------------------------------------------------------- #
+# Promotion: the exact qualified pair, all or nothing, never replacing anything
+# --------------------------------------------------------------------------- #
+
+
+def built_candidate(tmp_path) -> tuple[Path, Path, Path, dict]:
+    root = fake_repo(tmp_path / "repo")
+    dist = tmp_path / "dist"
+    history = historical_dist(dist)
+    assert run_main(root, dist) == 0
+    return root, dist, candidate_of(root, dist), history
+
+
+def snapshot(folder: Path) -> dict:
+    return {name: sha(folder / name) for name in os.listdir(folder)}
+
+
+def test_promotion_publishes_exactly_the_qualified_pair(tmp_path):
+    root, dist, candidate, history = built_candidate(tmp_path)
+    qualified = snapshot(candidate)
+    commit = git(root, "rev-parse", "HEAD").strip()
+    published = release.promote(candidate, dist, expect_commit=commit)
+    assert published == dist / release.release_dir_name(FAKE_VERSION) == dist / "AudiobookTool-v9.9.9"
+    assert snapshot(published) == qualified and not candidate.exists()
+    assert release.verify_pair(published, commit)["commit"] == commit
+    assert_historical_intact(dist, history)
+    assert not (dist / fake_archive_name("Windows")).exists(), "published as one folder, never loose files"
+
+
+def test_promotion_through_the_command_line(tmp_path, capsys):
+    root, dist, candidate, history = built_candidate(tmp_path)
+    commit = git(root, "rev-parse", "HEAD").strip()
+    assert release.main(["promote", str(candidate), "--dist", str(dist), "--commit", commit]) == 0
+    assert (dist / release.release_dir_name(FAKE_VERSION)).is_dir()
+    assert release.main(["promote", str(candidate), "--dist", str(dist)]) == 1  # gone: nothing to promote twice
+
+
+@pytest.mark.parametrize("occupant", ["folder", "Windows", "MacOS"])
+def test_promotion_never_replaces_an_existing_same_version_artifact(tmp_path, occupant):
+    root, dist, candidate, history = built_candidate(tmp_path)
+    qualified = snapshot(candidate)
+    if occupant == "folder":
+        target = dist / release.release_dir_name(FAKE_VERSION)
+        target.mkdir()
+        (target / "theirs.txt").write_text("published earlier", encoding="utf-8")
+    else:
+        target = dist / fake_archive_name(occupant)
+        target.write_bytes(b"published earlier")
+    with pytest.raises(release.ReleaseError, match="never replaced"):
+        release.promote(candidate, dist)
+    assert snapshot(candidate) == qualified
+    if occupant == "folder":
+        assert os.listdir(target) == ["theirs.txt"]
+    else:
+        assert target.read_bytes() == b"published earlier"
+    assert_historical_intact(dist, history)
+
+
+@pytest.mark.parametrize("tamper", ["byte", "extra", "missing", "manifest", "manifest-hash", "renamed"])
+def test_the_staged_pair_s_identities_are_checked_before_promotion(tmp_path, tamper):
+    root, dist, candidate, history = built_candidate(tmp_path)
+    windows = candidate / fake_archive_name("Windows")
+    if tamper == "byte":
+        windows.write_bytes(windows.read_bytes() + b"\0")
+    elif tamper == "extra":
+        (candidate / "notes.txt").write_text("not part of the pair", encoding="utf-8")
+    elif tamper == "missing":
+        windows.unlink()
+    elif tamper == "manifest":
+        (candidate / release.MANIFEST_NAME).write_text("{not json", encoding="utf-8")
+    elif tamper == "manifest-hash":
+        manifest = json.loads((candidate / release.MANIFEST_NAME).read_text(encoding="utf-8"))
+        manifest["archives"][0]["sha256"] = "0" * 64
+        (candidate / release.MANIFEST_NAME).write_text(json.dumps(manifest), encoding="utf-8")
+    else:
+        renamed = candidate.with_name(candidate.name + "-copy")
+        os.rename(candidate, renamed)
+        candidate = renamed
+    before = snapshot(candidate)
+    with pytest.raises(release.ReleaseError):
+        release.promote(candidate, dist)
+    assert snapshot(candidate) == before, "a refused promotion changes nothing, the stray file included"
+    assert not (dist / release.release_dir_name(FAKE_VERSION)).exists()
+
+
+def test_promotion_refuses_a_candidate_built_from_another_commit(tmp_path):
+    root, dist, candidate, history = built_candidate(tmp_path)
+    with pytest.raises(release.ReleaseError, match="not the expected"):
+        release.promote(candidate, dist, expect_commit="0" * 40)
+    assert candidate.is_dir()
+
+
+def test_promotion_refuses_anything_outside_the_candidates_folder(tmp_path):
+    root, dist, candidate, history = built_candidate(tmp_path)
+    stray = tmp_path / "elsewhere"
+    os.rename(candidate, stray)
+    with pytest.raises(release.ReleaseError, match="not a candidate folder"):
+        release.promote(stray, dist)
+    assert stray.is_dir()
+
+
+def test_an_interrupted_promotion_is_recoverable(tmp_path, monkeypatch):
+    """The rename is the whole publication: interrupted before it, the candidate is still complete and nothing is
+    published; promoting again finishes. (After it, the pair is published; there is no state in between.)"""
+    root, dist, candidate, history = built_candidate(tmp_path)
+    qualified = snapshot(candidate)
+
+    def interrupted(src, dst):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(release.os, "rename", interrupted)
+        with pytest.raises(KeyboardInterrupt):
+            release.promote(candidate, dist)
+    assert snapshot(candidate) == qualified and release.verify_pair(candidate)
+    assert not (dist / release.release_dir_name(FAKE_VERSION)).exists()
+    published = release.promote(candidate, dist)
+    assert snapshot(published) == qualified
+    assert_historical_intact(dist, history)
+
+
+def test_a_destination_created_during_promotion_is_never_overwritten(tmp_path, monkeypatch):
+    """Every check passed, then someone else wrote the release folder just before the rename: theirs is kept, the
+    candidate is unchanged. (One that appears before the checks is refused by the occupancy check instead.)"""
+    root, dist, candidate, history = built_candidate(tmp_path)
+    qualified = snapshot(candidate)
+    real = os.rename
+    target = dist / release.release_dir_name(FAKE_VERSION)
+
+    def racing(src, dst):
+        target.mkdir()
+        (target / "theirs.txt").write_text("written meanwhile", encoding="utf-8")
+        return real(src, dst)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(release.os, "rename", racing)
+        with pytest.raises(release.ReleaseError, match="without replacing anything"):
+            release.promote(candidate, dist)
+    assert os.listdir(target) == ["theirs.txt"]
+    assert snapshot(candidate) == qualified
+
+
+def test_an_unrelated_file_appearing_in_the_pair_during_promotion_is_reported_never_deleted(tmp_path, monkeypatch):
+    root, dist, candidate, history = built_candidate(tmp_path)
+    real = release.verify_pair
+    calls = []
+
+    def intruding(folder, expect_commit=None):
+        result = real(folder, expect_commit)
+        if not calls:
+            (candidate / "intruder.txt").write_text("someone else's", encoding="utf-8")
+        calls.append(folder)
+        return result
+
+    monkeypatch.setattr(release, "verify_pair", intruding)
+    with pytest.raises(release.ReleaseError, match="was published but no longer checks out"):
+        release.promote(candidate, dist)
+    published = dist / release.release_dir_name(FAKE_VERSION)
+    assert (published / "intruder.txt").read_text(encoding="utf-8") == "someone else's"
+
+
+def test_the_stale_sha256sums_and_every_historical_archive_are_never_touched(tmp_path):
+    root, dist, candidate, history = built_candidate(tmp_path)
+    release.promote(candidate, dist)
+    assert_historical_intact(dist, history)
+    assert sorted(os.listdir(dist)) == sorted([*history, release.CANDIDATES_DIRNAME,
+                                               release.release_dir_name(FAKE_VERSION)])
 
 
 # --------------------------------------------------------------------------- #
@@ -1156,7 +1496,10 @@ def test_every_tool_and_the_qwen3_worker_still_ship(archives, os_name):
         assert "scripts/" + spec.module.replace(".", "/") + ".py" in members, spec.module
     for required in ("scripts/launcher.py", *release.ENGINE_PROJECT_FILES,
                      "scripts/tts/qwen3_worker.py", "scripts/tts/qwen3_runtime.py", "scripts/tts/qwen3_models.json",
-                     "scripts/tts/voice_registry.py", "scripts/shared/bootstrap.py", "scripts/shared/bootstrap_host.ps1"):
+                     "scripts/tts/omnivoice_manifest.json", "scripts/tts/voice_registry.py",
+                     "scripts/shared/bootstrap.py", "scripts/shared/bootstrap_host.ps1",
+                     "scripts/shared/bootstrap_host_fallback.cmd", "scripts/shared/bootstrap_host_macos.sh",
+                     "scripts/shared/python-downloads.json"):
         assert required in members, required
     assert any(m.startswith("scripts/tts/speech/data/") for m in members)
 
@@ -1184,8 +1527,6 @@ def test_no_packaged_module_imports_a_developer_entry_point(archives, os_name):
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("os_name", OS_NAMES)
 def test_every_relative_readme_link_resolves_inside_the_archive(archives, os_name):
-    import re
-
     with zipfile.ZipFile(archives[os_name]) as zf:
         members = set(zf.namelist())
         readme = zf.read("README.md").decode("utf-8")
@@ -1196,10 +1537,95 @@ def test_every_relative_readme_link_resolves_inside_the_archive(archives, os_nam
     assert missing == [], f"links that are dead once extracted: {missing}"
 
 
+README_TEXT = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+SCREENSHOT_URL = re.compile(r"!\[[^\]]*\]\((https://github\.com/elmatthe/audiobook-creation-tool/raw/([0-9a-f]{40})/"
+                            r"(files/UI-Tool-Screenshots/[^)\s]+))\)")
+
+
+def test_the_readme_s_images_are_public_urls_of_committed_screenshots():
+    """v0.8.2 Phase 7: a release ZIP has no ``files/UI-Tool-Screenshots``, so every README image is a public URL
+    pinned to a commit that holds exactly the screenshot tracked here; an image not captured yet is placeholder text,
+    never a link (no fabricated or broken image)."""
+    images = re.findall(r"!\[[^\]]*\]\(([^)\s]+)\)", README_TEXT)
+    pinned = SCREENSHOT_URL.findall(README_TEXT)
+    assert images and len(images) == len(pinned)
+    for _url, commit, path in pinned:
+        assert blob(REPO_ROOT, path, rev=commit) == (REPO_ROOT / path).read_bytes(), path
+    linked = {Path(path).name for _url, _commit, path in pinned}
+    assert linked == {"windows-unblock-zip-properties.png"}
+    assert "macos-open-anyway.png" not in README_TEXT and not (REPO_ROOT / "files/UI-Tool-Screenshots/macos-open-anyway.png").exists()
+    assert "*Screenshot pending: the Privacy & Security \"Open Anyway\" button, to be captured on a Mac.*" in README_TEXT
+
+
+def test_the_readme_documents_both_downloads_both_launchers_and_the_current_version():
+    from shared.version import VERSION
+
+    for os_name in OS_NAMES:
+        assert release.archive_name(os_name, VERSION) in README_TEXT
+        assert f"`{LAUNCHERS[os_name]}`" in README_TEXT
+    assert "**The release ZIP (recommended).**" in README_TEXT and "**The GitHub source ZIP.**" in README_TEXT
+    assert "Code › Download ZIP" in README_TEXT and "audiobook-creation-tool-0.8.2" in README_TEXT
+    assert "needs no Python, Git or other developer tool" in README_TEXT
+    assert not re.search(r"AudiobookTool-(Windows|MacOS)-v(?!0\.8\.2)\d", README_TEXT), "only the current archive names"
+
+
+def test_the_readme_security_guidance_is_native_and_narrowly_scoped():
+    """Unblock one trusted file, never a folder; never switch a protection off (plan §6, Phase 7)."""
+    windows = README_TEXT[README_TEXT.index("## Windows: unblock"):README_TEXT.index("### Important: Windows")]
+    assert "**Properties**" in windows and "**General**" in windows and "tick **Unblock**" in windows
+    assert ("This file came from another computer and might be blocked to help protect this computer.") in windows
+    assert 'Unblock-File -LiteralPath "$HOME\\Downloads\\AudiobookTool-Windows-v0.8.2.zip"' in windows
+    assert 'Unblock-File -LiteralPath ".\\Setup_and_Run-audiobook-creation-tool.bat"' in windows
+    for distinct in ("Mark of the Web", "SmartScreen", "Smart App Control", "application-control policies"):
+        assert distinct in windows, distinct
+    assert "never asks you to switch off Smart App Control" in windows
+    mac = README_TEXT[README_TEXT.index("## macOS: extract"):README_TEXT.index("## First run")]
+    assert "**System Settings › Privacy & Security**" in mac and "**Open Anyway**" in mac
+    assert "`xattr -d com.apple.quarantine Setup_and_Run-audiobook-creation-tool.command`" in mac
+    assert "`chmod +x Setup_and_Run-audiobook-creation-tool.command`" in mac
+    lowered = README_TEXT.lower()
+    for broad in ("xattr -r", "xattr -cr", "xattr -c ", "spctl --master-disable", "spctl --global-disable",
+                  "set-mppreference", "get-childitem", "unblock-file -path", "-recurse", "disable smart app control",
+                  "turn off smart app control", "sudo "):
+        assert broad not in lowered, broad
+
+
+def test_the_readme_engine_table_follows_the_registry_and_its_platform_policy():
+    from tts import voice_registry as vr
+    from tts.engines import registry
+
+    voices = README_TEXT[README_TEXT.index("## Voices"):README_TEXT.index("### Model licences")]
+    rows = {line.split("|")[1].strip().strip("*"): line for line in voices.splitlines()
+            if line.startswith("| **")}
+    names = {"edge": "Edge TTS", "kokoro": "Kokoro", "chatterbox": "Chatterbox Turbo", "qwen3": "Qwen3",
+             "omnivoice": "OmniVoice"}
+    assert set(names) == {d.key for d in registry.DEFINITIONS}
+    for definition in registry.DEFINITIONS:
+        row = rows[names[definition.key]]
+        platforms = row.split("|")[2]
+        assert ("Mac" in platforms) == (registry.MACOS in definition.platforms), definition.key
+        assert ("Windows only" in platforms) == (definition.platforms == (registry.WINDOWS,)), definition.key
+        count = sum(1 for v in vr.offered_voices("win32") if v.backend == definition.key)
+        assert row.split("|")[3].strip() == str(count), definition.key
+    assert f"{len(vr.offered_voices('win32'))} voices from five engines" in README_TEXT
+    assert f"{len(vr.offered_voices('darwin'))} voices from three engines" in README_TEXT
+    assert "**Non-commercial model weights**" in rows["OmniVoice"] and "CC-BY-NC" in README_TEXT
+    assert "Checked by default" in rows["Kokoro"]
+
+
+def test_the_readme_names_the_real_controls_for_repair_and_cleanup():
+    from shared import preferences_ui as prefs
+
+    for label in (prefs.CLEANUP_BUTTON_LABEL, prefs.EARLIER_BUTTON_LABEL, prefs.REPAIR_BUTTON_LABEL):
+        assert f"**Preferences & Data › {label}**" in README_TEXT, label
+    assert "double-click the launcher again" in README_TEXT and "`files/runtime-data/logs`" in README_TEXT
+    # offline repair is described as it is: not for an engine whose packages are not kept
+    assert "Qwen3 and OmniVoice engines do not keep their packages" in README_TEXT
+
+
 def test_the_readme_gallery_link_points_at_the_same_ref_as_the_preview_downloads():
     """Both move together at the owner's merge decision; until then they must not disagree."""
     import importlib.util
-    import re
 
     spec = importlib.util.spec_from_file_location("voice_previews_ref", REPO_ROOT / "files/dev-tools/voice_previews.py")
     text = (REPO_ROOT / "files" / "dev-tools" / "voice_previews.py").read_text(encoding="utf-8")
@@ -1215,8 +1641,57 @@ def test_the_readme_gallery_link_points_at_the_same_ref_as_the_preview_downloads
 def test_the_ordinary_shared_build_produces_the_windows_and_macos_archives(tmp_path):
     """v0.8.1 is one shared source for both platforms again (0.8.0+macos.1, D16, was the macOS-only revision)."""
     source = Path(release.__file__).read_text(encoding="utf-8")
-    assert 'RELEASE_OS_NAMES = ("Windows", "MacOS")' in source and "_package(RELEASE_OS_NAMES)" in source
+    assert 'RELEASE_OS_NAMES = ("Windows", "MacOS")' in source
     root = fake_repo(tmp_path / "repo")
     assert run_main(root, tmp_path / "dist", os_names=release.RELEASE_OS_NAMES) == 0
-    assert sorted(p.name for p in (tmp_path / "dist").glob("*.zip")) == sorted(
-        f"AudiobookTool-{os_name}-{release.release_tag()}.zip" for os_name in ("Windows", "MacOS"))
+    assert sorted(p.name for p in candidate_of(root, tmp_path / "dist").glob("*.zip")) == sorted(
+        fake_archive_name(os_name) for os_name in ("Windows", "MacOS"))
+
+
+# --------------------------------------------------------------------------- #
+# The GitHub source ZIP path: no .git, no Git needed by the application (v0.8.2 Phase 7)
+# --------------------------------------------------------------------------- #
+def source_zip(tmp_path: Path) -> Path:
+    """A ``git archive`` ZIP of HEAD, made as GitHub's servers make one (Git's own LF output; ``eol=crlf`` honoured).
+    Representative evidence only: the browser download and extraction journey itself is a native qualification."""
+    path = tmp_path / "source.zip"
+    subprocess.run(["git", "-C", str(REPO_ROOT), "-c", "core.autocrlf=false", "-c", "core.eol=lf", "archive",
+                    "--format=zip", "--prefix=audiobook-creation-tool-0.8.2/", "-o", str(path), "HEAD"], check=True)
+    return path
+
+
+def test_a_source_zip_carries_what_a_launch_needs_and_no_repository_history(tmp_path):
+    prefix = "audiobook-creation-tool-0.8.2/"
+    with zipfile.ZipFile(source_zip(tmp_path)) as zf:
+        members = {i.filename[len(prefix):]: i for i in zf.infolist()}
+        assert not [m for m in members if m == ".git" or m.startswith(".git/")]
+        for required in (*LAUNCHERS.values(), *ROOT_MEMBERS, *REFERENCE_MEMBERS, *release.ENGINE_PROJECT_FILES,
+                         "scripts/launcher.py", "scripts/shared/bootstrap.py", "scripts/shared/bootstrap_host.ps1",
+                         "scripts/shared/bootstrap_host_fallback.cmd", "scripts/shared/bootstrap_host_macos.sh",
+                         "scripts/shared/python-downloads.json", "scripts/tts/omnivoice_manifest.json"):
+            assert required in members, required
+        command = members[LAUNCHERS["MacOS"]]
+        # Git records the executable bit in its ZIP; whether a Mac's extractor applies it is a native check.
+        assert command.create_system == 3 and command.external_attr >> 16 == 0o100755
+        assert zf.read(prefix + LAUNCHERS["Windows"]) == shipped_form(REPO_ROOT, LAUNCHERS["Windows"])
+        assert zf.read(prefix + LAUNCHERS["MacOS"]) == blob(REPO_ROOT, LAUNCHERS["MacOS"])
+        zf.extractall(tmp_path / "x y")
+    root = tmp_path / "x y" / prefix.rstrip("/")
+    # The application finds its own folder from where it was extracted, with no repository around it.
+    probe = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); "
+                            "from shared import paths; print(paths.REPO_ROOT)", str(root / "scripts")],
+                           capture_output=True, text=True, check=True)
+    assert Path(probe.stdout.strip()) == root
+
+
+def test_no_application_module_runs_git():
+    """A source ZIP has no ``.git`` and a person may have no Git: only the developer packager may call it."""
+    offenders = []
+    for path in application_python_files(UNIVERSAL):
+        relative = path.relative_to(REPO_ROOT).as_posix()
+        if relative in release.DEVELOPER_ONLY_SCRIPTS:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        if any(isinstance(node, ast.Constant) and node.value in ("git", "git.exe") for node in ast.walk(tree)):
+            offenders.append(relative)
+    assert offenders == []

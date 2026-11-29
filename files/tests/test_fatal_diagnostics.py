@@ -294,9 +294,9 @@ def test_the_launcher_still_registers_exactly_six_tools():
 def test_the_version_did_not_move():
     from shared import version
 
-    # v0.8.0 Phase 4 release-candidate identity (v0.7.3 was released; this pin had not moved past 0.7.2).
+    # v0.8.2 Phase 7 release-candidate identity (v0.8.1 is the published release).
     # This pins the application version without asserting publication.
-    assert version.VERSION == "0.8.1"
+    assert version.VERSION == "0.8.2"
 
 
 # --------------------------------------------------------------------------- #

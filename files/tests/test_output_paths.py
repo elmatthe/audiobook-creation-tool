@@ -1165,9 +1165,9 @@ def test_no_plan_three_importing_behaviour_arrived():
 def test_the_version_is_unchanged():
     from shared.version import VERSION
 
-    # v0.8.0 Phase 4 release-candidate identity (v0.7.3 was released; this pin had not moved past 0.7.2).
+    # v0.8.2 Phase 7 release-candidate identity (v0.8.1 is the published release).
     # This pins the application version without asserting publication.
-    assert VERSION == "0.8.1"
+    assert VERSION == "0.8.2"
 
 
 def test_no_test_here_resolves_the_real_downloads_folder(tmp_path):

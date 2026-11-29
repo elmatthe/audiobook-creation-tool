@@ -26007,7 +26007,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_long_paths.py::test_the_readme_gives_no_command_or_script_that_changes_the_setting_and_names_the_open_items_of_the_release"
+            "test": "files/tests/test_long_paths.py::test_the_readme_gives_no_command_or_script_that_changes_the_setting_and_the_release_history_is_kept"
           },
           {
             "kind": "behavior",
@@ -26400,7 +26400,7 @@
     {
       "id": "ACT.SETUP.PACKAGING",
       "tool": "setup",
-      "title": "Release packaging allowlist",
+      "title": "Release packaging: committed-tree deterministic archives, candidate staging and promotion",
       "release_required": true,
       "applicability": {
         "platforms": [
@@ -26412,28 +26412,37 @@
           "path": "scripts/shared/release.py",
           "symbols": [
             "main",
-            "_package",
-            "_package_os",
-            "_write_archive",
-            "_validate_archive",
-            "_publish",
-            "_is_excluded",
-            "_tracked_scripts",
-            "_uncommitted_changes",
+            "resolve_commit",
+            "select",
+            "check_member_name",
+            "checkout_bytes",
+            "committed_version",
+            "write_archive",
+            "validate_archive",
+            "build_archives",
+            "build_candidate",
+            "verify_pair",
+            "promote",
+            "uncommitted_changes",
             "_refuse_developer_mode",
-            "_refuse_occupied",
             "ReleaseError"
           ]
         }
       ],
       "contracts": [
-        "The archive holds only the platform launcher, README.md, config.toml, LICENSE (the complete, unmodified GNU GPL v3 text), pyproject.toml and uv.lock (the base project uv syncs, byte for byte), git-tracked scripts/ and exactly the 18 named reference WAVs from files/Cloned-Voice-Uploads (six per cloned engine, each in its own engine folder)",
+        "The archive holds only the platform launcher, README.md, config.toml, LICENSE (the complete, unmodified GNU GPL v3 text), pyproject.toml and uv.lock (the base project uv syncs, byte for byte), the commit's scripts/ tree and exactly the 18 named reference WAVs from files/Cloned-Voice-Uploads (six per cloned engine, each in its own engine folder)",
         "Developer-only entry points, the verification gate, development trees, environments, caches and runtime data never ship",
         "The packaged and committed config.toml ship [development] developer_mode = false, checked again in the finished archive",
-        "A build refuses uncommitted changes and occupied destinations, validates every member against its source and publishes all or nothing",
-        "The ordinary build produces only the Windows archive",
+        "A build refuses uncommitted changes in the packaged scope, checks every member of each finished archive against the commit, and publishes nothing but a complete candidate folder",
+        "The ordinary build produces the Windows and macOS archives (one shared source since v0.8.1)",
         "Every root file the packager names must be tracked by git; an untracked or missing LICENSE refuses the build, and the shipped LICENSE is the canonical GPL-3.0 text byte for byte (SHA-256 pinned)",
-        "v0.8.2 Phase 5A: each engine's own uv project (Qwen3: scripts/tts/engines/qwen3/pyproject.toml and uv.lock; since Phase 5B also OmniVoice's, scripts/tts/engines/omnivoice/, beside its model-integrity manifest) ships byte for byte; a missing or untracked one refuses the build; .venv-engines and every engine environment never ship."
+        "v0.8.2 Phase 5A: each engine's own uv project (Qwen3: scripts/tts/engines/qwen3/pyproject.toml and uv.lock; since Phase 5B also OmniVoice's, scripts/tts/engines/omnivoice/, beside its model-integrity manifest) ships byte for byte; a missing or untracked one refuses the build; .venv-engines and every engine environment never ship.",
+        "v0.8.2 Phase 7: one exact commit, resolved once, is packaged: every member is that commit's Git blob, never a working-tree file, time or mode, so a CRLF checkout and an LF checkout package the same bytes; the one transformation is the checkout form .gitattributes declares for batch files (*.bat, *.cmd text eol=crlf), and a commit whose .gitattributes stops declaring it is refused",
+        "v0.8.2 Phase 7: archives are deterministic: fixed member order (root files, launcher, references, then scripts/ in Git's order), one fixed timestamp (1980-02-01), Unix modes 0755 for the launchers and Git-executable files and 0644 otherwise, DEFLATE level 9, UTF-8 names, no directory entries, extra fields or comment; the same commit on the same Python and zlib gives byte-identical archives, and a commit that changes nothing packaged gives the same bytes",
+        "v0.8.2 Phase 7: a committed link, submodule, unsafe, traversing, reserved or case-colliding member name, a missing required file, lock or version, and anything committed under scripts/ that must never ship (environments, bytecode, binaries, nested archives, folder metadata) stop the build; untracked files never ship and never stop it",
+        "v0.8.2 Phase 7: a build writes into dist/candidates/.building-*, checks both archives, writes manifest.json (commit, tree, version, names, sizes, SHA-256, member counts, ZIP settings, toolchain) and renames the folder to dist/candidates/<tag>-<commit[:12]> in one step; an ordinary failure removes its own folder, an interrupted run leaves only a .building-* folder that is never a candidate, and an existing candidate is never replaced",
+        "v0.8.2 Phase 7: promote checks a candidate's listing, manifest, sizes and SHA-256 (and, when given, its commit) and renames the whole folder to dist/AudiobookTool-<tag>/ in one step: both archives or neither, exactly the qualified bytes; an existing release folder or same-version archive refuses it, an interrupted promotion leaves the candidate complete, a file appearing meanwhile is reported and never deleted, and nothing else in dist/ is touched",
+        "v0.8.2 Phase 7: a GitHub source ZIP (git archive) carries every runtime file and no .git; the application finds its own folder from where it was extracted, and no application module runs Git"
       ],
       "selection": [
         "files/tests/test_release_packaging.py",
@@ -26484,23 +26493,103 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_release_packaging.py::test_the_license_cannot_be_missing_or_untracked[delete]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_release_packaging.py::test_the_license_cannot_be_missing_or_untracked[untrack]"
-          },
-          {
-            "kind": "behavior",
             "test": "files/tests/test_release_packaging.py::test_each_archive_carries_the_uv_provisioning_inputs_byte_for_byte[Windows]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_release_packaging.py::test_a_missing_or_untracked_engine_project_stops_the_build[delete]"
+            "test": "files/tests/test_release_packaging.py::test_a_commit_without_a_required_file_is_refused[LICENSE]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_release_packaging.py::test_a_missing_or_untracked_engine_project_stops_the_build[untrack]"
+            "test": "files/tests/test_release_packaging.py::test_a_commit_without_a_required_file_is_refused[uv.lock]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_a_commit_without_an_engine_project_or_lock_is_refused[scripts/tts/engines/kokoro/uv.lock]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_two_builds_of_the_same_commit_are_byte_identical[Windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_member_order_timestamps_permissions_and_encoding_are_fixed[MacOS]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_a_crlf_checkout_and_an_lf_checkout_package_the_same_bytes"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_the_working_tree_never_reaches_an_archive"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_the_packager_s_crlf_rule_is_exactly_the_committed_attributes"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_a_committed_file_that_must_never_ship_stops_the_build[scripts/vendor/nested.zip]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_a_link_or_submodule_in_the_commit_is_refused[120000-symbolic link]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_two_committed_names_that_collide_once_extracted_are_refused"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_a_clean_checkout_builds_one_complete_candidate"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_a_failure_while_building_either_archive_leaves_no_candidate[MacOS]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_an_interrupted_build_leaves_only_a_building_folder_that_is_never_a_candidate"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_promotion_publishes_exactly_the_qualified_pair"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_promotion_never_replaces_an_existing_same_version_artifact[Windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_the_staged_pair_s_identities_are_checked_before_promotion[byte]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_an_interrupted_promotion_is_recoverable"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_an_unrelated_file_appearing_in_the_pair_during_promotion_is_reported_never_deleted"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_the_stale_sha256sums_and_every_historical_archive_are_never_touched"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_a_source_zip_carries_what_a_launch_needs_and_no_repository_history"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_no_application_module_runs_git"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_the_readme_s_images_are_public_urls_of_committed_screenshots"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_the_readme_security_guidance_is_native_and_narrowly_scoped"
           }
         ]
       },
@@ -26524,8 +26613,9 @@
       ],
       "contracts": [
         "scripts/shared/version.py holds the single application version string",
-        "The release archive name uses that version",
-        "A config.toml project.version that disagrees is warned about and the code version wins"
+        "The release archive name uses the version the packaged commit's version.py holds",
+        "A config.toml project.version that disagrees is warned about and the code version wins",
+        "v0.8.2 Phase 7: VERSION is 0.8.2, stated identically by config.toml, the root pyproject.toml and its uv.lock (a metadata-only re-lock; no dependency moved)"
       ],
       "selection": [
         "files/tests/test_release_packaging.py",
@@ -26537,7 +26627,7 @@
         "all_of": [
           {
             "kind": "behavior",
-            "test": "files/tests/test_release_packaging.py::test_the_version_in_the_archive_name_comes_from_version_py[Windows]"
+            "test": "files/tests/test_release_packaging.py::test_the_version_in_the_archive_name_is_the_committed_version[Windows]"
           },
           {
             "kind": "behavior",
@@ -26546,6 +26636,10 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_repository_contract.py::test_the_application_version_is_unchanged"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_the_version_is_one_identity_across_version_config_project_and_lock"
           }
         ]
       },
@@ -29525,7 +29619,7 @@
     "scripts/shared/output_paths.py": "eba1ef6ddb1aa05f7d337785fe2b9aecd040b77794a956a1d9a54de37c0fdcca",
     "scripts/shared/paths.py": "dce964e71e62245e638b70ac829c5e24780d7bc699faf9fc8ae1eecfbe6293f3",
     "scripts/shared/preferences_ui.py": "9656396f629493d8566e8b158afb536a9a422137ccfd2b0a954115e184c04f8b",
-    "scripts/shared/release.py": "56713f459eb38c0cc7ff0f967c4f8d2f05b3f682119a871dd7561c7b26ff32b1",
+    "scripts/shared/release.py": "86613203167967b5501b9262b2d579e67edb3eaa2ecf1fd383c54190f2e50b37",
     "scripts/shared/settings.py": "2f564a150ce9b5f0dce110d711e54e8c00f18dc59a017d59e31936bcc136f84f",
     "scripts/shared/source_readback.py": "73b639ed4777cc1047fc40b7893c9dd292a112fe6ec7fb50a4b51991af0712a8",
     "scripts/shared/spacy_store.py": "debcf0d238bb609170921be4a47a2e0b9862740438188e8ee41ce95fdb16a99b",
@@ -29534,7 +29628,7 @@
     "scripts/shared/uv_runner.py": "511a17bfc038986eec6a54f6a13e4988f260166a7796a7ecb835c77e29233026",
     "scripts/shared/venv_integrity.py": "5230492addc4a0c00c37cc0e3b6094648b521a92f4791ec63aa7b55c35e1adec",
     "scripts/shared/venv_layout.py": "516d0f64dc228b2cae556e7025b86189306b4a513b2994a841d8a9e592c0a696",
-    "scripts/shared/version.py": "ebe5a97fa55cc98347f8a9d3a9d8e4238b36ea6373cac1cc08761ab98149a67f",
+    "scripts/shared/version.py": "6f4c48c0471ad07c07b75d3cf150910eb8625bea1c30fa6d4c63c0f8cfa9a517",
     "scripts/shared/work_area.py": "dcbcf2ef2c9691e1c22ad023ae6d985ca44c1cc53c9263255cbb858fbf4c0e97",
     "scripts/tts/__init__.py": "ae2a96121ae6db400b4330367485b2bd6c4d1deaccbe749f13b05b5d43e1a4ea",
     "scripts/tts/audio_tail.py": "3b4a53ef3f58953994013992890fca8261a6637f35fc3f2833f3e023993a4442",

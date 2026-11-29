@@ -399,10 +399,9 @@ def test_the_config_gate_fails_malformed_toml(tmp_path):
 def test_the_application_version_is_unchanged():
     from shared.version import VERSION
 
-    # The macOS revision of v0.8.0 (D16, owner route 2026-11-20), set with config.toml: different source from the
-    # published Windows v0.8.0 (d1701e9), so never plain 0.8.0. This pins application identity; it does not assert
-    # publication.
-    assert VERSION == "0.8.1"
+    # v0.8.2 Phase 7: the next shared Windows and macOS version after the published v0.8.1, set with config.toml
+    # and the root pyproject.toml. This pins application identity; it does not assert publication.
+    assert VERSION == "0.8.2"
 
 
 def test_the_launcher_carries_no_cleanup_behaviour():
