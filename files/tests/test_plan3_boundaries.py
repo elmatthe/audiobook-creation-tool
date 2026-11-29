@@ -1856,16 +1856,26 @@ def test_the_current_upstream_screenshot_set_is_exact_and_unchanged():
     """Live master d2be236 replaced the old 22-image guard's source set.
 
     Verify the fourteen current references and committed bytes; never restore
-    retired screenshots just to satisfy a stale guard.
+    retired screenshots just to satisfy a stale guard. v0.8.2 Phase 7 adds, deliberately, the one real native security
+    capture made so far (Windows, a genuinely downloaded ZIP's Properties with its folder path redacted); the macOS
+    "Open Anyway" capture is owed natively on a Mac and must not exist until it is real.
     """
+    import hashlib
     import subprocess
 
     shots = REPO_ROOT / "files" / "UI-Tool-Screenshots"
-    expected = {f"{tool}-UI-({mode}).png" for tool in (
+    tools = {f"{tool}-UI-({mode}).png" for tool in (
         "Cover-Image", "M4B-Converter", "M4B-Maker", "M4B-Metadata",
         "MP3-Tool", "Preferences-and-Data", "TTS-Audiobook")
         for mode in ("DARK", "LIGHT")}
+    assert len(tools) == 14
+    security = {"windows-unblock-zip-properties.png":
+                "4d28e681da7abee0d2d2143043c576400e3036ab18e7be1626011205bec289fc"}
+    expected = tools | set(security)
     assert set(os.listdir(shots)) == expected
+    assert "macos-open-anyway.png" not in expected, "a placeholder is text in the README, never a file"
+    for name, digest in security.items():
+        assert hashlib.sha256((shots / name).read_bytes()).hexdigest() == digest
     tracked = subprocess.check_output(
         ["git", "ls-files", "--", "files/UI-Tool-Screenshots"],
         cwd=REPO_ROOT, text=True).splitlines()
