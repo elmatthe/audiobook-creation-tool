@@ -331,6 +331,28 @@ def test_a_failed_repair_of_a_still_running_environment_opens_the_app_with_a_not
     assert "could not be repaired: The files were refused." in seen["notices"][0]
 
 
+@pytest.mark.parametrize("message, internet", [
+    ("The app's environment was not repaired. Voices of this copy are being installed or repaired.", False),
+    ("The environment could not be rebuilt: its packages could not be installed. The previous environment was put "
+     "back, and this will be retried next time.", True),
+])
+def test_a_refused_repair_advises_waiting_and_only_a_failed_install_advises_the_internet(monkeypatch, message, internet):
+    """v0.8.2 Phase 6 (flagged in the Windows rehearsal, corrected in the macOS acceptance): a repair refused because
+    another install, repair or voice of this copy holds the environment is retried once that has finished; only a
+    package that could not be installed may need a download (which still asks first)."""
+    monkeypatch.setattr(bootstrap, "repair_venv", lambda log, headless=False: (False, message))
+    monkeypatch.setattr(bootstrap, "assess_venv_health", lambda **kw: bootstrap.VenvHealth(
+        bootstrap.VENV_REPAIRABLE, "damaged-packages", "x", version=(3, 12), ssl=True, tk=True, executes=True))
+    seen = {}
+    monkeypatch.setattr(bootstrap, "_launch_with_kokoro_healthcheck", lambda **kw: seen.update(kw) or 0)
+    monkeypatch.setattr(bootstrap, "show_warning_dialog", lambda *a: seen.setdefault("dialog", a))
+    assert bootstrap._repair_and_launch(headless=False) == 0
+    notice = seen["notices"][0]
+    assert message in notice
+    assert ("connect to the internet" in notice) is internet
+    assert ("once" in notice and "finished" in notice) is not internet
+
+
 def test_a_failed_repair_of_an_environment_that_cannot_run_still_says_so(monkeypatch):
     monkeypatch.setattr(bootstrap, "repair_venv", lambda log, headless=False: (False, "No Python."))
     monkeypatch.setattr(bootstrap, "assess_venv_health", lambda **kw: bootstrap.VenvHealth(

@@ -300,6 +300,66 @@ def test_the_default_candidates_live_in_ignored_runtime_data():
     assert len(espeak_data.candidate_roots()) > 1, "a fallback for a deep checkout"
 
 
+def _installation(tmp_path: Path, name: str) -> tuple[Path, Path]:
+    """A copy of the app so deep that its own runtime data cannot hold the link: (its runtime data, its eSpeak data)."""
+    root = deep_dir(tmp_path / name, 150)
+    data = make_data_dir(root / "env")
+    (data / "phontab").write_text(name)
+    return root / "files" / "runtime-data", data
+
+
+def test_two_installations_on_the_temporary_fallback_never_redirect_each_others_link(tmp_path, monkeypatch):
+    """Planning review finding B (v0.8.2 Phase 6 macOS acceptance): one shared temporary name let a second copy of
+    the app re-point the first copy's link at its own data, and leave it dangling once that copy was moved or removed."""
+    from shared import paths
+
+    monkeypatch.chdir(tmp_path)  # a short temporary folder, as a real one is
+    temp = Path("t")
+    temp.mkdir()
+    monkeypatch.setattr(espeak_data.tempfile, "tempdir", str(temp))
+    roots = {}
+    for name in ("first", "second"):
+        resources, data = _installation(tmp_path, name)
+        monkeypatch.setattr(paths, "RESOURCES_DIR", resources)
+        espeak_data.reset_cache()
+        roots[name] = (espeak_data.configure(data_dir=data, environ={}), data)
+    (first_root, first_data), (second_root, second_data) = roots["first"], roots["second"]
+    assert first_root and second_root and first_root != second_root
+    assert Path(first_root).parent == temp and Path(second_root).parent == temp
+    assert espeak_data._leads_to(Path(first_root) / espeak_data.DATA_DIR_NAME, first_data)
+    assert (Path(first_root) / espeak_data.DATA_DIR_NAME / "phontab").read_text() == "first"
+    assert (Path(second_root) / espeak_data.DATA_DIR_NAME / "phontab").read_text() == "second"
+
+
+def test_the_temporary_fallback_name_is_short_ascii_and_stable_for_one_installation(tmp_path, monkeypatch):
+    from shared import paths
+
+    monkeypatch.setattr(paths, "RESOURCES_DIR", tmp_path / "Ä b" / "files" / "runtime-data")
+    name = espeak_data.candidate_roots()[1].name
+    assert name == espeak_data.candidate_roots()[1].name, "the same installation always gets the same name"
+    assert name.startswith(espeak_data.TEMP_ROOT_NAME + "-") and name.isascii() and len(name) <= 24
+    monkeypatch.setattr(paths, "RESOURCES_DIR", tmp_path / "Ä c" / "files" / "runtime-data")
+    assert espeak_data.candidate_roots()[1].name != name, "another installation, another name"
+
+
+def test_a_stale_link_of_the_same_installation_is_replaced_and_its_target_never_touched(tmp_path, monkeypatch):
+    """The installation's Kokoro environment was rebuilt elsewhere inside it: its own fallback link is made current."""
+    from shared import paths
+
+    monkeypatch.chdir(tmp_path)  # a short temporary folder, as a real one is
+    temp = Path("t")
+    temp.mkdir()
+    monkeypatch.setattr(espeak_data.tempfile, "tempdir", str(temp))
+    resources, data = _installation(tmp_path, "copy")
+    monkeypatch.setattr(paths, "RESOURCES_DIR", resources)
+    old = make_data_dir(tmp_path / "old-env")
+    link = espeak_data.candidate_roots()[1] / espeak_data.DATA_DIR_NAME
+    assert espeak_data._link_to(old, link)
+    root = espeak_data.configure(data_dir=data, environ={})
+    assert root == str(link.parent) and espeak_data._leads_to(link, data)
+    assert (old / "phontab").exists(), "replacing a link never touches what it pointed at"
+
+
 # --------------------------------------------------------------------------- #
 # One contract, applied in the same place by runtime and by setup
 # --------------------------------------------------------------------------- #

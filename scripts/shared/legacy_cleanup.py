@@ -11,11 +11,16 @@ The rules, in the order they are applied:
 
 * **Exact places only.** Every candidate is a fixed path below ``files/runtime-data`` (or an app-made set-aside folder
   whose name and note say the app retired it there). Nothing is searched for; nothing else is ever offered.
-* **Never through a link.** An item that is, or is reached through, or holds a symlink or junction is not offered.
+* **Never through a link.** An item that is, or is reached through, a symlink or junction is not offered, nor one that
+  holds a junction or a link to a folder. Off Windows a Python layout holds file links of its own (a Mac interpreter's
+  ``bin/python3 -> python3.12``, an environment's ``bin/python``): such a link is removed as a name, never followed,
+  so what it points at is never changed (v0.8.2 Phase 6 macOS acceptance; Windows layouts hold none).
 * **Never what is still needed.** The earlier interpreter is offered only when no environment of this copy -- the app's
-  ``.venv``, an earlier version's engine still in use, a new engine, the environment a repair set aside -- names it
-  in its ``pyvenv.cfg``. A set-aside the app did not make (``foreign-*``, ``venv-engines-*``) is someone's data and is
-  only reported. The base environment a repair is still replacing (``.venv.replaced``) is never touched.
+  ``.venv``, an earlier version's engine still in use, a new engine, the environment a repair set aside and the engines
+  it holds -- names it in its ``pyvenv.cfg``. An environment folder or ``pyvenv.cfg`` that cannot be read keeps it:
+  an incomplete inventory is never proof that nothing runs on it. A set-aside the app did not make (``foreign-*``,
+  ``venv-engines-*``) is someone's data and is only reported. The base environment a repair is still replacing
+  (``.venv.replaced``) is never touched.
 * **Nothing in use.** :func:`remove` holds this copy's environment lease (``shared.engine_lease``: every install or
   repair, and any Qwen3 or OmniVoice conversion or worker, refuses it) for the whole removal, surveys again under it,
   and removes only what is still offered then. A refusal removes nothing.
@@ -70,8 +75,21 @@ def _rel(root: Path, path: Path) -> str:
     return path.relative_to(root).as_posix()
 
 
+def _removable_link(path: Path) -> bool:
+    """Whether a link found *inside* a candidate is removed with it as a name: off Windows, a symbolic link that does
+    not lead to a folder (a dangling one included). ``shutil.rmtree`` unlinks it without following it. A junction, any
+    other Windows reparse point and a link to a folder still keep the candidate."""
+    if os.name == "nt":
+        return False
+    try:
+        return stat.S_ISLNK(os.lstat(path).st_mode) and not os.path.isdir(path)
+    except OSError:
+        return False
+
+
 def _has_link(root: Path, path: Path) -> Optional[str]:
-    """A link at *path*, on the way to it, or anywhere inside it; ``None`` when there is none."""
+    """A link at *path* or on the way to it, or one inside it that is not removed as a name; ``None`` when there is
+    none."""
     unsafe = venv_layout.unsafe_component(root, path)
     if unsafe is not None:
         return str(unsafe)
@@ -83,6 +101,8 @@ def _has_link(root: Path, path: Path) -> Optional[str]:
                 for entry in entries:
                     full = Path(entry.path)
                     if venv_layout.is_link(full):
+                        if _removable_link(full):
+                            continue
                         return str(full)
                     if entry.is_dir(follow_symlinks=False):
                         stack.append(full)
@@ -125,37 +145,86 @@ def _item(root: Path, path: Path, kind: str, label: str, why: str) -> Optional[I
 # --------------------------------------------------------------------------- #
 #  Which environments still run on the earlier interpreter
 # --------------------------------------------------------------------------- #
-def _environments(root: Path) -> list[Path]:
-    """Every place an environment of this copy may be: what may still name the earlier interpreter."""
+#: A folder that is not there, or is not a folder, holds no environment; any other refusal leaves it unknown.
+_ABSENT = (FileNotFoundError, NotADirectoryError)
+
+
+def _folders_in(parent: Path, unread: list[Path]) -> list[Path]:
+    """The folders directly inside *parent* (links to folders included); *parent* goes to *unread* when it, or an
+    entry of it, cannot be read."""
+    try:
+        with os.scandir(parent) as entries:
+            found = []
+            for entry in entries:
+                try:
+                    if entry.is_dir():
+                        found.append(Path(entry.path))
+                except _ABSENT:
+                    continue  # a link that leads nowhere holds nothing
+                except OSError:
+                    unread.append(Path(entry.path))
+            return found
+    except _ABSENT:
+        return []
+    except OSError:
+        unread.append(parent)
+        return []
+
+
+def _environments(root: Path) -> tuple[list[Path], list[Path]]:
+    """Every place an environment of this copy may be (what may still name the earlier interpreter), and every place
+    whose contents could not be read: an inventory with an unread place is incomplete, never proof of absence."""
     places = [root / ".venv", root / ".venv.replaced", root / ".venv-qwen3", root / ".venv-omnivoice"]
-    for parent in (root / ".venv" / venv_layout.ENGINES_DIRNAME, root / ".venv-engines"):
-        try:
-            places += [child for child in parent.iterdir() if child.is_dir()]
-        except OSError:
-            pass
+    unread: list[Path] = []
+    for parent in (root / ".venv" / venv_layout.ENGINES_DIRNAME, root / ".venv.replaced" / venv_layout.ENGINES_DIRNAME,
+                   root / ".venv-engines"):
+        places += _folders_in(parent, unread)
     for key in ENGINE_KEYS:
-        try:
-            holders = list((root / "files" / "runtime-data" / key / "set-aside").iterdir())
-        except OSError:
-            continue
-        for holder in holders:
-            try:
-                places += [holder] + [child for child in holder.iterdir() if child.is_dir()]
-            except OSError:
-                pass
-    return places
+        for holder in _folders_in(root / "files" / "runtime-data" / key / "set-aside", unread):
+            places += [holder] + _folders_in(holder, unread)
+    return places, unread
+
+
+def _pyvenv_home(env: Path) -> tuple[Optional[str], bool]:
+    """``(home, known)`` from ``env/pyvenv.cfg``: ``(None, True)`` when there is none (not an environment), and
+    ``known`` False when one is there but cannot be read or names no home (it may still run on anything)."""
+    try:
+        text = (env / "pyvenv.cfg").read_text(encoding="utf-8", errors="replace")
+    except _ABSENT:
+        return None, True
+    except OSError:
+        return None, False
+    for line in text.splitlines():
+        key, sep, value = line.partition("=")
+        if sep and key.strip().lower() == "home" and value.strip():
+            return value.strip(), True
+    return None, False
+
+
+def interpreter_references(root) -> tuple[list[str], list[str]]:
+    """``(users, unknown)``, relative paths: the environments whose ``pyvenv.cfg`` names the earlier interpreter as
+    their home, and the places that could not be checked. Only both empty means nothing runs on it."""
+    root = Path(root)
+    legacy_home = app_python.own_homes(root)[1]
+    places, unread = _environments(root)
+    users, unknown = [], [_rel(root, place) for place in unread]
+    for env in places:
+        home, known = _pyvenv_home(env)
+        if not known:
+            unknown.append(_rel(root, env))
+        elif home is not None and venv_layout.same_path(home, legacy_home):
+            users.append(_rel(root, env))
+    return sorted(users), sorted(set(unknown))
 
 
 def interpreter_users(root) -> list[str]:
     """The environments (relative paths) whose ``pyvenv.cfg`` names the earlier interpreter as their home."""
-    root = Path(root)
-    legacy_home = app_python.own_homes(root)[1]
-    users = []
-    for env in _environments(root):
-        home = uv_runner.read_pyvenv_home(env)
-        if home is not None and venv_layout.same_path(home, legacy_home):
-            users.append(_rel(root, env))
-    return sorted(users)
+    return interpreter_references(root)[0]
+
+
+def _unknown_reason(unknown: list[str]) -> str:
+    return ("not offered: " + ", ".join(unknown) + " could not be read, so it cannot be told whether an environment "
+            "there still runs on it")
 
 
 # --------------------------------------------------------------------------- #
@@ -214,10 +283,12 @@ def survey(root) -> list[Item]:
     found = _item(root, legacy, KIND_INTERPRETER, "The Python that v0.7.0 to v0.8.1 ran on",
                   "no environment of this copy runs on it any more")
     if found is not None and found.removable:
-        users = interpreter_users(root)
+        users, unknown = interpreter_references(root)
         retired = {item.id for item in items if item.kind == KIND_SET_ASIDE and item.removable}
         blocking = [user for user in users if not any(user == r or user.startswith(r + "/") for r in retired)]
-        if blocking:
+        if unknown:
+            found = Item(found.id, found.kind, found.label, found.path, found.size, False, _unknown_reason(unknown))
+        elif blocking:
             found = Item(found.id, found.kind, found.label, found.path, found.size, False,
                          "not offered: still used by " + ", ".join(blocking))
         elif users:
@@ -261,12 +332,17 @@ class Outcome:
     refused: str = ""  # the lease could not be taken: nothing was removed
 
 
-def _remove_tree(path: Path) -> None:
-    def retry(function, target, _exc):  # a read-only file (a wheel store on Windows): clear the flag and retry once
-        os.chmod(target, stat.S_IWRITE)
-        function(target)
+def _retry_writable(function, target, exc) -> None:
+    """``shutil.rmtree``'s error handler: a read-only file (a wheel store on Windows) has the flag cleared and is tried
+    once more. Never through a link: ``os.chmod`` would change what the link points at."""
+    if venv_layout.is_link(target):
+        raise exc
+    os.chmod(target, stat.S_IWRITE)
+    function(target)
 
-    shutil.rmtree(path, onexc=retry)
+
+def _remove_tree(path: Path) -> None:
+    shutil.rmtree(path, onexc=_retry_writable)
 
 
 def remove(root, ids: Iterable[str], *, lease=None) -> Outcome:
@@ -292,9 +368,12 @@ def remove(root, ids: Iterable[str], *, lease=None) -> Outcome:
             if item is None:
                 skipped.append((item_id, "it is no longer there"))
                 continue
-            if item.kind == KIND_INTERPRETER and interpreter_users(root):
-                skipped.append((item_id, "still used by " + ", ".join(interpreter_users(root))))
-                continue
+            if item.kind == KIND_INTERPRETER:
+                users, unknown = interpreter_references(root)
+                if users or unknown:
+                    skipped.append((item_id, ("still used by " + ", ".join(users)) if users
+                                    else _unknown_reason(unknown).removeprefix("not offered: ")))
+                    continue
             if not item.removable:
                 skipped.append((item_id, item.reason))
                 continue

@@ -2785,6 +2785,10 @@ def _move_engines_out_of_base(log: SetupLog) -> None:
             log.line(f"  The {name} voices could not be moved now: {result.message}")
 
 
+#: The first words of a repair refused because another install, repair or voice of this copy holds the environment.
+REPAIR_REFUSED = "The app's environment was not repaired."
+
+
 def repair_venv(log: SetupLog, *, headless: bool = False) -> tuple[bool, str]:
     """Rebuild the Python environment, and **only** the Python environment.
 
@@ -2819,7 +2823,7 @@ def repair_venv(log: SetupLog, *, headless: bool = False) -> tuple[bool, str]:
     # included -- take the right to move what it holds, or is about to hold,
     # under engines/. A busy engine or an install under way is a refusal with
     # nothing changed, never a repair around it.
-    lease, refusal = _take_engine_lease(log, "The app's environment was not repaired.")
+    lease, refusal = _take_engine_lease(log, REPAIR_REFUSED)
     if refusal is not None:
         return False, refusal
     try:
@@ -4787,10 +4791,13 @@ def _repair_and_launch(headless: bool) -> int:
             # The environment that was kept still runs; refusing to open the app would leave the user nothing
             # (v0.7.0 D3). It opens with limits, says why, and the repair is tried again on the next start.
             LOG.line("  The environment that was kept still runs; launching it with limits.")
+            # v0.8.2 Phase 6: a refusal is not a missing file, so it is never answered with the internet.
+            advice = ("Start the app again once the other install, repair or voice at work in this copy has finished."
+                      if message.startswith(REPAIR_REFUSED) else
+                      "If this keeps happening, connect to the internet and start the app again: a package file that "
+                      "is missing or damaged on this computer is then downloaded again.")
             return _launch_with_kokoro_healthcheck(allow_repair_handoff=False, notices=[
-                f"The app's environment could not be repaired: {message} If this keeps happening, connect to the "
-                "internet and start the app again: a package file that is missing or damaged on this computer is "
-                "then downloaded again."])
+                f"The app's environment could not be repaired: {message} {advice}"])
         show_warning_dialog("The app's environment could not be repaired",
                             f"{message}\n\nSee log: {LOG.path}")
         return 1

@@ -24391,7 +24391,7 @@
         "The old .venv is renamed aside and put back if the new one fails to build, install, import or launch",
         "Every voice engine held under .venv/engines (an earlier version's Qwen3 and OmniVoice -- new installs go to .venv-engines since v0.8.2 Phases 5A and 5B and a base repair never reaches them -- and any entry the app does not know) is carried to the new environment at the same path, byte for byte, and never deleted: on success, on a failed build or failed packages, on a refused carry, and after an interruption at any step",
         "An interrupted repair is finished first on the next start before anything else touches the environment",
-        "After a repair the launch never asks for a second repair; a still-running environment whose repair failed opens with a notice",
+        "After a repair the launch never asks for a second repair; a still-running environment whose repair failed opens with a notice: a repair refused because another install, repair or voice of this copy holds the environment says to start again once that has finished, never to connect to the internet",
         "What setup says about FFmpeg is what it does: the environment rebuild never touches FFmpeg, and the launch that follows a repair run checks it and repairs it like every launch; the --repair-venv help and repair_venv's docstring say exactly that.",
         "A .venv folder that is present but holds no Python interpreter is replaced like any environment that cannot run -- set aside, rebuilt, its engines carried home byte for byte -- by first-run setup and by the repair alike; it is never kept as it is, and it comes back whole when the rebuild fails",
         "Package damage in a uv environment on the exact managed Python is first repaired in place (the damaged distributions reinstalled from the repair cache, then RECORD and import proof); only if that does not make it whole is the environment rebuilt",
@@ -24434,6 +24434,14 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_venv_integrity.py::test_a_failed_repair_of_a_still_running_environment_opens_the_app_with_a_notice"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_integrity.py::test_a_refused_repair_advises_waiting_and_only_a_failed_install_advises_the_internet[The app's environment was not repaired. Voices of this copy are being installed or repaired.-False]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_integrity.py::test_a_refused_repair_advises_waiting_and_only_a_failed_install_advises_the_internet[The environment could not be rebuilt: its packages could not be installed. The previous environment was put back, and this will be retried next time.-True]"
           },
           {
             "kind": "qualification",
@@ -25635,7 +25643,8 @@
         "Setup and repair refuse an app folder too deep for Windows before anything is installed, with one clear instruction; the limit depends on whether Windows long-path support is on (87 characters off, 123 on -- the deepest native library of every environment held in .venv, Qwen3's included), lengths are counted as Windows counts them (UTF-16 units, so a character beyond the Basic Multilingual Plane counts twice), and the rule itself changes no Windows setting; its refusal names the long-path way only where that would be enough",
         "When the bundled espeak-ng-data path is too long for eSpeak NG's buffer (counted in the UTF-8 bytes eSpeak is given), or on Windows holds any non-ASCII character (eSpeak opens it with ANSI calls; found by the v0.8.2 Phase 6 migration rehearsal under a folder named \"Ä b\"), it is linked (never copied) under a short root eSpeak can open",
         "An installation that already fits is left completely alone, and when no short root can be used the failure stays truthful",
-        "A short-root link already there is kept only when it leads to this installation's data; one left by an installation since moved or deleted (a dangling junction) or leading to another's is replaced, removing the link alone and never what it pointed at, and a real folder in its place is never touched"
+        "A short-root link already there is kept only when it leads to this installation's data; one left by an installation since moved or deleted (a dangling junction) or leading to another's is replaced, removing the link alone and never what it pointed at, and a real folder in its place is never touched",
+        "The temporary-folder root is this installation's own (act-espeak-ng-<10 hex digits of its runtime-data path>), so two copies of the app that both need it never re-point each other's link (v0.8.2 Phase 6 macOS acceptance, planning review finding B)"
       ],
       "selection": [
         "files/tests/test_release_installer.py",
@@ -25692,6 +25701,18 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_espeak_data.py::test_a_real_folder_in_the_links_place_is_never_touched"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_espeak_data.py::test_two_installations_on_the_temporary_fallback_never_redirect_each_others_link"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_espeak_data.py::test_the_temporary_fallback_name_is_short_ascii_and_stable_for_one_installation"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_espeak_data.py::test_a_stale_link_of_the_same_installation_is_replaced_and_its_target_never_touched"
           }
         ]
       },
@@ -27735,9 +27756,10 @@
       "contracts": [
         "Remove Earlier-Version Files… in Preferences & Data surveys this copy off the Tk thread and lists, with every size, only fixed places earlier versions used: the v0.8.1 package store and pip cache, the earlier Qwen3 and OmniVoice wheel stores, engines the app itself retired to a set-aside folder (named and noted by the app), uv scratch older than a day with no owner record, and the earlier interpreter files/runtime-data/python",
         "Nothing is removed without the person's Yes to that list; with nothing to offer nothing is asked",
-        "The earlier interpreter is offered only when no environment of this copy names it in pyvenv.cfg (the app's .venv, an earlier engine still in use, a new engine, a repair's set-aside), or only the retired engines being removed with it do; it is removed last and re-checked first",
+        "The earlier interpreter is offered only when no environment of this copy names it in pyvenv.cfg (the app's .venv, an earlier engine still in use, a new engine, a repair's set-aside and the engines it holds), or only the retired engines being removed with it do; it is removed last and re-checked first",
+        "An environment folder or pyvenv.cfg that cannot be read, or one that names no home, keeps the earlier interpreter and the question says which: an incomplete inventory is never proof that nothing runs on it (v0.8.2 Phase 6 macOS acceptance, planning review finding A); everything unrelated stays offered",
         "Removal holds the copy's environment lease and surveys again under it: an install, a repair or a Qwen3/OmniVoice conversion refuses it and nothing is removed; only what is still offered then is removed",
-        "Nothing that is, holds, or is reached through a link is offered or followed; a set-aside the app did not make, models, voices, settings, outputs and audio are never candidates"
+        "Nothing that is, or is reached through, a link is offered or followed, nor anything holding a junction or a link to a folder; off Windows a Python layout's own file links (a Mac interpreter's bin/python3 -> python3.12, an environment's bin/python) are removed as names, never followed, and a failed removal never changes what a link points at; a set-aside the app did not make, models, voices, settings, outputs and audio are never candidates"
       ],
       "selection": [
         "files/tests/test_legacy_cleanup.py",
@@ -27762,7 +27784,31 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_legacy_cleanup.py::test_nothing_reached_through_or_holding_a_link_is_offered_or_followed"
+            "test": "files/tests/test_legacy_cleanup.py::test_nothing_reached_through_or_holding_a_link_to_a_folder_is_offered_or_followed"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_legacy_cleanup.py::test_an_environment_inventory_that_cannot_be_read_keeps_the_interpreter_and_says_why"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_legacy_cleanup.py::test_an_environment_whose_pyvenv_cfg_cannot_be_read_keeps_the_interpreter[cannot be read]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_legacy_cleanup.py::test_an_environment_whose_pyvenv_cfg_cannot_be_read_keeps_the_interpreter[names no home]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_legacy_cleanup.py::test_eligibility_is_decided_again_under_the_lease_before_anything_is_deleted"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_legacy_cleanup.py::test_a_python_layouts_own_file_links_are_removed_as_names_and_what_they_point_at_is_kept"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_legacy_cleanup.py::test_a_failed_removal_never_changes_what_a_link_points_at"
           },
           {
             "kind": "behavior",
@@ -29438,7 +29484,7 @@
     "scripts/shared/appearance.py": "1083d4880cc44d146c4ee6682a3f00630f4ada1e1cfa298a33c04e5a502a2d71",
     "scripts/shared/book_workspace.py": "1d9f91bf97d33ca45af9ee344286dfb803a790ccac683aeb03acaf042e35e43b",
     "scripts/shared/book_workspace_ui.py": "e6eca05cecd79854b412af6d4d9c3469dbcb5ac614d9fd44752b0cc7103fb553",
-    "scripts/shared/bootstrap.py": "2edb85a6824506a1e1a4c2e985ccb4a99b6911b4c87629f6b74290639f8c4338",
+    "scripts/shared/bootstrap.py": "7ef5b35053dfa376928de42277049b27c2f1e83d6f976ed05c90c0c124565cf5",
     "scripts/shared/bootstrap_host.ps1": "612bf139092e955f4b6ee16a3ee533a086fb68a0790f771311b1c768c83f4fd5",
     "scripts/shared/bootstrap_host_fallback.cmd": "583e293fb37b0a4fc9e4cd02769c8aef82d25bcc7a4d04c244c1760a763f1c18",
     "scripts/shared/bootstrap_host_macos.sh": "62d1fdae0c84438aee60da85ed5974652b0d4c80b87625c72ca92f5ffcecc973",
@@ -29455,7 +29501,7 @@
     "scripts/shared/engine_env.py": "2e2cfc05218f58bb884d63299c981fc779fe283ba2e054a7e90112f930f4d9c5",
     "scripts/shared/engine_lease.py": "d2c82747a2068fa67648db82c95c34d5b3833f581fee73ae3c4a9baf7807c8de",
     "scripts/shared/engine_policy.py": "a357c45b004f46ddcaee86bb855a5efd00a87efbf18a968484ca5cdecf72bcbb",
-    "scripts/shared/espeak_data.py": "4621ed86a0ba100310a7d600ebb55dd87cc32dce2075e37107725b4c07da5e07",
+    "scripts/shared/espeak_data.py": "c9844496b7bd84102d847aa78781b664820db8ceaa587fbffda0c69727a055eb",
     "scripts/shared/ffmpeg_health.py": "55d2564cec45e117e7a64c0b25a16715c4b942096976b15cee203ac57ae3c5c7",
     "scripts/shared/ffmpeg_portable.py": "21fe4552e7295b510a2b63af2586773c6cc215156e11783da8f1919ca9a815d2",
     "scripts/shared/ffmpeg_utils.py": "97dfa2d46a7e4e86a4b84cb81dafe9db2b556cf245f9fd497ed4a8545036f838",
@@ -29465,7 +29511,7 @@
     "scripts/shared/job_control.py": "4efef28b6cdd6cead3f354042b2615f0567ddabd6ecd9627c7c475a1ac9d0143",
     "scripts/shared/job_ui.py": "603782e07f498818304d35ce95652508186fd9ae39c6b07fee1b56c0079f24e9",
     "scripts/shared/kokoro_env.py": "fba410bd2ec92ff7b6a14fb672b73aa9723b563327bded9bb36f28bc34a0244a",
-    "scripts/shared/legacy_cleanup.py": "04a4dc65c92b9864806430624d144d5da1f39f76ba585641d0a1af5f6140baa3",
+    "scripts/shared/legacy_cleanup.py": "1fc07a10d0b284e2bc024f9f495919e2227e242deef394f9627bb9a79de509cf",
     "scripts/shared/logging_setup.py": "4dcd19cf5528831d58d1afca51f0866ddf3f60c1bad7ade47f2976456bf53495",
     "scripts/shared/long_paths.py": "ae4272c308ffd76db1b27c33442bc6f1d4c5edf1519e21718a57db3b7a542e67",
     "scripts/shared/macho.py": "3edd3d499287a289a7e1f1fa468ccc5238b2b56bad0a2e1c595399132d5b0c09",

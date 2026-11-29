@@ -28,6 +28,7 @@ when the real one does not fit. On an installation whose paths already fit
 
 from __future__ import annotations
 
+import hashlib
 import os
 import sys
 import tempfile
@@ -45,7 +46,8 @@ DATA_DIR_NAME = "espeak-ng-data"
 #: Where a short-path link is placed inside the already-ignored runtime data.
 LINK_PARENT_NAME = "espeak-ng"
 
-#: Name of the short-root directory used when even the runtime data is too deep.
+#: Name of the short-root directory used when even the runtime data is too deep: ``act-espeak-ng-<installation>``,
+#: one per installation (:func:`installation_tag`), so two copies of the app never re-point each other's link.
 TEMP_ROOT_NAME = "act-espeak-ng"
 
 #: Set once per process so repeated pipeline builds do no filesystem work.
@@ -88,17 +90,31 @@ def bundled_data_dir(loader: object = None) -> Path | None:
     return data if (data / "phontab").exists() else None
 
 
+def installation_tag() -> str:
+    """Ten hex digits naming this installation (its runtime-data folder) in the shared temporary folder.
+
+    Before the v0.8.2 Phase 6 macOS acceptance every installation used the one name ``act-espeak-ng``, and the link
+    step replaces a link that leads elsewhere, so a second copy of the app that also needed the temporary folder
+    re-pointed the first copy's link at its own data (and left it dangling once that copy was moved or removed).
+    ASCII and short, so the temporary root still fits both eSpeak NG limits (:func:`root_fits`); a copy or a moved
+    installation is another installation and gets another name.
+    """
+    where = os.path.normcase(os.path.abspath(os.fspath(paths.RESOURCES_DIR)))
+    return hashlib.sha256(os.fsencode(where)).hexdigest()[:10]
+
+
 def candidate_roots() -> tuple[Path, ...]:
     """Short-root candidates, most project-owned first.
 
     The runtime-data directory is the project's own scratch area — already
     ignored by Git, already excluded from release packages, and already what the
     documented "uninstall" deletes. The temporary directory is the fallback for a
-    checkout so deep that even that path cannot hold the name.
+    checkout so deep that even that path cannot hold the name; its folder there
+    is this installation's own (:func:`installation_tag`).
     """
     return (
         paths.RESOURCES_DIR / LINK_PARENT_NAME,
-        Path(tempfile.gettempdir()) / TEMP_ROOT_NAME,
+        Path(tempfile.gettempdir()) / f"{TEMP_ROOT_NAME}-{installation_tag()}",
     )
 
 
