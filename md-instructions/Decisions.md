@@ -23,6 +23,7 @@ not listed is history, recoverable here and through Git.
 - 2026-07-06 — One commit per drop for the entire v0.5.0 sequence (historical; v0.5.0 only).
 
 **Verification gate**
+- 2026-11-29 — v0.8.2 Phase 8 Windows: native proofs drive the production route from disposable drivers, one at a time, outside the gate's heavyweight path (1A-2 stays unbuilt); every expensive, network or desktop scenario is authorized on its own.
 - 2026-11-29 — v0.8.2 Phase 6 macOS acceptance: Windows-simulation test debt on a Mac is left out of a gate selection by whole function, each proved identical before the change (18 `test_long_paths.py` ids at `fdd0790`); the darwin skip rules are unchanged.
 - 2026-11-28 — v0.8.2 Phase 6: `files/tests/test_dependency_locks.py` pins what every lock installs and keeps engine packages out of the base; the `deps.uv_lock_check` switch is retired; the darwin skip rule `local-engine-windows-only` (owner-approved; five skips, two exact reasons); the v3 guarded group retired (supersedes the 5C line's parity references).
 - 2026-11-28 — v0.8.2 Phase 5D: the real-wheel Chatterbox contract tests ask the engine environment's interpreter (`files/tests/chatterbox_wheel.py`); where none is installed they skip, unexcused.
@@ -40,6 +41,7 @@ not listed is history, recoverable here and through Git.
 - 2026-11-22 — v0.8.2: Windows excuses the `files/dev-work/` "no colliding test basename" skip, and only that one.
 
 **Setup, environment and packaging**
+- 2026-11-29 — v0.8.2 Phase 8 Windows: the first-run window's base download is read from the root lock for its platform (a read-only `engine_env.BASE_KEY`) and its installed size from the planner's one figure; an unreadable lock leaves the download out (owner-approved).
 - 2026-11-29 — v0.8.2 Phase 7 macOS follow-up: the publishing rename refuses any existing destination in the same call (`renamex_np` `RENAME_EXCL` on macOS, Windows' rename; refused elsewhere), superseding Phase 7's accepted empty-folder limit; members colliding by a folder prefix stop the build; the README says v0.8.2 is unpublished until it is published.
 - 2026-11-29 — v0.8.2 Phase 7: a release is one exact commit's Git blobs (never the working tree), deterministic per toolchain, staged in `dist/candidates/<tag>-<commit[:12]>/` with a manifest and promoted whole by one rename, never overwriting; batch files are CRLF exactly as `.gitattributes` declares; a source ZIP needs no Git.
 - 2026-11-29 — v0.8.2 Phase 6 macOS acceptance: the earlier interpreter is retired only on a complete inventory (an unread folder or `pyvenv.cfg` keeps it; a repair's `.venv.replaced` and its engines count); off Windows a Python layout's own file links are removed as names, never followed; a refused repair advises waiting, not the internet.
@@ -102,6 +104,30 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-11-29 — v0.8.2 Phase 8 Windows: the first-run window's base size is read from the root lock; native proofs outside the gate's heavyweight path; authorization per scenario
+
+**Context.** The Windows part of Phase 8 (plan Revision 20) on HOME-PC: performance against released v0.8.1 and native qualification
+readiness, with the owner present for consent and security dialogs.
+
+1. **The base size is read, never written down (owner-approved 2026-11-29; `3d21386`).** The first-run window said the private Python
+   environment and its packages were "about 2.5 GB", true of v0.8.1 and wrong since 5C/5D (about 0.2 GB). It now states the download
+   summed from the root `uv.lock` for its own platform by the existing lock reader, and the installed size from the planner's one figure
+   (`BASE_PACKAGES_INSTALLED_BYTES`). `engine_env.BASE_KEY` names the app's own project for the lock reader only; every engine step still
+   refuses it. An unreadable lock leaves the download out rather than guess. Rejected: a corrected fixed number (it would go stale the
+   same way) and a second size table.
+2. **Authorization is per scenario.** The owner authorized each expensive, network or desktop run on its own: setup timing against
+   v0.8.1; the source-ZIP GUI journey with a deferred Kokoro install; the write audit and folder uninstall; Qwen3 offline from a local
+   cache copy (no download); the OmniVoice install, synthesis and repair (two 3.66 GB downloads); quitting Docker Desktop and WSL for
+   memory headroom. Long paths off: after two cancelled UAC prompts the owner chose to record BLOCKED; no global setting changed. The
+   owner unblocked the downloaded ZIP; Smart App Control was not worked around.
+3. **Native proofs run the production route, not the gate's heavyweight path.** Each proof drove the app's own functions (setup and
+   launch, the optional-setup worker, the engine workers) from a disposable driver in a disposable root, one at a time, under the
+   engines' own locks. No run needed the gate's heavyweight admission, so the reduced 1A-2 stays unbuilt (Revision 6) and GATE.md's
+   interim rule stands.
+4. **Minors found natively are flagged, not changed** (the standing rule): Smart App Control refuses a browser-marked launcher outright
+   where the README says Windows "may ask"; the Kokoro worker's phonemizer leaves its `espeak-ng.dll` copy in `%TEMP%` per process. Both
+   wait for the owner (Handoff).
 
 ## 2026-11-29 — v0.8.2 Phase 7 macOS follow-up: the publishing rename never replaces anything; folder-prefix collisions refused; the README's unpublished status
 

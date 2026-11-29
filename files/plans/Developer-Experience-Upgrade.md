@@ -85,6 +85,16 @@
 > byte-identical to the Windows-built one (zlib 1.2.12 versus 1.3.2); the real "Open Anyway" screenshot (`d0b04d6`) and the README's
 > native corrections (`db7fd29`) landed. No requirement changed. The record is under 7; **next is Phase 8** on its own prompt (its
 > Windows start runs the changed packaging tests natively; Handoff).
+> **Revision 20 (2026-11-29, the Windows part of Phase 8 on HOME-PC; agent-run, the owner's consent and security steps performed by
+> the owner, not independently reviewed):** the packaging regression Revision 19 owed passed natively (every occupant and no-replace
+> case through Windows' rename). With the owner's approval the first-run window's stale "about 2.5 GB" became the base download read
+> from the root lock per platform and the planner's installed figure (`3d21386`). Each expensive or native scenario ran in disposable
+> roots on its own owner authorization: setup and launch against released v0.8.1; a browser-downloaded source ZIP set up and used
+> through the GUI (deferred Kokoro install and synthesis); the persistent-write audit and folder uninstall; a Qwen3 model load and
+> one-sentence synthesis from an engine built offline; an OmniVoice install, synthesis, damage, consented repair and identical
+> re-synthesis. Long paths off and a standard user are BLOCKED; heavyweight admission (reduced 1A-2) was not needed. No requirement
+> changed. The record and the evidence matrix are under 8; **next is the native macOS part of Phase 8 on HOME-MacOS** (Handoff
+> checklist), then Phase 9 on its own prompt.
 > **Revision 5 amendment R1 (2026-11-25):** Phase 1A-1 failed independent review; the R1 remediation corrected its contracts without changing this architecture (record under 1A-1).
 > **Revision 5 amendment R3 (2026-11-27):** the R2 remediation failed its independent review; R3 corrected six bounded groups (startup and launch admission, synthetic outputs and stage 0, independent accounting and explained stops, privacy, the Qwen3 selfcheck, documentation) without changing this architecture (record under 1A-1).
 > **Revision 5 amendment R2 (2026-11-26):** the R1 remediation failed its independent review; after a compatibility discovery and planning stop, the owner decided D-R2-1 to D-R2-5 and R2 corrected the remaining contracts without changing this architecture (record under 1A-1).
@@ -1126,6 +1136,94 @@ Every checkpoint follows §2. Each is separately reviewed; sub-checkpoints are i
 - **Prerequisites:** owner authorization per scenario (expensive/desktop/network); D-1 location; HOME-PC and HOME-MacOS sessions.
 - **Work:** measured before/after on isolated copies: released v0.8.1 vs candidate on the same hardware/settings/cache states/engines/network; distinguish download vs local install vs native import time, physical disk, warm launch, repair, deferred engine install, dev workflow (quick/focused/changed timings vs the 1.5-2 h full baseline), artifact disk usage; repeat counts and variability; no invented percentage target. Then the acceptance matrix below. Expect materially reduced routine verification time and maintenance and faster setup/repair, with no material warm-launch/engine-throughput regression (Kokoro worker overhead is the main risk); otherwise explain the bottleneck and fix or seek explicit acceptance. Use HOME-PC and HOME-MacOS; transfer between machines via committed checkpoints and Handoff, with no unapproved external scratch (D-1 defines the approved exception, if any); do not substitute Windows simulation for macOS. Automate everything feasible; involve the owner only for subjective listening, actual OS consent/security dialogs or unavailable hardware. Keep baseline/current production safe.
 - **Verify/exit:** acceptance matrix; exact commit, platform, engine versions and evidence recorded; if a machine or permission is missing, report BLOCKED and stop the readiness claim. Plan the final full preflight and authorization separately.
+- **Record, Windows (Revision 20, 2026-11-29, HOME-PC: Windows 11 Pro 26300, RTX 5070 12 GB (capability 12.0), Smart App Control
+  enforcing; `C:\ACT-Dev` fast-forwarded from `5f4898a` to the start `ce77787`; commit `3d21386`; agent-run, the owner's consent and
+  security steps performed by the owner; not independently reviewed).** Evidence, ignored and kept: `C:\ACT-Dev\files\run-temp\p8ev\`
+  (105 files, 1.36 MB: the disposable drivers, JSON and logs per scenario, GUI screenshots, the MP3s). Every scenario ran in a disposable
+  root under `files/run-temp/` built from the candidate's committed files; the owner's checkout, environments, models, caches, audio,
+  archives and earlier evidence were read only (models and caches copied after their hashes were checked, never hard-linked).
+  - *Owed packaging regression:* focused `2026-11-29_083119_focused_5967` **PASS** on `ce77787` (`test_release_packaging.py` whole: 252
+    passed, no skip, 128 s). The occupant cases (a folder, an empty folder, a file appearing during a build, at promotion and at the
+    rename) and `rename_no_replace` ran natively through Windows' `os.rename`, all passing.
+  - *First-run size correction (owner-approved; `3d21386`):* the welcome text now says "about 53.5 MB to download, about 196.5 MB once
+    installed" on Windows and 51.1 MB / 196.5 MB on macOS (`bootstrap.welcome_text(base_packages_estimate())`). The download is summed
+    from the root `uv.lock` by the existing lock reader (`engine_env.lock_download_bytes` with a read-only `BASE_KEY` that no engine step
+    accepts); the installed size is the planner's one `BASE_PACKAGES_INSTALLED_BYTES`; an unreadable lock leaves the download out, never
+    guessed. No second size table, no new fixed estimate. Tests: `test_dependency_locks.py` (both platforms against an independent walk
+    of the lock, the read-only key, the unreadable lock), `test_optional_tts_setup.py` (a stand-in root lock), `test_sentence_data.py`
+    (the rendered welcome text); a mutation check with a control (fixed text, unknown download, no base project: 3, 3 and 6 failures;
+    control 26 passed). Gate: focused `2026-11-29_090031_focused_6c23` **FAIL**, kept (1 failed: `test_sentence_data` read the moved text
+    from `run_with_gui`'s source; the test now reads the rendered text), then focused `2026-11-29_090148_focused_79ff` **PASS** (9 scope
+    items, 429 passed, 74 policy-named skips, 48 s; `--status --require-current` reports it exact for `3d21386`). The changed-mode plan
+    for this diff was INCOMPLETE (component regressions of setup and tts-audiobook over budget) and was not run; those regressions stay
+    owed. The window was observed natively in the GUI journey below.
+  - *Setup and launch against released v0.8.1* (three disposable copies of each Windows ZIP on this machine, set up headless with warm
+    local inputs copied in: v0.8.1 its Python and wheels, the candidate uv, Python, the repair cache and NLTK): base setup 6.9-7.1 s plus
+    stage 0 3.2 s, against 90.3-98.1 s; `.venv` 196.3 MB (3,489 files) against 2,490.5 MB; `--venv-check` 0.25-0.52 s on both; the base
+    imports 0.36-0.38 s warm (0.64-0.66 s first) against 1.05-1.09 s (1.08-1.66 s); launch to the main window 1.33-1.34 s warm (1.69 s
+    first) against 1.97-1.99 s (12.86 s first). No regression found in what was measured.
+  - *Source ZIP through the GUI (owner-authorized):* Chrome downloaded the GitHub source ZIP of `3d21386` (29.9 MB, Zone.Identifier
+    ZoneId=3); its members equal `git archive` of that commit after line-ending normalisation. Smart App Control refused the marked
+    `setup_and_run.bat` outright (CodeIntegrity event 3118); after the owner unblocked the ZIP (the README's path) the extracted copy ran.
+    Stage 0 asked and, on Yes, fetched uv and Python (about 62 MB, about 8 s); the first-run window showed the defaults (Kokoro ticked,
+    the other choices unticked, the OmniVoice licence note) and the corrected size line; Cancel installed nothing and closed the window
+    and console; after a relaunch, Begin with no voice set up the base with real downloads (53.5 MB plus 4.3 MB of NLTK data, 12 s); the
+    app opened; a conversion with Kokoro chosen offered Install & Continue, reviewed and downloaded Kokoro (677.9 MB, about 110 s), proved
+    it and produced the MP3. FFmpeg: the machine's existing WinGet FFmpeg 9.0.1 was found and verified (no FFmpeg download exercised).
+  - *Persistent writes and folder uninstall:* snapshots before and after every run (PEP 514 and uninstall registry keys, the user
+    PATH, user uv/pip/Python folders, the profile and `%TEMP%`'s top level): no registry, PATH or profile-folder change. One leftover:
+    the Kokoro worker's phonemizer copies `espeak-ng.dll` (419 KB) into a new `%TEMP%\tmp*` folder per process and it survived the app's
+    exit and the folder's deletion (**finding, Minor**, not changed); eleven such folders from earlier phases' runs (2026-11-28) were
+    left untouched. Deleting the folder removed everything else.
+  - *Qwen3 (owner-authorized, offline from a local cache):* root `files/run-temp/q8` with verified copies of the uv cache (93,818 files,
+    9.25 GB) and the CustomVoice model (11 files, 4.52 GB). The production optional-setup worker route (plan, consent, install) built
+    `.venv-engines/qwen3` from that cache (89 packages, nothing downloaded, 74.0 s with its start check). Model load 4.16 s on `cuda:0`
+    (torch 2.10.0+cu128, CUDA 12.8, transformers 4.57.3, qwen-tts 0.1.1, Python 3.12.15; flash-attn absent, the manual PyTorch path).
+    One synthetic sentence in Ryan through the production worker: 6.72 s of audio generated in 9.38 s, 16.3 s end to end, MP3 135,884
+    bytes (24 kHz mono, `e0c4faec…ca2eb`, peak 8,507, not silent). Commit headroom 12.25 GB before, 3.91 GB lowest. Two earlier attempts
+    did not publish because the stand-in root lacked the base setup's FFmpeg record (a driver gap, closed by running
+    `ffmpeg_health.establish`; not a product failure). No quality claim.
+  - *OmniVoice (owner-authorized: install, synthesis and repair; never concurrent with Qwen3):* root `files/run-temp/o8` (base set up
+    offline; the model a verified copy, 3.3 GB, so the plan disclosed 0 bytes for it). Install through the worker route with consent:
+    3,663,315,198 bytes downloaded (88 packages, no package cache by design), 407.2 s. Synthesis in Male 1 on CUDA fp16 (model 1.58 s,
+    clone prompt 0.34 s, 6.74 s of audio in 1.21 s, 7.8 s end to end, MP3 136,364 bytes `7cce2137…ec6c`). One installed file
+    (`omnivoice/__init__.py`) was then altered: the next synthesis stopped in 1.3 s with the repair instruction, the engine assessed
+    broken, and the planner offered Repair with a 3.7 GB disclosure; the consented repair (399.0 s, a second full download: a
+    consented-download repair, not a cached-resource recovery, because OmniVoice keeps no package cache) left it ready, and the same
+    sentence gave a byte-identical MP3. This completes the native Windows repair 5B cancelled at 47 s. Commit headroom fell from 8.87 GB
+    to 0.34 GB during the first synthesis (2.35 GB the second time); nothing failed.
+  - *BLOCKED:* long paths off (two 80- and 100-character roots prepared with long paths on, `lp/`; the owner cancelled both UAC prompts
+    for the setting and chose BLOCKED); a standard-user account (none on HOME-PC).
+  - *Not run:* first-run installs of Chatterbox and Qwen3 from the window; Edge and Chatterbox native synthesis; Kokoro throughput
+    against v0.8.1 (the plan's main engine-throughput risk); disk full, read-only folders and permissions; a concurrent second launch;
+    the non-TTS tools natively; an official ZIP from a real release (none published); the full gate. Routine developer timings this
+    phase: focused 48-128 s, quick about 12 s, against the 1.5-2 h full baseline; about 4.5 minutes of gate time in all.
+  - *Heavyweight admission:* no authorized run needed the gate's heavyweight path (each native proof ran from a disposable driver on the
+    production route, serialized by hand, under the engines' own locks), so the reduced 1A-2 stays unbuilt and GATE.md's interim rule
+    stays in force.
+  - *Downloads:* the source ZIP 29.9 MB; stage 0 about 62 MB; base 53.5 MB and NLTK 4.3 MB; Kokoro 677.9 MB; OmniVoice 3.66 GB twice;
+    Qwen3 and model weights none. Nothing installed globally. Docker Desktop and WSL were stopped with the owner's permission before
+    the Qwen3 run (memory headroom) and left stopped.
+  - *Cleanup:* every disposable root removed (about 52 GB, Qwen3's 19.6 GB and OmniVoice's 14.2 GB included); free space on C: 99.0 GB
+    afterwards; the evidence folder kept.
+  - *Evidence matrix (Windows; macOS rows stay owed, Handoff):*
+
+    | Matrix row | Earlier Windows evidence | Still valid? | Phase 8 Windows (`3d21386`; kind) | Remaining on Windows |
+    |---|---|---|---|---|
+    | Official release ZIP and GitHub source ZIP | Phase 7 pair (`c62d99a`) and source ZIP (`5859c86`), `--venv-check` only | Archive bytes changed; launch path unchanged | Candidate Windows ZIP set up headless 3x; source ZIP browser-downloaded, unblocked by the owner, set up with real downloads and used (real) | An official ZIP from a real release; a release ZIP double-clicked from Explorer |
+    | First-run defaults, Skip, Cancel, all choices | Journeys on 87dd2bf (before Phases 4-7) | No | Defaults, the corrected size, Cancel, Begin with no voice (real, GUI) | Every-choice install from the window (Chatterbox, Qwen3) |
+    | Deferred install and engine repair | 5C/5D function-level; 5B OmniVoice repair cancelled | Partly | Kokoro via the GUI's Install & Continue; Qwen3 offline and OmniVoice install and completed repair through the worker route (real) | Chatterbox deferred install; Qwen3/OmniVoice from the GUI itself |
+    | Legacy v0.8.1 migration | Phase 6 rehearsal from a genuine v0.8.1 install; Phase 7 re-check | Yes | Reused | The consented re-download path (tests only) |
+    | Deleted root `.venv` / engine env | 5C Kokoro offline rebuild; Phase 6 base rebuild after a move | Yes | Reused | Deleting the Chatterbox, Qwen3 or OmniVoice environment |
+    | Damaged Python, dependency, native library, model, cache | 5A-5D and Phase 6 repairs; corrupt cache declined | Yes | OmniVoice damaged file: refused, assessed broken, consented repair, proved, identical output (real) | Damaged interpreter, native DLL, model file |
+    | Offline complete/incomplete cache | Phase 6: rollback, decline, heal | Yes | Qwen3 built offline from a verified cache copy; the source ZIP's offline-first miss, then consented sync (real) | A consented download after an incomplete cache, natively |
+    | Interrupt, cancel, competing launch | 5A-5D kills and Cancel; Phase 6 interrupt and lease | Yes | Reused; Cancel in the first-run window (real) | A truly concurrent second launch |
+    | Relocation, spaces/Unicode, long paths | Phase 6 `Ä b` to `Ö c moved`; Phase 7 eSpeak non-ASCII | Yes | Long paths off BLOCKED (owner) | Long paths off (owner-run) |
+    | Disk full, permissions, read-only, quarantine | none | - | Mark of the Web and Smart App Control: the marked launcher refused, the README's unblock path works (real) | Disk full, read-only folder, permissions |
+    | Real engine and non-TTS regression | Kokoro/Chatterbox worker synthesis (5C/5D); Qwen3/OmniVoice CUDA probes | Kokoro: eSpeak commits since | Kokoro (GUI), Qwen3 and OmniVoice synthesis on CUDA (real; no quality claim) | Edge, Chatterbox; the non-TTS tools; Kokoro throughput against v0.8.1 |
+    | No global installation / folder uninstall | Phase 4 audit | Partly | Audit across every run: no registry, PATH or profile change; the eSpeak temporary DLL finding (real) | Standard user (BLOCKED) |
+    | Dev profile and package changes | Phase 4/5D/6 re-syncs; quick gates check five locks | Yes | Reused; every lock unchanged | - |
+    | Release evidence and archives | Phase 7 (`c62d99a`; macOS `db7fd29`) | No | `3d21386` pair built (Windows `a3a7fa66…e97c`, macOS `5b2002d8…3c60`, 197 members; disposable) | The final candidate's pair at Phase 9 |
 
 ### 9 — Final independent Codex review, remediation and release qualification
 

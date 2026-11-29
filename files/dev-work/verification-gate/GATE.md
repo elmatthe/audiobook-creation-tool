@@ -217,6 +217,6 @@ Consumers of the five-document contract: `verify.py` `CANONICAL_DOCS` and `check
 
 ## Next
 
-Phases 4 to 7 are accepted on both platforms (Phase 7's native macOS follow-up done 2026-11-29; its packaging changes are owed a
-Windows gate run at the start of Phase 8, Handoff). Next is Phase 8 on its own prompt. The reduced Phase 1A-2 admission is built only when the first genuinely needed heavyweight run requires it. See the plan's "Verification simplification"
+Phases 4 to 7 are accepted on both platforms; Phase 8 is done on Windows (2026-11-29: the owed packaging run `5967` PASS; no
+native proof needed the gate's heavyweight path, so 1A-2 stays unbuilt). Next is Phase 8's macOS part on its own prompt (Handoff). The reduced Phase 1A-2 admission is built only when the first genuinely needed heavyweight run requires it. See the plan's "Verification simplification"
 amendment for the consolidated checkpoint dispositions.

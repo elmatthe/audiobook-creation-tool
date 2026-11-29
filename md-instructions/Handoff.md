@@ -7,28 +7,38 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 ## Execution Snapshot
 
 - **Date:** 2026-11-29
-- **Last agent:** Claude Code (Opus 5.5), the native macOS follow-up of Phase 7
-- **Machine:** HOME-MacOS (M4 Pro, macOS 27.0.1). The owner's primary checkout was only fast-forwarded (`5f4898a`, then this work);
-  everything ran in a disposable LF clone and disposable roots under `files/run-temp/p7m/` (removed after use; evidence kept in
-  `files/dev-work/p7m/ev/`)
+- **Last agent:** Claude Code (Opus 5.5), the Windows part of Phase 8
+- **Machine:** HOME-PC (Windows 11 Pro 26300, RTX 5070). `C:\ACT-Dev` was fast-forwarded (`5f4898a` to `ce77787`, then this work);
+  every native scenario ran in disposable roots under `C:\ACT-Dev\files\run-temp\` (removed after use; evidence kept in
+  `C:\ACT-Dev\files\run-temp\p8ev\`). The owner's primary checkout was not touched
 - **Branch:** `0.8.2` (long-running, from published v0.8.1)
-- **Status:** Phase 7 done on Windows and followed up natively on macOS (agent-verified, the Gatekeeper steps performed by the owner at
-  the Mac; not independently reviewed): both planning-review findings confirmed natively and corrected (`27bcb48`), the macOS-built pair
-  byte-identical to the Windows-built one for the same content, the real Open Anyway screenshot (`d0b04d6`) and the README's native
-  corrections (`db7fd29`). Nothing merged, tagged, released, or promoted into a real `dist/`
-- **Active plan:** `files/plans/Developer-Experience-Upgrade.md` (Revision 19)
-- **Current phase:** Phase 7 complete on both platforms; **next is Phase 8** on its own prompt, which first runs the changed packaging
-  tests through the gate on Windows (Open Issues)
-- **Recommended next execution tier:** owner review of Phase 7 (Windows and macOS) and the owner items (Pending Owner Decisions); then Phase 8
-- **Last verification:** Phase 7 macOS follow-up, agent-run, not independent: focused `2026-11-29_081139_focused_0a59` PASS on
-  `db7fd29` (22 scope items, 406 passed, no skip), quick `2026-11-29_081254_quick_a982` PASS, and a quick run on the closeout tree
-  (Verification and Evidence). The last full gate, on 87dd2bf (2026-11-22), is FAIL/BLOCKED and does not describe this candidate
-- **Manual gate:** owner review of 5A-5D, Phase 6 and Phase 7; acknowledgment of the 147th control and of the migration-capability classification; **owner visual acceptance of Remove Earlier-Version Files… on a Mac** (agent-observed only); the README and both security screenshots; the `dist/SHA256SUMS.txt` proposal; the macOS privacy prompt (below); the Qwen3 and Windows OmniVoice synthesis-smoke authorizations; owner listening to four regenerated Shadow Slave MP3s; owner decisions D-2 to D-4 and the `files/run-temp/` ignore recommendation; the first-run window's stale "about 2.5 GB" (new, below); the owner-acceptance items below
-- **Relevant evidence:** HOME-MacOS `files/dev-work/p7m/ev/` (Phase 7 macOS follow-up); HOME-PC `C:\ACT-Dev\files\run-temp\p7ev\` (Phase 7 Windows); HOME-MacOS `files/dev-work/p6m/ev/` (Phase 6 macOS); HOME-PC `C:\ACT-Dev\files\run-temp\p6ev\` (Phase 6 Windows); HOME-MacOS `files/dev-work/p5cd/ev/` (5C/5D) and `files/dev-work/p5bm/ev/` (5A/5B)
-- **Next exact action:** owner review; then Phase 8 on its own prompt, starting with `verify.py --mode focused --test
-  files/tests/test_release_packaging.py` on HOME-PC. The interim heavyweight rule (GATE.md) stays in force. Do not merge, tag, release or promote into a real `dist/`
+- **Status:** Phase 8 done on Windows (agent-run, the owner's consent and security steps performed by the owner; not independently
+  reviewed): the owed packaging regression passed natively; the first-run window's base size corrected with the owner's approval
+  (`3d21386`); setup and launch measured against v0.8.1; a browser-downloaded source ZIP set up and used through the GUI; the
+  persistent-write audit; native Qwen3 and OmniVoice synthesis on CUDA and a completed OmniVoice repair. Long paths off and a standard
+  user BLOCKED. Nothing merged, tagged, released, or promoted into a real `dist/`
+- **Active plan:** `files/plans/Developer-Experience-Upgrade.md` (Revision 20)
+- **Current phase:** Phase 8 complete on Windows; **next is the native macOS part of Phase 8 on HOME-MacOS** (the checklist under Open
+  Issues), then Phase 9 on its own prompt
+- **Recommended next execution tier:** owner review of Phase 8 Windows and the owner items (Pending Owner Decisions); then the macOS part
+- **Last verification:** Phase 8 Windows, agent-run, not independent: focused `2026-11-29_083119_focused_5967` PASS on `ce77787`
+  (packaging, 252 passed, no skip), focused `2026-11-29_090148_focused_79ff` PASS, exact for `3d21386` (429 passed, 74 policy-named
+  skips; the FAIL `6c23` before it is kept), and a quick run on the closeout tree (Verification and Evidence). The last full gate, on
+  87dd2bf (2026-11-22), is FAIL/BLOCKED and does not describe this candidate
+- **Manual gate:** owner review of 5A-5D, Phase 6, Phase 7 and Phase 8 Windows; acknowledgment of the 147th control and of the migration-capability classification; **owner visual acceptance of Remove Earlier-Version Files… on a Mac** (agent-observed only); the README and both security screenshots, with the Smart App Control wording (new, below); the `dist/SHA256SUMS.txt` proposal; the macOS privacy prompt (below); the eSpeak temporary-DLL leftover (new, below); long paths off and a standard user on Windows (BLOCKED); owner listening to four regenerated Shadow Slave MP3s; owner decisions D-2 to D-4 and the `files/run-temp/` ignore recommendation; restarting Docker Desktop and WSL when wanted; the owner-acceptance items below
+- **Relevant evidence:** HOME-PC `C:\ACT-Dev\files\run-temp\p8ev\` (Phase 8 Windows); HOME-MacOS `files/dev-work/p7m/ev/` (Phase 7 macOS follow-up); HOME-PC `C:\ACT-Dev\files\run-temp\p7ev\` (Phase 7 Windows); HOME-MacOS `files/dev-work/p6m/ev/` (Phase 6 macOS); HOME-PC `C:\ACT-Dev\files\run-temp\p6ev\` (Phase 6 Windows); HOME-MacOS `files/dev-work/p5cd/ev/` (5C/5D) and `files/dev-work/p5bm/ev/` (5A/5B)
+- **Next exact action:** owner review; then the macOS part of Phase 8 on HOME-MacOS on its own prompt, starting with the size
+  correction's tests through the gate there (Open Issues checklist). The interim heavyweight rule (GATE.md) stays in force. Do not
+  merge, tag, release or promote into a real `dist/`
 
 ## In Progress
+
+**Phase 8 (performance and native qualification readiness) is done on Windows (agent-run, not independently reviewed; Open Issues);
+the macOS part is next.** Nothing is in progress. The one code change (`3d21386`, owner-approved): the first-run window states the base
+packages' download, summed from the root `uv.lock` for its platform by the existing lock reader (`engine_env.BASE_KEY`, read-only), and
+their installed size, the planner's one figure (`optional_setup.base_package_figures`, `optional_setup_client.base_packages_text`,
+`bootstrap.welcome_text`); an unreadable lock leaves the download out. Everything else in Phase 8 was measurement and native proof in
+disposable roots; the application's behaviour is otherwise unchanged.
 
 **Phase 7 (user documentation and deterministic distributions) is committed on `0.8.2`, verified on Windows and followed up natively on
 macOS (agent-verified, not independently reviewed; Open Issues).** Nothing is in progress. The macOS follow-up corrected the two
@@ -112,6 +122,43 @@ layouts (neither engine's production installer uses it any more: Qwen3 since 5A,
 Status words: **FAIL**, **BLOCKED** (could not run), **NOT RUN**, **PENDING** (owner), **UNVERIFIED**. Agent-reported verification is not independent
 review. Items marked (?) could not be proven closed from the record and are kept on purpose.
 
+**Phase 8 (performance and native qualification readiness; Windows done, agent-run, not independently reviewed; macOS owed)**
+- **Done on Windows (HOME-PC, 2026-11-29; details and the evidence matrix in the plan's Phase 8 record, Revision 20; Verification and
+  Evidence):** the owed packaging regression (`5967` PASS natively, every occupant and no-replace case); the first-run size correction
+  (`3d21386`; `79ff` PASS, exact for that commit; `6c23` FAIL kept); setup and launch against released v0.8.1 (base 7 s against 90-98 s,
+  `.venv` 0.2 GB against 2.5 GB, warm launch 1.3 s against 2.0 s); a browser-downloaded source ZIP set up with real downloads and used
+  through the GUI (Cancel, defaults, Begin with no voice, Kokoro via Install & Continue, an MP3); the persistent-write audit and folder
+  uninstall; Qwen3 built offline, loaded on CUDA and one sentence synthesized; OmniVoice installed (3.66 GB), one sentence synthesized,
+  damaged, refused, repaired with consent (a second 3.66 GB download) and the same sentence again byte-identical.
+- **BLOCKED on Windows:** long paths off (the owner cancelled both UAC prompts and chose BLOCKED; owner-run when wanted); a standard-user
+  account (none on HOME-PC).
+- **NOT RUN on Windows (owed or owner-gated):** the changed-mode component regressions of setup and tts-audiobook for `3d21386` (the
+  changed plan was INCOMPLETE, over budget); first-run installs of Chatterbox and Qwen3 from the window; Edge and Chatterbox native
+  synthesis; Kokoro throughput against v0.8.1 (the plan's main engine-throughput risk); disk full, read-only and permissions; a
+  concurrent second launch; the non-TTS tools natively; an FFmpeg download on a machine without FFmpeg (setup found the machine's
+  WinGet FFmpeg); the full gate.
+- **Findings (Minor, not changed; Pending Owner Decisions):** Smart App Control refuses a launcher marked by the browser outright,
+  where the README says Windows "may ask"; the Kokoro worker's phonemizer leaves `espeak-ng.dll` in a new `%TEMP%\tmp*` folder per
+  process, surviving the app and a folder uninstall. **Observation:** OmniVoice's first synthesis took commit headroom from 8.87 GB to
+  0.34 GB (nothing failed); Qwen3's from 12.25 GB to 3.91 GB.
+- **Owed on macOS (HOME-MacOS, its own prompt; disposable LF clone and roots as in Phase 7; owner authorization per expensive,
+  network or desktop step). Exact checklist:**
+  1. Gate natively: `verify.py --mode focused --test files/tests/test_dependency_locks.py --test files/tests/test_optional_tts_setup.py
+     --test files/tests/test_sentence_data.py` (the size correction, its darwin lock walk included), then `--mode quick`.
+  2. The first-run window on a Mac shows "about 51.1 MB to download, about 196.5 MB once installed" (the earlier measured `.venv` was
+     about 172 MB): observe it natively.
+  3. Setup and launch against released v0.8.1 on the Mac: three disposable copies of each macOS ZIP (v0.8.1 and the candidate), warm
+     local inputs; base setup time, `.venv` size, `--venv-check`, base imports, launch to the main window (first and warm).
+  4. A GUI journey from the candidate's source or release ZIP: the first-run defaults, Cancel, Begin with no voice; a deferred Kokoro
+     install through Install & Continue (a real download, with authorization) and one conversion.
+  5. The persistent-write audit and folder uninstall: `~/Library` (Application Support, Caches, Preferences), the user uv and pip
+     folders, shell profiles and `$TMPDIR`; whether the phonemizer leaves its eSpeak library copy there too.
+  6. Kokoro throughput against v0.8.1 on the same text (owed on both platforms).
+  7. OmniVoice on MPS (load and one sentence were proved in the combined 5A/5B acceptance): only if authorized, a damaged-environment
+     repair like Windows' (no package cache by default, so a consented download).
+  8. N/A on macOS: Qwen3 and Chatterbox (Windows only), long paths. Gatekeeper and quarantine: reuse Phase 7's native evidence.
+  9. Record the macOS rows of the evidence matrix in the plan's Phase 8 record; then Phase 9 on its own prompt.
+
 **Phase 7 (user documentation and deterministic distributions; agent-verified on Windows and natively on macOS, not independently reviewed)**
 - **Done on Windows (details under Verification and Evidence and the plan's Phase 7 record, Revision 18):** the owed Windows regression
   of the Phase 6 macOS acceptance (gate `4597` PASS; natively Kokoro through `%TEMP%\act-espeak-ng-<tag>` with an earlier shared root
@@ -147,11 +194,10 @@ review. Items marked (?) could not be proven closed from the record and are kept
   Owner Decisions); no full gate; no Qwen3 or OmniVoice install; no model download. Downloads: the owner-approved GitHub source ZIP of
   `0.8.2` (29.9 MB, deleted afterwards); in one disposable copy the owner also answered Yes to stage 0, which fetched uv 0.13.10 and
   Python 3.12.15 (about 40 MB) into that copy (removed).
-- **Owed on Windows (start of Phase 8):** `verify.py --mode focused --test files/tests/test_release_packaging.py` on HOME-PC: the new
-  occupant cases (a folder, an empty folder, a file appearing during a build, a promotion and at the rename) go through `os.rename` there
-  and have not run natively on Windows. Nothing Windows-native is claimed from macOS.
+- **Owed on Windows: DONE at the start of Phase 8** (focused `2026-11-29_083119_focused_5967` PASS on `ce77787`: the occupant cases
+  through Windows' `os.rename`, 252 passed, no skip).
 - **Limitations and observations:** byte identity is proved for these two toolchains and this content, not for every zlib; the
-  first-run window on a Mac still says the packages are "about 2.5 GB" (about 0.2 GB since 5C/5D; Pending Owner Decisions); a promoted
+  first-run window's "about 2.5 GB" was corrected in Phase 8 (`3d21386`); a promoted
   release folder is created 0700 on POSIX (`mkdtemp`); README step 2's App Translocation was not reproduced (a quarantined launcher
   outside Downloads ran in place); an `open` started by the agent returned -128 even when macOS showed its dialog or ran the launcher,
   so owner observation and process evidence were used instead.
@@ -566,10 +612,22 @@ review. Items marked (?) could not be proven closed from the record and are kept
 
 ## Pending Owner Decisions
 
-- **NEW (Phase 7 macOS follow-up, Minor): the first-run window's size on a Mac.** It says the private Python environment and its
-  packages are "about 2.5 GB" (`scripts/shared/bootstrap.py`, the welcome text); since 5C/5D the Mac base is 28 packages, about 0.2 GB
-  (196,527,688 bytes per the planner, 172 MB measured). Not changed (minors are flagged first). Proposal: state the base size per
-  platform from the lock, as the voice choices already do.
+- **NEW (Phase 8, Minor): the README's Smart App Control wording.** On HOME-PC (SAC enforcing) the browser-marked
+  `setup_and_run.bat` was refused outright (CodeIntegrity event 3118, no prompt), where the README's Windows step says Windows "may
+  ask"; unblocking the ZIP before extracting (the README's own path) worked. Not changed (minors are flagged first). Proposal: say
+  plainly that with Smart App Control on, the launcher is blocked until the ZIP is unblocked.
+- **NEW (Phase 8, Minor): the eSpeak temporary DLL.** The Kokoro worker's phonemizer copies `espeak-ng.dll` (419 KB) into a new
+  `%TEMP%\tmp*` folder per process; Windows cannot remove a loaded DLL, so each stays after the app exits and after the app's folder is
+  deleted (eleven from earlier phases' runs, 2026-11-28, are on HOME-PC; untouched). Not changed. Options: (a) remove such folders the
+  app made at its next start; (b) accept and document it.
+- **NEW (Phase 8, Suggestion): the installed figure.** The first-run window's "about 196.5 MB once installed" is the packages only; the
+  kept repair cache (about 166 MB) and uv with its Python (about 231 MB) come on top. Wording change only if wanted.
+- **NEW (Phase 8): Docker Desktop and WSL were stopped** on HOME-PC with your permission before the Qwen3 run (memory headroom) and
+  are still stopped; restart them when you want them.
+- **NEW (Phase 8): long paths off and a standard user on Windows are BLOCKED.** Either needs you: approving the UAC prompt (or an
+  administrator terminal) for `LongPathsEnabled=0` for one run, and a standard-user account. Say if you want them run before Phase 9.
+- **Resolved by Phase 8 (2026-11-29):** the first-run window's "about 2.5 GB" (approved; corrected in `3d21386` from the lock per
+  platform); the smallest Qwen3 and Windows OmniVoice synthesis proofs (authorized and run; plan Phase 8 record).
 - **NEW (Phase 7 macOS follow-up): accept the macOS screenshot and the README's macOS steps.** `macos-open-anyway.png` is the real
   Security section of Privacy & Security on macOS 27.0.1 for a quarantined launcher from a downloaded GitHub ZIP, cropped (no name,
   account or path). The README now says v0.8.2 is unpublished; that sentence must change at publication (with the download links).
@@ -604,13 +662,15 @@ review. Items marked (?) could not be proven closed from the record and are kept
 - **D-2** `C:\t\`, inventoried read-only in Phase 2, about 24.5 GB: `q82bt` 10 GB (2026-11-22 full-gate closeout scratch: basetemps `t1`-`t3`, logs, document blobs), `f1` 6.2 GB, `d4` 4.4 GB, `a82` 3.8 GB (a detached clone at 963f6fe with uncommitted OmniVoice changes: compare with 56c83cf before calling it disposable), `fc` 57 MB, `d1`-`d3` 15 MB, `pytest-of-<user>` 0.5 MB, `guardian.bak`, `tmp4b9_jwk3`, empty `act-tts`; nothing removed. **D-3** at least 486 unreadable directories (to depth 4) under the primary checkout's `files/dev-work/p05b-stage4*` (346 in `p05b-stage4c`), `v0.8.1-independent-codex`, `act080-independent-feca89f-20261114` and several `files/run-temp/` review folders; untouched, no `takeown`/`icacls`. **D-4** the primary checkout (`0.8.1` at f7a0b51) still holds the owner's uncommitted work: 12 plan deletions (Phase 2 removed 8 of them on `0.8.2`, each byte-identical to the owner's local copy; Stage 4B-2/4B-3A/4B-3B stay as linked contracts, Phase 7A as a qualification record), 5 release-history deletions with no local copy (kept tracked on `0.8.2`), a `.gitignore` edit dropping the `files/livid-lady-test-files/` rule, and untracked `.ai/`, `files/plans/archived-plans/`, two failed-chapter logs, `files/release-history/ACT-v0.8.0-HOME-PC-Cleanup.md`, `files/run-temp/` and `scripts/project-status.py`; nothing adopted or overwritten. **`files/run-temp/`**: recommend one `.gitignore` line (owner).
 - **APPROVED (2026-11-27, recorded in Phase 3B; plan Revision 7):** the Phase 3A proposals: uv 0.13.10; A2 exact pinned build through ACT-owned metadata; A1 siblings `ACT_ROOT/.venv-engines/<engine>/` (supersedes the engine part of the 2026-11-13 layout); A4/D-8 Windows `copy`, base repair cache kept, no Qwen3/OmniVoice package cache by default, macOS `clone` (proved in 3B); bytecode at install; Windows OmniVoice installation proof in 5B; 3B before Phase 4 (done).
 - **Optional, new (Phase 3B report §12):** retain an OmniVoice package cache on macOS, where clone makes it cheap and gives offline OmniVoice repair (default stays `--no-cache`).
-- **NEW (Phase 5A): authorize the smallest real Qwen3 synthesis smoke?** Proposed, not run: one CustomVoice preset voice, one short
+- **DONE (Phase 8, Windows, authorized):** the two proposals below ran on HOME-PC (Qwen3 built offline from a cache copy, so no
+  download; OmniVoice with its install, a damage and a consented repair). Kept for the record:
+- **(Phase 5A) authorize the smallest real Qwen3 synthesis smoke?** Proposed, not run: one CustomVoice preset voice, one short
   sentence, in a disposable root with a uv-built `.venv-engines/qwen3` (about 3.1 GB download, 5.5 GB on disk, about 6 minutes), the
   owner's existing CustomVoice model copied in after its hashes are verified (about 4.3 GB; no download), output only in disposable
   scratch, the root removed afterwards. It would prove a model load and generation on the new environment, which 5A did not.
 - **Done on macOS (authorized in the combined-acceptance prompt, 2026-11-28):** the OmniVoice smoke below ran on HOME-MacOS (model
-  load and one sentence on MPS float32; Verification and Evidence). It stays proposed for Windows as written.
-- **NEW (Phase 5B): authorize the smallest real OmniVoice synthesis smoke?** Proposed, not run: one OmniVoice voice, one short
+  load and one sentence on MPS float32; Verification and Evidence); on Windows it ran in Phase 8.
+- **(Phase 5B) authorize the smallest real OmniVoice synthesis smoke?** Proposed, not run: one OmniVoice voice, one short
   sentence, in a disposable root with a uv-built `.venv-engines/omnivoice` (about 3.7 GB download, 8.3 GB on disk and about 16.5 GB
   free while it installs, about 6.5 minutes), the owner's existing OmniVoice model copied in after its hashes are verified (about
   3.3 GB; no download), output only in disposable scratch, the root removed afterwards. It would prove the production probe's model
@@ -619,6 +679,18 @@ review. Items marked (?) could not be proven closed from the record and are kept
 - Also awaiting the owner: controlled testing versus independent review of Checkpoints 1–6; supplying the canonical `AI-WORKSPACE.md`; the macOS permissions correction; ACT72-030 and ACT72-064; M4B scan-refusal and junction handling.
 
 ## Development Checkout and Evidence Locations
+
+- **HOME-PC (Phase 8 Windows, 2026-11-29):** kept, ignored: `C:\ACT-Dev\files\run-temp\p8ev\` (105 files, 1.36 MB: the drivers
+  `audit.py`, `setup_timing.py`, `gui.py`, `zipcmp.py`, `lp.py`, `qwen3_proof.py`, `ov_proof.py`, `edit_coverage.py`; `audit/` the five
+  persistent-write snapshots; `s8/` setup and launch timing of three candidate and three v0.8.1 copies; `gj/` the GUI journey's eleven
+  screenshots, timestamps and Kokoro MP3; `q8/` and `o8/` the Qwen3 and OmniVoice records and MP3s; `lp/` the long-path preparation;
+  `matrix-draft.md`). The gate run folders `5967`, `6c23` (FAIL) and `79ff` stay under the gate's `outputs/`. Removed after use (about
+  52 GB): the disposable roots `files/run-temp/q8` (19.6 GB), `o8` (14.2 GB), `s8`, `lp`, the journey's extraction and the candidate
+  dists; the downloaded source ZIP. Untouched: the owner's primary checkout, its `.venv`, models, caches and audio, `dist/` with
+  `SHA256SUMS.txt`, `C:\t\`, earlier evidence folders, the eleven 2026-11-28 eSpeak temporary folders. Models and the uv cache were
+  copied (hashes checked, never hard-linked). Free space on C: afterwards 99.0 GB. Capabilities used: the built-in shell, file, edit
+  and question tools; one general-purpose subagent; the Chrome automation skill was loaded but its extension was not connected, so
+  Chrome was started directly with the ZIP's URL; no MCP server.
 
 - **HOME-MacOS (Phase 7 macOS follow-up, 2026-11-29):** kept, ignored: `files/dev-work/p7m/ev/` (the two findings' experiments before
   and after the fix, the RED/GREEN and mutation results, the baseline failing ids, the build, inspection, promotion and extraction
@@ -728,6 +800,22 @@ review. Items marked (?) could not be proven closed from the record and are kept
 - Historical (Phase 1A-1, superseded by the owner's cleanup above): Phase 1A-1 left two folders of its own that it was not permitted to delete: `%TEMP%\act-gate\fd57` (1.06 GiB, the retained scratch of its failed iteration run `2026-11-25_192340_focused_5fd4`; `--audit-scratch` reports it abandoned and owned by that run) and `C:\t\p1a1` (about 0.46 GB of direct-run basetemps). Both are disposable; the owner may remove them. Free space on C: was about 6 GiB at the end of Phase 1A-1: check it before any expensive run.
 
 ## Verification and Evidence
+
+- **Phase 8 Windows (HOME-PC, `C:\ACT-Dev` from `ce77787`; commit `3d21386`; agent-run, the owner's consent and security steps by the
+  owner, not independent).** Full record and evidence matrix: the plan's Phase 8 section (Revision 20). **Gate:** focused
+  `2026-11-29_083119_focused_5967` **PASS** on `ce77787` (`test_release_packaging.py`: 252 passed, no skip, 128 s); focused
+  `2026-11-29_090031_focused_6c23` **FAIL**, kept (503 collected, 1 failed: `test_sentence_data` read moved text from source; 48 s);
+  focused `2026-11-29_090148_focused_79ff` **PASS** (9 modules: `test_dependency_locks.py`, `test_optional_tts_setup.py`,
+  `test_sentence_data.py`, `test_engine_env.py`, `test_engine_policy.py`, `test_first_run_contract.py`, `test_first_run_wrap_margin.py`,
+  `test_bootstrap_setup_dialog_fit.py`, `test_verification_coverage.py`; 429 passed, 74 policy-named skips, 48 s;
+  `--status --require-current` exact for `3d21386`); a quick run on the closeout tree (below). The changed-mode plan was INCOMPLETE (over
+  budget) and was not run. **Direct:** the mutation check with a control (3, 3 and 6 failures; control 26 passed). About 4.5 minutes of
+  gate time in all. **Native** (JSON, logs, screenshots and MP3s in `C:\ACT-Dev\files\run-temp\p8ev\`): setup and launch timing (three
+  copies each of the candidate and v0.8.1); the source-ZIP GUI journey; the persistent-write audit (five snapshots) and folder
+  uninstall; Qwen3 offline build, CUDA load and synthesis; OmniVoice install, synthesis, damage, consented repair and re-synthesis.
+  **Downloads:** the source ZIP 29.9 MB; stage 0 about 62 MB; base 53.5 MB and NLTK 4.3 MB; Kokoro 677.9 MB; OmniVoice 3.66 GB twice;
+  no model weights, nothing for Qwen3. **BLOCKED:** long paths off, a standard user. NOT RUN by design: full, journeys, qualification,
+  the macOS part.
 
 - **Phase 7 macOS follow-up (HOME-MacOS, M4 Pro, arm64, macOS 27.0.1; from `5f4898a`; commits `27bcb48`, `d0b04d6`, `db7fd29`;
   agent-run, Gatekeeper steps by the owner, not independent).** Full record: the plan's Phase 7 section (Revision 19). **Gate**, in the
@@ -1126,7 +1214,9 @@ review. Items marked (?) could not be proven closed from the record and are kept
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
-- (this commit) Phase 7 macOS follow-up closeout: plan Revision 19, the five documents, GATE.md, the native and gate records.
+- (this commit) Phase 8 Windows closeout: plan Revision 20 with the evidence matrix, the five documents, GATE.md, the gate and native records.
+- 3d21386 Phase 8 — the first-run window states the base packages' download (from the root lock, per platform) and installed size; its tests and coverage entry.
+- ce77787 Phase 7 macOS follow-up closeout: plan Revision 19, the five documents, GATE.md, the native and gate records.
 - db7fd29 Phase 7 macOS — the README corrected from native observation; the Open Anyway screenshot linked.
 - d0b04d6 Phase 7 macOS — the real Privacy & Security "Open Anyway" screenshot, pinned.
 - 27bcb48 Phase 7 macOS — the publishing rename never replaces an empty folder (finding A); folder-prefix collisions refused (finding B); the macOS fixture's executable bits.

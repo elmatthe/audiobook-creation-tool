@@ -222,7 +222,7 @@ unknown paths and ACL-locked folders. Retention rules for agents' scratch and ga
 
 ## 11. Direction (Approved future; none of it is built)
 
-The active plan `files/plans/Developer-Experience-Upgrade.md` (Revision 19) sets the v0.8.2 direction: Phases 0 to 3 are done (documentation,
+The active plan `files/plans/Developer-Experience-Upgrade.md` (Revision 20) sets the v0.8.2 direction: Phases 0 to 3 are done (documentation,
 the simplified verification gate, cleanup, uv feasibility on Windows and macOS); **Phase 4, base provisioning through uv, is done**
 (accepted natively on Windows and macOS); **Phase 5A, the engine registry and Qwen3 in `.venv-engines/qwen3`, and Phase 5B, OmniVoice in
 `.venv-engines/omnivoice`, are done on Windows and accepted natively on macOS** (above); **Phase 5C, Kokoro in
@@ -230,8 +230,10 @@ the simplified verification gate, cleanup, uv feasibility on Windows and macOS);
 worker, are done on Windows and accepted natively on macOS** (Kokoro installed, repaired and run there; Chatterbox is not offered on a
 Mac, so 5D's macOS part is the reduced base and the refusals). **Phase 6, migration and legacy retirement, is done on Windows and
 accepted natively on macOS.** **Phase 7, user documentation and deterministic distributions, is done on Windows and followed up natively
-on macOS** (VERSION 0.8.2, the committed-tree packager, the user README with both platforms' real security screenshots). Still to come: 8 performance and native qualification
-readiness, 9 independent Codex review. Do not duplicate the plan here.
+on macOS** (VERSION 0.8.2, the committed-tree packager, the user README with both platforms' real security screenshots). **Phase 8,
+performance and native qualification readiness, is done on Windows** (measurements against v0.8.1, a GUI journey from a downloaded
+source ZIP, the write audit, native Qwen3 and OmniVoice synthesis, an OmniVoice repair; the first-run window's base size corrected).
+Still to come: Phase 8's macOS part, 9 independent Codex review. Do not duplicate the plan here.
 
 **Pending decisions:** D-2 external scratch, D-3 ACL-locked folders, D-4 the owner's uncommitted plan/release-history archiving (see
 `Handoff.md`). D-6 was approved and implemented in Phase 4.
@@ -242,17 +244,26 @@ readiness, 9 independent Codex review. Do not duplicate the plan here.
   target and a fresh VM are unproven. The app is DPI-unaware by decision. macOS qualification (P7) is pending: `*.PREPARATION` and
   `WORKSPACE-SCALING` features carry a pending macOS standing; no clean Apple Silicon Mac with 16 GB or more has been available.
 - **Security software.** Smart App Control blocks unsigned natives (sklearn `.pyd`, FFmpeg, `pythonw.exe`); a fresh venv can pull unsigned
-  transitive wheels. WinError 206 appears on over-deep paths.
+  transitive wheels. With it enforcing, a launcher extracted from a browser-marked ZIP is refused outright until the ZIP is unblocked
+  (Phase 8; the README says Windows "may ask", owner item). WinError 206 appears on over-deep paths.
+- **Performance and Windows readiness (Phase 8, HOME-PC only).** Against released v0.8.1 on the same machine: base setup about 7 s
+  (plus stage 0, 3 s) against 90-98 s, `.venv` 0.2 GB against 2.5 GB, warm launch 1.3 s against 2.0 s. Not measured: Kokoro
+  throughput against v0.8.1, anything on macOS. Long paths off and a standard user are BLOCKED (owner); the FFmpeg download path was not
+  exercised (the machine's own FFmpeg was found). Each Kokoro worker leaves its phonemizer's `espeak-ng.dll` copy in a `%TEMP%\tmp*`
+  folder (419 KB) that survives the app and a folder uninstall (owner item). OmniVoice's first synthesis took commit headroom from
+  about 8.9 GB to 0.3 GB on HOME-PC without failing.
 - **uv provisioning (Phase 4).** One Mac only (HOME-MacOS, administrator; no standard user, fresh account or real browser-quarantined
   ZIP); a moved Mac copy is repaired on its next start (its environment's interpreter link dangles until then); the PowerShell-blocked fallback's download path and a non-admin Windows account are
   untested; the launch health check samples one file per package, so deep pure-Python damage is found by the import proof (7-day window) or
   Preferences' Check and repair. A repair cache costs about 2 GB beside the environment (2.1 GB before 5C/5D, about 0.2 GB since).
 - **Qwen3 through uv (Phase 5A).** Every Qwen3 install or rebuild downloads about 3.1 GB again (no package cache, A4/D-8); proved on
-  HOME-PC only (one machine, one GPU); real synthesis on the new environment awaits a separately authorized run; a uv scratch folder left
+  HOME-PC only (one machine, one GPU); a model load on CUDA and one short synthesis on the new environment were proved in Phase 8 (an
+  engine built offline from a cache copy; no quality claim); a uv scratch folder left
   by a killed operation is cleared only once its owner is provably gone (folders from before owner records are kept).
 - **OmniVoice through uv (Phase 5B).** Every OmniVoice install or rebuild downloads its packages again (no package cache, A4/D-8: about
   3.7 GB on Windows, about 0.25 GB on an Apple Silicon Mac) and needs about twice the environment's size free while uv unpacks; proved
-  on HOME-PC (Windows, one GPU; no model load or synthesis on the new environment) and natively on HOME-MacOS (one M4 Pro: install,
+  on HOME-PC (Windows, one GPU: install, one short synthesis on CUDA fp16 and a damaged environment repaired by a consented download,
+  in Phase 8; no quality claim) and natively on HOME-MacOS (one M4 Pro: install,
   cancel, repair, the real model load and one short synthesis smoke on MPS float32; no quality or parity claim).
 - **Kokoro through uv (Phase 5C).** Proved on HOME-PC (Windows, CPU float32: migration, repair, cancel, real synthesis against the
   released route) and natively on HOME-MacOS (one M4 Pro, CPU float32 as before: install, migration, repairs, runtime locks, cancel,

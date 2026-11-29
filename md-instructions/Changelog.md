@@ -31,6 +31,12 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Fixed (v0.8.2 Phase 8, 2026-11-29; Windows, agent-verified)**
+- The first window of a new copy no longer says the private Python environment and its packages are "about 2.5 GB" (true of v0.8.1;
+  about 0.2 GB since the voices got their own environments). It now states what is really downloaded and installed for your computer,
+  read from the app's own package list: about 53.5 MB to download and about 196.5 MB once installed on Windows (51.1 MB and 196.5 MB on
+  a Mac).
+
 **Changed (v0.8.2 Phase 7 macOS follow-up, 2026-11-29; HOME-MacOS, agent-verified, the Gatekeeper steps done by the owner)**
 - macOS: the README's "open it the first time" steps now quote what macOS 27 really shows (the "Not Opened" message, then
   **Open Anyway** under Privacy & Security › Security, where macOS shortens the launcher's name) and include a real screenshot of it;
