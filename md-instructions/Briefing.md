@@ -222,15 +222,15 @@ unknown paths and ACL-locked folders. Retention rules for agents' scratch and ga
 
 ## 11. Direction (Approved future; none of it is built)
 
-The active plan `files/plans/Developer-Experience-Upgrade.md` (Revision 18) sets the v0.8.2 direction: Phases 0 to 3 are done (documentation,
+The active plan `files/plans/Developer-Experience-Upgrade.md` (Revision 19) sets the v0.8.2 direction: Phases 0 to 3 are done (documentation,
 the simplified verification gate, cleanup, uv feasibility on Windows and macOS); **Phase 4, base provisioning through uv, is done**
 (accepted natively on Windows and macOS); **Phase 5A, the engine registry and Qwen3 in `.venv-engines/qwen3`, and Phase 5B, OmniVoice in
 `.venv-engines/omnivoice`, are done on Windows and accepted natively on macOS** (above); **Phase 5C, Kokoro in
 `.venv-engines/kokoro` with the worker on every platform, and Phase 5D, Chatterbox Turbo in `.venv-engines/chatterbox` with the
 worker, are done on Windows and accepted natively on macOS** (Kokoro installed, repaired and run there; Chatterbox is not offered on a
 Mac, so 5D's macOS part is the reduced base and the refusals). **Phase 6, migration and legacy retirement, is done on Windows and
-accepted natively on macOS.** **Phase 7, user documentation and deterministic distributions, is done on Windows** (VERSION 0.8.2, the
-committed-tree packager, the user README; its native macOS follow-up is owed). Still to come: 8 performance and native qualification
+accepted natively on macOS.** **Phase 7, user documentation and deterministic distributions, is done on Windows and followed up natively
+on macOS** (VERSION 0.8.2, the committed-tree packager, the user README with both platforms' real security screenshots). Still to come: 8 performance and native qualification
 readiness, 9 independent Codex review. Do not duplicate the plan here.
 
 **Pending decisions:** D-2 external scratch, D-3 ACL-locked folders, D-4 the owner's uncommitted plan/release-history archiving (see
@@ -273,10 +273,12 @@ readiness, 9 independent Codex review. Do not duplicate the plan here.
   `710d2a1`-era copy; the GUI agent-observed, not owner-observed); the consented-download path itself is proved by tests only. On Windows,
   when both the app folder's and the temporary folder's paths are not ASCII, the Kokoro voices stay unavailable (eSpeak NG can open
   neither). The earlier interpreter, nested and sibling engines stay supported as migration capability until a person removes them.
-- **Distributions (Phase 7).** Byte identity is proved on Windows (CPython 3.12.15, zlib 1.3.2) for repeat builds and LF/CRLF
-  checkouts; another zlib may compress differently (the manifest records the toolchain). A native macOS build, the macOS archive, a
-  source ZIP extracted on a Mac (the launcher's exec bit) and the README's macOS Open Anyway wording and screenshot are not yet proved
-  natively. `dist/SHA256SUMS.txt` is stale (v0.6.6 only) and left for the owner.
+- **Distributions (Phase 7).** Byte identity is proved for repeat builds and LF/CRLF checkouts on Windows (CPython 3.12.15, zlib
+  1.3.2) and on macOS (CPython 3.12.15, zlib 1.2.12), and the two machines built the same pair for the same packaged content; another
+  toolchain may still compress differently (the manifest records it). The publishing rename never replaces anything, an empty folder
+  included (`renamex_np` on macOS, refused off Windows and macOS); members colliding by a folder prefix stop the build. The macOS
+  archive, a GitHub source ZIP (Archive Utility keeps the launcher's 0755) and Gatekeeper's Open Anyway are proved natively on macOS
+  27. `dist/SHA256SUMS.txt` is stale (v0.6.6 only) and left for the owner.
 - **Engines.** Two app copies can run Qwen3 and OmniVoice on one GPU together; OmniVoice outputs can reach full scale; Qwen3 is English-only
   and slow (RTF about 1.35); Chatterbox says "Tamar" wrongly and has frozen pause tuning (Decisions 2026-11-25); the 900 s worker stall deadline
   was measured only on CUDA.

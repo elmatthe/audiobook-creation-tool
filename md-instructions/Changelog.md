@@ -31,7 +31,22 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
-**Changed (v0.8.2 Phase 7, 2026-11-29; Windows, agent-verified; the macOS steps are owed natively)**
+**Changed (v0.8.2 Phase 7 macOS follow-up, 2026-11-29; HOME-MacOS, agent-verified, the Gatekeeper steps done by the owner)**
+- macOS: the README's "open it the first time" steps now quote what macOS 27 really shows (the "Not Opened" message, then
+  **Open Anyway** under Privacy & Security › Security, where macOS shortens the launcher's name) and include a real screenshot of it;
+  after Open Anyway the launcher starts at once and later double-clicks open it directly.
+- The README says v0.8.2 is not published yet (the newest release is still v0.8.1), gives the Mac's FFmpeg size, explains that a repair
+  whose kept package files are missing or damaged asks before downloading them again, and names the real message macOS shows when the
+  launcher has lost its permission to run (Finder keeps that permission for both ZIPs).
+
+**Fixed (developers: release packaging, v0.8.2 Phase 7 macOS follow-up)**
+- On a Mac, `release.py` could publish a candidate or a release over an empty folder that appeared after its check; the rename that
+  publishes now refuses anything already there (on macOS through `renamex_np` with `RENAME_EXCL`), and it refuses outright on a platform
+  the app does not support.
+- A file and a folder whose names differ only by case or Unicode form (`scripts/Example` beside `scripts/example/…`), or one folder
+  spelled two ways, now stop the build: such an archive could not be extracted on a Mac or Windows.
+
+**Changed (v0.8.2 Phase 7, 2026-11-29; Windows, agent-verified; the macOS steps followed natively, above)**
 - The app's version is now 0.8.2 (still unreleased: nothing is tagged or published).
 - The README is now a short guide for people using the app: what it does, which computers and voices it supports with their download
   and disk sizes, how to download, unblock, extract and start it on Windows and macOS, the first run, updating, repair, removing data

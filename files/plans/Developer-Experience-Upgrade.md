@@ -76,6 +76,15 @@
 > one rename, never overwriting. The README is a user guide with native, narrowly scoped unblock guidance and a real Windows screenshot
 > (the macOS one is pending natively); its verification history moved to `files/release-history/`. No requirement changed. The record is
 > under 7; **next is the native macOS follow-up of Phase 7 on HOME-MacOS** (Handoff checklist), then Phase 8 on its own prompt.
+> **Revision 19 (2026-11-29, native macOS follow-up of Phase 7 on HOME-MacOS; agent-run, Gatekeeper steps owner-performed, not
+> independently reviewed):** both planning-review findings were confirmed natively and corrected (`27bcb48`): the publishing rename
+> refuses any existing destination in the same system call (macOS `renamex_np` with `RENAME_EXCL`; Windows' rename; refused on any
+> other platform), so an empty folder appearing after the check is no longer replaced; members colliding by a folder prefix (a file
+> where another needs a folder, or one folder spelled two ways, by case or Unicode form) stop the build. A macOS-only fixture defect
+> (28 of 221 packaging tests failing on pristine `5f4898a`) was corrected. The macOS-built pair of the same packaged content is
+> byte-identical to the Windows-built one (zlib 1.2.12 versus 1.3.2); the real "Open Anyway" screenshot (`d0b04d6`) and the README's
+> native corrections (`db7fd29`) landed. No requirement changed. The record is under 7; **next is Phase 8** on its own prompt (its
+> Windows start runs the changed packaging tests natively; Handoff).
 > **Revision 5 amendment R1 (2026-11-25):** Phase 1A-1 failed independent review; the R1 remediation corrected its contracts without changing this architecture (record under 1A-1).
 > **Revision 5 amendment R3 (2026-11-27):** the R2 remediation failed its independent review; R3 corrected six bounded groups (startup and launch admission, synthetic outputs and stage 0, independent accounting and explained stops, privacy, the Qwen3 selfcheck, documentation) without changing this architecture (record under 1A-1).
 > **Revision 5 amendment R2 (2026-11-26):** the R1 remediation failed its independent review; after a compatibility discovery and planning stop, the owner decided D-R2-1 to D-R2-5 and R2 corrected the remaining contracts without changing this architecture (record under 1A-1).
@@ -1031,6 +1040,86 @@ Every checkpoint follows §2. Each is separately reviewed; sub-checkpoints are i
     `2026-11-29_020758_quick_65b8` PASS (12.7 s). About 11 minutes of routine verification in all (direct, mutation and gate).
   - *Owed natively on macOS (Handoff checklist):* Open Anyway wording and screenshot, source and release ZIP extraction and the exec bit,
     a native deterministic build and comparison, the macOS archive's inspection and launch at 0.8.2, and the owner's visual acceptance.
+    Done in the macOS follow-up below, except the owner's visual acceptance.
+  - **Native macOS follow-up (Revision 19, 2026-11-29, HOME-MacOS, M4 Pro, macOS 27.0.1; from `5f4898a`, fast-forwarded; commits
+    `27bcb48` (corrections), `d0b04d6` (screenshot), `db7fd29` (README); agent-run, the Gatekeeper steps performed by the owner at the
+    Mac, not independently reviewed).** All work in a disposable LF clone `files/run-temp/p7m/d` with its own offline uv dev environment
+    (33 packages, 8.4 s) and disposable roots beside it (removed; evidence `files/dev-work/p7m/ev/`); the owner's checkout was only
+    fast-forwarded and its protected locations compared before and after (Handoff).
+    - *Planning review finding A (confirmed natively, corrected):* on macOS `rename(2)` replaced an empty destination folder (its inode
+      changed; a non-empty one: `ENOTEMPTY`), and on `5f4898a` both `build_candidate()` and `promote()` published over an empty folder that
+      appeared after their check. Both now publish through `release.rename_no_replace()`: Windows' `os.rename` (`MoveFileExW` without
+      `MOVEFILE_REPLACE_EXISTING`, unchanged), macOS `renamex_np(..., RENAME_EXCL)` through `ctypes` (`EEXIST` in the same call), and a
+      refusal on any other platform (none is supported). After the fix the same native experiment was refused with `EEXIST`, the racer
+      kept its inode and the candidate stayed complete. Regressions: a folder, an empty folder, a file and (POSIX) a dangling link
+      appearing during a build, just before a promotion's rename and at the rename itself; a free-name move keeps the folder's inode;
+      the unsupported-platform refusal. The interrupted-promotion test now interrupts the new function.
+    - *Planning review finding B (confirmed natively, corrected):* the unfixed packager wrote `scripts/Example` beside
+      `scripts/example/module.py` (and an NFC file beside an NFD folder); on this case- and normalization-insensitive APFS volume `ditto
+      -x -k` exited 1 and `unzip` 2/50 and the module never extracted. `select()` now compares every folder on a member's path as well
+      (NFC, case-folded, as before): a file where another member needs a folder, or one folder spelled two ways, stops the build like
+      the same file twice. Regressions: both orders by case and by Unicode form, three two-spelling cases, an NFC/NFD file pair, names
+      that only look alike accepted, and the real archives checked for prefix collisions.
+    - *Mutation check with a control:* plain `os.rename` on macOS failed exactly the three empty-folder cases; removing the folder
+      comparison failed all seven collision cases; the control passed. (A refined Unicode caseless key was dropped: no test told it
+      apart, so the existing key stays.)
+    - *Found and corrected (test only):* the packaging fixture marked the launcher and `host.sh` executable in the index only; on a Mac
+      (`core.filemode`) that read as an uncommitted change, so 28 of the 221 tests failed on pristine `5f4898a` (27 refused builds, one
+      `commit -a` that committed the mode away). The working-tree files are now executable too. 242 tests pass on macOS (239 ids on
+      Windows: no link case).
+    - *Same-content builds (`27bcb48`; packaged scope identical to `c62d99a`):* two builds from the LF clone and one from a CRLF clone
+      (`core.autocrlf=true`): identical archives and manifests, and **byte-identical to the Windows-built pair** of Revision 18
+      (`AudiobookTool-Windows-v0.8.2.zip` 12,775,148 bytes `96cff6bb…31e6`, `AudiobookTool-MacOS-v0.8.2.zip` 12,775,863 bytes
+      `2a2b135d…478d`, 197 members each) although the toolchains differ (macOS: CPython 3.12.15, zlib 1.2.12, Apple Git 2.54.0, darwin
+      arm64). About 1.9 s per build.
+    - *Changed-content builds (`db7fd29`; only `README.md` differs, member for member):* two builds identical: Windows 12,775,521 bytes
+      `6614a581f2b37f587c5821b63b4e97199cf4f08362cf92a881c57e42e0346e7f`, macOS 12,776,236 bytes
+      `0e3814639ac94cd383a38320436d548560cad9a848c4ec10b007120d46c58e64`, 197 members each.
+    - *Inspection (independent of `release.py`), promotion, extraction, launch:* every member equals its blob (CRLF only in the batch
+      files), modes 0644 / 0755 (launcher and `bootstrap_host_macos.sh`), one timestamp, 18 WAVs, 8 engine project files, `VERSION =
+      "0.8.2"`, `developer_mode = false`, CRCs and manifest correct. Promoted in a disposable dist (0.06 s, exactly the qualified bytes);
+      refused over an existing release folder, a pre-existing empty folder (kept, same inode) and a wrong `--commit`. Extracted by
+      `ditto` and by Archive Utility (LaunchServices, as a double-click): identical, 197 files, folder `AudiobookTool-MacOS-v0.8.2`,
+      launcher 0755, no `.git`. A pristine extraction's launcher (pty, network denied, a logging `git` stub first on PATH) asked once
+      for uv and Python and, declined, downloaded and wrote nothing (exit 2). An extraction prepared offline (stage 0 from the pinned
+      archives, the cache cloned, headless setup) launched through the launcher's fast path: healthy, FFmpeg verified, the window
+      "Audiobook Creation Tool" up, quit by its exact pid (owner-approved); `git` never called; its version identity 0.8.2 (the window
+      shows none).
+    - *GitHub source ZIP (owner-approved Chrome download, 29,856,782 bytes, SHA-256 `e89bcb8f…86c8`, branch `0.8.2` at `5f4898a`,
+      `com.apple.quarantine` `0081;…;Chrome`):* Archive Utility extracted 791 files, every one quarantined, equal to `git archive` of
+      `5f4898a`; GitHub stores the launcher and `bootstrap_host_macos.sh` as Unix 0755 entries (the rest as FAT entries) and Archive
+      Utility kept 0755.
+    - *Gatekeeper on macOS 27.0.1 (owner at the Mac):* the first open showed "“Setup_and_Run-audiobook-creation-tool.command” Not
+      Opened" / "Apple could not verify “Setup_and_Run-audiobook-creation-tool.command” is free of malware that may harm your Mac or
+      compromise your privacy." with **Move to Trash** (default) and **Done** (the owner's own screenshot; XProtect logged
+      `LSRiskCategoryUnsafeExecutable`). System Settings › Privacy & Security › Security: "Allow applications from: App Store & Known
+      Developers"; "“Setup_and_…ol.command” was blocked to protect your Mac." with **Open Anyway**; the owner clicked it and
+      authenticated, and the launcher started in Terminal at once (owner-observed); a later open ran directly (owner-observed). The
+      owner removed the mark from one launcher with the README's `xattr` line: it ran with every other file still quarantined. Without
+      the exec bit Terminal said the file "could not be executed because you do not have appropriate access privileges" (captured; the
+      alert predated the controlled repeat, so its cause is inferred) and the command Terminal runs failed with `zsh: permission
+      denied` (exit 126); the README's `chmod +x` line made it run. Apple's Mac User Guide (mh40616), support article 102445 and the
+      macOS Sequoia developer news (6 Aug 2024: Control-click no longer overrides Gatekeeper) agree with the README.
+    - *Screenshot:* `files/UI-Tool-Screenshots/macos-open-anyway.png` (950x380, 54,934 bytes, SHA-256 `7c51a9b5…4328`), captured by
+      `screencapture -l` from System Settings (owner-approved), cropped to the Security section (no name, account or path), EXIF/XMP
+      removed; pinned in `test_plan3_boundaries.py`; the 15 earlier screenshots unchanged.
+    - *README (`db7fd29`):* v0.8.2 is said to be unpublished (v0.8.1 the newest release); the macOS steps carry the observed wording,
+      the shortened name in Settings, "within about an hour", that the launcher starts at once and the choice is remembered, and the
+      linked screenshot; the `chmod` note names the real message and no longer blames the GitHub ZIP; the Mac FFmpeg size (about 0.05 GB
+      download, 0.13 GB disk); a repair with missing or damaged kept package files asks before downloading (at most about 350 MB on a
+      Mac, 500 MB on Windows) and changes nothing on a No; the eSpeak temporary link also follows a very long path. Checked natively and
+      unchanged: 20 Mac voices from three engines; Kokoro 518,057,135 / 1,282,173,907 bytes and OmniVoice 3,514,204,377 / 4,488,570,845
+      bytes from the app's own planner (about 0.5 / 1.3 and 3.5 / 4.5 GB); the base packages 196,527,688 bytes (about 0.2 GB).
+    - *Gate:* focused `2026-11-29_081139_focused_0a59` **PASS** on `db7fd29` (22 scope items: `test_release_packaging.py`,
+      `test_dependency_locks.py`, `test_config.py`, `test_application_source_boundary.py` and `test_verification_coverage.py` whole, the
+      README nodes of `test_long_paths.py` and `test_epub_retirement.py`, the screenshot and version nodes of `test_plan3_boundaries.py`,
+      the eight version pins; 406 passed, no skip, 72 s); quick `2026-11-29_081254_quick_a982` **PASS** (7.4 s). About 7 minutes of
+      routine verification in all (direct, mutation and gate).
+    - *Observed, not changed (owner):* the first-run window on a Mac still says the private Python environment and its packages are
+      "about 2.5 GB" (`bootstrap.py`; about 0.2 GB since 5C/5D); a candidate folder is created 0700 (`mkdtemp`), so a promoted release
+      folder is owner-only on POSIX; Translocation (README step 2) was not seen: a quarantined launcher outside Downloads ran in place.
+    - *Owed on Windows (start of Phase 8):* `test_release_packaging.py` through the gate on Windows (the new occupant cases go through
+      `os.rename` there; not run natively on Windows yet).
 
 ### 8 — Performance and native qualification readiness (Windows + macOS)
 

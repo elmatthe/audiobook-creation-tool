@@ -40,6 +40,7 @@ not listed is history, recoverable here and through Git.
 - 2026-11-22 — v0.8.2: Windows excuses the `files/dev-work/` "no colliding test basename" skip, and only that one.
 
 **Setup, environment and packaging**
+- 2026-11-29 — v0.8.2 Phase 7 macOS follow-up: the publishing rename refuses any existing destination in the same call (`renamex_np` `RENAME_EXCL` on macOS, Windows' rename; refused elsewhere), superseding Phase 7's accepted empty-folder limit; members colliding by a folder prefix stop the build; the README says v0.8.2 is unpublished until it is published.
 - 2026-11-29 — v0.8.2 Phase 7: a release is one exact commit's Git blobs (never the working tree), deterministic per toolchain, staged in `dist/candidates/<tag>-<commit[:12]>/` with a manifest and promoted whole by one rename, never overwriting; batch files are CRLF exactly as `.gitattributes` declares; a source ZIP needs no Git.
 - 2026-11-29 — v0.8.2 Phase 6 macOS acceptance: the earlier interpreter is retired only on a complete inventory (an unread folder or `pyvenv.cfg` keeps it; a repair's `.venv.replaced` and its engines count); off Windows a Python layout's own file links are removed as names, never followed; a refused repair advises waiting, not the internet.
 - 2026-11-28 — v0.8.2 Phase 6: the pip era and the v3 optional-setup stack retired; each `uv.lock` is the only package list, read by the app itself; a repair moves Kokoro and Chatterbox out of an earlier base first; the earlier interpreter, nested and sibling engines and the v0.8.1 recognition stay as migration capability; earlier versions' leftovers are removed only after a person's Yes.
@@ -102,6 +103,27 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
 
+## 2026-11-29 — v0.8.2 Phase 7 macOS follow-up: the publishing rename never replaces anything; folder-prefix collisions refused; the README's unpublished status
+
+**Context.** The native macOS follow-up of Phase 7 (plan Revision 19) on HOME-MacOS, with two planning-review findings to check.
+
+1. **No-replace rename, per platform (supersedes item 4's "accepted limit" of the Phase 7 entry below).** A POSIX `rename` of a
+   folder replaces an empty destination folder, so check-then-rename let an empty folder that appeared in between be replaced
+   (confirmed on macOS for both `build_candidate()` and `promote()`). `release.rename_no_replace()` publishes with an exclusive rename
+   in the same system call: Windows' `os.rename` (it already refuses every existing destination) and macOS `renamex_np` with
+   `RENAME_EXCL` through `ctypes` (standard library; a volume without it refuses the step). Every other platform is refused rather
+   than trusted: the app supports only Windows and Apple Silicon macOS, and Linux's `renameat2(RENAME_NOREPLACE)` could not be proved
+   natively here. Rejected: claiming the name with an empty `mkdir` first (an interrupted run would leave an empty, incomplete
+   "candidate"), a general transaction framework, a dependency.
+2. **Folder-prefix collisions.** Member names are compared as APFS and NTFS see them (NFC, case-folded, unchanged) component by
+   component: a file where another member needs a folder of that name, and one folder spelled two ways, stop the build like the same
+   file twice. Two spellings of one folder are refused too, because a case-sensitive disk would extract two folders where APFS and NTFS
+   make one. The refined Unicode caseless form (NFD, case-folded, NFD) was tried and dropped: no test could tell it apart.
+3. **The README says v0.8.2 is not published yet** (and that v0.8.1 is the newest release) while the branch is in development. That
+   sentence, like the release checklist's "update download links", must change when v0.8.2 is published.
+4. **Cross-machine identity is a fact for this content, not a rule.** The macOS build (zlib 1.2.12) of the packaged content of
+   `c62d99a` equals the Windows build (zlib 1.3.2) byte for byte; the claim stays per toolchain, and the manifest still records it.
+
 ## 2026-11-29 — v0.8.2 Phase 7: a release is one exact commit's Git blobs, packaged deterministically, staged as a candidate and promoted whole; VERSION is 0.8.2; the README is a user guide with native, narrowly scoped unblock guidance
 
 **Context.** Phase 7 of the plan (Revision 17; recorded as Revision 18) on HOME-PC. The old builder read the working tree: a CRLF
@@ -128,7 +150,8 @@ from the disk, and an uncommitted edit could ship.
    and renames the whole folder to `dist/AudiobookTool-<tag>/`: both archives or neither, exactly the qualified bytes, no copy. An
    existing release folder or a flat same-version archive refuses it; an interrupted promotion leaves the candidate complete; a file
    appearing meanwhile is reported, never deleted; nothing else in `dist/` is touched. Accepted limit: on POSIX `rename` would replace
-   an empty destination folder (a non-empty one is refused, and the occupancy check runs first).
+   an empty destination folder (a non-empty one is refused, and the occupancy check runs first). (Superseded by the Phase 7 macOS
+   follow-up entry above: the rename itself now refuses it.)
 5. **`dist/SHA256SUMS.txt`** (primary checkout) is stale: it lists only the v0.6.6 pair, which is no longer in `dist/`. It is left
    untouched for the owner (Handoff proposal); each promoted release carries its own `manifest.json`.
 6. **VERSION 0.8.2 (D-7).** `version.py`, `config.toml`, the root `pyproject.toml` and the root package's entry in `uv.lock` (an
