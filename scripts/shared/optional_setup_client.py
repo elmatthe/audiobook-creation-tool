@@ -93,6 +93,20 @@ def estimate_texts(components: Iterable[str]) -> dict:
     return out
 
 
+def base_packages_text(platform: Optional[str] = None) -> str:
+    """``"about 53.5 MB to download, about 196.5 MB once installed"``: the app's own packages on *platform*, from the
+    planner (``optional_setup.base_package_figures``: the root lock's download, the measured installed size). A figure
+    the planner does not know is left out rather than guessed; with neither, the text is empty."""
+    from tts import optional_setup
+    download, installed = (figure.to_json() for figure in optional_setup.base_package_figures(platform))
+    parts = []
+    if download.get("bytes") is not None:
+        parts.append(f"{figure_text(download)} to download")
+    if installed.get("bytes") is not None:
+        parts.append(f"{figure_text(installed)} once installed")
+    return ", ".join(parts)
+
+
 # --------------------------------------------------------------------------- #
 # Reading a plan
 # --------------------------------------------------------------------------- #

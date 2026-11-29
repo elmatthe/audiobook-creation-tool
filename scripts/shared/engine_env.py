@@ -58,6 +58,9 @@ from tts.engines import registry
 RECEIPT_NAME = ".act-environment.json"
 RECEIPT_SCHEMA = 1
 RETIRED_NOTE_NAME = "RETIRED-READ-ME.txt"
+#: The app's own project (the root ``pyproject.toml`` + ``uv.lock`` of ``ACT_ROOT/.venv``), named for the lock reader
+#: only (v0.8.2 Phase 8: the first-run window's download size). No engine function builds, syncs or proves it.
+BASE_KEY = "base"
 
 
 def definition(key: str) -> registry.EngineDefinition:
@@ -68,6 +71,8 @@ def definition(key: str) -> registry.EngineDefinition:
 
 
 def project_dir(root, key: str) -> Path:
+    if key == BASE_KEY:
+        return Path(root)
     return Path(root).joinpath(*definition(key).project.split("/"))
 
 

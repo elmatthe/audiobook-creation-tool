@@ -3653,6 +3653,29 @@ def optional_estimates() -> dict:
         return {}
 
 
+def base_packages_estimate(platform: Optional[str] = None) -> str:
+    """The app's own packages on *platform*, for the welcome text: ``"about 53.5 MB to download, about 196.5 MB once
+    installed"`` (v0.8.2 Phase 8; the planner's figures: the download from the root lock for this platform, the
+    measured installed size). It replaced a fixed "about 2.5 GB" that no longer described the base after v0.8.2
+    Phases 5C/5D. Any failure leaves the size out rather than stopping setup or guessing."""
+    try:
+        from shared import optional_setup_client as client
+        return client.base_packages_text(platform)
+    except Exception:  # noqa: BLE001 - sizes are informative only
+        return ""
+
+
+def welcome_text(base_sizes: str) -> str:
+    """The first-run window's opening paragraphs; *base_sizes* from :func:`base_packages_estimate` (empty: no size)."""
+    sizes = f"{base_sizes}; " if base_sizes else ""
+    return ("This one-time setup installs what the app needs: a private Python environment with its packages "
+            f"({sizes}each package checked against a fixed SHA-256), the audio tools (ffmpeg) and the English "
+            f"sentence data the Edge voices use ({nltk_store.DOWNLOAD_SIZE_TEXT} from NLTK's data repository). "
+            "Everything is kept inside this folder. Edge TTS voices work as soon as that is done.\n\n"
+            "Choose the voices to install on this computer. Their exact downloads are shown for your review "
+            "before anything is downloaded, and you can add or skip any of them later from the app.")
+
+
 # ===========================================================================
 #  The first-run window owns its optional-setup workers (v0.8.x P5-B)
 # ===========================================================================
@@ -3796,16 +3819,7 @@ def run_with_gui(skip_kokoro_default: bool = False) -> int:
     ttk.Label(intro, text="Welcome to the Audiobook Creation Tool",
               font=("Segoe UI" if IS_WINDOWS else "Helvetica", 16, "bold")
               ).pack(anchor="w", pady=(0, 8))
-    _intro_body = ttk.Label(
-        intro,
-        text=("This one-time setup installs what the app needs: a private Python environment with its packages "
-              "(about 2.5 GB, each package checked against a fixed SHA-256), the audio tools (ffmpeg) and the English "
-              f"sentence data the Edge voices use ({nltk_store.DOWNLOAD_SIZE_TEXT} from NLTK's data repository). "
-              "Everything is kept inside this folder. Edge TTS voices work as soon as that is done.\n\n"
-              "Choose the voices to install on this computer. Their exact downloads are shown for your review "
-              "before anything is downloaded, and you can add or skip any of them later from the app."),
-        justify="left",
-    )
+    _intro_body = ttk.Label(intro, text=welcome_text(base_packages_estimate()), justify="left")
     _intro_body.pack(anchor="w", fill="x")
     _wrapped.append(_intro_body)
 

@@ -340,12 +340,30 @@ def test_nothing_selected_costs_nothing_but_the_base_packages_are_still_disclose
     assert [c["id"] for c in data["components"]] == list(proto.COMPONENTS)
     assert all(not c["selected"] and c["readiness"] == proto.UNVERIFIED for c in data["components"])
     base = data["base_packages"]
+    # The sandbox has no root uv.lock, so the download cannot be read from it: unknown, never guessed (v0.8.2 Phase 8).
     assert base["installed"] == fig(1000, proto.APPROXIMATE) and base["download"] == fig(None, proto.UNKNOWN)
     # v0.8.2 Phase 5D: no engine's packages are in the base any more, so the note no longer says Chatterbox's are.
     assert "Kokoro" in base["note"] and "Chatterbox Turbo" in base["note"] and "own environments" in base["note"]
     assert "torch" not in base["note"] and "skipped" not in base["note"]
     text = json.dumps(data).lower()
     assert "edge-only" not in text and "slim" not in text
+    assert tripwire == []
+
+
+#: A root project of the sandbox: the app depends on one package with a universal wheel of 4,321 bytes.
+BASE_LOCK = (b'version = 1\nrequires-python = "==3.12.*"\n\n'
+             b'[[package]]\nname = "act-app"\nversion = "0.0.0"\nsource = { virtual = "." }\n'
+             b'dependencies = [{ name = "tiny" }]\n\n'
+             b'[[package]]\nname = "tiny"\nversion = "1.0"\nsource = { registry = "https://pypi.org/simple" }\n'
+             b'wheels = [{ url = "https://files.example/tiny-1.0-py3-none-any.whl", hash = "sha256:' + b"0" * 64
+             + b'", size = 4321 }]\n')
+
+
+def test_the_base_download_is_read_from_the_root_lock(world, tripwire):
+    """v0.8.2 Phase 8: the planner's base download is what the root lock installs here, by the sizes it states."""
+    (world / "uv.lock").write_bytes(BASE_LOCK)
+    base = as_json([])["base_packages"]
+    assert base["download"] == fig(4321, proto.APPROXIMATE) and base["installed"] == fig(1000, proto.APPROXIMATE)
     assert tripwire == []
 
 

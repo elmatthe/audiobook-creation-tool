@@ -167,6 +167,70 @@ def test_the_application_reads_every_engine_lock_as_the_independent_walk_does(ke
         assert got == expected, f"{key} on {platform}"
 
 
+@pytest.mark.parametrize("platform", ["win32", "darwin"])
+def test_the_application_reads_the_base_lock_as_the_independent_walk_does(platform):
+    """v0.8.2 Phase 8: the first-run window's base download comes from the root lock through the app's own reader, so
+    that reader must see exactly the user profile's set there (the ``dev`` group left out), every file with a size."""
+    expected = {name: (item[0], item[1], item[3]) for name, item in installed("base", platform).items()}
+    got = {name: (a.version, a.filename, a.size)
+           for name, a in engine_env.locked_artifacts(REPO, engine_env.BASE_KEY, platform).items()}
+    assert got == expected and "pytest" not in got
+    assert all(size is not None for _version, _file, size in got.values()), "the base lock states every size"
+    assert engine_env.lock_download_bytes(REPO, engine_env.BASE_KEY, platform, {}) == sum(
+        size for _version, _file, size in expected.values())
+
+
+def test_the_base_key_is_read_only_no_engine_step_accepts_it():
+    """The lock reader's ``base`` names the app's own project; nothing that builds, syncs or proves an engine takes it."""
+    assert engine_env.project_dir(REPO, engine_env.BASE_KEY) == REPO
+    for step in (lambda: engine_env.env_dir(REPO, engine_env.BASE_KEY),
+                 lambda: engine_env.sync_command(REPO, engine_env.BASE_KEY),
+                 lambda: engine_env.venv_command(REPO, engine_env.BASE_KEY)):
+        with pytest.raises((KeyError, ValueError)):
+            step()
+
+
+@pytest.mark.parametrize("platform", ["win32", "darwin"])
+def test_the_first_run_window_states_the_base_download_and_installed_size_of_its_platform(platform):
+    """v0.8.2 Phase 8 (owner-approved): the welcome text said "about 2.5 GB" for the base long after Phases 5C/5D moved
+    every engine out of it. It now reads the planner: the download from this platform's lock, the installed size from
+    the one measured figure. Both differ, and the text never falls back to a fixed estimate."""
+    from shared import bootstrap, optional_setup_client as client
+    from tts import optional_setup as osu
+
+    download = sum(item[3] for item in installed("base", platform).values())
+    figures = osu.base_package_figures(platform)
+    assert [f.to_json() for f in figures] == [{"bytes": download, "basis": "approximate"},
+                                             {"bytes": osu.BASE_PACKAGES_INSTALLED_BYTES, "basis": "approximate"}]
+    expected = (f"about {client.format_bytes(download)} to download, "
+                f"about {client.format_bytes(osu.BASE_PACKAGES_INSTALLED_BYTES)} once installed")
+    assert bootstrap.base_packages_estimate(platform) == expected
+    text = bootstrap.welcome_text(bootstrap.base_packages_estimate(platform))
+    assert f"its packages ({expected}; each package checked against a fixed SHA-256)" in text
+    assert "2.5 GB" not in text and download < 100 * 10**6 < osu.BASE_PACKAGES_INSTALLED_BYTES < 300 * 10**6
+
+
+def test_an_unreadable_base_lock_leaves_the_download_out_never_guessed(monkeypatch):
+    from shared import bootstrap, optional_setup_client as client
+    from tts import optional_setup as osu
+
+    def unreadable(*_args, **_kwargs):
+        raise engine_env.LockUnreadable("the base lock could not be read (stand-in)")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(engine_env, "lock_download_bytes", unreadable)
+        download, installed_figure = osu.base_package_figures("win32")
+        assert download.to_json()["bytes"] is None
+        assert installed_figure.to_json()["bytes"] == osu.BASE_PACKAGES_INSTALLED_BYTES
+        assert bootstrap.base_packages_estimate("win32") == (
+            f"about {client.format_bytes(osu.BASE_PACKAGES_INSTALLED_BYTES)} once installed")
+    assert osu.base_package_figures("linux")[0].to_json()["bytes"] is None  # a platform the reader does not know
+    with monkeypatch.context() as patch:
+        patch.setattr(osu, "base_package_figures", unreadable)
+        assert bootstrap.base_packages_estimate("win32") == ""
+    assert "(each package checked against a fixed SHA-256)" in bootstrap.welcome_text("")
+
+
 def test_a_marker_or_lock_the_reader_does_not_understand_is_refused_never_guessed():
     values = engine_env.LOCK_PLATFORMS["win32"]
     assert engine_env._marker_holds("sys_platform == 'win32' and platform_machine == 'AMD64'", values) is True

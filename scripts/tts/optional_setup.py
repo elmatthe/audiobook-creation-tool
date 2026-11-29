@@ -98,9 +98,27 @@ SPACY_ENGLISH_INSTALLED_BYTES = 15_248_495
 #: The app's own ``.venv`` (no engine's packages; the engines' own environments excluded), measured on HOME-PC
 #: 2026-11-28 after v0.8.2 Phase 5D moved Chatterbox Turbo's packages to ``.venv-engines/chatterbox`` (Kokoro's left in
 #: 5C): a uv-built user-profile environment of 29 packages, copy mode, bytecode compiled, 3,495 files (2,240,177,133
-#: bytes before 5D). What uv downloads to build it is not recorded anywhere local, so that figure is unknown rather
-#: than guessed.
+#: bytes before 5D). The one installed figure for both platforms (a Mac's 28 packages measured about 172 MB). What uv
+#: downloads to build it is read from the root lock instead (:func:`base_package_figures`, v0.8.2 Phase 8).
 BASE_PACKAGES_INSTALLED_BYTES = 196_527_688
+
+
+def base_package_figures(platform: Optional[str] = None) -> tuple:
+    """``(download, installed)`` Figures of the app's own packages on *platform* (default: this one).
+
+    The download is every artifact the root ``uv.lock`` installs there for the user profile (its ``dev`` group left
+    out), summed from the sizes the lock states (``engine_env.lock_download_bytes``): what a first setup fetches, at
+    most (a copy whose repair cache already holds some of them fetches less). A lock that cannot be read that way, a
+    file with no stated size or a platform the lock reader does not know leaves it unknown, never guessed. The
+    installed size is the measured :data:`BASE_PACKAGES_INSTALLED_BYTES`."""
+    from shared import engine_env
+
+    try:
+        download = Figure(engine_env.lock_download_bytes(rt.repo_root(), engine_env.BASE_KEY,
+                                                         platform or sys.platform, {}), APPROXIMATE)
+    except (engine_env.LockUnreadable, KeyError, OSError, ValueError):
+        download = NOT_KNOWN
+    return download, Figure(BASE_PACKAGES_INSTALLED_BYTES, APPROXIMATE)
 
 #: ``qwen3_setup.DISK_MARGIN_BYTES``: the free space the Qwen3 installer insists on beyond what it writes (a test pins
 #: that they agree; repeated so the pre-venv estimate need not import the installer).
@@ -751,9 +769,10 @@ def _base_packages() -> dict:
         note = ("The app's Python packages are installed whatever is chosen here. The sizes above for each choice are "
                 "its voice engine and models on top of these packages: the Kokoro, Chatterbox Turbo, Qwen3 and "
                 "OmniVoice engines have their own environments, installed only when chosen.")
+    download, installed = base_package_figures()
     return {
-        "download": NOT_KNOWN.to_json(),
-        "installed": Figure(BASE_PACKAGES_INSTALLED_BYTES, APPROXIMATE).to_json(),
+        "download": download.to_json(),
+        "installed": installed.to_json(),
         "note": note,
     }
 

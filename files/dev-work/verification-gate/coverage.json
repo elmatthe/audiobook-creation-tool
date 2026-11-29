@@ -23795,7 +23795,30 @@
             "install_path_problem",
             "_append_following",
             "run_with_gui.append_log",
-            "OPTIONAL_CHOICES"
+            "OPTIONAL_CHOICES",
+            "base_packages_estimate",
+            "welcome_text"
+          ]
+        },
+        {
+          "path": "scripts/shared/optional_setup_client.py",
+          "symbols": [
+            "base_packages_text"
+          ]
+        },
+        {
+          "path": "scripts/tts/optional_setup.py",
+          "symbols": [
+            "base_package_figures",
+            "BASE_PACKAGES_INSTALLED_BYTES"
+          ]
+        },
+        {
+          "path": "scripts/shared/engine_env.py",
+          "symbols": [
+            "BASE_KEY",
+            "project_dir",
+            "lock_download_bytes"
           ]
         }
       ],
@@ -23806,7 +23829,8 @@
         "A folder too deep for Windows is refused before anything is touched",
         "A failed base install shows 'Setup did not complete' with Open log folder and Close; a successful one moves to the optional-voices review (or launches straight away if none were chosen)",
         "The progress log follows new lines while its reader is at the bottom, keeps a reader who scrolled up in place to the pixel, follows again once back at the bottom and keeps every line; only the Tk thread writes it",
-        "Every description in the window is wrapped to the width it really has: the container's width less its padding (18 px a side), the description's indent (22 px) and the 4 px Tk lets a wrapped line run past its wraplength, so no label is given less width than its text asks for from the window's minimum (660 px) upward, with either roster and without a control or description overlapping another (v0.8.0 P5-F-R1)"
+        "Every description in the window is wrapped to the width it really has: the container's width less its padding (18 px a side), the description's indent (22 px) and the 4 px Tk lets a wrapped line run past its wraplength, so no label is given less width than its text asks for from the window's minimum (660 px) upward, with either roster and without a control or description overlapping another (v0.8.0 P5-F-R1)",
+        "v0.8.2 Phase 8 (owner-approved): the welcome text states the app's own packages as a download and an installed size: the download is every artifact the root uv.lock installs on this platform for the user profile, summed from the sizes the lock states (Windows and macOS differ); the installed size is the planner's measured figure; a lock that cannot be read leaves the download out and nothing falls back to a fixed estimate"
       ],
       "selection": [
         "files/tests/test_bootstrap_setup_dialog_fit.py",
@@ -23817,7 +23841,8 @@
         "files/tests/test_sentence_data.py",
         "files/tests/test_setup_log_follow.py",
         "files/tests/test_omnivoice_setup.py",
-        "files/tests/test_first_run_wrap_margin.py"
+        "files/tests/test_first_run_wrap_margin.py",
+        "files/tests/test_dependency_locks.py"
       ],
       "journeys": [
         "setup.first-run-refuses-a-folder-too-deep",
@@ -23881,6 +23906,34 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_omnivoice_setup.py::test_the_first_run_window_shows_five_choices_omnivoice_last_unchecked_and_fits"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_dependency_locks.py::test_the_first_run_window_states_the_base_download_and_installed_size_of_its_platform[win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_dependency_locks.py::test_the_first_run_window_states_the_base_download_and_installed_size_of_its_platform[darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_dependency_locks.py::test_the_application_reads_the_base_lock_as_the_independent_walk_does[win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_dependency_locks.py::test_the_application_reads_the_base_lock_as_the_independent_walk_does[darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_dependency_locks.py::test_an_unreadable_base_lock_leaves_the_download_out_never_guessed"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_dependency_locks.py::test_the_base_key_is_read_only_no_engine_step_accepts_it"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_optional_tts_setup.py::test_the_base_download_is_read_from_the_root_lock"
           }
         ]
       },
@@ -29614,7 +29667,7 @@
     "scripts/shared/appearance.py": "1083d4880cc44d146c4ee6682a3f00630f4ada1e1cfa298a33c04e5a502a2d71",
     "scripts/shared/book_workspace.py": "1d9f91bf97d33ca45af9ee344286dfb803a790ccac683aeb03acaf042e35e43b",
     "scripts/shared/book_workspace_ui.py": "e6eca05cecd79854b412af6d4d9c3469dbcb5ac614d9fd44752b0cc7103fb553",
-    "scripts/shared/bootstrap.py": "7ef5b35053dfa376928de42277049b27c2f1e83d6f976ed05c90c0c124565cf5",
+    "scripts/shared/bootstrap.py": "b826dfae5f674ef197e8fa6af87031c7b4e18bd057e41f5fb911ef81b1b528db",
     "scripts/shared/bootstrap_host.ps1": "612bf139092e955f4b6ee16a3ee533a086fb68a0790f771311b1c768c83f4fd5",
     "scripts/shared/bootstrap_host_fallback.cmd": "583e293fb37b0a4fc9e4cd02769c8aef82d25bcc7a4d04c244c1760a763f1c18",
     "scripts/shared/bootstrap_host_macos.sh": "62d1fdae0c84438aee60da85ed5974652b0d4c80b87625c72ca92f5ffcecc973",
@@ -29628,7 +29681,7 @@
     "scripts/shared/cleanup_worker.py": "e259423a3b193817099c4caeff08ec66f2f152cedf16f4535bee4d08ddb768f9",
     "scripts/shared/close_terminal.py": "ebf6086b42f695bcb7ef59b605804677cd12ea0aa0b0ab1aa3f6fec8b05dc56f",
     "scripts/shared/config.py": "6a02527d142252815899d80d7701cb326edb77a30dfaed5f80e495f81a7a6401",
-    "scripts/shared/engine_env.py": "2e2cfc05218f58bb884d63299c981fc779fe283ba2e054a7e90112f930f4d9c5",
+    "scripts/shared/engine_env.py": "32060d2129385e2eab9723b0ef29e4a73bb55df548c6cda8c111c2ed7c228517",
     "scripts/shared/engine_lease.py": "d2c82747a2068fa67648db82c95c34d5b3833f581fee73ae3c4a9baf7807c8de",
     "scripts/shared/engine_policy.py": "a357c45b004f46ddcaee86bb855a5efd00a87efbf18a968484ca5cdecf72bcbb",
     "scripts/shared/espeak_data.py": "c9844496b7bd84102d847aa78781b664820db8ceaa587fbffda0c69727a055eb",
@@ -29649,7 +29702,7 @@
     "scripts/shared/metadata.py": "a9c835dfd88d736921d80efa907bba755bb5f25c70874087cd34f1dfbd0b4f0e",
     "scripts/shared/nltk_store.py": "c7773eddd7987c4faeafb30f5681cb0c3267c8392c0258db0bd7912d1f25f375",
     "scripts/shared/numbering.py": "8d74816c8945c51d8a95be3ec5864581a651eb5a9d3345059b8a6e6438bd391f",
-    "scripts/shared/optional_setup_client.py": "d3824930f351f2617c78cf5817c1d0765cfafcf58f401e0fe807c66379c49587",
+    "scripts/shared/optional_setup_client.py": "6bd15687b4d83241982f5cf835ff61b1a133a923dc8276574b8ad537f6da3d17",
     "scripts/shared/optional_setup_panel.py": "d4329092d8aab5caeda4bfc95e03b0687f5b17ce54629257434b096b1eec9a01",
     "scripts/shared/optional_setup_protocol.py": "24f649ab4d293beb51eae82c12281ea87f732ef111e488f8148eb1acbb872663",
     "scripts/shared/output_paths.py": "eba1ef6ddb1aa05f7d337785fe2b9aecd040b77794a956a1d9a54de37c0fdcca",
@@ -29690,7 +29743,7 @@
     "scripts/tts/omnivoice_setup.py": "19ccb3f0dd70e314deda6f87572c8c3c66f5dc62e0ea598d788f6c6b20db78d2",
     "scripts/tts/omnivoice_synth.py": "260f37cf0a5b8877fcb689251dd10db2196ed37dce9ab3a664b3c0dc322f5c73",
     "scripts/tts/omnivoice_worker.py": "85c56d4e56b613f04bb41032354e033eadd3395a4be7c9f557d52612d7896bde",
-    "scripts/tts/optional_setup.py": "1dcb7e6c0c9621160a2bc4db4737902b9b28b1cd945b222d44ed3d912ec42e87",
+    "scripts/tts/optional_setup.py": "c50e58a32435d8f9aa469b47cdb59ddc3bdf7a886107de829c5d11f5605dee08",
     "scripts/tts/optional_setup_acquire.py": "6c512a9f4c96fb8d7d4844f19811c5ba20fe0ceebfb634cb13b3a0b90737249a",
     "scripts/tts/optional_setup_health.py": "920d5c799cf1ecbc9a1d60fc44aed59f998eff9b5bcc89397d1839d30f2b5348",
     "scripts/tts/optional_setup_lifecycle.py": "98de2e70d7ff1f3bb0b1ee912648a58a1fd19229a063ca4eafc8de96b80bf8db",

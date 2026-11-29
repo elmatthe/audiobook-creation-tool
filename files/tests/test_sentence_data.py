@@ -423,9 +423,12 @@ def test_the_wizard_discloses_the_sentence_data_before_begin_setup():
     source = Path(bootstrap.__file__).read_text(encoding="utf-8")
     tree = ast.parse(source)
     wizard = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "run_with_gui")
-    text = ast.get_source_segment(source, wizard)
-    assert "English " in text and "sentence data the Edge voices use" in text and "DOWNLOAD_SIZE_TEXT" in text
-    assert "NLTK's data repository" in text and "Everything is kept inside this folder" in text
+    # v0.8.2 Phase 8: the opening paragraphs moved into ``welcome_text`` (the base size is read from the lock there).
+    assert "welcome_text(base_packages_estimate())" in ast.get_source_segment(source, wizard)
+    for sizes in ("", "about 1.0 MB to download, about 2.0 MB once installed"):
+        text = bootstrap.welcome_text(sizes)
+        assert f"English sentence data the Edge voices use ({bootstrap.nltk_store.DOWNLOAD_SIZE_TEXT} from" in text
+        assert "NLTK's data repository" in text and "Everything is kept inside this folder" in text
     assert bootstrap.BASE_SETUP_STEPS == 5
     run_setup = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "run_setup")
     assert "fetch_sentence_data(log)" in ast.get_source_segment(source, run_setup)
