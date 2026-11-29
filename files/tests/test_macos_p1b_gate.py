@@ -228,6 +228,55 @@ def test_windows_excuses_only_the_dev_work_local_fixture_absence_and_nothing_wid
     assert "windows-dev-work-local-fixture-absent" not in darwin_rules
 
 
+
+FRESH_WINDOWS_SKIP_REASON = "the fresh-windows qualification is Windows-only"
+FRESH_WINDOWS_SKIP_IDS = {
+    f"files/tests/test_launch_crash_detection.py::{name}"
+    for name in (
+        "test_the_qualification_runner_starts_no_pythonw_and_uses_the_launchers_creation_flag",
+        "test_descendants_include_the_real_interpreter_behind_the_venv_launcher_and_nothing_else",
+        "test_an_image_is_inside_the_copy_only_when_it_is_really_inside_it",
+        "test_the_window_is_the_one_of_the_interpreter_inside_this_copy_below_the_started_process",
+        "test_no_other_window_is_ever_a_candidate_for_close[only-the-production-window]",
+        "test_no_other_window_is_ever_a_candidate_for_close[owned-popup]",
+        "test_no_other_window_is_ever_a_candidate_for_close[not-a-tk-window]",
+        "test_no_other_window_is_ever_a_candidate_for_close[descendant-outside-the-copy]",
+        "test_stopping_the_launch_ends_only_its_own_processes_deepest_first",
+        "test_a_process_that_cannot_be_ended_is_skipped_not_fatal",
+    )
+}
+
+
+def test_fresh_windows_skips_require_the_exact_node_and_reason_on_darwin():
+    darwin = POLICY["skip_policy"]["darwin"]
+    windows = POLICY["skip_policy"]["win32"]
+    rule_id = "fresh-windows-qualification-contract"
+    rule = next((item for item in darwin if item["id"] == rule_id), None)
+    assert rule is not None
+    assert not any(item["id"] == rule_id for item in windows)
+    assert rule["max"] == len(FRESH_WINDOWS_SKIP_IDS) == 10
+    assert sorted(rule["nodeids"]) == sorted(FRESH_WINDOWS_SKIP_IDS)
+
+    expected = [{"id": nodeid, "reason": FRESH_WINDOWS_SKIP_REASON} for nodeid in sorted(FRESH_WINDOWS_SKIP_IDS)]
+    assert pytest_reports.skip_policy_problems(expected, [], darwin) == ([], {rule_id: 10})
+    assert len(pytest_reports.skip_policy_problems(expected, [], windows)[0]) == 10
+    problems, _ = pytest_reports.skip_policy_problems(expected + expected[:1], [], darwin)
+    assert len(problems) == 1 and rule_id in problems[0] and "more than" in problems[0]
+
+    wrong = [
+        {"id": "files/tests/test_launch_crash_detection.py::test_the_mac_launch_is_unchanged", "reason": FRESH_WINDOWS_SKIP_REASON},
+        {"id": "files/tests/test_other.py::" + expected[0]["id"].split("::")[1], "reason": FRESH_WINDOWS_SKIP_REASON},
+        {"id": "files/tests/test_launch_crash_detection.py::test_no_other_window_is_ever_a_candidate_for_close[extra]",
+         "reason": FRESH_WINDOWS_SKIP_REASON},
+        {"id": expected[0]["id"], "reason": FRESH_WINDOWS_SKIP_REASON + " (unreviewed)"},
+        {"id": expected[0]["id"], "reason": FRESH_WINDOWS_SKIP_REASON + "\n"},
+        {"id": expected[0]["id"], "reason": "macOS fixture failed"},
+    ]
+    for skip in wrong:
+        problems, tally = pytest_reports.skip_policy_problems([skip], [], darwin)
+        assert len(problems) == 1 and problems[0].startswith("unexpected skip:") and tally == {}, skip
+
+
 #: The two reasons of the five Windows-only local-engine test bodies (owner-approved darwin rule, v0.8.2 Phase 6).
 JOB_OBJECT_REASON = "the Windows worker route: a Job Object of its own"
 CHATTERBOX_WINDOWS_REASON = "Chatterbox Turbo is offered on Windows only"

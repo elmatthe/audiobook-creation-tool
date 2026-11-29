@@ -855,6 +855,12 @@ def load_policy(path: Path | None = None) -> dict:
                 re.compile(rule["pattern"])
             except (KeyError, re.error) as exc:
                 raise PolicyError(f"{path.name}: bad skip rule {rule}: {exc}") from None
+            if "nodeids" in rule:
+                nodeids = rule["nodeids"]
+                if (not isinstance(nodeids, list) or not nodeids
+                        or any(not isinstance(nodeid, str) or not nodeid for nodeid in nodeids)
+                        or len(set(nodeids)) != len(nodeids)):
+                    raise PolicyError(f"{path.name}: skip rule {rule['id']} needs a nonempty list of unique node IDs")
     return policy
 
 
@@ -1740,7 +1746,7 @@ class GateRun:
                                                   "judged", required=False, tally=tally)
             return
         self.check("skips", "FAIL" if problems else "PASS",
-                   "; ".join(problems[:8]) if problems else f"{len(skips)} skip(s), each with a reason the policy names",
+                   "; ".join(problems[:8]) if problems else f"{len(skips)} skip(s), each within its policy rule",
                    tally=tally)
 
     def check_inventory_executed(self) -> None:

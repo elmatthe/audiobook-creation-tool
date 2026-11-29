@@ -337,6 +337,24 @@
     ],
     "darwin": [
       {
+        "id": "fresh-windows-qualification-contract",
+        "max": 10,
+        "pattern": "\\Athe fresh-windows qualification is Windows-only\\Z",
+        "nodeids": [
+          "files/tests/test_launch_crash_detection.py::test_the_qualification_runner_starts_no_pythonw_and_uses_the_launchers_creation_flag",
+          "files/tests/test_launch_crash_detection.py::test_descendants_include_the_real_interpreter_behind_the_venv_launcher_and_nothing_else",
+          "files/tests/test_launch_crash_detection.py::test_an_image_is_inside_the_copy_only_when_it_is_really_inside_it",
+          "files/tests/test_launch_crash_detection.py::test_the_window_is_the_one_of_the_interpreter_inside_this_copy_below_the_started_process",
+          "files/tests/test_launch_crash_detection.py::test_no_other_window_is_ever_a_candidate_for_close[only-the-production-window]",
+          "files/tests/test_launch_crash_detection.py::test_no_other_window_is_ever_a_candidate_for_close[owned-popup]",
+          "files/tests/test_launch_crash_detection.py::test_no_other_window_is_ever_a_candidate_for_close[not-a-tk-window]",
+          "files/tests/test_launch_crash_detection.py::test_no_other_window_is_ever_a_candidate_for_close[descendant-outside-the-copy]",
+          "files/tests/test_launch_crash_detection.py::test_stopping_the_launch_ends_only_its_own_processes_deepest_first",
+          "files/tests/test_launch_crash_detection.py::test_a_process_that_cannot_be_ended_is_skipped_not_fatal"
+        ],
+        "why": "Phase 9A owner-approved scope. These ten tests cover the fresh-windows runner's creation flag and ownership of Windows interpreter descendants, Tk HWNDs, and process termination. Their common fixture skips before loading that runner off Windows. The rule leaves the Windows checks and the separate native macOS qualification required."
+      },
+      {
         "id": "windows-process-and-job-mechanics",
         "max": 111,
         "pattern": "^(Windows\\ process\\ identity|Windows\\ console\\ and\\ process\\ identity|the\\ identity\\ checks\\ read\\ Windows\\ process\\ creation\\ times|Job\\ Objects\\ are\\ Windows'|Job\\ Objects\\ are\\ a\\ Windows\\ mechanism|Windows\\ Job\\ Object\\ containment|handles\\ are\\ a\\ Windows\\ primitive|an\\ open\\ handle\\ only\\ blocks\\ deletion\\ on\\ Windows|an\\ open\\ handle\\ only\\ blocks\\ a\\ rename\\ on\\ Windows|what\\ Windows\\ reports|the\\ guard\\ is\\ a\\ no\\-op\\ off\\ Windows\\ by\\ design|the\\ launcher/child\\ arrangement\\ is\\ the\\ Windows\\ venv's|the\\ stand\\-in\\ ffmpeg\\ is\\ a\\ Windows\\ \\.cmd\\ wrapper|the\\ measured\\ crash\\ and\\ its\\ exit\\ status\\ are\\ Windows'|a\\ Windows\\ lock|Media\\ Foundation\\ is\\ Windows')$",

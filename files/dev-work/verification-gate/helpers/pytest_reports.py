@@ -340,22 +340,23 @@ def partition_problems(ordinary: list[str], guarded: dict[str, list[str]], membe
 
 
 def skip_policy_problems(skips: list[dict], xfails: list[dict], policy: list[dict] | None) -> tuple[list[str], dict]:
-    """Every skip must match a reason the policy names, within its limit. ``policy`` None means no policy for this platform."""
+    """Every skip must match a rule's reason and any exact node-ID list, within its limit. ``policy`` None means no policy for this platform."""
     tally: dict[str, int] = {}
     problems: list[str] = []
     for xfail in xfails:
         problems.append(f"unexpected {'xpass' if xfail.get('xpassed') else 'xfail'}: {xfail['id']} ({xfail['reason'][:120]})")
     if policy is None:
         return problems, {"unjudged": len(skips)}
-    compiled = [(rule["id"], re.compile(rule["pattern"]), rule["max"]) for rule in policy]
+    compiled = [(rule["id"], re.compile(rule["pattern"]), rule["max"],
+                 frozenset(rule["nodeids"]) if "nodeids" in rule else None) for rule in policy]
     for skip in skips:
-        for rule_id, pattern, _limit in compiled:
-            if pattern.search(skip["reason"]):
+        for rule_id, pattern, _limit, nodeids in compiled:
+            if (nodeids is None or skip["id"] in nodeids) and pattern.search(skip["reason"]):
                 tally[rule_id] = tally.get(rule_id, 0) + 1
                 break
         else:
             problems.append(f"unexpected skip: {skip['id']} ({skip['reason'][:160]})")
-    for rule_id, _pattern, limit in compiled:
+    for rule_id, _pattern, limit, _nodeids in compiled:
         if tally.get(rule_id, 0) > limit:
             problems.append(f"{tally[rule_id]} skips under {rule_id!r}, more than the {limit} the policy allows")
     return problems, tally

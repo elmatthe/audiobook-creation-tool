@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-11-29 — v0.8.2 Phase 9A owner decisions and qualification boundaries.
 - 2026-11-29 — v0.8.2 Phase 8 final macOS regression: the startup dialog is unparented on a Mac; the launcher's status and the skip policy are left to the owner.
 - 2026-11-29 — v0.8.2 Phase 8 Windows follow-up: the owner's eight explicit authorizations (three minor corrections, the Kokoro comparison, one Chatterbox proof, the concurrency, read-only and permission experiments, a pinned FFmpeg download, a supervised long-path window) and what was not authorized.
 - 2026-11-29 — v0.8.2 Phase 7: VERSION is 0.8.2 (supersedes the 2026-11-21 line's "identity stays 0.8.1"); the README is a user guide, its verification history in `files/release-history/`; native, narrowly scoped unblock guidance (never a protection turned off); `dist/SHA256SUMS.txt` is left for the owner.
@@ -112,6 +113,24 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-11-29 — v0.8.2 Phase 9A owner decisions and qualification boundaries
+
+The owner expressly approved the dispositions below. Codex recorded them for the Phase 9A planning checkpoint.
+
+1. Accept the revised Smart App Control wording in the README.
+2. Accept **Remove Earlier-Version Files…** as the 147th application control.
+3. Retain earlier-version migration capability.
+4. Accept the existing output-folder error wording as a minor UX limitation.
+5. Permit a macOS skip rule only for independently verified Windows-only test IDs. The regression tests must pin the exact IDs, reasons and permitted platform scope. Other macOS fixture debt remains visible.
+6. Investigate the suspected macOS download-consent dialog positioning defect. A bounded correction is authorized if native clipping is confirmed. Native desktop execution still requires authorization for the specific scenario.
+7. Accept the macOS launcher's early exit status while the startup-error dialog is open, subject to independent review.
+8. Provisionally accept the Windows non-ASCII-path bytecode count discrepancy, subject to independent review. Its cause is unresolved. Attribution to uv requires evidence. Reopen either item 7 or item 8 if independent review demonstrates a material correctness, security or reliability defect.
+9. Windows long-path-disabled operation remains an accepted **UNVERIFIED** limitation.
+10. Standard-user operation remains an accepted **UNVERIFIED** limitation on Windows and macOS. Items 9 and 10 carry no PASS. Preserve the previous UAC decline and leave global settings and user accounts alone.
+11. Defer D-2 through D-4 historical storage housekeeping until after release qualification. Preserve the resources and pending records.
+
+Phase 9A ends at planning review, before subsequent qualification assignments. Final heavyweight verification, full gates, real-engine synthesis or installation and network downloads without specific approval, final release-pair construction or promotion, merge, tag, release, publication and historical storage cleanup are outside this authorization. Independent review still determines whether a defect is material. See the [Phase 9A review](../files/plans/ACT-v0.8.2-Phase9A-Review.md).
 
 ## 2026-11-29 — v0.8.2 Phase 8 final macOS regression: the startup dialog is unparented on a Mac; the launcher's status and the skip policy are left to the owner
 

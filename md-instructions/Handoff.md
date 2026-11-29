@@ -7,32 +7,19 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 ## Execution Snapshot
 
 - **Date:** 2026-11-29
-- **Last agent:** Claude Code (Sonnet 5.5), the final macOS regression and closeout of Phase 8
-- **Machine:** HOME-MacOS (Apple M4 Pro, macOS 27.0.1). The primary checkout was fast-forwarded from `42a9859` to the start `6c6d0a5`;
-  commits `2c46e45`, then this closeout; every scenario ran in disposable roots under `files/run-temp/p8f/` (removed after use). The
-  owner's uncommitted work and protected resources: Verification and Evidence
-- **Branch:** `0.8.2` (long-running, from published v0.8.1)
-- **Status:** Phase 8 development is done (agent-run, not independently reviewed). The owed macOS regression of `6fd54b7`: first-run
-  Cancel passed natively (exit 2, truthful words); the read-only dialog hung off the screen's left edge and was corrected for macOS
-  (`2c46e45`), then proved whole and centred by the owner's observation (window exit 1). A Windows Job Object cleanup finding on
-  `86ebf7d` is carried to Phase 9. Nothing merged, tagged, released or promoted into a real `dist/`; **not release-ready**
-- **Active plan:** `files/plans/Developer-Experience-Upgrade.md` (Revision 23)
-- **Current phase:** Phase 8 done; **next is Phase 9 on its own prompt** (entry requirements: the plan, section 9)
-- **Recommended next execution tier:** owner review and the Pending Owner Decisions; then Phase 9
-- **Last verification:** on `2c46e45`, focused `2026-11-29_155649_focused_61dd` PASS (157 passed, 9 policy-named skips) and quick
-  `2026-11-29_155257_quick_04db` PASS; kept FAILs `df8a` (10 historical unexpected skips) and `59a8` (a pre-existing flaky test). The
-  last full gate, on 87dd2bf (2026-11-22), is FAIL/BLOCKED and does not describe this candidate
-- **Manual gate:** owner review of 5A-5D and Phases 6 to 8; acknowledgment of the 147th control and of the migration-capability
-  classification; owner visual acceptance of Remove Earlier-Version Files… on a Mac; the README, both security screenshots and the
-  Smart App Control wording; the `dist/SHA256SUMS.txt` proposal; the macOS privacy prompt; long paths off and a standard user on
-  Windows (BLOCKED); owner listening to four regenerated Shadow Slave MP3s; D-2 to D-4 and the `files/run-temp/` ignore line; restarting
-  Docker Desktop and WSL on HOME-PC when wanted
-- **Relevant evidence:** HOME-MacOS `files/dev-work/p8f/ev/` (this closeout) and `p8m/ev/`, `p7m/ev/`, `p6m/ev/`, `p5cd/ev/`,
-  `p5bm/ev/`; HOME-PC `C:\ACT-Dev\files\run-temp\p8w\`, `p8ev\`, `p7ev\`
-- **Next exact action:** owner review; then Phase 9 on its own prompt. The interim heavyweight rule (GATE.md) stays in force. Do not
-  merge, tag, release or promote into a real `dist/`
+- **Agent and machine:** Codex, HOME-PC (Windows), D-1 checkout `C:\ACT-Dev`
+- **Branch and base:** `0.8.2`, fetched and fast-forwarded to the exact Phase 8 closeout `b4944c8b732aa297428cb15a9c56a16f28921767`
+- **Status:** Phase 9A finalized for commit and push on `0.8.2`. Phase 9B and release qualification remain pending.
+- **Active plan:** [Developer Experience Upgrade](../files/plans/Developer-Experience-Upgrade.md#9--final-independent-codex-review-remediation-and-release-qualification), Revision 24
+- **Owner decisions:** Accept the revised Smart App Control wording, the 147th control **Remove Earlier-Version Files…**, retained earlier-version migration capability and the output-folder wording. Accept the early macOS launcher exit subject to independent review and provisionally accept the Windows non-ASCII bytecode discrepancy. Long paths off on Windows and standard-user operation on both platforms remain **UNVERIFIED**. Preserve the declined UAC outcome, global settings and user accounts. D-2 through D-4 are deferred through release qualification with their resources and records preserved.
+- **Bounded work:** The darwin skip policy recognizes exactly ten Windows fresh-install harness node IDs with one exact reason. The macOS download-consent dialog investigation found the same withdrawn-parent pattern as the previously clipped startup alert. Native clipping remains unconfirmed and a scenario-specific authorization is required for desktop execution.
+- **Last verification:** Windows focused gate `2026-11-29_162304_focused_1115`, **74 passed, 0 skipped**. Quick gate `2026-11-29_162652_quick_5699` passed the document, policy, offline lock and import checks. The preceding `a98f` run recorded the expected failure with the rule absent. The synthetic Job Object retirement probe reproduced cleanup with uncertain member evidence. The native macOS gate and qualification remain pending.
+- **Planning blockers:** Windows fresh-install and adjacent optional-engine adapter drift, Job Object retirement proof, macOS collection and fixture debt, and reduced heavyweight admission. The [Phase 9A review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9a-finalization-and-authoritative-phase-9b-handoff) is the authoritative Phase 9B assignment.
+- **Next exact action:** Planning review of the committed handoff, then assign the fresh-install adapter and Job Object integrity corrections to Claude Code. Review reduced admission separately. Codex independently re-verifies. Scenario-specific authorizations remain pending. See [Decisions](Decisions.md#2026-11-29--v082-phase-9a-owner-decisions-and-qualification-boundaries).
 
 ## In Progress
+
+Phase 9A is at the planning stop. The Phase 8 entries below preserve development history.
 
 **Phase 8's final macOS regression is done (agent-run, not independently reviewed; Open Issues).** Nothing is in progress. One code
 change (`2c46e45`): on macOS the read-only startup dialog is given no parent, so it is centred on the screen.
@@ -623,6 +610,10 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 
 ## Pending Owner Decisions
 
+The Phase 9A decisions above and in Decisions.md supersede the earlier requests below about Smart App Control, the
+147th control, migration, output wording, the two provisional limitations, long paths, standard users and D-2 through D-4.
+The ten-node skip rule is implemented. Native download-consent placement remains open under its scenario-specific authorization boundary.
+
 - **NEW (Phase 8 macOS closeout, Minor): the launcher's status with the read-only dialog.** The Mac `.command` exits 0 and closes its
   Terminal window while the dialog is open. Options: (a, recommended) accept and record it: the dialog says the app cannot start; (b)
   have the launch check that the folder is writable before it starts the window.
@@ -643,8 +634,7 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
   a standard-user account on Windows (create one for a run, or accept as a limitation).
 - **NEW (Phase 8 Windows follow-up, Minor, not changed):** in an app folder whose name is not ASCII (`Ä ñ 文`), uv 0.13.10 reported
   "Bytecode compiled 1268 files", but after the runs the base `.venv` held 448 `.pyc` files against 1,268 in an ASCII copy (the Kokoro
-  environment 3,450 against 12,220); the app ran, Python compiling what it imports. Cause not established (uv's behaviour, not the
-  app's); options: (a) accept; (b) investigate and report it upstream. **Observation:** an output folder that cannot be created gives
+  environment 3,450 against 12,220); the app ran, Python compiling what it imports. Cause not established. See the Phase 9A owner disposition above. **Observation:** an output folder that cannot be created gives
   "the folder for this tool could not be created: <path>" (lower-case, no advice); wording change only if wanted.
 - **(Resolved by the Windows follow-up) NEW (Phase 8 macOS, Minor): a read-only app folder.** The launch fails with a raw `PermissionError` traceback (its session log
   cannot be created) where a sentence would do ("this folder is read-only; move the app to a folder you can write to"). Unchanged

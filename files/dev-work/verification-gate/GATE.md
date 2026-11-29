@@ -50,6 +50,9 @@ destination overrides (R3-01: the stage's interpreter starts clean). A pytest st
 JUnit report and the session probe (token, pid, collected, deselected and executed items) agree; a session whose initial
 collection does not reconcile with what it kept and deselected fails. After a passing run, `requested-scope` reconciles
 every requested item with the node ids that actually executed: a missing requested node never passes on a guard alone.
+A skip must match its platform rule's reason and stay within the rule's count. A rule with `nodeids` also
+requires an exact match to one of those pytest node IDs. The darwin exception for the Windows fresh-install harness
+covers ten named tests. The Windows harness checks and native macOS qualification still apply.
 Unexpected skips, a timeout, a stall, an interruption or a missing stage outcome are visible non-passing results. Each run
 records platform, interpreter, command, plan, candidate identity, results and cleanup in its own folder under `outputs/`.
 

@@ -1,6 +1,7 @@
 # Audiobook Creation Tool — v0.8.2 Developer Experience Upgrade
 
 > Active implementation plan. Authoritative location since v0.8.2 Phase 0A: `files/plans/Developer-Experience-Upgrade.md` (moved from `md-instructions/`; no other active copy exists).
+> **Revision 24 (2026-11-29, Phase 9A):** owner decisions, exact-ID darwin skip, independent findings and the planning-review stop are recorded under section 9.
 > Requirements finalized 2026-11-25 after eight scoping batches (40 approved decisions).
 > **Revision 2 (2026-11-25): repository-grounded readiness review by Claude Code** (pre-Phase 0, planning only). Revision 2 corrects baseline facts, adds file touchpoints, prerequisites, transitional-state rules, failure modes and exit criteria, and moves unresolved feasibility questions into named checkpoint experiments. It does not overturn any owner-approved decision; alternatives that would are listed under "Owner decisions" for explicit approval.
 > **Revision 3 (2026-11-25, Phase 0A): the planning chat's independent review corrections**, applied by Claude Code: D-5 resolved (local-only AI Workspace), D-7 resolved (v0.8.1 published), the plan-location convention (`files/plans/`), the canonical-workspace facts, transitional distribution compatibility (every migration checkpoint keeps the distribution builder working), a genuine A1 comparison in Phase 3, Decisions/Changelog readability in Phase 0B, and the Revision 2 test-reporting record. All 40 approved decisions and later owner requirements stand except where Revision 3 states that it supersedes them.
@@ -1555,6 +1556,17 @@ Start a fresh Codex context at the exact pushed candidate, in the D-1-approved l
   list under 8 as the qualification backlog; owner authorization for each heavyweight run, and the reduced 1A-2 admission before the
   withheld heavyweight tests can pass; the owner's decisions in `Handoff.md` taken or left recorded as limitations. Candidate release
   ZIPs are qualified before publication; verifying publicly downloadable assets can only follow an authorized publication.
+
+#### Phase 9A — Independent review and owner dispositions
+
+**Checkpoint:** Phase 9A finalized from `b4944c8` on Windows. Stop for planning review of the committed [authoritative Phase 9B handoff](ACT-v0.8.2-Phase9A-Review.md#phase-9a-finalization-and-authoritative-phase-9b-handoff) before implementation or qualification.
+
+- **Accepted:** Revised Smart App Control wording, **Remove Earlier-Version Files…** as the 147th control, retaining earlier-version migration and the existing output-folder error wording as a minor UX limitation.
+- **Bounded authority:** Permit a darwin skip only for independently verified Windows-only IDs. Pin the IDs, exact reason and platform in policy regressions. The ten `fresh-windows` harness cases have that rule and Windows focused evidence. Other macOS fixture and collection debt remains open. Investigate the macOS download-consent position and correct it only if native clipping is confirmed under scenario-specific authorization.
+- **Subject to review:** The macOS launcher may return early while the startup alert is open. The Windows non-ASCII bytecode discrepancy is provisionally accepted with cause unresolved. Reopen either if material correctness, security or reliability evidence emerges.
+- **Accepted limitations:** Windows long paths disabled and standard-user operation on each platform are **UNVERIFIED**. Retain the declined UAC result and keep system settings and accounts as found. D-2 through D-4 resources and pending records stay preserved until after qualification.
+- **Before later qualification:** Review and assign the Windows Job Object remediation and the stale `fresh-windows` harness update, with focused controls for each. Prepare a scenario-specific macOS consent check and separate the hidden-root and visible repair-dialog paths. Reconcile the Mac fixture and collection backlog and confirm access to the required clean-machine scenario. Keep the Phase 8 backlog and evidence classifications. Re-evaluate the reduced heavyweight admission before any gated run that needs it.
+- **Authorization:** Final heavyweight verification, full gates, unapproved real-engine synthesis, installation or network downloads, final release-pair construction or promotion, merge, tag, release, publication and historical storage cleanup remain outside this checkpoint. [Owner decisions](../../md-instructions/Decisions.md#2026-11-29--v082-phase-9a-owner-decisions-and-qualification-boundaries)
 
 ## Native acceptance matrix
 
