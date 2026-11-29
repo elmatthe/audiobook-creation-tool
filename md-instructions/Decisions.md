@@ -23,6 +23,7 @@ not listed is history, recoverable here and through Git.
 - 2026-07-06 — One commit per drop for the entire v0.5.0 sequence (historical; v0.5.0 only).
 
 **Verification gate**
+- 2026-11-29 — v0.8.2 Phase 8 macOS: a test that pinned a bare word in `launcher.py` judges its imports instead; `own_base_python` fixture debt is left out by function (now also three `test_normal_exit_group_retirement.py` functions, identical on `0b19bea`); a real-engine module the gate withholds is proved by native drivers, never rerouted.
 - 2026-11-29 — v0.8.2 Phase 8 Windows: native proofs drive the production route from disposable drivers, one at a time, outside the gate's heavyweight path (1A-2 stays unbuilt); every expensive, network or desktop scenario is authorized on its own.
 - 2026-11-29 — v0.8.2 Phase 6 macOS acceptance: Windows-simulation test debt on a Mac is left out of a gate selection by whole function, each proved identical before the change (18 `test_long_paths.py` ids at `fdd0790`); the darwin skip rules are unchanged.
 - 2026-11-28 — v0.8.2 Phase 6: `files/tests/test_dependency_locks.py` pins what every lock installs and keeps engine packages out of the base; the `deps.uv_lock_check` switch is retired; the darwin skip rule `local-engine-windows-only` (owner-approved; five skips, two exact reasons); the v3 guarded group retired (supersedes the 5C line's parity references).
@@ -41,6 +42,7 @@ not listed is history, recoverable here and through Git.
 - 2026-11-22 — v0.8.2: Windows excuses the `files/dev-work/` "no colliding test basename" skip, and only that one.
 
 **Setup, environment and packaging**
+- 2026-11-29 — v0.8.2 Phase 8 macOS: the first-run window's figures are named as the packages' alone and what else takes space is named, not sized; the README says Smart App Control may refuse a marked launcher outright (owner-authorized wording).
 - 2026-11-29 — v0.8.2 Phase 8 Windows: the first-run window's base download is read from the root lock for its platform (a read-only `engine_env.BASE_KEY`) and its installed size from the planner's one figure; an unreadable lock leaves the download out (owner-approved).
 - 2026-11-29 — v0.8.2 Phase 7 macOS follow-up: the publishing rename refuses any existing destination in the same call (`renamex_np` `RENAME_EXCL` on macOS, Windows' rename; refused elsewhere), superseding Phase 7's accepted empty-folder limit; members colliding by a folder prefix stop the build; the README says v0.8.2 is unpublished until it is published.
 - 2026-11-29 — v0.8.2 Phase 7: a release is one exact commit's Git blobs (never the working tree), deterministic per toolchain, staged in `dist/candidates/<tag>-<commit[:12]>/` with a manifest and promoted whole by one rename, never overwriting; batch files are CRLF exactly as `.gitattributes` declares; a source ZIP needs no Git.
@@ -64,6 +66,7 @@ not listed is history, recoverable here and through Git.
 - 2026-10-24 — Developer mode is a typed `config.toml` boolean, shipped false; reference-transcript tools are developer-only.
 
 **Engines, voices and platforms**
+- 2026-11-29 — v0.8.2 Phase 8 macOS: each local-engine worker gets a temporary folder of its own (`TMPDIR`/`TEMP`/`TMP`) that its host removes once the worker is confirmed ended; the app's close releases a warm worker first; the eSpeak fallback link stays in the app's temp folder (`ACT_APP_TEMP_DIR`) (owner-authorized).
 - 2026-11-29 — v0.8.2 Phase 6 macOS acceptance: Kokoro's eSpeak temporary fallback is per installation (`act-espeak-ng-<10 hex digits>`); a moved installation's earlier one is left, dangling and harmless.
 - 2026-11-28 — v0.8.2 Phase 6: Kokoro's eSpeak data: on Windows a root whose path is not ASCII does not fit (the buffer counted in bytes), so the short-root link is used; a link left by a moved or deleted installation is replaced.
 - 2026-11-28 — v0.8.2 Phase 5D: Chatterbox Turbo runs only in the local-engine worker from its own environment, in a Job Object on Windows (supersedes D17 for Chatterbox); every worker takes its engine's runtime-use lock before loading (5C correction).
@@ -104,6 +107,34 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-11-29 — v0.8.2 Phase 8 macOS: a worker's temporary files go with it; packages-only size wording; Smart App Control wording; native proofs beside a withheld real-engine module
+
+**Context.** The native macOS part of Phase 8 (plan Revision 21) on HOME-MacOS, with three planning-review findings the owner
+authorized in the prompt's session ("A, B, C"; "whatever you need to") and each expensive, network or desktop scenario authorized
+on its own (recorded in `files/dev-work/p8m/ev/authorizations.txt`).
+
+1. **A worker's temporary folder is its host's, not the system's (finding A; `65c022c`).** Kokoro's phonemizer (phonemizer-fork 3.3.2)
+   copies its eSpeak library into a new `tmp*` folder per instance and removes it only at a normal exit (`weakref.finalize` on
+   macOS, `atexit` on Windows). Cancel and the app's exit end the worker by SIGKILL or its Job Object, so copies stayed behind on
+   both platforms (macOS proved natively: two copies and torch's own file per ended worker). The host now makes
+   `act-<engine>-worker-temp-*` with `tempfile.mkdtemp` for each worker it starts, names it in `TMPDIR`/`TEMP`/`TMP`, and removes that
+   folder alone in `_retired` once the worker is reaped (an unconfirmed end keeps it); the launcher's teardown calls
+   `local_engine_host.release` before `shutdown_containment`, inside the same closing deadline, so a warm worker gets its exit request
+   first. The eSpeak fallback link is the installation's, so the worker is told the app's own temp folder (`ACT_APP_TEMP_DIR`) and the
+   link stays where Phases 6 and 7 put it. Rejected: deleting `tmp*` folders by name or age (forbidden; not provably ACT's); patching
+   the library; a temp-folder framework. Accepted limit: a crash or force-quit of the app can still leave the one host folder.
+2. **Wording (findings B and C).** The README states the observed Smart App Control refusal and that removing the download mark does
+   not override it; the first-run window names its figures as the packages' and names, without sizing, what else takes space -- no
+   second size table.
+3. **Tests that pin words are made exact, not dodged.** `test_building_is_not_part_of_application_startup` asserted that the word
+   "release" never appears in `launcher.py`; the new `local_engine_host.release` call tripped it. It now checks that no `release` or
+   `zipfile` module is imported (three planted imports fail it).
+4. **Withheld real-engine modules are proved natively, not rerouted.** The gate withheld `test_macos_p2_kokoro_real.py` (declared
+   real-engine); the native drivers ran real Kokoro through the production route instead, and the reduced 1A-2 stays unbuilt.
+5. **Minors found natively are flagged, not changed:** a read-only app folder fails with a raw `PermissionError` traceback (unchanged
+   since v0.8.1); after Cancel in the first-run window the terminal says setup "did not complete successfully" and points at a log
+   folder that does not exist yet; folder uninstall leaves `act-tts/` and `ACT-permits-<uid>/` in the temporary folder (empty roots).
 
 ## 2026-11-29 — v0.8.2 Phase 8 Windows: the first-run window's base size is read from the root lock; native proofs outside the gate's heavyweight path; authorization per scenario
 

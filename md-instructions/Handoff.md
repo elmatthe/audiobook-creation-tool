@@ -7,31 +7,50 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 ## Execution Snapshot
 
 - **Date:** 2026-11-29
-- **Last agent:** Claude Code (Opus 5.5), the Windows part of Phase 8
-- **Machine:** HOME-PC (Windows 11 Pro 26300, RTX 5070). `C:\ACT-Dev` was fast-forwarded (`5f4898a` to `ce77787`, then this work);
-  every native scenario ran in disposable roots under `C:\ACT-Dev\files\run-temp\` (removed after use; evidence kept in
-  `C:\ACT-Dev\files\run-temp\p8ev\`). The owner's primary checkout was not touched
+- **Last agent:** Claude Code (Opus 5.5), the native macOS part of Phase 8
+- **Machine:** HOME-MacOS (Apple M4 Pro, 24 GiB, macOS 27.0.1). The primary checkout was fast-forwarded (`ce77787` to `0b19bea`, then
+  `65c022c`, then this closeout); every scenario ran in disposable roots under `files/run-temp/p8m/` (removed after use; evidence kept in
+  `files/dev-work/p8m/ev/`). The owner's checkout, `.venv`, models, caches, audio, `dist/` and uncommitted work are identical before
+  and after (155,520 entries by SHA-256, mode and time; 2,346 status lines)
 - **Branch:** `0.8.2` (long-running, from published v0.8.1)
-- **Status:** Phase 8 done on Windows (agent-run, the owner's consent and security steps performed by the owner; not independently
-  reviewed): the owed packaging regression passed natively; the first-run window's base size corrected with the owner's approval
-  (`3d21386`); setup and launch measured against v0.8.1; a browser-downloaded source ZIP set up and used through the GUI; the
-  persistent-write audit; native Qwen3 and OmniVoice synthesis on CUDA and a completed OmniVoice repair. Long paths off and a standard
-  user BLOCKED. Nothing merged, tagged, released, or promoted into a real `dist/`
-- **Active plan:** `files/plans/Developer-Experience-Upgrade.md` (Revision 20)
-- **Current phase:** Phase 8 complete on Windows; **next is the native macOS part of Phase 8 on HOME-MacOS** (the checklist under Open
-  Issues), then Phase 9 on its own prompt
-- **Recommended next execution tier:** owner review of Phase 8 Windows and the owner items (Pending Owner Decisions); then the macOS part
-- **Last verification:** Phase 8 Windows, agent-run, not independent: focused `2026-11-29_083119_focused_5967` PASS on `ce77787`
-  (packaging, 252 passed, no skip), focused `2026-11-29_090148_focused_79ff` PASS, exact for `3d21386` (429 passed, 74 policy-named
-  skips; the FAIL `6c23` before it is kept), and a quick run on the closeout tree (Verification and Evidence). The last full gate, on
-  87dd2bf (2026-11-22), is FAIL/BLOCKED and does not describe this candidate
-- **Manual gate:** owner review of 5A-5D, Phase 6, Phase 7 and Phase 8 Windows; acknowledgment of the 147th control and of the migration-capability classification; **owner visual acceptance of Remove Earlier-Version Files… on a Mac** (agent-observed only); the README and both security screenshots, with the Smart App Control wording (new, below); the `dist/SHA256SUMS.txt` proposal; the macOS privacy prompt (below); the eSpeak temporary-DLL leftover (new, below); long paths off and a standard user on Windows (BLOCKED); owner listening to four regenerated Shadow Slave MP3s; owner decisions D-2 to D-4 and the `files/run-temp/` ignore recommendation; restarting Docker Desktop and WSL when wanted; the owner-acceptance items below
-- **Relevant evidence:** HOME-PC `C:\ACT-Dev\files\run-temp\p8ev\` (Phase 8 Windows); HOME-MacOS `files/dev-work/p7m/ev/` (Phase 7 macOS follow-up); HOME-PC `C:\ACT-Dev\files\run-temp\p7ev\` (Phase 7 Windows); HOME-MacOS `files/dev-work/p6m/ev/` (Phase 6 macOS); HOME-PC `C:\ACT-Dev\files\run-temp\p6ev\` (Phase 6 Windows); HOME-MacOS `files/dev-work/p5cd/ev/` (5C/5D) and `files/dev-work/p5bm/ev/` (5A/5B)
-- **Next exact action:** owner review; then the macOS part of Phase 8 on HOME-MacOS on its own prompt, starting with the size
-  correction's tests through the gate there (Open Issues checklist). The interim heavyweight rule (GATE.md) stays in force. Do not
-  merge, tag, release or promote into a real `dist/`
+- **Status:** Phase 8 done on Windows and, now, natively on macOS (agent-run, the owner at the Mac authorizing each scenario; not
+  independently reviewed). The owed size-correction regression passed natively; the three planning-review findings were corrected with
+  the owner's authorization (`65c022c`: a local-engine worker's temporary files go with it; the README's Smart App Control wording; the
+  packages-only size wording); setup, launch, imports and Kokoro throughput measured against released v0.8.1; a GUI journey from the
+  candidate's release ZIP with real downloads; the write audit and folder uninstall; a concurrent launch, a read-only copy and a
+  disk-full image. **Phase 8 as a whole is not complete:** `65c022c` owes a short native Windows regression, and Windows keeps BLOCKED
+  and NOT RUN rows (Open Issues). Nothing merged, tagged, released or promoted into a real `dist/`
+- **Active plan:** `files/plans/Developer-Experience-Upgrade.md` (Revision 21)
+- **Current phase:** Phase 8 macOS part complete; **next is a short native Windows regression of `65c022c` on HOME-PC** (Open Issues
+  checklist), then Phase 9 on its own prompt
+- **Recommended next execution tier:** owner review of Phase 8 macOS and the owner items (Pending Owner Decisions); then the Windows
+  regression
+- **Last verification:** Phase 8 macOS, agent-run, not independent: focused `2026-11-29_121300_focused_e81a` PASS on `65c022c` (39 scope
+  items, 677 passed, 22 policy-named skips) and quick `2026-11-29_121747_quick_5287` PASS; on `0b19bea` focused
+  `2026-11-29_114936_focused_000f` PASS and quick `2026-11-29_114957_quick_a79f` PASS; the FAILs `1686` and `0a52` are kept (Verification
+  and Evidence). The last full gate, on 87dd2bf (2026-11-22), is FAIL/BLOCKED and does not describe this candidate
+- **Manual gate:** owner review of 5A-5D, Phase 6, Phase 7 and Phase 8 (both parts); acknowledgment of the 147th control and of the
+  migration-capability classification; **owner visual acceptance of Remove Earlier-Version Files… on a Mac** (agent-observed only); the
+  README and both security screenshots, now with the Smart App Control wording; the `dist/SHA256SUMS.txt` proposal; the macOS privacy
+  prompt; the three new minors (below); long paths off and a standard user on Windows (BLOCKED); owner listening to four regenerated
+  Shadow Slave MP3s; owner decisions D-2 to D-4 and the `files/run-temp/` ignore recommendation; restarting Docker Desktop and WSL on
+  HOME-PC when wanted
+- **Relevant evidence:** HOME-MacOS `files/dev-work/p8m/ev/` (Phase 8 macOS); HOME-PC `C:\ACT-Dev\files\run-temp\p8ev\` (Phase 8
+  Windows); HOME-MacOS `files/dev-work/p7m/ev/` (Phase 7 macOS follow-up); HOME-PC `C:\ACT-Dev\files\run-temp\p7ev\` (Phase 7
+  Windows); HOME-MacOS `files/dev-work/p6m/ev/`, `p5cd/ev/` and `p5bm/ev/`
+- **Next exact action:** owner review; then on HOME-PC (`C:\ACT-Dev` fast-forwarded to the pushed tip) the Windows regression of
+  `65c022c` (Open Issues, Phase 8, "Owed on Windows"). The interim heavyweight rule (GATE.md) stays in force. Do not merge, tag,
+  release or promote into a real `dist/`
 
 ## In Progress
+
+**Phase 8 is done natively on macOS (agent-run, not independently reviewed; Open Issues) and owes a short Windows regression of
+`65c022c`.** Nothing is in progress. The one code change (`65c022c`, owner-authorized): each local-engine worker (Kokoro, Chatterbox)
+runs with a temporary folder of its own (`act-<engine>-worker-temp-*` in the app's temp folder, named in `TMPDIR`/`TEMP`/`TMP`) that its
+host removes once the worker is confirmed ended, and the launcher's teardown releases a warm worker before the containment's shutdown,
+so the phonemizer's eSpeak library copies never outlive the worker; the eSpeak fallback link stays in the app's temp folder
+(`ACT_APP_TEMP_DIR`). Also: the README's Smart App Control sentence and the first-run window's packages-only size wording. Everything
+else was measurement and native proof in disposable roots.
 
 **Phase 8 (performance and native qualification readiness) is done on Windows (agent-run, not independently reviewed; Open Issues);
 the macOS part is next.** Nothing is in progress. The one code change (`3d21386`, owner-approved): the first-run window states the base
@@ -122,7 +141,8 @@ layouts (neither engine's production installer uses it any more: Qwen3 since 5A,
 Status words: **FAIL**, **BLOCKED** (could not run), **NOT RUN**, **PENDING** (owner), **UNVERIFIED**. Agent-reported verification is not independent
 review. Items marked (?) could not be proven closed from the record and are kept on purpose.
 
-**Phase 8 (performance and native qualification readiness; Windows done, agent-run, not independently reviewed; macOS owed)**
+**Phase 8 (performance and native qualification readiness; Windows and macOS parts done, agent-run, not independently reviewed; a
+Windows regression of `65c022c` owed)**
 - **Done on Windows (HOME-PC, 2026-11-29; details and the evidence matrix in the plan's Phase 8 record, Revision 20; Verification and
   Evidence):** the owed packaging regression (`5967` PASS natively, every occupant and no-replace case); the first-run size correction
   (`3d21386`; `79ff` PASS, exact for that commit; `6c23` FAIL kept); setup and launch against released v0.8.1 (base 7 s against 90-98 s,
@@ -137,12 +157,11 @@ review. Items marked (?) could not be proven closed from the record and are kept
   synthesis; Kokoro throughput against v0.8.1 (the plan's main engine-throughput risk); disk full, read-only and permissions; a
   concurrent second launch; the non-TTS tools natively; an FFmpeg download on a machine without FFmpeg (setup found the machine's
   WinGet FFmpeg); the full gate.
-- **Findings (Minor, not changed; Pending Owner Decisions):** Smart App Control refuses a launcher marked by the browser outright,
-  where the README says Windows "may ask"; the Kokoro worker's phonemizer leaves `espeak-ng.dll` in a new `%TEMP%\tmp*` folder per
-  process, surviving the app and a folder uninstall. **Observation:** OmniVoice's first synthesis took commit headroom from 8.87 GB to
+- **Findings of the Windows part, both corrected in the macOS part (`65c022c`, owner-authorized):** Smart App Control refuses a
+  browser-marked launcher outright (README now says so); the Kokoro worker's phonemizer left `espeak-ng.dll` in a new `%TEMP%\tmp*`
+  folder per process (now inside the worker's own folder, removed with it; Windows proof owed). **Observation:** OmniVoice's first synthesis took commit headroom from 8.87 GB to
   0.34 GB (nothing failed); Qwen3's from 12.25 GB to 3.91 GB.
-- **Owed on macOS (HOME-MacOS, its own prompt; disposable LF clone and roots as in Phase 7; owner authorization per expensive,
-  network or desktop step). Exact checklist:**
+- **The macOS checklist this part ran (kept for the record; all done, below):**
   1. Gate natively: `verify.py --mode focused --test files/tests/test_dependency_locks.py --test files/tests/test_optional_tts_setup.py
      --test files/tests/test_sentence_data.py` (the size correction, its darwin lock walk included), then `--mode quick`.
   2. The first-run window on a Mac shows "about 51.1 MB to download, about 196.5 MB once installed" (the earlier measured `.venv` was
@@ -158,6 +177,42 @@ review. Items marked (?) could not be proven closed from the record and are kept
      repair like Windows' (no package cache by default, so a consented download).
   8. N/A on macOS: Qwen3 and Chatterbox (Windows only), long paths. Gatekeeper and quarantine: reuse Phase 7's native evidence.
   9. Record the macOS rows of the evidence matrix in the plan's Phase 8 record; then Phase 9 on its own prompt.
+- **Done on macOS (HOME-MacOS, 2026-11-29, from `0b19bea`; commit `65c022c`; details and the macOS evidence matrix in the plan's
+  Phase 8 record, Revision 21; Verification and Evidence):** the checklist above, every step natively:
+  1. Size correction: focused `1686` FAIL kept (47 functions, all documented Mac fixture debt), `000f` PASS, quick `a79f` PASS; the darwin
+     lock sums to 51,139,633 bytes; `BASE_KEY` refused by every engine function.
+  2. The real first-run window showed the corrected text (and, after `65c022c`, the packages-only wording), unclipped.
+  3. Against released v0.8.1 (genuine ZIP, SHA-256 equal to the release): base setup 7.9-8.2 s against 56.6-60.0 s; `.venv` 172.3 MB
+     against 1,478.3 MB; warm launch 1.36-1.42 s against 2.15-2.19 s; first launch 1.6-1.9 s against 10-16 s; imports 0.2-0.35 s against
+     about 3 s.
+  4. GUI journey from the candidate's release ZIP with real downloads: defaults, Cancel (nothing installed), Begin with no voice, its
+     own FFmpeg, Install & Continue for Kokoro (173.3 MB), one conversion (a 54 s MP3).
+  5. Audit and folder uninstall: no ACT write outside the folder but the `act-tts/` and `ACT-permits-<uid>/` roots; the eSpeak copies
+     confirmed on macOS too and corrected (finding A).
+  6. Kokoro throughput: warm RTF 0.0648 against 0.0653 (+0.8 %, inside the spread); seeded output sample-identical across versions.
+  7. OmniVoice: the 5A/5B macOS repair proof reused (owner decision; no new install or download).
+  8. N/A: Qwen3, Chatterbox, long paths. Gatekeeper and quarantine reused from Phase 7. Also run (owner-authorized): a concurrent launch,
+     a read-only copy, a disk-full disk image (safe failure, consented recovery).
+  9. The macOS matrix is in the plan's Phase 8 record.
+- **Findings of the macOS part (Minor, not changed; Pending Owner Decisions):** a read-only app folder fails with a raw `PermissionError`
+  traceback (unchanged since v0.8.1); after Cancel in the first-run window the terminal says setup "did not complete successfully (exit
+  code 2)" and points at a log folder that does not exist yet; folder uninstall leaves the empty roots `act-tts/` and `ACT-permits-<uid>/`
+  in `$TMPDIR`. **Observations:** a concurrent second launch opens a second, independent window; a launch's repair dialog opened on another
+  desktop (Space) and was found through Mission Control; `--venv-check` classifies the interpreter only (by design), so a failed package
+  sync is caught by the launch's own reconciliation, as it was.
+- **Owed on Windows (HOME-PC, its own short prompt; the regression of `65c022c`):**
+  1. `verify.py --mode focused` with the `e81a` selection (`files/dev-work/p8m/ev/gate-focused4-args.run` lists it; on Windows the four
+     `test_windows_*` bodies of `test_local_engine_worker.py` run too, and the three `test_normal_exit_group_retirement.py` functions
+     left out on the Mac are not Windows debt), then `--mode quick`.
+  2. Natively: a Kokoro conversion Cancelled mid-chunk and another finished, then the app closed with the worker warm: no new
+     `%TEMP%\tmp*` folder with `espeak-ng.dll`, and no `act-kokoro-worker-temp-*` left (the job is terminated before the folder is
+     removed); the same for a Chatterbox worker if cheap.
+  3. Kokoro from a non-ASCII app folder still works and its fallback link is still `%TEMP%\act-espeak-ng-<tag>` (Phase 6/7).
+  4. Owner: accept the README's Smart App Control sentence as now worded.
+  The rest stays as listed above (BLOCKED: long paths off, a standard user; NOT RUN: Chatterbox and Qwen3 from the window, Edge and
+  Chatterbox synthesis, Kokoro throughput against v0.8.1 on Windows, disk full/read-only/permissions, a concurrent launch, the non-TTS
+  tools, an FFmpeg download on a machine without one) and belongs either in that checkpoint (owner's choice) or in Phase 9's final
+  qualification; the component regressions the changed-mode plans named (over budget) and the full gate belong to Phase 9.
 
 **Phase 7 (user documentation and deterministic distributions; agent-verified on Windows and natively on macOS, not independently reviewed)**
 - **Done on Windows (details under Verification and Evidence and the plan's Phase 7 record, Revision 18):** the owed Windows regression
@@ -612,15 +667,27 @@ review. Items marked (?) could not be proven closed from the record and are kept
 
 ## Pending Owner Decisions
 
-- **NEW (Phase 8, Minor): the README's Smart App Control wording.** On HOME-PC (SAC enforcing) the browser-marked
+- **NEW (Phase 8 macOS, Minor): a read-only app folder.** The launch fails with a raw `PermissionError` traceback (its session log
+  cannot be created) where a sentence would do ("this folder is read-only; move the app to a folder you can write to"). Unchanged
+  since v0.8.1. Not changed (minors are flagged first).
+- **NEW (Phase 8 macOS, Minor): the first-run Cancel message.** After Cancel the terminal says "Setup did not complete successfully
+  (exit code 2). See the log under files/runtime-data/logs/", though nothing failed and that folder does not exist yet. Not changed.
+- **NEW (Phase 8 macOS, Minor): two small roots in the temporary folder.** `act-tts/` (the work-area root, "left in place" by design)
+  and `ACT-permits-<uid>/` stay after a folder uninstall (empty when runs end in order). Options: (a) accept and say so in the README's
+  uninstall line; (b) remove an empty root at the app's orderly end. The 179 permit folders, 15 workspaces and gate scratch from
+  earlier phases' test runs on HOME-MacOS were left untouched.
+- **Resolved by Phase 8 macOS (2026-11-29, owner-authorized):** the README's Smart App Control wording (corrected; accept the words
+  when reviewing), the eSpeak temporary library (corrected: the worker's own folder; Windows proof owed) and the installed figure
+  (the window says "the packages alone" and names what else takes space). Earlier text kept below for the record.
+- **(Resolved) (Phase 8, Minor): the README's Smart App Control wording.** On HOME-PC (SAC enforcing) the browser-marked
   `setup_and_run.bat` was refused outright (CodeIntegrity event 3118, no prompt), where the README's Windows step says Windows "may
   ask"; unblocking the ZIP before extracting (the README's own path) worked. Not changed (minors are flagged first). Proposal: say
   plainly that with Smart App Control on, the launcher is blocked until the ZIP is unblocked.
-- **NEW (Phase 8, Minor): the eSpeak temporary DLL.** The Kokoro worker's phonemizer copies `espeak-ng.dll` (419 KB) into a new
+- **(Resolved) (Phase 8, Minor): the eSpeak temporary DLL.** The Kokoro worker's phonemizer copies `espeak-ng.dll` (419 KB) into a new
   `%TEMP%\tmp*` folder per process; Windows cannot remove a loaded DLL, so each stays after the app exits and after the app's folder is
   deleted (eleven from earlier phases' runs, 2026-11-28, are on HOME-PC; untouched). Not changed. Options: (a) remove such folders the
   app made at its next start; (b) accept and document it.
-- **NEW (Phase 8, Suggestion): the installed figure.** The first-run window's "about 196.5 MB once installed" is the packages only; the
+- **(Resolved) (Phase 8, Suggestion): the installed figure.** The first-run window's "about 196.5 MB once installed" is the packages only; the
   kept repair cache (about 166 MB) and uv with its Python (about 231 MB) come on top. Wording change only if wanted.
 - **NEW (Phase 8): Docker Desktop and WSL were stopped** on HOME-PC with your permission before the Qwen3 run (memory headroom) and
   are still stopped; restart them when you want them.
@@ -679,6 +746,18 @@ review. Items marked (?) could not be proven closed from the record and are kept
 - Also awaiting the owner: controlled testing versus independent review of Checkpoints 1–6; supplying the canonical `AI-WORKSPACE.md`; the macOS permissions correction; ACT72-030 and ACT72-064; M4B scan-refusal and junction handling.
 
 ## Development Checkout and Evidence Locations
+
+- **HOME-MacOS (Phase 8 macOS, 2026-11-29):** kept, ignored: `files/dev-work/p8m/ev/` (109 MB: `drivers/` -- `snap.py`, `mkclone.sh`,
+  `mkcopy.sh`, `launch_time.py`, `imports.py`, `kokoro_tput.py`, `espeak_tmp.py`, `audit.py`, `winfind.py`, `click.sh`, the edit scripts;
+  `gate/` the six gate runs; `s8/` setup, launch and import timings of four candidate and four v0.8.1 copies; `kt/` Kokoro throughput and
+  the seeded parity; `espeak-before2/`, `espeak-after/` the temporary-library experiment; `gj/` the journey's screenshots, audits and
+  MP3; `cl/`, `ro/`, `df/` the concurrent, read-only and disk-full records; `authorizations.txt`; the gzipped protected snapshots).
+  Removed after checking that no hard link or symlink left it: `files/run-temp/p8m/` (26 GB logical: the gate clone, eight timing copies,
+  the journey copy, the v0.8.1 ZIP and its extraction, the disposable dists, the disk image). Five stray stub folders an early test run
+  wrote into the system temp folder (`tmp*` holding `libstub-espeak.dylib`, this session's own) were removed by that exact file; nothing
+  else there was touched. `~/Downloads` untouched. Capabilities used: the built-in shell, file, edit and question tools; the systematic
+  debugging and test-driven development process skills; macOS `sandbox-exec`, `ditto`, `hdiutil`, `osascript` (JXA window list and
+  CGEvent clicks), `screencapture`, `gh` (one release download); no subagent; no MCP server (three failed to connect and were not needed).
 
 - **HOME-PC (Phase 8 Windows, 2026-11-29):** kept, ignored: `C:\ACT-Dev\files\run-temp\p8ev\` (105 files, 1.36 MB: the drivers
   `audit.py`, `setup_timing.py`, `gui.py`, `zipcmp.py`, `lp.py`, `qwen3_proof.py`, `ov_proof.py`, `edit_coverage.py`; `audit/` the five
@@ -800,6 +879,19 @@ review. Items marked (?) could not be proven closed from the record and are kept
 - Historical (Phase 1A-1, superseded by the owner's cleanup above): Phase 1A-1 left two folders of its own that it was not permitted to delete: `%TEMP%\act-gate\fd57` (1.06 GiB, the retained scratch of its failed iteration run `2026-11-25_192340_focused_5fd4`; `--audit-scratch` reports it abandoned and owned by that run) and `C:\t\p1a1` (about 0.46 GB of direct-run basetemps). Both are disposable; the owner may remove them. Free space on C: was about 6 GiB at the end of Phase 1A-1: check it before any expensive run.
 
 ## Verification and Evidence
+
+- **Phase 8 macOS (HOME-MacOS, from `0b19bea`; commit `65c022c`; agent-run, the owner at the Mac, not independent).** Full record and
+  the macOS matrix: the plan's Phase 8 section (Revision 21). **Gate** (in a disposable LF clone with its own offline dev environment):
+  focused `2026-11-29_114735_focused_1686` **FAIL**, kept (the exact Handoff selection: 238 passed, 5 failed, 81 errors, 2 skipped; 47
+  failing functions, all among the 48 `test_optional_tts_setup.py` functions documented as Mac debt at 5C/5D); focused
+  `2026-11-29_114936_focused_000f` **PASS** (the same modules less those functions: 96 scope items, 237 passed, 2 policy-named skips) and
+  quick `2026-11-29_114957_quick_a79f` **PASS** on `0b19bea`; on `65c022c` focused `2026-11-29_120633_focused_0a52` **FAIL**, kept (676
+  passed; 1 failed, the bare-word packaging test; 7 errors, fixture debt identical on pristine `0b19bea`: 31 passed, 7 errors), then
+  focused `2026-11-29_121300_focused_e81a` **PASS** (39 scope items: 17 modules and 22 functions; 677 passed, 22 policy-named skips) and
+  quick `2026-11-29_121747_quick_5287` **PASS**. Withheld by the gate: `test_macos_p2_kokoro_real.py` (real-engine). Changed mode: plan
+  INCOMPLETE (over budget), not run. **Direct:** RED/GREEN of the new tests, a mutation check with a control (M1-M4 caught; control and
+  restore pass), three planted imports for the packaging test. About 13 minutes of routine verification in all. **Native:** see the
+  plan record (measurements, throughput, journey, audit, the three extra rows); downloads about 0.46 GB, no model weights.
 
 - **Phase 8 Windows (HOME-PC, `C:\ACT-Dev` from `ce77787`; commit `3d21386`; agent-run, the owner's consent and security steps by the
   owner, not independent).** Full record and evidence matrix: the plan's Phase 8 section (Revision 20). **Gate:** focused
@@ -1214,7 +1306,9 @@ review. Items marked (?) could not be proven closed from the record and are kept
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
-- (this commit) Phase 8 Windows closeout: plan Revision 20 with the evidence matrix, the five documents, GATE.md, the gate and native records.
+- (this commit) Phase 8 macOS closeout: plan Revision 21 with the macOS evidence matrix, the five documents, GATE.md, the gate and native records.
+- 65c022c Phase 8 macOS — a local-engine worker's temporary files go with it (the phonemizer's eSpeak copies); the launcher releases a warm worker at close; the Smart App Control and packages-only size wording; their tests and coverage entries.
+- 0b19bea Phase 8 Windows closeout: plan Revision 20 with the evidence matrix, the five documents, GATE.md, the gate and native records.
 - 3d21386 Phase 8 — the first-run window states the base packages' download (from the root lock, per platform) and installed size; its tests and coverage entry.
 - ce77787 Phase 7 macOS follow-up closeout: plan Revision 19, the five documents, GATE.md, the native and gate records.
 - db7fd29 Phase 7 macOS — the README corrected from native observation; the Open Anyway screenshot linked.

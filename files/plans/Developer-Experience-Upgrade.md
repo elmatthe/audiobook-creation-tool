@@ -95,6 +95,15 @@
 > re-synthesis. Long paths off and a standard user are BLOCKED; heavyweight admission (reduced 1A-2) was not needed. No requirement
 > changed. The record and the evidence matrix are under 8; **next is the native macOS part of Phase 8 on HOME-MacOS** (Handoff
 > checklist), then Phase 9 on its own prompt.
+> **Revision 21 (2026-11-29, the native macOS part of Phase 8 on HOME-MacOS; agent-run, the owner present at the Mac and authorizing
+> each scenario, not independently reviewed):** the owed size-correction regression passed natively; the three planning-review
+> findings were corrected with the owner's authorization (`65c022c`): each local-engine worker's temporary files go with it (the
+> phonemizer's eSpeak library copies stayed behind on macOS too), the README's Smart App Control wording, and the first-run window's
+> packages-only size wording. Setup and launch, the base imports and Kokoro throughput were measured against released v0.8.1; a GUI
+> journey from the candidate's release ZIP with real downloads (Cancel, Begin with no voice, Install & Continue for Kokoro, one
+> conversion); the persistent-write audit and folder uninstall; a concurrent launch, a read-only copy and a disk-full disk image.
+> OmniVoice's earlier macOS repair proof is reused (owner decision). Phase 8's macOS part is complete; Phase 8 as a whole still owes a
+> short native Windows regression of `65c022c` and its BLOCKED Windows rows. No requirement changed. Record and matrix under 8.
 > **Revision 5 amendment R1 (2026-11-25):** Phase 1A-1 failed independent review; the R1 remediation corrected its contracts without changing this architecture (record under 1A-1).
 > **Revision 5 amendment R3 (2026-11-27):** the R2 remediation failed its independent review; R3 corrected six bounded groups (startup and launch admission, synthetic outputs and stage 0, independent accounting and explained stops, privacy, the Qwen3 selfcheck, documentation) without changing this architecture (record under 1A-1).
 > **Revision 5 amendment R2 (2026-11-26):** the R1 remediation failed its independent review; after a compatibility discovery and planning stop, the owner decided D-R2-1 to D-R2-5 and R2 corrected the remaining contracts without changing this architecture (record under 1A-1).
@@ -1224,6 +1233,106 @@ Every checkpoint follows §2. Each is separately reviewed; sub-checkpoints are i
     | No global installation / folder uninstall | Phase 4 audit | Partly | Audit across every run: no registry, PATH or profile change; the eSpeak temporary DLL finding (real) | Standard user (BLOCKED) |
     | Dev profile and package changes | Phase 4/5D/6 re-syncs; quick gates check five locks | Yes | Reused; every lock unchanged | - |
     | Release evidence and archives | Phase 7 (`c62d99a`; macOS `db7fd29`) | No | `3d21386` pair built (Windows `a3a7fa66…e97c`, macOS `5b2002d8…3c60`, 197 members; disposable) | The final candidate's pair at Phase 9 |
+
+- **Record, macOS (Revision 21, 2026-11-29, HOME-MacOS: Apple M4 Pro, 24 GiB, macOS 27.0.1; the primary checkout fast-forwarded from
+  `ce77787` to the start `0b19bea`, then to `65c022c`; agent-run, the owner at the Mac authorizing each scenario and answering one OS
+  dialog; not independently reviewed).** Evidence, ignored and kept: `files/dev-work/p8m/ev/` (109 MB: drivers, gate runs, JSON per
+  scenario, screenshots, the journey MP3). Every scenario ran in disposable roots under `files/run-temp/p8m/` (removed afterwards, 26 GB
+  logical) built from committed files or genuine ZIPs; local inputs were APFS clones (`cp -c`) of verified copies, never hard links;
+  scripted setup ran under `sandbox-exec` with outbound network denied unless a real download was the point. The owner's checkout,
+  `.venv`, models, caches, audio, `dist/` and uncommitted work: 155,520 entries identical by SHA-256, mode and time before and after.
+  - *Owed size-correction regression:* focused `2026-11-29_114735_focused_1686` **FAIL**, kept (238 passed, 5 failed, 81 errors: all 47
+    failing functions inside the 48 `test_optional_tts_setup.py` functions documented as Mac test debt at 5C/5D -- a fixture that
+    clones the base Python into the pre-Phase-4 legacy folder, and `msvcrt`); with those functions left out by name, focused
+    `2026-11-29_114936_focused_000f` **PASS** (96 scope items, 237 passed, 2 policy-named skips) and quick `2026-11-29_114957_quick_a79f`
+    **PASS** on `0b19bea`. Natively the darwin root lock sums 28 artifacts (`macosx_11_0_arm64` and `any` wheels only) to 51,139,633
+    bytes, the installed set equals the lock plus the dev group, and `engine_env.BASE_KEY` is refused by `env_dir`, `env_python`,
+    `check` and `definition`. The real window showed "about 51.1 MB to download, about 196.5 MB once installed" (an estimate of the
+    packages; the measured `.venv` is 172 MB).
+  - *Planning-review findings (owner-authorized; `65c022c`):* **A** -- confirmed natively on macOS: a Kokoro worker ended by Cancel
+    (idle or mid-chunk) or by the app exiting with it warm left two `tmp*/libespeak-ng.dylib` copies (504,168 bytes each) and torch's
+    `_remote_module_non_scriptable.py`; an orderly release left nothing (phonemizer-fork 3.3.2 removes its copy through
+    `weakref.finalize` only at a normal exit; Windows removes it only `atexit`, and a Job Object kill gives neither). Correction: the
+    host gives each worker a temporary folder of its own (`act-<engine>-worker-temp-*` in the app's temp folder, named in `TMPDIR`,
+    `TEMP` and `TMP`) and removes that folder alone once the worker is confirmed ended; the launcher's teardown releases a warm worker
+    (an exit request, then its end) before the containment's shutdown; the installation's eSpeak fallback link stays in the app's temp
+    folder (`ACT_APP_TEMP_DIR`). Tests: five new in `test_local_engine_worker.py` (Cancel, kill, close, worker reuse, the fallback link,
+    the app's orderly end; an unrelated `tmp*` folder survives), a mutation check with a control (four mutations caught). Native, real
+    Kokoro, before/after: five scenarios left 2 copies per ended worker before, nothing after; in the GUI journey the warm worker's
+    folder held both copies and was gone 2 s after the app quit. **B** -- README: with Smart App Control on, Windows may refuse the
+    marked launcher outright, with no prompt; removing the download mark does not override Smart App Control (pinned in
+    `test_release_packaging.py`). **C** -- the window says the figures are "the packages alone" and names (without sizing) the Python,
+    the package tool, the repair copy and the audio tools; it fits the window natively. Gate on `65c022c`: focused
+    `2026-11-29_120633_focused_0a52` **FAIL**, kept (1 failure: a test pinned the bare word "release" in `launcher.py`, now an exact
+    import check proved by three planted imports; 7 errors: the same fixture debt in three `test_normal_exit_group_retirement.py`
+    functions, identical on pristine `0b19bea`); focused `2026-11-29_121300_focused_e81a` **PASS** (17 modules and 22 functions, 39 scope
+    items, 677 passed, 22 policy-named skips) and quick `2026-11-29_121747_quick_5287` **PASS**. `test_macos_p2_kokoro_real.py` was
+    withheld by the gate (declared real-engine) and proved instead by the native drivers; the changed-mode plan was INCOMPLETE (four
+    sources over the 40-module budget) and was not run.
+  - *Setup and launch against released v0.8.1* (the genuine `AudiobookTool-MacOS-v0.8.1.zip`, 12,680,618 bytes, SHA-256 equal to the
+    release's `016af73e…a3b1`, and the candidate's own macOS ZIP of `65c022c`, `ce18edcb…2e1e`; three `ditto` extractions each, the same
+    local Python archive for both stage 0s, v0.8.1's verified wheel store, the candidate's uv cache; network denied): stage 0
+    1.48-1.83 s against 1.93-1.95 s; base setup **56.6-60.0 s against 7.9-8.2 s**; `.venv` **1,478.3 MB (53,433 files) against 172.3 MB
+    (3,454 files)**; one more copy cost about 1.74 GB of free space against about 0.20 GB (the candidate's `.venv` largely APFS clones of
+    its cache); `--venv-check` 1.41-1.48 s against 1.39-1.40 s; required base imports 2.96-4.60 s (v0.8.1's list includes `chatterbox`,
+    installed in its Mac base) against 0.21-0.35 s, the six common modules about 0.83 s against 0.21 s warm; launch to the application
+    window, first 10.2/16.4/12.9 s against 1.6-1.9 s, warm 2.15-2.19 s against 1.36-1.42 s. No regression in what was measured.
+  - *Kokoro throughput against v0.8.1* (the same 2,535-character synthetic text, `af_heart`, speed 1.0, CPU float32 on both; three
+    alternating rounds, each a new process converting the text four times through `kokoro_file_to_mp3`; 145.7 s of audio each): cold
+    file 13.2-15.9 s against 12.7-16.3 s (worker load 3.7-6.4 s against 3.3-4.7 s); warm RTF mean 0.0648 (0.0625-0.0685) against 0.0653
+    (0.0629-0.0719), +0.8 %, inside the spread. A seeded request gives sample-identical PCM on both versions (3,505,200 float32 samples,
+    `d9acd675…`); production requests are unseeded, so files differ run to run on both. No material regression; no perceptual or
+    long-form claim.
+  - *GUI journey (owner-authorized, real downloads, agent-driven clicks, agent-observed):* a fresh `ditto` extraction of the candidate's
+    release ZIP with only the verified Kokoro model and the spaCy wheel cloned in. Stage 0 asked and fetched uv and Python; the first-run
+    window: Kokoro ticked, OmniVoice unticked with its licence note, Qwen3 and Chatterbox not offered, the corrected text unclipped;
+    Cancel installed nothing (no `.venv`, an empty cache); Begin with no voice installed the base (28 packages, 1.4 s), its own FFmpeg
+    9.0.1 (the machine's Homebrew FFmpeg was not used; signature and architecture checked) and the NLTK data, and opened the app within
+    12 s; a Kokoro voice offered Install & Continue, whose review said 173.3 MB to download, 950.2 MB on disk, the model 0 bytes;
+    installed, proved, Continue, and the conversion published a 54.0 s MP3 (24 kHz mono, mean -26.3 dB) 16 s later. Fresh sizes: `.venv`
+    172 MB, repair cache 141 MB, uv and Python 124 MB, FFmpeg 126 MB, Kokoro environment 978 MB.
+  - *Persistent writes and folder uninstall:* snapshots of `~/Library` (Application Support, Caches, Preferences, Saved Application
+    State, Python, Logs), `~/.cache`, `~/.local`, `~/.config`, the shell profiles and `$TMPDIR` before the journey, after it and after
+    deleting the copy's folder (2.5 GB, no link out of it): no ACT write outside the folder; only system daemons' files and the Open
+    panel's recents (from the Add Files dialog) changed. Outside the folder the app keeps only two small roots in `$TMPDIR` by design,
+    `act-tts/` and `ACT-permits-<uid>/` (empty after an orderly end; finding, Minor). Earlier phases' test runs left 179 permit folders,
+    15 `act-tts` workspaces and gate scratch there (untouched).
+  - *Further native rows (owner-authorized):* a concurrent second launch of one copy opened a second, independent window (both healthy,
+    no repair; engine use stays serialized by the runtime locks); a read-only copy failed safely with an unhandled `PermissionError`
+    traceback from the session log (finding, Minor, unchanged since v0.8.1); a 260 MB disk image filled during base setup: the sync
+    failed cleanly, no receipt was written, and after the image was enlarged the next launch repaired offline first, asked before
+    downloading (the owner answered Yes on a dialog that had opened on another desktop), fetched only the 4 missing packages and
+    launched. Image detached and deleted; the host disk was never filled.
+  - *Reused:* OmniVoice on MPS (5A/5B: install, float32 load, synthesis, a damaged file refused and a consented-download repair with 19
+    package downloads, proved again; since then only the retired package list and lock-read sizes changed, checked in Phase 7; owner
+    decision); Edge synthesis (5C/5D `edge-smoke.mp3`; the Edge route unchanged since `e8f0f02`); Gatekeeper, quarantine and the source
+    ZIP (Phase 7, no launcher change since); migration and relocation (Phase 6).
+  - *Downloads:* the v0.8.1 ZIP 12.7 MB; the journey's uv and Python (about 40 MB), base 51 MB, NLTK 4.3 MB, FFmpeg about 54 MB and
+    Kokoro 173.3 MB; the disk-full scenario's partial base, 4 packages and FFmpeg again (about 0.1 GB); about 0.46 GB in all; no model
+    weights. Routine verification about 13 minutes in all (gate runs 641 s plus direct runs).
+  - *Evidence matrix (macOS; the Windows table above is unchanged):*
+
+    | Matrix row | Earlier macOS evidence | Still valid? | Phase 8 macOS (`65c022c`; kind) | Remaining on macOS |
+    |---|---|---|---|---|
+    | Official release ZIP and GitHub source ZIP | Phase 7 (`db7fd29`): Archive Utility and `ditto`, quarantine, Open Anyway, source ZIP | Yes (no launcher change) | Candidate ZIP extracted 4x, set up and launched; v0.8.1's genuine ZIP 3x (real) | An official ZIP from a real release (Phase 9) |
+    | First-run defaults, Skip, Cancel, all choices | 5A/5B launch (owner-supervised) | Partly | Defaults, the corrected text, Cancel, Begin with no voice (real, GUI) | OmniVoice ticked from the window |
+    | Deferred install and engine repair | 5C Kokoro and 5A/5B OmniVoice repair | Yes | Kokoro through Install & Continue with a real download, proved, conversion (real, GUI) | - |
+    | Legacy v0.8.1 migration | Phase 6 rehearsal | Yes | Reused | - |
+    | Deleted root `.venv` / engine env | 5C, Phase 6 | Yes | Reused; the disk-full copy rebuilt from a failed base (real) | - |
+    | Damaged Python, dependency, native library, model, cache | 5A/5B, Phase 6 | Yes | Reused | - |
+    | Offline complete/incomplete cache | Phase 6 | Yes | Every copy offline from verified local inputs; an incomplete cache after disk full: offline first, then consent (real) | - |
+    | Interrupt, cancel, competing launch | 5A-5D, P5-I | Yes | Concurrent second launch (two independent windows); Cancel in the first-run window (real) | - |
+    | Relocation, spaces/Unicode, long paths | Phase 6 `Ä b` | Yes | Long paths N/A | - |
+    | Disk full, permissions, read-only, quarantine | Phase 7 quarantine | Yes | Disk full on a disk image (safe, recovered); a read-only copy (safe, raw traceback: Minor) (real) | - |
+    | Real engine and non-TTS regression | 5A/5B OmniVoice MPS; 5C/5D Kokoro, Edge | Yes | Kokoro synthesis and throughput against v0.8.1 (real) | The non-TTS tools natively (Phase 9 journeys) |
+    | No global installation / folder uninstall | Phase 4 audit | Partly | Audit and uninstall: no ACT write outside the folder but two small `$TMPDIR` roots (real) | A standard user (none on HOME-MacOS) |
+    | Dev profile and package changes | Phase 4-6 | Yes | Reused; the dev sync of the gate clone offline | - |
+    | Release evidence and archives | Phase 7 (`db7fd29`) | No | `65c022c` pair built (Windows `cc927495…72a0`, macOS `ce18edcb…2e1e`; disposable) | The final candidate's pair (Phase 9) |
+
+  - *Owed after the macOS part:* on Windows, a short native regression of `65c022c` (the focused selection of `e81a` with its Windows
+    bodies; Kokoro Cancel and the app's close leaving no `%TEMP%\tmp*\espeak-ng.dll`; Kokoro from a non-ASCII folder with the fallback
+    link still in `%TEMP%`), plus the Windows rows still NOT RUN or BLOCKED in the table above; on both platforms the component
+    regressions the changed-mode plan named (over budget), the non-TTS tools natively and the full gate (Phase 9).
 
 ### 9 — Final independent Codex review, remediation and release qualification
 

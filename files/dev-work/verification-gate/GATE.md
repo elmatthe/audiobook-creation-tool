@@ -218,5 +218,7 @@ Consumers of the five-document contract: `verify.py` `CANONICAL_DOCS` and `check
 ## Next
 
 Phases 4 to 7 are accepted on both platforms; Phase 8 is done on Windows (2026-11-29: the owed packaging run `5967` PASS; no
-native proof needed the gate's heavyweight path, so 1A-2 stays unbuilt). Next is Phase 8's macOS part on its own prompt (Handoff). The reduced Phase 1A-2 admission is built only when the first genuinely needed heavyweight run requires it. See the plan's "Verification simplification"
+native proof needed the gate's heavyweight path, so 1A-2 stays unbuilt) and natively on macOS (2026-11-29: focused `000f` and `e81a`
+PASS, the failed `1686` and `0a52` kept; `test_macos_p2_kokoro_real.py` was withheld as real-engine and proved by native drivers
+instead, still without the heavyweight path). Next is a short Windows regression of `65c022c`, then Phase 9 (Handoff). The reduced Phase 1A-2 admission is built only when the first genuinely needed heavyweight run requires it. See the plan's "Verification simplification"
 amendment for the consolidated checkpoint dispositions.

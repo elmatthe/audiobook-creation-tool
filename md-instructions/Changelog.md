@@ -31,6 +31,16 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Fixed (v0.8.2 Phase 8 macOS, 2026-11-29; HOME-MacOS, agent-verified)**
+- Stopping a Kokoro conversion, or closing the app while a Kokoro voice was loaded, no longer leaves copies of the eSpeak library
+  behind in the computer's temporary folder (two of about 0.5 MB each time on a Mac; one on Windows). Each voice engine now works in a
+  temporary folder of its own that is removed when it stops, and closing the app lets a loaded voice engine finish cleanly first
+  (proved on a Mac; the Windows check is still to come).
+- The first-run window now says its download and installed sizes are for the app's packages alone, and that the app's own Python, its
+  package tool, the copy kept for repairs and the audio tools need more space.
+- The README now says plainly that with Smart App Control on, Windows may refuse the launcher of a downloaded ZIP outright, without
+  asking, and that removing the download mark does not override Smart App Control.
+
 **Fixed (v0.8.2 Phase 8, 2026-11-29; Windows, agent-verified)**
 - The first window of a new copy no longer says the private Python environment and its packages are "about 2.5 GB" (true of v0.8.1;
   about 0.2 GB since the voices got their own environments). It now states what is really downloaded and installed for your computer,
