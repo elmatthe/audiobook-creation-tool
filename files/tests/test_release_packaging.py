@@ -1695,17 +1695,16 @@ SCREENSHOT_URL = re.compile(r"!\[[^\]]*\]\((https://github\.com/elmatthe/audiobo
 
 def test_the_readme_s_images_are_public_urls_of_committed_screenshots():
     """v0.8.2 Phase 7: a release ZIP has no ``files/UI-Tool-Screenshots``, so every README image is a public URL
-    pinned to a commit that holds exactly the screenshot tracked here; an image not captured yet is placeholder text,
-    never a link (no fabricated or broken image)."""
+    pinned to a commit that holds exactly the screenshot tracked here (no fabricated or broken image). The macOS one was
+    captured natively in the Phase 7 macOS follow-up, so its placeholder line is gone."""
     images = re.findall(r"!\[[^\]]*\]\(([^)\s]+)\)", README_TEXT)
     pinned = SCREENSHOT_URL.findall(README_TEXT)
     assert images and len(images) == len(pinned)
     for _url, commit, path in pinned:
         assert blob(REPO_ROOT, path, rev=commit) == (REPO_ROOT / path).read_bytes(), path
     linked = {Path(path).name for _url, _commit, path in pinned}
-    assert linked == {"windows-unblock-zip-properties.png"}
-    assert "macos-open-anyway.png" not in README_TEXT
-    assert "*Screenshot pending: the Privacy & Security \"Open Anyway\" button, to be captured on a Mac.*" in README_TEXT
+    assert linked == {"windows-unblock-zip-properties.png", "macos-open-anyway.png"}
+    assert "Screenshot pending" not in README_TEXT
 
 
 def test_the_readme_documents_both_downloads_both_launchers_and_the_current_version():
@@ -1734,6 +1733,11 @@ def test_the_readme_security_guidance_is_native_and_narrowly_scoped():
     assert "**System Settings › Privacy & Security**" in mac and "**Open Anyway**" in mac
     assert "`xattr -d com.apple.quarantine Setup_and_Run-audiobook-creation-tool.command`" in mac
     assert "`chmod +x Setup_and_Run-audiobook-creation-tool.command`" in mac
+    # the wording macOS 27 showed natively (Phase 7 macOS follow-up): the block, the Security message, the lost bit
+    for seen in ("Not Opened", "Apple could not verify", "**Done** (not Move to Trash)", "scroll down to **Security**",
+                 "was blocked to protect your Mac", "could not be executed because you do not have appropriate access "
+                 "privileges", "Control-click › Open no longer does this"):
+        assert seen in mac, seen
     lowered = README_TEXT.lower()
     for broad in ("xattr -r", "xattr -cr", "xattr -c ", "spctl --master-disable", "spctl --global-disable",
                   "set-mppreference", "get-childitem", "unblock-file -path", "-recurse", "disable smart app control",

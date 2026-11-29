@@ -2,7 +2,7 @@
 
 A free desktop app for Windows and Apple Silicon Macs that turns PDF and TXT books into narrated MP3 audiobooks, and builds, converts, tags and finishes audiobook files and their cover images. Everything it installs stays inside its own folder.
 
-This README describes **v0.8.2**. Release notes and every published download are on the [Releases page](https://github.com/elmatthe/audiobook-creation-tool/releases).
+This README describes **v0.8.2**, which is still in development and not published yet: until it is, the newest download on the [Releases page](https://github.com/elmatthe/audiobook-creation-tool/releases) is v0.8.1, which carries its own README. Release notes and every published download are on that page.
 
 ## What it does
 
@@ -44,7 +44,7 @@ Optional engines and their models are downloaded only when you choose them. Befo
 
 | Choice | Windows: download / on disk | Mac: download / on disk |
 |---|---|---|
-| The app itself (always) | about 0.2 GB of Python packages, plus FFmpeg (about 0.25 GB) unless a working FFmpeg is already installed | about 0.2 GB, plus the app's own FFmpeg |
+| The app itself (always) | about 0.2 GB of Python packages, plus FFmpeg (about 0.25 GB) unless a working FFmpeg is already installed | about 0.2 GB, plus the app's own FFmpeg (about 0.05 GB download / 0.13 GB on disk) |
 | Kokoro | about 0.7 GB / 2.3 GB | about 0.5 GB / 1.3 GB |
 | Chatterbox Turbo | about 3.4 GB / 5.1 GB | not offered |
 | Qwen3 CustomVoice (Aiden, Ryan) | about 7.6 GB / 9.8 GB, including the shared Qwen3 engine (3.1 GB / 5.3 GB) | not offered |
@@ -120,12 +120,12 @@ Restart Windows after changing the setting, before relying on it.
 
 1. **Download** `AudiobookTool-MacOS-v0.8.2.zip` and double-click it in Finder. Archive Utility extracts it to a folder named `AudiobookTool-MacOS-v0.8.2`.
 2. **Move the extracted folder out of Downloads**, for example to your Desktop or home folder. Started straight from Downloads, macOS may run the launcher from a temporary read-only copy ("App Translocation"); the launcher then says so and asks you to move the folder.
-3. **Open it the first time.** The app is not signed by an identified Apple developer, so macOS blocks the first double-click of `Setup_and_Run-audiobook-creation-tool.command` ("Apple could not verify…"). Click **Done** (not Move to Trash), open **System Settings › Privacy & Security**, scroll to the message about `Setup_and_Run-audiobook-creation-tool.command`, click **Open Anyway** and confirm with your password or Touch ID. Double-click the launcher again; macOS remembers the choice for that file. (Since macOS 15, Control-click › Open no longer does this.)
+3. **Open it the first time.** The app is not signed by an identified Apple developer, so macOS blocks the first double-click of `Setup_and_Run-audiobook-creation-tool.command`: "“Setup_and_Run-audiobook-creation-tool.command” Not Opened. Apple could not verify … is free of malware that may harm your Mac or compromise your privacy." Click **Done** (not Move to Trash). Open **System Settings › Privacy & Security** and scroll down to **Security**, where macOS says "“Setup_and_…ol.command” was blocked to protect your Mac" (it shortens the name). Within about an hour, click **Open Anyway** and confirm with your login password (or Touch ID, if it asks): the launcher then starts in Terminal. macOS remembers the choice for that file, so later double-clicks open it directly. (Since macOS 15, Control-click › Open no longer does this.)
 
-   > *Screenshot pending: the Privacy & Security "Open Anyway" button, to be captured on a Mac.*
+   ![The Security section of Privacy & Security on macOS 27, with the blocked launcher and the Open Anyway button](https://github.com/elmatthe/audiobook-creation-tool/raw/d0b04d67ad87f3c839ad223aa4df8218e7c27da6/files/UI-Tool-Screenshots/macos-open-anyway.png)
 
    *Optional, for people comfortable with Terminal:* in Terminal, `cd` into the app folder (type `cd `, drag the folder onto the window, press Return), then run `xattr -d com.apple.quarantine Setup_and_Run-audiobook-creation-tool.command`. This removes the download mark from **that one file** only and skips Apple's malware check for it; use it only for a ZIP you downloaded from this repository. Do not remove the mark from whole folders, and do not switch Gatekeeper off.
-4. **If the launcher opens as text or macOS says you do not have permission to open it**, its permission to run was lost (some ways of extracting a ZIP drop it, which can happen with a GitHub source ZIP). In Terminal, in the app folder, run `chmod +x Setup_and_Run-audiobook-creation-tool.command` and double-click it again.
+4. **If macOS says the launcher "could not be executed because you do not have appropriate access privileges"** (or it opens as text), its permission to run was lost. Finder (Archive Utility) keeps it for both ZIPs; some other ways of extracting a ZIP drop it. In Terminal, in the app folder, run `chmod +x Setup_and_Run-audiobook-creation-tool.command` and double-click it again.
 
 ## First run
 
@@ -142,7 +142,7 @@ Nothing is installed on the computer itself: no administrator rights, no change 
 ## Repair and troubleshooting
 
 - **Something does not start or a voice stopped working:** double-click the launcher again. Starting the app is also its repair: it checks the app's environment, FFmpeg and the installed engines, and repairs what is damaged. **Preferences & Data › Repair App Environment…** asks for the same repair at the next start.
-- **Offline repair:** a repair uses the files kept inside the app folder. The app's own packages and those of Kokoro and Chatterbox Turbo are kept, so those repairs work offline. The Qwen3 and OmniVoice engines do not keep their packages after installing (to save several GB), so repairing or reinstalling one of them downloads its packages again. Downloaded models are kept and are not downloaded again unless they are damaged. Anything that must be downloaded is shown first and needs your agreement.
+- **Offline repair:** a repair uses the files kept inside the app folder. The app's own packages and those of Kokoro and Chatterbox Turbo are kept, so those repairs work offline. The Qwen3 and OmniVoice engines do not keep their packages after installing (to save several GB), so repairing or reinstalling one of them downloads its packages again. Downloaded models are kept and are not downloaded again unless they are damaged. If the kept package files are missing or damaged, the repair says so and asks before it downloads them again (the app's own packages: at most about 350 MB on a Mac, about 500 MB on Windows; a voice engine's through **Install & Continue**); if you say No, nothing else is changed. Anything that must be downloaded is shown first and needs your agreement.
 - **A voice engine says it cannot be installed here:** the app's folder path is too long for that engine; see the path-length note above.
 - **Windows reports that Application Control or Smart App Control blocked a file:** reinstalling the same files does not change that decision. Use another voice, or ask the computer's administrator. Do not switch the protection off.
 - **A Mac launcher says it is running from a temporary copy:** move the whole folder out of Downloads (macOS step 2).
@@ -152,7 +152,7 @@ Nothing is installed on the computer itself: no administrator rights, no change 
 
 - **Preferences & Data › Clear Downloaded Data** reviews the models and other downloaded data, lets you choose what to remove, and removes it after the app closes. Nothing is deleted until you confirm.
 - **Preferences & Data › Remove Earlier-Version Files…** removes only what earlier versions left behind and nothing uses (old package stores, retired engine folders and similar), after a Yes. Models, voices, settings, books and your audio are never part of it.
-- **Uninstall:** close the app and delete its whole folder. That removes everything the app installed. Your finished audio stays in its output folder until you delete it. If you let setup switch on Windows long paths, that Windows setting stays as it is. If the app's folder name contains non-English letters, Kokoro may have left a small link named `act-espeak-ng-…` in your temporary folder, which you can delete.
+- **Uninstall:** close the app and delete its whole folder. That removes everything the app installed. Your finished audio stays in its output folder until you delete it. If you let setup switch on Windows long paths, that Windows setting stays as it is. If the app's folder has a very long path, or (on Windows) a name with non-English letters, Kokoro may have left a small link named `act-espeak-ng-…` in the computer's temporary folder, which you can delete.
 
 ## Voice samples
 
