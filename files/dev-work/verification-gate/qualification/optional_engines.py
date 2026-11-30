@@ -666,11 +666,24 @@ def held_records(root: Path):
 def voice_readiness_problems(root: Path) -> tuple[dict[str, str], list[str]]:
     """``({label: the panel's answer}, [problems])``: each voice asked of the panel's own readiness question with the panel's
     own seams (``epub2tts_gui.voice_readiness``: the engine, the model the voice loads, a clone's reference and transcript).
-    Cheap: no model is loaded and nothing is hashed in full that the production check would not hash itself.
+    The readiness probe requires a usable model record and checks reference paths structurally. The two held full
+    readings establish content.
 
     v0.8.2 Phase 9B-1U (Codex's 9B-1T C1): asked inside :func:`held_records` for the application at *root*, so every engine
     receipt and model verification record those checks read is read held, never by path."""
-    from tts import epub2tts_gui, qwen3_runtime, voice_registry
+    from tts import chatterbox_synth, epub2tts_gui, qwen3_runtime, voice_registry
+
+    def reference_available(path: Path) -> tuple[bool, str]:
+        problem = path_problem(root, path)
+        return (False, f"the reference recording {path.name} is not present as a safe file ({problem})") if problem else (True, "")
+
+    def qwen3(voice_id: str) -> tuple[bool, str]:
+        return qwen3_runtime.voice_availability(
+            voice_id, reference_check=lambda voice: reference_available(qwen3_runtime.reference_path(voice)))
+
+    def chatterbox(voice_id: str) -> tuple[bool, str]:
+        return chatterbox_synth.voice_availability(
+            voice_id, reference_check=lambda selected: reference_available(chatterbox_synth.reference_source_path(selected)))
 
     answers, problems = {}, []
     with held_records(root):
@@ -678,9 +691,8 @@ def voice_readiness_problems(root: Path) -> tuple[dict[str, str], list[str]]:
             for label in labels:
                 entry = voice_registry.get_voice(label)
                 ok, reason = epub2tts_gui.voice_readiness(
-                    entry, qwen3=qwen3_runtime.voice_availability,
-                    omnivoice=lambda voice_id: (False, "OmniVoice is not part of this scenario"),
-                    chatterbox=epub2tts_gui.chatterbox_status, local_assets=epub2tts_gui._default_local_assets)
+                    entry, qwen3=qwen3, omnivoice=lambda voice_id: (False, "OmniVoice is not part of this scenario"),
+                    chatterbox=chatterbox, local_assets=epub2tts_gui._default_local_assets)
                 answers[label] = "ready" if ok else str(reason)
                 if not ok:
                     problems.append(f"{engine} / {label}: the application would not run this voice: {reason}")
@@ -708,10 +720,10 @@ def receipts(root: Path, environments: dict[str, dict]) -> dict[str, dict]:
         why = path_problem(root, path)
         if why == "missing":
             return {"path": shown, "present": False}, None
-        reading = {"problem": why} if why else _read_held(root, path, keep=_RECORD_LIMIT if keep else 0)
+        reading = {"problem": why} if why else _read_held(root, path, keep=_RECORD_LIMIT)
         if "problem" in reading:
             return {"path": shown, "problem": reading["problem"]}, None
-        return {"path": shown, "sha256": reading["sha256"]}, reading.get("bytes")
+        return {"path": shown, "sha256": reading["sha256"]}, reading.get("bytes") if keep else None
 
     record = {}
     for engine, entry in environments.items():
@@ -782,7 +794,7 @@ def _read_held(root, target, *, keep: int = 0) -> dict:
     It judges every component itself: nothing here relies on a look made before it. A link, junction or unreadable component,
     a missing or irregular file, a file replaced between the look and the open, or an error while reading is a named
     problem, never a digest; every handle is released on every path. With *keep*, a file of at most *keep* bytes is also
-    returned (``"bytes"``) -- the exact bytes hashed, for a small record that is parsed.
+    returned (``"bytes"``) -- the exact bytes hashed. An oversized file is refused before reading, with a bounded check for growth.
 
     What this proves is what one reading read: the file's content at that moment, inside the application. Two readings that
     agree show the same content at those two moments; they do not show it never changed in between (during inference)."""
@@ -799,14 +811,18 @@ def _read_held(root, target, *, keep: int = 0) -> dict:
                     return {"problem": "replaced between the walk and the reading"}
                 if not stat.S_ISREG(held.st_mode):
                     return {"problem": "not a regular file"}
+                if keep and held.st_size > keep:
+                    return {"problem": f"{held.st_size} bytes, more than a record may hold ({keep})"}
                 digest, size = hashlib.sha256(), 0
                 while True:
-                    block = os.read(fd, 1 << 20)
+                    block = os.read(fd, min(1 << 20, keep + 1 - size) if keep else 1 << 20)
                     if not block:
                         break
-                    digest.update(block)
                     size += len(block)
-                    if keep and size <= keep:
+                    if keep and size > keep:
+                        return {"problem": f"more than a record may hold ({keep} bytes)"}
+                    digest.update(block)
+                    if keep:
                         kept.append(block)
             finally:
                 _close_held(fd)
@@ -994,7 +1010,9 @@ def body(run: common.Scenario) -> None:
     card = gpu()
     watched = watched_folders(root, environments)
     before = {name: fingerprint(path) for name, path in watched.items()}
-    readiness, _unready = voice_readiness_problems(root)
+    readiness, unready = voice_readiness_problems(root)
+    if unready:
+        raise common.Blocked(f"voice readiness changed before the samples could start: {unready}")
     voices = {label: {**voice, "readiness": readiness[label],
                       "files": sorted(_shown(Path(p), root) for p, f in files.items() if label in f["voices"] and f["role"] != "cache")}
               for label, voice in voice_identities().items()}

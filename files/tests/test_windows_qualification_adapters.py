@@ -3087,16 +3087,41 @@ def test_a_model_whose_verification_record_names_another_version_is_refused_as_t
     assert answers["Qwen3 - Ryan"] != "ready"
 
 
-def test_a_reference_recording_replaced_by_another_is_refused_as_the_app_refuses_it(oe, app_root, monkeypatch):
-    from tts import chatterbox_synth
+def test_prerequisites_defer_reference_content_to_the_held_full_read(oe, app_root, monkeypatch):
+    from tts import chatterbox_synth, epub2tts_gui, qwen3_runtime
 
     _ready(monkeypatch)
+    monkeypatch.setattr(epub2tts_gui, "_default_local_assets", lambda *args: (True, ""))
+    monkeypatch.setattr(qwen3_runtime, "model_status", lambda key: (True, ""))
+    monkeypatch.setattr(qwen3_runtime, "load_transcript", lambda voice_id: qwen3_runtime.Transcript(True, "inert", "ok"))
     for voice_id in ("chatterbox-female-1", "chatterbox-male-3"):
         path = chatterbox_synth.reference_source_path(voice_id)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"RIFF another recording")
-    answers, _problems = oe.voice_readiness_problems(app_root)
-    assert "does not match" in answers["Chatterbox - Female 1"] and "does not match" in answers["Chatterbox - Male 3"]
+    files = {str(chatterbox_synth.reference_source_path(voice_id)): {
+                 "sha256": chatterbox_synth.get_reference_voice(voice_id).source_sha256, "size": None,
+                 "role": "reference", "voices": [voice_id]}
+             for voice_id in ("chatterbox-female-1", "chatterbox-male-3")}
+    voice = qwen3_runtime.get_voice("qwen3-male-2")
+    target = qwen3_runtime.reference_path(voice)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(b"RIFF another recording")
+    files[str(target)] = {"sha256": voice.reference_sha256, "size": None}
+
+    def unexpected_hash(path):
+        pytest.fail(f"ordinary reference read: {path}")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(chatterbox_synth, "sha256_of", unexpected_hash)
+        patch.setattr(qwen3_runtime, "sha256_file", unexpected_hash)
+        answers, _problems = oe.voice_readiness_problems(app_root)
+        assert answers["Chatterbox - Female 1"] == answers["Chatterbox - Male 3"] == "ready"
+        if sys.platform == "win32":
+            assert answers["Qwen3 - Male 2"] == "ready"
+        reading = oe.content_identity(files, root=app_root)
+        assert len(oe.content_problems(files, reading, app_root)) == 3
+    assert "does not match" in chatterbox_synth.voice_availability("chatterbox-female-1")[1]
+    assert "does not match" in qwen3_runtime.reference_status(voice)[1]
 
 
 def _prerequisites_seams(oe, monkeypatch, tmp_path, *, environments=None, readiness=None):
@@ -3266,3 +3291,135 @@ def test_the_chatterbox_conditionals_cache_is_protected_by_its_own_content(oe, a
     (cache / "female-1.pt").write_bytes(b"CONDITIONALS" * 32)  # rewritten in place, the same size
     after = oe.content_identity(files, root=app_root)
     assert any("female-1.pt" in change for change in oe.content_changes(before, after, app_root))
+
+
+@pytest.mark.parametrize("accounting", [(1, 1), OSError("accounting unavailable")])
+def test_refusal_cleanup_requires_proof_that_the_operation_job_is_empty(fc, accounting):
+    operation = _OpJob([], accounting=[accounting])
+    record = fc._refusal_cleanup(None, operation)
+    assert record["job"]["release"]["ok"] is True
+    assert record["complete"] is False and record["unresolved"]
+
+
+@pytest.mark.parametrize("set_raises", [False, True])
+@pytest.mark.parametrize("closed", [False, True])
+def test_failed_job_initialization_checks_release_and_keeps_an_unreleased_owner(fc, monkeypatch, closed, set_raises):
+    from tts import qwen3_process
+
+    class Kernel:
+        calls = []
+
+        def CreateJobObjectW(self, *_args):
+            return 29
+
+        def SetInformationJobObject(self, *_args):
+            if set_raises:
+                raise OSError("SetInformationJobObject failed in the stand-in")
+            return 0
+
+        def QueryInformationJobObject(self, *_args):
+            return 1
+
+        def CloseHandle(self, handle):
+            self.calls.append(handle)
+            return int(closed)
+
+    k = Kernel()
+    monkeypatch.setattr(fc, "_unreleased_operations", [])
+    monkeypatch.setattr(qwen3_process, "_kernel32", lambda: k)
+    with pytest.raises(fc.OwnershipUnavailable, match="SetInformationJobObject") as err:
+        fc.launch_owned(["inert"], windows=True, popen=lambda *a, **kw: pytest.fail("process creation"))
+    assert k.calls == [29]
+    assert err.value.cleanup["job"]["release"]["ok"] is closed
+    assert err.value.cleanup["complete"] is closed
+    if not closed:
+        owner, = fc._unreleased_operations
+        assert owner.job.handle == 29 and owner.job._k is k
+
+
+def test_unfinished_stop_watcher_cannot_release_the_operation_or_change_terminal_evidence(fc, copy, monkeypatch):
+    import threading
+
+    entered, finish = threading.Event(), threading.Event()
+    job = _OpJob([])
+    boot = _Bootstrap()
+    seam = _seam(fc, boot, copy, stop_bound_s=1.0)
+    monkeypatch.setattr(fc, "WATCHER_JOIN_S", 0.01)
+
+    def watch(_command):
+        entered.set()
+        finish.wait(2)
+        seam._observations["requested"] = True
+
+    def runner(command, env, log, launch):
+        seam._operation = job
+        assert entered.wait(2)
+        return 0
+
+    monkeypatch.setattr(seam, "_watch", watch)
+    seam._real = runner
+    try:
+        boot._pip(*_base_sync(copy), lambda line: None)
+        assert seam.stop["watcher_finished"] is False
+        assert seam.stop["operation_job"]["unresolved"]
+        assert job.closed == 0
+        assert seam.stop["outcome"] != fc.TERMINATED
+    finally:
+        finish.set()
+        seam._watcher.join(2)
+    assert "requested" not in seam.stop
+
+
+@pytest.mark.parametrize("damage", ["missing", "stale", "malformed", "refused", "current"])
+def test_qualification_prerequisites_never_hash_models_when_a_record_cannot_vouch_for_them(
+        oe, app_root, monkeypatch, damage):
+    import hashlib
+
+    from tts import model_assets
+
+    paths = _records_app(oe, app_root, monkeypatch)
+    record = paths["kokoro-models"]
+    assets = model_assets.kokoro_set()
+    name = next(iter(assets.files))
+    payload = b"synthetic model"
+    monkeypatch.setitem(assets.files, name, (len(payload), hashlib.sha256(payload).hexdigest()))
+    target = model_assets.snapshot_dir(assets).joinpath(*name.split("/"))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(payload)
+    if damage == "missing":
+        record.unlink()
+    elif damage in ("stale", "current"):
+        mtime = target.stat().st_mtime_ns if damage == "current" else 0
+        record.write_text(json.dumps({"repo": assets.repo, "revision": assets.revision, "files": {
+            name: {"size": len(payload), "sha256": hashlib.sha256(payload).hexdigest(), "mtime_ns": mtime}}}),
+            encoding="utf-8")
+    elif damage == "malformed":
+        record.write_text("{", encoding="utf-8")
+    else:
+        original_read = oe._read_held
+        monkeypatch.setattr(oe, "_read_held", lambda root, path, **kw:
+                            {"problem": "inert held refusal"} if path == record else original_read(root, path, **kw))
+    monkeypatch.setattr(model_assets, "kokoro_set", lambda: assets)
+    traced = []
+    hash_model = model_assets._sha256
+    monkeypatch.setattr(model_assets, "_sha256", lambda path, size, mtime:
+                        (traced.append(path), hash_model(path, size, mtime))[1])
+    oe.prerequisites(app_root)
+    assert traced == [], traced
+    with oe.held_records(app_root):
+        state, _reason = model_assets.assess(assets, [name])[name]
+        assert state == (model_assets.READY if damage == "current" else model_assets.UNVERIFIED)
+    assert traced == []
+    assert model_assets.assess(assets, [name])[name][0] == model_assets.READY
+    assert traced == ([] if damage == "current" else [target]), "production retains its fallback"
+
+
+def test_oversized_small_records_are_refused_before_reading_their_contents(oe, app_root, monkeypatch):
+    target = app_root / "record.json"
+    target.write_bytes(b"x" * (oe._RECORD_LIMIT + 1))
+    calls = []
+    read = os.read
+    monkeypatch.setattr(os, "read", lambda fd, count: (calls.append(count), read(fd, count))[1])
+    with pytest.raises(oe.RecordRefused):
+        oe.held_record_reader(app_root)(target)
+    assert calls == []

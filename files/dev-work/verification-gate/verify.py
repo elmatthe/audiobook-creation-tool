@@ -2124,6 +2124,7 @@ def candidate_expectation(kind: str, runner: str, context: dict, semantics, star
             return {**bound, "unavailable": "the policy this run applies is not the candidate's committed policy"}
         source = Path(scratch) / "src"
         manifest = candidate_source.extract(repo_root, tree, source)
+        driver = candidate_source.committed_file(repo_root, tree, candidate_source.DRIVER)
     except (candidate_source.SourceUnavailable, OSError, ValueError) as exc:
         return {**bound, "unavailable": f"the candidate's committed source could not be extracted exactly: {exc}"[:1000]}
     pycache, work = Path(scratch) / "pyc", Path(scratch) / "w"
@@ -2131,15 +2132,15 @@ def candidate_expectation(kind: str, runner: str, context: dict, semantics, star
     work.mkdir()
     sites = derivation_sites()
     command = [sys.executable, *candidate_source.ISOLATION, "-X", f"pycache_prefix={pycache}",
-               str(source.joinpath(*candidate_source.DRIVER.split("/"))), runner,
+               "-c", candidate_source.LOAD_DRIVER, str(source.joinpath(*candidate_source.DRIVER.split("/"))), runner,
                *(item for site in sites for item in ("--site", site))]
     flags = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if sys.platform == "win32" else {}
     try:
-        proc = run(command, cwd=str(work), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                   timeout=EXPECTATION_TIMEOUT_S, stdin=subprocess.DEVNULL, **flags)
+        proc = run(command, cwd=str(work), env=env, capture_output=True, input=driver,
+                   timeout=EXPECTATION_TIMEOUT_S, **flags)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {**bound, "unavailable": f"the isolated derivation could not finish ({type(exc).__name__})"}
-    lines = [line for line in (proc.stdout or "").splitlines() if line.strip()]
+    lines = [line for line in (proc.stdout or b"").splitlines() if line.strip()]
     try:
         report = json.loads(lines[-1], object_pairs_hook=_no_duplicate_fields) if proc.returncode == 0 and lines else None
     except ValueError:
@@ -2162,6 +2163,7 @@ def candidate_expectation(kind: str, runner: str, context: dict, semantics, star
     proof = report["provenance"]
     derivation = {
         "source": candidate_source.SOURCE, "tree": tree, "files": len(manifest),
+        "inputs": runstore.scenario_semantics.DERIVATION_INPUTS,
         "manifest_sha256": candidate_source.manifest_digest(manifest),
         "policy_sha256": hashlib.sha256(committed).hexdigest(),
         "isolation": [*candidate_source.ISOLATION, "pycache_prefix"],

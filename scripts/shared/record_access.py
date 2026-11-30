@@ -28,6 +28,11 @@ from typing import Callable, Iterator, Optional
 _READER: contextvars.ContextVar[Optional[Callable[[Path], bytes]]] = contextvars.ContextVar("act_record_reader", default=None)
 
 
+def using_reader() -> bool:
+    """Whether the caller requires protected record access in this context."""
+    return _READER.get() is not None
+
+
 def read_bytes(path) -> bytes:
     """The bytes of the record at *path*: through the reader of the current :func:`reading_through` block if there is one
     (its refusal propagates as the ``OSError`` it raised), otherwise the ordinary read. Raises ``OSError`` either way."""

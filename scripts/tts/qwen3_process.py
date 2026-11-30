@@ -147,17 +147,26 @@ class JobEnd:
 class ProcessJob:
     """A Windows Job Object that kills all of its members when terminated or closed."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, initialization_failed=None) -> None:
         self._k = _kernel32()
         self.handle = self._k.CreateJobObjectW(None, None)
         if not self.handle:
             raise OSError(ctypes.get_last_error(), "CreateJobObjectW failed")
-        limits = _ExtendedLimits()
-        limits.BasicLimitInformation.LimitFlags = _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-        if not self._k.SetInformationJobObject(self.handle, _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS,
-                                               ctypes.byref(limits), ctypes.sizeof(limits)):
+        try:
+            limits = _ExtendedLimits()
+            limits.BasicLimitInformation.LimitFlags = _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            configured = self._k.SetInformationJobObject(self.handle, _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS,
+                                                          ctypes.byref(limits), ctypes.sizeof(limits))
+        except BaseException:
+            if initialization_failed is not None:
+                initialization_failed(self)
+            raise
+        if not configured:
             error = ctypes.get_last_error()
-            self.close()
+            if initialization_failed is None:
+                self.close()
+            else:
+                initialization_failed(self)
             raise OSError(error, "SetInformationJobObject failed")
 
     def assign(self, proc: subprocess.Popen) -> None:

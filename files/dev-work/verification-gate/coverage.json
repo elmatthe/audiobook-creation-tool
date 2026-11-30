@@ -27436,6 +27436,7 @@
         "fresh-windows and optional-engines are judged by semantic contracts too (v0.8.2 Phase 9B-1S, the independent Phase 9B-1F re-verification, finding 9B-1F-A1): each exact contract names its semantic identity (fresh-windows/1, optional-engines/1) and runstore.exact_scenario_problems applies helpers/scenario_semantics.validate -- pure predicates the runners share -- to the retained facts, both when the gate first judges the scenario and when the public reader judges sealed evidence. Every claim is derived again from the children's own records, the runner's recorded observations (check facts), the archive, the samples, the source texts and identity.json: a contradiction refuses the PASS whatever its label says, a check no rule judges refuses it, an unknown semantic identity or malformed facts are controlled diagnostics, and a PASS sealed under the Revision 27 contract (no semantic identity) stays historical and cannot qualify the current candidate. B's stop is credited only when the scoped production stop terminated that very operation with SCOPED_STOP_EXIT_CODE and the held handle reports exactly that code under the same complete identity (anything else is named: unresolved, never accepted); Scenario C's failure only as production's own cache-miss diagnosis of that base sync followed directly by the refused question it leads to (ordered events, no online sync anywhere); the next start by the state it found (unproved files hold importable packages and are still unfinished), the launcher's route and its readiness proofs; optional-engines' protected files by a walk from the application folder that follows no reparse point and two complete readings kept in identity.json, with the conditionals cache inventoried apart before and after.",
         "A quick run executes no test by design (v0.8.2 Phase 9B-1S): its sealed PASS reads PASS only on its own legitimate evidence -- the sealed selection.json is a quick plan of known static checks that selects no test, journey or scenario, each of those checks is one required PASS, pytest, guarded and acceptance are NOT APPLICABLE, nothing was collected or executed, and source-identity and tree passed (runstore._quick_problems). Every other mode still needs executed tests.",
         "fresh-windows' stopped sync is owned before it runs (v0.8.2 Phase 9B-1T, Codex's 9B-1S finding B1; semantic contracts fresh-windows/2 and /3): fresh_copy.launch_owned makes the operation's own Job Object (the copy's ProcessJob, kill on close), reads back that it permits no breakaway, creates the sync suspended, assigns it and proves its membership (IsProcessInJob) before resuming it; any failure before the resume ends the unrun process, releases the job and refuses the operation. The job nests in the qualification's own job (measured natively: a direct member is refused breakaway; a child that breaks away from the venv launcher's own nested job stays a member of the operation's job). The RunnerSeam starts only the intended base sync that way, then reads the operation job's own accounting and releases it on every path. The stop is credited only with the ownership proved before execution and found by the production stop (else ownership-unproved), and the operation's job must have been terminated, counted no active process after the runner returned and been released -- kept apart from the end-of-step qualification job (tree), from resource release (never claimed) and from scratch cleanup. fresh-windows/1 records are read as sealed.",
+        "Revision 34: fresh-windows/4 also refuses success beside a refusal or a retained handle. Refusal cleanup needs a reaped process, empty accounting and checked release. Initialization failure after acquisition is recorded, and a watcher timeout retains the operation owner until exit. optional-engines/4 requires the driver and consumed metadata bytes to match committed blobs. Readiness requires usable model records, bounds small record reads and defers reference content to the two held full readings. Older semantic identities retain their sealed rules.",
         "The operation job's evidence is complete and truthful (v0.8.2 Phase 9B-1U, Codex's 9B-1T finding B1; semantic contract fresh-windows/3): OperationJob.close releases the job's handle through the job's own kernel interface and reads CloseHandle's answer -- FALSE raises ReleaseFailed (GetLastError and the handle) and the handle is kept, never forgotten; the runner records release {checked, ok, error[, handle]}, closed only on a checked success, and lists a refused release in unresolved. A refused launch keeps its primary error and records its cleanup apart (_refusal_cleanup: the never-resumed process ended through its own handle and reaped, the job's own accounting, a checked release, each on its own; complete only when the process is reaped and the job released; closing the job is never counted on to end a process whose membership was not established; the outer qualification job stays a separate boundary). A copy runner without the owned-launch seam (or an unreadable signature) is never asked to start the intended sync (-1, recorded): no ordinary Popen, taskkill tree or unscoped stop. On every path the watcher is joined before the operation is released, and the runner's failure, the watcher's end and the outcome are recorded before a failure propagates. fresh-windows/3 refuses a termination beside its own error, accounting without its lifetime count (1..4096, never below active) or its settle time inside its recorded bound, a release not checked or not a success or beside a close_error, and any unresolved cleanup; fresh-windows/2 records are read as sealed and cannot qualify the current candidate.",
         "optional-engines' protected reads hold what they walk (v0.8.2 Phase 9B-1T, Codex's 9B-1S finding C1: a validated ancestor replaced by a junction between the walk and the reading redirected it out of the application): every folder from the volume's root down -- the application folder among them -- is opened without following it, judged by its own handle and held (on Windows without delete sharing, work_area's _pin_chain pattern with no anchor followed; elsewhere openat), the file is opened in its held folder without following it (shared for reading only on Windows), must be the file looked at and a regular one, and is read and hashed through that one descriptor; every handle is released on every path. Pinned files and references, the conditionals cache listing, engine receipts (digest, and the lock parsed from the bytes hashed) and model verification records all go this way. A redirected out-of-root file is never read or hashed. Equal readings show the same content at two moments, not continuous immutability.",
         "optional-engines PASS evidence is anchored to the candidate's own production assets (v0.8.2 Phase 9B-1T, Codex's 9B-1S findings A1/C1: a same-count, internally consistent substituted asset set -- other reference paths, swapped associations, another registry voice id, another consistent model SHA-256, an unrelated consistent lock -- was accepted by both the initial validator and the sealed reader). Before the scenario starts, and only from a working tree that is exactly its commit, the gate runs the runner's own derivation (optional_engines.py --expected-assets: the voice registry, the model and reference pins, the Qwen3 manifest, the engine registry and each engine project's lock identity; no model, recording or installed environment is opened and no engine is imported), binds it to the run's HEAD, Git tree, policy digest and semantic identity with its canonical SHA-256, records it with the contract it seals, and never starts the scenario without one (BLOCKED). The contract optional-engines/2 names the expectation (optional-engines-assets/1): the initial validator and the sealed reader both require it bound to exactly this candidate, and the semantic rule compares every voice's engine, registry id and files, every pinned file's path, engine, role, voices, size and SHA-256 (none missing, none extra), every engine's environment and interpreter, every receipt's path and lock, and every model record's path with it. optional-engines/1 records read as sealed and cannot qualify the current candidate; no old record is revalidated against the current manifests.",
@@ -28550,7 +28551,43 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_windows_qualification_adapters.py::test_a_reference_recording_replaced_by_another_is_refused_as_the_app_refuses_it"
+            "test": "files/tests/test_windows_qualification_adapters.py::test_prerequisites_defer_reference_content_to_the_held_full_read"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_refusal_cleanup_requires_proof_that_the_operation_job_is_empty"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_failed_job_initialization_checks_release_and_keeps_an_unreleased_owner"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_unfinished_stop_watcher_cannot_release_the_operation_or_change_terminal_evidence"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_qualification_prerequisites_never_hash_models_when_a_record_cannot_vouch_for_them"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_oversized_small_records_are_refused_before_reading_their_contents"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_restored_fixture_metadata_is_judged_by_the_bytes_the_derivation_consumed"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_restoring_a_substituted_driver_file_does_not_give_it_execution_authority"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_complete_operation_evidence_cannot_claim_both_release_and_ownership_or_refusal"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_version_three_optional_engines_record_retains_its_original_derivation_rules"
           },
           {
             "kind": "behavior",
@@ -32176,7 +32213,7 @@
     "scripts/shared/output_paths.py": "eba1ef6ddb1aa05f7d337785fe2b9aecd040b77794a956a1d9a54de37c0fdcca",
     "scripts/shared/paths.py": "dce964e71e62245e638b70ac829c5e24780d7bc699faf9fc8ae1eecfbe6293f3",
     "scripts/shared/preferences_ui.py": "9656396f629493d8566e8b158afb536a9a422137ccfd2b0a954115e184c04f8b",
-    "scripts/shared/record_access.py": "1989cd8884124705d4493403c0b5378d7df027e6cbe94321b3cc893366d1e19d",
+    "scripts/shared/record_access.py": "0ff1a2d7452af5ebe0d45475bb38e71021f03dade89cd17392f5bd0ce3e27990",
     "scripts/shared/release.py": "08b761ed3cd71fd28fc207900b1dbc96da740ce97d2699b47b54c66b70e3d637",
     "scripts/shared/settings.py": "2f564a150ce9b5f0dce110d711e54e8c00f18dc59a017d59e31936bcc136f84f",
     "scripts/shared/source_readback.py": "73b639ed4777cc1047fc40b7893c9dd292a112fe6ec7fb50a4b51991af0712a8",
@@ -32191,7 +32228,7 @@
     "scripts/tts/__init__.py": "ae2a96121ae6db400b4330367485b2bd6c4d1deaccbe749f13b05b5d43e1a4ea",
     "scripts/tts/audio_tail.py": "3b4a53ef3f58953994013992890fca8261a6637f35fc3f2833f3e023993a4442",
     "scripts/tts/batch_convert.py": "6ca71519fae1dc51bb4e5e3538200fdfa219bce1b247580678f7f751cd6e268d",
-    "scripts/tts/chatterbox_synth.py": "20ba608562c97f4b6f4acd7f33b806a59f8a7adbdc81af601294effc903f1da5",
+    "scripts/tts/chatterbox_synth.py": "d7c25d54d63c8ca6e6fa43b978ef1ce6399ff091a7db56415ad15e887a956c80",
     "scripts/tts/clone_references.py": "5689b426c10557d8d22425c93a62e371f3c35fc254388b4531407003245b4179",
     "scripts/tts/disk_assembly.py": "ce3743e7fcb44512fea35684371264a1cb1c00ac0cedba1933c52f4614842951",
     "scripts/tts/edge_failures.py": "6935863a33eb1da68cd0521db5b2c0198b28aeae05b36832322303c281a6e2d5",
@@ -32207,7 +32244,7 @@
     "scripts/tts/kokoro_synth.py": "f673d839aa52fd6544d93fe8b26b1fb1fb282cae608ee7566f09fb7915725da0",
     "scripts/tts/local_engine_host.py": "bcd8cc4b9f2c12127d0a7c008e9ee33324eb32a50454b9efa801d75fc9fd53c7",
     "scripts/tts/local_engine_worker.py": "772eb6298483867d57b42cbe9441bf06328f9bda53307bc4bccf388975638702",
-    "scripts/tts/model_assets.py": "ec08c6e93edecfcbafe35451cbf0a3651631f4b331dc40f50256dbd710a56b93",
+    "scripts/tts/model_assets.py": "312d4b395c6201af57b69a6f722a75f748fbe1f2084638cdfbfff49a472a9a97",
     "scripts/tts/omnivoice_runtime.py": "ca671fb3c5270d6c1576dd9fafe440fe9ba956adcafb011e6a83fa300f08c940",
     "scripts/tts/omnivoice_setup.py": "19ccb3f0dd70e314deda6f87572c8c3c66f5dc62e0ea598d788f6c6b20db78d2",
     "scripts/tts/omnivoice_synth.py": "260f37cf0a5b8877fcb689251dd10db2196ed37dce9ab3a664b3c0dc322f5c73",
@@ -32224,8 +32261,8 @@
     "scripts/tts/qwen3_clone_setup.py": "58d4109a90738a13cafb5c4ab14a4fb7deebf04d07baa905ab78df2d90049471",
     "scripts/tts/qwen3_clone_setup_ui.py": "a987c97ecb77ac9ae162ebea4784e08104fdc63a2e2589fdb786fabf8554e4b2",
     "scripts/tts/qwen3_install_ui.py": "c35b9278ef2e2338385a6f4e7a01bea9bdee10f718116ec086d98103889185c0",
-    "scripts/tts/qwen3_process.py": "6c3e596aec2b94ae3736caaf63d4bf02fe32328b147ee0e1642e4310caf95b5c",
-    "scripts/tts/qwen3_runtime.py": "3662cfb41f4e578b2bddc88c1523964586778eca89e21427f8e565f82a7a19e0",
+    "scripts/tts/qwen3_process.py": "1ae33254ed217127101b2a401a59f8c5151cff77f5a160d5818a5a93151ae46d",
+    "scripts/tts/qwen3_runtime.py": "2aecc27d4a1c991dd19eeb697a3f3ce2b7fee5b8581088b8bc6937050dd9850e",
     "scripts/tts/qwen3_setup.py": "128aca694830d178f26620152360550ba40a5ae8914c3c683c844fe4e98794f1",
     "scripts/tts/qwen3_synth.py": "5268d3b7e2a8096de6696d75c6056b04ca124ffd04d3773ee87f5aa3689687aa",
     "scripts/tts/qwen3_wheels.py": "14029b622bc0db4769ed3f2f65765e558337dd4b6537333d1f75efa0ae4c09f8",

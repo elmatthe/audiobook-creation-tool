@@ -96,7 +96,7 @@
       "pass_requires": {
         "exact": {
           "platform": "win32",
-          "semantics": "optional-engines/3",
+          "semantics": "optional-engines/4",
           "expectation": "optional-engines-assets/1",
           "identity": [
             "offline_boundary",
@@ -199,7 +199,7 @@
       "pass_requires": {
         "exact": {
           "platform": "win32",
-          "semantics": "fresh-windows/3",
+          "semantics": "fresh-windows/4",
           "identity": [
             "archive",
             "offline_boundary"

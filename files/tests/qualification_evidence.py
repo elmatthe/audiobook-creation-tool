@@ -483,6 +483,8 @@ def bound_expectation(assets: dict, *, semantics: str, head: str = HEAD, tree: s
               "assets": assets, "sha256": expectation_digest(assets)}
     if semantics not in UNDERIVED:
         record["derivation"] = derivation_record(tree)
+        if semantics == "optional-engines/4":
+            record["derivation"]["inputs"] = "consumed-git-blobs"
     return record
 
 

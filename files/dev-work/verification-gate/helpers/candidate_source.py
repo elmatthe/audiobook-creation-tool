@@ -41,6 +41,13 @@ DRIVER = "files/dev-work/verification-gate/helpers/derive_expectation.py"
 ISOLATION = ("-I", "-S", "-B")
 #: The record's own name for this kind of derivation.
 SOURCE = "candidate-git-tree"
+
+# The driver path gives its location for imports. Only the bytes received on stdin are compiled.
+LOAD_DRIVER = (
+    "import hashlib, sys; path = sys.argv.pop(1); sys.argv[0] = path; data = sys.stdin.buffer.read(); "
+    "oid = hashlib.sha1(b'blob %d\\0' % len(data) + data).hexdigest(); "
+    "exec(compile(data, path, 'exec'), {'__name__': '__main__', '__file__': path, '_driver_blob': oid})"
+)
 _REGULAR = ("100644", "100755")
 _NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 

@@ -152,6 +152,9 @@ OPERATION_SETTLE_S = 5.0
 UNSTARTED_WAIT_S = 15.0
 #: How long the stop's watcher may take to finish once the runner has returned, before the operation is released.
 WATCHER_JOIN_S = 5.0
+# Keep the actual owners until this scenario process exits. A timed-out watcher may still be
+# using its job. For a failed CloseHandle, a saved number alone is no basis for retrying.
+_unreleased_operations: list = []
 
 
 class OperationJob:
@@ -206,7 +209,7 @@ class OperationJob:
         """Release the job's handle, checked (v0.8.2 Phase 9B-1U, Codex's 9B-1T B1): ``CloseHandle`` is called through the
         job's own kernel interface and its answer is read. FALSE raises :class:`ReleaseFailed` (``GetLastError`` and the
         handle's value) and the handle is KEPT -- the only reference to the job is never discarded, so an unresolved
-        release stays visible and can be retried. Releasing an already released job does nothing. Production's
+        release stays visible. Releasing an already released job does nothing. Production's
         ``ProcessJob.close`` (the voice workers' retirement), which discards that answer, is not used and is unchanged."""
         handle = getattr(self.job, "handle", None)
         if not handle:
@@ -227,9 +230,11 @@ def release_record(operation) -> dict:
     try:
         operation.close()
     except ReleaseFailed as exc:
+        _unreleased_operations.append(operation)
         return {"checked": True, "ok": False, "error": exc.errno, "handle": exc.handle}
     except Exception as exc:  # noqa: BLE001 - recorded; the release is then unresolved
-        return {"checked": True, "ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        _unreleased_operations.append(operation)
+        return {"checked": False, "ok": False, "error": f"{type(exc).__name__}: {exc}"}
     return {"checked": True, "ok": True, "error": None}
 
 
@@ -252,7 +257,7 @@ def _refusal_cleanup(proc, operation, *, wait_s: float = UNSTARTED_WAIT_S) -> di
     handle and reap it, read what the operation's job counted, then release the job -- each step recorded on its own,
     never inferred from another. Closing the job is not counted on to end the process: its membership may never have been
     established (an assignment or membership refusal). The outer qualification job stays a separate boundary and is not
-    claimed here. ``complete`` only when the process (if one was made) is reaped AND the job was released; otherwise
+    claimed here. ``complete`` only with a reaped process (if made), verified empty accounting and checked release; otherwise
     ``unresolved`` names what is not proved."""
     record: dict = {"process": None, "job": {}, "unresolved": []}
     if proc is not None:
@@ -274,8 +279,12 @@ def _refusal_cleanup(proc, operation, *, wait_s: float = UNSTARTED_WAIT_S) -> di
     try:
         active, ever = operation.accounting()
         record["job"]["accounting"] = {"active": int(active), "ever": int(ever)}
+        if active != 0:
+            record["unresolved"].append(f"the operation's Job Object still counted {active} active processes")
     except Exception as exc:  # noqa: BLE001 - recorded
-        record["job"]["accounting"] = {"problem": f"{type(exc).__name__}: {exc}"}
+        problem = f"{type(exc).__name__}: {exc}"
+        record["job"]["accounting"] = {"problem": problem}
+        record["unresolved"].append(f"the operation's Job Object accounting could not be read ({problem})")
     record["job"]["release"] = release_record(operation)
     if not record["job"]["release"]["ok"]:
         record["unresolved"].append(f"the operation's Job Object was not released ({record['job']['release']['error']})")
@@ -296,17 +305,30 @@ def launch_owned(command, *, job_factory=None, popen=None, resume=None, windows:
     primary error, unchanged; what ending the never-resumed process and releasing its job showed is its ``cleanup``
     (:func:`_refusal_cleanup`: kill, reap, the job's accounting and a checked release, each recorded), never assumed
     complete. A job that could not be made (``ProcessJob``'s own constructor failed) holds no process and raises no
-    success: it is refused as before, with nothing to clean up here."""
+    success. If a handle was acquired before initialization failed, its cleanup is recorded as well."""
     if not (sys.platform == "win32" if windows is None else windows):
         raise OwnershipUnavailable("an operation-owned Job Object is a Windows mechanism; the operation was not started")
-    if job_factory is None:
-        from tts import qwen3_process
+    initialization_cleanup = None
 
-        job_factory = lambda: OperationJob(qwen3_process.ProcessJob())  # noqa: E731
+    def initialization_failed(job) -> None:
+        nonlocal initialization_cleanup
+        initialization_cleanup = _refusal_cleanup(None, OperationJob(job))
+
     try:
-        operation = job_factory()
-    except OSError as exc:
-        raise OwnershipUnavailable(f"no Job Object could be made for the operation ({exc}); it was not started") from exc
+        if job_factory is None:
+            from tts import qwen3_process
+
+            operation = OperationJob(qwen3_process.ProcessJob(initialization_failed=initialization_failed))
+        else:
+            operation = job_factory()
+    except Exception as exc:
+        refusal = OwnershipUnavailable(f"no Job Object could be made for the operation ({exc}); it was not started")
+        refusal.cleanup = initialization_cleanup
+        raise refusal from exc
+    except BaseException as exc:
+        if initialization_cleanup is not None:
+            exc.add_note(f"fresh_copy.launch_owned initialization cleanup: {json.dumps(initialization_cleanup)}")
+        raise
     proc = None
     try:
         try:
@@ -394,6 +416,7 @@ class RunnerSeam:
         self.refused: list = []
         self.stop: dict = {}
         self._watcher = None
+        self._observations: dict = {}
         self._observed = None
         self._operation = None
         self._done = threading.Event()
@@ -451,13 +474,20 @@ class RunnerSeam:
             result = self._real(command, env, heard, launch=self._launch)
         except BaseException as exc:  # noqa: BLE001 - re-raised below, once the terminal observations are recorded
             failure = exc
-        # Every path, in this order (v0.8.2 Phase 9B-1U): the watcher is released and given its bound to finish (it may be
-        # inside the production stop, which uses the operation's job), then the operation is released, then what happened
-        # is recorded -- a failed runner included -- and only then does a failure propagate.
+        # The watcher may be inside the production stop. Use its observations and release the job only after it joins.
+        # A timeout leaves the owner held to process exit and the terminal record independent of the watcher.
         self._done.set()  # the sync is over: a watcher that has not seen it running never will
         self._watcher.join(WATCHER_JOIN_S)
-        self.stop["watcher_finished"] = not self._watcher.is_alive()
-        self._release_operation()
+        watcher_finished = not self._watcher.is_alive()
+        self.stop["watcher_finished"] = watcher_finished
+        if watcher_finished:
+            self.stop.update(self._observations)
+            self._release_operation()
+        else:
+            facts = self.stop.setdefault("operation_job", {})
+            facts.setdefault("unresolved", []).append("the stop watcher is still using or may use the operation's Job Object")
+            if self._operation is not None:
+                _unreleased_operations.append(self._operation)
         if failure is None:
             entry["answer"] = result
             entry["cache_miss"] = self.cache_miss(said)
@@ -465,7 +495,7 @@ class RunnerSeam:
             self.stop["runner_error"] = f"{type(failure).__name__}: {failure}"[:400]
         self.stop["runner_answered"] = result
         self.stop["runner_stopped_code"] = getattr(self.bootstrap, "PIP_STOPPED", None)
-        observed = self._observed
+        observed = self._observed if watcher_finished else None
         if observed is not None:
             # Read from the observed operation's own handle, which the runner waited on: its exit status, and its identity
             # again, so the status is known to be that process's.
@@ -550,7 +580,7 @@ class RunnerSeam:
                 self._observe_and_stop(proc)
                 return
             time.sleep(self.poll_s)
-        self.stop.update(observed=False, timed_out=not self._done.is_set(), ended_unseen=self._done.is_set())
+        self._observations.update(observed=False, timed_out=not self._done.is_set(), ended_unseen=self._done.is_set())
 
     def _observe_and_stop(self, proc) -> None:
         """Hold the one observed ``Popen``, read its identity, and ask the production stop to end exactly that operation."""
@@ -558,22 +588,23 @@ class RunnerSeam:
         seen = self.identity(proc)
         running = proc.poll() is None
         owned = isinstance(seen, dict) and seen.get("pid") == getattr(proc, "pid", None)
-        self.stop.update(observed=True, pid=getattr(proc, "pid", None), identity=seen, owned_by_setup=owned,
-                         running_when_seen=running, asked_at=round(time.monotonic(), 3))
+        self._observations.update(observed=True, pid=getattr(proc, "pid", None), identity=seen, owned_by_setup=owned,
+                                  running_when_seen=running, asked_at=round(time.monotonic(), 3))
         if not (owned and running):
-            self.stop["requested"] = False
+            self._observations["requested"] = False
             return
         facts: dict = {}
         try:
             said = self.bootstrap.request_setup_stop(only=proc, record=facts)
         except TypeError as exc:  # a copy whose production stop cannot be scoped to one operation: nothing is asked
-            self.stop.update(requested=False, production={"error": f"the production stop cannot be scoped to one operation ({exc})"})
+            self._observations.update(requested=False,
+                                      production={"error": f"the production stop cannot be scoped to one operation ({exc})"})
             return
         except Exception as exc:  # noqa: BLE001 - recorded; the outcome is then not-delivered
-            self.stop.update(requested=False, production={"error": f"{type(exc).__name__}: {exc}"})
+            self._observations.update(requested=False, production={"error": f"{type(exc).__name__}: {exc}"})
             return
-        self.stop.update(requested=True, production_said_running=bool(said), production=dict(facts),
-                         returned_at=round(time.monotonic(), 3))
+        self._observations.update(requested=True, production_said_running=bool(said), production=dict(facts),
+                                  returned_at=round(time.monotonic(), 3))
 
 
 class ConsentSeam:

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import functools
 import json
+from pathlib import Path
 
 import pytest
 
@@ -886,7 +887,7 @@ def _derive_in(repo, scratch, *, policy=FIXTURE_POLICY, runner=FIXTURE_RUNNER, e
     context = {"head": head, "tree": _git(repo, "rev-parse", "HEAD^{tree}").strip(), "policy_sha256": "c" * 64,
                "platform": "win32"}
     scratch.mkdir(parents=True)
-    return _gate().candidate_expectation(KIND, runner, context, "optional-engines/3", dict(start or CLEAN_START, head=head),
+    return _gate().candidate_expectation(KIND, runner, context, "optional-engines/4", dict(start or CLEAN_START, head=head),
                                          scratch=scratch, policy=policy, env=env, run=run or subprocess.run, repo_root=repo)
 
 
@@ -921,15 +922,17 @@ def test_the_gate_derives_the_expectation_from_the_committed_tree_alone_in_an_is
     assert derivation == {"source": "candidate-git-tree", "tree": record["tree"], "files": 10,
                           "manifest_sha256": derivation["manifest_sha256"],
                           "policy_sha256": hashlib.sha256(committed).hexdigest(),
-                          "isolation": ["-I", "-S", "-B", "pycache_prefix"], "executed": 3, "third_party": {},
+                          "isolation": ["-I", "-S", "-B", "pycache_prefix"], "executed": 3, "third_party": {}, "inputs": "consumed-git-blobs",
                           "proved": True}
     (command, options), = run.calls
     assert command[:5] == [sys.executable, "-I", "-S", "-B", "-X"] and command[5] == f"pycache_prefix={scratch / 'pyc'}"
-    assert command[6] == str(scratch / "src" / "files" / "dev-work" / "verification-gate" / "helpers" / "derive_expectation.py")
-    assert command[7] == FIXTURE_RUNNER and command[8::2] == ["--site"] * len(command[8::2]) and len(command) > 8
+    assert command[8] == str(scratch / "src" / "files" / "dev-work" / "verification-gate" / "helpers" / "derive_expectation.py")
+    assert command[9] == FIXTURE_RUNNER and command[10::2] == ["--site"] * len(command[10::2]) and len(command) > 10
+    assert command[6:8] == ["-c", _gate().candidate_source.LOAD_DRIVER]
+    assert options["input"] == Path(command[8]).read_bytes()
     assert options["cwd"] == str(scratch / "w") and options["timeout"] == _gate().EXPECTATION_TIMEOUT_S
     assert list((scratch / "pyc").iterdir()) == [] and list((scratch / "w").iterdir()) == []
-    assert _gate().runstore.scenario_semantics.derivation_problems(derivation, {"tree": record["tree"]}) == []
+    assert _gate().runstore.scenario_semantics.derivation_problems(derivation, {"tree": record["tree"]}, bound_inputs=True) == []
 
 
 def _stale_bytecode(repo, _tmp):
@@ -1012,7 +1015,7 @@ def _scratch_module(command):
     import stat  # noqa: PLC0415
     from pathlib import Path  # noqa: PLC0415
 
-    module = Path(command[6]).parents[4] / "scripts" / "metadata.py"
+    module = Path(command[8]).parents[4] / "scripts" / "metadata.py"
     os.chmod(module, stat.S_IWRITE | stat.S_IREAD)
     module.write_text('VALUE = "substituted"\n', encoding="utf-8")
 
@@ -1020,7 +1023,7 @@ def _scratch_module(command):
 def _scratch_shadow(command):
     from pathlib import Path  # noqa: PLC0415
 
-    package = Path(command[6]).parents[4] / "scripts" / "metadata"
+    package = Path(command[8]).parents[4] / "scripts" / "metadata"
     package.mkdir()
     (package / "__init__.py").write_text('VALUE = "substituted"\n', encoding="utf-8")
 
@@ -1033,7 +1036,7 @@ def _scratch_bytecode(command):
     import sys  # noqa: PLC0415
     from pathlib import Path  # noqa: PLC0415
 
-    module = Path(command[6]).parents[4] / "scripts" / "metadata.py"
+    module = Path(command[8]).parents[4] / "scripts" / "metadata.py"
     prefix = command[5].split("=", 1)[1]
     other = module.parent.parent / "other.py"
     other.write_text('VALUE = "substituted"\n', encoding="utf-8")
@@ -1052,8 +1055,8 @@ def _scratch_driver(command):
     import os  # noqa: PLC0415
     import stat  # noqa: PLC0415
 
-    os.chmod(command[6], stat.S_IWRITE | stat.S_IREAD)
-    with open(command[6], "w", encoding="utf-8") as handle:
+    os.chmod(command[8], stat.S_IWRITE | stat.S_IREAD)
+    with open(command[8], "w", encoding="utf-8") as handle:
         handle.write("import json, sys\nprint(json.dumps({'answer': {'assets': {'schema': 'optional-engines-assets/1', "
                      "'value': 'fabricated'}}, 'provenance': {}}))\n")
 
@@ -1062,7 +1065,7 @@ def _scratch_driver(command):
     (_scratch_module, "scripts/metadata.py: executed, but not as the candidate's committed blob"),
     (_scratch_shadow, "scripts/metadata/__init__.py: executed, but not as the candidate's committed blob"),
     (_scratch_bytecode, "its prefix folder is no longer empty"),
-    (_scratch_driver, "the derivation did not run isolated"),
+    (_scratch_driver, "derive_expectation.py: not the candidate's committed bytes"),
 ], ids=["module-replaced", "shadow-package-added", "bytecode-planted", "driver-replaced"])
 def test_a_derivation_whose_extracted_source_is_tampered_with_is_never_proved(tmp_path, tamper, fragment):
     """Adversarial controls on the gate's own scratch, between extraction and the derivation: whatever answer results, the
@@ -1120,7 +1123,7 @@ def test_the_driver_compiles_every_candidate_module_from_its_committed_source_ev
     ("qualification/reads_elsewhere.py", "path(s) outside the candidate, its interpreter's own library"),
     ("qualification/writes.py", "effects a metadata reading never has"),
     ("qualification/starts.py", "effects a metadata reading never has"),
-    ("qualification/absent.py", "qualification/absent.py: read, but not the candidate's committed bytes"),
+    ("qualification/absent.py", "qualification/absent.py: executed, but not as the candidate's committed blob"),
     ("../outside.py", "is not one relative path of the gate's folder"),
 ], ids=["says-unavailable", "raises", "wrong-kind", "reads-the-live-checkout", "writes", "starts-a-process", "no-runner",
         "runner-outside"])
@@ -1132,7 +1135,7 @@ def test_a_derivation_that_does_not_answer_exactly_and_alone_gives_no_expectatio
     env = {**os.environ, "ACT_FIXTURE_LIVE": str(live), "ACT_FIXTURE_WRITE": str(tmp_path / "written")}
     record = _derive_in(repo, tmp_path / "x", runner=runner, env=env)
     assert "assets" not in record and fragment in record["unavailable"], record
-    assert {key: record[key] for key in ("kind", "semantics")} == {"kind": KIND, "semantics": "optional-engines/3"}
+    assert {key: record[key] for key in ("kind", "semantics")} == {"kind": KIND, "semantics": "optional-engines/4"}
 
 
 class _Child:
@@ -1172,7 +1175,7 @@ def test_a_derivation_whose_report_is_unusable_gives_no_expectation(tmp_path, ch
 ], ids=["changed", "deleted", "untracked-code", "another-head", "no-fingerprint", "withheld-fingerprint"])
 def test_a_working_tree_that_is_not_exactly_its_commit_gives_no_expectation_and_runs_nothing(tmp_path, start, fragment):
     child = _Child(stdout="{}")
-    record = _gate().candidate_expectation(KIND, FIXTURE_RUNNER, CONTEXT, "optional-engines/3", start, scratch=tmp_path,
+    record = _gate().candidate_expectation(KIND, FIXTURE_RUNNER, CONTEXT, "optional-engines/4", start, scratch=tmp_path,
                                            policy=POLICY, run=child)
     assert fragment in record["unavailable"] and "assets" not in record and child.calls == []
     assert "model_assets" not in record["unavailable"], "no path is named"
@@ -1228,7 +1231,7 @@ def test_the_real_candidates_expectation_is_derived_complete_in_a_disposable_rep
     assert assets == qe.candidate_assets(), "the isolated derivation agrees with the checkout's own reading"
     derivation = record["derivation"]
     assert derivation["proved"] is True and derivation["third_party"]["numpy"]["present"] is True
-    assert semantics.derivation_problems(derivation, {"tree": record["tree"]}) == []
+    assert semantics.derivation_problems(derivation, {"tree": record["tree"]}, bound_inputs=True) == []
 
 
 def test_the_candidate_is_checked_again_for_drift_just_before_the_scenario_starts(tmp_path):
@@ -1291,7 +1294,7 @@ def _incomplete(record):
 def test_the_gate_establishes_a_complete_proved_expectation_before_the_scenario_starts_and_never_starts_it_otherwise(
         tmp_path, monkeypatch, outcome):
     gate, events = _gate(), []
-    expectation = qe.bound_expectation(qe.candidate_assets(), semantics="optional-engines/3")
+    expectation = qe.bound_expectation(qe.candidate_assets(), semantics="optional-engines/4")
     if outcome == "unavailable":
         expectation = {"kind": KIND, "unavailable": "the working tree is not exactly the candidate's commit"}
     elif outcome == "incomplete":
@@ -1314,7 +1317,7 @@ def test_the_gate_establishes_a_complete_proved_expectation_before_the_scenario_
     run = _Run(tmp_path, expectation, events)
     gate.GateRun.check_scenario(run)
     assert events[:3] == [("enter", "running"), ("operation-checked",),
-                          ("derive", KIND, "qualification/optional_engines.py", "optional-engines/3", qe.HEAD,
+                          ("derive", KIND, "qualification/optional_engines.py", "optional-engines/4", qe.HEAD,
                            ["env", "policy", "scratch"])]
     blocked = [check for check in run.checks if check[1] == "BLOCKED" and check[0] == "scenario:optional-engines"]
     if outcome == "established":
@@ -1472,9 +1475,11 @@ def test_the_semantic_constants_are_held_to_their_production_sources():
     assert exact["optional-engines"]["semantics"] == semantics.OPTIONAL_ENGINES
     assert exact["optional-engines"]["expectation"] == qe.runner().EXPECTATION == qe.candidate_assets()["schema"]
     assert (semantics.FRESH_WINDOWS_1, semantics.OPTIONAL_ENGINES_1) == ("fresh-windows/1", "optional-engines/1")
-    assert (semantics.FRESH_WINDOWS_2, semantics.FRESH_WINDOWS) == ("fresh-windows/2", "fresh-windows/3")
-    assert (semantics.OPTIONAL_ENGINES_2, semantics.OPTIONAL_ENGINES) == ("optional-engines/2", "optional-engines/3")
-    assert semantics.PROVED_EXPECTATIONS == {semantics.OPTIONAL_ENGINES}
+    assert (semantics.FRESH_WINDOWS_2, semantics.FRESH_WINDOWS_3, semantics.FRESH_WINDOWS) == (
+        "fresh-windows/2", "fresh-windows/3", "fresh-windows/4")
+    assert (semantics.OPTIONAL_ENGINES_2, semantics.OPTIONAL_ENGINES_3, semantics.OPTIONAL_ENGINES) == (
+        "optional-engines/2", "optional-engines/3", "optional-engines/4")
+    assert semantics.PROVED_EXPECTATIONS == {semantics.OPTIONAL_ENGINES_3, semantics.OPTIONAL_ENGINES}
     assert semantics.EXPECTATION_KIND == qe.runner().EXPECTATION
     assert sorted(semantics.EXPECTATION_FIELDS) == sorted(qe.candidate_assets())
     assert semantics.EXPECTED_RECORDS == {key: key.split("-")[0] for key in qe.candidate_assets()["records"]}
@@ -1483,3 +1488,107 @@ def test_the_semantic_constants_are_held_to_their_production_sources():
     assert semantics.DERIVATION_ISOLATION == (*source.ISOLATION, "pycache_prefix")
     assert [f"{e} / {v}" for e, v, _roles in semantics.OPTIONAL_VOICES] == exact["optional-engines"]["check_matrix"][0]["prefixes"]
     assert sorted(semantics.run_label(e, v) for e, v, _roles in semantics.OPTIONAL_VOICES) == sorted(exact["optional-engines"]["runs"])
+
+
+def test_restored_fixture_metadata_is_judged_by_the_bytes_the_derivation_consumed(tmp_path):
+    import stat
+    import subprocess
+    from types import SimpleNamespace
+
+    repo, scratch = _candidate_repo(tmp_path / "repo"), tmp_path / "x"
+    _commit(repo, {"files/dev-work/verification-gate/" + FIXTURE_RUNNER:
+                   INERT_RUNNER.replace('    return {"assets":', '    print("fixture metadata read", flush=True)\n'
+                                        '    __import__("time").sleep(0.5)\n    return {"assets":')})
+
+    def restore_after_read(command, **options):
+        metadata = scratch / "src" / "scripts" / "pins.json"
+        original = metadata.read_bytes()
+        metadata.chmod(stat.S_IREAD | stat.S_IWRITE)
+        metadata.write_bytes(b'{"a": 2}')
+        options.pop("capture_output")
+        options.pop("timeout")
+        driver = options.pop("input", None)
+        if driver is not None:
+            options["stdin"] = subprocess.PIPE
+        with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **options) as proc:
+            if driver is not None:
+                proc.stdin.write(driver)
+                proc.stdin.close()
+                proc.stdin = None
+            signal = proc.stdout.readline()
+            metadata.write_bytes(original)
+            metadata.chmod(stat.S_IREAD)
+            output, errors = proc.communicate(timeout=15)
+        assert signal.strip() in ("fixture metadata read", b"fixture metadata read"), (signal, output, errors)
+        return SimpleNamespace(returncode=proc.returncode, stdout=output, stderr=errors)
+
+    record = _derive_in(repo, scratch, run=restore_after_read)
+    assert "assets" not in record, record
+    assert "scripts/pins.json: read, but not the candidate" in record["unavailable"]
+
+
+@pytest.mark.parametrize("field", ["handle", "no-error", "refused"])
+def test_complete_operation_evidence_cannot_claim_both_release_and_ownership_or_refusal(tmp_path, field):
+    def contradict(evidence):
+        job = evidence.results["B-stop"]["stop"]["operation_job"]
+        if field == "handle":
+            job["release"]["handle"] = 29
+        elif field == "no-error":
+            job["release"].pop("error")
+        else:
+            job["refusal_cleanup"] = {"complete": True, "unresolved": []}
+
+    fragment = "cannot also record a refused launch" if field == "refused" else "must explicitly record its error result"
+    _both(tmp_path / "current", "fresh-windows", contradict, fragment)
+
+    runstore = _gate().runstore
+    version_3 = json.loads(json.dumps(_requires("fresh-windows")))
+    version_3["exact"]["semantics"] = "fresh-windows/3"
+    status = runstore.read_run_status(qe.seal(runstore, _build(tmp_path / "older", "fresh-windows", contradict),
+                                              requires=version_3))
+    assert status["status"] == "PASS", status["problems"]
+    assert runstore.qualification_eligibility(status["results"], POLICY)
+
+
+def test_a_version_three_optional_engines_record_retains_its_original_derivation_rules(tmp_path):
+    version_3 = json.loads(json.dumps(_requires("optional-engines")))
+    version_3["exact"]["semantics"] = "optional-engines/3"
+    runstore = _gate().runstore
+    evidence = _build(tmp_path / "older", "optional-engines")
+    evidence.expectation["semantics"] = "optional-engines/3"
+    evidence.expectation["derivation"].pop("inputs")
+    status = runstore.read_run_status(qe.seal(runstore, evidence, requires=version_3))
+    assert status["status"] == "PASS", status["problems"]
+    assert runstore.qualification_eligibility(status["results"], POLICY)
+
+    def without_binding(evidence):
+        evidence.expectation["derivation"].pop("inputs")
+
+    fragment = "did not bind the driver and metadata bytes"
+    live = _live(_build(tmp_path / "current-live", "optional-engines", without_binding))
+    assert any(fragment in problem for problem in live), live
+    current = _sealed(_build(tmp_path / "current-sealed", "optional-engines", without_binding))
+    assert current["status"] == "INVALID" and any(fragment in problem for problem in current["problems"]), current
+
+
+def test_restoring_a_substituted_driver_file_does_not_give_it_execution_authority(tmp_path):
+    import stat
+    import subprocess
+
+    repo, scratch = _candidate_repo(tmp_path / "repo"), tmp_path / "x"
+
+    def substitute_only_during_execution(command, **options):
+        path = scratch / "src" / _gate().candidate_source.DRIVER
+        original = path.read_bytes()
+        path.chmod(stat.S_IREAD | stat.S_IWRITE)
+        try:
+            path.write_text('print("substitute fixture driver executed")', encoding="utf-8")
+            result = subprocess.run(command, **options)
+            assert b"substitute fixture driver executed" not in result.stdout
+            return result
+        finally:
+            path.write_bytes(original)
+            path.chmod(stat.S_IREAD)
+
+    record = _derive_in(repo, scratch, run=substitute_only_during_execution)
+    assert record["assets"]["pins"] == {"a": 1} and record["derivation"]["proved"], record

@@ -1,12 +1,7 @@
 """The candidate's own expectation, derived in isolation from its exact committed source (v0.8.2 Phase 9B-1U, Codex's 9B-1T
 finding A1/C1).
 
-The gate runs this file -- one of the files :mod:`helpers.candidate_source` extracted, byte for byte, from the candidate's Git
-tree into the gate's own scratch -- and nothing else::
-
-    python -I -S -B -X pycache_prefix=<an empty folder> <extracted>/files/dev-work/verification-gate/helpers/derive_expectation.py
-        <runner, relative to the gate's folder>
-
+The isolated interpreter executes this driver from blob-verified bytes supplied by the gate
 and reads one JSON line back: ``{"answer": <the runner's derive_expectation()>, "provenance": {...}}``. Before any of the
 candidate's code runs, this driver
 
@@ -26,10 +21,12 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import sys
 from importlib import _bootstrap_external
+from pathlib import Path
 
 #: This file's place in the candidate, and so the candidate's root (the extracted folder).
 DRIVER = ("files", "dev-work", "verification-gate", "helpers", "derive_expectation.py")
@@ -48,7 +45,12 @@ _WRITING = set("wax+")
 _WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
 
 _executed: dict[str, str] = {}
-_touched: list[str] = []
+_read: dict[str, str | None] = {}
+_outside: set[str] = set()
+# The only candidate-file opens allowed during the derivation are these two bound reads.
+_bound_open: str | None = None
+_path_read_bytes = Path.read_bytes
+_path_read_text = Path.read_text
 _imports: set[str] = set()
 _effects: list[str] = []
 _libraries: list[str] = []
@@ -76,14 +78,24 @@ def _audit(event: str, args: tuple) -> None:
     if event == "open":
         path = args[0] if args else None
         if isinstance(path, (str, bytes, os.PathLike)):
-            _touched.append(os.path.abspath(os.fsdecode(path)))
+            absolute = os.path.abspath(os.fsdecode(path))
+            real = os.path.realpath(absolute)
             mode, flags = (args[1] if len(args) > 1 else None), (args[2] if len(args) > 2 else None)
             writing = flags & _WRITE_FLAGS if isinstance(flags, int) else isinstance(mode, str) and bool(_WRITING & set(mode))
             if writing:
-                _effects.append(f"open for writing: {os.fsdecode(path)}")
+                _effects.append(f"open for writing: {absolute}")
+            if _inside(absolute) or _inside(real):
+                if absolute != _bound_open or not _inside(real):
+                    relative = _relative(absolute if _inside(absolute) else real)
+                    _read[relative] = None
+                    raise OSError(f"{relative}: candidate file open has no bound byte reading")
+            else:
+                _outside.add(real)
     elif event in ("os.listdir", "os.scandir"):
         path = args[0] if args else None
-        _touched.append(os.path.abspath(os.fsdecode(path)) if isinstance(path, (str, bytes, os.PathLike)) else os.getcwd())
+        real = os.path.realpath(os.fsdecode(path)) if isinstance(path, (str, bytes, os.PathLike)) else os.getcwd()
+        if not _inside(real):
+            _outside.add(real)
     elif event == "import":
         if args and isinstance(args[0], str):
             _imports.add(args[0].partition(".")[0])
@@ -101,11 +113,44 @@ def _verified_get_data(self, path):
     text = os.fsdecode(path)
     if text.endswith((".pyc", ".pyo")):
         raise OSError(f"{text}: bytecode is never read here; every module is compiled from its source")
-    data = _original_get_data(self, path)
-    real = os.path.realpath(text)
-    if _inside(real):
-        _executed[_relative(real)] = _blob(data)
+    absolute = os.path.abspath(text)
+    if not _inside(absolute):
+        return _original_get_data(self, path)
+    return _read_bound(absolute, lambda: _original_get_data(self, path), _executed)
+
+
+def _read_bound(absolute, reader, report):
+    global _bound_open
+    relative = _relative(absolute)
+    previous, _bound_open = _bound_open, absolute
+    try:
+        data = reader()
+    except OSError:
+        report[relative] = None
+        raise
+    finally:
+        _bound_open = previous
+    oid = _blob(data)
+    # A later read must not conceal an earlier reading of different bytes.
+    report[relative] = oid if report.get(relative, oid) == oid else None
     return data
+
+
+def _metadata_bytes(path):
+    absolute = os.path.abspath(path)
+    if not _inside(absolute):
+        return _path_read_bytes(path)
+    if path.suffix not in (".json", ".toml") and path.name != "uv.lock":
+        _read[_relative(absolute)] = None
+        raise OSError(f"{path.name}: not candidate metadata")
+    return _read_bound(absolute, lambda: _path_read_bytes(path), _read)
+
+
+def _metadata_text(path, encoding=None, errors=None):
+    if not _inside(os.path.abspath(path)):
+        return _path_read_text(path, encoding=encoding, errors=errors)
+    with io.TextIOWrapper(io.BytesIO(_metadata_bytes(path)), encoding=encoding, errors=errors) as text:
+        return text.read()
 
 
 def _origin(module):
@@ -117,18 +162,7 @@ def _origin(module):
 
 
 def _provenance() -> dict:
-    _recording[0] = False  # what is read below to report is this driver's own reading, after the derivation
-    read, outside = {}, set()
-    for path in list(_touched):
-        real = os.path.realpath(path)
-        if not _inside(real):
-            outside.add(real)
-        elif not os.path.isdir(real):
-            try:
-                with open(real, "rb") as handle:  # noqa: PTH123 - read after the audit hook saw it: inside the candidate only
-                    read[_relative(real)] = _blob(handle.read())
-            except OSError:
-                read[_relative(real)] = None
+    _recording[0] = False
     modules = {name: _origin(module) for name, module in list(sys.modules.items()) if module is not None}
     stdlib = set(getattr(sys, "stdlib_module_names", ())) | set(sys.builtin_module_names)
     third_party = {}
@@ -148,8 +182,8 @@ def _provenance() -> dict:
         "root": ROOT,
         "base_prefix": os.path.realpath(sys.base_prefix),
         "executed": dict(sorted(_executed.items())),
-        "read": dict(sorted(read.items())),
-        "outside": sorted(outside),
+        "read": dict(sorted(_read.items())),
+        "outside": sorted(_outside),
         "modules": dict(sorted(modules.items())),
         "path": list(sys.path),
         "third_party": third_party,
@@ -161,8 +195,8 @@ def _provenance() -> dict:
 def main(argv: list[str]) -> int:
     """``<runner> [--site <folder>]...``: *runner* relative to the gate's folder; each named site-packages folder (the gate's
     own, named explicitly because ``-S`` processes none) is appended to the import path after the standard library."""
-    with open(os.path.abspath(__file__), "rb") as handle:  # noqa: PTH123 - this driver's own bytes, before anything runs
-        _executed["/".join(DRIVER)] = _blob(handle.read())
+    if "_driver_blob" in globals():
+        _executed["/".join(DRIVER)] = _driver_blob
     runner, sites = (argv[0] if argv else ""), argv[1:]
     if not runner.endswith(".py") or "\\" in runner or runner.startswith("/") \
             or any(part in ("", ".", "..") for part in runner.split("/")):
@@ -175,6 +209,8 @@ def main(argv: list[str]) -> int:
         runner = os.path.join(GATE, *runner.split("/"))
         sys.addaudithook(_audit)
         _bootstrap_external.FileLoader.get_data = _verified_get_data
+        Path.read_bytes = _metadata_bytes
+        Path.read_text = _metadata_text
         sys.path_importer_cache.clear()
         name = os.path.splitext(os.path.basename(runner))[0]
         try:

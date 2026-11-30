@@ -43,8 +43,10 @@ FRESH_WINDOWS_1 = "fresh-windows/1"
 OPTIONAL_ENGINES_1 = "optional-engines/1"
 FRESH_WINDOWS_2 = "fresh-windows/2"
 OPTIONAL_ENGINES_2 = "optional-engines/2"
-FRESH_WINDOWS = "fresh-windows/3"
-OPTIONAL_ENGINES = "optional-engines/3"
+FRESH_WINDOWS_3 = "fresh-windows/3"
+OPTIONAL_ENGINES_3 = "optional-engines/3"
+FRESH_WINDOWS = "fresh-windows/4"
+OPTIONAL_ENGINES = "optional-engines/4"
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _MISSING = object()
@@ -298,7 +300,7 @@ OPERATION_JOB_EVER_MAX = 4096
 SETTLE_TOLERANCE_S = 1.0
 
 
-def operation_job_problems(stop, *, complete: bool = True) -> list[str]:
+def operation_job_problems(stop, *, complete: bool = True, exclusive: bool = True) -> list[str]:
     """What ending the operation's own Job Object must show, apart from the interruption's attribution
     (:func:`stop_outcome`) and from the end-of-step qualification job (:func:`tree_problems`): the production stop terminated
     that job, nothing was active in it once the runner had returned (its own accounting, within the recorded settle), and
@@ -334,7 +336,13 @@ def operation_job_problems(stop, *, complete: bool = True) -> list[str]:
         problems.append(f"the operation's own Job Object was not released: {launched.get('close_error', 'no record')}")
     elif complete:
         problems += _release_problems(launched)
+        if exclusive and isinstance(launched.get("release"), dict):
+            release = launched["release"]
+            if "handle" in release or "error" not in release:
+                problems.append("a successful release cannot retain its handle and must explicitly record its error result")
     if complete:
+        if exclusive and ({"refusal_cleanup", "problem"} & launched.keys() or launched.get("not_started") is True):
+            problems.append("an operation reported stopped cannot also record a refused launch")
         unresolved = launched.get("unresolved")
         if not isinstance(unresolved, list):
             problems.append(f"the operation's own Job Object: no record of what cleanup is unresolved ({unresolved!r})")
@@ -445,7 +453,7 @@ def stop_outcome(stop, *, owned: bool = True) -> str:
 
 
 def stop_problems(result: dict, copy, uv_exe, tree=None, *, owned: bool = True,
-                  complete: bool = True) -> dict[str, list[str]]:
+                  complete: bool = True, exclusive: bool = True) -> dict[str, list[str]]:
     """What the B-stop record must show, check by check (an empty list passes): the stop's outcome (:func:`stop_outcome`,
     derived again here, never read from the record's own ``outcome``) is :data:`TERMINATED` for the copy's base sync; setup
     ended as stopped and said so promptly; nothing it started outlived it, which the job proves (*tree*); and no readiness was
@@ -476,7 +484,7 @@ def stop_problems(result: dict, copy, uv_exe, tree=None, *, owned: bool = True,
         interrupted.append(f"the stop did not end the sync it was asked for: {outcome} "
                            f"(production {stop.get('production')}, exit {stop.get('exit_code')!r})")
     if owned and stop and outcome not in IDENTITY_OUTCOMES:
-        interrupted += operation_job_problems(stop, complete=complete)
+        interrupted += operation_job_problems(stop, complete=complete, exclusive=exclusive)
     if stop.get("watcher_finished") is not True:
         interrupted.append("the stop's own watcher did not finish")
     message = result.get("stopped_message")
@@ -1090,7 +1098,7 @@ def _fw_second(j: _Judge, copies: dict) -> None:
     uv_exe = stopped.get("uv_exe")
     judged = stop_problems(stopped, copy, uv_exe if inside(uv_exe, copy) else ntpath.join(copy, "?"),
                            tree=_dict(ev.runs.get("B-stop")).get("tree"), owned=j.semantics != FRESH_WINDOWS_1,
-                           complete=j.semantics not in (FRESH_WINDOWS_1, FRESH_WINDOWS_2))
+                           complete=j.semantics not in (FRESH_WINDOWS_1, FRESH_WINDOWS_2), exclusive=j.semantics == FRESH_WINDOWS)
     j.claim("B: setup was stopped while its own base uv sync was running, through the production stop", judged["identity"], "B-stop")
     j.claim("B: the stop ended that sync, and setup ended as stopped and said so, promptly", judged["interrupted"], "B-stop")
     j.claim("B: nothing the stopped setup started was left running", judged["retired"], "B-stop")
@@ -1520,7 +1528,7 @@ def _oe_measured(j: _Judge) -> None:
 #: schema-only expectation, or one a later process could have supplied from outside the candidate, was accepted). The gate
 #: applies the same rules before it starts the scenario (``runstore.expectation_problems``), and every reader of the sealed
 #: record applies them again.
-PROVED_EXPECTATIONS = frozenset({OPTIONAL_ENGINES})
+PROVED_EXPECTATIONS = frozenset({OPTIONAL_ENGINES_3, OPTIONAL_ENGINES})
 #: The expectation's kind, its exact fields and its parts' exact fields.
 EXPECTATION_KIND = "optional-engines-assets/1"
 EXPECTATION_FIELDS = ("engines", "pinned", "receipts", "records", "schema", "voices")
@@ -1534,6 +1542,7 @@ EXPECTED_RECORDS = {"chatterbox-models": "chatterbox", "kokoro-models": "kokoro"
                     "qwen3-customvoice": "qwen3"}
 #: How the gate derived the expectation (``helpers/candidate_source.py``, ``helpers/derive_expectation.py``).
 DERIVATION_SOURCE = "candidate-git-tree"
+DERIVATION_INPUTS = "consumed-git-blobs"
 DERIVATION_ISOLATION = ("-I", "-S", "-B", "pycache_prefix")
 DERIVATION_FIELDS = ("executed", "files", "isolation", "manifest_sha256", "policy_sha256", "proved", "source",
                      "third_party", "tree")
@@ -1680,13 +1689,14 @@ def expectation_content_problems(assets) -> list[str]:
     return problems
 
 
-def derivation_problems(derivation, context) -> list[str]:
+def derivation_problems(derivation, context, *, bound_inputs: bool = False) -> list[str]:
     """Why the expectation's recorded derivation does not show it came from this candidate's committed source alone (v0.8.2
     Phase 9B-1U); ``[]`` when it does: from the candidate's Git tree (*context*'s), so many files and that manifest digest,
     the committed policy, the isolation the gate requires, the candidate modules it executed, its account of every
     third-party import, and the gate's own verdict that the derivation's report proved it."""
     problems: list[str] = []
-    derivation = _fields(derivation, DERIVATION_FIELDS, "the expectation's derivation", problems)
+    fields = (*DERIVATION_FIELDS, "inputs") if bound_inputs else DERIVATION_FIELDS
+    derivation = _fields(derivation, fields, "the expectation's derivation", problems)
     if not derivation:
         return problems or ["the expectation records no derivation"]
     context = context if isinstance(context, dict) else {}
@@ -1709,6 +1719,8 @@ def derivation_problems(derivation, context) -> list[str]:
             and type(item["present"]) is bool and (item["version"] is None or isinstance(item["version"], str))
             for name, item in third_party.items()):
         problems.append("the derivation gives no account of its third-party imports")
+    if bound_inputs and derivation.get("inputs") != DERIVATION_INPUTS:
+        problems.append("the derivation did not bind the driver and metadata bytes it consumed")
     if derivation.get("proved") is not True:
         problems.append("the gate did not find the derivation proved")
     return problems
@@ -1807,11 +1819,13 @@ _RULES = {
     # with complete, non-contradictory operation-job evidence).
     FRESH_WINDOWS_1: _FRESH_WINDOWS_RULES,
     FRESH_WINDOWS_2: _FRESH_WINDOWS_RULES,
+    FRESH_WINDOWS_3: _FRESH_WINDOWS_RULES,
     FRESH_WINDOWS: _FRESH_WINDOWS_RULES,
     OPTIONAL_ENGINES_1: (_oe_prerequisites, _oe_measured, _containment),
     # v0.8.2 Phase 9B-1T: /2 also holds the observations to the candidate's own independently derived assets.
     OPTIONAL_ENGINES_2: (_oe_prerequisites, _oe_measured, _containment, _oe_expected),
     # v0.8.2 Phase 9B-1U: /3 judges the same rules; its expectation must also be complete and proved (PROVED_EXPECTATIONS,
     # applied by runstore.expectation_problems before the rules see it).
+    OPTIONAL_ENGINES_3: (_oe_prerequisites, _oe_measured, _containment, _oe_expected),
     OPTIONAL_ENGINES: (_oe_prerequisites, _oe_measured, _containment, _oe_expected),
 }

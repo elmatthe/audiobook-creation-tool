@@ -641,7 +641,8 @@ def expectation_problems(exact: dict, context: dict, expectation) -> list[str]:
         if isinstance(assets, dict):
             problems += [f"incomplete: {problem}" for problem in scenario_semantics.expectation_content_problems(assets)]
         problems += [f"unproved: {problem}" for problem in
-                     scenario_semantics.derivation_problems(expectation.get("derivation"), context)]
+                     scenario_semantics.derivation_problems(expectation.get("derivation"), context,
+                                                           bound_inputs=exact.get("semantics") == scenario_semantics.OPTIONAL_ENGINES)]
     return problems
 
 

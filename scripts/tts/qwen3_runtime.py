@@ -742,7 +742,7 @@ def model_status(key: str) -> tuple[bool, str]:
 # --------------------------------------------------------------------------- #
 def read_state() -> dict:
     try:
-        data = json.loads(state_path().read_text(encoding="utf-8"))
+        data = json.loads(record_access.read_bytes(state_path()).decode("utf-8"))
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
@@ -1555,7 +1555,7 @@ def transcript_sha256(text: str) -> str:
 # --------------------------------------------------------------------------- #
 # The one question callers ask
 # --------------------------------------------------------------------------- #
-def voice_availability(voice_id: str) -> tuple[bool, str]:
+def voice_availability(voice_id: str, *, reference_check=None) -> tuple[bool, str]:
     """``(ok, reason)`` — can this Qwen3 voice run right now? Cheap, never raises, never touches the network.
 
     Order matters: the platform first (a Mac is told "not yet available", not "install it"), then the engine, then
@@ -1576,7 +1576,7 @@ def voice_availability(voice_id: str) -> tuple[bool, str]:
         if not ok:
             return False, reason
         if voice.kind == KIND_CLONE:
-            ok, reason = reference_status(voice)
+            ok, reason = (reference_check or reference_status)(voice)
             if not ok:
                 return False, reason
             transcript = load_transcript(voice_id)

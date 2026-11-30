@@ -227,6 +227,8 @@ def file_state(assets: AssetSet, name: str, *, record: Optional[dict] = None) ->
     if isinstance(proved, dict) and proved.get("sha256") == sha256 and proved.get("size") == size \
             and proved.get("mtime_ns") == info.st_mtime_ns:
         return READY, ""
+    if record_access.using_reader():
+        return UNVERIFIED, f"{name} has no current verification record"
     try:
         actual = _sha256(path, info.st_size, info.st_mtime_ns)
     except OSError as exc:

@@ -903,7 +903,7 @@ def _source_stamp(path: Path):
     return (stat.st_size, stat.st_mtime_ns)
 
 
-def voice_availability(voice_id: str) -> tuple[bool, str]:
+def voice_availability(voice_id: str, *, reference_check=None) -> tuple[bool, str]:
     """``(ok, reason)`` cheap enough for a GUI to ask on every voice selection.
 
     The same answer :func:`engine_status` gives, memoised per process against the
@@ -926,6 +926,9 @@ def voice_availability(voice_id: str) -> tuple[bool, str]:
         get_reference_voice(voice_id)
     except ChatterboxUnavailable as exc:
         return False, str(exc)
+
+    if reference_check is not None:
+        return reference_check(voice_id)
 
     stamp = _source_stamp(reference_source_path(voice_id))
     cached = _AVAILABILITY_MEMO.get(voice_id)
