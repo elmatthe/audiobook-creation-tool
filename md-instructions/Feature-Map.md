@@ -23,6 +23,8 @@ may run is `files/dev-work/verification-gate/GATE.md`'s policy, not this documen
 | `files/dev-work/feature-map/consistency-matrix.md` | The six tools side by side where a person expects them to behave alike |
 | `files/dev-work/feature-map/shared-workflows.md` | Launcher, shared job/log/import/Book/output machinery, settings, appearance, Preferences, installation, launch, repair and optional assets |
 
+Heavyweight verification admission is mapped under `ACT.GATE.ADMISSION` in the detailed verification map. Revision 36 records the inert Windows checks and the pending full-run test contracts.
+
 ## Keeping it current
 
 A new or renamed detailed map is added to the table above in the same commit

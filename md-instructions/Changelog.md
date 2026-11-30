@@ -31,6 +31,11 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Independent verification (Phase 9B-2, 2026-11-30)**
+- Tightened the console deadline, supervision and recovery evidence. Windows stages use global Job Objects and a
+  completed heavyweight PASS requires agreeing act-admission/2 evidence. The two withheld full-run contracts return
+  to planning. Both Windows scenarios and macOS admission remain BLOCKED. Native qualification is NOT RUN.
+
 **Changed (developers: reduced heavyweight admission, v0.8.2 Phase 9B-2, 2026-11-30; HOME-PC, agent-verified with routine and native inert tests, not yet independently verified; the app's behaviour is unchanged for every user path)**
 - A full verification run or a qualification scenario now starts nothing heavyweight until the owner authorizes that one
   run at the console, after seeing exactly what it will run. Only one such run can proceed on the machine at a time, the

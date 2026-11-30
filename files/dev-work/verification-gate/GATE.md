@@ -103,22 +103,25 @@ runs; release builds and packaging of distributable archives. Authorization cove
 An agent never treats a failure of the cheaper checks as a reason to escalate on its own. Printing any plan is always
 allowed.
 
-**Admission (v0.8.2 Phase 9B-2, `helpers/admission.py`, `ACT.GATE.ADMISSION`; awaiting independent verification).**
-`--mode full` and `--mode qualification --scenario` start nothing heavyweight until the owner admits exactly one attempt.
-The gate displays the bound identity (clean candidate, fingerprint, policy and plan digests, platform, mode and scope,
-scenario contract and expectation, effects, network, each stage's entrypoints, nodes, starts and budget) and reads
-`ADMIT <challenge>` at a real console within 10 minutes; a pipe, a file, `NUL` or an agent's redirected shell refuses, and
-nothing is consumed before the answer. Under the machine-wide lock `Global\ACT-Dev-Heavyweight-Admission-1` (verified on
-every open; busy, denied, squatted or unverifiable refuses) and the protected control directory
-`C:\ACT-Dev\files\dev-work\heavyweight-admission`, the gate refuses while any earlier attempt is unresolved, re-resolves the
-identity (any change refuses) and consumes the authorization by creating the attempt's record. Nothing is refunded. Each
-stage is recorded before it starts and runs in its own kill-on-close job; outside routine verification the gate's roots
-and operations proceed only inside their admitted stage, and the full run's pytest stage admits its declared nodes. The
-terminal record follows the sealed results (`closed` with verified cleanup, else `unresolved`) and precedes the lock's
-release; an interruption or crash blocks the next attempt until `--admission-recover`. Sealed results carry
-`act-admission/1`; `--status --require-current` requires it for a current full or qualification PASS. macOS has no
-production authority (A5-M is not approved): heavyweight admission there is BLOCKED. An agent never types the challenge.
-The control directory is created once by the owner (`--admission-init`) before the first real attempt.
+**Admission (v0.8.2 Phase 9B-2, `helpers/admission.py`, `ACT.GATE.ADMISSION`).**
+Full and named qualification runs require one owner-supervised console confirmation covering the clean Git SHA and tree,
+fingerprint, policy and resolved plan, platform, scenario contract and expectation, stage programs and selections, effects,
+network policy and budgets. The gate displays those values before accepting `ADMIT <challenge>`. The prompt expires after
+ten minutes even if idle. The gate checks the revalidated identity and expiry again at exclusive record creation. A console
+establishes an interactive endpoint for cooperating agents. Agents never answer the challenge.
+
+The machine-wide mutex `Global\ACT-Dev-Heavyweight-Admission-1` and the protected control directory
+`C:\ACT-Dev\files\dev-work\heavyweight-admission` are verified before use. The owner creates the directory once at an
+interactive console with `--admission-init`. An unresolved record blocks another attempt. Windows starts an admitted child
+suspended, assigns it to a global kill-on-close Job Object, records ownership, then resumes it. The supervisor caps the
+execution window and reserves cleanup time. The stage's selection, checkout, effect and live membership determine child
+permissions. Production authority is refused in routine verification.
+
+The run stays incomplete until the sealed result, terminal attempt record and checked mutex release agree. Manual recovery
+weighs committed and interrupted records, verifies the exact global jobs, and retains interrupted evidence. A missing job
+cannot resolve a suspended launch whose assignment or cleanup was never proved. `--status --require-current` and `--evidence`
+require `act-admission/2` for a current heavyweight PASS. Earlier records keep their historical semantics. macOS heavyweight
+admission remains BLOCKED pending A5-M. Phase 9B-2 remains in planning for the two withheld full-run test contracts.
 
 ## Privacy and evidence identity
 
@@ -150,8 +153,8 @@ Run from the repository root with the checkout's own interpreter (`.venv\Scripts
 | `verify.py --evidence [--test ID]` | Bookkeeping over recorded runs; prints EVIDENCE, never RESULT. |
 | `verify.py --audit-scratch` | Lists the scratch root's children; changes nothing. |
 | `verify.py --admission-status` | Reads the admission authority and each attempt's state; changes nothing. |
-| `verify.py --admission-init` | Owner only, once: creates the protected admission control directory under the lock. |
-| `verify.py --admission-recover <attempt>` | Owner only: after proving each recorded stage job gone or empty, records an interrupted, crashed or unresolved attempt `recovered` (asks `RECOVER <challenge>` at the console). |
+| `verify.py --admission-init` | At the owner console, creates the protected admission control directory once under the lock. |
+| `verify.py --admission-recover <attempt>` | At the owner console, confirms disposition after verifying the committed and interrupted stage records and global jobs. |
 | `python -m pytest files/tests/test_x.py -q -p no:cacheprovider --basetemp files/run-temp/<short>` | A direct targeted run (rules below). |
 
 **Direct pytest.** Allowed for modules that need no guarded runner, from the repository root so `pytest.ini` and
