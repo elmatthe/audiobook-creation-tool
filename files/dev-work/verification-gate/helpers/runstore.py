@@ -395,7 +395,7 @@ def _record_problems(directory: Path, results: dict) -> list[str]:
     if results.get("mode") == "qualification":
         problems += _scenario_problems(directory, results)
     if results.get("status") == "PASS":
-        problems += _pass_problems(results)
+        problems += _pass_problems(results, directory)
     return problems
 
 
@@ -429,7 +429,7 @@ def _artifact_problems(directory: Path, artifacts, results: dict) -> list[str]:
     return problems
 
 
-def _pass_problems(results: dict) -> list[str]:
+def _pass_problems(results: dict, directory: Path) -> list[str]:
     problems = []
     if results.get("exit_code") != EXIT_PASS:
         problems.append(f"PASS with exit code {results.get('exit_code')!r}")
@@ -454,8 +454,61 @@ def _pass_problems(results: dict) -> list[str]:
             problems.append(f"a qualification PASS whose scenarios ended {ran}")
         elif (results.get("qualification") or {}).get("satisfied") != list(ran):
             problems.append(f"a qualification PASS that does not name {list(ran)} as satisfied")
+    elif results.get("mode") == "quick":
+        # v0.8.2 Phase 9B-1S: a quick run executes no test by design, so every genuine quick PASS read INVALID here. Its
+        # evidence is the static checks its sealed plan names (_quick_problems); no other mode is relieved of the rule below.
+        problems += _quick_problems(directory, results)
     elif not (counts.get("executed") or counts.get("journeys_passed")):
         problems.append("PASS with no executed tests")
+    return problems
+
+
+#: What a quick run never runs: its PASS shows them NOT APPLICABLE (v0.8.2 Phase 9B-1S).
+_QUICK_NOT_RUN = ("pytest", "guarded", "acceptance")
+#: What a quick PASS must still show passed besides its static checks: the source it read and the tree it left.
+_QUICK_IDENTITY = ("source-identity", "tree")
+
+
+def _quick_problems(directory: Path, results: dict) -> list[str]:
+    """Why a quick PASS is not borne out by its own legitimate evidence (v0.8.2 Phase 9B-1S): its plan (``selection.json``,
+    read only as the file the seal covers, reached through no link) is a quick plan of known static checks that selects no
+    test, journey or scenario; each of those checks is there, required and PASS; pytest, guarded and acceptance are NOT
+    APPLICABLE; nothing was collected or executed; and the source identity and tree checks passed. The seal itself, the
+    start/end identity and the cleanup are judged for every mode (:func:`_record_problems`, :func:`_pass_problems`)."""
+    from helpers import execution_plan
+
+    listed = {item.get("path") for item in results.get("artifacts") or [] if isinstance(item, dict) and not item.get("link")}
+    plan, why = _read_json(Path(directory), "selection.json", {path for path in listed if isinstance(path, str)})
+    if plan is _MISSING:
+        return [f"a quick PASS without its sealed plan: {why}"]
+    problems = []
+    if not isinstance(plan, dict) or (plan.get("format"), plan.get("mode"), plan.get("kind")) != ("execution-plan/1", "quick", "quick"):
+        shown = {key: plan.get(key) for key in ("format", "mode", "kind")} if isinstance(plan, dict) else str(plan)[:160]
+        return [f"selection.json is not a quick plan: {shown}"]
+    static = plan.get("static_checks")
+    if (not isinstance(static, list) or not static or len(set(map(str, static))) != len(static)
+            or any(check not in execution_plan.STATIC_CHECKS for check in static)):
+        problems.append(f"the quick plan names no known static checks: {static!r}")
+        static = [check for check in static if isinstance(check, str)] if isinstance(static, list) else []
+    if plan.get("ordinary") != [] or plan.get("guarded") != {} or plan.get("journeys") != [] or plan.get("scenario") is not None:
+        problems.append("the quick plan selects tests, journeys or a scenario: "
+                        f"{ {key: plan.get(key) for key in ('ordinary', 'guarded', 'journeys', 'scenario')} }")
+    checks: dict = {}
+    for check in results.get("checks") or []:
+        if isinstance(check, dict) and isinstance(check.get("name"), str):
+            checks.setdefault(check["name"], []).append(check)
+    for name in [*static, *_QUICK_IDENTITY]:
+        found = checks.get(name, [])
+        if len(found) != 1 or found[0].get("status") != "PASS" or found[0].get("required", True) is not True:
+            problems.append(f"the quick check {name} is {[c.get('status') for c in found] or 'absent'}, not one required PASS")
+    for name in _QUICK_NOT_RUN:
+        found = checks.get(name, [])
+        if len(found) != 1 or found[0].get("status") != "NOT APPLICABLE":
+            problems.append(f"a quick run never runs {name}, but its check is {[c.get('status') for c in found] or 'absent'}")
+    counts = results.get("counts") if isinstance(results.get("counts"), dict) else {}
+    for key in ("collected", "executed", "journeys_selected", "journeys_passed"):
+        if counts.get(key) != 0:
+            problems.append(f"a quick run {key} {counts.get(key)!r}, not 0")
     return problems
 
 

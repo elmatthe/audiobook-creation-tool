@@ -27152,7 +27152,9 @@
             "_scenario_problems",
             "exact_scenario_problems",
             "qualification_eligibility",
-            "condition_problem"
+            "condition_problem",
+            "_pass_problems",
+            "_quick_problems"
           ]
         },
         {
@@ -27302,13 +27304,15 @@
         "fresh-windows and optional-engines are judged by exact contracts (v0.8.2 Phase 9B-1F, the independent Phase 9B-1 re-verification): the policy names every check and every child run; a PASS needs each required check exactly once and passed, no check or child the contract does not name, a conditional check exactly when its condition holds, every child exited 0 under its own safe label with a readable result showing the outcome the contract states for it (a product refusal a cleanly finished child recorded is valid evidence, a child that timed out or failed is not), and an identity naming the scenario, platform, HEAD, Git tree and policy the gate measured, with fresh-windows' Windows archive rehashed inside its own folder. The gate and the reader of retained evidence apply the one validator (runstore.exact_scenario_problems); the applied contract is sealed with the result, and a PASS sealed without it, or under another contract, stays a historical record that qualifies nothing now (runstore.qualification_eligibility, the evidence ledger and --status --require-current).",
         "fresh-windows' offline arms and Scenario C (v0.8.2 Phase 9B-1F, Group B): B's stop is credited only as fresh_copy.stop_outcome 'terminated' -- the copy's base sync seen running under its handle-read identity, ended by bootstrap.request_setup_stop scoped to that very Popen (a pip registered in its place is never ended), the same identity read again with a nonzero exit, and the runner answering PIP_STOPPED; every other outcome (unobserved, ownership-unknown, ended-before-stop, not-delivered, changed-registration, exited-independently, termination-failed, termination-unconfirmed, completed, not-reported-stopped) fails it by name. Each step runs as a job-owned child and nothing it started may outlive it, by the Job Object's own accounting (common.owned_tree: a console host may end within a recorded settle bound; anything still active is ended and the job proved empty, and the step still fails). Offline arms refuse direct acquisition routes and setup's standing consent, name an unresolvable proxy, refuse loopback services of other processes, and run only inside a proved per-run offline boundary: none is approved, so the scenario is BLOCKED before anything is packaged or downloaded (common.offline_boundary). Scenario C credits only the intended package-cache miss at the base sync, classifies the state setup left, follows the launcher's own route (first run, repair or launch path), and requires recovery ready by every proof; C-tools and its check are required exactly when C-offline's environment.route is the launch path (runstore conditional_runs and result conditions, judged by condition_problem).",
         "optional-engines' exact prerequisites and content integrity (v0.8.2 Phase 9B-1F, Group C): the six voices are resolved through the voice registry and asked of the panel's own epub2tts_gui.voice_readiness with its own seams; the exact files each voice loads come from the production contracts that pin them (tts.model_assets for Kokoro and Chatterbox Turbo, the Qwen3 manifest, chatterbox_synth and qwen3_runtime for the reference recordings), plus Chatterbox's conditionals cache by its own content; a missing, linked, irregular or resized file or a refused voice is BLOCKED before anything is read in full or started, and the samples run only inside a proved per-run offline boundary (none approved, so BLOCKED). Every protected file is read in full and held to its pinned SHA-256 before the run (damage is BLOCKED) and read again after it; the structural inventory (names and sizes, unreadable entries named) and the content check are separate checks; identity.json records the boundary proof, the prerequisites (engine, interpreter, readiness, files, receipts) and every protected reading, and the contract requires each section.",
-        "fresh-windows and optional-engines are judged by semantic contracts too (v0.8.2 Phase 9B-1S, the independent Phase 9B-1F re-verification, finding 9B-1F-A1): each exact contract names its semantic identity (fresh-windows/1, optional-engines/1) and runstore.exact_scenario_problems applies helpers/scenario_semantics.validate -- pure predicates the runners share -- to the retained facts, both when the gate first judges the scenario and when the public reader judges sealed evidence. Every claim is derived again from the children's own records, the runner's recorded observations (check facts), the archive, the samples, the source texts and identity.json: a contradiction refuses the PASS whatever its label says, a check no rule judges refuses it, an unknown semantic identity or malformed facts are controlled diagnostics, and a PASS sealed under the Revision 27 contract (no semantic identity) stays historical and cannot qualify the current candidate. B's stop is credited only when the scoped production stop terminated that very operation with SCOPED_STOP_EXIT_CODE and the held handle reports exactly that code under the same complete identity (anything else is named: unresolved, never accepted); Scenario C's failure only as production's own cache-miss diagnosis of that base sync followed directly by the refused question it leads to (ordered events, no online sync anywhere); the next start by the state it found (unproved files hold importable packages and are still unfinished), the launcher's route and its readiness proofs; optional-engines' protected files by a walk from the application folder that follows no reparse point and two complete readings kept in identity.json, with the conditionals cache inventoried apart before and after."
+        "fresh-windows and optional-engines are judged by semantic contracts too (v0.8.2 Phase 9B-1S, the independent Phase 9B-1F re-verification, finding 9B-1F-A1): each exact contract names its semantic identity (fresh-windows/1, optional-engines/1) and runstore.exact_scenario_problems applies helpers/scenario_semantics.validate -- pure predicates the runners share -- to the retained facts, both when the gate first judges the scenario and when the public reader judges sealed evidence. Every claim is derived again from the children's own records, the runner's recorded observations (check facts), the archive, the samples, the source texts and identity.json: a contradiction refuses the PASS whatever its label says, a check no rule judges refuses it, an unknown semantic identity or malformed facts are controlled diagnostics, and a PASS sealed under the Revision 27 contract (no semantic identity) stays historical and cannot qualify the current candidate. B's stop is credited only when the scoped production stop terminated that very operation with SCOPED_STOP_EXIT_CODE and the held handle reports exactly that code under the same complete identity (anything else is named: unresolved, never accepted); Scenario C's failure only as production's own cache-miss diagnosis of that base sync followed directly by the refused question it leads to (ordered events, no online sync anywhere); the next start by the state it found (unproved files hold importable packages and are still unfinished), the launcher's route and its readiness proofs; optional-engines' protected files by a walk from the application folder that follows no reparse point and two complete readings kept in identity.json, with the conditionals cache inventoried apart before and after.",
+        "A quick run executes no test by design (v0.8.2 Phase 9B-1S): its sealed PASS reads PASS only on its own legitimate evidence -- the sealed selection.json is a quick plan of known static checks that selects no test, journey or scenario, each of those checks is one required PASS, pytest, guarded and acceptance are NOT APPLICABLE, nothing was collected or executed, and source-identity and tree passed (runstore._quick_problems). Every other mode still needs executed tests."
       ],
       "selection": [
         "files/tests/test_verification_gate_contract.py",
         "files/tests/test_verify_evidence.py",
         "files/tests/test_windows_qualification_adapters.py",
-        "files/tests/test_scenario_semantics.py"
+        "files/tests/test_scenario_semantics.py",
+        "files/tests/test_quick_run_reader.py"
       ],
       "journeys": [],
       "verification": {
@@ -28580,6 +28584,26 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_windows_qualification_adapters.py::test_the_protected_record_keeps_both_complete_readings_and_the_cache_apart"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_quick_run_reader.py::test_a_genuine_quick_pass_reads_pass_through_the_public_reader"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_quick_run_reader.py::test_a_quick_pass_without_its_own_legitimate_evidence_reads_invalid[no-plan]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_quick_run_reader.py::test_a_quick_pass_without_its_own_legitimate_evidence_reads_invalid[executed-tests]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_quick_run_reader.py::test_a_plan_changed_after_the_seal_is_refused_as_any_sealed_file_is"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_quick_run_reader.py::test_every_other_routine_mode_still_needs_executed_tests[focused]"
           }
         ]
       },
