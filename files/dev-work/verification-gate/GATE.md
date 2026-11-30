@@ -71,7 +71,8 @@ process of this checkout (gate stage or direct run):
 - **In-process refusals** (one audit hook): a non-loopback network connection or lookup, a model library reading a weight
   file outside the session's basetemp, resolving a native input function outside the gate's input adapter, `os.startfile`.
 - **Declared boundaries.** A test calls `routine_effects.require(effect, ...)` immediately before real heavyweight work;
-  `admitted()` is always False. Such tests are declared statically (`ACT_EFFECTS`) and routine plans withhold them.
+  `admitted()` is False everywhere except a declared node in an owner-admitted full run's pytest stage (Phase 9B-2). Such
+  tests are declared statically (`ACT_EFFECTS`) and routine plans withhold them.
 - **Refusals fail.** A refusal raises `EffectRefused`; `conftest.py` fails the test that caused it even if the test
   caught it, and fails the session. `expected_refusals(effect)` marks a synthetic negative control's own refusals as
   expected; it grants nothing.
@@ -102,11 +103,22 @@ runs; release builds and packaging of distributable archives. Authorization cove
 An agent never treats a failure of the cheaper checks as a reason to escalate on its own. Printing any plan is always
 allowed.
 
-A Windows full run's ordinary stage runs with the routine guard, so the declared heavyweight nodes of the release partition
-(`test_root_lifetime.py`'s two application arms, the first-run force-quit test) refuse there; an owner-authorized full run
-cannot PASS until the reduced Phase 1A-2 gives an authorized run a way to admit them. That admission, when a heavyweight
-run first needs it, is deliberately small: one owner-supervised attempt, serialization across checkouts by an OS lock,
-manual recovery after an interruption, no automatic crash recovery or delegated grants.
+**Admission (v0.8.2 Phase 9B-2, `helpers/admission.py`, `ACT.GATE.ADMISSION`; awaiting independent verification).**
+`--mode full` and `--mode qualification --scenario` start nothing heavyweight until the owner admits exactly one attempt.
+The gate displays the bound identity (clean candidate, fingerprint, policy and plan digests, platform, mode and scope,
+scenario contract and expectation, effects, network, each stage's entrypoints, nodes, starts and budget) and reads
+`ADMIT <challenge>` at a real console within 10 minutes; a pipe, a file, `NUL` or an agent's redirected shell refuses, and
+nothing is consumed before the answer. Under the machine-wide lock `Global\ACT-Dev-Heavyweight-Admission-1` (verified on
+every open; busy, denied, squatted or unverifiable refuses) and the protected control directory
+`C:\ACT-Dev\files\dev-work\heavyweight-admission`, the gate refuses while any earlier attempt is unresolved, re-resolves the
+identity (any change refuses) and consumes the authorization by creating the attempt's record. Nothing is refunded. Each
+stage is recorded before it starts and runs in its own kill-on-close job; outside routine verification the gate's roots
+and operations proceed only inside their admitted stage, and the full run's pytest stage admits its declared nodes. The
+terminal record follows the sealed results (`closed` with verified cleanup, else `unresolved`) and precedes the lock's
+release; an interruption or crash blocks the next attempt until `--admission-recover`. Sealed results carry
+`act-admission/1`; `--status --require-current` requires it for a current full or qualification PASS. macOS has no
+production authority (A5-M is not approved): heavyweight admission there is BLOCKED. An agent never types the challenge.
+The control directory is created once by the owner (`--admission-init`) before the first real attempt.
 
 ## Privacy and evidence identity
 
@@ -137,6 +149,9 @@ Run from the repository root with the checkout's own interpreter (`.venv\Scripts
 | `verify.py --status <run> [--require-current]` | Reads a finished run back, read-only. |
 | `verify.py --evidence [--test ID]` | Bookkeeping over recorded runs; prints EVIDENCE, never RESULT. |
 | `verify.py --audit-scratch` | Lists the scratch root's children; changes nothing. |
+| `verify.py --admission-status` | Reads the admission authority and each attempt's state; changes nothing. |
+| `verify.py --admission-init` | Owner only, once: creates the protected admission control directory under the lock. |
+| `verify.py --admission-recover <attempt>` | Owner only: after proving each recorded stage job gone or empty, records an interrupted, crashed or unresolved attempt `recovered` (asks `RECOVER <challenge>` at the console). |
 | `python -m pytest files/tests/test_x.py -q -p no:cacheprovider --basetemp files/run-temp/<short>` | A direct targeted run (rules below). |
 
 **Direct pytest.** Allowed for modules that need no guarded runner, from the repository root so `pytest.ini` and
@@ -249,3 +264,5 @@ Phase 9B-1U (plan Revision 33, 2026-11-30, agent-reported, awaiting Codex's re-v
 Independent Phase 9B-1T re-verification (Revision 32) withheld acceptance pending checked operation release and cleanup evidence, held receipt and model-record reads throughout the qualification proof, and exact derivation source and complete expectation before launch. Bounded current-code controls verified the owned stop, the directory replacement protection and the substituted-record refusal. Both scenarios remain BLOCKED and native qualification is NOT RUN. See the Phase 9A review by path above ("Phase 9B-1T independent re-verification").
 
 Phase 9B-1U independent closeout (Revision 34) accepts the three source and routine contracts. Fresh-windows/4 requires coherent checked release and refusal evidence. Optional-engines/4 binds the executed driver and consumed metadata to committed blobs before launch. The qualification performs bounded held readiness reads and leaves model and reference content to the approved held reading stages. The public reader judges /1 through /3 under their original rules and current qualification requires /4. Both Windows scenarios remain BLOCKED and native qualification is NOT RUN. See the Phase 9A review by path above ("Phase 9B-1U independent closeout").
+
+Phase 9B-2 (plan Revision 35, 2026-11-30, agent-reported, awaiting Codex's independent verification; finding 9A-07 is not marked resolved): the reduced heavyweight admission above is built (A5-W, A6-R). No heavyweight attempt was made and the production control directory is not initialized. Both Windows scenarios remain BLOCKED, macOS admission is BLOCKED and native qualification is NOT RUN. See the Phase 9A review by path above ("Phase 9B-2 implementation disposition").

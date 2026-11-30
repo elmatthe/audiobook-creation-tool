@@ -31,6 +31,14 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Changed (developers: reduced heavyweight admission, v0.8.2 Phase 9B-2, 2026-11-30; HOME-PC, agent-verified with routine and native inert tests, not yet independently verified; the app's behaviour is unchanged for every user path)**
+- A full verification run or a qualification scenario now starts nothing heavyweight until the owner authorizes that one
+  run at the console, after seeing exactly what it will run. Only one such run can proceed on the machine at a time, the
+  authorization is used up when the run is admitted and never given back, and a run that is interrupted or cannot prove
+  its cleanup blocks the next one until the owner recovers it by hand. On macOS this kind of run stays blocked.
+- Two small development-tool defects already present at the start were fixed: an unclassified gate helper and two
+  documentation links the gate's own test copies could not follow.
+
 **Independent verification (Phase 9B-1U, 2026-11-30)**
 - Checked Job Object creation cleanup and watcher timeout, removed qualification readiness content fallbacks, and bound optional-engine derivation to the driver and metadata bytes consumed.
 - Current qualification evidence uses fresh-windows/4 and optional-engines/4. Earlier records remain readable under their sealed rules. Both Windows scenarios remain BLOCKED and native qualification is NOT RUN.
