@@ -79,7 +79,9 @@ v.check_guarded_specification = lambda membership=None: ("guarded", True, "synth
 v.GateRun.preflight_children = lambda self: True
 v.GateRun.collect = lambda self, selection: True
 fake = sys.argv[5]
-v._pytest_command = lambda junit, **kw: [sys.executable, "-u", fake, str(junit), "forever"]
+v._pytest_prefix = lambda: [sys.executable, "-u", fake]
+v._ordinary_scope = lambda targets: []
+v._pytest_command = lambda junit, **kw: [*v._pytest_prefix(), str(junit), "forever"]
 sys.exit(v.main(["--mode", "full"]))
 '''
 
@@ -166,8 +168,11 @@ def _verify_module(monkeypatch, fake_repo, policy_files):
 
 def use_child(monkeypatch, verify, script: Path, mode: str, extra: str | None = None) -> None:
     tail = [extra] if extra is not None else []
+    # The inert executable stands in for pytest. Admission and launch must see the same program and test scope.
+    monkeypatch.setattr(verify, "_pytest_prefix", lambda: [sys.executable, "-u", str(script)])
+    monkeypatch.setattr(verify, "_ordinary_scope", lambda targets: [])
     monkeypatch.setattr(verify, "_pytest_command",
-                        lambda junit, **kw: [sys.executable, "-u", str(script), str(junit), mode, *tail])
+                        lambda junit, **kw: [*verify._pytest_prefix(), str(junit), mode, *tail])
 
 
 def run_dirs(verify) -> list[Path]:

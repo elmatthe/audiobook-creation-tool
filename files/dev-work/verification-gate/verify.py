@@ -742,6 +742,7 @@ def tree_fingerprint(repo_root: Path | None = None, *, local_only=None) -> dict:
     classes = {name: hashlib.sha256() for name, _prefixes in DIGEST_CLASSES}
     classes["other"] = hashlib.sha256()
     deleted: list[str] = []
+    unreadable = 0
     for relative in sorted(tracked | untracked):
         if relative.startswith(_OUTPUTS_RELATIVE):
             continue
@@ -751,6 +752,7 @@ def tree_fingerprint(repo_root: Path | None = None, *, local_only=None) -> dict:
                 content = hashlib.sha256(inventory.read_bytes(relative)).hexdigest()
             except OSError:
                 content = "<unreadable>"
+                unreadable += 1
         elif kind == git_changes.repo_files.MISSING:
             content = "<deleted>"
             deleted.append(relative)
@@ -771,6 +773,7 @@ def tree_fingerprint(repo_root: Path | None = None, *, local_only=None) -> dict:
         "untracked_scopes": list(FINGERPRINT_UNTRACKED_SCOPES),
         "dirty_tracked": status,
         "deleted_tracked": deleted,
+        **({"unreadable": unreadable} if unreadable else {}),
         "source_digest": classes["source"].hexdigest(),
         "test_digest": classes["tests"].hexdigest(),
         "policy_digest": classes["policy"].hexdigest(),
@@ -1020,7 +1023,13 @@ class GateRun:
             # v0.8.2 Phase 9B-2: inside an admitted attempt every stage is recorded before it starts and runs in its own
             # named kill-on-close job; its children prove membership of that job to use the stage's permissions. A stage
             # the attempt does not admit, or one past its deadline, never starts (admission.Refused -> BLOCKED).
-            binding = self.attempt.bind_stage(stage)
+            current = tree_fingerprint(local_only=_local_only())
+            if (current.get("head") != self.attempt.record["identity"]["head"]
+                    or current.get("sha256") != self.attempt.record["identity"]["fingerprint"]
+                    or current.get("privacy") != "ok" or current.get("unreadable")
+                    or current.get("dirty_tracked") or current.get("untracked_in_scope")):
+                raise admission.Refused("mismatch", f"the admitted candidate changed before launching stage {stage}")
+            binding = self.attempt.bind_stage(stage, argv)
             env = {**env, **binding.env}
             self.record.log(f"{log.stem}: admitted stage {binding.index} ({stage}) of attempt {self.attempt.id}, job {binding.job}")
 
@@ -1030,16 +1039,21 @@ class GateRun:
             if binding is not None:
                 self.attempt.stage_started(binding, result.pid)
 
+        if binding is not None:
+            self.attempt.begin_launch(binding)
         try:
             result = winproc.run_supervised(
                 argv, log_path=log, cwd=REPO_ROOT, env=env, timeout=budget.get("timeout_seconds", 600),
                 stall=budget.get("stall_seconds"), progress_paths=progress, drain=budget.get("drain_seconds", 15),
                 kill_wait=budget.get("kill_wait_seconds", 20), on_start=started,
-                job_name=binding.job if binding is not None else None)
+                job_name=binding.job if binding is not None else None,
+                execution_end=binding.execution_end if binding is not None else None)
         except winproc.JobUnavailable as exc:
             if binding is not None:
-                self.attempt.stage_ended(binding, {"ended": "not-started", "error": str(exc), "survivors": [],
-                                                   "job_closed": None})
+                started_stage = self.attempt.record["stages"][binding.index]
+                self.attempt.stage_ended(binding, {"ended": "not-started", "error": str(exc), "remaining": [],
+                                                   "survivors": [], "job_closed": exc.job_closed,
+                                                   "pid": started_stage.get("pid"), "start_clean": exc.clean})
             raise
         if binding is not None:
             self.attempt.stage_ended(binding, {"ended": result.ended, "returncode": result.returncode, "pid": result.pid,
@@ -1052,7 +1066,7 @@ class GateRun:
     def stage_env(self, temp: Path, *, probe: Path | None = None, token: str = "") -> dict:
         env = {key: value for key, value in os.environ.items()
                if key.upper() not in _SCRUBBED_ENV and not key.upper().startswith(_SCRUBBED_ENV_PREFIXES)
-               and not _SCRUBBED_OPT_IN.match(key.upper())}
+               and key.upper() != admission.STAGE_ENV and not _SCRUBBED_OPT_IN.match(key.upper())}
         env.update(TEMP=str(temp), TMP=str(temp), TMPDIR=str(temp))
         if probe is not None:
             env.update(ACT_GATE_PROBE=str(probe), ACT_GATE_TOKEN=token)
@@ -1346,7 +1360,7 @@ class GateRun:
             self.check("process-ownership", "BLOCKED", f"no owned process tree can be established: {exc}")
             return
         self.stages.append({"name": f"qualification:{name}", "ended": result.ended, "returncode": result.returncode,
-                            "seconds": round(result.seconds, 1), "log": self.relative(log)})
+                            "log": self.relative(log), **result.record()})
         self.judge_cleanup(f"qualification:{name}", result)
         self.check("cleanup", "FAIL" if self.cleanup_violations else "PASS",
                    f"owned processes left behind: {self.cleanup_violations}" if self.cleanup_violations
@@ -1389,9 +1403,10 @@ class GateRun:
         """The stages this attempt may start, each with its exact permitted entrypoints, effects, pytest nodes, number of
         starts and budget: everything an owner authorizes is displayed from here."""
 
-        def stage(name: str, *, count: int = 1, entrypoints=(), effects=(), nodes=None) -> dict:
+        def stage(name: str, *, program, selection=(), count: int = 1, entrypoints=(), effects=(), nodes=None) -> dict:
             budget = self.budget(name)
-            return {"name": name, "count": count, "entrypoints": sorted(entrypoints), "effects": sorted(set(effects)),
+            return {"name": name, "count": count, "program": program, "selection": list(selection),
+                    "entrypoints": sorted(entrypoints), "effects": sorted(set(effects)),
                     "nodes": dict(sorted((nodes or {}).items())),
                     "budget": {"timeout_seconds": budget.get("timeout_seconds", 600),
                                "stall_seconds": budget.get("stall_seconds"),
@@ -1402,15 +1417,22 @@ class GateRun:
             name = plan.scenario
             entry = {**self.policy.get("scenarios", {}), **self.policy.get("darwin_scenarios", {})}[name]
             roots = [routine_context.GATE + entry["runner"], *(routine_context.GATE + child for child in entry.get("children", []))]
-            return [stage("qualification", entrypoints=roots, effects=entry.get("effects", []))]
+            return [stage("qualification", program=[sys.executable, "-u", str(REPO_ROOT / roots[0])],
+                          selection=[name], entrypoints=roots, effects=entry.get("effects", []))]
         stages = []
         if plan.journeys:
-            stages.append(stage("acceptance", entrypoints=admission.ACCEPTANCE_ROOTS,
+            stages.append(stage("acceptance", program=[sys.executable, "-I", "-B", "-u", str(ACCEPTANCE_RUNNER)],
+                                selection=plan.journeys, entrypoints=admission.ACCEPTANCE_ROOTS,
                                 effects=("native-desktop", "real-app-launch")))
-        nodes = self.declared_nodes()
-        stages.append(stage("pytest", effects=[effect for effects in nodes.values() for effect in effects], nodes=nodes))
-        if plan.guarded:
-            stages.append(stage("guarded", count=len(plan.guarded)))
+        if plan.ordinary:
+            nodes = self.declared_nodes()
+            stages.append(stage("pytest", program=_pytest_prefix(), selection=_ordinary_scope(plan.ordinary),
+                                effects=[effect for effects in nodes.values() for effect in effects], nodes=nodes))
+        groups = self.guarded_groups(plan) if plan.guarded else []
+        if groups:
+            stages.append(stage("guarded", program=[sys.executable, "-I", "-B", str(TESTS_DIR / "guarded_pytest.py")],
+                                count=len(groups), selection=[[str(TESTS_DIR / target) for target in targets]
+                                                              for _group, targets in groups]))
         return stages
 
     def declared_nodes(self) -> dict[str, list[str]]:
@@ -1429,11 +1451,11 @@ class GateRun:
         """Everything one authorization binds, resolved now from the tree, the policy and the admitted plan."""
         start = tree_fingerprint(local_only=_local_only())
         try:
-            tree = _git(REPO_ROOT, "rev-parse", "HEAD^{tree}").strip()
+            tree = _git(REPO_ROOT, "rev-parse", f"{start.get('head')}^{{tree}}").strip()
         except (OSError, subprocess.CalledProcessError):
             tree = None
         clean = bool(start.get("available") and start.get("privacy", "ok") == "ok" and not start.get("dirty_tracked")
-                     and not start.get("untracked_in_scope") and not start.get("deleted_tracked"))
+                     and not start.get("untracked_in_scope") and not start.get("deleted_tracked") and not start.get("unreadable"))
         scenario, contract = plan.scenario, None
         if scenario:
             entry = {**self.policy.get("scenarios", {}), **self.policy.get("darwin_scenarios", {})}[scenario]
@@ -1472,7 +1494,8 @@ class GateRun:
                 raise admission.Refused("mismatch", f"the plan no longer resolves the same: {exc}") from None
             return self.attempt_identity(plan)
 
-        gate = {"pid": os.getpid(), "run": self.record.run_id, "checkout": str(REPO_ROOT)}
+        gate = {"pid": os.getpid(), "run": self.record.run_id, "checkout": str(REPO_ROOT),
+                "scratch": str(self.scratch_root) if self.scratch_root is not None else None}
         try:
             self.attempt = admission.admit(authority, identity, revalidate, gate=gate, log=self.record.log)
         except admission.Refused as exc:
@@ -1842,7 +1865,18 @@ class GateRun:
         identity_end = tree_fingerprint(local_only=_local_only()) if self.identity_start else {}
         match = self.check_tree(identity_end)
         status, exit_code = self.outcome()
-        temp_problems = self.remove_temp(status)
+        if self.attempt is not None:
+            verified, doubts = self.attempt.cleanup_verified()
+            if not verified:
+                self.check("admission-cleanup", "FAIL", "; ".join(doubts))
+            elif status == "PASS":
+                plan = self.admitted_scope_plan.record()
+                problems = admission.execution_problems(self.attempt.evidence(), self.stages, plan)
+                if problems:
+                    self.check("admission-execution", "FAIL", "; ".join(problems))
+            status, exit_code = self.outcome()
+        # Keep admitted scratch until the durable terminal write and checked lock release both succeed.
+        temp_problems = [] if self.attempt is not None and status == "PASS" else self.remove_temp(status)
         counts = self.counts()
         # A scenario is satisfied by a run that itself passed: its own PASS verdict inside a run that failed its cleanup, its
         # evidence or its tree check satisfies nothing (v0.7.2 Phase 9). ``ran`` keeps what each verdict made, either way.
@@ -1858,6 +1892,7 @@ class GateRun:
                          "locks_digest": self.identity_start.get("locks_digest"),
                          "docs_digest": self.identity_start.get("docs_digest"),
                          "tree_digest": self.identity_start.get("sha256"), "start_end_match": match,
+                         **({"git_tree": self.attempt.record["identity"]["tree"]} if self.attempt else {}),
                          "start": self.identity_start, "end": identity_end},
             "environment": self.environment, "counts": counts, "checks": self.checks, "stages": self.stages,
             "coverage": {**(self.coverage_result.record() if self.coverage_result else {"inventory_reviewed": False}),
@@ -1878,17 +1913,22 @@ class GateRun:
         }
         if self.attempt is not None:
             results["admission"] = self.attempt.evidence()
+            if status == "PASS":
+                results["cleanup"]["scratch_removal"] = "after terminal publication"
         self.write_summary(results)
         # The log is an artifact like any other, so it is finished before the manifest hashes it.
         self.record.log("\n".join(_report_lines(results, self.directory)))
         self.record.log(f"complete: RESULT {status}")
         self.record.close()
-        sealed = self.record.finalize(results)
-        if self.attempt is not None:
-            # v0.8.2 Phase 9B-2: the terminal record names this run's sealed result; only then is the lock released.
+        def complete_admission(sealed) -> None:
             release = self.attempt.close(sealed["run_id"], sealed["seal"], status)
             print(f"admission: attempt {self.attempt.id} {self.attempt.state}; lock released {release}")
-        return sealed
+            if status == "PASS":
+                problems = self.remove_temp(status)
+                if problems:
+                    print(f"admission: scratch remains at {self.scratch_root}: {problems}")
+
+        return self.record.finalize(results, before_complete=complete_admission if self.attempt is not None else None)
 
     def check_requested_scope(self) -> None:
         """Phase 1A-1 R1 (M1): every item of the admitted plan's reported scope executed. A requested node that static
@@ -2556,7 +2596,7 @@ def _interrupt_attempt(run: GateRun, reason: str) -> None:
     """An admitted attempt that did not reach its terminal record is recorded interrupted (it blocks the next attempt until
     manual recovery) and its lock released. Never a terminal result; never a refund."""
     attempt = run.attempt
-    if attempt is None or attempt.state not in ("admitted", "running"):
+    if attempt is None or not attempt.lock.owned:
         return
     try:
         attempt.interrupt(reason)
@@ -2583,6 +2623,8 @@ def _admission_command(args) -> int:
         return routine_context.REFUSED_EXIT
     try:
         if args.admission_init:
+            if authority.kind == "production" and not admission.console_input():
+                raise admission.Refused("noninteractive", "--admission-init requires an interactive input and output console")
             store = admission.ControlStore(authority)
             lock = admission.Lock(authority)
             lock.acquire()
@@ -2590,7 +2632,9 @@ def _admission_command(args) -> int:
                 created = store.initialize()
                 store.verify()
             finally:
-                lock.release()
+                release = lock.release()
+            if release.get("released") is not True or release.get("closed") is not True:
+                raise admission.Refused("lock-release", f"initialization mutex release is unresolved: {release}")
             print(f"admission: initialized {authority.control} for {created['mutex']}")
             return runstore.EXIT_PASS
         outcome = admission.recover(authority, args.admission_recover)
@@ -2662,8 +2706,8 @@ def _status_command(args) -> int:
         except PolicyError as exc:
             ineligible = [f"the current policy cannot be read ({exc})"]
         # v0.8.2 Phase 9B-2: a full or qualification PASS stands for the current candidate only with its admission, owned
-        # stages and verified cleanup (act-admission/1); one sealed before that contract stays a historical record.
-        ineligible += admission.eligibility(outcome["results"], REPO_ROOT)
+        # stages and verified cleanup (act-admission/2); earlier runs keep their historical semantics.
+        ineligible += admission.eligibility(outcome["results"], REPO_ROOT, directory)
         for problem in ineligible:
             print(f"  not eligible: {problem}")
         if ineligible:
@@ -2709,7 +2753,8 @@ def _evidence_command(args) -> int:
                 scenarios.append(requirement["scenario"])
     tests, journeys, scenarios = (list(dict.fromkeys(group)) for group in (tests, journeys, scenarios))
     items = evidence_ledger.build_items(REPO_ROOT, policy, tests=tests, journeys=journeys, scenarios=scenarios, journey_tools=tools)
-    entries = {(item.kind, item.id): evidence_ledger.assess(item, runs, current, head, environment, policy) for item in items}
+    entries = {(item.kind, item.id): evidence_ledger.assess(item, runs, current, head, environment, policy, root=REPO_ROOT)
+               for item in items}
     print(f"incremental evidence at HEAD {head[:12]} ({len(runs)} recorded runs read; {len(skipped)} not admissible: unfinished, "
           "unsealed or altered)")
     for entry in entries.values():

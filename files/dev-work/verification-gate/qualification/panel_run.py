@@ -170,6 +170,7 @@ def _longest_gap(loud) -> float:
 
 # --------------------------------------------------------------------------- the run
 def main() -> int:
+    common._refuse_under_routine("panel-run", None)
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--case", required=True, type=Path)
@@ -177,7 +178,9 @@ def main() -> int:
     out = args.out.resolve()
     case = json.loads(args.case.read_text(encoding="utf-8"))
     attempts: list = []
-    if not case.get("online"):
+    if case.get("online"):
+        common._refuse_under_routine("online panel-run", [], effect="external-network")
+    else:
         common.no_network(attempts)
     containment = common.contain_application(out)
 

@@ -3759,7 +3759,7 @@ def test_9b2_a_scenario_starts_only_inside_one_consumed_admitted_attempt_and_clo
     assert check["status"] == "PASS" and check["kind"] == "synthetic", check
     results = outcome.results
     evidence = results["admission"]
-    assert evidence["format"] == "act-admission/1" and evidence["attempt"] == check["attempt"]
+    assert evidence["format"] == "act-admission/2" and evidence["attempt"] == check["attempt"]
     assert evidence["identity"]["scope"] == "m4b-scaling" and evidence["identity"]["mode"] == "qualification"
     assert evidence["identity"]["head"] == results["identity"]["head"] and evidence["identity"]["clean"] is True
     assert [stage["name"] for stage in evidence["stages"]] == ["qualification"]
@@ -3959,3 +3959,55 @@ def test_9b2_a_heavyweight_pass_whose_attempt_record_disagrees_is_not_current(qu
     control.write_text(json.dumps(record), encoding="utf-8")
     current = tree.status(str(directory), "--require-current")
     assert current.returncode == 3 and "names another run" in current.stdout, current.stdout
+
+def test_9b2_terminal_publication_failure_keeps_run_incomplete_and_scratch(tree):
+    helper = tree.gate / "helpers" / "admission.py"
+    source = helper.read_text(encoding="utf-8")
+    marker = '        self.store.update(record)\n        self.record = record\n        release = self.finish()'
+    assert source.count(marker) == 1
+    helper.write_text(source.replace(marker, '        raise OSError("inert terminal write fault")'),
+                      encoding="utf-8", newline="\n")
+    outcome = _qualification(tree, _verdict("PASS"), 0)
+    assert outcome.code != 0 and "inert terminal write fault" in outcome.stderr, outcome
+    assert (outcome.directory / "results.json").is_file(), "the original sealed bytes are retained"
+    assert (outcome.directory / "INCOMPLETE.json").is_file()
+    current = tree.status(str(outcome.directory), "--require-current")
+    assert current.returncode != 0 and "INCOMPLETE" in current.stdout, current
+    [record] = tree.admission_records()
+    assert record["state"] == "interrupted" and Path(record["gate"]["scratch"]).is_dir(), record
+
+
+def test_9b2_full_admits_only_a_declared_node_after_collection(tree):
+    tree.write("files/tests/test_ordinary.py", """
+        import sys
+        import routine_effects
+
+        ACT_EFFECTS = {"test_declared": ("scaling",)}
+        assert not routine_effects.admitted("scaling"), "collection and imports get no authority"
+
+        def test_declared():
+            assert routine_effects.admitted("scaling") is (sys.platform == "win32")
+            assert not routine_effects.admitted("install")
+
+        def test_ordinary():
+            assert not routine_effects.admitted("scaling")
+    """)
+    tree.commit("inert ordinary nodes exercising scoped admission")
+    outcome = tree.full()
+    assert outcome.code == 0, outcome
+    recorded, _guarded = outcome.results["admission"]["stages"]
+    assert recorded["nodes"] == {"files/tests/test_ordinary.py::test_declared": ["scaling"]}
+
+def test_9b2_incremental_evidence_refuses_a_contradictory_terminal_status(tree):
+    outcome = _qualification(tree, _verdict("PASS"), 0)
+    assert outcome.code == 0, outcome
+    current = tree.run("--evidence", "--scenario", "m4b-scaling")
+    assert "PASS (current)" in current.stdout, current
+    attempt = outcome.results["admission"]["attempt"]
+    control = Path(tree.admission()["control"]) / "attempts" / f"{attempt}.json"
+    record = json.loads(control.read_text(encoding="utf-8"))
+    record["terminal"]["status"] = "FAIL"
+    record["seal"] = routine_effects.context.admission_module().seal_of(record)
+    control.write_text(json.dumps(record), encoding="utf-8")
+    changed = tree.run("--evidence", "--scenario", "m4b-scaling")
+    assert "PASS (current)" not in changed.stdout and "another run or status" in changed.stdout, changed

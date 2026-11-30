@@ -90,6 +90,11 @@ def interactive_desktop() -> bool | None:
 class JobUnavailable(OSError):
     """A kill-on-close Job Object could not be created or a child could not be assigned to it."""
 
+    def __init__(self, message: str, *, clean: bool = False, job_closed: bool | None = None) -> None:
+        super().__init__(message)
+        self.clean = clean
+        self.job_closed = job_closed
+
 
 class _Job:
     """One kill-on-close Job Object over a child started suspended. Windows only. ``name`` (v0.8.2 Phase 9B-2) names the job
@@ -116,21 +121,22 @@ class _Job:
         self._ntdll.NtResumeProcess.argtypes = [w.HANDLE]
         self._ntdll.NtResumeProcess.restype = ctypes.c_long
         self._info_class = self._limit_information_type()
+        ctypes.set_last_error(0)
         handle = kernel32.CreateJobObjectW(None, name)
         error = ctypes.get_last_error()
         if not handle:
-            raise JobUnavailable(f"CreateJobObject failed: error {error}")
+            raise JobUnavailable(f"CreateJobObject failed: error {error}", clean=True)
         self.handle = handle
         if name is not None and error == 183:  # ERROR_ALREADY_EXISTS: someone else's object, never this stage's
-            self.close()
-            raise JobUnavailable(f"a job named {name} already exists")
+            closed = self.close()
+            raise JobUnavailable(f"a job named {name} already exists", job_closed=closed)
         info = self._info_class()
         info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
         if not kernel32.SetInformationJobObject(handle, _JobObjectExtendedLimitInformation, ctypes.byref(info),
                                                 ctypes.sizeof(info)):
             error = ctypes.get_last_error()
-            self.close()
-            raise JobUnavailable(f"SetInformationJobObject failed: error {error}")
+            closed = self.close()
+            raise JobUnavailable(f"SetInformationJobObject failed: error {error}", clean=closed is True, job_closed=closed)
 
     def _limit_information_type(self):
         w = self._w
@@ -152,19 +158,25 @@ class _Job:
 
         return Extended
 
-    def adopt_and_resume(self, proc: subprocess.Popen) -> None:
-        """Assign the suspended child, then let it run. A failure here leaves the child stopped, never running free."""
+    def adopt_and_resume(self, proc: subprocess.Popen, *, before_resume=None, managed: bool = False) -> None:
+        """Assign the suspended child, publish ownership, then permit execution."""
         handle = int(proc._handle)
         if not self._kernel32.AssignProcessToJobObject(self.handle, handle):
             error = ctypes.get_last_error()
-            proc.kill()
-            proc.wait()
+            if not managed:
+                proc.kill()
+                proc.wait()
             raise JobUnavailable(f"AssignProcessToJobObject failed: error {error} (a nested-job restriction?)")
+        if before_resume is not None:
+            before_resume(proc)
         status = self._ntdll.NtResumeProcess(handle)
         if status != 0:
-            self.terminate()
-            proc.wait()
+            if not managed:
+                self.terminate()
+                proc.wait()
             raise JobUnavailable(f"NtResumeProcess failed: status {status:#x}")
+
+
 
     def pids(self) -> list[int]:
         """Every process still in the job, read from the job itself."""
@@ -196,7 +208,8 @@ class _Job:
         if not self.handle:
             return None
         closed = bool(self._kernel32.CloseHandle(self.handle))
-        self.handle = None
+        if closed:
+            self.handle = None
         return closed
 
 
@@ -265,23 +278,36 @@ def _progress_marker(paths) -> tuple:
     return tuple(marker)
 
 
-def _start(argv, sink, cwd, env, job_name=None) -> tuple[subprocess.Popen, _Job | None, str]:
+def _start(argv, sink, cwd, env, job_name=None, *, before_resume=None, kill_wait=10.0):
     kwargs = {"cwd": str(cwd), "env": env, "stdin": subprocess.DEVNULL, "stdout": sink, "stderr": subprocess.STDOUT}
     if IS_WINDOWS:
         job = _Job(job_name)
         try:
             proc = subprocess.Popen(argv, creationflags=CREATE_SUSPENDED, **kwargs)
-        except BaseException:
-            job.close()
+        except BaseException as exc:
+            closed = job.close()
+            if job_name is not None and isinstance(exc, OSError):
+                raise JobUnavailable(str(exc), clean=closed is True, job_closed=closed) from exc
             raise
         try:
-            job.adopt_and_resume(proc)
-        except BaseException:
-            job.close()
+            job.adopt_and_resume(proc, before_resume=before_resume, managed=True)
+        except BaseException as exc:
+            stopped = False
+            try:
+                # The exact process handle also covers assignment failure, when the job owns nothing yet.
+                proc.kill()
+                proc.wait(timeout=kill_wait)
+                stopped = True
+            finally:
+                closed = job.close()
+            if isinstance(exc, JobUnavailable):
+                exc.clean = stopped and closed is True
+                exc.job_closed = closed
             raise
         return proc, job, "job"
     proc = subprocess.Popen(argv, start_new_session=True, **kwargs)
     return proc, None, "process-group"
+
 
 
 def _group_alive(pgid: int) -> bool:
@@ -331,7 +357,7 @@ def _stop_tree(proc, job, *, kill_wait: float) -> None:
 
 def run_supervised(argv, *, log_path: Path, cwd, env, timeout: float, stall: float | None = None, progress_paths=(),
                    drain: float = 10.0, kill_wait: float = 10.0, on_start=None, poll: float = 0.25,
-                   job_name: str | None = None) -> ChildResult:
+                   job_name: str | None = None, execution_end: float | None = None) -> ChildResult:
     """Run one child to its end under a whole-tree budget, with its output in ``log_path``, and report what is left over.
 
     ``stall`` ends the tree when neither the log nor any of ``progress_paths`` has grown for that long, which is what a
@@ -344,27 +370,50 @@ def run_supervised(argv, *, log_path: Path, cwd, env, timeout: float, stall: flo
     result.error_mode_at_launch = None if mode is None else hex(mode)
     began = time.monotonic()
     result.started_at_monotonic = began
+    deadline = min(began + timeout, execution_end) if execution_end is not None else began + timeout
+
+    def before_resume(proc) -> None:
+        result.pid, result.ownership = proc.pid, "job"
+        if on_start is not None:
+            on_start(result)
+        if time.monotonic() >= deadline:
+            raise JobUnavailable("the stage execution budget expired before resuming the child")
+
     with open(log_path, "xb") as sink:
         sink.write((" ".join(result.argv) + "\n").encode("utf-8", "replace"))
         sink.flush()
         try:
-            proc, job, result.ownership = _start(argv, sink, cwd, env, job_name)
+            if execution_end is not None and time.monotonic() >= deadline:
+                raise JobUnavailable("the stage execution budget expired before launch", clean=True)
+            proc, job, result.ownership = _start(argv, sink, cwd, env, job_name,
+                                                before_resume=before_resume if job_name is not None else None,
+                                                kill_wait=kill_wait)
         except JobUnavailable:
             raise
         except OSError as exc:
             result.start_error = f"{type(exc).__name__}: {exc}"
             result.ended = "error"
             return result
-    result.pid = proc.pid
-    watched = [log_path, *progress_paths]
-    last_marker, last_change = _progress_marker(watched), time.monotonic()
     try:
         try:
-            if on_start is not None:  # inside the protected block: a failing callback still stops the owned tree
+            result.pid = proc.pid
+            watched = [log_path, *progress_paths]
+            last_marker, last_change = _progress_marker(watched), time.monotonic()
+            if on_start is not None and (job is None or job_name is None):
                 on_start(result)
             while True:
+                now = time.monotonic()
+                if now >= deadline:
+                    result.ended = "timeout"
+                    break
+                if stall is not None and now - last_change >= stall:
+                    result.ended = "stall"
+                    break
+                interval = min(poll, deadline - now)
+                if stall is not None:
+                    interval = min(interval, last_change + stall - now)
                 try:
-                    result.returncode = proc.wait(timeout=poll)
+                    result.returncode = proc.wait(timeout=interval)
                     result.ended = "exited"
                     break
                 except subprocess.TimeoutExpired:
@@ -373,12 +422,6 @@ def run_supervised(argv, *, log_path: Path, cwd, env, timeout: float, stall: flo
                 marker = _progress_marker(watched)
                 if marker != last_marker:
                     last_marker, last_change = marker, now
-                if now - began > timeout:
-                    result.ended = "timeout"
-                    break
-                if stall is not None and now - last_change > stall:
-                    result.ended = "stall"
-                    break
         except BaseException:
             result.ended = "interrupted"
             _stop_tree(proc, job, kill_wait=kill_wait)

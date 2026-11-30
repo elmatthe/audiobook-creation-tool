@@ -114,7 +114,7 @@ def main_entry() -> str | None:
     main = sys.modules.get("__main__")
     filename = getattr(main, "__file__", None)
     role = launch_role(filename) if filename else None
-    return role[2] if role else None
+    return role[2] if role and _norm(filename) == _norm(_own_root() / role[2]) else None
 
 
 def _require_admitted(entry: str, effect: str, detail: str) -> None:
@@ -249,8 +249,10 @@ def check_operation(effect: str, detail: str, *, root=None, stand_in: str | None
         # v0.8.2 Phase 9B-2: the gate's own operations run under the attempt it holds; any other caller (an imported
         # callable, a stage's child) needs its admitted stage binding for this effect and program.
         admission = admission_module()
-        if admission.held_permits(effect):
-            return
+        if stand_in and argv is not None and admission.held_permits(effect, stand_in):
+            tree = Path(root) if root is not None else _own_root()
+            if _norm(tree) == _norm(_own_root()) and _norm(tree / stand_in) in {_norm(arg) for arg in argv}:
+                return
         program = main_entry()
         problems = admission.stage_problems(effect, entry=program) if program else [
             "the program is not an identified heavyweight entrypoint"]

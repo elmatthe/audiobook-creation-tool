@@ -162,8 +162,9 @@ def test_every_refused_entrypoint_guards_itself_before_it_does_anything():
         body = _main_block(REPO_ROOT / relative)
         first = _calls(body[:6])
         if relative.startswith(GATE + "qualification/"):
-            source = (REPO_ROOT / relative).read_text(encoding="utf-8")
-            if "start(" in source and "common" in source:
+            source = ast.parse((REPO_ROOT / relative).read_text(encoding="utf-8"))
+            main = next(node for node in source.body if isinstance(node, ast.FunctionDef) and node.name == "main")
+            if "main" in first and _calls(main.body[:2]) & {"start", "refuse_under_routine", "_refuse_under_routine"}:
                 continue
         if not first & {"refuse_under_routine", "_refuse_under_routine"} and relative != GATE + "verify.py":
             unguarded.append(relative)

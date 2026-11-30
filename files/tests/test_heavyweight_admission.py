@@ -17,6 +17,7 @@ import os
 import shutil
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -139,19 +140,20 @@ def identity(**changes) -> dict:
     stage = {"name": "qualification", "count": 1, "entrypoints": [PROBE_ENTRY], "effects": ["real-app-launch"],
              "nodes": {"files/tests/test_x.py::test_heavy": ["real-app-launch"]},
              "budget": {"timeout_seconds": 60, "stall_seconds": 30, "drain_seconds": 2, "kill_wait_seconds": 5}}
-    value = {"contract": "act-admission/1", "head": "a" * 40, "tree": "b" * 40, "clean": True, "fingerprint": "c" * 64,
+    value = {"contract": "act-admission/2", "head": "a" * 40, "tree": "b" * 40, "clean": True, "fingerprint": "c" * 64,
              "policy_digest": "d" * 64, "plan_digest": "e" * 64, "platform": "win32/AMD64", "mode": "qualification",
              "scope": "m4b-scaling", "scenario_contract": {"pass_requires": "f" * 64, "semantics": "fresh-windows/4",
                                                            "expectation_kind": "optional-engines-assets/1"},
              "expectation": "0" * 64, "effects": ["real-app-launch"], "network": None, "stages": [stage],
-             "deadline_seconds": 70}
+             "deadline_seconds": 77}
     value.update(changes)
     return value
 
 
 def admit(synthetic: Synthetic, value=None, *, revalidated=None):
     value = value or identity()
-    return synthetic.admission.admit(synthetic.authority, value, lambda: revalidated or value)
+    return synthetic.admission.admit(synthetic.authority, value, lambda: revalidated or value,
+                                     gate={"checkout": str(synthetic.root), "run": "run-1"})
 
 
 # --------------------------------------------------------------------------- #
@@ -494,7 +496,7 @@ def test_missing_malformed_or_unknown_records_block_every_later_attempt(syntheti
 def test_an_edited_record_is_malformed_and_blocks(synthetic):
     synthetic.initialize()
     attempt = admit(synthetic)
-    attempt.close("run", "seal", "PASS")
+    attempt.close("run", "seal", "FAIL")
     path = synthetic.control / "attempts" / f"{attempt.id}.json"
     record = json.loads(path.read_text(encoding="utf-8"))
     record["state"] = "closed"
@@ -532,15 +534,19 @@ def test_under_the_routine_marker_a_root_refuses_whatever_binding_it_carries(syn
     assert code == 2 and "inside routine verification" in text, text
 
 
-def _bound(synthetic, value=None):
+def _bound(synthetic, value=None, *, record_owned=True):
     synthetic.initialize()
     attempt = admit(synthetic, value)
-    binding = attempt.bind_stage("qualification")
+    binding = attempt.bind_stage(value["stages"][0]["name"] if value else "qualification")
+    if record_owned:
+        attempt.stage_started(binding, os.getpid())
     return attempt, binding
 
 
 def test_a_child_inside_its_admitted_stage_job_is_admitted_and_the_same_binding_outside_it_is_not(synthetic):
-    attempt, binding = _bound(synthetic)
+    value = identity(mode="full", scope="full")
+    value["stages"][0]["name"] = "pytest"
+    attempt, binding = _bound(synthetic, value)
     try:
         if not WINDOWS:
             code, text = synthetic.probe("stage", "real-app-launch", env=binding.env)
@@ -587,7 +593,8 @@ def test_a_replayed_ended_late_or_finished_binding_is_refused_even_inside_a_job_
         if tamper == "nonce":
             env["ACT_ADMISSION_STAGE"] = env["ACT_ADMISSION_STAGE"][:-16] + "0" * 16
         elif tamper == "ended":
-            attempt.stage_ended(binding, {"ended": "exited", "returncode": 0, "survivors": [], "job_closed": True})
+            attempt.stage_ended(binding, {"ended": "exited", "returncode": 0, "pid": os.getpid(),
+                                          "remaining": [], "survivors": [], "job_closed": True})
         elif tamper == "deadline":
             attempt.record["stages"][0]["deadline_at"] = "2000-01-01T00:00:00Z"
             attempt.store.update(attempt.record)
@@ -639,15 +646,15 @@ def test_an_interruption_after_consumption_but_before_any_stage_blocks_until_rec
     try:
         assert again.id != attempt.id, "a new attempt, from a new authorization"
     finally:
-        again.close("run", "seal", "PASS")
+        again.close("run", "seal", "FAIL")
 
 
 def test_unverified_cleanup_leaves_the_attempt_unresolved(synthetic):
     adm = synthetic.admission
     attempt, binding = _bound(synthetic)
-    attempt.stage_ended(binding, {"ended": "exited", "returncode": 0, "survivors": [{"pid": 1, "image": "x"}],
-                                  "job_closed": True})
-    attempt.close("run", "seal", "PASS")
+    attempt.stage_ended(binding, {"ended": "exited", "returncode": 0, "pid": os.getpid(),
+                                  "remaining": [], "survivors": [{"pid": 1, "image": "x"}], "job_closed": True})
+    attempt.close("run", "seal", "FAIL")
     record = adm.ControlStore(synthetic.authority).read(attempt.id)
     assert record["state"] == "unresolved" and record["terminal"]["cleanup"] == "unresolved"
     assert "owned survivor" in record["terminal"]["doubts"][0]
@@ -694,7 +701,7 @@ def test_recovery_of_a_resolved_or_unknown_attempt_refuses(synthetic):
     adm = synthetic.admission
     synthetic.initialize()
     attempt = admit(synthetic)
-    attempt.close("run", "seal", "PASS")
+    attempt.close("run", "seal", "FAIL")
     for target, kind in ((attempt.id, "resolved"), ("f" * 32, "malformed"), ("not-an-id", "malformed")):
         with pytest.raises(adm.Refused) as refused:
             adm.recover(synthetic.authority, target)
@@ -705,26 +712,45 @@ def test_recovery_of_a_resolved_or_unknown_attempt_refuses(synthetic):
 # E. Evidence
 # --------------------------------------------------------------------------- #
 def _sealed(synthetic):
-    attempt, binding = _bound(synthetic)
-    attempt.stage_ended(binding, {"ended": "exited", "returncode": 0, "survivors": [], "job_closed": True})
-    value = identity()
+    adm = synthetic.admission
+    requires = {"exact": {"semantics": "fresh-windows/4", "expectation": "optional-engines-assets/1"}}
+    plan = {"mode": "qualification", "scenario": "m4b-scaling", "status": "COMPLETE", "policy_digest": "d" * 64}
+    value = identity(plan_digest=adm.digest_of(plan), scenario_contract={"pass_requires": adm.digest_of(requires),
+                     "semantics": "fresh-windows/4", "expectation_kind": "optional-engines-assets/1"})
+    attempt, binding = _bound(synthetic, value)
+    outcome = {"ended": "exited", "returncode": 0, "pid": os.getpid(), "seconds": 0.2,
+               "remaining": [], "survivors": [], "job_closed": True if WINDOWS else None}
+    attempt.stage_ended(binding, outcome)
     results = {"mode": "qualification", "status": "PASS", "run_id": "run-1", "admission": attempt.evidence(),
-               "identity": {"start": {"head": value["head"], "sha256": value["fingerprint"]}},
-               "qualification": {"ran": {"m4b-scaling": "PASS"}}}
+               "identity": {"git_tree": value["tree"], "start": {"head": value["head"], "sha256": value["fingerprint"]}},
+               "environment": {"sys_platform": "win32", "machine": "AMD64"},
+               "stages": [{"name": "qualification:m4b-scaling", "argv": [],
+                           "ownership": "job" if WINDOWS else "process-group",
+                           "owned_remaining": [], "owned_survivors": [], **outcome}],
+               "qualification": {"ran": {"m4b-scaling": "PASS"},
+                                 "contract": {"pass_requires": requires, "expectation": {"sha256": value["expectation"]}}}}
     results["seal"] = "s" * 64
     attempt.close("run-1", results["seal"], "PASS")
-    return results
+    return results, plan, value["tree"]
 
 
 def test_admission_evidence_establishes_a_current_heavyweight_pass_only_when_complete_and_agreeing(synthetic):
     adm = synthetic.admission
-    results = _sealed(synthetic)
+    results, plan, tree = _sealed(synthetic)
     authority = synthetic.authority
-    assert adm.evidence_problems(results, synthetic_ok=True, authority=authority) == []
+    assert adm.evidence_problems(results, synthetic_ok=True, authority=authority, plan=plan, expected_tree=tree) == []
     assert any("not an owner's authorization" in p for p in adm.evidence_problems(results, synthetic_ok=False,
                                                                                   authority=authority))
     damages = {
         "another HEAD": lambda r: r["identity"]["start"].update(head="9" * 40),
+        "another Git tree": lambda r: r["identity"].update(git_tree="9" * 40),
+        "another fingerprint": lambda r: r["identity"]["start"].update(sha256="9" * 64),
+        "another platform": lambda r: r["environment"].update(machine="aarch64"),
+        "missing release": lambda r: r["admission"].pop("authorization"),
+        "wrong job command": lambda r: r["stages"][0].update(argv=["other"]),
+        "wrong child exit": lambda r: r["stages"][0].update(returncode=7),
+        "absent closure": lambda r: r["admission"]["stages"][0]["outcome"].pop("job_closed"),
+        "different expectation": lambda r: r["qualification"]["contract"]["expectation"].update(sha256="9" * 64),
         "another scenario": lambda r: r["qualification"].update(ran={"fresh-windows": "PASS"}),
         "an unended stage": lambda r: r["admission"]["stages"][0].update(state="running"),
         "survivors": lambda r: r["admission"]["stages"][0]["outcome"].update(survivors=[{"pid": 1}]),
@@ -735,9 +761,198 @@ def test_admission_evidence_establishes_a_current_heavyweight_pass_only_when_com
     for name, damage in damages.items():
         damaged = json.loads(json.dumps(results))
         damage(damaged)
-        assert adm.evidence_problems(damaged, synthetic_ok=True, authority=authority), name
+        assert adm.evidence_problems(damaged, synthetic_ok=True, authority=authority, plan=plan, expected_tree=tree), name
     historical = {key: value for key, value in results.items() if key != "admission"}
     assert "sealed before act-admission/1" in adm.evidence_problems(historical, synthetic_ok=True, authority=authority)[0]
     assert adm.evidence_problems({**historical, "mode": "focused"}, synthetic_ok=False, authority=None) == [], \
         "routine evidence is not judged by admission"
     assert adm.evidence_problems({**historical, "status": "FAIL"}, synthetic_ok=False, authority=None) == []
+
+def test_expiry_is_checked_at_exclusive_consumption_after_revalidation(synthetic, monkeypatch):
+    adm = synthetic.admission
+    synthetic.initialize()
+    starting = adm.time.time()
+    value = identity()
+
+    def confirm(authority, candidate, attempt):
+        return adm.synthetic_confirm(candidate, attempt, "accept", clock=lambda: starting)
+
+    def revalidate():
+        monkeypatch.setattr(adm.time, "time", lambda: starting + adm.AUTHORIZATION_SECONDS + 1)
+        return value
+
+    with pytest.raises(adm.Refused, match="expired") as refused:
+        adm.admit(synthetic.authority, value, revalidate, confirm=confirm)
+    assert refused.value.kind == "expired"
+    assert adm.ControlStore(synthetic.authority).records() == []
+
+
+@pytest.mark.parametrize("changes", [{"kind": "owner"}, {"interaction": "console"},
+                                     {"confirmed_at": "2000-01-01T00:00:00Z"}])
+def test_confirmation_kind_interaction_and_chronology_cannot_disagree(synthetic, changes):
+    adm = synthetic.admission
+    synthetic.initialize()
+    value = identity()
+
+    def confirm(authority, candidate, attempt):
+        return replace(adm.confirm_for(authority, candidate, attempt), **changes)
+
+    with pytest.raises(adm.Refused) as refused:
+        adm.admit(synthetic.authority, value, lambda: value, confirm=confirm)
+    assert refused.value.kind == "confirmation"
+    assert adm.ControlStore(synthetic.authority).records() == []
+
+
+def test_console_expires_without_receiving_an_input_event(synthetic):
+    from types import SimpleNamespace
+
+    timestamps = iter([9.0, 10.0])
+    keyboard = SimpleNamespace(kbhit=lambda: False)
+    with pytest.raises(synthetic.admission.Refused, match="timed out"):
+        synthetic.admission._console_answer(10.0, io.StringIO(), keyboard=keyboard,
+                                           clock=lambda: next(timestamps), pause=lambda seconds: None)
+
+
+def test_started_stage_missing_job_close_stays_unresolved(synthetic):
+    attempt, binding = _bound(synthetic)
+    attempt.stage_ended(binding, {"ended": "exited", "pid": os.getpid(), "remaining": [], "survivors": []})
+    verified, _ = attempt.cleanup_verified()
+    attempt.close("run", "seal", "FAIL")
+    assert verified is not WINDOWS
+    assert attempt.state == ("unresolved" if WINDOWS else "closed")
+
+
+def test_failed_native_close_preserves_the_job_handle():
+    from types import SimpleNamespace
+
+    job = winproc()._Job.__new__(winproc()._Job)
+    job.handle = 123
+    job._kernel32 = SimpleNamespace(CloseHandle=lambda handle: False)
+    assert job.close() is False
+    assert job.handle == 123
+
+
+def test_global_recovery_refuses_a_local_job_and_uncertain_suspended_launch(synthetic, monkeypatch):
+    adm = synthetic.admission
+    assert adm._job_state(r"Local\\ACT-Admission-unknown-session") == ("unknown", [])
+    attempt, binding = _bound(synthetic, record_owned=False)
+    attempt.begin_launch(binding)
+    attempt.interrupt("inert reproduction of a crash before assignment")
+    monkeypatch.setattr(adm, "_job_state", lambda name: ("gone", []))
+    with pytest.raises(adm.Refused) as refusal:
+        adm.recover(synthetic.authority, attempt.id)
+    assert refusal.value.kind == "unsafe"
+    assert any(attempt.id in problem for problem in attempt.store.blocking())
+
+
+def test_pending_ownership_is_reviewed_and_preserved_without_a_permanent_block(synthetic, monkeypatch):
+    adm = synthetic.admission
+    attempt, binding = _bound(synthetic, record_owned=False)
+    attempt.interrupt("interrupted before launch was published")
+    store = attempt.store
+    pending = store.attempts / f"{attempt.id}.json.next"
+    update = store.read(attempt.id)
+    update["stages"][0].update(launch="owned", pid=1234)
+    update["seal"] = adm.seal_of(update)
+    store._write_new(pending, update)
+    if not WINDOWS:
+        with pytest.raises(adm.Refused, match="cannot be recovered safely"):
+            adm.recover(synthetic.authority, attempt.id)
+        return
+    monkeypatch.setattr(adm, "_job_state", lambda name: ("active", [1234]))
+    with pytest.raises(adm.Refused, match="active"):
+        adm.recover(synthetic.authority, attempt.id)
+    assert pending.exists()
+    monkeypatch.setattr(adm, "_job_state", lambda name: ("gone", []))
+    adm.recover(synthetic.authority, attempt.id)
+    assert not pending.exists()
+    assert store.read(attempt.id, suffix=".interrupted") == update
+    assert store.blocking() == []
+
+
+def test_attempt_budget_caps_stage_and_revokes_gate_permission(synthetic, monkeypatch):
+    adm = synthetic.admission
+    synthetic.initialize()
+    attempt = admit(synthetic)
+    started = adm.time.monotonic()
+    wall = adm.time.time()
+
+    try:
+        monkeypatch.setattr(adm.time, "monotonic", lambda: started + 50)
+        monkeypatch.setattr(adm.time, "time", lambda: wall + 50)
+        binding = attempt.bind_stage("qualification")
+        assert 8 < binding.execution_end - adm.time.monotonic() <= 10
+        monkeypatch.setattr(adm.time, "monotonic", lambda: started + 78)
+        monkeypatch.setattr(adm.time, "time", lambda: wall - 1000)
+        assert not attempt.permits("real-app-launch")
+    finally:
+        attempt.interrupt("inert budget control")
+
+@pytest.mark.parametrize("entry", ["fresh_copy", "panel_run"])
+def test_qualification_child_callable_refuses_before_parsing_or_effects(entry):
+    folder = GATE_DIR / "qualification"
+    program = (
+        f"import sys; sys.path.insert(0, {str(folder)!r}); import {entry}; "
+        f"sys.argv[:] = ['unrelated-main']; {entry}.main()"
+    )
+    process = subprocess.run([sys.executable, "-B", "-c", program], env=_unmarked(),
+                             capture_output=True, text=True, timeout=30)
+    assert process.returncode == 2
+    assert "outside an admitted heavyweight attempt" in process.stderr, process.stderr
+
+
+@pytest.mark.parametrize("failure", ["assign", "publish", "resume"])
+def test_a_failed_launch_stops_the_exact_child_before_releasing_the_job(monkeypatch, tmp_path, failure):
+    from types import SimpleNamespace
+
+    wp = winproc()
+    calls = []
+
+    def assign(job, process):
+        calls.append(("assign", process))
+        return failure != "assign"
+
+    def resume(process):
+        calls.append(("resume", process))
+        return -1 if failure == "resume" else 0
+
+    def publish(child):
+        calls.append(("publish", child.pid))
+        if failure == "publish":
+            raise OSError("publication failed")
+
+    job = wp._Job.__new__(wp._Job)
+    job.handle = 12
+    job._kernel32 = SimpleNamespace(AssignProcessToJobObject=assign,
+                                    CloseHandle=lambda handle: calls.append(("close", handle)) or True)
+    job._ntdll = SimpleNamespace(NtResumeProcess=resume)
+    child = SimpleNamespace(_handle=24, pid=42, kill=lambda: calls.append(("kill", 24)),
+                            wait=lambda timeout: calls.append(("wait", timeout)) or 1)
+    monkeypatch.setattr(wp, "IS_WINDOWS", True)
+    monkeypatch.setattr(wp, "_Job", lambda name: job)
+    monkeypatch.setattr(wp.subprocess, "Popen", lambda argv, **kwargs: child)
+    if not WINDOWS:
+        monkeypatch.setattr(wp.ctypes, "get_last_error", lambda: 5, raising=False)
+    with (tmp_path / "never-launched.log").open("w") as log, pytest.raises(OSError):
+        wp._start(["inert"], log, tmp_path, {}, "global-test", before_resume=publish, kill_wait=1.0)
+    expected = [("assign", 24)]
+    if failure != "assign":
+        expected.append(("publish", 42))
+    if failure == "resume":
+        expected.append(("resume", 24))
+    assert calls == [*expected, ("kill", 24), ("wait", 1.0), ("close", 12)]
+
+@pytest.mark.parametrize("stall, expected", [(None, "timeout"), (0.2, "stall")])
+def test_native_inert_supervision_honors_the_absolute_execution_deadline(tmp_path, stall, expected):
+    import time
+
+    wp = winproc()
+    deadline = time.monotonic() + 0.8
+    child = wp.run_supervised([sys.executable, "-B", "-c", "import time; time.sleep(20)"],
+                              log_path=tmp_path / "owned.log", cwd=tmp_path, env=os.environ,
+                              timeout=15, execution_end=deadline, stall=stall, kill_wait=2.0, drain=0.2,
+                              job_name=f"Global\\ACT-Admission-inert-{os.urandom(12).hex()}" if WINDOWS else None)
+    assert child.ended == expected and child.pid is not None
+    assert child.clean and child.returncode is not None
+    assert child.job_closed is (True if WINDOWS else None)
+    assert child.seconds < 5

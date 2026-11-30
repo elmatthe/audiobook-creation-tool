@@ -29825,9 +29825,9 @@
       ],
       "contracts": [
         "v0.8.2 Phase 9B-2 (A5-W, A6-R, 9A-07): --mode full and --mode qualification --scenario start nothing heavyweight until one owner authorization of the displayed exact identity (clean HEAD and tree, policy and plan digests, platform, scope, scenario contract and expectation, effects, network, stages with their entrypoints, nodes and budgets) is confirmed at a real console, the machine-wide Global\\ mutex is acquired and verified, the protected control directory under D-1 is verified, no earlier attempt is unresolved, the identity is re-resolved unchanged before its expiry, and the attempt's record is created exclusively; it is never refunded",
-        "every stage of an admitted attempt is recorded before it starts and runs in its own named kill-on-close job; a gate root or a heavyweight operation outside routine verification proceeds only inside that stage's job with a running record that permits its entrypoint and effect within the deadline",
-        "the lock is released only after the run's results are sealed and the terminal record names them: closed with verified cleanup, otherwise unresolved; an interruption or a crash leaves the attempt blocking until manual recovery proves every recorded stage job gone or empty, judged never by a pid or an image name",
-        "a full or qualification PASS is current only with act-admission/1 evidence agreeing with its run and its closed attempt record; earlier PASS records stay authentic history; macOS stays BLOCKED until A5-M exists"
+        "stage scope binds launched programs, node selections and effects; each Windows stage runs in a globally named kill-on-close job, with durable launch intent and assignment before resume; the execution deadline reserves drain and bounded termination time",
+        "the run stays incomplete until terminal evidence and checked mutex release agree; uncertain launch or cleanup blocks manual recovery, which reconciles committed and interrupted records against the exact global jobs",
+        "a full or qualification PASS is current only with act-admission/2 evidence agreeing with its run, plan and closed attempt record; earlier PASS records keep their historical semantics; macOS stays BLOCKED pending A5-M"
       ],
       "selection": [
         "files/tests/test_heavyweight_admission.py"
@@ -29882,6 +29882,34 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_heavyweight_admission.py::test_admission_evidence_establishes_a_current_heavyweight_pass_only_when_complete_and_agreeing"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_heavyweight_admission.py::test_expiry_is_checked_at_exclusive_consumption_after_revalidation"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_heavyweight_admission.py::test_pending_ownership_is_reviewed_and_preserved_without_a_permanent_block"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_heavyweight_admission.py::test_global_recovery_refuses_a_local_job_and_uncertain_suspended_launch"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_heavyweight_admission.py::test_native_inert_supervision_honors_the_absolute_execution_deadline"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_9b2_terminal_publication_failure_keeps_run_incomplete_and_scratch"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_9b2_full_admits_only_a_declared_node_after_collection"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_9b2_incremental_evidence_refuses_a_contradictory_terminal_status"
           },
           {
             "kind": "behavior",

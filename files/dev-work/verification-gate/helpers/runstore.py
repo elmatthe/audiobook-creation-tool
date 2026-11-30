@@ -208,13 +208,15 @@ class RunRecord:
         write_json_atomic(self.directory / MARKER_NAME, {"schema_version": SCHEMA_VERSION, "status": "INCOMPLETE",
                                                          "run_id": self.run_id, "lifecycle": lifecycle, **details})
 
-    def finalize(self, results: dict) -> dict:
+    def finalize(self, results: dict, *, before_complete=None) -> dict:
         """results.json first, then the marker goes: a crash between the two still reads INCOMPLETE."""
         if (self.directory / RESULTS_NAME).exists():
             raise RunRefused(f"{RESULTS_NAME} already exists")
         results = {**results, "artifacts": artifact_manifest(self.directory)}
         results["seal"] = seal_of(results)
         write_json_atomic(self.directory / RESULTS_NAME, results)
+        if before_complete is not None:
+            before_complete(results)
         settled((self.directory / MARKER_NAME).unlink)
         return results
 

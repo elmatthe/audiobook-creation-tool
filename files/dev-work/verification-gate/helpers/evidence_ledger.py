@@ -543,7 +543,8 @@ def _environment_key(environment: dict) -> dict:
             and not key.endswith(("executable", "path", "prefix"))}
 
 
-def assess(item: Item, runs: list[Run], current: dict[str, str], head: str | None, environment: dict, policy: dict) -> dict:
+def assess(item: Item, runs: list[Run], current: dict[str, str], head: str | None, environment: dict, policy: dict,
+           *, root: Path | None = None) -> dict:
     for run in runs:
         outcome = outcome_of(run, item)
         if outcome is None:
@@ -553,6 +554,12 @@ def assess(item: Item, runs: list[Run], current: dict[str, str], head: str | Non
         if outcome in ("FAIL", "BLOCKED", "NOT RUN", "SKIP", "NOT APPLICABLE"):
             label = {"FAIL": FAIL, "BLOCKED": BLOCKED}.get(outcome, NOT_RUN)
             return {**entry, "status": label, "why": f"its latest run {run.run_id} at {str(run.head)[:12]} said {outcome}"}
+        if root is not None:
+            from helpers import routine_context
+
+            problems = routine_context.admission_module().eligibility(run.results, root, run.folder)
+            if problems:
+                return {**entry, "status": RERUN, "why": "; ".join(problems)}
         if item.kind == "scenario":
             # v0.8.2 Phase 9B-1F: a scenario judged by an exact contract is carried only by a PASS sealed under that very
             # contract; an older PASS stays a historical result of its own source and qualifies nothing now.

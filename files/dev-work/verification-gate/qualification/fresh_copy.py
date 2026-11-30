@@ -56,7 +56,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 CHECKOUT = HERE.parents[3]
 sys.path.insert(0, str(HERE.parent))
-from helpers import scenario_semantics  # noqa: E402  (standard library only: the semantic contract's own predicates)
+from helpers import routine_context, scenario_semantics  # noqa: E402  (standard library only: the semantic contract's own predicates)
 
 
 def process_identity(proc) -> dict | None:
@@ -727,6 +727,7 @@ def offline_authority() -> dict:
 
 
 def main() -> int:
+    routine_context.refuse_under_routine("qualification/fresh_copy.py", "install")
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--copy", required=True, type=Path)
@@ -735,6 +736,8 @@ def main() -> int:
     parser.add_argument("--consent-yes", action="store_true")
     parser.add_argument("--stop-at-base-sync", type=float, default=None)
     args = parser.parse_args()
+    if args.consent_yes and not args.offline:
+        routine_context.check_operation("external-network", "download consent for the extracted setup copy")
     copy = args.copy.resolve()
     record: dict = {"mode": args.mode, "python": sys.executable, "version": sys.version.split()[0], "copy": str(copy),
                     "offline": args.offline}
@@ -938,9 +941,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    import importlib.util as _guard_util  # v0.8.2 Phase 1A-1: never inside routine verification (helpers/routine_context.py)
-    _guard_spec = _guard_util.spec_from_file_location("act_gate_routine_context", Path(__file__).resolve().parents[1] / "helpers" / "routine_context.py")
-    _guard = _guard_util.module_from_spec(_guard_spec)
-    _guard_spec.loader.exec_module(_guard)
-    _guard.refuse_under_routine("qualification/fresh_copy.py", "install")
     raise SystemExit(main())

@@ -56,8 +56,8 @@ from pathlib import Path
 IS_WINDOWS = sys.platform == "win32"
 
 #: The admission contract an attempt's identity and a run's evidence name.
-CONTRACT = "act-admission/1"
-ATTEMPT_FORMAT = "act-admission-attempt/1"
+CONTRACT = "act-admission/2"
+ATTEMPT_FORMAT = "act-admission-attempt/2"
 AUTHORITY_FORMAT = "act-admission-authority/1"
 STAGE_ENV = "ACT_ADMISSION_STAGE"
 
@@ -80,11 +80,13 @@ RESOLVED = ("closed", "recovered")
 SYNTHETIC_INTERACTIONS = ("accept", "decline", "no-console", "late")
 #: The roots an admitted acceptance stage may start (the runner and its Windows adapters; the macOS ones wait for A5-M).
 _GATE = "files/dev-work/verification-gate/"
-ACCEPTANCE_ROOTS = (_GATE + "acceptance_runner.py", _GATE + "adapters/windows/")
+ACCEPTANCE_ROOTS = tuple(_GATE + relative for relative in (
+    "acceptance_runner.py", "adapters/windows/app_launcher.py", "adapters/windows/control_target.py",
+    "adapters/windows/setup_launcher.py"))
 
 _ATTEMPT_ID = re.compile(r"^[0-9a-f]{32}$")
 _NAMESPACE = re.compile(r"^[a-z0-9]{8,32}$")
-_RECORD_NAME = re.compile(r"^([0-9a-f]{32})\.json(\.next)?$")
+_RECORD_NAME = re.compile(r"^([0-9a-f]{32})\.json(\.next|\.interrupted)?$")
 
 
 class Refused(Exception):
@@ -379,19 +381,18 @@ def mutex_descriptor_problems(sddl: str, sid: str) -> list[str]:
     if "P" not in flags:
         problems.append("the lock's access list is not protected")
     trustees = {}
-    for kind, _flags, rights, trustee in aces:
-        if kind != "A":
-            problems.append(f"an unexpected {kind} entry for {trustee}")
+    for kind, ace_flags, rights, trustee in aces:
+        if kind != "A" or ace_flags or trustee in trustees:
+            problems.append(f"an unexpected access entry for {trustee}")
         trustees.setdefault(trustee, 0)
         trustees[trustee] |= _mask(rights)
     if set(trustees) != {"SY", sid, "OW"}:
         problems.append(f"the lock grants access to {sorted(set(trustees) - {'SY', 'OW'} - {sid}) or 'not the expected'} "
                         f"principals")
-    if trustees.get(sid, 0) & ~(SYNCHRONIZE | MUTEX_MODIFY_STATE | READ_CONTROL):
-        problems.append(f"the lock grants this account more than synchronize, modify-state and read-control "
-                        f"({trustees.get(sid, 0):#x})")
-    if trustees.get("OW", 0) & ~READ_CONTROL:
-        problems.append("OWNER RIGHTS is not limited to read-control")
+    if trustees.get(sid, 0) != SYNCHRONIZE | MUTEX_MODIFY_STATE | READ_CONTROL:
+        problems.append("the lock does not grant exactly synchronize, modify-state and read-control to this account")
+    if trustees.get("OW", 0) != READ_CONTROL or trustees.get("SY", 0) != 0x001F0001:
+        problems.append("the lock does not grant the expected OWNER RIGHTS and SYSTEM rights")
     return problems
 
 
@@ -474,7 +475,7 @@ class Lock:
         self.facts = {"mutex": self.authority.mutex, "existed": error == ERROR_ALREADY_EXISTS}
         try:
             self._verify(sid)
-        except Refused:
+        except BaseException:
             self.close()
             raise
         state = api.k.WaitForSingleObject(handle, 0)
@@ -524,15 +525,23 @@ class Lock:
             outcome["released"] = bool(api.k.ReleaseMutex(self.handle))
             if not outcome["released"]:
                 outcome["release_error"] = api.ctypes.get_last_error()
+            if not outcome["released"]:
+                return outcome  # preserve this thread's ownership and handle until process exit
             self.owned = False
         outcome["closed"] = bool(api.k.CloseHandle(self.handle))
-        self.handle = None
+        if outcome["closed"]:
+            self.handle = None
+        else:
+            outcome["close_error"] = api.ctypes.get_last_error()
         return outcome
 
-    def close(self) -> None:
-        if self.handle is not None and IS_WINDOWS:
-            _api().k.CloseHandle(self.handle)
+    def close(self) -> bool:
+        if self.handle is None:
+            return True
+        if self.owned or not _api().k.CloseHandle(self.handle):
+            return False
         self.handle = None
+        return True
 
     # POSIX: only a synthetic authority reaches here (production_authority is None off Windows). An inert stand-in so the
     # synthetic gate trees keep running on macOS; it is not A5-M and admits nothing real.
@@ -662,9 +671,12 @@ class ControlStore:
                 problems.append(f"{ATTEMPTS} is not a directory")
             else:
                 problems += _security_problems(self.attempts, sid, protected=False)
-            authority = self._read_json(self.root / AUTHORITY_FILE)
+            path = self.root / AUTHORITY_FILE
+            problems += _security_problems(path, sid, protected=False)
+            authority = None if problems else self._read_json(path)
             if not isinstance(authority, dict) or authority.get("format") != AUTHORITY_FORMAT or \
-                    authority.get("mutex") != self.authority.mutex or authority.get("seal") != seal_of(authority):
+                    authority.get("mutex") != self.authority.mutex or authority.get("kind") != self.authority.kind or \
+                    not timestamp(authority.get("created_at")) or authority.get("seal") != seal_of(authority):
                 problems.append(f"{AUTHORITY_FILE} does not name this authority's lock {self.authority.mutex}")
         if problems:
             raise Refused("control-unverified", "the admission control directory cannot be trusted: " + "; ".join(problems))
@@ -672,7 +684,7 @@ class ControlStore:
     @staticmethod
     def _read_json(path: Path):
         try:
-            if _is_reparse(path) or not path.is_file():
+            if _is_reparse(path) or not path.is_file() or path.stat().st_nlink != 1:
                 return None
             return json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -707,98 +719,190 @@ class ControlStore:
         return record
 
     @staticmethod
-    def _write_new(path: Path, record: dict) -> None:
+    def _write_new(path: Path, record: dict, *, before_create=None) -> None:
         data = json.dumps(record, indent=1, sort_keys=True).encode("utf-8")
-        handle = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
-        try:
-            os.write(handle, data)
-            os.fsync(handle)
-        finally:
-            os.close(handle)
+        if before_create is not None:
+            before_create()
+        with path.open("xb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
 
-    def consume(self, record: dict) -> None:
-        """Create the attempt's record exclusively and durably: the consumption itself. An existing record refuses."""
+    def consume(self, record: dict, *, before_create=None) -> None:
+        """Exclusively publish the consumed attempt before any stage can start."""
         record["seal"] = seal_of(record)
         try:
-            self._write_new(self.attempts / f"{record['attempt']}.json", record)
+            self._write_new(self.attempts / f"{record['attempt']}.json", record, before_create=before_create)
         except FileExistsError:
             raise Refused("replayed", f"attempt {record['attempt']} was already consumed") from None
 
-    def update(self, record: dict) -> None:
-        """Replace an attempt's record durably (write beside it, flush, rename over)."""
+    def update(self, record: dict, *, replaces: str | None = None) -> None:
+        """Never overwrite a pending update. An interrupted writer leaves evidence and a blocker."""
         record["seal"] = seal_of(record)
         final = self.attempts / f"{record['attempt']}.json"
         pending = final.with_name(final.name + ".next")
-        data = json.dumps(record, indent=1, sort_keys=True).encode("utf-8")
-        handle = os.open(pending, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
-        try:
-            os.write(handle, data)
-            os.fsync(handle)
-        finally:
-            os.close(handle)
+        self._write_new(pending, record)
+        if replaces is not None and self.read(record["attempt"])["seal"] != replaces:
+            raise Refused("mismatch", "the durable attempt changed before final publication")
         os.replace(pending, final)
 
-    def read(self, attempt: str) -> dict:
-        if not _ATTEMPT_ID.match(str(attempt)):
+    def read(self, attempt: str, *, suffix: str = "") -> dict:
+        if not isinstance(attempt, str) or not _ATTEMPT_ID.fullmatch(attempt):
             raise Refused("malformed", f"{attempt!r} is not an attempt identity")
-        record = self._read_json(self.attempts / f"{attempt}.json")
-        problems = record_problems(record, attempt)
+        path = self.attempts / f"{attempt}.json{suffix}"
+        sid = current_user_sid() if IS_WINDOWS else ""
+        if not path.is_file() or _is_reparse(path) or path.stat().st_nlink != 1:
+            raise Refused("malformed", f"attempt {attempt}: missing or linked record")
+        problems = _security_problems(path, sid, protected=False)
+        record = None if problems else self._read_json(path)
+        try:
+            problems += record_problems(record, attempt, authority=self.authority)
+        except (KeyError, TypeError, ValueError, OSError, OverflowError):
+            problems.append("invalid attempt record fields")
         if problems:
             raise Refused("malformed", f"attempt {attempt}: " + "; ".join(problems))
         return record
 
     def blocking(self) -> list[str]:
-        """Every reason no new attempt may start: unresolved or unreadable records, stray files, interrupted updates."""
+        """Unresolved records, interrupted updates and unexpected directory contents all block admission."""
         reasons = []
-        sid = current_user_sid() if IS_WINDOWS else ""
         for name in sorted(os.listdir(self.attempts)):
-            match = _RECORD_NAME.match(name)
-            path = self.attempts / name
-            if not match or _is_reparse(path) or not path.is_file():
+            match = _RECORD_NAME.fullmatch(name)
+            if not match:
                 reasons.append(f"{name}: not an attempt record")
                 continue
-            if match.group(2):
+            attempt, suffix = match.groups()
+            if suffix == ".next":
                 reasons.append(f"{name}: an interrupted record update")
                 continue
-            security = _security_problems(path, sid, protected=False)
-            if security:
-                reasons.append("; ".join(security))
-                continue
-            record = self._read_json(path)
-            problems = record_problems(record, match.group(1))
-            if problems:
-                reasons.append(f"attempt {match.group(1)}: malformed ({'; '.join(problems)})")
-            elif record["state"] not in RESOLVED:
-                reasons.append(f"attempt {match.group(1)} is {record['state']}: manual recovery first "
-                               f"(verify.py --admission-recover {match.group(1)})")
+            try:
+                record = self.read(attempt)
+                if suffix:
+                    archived = self.read(attempt, suffix=suffix)
+                    if record["state"] != "recovered" or (record.get("recovery") or {}).get("interrupted_seal") != archived["seal"]:
+                        reasons.append(f"{name}: an unresolved interrupted record update")
+                elif record["state"] not in RESOLVED:
+                    reasons.append(f"attempt {attempt} is {record['state']}: manual recovery first "
+                                   f"(verify.py --admission-recover {attempt})")
+            except Refused as exc:
+                reasons.append(f"{name}: malformed ({exc})")
         return reasons
 
     def records(self) -> list[dict]:
         found = []
         for name in sorted(os.listdir(self.attempts)):
-            match = _RECORD_NAME.match(name)
+            match = _RECORD_NAME.fullmatch(name)
             if match and not match.group(2):
-                record = self._read_json(self.attempts / name)
-                found.append(record if not record_problems(record, match.group(1)) else
-                             {"attempt": match.group(1), "state": "malformed"})
+                try:
+                    found.append(self.read(match.group(1)))
+                except Refused:
+                    found.append({"attempt": match.group(1), "state": "malformed"})
         return found
 
 
-def record_problems(record, attempt: str | None = None) -> list[str]:
+
+def record_problems(record, attempt: str | None = None, *, authority: Authority | None = None) -> list[str]:
     if not isinstance(record, dict):
         return ["unreadable or not an object"]
     problems = []
     if record.get("format") != ATTEMPT_FORMAT:
         problems.append(f"format {record.get('format')!r}")
-    if attempt is not None and record.get("attempt") != attempt:
+    key = record.get("attempt")
+    if not _hex(key, 32) or (attempt is not None and key != attempt):
         problems.append("it names another attempt")
     if record.get("seal") != seal_of(record):
         problems.append("its seal does not match")
-    if record.get("state") not in STATES:
-        problems.append(f"unknown state {record.get('state')!r}")
-    if not isinstance(record.get("stages"), list) or not isinstance(record.get("identity"), dict):
-        problems.append("no stages or identity")
+    state = record.get("state")
+    if state not in STATES:
+        problems.append(f"unknown state {state!r}")
+    identity = record.get("identity")
+    problems += identity_problems(identity)
+    if problems:
+        return problems
+    authority_entry = record.get("authority")
+    if not isinstance(authority_entry, dict) or (authority and authority_entry != authority.describe()):
+        return ["the record does not belong to this authority"]
+    if record.get("digest") != digest_of(identity):
+        problems.append("the admitted identity does not match its digest")
+    admitted = record.get("admitted_at")
+    problems += authorization_problems(record.get("kind"), record.get("authorization"), admitted, authority_entry.get("kind"))
+    deadline = record.get("deadline_at")
+    if not timestamp(deadline) or not timestamp(admitted) or _epoch(deadline) - _epoch(admitted) != identity["deadline_seconds"]:
+        problems.append("the attempt deadline disagrees with its budget")
+    lock = record.get("lock")
+    if not isinstance(lock, dict) or lock.get("mutex") != authority_entry.get("mutex") or type(lock.get("abandoned")) is not bool:
+        problems.append("the lock identity or abandonment fact is missing")
+    elif not timestamp(lock.get("acquired_at")) or not timestamp(admitted) or _epoch(lock["acquired_at"]) > _epoch(admitted):
+        problems.append("invalid lock acquisition chronology")
+    elif IS_WINDOWS:
+        owner = _parse(lock.get("descriptor", ""))[0] if isinstance(lock.get("descriptor"), str) else None
+        if (not owner or lock.get("kernel_name") != expected_kernel_name(lock["mutex"])
+                or type(lock.get("existed")) is not bool
+                or (lock["abandoned"] and not lock["existed"])
+                or mutex_descriptor_problems(lock["descriptor"], current_user_sid())):
+            problems.append("the native lock was not the verified machine-wide object")
+    elif authority_entry.get("kind") != "synthetic" or lock.get("posix_synthetic") is not True:
+        problems.append("the evidence lacks a supported lock")
+    if not isinstance(record.get("gate"), dict) or not isinstance(record.get("events"), list):
+        problems.append("the gate or lifecycle evidence is missing")
+    stages = record.get("stages")
+    if not isinstance(stages, list):
+        return problems + ["no stages"]
+    scopes = {scope["name"]: scope for scope in identity["stages"]}
+    counts: dict[str, int] = {}
+    for index, stage in enumerate(stages):
+        if not isinstance(stage, dict) or type(stage.get("index")) is not int or stage["index"] != index or not _hex(stage.get("nonce"), 16):
+            return problems + [f"stage {index} has malformed identity"]
+        name = stage.get("name")
+        if not isinstance(name, str) or name not in scopes:
+            return problems + [f"stage {index} is outside the admitted scope"]
+        scope = scopes[name]
+        ordinal = counts.get(name, 0)
+        counts[name] = ordinal + 1
+        if ordinal >= scope["count"] or any(stage.get(field) != scope[field] for field in ("entrypoints", "effects", "nodes")):
+            problems.append(f"stage {index} exceeds its admitted scope")
+        if stage.get("job") != stage_job_name(key, index, stage["nonce"]):
+            problems.append(f"stage {index} does not identify its global Job Object")
+        if stage.get("state") not in ("running", "ended") or stage.get("launch") not in ("bound", "creating", "owned"):
+            problems.append(f"stage {index} lacks a valid launch state")
+        if stage.get("launch") == "owned" and (type(stage.get("pid")) is not int or stage["pid"] <= 0):
+            problems.append(f"stage {index} lacks its launched process identity")
+        if not all(timestamp(value) for value in (stage.get("started_at"), stage.get("deadline_at"))):
+            problems.append(f"stage {index} has invalid timestamps")
+        if not isinstance(stage.get("argv"), list):
+            problems.append(f"stage {index} lacks its command")
+        elif scope.get("program") and ordinal < scope["count"]:
+            problems += command_problems(scope, ordinal, stage["argv"], identity["network"])
+    if state == "admitted" and stages or state == "running" and not stages:
+        problems.append("the attempt state disagrees with its stage records")
+    terminal = record.get("terminal")
+    if state == "closed":
+        release = terminal.get("release") if isinstance(terminal, dict) else None
+        if (not isinstance(release, dict) or release.get("released") is not True or release.get("closed") is not True
+                or terminal.get("cleanup") != "verified" or terminal.get("doubts") != [] or not timestamp(terminal.get("at"))
+                or not terminal.get("run") or not terminal.get("seal") or terminal.get("status") not in ("PASS", "FAIL", "BLOCKED", "NOT RUN")):
+            problems.append("closed attempt has incomplete terminal, cleanup or release evidence")
+        if any(cleanup_problems(stage, native=IS_WINDOWS) for stage in stages):
+            problems.append("closed attempt has stages with unverified cleanup")
+    if state == "closed" and isinstance(terminal, dict) and terminal.get("status") == "PASS" and not stages:
+        problems.append("a PASS spent no admitted stages")
+    if state == "recovered":
+        recovery = record.get("recovery")
+        if (not isinstance(recovery, dict) or recovery.get("previous_state") not in STATES
+                or recovery["previous_state"] in RESOLVED or not timestamp(recovery.get("at"))
+                or not isinstance(recovery.get("release"), dict) or recovery["release"].get("released") is not True
+                or recovery["release"].get("closed") is not True or not _hex(recovery.get("request_digest"), 64)
+                or not isinstance(recovery.get("stages"), list) or not recovery.get("disposition")):
+            problems.append("recovered attempt has no complete recovery disposition")
+        else:
+            problems += authorization_problems(record["kind"], recovery.get("authorization"), recovery["at"],
+                                               authority_entry["kind"])
+            jobs = {item.get("job") for item in recovery["stages"] if isinstance(item, dict)
+                    and item.get("job_state") in ("gone", "empty") and item.get("pids") == []}
+            if any(stage["job"] not in jobs for stage in stages):
+                problems.append("recovery did not resolve the recorded jobs")
     return problems
+
 
 
 # --------------------------------------------------------------------------- #
@@ -813,61 +917,102 @@ class Confirmation:
     expires_at: str
     confirmed_at: str
     interaction: str
+    monotonic_expiry: float | None = None
 
 
 def console_input() -> bool:
-    """Whether this process reads from a real console (a pipe, a file or NUL is not one; ``isatty`` is not enough on
-    Windows, where NUL is a character device)."""
+    """A console must be available for both the exact display and the keyboard input."""
     if not IS_WINDOWS:
         return os.isatty(0) and os.isatty(1)
     api = _api()
-    handle = api.k.GetStdHandle(0xFFFFFFF6)  # STD_INPUT_HANDLE
-    if not handle or handle == api.w.HANDLE(-1).value or api.k.GetFileType(handle) != 0x0002:  # FILE_TYPE_CHAR
-        return False
-    mode = api.w.DWORD()
-    return bool(api.k.GetConsoleMode(handle, api.ctypes.byref(mode)))
+    for selector in (0xFFFFFFF6, 0xFFFFFFF5):  # STD_INPUT_HANDLE, STD_OUTPUT_HANDLE
+        handle = api.k.GetStdHandle(selector)
+        if not handle or handle == api.w.HANDLE(-1).value or api.k.GetFileType(handle) != 0x0002:
+            return False
+        mode = api.w.DWORD()
+        if not api.k.GetConsoleMode(handle, api.ctypes.byref(mode)):
+            return False
+    return True
 
 
 def summary_lines(identity: dict, attempt: str) -> list[str]:
-    stages = ", ".join(f"{stage['name']} ({', '.join(stage['effects']) or 'no effect'}; {stage['budget']['timeout_seconds']} s)"
-                       for stage in identity["stages"])
-    return [
+    lines = [
         "HEAVYWEIGHT ADMISSION: one attempt, consumed when admitted, never refunded",
         f"  attempt     {attempt}",
         f"  candidate   HEAD {identity['head']}  tree {identity['tree']}  ({'clean' if identity['clean'] else 'NOT CLEAN'})",
+        f"  candidate fingerprint {identity['fingerprint']}",
         f"  platform    {identity['platform']}",
         f"  scope       {identity['mode']} {identity['scope']}",
         f"  contract    {identity.get('scenario_contract') or '-'}  expectation {identity.get('expectation') or '-'}",
         f"  effects     {', '.join(identity['effects']) or 'none'}   network {identity.get('network') or 'none'}",
-        f"  stages      {stages}",
         f"  budget      at most {identity['deadline_seconds']} s in all",
-        f"  policy {identity['policy_digest'][:16]}  plan {identity['plan_digest'][:16]}  identity {digest_of(identity)[:16]}",
+        f"  policy {identity['policy_digest']}  plan {identity['plan_digest']}  identity {digest_of(identity)}",
     ]
+    for stage in identity["stages"]:
+        budget = stage["budget"]
+        lines.append(f"  stage {stage['name']} ({', '.join(stage['effects']) or 'no effect'}; {budget['timeout_seconds']} s)"
+                     f" x{stage['count']}, stall {budget['stall_seconds']} s, drain {budget['drain_seconds']} s,"
+                     f" termination wait {budget['kill_wait_seconds']} s")
+        for label, values in (("program", stage.get("program", [])), ("entrypoints", stage["entrypoints"]),
+                              ("selection", stage.get("selection", []))):
+            if values:
+                lines.append(f"    {label} {json.dumps(values)}")
+        for node, effects in stage["nodes"].items():
+            lines.append(f"    node {node}: {', '.join(effects)}")
+    if "recovery" in identity:
+        lines.append("  recovery   " + json.dumps(identity["recovery"], sort_keys=True))
+    return lines
+
+
+def _console_answer(deadline: float, stdout, *, keyboard=None, clock=time.monotonic, pause=time.sleep) -> str:
+    """Poll the Windows console so an idle prompt exits without a worker reading stray input."""
+    if keyboard is None:
+        import msvcrt as keyboard
+    chars = []
+    while clock() < deadline:
+        if not keyboard.kbhit():
+            pause(0.05)
+            continue
+        char = keyboard.getwch()
+        if char in ("\r", "\n"):
+            stdout.write("\n")
+            return "".join(chars)
+        if char == "\b" and chars:
+            chars.pop()
+            stdout.write("\b \b")
+        elif char.isascii() and char.isprintable() and len(chars) < 80:
+            chars.append(char)
+            stdout.write(char)
+        else:
+            raise Refused("declined", "the console input did not contain an authorization")
+        stdout.flush()
+    stdout.write("\n")
+    raise Refused("expired", "the interactive authorization timed out; nothing was consumed")
 
 
 def console_confirm(identity: dict, attempt: str, *, verb: str = "ADMIT", stdin=None, stdout=None, console=console_input,
                     clock=time.time) -> Confirmation:
-    """Display the bound identity and read the owner's answer at this console: exactly ``<verb> <challenge>``."""
-    stdin = sys.stdin if stdin is None else stdin
+    """Display the exact scope before reading one bounded console answer."""
     stdout = sys.stdout if stdout is None else stdout
     if not console():
-        raise Refused("noninteractive", "heavyweight admission needs the owner at an interactive console; this process "
-                                        "has none (a pipe, a file, NUL or an agent's shell). Nothing was consumed.")
+        raise Refused("noninteractive", "heavyweight admission needs an interactive input and output console; nothing was consumed")
     presented = clock()
+    deadline = time.monotonic() + AUTHORIZATION_SECONDS
     challenge = attempt[:6]
     for line in summary_lines(identity, attempt):
         stdout.write(line + "\n")
     stdout.write(f"Type '{verb} {challenge}' within {AUTHORIZATION_SECONDS // 60} minutes to authorize this one attempt; "
                  "anything else declines: ")
     stdout.flush()
-    answer = stdin.readline()
+    answer = stdin.readline() if stdin is not None else _console_answer(deadline, stdout)
     answered = clock()
-    if answered - presented > AUTHORIZATION_SECONDS:
-        raise Refused("expired", "the authorization was answered after it expired; nothing was consumed")
+    if answered < presented or answered - presented >= AUTHORIZATION_SECONDS:
+        raise Refused("expired", "the authorization was answered outside its window; nothing was consumed")
     if answer.strip() != f"{verb} {challenge}":
         raise Refused("declined", "the owner did not authorize this attempt; nothing was consumed")
     return Confirmation(attempt, digest_of(identity), "owner", _stamp(presented), _stamp(presented + AUTHORIZATION_SECONDS),
-                        _stamp(answered), "console")
+                        _stamp(answered), "console", deadline)
+
 
 
 def synthetic_confirm(identity: dict, attempt: str, interaction: str, *, clock=time.time) -> Confirmation:
@@ -877,6 +1022,8 @@ def synthetic_confirm(identity: dict, attempt: str, interaction: str, *, clock=t
         raise Refused("declined", "the synthetic fixture declares a declined authorization; nothing was consumed")
     if interaction == "no-console":
         raise Refused("noninteractive", "the synthetic fixture declares no console; nothing was consumed")
+    if interaction not in ("accept", "late"):
+        raise Refused("declined", "the synthetic fixture declares no recognized interaction")
     answered = presented + (AUTHORIZATION_SECONDS + 1 if interaction == "late" else 0)
     return Confirmation(attempt, digest_of(identity), "synthetic", _stamp(presented),
                         _stamp(presented + AUTHORIZATION_SECONDS), _stamp(answered), interaction)
@@ -904,15 +1051,86 @@ IDENTITY_FIELDS = ("contract", "head", "tree", "clean", "fingerprint", "policy_d
                    "scope", "scenario_contract", "expectation", "effects", "network", "stages", "deadline_seconds")
 
 
+def timestamp(value) -> bool:
+    try:
+        return isinstance(value, str) and _stamp(_epoch(value)) == value
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
+def _hex(value, width: int) -> bool:
+    return isinstance(value, str) and bool(re.fullmatch(f"[a-f0-9]{{{width}}}", value))
+
+
 def identity_problems(identity: dict) -> list[str]:
+    if not isinstance(identity, dict):
+        return ["missing identity"]
     problems = [f"no {name}" for name in IDENTITY_FIELDS if name not in identity]
     if identity.get("contract") != CONTRACT:
         problems.append(f"contract {identity.get('contract')!r} is not {CONTRACT}")
-    if not identity.get("clean"):
+    if identity.get("clean") is not True:
         problems.append("the candidate is not clean (tracked changes or untracked in-scope files)")
-    if not identity.get("head") or not identity.get("tree"):
+    if not all(_hex(identity.get(key), 40) for key in ("head", "tree")):
         problems.append("the candidate has no exact HEAD and tree")
+    if not all(_hex(identity.get(key), 64) for key in ("fingerprint", "policy_digest", "plan_digest")):
+        problems.append("the candidate, policy or plan digest is missing or invalid")
+    mode, scope = identity.get("mode"), identity.get("scope")
+    if (mode not in ("full", "qualification") or not isinstance(scope, str) or not scope
+            or not isinstance(identity.get("platform"), str) or not identity["platform"]
+            or (mode == "full") != (scope == "full")):
+        problems.append("the platform, mode or scope is missing or invalid")
+    if not isinstance(identity.get("effects"), list) or (identity.get("network") is not None
+                                                          and not isinstance(identity["network"], str)):
+        problems.append("the effects or explicit network policy is invalid")
+    try:
+        stages = identity["stages"]
+        if not stages or len({stage["name"] for stage in stages}) != len(stages) or any(
+                type(stage["count"]) is not int or stage["count"] < 1 or not isinstance(stage["nodes"], dict)
+                or not isinstance(stage["effects"], list) or not isinstance(stage["entrypoints"], list)
+                or any(type(stage["budget"][key]) not in (int, float) or stage["budget"][key] < 0
+                       for key in ("timeout_seconds", "drain_seconds", "kill_wait_seconds"))
+                or stage["budget"]["timeout_seconds"] <= 0 for stage in stages):
+            problems.append("invalid stage scope or budget")
+        if identity["deadline_seconds"] != bound_deadline(stages) or identity["deadline_seconds"] <= 0:
+            problems.append("invalid overall stage budget")
+    except (KeyError, TypeError, ValueError, OverflowError):
+        problems.append("missing or malformed stage scope or budget")
     return problems
+
+
+def authorization_problems(kind, authorization, admitted_at, authority_kind) -> list[str]:
+    if not isinstance(authorization, dict):
+        return ["missing authorization"]
+    expected = ("owner", "console") if authority_kind == "production" else ("synthetic", "accept")
+    if authority_kind not in ("production", "synthetic") or (kind, authorization.get("interaction")) != expected:
+        return ["authorization kind or interaction disagrees with its authority"]
+    times = [authorization.get(key) for key in ("presented_at", "confirmed_at", "expires_at")] + [admitted_at]
+    if not all(timestamp(value) for value in times):
+        return ["invalid authorization timestamps"]
+    presented, confirmed, expires, admitted = map(_epoch, times)
+    if expires - presented != AUTHORIZATION_SECONDS or not presented <= confirmed <= admitted < expires:
+        return ["authorization was expired or its chronology is invalid"]
+    return []
+
+
+def confirmation_record(confirmation: Confirmation) -> dict:
+    return {key: getattr(confirmation, key) for key in ("presented_at", "confirmed_at", "expires_at", "interaction")}
+
+
+def validate_confirmation(authority: Authority, confirmation: Confirmation, identity: dict, attempt: str,
+                          at: float) -> None:
+    if confirmation.attempt != attempt or confirmation.digest != digest_of(identity):
+        raise Refused("mismatch", "the confirmation is not for this attempt's identity")
+    expiry = confirmation.monotonic_expiry
+    if (timestamp(confirmation.expires_at) and at >= _epoch(confirmation.expires_at)) or (
+            timestamp(confirmation.confirmed_at) and timestamp(confirmation.expires_at)
+            and _epoch(confirmation.confirmed_at) >= _epoch(confirmation.expires_at)) or (
+            expiry is not None and time.monotonic() >= expiry):
+        raise Refused("expired", "the authorization expired before consumption")
+    problems = authorization_problems(confirmation.kind, confirmation_record(confirmation), _stamp(at), authority.kind)
+    if problems:
+        raise Refused("confirmation", "; ".join(problems))
+
 
 
 @dataclass
@@ -922,6 +1140,7 @@ class StageBinding:
     nonce: str
     job: str
     env: dict = field(default_factory=dict)
+    execution_end: float = 0.0
 
 
 class Attempt:
@@ -933,6 +1152,7 @@ class Attempt:
         self.kind = record["kind"]
         self.permitted = {stage["name"]: stage for stage in record["identity"]["stages"]}
         self.effects = frozenset(record["identity"]["effects"])
+        self.deadline = time.monotonic() + record["identity"]["deadline_seconds"]
 
     @property
     def state(self) -> str:
@@ -941,37 +1161,53 @@ class Attempt:
     def _event(self, event: str, **facts) -> None:
         self.record["events"].append({"at": now_utc(), "event": event, **facts})
 
-    def permits(self, effect: str) -> bool:
-        return self.lock.owned and self.state in ("admitted", "running") and effect in self.effects
+    def permits(self, effect: str, entry: str | None = None) -> bool:
+        return (self.lock.owned and self.state in ("admitted", "running") and effect in self.effects
+                and time.monotonic() < self.deadline and time.time() < _epoch(self.record["deadline_at"])
+                and (effect != "external-network" or bool(self.record["identity"]["network"]))
+                and (entry is None or any(effect in stage["effects"] and entry in stage["entrypoints"]
+                                         for stage in self.permitted.values())))
 
-    def bind_stage(self, name: str) -> StageBinding:
-        """Record the stage before it starts. Refuses an unadmitted stage name or a stage after the attempt's deadline."""
+    def bind_stage(self, name: str, argv=()) -> StageBinding:
+        """Persist the exact stage and its cross-session job name before beginning launch."""
         if self.state not in ("admitted", "running") or not self.lock.owned:
             raise Refused("not-admitted", f"attempt {self.id} is {self.state}: no stage may start")
         scope = self.permitted.get(name)
         if scope is None:
             raise Refused("scope", f"stage {name} is not part of attempt {self.id}'s admitted scope")
-        if sum(1 for stage in self.record["stages"] if stage["name"] == name) >= scope.get("count", 1):
-            raise Refused("scope", f"stage {name} was admitted {scope.get('count', 1)} time(s), and has run that often")
-        now = time.time()
-        if now > _epoch(self.record["deadline_at"]):
-            raise Refused("budget", f"attempt {self.id} is past its admitted deadline {self.record['deadline_at']}")
+        ordinal = sum(stage["name"] == name for stage in self.record["stages"])
+        if ordinal >= scope["count"]:
+            raise Refused("scope", f"stage {name} already ran its admitted {scope['count']} time(s)")
+        argv = list(map(str, argv))
+        if scope.get("program"):
+            problems = command_problems(scope, ordinal, argv, self.record["identity"]["network"])
+            if problems:
+                raise Refused("scope", "; ".join(problems))
+        wall, mono = time.time(), time.monotonic()
+        budget = scope["budget"]
+        reserve = budget["drain_seconds"] + 3 * budget["kill_wait_seconds"]
+        remaining = min(self.deadline - mono, _epoch(self.record["deadline_at"]) - wall)
+        execution = min(budget["timeout_seconds"], remaining - reserve)
+        if execution <= 0:
+            raise Refused("budget", f"attempt {self.id} has insufficient time for stage {name} and its cleanup reserve")
         index = len(self.record["stages"])
         nonce = secrets.token_hex(8)
-        job = f"Local\\ACT-Admission-{self.id[:16]}-{index}-{nonce}"
-        budget = scope["budget"]
-        bound = min(now + budget["timeout_seconds"] + budget["drain_seconds"] + 2 * budget["kill_wait_seconds"],
-                    _epoch(self.record["deadline_at"]))
+        job = stage_job_name(self.id, index, nonce)
         self.record["stages"].append({"index": index, "name": name, "nonce": nonce, "job": job, "state": "running",
-                                      "entrypoints": scope["entrypoints"], "effects": scope["effects"],
-                                      "nodes": scope.get("nodes", {}), "started_at": now_utc(), "deadline_at": _stamp(bound)})
+                                      "launch": "bound", "argv": argv, "entrypoints": scope["entrypoints"],
+                                      "effects": scope["effects"], "nodes": scope["nodes"], "started_at": _stamp(wall),
+                                      "deadline_at": _stamp(wall + execution)})
         self.record["state"] = "running"
         self._event("stage-bound", stage=index, name=name)
         self.store.update(self.record)
-        return StageBinding(index, name, nonce, job, {STAGE_ENV: f"{self.id}/{index}/{nonce}"})
+        return StageBinding(index, name, nonce, job, {STAGE_ENV: f"{self.id}/{index}/{nonce}"}, mono + execution)
+
+    def begin_launch(self, binding: StageBinding) -> None:
+        self.record["stages"][binding.index]["launch"] = "creating"
+        self.store.update(self.record)
 
     def stage_started(self, binding: StageBinding, pid) -> None:
-        self.record["stages"][binding.index]["pid"] = pid
+        self.record["stages"][binding.index].update(launch="owned", pid=pid)
         self.store.update(self.record)
 
     def stage_ended(self, binding: StageBinding, outcome: dict) -> None:
@@ -981,49 +1217,99 @@ class Attempt:
         self.store.update(self.record)
 
     def cleanup_verified(self) -> tuple[bool, list[str]]:
-        doubts = []
-        for stage in self.record["stages"]:
-            outcome = stage.get("outcome") or {}
-            if stage.get("state") != "ended":
-                doubts.append(f"stage {stage['index']} ({stage['name']}) has no recorded end")
-            elif outcome.get("survivors"):
-                doubts.append(f"stage {stage['index']} ({stage['name']}) left {len(outcome['survivors'])} owned survivor(s)")
-            elif outcome.get("job_closed") is False:
-                doubts.append(f"stage {stage['index']} ({stage['name']}) could not close its job")
+        doubts = [f"stage {stage['index']} ({stage['name']}): {problem}"
+                  for stage in self.record["stages"] for problem in cleanup_problems(stage, native=IS_WINDOWS)]
         return not doubts, doubts
 
     def evidence(self) -> dict:
-        """What a run's sealed results carry about its admission (``act-admission/1``)."""
-        return {"format": CONTRACT, "attempt": self.id, "kind": self.kind, "authority": self.authority.describe(),
-                "identity": self.record["identity"], "digest": self.record["digest"],
-                "authorization": self.record["authorization"], "admitted_at": self.record["admitted_at"],
-                "lock": self.record["lock"],
-                "stages": [{key: stage.get(key) for key in ("index", "name", "nonce", "job", "state", "outcome")}
-                           for stage in self.record["stages"]]}
+        return evidence_of(self.record)
 
     def close(self, run_id: str, seal: str, status: str) -> dict:
-        """After the run's results are sealed: the terminal record, then the lock released. ``closed`` only with verified
-        cleanup; otherwise ``unresolved`` and a later attempt waits for manual recovery."""
+        """Publish terminal evidence while holding the mutex, then publish checked release."""
         verified, doubts = self.cleanup_verified()
-        self.record["terminal"] = {"at": now_utc(), "run": run_id, "seal": seal, "status": status,
-                                   "cleanup": "verified" if verified else "unresolved", "doubts": doubts}
-        self.record["state"] = "closed" if verified else "unresolved"
-        self._event("terminal", state=self.record["state"])
-        self.store.update(self.record)
-        return self.finish()
+        terminal = {"at": now_utc(), "run": run_id, "seal": seal, "status": status,
+                    "cleanup": "verified" if verified else "unresolved", "doubts": doubts}
+        record = {**self.record, "terminal": terminal, "state": "unresolved"}
+        self.store.update(record)
+        self.record = record
+        release = self.finish()
+        if release.get("released") is not True or release.get("closed") is not True:
+            raise Refused("lock-release", f"attempt {self.id} has unresolved mutex release: {release}")
+        terminal = {**terminal, "release": release}
+        final = {**record, "terminal": terminal, "state": "closed" if verified else "unresolved"}
+        self.store.update(final, replaces=record["seal"])
+        self.record = final
+        return release
 
     def interrupt(self, reason: str) -> dict:
-        """An interruption or error after admission: recorded as such (never a terminal result), then the lock released."""
-        if self.state in ("admitted", "running"):
-            self.record["state"] = "interrupted"
-            self._event("interrupted", reason=reason[:500])
-            self.store.update(self.record)
-        return self.finish()
+        """If publication fails, retain the committed or pending blocker and still release the mutex."""
+        try:
+            if self.state in ("admitted", "running"):
+                record = {**self.record, "state": "interrupted", "events": [
+                    *self.record["events"], {"at": now_utc(), "event": "interrupted", "reason": reason[:500]}]}
+                self.store.update(record)
+                self.record = record
+        finally:
+            release = self.finish()
+        return release
 
     def finish(self) -> dict:
-        release = self.lock.release()
-        drop(self)
-        return release
+        try:
+            return self.lock.release()
+        finally:
+            drop(self)
+
+
+def stage_job_name(attempt: str, index: int, nonce: str) -> str:
+    return f"Global\\ACT-Admission-{attempt}-{index}-{nonce}"
+
+
+def cleanup_problems(stage: dict, *, native: bool) -> list[str]:
+    outcome = stage.get("outcome")
+    if stage.get("state") != "ended" or not isinstance(outcome, dict):
+        return ["no recorded end"]
+    if not isinstance(outcome.get("remaining"), list) or not isinstance(outcome.get("survivors"), list):
+        return ["missing owned-process accounting"]
+    if outcome["survivors"]:
+        return ["owned survivors remain"]
+    if outcome.get("ended") == "not-started" and outcome.get("start_clean") is True:
+        if stage.get("launch") == "owned" and outcome.get("job_closed") is not True:
+            return ["the refused owned launch did not close its job"]
+        return []
+    if stage.get("launch") != "owned" or outcome.get("pid") != stage.get("pid") or type(stage.get("pid")) is not int:
+        return ["the process launch or ownership was not accounted for"]
+    if native and outcome.get("job_closed") is not True:
+        return ["the job closure was not verified"]
+    return []
+
+
+def evidence_of(record: dict) -> dict:
+    keys = ("attempt", "kind", "authority", "identity", "digest", "authorization", "admitted_at", "deadline_at",
+            "lock", "gate", "stages")
+    return {"format": CONTRACT, **{key: record[key] for key in keys}}
+
+
+def command_problems(scope: dict, ordinal: int, argv: list[str], network) -> list[str]:
+    program = scope["program"]
+    if argv[:len(program)] != program:
+        return [f"the actual {scope['name']} program differs from its admitted program"]
+    selection = scope.get("selection") or []
+    if scope["name"] == "pytest" and argv[len(program):len(program) + len(selection)] != selection:
+        return ["the pytest selection differs from its admitted selection"]
+    if scope["name"] == "guarded":
+        targets = selection[ordinal]
+        if argv[len(program) + 2:len(program) + 2 + len(targets)] != targets:
+            return ["the guarded selection differs from its admitted selection"]
+    if scope["name"] == "acceptance":
+        if [arg for flag, arg in zip(argv, argv[1:]) if flag == "--only"] != selection:
+            return ["the acceptance journeys differ from their admitted selection"]
+    if scope["name"] == "qualification":
+        args = argv[len(program):]
+        tail = ["--network", network] if network else []
+        if len(args) < 2 or args[0] != "--out" or args[2:] != tail:
+            return ["the scenario arguments or network policy differ from what was admitted"]
+    return []
+
 
 
 #: The attempt this gate process admitted and still holds (never set by anything but :func:`admit`).
@@ -1041,15 +1327,17 @@ def drop(attempt: Attempt) -> None:
         _HELD = None
 
 
-def held_permits(effect: str) -> bool:
+def held_permits(effect: str, entry: str | None = None) -> bool:
     """Whether this process itself holds an admitted attempt that permits ``effect`` (the gate's own operations)."""
-    return _HELD is not None and _HELD.permits(effect)
+    return _HELD is not None and _HELD.permits(effect, entry)
 
 
 def bound_deadline(stages: list[dict]) -> int:
     """The whole attempt's wall budget: each admitted start of each stage at its own wall, drain and kill-wait bounds."""
-    return int(sum(stage.get("count", 1) * (stage["budget"]["timeout_seconds"] + stage["budget"]["drain_seconds"]
-                                            + 2 * stage["budget"]["kill_wait_seconds"]) for stage in stages))
+    import math
+
+    return math.ceil(sum(stage["count"] * (stage["budget"]["timeout_seconds"] + stage["budget"]["drain_seconds"]
+                                           + 3 * stage["budget"]["kill_wait_seconds"]) for stage in stages))
 
 
 def admit(authority: Authority, identity: dict, revalidate, *, confirm=None, gate: dict | None = None, log=None) -> Attempt:
@@ -1064,44 +1352,51 @@ def admit(authority: Authority, identity: dict, revalidate, *, confirm=None, gat
         raise Refused("identity", "the attempt's identity is not admissible: " + "; ".join(problems))
     attempt = new_attempt_id()
     confirmation = (confirm or confirm_for)(authority, identity, attempt)
-    if confirmation.attempt != attempt or confirmation.digest != digest_of(identity):
-        raise Refused("mismatch", "the confirmation is not for this attempt's identity")
+    validate_confirmation(authority, confirmation, identity, attempt, time.time())
     lock = Lock(authority)
     facts = lock.acquire()  # before anything is consumed (A6-R)
-    log(f"admission: lock {authority.mutex} acquired ({'abandoned by its last holder' if lock.abandoned else 'free'})")
     try:
+        log(f"admission: lock {authority.mutex} acquired ({'abandoned by its last holder' if lock.abandoned else 'free'})")
         store = ControlStore(authority)
         store.verify()
         blocking = store.blocking()
         if blocking:
             raise Refused("unresolved", "an earlier heavyweight attempt is not resolved: " + "; ".join(blocking[:4]))
-        if _epoch(confirmation.confirmed_at) > _epoch(confirmation.expires_at) or time.time() > _epoch(confirmation.expires_at):
-            raise Refused("expired", "the authorization expired before admission; nothing was consumed")
         current = revalidate()
         if digest_of(current) != confirmation.digest:
             changed = sorted(key for key in set(identity) | set(current) if identity.get(key) != current.get(key))
             raise Refused("mismatch", f"the attempt's identity changed after it was authorized ({changed}); nothing was "
                                       "consumed")
         admitted_at = time.time()
+        execution_end = time.monotonic() + identity["deadline_seconds"]
         record = {"format": ATTEMPT_FORMAT, "attempt": attempt, "kind": confirmation.kind,
                   "authority": authority.describe(), "identity": identity, "digest": confirmation.digest,
-                  "authorization": {"presented_at": confirmation.presented_at, "expires_at": confirmation.expires_at,
-                                    "confirmed_at": confirmation.confirmed_at, "interaction": confirmation.interaction},
+                  "authorization": confirmation_record(confirmation),
                   "admitted_at": _stamp(admitted_at),
                   "deadline_at": _stamp(admitted_at + identity["deadline_seconds"]),
                   "lock": facts, "gate": gate or {}, "state": "admitted", "stages": [], "terminal": None,
                   "recovery": None, "events": [{"at": _stamp(admitted_at), "event": "consumed"}]}
-        store.consume(record)
+        store.consume(record, before_create=lambda: validate_confirmation(
+            authority, confirmation, current, attempt, time.time()))
     except Refused as exc:
         lock.release()
         exc.facts = {**exc.facts, "lock": facts}
         raise
+    except OSError as exc:
+        lock.release()
+        raise Refused("control-unverified", f"the admission record could not be verified or published: {exc}",
+                      {"lock": facts}) from exc
     except BaseException:
         lock.release()
         raise
-    log(f"admission: attempt {attempt} consumed ({confirmation.kind})")
     admitted = Attempt(authority, store, lock, record)
+    admitted.deadline = execution_end
     hold(admitted)
+    try:
+        log(f"admission: attempt {attempt} consumed ({confirmation.kind})")
+    except BaseException:
+        admitted.interrupt("could not publish the gate's admission log")
+        raise
     return admitted
 
 
@@ -1115,12 +1410,15 @@ def _in_job(name: str) -> tuple[bool | None, str]:
     if not handle:
         return None, f"the stage's job cannot be opened (error {ctypes.get_last_error()})"
     try:
+        if _kernel_name(handle) != expected_kernel_name(name):
+            return None, "the opened Job Object is outside the admitted namespace"
         result = api.w.BOOL()
         if not api.k.IsProcessInJob(api.k.GetCurrentProcess(), handle, ctypes.byref(result)):
             return None, f"IsProcessInJob failed (error {ctypes.get_last_error()})"
-        return bool(result.value), ""
+        member = bool(result.value)
     finally:
-        api.k.CloseHandle(handle)  # at once: a member holding its own job open would defeat kill-on-close
+        closed = api.k.CloseHandle(handle)  # a member retaining a handle would defeat kill-on-close
+    return (member, "") if closed else (None, "the stage job query handle could not be closed")
 
 
 def stage_problems(effect: str, *, entry: str | None = None, node: str | None = None, environ=None,
@@ -1133,6 +1431,8 @@ def stage_problems(effect: str, *, entry: str | None = None, node: str | None = 
     if len(parts) != 3 or not _ATTEMPT_ID.match(parts[0]) or not parts[1].isdigit() or not re.fullmatch(r"[0-9a-f]{16}",
                                                                                                          parts[2]):
         return ["no admitted stage binding (a heavyweight entrypoint starts only inside an admitted gate stage)"]
+    if len(parts[1]) > 8:
+        return ["invalid admitted stage index"]
     attempt, index, nonce = parts[0], int(parts[1]), parts[2]
     authority, why = authority_for(root, environ)
     if authority is None:
@@ -1141,8 +1441,12 @@ def stage_problems(effect: str, *, entry: str | None = None, node: str | None = 
     try:
         store.verify()
         record = store.read(attempt)
-    except Refused as exc:
+    except (OSError, Refused) as exc:
         return [str(exc)]
+    checkout = record["gate"].get("checkout")
+    root = own_root() if root is None else Path(root)
+    if not isinstance(checkout, str) or os.path.normcase(os.path.realpath(checkout)) != os.path.normcase(os.path.realpath(root)):
+        return ["the stage belongs to another checkout"]
     if record["state"] != "running":
         return [f"attempt {attempt} is {record['state']}, not running"]
     stages = record["stages"]
@@ -1152,14 +1456,19 @@ def stage_problems(effect: str, *, entry: str | None = None, node: str | None = 
     problems = []
     if stage.get("state") != "running":
         problems.append(f"stage {index} ({stage.get('name')}) is {stage.get('state')}, not running")
-    if time.time() > min(_epoch(stage["deadline_at"]), _epoch(record["deadline_at"])):
+    if time.time() >= min(_epoch(stage["deadline_at"]), _epoch(record["deadline_at"])):
         problems.append(f"stage {index} is past its admitted deadline")
     if effect not in stage.get("effects", []):
         problems.append(f"stage {index} ({stage.get('name')}) does not permit {effect}")
+    if effect == "external-network" and not record["identity"]["network"]:
+        problems.append("the attempt did not authorize a network policy")
+    if stage["launch"] != "owned":
+        problems.append("the stage has no durably recorded process assignment")
     if entry is not None and not any(entry == allowed or (allowed.endswith("/") and entry.startswith(allowed))
                                      for allowed in stage.get("entrypoints", [])):
         problems.append(f"stage {index} ({stage.get('name')}) does not permit the entrypoint {entry}")
-    if node is not None and effect not in (stage.get("nodes", {}).get(_node_key(node, stage.get("nodes", {}))) or []):
+    if node is not None and (record["identity"]["mode"] != "full" or stage["name"] != "pytest"
+                             or effect not in (stage["nodes"].get(_node_key(node, stage["nodes"])) or [])):
         problems.append(f"stage {index} does not permit {effect} for {node}")
     if entry is None and node is None:
         problems.append("no entrypoint or node was named")
@@ -1185,15 +1494,17 @@ def _node_key(node: str, nodes: dict) -> str | None:
 # Manual recovery and status
 # --------------------------------------------------------------------------- #
 def _job_state(name: str) -> tuple[str, list[int]]:
-    """``gone`` when no such job exists any more (kill-on-close ended everything in it when its last handle closed),
-    ``empty`` or ``active`` with the pids it lists; ``unknown`` when that cannot be established."""
+    """A missing name is evidence only in the machine-wide namespace."""
+    if not name.startswith("Global\\ACT-Admission-"):
+        return "unknown", []
     api = _api()
     ctypes, w = api.ctypes, api.w
     handle = api.k.OpenJobObjectW(JOB_OBJECT_QUERY, False, name)
     if not handle:
-        error = ctypes.get_last_error()
-        return ("gone", []) if error == ERROR_FILE_NOT_FOUND else ("unknown", [])
+        return ("gone", []) if ctypes.get_last_error() == ERROR_FILE_NOT_FOUND else ("unknown", [])
     try:
+        if _kernel_name(handle) != expected_kernel_name(name):
+            return "unknown", []
         api.k.QueryInformationJobObject.argtypes = [w.HANDLE, ctypes.c_int, w.LPVOID, w.DWORD, ctypes.POINTER(w.DWORD)]
         api.k.QueryInformationJobObject.restype = w.BOOL
 
@@ -1204,57 +1515,102 @@ def _job_state(name: str) -> tuple[str, list[int]]:
         if not api.k.QueryInformationJobObject(handle, 3, ctypes.byref(data), ctypes.sizeof(data), None):
             return "unknown", []
         pids = [int(pid) for pid in data.Ids[:data.Listed]]
-        return ("active" if pids or data.Assigned else "empty"), pids
+        state = ("active" if pids or data.Assigned else "empty"), pids
     finally:
-        api.k.CloseHandle(handle)
+        closed = api.k.CloseHandle(handle)
+    return state if closed else ("unknown", [])
+
+
+def recovery_findings(records: list[dict]) -> list[dict]:
+    findings = {}
+    owned_jobs = {stage["job"] for record in records for stage in record["stages"] if stage["launch"] == "owned"}
+    for record in records:
+        for stage in record["stages"]:
+            state, pids = _job_state(stage["job"]) if IS_WINDOWS else ("unknown", [])
+            outcome = stage.get("outcome") or {}
+            uncertain_launch = (stage["launch"] == "creating" and outcome.get("start_clean") is not True
+                                and stage["job"] not in owned_jobs)
+            uncertain_release = outcome.get("job_closed") is False
+            # A crash during suspended creation may leave a process which was never assigned to the named job.
+            if state in ("gone", "empty") and uncertain_launch:
+                state = "unknown (suspended launch was not proved owned or stopped)"
+            if state == "empty" and uncertain_release:
+                state = "unknown (the job handle was not proved closed)"
+            previous = findings.get(stage["job"])
+            if previous is None or state not in ("gone", "empty"):
+                findings[stage["job"]] = {"stage": stage["index"], "name": stage["name"], "job": stage["job"],
+                                           "job_state": state, "pids": pids}
+    return list(findings.values())
 
 
 def recover(authority: Authority, attempt: str, *, confirm=None, log=None) -> dict:
-    """Manual recovery of one interrupted or unresolved attempt: under the lock, every stage job the record names must be
-    gone or empty (never judged by a pid or an image name); the record keeps everything it held and gains the disposition.
-    Refuses when that cannot be established. A later attempt still needs a new authorization."""
-    log = log or (lambda _text: None)
+    """Manual recovery binds the original attempt, pending ownership, and exact observed disposition."""
+    if authority.kind == "production" and _context().in_routine():
+        raise Refused("routine", "the production admission authority is never used inside routine verification")
+    if not isinstance(attempt, str) or not _ATTEMPT_ID.fullmatch(attempt):
+        raise Refused("malformed", "invalid recovery attempt identity")
     lock = Lock(authority)
     lock.acquire()
     try:
         store = ControlStore(authority)
         store.verify()
-        stray = sorted(name for name in os.listdir(store.attempts) if name.startswith(attempt) and name.endswith(".next"))
         record = store.read(attempt)
         if record["state"] in RESOLVED:
             raise Refused("resolved", f"attempt {attempt} is already {record['state']}")
-        findings, unsafe = [], []
-        if not IS_WINDOWS:
-            unsafe.append("process ownership cannot be established on this platform")
-        for stage in record["stages"]:
-            state, pids = _job_state(stage["job"]) if IS_WINDOWS else ("unknown", [])
-            findings.append({"stage": stage["index"], "name": stage["name"], "job": stage["job"], "job_state": state,
-                             "pids": pids})
-            if state not in ("gone", "empty"):
-                unsafe.append(f"stage {stage['index']} ({stage['name']}): its job is {state}"
-                              + (f" with {len(pids)} process(es)" if pids else ""))
+        pending = store.attempts / f"{attempt}.json.next"
+        archive = store.attempts / f"{attempt}.json.interrupted"
+        if os.path.lexists(pending) and os.path.lexists(archive):
+            raise Refused("unsafe", "two interrupted publications require manual inspection; nothing was changed")
+        extra = pending if os.path.lexists(pending) else archive if os.path.lexists(archive) else None
+        records = [record]
+        if extra is not None:
+            update = store.read(attempt, suffix=".next" if extra == pending else ".interrupted")
+            if any(update[key] != record[key] for key in ("kind", "authority", "identity", "digest", "authorization", "lock", "gate")):
+                raise Refused("unsafe", "the pending attempt identity disagrees with the committed record")
+            records.append(update)
+        findings = recovery_findings(records)
+        unsafe = [f"stage {row['stage']} ({row['name']}): its job is {row['job_state']}"
+                  + (f" with {len(row['pids'])} process(es)" if row["pids"] else "")
+                  for row in findings if row["job_state"] not in ("gone", "empty")]
         if unsafe:
-            raise Refused("unsafe", f"attempt {attempt} cannot be recovered safely: " + "; ".join(unsafe)
-                          + ". Nothing was changed.")
-        identity = {"attempt": attempt, "state": record["state"], "stages": findings, "abandoned_lock": lock.abandoned}
-        (confirm or (lambda a, i, n: confirm_for(a, i, n, verb="RECOVER")))(authority, {**record["identity"],
-                                                                                        "recovery": identity}, attempt)
-        pending = []
-        for name in stray:
-            path = store.attempts / name
-            pending.append({"name": name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
-            os.replace(path, store.attempts / f"{attempt}.superseded-{secrets.token_hex(4)}")
-        record["recovery"] = {"at": now_utc(), "previous_state": record["state"], "stages": findings,
-                              "lock_abandoned": lock.abandoned, "interrupted_updates": pending,
-                              "disposition": "every stage job named by the record is gone or empty; the original record "
-                                             "is kept and a new attempt needs a new authorization"}
-        record["state"] = "recovered"
-        record["events"].append({"at": now_utc(), "event": "recovered"})
-        store.update(record)
-        log(f"admission: attempt {attempt} recovered")
-        return record["recovery"]
+            raise Refused("unsafe", f"attempt {attempt} cannot be recovered safely: " + "; ".join(unsafe))
+        interrupted_seal = records[-1]["seal"] if extra is not None else None
+        identity = {**record["identity"], "recovery": {
+            "attempt": attempt, "state": record["state"], "record_seal": record["seal"], "stages": findings,
+            "interrupted_seal": interrupted_seal, "abandoned_lock": lock.abandoned,
+            "disposition": "resolve this attempt after verifying the recorded jobs are gone or empty"}}
+        interaction = confirm or (lambda a, i, n: confirm_for(a, i, n, verb="RECOVER"))
+        confirmation = interaction(authority, identity, attempt)
+        validate_confirmation(authority, confirmation, identity, attempt, time.time())
+        # A completed terminal publication may race a new lock holder. Accept only the displayed snapshots.
+        if store.read(attempt)["seal"] != record["seal"] or (
+                extra is not None and store.read(attempt, suffix=".next" if extra == pending else ".interrupted")["seal"]
+                != interrupted_seal) or (extra is None and (os.path.lexists(pending) or os.path.lexists(archive))):
+            raise Refused("mismatch", "the recovery inputs changed while confirmation was pending")
+        if recovery_findings(records) != findings:
+            raise Refused("unsafe", "the recorded Job Object observations changed during recovery")
+        validate_confirmation(authority, confirmation, identity, attempt, time.time())
+        if extra == pending:
+            os.replace(pending, archive)
+        recovery = {"at": now_utc(), "previous_state": record["state"], "stages": findings,
+                    "lock_abandoned": lock.abandoned, "interrupted_seal": interrupted_seal,
+                    "request_digest": confirmation.digest, "authorization": confirmation_record(confirmation),
+                    "disposition": identity["recovery"]["disposition"]}
+        old_seal = record["seal"]
+        record["recovery"] = recovery
+        store.update(record, replaces=old_seal)
     finally:
-        lock.release()
+        release = lock.release()
+    if release.get("released") is not True or release.get("closed") is not True:
+        raise Refused("lock-release", f"manual recovery mutex release is unresolved: {release}")
+    final_seal = record["seal"]
+    record["state"] = "recovered"
+    record["recovery"]["release"] = release
+    record["events"].append({"at": now_utc(), "event": "recovered"})
+    store.update(record, replaces=final_seal)
+    (log or (lambda _text: None))(f"admission: attempt {attempt} recovered")
+    return record["recovery"]
+
 
 
 def status(authority: Authority) -> dict:
@@ -1273,63 +1629,117 @@ def status(authority: Authority) -> dict:
 # --------------------------------------------------------------------------- #
 # Evidence: can a sealed heavyweight PASS stand for the current candidate?
 # --------------------------------------------------------------------------- #
-def evidence_problems(results: dict, *, synthetic_ok: bool, authority: Authority | None) -> list[str]:
-    """Why a sealed full or qualification PASS lacks the admission, owned execution and cleanup evidence act-admission/1
-    requires. A record sealed without any admission section is historical: authentic as its own run, never current."""
-    if results.get("mode") not in ("full", "qualification") or results.get("status") != "PASS":
-        return []
-    admission = results.get("admission")
-    if not isinstance(admission, dict):
-        return [f"a heavyweight PASS sealed before {CONTRACT}: authentic as a record of its own run, never admission of the "
-                "current candidate (a new owner-authorized attempt is needed)"]
+def execution_problems(evidence: dict, actual_stages: list[dict], plan: dict) -> list[str]:
+    """Independently compare admission with the sealed selection and supervised execution."""
+    identity = evidence["identity"]
+    stages = evidence["stages"]
     problems = []
-    if admission.get("format") != CONTRACT:
-        problems.append(f"its admission evidence is {admission.get('format')!r}, not {CONTRACT}")
-    kind = admission.get("kind")
-    if kind != "owner" and not (kind == "synthetic" and synthetic_ok):
-        problems.append(f"its admission is {kind!r}, not an owner's authorization")
-    identity = admission.get("identity") if isinstance(admission.get("identity"), dict) else {}
-    if admission.get("digest") != digest_of(identity):
-        problems.append("its admitted identity does not match its digest")
-    start = (results.get("identity") or {}).get("start") or {}
-    if identity.get("head") != start.get("head") or identity.get("fingerprint") != start.get("sha256"):
-        problems.append("its admitted candidate is not the run's own HEAD and tree")
-    if identity.get("mode") != results.get("mode"):
-        problems.append("its admitted mode is not the run's")
-    ran = list(((results.get("qualification") or {}).get("ran") or {}))
-    if results.get("mode") == "qualification" and [identity.get("scope")] != ran:
-        problems.append(f"its admitted scope {identity.get('scope')!r} is not the scenario it ran {ran}")
-    stages = admission.get("stages") if isinstance(admission.get("stages"), list) else []
-    if not stages:
-        problems.append("no stage ran inside the admitted attempt")
-    for stage in stages:
-        outcome = stage.get("outcome") if isinstance(stage, dict) else None
-        if not isinstance(outcome, dict) or stage.get("state") != "ended":
-            problems.append(f"admitted stage {stage.get('index') if isinstance(stage, dict) else '?'} has no recorded end")
-        elif outcome.get("survivors") or outcome.get("job_closed") is False:
-            problems.append(f"admitted stage {stage.get('index')} has unverified cleanup")
-    if authority is None:
-        problems.append("no admission authority can be read here, so the attempt's terminal record cannot be checked")
-        return problems
-    try:
-        store = ControlStore(authority)
-        store.verify()
-        record = store.read(str(admission.get("attempt")))
-    except Refused as exc:
-        return problems + [f"the attempt's terminal record cannot be read: {exc}"]
-    terminal = record.get("terminal") or {}
-    if record.get("state") != "closed" or terminal.get("cleanup") != "verified":
-        problems.append(f"attempt {admission.get('attempt')} is {record.get('state')}, not closed with verified cleanup")
-    if terminal.get("run") != results.get("run_id") or terminal.get("seal") != results.get("seal"):
-        problems.append("the attempt's terminal record names another run")
-    if record.get("digest") != admission.get("digest") or record.get("kind") != kind:
-        problems.append("the attempt's record does not match the run's admission evidence")
+    if (identity["plan_digest"] != digest_of(plan) or identity["policy_digest"] != plan.get("policy_digest")
+            or identity["mode"] != plan.get("mode") or (plan.get("scenario") or "full") != identity["scope"]
+            or plan.get("status") != "COMPLETE"):
+        problems.append("the admitted plan or policy identity differs from the selected plan")
+    expected = ["qualification"] if plan.get("mode") == "qualification" else (
+        (["acceptance"] if plan.get("journeys") else []) + (["pytest"] if plan.get("ordinary") else [])
+        + ["guarded"] * len(plan.get("guarded") or {}))
+    authorized = [scope["name"] for scope in identity["stages"] for _ in range(scope["count"])]
+    actual = [stage for stage in actual_stages if not stage["name"].startswith("collect-")]
+    if authorized != expected or [stage["name"] for stage in stages] != expected or len(actual) != len(stages):
+        return problems + ["the executed stage count or order differs from the admitted plan"]
+    for stage, launched in zip(stages, actual):
+        outcome = stage.get("outcome") or {}
+        name = launched["name"].split(":", 1)[0]
+        if name.startswith("guarded-"):
+            name = "guarded"
+        if (name != stage["name"] or launched.get("argv") != stage["argv"]
+                or launched.get("ownership") != ("job" if IS_WINDOWS else "process-group")
+                or any(outcome.get(field) != launched.get(field) for field in
+                       ("pid", "ended", "returncode", "job_closed", "seconds"))
+                or any(outcome.get(field) != launched.get("owned_" + field) for field in ("remaining", "survivors"))
+                or outcome.get("ended") != "exited" or type(outcome.get("returncode")) is not int or outcome["returncode"] != 0
+                or outcome.get("remaining") or cleanup_problems(stage, native=IS_WINDOWS)):
+            problems.append(f"admitted stage {stage['index']} has inconsistent execution or cleanup evidence")
     return problems
 
 
-def eligibility(results: dict, root) -> list[str]:
-    """:func:`evidence_problems` for a reader in the checkout at ``root``: a synthetic admission counts only when that
-    reader is itself a declared synthetic fixture with an authority."""
+def evidence_problems(results: dict, *, synthetic_ok: bool, authority: Authority | None, plan: dict | None = None,
+                      expected_tree: str | None = None, checkout: Path | None = None) -> list[str]:
+    if results.get("mode") not in ("full", "qualification") or results.get("status") != "PASS":
+        return []
+    evidence = results.get("admission")
+    if not isinstance(evidence, dict):
+        return ["a heavyweight PASS sealed before act-admission/1 remains historical"]
+    if evidence.get("format") != CONTRACT:
+        return [f"its {evidence.get('format')!r} admission is historical; current acceptance requires {CONTRACT}"]
+    if evidence.get("kind") != "owner" and not (evidence.get("kind") == "synthetic" and synthetic_ok):
+        return ["its admission is not an owner's authorization"]
+    if authority is None:
+        return ["no admission authority can be read here, so the attempt's terminal record cannot be checked"]
+    try:
+        store = ControlStore(authority)
+        store.verify()
+        record = store.read(evidence.get("attempt"))
+    except (OSError, Refused) as exc:
+        return [f"the attempt's terminal record cannot be read: {exc}"]
+    problems = []
+    if evidence != evidence_of(record):
+        problems.append("the attempt's record does not match the run's admission evidence")
+    identity = record["identity"]
+    start = (results.get("identity") or {}).get("start") or {}
+    if (identity["head"] != start.get("head") or identity["fingerprint"] != start.get("sha256")
+            or identity["tree"] != (results.get("identity") or {}).get("git_tree") or identity["tree"] != expected_tree
+            or start.get("privacy", "ok") != "ok" or any(start.get(key) for key in
+                ("private_tracked", "dirty_tracked", "untracked_in_scope", "deleted_tracked", "unreadable"))):
+        problems.append("its admitted candidate is not the run's exact clean HEAD, Git tree and fingerprint")
+    if identity["mode"] != results.get("mode"):
+        problems.append("its admitted mode is not the run's")
+    env = results.get("environment") or {}
+    if identity["platform"] != f"{env.get('sys_platform')}/{env.get('machine')}":
+        problems.append("its admitted platform is not the run's")
+    qualification = results.get("qualification") or {}
+    if results["mode"] == "qualification":
+        if qualification.get("ran") != {identity["scope"]: "PASS"}:
+            problems.append("its admitted scope is not the scenario that passed")
+        contract = qualification.get("contract") or {}
+        requires = contract.get("pass_requires")
+        exact = (requires or {}).get("exact") or {}
+        expected_contract = {"pass_requires": digest_of(requires), "semantics": exact.get("semantics"),
+                             "expectation_kind": exact.get("expectation")}
+        if identity["scenario_contract"] != expected_contract or identity["expectation"] != (contract.get("expectation") or {}).get("sha256"):
+            problems.append("its scenario semantic contract or independent expectation differs")
+    terminal = record.get("terminal") or {}
+    if not isinstance(terminal, dict):
+        return problems + ["the terminal record is malformed"]
+    if checkout is not None and record["gate"].get("checkout") != str(checkout):
+        problems.append("the attempt's record belongs to another checkout")
+    if record["state"] != "closed" or terminal.get("cleanup") != "verified":
+        problems.append("the attempt is not closed with verified cleanup")
+    if (terminal.get("run") != results.get("run_id") or terminal.get("seal") != results.get("seal")
+            or terminal.get("status") != "PASS" or record["gate"].get("run") != results.get("run_id")):
+        problems.append("the attempt's terminal record names another run or status")
+    if plan is None:
+        problems.append("no sealed selection plan is available")
+    else:
+        try:
+            problems += execution_problems(evidence_of(record), results.get("stages") or [], plan)
+        except (KeyError, TypeError, ValueError, AttributeError):
+            problems.append("malformed supervised execution or plan evidence")
+    return problems
+
+
+def eligibility(results: dict, root, directory) -> list[str]:
+    if results.get("mode") not in ("full", "qualification") or results.get("status") != "PASS":
+        return []
+    import subprocess
+
     authority, _why = authority_for(root)
+    plan = ControlStore._read_json(Path(directory) / "selection.json")
+    head = (results.get("identity") or {}).get("start", {}).get("head")
+    tree = None
+    if _hex(head, 40):
+        try:
+            tree = subprocess.check_output(["git", "rev-parse", f"{head}^{{tree}}"], cwd=root, text=True,
+                                           stderr=subprocess.DEVNULL, timeout=15).strip()
+        except (OSError, subprocess.SubprocessError):
+            pass
     return evidence_problems(results, synthetic_ok=bool(authority is not None and authority.kind == "synthetic"),
-                             authority=authority)
+                             authority=authority, plan=plan, expected_tree=tree, checkout=Path(root))
