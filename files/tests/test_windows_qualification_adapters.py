@@ -474,7 +474,10 @@ def test_the_prerequisites_are_the_current_projects_and_locks_not_the_retired_re
 # =========================================================================== 9A-01: the copy's offline arms and readiness
 def _clean_offline_record() -> dict:
     return {"offline": True, "network_attempts": [], "uv_refused": [], "consent_asked": [],
-            "uv_commands": [{"program": "uv.exe", "subcommand": "sync", "offline": True}]}
+            "uv_commands": [{"program": "uv.exe", "subcommand": "sync", "offline": True}],
+            "authority": {"HTTP_PROXY": "http://act-offline-arm.invalid:9", "HTTPS_PROXY": "http://act-offline-arm.invalid:9",
+                          "ALL_PROXY": "http://act-offline-arm.invalid:9", "NO_PROXY": ""},
+            "acquisitions_refused": ["the portable FFmpeg download"], "standing_consent_refused": [True]}
 
 
 @pytest.mark.parametrize("damage, fragment", [
@@ -486,7 +489,12 @@ def _clean_offline_record() -> dict:
     (lambda r: r.pop("network_attempts"), "no audit-hook record"),
     (lambda r: r.pop("uv_refused"), "no record of refused uv commands"),
     (lambda r: r.update(consent_asked=None), "no record of the download questions"),
-], ids=["online-arm", "connection", "refused-uv", "online-uv", "no-uv-record", "no-audit-record", "no-refusal-record", "no-consent-record"])
+    (lambda r: r.pop("authority"), "no record of the proxy settings"),
+    (lambda r: r["authority"].update(HTTPS_PROXY="http://127.0.0.1:9"), "a proxy that could be reached"),
+    (lambda r: r.update(acquisitions_refused=None), "direct acquisition routes"),
+    (lambda r: r.update(standing_consent_refused=None), "own download consent was withheld"),
+], ids=["online-arm", "connection", "refused-uv", "online-uv", "no-uv-record", "no-audit-record", "no-refusal-record",
+        "no-consent-record", "no-authority-record", "loopback-proxy", "no-acquisition-record", "no-standing-consent-record"])
 def test_an_offline_arm_record_passes_only_when_it_shows_nothing_could_go_online(fw, damage, fragment):
     assert fw.offline_problems(_clean_offline_record()) == []
     record = _clean_offline_record()
@@ -494,29 +502,171 @@ def test_an_offline_arm_record_passes_only_when_it_shows_nothing_could_go_online
     assert any(fragment in problem for problem in fw.offline_problems(record)), fw.offline_problems(record)
 
 
-def test_fresh_step_requires_its_own_record_and_clean_exit(fw, tmp_path, monkeypatch):
+class _Boundary:
+    """A stand-in per-run offline boundary: it proves nothing and runs nothing; it records what it was asked to wrap."""
+    name = "stand-in"
+
+    def __init__(self, controls=None) -> None:
+        self.wrapped: list = []
+        self.controls = controls if controls is not None else {"parent": "denied", "native-child": "denied",
+                                                               "loopback-forwarder": "denied"}
+
+    def prove(self, folder):
+        return {"name": self.name, "proved": True, "controls": dict(self.controls)}
+
+    def wrap(self, argv, env):
+        self.wrapped.append(list(argv))
+        return ["boundary-launcher", *argv], dict(env, ACT_BOUNDARY="1")
+
+
+_CLEAN_TREE = {"left_running": 0, "ever": 3, "confirmed": True}
+
+
+def test_fresh_step_requires_its_own_record_clean_exit_and_an_empty_tree(fw, tmp_path, monkeypatch):
     copy, python = _copy_with_managed(tmp_path)
     seen = []
     result = {"finished": True, "copy": str(copy), "app_root": str(copy), "mode": "status",
               "offline": True, "python": str(python)}
-    record = {"exit": 0, "ended": "exited", "result": result}
-    run = SimpleNamespace(check=lambda *args: seen.append(args), child=lambda *args, **kwargs: record)
-    fresh = fw.Fresh(run, tmp_path)
+    record = {"exit": 0, "ended": "exited", "result": result, "tree": dict(_CLEAN_TREE)}
+    asked: list = []
+    run = SimpleNamespace(check=lambda *args: seen.append(args), child=lambda *args, **kwargs: asked.append(kwargs) or record)
+    fresh = fw.Fresh(run, tmp_path, _Boundary())
     monkeypatch.setattr(fresh, "env", lambda *args, **kwargs: {})
 
     def act():
         return fresh.act("A-status", copy, str(python), "status", offline=True, name="A", timeout=10)
 
-    assert act() is result
+    assert act() == {**result, "tree": _CLEAN_TREE}
+    assert asked[-1]["job"] is True and asked[-1]["wrap"] == fresh.boundary.wrap, "an offline arm: job-owned, inside the boundary"
     for patch in ({"exit": 7}, {"ended": "timeout"}, {"result": dict(result, finished="yes")},
                   {"result": dict(result, copy=str(tmp_path / "other"))}, {"result": dict(result, offline=False)},
                   {"result": dict(result, mode="tools")}, {"result": dict(result, python="other.exe")},
-                  {"result": dict(result, error="contradictory")}, {"result": {"finished": True}}):
+                  {"result": dict(result, error="contradictory")}, {"result": {"finished": True}},
+                  {"tree": {"left_running": 1, "ever": 4, "confirmed": False, "ended_by_runner": True}},
+                  {"tree": {"confirmed": False, "problem": "the job's accounting could not be read"}}, {"tree": None}):
         saved = record.copy()
         record.update(patch)
         assert act() is None and seen[-1][1] is False, patch
         record.clear()
         record.update(saved)
+
+
+def test_an_offline_arm_never_runs_without_the_boundary_or_with_consent_and_an_online_arm_never_inside_it(fw, tmp_path, monkeypatch):
+    copy, python = _copy_with_managed(tmp_path)
+    asked: list = []
+    run = SimpleNamespace(check=lambda *args: None, child=lambda *args, **kwargs: asked.append(kwargs) or {})
+    unbounded = fw.Fresh(run, tmp_path)
+    monkeypatch.setattr(unbounded, "env", lambda *args, **kwargs: {})
+    with pytest.raises(fw.common.Blocked, match="no per-run offline boundary"):
+        unbounded.act("B-install", copy, str(python), "install", offline=True, name="B", timeout=10)
+    assert asked == [], "nothing was started"
+    fresh = fw.Fresh(run, tmp_path, _Boundary())
+    monkeypatch.setattr(fresh, "env", lambda name, offline: {"offline-env": offline})
+    with pytest.raises(ValueError, match="never given download consent"):
+        fresh.act("C-next-start-offline", copy, str(python), "next-start", offline=True, name="C", timeout=10,
+                  extra=["--consent-yes"])
+    fresh.act("C-next-start-online", copy, str(python), "next-start", offline=False, name="C", timeout=10, extra=["--consent-yes"])
+    assert asked[-1]["wrap"] is None and asked[-1]["env"] == {"offline-env": False}, "an online arm runs outside the boundary"
+
+
+def _act_calls_with_extra(path: Path) -> list[tuple[str, bool, list]]:
+    calls = []
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "act" and node.args \
+                and isinstance(node.args[0], ast.Constant):
+            keywords = {keyword.arg: keyword.value for keyword in node.keywords}
+            extra = ast.literal_eval(keywords["extra"]) if "extra" in keywords else []
+            calls.append((node.args[0].value, keywords["offline"].value, extra))
+    return calls
+
+
+def test_only_the_declared_online_arms_have_the_network_and_only_c_recovery_has_consent(fw):
+    """The scenario's network grant reaches two steps only: A's first-run install and C's consented recovery. Every other
+    step is an offline arm (inside the boundary, never consented), and stage 0 runs only for A."""
+    calls = _act_calls_with_extra(QUALIFICATION / "fresh_windows.py")
+    online = sorted(label for label, offline, _extra in calls if offline is False)
+    assert online == ["A-install", "C-next-start-online"]
+    assert [label for label, _offline, extra in calls if "--consent-yes" in extra] == ["C-next-start-online"]
+    source = (QUALIFICATION / "fresh_windows.py").read_text(encoding="utf-8")
+    assert source.count("self.stage_zero(") == 1 and "python = self.stage_zero(copy, name)" in source
+
+
+def test_the_offline_proxy_names_a_host_that_never_resolves_not_a_loopback_port(fw):
+    for key in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        assert fw.OFFLINE[key] == fw.UNREACHABLE_PROXY and ".invalid:" in fw.OFFLINE[key]
+        assert "127.0.0.1" not in fw.OFFLINE[key] and "localhost" not in fw.OFFLINE[key]
+
+
+@pytest.mark.parametrize("event, arguments, loopback, own, refused", [
+    ("socket.connect", (None, ("192.0.2.1", 443)), "any", (), True),
+    ("socket.sendto", (None, ("192.0.2.1", 53)), "any", (), True),
+    ("socket.getaddrinfo", ("example.invalid", 443, 0, 0, 0), "any", (), True),
+    ("socket.gethostbyname", ("example.invalid",), "any", (), True),
+    ("socket.connect", (None, ("127.0.0.1", 9)), "any", (), False),
+    ("socket.connect", (None, ("127.0.0.1", 9)), "own", (), True),
+    ("socket.connect", (None, ("::1", 3128)), "own", (51000,), True),
+    ("socket.connect", (None, ("127.0.0.1", 51000)), "own", (51000,), False),
+    ("socket.connect", (None, ("0.0.0.0", 8080)), "own", (), True),
+    ("socket.bind", (None, ("0.0.0.0", 0)), "own", (), False),
+    ("socket.getaddrinfo", ("localhost", 80, 0, 0, 0), "own", (), False),
+], ids=["external", "external-datagram", "lookup", "legacy-lookup", "loopback-default", "loopback-service", "loopback-v6-service",
+        "own-listener", "unspecified-is-loopback", "bind", "loopback-name"])
+def test_the_offline_hook_decision_refuses_every_route_out_and_only_ipc_to_its_own_listener(event, arguments, loopback, own, refused):
+    """``common.offline_refusal`` is the hook's whole decision; it is judged here without installing a hook nobody can remove.
+    In an offline setup arm (``loopback="own"``) a loopback service of another process -- a forwarding proxy -- is a route
+    out; only a socket this process listens on is IPC."""
+    common = _load("common")
+    why = common.offline_refusal(event, arguments, loopback=loopback, own_ports=frozenset(own))
+    assert (why is not None) is refused, why
+
+
+def test_an_offline_arm_refuses_every_direct_acquisition_and_never_takes_setups_standing_consent(fc, monkeypatch):
+    from shared import ffmpeg_portable, nltk_store
+
+    for module, name in ((ffmpeg_portable, "download_archive"), (ffmpeg_portable, "_mac_open"), (nltk_store, "download")):
+        monkeypatch.setattr(module, name, getattr(module, name))  # restored after the test
+    boot = SimpleNamespace(_install_ffmpeg=lambda log: True, allow_downloads=lambda allowed: None, _DOWNLOAD_ALLOWED=None,
+                           _ask_download_consent=lambda log, why: True)
+    events: list = []
+    consent = fc.ConsentSeam(boot, answer=False, events=events).install()
+    seam = fc.AcquisitionSeam(boot).install()
+    boot.allow_downloads(True)  # what run_setup does first: in an offline arm it is recorded and has no effect
+    assert boot._DOWNLOAD_ALLOWED is False and consent.standing_refused == [True]
+    assert ffmpeg_portable.download_archive(lambda line: None) is None
+    with pytest.raises(PermissionError):
+        ffmpeg_portable._mac_open("https://example.invalid/ffmpeg.zip")
+    with pytest.raises(nltk_store.SentenceDataError, match="offline"):
+        nltk_store.download()
+    assert boot._install_ffmpeg(lambda line: None) is False
+    assert seam.refused == ["the portable FFmpeg download", "the macOS FFmpeg download", "the sentence-data download",
+                            "the package-manager FFmpeg install"]
+    assert boot._ask_download_consent(lambda line: None, "Some packages are not kept") is False
+    assert events == [{"consent": "Some packages are not kept", "answer": False}]
+
+
+def test_the_offline_boundary_is_blocked_until_one_is_approved_and_its_proof_needs_every_control():
+    common = _load("common")
+    boundary, why = common.offline_boundary()
+    assert boundary is None and "native process" in why and why == common.NO_BOUNDARY
+    good = {"name": "x", "proved": True, "controls": {name: "denied" for name in common.BOUNDARY_CONTROLS}}
+    assert common.boundary_proof_problems(good) == []
+    assert set(common.BOUNDARY_CONTROLS) == {"parent", "native-child", "loopback-forwarder"}
+    for control in common.BOUNDARY_CONTROLS:
+        bad = {**good, "controls": {**good["controls"], control: "reached 192.0.2.1"}}
+        assert any(control in problem for problem in common.boundary_proof_problems(bad)), control
+    assert common.boundary_proof_problems({**good, "proved": False}) and common.boundary_proof_problems({**good, "name": ""})
+    assert common.boundary_proof_problems(None) == ["no proof of the offline boundary"]
+
+
+def test_fresh_windows_is_blocked_before_it_packages_or_downloads_anything_without_a_proved_boundary(fw, monkeypatch):
+    """The gate on the boundary comes before the scratch folder, the identity and the package (read from body's own source),
+    and refuses a boundary whose proof is incomplete."""
+    source = ast.unparse(next(node for node in ast.parse((QUALIFICATION / "fresh_windows.py").read_text(encoding="utf-8")).body
+                              if isinstance(node, ast.FunctionDef) and node.name == "body"))
+    order = [source.index(text) for text in ("common.offline_boundary()", "boundary_proof_problems(", "scratch.mkdir()",
+                                              "run.identity(", "fresh.package()")]
+    assert order == sorted(order), "the boundary is proved before anything is made"
+    assert "Fresh(run, scratch, boundary)" in source
 
 
 def test_readiness_is_judged_from_what_the_copy_published(fw, tmp_path):
@@ -537,7 +687,7 @@ def test_readiness_is_judged_from_what_the_copy_published(fw, tmp_path):
 
 # =========================================================================== 9A-01: stopping the intended uv sync
 class _Proc:
-    """A registered setup child, as ``bootstrap._pip`` registers its ``Popen``: ``args``, ``pid`` and ``poll()``."""
+    """A registered setup child, as ``bootstrap._pip`` registers its ``Popen``: ``args``, ``pid``, ``poll()``, ``kill()``."""
     _pids = [41000]
 
     def __init__(self, args, *, running: bool) -> None:
@@ -552,25 +702,37 @@ class _Proc:
     def poll(self):
         return self.returncode
 
+    def kill(self):
+        self.end(1)
+
     def end(self, code: int) -> None:
         if self.returncode is None:
             self.returncode = code
             self.ended.set()
 
 
+def _identity(proc):
+    """A stand-in for ``fresh_copy.process_identity``: the identity a held handle would give."""
+    return {"pid": proc.pid, "created": 1000 + proc.pid}
+
+
 class _Bootstrap:
-    """The production names the seams touch, with the production stop's rule: ``request_setup_stop`` ends only the registered
-    process, and only while it runs (answering whether it did). ``_pip`` registers the command it is given, as production does."""
+    """The production names the seams touch, with the production stop's rule (``request_setup_stop(only, record)``): it ends
+    only the registered process, only when it is the one named and still running, answering what it did. ``_pip`` registers
+    the command it is given, as production does. ``end_code`` is what ending the tree reports (0 ended it; 128 found nothing,
+    the process having ended on its own with ``self_exit``)."""
     PIP_STOPPED = -2
 
     def __init__(self, *, run_s=5.0, register_args=None, already_ended=False, ignore_stop=False, register_after_s=0.0,
-                 linger_s=0.0) -> None:
+                 linger_s=0.0, end_code=0, self_exit=2, swap_to=None) -> None:
         self._PIP_LOCK = threading.Lock()
         self._RUNNING_PIP = None
         self.run_s, self.register_args, self.already_ended = run_s, register_args, already_ended
         self.ignore_stop, self.register_after_s, self.linger_s = ignore_stop, register_after_s, linger_s
+        self.end_code, self.self_exit, self.swap_to = end_code, self_exit, swap_to
         self.started: list[_Proc] = []
-        self.stops = 0
+        self.stops: list = []
+        self.stopping = False
         self._pip = self._run
 
     def _run(self, command, env, log):
@@ -583,18 +745,36 @@ class _Bootstrap:
             proc.ended.wait(self.run_s)
             time.sleep(self.linger_s)
             proc.end(0)
-            return self.PIP_STOPPED if proc.returncode == self.PIP_STOPPED and not self.ignore_stop else 0
+            return self.PIP_STOPPED if self.stopping and not self.ignore_stop else proc.returncode
         finally:
             with self._PIP_LOCK:
                 self._RUNNING_PIP = None
 
-    def request_setup_stop(self) -> bool:
-        self.stops += 1
+    def request_setup_stop(self, only=None, record=None):
+        facts = record if record is not None else {}
+        self.stopping = True
+        if self.swap_to is not None:  # another operation registered in the observed one's place
+            with self._PIP_LOCK:
+                self._RUNNING_PIP = self.swap_to
         with self._PIP_LOCK:
             proc = self._RUNNING_PIP
-        if proc is None or proc.poll() is not None:
+        facts.update(registered=proc is not None, same=proc is not None and (only is None or proc is only),
+                     pid=getattr(proc, "pid", None), running=None, end=None)
+        self.stops.append(getattr(proc, "pid", None))
+        if proc is None or not facts["same"]:
             return False
-        proc.end(self.PIP_STOPPED)
+        if proc.poll() is not None:
+            facts["running"] = False
+            return False
+        facts["running"] = True
+        if self.end_code == 0:
+            proc.end(1)
+            facts["end"] = "taskkill ended the tree"
+        elif self.end_code == 128:
+            proc.end(self.self_exit)
+            facts["end"] = "taskkill found no such process"
+        else:
+            facts["end"] = f"taskkill exited {self.end_code}; kill failed"
         return True
 
     def _ask_download_consent(self, log, why):
@@ -669,94 +849,135 @@ def _stop_record(stop: dict, **more) -> dict:
         if key in stop:
             stop[key] = 1.0
     record = {"ok": False, "final": "stopped", "stopped_message": "stopped", "seconds": 2.0, "stop": stop,
-              "readiness": {"receipt": False, "current": False, "import_proof": False},
-              "started_by_setup_and_still_running": []}
+              "readiness": {"receipt": False, "current": False, "import_proof": False}}
     record.update(more)
     return record
 
 
 def _seam(fc, boot, copy, **kwargs):
-    kwargs.setdefault("owned", lambda pid: pid in {proc.pid for proc in boot.started})
+    kwargs.setdefault("identity", _identity)
     return fc.RunnerSeam(boot, copy, offline=True, **kwargs).install()
 
 
-def test_setup_is_stopped_through_the_production_stop_while_its_own_base_sync_runs(fc, fw, copy):
+def _judged(fw, copy, seam, tree=_CLEAN_TREE, **record):
     from shared import uv_runner
 
+    return fw.stop_problems(_stop_record(seam.stop, **record), copy, uv_runner.uv_exe(copy), tree=tree)
+
+
+def test_setup_is_stopped_through_the_production_stop_scoped_to_its_own_base_sync(fc, fw, copy):
     boot = _Bootstrap(run_s=20.0)
     seam = _seam(fc, boot, copy, stop_bound_s=10.0)
     began = time.monotonic()
     answer = boot._pip(*_base_sync(copy), lambda line: None)
     assert answer == boot.PIP_STOPPED and time.monotonic() - began < 10.0, "stopped when seen, not when the sync would have ended"
     stop = seam.stop
-    assert stop["observed"] and stop["owned_by_setup"] and stop["running_when_asked"] and stop["production_said_running"]
-    assert stop["pid"] == boot.started[0].pid and boot.stops == 1 and stop["watcher_finished"]
-    assert stop["runner_answered"] == stop["runner_stopped_code"] == boot.PIP_STOPPED
-    assert stop["intended"]["subcommand"] == "sync" and stop["intended"]["offline"]
-    judged = fw.stop_problems(_stop_record(stop), copy, uv_runner.uv_exe(copy))
-    assert judged == {"identity": [], "interrupted": [], "retired": [], "readiness": []}, judged
+    assert stop["observed"] and stop["owned_by_setup"] and stop["running_when_seen"] and stop["production_said_running"]
+    assert stop["pid"] == boot.started[0].pid and boot.stops == [stop["pid"]] and stop["watcher_finished"]
+    assert stop["identity"] == stop["identity_after"] == _identity(boot.started[0]) and stop["exit_code"] == 1
+    assert stop["production"] == {"registered": True, "same": True, "pid": stop["pid"], "running": True,
+                                  "end": "taskkill ended the tree"}
+    assert stop["outcome"] == fc.TERMINATED and stop["intended"]["base_sync"] is True
+    assert _judged(fw, copy, seam) == {"identity": [], "interrupted": [], "retired": [], "readiness": []}
+
+
+def test_the_registration_swap_never_ends_another_process_and_is_never_an_interruption(fc, fw, copy):
+    """The independent reproduction: the watcher observed one process and, by the time the stop was asked, another was
+    registered. The stop is scoped to the observed one, so the other is never ended, and the outcome names the change."""
+    replacement = _Proc(["another"], running=True)
+    boot = _Bootstrap(run_s=1.0, swap_to=replacement)
+    seam = _seam(fc, boot, copy, stop_bound_s=10.0)
+    boot._pip(*_base_sync(copy), lambda line: None)
+    assert replacement.poll() is None, "the process registered in its place was never ended"
+    assert seam.stop["production"]["same"] is False and seam.stop["outcome"] == "changed-registration"
+    assert any("changed-registration" in problem for problem in _judged(fw, copy, seam)["identity"])
+
+
+def test_a_stop_found_ended_at_the_request_boundary_is_an_independent_exit_not_an_interruption(fc, fw, copy):
+    boot = _Bootstrap(run_s=20.0, end_code=128, self_exit=2)
+    seam = _seam(fc, boot, copy, stop_bound_s=10.0)
+    boot._pip(*_base_sync(copy), lambda line: None)
+    assert seam.stop["outcome"] == "exited-independently"
+    assert any("exited-independently" in problem for problem in _judged(fw, copy, seam)["interrupted"])
+
+
+def test_a_termination_that_failed_is_never_an_interruption(fc, fw, copy):
+    boot = _Bootstrap(run_s=0.5, end_code=1)
+    seam = _seam(fc, boot, copy, stop_bound_s=10.0)
+    boot._pip(*_base_sync(copy), lambda line: None)
+    assert seam.stop["outcome"] == "termination-failed"
+    assert any("termination-failed" in problem for problem in _judged(fw, copy, seam)["interrupted"])
+
+
+def test_a_sync_that_had_already_ended_when_seen_is_not_stopped_and_not_an_interruption(fc, fw, copy):
+    boot = _Bootstrap(already_ended=True, linger_s=0.5)
+    seam = _seam(fc, boot, copy, stop_bound_s=5.0)
+    assert boot._pip(*_base_sync(copy), lambda line: None) == 0
+    assert seam.stop["observed"] and seam.stop["running_when_seen"] is False and seam.stop["requested"] is False
+    assert boot.stops == [] and seam.stop["outcome"] == "ended-before-stop"
+    assert any("ended-before-stop" in problem for problem in _judged(fw, copy, seam)["interrupted"])
+
+
+def test_a_process_whose_identity_cannot_be_read_is_never_stopped(fc, fw, copy):
+    boot = _Bootstrap(run_s=0.5)
+    seam = _seam(fc, boot, copy, stop_bound_s=10.0, identity=lambda proc: None)
+    boot._pip(*_base_sync(copy), lambda line: None)
+    assert boot.stops == [] and seam.stop["outcome"] == "ownership-unknown", "without its identity nothing is asked of production"
+    assert any("ownership-unknown" in problem for problem in _judged(fw, copy, seam)["identity"])
+
+
+def test_an_exit_status_read_under_another_identity_proves_nothing(fc, fw, copy):
+    boot = _Bootstrap(run_s=20.0)
+    readings = iter([{"pid": 1, "created": 1}, {"pid": 1, "created": 2}])
+    seam = _seam(fc, boot, copy, stop_bound_s=10.0, identity=lambda proc: dict(next(readings), pid=proc.pid))
+    boot._pip(*_base_sync(copy), lambda line: None)
+    assert seam.stop["outcome"] == "ownership-unknown"
+
+
+def test_a_stop_latch_or_a_pip_stopped_answer_alone_is_never_an_interruption(fc, fw, copy):
+    """The runner answered PIP_STOPPED, but production never ended the observed operation (it raised): not delivered."""
+    boot = _Bootstrap(run_s=0.3)
+
+    def raising(only=None, record=None):
+        boot.stopping = True
+        raise RuntimeError("the stop could not be delivered")
+
+    boot.request_setup_stop = raising
+    seam = _seam(fc, boot, copy, stop_bound_s=10.0)
+    assert boot._pip(*_base_sync(copy), lambda line: None) == boot.PIP_STOPPED
+    assert seam.stop["outcome"] == "not-delivered" and seam.stop["runner_answered"] == boot.PIP_STOPPED
+    assert any("not-delivered" in problem for problem in _judged(fw, copy, seam)["identity"])
+
+
+def test_a_stop_the_runner_did_not_report_is_not_evidence_of_an_interruption(fc, fw, copy):
+    boot = _Bootstrap(run_s=20.0, ignore_stop=True)
+    seam = _seam(fc, boot, copy, stop_bound_s=10.0)
+    boot._pip(*_base_sync(copy), lambda line: None)
+    assert seam.stop["outcome"] == "not-reported-stopped"
+    judged = _judged(fw, copy, seam, ok=True, final="Setup complete")
+    assert judged["identity"] == []
+    assert any("not-reported-stopped" in problem for problem in judged["interrupted"])
+    assert any("did not end as stopped" in problem for problem in judged["interrupted"])
 
 
 @pytest.mark.parametrize("command", ["uv venv", "an engine's sync", "a repair's reinstall"],
                          ids=["uv-venv", "engine-sync", "repair-reinstall"])
 def test_a_uv_command_that_is_not_the_base_sync_is_never_stopped(fc, fw, copy, command):
-    from shared import uv_runner
-
     boot = _Bootstrap(run_s=0.05)
     seam = _seam(fc, boot, copy, stop_bound_s=5.0)
     built = {"uv venv": _uv_venv, "an engine's sync": _engine_sync,
              "a repair's reinstall": lambda c: _base_sync(c, reinstall=("mutagen",))}[command](copy)
     assert boot._pip(*built, lambda line: None) == 0
-    assert seam.stop == {} and boot.stops == 0 and len(seam.commands) == 1
-    judged = fw.stop_problems(_stop_record(seam.stop), copy, uv_runner.uv_exe(copy))
-    assert "no record of the stop" in judged["identity"]
+    assert seam.stop == {} and boot.stops == [] and len(seam.commands) == 1 and seam.commands[0]["base_sync"] is False
+    assert "no record of the stop" in _judged(fw, copy, seam)["identity"]
 
 
 def test_an_unrelated_registered_process_is_never_stopped_and_the_wait_is_bounded(fc, fw, copy):
-    from shared import uv_runner
-
     boot = _Bootstrap(run_s=1.0, register_args=["C:\\Windows\\System32\\notepad.exe"])
     seam = _seam(fc, boot, copy, stop_bound_s=0.2)
     assert boot._pip(*_base_sync(copy), lambda line: None) == 0
-    assert boot.stops == 0 and seam.stop["observed"] is False and seam.stop["timed_out"] is True
-    judged = fw.stop_problems(_stop_record(seam.stop), copy, uv_runner.uv_exe(copy))
-    assert any("never seen running before the bound ran out" in problem for problem in judged["identity"])
-
-
-def test_a_sync_that_had_already_ended_when_seen_is_not_an_interruption(fc, fw, copy):
-    from shared import uv_runner
-
-    boot = _Bootstrap(already_ended=True, linger_s=0.5)
-    seam = _seam(fc, boot, copy, stop_bound_s=5.0)
-    assert boot._pip(*_base_sync(copy), lambda line: None) == 0
-    assert seam.stop["observed"] and seam.stop["running_when_asked"] is False and seam.stop["production_said_running"] is False
-    judged = fw.stop_problems(_stop_record(seam.stop), copy, uv_runner.uv_exe(copy))
-    assert any("already ended" in problem for problem in judged["identity"])
-    assert any("did not find that sync running" in problem for problem in judged["identity"])
-    assert any("did not report that sync stopped" in problem for problem in judged["interrupted"])
-
-
-def test_a_stop_the_runner_did_not_report_is_not_evidence_of_an_interruption(fc, fw, copy):
-    from shared import uv_runner
-
-    boot = _Bootstrap(run_s=20.0, ignore_stop=True)
-    seam = _seam(fc, boot, copy, stop_bound_s=10.0)
-    assert boot._pip(*_base_sync(copy), lambda line: None) == 0
-    judged = fw.stop_problems(_stop_record(seam.stop, ok=True, final="Setup complete"), copy, uv_runner.uv_exe(copy))
-    assert judged["identity"] == []
-    assert any("did not report that sync stopped" in problem for problem in judged["interrupted"])
-    assert any("did not end as stopped" in problem for problem in judged["interrupted"])
-
-
-def test_a_process_not_proved_to_be_setups_own_fails_the_identity(fc, fw, copy):
-    from shared import uv_runner
-
-    boot = _Bootstrap(run_s=20.0)
-    seam = _seam(fc, boot, copy, stop_bound_s=10.0, owned=lambda pid: False)
-    boot._pip(*_base_sync(copy), lambda line: None)
-    judged = fw.stop_problems(_stop_record(seam.stop), copy, uv_runner.uv_exe(copy))
-    assert any("not proved to be one this setup started" in problem for problem in judged["identity"])
-    assert boot.stops == 0, "without ownership evidence the watcher must not ask production to stop"
+    assert boot.stops == [] and seam.stop["observed"] is False and seam.stop["timed_out"] is True
+    assert any("never seen running before the bound ran out" in problem for problem in _judged(fw, copy, seam)["identity"])
 
 
 def test_a_sync_that_ends_unseen_releases_the_runner_at_once_and_a_late_one_times_out(fc, copy):
@@ -766,45 +987,300 @@ def test_a_sync_that_ends_unseen_releases_the_runner_at_once_and_a_late_one_time
     boot._pip(*_base_sync(copy), lambda line: None)
     assert time.monotonic() - began < 5.0, "the 30 s bound is not waited once the sync is over"
     assert seam.stop["observed"] is False and seam.stop["ended_unseen"] is True and seam.stop["timed_out"] is False
-    assert seam.stop["watcher_finished"] is True
+    assert seam.stop["watcher_finished"] is True and seam.stop["outcome"] == "unobserved"
     late = _Bootstrap(run_s=0.05, register_after_s=0.4)
     seam = _seam(fc, late, copy, stop_bound_s=0.1)
     late._pip(*_base_sync(copy), lambda line: None)
-    assert seam.stop["observed"] is False and seam.stop["timed_out"] is True and late.stops == 0
+    assert seam.stop["observed"] is False and seam.stop["timed_out"] is True and late.stops == []
 
 
-@pytest.mark.parametrize("record, check, fragment", [
-    ({"started_by_setup_and_still_running": ["uv.exe (4242)"]}, "retired", "left running"),
-    ({"started_by_setup_and_still_running": None}, "retired", "no record of what setup left running"),
-    ({"readiness": {"receipt": True, "current": False, "import_proof": False}}, "readiness", "readiness was published"),
-    ({"readiness": None}, "readiness", "no record of the environment's readiness"),
-    ({"final": "Setup complete"}, "interrupted", "did not end as stopped"),
-    ({"seconds": 31.0}, "interrupted", "s after the stop"),
-], ids=["child-left", "no-child-record", "premature-receipt", "no-readiness-record", "not-stopped", "slow"])
-def test_what_the_stopped_setup_left_behind_is_judged(fc, fw, copy, record, check, fragment):
-    from shared import uv_runner
-
+@pytest.mark.parametrize("record, tree, check, fragment", [
+    ({}, {"left_running": 1, "ever": 5, "confirmed": False, "ended_by_runner": True, "problem": ""}, "retired",
+     "still running when it ended"),
+    ({}, {"left_running": 2, "ever": 6, "confirmed": False, "ended_by_runner": False, "problem": "WAIT_FAILED"}, "retired",
+     "unresolved"),
+    ({}, {"confirmed": False, "problem": "the job's accounting could not be read"}, "retired", "unknown"),
+    ({}, None, "retired", "no record of the child's owned process tree"),
+    ({"readiness": {"receipt": True, "current": False, "import_proof": False}}, _CLEAN_TREE, "readiness", "readiness was published"),
+    ({"readiness": None}, _CLEAN_TREE, "readiness", "no record of the environment's readiness"),
+    ({"final": "Setup complete"}, _CLEAN_TREE, "interrupted", "did not end as stopped"),
+    ({"seconds": 31.0}, _CLEAN_TREE, "interrupted", "s after the stop"),
+], ids=["descendant-outlived-its-parent", "unresolved-retirement", "no-accounting", "no-tree", "premature-receipt",
+        "no-readiness-record", "not-stopped", "slow"])
+def test_what_the_stopped_setup_left_behind_is_judged_from_the_job_not_a_process_scan(fc, fw, copy, record, tree, check, fragment):
     boot = _Bootstrap(run_s=20.0)
     seam = _seam(fc, boot, copy, stop_bound_s=10.0)
     boot._pip(*_base_sync(copy), lambda line: None)
-    judged = fw.stop_problems(_stop_record(seam.stop, **record), copy, uv_runner.uv_exe(copy))
+    judged = _judged(fw, copy, seam, tree=tree, **record)
     assert any(fragment in problem for problem in judged[check]), judged
+    from shared import uv_runner
+
     empty = fw.stop_problems({}, copy, uv_runner.uv_exe(copy))
     assert empty["identity"] and empty["interrupted"] and empty["retired"] and empty["readiness"], "an empty record proves nothing"
 
 
-def test_an_offline_arm_never_starts_a_uv_command_that_could_go_online_and_refuses_downloads(fc, copy):
+def test_the_setup_child_makes_no_process_search_and_the_stop_is_judged_without_one(fw):
+    """v0.8.2 Phase 9B-1F: the stop is attributed by the observed ``Popen``'s own handle and what setup left is proved by the
+    parent's Job Object; the setup child never reads the machine's process list (a snapshot by parent links can name a process
+    that reused an id, and a failed reading proves nothing). The A step's desktop launch-and-close keeps its own audited
+    route in fresh_windows.py and is not part of the stop."""
+    source = (QUALIFICATION / "fresh_copy.py").read_text(encoding="utf-8")
+    for search in ("CreateToolhelp32Snapshot", "Process32", "EnumProcesses", "psutil", "tasklist", "wmic"):
+        assert search not in source, search
+    stop_source = ast.unparse(next(node for node in ast.parse((QUALIFICATION / "fresh_windows.py").read_text(encoding="utf-8")).body
+                                   if isinstance(node, ast.FunctionDef) and node.name == "stop_problems"))
+    assert "started_by_setup" not in stop_source and "process_table" not in stop_source
+
+
+class _Job:
+    """A stand-in Job Object: its accounting over successive readings (the last one repeats), before and after the runner
+    ends it (``TerminateJobObject``)."""
+
+    def __init__(self, readings, *, after_end=((0, 9),), fails=False, terminates=True) -> None:
+        self.readings, self.after_end = list(readings), list(after_end)
+        self.fails, self.terminates, self.terminated = fails, terminates, 0
+        self.terminate_error = None if terminates else 5
+
+    def accounting(self):
+        if self.fails:
+            raise OSError("QueryInformationJobObject failed")
+        source = self.after_end if self.terminated else self.readings
+        return source.pop(0) if len(source) > 1 else source[0]
+
+    def terminate(self):
+        self.terminated += 1
+        return self.terminates
+
+
+def test_an_owned_tree_is_judged_by_the_jobs_own_accounting_and_anything_left_is_ended(fw):
+    common = fw.common
+    quick = {"settle_s": 0.2, "bound_s": 0.2}
+    settled = _Job([(1, 3), (1, 3), (0, 3)])
+    tree = common.owned_tree(settled, **quick)
+    assert (tree["active_at_exit"], tree["left_running"], tree["ever"], tree["confirmed"]) == (1, 0, 3, True)
+    assert settled.terminated == 0 and fw.tree_problems(tree) == [], "a console host that ends by itself is not left running"
+    left = _Job([(1, 4)], after_end=[(1, 4), (0, 4)])
+    tree = common.owned_tree(left, **quick)
+    assert (tree["left_running"], tree["confirmed"], tree["ended_by_runner"], tree["problem"]) == (1, False, True, "")
+    assert left.terminated == 1 and fw.tree_problems(tree), "what outlived the child fails the step even once it is ended"
+    stuck = common.owned_tree(_Job([(2, 5)], after_end=[(1, 5)]), **quick)
+    assert stuck["ended_by_runner"] is False and "still active" in stuck["problem"]
+    refused = common.owned_tree(_Job([(1, 4)], terminates=False), **quick)
+    assert refused["ended_by_runner"] is False and "TerminateJobObject failed" in refused["problem"]
+    unread = common.owned_tree(_Job([(0, 0)], fails=True), **quick)
+    assert unread["confirmed"] is False and "could not be read" in unread["problem"] and fw.tree_problems(unread)
+    assert common.owned_tree(None) == {"confirmed": False, "problem": "the child had no Job Object"}
+
+
+def test_a_descendant_that_outlives_its_parent_is_counted_by_the_real_job_and_ended(tmp_path):
+    """The native control behind the stand-in above: a real job-owned child starts a grandchild and exits at once. On Windows
+    the job still holds the grandchild after its parent has gone, so the tree reports it left running and the runner ends it
+    and proves the job empty, while a child that starts nothing leaves an empty job (its console host ends by itself).
+    Elsewhere there is no Job Object, and the tree says so instead of reading as empty. Nothing but this test's own Python
+    is started; the grandchild is ended by the job within the test."""
+    common = _load("common")
+    outlive = "import subprocess, sys; subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])"
+    trees = {}
+    for label, code in (("plain", "pass"), ("grandchild", outlive if sys.platform == "win32" else "pass")):
+        (tmp_path / label).mkdir()
+        with open(tmp_path / label / "output.log", "wb") as output:
+            exit_code, ended, trees[label] = common.run_owned([sys.executable, "-c", code], output, dict(os.environ),
+                                                              tmp_path / label, 60)
+        assert (exit_code, ended) == (0, "exited"), label
+    if sys.platform != "win32":
+        assert trees == {label: {"confirmed": False, "problem": "the child had no Job Object"} for label in trees}
+        return
+    assert trees["plain"]["confirmed"] is True and trees["plain"]["left_running"] == 0, trees["plain"]
+    grandchild = trees["grandchild"]
+    assert grandchild["confirmed"] is False and grandchild["left_running"] >= 1 and grandchild["ever"] >= 2, grandchild
+    assert grandchild["ended_by_runner"] is True and grandchild["problem"] == "", grandchild
+
+
+def test_an_offline_arm_never_starts_a_uv_command_that_could_go_online(fc, copy):
     boot = _Bootstrap(run_s=0.01)
     seam = fc.RunnerSeam(boot, copy, offline=True).install()
     assert boot._pip(*_base_sync(copy, offline=False), lambda line: None) == -1
     assert boot.started == [] and len(seam.refused) == 1 and seam.refused[0]["offline"] is False
+    assert seam.commands[0]["refused"] is True and seam.events[0] == {"uv": seam.commands[0]}
     assert boot._pip(*_base_sync(copy, offline=True), lambda line: None) == 0 and len(boot.started) == 1
-    consent = fc.ConsentSeam(boot, answer=False).install()
-    assert boot._ask_download_consent(lambda line: None, "Some packages are not kept") is False
-    assert consent.asked == ["Some packages are not kept"]
+    assert seam.commands[1]["answer"] == 0 and seam.commands[1]["base_sync"] is True
     online = _Bootstrap(run_s=0.01)
     fc.RunnerSeam(online, copy, offline=False).install()
     assert online._pip(*_base_sync(copy, offline=False), lambda line: None) == 0 and len(online.started) == 1
+
+
+# =========================================================================== 9A-01 / 9B-1F: Scenario C's failure and recovery
+@pytest.mark.parametrize("facts, state", [
+    ({"venv": False}, "absent"),
+    ({"venv": True, "python": False}, "nonrunnable"),
+    ({"venv": True, "python": True, "runs": False}, "nonrunnable"),
+    ({"venv": True, "python": True, "runs": True, "modules_present": False}, "missing-packages"),
+    ({"venv": True, "python": True, "runs": True, "modules_present": True,
+      "readiness": {"receipt": False, "current": False, "import_proof": False}}, "unproved-files"),
+    ({"venv": True, "python": True, "runs": True, "modules_present": True,
+      "readiness": {"receipt": True, "current": True, "import_proof": False}}, "unproved-files"),
+    ({"venv": True, "python": True, "runs": True, "modules_present": True,
+      "readiness": {"receipt": True, "current": True, "import_proof": True}}, "ready"),
+], ids=["absent", "no-interpreter", "does-not-run", "missing-packages", "files-without-receipt", "files-without-import-proof", "ready"])
+def test_the_state_a_setup_left_is_classified_by_what_was_observed(fc, facts, state):
+    assert fc.classify_environment(facts) == state
+
+
+@pytest.mark.parametrize("exists, answer, route", [
+    (False, None, "first-run"), (True, 3, "repair"), (True, 1, "repair"), (True, "did not start: OSError", "repair"),
+    (True, 0, "launch-only")], ids=["no-interpreter", "repair-asked", "check-failed", "did-not-start", "launch"])
+def test_the_next_start_takes_the_launchers_own_route(fc, exists, answer, route):
+    """``Setup_and_Run-audiobook-creation-tool.bat``: no ``.venv\\Scripts\\python.exe`` is a first run; a ``--venv-check`` that
+    does not answer 0 (the interpreter failing to start included) is a repair; 0 is the launch path."""
+    assert fc.launcher_route(exists, answer) == route
+
+
+def _failed_setup(**more) -> dict:
+    """C's offline setup as fresh_copy records the intended failure: the offline base sync failed, the download question was
+    refused, and setup ended failed leaving an environment with no packages."""
+    sync = {"subcommand": "sync", "offline": True, "base_sync": True, "answer": 2}
+    record = {"ok": False, "final": "Failed to install Python packages (see the log).", "seconds": 5.0,
+              "steps": [[0, "a"], [1, "b"], [2, "c"]],
+              "events": [{"uv": {"subcommand": "venv", "offline": True, "base_sync": False, "answer": 0}}, {"uv": sync},
+                         {"consent": "Some of the app's Python packages are not kept", "answer": False}],
+              "environment": {"state": "missing-packages", "route": "launch-only"}}
+    record.update(more)
+    return record
+
+
+@pytest.mark.parametrize("change, fragment", [
+    (lambda r: r.update(events=r["events"][:1], steps=[[0, "a"], [1, "b"]]), "safe early refusal"),
+    (lambda r: r["events"][1]["uv"].update(answer=0), "did not fail"),
+    (lambda r: r["events"].pop(2), "did not ask to download"),
+    (lambda r: r["events"][2].update(answer=True), "did not ask to download"),
+    (lambda r: r["events"].append({"uv": {"subcommand": "sync", "offline": False, "base_sync": True, "answer": 0}}),
+     "online base sync was started"),
+    (lambda r: r.update(ok=True), "did not end failed"),
+    (lambda r: r["environment"].update(state="ready"), "not an unfinished one"),
+    (lambda r: r.pop("events"), "no record of what setup ran"),
+], ids=["early-refusal", "sync-succeeded", "no-question", "consented", "online-sync", "setup-succeeded", "false-ready", "no-record"])
+def test_only_the_intended_package_cache_miss_is_credited_as_scenario_cs_failure(fw, change, fragment):
+    assert fw.cache_miss_problems(_failed_setup()) == []
+    record = _failed_setup()
+    change(record)
+    assert any(fragment in problem for problem in fw.cache_miss_problems(record)), fw.cache_miss_problems(record)
+
+
+def _scenario_c(fw, tmp_path, monkeypatch, *, state="missing-packages", python_exists=True, check=0, records=None):
+    """Drive the real ``Fresh.third`` with stand-ins for extraction, seeding, the launcher's check and each step's child:
+    returns the checks it recorded and the steps it asked for ``(label, python, mode, offline, extra)``."""
+    route = {"absent": "first-run", "nonrunnable": "repair" if python_exists else "first-run"}.get(state, "launch-only")
+    if check != 0:
+        route = "repair" if python_exists else "first-run"
+    checks: dict = {}
+    asked: list = []
+    run = SimpleNamespace(root=tmp_path / "run", check=lambda name, ok, detail="", **facts: checks.__setitem__(name, (bool(ok), detail)) or ok,
+                          log=lambda text: None)
+    fresh = fw.Fresh(run, tmp_path, _Boundary())
+    copy = tmp_path / "C" / "Audiobook Creation Tool"
+    (copy / "files" / "runtime-data" / "logs").mkdir(parents=True)
+    (copy / "files" / "runtime-data" / "logs" / "setup_1.log").write_text("log", encoding="utf-8")
+    venv = copy / ".venv" / "Scripts" / "python.exe"
+    if python_exists:
+        venv.parent.mkdir(parents=True)
+        venv.write_bytes(b"stand-in")
+    monkeypatch.setattr(fresh, "extract", lambda archive, name: copy)
+    monkeypatch.setattr(fresh, "seed", lambda first, target, name, cache: {
+        "transplanted": [], "copied": {"a": 1, "b": 1, "c": 1}, "proved": {"uv": "the pinned uv", "python archive": "the pinned archive"}})
+    checks_asked = iter([check, 0, 0, 0])
+    monkeypatch.setattr(fresh, "venv_check", lambda copy_, name: next(checks_asked))
+    offline = {**_clean_offline_record(), "finished": True}
+    ready = {"receipt": True, "current": True, "import_proof": True, "receipt_profile": "user",
+             "receipt_home": str(copy / "files" / "runtime-data" / "uv" / "python" / "x")}
+    defaults = {
+        "C-offline": _failed_setup(**offline, readiness={"receipt": False, "current": False, "import_proof": False},
+                                   environment={"state": state, "route": route}),
+        "C-next-start-offline": {**offline, "route": route, "before": {"requirements_current": False, "modules_present": False},
+                                 "after": {"requirements_current": False, "modules_present": False,
+                                           "readiness": {"receipt": False, "current": False, "import_proof": False}},
+                                 "reconciled": False, "message": "could not finish offline", "ffmpeg_ready": False,
+                                 "ffmpeg_notice": "FFmpeg could not be acquired offline"},
+        "C-tools": {"output_base": str(run.root / "out"), "offered": list("abcdef"), "visited": [[k, True] for k in "abcdef"],
+                    "errors": [], "output_created": False},
+        "C-next-start-online": {"route": "launch-only", "reconciled": True, "message": "done", "consent_asked": ["download?"],
+                                "after": {"requirements_current": True, "modules_present": True}, "imports_proved": [True, "", "3.12"],
+                                "ffmpeg_ready": True, "ffmpeg_notice": "", "seconds": 9},
+        "C-status": {"imports": {"tkinter": True}, "ffmpeg_verified": True, "ffmpeg": str(copy / "files" / "bin" / "ffmpeg.exe"),
+                     "readiness": ready, "environment": {"state": "ready"}, "sentence_data_problem": "not installed"},
+    }
+    for label, change in (records or {}).items():
+        change(defaults[label])
+
+    def act(label, copy_, python, mode, *, offline, name, timeout, extra=()):
+        asked.append((label, python, mode, offline, list(extra)))
+        return defaults.get(label)
+
+    monkeypatch.setattr(fresh, "act", act)
+    fresh.third(tmp_path / "archive.zip", tmp_path / "A")
+    return checks, asked, copy
+
+
+def _failing(checks):
+    return sorted(name for name, (ok, _detail) in checks.items() if not ok)
+
+
+def test_scenario_c_passes_only_with_the_intended_failure_the_launchers_route_and_a_proved_recovery(fw, tmp_path, monkeypatch):
+    checks, asked, copy = _scenario_c(fw, tmp_path, monkeypatch)
+    assert _failing(checks) == [], {name: checks[name] for name in _failing(checks)}
+    venv = str(copy / ".venv" / "Scripts" / "python.exe")
+    assert [step[0] for step in asked] == ["C-offline", "C-next-start-offline", "C-tools", "C-next-start-online", "C-status"]
+    assert asked[1][1] == venv and asked[1][3] is True and "--consent-yes" not in asked[1][4], "offline: the launch path, never consented"
+    assert asked[3][3] is False and asked[3][4] == ["--consent-yes"], "only the declared online recovery has the network"
+    exact = POLICY["scenarios"]["fresh-windows"]["pass_requires"]["exact"]
+    c_names = {name for name in checks if name.startswith("C:")}
+    assert c_names <= set(exact["checks"]) | set(exact.get("conditional_checks", {}))
+
+
+@pytest.mark.parametrize("state, python_exists, check, route", [
+    ("absent", False, None, "first-run"), ("nonrunnable", True, 3, "repair")], ids=["absent", "nonrunnable"])
+def test_an_absent_or_nonrunnable_environment_is_restarted_through_the_launchers_own_entrypoint(fw, tmp_path, monkeypatch, state,
+                                                                                              python_exists, check, route):
+    """A first run or a repair runs on the app's own Python and never opens the application on the unfinished copy."""
+    checks, asked, copy = _scenario_c(fw, tmp_path, monkeypatch, state=state, python_exists=python_exists, check=check,
+                                      records={"C-next-start-offline": lambda r: r.update(route=route)})
+    fw._app_modules()
+    from shared import app_python
+
+    managed = str(app_python.managed(copy, platform="win32"))
+    assert asked[1][0] == "C-next-start-offline" and asked[1][1] == managed
+    assert "C-tools" not in [step[0] for step in asked]
+    assert checks["C: the next start takes the launcher's own route for that state"][0] is True
+
+
+@pytest.mark.parametrize("records, failing", [
+    ({"C-offline": lambda r: r.update(events=r["events"][:1], steps=[[0, "a"]])},
+     "C: setup reached its base package sync and failed there for want of the package cache (the intended failure)"),
+    ({"C-offline": lambda r: r["environment"].update(route="repair")}, "C: the next start takes the launcher's own route for that state"),
+    ({"C-next-start-offline": lambda r: r.update(route="repair")},
+     "C: (headless) the next start does not take the failed setup for a finished installation"),
+    ({"C-offline": lambda r: r["environment"].update(state="ready")},
+     "C: the state the failed setup left is recorded, and it is not a finished installation"),
+    ({"C-offline": lambda r: r.update(readiness={"receipt": True, "current": False, "import_proof": False})},
+     "C: the failed setup published no readiness"),
+    ({"C-next-start-online": lambda r: r.update(reconciled=False)},
+     "C: (headless) with the network back and the download agreed to, the next start finishes the installation by itself"),
+    ({"C-next-start-online": lambda r: r["after"].update(modules_present=False)},
+     "C: (headless) with the network back and the download agreed to, the next start finishes the installation by itself"),
+    ({"C-status": lambda r: r["readiness"].update(receipt=False)},
+     "C: after recovery the environment is ready by every proof: the copy's managed interpreter, the current lock, its receipt "
+     "and import proof, the user profile, and the launcher's own check"),
+    ({"C-status": lambda r: r["readiness"].update(import_proof=False)},
+     "C: after recovery the environment is ready by every proof: the copy's managed interpreter, the current lock, its receipt "
+     "and import proof, the user profile, and the launcher's own check"),
+    ({"C-status": lambda r: r["environment"].update(state="unproved-files")},
+     "C: after recovery the environment is ready by every proof: the copy's managed interpreter, the current lock, its receipt "
+     "and import proof, the user profile, and the launcher's own check"),
+    ({"C-status": lambda r: r.update(sentence_data_problem=None)}, "C: the sentence data is in place or its deferral is said"),
+], ids=["early-refusal-credited", "wrong-route", "wrong-entrypoint", "false-ready-state", "false-readiness", "incomplete-recovery",
+        "partial-dependencies", "missing-receipt", "missing-import-proof", "unproved-recovery", "sentence-data-unsaid"])
+def test_scenario_c_refuses_each_false_failure_route_or_recovery(fw, tmp_path, monkeypatch, records, failing):
+    checks, _asked, _copy = _scenario_c(fw, tmp_path, monkeypatch, records=records)
+    assert failing in _failing(checks), _failing(checks)
 
 
 # =========================================================================== 9A-01: the scenario's PASS is the whole scenario
@@ -842,21 +1318,44 @@ def _act_calls(path: Path) -> dict[str, dict]:
 
 #: Recorded only when this commit's release candidate is already built (``candidate_binding``): the contract's one condition.
 OPTIONAL = {"package: the archive is byte-identical to this commit's release candidate"}
+#: Scenario C's launch-path branch (v0.8.2 Phase 9B-1F): the launcher opens the application on an unfinished installation only
+#: when the state setup left routes the next start to its launch path, which C-offline's own record names.
+LAUNCH_PATH = {"run": "C-offline", "field": "environment.route", "equals": "launch-only"}
+
+
+def _launch_path_branch(path: Path) -> tuple[set[str], set[str]]:
+    """The check names and child labels inside ``Fresh.third``'s ``if route == "launch-only":`` branch, read from its source."""
+    third = next(node for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+                 if isinstance(node, ast.FunctionDef) and node.name == "third")
+    branch = [node for node in ast.walk(third) if isinstance(node, ast.If) and ast.unparse(node.test) == "route == 'launch-only'"]
+    assert len(branch) == 1, "Scenario C has exactly one launch-path branch"
+    checks, labels = set(), set()
+    for node in ast.walk(branch[0]):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.args and isinstance(node.args[0], ast.Constant):
+            (checks if node.func.attr == "check" else labels if node.func.attr == "act" else set()).add(node.args[0].value)
+    return checks, labels
 
 
 def test_the_policy_names_exactly_the_fresh_windows_runners_checks_and_children(fw):
     """v0.8.2 Phase 9B-1F: the exact contract is the runner's own list, check by check and child by child: a check or a child
-    the runner stops recording is missing from every PASS it could write, and one the policy does not name is refused."""
+    the runner stops recording is missing from every PASS it could write, and one the policy does not name is refused. What
+    the runner records only on Scenario C's launch path is required exactly when C-offline's record names that route."""
     exact = POLICY["scenarios"]["fresh-windows"]["pass_requires"]["exact"]
     names = _check_names(QUALIFICATION / "fresh_windows.py", QUALIFICATION / "common.py",
                          values={"RECORDINGS_PER_ENGINE": str(fw.RECORDINGS_PER_ENGINE)})
-    assert sorted(exact["checks"]) == sorted(names - OPTIONAL)
-    assert set(exact["conditional_checks"]) == OPTIONAL and exact["conditional_checks"][next(iter(OPTIONAL))] == "candidate-bound"
+    launch_checks, launch_labels = _launch_path_branch(QUALIFICATION / "fresh_windows.py")
+    assert launch_labels == {"C-tools"} and launch_checks
+    assert sorted(exact["checks"]) == sorted(names - OPTIONAL - launch_checks)
+    assert exact["conditional_checks"] == {**{name: "candidate-bound" for name in OPTIONAL},
+                                           **{name: LAUNCH_PATH for name in launch_checks}}
+    assert exact["conditional_runs"] == {"C-tools": LAUNCH_PATH}
     calls = _act_calls(QUALIFICATION / "fresh_windows.py")
     assert sorted(exact["runs"]) == sorted(calls)
     for label, spec in exact["runs"].items():
         assert (spec["mode"], spec["offline"], spec["finished"]) == (calls[label]["mode"], calls[label]["offline"], True), label
-    assert exact["platform"] == "win32" and "archive" in exact["identity"]
+    assert set(exact["runs"]["C-offline"]["environment.route"]) == set(fw.fresh_copy.ROUTES)
+    assert exact["platform"] == "win32" and exact["identity"] == ["archive", "offline_boundary"]
+    assert exact["offline_boundary_controls"] == list(fw.common.BOUNDARY_CONTROLS)
 
 
 def test_the_policy_names_exactly_the_optional_engines_checks_and_children(oe):

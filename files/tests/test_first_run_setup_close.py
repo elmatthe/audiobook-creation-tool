@@ -151,6 +151,96 @@ def test_a_stop_request_ends_the_running_pip_and_everything_it_started_and_nothi
     assert any("stopped" in line for line in lines)
 
 
+class _StandInPip:
+    """A registered pip as ``bootstrap._pip`` registers its ``Popen`` (``pid``, ``poll``, ``kill``), touching no process."""
+
+    def __init__(self, pid: int, *, code=None, kill_fails: bool = False) -> None:
+        self.pid, self.returncode, self.kill_fails, self.killed = pid, code, kill_fails, 0
+
+    def poll(self):
+        return self.returncode
+
+    def kill(self):
+        self.killed += 1
+        if self.kill_fails:
+            raise OSError("access denied")
+        self.returncode = 1
+
+
+def _windows_stop(monkeypatch, registered, taskkill_code):
+    """The production stop's Windows branch with stand-ins: what it asks of taskkill is recorded and answered with
+    *taskkill_code* (``None``: a stub that returns nothing, as the older tests' does)."""
+    asked: list = []
+
+    def taskkill(command, **_kwargs):
+        asked.append(command)
+        if taskkill_code is None:
+            return None
+        if taskkill_code == 0:
+            registered.returncode = 1  # taskkill /F ended it
+        return subprocess.CompletedProcess(command, taskkill_code)
+
+    monkeypatch.setattr(bootstrap, "_contained", lambda: False)
+    monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
+    monkeypatch.setattr(bootstrap, "_run", taskkill)
+    monkeypatch.setattr(bootstrap, "_RUNNING_PIP", registered)
+    return asked
+
+
+def test_a_stop_scoped_to_the_observed_pip_never_ends_one_registered_in_its_place(monkeypatch):
+    """v0.8.2 Phase 9B-1F (the independent registration-swap reproduction): the qualification observed one pip; by the time it
+    asks, another is registered. The production stop compares them by identity under the registration lock and ends
+    nothing; the stop itself still stands, so no later step starts."""
+    observed, replacement = _StandInPip(9001), _StandInPip(9002)
+    asked = _windows_stop(monkeypatch, replacement, 0)
+    record: dict = {}
+    assert bootstrap.request_setup_stop(only=observed, record=record) is False
+    assert asked == [] and replacement.returncode is None and replacement.killed == 0, "the replacement was never touched"
+    assert record == {"registered": True, "same": False, "pid": 9002, "running": None, "end": None}
+    assert bootstrap.setup_stop_requested(), "the stop still stands: no later step starts"
+
+
+@pytest.mark.parametrize("taskkill_code, end, running_after", [
+    (0, "taskkill ended the tree", False),
+    (128, "taskkill found no such process; killed", False),
+    (1, "taskkill exited 1; killed", False),
+], ids=["ended", "not-found", "failed-then-killed"])
+def test_a_scoped_stop_records_what_ending_the_observed_pip_reported(monkeypatch, taskkill_code, end, running_after):
+    observed = _StandInPip(9001)
+    asked = _windows_stop(monkeypatch, observed, taskkill_code)
+    record: dict = {}
+    assert bootstrap.request_setup_stop(only=observed, record=record) is True
+    assert asked and asked[0][:3] == ["taskkill", "/PID", "9001"], "only the observed pip's own id"
+    assert record == {"registered": True, "same": True, "pid": 9001, "running": True, "end": end}
+    assert (observed.poll() is None) is running_after
+
+
+def test_a_scoped_stop_of_a_pip_that_already_exited_ends_nothing_and_says_so(monkeypatch):
+    observed = _StandInPip(9001, code=0)
+    asked = _windows_stop(monkeypatch, observed, 0)
+    record: dict = {}
+    assert bootstrap.request_setup_stop(only=observed, record=record) is False
+    assert asked == [] and record["running"] is False and record["end"] is None
+
+
+def test_a_failed_kill_after_taskkill_failed_is_reported_not_hidden(monkeypatch):
+    observed = _StandInPip(9001, kill_fails=True)
+    _windows_stop(monkeypatch, observed, 5)
+    record: dict = {}
+    assert bootstrap.request_setup_stop(only=observed, record=record) is True
+    assert record["end"] == "taskkill exited 5; kill failed" and observed.poll() is None
+
+
+def test_an_unscoped_stop_is_unchanged_for_every_existing_caller(monkeypatch):
+    """The window's "Stop setup?" (and every other caller) passes nothing: the registered pip is ended as before."""
+    registered = _StandInPip(9003)
+    asked = _windows_stop(monkeypatch, registered, None)
+    assert bootstrap.request_setup_stop() is True
+    assert asked and asked[0][:3] == ["taskkill", "/PID", "9003"] and registered.killed == 1
+    monkeypatch.setattr(bootstrap, "_RUNNING_PIP", None)
+    assert bootstrap.request_setup_stop() is False
+
+
 def test_after_a_stop_no_pip_is_started(tmp_path, monkeypatch):
     command, barrier = standin(tmp_path)
     spawned: list = []

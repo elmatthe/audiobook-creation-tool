@@ -9,18 +9,28 @@ functions, the panel's voice readiness, the launcher and its six tools). It refu
 copy's, and the copy is not this checkout, so nothing here can install into, repair or read the settings of the development
 installation.
 
-v0.8.2 Phase 9B-1 (independent finding 9A-01), the uv-era contract:
+v0.8.2 Phase 9B-1 (independent finding 9A-01), the uv-era contract, and Phase 9B-1F (the independent re-verification):
 
-* ``--offline`` is an offline arm: every non-loopback connection of this process is refused (``common.no_network``), every
-  download consent the copy asks for is refused and recorded, and a uv command that does not carry ``--offline`` is never
-  started (it is recorded and answered as a failure) -- so neither an accidental fallback nor a consented download can reach
-  the network from this process. Proxy variables the parent sets are only one more layer, not the proof.
+* ``--offline`` is an offline arm. Inside this process every non-loopback connection is refused, and so is a loopback one to
+  anything but a socket this process itself listens on (``common.no_network(loopback="own")``: a loopback service could
+  forward); every download question the copy asks is refused and recorded, and setup's own standing consent
+  (``bootstrap.allow_downloads``) is never taken; a uv command that does not carry ``--offline`` is never started; and the
+  copy's direct acquisition routes that do not ask -- the portable FFmpeg archive, a package manager's FFmpeg, the sentence
+  data -- are refused and recorded (:class:`AcquisitionSeam`). None of this binds a native process (uv, an interpreter it
+  starts, a descendant): that needs the per-run egress denial the parent runs this child under (``common.offline_boundary``).
 * ``--consent-yes`` (an online arm only) answers the copy's download question Yes, as a person would, and records it.
-* ``--stop-at-base-sync`` stops setup while ITS OWN base ``uv sync`` runs: the copy's production runner (``bootstrap._pip``)
-  is wrapped so the intended call is known before it starts (:func:`is_base_sync`); once the registered process is that very
-  command and still running, the production stop (``bootstrap.request_setup_stop``) is asked for. No fixed delay: the bound
-  is only how long the intended sync may take to appear. What happened -- every uv command seen, the one stopped, whether it
-  was running, what the production stop and the runner answered -- is the record the parent judges.
+* ``--stop-at-base-sync`` stops setup while ITS OWN base ``uv sync`` runs. The copy's production runner (``bootstrap._pip``)
+  is wrapped so the intended call is known before it starts (:func:`is_base_sync`). The registered ``Popen`` that is that very
+  command is observed, its durable identity read through the handle this process holds (:func:`process_identity`: id and
+  creation time; the id cannot be reused while the handle is held), and the production stop is asked for THAT operation only
+  (``bootstrap.request_setup_stop(only=proc, record=...)``): a process registered in its place is never the one ended. What
+  happened is classified by :func:`stop_outcome` from the production stop's own record and the exit status read from the
+  observed handle: a stop latch or a ``PIP_STOPPED`` answer alone never proves an interruption. Whether anything setup
+  started outlived it is proved by the parent, from the Job Object this child runs in (``common.Scenario.child(job=True)``).
+* After setup, the environment it left is classified (:func:`classify_environment`) and the launcher's next route for it is
+  derived from the launcher's own inputs (:func:`launcher_route`); ``--mode next-start`` follows that route, as
+  ``Setup_and_Run-audiobook-creation-tool.bat`` would: first-run setup, the environment repair, or the launch path's
+  reconciliation -- headless constituents, never the desktop launch.
 """
 
 from __future__ import annotations
@@ -38,40 +48,29 @@ HERE = Path(__file__).resolve().parent
 CHECKOUT = HERE.parents[3]
 
 
-def children_of_this_process() -> list[str]:
-    """Images of every process below this one, read from Windows' own process list."""
+def process_identity(proc) -> dict | None:
+    """``{"pid", "created"}`` of a process this process started, read through the ``Popen``'s own handle: Windows cannot give
+    its id to another process while the handle is held, and the creation time tells it from any earlier holder of the id.
+    ``None`` when it cannot be read (no handle, not Windows, a failed call): ownership is then unknown, never assumed."""
+    handle = getattr(proc, "_handle", None)
+    if sys.platform != "win32" or handle is None:
+        return None
     import ctypes
     import ctypes.wintypes as wt
 
-    class ENTRY(ctypes.Structure):
-        _fields_ = [("dwSize", wt.DWORD), ("cntUsage", wt.DWORD), ("th32ProcessID", wt.DWORD), ("th32DefaultHeapID", ctypes.c_size_t),
-                    ("th32ModuleID", wt.DWORD), ("cntThreads", wt.DWORD), ("th32ParentProcessID", wt.DWORD), ("pcPriClassBase", wt.LONG),
-                    ("dwFlags", wt.DWORD), ("szExeFile", wt.WCHAR * 260)]
-
-    k = ctypes.WinDLL("kernel32")
-    k.CreateToolhelp32Snapshot.restype = wt.HANDLE
-    k.CreateToolhelp32Snapshot.argtypes = [wt.DWORD, wt.DWORD]
-    k.Process32FirstW.argtypes = k.Process32NextW.argtypes = [wt.HANDLE, ctypes.POINTER(ENTRY)]
-    k.CloseHandle.argtypes = [wt.HANDLE]
-    snapshot = k.CreateToolhelp32Snapshot(2, 0)
-    entry = ENTRY()
-    entry.dwSize = ctypes.sizeof(ENTRY)
-    parents = {}
-    more = k.Process32FirstW(snapshot, ctypes.byref(entry))
-    while more:
-        parents[int(entry.th32ProcessID)] = (int(entry.th32ParentProcessID), entry.szExeFile)
-        more = k.Process32NextW(snapshot, ctypes.byref(entry))
-    k.CloseHandle(snapshot)
-    mine, grew = {os.getpid()}, True
-    found = []
-    while grew:
-        grew = False
-        for pid, (parent, image) in parents.items():
-            if parent in mine and pid not in mine:
-                mine.add(pid)
-                found.append(f"{image} ({pid})")
-                grew = True
-    return found
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.GetProcessId.argtypes = [wt.HANDLE]
+    k.GetProcessId.restype = wt.DWORD
+    k.GetProcessTimes.argtypes = [wt.HANDLE, *([ctypes.POINTER(wt.FILETIME)] * 4)]
+    k.GetProcessTimes.restype = wt.BOOL
+    try:
+        pid = int(k.GetProcessId(int(handle)))
+        times = [wt.FILETIME() for _ in range(4)]
+        if not pid or not k.GetProcessTimes(int(handle), *(ctypes.byref(item) for item in times)):
+            return None
+    except (OSError, ValueError, TypeError):
+        return None
+    return {"pid": pid, "created": (int(times[0].dwHighDateTime) << 32) | int(times[0].dwLowDateTime)}
 
 
 # --------------------------------------------------------------------------- what a uv command is
@@ -112,23 +111,74 @@ def summary(argv, env) -> dict:
             "offline": "--offline" in argv or (env or {}).get("UV_OFFLINE") == "1"}
 
 
-class RunnerSeam:
-    """The copy's production runner (``bootstrap._pip``) wrapped: every uv command it is asked to run is recorded; in an offline
-    arm one without ``--offline`` is refused before it starts; with ``stop_bound_s`` the copy's own base sync is stopped through
-    the production stop once it is seen running (bounded wait, no fixed delay)."""
+#: :func:`stop_outcome`'s one answer that proves the interruption; every other answer names why it is not proved.
+TERMINATED = "terminated"
+#: What the production stop's record says ending the tree did, when it did end it (``bootstrap._end_owned_pip``).
+_TREE_ENDED = "taskkill ended the tree"
 
-    def __init__(self, bootstrap, copy: Path, *, offline: bool, stop_bound_s=None, poll_s: float = 0.005, owned=None) -> None:
+
+def stop_outcome(stop: dict) -> str:
+    """What the stop of the observed base sync established, from the record alone (v0.8.2 Phase 9B-1F). One of:
+
+    ``unobserved`` (the sync was never seen registered and running), ``ownership-unknown`` (its identity could not be read,
+    or the identity read after it ended is not the one seen), ``ended-before-stop`` (it had exited when seen), ``not-delivered``
+    (the production stop was not asked, raised, or found nothing registered), ``changed-registration`` (another process was
+    registered by the time it was asked: nothing was ended), ``exited-independently`` (it ended on its own at the request
+    boundary: the production stop found it exited, or taskkill found no such process), ``termination-failed`` (ending the tree
+    reported a failure and the fallback kill was not needed or did not work), ``termination-unconfirmed`` (no exit status was
+    read from its handle), ``completed`` (it exited 0: the sync finished, nothing was interrupted), ``not-reported-stopped``
+    (the runner did not answer ``PIP_STOPPED``), or :data:`TERMINATED`: the observed operation, by its own identity, was
+    ended by that request and setup's runner reported it stopped."""
+    if not isinstance(stop, dict) or not stop.get("observed"):
+        return "unobserved"
+    if stop.get("owned_by_setup") is not True:
+        return "ownership-unknown"
+    if stop.get("running_when_seen") is not True:
+        return "ended-before-stop"
+    production = stop.get("production") if isinstance(stop.get("production"), dict) else {}
+    if stop.get("requested") is not True or "error" in production or production.get("registered") is not True:
+        return "not-delivered"
+    if production.get("same") is not True:
+        return "changed-registration"
+    end = str(production.get("end") or "")
+    if production.get("running") is not True or end.startswith(("taskkill found no such process", "already exited")):
+        return "exited-independently"
+    if not (end.startswith(_TREE_ENDED) or end.endswith("; killed")):
+        return "termination-failed"
+    if not stop.get("identity") or stop.get("identity_after") != stop.get("identity"):
+        return "ownership-unknown"
+    code = stop.get("exit_code")
+    if type(code) is not int:
+        return "termination-unconfirmed"
+    if code == 0:
+        return "completed"
+    if stop.get("runner_stopped_code") is None or stop.get("runner_answered") != stop.get("runner_stopped_code"):
+        return "not-reported-stopped"
+    return TERMINATED
+
+
+class RunnerSeam:
+    """The copy's production runner (``bootstrap._pip``) wrapped: every uv command it is asked to run is recorded, with whether
+    it is the copy's base sync and what it answered; in an offline arm one without ``--offline`` is refused before it starts;
+    with ``stop_bound_s`` the copy's own base sync is observed and stopped through the production stop scoped to it (bounded
+    wait, no fixed delay; see the module docstring)."""
+
+    def __init__(self, bootstrap, copy: Path, *, offline: bool, stop_bound_s=None, poll_s: float = 0.005, identity=None,
+                 events=None) -> None:
         self.bootstrap = bootstrap
         self.copy = Path(copy)
         self.offline = offline
         self.stop_bound_s = stop_bound_s
         self.poll_s = poll_s
-        #: ``owned(pid) -> bool``: whether *pid* is a process this setup process started (read from the OS process list).
-        self.owned = owned
+        #: ``identity(proc) -> {"pid", "created"} | None`` (:func:`process_identity`; a stand-in in the routine tests).
+        self.identity = identity or process_identity
+        #: Commands and download questions in the order they happened (shared with :class:`ConsentSeam`).
+        self.events = events if events is not None else []
         self.commands: list = []
         self.refused: list = []
         self.stop: dict = {}
         self._watcher = None
+        self._observed = None
         self._done = threading.Event()
         self._real = None
 
@@ -144,15 +194,18 @@ class RunnerSeam:
 
     def _pip(self, command, env, log):
         entry = summary(command, env)
+        entry["base_sync"] = is_base_sync(command, env, self.copy, self._uv_exe())
         self.commands.append(entry)
+        self.events.append({"uv": entry})
         if self.offline and not entry["offline"]:
             self.refused.append(entry)
+            entry.update(refused=True, answer=-1)
             log("  [qualification] refused: an offline arm never runs a uv command that may go online.")
             return -1
-        intended = (self.stop_bound_s is not None and not self.stop
-                    and is_base_sync(command, env, self.copy, self._uv_exe()))
+        intended = self.stop_bound_s is not None and not self.stop and entry["base_sync"]
         if not intended:
-            return self._real(command, env, log)
+            entry["answer"] = self._real(command, env, log)
+            return entry["answer"]
         self.stop.update(intended=entry, began=round(time.monotonic(), 3))
         self._watcher = threading.Thread(target=self._watch, args=([str(part) for part in command],), name="fresh-copy-stop",
                                          daemon=True)
@@ -161,10 +214,18 @@ class RunnerSeam:
             result = self._real(command, env, log)
         finally:
             self._done.set()  # the sync is over: a watcher that has not seen it running never will
+        entry["answer"] = result
         self.stop["runner_answered"] = result
         self.stop["runner_stopped_code"] = getattr(self.bootstrap, "PIP_STOPPED", None)
         self._watcher.join(5.0)
         self.stop["watcher_finished"] = not self._watcher.is_alive()
+        observed = self._observed
+        if observed is not None:
+            # Read from the observed operation's own handle, which the runner waited on: its exit status, and its identity
+            # again, so the status is known to be that process's.
+            self.stop["exit_code"] = observed.returncode if observed.returncode is not None else observed.poll()
+            self.stop["identity_after"] = self.identity(observed)
+        self.stop["outcome"] = stop_outcome(self.stop)
         return result
 
     def _watch(self, command: list) -> None:
@@ -177,35 +238,93 @@ class RunnerSeam:
             else:
                 proc = self.bootstrap._RUNNING_PIP
             if proc is not None and [str(part) for part in getattr(proc, "args", None) or []] == command:
-                owned = bool(self.owned(proc.pid)) if self.owned is not None else None
-                running = proc.poll() is None
-                self.stop.update(observed=True, pid=proc.pid, owned_by_setup=owned, running_when_asked=running,
-                                 asked_at=round(time.monotonic(), 3))
-                self.stop["production_said_running"] = bool(owned and running and self.bootstrap.request_setup_stop())
-                self.stop["returned_at"] = round(time.monotonic(), 3)
+                self._observe_and_stop(proc)
                 return
             time.sleep(self.poll_s)
         self.stop.update(observed=False, timed_out=not self._done.is_set(), ended_unseen=self._done.is_set())
 
+    def _observe_and_stop(self, proc) -> None:
+        """Hold the one observed ``Popen``, read its identity, and ask the production stop to end exactly that operation."""
+        self._observed = proc
+        seen = self.identity(proc)
+        running = proc.poll() is None
+        owned = isinstance(seen, dict) and seen.get("pid") == getattr(proc, "pid", None)
+        self.stop.update(observed=True, pid=getattr(proc, "pid", None), identity=seen, owned_by_setup=owned,
+                         running_when_seen=running, asked_at=round(time.monotonic(), 3))
+        if not (owned and running):
+            self.stop["requested"] = False
+            return
+        facts: dict = {}
+        try:
+            said = self.bootstrap.request_setup_stop(only=proc, record=facts)
+        except TypeError as exc:  # a copy whose production stop cannot be scoped to one operation: nothing is asked
+            self.stop.update(requested=False, production={"error": f"the production stop cannot be scoped to one operation ({exc})"})
+            return
+        except Exception as exc:  # noqa: BLE001 - recorded; the outcome is then not-delivered
+            self.stop.update(requested=False, production={"error": f"{type(exc).__name__}: {exc}"})
+            return
+        self.stop.update(requested=True, production_said_running=bool(said), production=dict(facts),
+                         returned_at=round(time.monotonic(), 3))
+
 
 class ConsentSeam:
     """The copy's download question (``bootstrap._ask_download_consent``) answered by the arm: refused in an offline arm, Yes in
-    an online arm given ``--consent-yes`` (standing for a person's Yes); every question is recorded either way."""
+    an online arm given ``--consent-yes`` (standing for a person's Yes); every question is recorded either way. An offline arm
+    also never takes setup's own standing consent (``bootstrap.allow_downloads``, set by ``run_setup``): each attempt to set
+    it is recorded and has no effect."""
 
-    def __init__(self, bootstrap, *, answer: bool) -> None:
+    def __init__(self, bootstrap, *, answer: bool, events=None) -> None:
         self.bootstrap = bootstrap
         self.answer = answer
         self.asked: list = []
+        self.standing_refused: list = []
+        self.events = events if events is not None else []
 
     def install(self) -> "ConsentSeam":
         self.bootstrap._ask_download_consent = self._ask
+        if not self.answer:
+            self.bootstrap.allow_downloads = lambda allowed: self.standing_refused.append(allowed)
+            if hasattr(self.bootstrap, "_DOWNLOAD_ALLOWED"):
+                self.bootstrap._DOWNLOAD_ALLOWED = False
         return self
 
     def _ask(self, log, why: str) -> bool:
         self.asked.append(str(why)[:200])
+        self.events.append({"consent": str(why)[:200], "answer": self.answer})
         log("  [qualification] download " + ("allowed (the scenario answered Yes)." if self.answer else
                                             "refused: this arm is offline; nothing was downloaded."))
         return self.answer
+
+
+class AcquisitionSeam:
+    """An offline arm's refusal of the copy's direct acquisition routes, which do not ask the download question: the portable
+    FFmpeg archive (``ffmpeg_portable.download_archive``, and the Mac's ``_mac_open``), a package manager's FFmpeg install
+    (``bootstrap._install_ffmpeg``) and the sentence data (``nltk_store.download``). Each is refused before it could open a
+    connection, answered as that route's own failure, and recorded."""
+
+    def __init__(self, bootstrap) -> None:
+        self.bootstrap = bootstrap
+        self.refused: list = []
+
+    def install(self) -> "AcquisitionSeam":
+        from shared import ffmpeg_portable, nltk_store
+
+        def refused(route: str):
+            self.refused.append(route)
+            return f"this qualification arm is offline: {route} was refused before any connection"
+
+        ffmpeg_portable.download_archive = lambda log=None, **_kw: (refused("the portable FFmpeg download"), None)[1]
+
+        def mac_open(url):
+            raise PermissionError(refused("the macOS FFmpeg download"))
+
+        def sentence_data(*_args, **_kw):
+            raise nltk_store.SentenceDataError(refused("the sentence-data download"))
+
+        ffmpeg_portable._mac_open = mac_open
+        nltk_store.download = sentence_data
+        self.bootstrap._install_ffmpeg = lambda log: (refused("the package-manager FFmpeg install"), False)[1]
+        return self
 
 
 def readiness_published(bootstrap) -> dict:
@@ -216,6 +335,55 @@ def readiness_published(bootstrap) -> dict:
             "import_proof": bootstrap.import_proof_path().is_file(),
             "receipt_profile": (receipt or {}).get("profile"),
             "receipt_home": ((receipt or {}).get("interpreter") or {}).get("home")}
+
+
+#: The states a setup can leave the environment in (:func:`classify_environment`).
+ENVIRONMENT_STATES = ("absent", "nonrunnable", "missing-packages", "unproved-files", "ready")
+#: What Setup_and_Run-audiobook-creation-tool.bat does next (:func:`launcher_route`).
+ROUTES = ("first-run", "repair", "launch-only")
+
+
+def classify_environment(facts: dict) -> str:
+    """The environment a setup left, from what was observed of it: ``absent`` (no ``.venv``), ``nonrunnable`` (its interpreter
+    is missing or does not run with ``ssl``), ``missing-packages`` (it runs, the required packages are not all there),
+    ``unproved-files`` (the packages are there, the receipt, its currency or the import proof is not), or ``ready`` (all of
+    it). File presence alone, or imports that happen to work, are never ``ready``."""
+    if not facts.get("venv"):
+        return "absent"
+    if not facts.get("python") or facts.get("runs") is not True:
+        return "nonrunnable"
+    if facts.get("modules_present") is not True:
+        return "missing-packages"
+    readiness = facts.get("readiness") if isinstance(facts.get("readiness"), dict) else {}
+    proved = all(readiness.get(key) is True for key in ("receipt", "current", "import_proof"))
+    return "ready" if proved else "unproved-files"
+
+
+def launcher_route(python_exists: bool, venv_check) -> str:
+    """What ``Setup_and_Run-audiobook-creation-tool.bat`` does next, from its own two inputs: no ``.venv\\Scripts\\python.exe``
+    is a first run (stage 0, then ``bootstrap.py``); a ``--venv-check`` that does not answer 0 -- the interpreter failing to
+    start included -- is a repair (``--repair-venv`` on the app's own Python); 0 is the launch path (``--launch-only``)."""
+    if not python_exists:
+        return "first-run"
+    return "launch-only" if venv_check == 0 else "repair"
+
+
+def environment_facts(bootstrap) -> dict:
+    """What the environment is now, by the production checks the launcher and the launch path use."""
+    venv, python = Path(bootstrap.VENV_DIR), Path(bootstrap.venv_python())
+    facts: dict = {"venv": os.path.lexists(venv), "python": python.is_file()}
+    facts["runs"] = bool(bootstrap.venv_is_valid()) if facts["python"] else False
+    if facts["python"]:
+        health = bootstrap.assess_venv_health(require_tk=True)
+        facts["health"] = [health.state, health.reason]
+        facts["venv_check"] = bootstrap._venv_check()
+    else:
+        facts["health"], facts["venv_check"] = None, None
+    present, detail = bootstrap.required_modules_present(python) if facts["runs"] else (False, "the interpreter does not run")
+    facts.update(modules_present=bool(present), modules_detail=str(detail)[:200], readiness=readiness_published(bootstrap))
+    facts["state"] = classify_environment(facts)
+    facts["route"] = launcher_route(facts["python"], facts["venv_check"])
+    return facts
 
 
 def engine_state(copy: Path) -> dict:
@@ -235,6 +403,11 @@ def engine_state(copy: Path) -> dict:
     return state
 
 
+def offline_authority() -> dict:
+    """What this process was given of the network, as recorded for the parent's judgement: the proxy settings it inherited."""
+    return {key: os.environ.get(key) for key in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy")}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True, type=Path)
@@ -249,6 +422,7 @@ def main() -> int:
                     "offline": args.offline}
     began = time.monotonic()
     network_attempts: list = []
+    events: list = []
     try:
         if args.offline and args.consent_yes:
             raise SystemExit("refused: an offline arm is never given download consent")
@@ -256,27 +430,27 @@ def main() -> int:
             sys.path.insert(0, str(HERE))
             import common
 
-            common.no_network(network_attempts)
+            common.no_network(network_attempts, loopback="own")
+            record["authority"] = offline_authority()
         sys.path.insert(0, str(copy / "scripts"))
         from shared import bootstrap
 
         if Path(bootstrap.REPO_ROOT).resolve() != copy or copy == CHECKOUT.resolve() or CHECKOUT.resolve() in copy.parents:
             raise SystemExit(f"refused: the code imported belongs to {bootstrap.REPO_ROOT}, not the extracted copy {copy}")
         record["app_root"] = str(bootstrap.REPO_ROOT)
-        runner = RunnerSeam(bootstrap, copy, offline=args.offline, stop_bound_s=args.stop_at_base_sync,
-                            owned=lambda pid: any(item.endswith(f"({pid})") for item in children_of_this_process())).install()
+        runner = RunnerSeam(bootstrap, copy, offline=args.offline, stop_bound_s=args.stop_at_base_sync, events=events).install()
         consent = None
         if args.offline or args.consent_yes:
-            consent = ConsentSeam(bootstrap, answer=bool(args.consent_yes)).install()
+            consent = ConsentSeam(bootstrap, answer=bool(args.consent_yes), events=events).install()
+        acquisition = AcquisitionSeam(bootstrap).install() if args.offline else None
+
+        def progress(steps: list):
+            return lambda step, message: steps.append([step, message, round(time.monotonic() - began, 1)])
+
         if args.mode in ("install", "repair"):
             steps: list = []
-            # What was below this process before setup began (the console host Windows gives a windowless console program) is not
-            # something setup started, so it is taken as the baseline.
-            before_setup = children_of_this_process()
-            record["children_before_setup"] = before_setup
             if args.mode == "install":
-                ok, final = bootstrap.run_setup(lambda step, message: steps.append([step, message, round(time.monotonic() - began, 1)]),
-                                                bootstrap.LOG)
+                ok, final = bootstrap.run_setup(progress(steps), bootstrap.LOG)
             else:
                 ok, final = bootstrap.repair_venv(bootstrap.LOG, headless=True)
             returned = time.monotonic()
@@ -289,15 +463,9 @@ def main() -> int:
                         stop[key] = round(stop[key] - began, 2)
                 record["stop"] = stop
                 record["stopped_message"] = bootstrap.SETUP_STOPPED_MESSAGE
-                # Nothing of the stopped setup may outlive it: looked for at once, then until none is left (bounded).
-                record["started_by_setup_and_running_when_it_returned"] = [item for item in children_of_this_process()
-                                                                           if item not in before_setup]
-                deadline = time.monotonic() + 10.0
-                left = record["started_by_setup_and_running_when_it_returned"]
-                while left and time.monotonic() < deadline:
-                    time.sleep(0.2)
-                    left = [item for item in children_of_this_process() if item not in before_setup]
-                record["started_by_setup_and_still_running"] = left
+                # What setup started and whether any of it outlived this process is proved by the parent, from the Job Object
+                # this child runs in (common.owned_tree): never by reading the machine's process list.
+            record["environment"] = environment_facts(bootstrap)
             bootstrap.LOG.close()
         elif args.mode == "status":
             if not args.offline:
@@ -343,24 +511,35 @@ def main() -> int:
             record["engines"] = engine_state(copy)
             models = copy / "files" / "runtime-data" / "models"
             record["model_files"] = sum(1 for item in models.rglob("*") if item.is_file()) if models.is_dir() else 0
+            record["environment"] = environment_facts(bootstrap)
         elif args.mode == "next-start":
-            # What the next start of the app decides and repairs before it opens its window, with the functions the launch path
-            # itself calls, in its order (bootstrap._launch_with_kokoro_healthcheck): HEADLESS constituents, not the launch. The
-            # progress dialogs that path wraps them in (show_repair_dialog) are not shown, and no window is started.
-            record["surface"] = "headless: the launch path's constituent functions, not the desktop launch"
-            py = bootstrap.venv_python()
+            # What the next start of the app does before it opens its window, as the launcher routes it (launcher_route):
+            # first-run setup, the environment repair, or the launch path's reconciliation (in the launch path's order,
+            # bootstrap._launch_with_kokoro_healthcheck) -- HEADLESS constituents, not the launch. The progress dialogs those
+            # paths wrap them in (show_repair_dialog, the first-run window) are not shown, and no window is started.
+            record["surface"] = "headless: the launcher's route by its production functions, not the desktop launch"
             record["runs_on_the_copys_environment"] = Path(sys.executable).resolve().is_relative_to(copy / ".venv")
 
             def reading() -> dict:
+                py = Path(bootstrap.venv_python())
                 health = bootstrap.assess_venv_health(require_tk=True)
-                present, detail = bootstrap.required_modules_present(py)
+                present, detail = bootstrap.required_modules_present(py) if py.is_file() else (False, "no interpreter")
                 return {"health": [health.state, health.reason], "requirements_current": bool(bootstrap.requirements_are_current()),
                         "modules_present": bool(present), "modules_detail": str(detail)[:200],
                         "readiness": readiness_published(bootstrap)}
 
+            record["environment_before"] = environment_facts(bootstrap)
+            record["route"] = route = record["environment_before"]["route"]
             record["before"] = reading()
-            reconciled, message = bootstrap.ensure_requirements_current(bootstrap.LOG)
-            record.update(reconciled=bool(reconciled), message=str(message)[:400], after=reading())
+            steps = []
+            if route == "first-run":
+                reconciled, message = bootstrap.run_setup(progress(steps), bootstrap.LOG, headless=True)
+            elif route == "repair":
+                reconciled, message = bootstrap.repair_venv(bootstrap.LOG, headless=True)
+            else:
+                reconciled, message = bootstrap.ensure_requirements_current(bootstrap.LOG)
+            record.update(reconciled=bool(reconciled), message=str(message)[:400], steps=steps, after=reading())
+            py = Path(bootstrap.venv_python())
             if record["after"]["modules_present"]:
                 proved, proof_detail, version = bootstrap.prove_required_imports(py)
                 record["imports_proved"] = [proved, str(proof_detail)[:200], str(version)]
@@ -374,7 +553,8 @@ def main() -> int:
             else:
                 repaired = bootstrap.repair_ffmpeg(bootstrap.LOG, assessed=True)
                 ready, notice = bool(repaired.ready), "" if repaired.ready else str(repaired.notice())[:300]
-            record.update(ffmpeg_ready=ready, ffmpeg_notice=notice, seconds=round(time.monotonic() - began, 1))
+            record.update(ffmpeg_ready=ready, ffmpeg_notice=notice, seconds=round(time.monotonic() - began, 1),
+                          environment_after=environment_facts(bootstrap))
             bootstrap.LOG.close()
         elif args.mode == "tools":
             import tkinter as tk
@@ -421,6 +601,9 @@ def main() -> int:
         record["uv_commands"] = runner.commands
         record["uv_refused"] = runner.refused
         record["consent_asked"] = consent.asked if consent is not None else None
+        record["standing_consent_refused"] = consent.standing_refused if consent is not None else None
+        record["acquisitions_refused"] = acquisition.refused if acquisition is not None else None
+        record["events"] = events
         record["finished"] = True
     except SystemExit as exc:
         record["refused"] = str(exc)

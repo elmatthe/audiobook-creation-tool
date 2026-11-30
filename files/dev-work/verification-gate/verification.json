@@ -186,7 +186,13 @@
         "exact": {
           "platform": "win32",
           "identity": [
-            "archive"
+            "archive",
+            "offline_boundary"
+          ],
+          "offline_boundary_controls": [
+            "parent",
+            "native-child",
+            "loopback-forwarder"
           ],
           "checks": [
             "this run is not elevated: setup needs no administrator rights",
@@ -237,21 +243,29 @@
             "C: the failed setup published no readiness",
             "C: the copy-side offline controls held (download consent was refused)",
             "C: the setup log is there to read",
-            "C: the failed setup left an environment whose Python runs",
+            "C: setup reached its base package sync and failed there for want of the package cache (the intended failure)",
+            "C: the state the failed setup left is recorded, and it is not a finished installation",
+            "C: the next start takes the launcher's own route for that state",
             "C: (headless) the next start does not take the failed setup for a finished installation",
             "C: (headless) still offline it cannot finish, says so, and records nothing as installed",
             "C: (headless) FFmpeg is said to be unavailable, with the reason",
             "C: (headless) the copy-side offline controls held on the next start",
-            "C: as its message says, the application still opens: the launcher builds all six tools with no error",
             "C: (headless) with the network back and the download agreed to, the next start finishes the installation by itself",
             "C: and FFmpeg is the app's own again, proved",
             "C: the recovered environment imports what the app needs and its FFmpeg is inside its folder",
+            "C: after recovery the environment is ready by every proof: the copy's managed interpreter, the current lock, its receipt and import proof, the user profile, and the launcher's own check",
+            "C: the sentence data is in place or its deferral is said",
             "containment: the owner's default output tree is unchanged",
             "containment: this checkout's settings and logs are unchanged",
             "containment: no file-manager window was opened"
           ],
           "conditional_checks": {
-            "package: the archive is byte-identical to this commit's release candidate": "candidate-bound"
+            "package: the archive is byte-identical to this commit's release candidate": "candidate-bound",
+            "C: as its message says, the application still opens: the launcher builds all six tools with no error": {
+              "run": "C-offline",
+              "field": "environment.route",
+              "equals": "launch-only"
+            }
           },
           "runs": {
             "A-install": {
@@ -292,7 +306,18 @@
               "finished": true,
               "mode": "install",
               "offline": true,
-              "ok": false
+              "ok": false,
+              "environment.route": [
+                "first-run",
+                "repair",
+                "launch-only"
+              ],
+              "environment.state": [
+                "missing-packages",
+                "unproved-files",
+                "absent",
+                "nonrunnable"
+              ]
             },
             "C-next-start-offline": {
               "finished": true,
@@ -315,6 +340,13 @@
               "finished": true,
               "mode": "status",
               "offline": true
+            }
+          },
+          "conditional_runs": {
+            "C-tools": {
+              "run": "C-offline",
+              "field": "environment.route",
+              "equals": "launch-only"
             }
           }
         }

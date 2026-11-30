@@ -538,9 +538,29 @@ def _exact_retained_problems(directory: Path, results: dict, name: str, verdict:
 # --------------------------------------------------------------------------- exact scenario contracts (v0.8.2 Phase 9B-1F)
 #: Where a qualification run keeps its scenario's evidence, below the run directory.
 SCENARIO_FOLDER = "qualification"
-#: The conditions a contract may attach to a check that is required only sometimes, and what each one reads.
+#: The named conditions a contract may attach to a check that is required only sometimes, and what each one reads.
 CONTRACT_CONDITIONS = ("candidate-bound",)
+#: The other form of condition: one field of the result of a child the contract always requires, equal to a value
+#: (Scenario C's route: what the launcher does next depends on the state its offline setup left).
+RESULT_CONDITION = ("run", "field", "equals")
 _SHA256_TEXT = re.compile(r"[0-9a-f]{64}")
+
+
+def condition_problem(condition, exact: dict) -> str:
+    """``""`` when *condition* is one the validator can judge for *exact*; else why not. A condition is a name of
+    :data:`CONTRACT_CONDITIONS`, or ``{"run", "field", "equals"}`` reading one (dotted) field of the result of a child the
+    contract always requires -- never of a child that is itself conditional, so no condition rests on another."""
+    if isinstance(condition, str):
+        return "" if condition in CONTRACT_CONDITIONS else f"the condition {condition!r} is not one this validator knows"
+    if not isinstance(condition, dict) or sorted(condition) != sorted(RESULT_CONDITION):
+        return f"the condition {condition!r} is neither a known name nor {{run, field, equals}}"
+    runs = exact.get("runs") if isinstance(exact.get("runs"), dict) else {}
+    conditional = exact.get("conditional_runs") if isinstance(exact.get("conditional_runs"), dict) else {}
+    if condition["run"] not in runs or condition["run"] in conditional:
+        return f"the condition reads child {condition['run']!r}, which the contract does not always require"
+    if not isinstance(condition["field"], str) or not condition["field"]:
+        return f"the condition names no field of child {condition['run']!r}"
+    return ""
 
 
 def exact_contract(requires) -> dict | None:
@@ -618,7 +638,12 @@ def exact_scenario_problems(name: str, verdict: dict, folder: Path, exact: dict,
     * every required child run exactly once (``runs.json``), under a safe label in its own folder, no other run, the
       verdict's run count equal to it, and each child ended by exiting 0 with a readable ``runs/<label>/result.json``
       whose fields are what the contract says that run must show: a child that failed or timed out is never a pass, while
-      a product refusal a cleanly finished child recorded (Scenario C's offline setup) is evidence like any other.
+      a product refusal a cleanly finished child recorded (Scenario C's offline setup) is evidence like any other. A
+      conditional run (``conditional_runs``) is present exactly when its condition holds, and judged like the others then.
+
+    A condition (:func:`condition_problem`) is judged from the evidence itself: ``candidate-bound`` from the archive's
+    candidate binding, a result condition from the named child's result; one that cannot be judged -- that child's result
+    missing, or the field absent -- is a problem, never taken to hold or not to hold.
     """
     problems: list[str] = []
     context = context if isinstance(context, dict) else {}
@@ -670,15 +695,10 @@ def exact_scenario_problems(name: str, verdict: dict, folder: Path, exact: dict,
     foreign = [n for n in names if n not in required and n not in conditional]
     if foreign:
         problems.append(f"checks the contract does not name: {foreign[:8]}")
-    for check, condition in conditional.items():
-        holds = _condition_holds(condition, archive)
-        if holds is None:
-            problems.append(f"the contract's condition {condition!r} for {check!r} is not one this validator knows")
-        elif holds != (check in seen):
-            problems.append(f"{check!r} is {'missing' if holds else 'present'} although its condition {condition!r} "
-                            f"{'holds' if holds else 'does not hold'} (candidate binding {(archive or {}).get('candidate_binding')})")
     # ---- child runs: exactly the contract's, each ended cleanly with the outcome it must show
     specs = exact.get("runs") if isinstance(exact.get("runs"), dict) else {}
+    conditional_runs = exact.get("conditional_runs") if isinstance(exact.get("conditional_runs"), dict) else {}
+    read: dict = {}  # label -> the child's result, as read here (what a result condition is judged from)
     runs, why = _read_json(folder, "runs.json", sealed)
     if runs is _MISSING or not isinstance(runs, list):
         problems.append(f"no usable runs.json: {why or 'not a list'}")
@@ -693,7 +713,7 @@ def exact_scenario_problems(name: str, verdict: dict, folder: Path, exact: dict,
         seen_labels.add(label)
     if repeated:
         problems.append(f"duplicate child labels: {repeated[:8]}")
-    missing = [label for label in specs if label not in seen_labels]
+    missing = [label for label in specs if label not in seen_labels and label not in conditional_runs]
     if missing:
         problems.append(f"required child runs are missing: {missing[:8]}")
     foreign = [label for label in labels if label not in specs]
@@ -723,19 +743,44 @@ def exact_scenario_problems(name: str, verdict: dict, folder: Path, exact: dict,
         if not isinstance(result, dict):
             problems.append(f"child {label}'s result is not an object")
             continue
+        if labels.count(label) == 1:
+            read[label] = result
         for key, expected in (specs.get(label) or {}).items():
             found = _field(result, key)
             allowed = expected if isinstance(expected, list) else [expected]
             if found is _MISSING or not any(found == value and type(found) is type(value) for value in allowed):
                 problems.append(f"child {label}'s result says {key} = {'nothing' if found is _MISSING else repr(found)[:80]}, "
                                 f"the contract requires {expected!r}")
+    # ---- what is required only sometimes: present exactly when its condition holds, judged from the evidence
+    for kind, items, present in (("check", conditional, seen), ("child run", conditional_runs, seen_labels)):
+        for item, condition in items.items():
+            unknown = condition_problem(condition, exact)
+            if unknown:
+                problems.append(f"the contract's condition for {kind} {item!r}: {unknown}")
+                continue
+            holds = _condition_holds(condition, archive, read)
+            if holds is None:
+                problems.append(f"the condition {condition!r} of {kind} {item!r} could not be judged: the result it reads "
+                                f"is missing or does not have that field")
+            elif holds != (item in present):
+                detail = (f" (candidate binding {(archive or {}).get('candidate_binding')})" if condition == "candidate-bound"
+                          else "")
+                problems.append(f"{kind} {item!r} is {'missing' if holds else 'present'} although its condition {condition!r} "
+                                f"{'holds' if holds else 'does not hold'}{detail}")
     return problems
 
 
-def _condition_holds(condition: str, archive: dict | None) -> bool | None:
+def _condition_holds(condition, archive: dict | None, results: dict) -> bool | None:
+    """Whether a known condition (:func:`condition_problem`) holds for this evidence, or ``None`` when it cannot be judged."""
     if condition == "candidate-bound":
         binding = (archive or {}).get("candidate_binding")
         return isinstance(binding, dict) and binding.get("matched") is True
+    if isinstance(condition, dict):
+        result = results.get(condition.get("run"))
+        found = _field(result, condition["field"]) if isinstance(result, dict) else _MISSING
+        if found is _MISSING:
+            return None
+        return found == condition["equals"] and type(found) is type(condition["equals"])
     return None
 
 

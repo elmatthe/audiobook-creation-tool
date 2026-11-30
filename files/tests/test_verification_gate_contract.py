@@ -2371,10 +2371,11 @@ def test_the_real_policy_states_the_whole_of_every_scenarios_pass():
     a scenario cannot lose a budget's check and still be accepted. The numbers are those of each scenario's own PASS on the
     v0.7.2 Phase 8 candidate (79, 61, 76 and 43 checks; 207, 6, 6 and 11 runs), raised by v0.8.2 Phase 9B-1 for the two
     adapted Windows runners (independent findings 9A-01 and 9A-06): optional-engines watches each engine's own selected
-    environment (78 checks) and fresh-windows proves the uv-era archive, stop and recovery (60 checks); neither has a
-    native PASS at these numbers yet."""
+    environment (78 checks) and fresh-windows proves the uv-era archive, stop and recovery; neither has a native PASS at these
+    numbers yet. Phase 9B-1F: fresh-windows requires 63 checks always, and C-tools (its run and its one check) only when
+    Scenario C's route is the launcher's launch path (11 runs with it)."""
     policy = json.loads((GATE_DIR / "verification.json").read_text(encoding="utf-8"))
-    whole = {"m4b-scaling": (79, 207), "edge-low-memory": (61, 6), "optional-engines": (78, 6), "fresh-windows": (60, 11)}
+    whole = {"m4b-scaling": (79, 207), "edge-low-memory": (61, 6), "optional-engines": (78, 6), "fresh-windows": (63, 11)}
     assert set(policy["scenarios"]) == set(whole)
     from_gate = _gate_module().runstore
     for name, (checks, runs) in whole.items():
@@ -2473,7 +2474,21 @@ class _ExactEvidence:
                 _put(result, key, value[0] if isinstance(value, list) else value)
             self.results[label] = result
         self.checks = [{"name": name, "status": "PASS", "detail": ""} for name in runstore.contract_checks(self.exact)]
+        # A condition that reads another child's result (Scenario C's route): the complete record takes the branch on which
+        # the conditional child and its check are required, and records both.
+        for item, condition in {**self.exact.get("conditional_checks", {}), **self.exact.get("conditional_runs", {})}.items():
+            if isinstance(condition, dict):
+                _put(self.results[condition["run"]], condition["field"], condition["equals"])
+                if item in self.exact.get("conditional_checks", {}):
+                    self.checks.append({"name": item, "status": "PASS", "detail": ""})
         self.raw: dict = {}  # label -> bytes written instead of the result
+
+    def drop_run(self, label: str) -> None:
+        self.runs = [run for run in self.runs if run["label"] != label]
+        self.results.pop(label, None)
+
+    def drop_check(self, name: str) -> None:
+        self.checks = [check for check in self.checks if check["name"] != name]
 
     def write(self) -> dict:
         shutil.rmtree(self.folder / "runs", ignore_errors=True)
@@ -2558,6 +2573,17 @@ _FRESH_WINDOWS_DAMAGE = {
         lambda e: e.checks.append({"name": "package: the archive is byte-identical to this commit's release candidate",
                                    "status": "PASS"}), "candidate"),
     "candidate-without-its-check": (lambda e: e.identity["archive"]["candidate_binding"].update(matched=True), "candidate"),
+    # v0.8.2 Phase 9B-1F (Group B): the offline arms ran inside a proved per-run boundary, and Scenario C's launch-path child
+    # is evidence exactly when the launcher's route for the state setup left was the launch path.
+    "no-offline-boundary": (lambda e: e.identity.pop("offline_boundary"), "offline boundary"),
+    "unproved-offline-boundary": (lambda e: e.identity["offline_boundary"].update(proved=False), "offline boundary"),
+    "native-child-reached-out": (lambda e: e.identity["offline_boundary"]["controls"].update({"native-child": "reached"}),
+                                 "native-child"),
+    "tools-off-the-launch-path": (lambda e: e.results["C-offline"]["environment"].update(route="repair"), "C-tools"),
+    "tools-missing-on-the-launch-path": (lambda e: e.drop_run("C-tools"), "C-tools"),
+    "tools-check-without-its-child": (lambda e: (e.results["C-offline"]["environment"].update(route="first-run"),
+                                                 e.drop_run("C-tools")), "C: as its message says"),
+    "route-unreadable": (lambda e: e.results["C-offline"].pop("environment"), "could not be judged"),
 }
 
 
@@ -2610,6 +2636,22 @@ def test_an_approved_conditional_check_is_accepted_only_with_its_condition(tmp_p
     assert evidence.problems() == []
 
 
+_LAUNCH_PATH_CHECK = "C: as its message says, the application still opens: the launcher builds all six tools with no error"
+
+
+@pytest.mark.parametrize("route", ["repair", "first-run"])
+def test_scenario_c_off_the_launch_path_is_complete_without_its_tools_child_and_check(tmp_path, route):
+    """v0.8.2 Phase 9B-1F: the launcher opens the application on an unfinished installation only on its launch path. When the
+    state setup left routes the next start to a first run or a repair, C-tools never runs and its check is never recorded:
+    that evidence is complete. On the launch path both are required (the complete record above)."""
+    evidence = _ExactEvidence(tmp_path, "fresh-windows")
+    assert evidence.results["C-offline"]["environment"]["route"] == "launch-only" and evidence.problems() == []
+    evidence.results["C-offline"]["environment"]["route"] = route
+    evidence.drop_run("C-tools")
+    evidence.drop_check(_LAUNCH_PATH_CHECK)
+    assert evidence.problems() == []
+
+
 def test_a_contract_never_lists_a_check_or_a_child_twice_and_names_its_conditions():
     runstore = _gate_module().runstore
 
@@ -2618,8 +2660,21 @@ def test_a_contract_never_lists_a_check_or_a_child_twice_and_names_its_condition
         names = runstore.contract_checks(exact)
         assert len(names) == len(set(names)), name
         assert not set(names) & set(exact.get("conditional_checks", {})), name
-        assert set(exact.get("conditional_checks", {}).values()) <= set(runstore.CONTRACT_CONDITIONS), name
+        assert set(exact.get("conditional_runs", {})) <= set(exact["runs"]), name
+        for condition in [*exact.get("conditional_checks", {}).values(), *exact.get("conditional_runs", {}).values()]:
+            assert runstore.condition_problem(condition, exact) == "", (name, condition)
         assert all(runstore.safe_label(label) for label in exact["runs"]), name
+
+
+def test_a_condition_names_a_known_rule_or_reads_one_field_of_a_child_the_contract_always_requires():
+    runstore = _gate_module().runstore
+    exact = {"runs": {"first": {}, "later": {}}, "conditional_runs": {"later": {"run": "first", "field": "a.b", "equals": 1}}}
+    assert runstore.condition_problem("candidate-bound", exact) == ""
+    assert runstore.condition_problem({"run": "first", "field": "a.b", "equals": "x"}, exact) == ""
+    for condition in ("anything", None, {"run": "first", "field": "a"}, {"run": "first", "field": "a", "equals": 1, "or": 2},
+                      {"run": "elsewhere", "field": "a", "equals": 1}, {"run": "later", "field": "a", "equals": 1},
+                      {"run": "first", "field": "", "equals": 1}):
+        assert runstore.condition_problem(condition, exact), condition
 
 
 def _sealed_exact(tmp_path: Path, name: str, *, contract: bool = True, artifacts=None):

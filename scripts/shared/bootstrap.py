@@ -2923,7 +2923,7 @@ SETUP_STOPPED_MESSAGE = ("Setup was stopped before it finished. Nothing already 
                          "the next time you start the app with Setup_and_Run.")
 
 
-def request_setup_stop() -> bool:
+def request_setup_stop(only: Optional[subprocess.Popen] = None, record: Optional[dict] = None) -> bool:
     """Stop the first-run setup: no further step starts, and a running pip is ended now, with everything it started.
 
     Only the pip this module started is touched, by its own process id, which Windows cannot give to another process
@@ -2935,22 +2935,36 @@ def request_setup_stop() -> bool:
     v0.8.x P5-C (POSIX): the stop never reaps pip. A pip that has exited but is not yet reaped still names its process
     group, and a helper it left there may still be running, so asking whether pip runs must not reap it (``poll()``
     did): its group is ended (:func:`_end_owned_pip`) and the thread following pip reaps it.
+
+    v0.8.2 Phase 9B-1F (for the qualification's evidence; every existing caller passes nothing and is unchanged):
+    *only* is the one ``Popen`` the caller observed. The pip registered when the stop is asked is compared with it by
+    identity, under the lock its registration takes, and a pip registered in its place is left alone (the stop itself
+    stands: no later step starts). *record*, when given, receives what was found and done: ``registered`` (a pip was
+    registered), ``same`` (it was *only*, or nothing was named), ``pid``, ``running`` (it had not exited when asked)
+    and ``end`` (what ending its tree reported, :func:`_end_owned_pip`).
     """
+    facts = record if record is not None else {}
     _SETUP_STOP.set()
     with _PIP_LOCK:
         proc = _RUNNING_PIP
-    if proc is None:
+    facts.update(registered=proc is not None, same=proc is not None and (only is None or proc is only),
+                 pid=getattr(proc, "pid", None), running=None, end=None)
+    if proc is None or not facts["same"]:
         return False
     if _contained():
         child = _owner().child(proc)
         if child is None:
+            facts["end"] = "not owned"
             return False
         running = not child_ownership.has_exited(proc, child.start_time)
-        _end_owned_pip(proc)
+        facts["running"] = running
+        facts["end"] = _end_owned_pip(proc)
         return running
     if proc.poll() is not None:
+        facts["running"] = False
         return False
-    _end_owned_pip(proc)
+    facts["running"] = True
+    facts["end"] = _end_owned_pip(proc)
     return True
 
 
@@ -2963,7 +2977,7 @@ def clear_setup_stop() -> None:
     _SETUP_STOP.clear()
 
 
-def _end_owned_pip(proc: subprocess.Popen) -> None:
+def _end_owned_pip(proc: subprocess.Popen) -> str:
     """End this module's pip and every process it started (v0.7.2, ACT72-039).
 
     On Windows the tree is ended by ``taskkill /T`` from pip's own process id (the venv's ``python.exe`` is a launcher
@@ -2974,28 +2988,40 @@ def _end_owned_pip(proc: subprocess.Popen) -> None:
     v0.8.x P5-C (POSIX, contained): pip's group is ended only while its id is proved pip's own
     (``child_ownership.end_led_group``: under the ``Popen``'s waitpid lock, unreaped, same kernel start time, signalled
     until nothing is left) -- also when pip itself has already exited -- and pip is never reaped here: the thread
-    following it (:func:`_pip`) reaps it once its group has ended."""
+    following it (:func:`_pip`) reaps it once its group has ended.
+
+    v0.8.2 Phase 9B-1F: returns what ending the tree reported, for :func:`request_setup_stop`'s *record* (callers that
+    ignore it are unchanged): ``already exited``; on Windows ``taskkill ended the tree`` (exit 0), ``taskkill found no
+    such process`` (exit 128: it ended on its own first) or ``taskkill exited <n>``, then ``; killed`` when the
+    fallback ``kill()`` was still needed; ``contained`` on POSIX. Never a claim that the tree is gone: the caller
+    proves that from the process itself."""
     if _contained():
         child = _owner().child(proc)
         if child is not None:
             child_ownership.end_led_group(proc, child.start_time)
-        return
+        return "contained"
     if proc.poll() is not None:
-        return
+        return "already exited"
+    outcome = "not attempted"
     try:
         if IS_WINDOWS:
-            _run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], timeout=30)
+            code = getattr(_run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], timeout=30), "returncode", None)
+            outcome = {0: "taskkill ended the tree", 128: "taskkill found no such process"}.get(
+                code, f"taskkill exited {code}")
         else:
             import signal
 
             os.killpg(proc.pid, signal.SIGKILL)
-    except (OSError, subprocess.SubprocessError):
-        pass
+            outcome = "group signalled"
+    except (OSError, subprocess.SubprocessError) as exc:
+        outcome = f"ending the tree failed ({type(exc).__name__})"
     try:
         if proc.poll() is None:
             proc.kill()
+            outcome += "; killed"
     except OSError:
-        pass
+        outcome += "; kill failed"
+    return outcome
 
 
 def _pip(command: list[str], env: dict, log: Callable[[str], None]) -> int:

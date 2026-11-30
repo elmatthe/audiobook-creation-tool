@@ -121,6 +121,85 @@ def shell_windows() -> int:
     return count
 
 
+#: How long a job may take to empty by itself once its child has exited. Windows gives a windowless console child a console
+#: host that is a member of the job and ends it shortly after the child's last process: measured on HOME-PC (Phase 9B-1F),
+#: a trivial child's job still counted one active member the moment the child had exited. The bound is recorded.
+TREE_SETTLE_S = 5.0
+#: How long ending what a child left behind may take before its end is reported unconfirmed.
+TREE_END_BOUND_S = 15.0
+_TREE_POLL_S = 0.02
+
+
+def owned_tree(job, *, settle_s: float = TREE_SETTLE_S, bound_s: float = TREE_END_BOUND_S) -> dict:
+    """Whether anything a job-owned child started outlived it, from the Job Object's own accounting (v0.8.2 Phase 9B-1F).
+
+    The job counts every process that ever joined it (``ever``) and those still active, whatever became of a parent between
+    them, so a descendant that outlived an intervening parent is counted, never lost from a reading by parent links. The job
+    may empty by itself within *settle_s* (the console host above); ``confirmed`` only when the accounting was read and
+    showed nothing active then -- nothing the child started can reach a later step. Anything still active is a process
+    that outlived it (``left_running``): the runner then ends the whole job (``TerminateJobObject``) and proves it empty
+    from the same accounting within *bound_s* (``ended_by_runner``). A failed reading or an unproved end is reported, never
+    taken for an empty tree. (``ProcessJob.end_and_confirm``, the 9A-02 proof that holds every member, cannot serve here:
+    once members have exited, the job's lifetime count can never equal the members still held.)"""
+    if job is None:
+        return {"confirmed": False, "problem": "the child had no Job Object"}
+    began = time.monotonic()
+    try:
+        active, total = job.accounting()
+        at_exit = active
+        while active and time.monotonic() - began < settle_s:
+            time.sleep(_TREE_POLL_S)
+            active, total = job.accounting()
+    except OSError as exc:
+        return {"confirmed": False, "problem": f"the job's accounting could not be read ({exc})"}
+    tree = {"active_at_exit": int(at_exit), "left_running": int(active), "ever": int(total),
+            "settled_s": round(time.monotonic() - began, 3), "confirmed": active == 0}
+    if active:
+        tree.update(_end_job(job, bound_s))
+    return tree
+
+
+def _end_job(job, bound_s: float) -> dict:
+    """End every process still in *job* and prove, from its own accounting, that none is active any more."""
+    if not job.terminate():
+        return {"ended_by_runner": False, "problem": f"TerminateJobObject failed (error {getattr(job, 'terminate_error', None)})"}
+    began = time.monotonic()
+    try:
+        active, _total = job.accounting()
+        while active and time.monotonic() - began < bound_s:
+            time.sleep(_TREE_POLL_S)
+            active, _total = job.accounting()
+    except OSError as exc:
+        return {"ended_by_runner": False, "problem": f"the job's accounting could not be read after ending it ({exc})"}
+    if active:
+        return {"ended_by_runner": False, "problem": f"{active} process(es) still active {bound_s:.0f} s after the job was ended"}
+    return {"ended_by_runner": True, "problem": ""}
+
+
+def run_owned(argv: list, output, environment: dict, folder: Path, timeout: float) -> tuple[int | None, str, dict]:
+    """Run *argv* as a job-owned child (``tts.qwen3_process.spawn(require_job=True)``: started suspended, assigned, resumed),
+    wait for it within *timeout*, then judge and close its job (:func:`owned_tree`; closing kills any straggler). A job that
+    cannot be made is BLOCKED: the child is never started without one."""
+    if str(SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(SCRIPTS))
+    from tts import qwen3_process
+
+    try:
+        proc = qwen3_process.spawn(argv, require_job=True, stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                   env=environment, cwd=str(folder))
+    except qwen3_process.ContainmentUnavailable as exc:
+        raise Blocked(f"no owned process tree could be made for a qualification child: {exc}") from exc
+    try:
+        try:
+            code, ended = proc.wait(timeout), "exited"
+        except subprocess.TimeoutExpired:
+            code, ended = None, "timeout"
+        tree = owned_tree(getattr(proc, "act_job", None))
+    finally:
+        qwen3_process.release(proc)
+    return code, ended, tree
+
+
 class Scenario:
     """One qualification run: its folder, its progress line, its checks and its verdict."""
 
@@ -158,11 +237,15 @@ class Scenario:
         return record
 
     def child(self, label: str, script: Path, arguments: list[str], *, timeout: float, env: dict | None = None,
-              python: str | None = None, exact_env: bool = False) -> dict:
+              python: str | None = None, exact_env: bool = False, job: bool = False, wrap=None) -> dict:
         """One contained case in a process of its own. Its ``result.json`` is the answer; its output is kept beside it.
 
         ``env`` is laid over this process's environment, or with ``exact_env`` is the child's whole environment, so a variable the
-        caller left out on purpose is really absent."""
+        caller left out on purpose is really absent. ``wrap(argv, env)`` (an :class:`OfflineBoundary`'s) starts it inside a
+        per-run boundary. With ``job`` (v0.8.2 Phase 9B-1F) the child starts suspended in a Job Object of its own and runs only
+        once it is a member, so everything it and its descendants start is a member whatever happens to a parent between them;
+        after it ends, the job's own accounting says whether anything is still running (``tree``, :func:`owned_tree`), and
+        whatever is left is ended and its end proved."""
         folder = self.root / "runs" / label
         folder.mkdir(parents=True, exist_ok=False)
         environment = {key: value for key, value in os.environ.items() if key.upper() not in ("PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP")}
@@ -170,17 +253,25 @@ class Scenario:
             environment = dict(env or {})
         else:
             environment.update(env or {})
+        argv = [python or sys.executable, "-I", "-B", "-u", str(script), "--out", str(folder), *arguments]
+        if wrap is not None:
+            argv, environment = wrap(argv, environment)
         self.log(f"run {label}: start")
         began = time.monotonic()
+        tree = None
         with open(folder / "output.log", "wb") as output:
-            try:
-                done = subprocess.run([python or sys.executable, "-I", "-B", "-u", str(script), "--out", str(folder), *arguments],
-                                      stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=timeout,
-                                      env=environment, cwd=str(folder), creationflags=_NO_WINDOW)
-                code, ended = done.returncode, "exited"
-            except subprocess.TimeoutExpired:
-                code, ended = None, "timeout"
+            if job:
+                code, ended, tree = run_owned(argv, output, environment, folder, timeout)
+            else:
+                try:
+                    done = subprocess.run(argv, stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=timeout,
+                                          env=environment, cwd=str(folder), creationflags=_NO_WINDOW)
+                    code, ended = done.returncode, "exited"
+                except subprocess.TimeoutExpired:
+                    code, ended = None, "timeout"
         record = {"label": label, "exit": code, "ended": ended, "seconds": round(time.monotonic() - began, 1), "folder": label}
+        if tree is not None:
+            record["tree"] = tree
         try:
             record["result"] = json.loads((folder / "result.json").read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
@@ -248,27 +339,135 @@ def start(name: str, argv=None, *, network: tuple[str, ...] = ()) -> Scenario | 
 # --------------------------------------------------------------------------- #
 # For the children: containment before any application import
 # --------------------------------------------------------------------------- #
-def no_network(log: list | None = None) -> None:
-    """Refuse every non-loopback connection for the life of this process, and record each attempt. An audit hook cannot be removed."""
+_LOOPBACK = ("127.0.0.1", "::1", "localhost")
+_UNSPECIFIED = ("", "0.0.0.0", "::", "None")
+#: The legacy resolver events the hook also answers (``socket.gethostbyname`` and its kin take a name too).
+_NAME_EVENTS = ("socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyname_ex", "socket.gethostbyaddr")
+
+
+def offline_refusal(event: str, arguments, *, loopback: str = "any", own_ports=frozenset()) -> str | None:
+    """Why an audited socket event must be refused in an offline process, or ``None`` (v0.8.2 Phase 9B-1F; pure, so it is tested
+    without installing a hook nobody can remove).
+
+    Every connection or datagram to a non-loopback address and every lookup of a name that is not loopback is refused.
+    ``loopback="own"`` (an offline setup arm) refuses a loopback connection too, unless its port is one this process itself
+    listens on (*own_ports*: a socket pair, IPC within the process): a loopback SERVICE of another process -- a forwarding proxy
+    above all -- is a route out, not IPC. Binding is never refused (a listener reaches nothing)."""
+    if event in ("socket.connect", "socket.sendto"):
+        address = arguments[1] if len(arguments) > 1 else None
+        host = address[0] if isinstance(address, tuple) and address else address
+        if isinstance(host, (bytes, bytearray)):
+            host = host.decode("ascii", "replace")
+        host = str(host)
+        if host in _UNSPECIFIED:
+            host = "127.0.0.1"  # the unspecified address reaches this computer: judged as loopback
+        if host in _LOOPBACK:
+            port = address[1] if isinstance(address, tuple) and len(address) > 1 else None
+            if loopback == "any" or port in own_ports:
+                return None
+            return f"{event} to {address!r} refused: a loopback service of another process could forward this offline run's traffic"
+        return f"{event} to {address!r} refused"
+    if event in _NAME_EVENTS:
+        host = arguments[0] if arguments else None
+        if isinstance(host, (bytes, bytearray)):
+            host = host.decode("ascii", "replace")
+        if host in (None, "", *_LOOPBACK):
+            return None
+        return f"name lookup of {host!r} refused"
+    return None
+
+
+def no_network(log: list | None = None, *, loopback: str = "any") -> None:
+    """Refuse, for the life of this process, every connection and name lookup :func:`offline_refusal` refuses, and record each
+    attempt. An audit hook cannot be removed. It binds this Python process only: a native program it starts, an interpreter
+    and their descendants are outside it (that is :func:`offline_boundary`'s per-run egress denial)."""
+    import weakref
+
+    listening: "weakref.WeakSet" = weakref.WeakSet()
+
+    def own_ports() -> frozenset:
+        ports = set()
+        for sock in list(listening):
+            try:
+                ports.add(sock.getsockname()[1])
+            except (OSError, IndexError, TypeError):
+                continue
+        return frozenset(ports)
+
     def hook(event: str, arguments) -> None:
-        if event in ("socket.connect", "socket.bind", "socket.sendto"):
-            address = arguments[1] if len(arguments) > 1 else None
-            host = address[0] if isinstance(address, tuple) and address else address
-            if isinstance(host, (bytes, bytearray)):
-                host = host.decode("ascii", "replace")
-            if event == "socket.bind" or str(host) in ("127.0.0.1", "::1", "localhost", "", "0.0.0.0", "None"):
-                return
-            if log is not None:
-                log.append({"event": event, "address": str(address)[:120]})
-            raise PermissionError(f"this qualification run is offline: {event} to {address!r} refused")
-        if event == "socket.getaddrinfo":
-            host = arguments[0]
-            if host not in (None, "", "localhost", "127.0.0.1", "::1") and log is not None:
-                log.append({"event": event, "address": str(host)[:120]})
-            if host not in (None, "", "localhost", "127.0.0.1", "::1"):
-                raise PermissionError(f"this qualification run is offline: name lookup of {host!r} refused")
+        if event == "socket.bind" and arguments:
+            try:
+                listening.add(arguments[0])
+            except TypeError:
+                pass
+            return
+        if event not in ("socket.connect", "socket.sendto", *_NAME_EVENTS):
+            return
+        why = offline_refusal(event, arguments, loopback=loopback, own_ports=own_ports() if loopback == "own" else frozenset())
+        if why is None:
+            return
+        if log is not None:
+            target = arguments[1] if event in ("socket.connect", "socket.sendto") and len(arguments) > 1 else arguments[0]
+            log.append({"event": event, "address": str(target)[:120]})
+        raise PermissionError(f"this qualification run is offline: {why}")
 
     sys.addaudithook(hook)
+
+
+# --------------------------------------------------------------------------- #
+# The per-run offline boundary (v0.8.2 Phase 9B-1F, the independent Phase 9B-1 re-verification)
+# --------------------------------------------------------------------------- #
+#: What an offline arm must be proved unable to reach before it runs: from the parent's own process, from a native child
+#: started under the boundary, and through a loopback listener of the parent standing in for a forwarding proxy. Each control
+#: aims only at a non-routable documentation address (TEST-NET-1, RFC 5737) or the parent's own loopback listener: proving
+#: the boundary never sends anything to a real host.
+BOUNDARY_CONTROLS = ("parent", "native-child", "loopback-forwarder")
+#: Why no offline arm can run here yet. No mechanism is approved: the candidates (a per-run Windows AppContainer with no
+#: network capability, a Windows Filtering Platform filter, a firewall rule) each change this account's or this computer's
+#: security configuration or need elevation, which the owner has not authorized; the request is recorded in the Phase 9A
+#: review (Phase 9B-1F dispositions). The Python audit hook, refused consent, uv's offline flag and proxy settings bind only
+#: this Python process or a cooperating program, never a native descendant.
+NO_BOUNDARY = ("no per-run network-egress denial is approved on this computer: the audit hook, refused download consent, uv's "
+               "--offline and proxy settings bind cooperating code only, never a native process or its descendants, and the "
+               "mechanism that would (a per-run AppContainer without network capabilities, or a firewall or filtering-platform "
+               "rule) needs the owner's authorization first")
+
+
+class OfflineBoundary:
+    """The contract a per-run egress denial meets before an offline arm runs under it. ``name`` says what it is; ``prove(folder)``
+    runs the :data:`BOUNDARY_CONTROLS` and returns ``{"name", "proved", "controls": {control: "denied" | why not}}`` (judged by
+    :func:`boundary_proof_problems`); ``wrap(argv, env)`` returns the command and environment that start *argv* inside the
+    boundary, so the child and every descendant are in it from their first instruction. Nothing here grants a network: the
+    online arms are started without it, and the gate's admission (Phase 9B-2) decides whether a run happens at all."""
+
+    name = ""
+
+    def prove(self, folder: Path) -> dict:  # pragma: no cover - the contract; no mechanism is approved yet
+        raise NotImplementedError
+
+    def wrap(self, argv: list, env: dict) -> tuple[list, dict]:  # pragma: no cover - likewise
+        raise NotImplementedError
+
+
+def offline_boundary() -> tuple[OfflineBoundary | None, str]:
+    """The approved per-run offline boundary, or ``(None, why not)``. The one place a mechanism is registered once the owner
+    approves it; until then every scenario with an offline arm is BLOCKED before it starts anything."""
+    return None, NO_BOUNDARY
+
+
+def boundary_proof_problems(proof) -> list[str]:
+    """Why a boundary's proof does not establish an egress denial: it must name itself, say proved, and show every control
+    of :data:`BOUNDARY_CONTROLS` denied -- the parent, a native child and the loopback forwarder."""
+    if not isinstance(proof, dict):
+        return ["no proof of the offline boundary"]
+    controls = proof.get("controls") if isinstance(proof.get("controls"), dict) else {}
+    problems = [f"control {name!r} was not denied: {controls.get(name, 'not run')}" for name in BOUNDARY_CONTROLS
+                if controls.get(name) != "denied"]
+    if not isinstance(proof.get("name"), str) or not proof.get("name"):
+        problems.append("the boundary does not say what it is")
+    if proof.get("proved") is not True:
+        problems.append("the boundary does not say it was proved")
+    return problems
 
 
 def contain_application(out: Path) -> dict:

@@ -23,17 +23,25 @@ What it does, all of it in disposable folders in the gate's own scratch:
   repair     a package is deleted from A's environment; the real repair restores it from the copy's own uv cache, offline.
   extract B  seeded only with what A verified and downloaded -- its pinned uv, the Python archive and the managed Python (stage
              0's outputs), the uv package cache, its FFmpeg and sentence data; no environment, receipt or link -- and offline:
-             setup is stopped while ITS OWN base ``uv sync`` runs (everything it started must be gone, and no readiness may be
-             published), then run again to completion offline.
-  extract C  seeded with stage 0's outputs only (no package cache, no FFmpeg, no sentence data), offline: setup must fail and say
-             so, publishing no readiness. Then the next start, still offline (headless: the launch path's own functions, not the
-             desktop launch): it must not take the failed setup for a finished installation and must say what it could not do,
-             and the launcher must still build every tool. Then the same next start with the network back and the download
-             agreed to: it must finish the installation by itself.
+             setup is stopped while ITS OWN base ``uv sync`` runs, through the production stop scoped to that observed operation
+             and proved by its own identity and exit status (everything it started must be gone by the job's accounting, and
+             no readiness may be published), then run again to completion offline.
+  extract C  seeded with stage 0's outputs only (no package cache, no FFmpeg, no sentence data), offline: setup must fail AT ITS
+             PACKAGE STEP for want of the cache (the intended failure; a safe refusal earlier is named as such and is not this
+             experiment) and publish no readiness. The state it left is classified (absent, nonrunnable, missing packages,
+             unproved files, ready) and the next start follows the launcher's own route for it (first run, repair, or the launch
+             path; headless constituents, not the desktop launch): still offline it must refuse honestly and record nothing as
+             installed, and on the launch path the launcher must still build every tool. Then the next start with the network
+             back and the download agreed to must finish the installation by itself, and the result is proved ready by every
+             proof -- interpreter, lock, receipt, import proof, profile and the launcher's own check -- not by its files.
 
-**Offline arms.** Repair, B and C use the child Python's audit hook, refuse bootstrap download consent and require
-uv's offline mode. The hook leaves loopback available and does not enforce a network boundary for native code or
-descendants. Proxy variables are configuration. Stage 0 never runs in an offline arm.
+**Offline arms** (v0.8.2 Phase 9B-1F). A's repair, B and C's offline steps, and the offline probes, run only inside a per-run
+egress denial that binds native processes and their descendants (``common.offline_boundary``), proved before anything runs;
+no such mechanism is approved on this computer yet, so the scenario is BLOCKED before it packages or downloads anything. Inside
+each offline child the audit hook also refuses every connection but loopback IPC to its own listeners, download questions are
+refused and setup's standing consent is never taken, uv must run offline, the direct acquisition routes (portable FFmpeg, the
+sentence data) are refused and recorded, and the proxy settings name an unresolvable host -- cooperating-code controls only.
+Every step is a job-owned child: what it started is proved ended from the job's own accounting. Stage 0 never runs offline.
 
 **What this is and is not.** It is a fresh *extraction* on this Windows 11 computer under this user account, with PATH reduced to
 Windows' own folders and an empty LOCALAPPDATA, so no Python, FFmpeg or uv cache already on the machine can be found. It is not a
@@ -61,6 +69,7 @@ from pathlib import Path, PureWindowsPath
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import common  # noqa: E402
+import fresh_copy  # noqa: E402
 
 REPO = common.REPO_ROOT
 BAT = "Setup_and_Run-audiobook-creation-tool.bat"
@@ -85,7 +94,12 @@ FORBIDDEN = re.compile(r"(^|/)(\.venv[^/]*|supply|runtime-data|uvc|dev-work|dev-
                        re.IGNORECASE)
 FORBIDDEN_SUFFIXES = (".command", ".pyc", ".pyo", ".pyd", ".exe", ".dll", ".so", ".dylib", ".whl", ".zip", ".tar", ".gz", ".7z",
                       ".env", ".log", ".m4b", ".mp3", ".epub", ".pdf", ".npy", ".pt", ".safetensors", ".bin")
-OFFLINE = {"HTTP_PROXY": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9", "ALL_PROXY": "http://127.0.0.1:9", "NO_PROXY": ""}
+#: An offline arm's proxy settings (v0.8.2 Phase 9B-1F): a name under the reserved ``.invalid`` domain (RFC 2606), which never
+#: resolves, instead of a loopback port another process could be listening on and forwarding from. A proxy-aware caller
+#: therefore fails at a name lookup the child's own hook refuses and records. Configuration only, never the proof: a native
+#: program may ignore it, which is what the per-run boundary (``common.offline_boundary``) is for.
+UNREACHABLE_PROXY = "http://act-offline-arm.invalid:9"
+OFFLINE = {"HTTP_PROXY": UNREACHABLE_PROXY, "HTTPS_PROXY": UNREACHABLE_PROXY, "ALL_PROXY": UNREACHABLE_PROXY, "NO_PROXY": ""}
 WINDOWS = "win32"
 
 
@@ -479,10 +493,25 @@ def candidate_binding(commit: str, version: str, sha256: str, tree: str) -> tupl
 
 # --------------------------------------------------------------------------- what the copy's offline arms and stop must show
 def offline_problems(result: dict) -> list[str]:
-    """Why an offline arm's record does not show that nothing could reach the network from the copy's own code."""
+    """Why an offline arm's record does not show that nothing could reach the network from the copy's own code: no audited
+    attempt, no uv command that could go online, every download question and every direct acquisition refused and recorded,
+    setup's standing consent never taken, and no proxy setting that names a reachable host (v0.8.2 Phase 9B-1F)."""
     problems = []
     if result.get("offline") is not True:
         problems.append("the step was not run as an offline arm")
+    authority = result.get("authority")
+    if not isinstance(authority, dict):
+        problems.append("no record of the proxy settings the step ran with")
+    else:
+        reachable = {key: value for key, value in authority.items()
+                     if value and key.upper() in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY") and value != UNREACHABLE_PROXY}
+        if reachable:
+            problems.append(f"a proxy that could be reached was set: {reachable}")
+    if not isinstance(result.get("acquisitions_refused"), list):
+        problems.append("no record of the direct acquisition routes refused")
+    standing = result.get("standing_consent_refused")
+    if not isinstance(standing, list):
+        problems.append("no record that setup's own download consent was withheld")
     attempts, refused = result.get("network_attempts"), result.get("uv_refused")
     if not isinstance(attempts, list):
         problems.append("no audit-hook record")
@@ -525,10 +554,29 @@ def readiness_problems(readiness, *, expect_ready: bool, copy: Path | None = Non
     return problems
 
 
-def stop_problems(result: dict, copy: Path, uv_exe: Path) -> dict[str, list[str]]:
-    """What the B-stop record must show, check by check (an empty list passes): the copy's own base sync seen running, as a
-    process this setup started, and stopped through the production stop, that sync ended by it, setup ended as stopped and said so promptly, nothing it started left
-    running, and no readiness published."""
+#: Outcomes of the stop (``fresh_copy.stop_outcome``) that say the operation ended was not shown to be the one observed.
+_IDENTITY_OUTCOMES = ("unobserved", "ownership-unknown", "changed-registration", "not-delivered")
+
+
+def tree_problems(tree) -> list[str]:
+    """Why a job-owned child's record does not prove that nothing it started outlived it (``common.owned_tree``)."""
+    if not isinstance(tree, dict):
+        return ["no record of the child's owned process tree"]
+    if tree.get("confirmed") is True and tree.get("left_running") == 0:
+        return []
+    if "left_running" not in tree:
+        return [f"what the child left running is unknown: {tree.get('problem') or 'not read'}"]
+    unresolved = "" if tree.get("ended_by_runner") else f"; their end is unresolved: {tree.get('problem') or 'not proved'}"
+    return [f"{tree.get('left_running')} process(es) it started were still running when it ended{unresolved}"]
+
+
+def stop_problems(result: dict, copy: Path, uv_exe: Path, tree=None) -> dict[str, list[str]]:
+    """What the B-stop record must show, check by check (an empty list passes). v0.8.2 Phase 9B-1F: the stop's own outcome
+    (``fresh_copy.stop_outcome``, from the production stop's record and the exit status read through the observed handle)
+    must be ``terminated`` -- the copy's base sync, seen running under its own identity, ended by a stop scoped to it, setup's
+    runner reporting it stopped -- and a stop latch or a ``PIP_STOPPED`` answer is never enough on its own; setup must end
+    as stopped and say so promptly; nothing it started may outlive it, which the parent's Job Object proves (*tree*,
+    ``common.owned_tree``) -- no process list is read; and no readiness may be published."""
     stop = result.get("stop")
     identity, interrupted = [], []
     if not isinstance(stop, dict) or not stop:
@@ -540,34 +588,76 @@ def stop_problems(result: dict, copy: Path, uv_exe: Path) -> dict[str, list[str]
     intended = stop.get("intended")
     if not isinstance(intended, dict):
         intended = {}
+    outcome = stop.get("outcome")
     if not stop.get("observed"):
         identity.append("the copy's base uv sync was never seen running" + (" before the bound ran out" if stop.get("timed_out") else ""))
-    if (intended.get("subcommand") != "sync" or intended.get("offline") is not True
+    if (intended.get("subcommand") != "sync" or intended.get("offline") is not True or intended.get("base_sync") is not True
             or not all(isinstance(intended.get(key), str) and venv_layout.same_path(intended[key], expected)
                        for key, expected in (("program_path", uv_exe), ("project", copy), ("environment", copy / ".venv")))):
         identity.append(f"the command stopped is not the copy's base sync: {intended}")
-    if stop.get("observed") and stop.get("owned_by_setup") is not True:
-        identity.append(f"the process seen ({stop.get('pid')}) was not proved to be one this setup started")
-    if stop.get("running_when_asked") is not True:
-        identity.append("the sync was not running when the stop was asked for (it had already ended)")
-    if stop.get("production_said_running") is not True:
-        identity.append("the production stop did not find that sync running")
-    if "runner_answered" not in stop or stop.get("runner_answered") != stop.get("runner_stopped_code") or stop.get("runner_stopped_code") is None:
-        interrupted.append(f"the setup runner did not report that sync stopped (answered {stop.get('runner_answered')!r})")
+    if outcome in _IDENTITY_OUTCOMES:
+        identity.append(f"the stop is not proved to be of the sync that was seen: {outcome} "
+                        f"(seen {stop.get('identity')}, production found {stop.get('production')})")
+    elif outcome != "terminated":
+        interrupted.append(f"the stop did not end the sync it was asked for: {outcome or 'no outcome recorded'} "
+                           f"(production {stop.get('production')}, exit {stop.get('exit_code')!r})")
     if stop.get("watcher_finished") is not True:
         interrupted.append("the stop's own watcher did not finish")
     if result.get("ok") is not False or result.get("final") != result.get("stopped_message"):
         interrupted.append(f"setup did not end as stopped: {str(result.get('final'))[:120]}")
     elif "asked_at" in stop and isinstance(result.get("seconds"), (int, float)) and result["seconds"] - stop["asked_at"] > 20:
         interrupted.append(f"setup ended {result['seconds'] - stop['asked_at']:.1f} s after the stop")
-    left = result.get("started_by_setup_and_still_running")
-    retired = [] if left == [] else [f"left running: {left}" if left else "no record of what setup left running"]
-    return {"identity": identity, "interrupted": interrupted, "retired": retired,
+    return {"identity": identity, "interrupted": interrupted, "retired": tree_problems(tree),
             "readiness": readiness_problems(result.get("readiness"), expect_ready=False)}
 
 
-def seed_python_identity(copy: Path, env: dict) -> dict:
-    """Prove the copied interpreter's path, pinned BUILD stamp and full runtime version before setup may use it."""
+def cache_miss_problems(result: dict) -> list[str]:
+    """Why Scenario C's offline setup did not show the intended failure (v0.8.2 Phase 9B-1F): setup reached the copy's own base
+    sync, which ran offline and failed; production then asked to download the missing packages and the offline arm refused;
+    no online base sync started; setup ended failed and left no finished installation. A safe refusal earlier than the base
+    sync is not a product defect, but it is not this experiment either: it is named as such."""
+    events = result.get("events")
+    if not isinstance(events, list):
+        return ["no record of what setup ran"]
+    uv = [index for index, event in enumerate(events) if isinstance(event, dict) and isinstance(event.get("uv"), dict)
+          and event["uv"].get("base_sync") is True and event["uv"].get("offline") is True]
+    if not uv:
+        steps = result.get("steps") or []
+        return [f"setup never reached its base package sync (a safe early refusal, not the intended package-cache miss): "
+                f"stopped after {steps[-1][:2] if steps else 'no step'}: {str(result.get('final'))[:160]}"]
+    first = uv[0]
+    problems = []
+    answer = events[first]["uv"].get("answer")
+    if type(answer) is not int or answer == 0:
+        problems.append(f"the offline base sync did not fail (it answered {answer!r})")
+    later = [event for event in events[first + 1:] if isinstance(event, dict)]
+    if not any("consent" in event and event.get("answer") is False for event in later):
+        problems.append("production did not ask to download the missing packages, or the question was not refused")
+    if any(isinstance(event.get("uv"), dict) and event["uv"].get("base_sync") and not event["uv"].get("offline")
+           and not event["uv"].get("refused") for event in later):
+        problems.append("an online base sync was started in the offline arm")
+    if result.get("ok") is not False:
+        problems.append("setup did not end failed")
+    state = (result.get("environment") or {}).get("state")
+    if state not in ("missing-packages", "unproved-files", "absent", "nonrunnable"):
+        problems.append(f"the environment setup left is {state!r}, not an unfinished one")
+    return problems
+
+
+def route_problems(result: dict, python_exists: bool, venv_check) -> list[str]:
+    """Why the next start's route is not the launcher's for the state setup left: the child's own derivation (from the
+    production checks it ran) must be the one this runner derives from the launcher's inputs it observed itself."""
+    _environment = result.get("environment") if isinstance(result.get("environment"), dict) else {}
+    expected = fresh_copy.launcher_route(python_exists, venv_check)
+    if _environment.get("route") != expected:
+        return [f"the copy's record routes the next start to {_environment.get('route')!r}; the launcher's own inputs "
+                f"(interpreter present {python_exists}, --venv-check {venv_check!r}) route it to {expected!r}"]
+    return []
+
+
+def seed_python_identity(copy: Path, env: dict, wrap=None) -> dict:
+    """Prove the copied interpreter's path, pinned BUILD stamp and full runtime version before setup may use it. The probe is
+    an offline arm's process, so it runs inside the per-run boundary when one is given (*wrap*)."""
     _app_modules()
     from shared import app_python, uv_runner
 
@@ -580,8 +670,10 @@ def seed_python_identity(copy: Path, env: dict) -> dict:
     command = ("import os, sys, ssl, venv, ensurepip, tkinter; "
                "assert os.path.samefile(sys.executable, sys.argv[1]); print(sys.version)")
     try:
-        done = subprocess.run([str(python), "-I", "-B", "-c", command, str(python)], cwd=copy, env=env,
-                              capture_output=True, text=True, timeout=30, creationflags=common._NO_WINDOW)
+        argv = [str(python), "-I", "-B", "-c", command, str(python)]
+        if wrap is not None:
+            argv, env = wrap(argv, env)
+        done = subprocess.run(argv, cwd=copy, env=env, capture_output=True, text=True, timeout=30, creationflags=common._NO_WINDOW)
     except (OSError, subprocess.SubprocessError) as exc:
         raise common.Blocked(f"the copied managed Python could not be checked: {exc}") from exc
     version = done.stdout.strip()
@@ -591,10 +683,12 @@ def seed_python_identity(copy: Path, env: dict) -> dict:
 
 
 class Fresh:
-    def __init__(self, run: common.Scenario, scratch: Path) -> None:
+    def __init__(self, run: common.Scenario, scratch: Path, boundary: common.OfflineBoundary | None = None) -> None:
         self.run = run
         self.scratch = scratch
         self.archive_facts: dict = {}
+        #: The per-run egress denial every offline arm runs inside (v0.8.2 Phase 9B-1F); the online arms run without it.
+        self.boundary = boundary
 
     # ------------------------------------------------------------------ the package
     def package(self) -> Path:
@@ -694,9 +788,19 @@ class Fresh:
         return str(python) if python is not None else None
 
     def act(self, label: str, copy: Path, python: str, mode: str, *, offline: bool, name: str, timeout: float, extra=()) -> dict | None:
+        """One step in its own job-owned child. An offline arm runs inside the per-run boundary and is never given consent; an
+        online arm (A's install, C's consented recovery) runs without the boundary and only with its own declared grant. The
+        step stands only when the child exited 0 with its own finished record of this copy, step and interpreter, and the
+        job proves nothing it started outlived it (v0.8.2 Phase 9B-1F). The record is returned with the parent's own
+        observation of the tree as ``result["tree"]``."""
         flags = ["--offline"] if offline else []
+        if offline and "--consent-yes" in extra:
+            raise ValueError("an offline arm is never given download consent")
+        if offline and self.boundary is None:
+            raise common.Blocked(f"{label} is an offline arm and no per-run offline boundary was given: {common.NO_BOUNDARY}")
         record = self.run.child(label, HERE / "fresh_copy.py", ["--copy", str(copy), "--mode", mode, *flags, *extra], timeout=timeout,
-                                env=self.env(name, offline=offline), python=python, exact_env=True)
+                                env=self.env(name, offline=offline), python=python, exact_env=True, job=True,
+                                wrap=self.boundary.wrap if offline else None)
         _app_modules()
         from shared import venv_layout
 
@@ -707,20 +811,29 @@ class Fresh:
                             and all(isinstance(result.get(key), str) and venv_layout.same_path(result[key], expected)
                                     for key, expected in (("python", python), ("copy", copy), ("app_root", copy))))
         exited_cleanly = record.get("ended") == "exited" and type(record.get("exit")) is int and record["exit"] == 0
+        left = tree_problems(record.get("tree"))
         if not (exited_cleanly and result.get("finished") is True and correct_identity
-                and "error" not in result and "refused" not in result):
+                and "error" not in result and "refused" not in result) or (left and "--stop-at-base-sync" not in extra):
             self.run.check(f"{label}: the step ran and left a record", False,
-                           result.get("error") or result.get("refused") or record.get("no_result")
+                           result.get("error") or result.get("refused") or record.get("no_result") or "; ".join(left)
                            or f"{record.get('ended')}, exit {record.get('exit')}, copy/step identity matched: {correct_identity}")
             return None
-        return result
+        return {**result, "tree": record.get("tree")}
 
-    def venv_check(self, copy: Path, name: str) -> int | None:
+    def venv_check(self, copy: Path, name: str) -> int | str | None:
+        """What the launcher asks first (``.venv\\Scripts\\python.exe bootstrap.py --venv-check``): ``None`` when that interpreter
+        is not there (the launcher's first run), its exit code, or why it did not answer -- an interpreter that cannot start is
+        a repair to the launcher, never a pass."""
         python = copy / ".venv" / "Scripts" / "python.exe"
         if not python.is_file():
             return None
-        return subprocess.run([str(python), str(copy / "scripts" / "shared" / "bootstrap.py"), "--venv-check"], cwd=copy,
-                              env=self.env(name, offline=True), capture_output=True, timeout=300, creationflags=0x08000000).returncode
+        argv, env = [str(python), str(copy / "scripts" / "shared" / "bootstrap.py"), "--venv-check"], self.env(name, offline=True)
+        if self.boundary is not None:  # an offline probe: inside the per-run boundary like every offline arm
+            argv, env = self.boundary.wrap(argv, env)
+        try:
+            return subprocess.run(argv, cwd=copy, env=env, capture_output=True, timeout=300, creationflags=0x08000000).returncode
+        except (OSError, subprocess.SubprocessError) as exc:
+            return f"did not start: {type(exc).__name__}"
 
     def seed(self, source: Path, target: Path, name: str, *, cache: bool) -> dict:
         """Give a new extraction what A verified, never more: stage 0's outputs (the pinned uv, the Python archive in the app's
@@ -762,7 +875,8 @@ class Fresh:
         if uv_runner.file_sha256(uv_runner.mirror_archive(target, WINDOWS)) != pins.python_sha256:
             raise common.Blocked("the copied Python archive does not match the pinned SHA-256")
         proved = {"uv": "the pinned uv", "python archive": "the pinned archive",
-                  "managed python": seed_python_identity(target, self.env(name, offline=True))}
+                  "managed python": seed_python_identity(target, self.env(name, offline=True),
+                                                         self.boundary.wrap if self.boundary is not None else None)}
         transplanted = [name for name in (".venv", ".venv-engines", "files/runtime-data/environment-profile.json",
                                           "files/runtime-data/ffmpeg-state.json") if os.path.lexists(target / name)]
         return {"copied": copied, "proved": proved, "transplanted": transplanted}
@@ -926,14 +1040,13 @@ class Fresh:
         python = str(app_python.managed(copy, platform=WINDOWS))
         stopped = self.act("B-stop", copy, python, "install", offline=True, name=name, timeout=1800, extra=["--stop-at-base-sync", "600"])
         if stopped is not None:
-            judged = stop_problems(stopped, copy, uv_runner.uv_exe(copy, WINDOWS))
+            judged = stop_problems(stopped, copy, uv_runner.uv_exe(copy, WINDOWS), tree=stopped.get("tree"))
             run.check("B: setup was stopped while its own base uv sync was running, through the production stop", not judged["identity"],
                       judged["identity"] or stopped.get("stop"))
             run.check("B: the stop ended that sync, and setup ended as stopped and said so, promptly", not judged["interrupted"],
                       judged["interrupted"] or f"{stopped['final'][:80]}")
             run.check("B: nothing the stopped setup started was left running", not judged["retired"],
-                      judged["retired"] or {"before setup": stopped.get("children_before_setup"),
-                                            "at once": stopped.get("started_by_setup_and_running_when_it_returned")})
+                      judged["retired"] or {"job": stopped.get("tree")})
             run.check("B: the stopped setup published no readiness (no receipt, no import proof)", not judged["readiness"],
                       judged["readiness"] or stopped.get("readiness"))
             run.check("B: the copy-side offline controls held while setup was stopped", not offline_problems(stopped), offline_problems(stopped) or "offline")
@@ -946,6 +1059,11 @@ class Fresh:
             run.check("B: the environment check says it can launch", self.venv_check(copy, name) == 0, self.venv_check(copy, name))
 
     def third(self, archive: Path, first: Path) -> None:
+        """Scenario C (v0.8.2 Phase 9B-1F): offline with nothing to reuse, setup must fail at its package step -- the intended
+        failure, told apart from a safe refusal earlier -- and publish nothing; the state it left is classified and the next
+        start follows the launcher's own route for that state (first run, repair, or the launch path), headless. Offline that
+        start refuses honestly; with the network back and the download agreed to it must finish, and the result is proved
+        ready by every proof, not by its files. A PASS needs both the intended failure and the actual recovery."""
         run, name = self.run, "C"
         copy = self.extract(archive, name)
         seeded = self.seed(first, copy, name, cache=False)
@@ -955,8 +1073,9 @@ class Fresh:
         run.check("C: seeded with stage 0's outputs only: no package cache, FFmpeg or sentence data",
                   not seeded["transplanted"] and len(seeded["copied"]) == 3 and seeded["proved"]["uv"] == "the pinned uv"
                   and seeded["proved"]["python archive"] == "the pinned archive", seeded)
-        python = str(app_python.managed(copy, platform=WINDOWS))
-        failed = self.act("C-offline", copy, python, "install", offline=True, name=name, timeout=1800)
+        managed = str(app_python.managed(copy, platform=WINDOWS))
+        venv = str(copy / ".venv" / "Scripts" / "python.exe")
+        failed = self.act("C-offline", copy, managed, "install", offline=True, name=name, timeout=1800)
         if failed is None:
             return
         run.check("C: offline and with no package cache, setup fails and says so", failed["ok"] is False and bool(failed["final"].strip()),
@@ -966,43 +1085,71 @@ class Fresh:
         run.check("C: the copy-side offline controls held (download consent was refused)", not offline_problems(failed),
                   offline_problems(failed) or {"refused": failed.get("consent_asked")})
         run.check("C: the setup log is there to read", any((copy / "files" / "runtime-data" / "logs").glob("setup_*.log")), "")
-        # ``--venv-check`` answers only whether the environment's Python can run; whether the installation is finished is decided by
-        # the launch that follows it. So the next start is what is asked, with the launch path's own functions (fresh_copy.py).
-        venv = str(copy / ".venv" / "Scripts" / "python.exe")
-        if not run.check("C: the failed setup left an environment whose Python runs", self.venv_check(copy, name) == 0, self.venv_check(copy, name)):
-            return
-        offline = self.act("C-next-start-offline", copy, venv, "next-start", offline=True, name=name, timeout=1800)
+        missed = cache_miss_problems(failed)
+        run.check("C: setup reached its base package sync and failed there for want of the package cache (the intended failure)",
+                  not missed, missed or {"events": failed.get("events", [])[:6]})
+        environment = failed.get("environment") if isinstance(failed.get("environment"), dict) else {}
+        run.check("C: the state the failed setup left is recorded, and it is not a finished installation",
+                  environment.get("state") in fresh_copy.ENVIRONMENT_STATES and environment.get("state") != "ready",
+                  {key: environment.get(key) for key in ("state", "venv", "python", "runs", "health", "venv_check", "modules_present")})
+        exists, answer = Path(venv).is_file(), self.venv_check(copy, name)
+        route = fresh_copy.launcher_route(exists, answer)
+        wrong = route_problems(failed, exists, answer)
+        run.check("C: the next start takes the launcher's own route for that state", not wrong,
+                  wrong or {"state": environment.get("state"), "route": route, "venv-check": answer})
+        # The launcher runs its launch path on the environment's own Python, and a first run or a repair on the app's own.
+        offline = self.act("C-next-start-offline", copy, venv if route == "launch-only" else managed, "next-start", offline=True,
+                           name=name, timeout=1800)
         if offline is not None:
             before, after = offline["before"], offline["after"]
             run.check("C: (headless) the next start does not take the failed setup for a finished installation",
-                      before["requirements_current"] is False and before["modules_present"] is False, before)
+                      offline.get("route") == route and before["requirements_current"] is False and before["modules_present"] is False,
+                      {"route": offline.get("route"), "before": before})
             run.check("C: (headless) still offline it cannot finish, says so, and records nothing as installed", offline["reconciled"] is False
                       and bool(offline["message"].strip()) and after["requirements_current"] is False and after["modules_present"] is False
                       and not readiness_problems(after.get("readiness"), expect_ready=False), {"message": offline["message"], "after": after})
             run.check("C: (headless) FFmpeg is said to be unavailable, with the reason", offline["ffmpeg_ready"] is False
                       and bool(offline["ffmpeg_notice"].strip()), offline["ffmpeg_notice"][:200])
             run.check("C: (headless) the copy-side offline controls held on the next start", not offline_problems(offline), offline_problems(offline) or "offline")
-        tools = self.act("C-tools", copy, venv, "tools", offline=True, name=name, timeout=600)
-        if tools is not None:
-            run.check("C: as its message says, the application still opens: the launcher builds all six tools with no error",
-                      Path(tools["output_base"]).is_relative_to(run.root) and len(tools["offered"]) == 6 and all(shown for _key, shown in tools["visited"])
-                      and not tools["errors"] and not tools["output_created"], {"offered": tools["offered"], "errors": tools["errors"][:2]})
-        online = self.act("C-next-start-online", copy, venv, "next-start", offline=False, name=name, timeout=5400, extra=["--consent-yes"])
+        if route == "launch-only":
+            # Only the launch path opens the application on an unfinished installation: a first run or a repair does not.
+            tools = self.act("C-tools", copy, venv, "tools", offline=True, name=name, timeout=600)
+            if tools is not None:
+                run.check("C: as its message says, the application still opens: the launcher builds all six tools with no error",
+                          Path(tools["output_base"]).is_relative_to(run.root) and len(tools["offered"]) == 6 and all(shown for _key, shown in tools["visited"])
+                          and not tools["errors"] and not tools["output_created"], {"offered": tools["offered"], "errors": tools["errors"][:2]})
+        # The network is back: the launcher decides again from what is there now.
+        exists, answer = Path(venv).is_file(), self.venv_check(copy, name)
+        recovery = fresh_copy.launcher_route(exists, answer)
+        online = self.act("C-next-start-online", copy, venv if recovery == "launch-only" else managed, "next-start", offline=False,
+                          name=name, timeout=5400, extra=["--consent-yes"])
         if online is None:
             return
         after = online["after"]
         run.check("C: (headless) with the network back and the download agreed to, the next start finishes the installation by itself",
-                  online["reconciled"] is True and after["requirements_current"] is True and after["modules_present"] is True
-                  and online["imports_proved"][0] is True and bool(online.get("consent_asked")),
-                  {"message": online["message"], "after": after, "imports": online["imports_proved"], "asked": online.get("consent_asked"),
-                   "seconds": online["seconds"]})
+                  online.get("route") == recovery and online["reconciled"] is True and after["requirements_current"] is True
+                  and after["modules_present"] is True and online["imports_proved"][0] is True and bool(online.get("consent_asked")),
+                  {"route": online.get("route"), "message": online["message"], "after": after, "imports": online["imports_proved"],
+                   "asked": online.get("consent_asked"), "seconds": online["seconds"]})
         run.check("C: and FFmpeg is the app's own again, proved", online["ffmpeg_ready"] is True, online["ffmpeg_notice"] or "ready")
         status = self.act("C-status", copy, venv, "status", offline=True, name=name, timeout=600)
         if status is not None:
             run.check("C: the recovered environment imports what the app needs and its FFmpeg is inside its folder",
                       all(value is True for value in status["imports"].values()) and status["ffmpeg_verified"]
-                      and Path(status["ffmpeg"]).resolve().is_relative_to(copy), {"imports": status["imports"], "ffmpeg": status["ffmpeg"],
-                                                                                   "sentence data": status["sentence_data_problem"] or "in place"})
+                      and Path(status["ffmpeg"]).resolve().is_relative_to(copy), {"imports": status["imports"], "ffmpeg": status["ffmpeg"]})
+            ready = readiness_problems(status.get("readiness"), expect_ready=True, copy=copy)
+            state = (status.get("environment") or {}).get("state")
+            check = self.venv_check(copy, name)
+            if state != "ready":
+                ready.append(f"the environment is {state!r}, not ready")
+            if check != 0:
+                ready.append(f"the launcher's own check answers {check!r}, not 0")
+            run.check("C: after recovery the environment is ready by every proof: the copy's managed interpreter, the current lock, "
+                      "its receipt and import proof, the user profile, and the launcher's own check", not ready,
+                      ready or {"state": state, "venv-check": check, "readiness": status.get("readiness")})
+            deferred = status.get("sentence_data_problem")
+            run.check("C: the sentence data is in place or its deferral is said", isinstance(deferred, str),
+                      {"sentence data": (f"deferred: {deferred}" if deferred else "in place") if isinstance(deferred, str) else deferred})
 
 
 def prerequisites(repo: Path) -> list[str]:
@@ -1034,13 +1181,24 @@ def body(run: common.Scenario) -> None:
     temp = Path(os.environ["TEMP"]).resolve()
     if "act-gate" not in temp.parts:
         raise common.Blocked(f"TEMP is {temp}, not the gate's own scratch: run this through verify.py so its folders are owned and removed by the gate")
+    # v0.8.2 Phase 9B-1F: A's repair, B and C's offline steps need a per-run egress denial that binds native processes and their
+    # descendants, proved before anything runs; without one the scenario is BLOCKED here, before anything is packaged or
+    # downloaded. The online arms (stage 0 and A's install, C's consented recovery) run outside it with --network online-setup.
+    boundary, why = common.offline_boundary()
+    if boundary is None:
+        raise common.Blocked(f"the offline arms (A's repair, B and C) cannot run: {why}; nothing was packaged or downloaded")
+    proof = boundary.prove(run.root / "boundary")
+    unproved = common.boundary_proof_problems(proof)
+    if unproved:
+        raise common.Blocked(f"the per-run offline boundary {getattr(boundary, 'name', '?')!r} was not proved: {unproved}")
     scratch = temp.parent / "fw"
     scratch.mkdir()
-    facts = {"elevated": bool(ctypes.windll.shell32.IsUserAnAdmin()), "scratch": str(scratch), "long_paths": long_paths_enabled()}
+    facts = {"elevated": bool(ctypes.windll.shell32.IsUserAnAdmin()), "scratch": str(scratch), "long_paths": long_paths_enabled(),
+             "offline_boundary": proof}
     identity = run.identity(**facts)
     run.log(f"identity: HEAD {identity['head']}, elevated {identity['elevated']}, scratch {scratch}")
     run.check("this run is not elevated: setup needs no administrator rights", not identity["elevated"], identity["elevated"])
-    fresh = Fresh(run, scratch)
+    fresh = Fresh(run, scratch, boundary)
     archive = fresh.package()
     run.identity(**facts, archive=fresh.archive_facts)  # the qualified archive is named beside the HEAD the gate checks
     if archive is None or run.args.smoke:
