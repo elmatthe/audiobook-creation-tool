@@ -27,6 +27,7 @@ KX-3(a), the phoneme and seeded-PCM parity) are ``test_macos_p2_kokoro_real.py``
 
 from __future__ import annotations
 
+import collections
 import json
 import os
 import signal
@@ -185,12 +186,45 @@ def test_a_worker_is_a_contained_class_a_child_that_loads_once_and_returns_valid
     assert [r["op"] for r in stub.requests()] == ["load", "synth"]
 
 
+def _assert_library_output_isolated(host, monkeypatch):
+    reader_at_chatter = threading.Event()
+    allow_append = threading.Event()
+    observed = threading.Event()
+    protocol = []
+    parse = hosts.parse_event
+
+    class DelayedTail(collections.deque):
+        def append(self, line):
+            if "chatter" in line:
+                reader_at_chatter.set()
+                allow_append.wait()
+                super().append(line)
+                observed.set()
+            else:
+                super().append(line)
+
+    def parse_protocol(line):
+        protocol.append(line)
+        return parse(line)
+
+    monkeypatch.setattr(host, "_stderr", DelayedTail(maxlen=host._stderr.maxlen))
+    monkeypatch.setattr(hosts, "parse_event", parse_protocol)
+    try:
+        host.load({"lang_code": "a"})
+        result = host.synthesize(_request())
+        assert reader_at_chatter.wait(5), "the stderr reader reached the library's noise"
+        assert result.pcm.dtype == np.float32 and result.pcm.size == 240 * len(_request()["text"])
+        assert not observed.is_set() and not any("chatter" in line for line in host._stderr)
+    finally:
+        allow_append.set()
+    assert observed.wait(5), "the stderr reader appended the noise"
+    assert any("chatter" in line for line in host._stderr)
+    assert protocol and not any("chatter" in line for line in protocol)
+
+
 @POSIX
-def test_library_output_never_reaches_the_protocol(stub):
-    host = stub("noise")
-    host.load({"lang_code": "a"})
-    assert host.synthesize(_request()).pcm.size > 0
-    assert any("chatter" in line for line in host._stderr), "library output is kept with stderr, not parsed"
+def test_library_output_never_reaches_the_protocol(stub, monkeypatch):
+    _assert_library_output_isolated(stub("noise"), monkeypatch)
 
 
 @POSIX
@@ -493,7 +527,7 @@ def _until(condition, seconds: float) -> bool:
 
 
 @WINDOWS
-def test_windows_the_worker_runs_in_a_job_of_its_own_loads_once_and_returns_validated_pcm(stub):
+def test_windows_the_worker_runs_in_a_job_of_its_own_loads_once_and_returns_validated_pcm(stub, monkeypatch):
     host = stub()
     first = host.load({"lang_code": "a"})
     assert first["reused"] is False and first["worker_start"] == 1
@@ -505,6 +539,8 @@ def test_windows_the_worker_runs_in_a_job_of_its_own_loads_once_and_returns_vali
     assert result.pcm.dtype == np.float32 and result.pcm.size == 240 * len("Hello there.")
     assert result.phonemes == [".ereht olleH"]
     assert not list(Path(host._scratch).glob("*")), "the chunk's file is removed once read"
+    host.close("check stderr on a new worker")
+    _assert_library_output_isolated(stub("noise"), monkeypatch)
 
 
 @WINDOWS

@@ -755,16 +755,25 @@ def test_the_release_packager_can_never_reach_the_archive():
 
 
 def test_no_archived_path_appears_in_the_built_release_file_list(tmp_path):
-    """Proved by walking the packager's own scope, without building a release."""
+    """Check the committed release selection, including a tracked copy of the retired layout."""
     from shared import release
+    from test_release_packaging import fake_repo, git
 
-    members = [
-        path.relative_to(release.SCRIPTS_DIR)
-        for path in sorted(release.SCRIPTS_DIR.rglob("*"))
-        if path.is_file() and not release._is_excluded(path.relative_to(release.SCRIPTS_DIR))
-    ]
-    assert members
-    assert not [member for member in members if "archived-code" in member.parts]
+    root = fake_repo(tmp_path / "repo")
+    retired = f"{ARCHIVE.relative_to(REPO_ROOT).as_posix()}/epub2tts.py"
+    old_module = root / retired
+    old_module.parent.mkdir(parents=True, exist_ok=True)
+    old_module.write_bytes(b"# retired module fixture\n")
+    git(root, "add", "-f", "--", retired)
+    git(root, "commit", "-q", "-m", "plant archived EPUB code")
+    assert git(root, "ls-files", "--", retired).strip() == retired
+
+    for repo in (REPO_ROOT, root):
+        selection = release.select(repo, release.resolve_commit(repo))
+        for members in selection.members.values():
+            names = {member.name for member in members}
+            assert "scripts/launcher.py" in names
+            assert not [name for name in names if "archived-code" in name.split("/")], names
 
 
 # --------------------------------------------------------------------------- #

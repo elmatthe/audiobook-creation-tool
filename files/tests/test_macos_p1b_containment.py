@@ -386,6 +386,7 @@ KX9_ALLOWED = {
     ("shared/long_paths.py", "_spawn_probe"): "Windows only: the long-path probe",
     ("shared/long_paths.py", "_probe"): "Windows only: the long-path probe",
     ("shared/release.py", "_git"): "developer packaging; never run by the app",
+    ("shared/release.py", "toolchain"): "developer packaging and qualification evidence: git --version",
     ("tts/chatterbox_synth.py", "build_reference_clip"): "TTS: P3A (Chatterbox) owns this FFmpeg call",
     ("tts/generate_voice_samples.py", "measure_final_artifact"): "TTS sample generation (P2/P3A); developer tool",
     ("tts/generate_voice_samples.py", "_git_commit_sha"): "TTS sample generation; developer tool",
