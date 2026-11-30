@@ -196,9 +196,12 @@ group, survivors reported). A direct `python -m pytest <module>` from the reposi
 guarded groups run only through the gate. The 56 native journeys take over mouse and keyboard; a locked desktop is BLOCKED. Scratch is
 repository-contained (`files/run-temp/`) except the approved `%TEMP%\act-gate`. Feature changes are recorded in `files/dev-work/feature-map/` and
 `coverage.json`. Test rules that bite: AST guards, not substring guards; Windows tests must skip, never fail, on macOS. Since v0.8.2
-Phase 9B-1F the `fresh-windows` and `optional-engines` gates check exact names, child outcomes and candidate identity. Independent
-review found unresolved evidence and offline launch gaps. Both scenarios require strict native offline enforcement and are BLOCKED.
-The owner approved a later inert AppContainer feasibility attempt as a direction. Its execution and native qualification are separate.
+Phase 9B-1F the `fresh-windows` and `optional-engines` gates check exact names, child outcomes and candidate identity; since Phase
+9B-1S (awaiting independent re-verification) both acceptance paths also judge what the retained facts say
+(`helpers/scenario_semantics.py`, semantic contracts `fresh-windows/1` and `optional-engines/1`), and a sealed quick PASS reads PASS on
+its own static-check evidence. Both scenarios require strict native offline enforcement and are BLOCKED; the desktop launch's offline
+routing (9B-1F-B2) is still owed. The owner approved a later inert AppContainer feasibility attempt as a direction. Its execution and
+native qualification are separate.
 
 ## 9. Documentation and workspace conventions (Implemented)
 

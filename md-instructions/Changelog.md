@@ -31,6 +31,19 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Changed (developers: qualification evidence and the scoped setup stop, v0.8.2 Phase 9B-1S, 2026-11-30; HOME-PC, agent-verified with routine tests, not yet independently re-verified; the app's behaviour is unchanged for every user path)**
+- The `fresh-windows` and `optional-engines` qualifications are judged by what their retained evidence says, not only by its
+  shape: the gate and the later reader of a sealed run apply the same checks to every recorded fact, and a record that contradicts
+  itself is refused. Older passing records stay as history and qualify nothing now.
+- A stop of setup aimed at one observed package step (used only by the qualification) ends that step with an exit code of its own,
+  after holding everything it started, so its outcome can be told from the step ending by itself. The window's Stop is unchanged.
+- Scenario C's intended failure is credited only when production itself recognized the missing package cache in that step's own
+  output and the download question followed it directly, refused; the next start is judged by the state it found.
+- `optional-engines` reaches each protected model and reference file only through real folders from the app's folder, keeps both
+  full readings and the Chatterbox cache's own inventory before and after, with the receipts' digests and locks.
+- A quick verification run reads back as PASS from its own sealed static checks (it previously read INVALID because it runs no tests).
+- Both qualifications stay BLOCKED until an approved per-run offline boundary exists; the desktop launch's offline routing is still owed.
+
 **Fixed (developer qualification evidence, v0.8.2 independent Phase 9B-1F review, 2026-11-29)**
 - The gate rejects malformed check names, child labels, verdict status and archive binding with diagnostics. Initial and retained verdict readers refuse a junction at the scenario evidence root.
 - Independent review found further evidence and containment gaps. Fresh Windows and optional engines remain blocked pending correction and independently proved strict native offline enforcement. The owner approved the direction for a later inert AppContainer feasibility attempt and the subsequent 38-file hash scope. See the [independent review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1f-independent-re-verification).
