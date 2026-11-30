@@ -305,6 +305,8 @@ def stop_outcome(stop) -> str:
         return "target-mismatch"
     if production.get("running") is not True:
         return "exited-independently"
+    if stop.get("production_said_running") is not True:
+        return "not-delivered"
     termination = production.get("termination")
     if not isinstance(termination, dict) or termination.get("requested") is not True:
         return "termination-not-requested"
@@ -319,9 +321,11 @@ def stop_outcome(stop) -> str:
         if termination.get("error") == ACCESS_DENIED and code != STOP_EXIT_CODE:
             return "completed" if code == 0 else "exited-independently"
         return "termination-failed"
+    if type(termination.get("error")) is not int or termination["error"] != 0:
+        return "termination-failed"
     if code != STOP_EXIT_CODE:
         return "attribution-unresolved"
-    if not _is_int(stop.get("runner_stopped_code")) or stop.get("runner_answered") != stop.get("runner_stopped_code"):
+    if not all(_is_int(stop.get(key)) and stop[key] == PIP_STOPPED for key in ("runner_stopped_code", "runner_answered")):
         return "not-reported-stopped"
     return TERMINATED
 
@@ -374,6 +378,9 @@ def stop_problems(result: dict, copy, uv_exe, tree=None) -> dict[str, list[str]]
 #: What uv prints (lower-cased) when an offline run needed a file its cache does not hold: production's own interpretation
 #: (``uv_runner.OFFLINE_MISSING_MARKERS``; a routine test holds the two equal).
 OFFLINE_MISSING_MARKERS = ("network connectivity is disabled", "wasn't found in the cache", "not found in the cache")
+BASE_CACHE_MISS_QUESTION = ("Some of the app's Python packages are not kept on this computer yet, "
+                            "so they cannot be installed offline.")
+WINDOWS_UV = r"files\runtime-data\uv\uv.exe"
 
 
 def cache_miss_problems(result: dict) -> list[str]:
@@ -397,9 +404,12 @@ def cache_miss_problems(result: dict) -> list[str]:
     problems = []
     if [event.get("seq") for event in events] != list(range(len(events))):
         problems.append("the events do not carry their order (seq 0, 1, 2, ...): their sequence cannot be judged")
-    syncs = [(index, event["uv"]) for index, event in enumerate(events) if isinstance(event.get("uv"), dict)
-             and event["uv"].get("base_sync") is True]
-    if any(sync.get("offline") is not True for _index, sync in syncs):
+    commands = [(index, event["uv"]) for index, event in enumerate(events) if isinstance(event.get("uv"), dict)]
+    if [command for _index, command in commands] != result.get("uv_commands"):
+        problems.append("the ordered events disagree with the recorded uv commands")
+    syncs = [(index, command) for index, command in commands if command.get("base_sync") is True]
+    if any(command.get("offline") is not True for _index, command in commands
+           if command.get("subcommand") == "sync" or command.get("base_sync") is True):
         problems.append("a base sync that could go online was started or asked for in the offline arm")
     offline = [(index, sync) for index, sync in syncs if sync.get("offline") is True]
     if not offline:
@@ -408,6 +418,13 @@ def cache_miss_problems(result: dict) -> list[str]:
                            f"miss): stopped after {steps[-1][:2] if steps and isinstance(steps[-1], list) else 'no step'}: "
                            f"{str(result.get('final'))[:160]}"]
     first, sync = offline[0]
+    copy = result.get("copy")
+    if (not _text(copy) or sync.get("subcommand") != "sync"
+            or not same_path(sync.get("program_path"), ntpath.join(copy, WINDOWS_UV))
+            or not same_path(sync.get("project"), copy)
+            or not same_path(sync.get("environment"), ntpath.join(copy, ".venv"))
+            or sync.get("refused") is True):
+        problems.append("the command credited with the cache miss is not the copy's base sync")
     answer = sync.get("answer")
     if not _is_int(answer) or answer <= 0:
         problems.append(f"the offline base sync did not fail with an exit status of uv's own (it answered {answer!r})")
@@ -417,11 +434,14 @@ def cache_miss_problems(result: dict) -> list[str]:
             or marker not in line.lower()):
         problems.append(f"production did not recognize a package-cache miss in that sync's own output: {diagnosis or 'not recorded'}")
     following = events[first + 1] if first + 1 < len(events) else {}
-    if "consent" not in following or following.get("after_uv") != events[first].get("seq") or following.get("answer") is not False:
+    if (following.get("consent") != BASE_CACHE_MISS_QUESTION or following.get("after_uv") != events[first].get("seq")
+            or following.get("answer") is not False):
         problems.append("the download question production asks after a package-cache miss did not follow that sync directly, "
                         f"refused: {following or 'nothing followed it'}")
     if len(offline) > 1:
         problems.append(f"setup ran {len(offline)} base syncs; only the one that failed for want of the cache is this experiment")
+    if any(index > first and command.get("subcommand") == "sync" for index, command in commands):
+        problems.append("another sync followed the intended offline failure")
     if any("consent" in event and event.get("answer") is not False for event in events):
         problems.append("a download was agreed to in the offline arm")
     if result.get("ok") is not False:
@@ -730,11 +750,10 @@ def _fw_package(j: _Judge) -> None:
             launchers, "package")
     engines = {n.split("/")[3] for n in members if n.startswith("scripts/tts/engines/") and n.count("/") == 4
                and n.endswith(("/pyproject.toml", "/uv.lock"))}
-    unpaired = [e for e in engines if not all(f"scripts/tts/engines/{e}/{f}" in members for f in ("pyproject.toml", "uv.lock"))]
     projects = [f"not shipped: {n}" for n in ("pyproject.toml", "uv.lock") if n not in members]
-    projects += [f"an engine without its project and lock: {e}" for e in sorted(unpaired)]
-    if not engines:
-        projects.append("no engine project ships")
+    for engine in sorted(engines | set(WINDOWS_ENGINES)):
+        if not all(f"scripts/tts/engines/{engine}/{name}" in members for name in ("pyproject.toml", "uv.lock")):
+            projects.append(f"an engine without its project and lock: {engine}")
     j.claim("package: the root project and every engine's own project and lock ship", projects, "package")
     binding = _dict(archive.get("candidate_binding"))
     candidate = []

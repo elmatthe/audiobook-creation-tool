@@ -28599,6 +28599,22 @@
           },
           {
             "kind": "behavior",
+            "test": "files/tests/test_quick_run_reader.py::test_a_self_consistent_but_incomplete_static_plan_is_invalid"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_the_stopped_operation_must_agree_with_the_production_result"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_cache_miss_evidence_is_bound_to_the_exact_offline_command_and_question"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[engine-project-and-lock-missing]"
+          },
+          {
+            "kind": "behavior",
             "test": "files/tests/test_quick_run_reader.py::test_a_plan_changed_after_the_seal_is_refused_as_any_sealed_file_is"
           },
           {

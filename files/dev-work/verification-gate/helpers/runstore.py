@@ -490,6 +490,8 @@ def _quick_problems(directory: Path, results: dict) -> list[str]:
             or any(check not in execution_plan.STATIC_CHECKS for check in static)):
         problems.append(f"the quick plan names no known static checks: {static!r}")
         static = [check for check in static if isinstance(check, str)] if isinstance(static, list) else []
+    elif tuple(static) != execution_plan.STATIC_CHECKS:
+        problems.append("the quick plan does not contain the fixed static checks in their resolved order")
     if plan.get("ordinary") != [] or plan.get("guarded") != {} or plan.get("journeys") != [] or plan.get("scenario") is not None:
         problems.append("the quick plan selects tests, journeys or a scenario: "
                         f"{ {key: plan.get(key) for key in ('ordinary', 'guarded', 'journeys', 'scenario')} }")

@@ -116,6 +116,13 @@ def test_a_quick_pass_without_its_own_legitimate_evidence_reads_invalid(tmp_path
     assert status["status"] == "INVALID" and any(fragment in problem for problem in status["problems"]), status["problems"]
 
 
+def test_a_self_consistent_but_incomplete_static_plan_is_invalid(tmp_path):
+    static = ["docs"]
+    directory = _sealed(tmp_path, plan=dict(_plan(), static_checks=static), checks=_checks(static))
+    status = _gate().runstore.read_run_status(directory)
+    assert status["status"] == "INVALID" and any("fixed static checks" in p for p in status["problems"])
+
+
 def test_a_plan_changed_after_the_seal_is_refused_as_any_sealed_file_is(tmp_path):
     directory = _sealed(tmp_path)
     plan = json.loads((directory / "selection.json").read_text(encoding="utf-8"))

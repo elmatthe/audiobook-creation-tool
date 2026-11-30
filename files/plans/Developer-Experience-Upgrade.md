@@ -1,6 +1,7 @@
 # Audiobook Creation Tool — v0.8.2 Developer Experience Upgrade
 
 > Active implementation plan. Authoritative location since v0.8.2 Phase 0A: `files/plans/Developer-Experience-Upgrade.md` (moved from `md-instructions/`; no other active copy exists).
+> **Revision 30 (2026-11-30, independent Phase 9B-1S):** Source and routine baseline acceptance withheld over scoped stop ownership and optional-engine protected file identity and path integrity. Scenario C and the quick reader passed bounded re-verification. Both native scenarios remain BLOCKED. See the [independent review](ACT-v0.8.2-Phase9A-Review.md#phase-9b-1s-independent-re-verification).
 > **Revision 29 (2026-11-30, Phase 9B-1S):** semantic qualification integrity is implemented (agent-verified with routine evidence, awaiting Codex's re-verification): both acceptance paths judge what the retained facts say, operation-bound stop attribution, the intended cache miss and state-aware recovery, protected paths and both content readings retained, and the quick-mode retained reader. 9B-1F-B2 and the boundary lifecycle stay outstanding; both scenarios BLOCKED. See section 9.
 > **Revision 28 (2026-11-29, independent Phase 9B-1F):** Source and routine baseline acceptance withheld. Records the remaining evidence and offline launch defects, approved AppContainer feasibility direction and protected-content scope, and the reduced 9A-07 admission boundary. See section 9.
 
@@ -1625,6 +1626,12 @@ A separately approved Phase 9B-2 inert admission implementation can proceed with
 - **Quick reader:** a sealed quick PASS reads PASS only on its own sealed static-check evidence; every other mode still needs executed tests.
 - **Verification:** focused `aba6` PASS on the committed candidate (510 tests) and `b681` PASS (`26ab` RED and `3bdb` FAIL kept), quick `24a0` PASS and read back PASS; 24 one-change mutants killed with a passing no-change control; formal gate time about 3.0 minutes (177.6 s over these five runs).
 - **Outstanding, unchanged scope:** 9B-1F-B2 (the desktop launch outside `OfflineBoundary.wrap`) and the boundary lifecycle; the AppContainer feasibility attempt; Phase 9B-2 (reduced 9A-07 admission); every native, full or qualification run; release archives; any security or networking change.
+
+#### Phase 9B-1S independent disposition (Revision 30)
+
+The original semantic contradictions are refused. Independent checks reproduced and corrected an incomplete archive project pair set, inconsistent stop results, an unbound Scenario C command or consent and an incomplete quick plan. Toolhelp-derived descendant ownership, independent production pin and lock anchoring, and protected path replacement remain material defects. See the [independent review](ACT-v0.8.2-Phase9A-Review.md#phase-9b-1s-independent-re-verification).
+
+Return to planning and keep both native scenarios BLOCKED and native qualification NOT RUN. The conditional Phase 9B-2 recommendation is withheld. Reduced admission is a separate inert-testable design. B2, the native offline boundary lifecycle and the separately authorized AppContainer feasibility attempt remain prerequisites to affected native execution. The macOS machine-common lock location still needs owner approval.
 
 ## Native acceptance matrix
 

@@ -1255,14 +1255,15 @@ def test_the_real_seams_record_the_cache_miss_and_the_question_it_leads_to_in_or
     fc.ConsentSeam(boot, answer=False, events=events).install()
     assert boot._pip(*_uv_venv(copy), lambda text: None) == 2
     assert boot._pip(*_base_sync(copy), lambda text: None) == 2
-    assert boot._ask_download_consent(lambda text: None, "Some of the app's Python packages are not kept") is False
+    question = "Some of the app's Python packages are not kept on this computer yet, so they cannot be installed offline."
+    assert boot._ask_download_consent(lambda text: None, question) is False
     assert [event["seq"] for event in events] == [0, 1, 2]
     assert events[1]["uv"]["cache_miss"] == {"recognized": True, "marker": "network connectivity is disabled", "line": line}
-    assert events[2] == {"seq": 2, "consent": "Some of the app's Python packages are not kept", "answer": False, "after_uv": 1}
+    assert events[2] == {"seq": 2, "consent": question, "answer": False, "after_uv": 1}
     built = _failed_setup()["events"]
     assert [sorted(event) for event in events] == [sorted(event) for event in built]
     assert sorted(events[1]["uv"]) == sorted(built[1]["uv"]) and seam.commands[1]["base_sync"] is True
-    record = _failed_setup(events=events)
+    record = _failed_setup(copy=str(copy), events=events, uv_commands=seam.commands)
     assert fw.cache_miss_problems(record) == [], fw.cache_miss_problems(record)
 
 

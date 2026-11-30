@@ -66,7 +66,7 @@ The two Windows qualifications are judged by exact contracts (v0.8.2 Phase 9B-1F
 
 Independent Phase 9B-1F review verified the exact-name and ordinary child-outcome controls and corrected malformed fields and linked scenario evidence roots. The current contracts still lack required contradiction and content reconciliation. Both Windows scenarios remain BLOCKED pending correction and independently proved and authorized native offline containment.
 
-Phase 9B-1S (awaiting Codex's re-verification) adds semantic contracts: each exact contract names `fresh-windows/1` or `optional-engines/1`, and `runstore.exact_scenario_problems` applies `helpers/scenario_semantics.validate` -- the predicates the runners themselves use -- to the retained facts at the gate and in sealed evidence, so a record that contradicts itself, or a check no rule judges, is refused; older PASS records stay history. `optional-engines` walks every protected path without following a reparse point and keeps both full readings. A sealed quick PASS reads PASS on its own static checks (`runstore._quick_problems`). Both Windows scenarios remain BLOCKED.
+Phase 9B-1S adds `fresh-windows/1` and `optional-engines/1`. The gate and sealed reader both validate the scenario facts. Historical passes retain their original contract. The independent controls confirmed rejection of the original contradictory records and repaired validation of the archive project pairs, operation result, and Scenario C command and question. A sealed quick PASS requires the complete static plan. Optional-engine production pin anchoring and protected path replacement remain open. Both Windows scenarios are BLOCKED.
 
 ### Selection
 

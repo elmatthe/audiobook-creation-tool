@@ -147,6 +147,9 @@ FRESH_WINDOWS = {
     "launcher-not-executable": (_package(modes={qe.BAT: 0o100644}), "not an executable regular file"),
     "mac-launcher-shipped": (_package({"Setup_and_Run-audiobook-creation-tool.command": b"#!/bin/sh\n"}), "macOS launcher"),
     "engine-lock-missing": (_package({"scripts/tts/engines/qwen3/uv.lock": None}), "without its project and lock"),
+    "engine-project-and-lock-missing": (_package({"scripts/tts/engines/kokoro/pyproject.toml": None,
+                                                   "scripts/tts/engines/kokoro/uv.lock": None}),
+                                        "an engine without its project and lock: kokoro"),
     # stage 0, the extraction and the seeds
     "extraction-not-fresh": (_fact("A: a fresh extraction holds the application and nothing set up",
                                    entries=sorted(["scripts", "files", ".venv", *qe.ROOT_FILES, qe.BAT])), "extraction held"),
@@ -417,6 +420,29 @@ def test_each_optional_engines_fact_that_contradicts_its_claim_is_refused_live_a
     _both(tmp_path, "optional-engines", change, fragment)
 
 
+@pytest.mark.parametrize("change, fragment", [
+    (_stop(runner_stopped_code=23, runner_answered=23), "not-reported-stopped"),
+    (_production(termination={"requested": True, "exit_code": qe.STOP_EXIT_CODE, "ok": True, "error": 5}),
+     "termination-failed"),
+    (_stop(production_said_running=False), "not-delivered"),
+])
+def test_the_stopped_operation_must_agree_with_the_production_result(tmp_path, change, fragment):
+    _both(tmp_path, "fresh-windows", change, fragment)
+
+
+@pytest.mark.parametrize("change, fragment", [
+    (_events(lambda events: events[1]["uv"].update(subcommand="cache")), "not the copy's base sync"),
+    (_events(lambda events: events[1]["uv"].update(project=qe.copy_of("B"))), "not the copy's base sync"),
+    (_events(lambda events: events[2].update(consent="Download the unrelated optional assets?")),
+     "did not follow that sync directly"),
+    (_result("C-offline", uv_commands=[]), "ordered events disagree with the recorded uv commands"),
+    (_events(lambda events: events.append({"seq": 3, "uv": dict(events[1]["uv"], base_sync=False)})),
+     "another sync followed"),
+])
+def test_cache_miss_evidence_is_bound_to_the_exact_offline_command_and_question(tmp_path, change, fragment):
+    _both(tmp_path, "fresh-windows", change, fragment)
+
+
 def test_every_check_a_verdict_holds_must_be_judged_by_a_semantic_rule(tmp_path):
     """The validator's own coverage is part of what it proves: a check no rule judges refuses the PASS."""
     semantics = _gate().runstore.scenario_semantics
@@ -457,7 +483,9 @@ def test_a_pass_sealed_under_the_revision_27_contract_stays_historical_and_canno
 
 def test_the_semantic_constants_are_held_to_their_production_sources():
     """Independent of the validator: what it pins equals what the application states."""
+    import ntpath
     import sys
+    from pathlib import Path
 
     semantics = _gate().runstore.scenario_semantics
     scripts = str(GATE_DIR.parents[2] / "scripts")
@@ -467,6 +495,9 @@ def test_the_semantic_constants_are_held_to_their_production_sources():
     from tts.engines import registry  # noqa: PLC0415
 
     assert semantics.OFFLINE_MISSING_MARKERS == tuple(uv_runner.OFFLINE_MISSING_MARKERS) == tuple(bootstrap._OFFLINE_MISSING_MARKERS)
+    root = Path(scripts).parent
+    assert ntpath.normpath(str(uv_runner.uv_exe(root, platform='win32').relative_to(root))) == semantics.WINDOWS_UV
+    assert semantics.BASE_CACHE_MISS_QUESTION in bootstrap.sync_base_packages.__code__.co_consts
     assert semantics.STOP_EXIT_CODE == bootstrap.SCOPED_STOP_EXIT_CODE == qe.STOP_EXIT_CODE
     assert semantics.ACCESS_DENIED == bootstrap._ERROR_ACCESS_DENIED and semantics.PIP_STOPPED == bootstrap.PIP_STOPPED
     assert set(semantics.WINDOWS_BACKENDS) == {d.key for d in registry.DEFINITIONS if "win32" in d.platforms}

@@ -197,11 +197,7 @@ guarded groups run only through the gate. The 56 native journeys take over mouse
 repository-contained (`files/run-temp/`) except the approved `%TEMP%\act-gate`. Feature changes are recorded in `files/dev-work/feature-map/` and
 `coverage.json`. Test rules that bite: AST guards, not substring guards; Windows tests must skip, never fail, on macOS. Since v0.8.2
 Phase 9B-1F the `fresh-windows` and `optional-engines` gates check exact names, child outcomes and candidate identity; since Phase
-9B-1S (awaiting independent re-verification) both acceptance paths also judge what the retained facts say
-(`helpers/scenario_semantics.py`, semantic contracts `fresh-windows/1` and `optional-engines/1`), and a sealed quick PASS reads PASS on
-its own static-check evidence. Both scenarios require strict native offline enforcement and are BLOCKED; the desktop launch's offline
-routing (9B-1F-B2) is still owed. The owner approved a later inert AppContainer feasibility attempt as a direction. Its execution and
-native qualification are separate.
+9B-1S both acceptance paths judge the retained facts under the two scenario semantic contracts. A sealed quick PASS requires the fixed static plan. The independent review found open scoped-stop ownership and optional-engine protected identity and path defects. Both scenarios remain BLOCKED. The desktop launch's offline routing (9B-1F-B2) and the boundary lifecycle remain due. The AppContainer direction requires a separate feasibility assignment. [Independent review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1s-independent-re-verification)
 
 ## 9. Documentation and workspace conventions (Implemented)
 

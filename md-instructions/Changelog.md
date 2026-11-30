@@ -31,6 +31,10 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Fixed (developer verification, independent Phase 9B-1S, 2026-11-30)**
+- Sealed quick evidence requires the complete static plan. The semantic readers reject missing engine project/lock pairs, contradictory scoped-stop delivery or runner answers, and a Scenario C cache miss ascribed to a different sync or download question.
+- Independent review withheld baseline acceptance on scoped descendant ownership, candidate pin anchoring and protected path replacement. Both native scenarios remain blocked. [Independent review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1s-independent-re-verification)
+
 **Changed (developers: qualification evidence and the scoped setup stop, v0.8.2 Phase 9B-1S, 2026-11-30; HOME-PC, agent-verified with routine tests, not yet independently re-verified; the app's behaviour is unchanged for every user path)**
 - The `fresh-windows` and `optional-engines` qualifications are judged by what their retained evidence says, not only by its
   shape: the gate and the later reader of a sealed run apply the same checks to every recorded fact, and a record that contradicts
