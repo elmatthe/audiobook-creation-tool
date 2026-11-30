@@ -1160,6 +1160,12 @@
         "--probe"
       ]
     },
+    "files/dev-work/verification-gate/helpers/derive_expectation.py": {
+      "class": "support",
+      "effects": [],
+      "routine": "bounded",
+      "why": "v0.8.2 Phase 9B-1U: the isolated expectation driver; the gate runs it from blob-verified bytes on extracted candidate metadata (starts nothing, writes nothing). Classified in Phase 9B-2, where test_every_executable_verification_entrypoint_is_classified found it unclassified"
+    },
     "files/dev-work/verification-gate/helpers/inventory.py": {
       "class": "maintained",
       "effects": [],
