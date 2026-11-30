@@ -655,16 +655,444 @@ def test_an_optional_engines_1_record_is_read_as_sealed_and_cannot_qualify_the_c
     assert any("expected: " in problem for problem in live), live
 
 
+# --------------------------------------------------------------------------- a complete, proved expectation (9B-1U, A1/C1)
+def _assets_change(edit):
+    """Change the expectation's assets, keeping its digest consistent: only the completeness rules can see it."""
+
+    def change(e):
+        edit(e.expectation["assets"])
+        e.expectation["sha256"] = qe.expectation_digest(e.expectation["assets"])
+
+    return change
+
+
+def _a_pin(assets, role="model", engine=None):
+    return next(path for path, pin in sorted(assets["pinned"].items())
+                if pin["role"] == role and (engine is None or pin["engine"] == engine))
+
+
+def _drop_pin_consistently(assets):
+    path = _a_pin(assets)
+    for voice in assets["pinned"].pop(path)["voices"]:
+        assets["voices"][voice]["files"].remove(path)
+
+
+def _pin_set(field, value, role="model"):
+    return lambda a: a["pinned"][_a_pin(a, role)].update({field: value})
+
+
+def _move_pin_to(path):
+    def edit(assets):
+        old = _a_pin(assets)
+        assets["pinned"][path] = assets["pinned"].pop(old)
+        for voice in assets["pinned"][path]["voices"]:
+            files = assets["voices"][voice]["files"]
+            files[files.index(old)] = path
+            files.sort()
+    return edit
+
+
+def _cross_engine(assets):
+    path = _a_pin(assets, engine="kokoro")
+    assets["pinned"][path]["engine"] = "qwen3"
+
+
+def _unlisted_voice(assets):
+    pin = assets["pinned"][_a_pin(assets, engine="chatterbox")]
+    pin["voices"] = sorted({*pin["voices"], "Chatterbox - Female 1", "Chatterbox - Male 3"})
+    for voice in pin["voices"]:
+        assets["voices"][voice]["files"] = [p for p in assets["voices"][voice]["files"] if p != _a_pin(assets, engine="chatterbox")]
+
+
+COMPLETENESS = {
+    "schema-only": (lambda a: [a.pop(key) for key in list(a) if key != "schema"], "the expectation lacks"),
+    "unexpected-field": (lambda a: a.update(extra={}), "the expectation holds unexpected fields ['extra']"),
+    "a-voice-missing": (lambda a: a["voices"].pop("Qwen3 - Ryan"), "the contract's six are"),
+    "another-voice": (lambda a: a["voices"].update({"Kokoro - Other": dict(a["voices"]["Kokoro Male - George (en-UK)"])}),
+                      "the contract's six are"),
+    "voice-of-another-engine": (lambda a: a["voices"]["Qwen3 - Ryan"].update(engine="kokoro"), "is of the engine 'kokoro'"),
+    "voice-without-registry-id": (lambda a: a["voices"]["Qwen3 - Ryan"].update(voice_id=""), "has no registry voice id"),
+    "voice-files-duplicated": (lambda a: a["voices"]["Qwen3 - Ryan"]["files"].append(a["voices"]["Qwen3 - Ryan"]["files"][-1]),
+                               "not a sorted list of distinct paths"),
+    "voice-loads-an-unpinned-file": (lambda a: a["voices"]["Qwen3 - Ryan"].update(
+        files=sorted([*a["voices"]["Qwen3 - Ryan"]["files"], "files/runtime-data/x.bin"])), "which the expectation does not pin"),
+    "a-pin-dropped-consistently": (_drop_pin_consistently, "the expectation pins 37 files, not 38"),
+    "pin-at-an-absolute-path": (_move_pin_to("/abs/model.bin"), "is not a canonical relative path"),
+    "pin-with-a-backslash": (_move_pin_to("files" + chr(92) + "model.bin"), "is not a canonical relative path"),
+    "pin-escaping-the-folder": (_move_pin_to("files/../../model.bin"), "is not a canonical relative path"),
+    "model-without-size": (_pin_set("size", None), "is a model without a pinned size"),
+    "model-size-as-text": (_pin_set("size", "1"), "is a model without a pinned size"),
+    "reference-with-size": (_pin_set("size", 7, role="reference"), "is a reference with a size 7"),
+    "pin-without-sha256": (_pin_set("sha256", "E" * 64), "pins no SHA-256"),
+    "pin-of-another-role": (_pin_set("role", "cache"), "has the role 'cache'"),
+    "pin-unexpected-field": (_pin_set("note", "x"), "holds unexpected fields ['note']"),
+    "pin-of-a-foreign-engine": (_cross_engine, "loaded by the kokoro voice"),
+    "pin-names-a-voice-that-does-not-list-it": (_unlisted_voice, "which does not list it"),
+    "engine-environment-elsewhere": (lambda a: a["engines"]["qwen3"].update(environment=".venv-engines/other"),
+                                     "the qwen3 engine's environment is '.venv-engines/other'"),
+    "interpreter-outside-its-environment": (lambda a: a["engines"]["kokoro"].update(python=".venv/Scripts/python.exe"),
+                                            "the kokoro engine's interpreter '.venv/Scripts/python.exe' is not inside"),
+    "an-engine-missing": (lambda a: a["engines"].pop("chatterbox"), "the expectation's engines are"),
+    "receipt-outside-its-environment": (lambda a: a["receipts"]["qwen3"].update(path=".venv-engines/kokoro/.act-environment.json"),
+                                        "the qwen3 receipt '.venv-engines/kokoro/.act-environment.json' is not inside"),
+    "lock-without-a-field": (lambda a: a["receipts"]["kokoro"]["lock"].pop("uv"), "lock identity lacks ['uv']"),
+    "lock-digest-malformed": (lambda a: a["receipts"]["kokoro"]["lock"].update(uv_lock_sha256="1" * 63),
+                              "lock identity has no uv_lock_sha256"),
+    "a-model-record-missing": (lambda a: a["records"].pop("qwen3-base"), "the expectation's model records are"),
+    "model-record-unsafe": (lambda a: a["records"].update({"kokoro-models": "C:/models/record.json"}),
+                            "the model record kokoro-models is at 'C:/models/record.json'"),
+    "model-record-is-a-pinned-file": (lambda a: a["records"].update({"kokoro-models": _a_pin(a)}), "is named twice"),
+}
+
+
+@pytest.mark.parametrize("damage", sorted(COMPLETENESS))
+def test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed(tmp_path, damage):
+    """v0.8.2 Phase 9B-1U (Codex's 9B-1T A1/C1: a schema-only expectation was accepted). Each damage keeps the record's
+    digest consistent; the shared completeness rule -- the one the gate applies before launch -- refuses it, live and
+    sealed."""
+    edit, fragment = COMPLETENESS[damage]
+    live = _live(_build(tmp_path / "live", "optional-engines", _assets_change(edit)))
+    assert any(problem.startswith("expectation: incomplete: ") and fragment in problem for problem in live), (fragment, live)
+    sealed = _sealed(_build(tmp_path / "sealed", "optional-engines", _assets_change(edit)))
+    assert sealed["status"] == "INVALID" and any(fragment in problem for problem in sealed["problems"]), (fragment, sealed)
+
+
+def _derivation(**changes):
+    def change(e):
+        if changes.get("absent"):
+            e.expectation.pop("derivation")
+        else:
+            e.expectation["derivation"].update(changes)
+    return change
+
+
+UNPROVED = {
+    "absent": (_derivation(absent=True), "the expectation's derivation is not a record"),
+    "from-the-working-tree": (_derivation(source="working-tree"), "derived from 'working-tree'"),
+    "from-another-tree": (_derivation(tree="9" * 40), "derived from the tree '9999"),
+    "not-isolated": (_derivation(isolation=["-B"]), "ran under ['-B']"),
+    "counts-incoherent": (_derivation(executed=601), "601 executed"),
+    "no-manifest": (_derivation(manifest_sha256=None), "names no manifest_sha256"),
+    "third-party-unaccounted": (_derivation(third_party={"numpy": "1.26.4"}), "no account of its third-party imports"),
+    "not-proved": (_derivation(proved=False), "the gate did not find the derivation proved"),
+}
+
+
+@pytest.mark.parametrize("damage", sorted(UNPROVED))
+def test_an_expectation_not_proved_to_come_from_the_committed_candidate_is_refused_live_and_sealed(tmp_path, damage):
+    change, fragment = UNPROVED[damage]
+    live = _live(_build(tmp_path / "live", "optional-engines", change))
+    assert any(problem.startswith("expectation: unproved: ") and fragment in problem for problem in live), (fragment, live)
+    sealed = _sealed(_build(tmp_path / "sealed", "optional-engines", change))
+    assert sealed["status"] == "INVALID" and any(fragment in problem for problem in sealed["problems"]), (fragment, sealed)
+
+
+def test_an_optional_engines_2_record_is_read_as_sealed_and_cannot_qualify_the_current_candidate(tmp_path):
+    """``optional-engines/2`` (9B-1T) had no completeness or derivation rule. A PASS sealed under it, its expectation
+    without a derivation record, reads PASS exactly as sealed and is not eligible to qualify the current candidate; the
+    same evidence judged under the current contract is refused for its expectation."""
+    runstore = _gate().runstore
+    version_2 = json.loads(json.dumps(_requires("optional-engines")))
+    version_2["exact"]["semantics"] = "optional-engines/2"
+    evidence = qe.build(tmp_path / "v2", "optional-engines", version_2)
+    assert "derivation" not in evidence.expectation
+    status = runstore.read_run_status(qe.seal(runstore, evidence))
+    assert status["status"] == "PASS", status["problems"]
+    ineligible = runstore.qualification_eligibility(status["results"], POLICY)
+    assert any("not the current policy's" in problem for problem in ineligible), ineligible
+    live = _live(_build(tmp_path / "v3", "optional-engines", _derivation(absent=True)))
+    assert any("unproved: the expectation's derivation is not a record" in problem for problem in live), live
+
+
 def test_the_semantic_rule_alone_refuses_observations_with_nothing_to_compare_them_with():
     semantics = _gate().runstore.scenario_semantics
     assert semantics.expected_asset_problems({}, None) == [
         "no independent expectation of the candidate's assets was bound to this run: what it observed is anchored to nothing"]
 
 
-# --------------------------------------------------------------------------- the gate's own derivation (9B-1T, A1/C1)
+# --------------------------------------------------------------------------- the gate's own derivation (9B-1T; isolated, 9B-1U)
 CLEAN_START = {"available": True, "privacy": "ok", "head": qe.HEAD, "dirty_tracked": [], "deleted_tracked": [],
                "untracked_in_scope": []}
 CONTEXT = {"head": qe.HEAD, "tree": qe.TREE, "policy_sha256": qe.POLICY_SHA, "platform": "win32"}
+KIND = "optional-engines-assets/1"
+FIXTURE_POLICY = {"fixture": "the candidate's committed policy"}
+FIXTURE_RUNNER = "qualification/runner.py"
+#: An inert runner: its derivation imports one module of the candidate and reads one metadata file of it.
+INERT_RUNNER = """import json
+import os
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+
+def derive_expectation():
+    import metadata
+
+    pins = json.loads((ROOT / "scripts" / "pins.json").read_text(encoding="utf-8"))
+    return {"assets": {"schema": "optional-engines-assets/1", "value": metadata.VALUE, "pins": pins}}
+"""
+#: Runners that misbehave in ways only the derivation's own report shows.
+MISBEHAVING_RUNNERS = {
+    "unavailable.py": "def derive_expectation():\n    return {'unavailable': 'the contracts do not give it'}\n",
+    "wrong_kind.py": "def derive_expectation():\n    return {'assets': {'schema': 'optional-engines-assets/0'}}\n",
+    "raises.py": "def derive_expectation():\n    raise RuntimeError('no lock identity')\n",
+    "reads_elsewhere.py": ("import os\n\ndef derive_expectation():\n    with open(os.environ['ACT_FIXTURE_LIVE'], 'rb') as f:\n"
+                           "        f.read()\n    return {'assets': {'schema': 'optional-engines-assets/1'}}\n"),
+    "writes.py": ("import os\n\ndef derive_expectation():\n    with open(os.environ['ACT_FIXTURE_WRITE'], 'w') as f:\n"
+                  "        f.write('x')\n    return {'assets': {'schema': 'optional-engines-assets/1'}}\n"),
+    "starts.py": ("import subprocess, sys\n\ndef derive_expectation():\n    subprocess.run([sys.executable, '-c', 'pass'])\n"
+                  "    return {'assets': {'schema': 'optional-engines-assets/1'}}\n"),
+}
+
+
+def _git(root, *args) -> str:
+    import subprocess  # noqa: PLC0415
+
+    return subprocess.run(["git", "-c", "user.name=ACT test", "-c", "user.email=act-test@example.invalid", "-c",
+                           "commit.gpgsign=false", "-c", "core.autocrlf=false", *args], cwd=root, check=True,
+                          capture_output=True, text=True).stdout
+
+
+def _commit(root, files: dict) -> None:
+    for relative, data in files.items():
+        target = root.joinpath(*relative.split("/"))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data if isinstance(data, bytes) else data.encode("utf-8"))
+    if not (root / ".git").exists():
+        _git(root, "init", "-q")
+    _git(root, "add", "-A", "-f")
+    _git(root, "commit", "-q", "-m", "fixture")
+
+
+def _candidate_repo(root, *, ignore_shadow: bool = False):
+    """A disposable candidate: the real driver, an inert runner, one module and one metadata file, and the policy."""
+    gate = "files/dev-work/verification-gate/"
+    files = {gate + "verification.json": json.dumps(FIXTURE_POLICY), gate + FIXTURE_RUNNER: INERT_RUNNER,
+             gate + "helpers/derive_expectation.py": (GATE_DIR / "helpers" / "derive_expectation.py").read_bytes(),
+             "scripts/metadata.py": 'VALUE = "committed"\n', "scripts/pins.json": '{"a": 1}',
+             ".gitignore": "__pycache__/\n" + ("scripts/metadata/\n" if ignore_shadow else "")}
+    files.update({gate + "qualification/" + name: text for name, text in MISBEHAVING_RUNNERS.items()})
+    root.mkdir(parents=True)
+    _commit(root, files)
+    return root
+
+
+def _derive_in(repo, scratch, *, policy=FIXTURE_POLICY, runner=FIXTURE_RUNNER, env=None, run=None, start=None):
+    import subprocess  # noqa: PLC0415
+
+    head = _git(repo, "rev-parse", "HEAD").strip()
+    context = {"head": head, "tree": _git(repo, "rev-parse", "HEAD^{tree}").strip(), "policy_sha256": "c" * 64,
+               "platform": "win32"}
+    scratch.mkdir(parents=True)
+    return _gate().candidate_expectation(KIND, runner, context, "optional-engines/3", dict(start or CLEAN_START, head=head),
+                                         scratch=scratch, policy=policy, env=env, run=run or subprocess.run, repo_root=repo)
+
+
+class _Recorded:
+    """The real ``subprocess.run``, recording each command and first applying *before* (a tampering control) to it."""
+
+    def __init__(self, before=None) -> None:
+        self.before, self.calls = before, []
+
+    def __call__(self, command, **options):
+        import subprocess  # noqa: PLC0415
+
+        self.calls.append((list(command), options))
+        if self.before is not None:
+            self.before(command)
+        return subprocess.run(command, **options)
+
+
+def test_the_gate_derives_the_expectation_from_the_committed_tree_alone_in_an_isolated_interpreter(tmp_path):
+    """v0.8.2 Phase 9B-1U (Codex's 9B-1T A1/C1): the derivation runs the extracted committed driver and runner, isolated,
+    with the gate's own site-packages named explicitly and an empty bytecode prefix that stays empty."""
+    import hashlib  # noqa: PLC0415
+    import sys  # noqa: PLC0415
+
+    repo, scratch, run = _candidate_repo(tmp_path / "repo"), tmp_path / "x", _Recorded()
+    record = _derive_in(repo, scratch, run=run)
+    assert "unavailable" not in record, record
+    assert record["assets"] == {"schema": KIND, "value": "committed", "pins": {"a": 1}}
+    assert record["sha256"] == qe.expectation_digest(record["assets"])
+    derivation = record["derivation"]
+    committed = (repo / "files/dev-work/verification-gate/verification.json").read_bytes()
+    assert derivation == {"source": "candidate-git-tree", "tree": record["tree"], "files": 10,
+                          "manifest_sha256": derivation["manifest_sha256"],
+                          "policy_sha256": hashlib.sha256(committed).hexdigest(),
+                          "isolation": ["-I", "-S", "-B", "pycache_prefix"], "executed": 3, "third_party": {},
+                          "proved": True}
+    (command, options), = run.calls
+    assert command[:5] == [sys.executable, "-I", "-S", "-B", "-X"] and command[5] == f"pycache_prefix={scratch / 'pyc'}"
+    assert command[6] == str(scratch / "src" / "files" / "dev-work" / "verification-gate" / "helpers" / "derive_expectation.py")
+    assert command[7] == FIXTURE_RUNNER and command[8::2] == ["--site"] * len(command[8::2]) and len(command) > 8
+    assert options["cwd"] == str(scratch / "w") and options["timeout"] == _gate().EXPECTATION_TIMEOUT_S
+    assert list((scratch / "pyc").iterdir()) == [] and list((scratch / "w").iterdir()) == []
+    assert _gate().runstore.scenario_semantics.derivation_problems(derivation, {"tree": record["tree"]}) == []
+
+
+def _stale_bytecode(repo, _tmp):
+    """Bytecode of other source, stamped so an ordinary import would take it for the committed module's."""
+    import importlib.util  # noqa: PLC0415
+    import os  # noqa: PLC0415
+    import py_compile  # noqa: PLC0415
+
+    source = repo / "scripts" / "metadata.py"
+    other = repo / "other_metadata.py"
+    text = b'VALUE = "stale"'
+    other.write_bytes(text + b" " * (source.stat().st_size - len(text) - 1) + b"\n")
+    os.utime(other, (source.stat().st_atime, source.stat().st_mtime))
+    py_compile.compile(str(other), cfile=importlib.util.cache_from_source(str(source)), doraise=True)
+    other.unlink()
+
+
+def _ordinary_reading(repo, env) -> str:
+    """What an ordinary reading of the working tree's runner answers (no isolation: the 9B-1T derivation's exposure)."""
+    import subprocess  # noqa: PLC0415
+    import sys  # noqa: PLC0415
+
+    runner = repo / "files/dev-work/verification-gate" / FIXTURE_RUNNER
+    code = f"import runpy; print(runpy.run_path({str(runner)!r})['derive_expectation']()['assets']['value'])"
+    return subprocess.run([sys.executable, "-c", code], cwd=repo, env=env, capture_output=True, text=True).stdout.strip()
+
+
+def _dirty(repo, _tmp):
+    (repo / "scripts" / "metadata.py").write_text('VALUE = "dirty"\n', encoding="utf-8")
+
+
+def _shadow(repo, _tmp):
+    (repo / "scripts" / "metadata").mkdir()
+    (repo / "scripts" / "metadata" / "__init__.py").write_text('VALUE = "shadow"\n', encoding="utf-8")
+
+
+def _live_runner(repo, _tmp):
+    runner = repo / "files/dev-work/verification-gate" / FIXTURE_RUNNER
+    runner.write_text(INERT_RUNNER.replace("metadata.VALUE", '"the live runner"'), encoding="utf-8")
+
+
+def _injection(_repo, tmp):
+    folder = tmp / "inject"
+    folder.mkdir()
+    (folder / "metadata.py").write_text('VALUE = "injected"\n', encoding="utf-8")
+    marker = tmp / "sitecustomize-ran"
+    (folder / "sitecustomize.py").write_text(f"open({str(marker)!r}, 'w').close()\n", encoding="utf-8")
+    (folder / "usercustomize.py").write_text(f"open({str(marker)!r}, 'w').close()\n", encoding="utf-8")
+    return {"PYTHONPATH": str(folder), "PYTHONSTARTUP": str(folder / "sitecustomize.py"), "PYTHONUSERBASE": str(folder),
+            "PYTHONPYCACHEPREFIX": str(tmp / "elsewhere"), "PYTHONDONTWRITEBYTECODE": ""}
+
+
+@pytest.mark.parametrize("change, ignore_shadow", [
+    (_dirty, False), (_shadow, False), (_shadow, True), (_stale_bytecode, False), (_live_runner, False), (_injection, False),
+], ids=["dirty-tracked", "untracked-shadow", "ignored-shadow", "stale-bytecode", "live-runner-substituted",
+        "startup-injection"])
+def test_nothing_outside_the_committed_candidate_supplies_the_expectation(tmp_path, change, ignore_shadow):
+    """Each would have supplied the answer to a derivation run on the working tree (as 9B-1T's did): a changed tracked
+    module, an untracked or ignored package shadowing it, stale bytecode stamped as its own, a substituted live runner, and
+    PYTHONPATH / sitecustomize / usercustomize / startup injection. The starting fingerprint is given clean on purpose (the
+    gap Codex found): the derivation still reads only the committed blobs."""
+    import os  # noqa: PLC0415
+    import shutil  # noqa: PLC0415
+
+    repo = _candidate_repo(tmp_path / "repo", ignore_shadow=ignore_shadow)
+    injected = change(repo, tmp_path)
+    env = {**os.environ, **injected} if isinstance(injected, dict) else None
+    marker = tmp_path / "sitecustomize-ran"
+    assert _ordinary_reading(repo, env) != "committed" or marker.exists(), "control: the trap is live outside isolation"
+    marker.unlink(missing_ok=True)
+    shutil.rmtree(tmp_path / "elsewhere", ignore_errors=True)  # the control's own bytecode, written where it was told to
+    record = _derive_in(repo, tmp_path / "x", env=env)
+    assert "unavailable" not in record, record
+    assert record["assets"]["value"] == "committed" and record["derivation"]["proved"] is True
+    assert not (tmp_path / "sitecustomize-ran").exists() and not (tmp_path / "elsewhere").exists()
+
+
+def _scratch_module(command):
+    import os  # noqa: PLC0415
+    import stat  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    module = Path(command[6]).parents[4] / "scripts" / "metadata.py"
+    os.chmod(module, stat.S_IWRITE | stat.S_IREAD)
+    module.write_text('VALUE = "substituted"\n', encoding="utf-8")
+
+
+def _scratch_shadow(command):
+    from pathlib import Path  # noqa: PLC0415
+
+    package = Path(command[6]).parents[4] / "scripts" / "metadata"
+    package.mkdir()
+    (package / "__init__.py").write_text('VALUE = "substituted"\n', encoding="utf-8")
+
+
+def _scratch_bytecode(command):
+    """Bytecode of other source planted exactly where the derivation's bytecode prefix would look for the module's."""
+    import importlib.util  # noqa: PLC0415
+    import os  # noqa: PLC0415
+    import py_compile  # noqa: PLC0415
+    import sys  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    module = Path(command[6]).parents[4] / "scripts" / "metadata.py"
+    prefix = command[5].split("=", 1)[1]
+    other = module.parent.parent / "other.py"
+    other.write_text('VALUE = "substituted"\n', encoding="utf-8")
+    saved = sys.pycache_prefix
+    sys.pycache_prefix = prefix
+    try:
+        target = importlib.util.cache_from_source(str(module))
+    finally:
+        sys.pycache_prefix = saved
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    py_compile.compile(str(other), cfile=target, doraise=True)
+    other.unlink()
+
+
+def _scratch_driver(command):
+    import os  # noqa: PLC0415
+    import stat  # noqa: PLC0415
+
+    os.chmod(command[6], stat.S_IWRITE | stat.S_IREAD)
+    with open(command[6], "w", encoding="utf-8") as handle:
+        handle.write("import json, sys\nprint(json.dumps({'answer': {'assets': {'schema': 'optional-engines-assets/1', "
+                     "'value': 'fabricated'}}, 'provenance': {}}))\n")
+
+
+@pytest.mark.parametrize("tamper, fragment", [
+    (_scratch_module, "scripts/metadata.py: executed, but not as the candidate's committed blob"),
+    (_scratch_shadow, "scripts/metadata/__init__.py: executed, but not as the candidate's committed blob"),
+    (_scratch_bytecode, "its prefix folder is no longer empty"),
+    (_scratch_driver, "the derivation did not run isolated"),
+], ids=["module-replaced", "shadow-package-added", "bytecode-planted", "driver-replaced"])
+def test_a_derivation_whose_extracted_source_is_tampered_with_is_never_proved(tmp_path, tamper, fragment):
+    """Adversarial controls on the gate's own scratch, between extraction and the derivation: whatever answer results, the
+    report (or the extracted folder afterwards) shows it is not the committed source's, and nothing qualifies."""
+    record = _derive_in(_candidate_repo(tmp_path / "repo"), tmp_path / "x", run=_Recorded(tamper))
+    assert "assets" not in record and "derivation" not in record, record
+    assert record["unavailable"].startswith("the derivation is not proved to come from the candidate's committed source "
+                                            "alone: ") and fragment in record["unavailable"], record["unavailable"]
+
+
+@pytest.mark.parametrize("runner, fragment", [
+    ("qualification/unavailable.py", "the candidate's metadata does not give it: the contracts do not give it"),
+    ("qualification/raises.py", "the candidate's metadata does not give it: RuntimeError: no lock identity"),
+    ("qualification/wrong_kind.py", "not of the kind the contract names"),
+    ("qualification/reads_elsewhere.py", "path(s) outside the candidate, its interpreter's own library"),
+    ("qualification/writes.py", "effects a metadata reading never has"),
+    ("qualification/starts.py", "effects a metadata reading never has"),
+    ("qualification/absent.py", "qualification/absent.py: read, but not the candidate's committed bytes"),
+    ("../outside.py", "is not one relative path of the gate's folder"),
+], ids=["says-unavailable", "raises", "wrong-kind", "reads-the-live-checkout", "writes", "starts-a-process", "no-runner",
+        "runner-outside"])
+def test_a_derivation_that_does_not_answer_exactly_and_alone_gives_no_expectation(tmp_path, runner, fragment):
+    import os  # noqa: PLC0415
+
+    repo = _candidate_repo(tmp_path / "repo")
+    live = repo / "scripts" / "pins.json"
+    env = {**os.environ, "ACT_FIXTURE_LIVE": str(live), "ACT_FIXTURE_WRITE": str(tmp_path / "written")}
+    record = _derive_in(repo, tmp_path / "x", runner=runner, env=env)
+    assert "assets" not in record and fragment in record["unavailable"], record
+    assert {key: record[key] for key in ("kind", "semantics")} == {"kind": KIND, "semantics": "optional-engines/3"}
 
 
 class _Child:
@@ -678,25 +1106,20 @@ class _Child:
         return type("Done", (), {"stdout": self.stdout, "returncode": self.returncode})()
 
 
-def _derive(child, start=CLEAN_START, context=CONTEXT):
-    from pathlib import Path  # noqa: PLC0415
-
-    return _gate().candidate_expectation("optional-engines-assets/1", Path("runner.py"), context, "optional-engines/2",
-                                         start, env={"TEMP": "t"}, run=child)
-
-
-def test_the_gate_binds_the_runners_own_derivation_to_this_exact_candidate():
-    import sys  # noqa: PLC0415
-
-    assets = qe.candidate_assets()
-    child = _Child(stdout="noise\n" + json.dumps({"assets": assets}) + "\n")
-    record = _derive(child)
-    assert record == {"kind": "optional-engines-assets/1", "head": qe.HEAD, "tree": qe.TREE, "policy_sha256": qe.POLICY_SHA,
-                      "semantics": "optional-engines/2", "assets": assets, "sha256": qe.expectation_digest(assets)}
-    assert record["sha256"] == _gate().runstore.expectation_digest(assets)
-    (command, options), = child.calls
-    assert command == [sys.executable, "-B", "runner.py", "--expected-assets"]
-    assert options["env"] == {"TEMP": "t"} and options["timeout"] == _gate().EXPECTATION_TIMEOUT_S
+@pytest.mark.parametrize("child, fragment", [
+    (_Child(raises=OSError("no python")), "could not finish (OSError)"),
+    (_Child(raises=__import__("subprocess").TimeoutExpired("driver", 120)), "could not finish (TimeoutExpired)"),
+    (_Child(stdout="", returncode=0), "without a usable report"),
+    (_Child(stdout=json.dumps({"answer": {}, "provenance": {}}), returncode=1), "exited 1 without a usable report"),
+    (_Child(stdout="not json"), "without a usable report"),
+    (_Child(stdout=json.dumps({"answer": {}, "provenance": {}, "extra": 1})), "without a usable report"),
+    (_Child(stdout='{"answer": {"assets": {}}, "answer": {"assets": {}}, "provenance": {}}'), "without a usable report"),
+    (_Child(stdout=json.dumps({"answer": {"assets": {"schema": KIND}}, "provenance": {}})), "not proved"),
+], ids=["cannot-start", "timed-out", "no-answer", "failed", "garbage", "unexpected-shape", "field-named-twice",
+        "fabricated-provenance"])
+def test_a_derivation_whose_report_is_unusable_gives_no_expectation(tmp_path, child, fragment):
+    record = _derive_in(_candidate_repo(tmp_path / "repo"), tmp_path / "x", run=child)
+    assert len(child.calls) == 1 and fragment in record["unavailable"] and "assets" not in record, record
 
 
 @pytest.mark.parametrize("start, fragment", [
@@ -707,36 +1130,82 @@ def test_the_gate_binds_the_runners_own_derivation_to_this_exact_candidate():
     (dict(CLEAN_START, available=False), "could not be identified"),
     (dict(CLEAN_START, privacy="violation"), "could not be identified"),
 ], ids=["changed", "deleted", "untracked-code", "another-head", "no-fingerprint", "withheld-fingerprint"])
-def test_a_working_tree_that_is_not_exactly_its_commit_gives_no_expectation_and_runs_nothing(start, fragment):
-    child = _Child(stdout=json.dumps({"assets": qe.candidate_assets()}))
-    record = _derive(child, start)
+def test_a_working_tree_that_is_not_exactly_its_commit_gives_no_expectation_and_runs_nothing(tmp_path, start, fragment):
+    child = _Child(stdout="{}")
+    record = _gate().candidate_expectation(KIND, FIXTURE_RUNNER, CONTEXT, "optional-engines/3", start, scratch=tmp_path,
+                                           policy=POLICY, run=child)
     assert fragment in record["unavailable"] and "assets" not in record and child.calls == []
     assert "model_assets" not in record["unavailable"], "no path is named"
+    assert list(tmp_path.iterdir()) == [], "nothing is extracted"
 
 
-def test_only_the_gates_own_outputs_may_be_untracked():
-    record = _derive(_Child(stdout=json.dumps({"assets": qe.candidate_assets()})),
-                     dict(CLEAN_START, untracked_in_scope=["files/dev-work/verification-gate/outputs/r/x.json"]))
-    assert "unavailable" not in record and record["assets"]["schema"] == "optional-engines-assets/1"
+def test_only_the_gates_own_outputs_may_be_untracked(tmp_path):
+    record = _derive_in(_candidate_repo(tmp_path / "repo"), tmp_path / "x",
+                        start=dict(CLEAN_START, untracked_in_scope=["files/dev-work/verification-gate/outputs/r/x.json"]))
+    assert "unavailable" not in record and record["assets"]["value"] == "committed"
 
 
-@pytest.mark.parametrize("child, fragment", [
-    (_Child(raises=OSError("no python")), "could not finish (OSError)"),
-    (_Child(raises=__import__("subprocess").TimeoutExpired("runner.py", 120)), "could not finish (TimeoutExpired)"),
-    (_Child(stdout="", returncode=0), "without a usable answer"),
-    (_Child(stdout=json.dumps({"assets": {}}), returncode=1), "exited 1 without a usable answer"),
-    (_Child(stdout="not json"), "without a usable answer"),
-    (_Child(stdout=json.dumps({"assets": {}, "extra": 1})), "without a usable answer"),
-    (_Child(stdout=json.dumps({"unavailable": "ExpectationUnavailable: qwen3: no lock identity"})),
-     "does not give it: ExpectationUnavailable: qwen3: no lock identity"),
-    (_Child(stdout=json.dumps({"assets": {"schema": "optional-engines-assets/0"}})), "not of the kind"),
-], ids=["cannot-start", "timed-out", "no-answer", "failed", "garbage", "unexpected-shape", "says-unavailable", "wrong-kind"])
-def test_a_derivation_that_does_not_answer_exactly_gives_no_expectation(child, fragment):
-    record = _derive(child)
-    assert fragment in record["unavailable"] and "assets" not in record and "sha256" not in record
-    assert {key: record[key] for key in ("kind", "head", "tree", "policy_sha256", "semantics")} == {
-        "kind": "optional-engines-assets/1", "head": qe.HEAD, "tree": qe.TREE, "policy_sha256": qe.POLICY_SHA,
-        "semantics": "optional-engines/2"}
+@pytest.mark.parametrize("policy, fragment", [
+    ({"fixture": "another policy"}, "is not the candidate's committed policy"),
+    ({**FIXTURE_POLICY, "extra": 1}, "is not the candidate's committed policy"),
+], ids=["another-policy", "policy-with-more"])
+def test_the_policy_this_run_applies_must_be_the_candidates_committed_policy(tmp_path, policy, fragment):
+    child = _Child(stdout="{}")
+    record = _derive_in(_candidate_repo(tmp_path / "repo"), tmp_path / "x", policy=policy, run=child)
+    assert fragment in record["unavailable"] and child.calls == [], record
+
+
+def test_the_real_candidates_expectation_is_derived_complete_in_a_disposable_repository(tmp_path):
+    """Positive control: the candidate's own scripts, qualification runners and helpers, committed byte for byte into a
+    disposable repository, give the complete expectation in isolation -- the six voices, 38 pinned files (35 models pinned
+    by size, 12,380,271,978 bytes, and 3 references pinned by content only), three engines and receipts, four model
+    records -- and the shared validator finds nothing missing."""
+    import shutil  # noqa: PLC0415
+
+    real = GATE_DIR.parents[2]
+    scopes = ("scripts", "files/dev-work/verification-gate/qualification", "files/dev-work/verification-gate/helpers")
+    listed = {path for path in _git(real, "ls-files", "-z", "--", *scopes).split("\0") if path}
+    listed |= {"files/dev-work/verification-gate/helpers/derive_expectation.py",
+               "files/dev-work/verification-gate/helpers/candidate_source.py",
+               "files/dev-work/verification-gate/verification.json"}
+    repo = tmp_path / "repo"
+    for relative in sorted(listed):
+        target = repo.joinpath(*relative.split("/"))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(real.joinpath(*relative.split("/")), target)
+    _commit(repo, {})
+    record = _derive_in(repo, tmp_path / "x", policy=POLICY, runner="qualification/optional_engines.py")
+    assert "unavailable" not in record, record["unavailable"]
+    assets, semantics = record["assets"], _gate().runstore.scenario_semantics
+    assert semantics.expectation_content_problems(assets) == []
+    assert len(assets["voices"]) == 6 and len(assets["pinned"]) == 38
+    sized = [pin["size"] for pin in assets["pinned"].values() if pin["role"] == "model"]
+    assert len(sized) == 35 and sum(sized) == 12_380_271_978
+    assert sorted(path for path, pin in assets["pinned"].items() if pin["role"] == "reference") == sorted(
+        path for path, pin in assets["pinned"].items() if pin["size"] is None) and len(assets["pinned"]) - len(sized) == 3
+    assert sorted(assets["engines"]) == sorted(assets["receipts"]) == ["chatterbox", "kokoro", "qwen3"]
+    assert sorted(assets["records"]) == ["chatterbox-models", "kokoro-models", "qwen3-base", "qwen3-customvoice"]
+    assert assets == qe.candidate_assets(), "the isolated derivation agrees with the checkout's own reading"
+    derivation = record["derivation"]
+    assert derivation["proved"] is True and derivation["third_party"]["numpy"]["present"] is True
+    assert semantics.derivation_problems(derivation, {"tree": record["tree"]}) == []
+
+
+def test_the_candidate_is_checked_again_for_drift_just_before_the_scenario_starts(tmp_path):
+    gate = _gate()
+    repo = _candidate_repo(tmp_path / "repo")
+    start = gate.tree_fingerprint(repo)
+    context = gate.scenario_context(repo, start["head"])
+    assert gate.candidate_drift(repo, start, context, gate.load_policy()) == []
+    (repo / "scripts" / "metadata.py").write_text('VALUE = "moved"\n', encoding="utf-8")
+    moved = gate.candidate_drift(repo, start, context, gate.load_policy())
+    assert "the working tree's bytes are not those the run started from" in moved and "1 path(s) now differ from the " \
+        "candidate's commit" in moved, moved
+    _commit(repo, {})
+    assert {"HEAD moved", "the Git tree changed"} <= set(gate.candidate_drift(repo, start, context, gate.load_policy()))
+    clean = gate.tree_fingerprint(repo)
+    assert gate.candidate_drift(repo, clean, gate.scenario_context(repo, clean["head"]), {"another": "policy"}) == [
+        "the policy as parsed changed"]
 
 
 class _Run:
@@ -772,31 +1241,59 @@ class _Run:
         raise _gate().winproc.JobUnavailable("an inert stand-in: nothing is started")
 
 
-@pytest.mark.parametrize("available", [True, False], ids=["established", "unavailable"])
-def test_the_gate_establishes_the_expectation_before_the_scenario_starts_and_never_starts_it_without_one(
-        tmp_path, monkeypatch, available):
-    gate, events = _gate(), []
-    assets = qe.candidate_assets()
-    expectation = qe.bound_expectation(assets, semantics="optional-engines/2") if available else {
-        "kind": "optional-engines-assets/1", "unavailable": "the working tree is not exactly the candidate's commit"}
+def _incomplete(record):
+    record["assets"]["pinned"].popitem()
+    record["sha256"] = qe.expectation_digest(record["assets"])
+    return record
 
-    def derive(kind, script, context, semantics, start, **options):
-        events.append(("derive", kind, script.name, semantics, start["head"]))
+
+@pytest.mark.parametrize("outcome", ["established", "unavailable", "incomplete", "unproved", "drifted"])
+def test_the_gate_establishes_a_complete_proved_expectation_before_the_scenario_starts_and_never_starts_it_otherwise(
+        tmp_path, monkeypatch, outcome):
+    gate, events = _gate(), []
+    expectation = qe.bound_expectation(qe.candidate_assets(), semantics="optional-engines/3")
+    if outcome == "unavailable":
+        expectation = {"kind": KIND, "unavailable": "the working tree is not exactly the candidate's commit"}
+    elif outcome == "incomplete":
+        expectation = _incomplete(expectation)
+    elif outcome == "unproved":
+        del expectation["derivation"]
+
+    def derive(kind, runner, context, semantics, start, **options):
+        events.append(("derive", kind, runner, semantics, start["head"], sorted(options)))
         return expectation
 
+    def drift(repo_root, start, context, policy):
+        events.append(("drift", policy is POLICY))
+        return ["HEAD moved"] if outcome == "drifted" else []
+
     monkeypatch.setattr(gate, "candidate_expectation", derive)
+    monkeypatch.setattr(gate, "candidate_drift", drift)
+    monkeypatch.setattr(gate, "scenario_context", lambda repo_root, head: dict(CONTEXT))
     monkeypatch.setattr(gate.routine_context, "check_operation", lambda *a, **k: events.append(("operation-checked",)))
     run = _Run(tmp_path, expectation, events)
     gate.GateRun.check_scenario(run)
     assert events[:3] == [("enter", "running"), ("operation-checked",),
-                          ("derive", "optional-engines-assets/1", "optional_engines.py", "optional-engines/2", qe.HEAD)]
-    if available:
-        assert events[3] == ("supervise", expectation) and run.scenario_expectation is expectation
+                          ("derive", KIND, "qualification/optional_engines.py", "optional-engines/3", qe.HEAD,
+                           ["env", "policy", "scratch"])]
+    blocked = [check for check in run.checks if check[1] == "BLOCKED" and check[0] == "scenario:optional-engines"]
+    if outcome == "established":
+        assert events[3:] == [("drift", True), ("supervise", run.scenario_expectation)]
         assert run.checks == [("process-ownership", "BLOCKED", run.checks[0][2])]
+        return
+    assert not any(event[0] == "supervise" for event in events), "the scenario is never started"
+    assert len(blocked) == 1 and run.checks == blocked, run.checks
+    detail = blocked[0][2]
+    if outcome == "unavailable":
+        assert detail == ("no independent expectation (optional-engines-assets/1) of the candidate could be established: "
+                          "the working tree is not exactly the candidate's commit") and len(events) == 3
+    elif outcome == "incomplete":
+        assert "is not complete and proved: incomplete: the expectation pins 37 files, not 38" in detail and len(events) == 3
+    elif outcome == "unproved":
+        assert "unproved: the expectation's derivation is not a record" in detail and len(events) == 3
     else:
-        assert len(events) == 3, "the scenario is never started without an expectation"
-        assert run.checks == [("scenario:optional-engines", "BLOCKED", "no independent expectation (optional-engines-assets/1) "
-                               "of the candidate could be established: the working tree is not exactly the candidate's commit")]
+        assert detail == "the candidate changed after its expectation was derived: HEAD moved"
+        assert events[3:] == [("drift", True)]
 
 
 @pytest.mark.parametrize("change, fragment", [
@@ -936,5 +1433,13 @@ def test_the_semantic_constants_are_held_to_their_production_sources():
     assert exact["optional-engines"]["expectation"] == qe.runner().EXPECTATION == qe.candidate_assets()["schema"]
     assert (semantics.FRESH_WINDOWS_1, semantics.OPTIONAL_ENGINES_1) == ("fresh-windows/1", "optional-engines/1")
     assert (semantics.FRESH_WINDOWS_2, semantics.FRESH_WINDOWS) == ("fresh-windows/2", "fresh-windows/3")
+    assert (semantics.OPTIONAL_ENGINES_2, semantics.OPTIONAL_ENGINES) == ("optional-engines/2", "optional-engines/3")
+    assert semantics.PROVED_EXPECTATIONS == {semantics.OPTIONAL_ENGINES}
+    assert semantics.EXPECTATION_KIND == qe.runner().EXPECTATION
+    assert sorted(semantics.EXPECTATION_FIELDS) == sorted(qe.candidate_assets())
+    assert semantics.EXPECTED_RECORDS == {key: key.split("-")[0] for key in qe.candidate_assets()["records"]}
+    source = _gate().candidate_source
+    assert semantics.DERIVATION_SOURCE == source.SOURCE
+    assert semantics.DERIVATION_ISOLATION == (*source.ISOLATION, "pycache_prefix")
     assert [f"{e} / {v}" for e, v, _roles in semantics.OPTIONAL_VOICES] == exact["optional-engines"]["check_matrix"][0]["prefixes"]
     assert sorted(semantics.run_label(e, v) for e, v, _roles in semantics.OPTIONAL_VOICES) == sorted(exact["optional-engines"]["runs"])

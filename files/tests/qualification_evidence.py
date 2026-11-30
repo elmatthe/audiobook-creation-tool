@@ -463,10 +463,27 @@ def expectation_digest(assets: dict) -> str:
     return _sha(json.dumps(assets, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii"))
 
 
+def derivation_record(tree: str = TREE) -> dict:
+    """How the gate records an expectation derived in isolation from the candidate's committed tree (v0.8.2 Phase 9B-1U),
+    with inert counts and digests."""
+    return {"source": "candidate-git-tree", "tree": tree, "files": 600, "manifest_sha256": "d" * 64,
+            "policy_sha256": "e" * 64, "isolation": ["-I", "-S", "-B", "pycache_prefix"], "executed": 35,
+            "third_party": {"numpy": {"present": True, "version": "1.26.4"}, "pickle5": {"present": False, "version": None}},
+            "proved": True}
+
+
+#: The semantic contracts sealed before the gate recorded how it derived an expectation.
+UNDERIVED = ("optional-engines/1", "optional-engines/2")
+
+
 def bound_expectation(assets: dict, *, semantics: str, head: str = HEAD, tree: str = TREE, policy: str = POLICY_SHA) -> dict:
-    """An expectation record as the gate binds one to a run (``verify.candidate_expectation``)."""
-    return {"kind": assets.get("schema"), "head": head, "tree": tree, "policy_sha256": policy, "semantics": semantics,
-            "assets": assets, "sha256": expectation_digest(assets)}
+    """An expectation record as the gate binds one to a run (``verify.candidate_expectation``); from ``optional-engines/3``
+    on with its derivation."""
+    record = {"kind": assets.get("schema"), "head": head, "tree": tree, "policy_sha256": policy, "semantics": semantics,
+              "assets": assets, "sha256": expectation_digest(assets)}
+    if semantics not in UNDERIVED:
+        record["derivation"] = derivation_record(tree)
+    return record
 
 
 #: An inert size for a pinned reference recording (the contract pins only its content).

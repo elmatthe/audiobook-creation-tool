@@ -36,12 +36,15 @@ import zipfile
 #: v0.8.2 Phase 9B-1U (Codex's 9B-1T findings): ``fresh-windows/3`` also requires the operation job's evidence to be complete
 #: and free of contradiction -- the termination without an error beside it, the lifetime accounting, a checked release and
 #: no unresolved cleanup (:func:`operation_job_problems`). The ``/2`` rules are unchanged and judge ``/2`` records as they
-#: were sealed.
+#: were sealed. ``optional-engines/3`` also requires the expectation to be complete (:func:`expectation_content_problems`)
+#: and proved to come from the candidate's exact committed source alone (:func:`derivation_problems`), before the scenario
+#: starts and whenever its record is read (:data:`PROVED_EXPECTATIONS`).
 FRESH_WINDOWS_1 = "fresh-windows/1"
 OPTIONAL_ENGINES_1 = "optional-engines/1"
 FRESH_WINDOWS_2 = "fresh-windows/2"
+OPTIONAL_ENGINES_2 = "optional-engines/2"
 FRESH_WINDOWS = "fresh-windows/3"
-OPTIONAL_ENGINES = "optional-engines/2"
+OPTIONAL_ENGINES = "optional-engines/3"
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _MISSING = object()
@@ -1512,6 +1515,205 @@ def _oe_measured(j: _Judge) -> None:
     _oe_whole(j, _oe_samples(j))
 
 
+# --------------------------------------------------------------------------- the complete expectation (v0.8.2 Phase 9B-1U)
+#: The semantic contracts whose independent expectation must be complete and proved (Codex's 9B-1T finding A1/C1: a
+#: schema-only expectation, or one a later process could have supplied from outside the candidate, was accepted). The gate
+#: applies the same rules before it starts the scenario (``runstore.expectation_problems``), and every reader of the sealed
+#: record applies them again.
+PROVED_EXPECTATIONS = frozenset({OPTIONAL_ENGINES})
+#: The expectation's kind, its exact fields and its parts' exact fields.
+EXPECTATION_KIND = "optional-engines-assets/1"
+EXPECTATION_FIELDS = ("engines", "pinned", "receipts", "records", "schema", "voices")
+_VOICE_FIELDS = ("engine", "files", "voice_id")
+_PIN_FIELDS = ("engine", "role", "sha256", "size", "voices")
+_ENGINE_FIELDS = ("environment", "python")
+_RECEIPT_FIELDS = ("lock", "path")
+_LOCK_FIELDS = ("pyproject_sha256", "uv", "uv_lock_sha256")
+#: Each model verification record the six voices' readiness rests on, and its engine.
+EXPECTED_RECORDS = {"chatterbox-models": "chatterbox", "kokoro-models": "kokoro", "qwen3-base": "qwen3",
+                    "qwen3-customvoice": "qwen3"}
+#: How the gate derived the expectation (``helpers/candidate_source.py``, ``helpers/derive_expectation.py``).
+DERIVATION_SOURCE = "candidate-git-tree"
+DERIVATION_ISOLATION = ("-I", "-S", "-B", "pycache_prefix")
+DERIVATION_FIELDS = ("executed", "files", "isolation", "manifest_sha256", "policy_sha256", "proved", "source",
+                     "third_party", "tree")
+
+
+def safe_relative(path) -> bool:
+    """A canonical relative POSIX path: text without a drive, a root, a backslash, surrounding space or an empty, ``.`` or
+    ``..`` part."""
+    return _relative(path) and path == path.strip()
+
+
+def _fields(value, fields, label: str, problems: list) -> dict:
+    """*value* as a dict with exactly *fields*; each missing or unexpected field is named. ``{}`` when it is no dict."""
+    if not isinstance(value, dict):
+        problems.append(f"{label} is not a record")
+        return {}
+    missing, extra = sorted(set(fields) - set(value)), sorted(set(value) - set(fields))
+    if missing:
+        problems.append(f"{label} lacks {missing}")
+    if extra:
+        problems.append(f"{label} holds unexpected fields {extra}")
+    return value
+
+
+def expectation_content_problems(assets) -> list[str]:
+    """Why *assets* are not a complete optional-engines expectation (v0.8.2 Phase 9B-1U, Codex's 9B-1T finding A1/C1); ``[]``
+    when they are. Shape alone is not completeness: exactly the six voices, each with its engine, its registry voice id and
+    the exact pinned files it loads (as many of each role as :data:`OPTIONAL_VOICES` names); exactly :data:`PINNED_FILES`
+    pinned files, each at a canonical relative path, of one of the voices' engines, a model with its pinned size or a
+    reference without one, its SHA-256, and exactly the voices that list it; each engine's environment and the interpreter
+    inside it; each engine receipt's path inside that environment and the lock identity it must name; each model
+    verification record's path; every path distinct, nothing missing, duplicated or unexpected."""
+    problems: list[str] = []
+    assets = _fields(assets, EXPECTATION_FIELDS, "the expectation", problems)
+    if not assets:
+        return problems
+    if assets.get("schema") != EXPECTATION_KIND:
+        problems.append(f"the expectation is of kind {assets.get('schema')!r}, not {EXPECTATION_KIND}")
+    roles = {label: (engine, want) for engine, label, want in OPTIONAL_VOICES}
+    voices = assets.get("voices") if isinstance(assets.get("voices"), dict) else None
+    pinned = assets.get("pinned") if isinstance(assets.get("pinned"), dict) else None
+    if voices is None or pinned is None:
+        problems.append("the expectation holds no voices or no pinned files")
+        return problems
+    if sorted(voices) != sorted(roles):
+        problems.append(f"the expectation's voices are {sorted(voices)}, the contract's six are {sorted(roles)}")
+    if len(pinned) != PINNED_FILES:
+        problems.append(f"the expectation pins {len(pinned)} files, not {PINNED_FILES}")
+    for path, pin in sorted(pinned.items()):
+        label = f"the pinned file {path!r}"
+        if not safe_relative(path):
+            problems.append(f"{label} is not a canonical relative path")
+        pin = _fields(pin, _PIN_FIELDS, label, problems)
+        if not pin:
+            continue
+        if pin.get("engine") not in OPTIONAL_ENGINE_KEYS:
+            problems.append(f"{label} is of the engine {pin.get('engine')!r}")
+        if pin.get("role") == "model":
+            if not _is_int(pin.get("size")) or pin["size"] <= 0:
+                problems.append(f"{label} is a model without a pinned size ({pin.get('size')!r})")
+        elif pin.get("role") == "reference":
+            if pin.get("size") is not None:
+                problems.append(f"{label} is a reference with a size {pin.get('size')!r}: only its content is pinned")
+        else:
+            problems.append(f"{label} has the role {pin.get('role')!r}")
+        if not isinstance(pin.get("sha256"), str) or not _SHA256.fullmatch(pin["sha256"]):
+            problems.append(f"{label} pins no SHA-256 ({pin.get('sha256')!r})")
+        listed = pin.get("voices")
+        if not isinstance(listed, list) or not listed or listed != sorted(set(map(str, listed))) \
+                or not all(isinstance(item, str) for item in listed):
+            problems.append(f"{label} names its voices as {listed!r}, not a sorted list of distinct voices")
+            continue
+        for voice in listed:
+            if voice not in roles:
+                problems.append(f"{label} is loaded by {voice!r}, not one of the six voices")
+            elif roles[voice][0] != pin.get("engine"):
+                problems.append(f"{label} is a {pin.get('engine')!r} file, loaded by the {roles[voice][0]} voice {voice!r}")
+            elif path not in _list(_dict(voices.get(voice)).get("files")):
+                problems.append(f"{label} names {voice!r}, which does not list it")
+    for voice, item in sorted(voices.items()):
+        label = f"the voice {voice!r}"
+        item = _fields(item, _VOICE_FIELDS, label, problems)
+        if not item or voice not in roles:
+            continue
+        engine, want = roles[voice]
+        if item.get("engine") != engine:
+            problems.append(f"{label} is of the engine {item.get('engine')!r}, not {engine}")
+        if not _text(item.get("voice_id")):
+            problems.append(f"{label} has no registry voice id")
+        files = item.get("files")
+        if not isinstance(files, list) or files != sorted(set(map(str, files))) \
+                or not all(isinstance(path, str) for path in files):
+            problems.append(f"{label} names its files as {files!r}, not a sorted list of distinct paths")
+            continue
+        counts = {"model": 0, "reference": 0}
+        for path in files:
+            pin = _dict(pinned.get(path))
+            if not pin:
+                problems.append(f"{label} loads {path!r}, which the expectation does not pin")
+                continue
+            if voice not in _list(pin.get("voices")):
+                problems.append(f"{label} loads {path!r}, whose pin does not name it")
+            if pin.get("role") in counts:
+                counts[pin["role"]] += 1
+        if counts != want:
+            problems.append(f"{label} loads {counts}, its contract {want}")
+    engines = assets.get("engines") if isinstance(assets.get("engines"), dict) else {}
+    receipts = assets.get("receipts") if isinstance(assets.get("receipts"), dict) else {}
+    if sorted(engines) != sorted(OPTIONAL_ENGINE_KEYS):
+        problems.append(f"the expectation's engines are {sorted(engines)}, not {sorted(OPTIONAL_ENGINE_KEYS)}")
+    if sorted(receipts) != sorted(OPTIONAL_ENGINE_KEYS):
+        problems.append(f"the expectation's receipts are {sorted(receipts)}, not {sorted(OPTIONAL_ENGINE_KEYS)}")
+    elsewhere: list[str] = []
+    for engine in OPTIONAL_ENGINE_KEYS:
+        own = _fields(engines.get(engine), _ENGINE_FIELDS, f"the {engine} engine", problems)
+        environment = own.get("environment")
+        if environment != ENGINE_ENVIRONMENTS[engine]:
+            problems.append(f"the {engine} engine's environment is {environment!r}, not {ENGINE_ENVIRONMENTS[engine]}")
+        python = own.get("python")
+        if not safe_relative(python) or not str(python).startswith(f"{ENGINE_ENVIRONMENTS[engine]}/"):
+            problems.append(f"the {engine} engine's interpreter {python!r} is not inside its environment")
+        receipt = _fields(receipts.get(engine), _RECEIPT_FIELDS, f"the {engine} receipt", problems)
+        path = receipt.get("path")
+        if not safe_relative(path) or not str(path).startswith(f"{ENGINE_ENVIRONMENTS[engine]}/"):
+            problems.append(f"the {engine} receipt {path!r} is not inside its environment")
+        else:
+            elsewhere.append(path)
+        lock = _fields(receipt.get("lock"), _LOCK_FIELDS, f"the {engine} receipt's lock identity", problems)
+        for field in ("pyproject_sha256", "uv_lock_sha256"):
+            if lock and (not isinstance(lock.get(field), str) or not _SHA256.fullmatch(lock[field])):
+                problems.append(f"the {engine} receipt's lock identity has no {field}")
+        if lock and not _text(lock.get("uv")):
+            problems.append(f"the {engine} receipt's lock identity names no uv")
+    records = assets.get("records") if isinstance(assets.get("records"), dict) else None
+    if records is None or sorted(records) != sorted(EXPECTED_RECORDS):
+        problems.append(f"the expectation's model records are {sorted(records or {})}, not {sorted(EXPECTED_RECORDS)}")
+    for key, path in sorted((records or {}).items()):
+        if not safe_relative(path):
+            problems.append(f"the model record {key} is at {path!r}, not a canonical relative path")
+        else:
+            elsewhere.append(path)
+    for path in sorted({path for path in elsewhere if elsewhere.count(path) > 1 or path in pinned}):
+        problems.append(f"{path!r} is named twice in the expectation")
+    return problems
+
+
+def derivation_problems(derivation, context) -> list[str]:
+    """Why the expectation's recorded derivation does not show it came from this candidate's committed source alone (v0.8.2
+    Phase 9B-1U); ``[]`` when it does: from the candidate's Git tree (*context*'s), so many files and that manifest digest,
+    the committed policy, the isolation the gate requires, the candidate modules it executed, its account of every
+    third-party import, and the gate's own verdict that the derivation's report proved it."""
+    problems: list[str] = []
+    derivation = _fields(derivation, DERIVATION_FIELDS, "the expectation's derivation", problems)
+    if not derivation:
+        return problems or ["the expectation records no derivation"]
+    context = context if isinstance(context, dict) else {}
+    if derivation.get("source") != DERIVATION_SOURCE:
+        problems.append(f"the expectation was derived from {derivation.get('source')!r}, not {DERIVATION_SOURCE}")
+    if not context.get("tree") or derivation.get("tree") != context.get("tree"):
+        problems.append(f"the expectation was derived from the tree {derivation.get('tree')!r}, the run is of "
+                        f"{context.get('tree')!r}")
+    files, executed = derivation.get("files"), derivation.get("executed")
+    if not _is_int(files) or files < 1 or not _is_int(executed) or not 1 <= executed <= files:
+        problems.append(f"the derivation's counts are not coherent: {files!r} files, {executed!r} executed")
+    for field in ("manifest_sha256", "policy_sha256"):
+        if not isinstance(derivation.get(field), str) or not _SHA256.fullmatch(derivation[field]):
+            problems.append(f"the derivation names no {field}")
+    if derivation.get("isolation") != list(DERIVATION_ISOLATION):
+        problems.append(f"the derivation ran under {derivation.get('isolation')!r}, not {list(DERIVATION_ISOLATION)}")
+    third_party = derivation.get("third_party")
+    if not isinstance(third_party, dict) or not all(
+            isinstance(name, str) and isinstance(item, dict) and sorted(item) == ["present", "version"]
+            and type(item["present"]) is bool and (item["version"] is None or isinstance(item["version"], str))
+            for name, item in third_party.items()):
+        problems.append("the derivation gives no account of its third-party imports")
+    if derivation.get("proved") is not True:
+        problems.append("the gate did not find the derivation proved")
+    return problems
+
+
 def expected_asset_problems(identity: dict, expected) -> list[str]:
     """Why the observed optional-engine assets are not exactly the candidate's own production identities (v0.8.2 Phase
     9B-1T, Codex's 9B-1S findings A1/C1; ``optional-engines/2``). *expected* is the expectation the gate derived from the
@@ -1608,5 +1810,8 @@ _RULES = {
     FRESH_WINDOWS: _FRESH_WINDOWS_RULES,
     OPTIONAL_ENGINES_1: (_oe_prerequisites, _oe_measured, _containment),
     # v0.8.2 Phase 9B-1T: /2 also holds the observations to the candidate's own independently derived assets.
+    OPTIONAL_ENGINES_2: (_oe_prerequisites, _oe_measured, _containment, _oe_expected),
+    # v0.8.2 Phase 9B-1U: /3 judges the same rules; its expectation must also be complete and proved (PROVED_EXPECTATIONS,
+    # applied by runstore.expectation_problems before the rules see it).
     OPTIONAL_ENGINES: (_oe_prerequisites, _oe_measured, _containment, _oe_expected),
 }

@@ -79,6 +79,7 @@ import re
 import shutil
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import time
 import traceback
@@ -94,6 +95,7 @@ if not _on_path:
 from helpers import acceptance_report, coverage_model, evidence_ledger, pytest_reports, runstore, scratch as scratch_store, selection as selection_rules, winproc  # noqa: E402
 from helpers import effects as effect_rules, execution_plan, git_changes, routine_context  # noqa: E402
 from helpers import inventory as inventory_tools  # noqa: E402
+from helpers import candidate_source  # noqa: E402
 
 if not _on_path:
     sys.path.remove(str(GATE_DIR))
@@ -1271,14 +1273,28 @@ class GateRun:
             # v0.8.2 Phase 9B-1T (Codex's 9B-1S A1/C1): what the candidate's own production metadata says the scenario must
             # observe, established here, before it starts and independently of anything it reports. Without one a PASS is
             # impossible, so the scenario is not started at all.
+            # v0.8.2 Phase 9B-1U (Codex's 9B-1T A1/C1): derived in isolation from the candidate's committed source, held to
+            # the same complete-expectation rules every reader of the sealed record applies, and the candidate checked
+            # again for drift -- all before anything of the scenario starts.
+            context = scenario_context(REPO_ROOT, self.identity_start.get("head"))
             self.scenario_expectation = candidate_expectation(
-                exact["expectation"], script, scenario_context(REPO_ROOT, self.identity_start.get("head")),
-                exact.get("semantics"), self.identity_start, env=self.stage_env(scratch / "t"))
+                exact["expectation"], runner, context, exact.get("semantics"), self.identity_start,
+                scratch=self.scratch("x"), policy=self.policy, env=self.stage_env(scratch / "t"))
             if "unavailable" in self.scenario_expectation:
                 self.check(f"scenario:{name}", "BLOCKED", f"no independent expectation ({exact['expectation']}) of the candidate "
                                                           f"could be established: {self.scenario_expectation['unavailable']}")
                 return
+            unusable = runstore.expectation_problems(exact, context, self.scenario_expectation)
+            if unusable:
+                self.check(f"scenario:{name}", "BLOCKED", f"the candidate's expectation ({exact['expectation']}) is not complete "
+                                                          f"and proved: {'; '.join(unusable[:8])}"[:2000])
+                return
             self.record.log(f"expectation: {exact['expectation']} {self.scenario_expectation['sha256']}")
+            drift = candidate_drift(REPO_ROOT, self.identity_start, context, self.policy)
+            if drift:
+                self.check(f"scenario:{name}", "BLOCKED", f"the candidate changed after its expectation was derived: "
+                                                          f"{'; '.join(drift)}")
+                return
         try:
             result = self.supervise("qualification", command,
                                     log=log, env=self.stage_env(scratch / "t"),
@@ -2051,18 +2067,45 @@ def scenario_context(repo_root: Path, head: str | None) -> dict:
 EXPECTATION_TIMEOUT_S = 120
 
 
-def candidate_expectation(kind: str, script: Path, context: dict, semantics, start: dict, *, env: dict | None = None,
-                          run=subprocess.run) -> dict:
+def _no_duplicate_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("a field is named twice")
+    return fields
+
+
+def derivation_sites() -> list[str]:
+    """The site-packages the isolated derivation is given (the gate's own environment's, named explicitly: ``-S`` processes
+    none), each an existing folder."""
+    paths = sysconfig.get_paths()
+    return sorted({os.path.abspath(paths[key]) for key in ("purelib", "platlib") if os.path.isdir(paths.get(key) or "")})
+
+
+def candidate_expectation(kind: str, runner: str, context: dict, semantics, start: dict, *, scratch: Path, policy,
+                          env: dict | None = None, run=subprocess.run, repo_root: Path | None = None) -> dict:
     """The independent expectation an exact contract names (``exact["expectation"]``; v0.8.2 Phase 9B-1T, Codex's 9B-1S
     findings A1/C1), established by the gate before the scenario starts and recorded with the contract it seals.
 
-    It is the scenario runner's own derivation from the candidate's lightweight production metadata (``<runner>
-    --expected-assets``, in a process of its own that starts nothing else, reads no model and writes nothing), bound to this
-    run's HEAD, Git tree, policy digest and semantic identity (*context*, *semantics*) with the canonical SHA-256 of its
-    assets. Only a working tree that is exactly its commit speaks for the candidate: with a tracked file changed or deleted,
-    or an untracked file where code is read (*start*, the gate's own starting fingerprint), or a derivation that fails,
-    times out, answers nothing usable or says it cannot, the expectation is ``unavailable`` and nothing can qualify
-    (``runstore.expectation_problems``). Nothing the scenario reports plays any part in it; no path is named."""
+    v0.8.2 Phase 9B-1U (Codex's 9B-1T finding A1/C1): a clean starting fingerprint proved nothing about what the later
+    derivation process executed, so the derivation no longer runs on the working tree at all. In this order, each failure
+    giving ``unavailable`` (nothing then qualifies, and the gate starts nothing):
+
+    * only a working tree that is exactly its commit speaks for the candidate (*start*, the gate's own starting
+      fingerprint: no tracked file changed or deleted, no untracked file where code is read);
+    * the effective policy (*policy*, the one this run applies) must be the candidate's committed policy, parsed;
+    * the derivation's scopes are extracted from the candidate's Git tree, blob by blob, into *scratch*
+      (``candidate_source.extract``);
+    * the extracted ``helpers/derive_expectation.py`` runs the runner's ``derive_expectation()`` there (*runner*, relative
+      to the gate's folder) in an isolated interpreter (``-I -S -B -X pycache_prefix=<an empty folder>``, the gate's own
+      site-packages named explicitly), started with an empty working folder;
+    * its report must prove the answer came from the candidate's committed source alone (``candidate_source
+      .report_problems``), and the answer must be one JSON record with no field named twice.
+
+    The record is bound to this run's HEAD, Git tree, policy digest and semantic identity (*context*, *semantics*), states
+    the canonical SHA-256 of its assets and records how it was derived (``derivation``). Whether the assets are complete is
+    ``runstore.expectation_problems``' question, which the gate asks next. Nothing the scenario reports plays any part in
+    it; no path is named."""
+    repo_root = REPO_ROOT if repo_root is None else Path(repo_root)
     bound = {"kind": kind, "head": context.get("head"), "tree": context.get("tree"),
              "policy_sha256": context.get("policy_sha256"), "semantics": semantics}
     start = start if isinstance(start, dict) else {}
@@ -2074,26 +2117,90 @@ def candidate_expectation(kind: str, script: Path, context: dict, semantics, sta
     if changed:
         return {**bound, "unavailable": f"the working tree is not exactly the candidate's commit ({len(changed)} path(s) "
                                         "differ from it)"}
+    tree = context["tree"]
+    try:
+        committed = candidate_source.committed_file(repo_root, tree, POLICY_FILE.relative_to(REPO_ROOT).as_posix())
+        if json.loads(committed.decode("utf-8")) != policy:
+            return {**bound, "unavailable": "the policy this run applies is not the candidate's committed policy"}
+        source = Path(scratch) / "src"
+        manifest = candidate_source.extract(repo_root, tree, source)
+    except (candidate_source.SourceUnavailable, OSError, ValueError) as exc:
+        return {**bound, "unavailable": f"the candidate's committed source could not be extracted exactly: {exc}"[:1000]}
+    pycache, work = Path(scratch) / "pyc", Path(scratch) / "w"
+    pycache.mkdir()
+    work.mkdir()
+    sites = derivation_sites()
+    command = [sys.executable, *candidate_source.ISOLATION, "-X", f"pycache_prefix={pycache}",
+               str(source.joinpath(*candidate_source.DRIVER.split("/"))), runner,
+               *(item for site in sites for item in ("--site", site))]
     flags = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if sys.platform == "win32" else {}
     try:
-        proc = run([sys.executable, "-B", str(script), "--expected-assets"], cwd=str(REPO_ROOT), env=env,
-                   capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=EXPECTATION_TIMEOUT_S,
-                   stdin=subprocess.DEVNULL, **flags)
+        proc = run(command, cwd=str(work), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                   timeout=EXPECTATION_TIMEOUT_S, stdin=subprocess.DEVNULL, **flags)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        return {**bound, "unavailable": f"the runner's derivation could not finish ({type(exc).__name__})"}
+        return {**bound, "unavailable": f"the isolated derivation could not finish ({type(exc).__name__})"}
     lines = [line for line in (proc.stdout or "").splitlines() if line.strip()]
     try:
-        answer = json.loads(lines[-1]) if proc.returncode == 0 and lines else None
+        report = json.loads(lines[-1], object_pairs_hook=_no_duplicate_fields) if proc.returncode == 0 and lines else None
     except ValueError:
-        answer = None
+        report = None
+    if not isinstance(report, dict) or set(report) != {"answer", "provenance"}:
+        return {**bound, "unavailable": f"the isolated derivation exited {proc.returncode} without a usable report"}
+    unproved = candidate_source.report_problems(report, manifest, source, sites=sites, library=sys.base_prefix,
+                                                pycache=pycache)
+    if unproved:
+        return {**bound, "unavailable": "the derivation is not proved to come from the candidate's committed source alone: "
+                                        + "; ".join(unproved[:5])[:1500]}
+    answer = report["answer"]
     if not isinstance(answer, dict) or not (set(answer) == {"assets"} or set(answer) == {"unavailable"}):
-        return {**bound, "unavailable": f"the runner's derivation exited {proc.returncode} without a usable answer"}
+        return {**bound, "unavailable": "the isolated derivation gave no usable answer"}
     if "unavailable" in answer:
         return {**bound, "unavailable": f"the candidate's metadata does not give it: {str(answer['unavailable'])[:1000]}"}
     assets = answer["assets"]
     if not isinstance(assets, dict) or assets.get("schema") != kind:
-        return {**bound, "unavailable": "the runner's derivation is not of the kind the contract names"}
-    return {**bound, "assets": assets, "sha256": runstore.expectation_digest(assets)}
+        return {**bound, "unavailable": "the isolated derivation is not of the kind the contract names"}
+    proof = report["provenance"]
+    derivation = {
+        "source": candidate_source.SOURCE, "tree": tree, "files": len(manifest),
+        "manifest_sha256": candidate_source.manifest_digest(manifest),
+        "policy_sha256": hashlib.sha256(committed).hexdigest(),
+        "isolation": [*candidate_source.ISOLATION, "pycache_prefix"],
+        "executed": len(proof["executed"]),
+        "third_party": {name: {"present": item.get("origin") != "absent",
+                               "version": item.get("version") if isinstance(item.get("version"), str) else None}
+                        for name, item in sorted(proof["third_party"].items())},
+        "proved": True}
+    return {**bound, "assets": assets, "sha256": runstore.expectation_digest(assets), "derivation": derivation}
+
+
+def candidate_drift(repo_root: Path, start: dict, context: dict, policy) -> list[str]:
+    """Why the candidate is no longer exactly what the run started from and derived its expectation from (v0.8.2 Phase
+    9B-1U), asked again just before the scenario starts: the working tree's bytes (a fresh ``tree_fingerprint``: the same
+    digest, nothing changed, deleted or untracked where code is read), its HEAD and Git tree, the policy file's digest and
+    the policy as parsed. ``[]`` when nothing moved. What changes after the scenario has started is the scenario's own
+    evidence's concern (its identity and the gate's closing fingerprint)."""
+    now = tree_fingerprint(repo_root)
+    if not now.get("available") or now.get("privacy", "ok") != "ok":
+        return ["the working tree could not be fingerprinted again"]
+    problems = []
+    if now.get("sha256") != start.get("sha256"):
+        problems.append("the working tree's bytes are not those the run started from")
+    moved = [*now.get("dirty_tracked", []), *now.get("deleted_tracked", []),
+             *(path for path in now.get("untracked_in_scope", []) if not str(path).startswith(_OUTPUTS_RELATIVE))]
+    if moved:
+        problems.append(f"{len(moved)} path(s) now differ from the candidate's commit")
+    if now.get("head") != start.get("head"):
+        problems.append("HEAD moved")
+    again = scenario_context(repo_root, now.get("head"))
+    for key in ("tree", "policy_sha256"):
+        if again.get(key) != context.get(key):
+            problems.append(f"the {'Git tree' if key == 'tree' else 'policy file'} changed")
+    try:
+        if load_policy() != policy:
+            problems.append("the policy as parsed changed")
+    except (OSError, ValueError, PolicyError) as exc:
+        problems.append(f"the policy can no longer be read ({type(exc).__name__})")
+    return problems
 
 
 def scenario_evidence_problems(name: str, verdict: dict, folder: Path, head: str | None, requires: dict | None, *,

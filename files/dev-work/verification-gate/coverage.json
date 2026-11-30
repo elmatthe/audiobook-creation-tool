@@ -27218,7 +27218,9 @@
             "GateRun.finalize",
             "scenario_evidence_problems",
             "scenario_context",
-            "candidate_expectation"
+            "candidate_expectation",
+            "candidate_drift",
+            "derivation_sites"
           ]
         },
         {
@@ -27259,7 +27261,30 @@
             "ending_problem",
             "downloaded_problem",
             "operation_job_problems",
-            "expected_asset_problems"
+            "expected_asset_problems",
+            "expectation_content_problems",
+            "derivation_problems",
+            "safe_relative"
+          ]
+        },
+        {
+          "path": "files/dev-work/verification-gate/helpers/candidate_source.py",
+          "symbols": [
+            "list_tree",
+            "extract",
+            "tree_problems",
+            "report_problems",
+            "committed_file",
+            "candidate_module_names"
+          ]
+        },
+        {
+          "path": "files/dev-work/verification-gate/helpers/derive_expectation.py",
+          "symbols": [
+            "main",
+            "_verified_get_data",
+            "_audit",
+            "_provenance"
           ]
         },
         {
@@ -27379,7 +27404,8 @@
             "held_record_reader",
             "held_records",
             "voice_readiness_problems",
-            "receipts"
+            "receipts",
+            "derive_expectation"
           ]
         },
         {
@@ -27413,7 +27439,8 @@
         "The operation job's evidence is complete and truthful (v0.8.2 Phase 9B-1U, Codex's 9B-1T finding B1; semantic contract fresh-windows/3): OperationJob.close releases the job's handle through the job's own kernel interface and reads CloseHandle's answer -- FALSE raises ReleaseFailed (GetLastError and the handle) and the handle is kept, never forgotten; the runner records release {checked, ok, error[, handle]}, closed only on a checked success, and lists a refused release in unresolved. A refused launch keeps its primary error and records its cleanup apart (_refusal_cleanup: the never-resumed process ended through its own handle and reaped, the job's own accounting, a checked release, each on its own; complete only when the process is reaped and the job released; closing the job is never counted on to end a process whose membership was not established; the outer qualification job stays a separate boundary). A copy runner without the owned-launch seam (or an unreadable signature) is never asked to start the intended sync (-1, recorded): no ordinary Popen, taskkill tree or unscoped stop. On every path the watcher is joined before the operation is released, and the runner's failure, the watcher's end and the outcome are recorded before a failure propagates. fresh-windows/3 refuses a termination beside its own error, accounting without its lifetime count (1..4096, never below active) or its settle time inside its recorded bound, a release not checked or not a success or beside a close_error, and any unresolved cleanup; fresh-windows/2 records are read as sealed and cannot qualify the current candidate.",
         "optional-engines' protected reads hold what they walk (v0.8.2 Phase 9B-1T, Codex's 9B-1S finding C1: a validated ancestor replaced by a junction between the walk and the reading redirected it out of the application): every folder from the volume's root down -- the application folder among them -- is opened without following it, judged by its own handle and held (on Windows without delete sharing, work_area's _pin_chain pattern with no anchor followed; elsewhere openat), the file is opened in its held folder without following it (shared for reading only on Windows), must be the file looked at and a regular one, and is read and hashed through that one descriptor; every handle is released on every path. Pinned files and references, the conditionals cache listing, engine receipts (digest, and the lock parsed from the bytes hashed) and model verification records all go this way. A redirected out-of-root file is never read or hashed. Equal readings show the same content at two moments, not continuous immutability.",
         "optional-engines PASS evidence is anchored to the candidate's own production assets (v0.8.2 Phase 9B-1T, Codex's 9B-1S findings A1/C1: a same-count, internally consistent substituted asset set -- other reference paths, swapped associations, another registry voice id, another consistent model SHA-256, an unrelated consistent lock -- was accepted by both the initial validator and the sealed reader). Before the scenario starts, and only from a working tree that is exactly its commit, the gate runs the runner's own derivation (optional_engines.py --expected-assets: the voice registry, the model and reference pins, the Qwen3 manifest, the engine registry and each engine project's lock identity; no model, recording or installed environment is opened and no engine is imported), binds it to the run's HEAD, Git tree, policy digest and semantic identity with its canonical SHA-256, records it with the contract it seals, and never starts the scenario without one (BLOCKED). The contract optional-engines/2 names the expectation (optional-engines-assets/1): the initial validator and the sealed reader both require it bound to exactly this candidate, and the semantic rule compares every voice's engine, registry id and files, every pinned file's path, engine, role, voices, size and SHA-256 (none missing, none extra), every engine's environment and interpreter, every receipt's path and lock, and every model record's path with it. optional-engines/1 records read as sealed and cannot qualify the current candidate; no old record is revalidated against the current manifests.",
-        "optional-engines reads every protected record its readiness probes reach held (v0.8.2 Phase 9B-1U, Codex's 9B-1T finding C1: the engines' readiness, the panel's voice readiness and the receipts' own judgement read the receipts and model records again by path, also after the held read refused them). engine_environments and voice_readiness_problems run inside held_records(root), which gives shared.record_access the qualification's held reader (held_record_reader: _read_held inside the application, at most 1 MiB, every refusal a RecordRefused OSError, a missing record FileNotFoundError); receipts() reads each receipt once, held, and derives its digest, payload, lock and the application's own judgement (engine_env.parse_receipt, receipt_payload_problem) from those same bytes. A refused, malformed, oversized or unreadable record is no record (not ready) and is never read by path. Production model-file readiness (sizes, and a hash when no record vouches) and other environment metadata (state.json, pyvenv.cfg) are read as production reads them; the protected content itself is read held by content_identity."
+        "optional-engines reads every protected record its readiness probes reach held (v0.8.2 Phase 9B-1U, Codex's 9B-1T finding C1: the engines' readiness, the panel's voice readiness and the receipts' own judgement read the receipts and model records again by path, also after the held read refused them). engine_environments and voice_readiness_problems run inside held_records(root), which gives shared.record_access the qualification's held reader (held_record_reader: _read_held inside the application, at most 1 MiB, every refusal a RecordRefused OSError, a missing record FileNotFoundError); receipts() reads each receipt once, held, and derives its digest, payload, lock and the application's own judgement (engine_env.parse_receipt, receipt_payload_problem) from those same bytes. A refused, malformed, oversized or unreadable record is no record (not ready) and is never read by path. Production model-file readiness (sizes, and a hash when no record vouches) and other environment metadata (state.json, pyvenv.cfg) are read as production reads them; the protected content itself is read held by content_identity.",
+        "optional-engines/3 (v0.8.2 Phase 9B-1U, Codex's 9B-1T finding A1/C1: a schema-only expectation was accepted, and a clean starting fingerprint proved nothing about what the derivation process executed). The gate derives the expectation from the candidate's committed source alone: verify.candidate_expectation holds the effective policy to the candidate's committed policy (parsed), extracts the derivation's scopes (scripts, the qualification runners, the gate's helpers) blob by blob from the candidate's Git tree into its own scratch (helpers/candidate_source.extract: regular files only, each blob id checked, then exactly the manifest), and runs the extracted helpers/derive_expectation.py there under -I -S -B -X pycache_prefix=<an empty folder>, the gate's own site-packages named explicitly, from an empty working folder. The driver refuses every bytecode read, records each candidate source compiled with its blob id, every file opened or folder listed, every third-party import, every effect and every library loaded; candidate_source.report_problems holds that report to the manifest (executed and read files are the candidate's blobs; every module, import-path entry and opened path is the candidate's, the interpreter's own library or a named site-packages; a module named like the candidate's comes from it; no effect; the bytecode prefix still empty; the extracted folder still exactly the manifest). The record names its derivation (scenario_semantics.derivation_problems). Before the scenario starts, the gate applies runstore.expectation_problems -- the rule every reader of the sealed record applies -- whose PROVED_EXPECTATIONS contracts also require complete content (scenario_semantics.expectation_content_problems: the six voices with engine, registry id and exact files; the 38 pins with canonical relative paths, roles, sizes, SHA-256 and two-way voice references; each engine's environment, interpreter, receipt path and lock identity; the four model records; nothing missing, duplicated or unexpected), then checks the candidate again for drift (candidate_drift: a fresh fingerprint, HEAD, tree, policy file and parsed policy); any failure is BLOCKED and nothing is started. optional-engines/2 records are judged as sealed and cannot qualify the current candidate."
       ],
       "selection": [
         "files/tests/test_verification_gate_contract.py",
@@ -28999,10 +29026,6 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_scenario_semantics.py::test_the_gate_binds_the_runners_own_derivation_to_this_exact_candidate"
-          },
-          {
-            "kind": "behavior",
             "test": "files/tests/test_scenario_semantics.py::test_a_working_tree_that_is_not_exactly_its_commit_gives_no_expectation_and_runs_nothing[changed]"
           },
           {
@@ -29028,46 +29051,6 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_scenario_semantics.py::test_only_the_gates_own_outputs_may_be_untracked"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_that_does_not_answer_exactly_gives_no_expectation[cannot-start]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_that_does_not_answer_exactly_gives_no_expectation[timed-out]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_that_does_not_answer_exactly_gives_no_expectation[no-answer]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_that_does_not_answer_exactly_gives_no_expectation[failed]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_that_does_not_answer_exactly_gives_no_expectation[garbage]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_that_does_not_answer_exactly_gives_no_expectation[unexpected-shape]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_that_does_not_answer_exactly_gives_no_expectation[says-unavailable]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_that_does_not_answer_exactly_gives_no_expectation[wrong-kind]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_scenario_semantics.py::test_the_gate_establishes_the_expectation_before_the_scenario_starts_and_never_starts_it_without_one[established]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_scenario_semantics.py::test_the_gate_establishes_the_expectation_before_the_scenario_starts_and_never_starts_it_without_one[unavailable]"
           },
           {
             "kind": "behavior",
@@ -29232,6 +29215,302 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_windows_qualification_adapters.py::test_a_malformed_oversized_or_unreadable_receipt_is_no_receipt_and_never_read_by_path[unreadable]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_that_does_not_answer_exactly_and_alone_gives_no_expectation[no-runner]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_that_does_not_answer_exactly_and_alone_gives_no_expectation[raises]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_that_does_not_answer_exactly_and_alone_gives_no_expectation[reads-the-live-checkout]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_that_does_not_answer_exactly_and_alone_gives_no_expectation[runner-outside]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_that_does_not_answer_exactly_and_alone_gives_no_expectation[says-unavailable]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_that_does_not_answer_exactly_and_alone_gives_no_expectation[starts-a-process]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_that_does_not_answer_exactly_and_alone_gives_no_expectation[writes]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_that_does_not_answer_exactly_and_alone_gives_no_expectation[wrong-kind]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_whose_extracted_source_is_tampered_with_is_never_proved[bytecode-planted]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_whose_extracted_source_is_tampered_with_is_never_proved[driver-replaced]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_whose_extracted_source_is_tampered_with_is_never_proved[module-replaced]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_whose_extracted_source_is_tampered_with_is_never_proved[shadow-package-added]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_whose_report_is_unusable_gives_no_expectation[cannot-start]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_whose_report_is_unusable_gives_no_expectation[fabricated-provenance]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_whose_report_is_unusable_gives_no_expectation[failed]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_whose_report_is_unusable_gives_no_expectation[field-named-twice]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_whose_report_is_unusable_gives_no_expectation[garbage]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_whose_report_is_unusable_gives_no_expectation[no-answer]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_whose_report_is_unusable_gives_no_expectation[timed-out]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_whose_report_is_unusable_gives_no_expectation[unexpected-shape]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_expectation_not_proved_to_come_from_the_committed_candidate_is_refused_live_and_sealed[absent]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_expectation_not_proved_to_come_from_the_committed_candidate_is_refused_live_and_sealed[counts-incoherent]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_expectation_not_proved_to_come_from_the_committed_candidate_is_refused_live_and_sealed[from-another-tree]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_expectation_not_proved_to_come_from_the_committed_candidate_is_refused_live_and_sealed[from-the-working-tree]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_expectation_not_proved_to_come_from_the_committed_candidate_is_refused_live_and_sealed[no-manifest]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_expectation_not_proved_to_come_from_the_committed_candidate_is_refused_live_and_sealed[not-isolated]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_expectation_not_proved_to_come_from_the_committed_candidate_is_refused_live_and_sealed[not-proved]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_expectation_not_proved_to_come_from_the_committed_candidate_is_refused_live_and_sealed[third-party-unaccounted]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[a-model-record-missing]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[a-pin-dropped-consistently]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[a-voice-missing]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[an-engine-missing]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[another-voice]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[engine-environment-elsewhere]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[interpreter-outside-its-environment]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[lock-digest-malformed]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[lock-without-a-field]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[model-record-is-a-pinned-file]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[model-record-unsafe]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[model-size-as-text]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[model-without-size]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[pin-at-an-absolute-path]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[pin-escaping-the-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[pin-names-a-voice-that-does-not-list-it]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[pin-of-a-foreign-engine]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[pin-of-another-role]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[pin-unexpected-field]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[pin-with-a-backslash]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[pin-without-sha256]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[receipt-outside-its-environment]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[reference-with-size]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[schema-only]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[unexpected-field]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[voice-files-duplicated]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[voice-loads-an-unpinned-file]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[voice-of-another-engine]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_incomplete_or_malformed_expectation_is_refused_live_and_sealed[voice-without-registry-id]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_optional_engines_2_record_is_read_as_sealed_and_cannot_qualify_the_current_candidate"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_nothing_outside_the_committed_candidate_supplies_the_expectation[dirty-tracked]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_nothing_outside_the_committed_candidate_supplies_the_expectation[ignored-shadow]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_nothing_outside_the_committed_candidate_supplies_the_expectation[live-runner-substituted]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_nothing_outside_the_committed_candidate_supplies_the_expectation[stale-bytecode]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_nothing_outside_the_committed_candidate_supplies_the_expectation[startup-injection]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_nothing_outside_the_committed_candidate_supplies_the_expectation[untracked-shadow]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_the_candidate_is_checked_again_for_drift_just_before_the_scenario_starts"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_the_gate_derives_the_expectation_from_the_committed_tree_alone_in_an_isolated_interpreter"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_the_gate_establishes_a_complete_proved_expectation_before_the_scenario_starts_and_never_starts_it_otherwise[drifted]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_the_gate_establishes_a_complete_proved_expectation_before_the_scenario_starts_and_never_starts_it_otherwise[established]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_the_gate_establishes_a_complete_proved_expectation_before_the_scenario_starts_and_never_starts_it_otherwise[incomplete]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_the_gate_establishes_a_complete_proved_expectation_before_the_scenario_starts_and_never_starts_it_otherwise[unavailable]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_the_gate_establishes_a_complete_proved_expectation_before_the_scenario_starts_and_never_starts_it_otherwise[unproved]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_the_policy_this_run_applies_must_be_the_candidates_committed_policy[another-policy]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_the_policy_this_run_applies_must_be_the_candidates_committed_policy[policy-with-more]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_the_real_candidates_expectation_is_derived_complete_in_a_disposable_repository"
           }
         ]
       },

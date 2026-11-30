@@ -610,7 +610,10 @@ def expectation_problems(exact: dict, context: dict, expectation) -> list[str]:
     contract it sealed; it must name the kind the contract requires and be bound to exactly this run's candidate -- its
     HEAD, Git tree, policy digest and semantic identity (*context* and the contract) -- with assets whose canonical SHA-256 it
     states. An expectation the gate could not establish, one bound to another candidate or tree, or one whose content does
-    not match its digest refuses the PASS: observations are never judged against themselves."""
+    not match its digest refuses the PASS: observations are never judged against themselves. Under a contract of
+    ``scenario_semantics.PROVED_EXPECTATIONS`` (v0.8.2 Phase 9B-1U) the assets must also be complete
+    (``expectation_content_problems``) and the recorded derivation must show the candidate's committed source alone gave
+    them (``derivation_problems``); the gate applies this same function before it starts the scenario."""
     kind = exact.get("expectation")
     if not isinstance(expectation, dict):
         return [f"no independent expectation ({kind}) of the candidate was recorded: the observed identities are anchored "
@@ -632,6 +635,13 @@ def expectation_problems(exact: dict, context: dict, expectation) -> list[str]:
         problems.append("the expectation holds no assets of its kind")
     elif expectation.get("sha256") != expectation_digest(assets):
         problems.append("the expectation's assets are not the ones its recorded SHA-256 names")
+    if exact.get("semantics") in scenario_semantics.PROVED_EXPECTATIONS:
+        # v0.8.2 Phase 9B-1U (Codex's 9B-1T A1/C1): the same rules before the scenario starts and whenever its record is
+        # read -- complete content, and a derivation from the candidate's exact committed source alone.
+        if isinstance(assets, dict):
+            problems += [f"incomplete: {problem}" for problem in scenario_semantics.expectation_content_problems(assets)]
+        problems += [f"unproved: {problem}" for problem in
+                     scenario_semantics.derivation_problems(expectation.get("derivation"), context)]
     return problems
 
 

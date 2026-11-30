@@ -1047,15 +1047,23 @@ def body(run: common.Scenario) -> None:
                     item.get("gpu_mb_attributed_to_this_tree")) for item in measured])
 
 
-def print_expected_assets() -> int:
-    """``optional_engines.py --expected-assets``: the gate's independent derivation (v0.8.2 Phase 9B-1T), run by the gate in
-    a process of its own before the scenario starts. Prints ``{"assets": ...}`` or ``{"unavailable": why}`` as one JSON line;
-    starts nothing, reads no model and writes nothing."""
+def derive_expectation() -> dict:
+    """``{"assets": ...}`` or ``{"unavailable": why}``: :func:`expected_assets` of this file's own candidate (v0.8.2 Phase
+    9B-1U). The gate calls it through ``helpers/derive_expectation.py`` in an isolated interpreter, from the candidate's
+    committed source extracted into its own scratch (``helpers.candidate_source``), never from the working tree; starts
+    nothing, reads no model and writes nothing."""
+    if str(common.SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(common.SCRIPTS))
     try:
-        record = {"assets": expected_assets(common.REPO_ROOT)}
+        return {"assets": expected_assets(common.REPO_ROOT)}
     except Exception as exc:  # noqa: BLE001 - an expectation that cannot be made is reported, and nothing qualifies
-        record = {"unavailable": f"{type(exc).__name__}: {exc}"[:2000]}
-    print(json.dumps(record, sort_keys=True), flush=True)
+        return {"unavailable": f"{type(exc).__name__}: {exc}"[:2000]}
+
+
+def print_expected_assets() -> int:
+    """``optional_engines.py --expected-assets``: :func:`derive_expectation` of this checkout, as one JSON line (a reading
+    for people; since v0.8.2 Phase 9B-1U the gate derives its expectation in isolation from the committed candidate instead)."""
+    print(json.dumps(derive_expectation(), sort_keys=True), flush=True)
     return 0
 
 

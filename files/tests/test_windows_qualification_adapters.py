@@ -2982,8 +2982,10 @@ def test_the_candidates_expected_assets_are_its_production_contracts_exactly(oe)
 
 
 def test_the_gates_derivation_runs_alone_reads_no_installed_content_and_loads_no_engine(oe):
-    """Run exactly as the gate runs it: one JSON answer, equal to the contracts; nothing opened below the installed models,
-    caches, engine environments or reference recordings; no engine or model library imported."""
+    """Run as ``optional_engines.py --expected-assets`` runs (since v0.8.2 Phase 9B-1U a reading for people: the gate
+    derives in isolation from the committed candidate, held by test_scenario_semantics): one JSON answer, equal to the
+    contracts; nothing opened below the installed models, caches, engine environments or reference recordings; no engine
+    or model library imported."""
     import subprocess
 
     script = QUALIFICATION / "optional_engines.py"
