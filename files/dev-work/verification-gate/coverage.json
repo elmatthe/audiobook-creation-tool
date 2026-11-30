@@ -6240,7 +6240,11 @@
             "write_receipt",
             "receipt_problem",
             "set_aside_dir",
-            "retire"
+            "retire",
+            "read_receipt",
+            "parse_receipt",
+            "receipt_problem",
+            "receipt_payload_problem"
           ]
         }
       ],
@@ -6252,7 +6256,8 @@
         "An engine of an earlier version (.venv/engines/qwen3 from v0.7.0-v0.8.1, or .venv-qwen3) keeps working unchanged until the new one is installed to the end; a new install that was interrupted or failed never takes over, and a repair finishes it. Then the nested engine is moved whole to files/runtime-data/qwen3/set-aside/ beside a note (never deleted; left in place while a file in it is in use); .venv-qwen3 is never moved or deleted.",
         "Only a create or remove the app recorded as interrupted is cleared by the next install; an engine folder no record vouches for is left as it is until Check and repair rebuilds it, and nothing is ever created or deleted through a link.",
         "The worker's probe imports the name every conversion imports (Qwen3TTSModel from qwen_tts), so a package folder that lost its own files -- which Python still imports as an empty namespace -- fails the check and 'Check and repair' rebuilds the engine instead of answering that nothing needs repair",
-        "POSIX (v0.8.x P5-C): every installer command run_command starts (pip, an engine probe) is followed to its own exit and reaped only after its process group has been ended, so a helper it left behind ends with it and one holding its output open cannot keep the install waiting; Cancel ends the whole group at once; a group not proved or not confirmed ended is a SetupError, never a success or a clean Cancel. Windows keeps its Job Object path unchanged"
+        "POSIX (v0.8.x P5-C): every installer command run_command starts (pip, an engine probe) is followed to its own exit and reaped only after its process group has been ended, so a helper it left behind ends with it and one holding its output open cannot keep the install waiting; Cancel ends the whole group at once; a group not proved or not confirmed ended is a SetupError, never a success or a clean Cancel. Windows keeps its Job Object path unchanged",
+        "A receipt's validity is one rule applied to its bytes (v0.8.2 Phase 9B-1U): engine_env.parse_receipt (UTF-8 JSON, this schema, this engine) and receipt_payload_problem (this lock, uv, profile and interpreter) are read_receipt's and receipt_problem's own rules separated from the reading, so a receipt read another way is judged by exactly the same rule; read_receipt and receipt_problem compose them and answer as before."
       ],
       "selection": [
         "files/tests/test_qwen3_setup.py",
@@ -6356,6 +6361,38 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_qwen3_uv_project.py::test_an_earlier_engine_is_still_judged_by_the_v0_8_1_pins_identity"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_receipt_rules_are_the_same_for_a_path_read_and_for_bytes_read_another_way[valid]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_receipt_rules_are_the_same_for_a_path_read_and_for_bytes_read_another_way[another-schema]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_receipt_rules_are_the_same_for_a_path_read_and_for_bytes_read_another_way[another-engine]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_receipt_rules_are_the_same_for_a_path_read_and_for_bytes_read_another_way[not-an-object]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_receipt_rules_are_the_same_for_a_path_read_and_for_bytes_read_another_way[malformed]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_receipt_rules_are_the_same_for_a_path_read_and_for_bytes_read_another_way[not-utf8]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_receipt_rules_are_the_same_for_a_path_read_and_for_bytes_read_another_way[bom]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_receipt_rules_are_the_same_for_a_path_read_and_for_bytes_read_another_way[absent]"
           }
         ]
       },
@@ -7205,6 +7242,13 @@
             "check_relative_name",
             "load_manifest"
           ]
+        },
+        {
+          "path": "scripts/shared/record_access.py",
+          "symbols": [
+            "read_bytes",
+            "reading_through"
+          ]
         }
       ],
       "contracts": [
@@ -7212,7 +7256,8 @@
         "A verification record never vouches for bytes other than the pin: a changed file behind a valid record is hashed again and found damaged.",
         "Only the pinned commit's folder is looked at, so a moved upstream main cannot change what is reported; a linked cache is unverified and never acquired over.",
         "Files already verified are reused offline: a second install of an intact component downloads nothing and runs no pip.",
-        "A served file that is not the pinned one is never installed and leaves nothing to resume."
+        "A served file that is not the pinned one is never installed and leaves nothing to resume.",
+        "The small records that vouch for what is installed -- engine receipts (engine_env.read_receipt), the Kokoro and Chatterbox model verification records (model_assets._record) and the Qwen3 models' markers (qwen3_runtime.model_status) -- are read through one read, shared.record_access.read_bytes (v0.8.2 Phase 9B-1U, Codex's 9B-1T finding C1): the ordinary read by path unless a caller supplies its own reader for a block (reading_through, a context variable restored when the block ends); inside the block only that reader is used and its refusal is the record's own unreadability (not ready), never followed by a path read. Production callers supply none, so the application reads them exactly as before."
       ],
       "selection": [
         "files/tests/test_optional_setup_acquisition.py",
@@ -7246,6 +7291,14 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_qwen3_runtime.py::test_full_verification_catches_same_size_corruption_that_the_cheap_check_cannot"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_record_reader_is_scoped_restored_and_never_falls_back"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_outside_the_qualifications_block_the_application_reads_its_records_as_it_always_did"
           }
         ]
       },
@@ -27321,7 +27374,12 @@
             "_list_held",
             "expected_assets",
             "pinned_files",
-            "print_expected_assets"
+            "print_expected_assets",
+            "RecordRefused",
+            "held_record_reader",
+            "held_records",
+            "voice_readiness_problems",
+            "receipts"
           ]
         },
         {
@@ -27354,7 +27412,8 @@
         "fresh-windows' stopped sync is owned before it runs (v0.8.2 Phase 9B-1T, Codex's 9B-1S finding B1; semantic contracts fresh-windows/2 and /3): fresh_copy.launch_owned makes the operation's own Job Object (the copy's ProcessJob, kill on close), reads back that it permits no breakaway, creates the sync suspended, assigns it and proves its membership (IsProcessInJob) before resuming it; any failure before the resume ends the unrun process, releases the job and refuses the operation. The job nests in the qualification's own job (measured natively: a direct member is refused breakaway; a child that breaks away from the venv launcher's own nested job stays a member of the operation's job). The RunnerSeam starts only the intended base sync that way, then reads the operation job's own accounting and releases it on every path. The stop is credited only with the ownership proved before execution and found by the production stop (else ownership-unproved), and the operation's job must have been terminated, counted no active process after the runner returned and been released -- kept apart from the end-of-step qualification job (tree), from resource release (never claimed) and from scratch cleanup. fresh-windows/1 records are read as sealed.",
         "The operation job's evidence is complete and truthful (v0.8.2 Phase 9B-1U, Codex's 9B-1T finding B1; semantic contract fresh-windows/3): OperationJob.close releases the job's handle through the job's own kernel interface and reads CloseHandle's answer -- FALSE raises ReleaseFailed (GetLastError and the handle) and the handle is kept, never forgotten; the runner records release {checked, ok, error[, handle]}, closed only on a checked success, and lists a refused release in unresolved. A refused launch keeps its primary error and records its cleanup apart (_refusal_cleanup: the never-resumed process ended through its own handle and reaped, the job's own accounting, a checked release, each on its own; complete only when the process is reaped and the job released; closing the job is never counted on to end a process whose membership was not established; the outer qualification job stays a separate boundary). A copy runner without the owned-launch seam (or an unreadable signature) is never asked to start the intended sync (-1, recorded): no ordinary Popen, taskkill tree or unscoped stop. On every path the watcher is joined before the operation is released, and the runner's failure, the watcher's end and the outcome are recorded before a failure propagates. fresh-windows/3 refuses a termination beside its own error, accounting without its lifetime count (1..4096, never below active) or its settle time inside its recorded bound, a release not checked or not a success or beside a close_error, and any unresolved cleanup; fresh-windows/2 records are read as sealed and cannot qualify the current candidate.",
         "optional-engines' protected reads hold what they walk (v0.8.2 Phase 9B-1T, Codex's 9B-1S finding C1: a validated ancestor replaced by a junction between the walk and the reading redirected it out of the application): every folder from the volume's root down -- the application folder among them -- is opened without following it, judged by its own handle and held (on Windows without delete sharing, work_area's _pin_chain pattern with no anchor followed; elsewhere openat), the file is opened in its held folder without following it (shared for reading only on Windows), must be the file looked at and a regular one, and is read and hashed through that one descriptor; every handle is released on every path. Pinned files and references, the conditionals cache listing, engine receipts (digest, and the lock parsed from the bytes hashed) and model verification records all go this way. A redirected out-of-root file is never read or hashed. Equal readings show the same content at two moments, not continuous immutability.",
-        "optional-engines PASS evidence is anchored to the candidate's own production assets (v0.8.2 Phase 9B-1T, Codex's 9B-1S findings A1/C1: a same-count, internally consistent substituted asset set -- other reference paths, swapped associations, another registry voice id, another consistent model SHA-256, an unrelated consistent lock -- was accepted by both the initial validator and the sealed reader). Before the scenario starts, and only from a working tree that is exactly its commit, the gate runs the runner's own derivation (optional_engines.py --expected-assets: the voice registry, the model and reference pins, the Qwen3 manifest, the engine registry and each engine project's lock identity; no model, recording or installed environment is opened and no engine is imported), binds it to the run's HEAD, Git tree, policy digest and semantic identity with its canonical SHA-256, records it with the contract it seals, and never starts the scenario without one (BLOCKED). The contract optional-engines/2 names the expectation (optional-engines-assets/1): the initial validator and the sealed reader both require it bound to exactly this candidate, and the semantic rule compares every voice's engine, registry id and files, every pinned file's path, engine, role, voices, size and SHA-256 (none missing, none extra), every engine's environment and interpreter, every receipt's path and lock, and every model record's path with it. optional-engines/1 records read as sealed and cannot qualify the current candidate; no old record is revalidated against the current manifests."
+        "optional-engines PASS evidence is anchored to the candidate's own production assets (v0.8.2 Phase 9B-1T, Codex's 9B-1S findings A1/C1: a same-count, internally consistent substituted asset set -- other reference paths, swapped associations, another registry voice id, another consistent model SHA-256, an unrelated consistent lock -- was accepted by both the initial validator and the sealed reader). Before the scenario starts, and only from a working tree that is exactly its commit, the gate runs the runner's own derivation (optional_engines.py --expected-assets: the voice registry, the model and reference pins, the Qwen3 manifest, the engine registry and each engine project's lock identity; no model, recording or installed environment is opened and no engine is imported), binds it to the run's HEAD, Git tree, policy digest and semantic identity with its canonical SHA-256, records it with the contract it seals, and never starts the scenario without one (BLOCKED). The contract optional-engines/2 names the expectation (optional-engines-assets/1): the initial validator and the sealed reader both require it bound to exactly this candidate, and the semantic rule compares every voice's engine, registry id and files, every pinned file's path, engine, role, voices, size and SHA-256 (none missing, none extra), every engine's environment and interpreter, every receipt's path and lock, and every model record's path with it. optional-engines/1 records read as sealed and cannot qualify the current candidate; no old record is revalidated against the current manifests.",
+        "optional-engines reads every protected record its readiness probes reach held (v0.8.2 Phase 9B-1U, Codex's 9B-1T finding C1: the engines' readiness, the panel's voice readiness and the receipts' own judgement read the receipts and model records again by path, also after the held read refused them). engine_environments and voice_readiness_problems run inside held_records(root), which gives shared.record_access the qualification's held reader (held_record_reader: _read_held inside the application, at most 1 MiB, every refusal a RecordRefused OSError, a missing record FileNotFoundError); receipts() reads each receipt once, held, and derives its digest, payload, lock and the application's own judgement (engine_env.parse_receipt, receipt_payload_problem) from those same bytes. A refused, malformed, oversized or unreadable record is no record (not ready) and is never read by path. Production model-file readiness (sizes, and a hash when no record vouches) and other environment metadata (state.json, pyvenv.cfg) are read as production reads them; the protected content itself is read held by content_identity."
       ],
       "selection": [
         "files/tests/test_verification_gate_contract.py",
@@ -29121,6 +29180,58 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_scenario_semantics.py::test_a_fresh_windows_2_record_is_read_as_sealed_and_only_the_current_contract_requires_complete_job_evidence"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_every_protected_record_the_readiness_chain_reads_is_read_held_and_never_by_path"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_record_the_held_reader_refuses_is_never_read_by_path_and_never_ready[receipt-leaf]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_record_the_held_reader_refuses_is_never_read_by_path_and_never_ready[receipt-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_record_the_held_reader_refuses_is_never_read_by_path_and_never_ready[receipt-higher-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_record_the_held_reader_refuses_is_never_read_by_path_and_never_ready[model-record-leaf]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_record_the_held_reader_refuses_is_never_read_by_path_and_never_ready[model-record-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_record_the_held_reader_refuses_is_never_read_by_path_and_never_ready[qwen3-marker-leaf]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_record_the_held_reader_refuses_is_never_read_by_path_and_never_ready[qwen3-marker-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_malformed_oversized_or_unreadable_receipt_is_no_receipt_and_never_read_by_path[malformed]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_malformed_oversized_or_unreadable_receipt_is_no_receipt_and_never_read_by_path[not-utf8]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_malformed_oversized_or_unreadable_receipt_is_no_receipt_and_never_read_by_path[another-engine]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_malformed_oversized_or_unreadable_receipt_is_no_receipt_and_never_read_by_path[oversized]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_malformed_oversized_or_unreadable_receipt_is_no_receipt_and_never_read_by_path[unreadable]"
           }
         ]
       },
@@ -31755,7 +31866,7 @@
     "scripts/shared/cleanup_worker.py": "e259423a3b193817099c4caeff08ec66f2f152cedf16f4535bee4d08ddb768f9",
     "scripts/shared/close_terminal.py": "ebf6086b42f695bcb7ef59b605804677cd12ea0aa0b0ab1aa3f6fec8b05dc56f",
     "scripts/shared/config.py": "6a02527d142252815899d80d7701cb326edb77a30dfaed5f80e495f81a7a6401",
-    "scripts/shared/engine_env.py": "32060d2129385e2eab9723b0ef29e4a73bb55df548c6cda8c111c2ed7c228517",
+    "scripts/shared/engine_env.py": "08c01afea61e9ed0ee5aa7af9ab402426edc2c921229427763f99d6bc21b9be7",
     "scripts/shared/engine_lease.py": "d2c82747a2068fa67648db82c95c34d5b3833f581fee73ae3c4a9baf7807c8de",
     "scripts/shared/engine_policy.py": "a357c45b004f46ddcaee86bb855a5efd00a87efbf18a968484ca5cdecf72bcbb",
     "scripts/shared/espeak_data.py": "b9b6dfae26ddc24a500676b890433c4a84627331f33a2be23fc17b219cf69dad",
@@ -31782,6 +31893,7 @@
     "scripts/shared/output_paths.py": "eba1ef6ddb1aa05f7d337785fe2b9aecd040b77794a956a1d9a54de37c0fdcca",
     "scripts/shared/paths.py": "dce964e71e62245e638b70ac829c5e24780d7bc699faf9fc8ae1eecfbe6293f3",
     "scripts/shared/preferences_ui.py": "9656396f629493d8566e8b158afb536a9a422137ccfd2b0a954115e184c04f8b",
+    "scripts/shared/record_access.py": "1989cd8884124705d4493403c0b5378d7df027e6cbe94321b3cc893366d1e19d",
     "scripts/shared/release.py": "08b761ed3cd71fd28fc207900b1dbc96da740ce97d2699b47b54c66b70e3d637",
     "scripts/shared/settings.py": "2f564a150ce9b5f0dce110d711e54e8c00f18dc59a017d59e31936bcc136f84f",
     "scripts/shared/source_readback.py": "73b639ed4777cc1047fc40b7893c9dd292a112fe6ec7fb50a4b51991af0712a8",
@@ -31812,7 +31924,7 @@
     "scripts/tts/kokoro_synth.py": "f673d839aa52fd6544d93fe8b26b1fb1fb282cae608ee7566f09fb7915725da0",
     "scripts/tts/local_engine_host.py": "bcd8cc4b9f2c12127d0a7c008e9ee33324eb32a50454b9efa801d75fc9fd53c7",
     "scripts/tts/local_engine_worker.py": "772eb6298483867d57b42cbe9441bf06328f9bda53307bc4bccf388975638702",
-    "scripts/tts/model_assets.py": "71655dda37e1648f82778b640446c4af839503007b0f1be905e050eb0fb48f94",
+    "scripts/tts/model_assets.py": "ec08c6e93edecfcbafe35451cbf0a3651631f4b331dc40f50256dbd710a56b93",
     "scripts/tts/omnivoice_runtime.py": "ca671fb3c5270d6c1576dd9fafe440fe9ba956adcafb011e6a83fa300f08c940",
     "scripts/tts/omnivoice_setup.py": "19ccb3f0dd70e314deda6f87572c8c3c66f5dc62e0ea598d788f6c6b20db78d2",
     "scripts/tts/omnivoice_synth.py": "260f37cf0a5b8877fcb689251dd10db2196ed37dce9ab3a664b3c0dc322f5c73",
@@ -31830,7 +31942,7 @@
     "scripts/tts/qwen3_clone_setup_ui.py": "a987c97ecb77ac9ae162ebea4784e08104fdc63a2e2589fdb786fabf8554e4b2",
     "scripts/tts/qwen3_install_ui.py": "c35b9278ef2e2338385a6f4e7a01bea9bdee10f718116ec086d98103889185c0",
     "scripts/tts/qwen3_process.py": "6c3e596aec2b94ae3736caaf63d4bf02fe32328b147ee0e1642e4310caf95b5c",
-    "scripts/tts/qwen3_runtime.py": "972136251f67318b534b70a7a28d97c9caa26c9be36b7a751cbf361d43efdba0",
+    "scripts/tts/qwen3_runtime.py": "3662cfb41f4e578b2bddc88c1523964586778eca89e21427f8e565f82a7a19e0",
     "scripts/tts/qwen3_setup.py": "128aca694830d178f26620152360550ba40a5ae8914c3c683c844fe4e98794f1",
     "scripts/tts/qwen3_synth.py": "5268d3b7e2a8096de6696d75c6056b04ca124ffd04d3773ee87f5aa3689687aa",
     "scripts/tts/qwen3_wheels.py": "14029b622bc0db4769ed3f2f65765e558337dd4b6537333d1f75efa0ae4c09f8",

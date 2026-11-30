@@ -52,7 +52,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
-from shared import uv_runner, venv_integrity, venv_layout
+from shared import record_access, uv_runner, venv_integrity, venv_layout
 from tts.engines import registry
 
 RECEIPT_NAME = ".act-environment.json"
@@ -172,14 +172,29 @@ def _interpreter_record(root) -> dict:
             "archive_sha256": pins.python_sha256, "sys_version": pins.python_sys_version}
 
 
-def read_receipt(root, key: str) -> Optional[dict]:
+def parse_receipt(data: Optional[bytes], key: str) -> Optional[dict]:
+    """The receipt for *key* held in *data* (its file's bytes), or ``None``: no bytes, not UTF-8 JSON, or not a receipt of
+    this schema for this engine. The one validity rule (v0.8.2 Phase 9B-1U: separated from the reading so a caller that
+    read the bytes another way -- the qualification's held read -- judges exactly those bytes with this rule)."""
+    if data is None:
+        return None
     try:
-        payload = json.loads(receipt_path(root, key).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        payload = json.loads(data.decode("utf-8"))
+    except ValueError:  # UnicodeDecodeError is one
         return None
     if not isinstance(payload, dict) or payload.get("schema") != RECEIPT_SCHEMA or payload.get("engine") != key:
         return None
     return payload
+
+
+def read_receipt(root, key: str) -> Optional[dict]:
+    """The environment's receipt, or ``None`` (absent, unreadable or invalid). Read through ``record_access`` (the
+    ordinary read unless a caller supplied its own reader; v0.8.2 Phase 9B-1U)."""
+    try:
+        data = record_access.read_bytes(receipt_path(root, key))
+    except OSError:
+        return None
+    return parse_receipt(data, key)
 
 
 def invalidate_receipt(root, key: str) -> None:
@@ -213,7 +228,12 @@ def write_receipt(root, key: str, *, health: dict) -> dict:
 
 def receipt_problem(root, key: str) -> str:
     """Why the environment's receipt does not vouch for it as it is now, or ``""``. Cheap: no process is started."""
-    receipt = read_receipt(root, key)
+    return receipt_payload_problem(root, key, read_receipt(root, key))
+
+
+def receipt_payload_problem(root, key: str, receipt: Optional[dict]) -> str:
+    """:func:`receipt_problem`'s rule applied to a receipt already read and parsed (:func:`parse_receipt`), or ``""``. Reads
+    no receipt itself (v0.8.2 Phase 9B-1U)."""
     if receipt is None:
         return "it has no installation receipt (the last install did not finish)"
     if receipt.get("lock") != lock_identity(root, key):

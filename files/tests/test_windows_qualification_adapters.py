@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import ast
 from copy import copy as copy_zip_info
+import contextlib
 import ctypes
 import functools
 import importlib.util
@@ -2604,6 +2605,287 @@ def test_a_receipt_or_model_record_reached_through_a_replaced_folder_is_never_re
     assert record["lock"] is None, "a lock read through the junction is never recorded"
 
 
+# --------------------------------------------------------------------------- 9B-1U (Codex's 9B-1T C1): held records end to end
+#: Ordinary ``open`` events (``builtins.open``, ``io.open``, ``Path.read_*``, ``os.open`` by path) of watched files, seen by an
+#: audit hook installed once per process and inert unless armed. The held reader opens through handles it holds (Windows
+#: ``CreateFileW``; elsewhere ``openat`` of a bare name below a held folder), which name no watched path: any event here is a
+#: read of the record by its path.
+_OPEN_WATCH: list = []
+_OPEN_HOOK: list = []
+
+
+def _open_hook(event, args):
+    if event != "open" or not _OPEN_WATCH or not args or not isinstance(args[0], (str, bytes, os.PathLike)):
+        return
+    path = os.path.normcase(os.path.abspath(os.fsdecode(args[0])))
+    for watched, seen in _OPEN_WATCH:
+        if path in watched:
+            seen.append(watched[path])
+
+
+@contextlib.contextmanager
+def _ordinary_opens(named: dict):
+    """Arm the observer for ``{name: path}``; yields the names of the watched files opened the ordinary way, in order."""
+    if not _OPEN_HOOK:
+        sys.addaudithook(_open_hook)
+        _OPEN_HOOK.append(True)
+    layer = ({os.path.normcase(os.path.abspath(path)): name for name, path in named.items()}, [])
+    _OPEN_WATCH.append(layer)
+    try:
+        yield layer[1]
+    finally:
+        _OPEN_WATCH.remove(layer)
+
+
+def _records_app(oe, app_root, monkeypatch) -> dict:
+    """Inert records only, in the disposable application folder: each engine's receipt (valid for its own lock and
+    interpreter), the Kokoro and Chatterbox model verification records, both Qwen3 models' markers, and Qwen3's install
+    record. The environments' identity is answered as proved (it is not what is under test: the record reads are)."""
+    from shared import engine_env, uv_runner
+    from tts import model_assets, qwen3_runtime
+
+    monkeypatch.setattr(engine_env, "identity_problem", lambda root, key, folder=None: "")
+    paths = {}
+    for key in oe.VOICES:
+        _interpreter(_sibling(app_root, key))
+        path = engine_env.receipt_path(app_root, key)
+        path.write_text(json.dumps({"schema": engine_env.RECEIPT_SCHEMA, "engine": key, "uv": uv_runner.UV_VERSION,
+                                    "profile": uv_runner.PROFILE_USER, "lock": engine_env.lock_identity(app_root, key),
+                                    "interpreter": engine_env._interpreter_record(app_root)}), encoding="utf-8")
+        paths[f"{key}-engine"] = path
+    for name, assets in (("kokoro-models", model_assets.kokoro_set()), ("chatterbox-models", model_assets.chatterbox_set())):
+        path = model_assets.record_path(assets)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"repo": assets.repo, "revision": assets.revision, "files": {}}), encoding="utf-8")
+        paths[name] = path
+    for key in ("base", "customvoice"):
+        path = qwen3_runtime.marker_path(key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"manifest_sha256": qwen3_runtime.model_spec(key).manifest_sha256()}), encoding="utf-8")
+        paths[f"qwen3-{key}"] = path
+    state = qwen3_runtime.state_path()
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text(json.dumps({qwen3_runtime.ENGINE_RECORD: {
+        "path": str(_sibling(app_root, "qwen3")), "stage": qwen3_runtime.STAGE_INSTALLED, "probe_ok": True,
+        "lock": engine_env.lock_identity(app_root, "qwen3")}}), encoding="utf-8")
+    return paths
+
+
+def _held_spy(oe, monkeypatch, named: dict) -> list:
+    """The names of the watched files read under held access, in order, with whether the reading was refused."""
+    real, watched, seen = oe._read_held, {os.path.normcase(os.path.abspath(p)): n for n, p in named.items()}, []
+
+    def spy(root, target, **kwargs):
+        reading = real(root, target, **kwargs)
+        name = watched.get(os.path.normcase(os.path.abspath(target)))
+        if name:
+            seen.append((name, "problem" in reading))
+        return reading
+
+    monkeypatch.setattr(oe, "_read_held", spy)
+    return seen
+
+
+def test_every_protected_record_the_readiness_chain_reads_is_read_held_and_never_by_path(oe, app_root, monkeypatch):
+    """v0.8.2 Phase 9B-1U (Codex's 9B-1T C1, reproduced: the engines' own readiness, the panel's voice readiness and the
+    receipts' own judgement each read the receipts and model records again by path, also after a held read). Through the
+    whole qualification chain -- each engine's readiness, each voice's readiness as the panel asks it, the receipts record --
+    every engine receipt, model verification record and Qwen3 marker is read held, and never once by its path. Each
+    receipt's digest, the lock it names and the application's own judgement of it come from the same held bytes."""
+    import hashlib
+
+    from shared import engine_env
+
+    paths = _records_app(oe, app_root, monkeypatch)
+    held = _held_spy(oe, monkeypatch, paths)
+    with _ordinary_opens(paths) as ordinary:
+        selected, problems = oe.engine_environments(app_root)
+        assert not any(engine in problem for problem in problems for engine in ("receipt", "installation")), problems
+        oe.voice_readiness_problems(app_root)
+        readiness = [name for name, _refused in held]
+        record = oe.receipts(app_root, selected)
+    assert ordinary == [], f"read by path: {ordinary}"
+    assert {name for name in readiness} >= {"kokoro-engine", "chatterbox-engine", "qwen3-engine", "kokoro-models"}
+    if sys.platform == "win32":
+        assert {"qwen3-base", "qwen3-customvoice"} & set(readiness), "the Qwen3 voices' markers, as the panel asks"
+    assert {name for name, _refused in held} == set(paths) and not any(refused for _name, refused in held)
+    for key in oe.VOICES:
+        data = paths[f"{key}-engine"].read_bytes()
+        payload = json.loads(data)
+        entry = record[f"{key}-engine"]
+        assert entry["receipt"]["sha256"] == hashlib.sha256(data).hexdigest(), "the digest of the bytes judged"
+        assert entry["lock"] == payload["lock"] and entry["receipt_problem"] == "", entry
+        assert entry["receipt_problem"] == engine_env.receipt_payload_problem(app_root, key, payload)
+    assert [name for name, _refused in held[len(readiness):]].count("kokoro-engine") == 1, "one read per receipt"
+
+
+@pytest.mark.parametrize("record, where", [
+    ("kokoro-engine", "leaf"), ("kokoro-engine", "parent"), ("kokoro-engine", "ancestor"),
+    ("kokoro-models", "leaf"), ("kokoro-models", "parent"),
+    ("qwen3-base", "leaf"), ("qwen3-base", "parent"),
+], ids=["receipt-leaf", "receipt-folder", "receipt-higher-folder", "model-record-leaf", "model-record-folder",
+        "qwen3-marker-leaf", "qwen3-marker-folder"])
+def test_a_record_the_held_reader_refuses_is_never_read_by_path_and_never_ready(oe, app_root, monkeypatch, tmp_path, record,
+                                                                                where):
+    """A protected record whose leaf, own folder or a higher folder is a link (a junction on Windows) to a forged copy outside
+    the application: the held read refuses it, NOTHING reads it by path instead -- neither the record inside the
+    application nor the forged one -- and the record is judged absent, never ready. (Before 9B-1U the readiness answer read
+    the forged receipt through the junction and answered ready.)"""
+    import shutil as _shutil
+
+    paths = _records_app(oe, app_root, monkeypatch)
+    target = paths[record]
+    forged = tmp_path / "forged"
+    folder = {"leaf": target, "parent": target.parent, "ancestor": target.parent.parent}[where]
+    copy = forged / folder.name
+    if folder.is_dir():
+        _shutil.copytree(folder, copy)
+        _shutil.rmtree(folder)
+    else:
+        copy.mkdir(parents=True)
+        _shutil.copyfile(target, copy / target.name)
+        target.unlink()
+    _junction(folder, copy)
+    forged_record = copy / target.name if where == "leaf" else copy.joinpath(target.relative_to(folder))
+    watched = {**paths, "forged": forged_record}
+    held = _held_spy(oe, monkeypatch, watched)
+    with _ordinary_opens(watched) as ordinary:
+        selected, problems = oe.engine_environments(app_root)
+        answers, _unready = oe.voice_readiness_problems(app_root)
+        recorded = oe.receipts(app_root, selected)
+    assert ordinary == [], f"read by path: {ordinary}"
+    assert not any(name in (record, "forged") and not refused for name, refused in held), held
+    entry = recorded[record]
+    if record.endswith("-engine"):
+        assert "sha256" not in entry["receipt"] and entry["lock"] is None and "no installation receipt" in entry["receipt_problem"]
+        assert any(problem.startswith("kokoro:") for problem in problems), problems
+        assert answers["Kokoro Female (Default) - Heart (en-US)"] != "ready"
+    else:
+        assert "sha256" not in entry and ("problem" in entry or entry.get("present") is False), entry
+    if record == "qwen3-base" and sys.platform == "win32":
+        from tts import qwen3_runtime
+
+        label = next(label for label, voice_id in (("Qwen3 - Ryan", "qwen3-ryan"), ("Qwen3 - Male 2", "qwen3-male-2"))
+                     if qwen3_runtime.get_voice(voice_id).model_key == "base")
+        # a linked folder: the marker looks like a file, the held read refuses it; a linked leaf is no file at all
+        expected = "verification record is unreadable" if where == "parent" else "only partly installed"
+        assert expected in answers[label], answers[label]
+
+
+@pytest.mark.parametrize("damage", ["malformed", "not-utf8", "another-engine", "oversized", "unreadable"])
+def test_a_malformed_oversized_or_unreadable_receipt_is_no_receipt_and_never_read_by_path(oe, app_root, monkeypatch, damage):
+    """Each is the application's own judgement of what was read held -- no receipt, so not ready -- and nothing is read by
+    path to look again. An oversized receipt (more than a record may hold) is never parsed."""
+    paths = _records_app(oe, app_root, monkeypatch)
+    receipt = paths["kokoro-engine"]
+    if damage == "malformed":
+        receipt.write_text("{not json", encoding="utf-8")
+    elif damage == "not-utf8":
+        receipt.write_bytes(b"\xff\xfe{}")
+    elif damage == "another-engine":
+        receipt.write_text(json.dumps({**json.loads(receipt.read_text(encoding="utf-8")), "engine": "chatterbox"}),
+                           encoding="utf-8")
+    elif damage == "oversized":
+        receipt.write_bytes(b" " * (oe._RECORD_LIMIT + 1) + b"{}")
+    else:
+        real = os.read
+
+        def failing(fd, size):
+            raise OSError(23, "Data error (cyclic redundancy check)")
+
+        _held_spy(oe, monkeypatch, paths)
+        monkeypatch.setattr(os, "read", failing)
+    with _ordinary_opens(paths) as ordinary:
+        selected, problems = oe.engine_environments(app_root)
+        recorded = oe.receipts(app_root, selected)
+    if damage == "unreadable":
+        monkeypatch.setattr(os, "read", real)
+    assert ordinary == [], f"read by path: {ordinary}"
+    assert any(problem.startswith("kokoro:") and "no installation receipt" in problem for problem in problems), problems
+    assert recorded["kokoro-engine"]["lock"] is None and "no installation receipt" in recorded["kokoro-engine"]["receipt_problem"]
+
+
+def test_outside_the_qualifications_block_the_application_reads_its_records_as_it_always_did(oe, app_root, monkeypatch):
+    """Production behaviour is unchanged: with no reader supplied, the receipt, the model record and the marker are read
+    by path (the ordinary read), exactly as before; the held reader exists only inside the qualification's block."""
+    from shared import engine_env, record_access
+    from tts import model_assets, qwen3_runtime
+
+    paths = _records_app(oe, app_root, monkeypatch)
+    with _ordinary_opens(paths) as ordinary:
+        assert engine_env.read_receipt(app_root, "kokoro")["engine"] == "kokoro"
+        assert engine_env.receipt_problem(app_root, "kokoro") == ""
+        assert model_assets._record(model_assets.kokoro_set()) == {}
+        qwen3_runtime.model_status("base")
+    assert ordinary[:3] == ["kokoro-engine", "kokoro-engine", "kokoro-models"]
+    assert ("qwen3-base" in ordinary) is True
+    with oe.held_records(app_root), _ordinary_opens(paths) as inside:
+        assert engine_env.read_receipt(app_root, "kokoro")["engine"] == "kokoro"
+    assert inside == []
+    assert record_access._READER.get() is None, "the reader is restored when the block ends"
+
+
+def test_the_record_reader_is_scoped_restored_and_never_falls_back(tmp_path):
+    """``shared.record_access``: by default the ordinary read; inside a block exactly the supplied reader (nested blocks
+    stack); a refusal propagates as the reader's own ``OSError`` and nothing reads the path instead; the reader is restored
+    when the block ends, an exception included."""
+    from shared import record_access
+
+    record = tmp_path / "record.json"
+    record.write_bytes(b'{"a": 1}')
+    assert record_access.read_bytes(record) == b'{"a": 1}'
+    asked: list = []
+
+    def refusing(path):
+        asked.append(path)
+        raise PermissionError(13, "refused by the held reader")
+
+    with _ordinary_opens({"record": record}) as ordinary:
+        with record_access.reading_through(refusing):
+            with pytest.raises(PermissionError, match="refused by the held reader"):
+                record_access.read_bytes(record)
+            with record_access.reading_through(lambda path: b"inner"):
+                assert record_access.read_bytes(record) == b"inner"
+            with pytest.raises(PermissionError):
+                record_access.read_bytes(record)
+        with pytest.raises(RuntimeError):
+            with record_access.reading_through(lambda path: b"x"):
+                raise RuntimeError("the block ends abnormally")
+    assert ordinary == [] and asked == [record, record]
+    assert record_access._READER.get() is None and record_access.read_bytes(record) == b'{"a": 1}'
+
+
+@pytest.mark.parametrize("data", [b'{"schema": 1, "engine": "kokoro", "lock": {"x": 1}}', b'{"schema": 2, "engine": "kokoro"}',
+                                  b'{"schema": 1, "engine": "qwen3"}', b"[1, 2]", b"{not json", b"\xff\xfe", b'\xef\xbb\xbf{}',
+                                  None], ids=["valid", "another-schema", "another-engine", "not-an-object", "malformed",
+                                              "not-utf8", "bom", "absent"])
+def test_the_receipt_rules_are_the_same_for_a_path_read_and_for_bytes_read_another_way(tmp_path, monkeypatch, data):
+    """``engine_env.parse_receipt`` and ``receipt_payload_problem`` are ``read_receipt``'s and ``receipt_problem``'s own rules,
+    separated from the reading: judged from the bytes, every case answers exactly as the path read does."""
+    from shared import engine_env
+
+    monkeypatch.setattr(engine_env, "lock_identity", lambda root, key: {"x": 1})
+    path = engine_env.receipt_path(tmp_path, "kokoro")
+    path.parent.mkdir(parents=True)
+    if data is not None:
+        path.write_bytes(data)
+    payload = engine_env.parse_receipt(data, "kokoro")
+    assert payload == engine_env.read_receipt(tmp_path, "kokoro") == _receipt_as_read_before_9b1u(path, "kokoro")
+    assert engine_env.receipt_payload_problem(tmp_path, "kokoro", payload) == engine_env.receipt_problem(tmp_path, "kokoro")
+
+
+def _receipt_as_read_before_9b1u(path: Path, key: str):
+    """``engine_env.read_receipt`` as it was before v0.8.2 Phase 9B-1U (an independent oracle: the production read must be
+    unchanged)."""
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(payload, dict) or payload.get("schema") != 1 or payload.get("engine") != key:
+        return None
+    return payload
+
+
 def test_the_conditionals_inventory_names_a_folder_it_cannot_list(oe, app_root, monkeypatch):
     """The cache is listed through held folders only; a folder in it that cannot be listed is named (the inventory is then
     incomplete), and what was listed elsewhere stays listed."""
@@ -2779,7 +3061,7 @@ def test_a_voice_the_panel_would_refuse_is_blocked_with_the_panels_own_reason(oe
     _ready(monkeypatch)
     ryan = qwen3_runtime.model_spec(qwen3_runtime.get_voice("qwen3-ryan").model_key)
     ryan.directory.mkdir(parents=True)  # a model folder with no verification record: an incomplete model
-    answers, problems = oe.voice_readiness_problems()
+    answers, problems = oe.voice_readiness_problems(app_root)
     assert sorted(answers) == sorted(_IDS) and len(problems) == 6 and "ready" not in answers.values()
     assert "not installed" in answers["Kokoro Female (Default) - Heart (en-US)"]
     assert "reference recording" in answers["Chatterbox - Female 1"] and "not present" in answers["Chatterbox - Male 3"]
@@ -2797,7 +3079,7 @@ def test_a_model_whose_verification_record_names_another_version_is_refused_as_t
     key = qwen3_runtime.get_voice("qwen3-ryan").model_key
     qwen3_runtime.marker_path(key).parent.mkdir(parents=True)
     qwen3_runtime.marker_path(key).write_text(json.dumps({"manifest_sha256": "0" * 64}), encoding="utf-8")
-    answers, _problems = oe.voice_readiness_problems()
+    answers, _problems = oe.voice_readiness_problems(app_root)
     if sys.platform == "win32":
         assert "different version" in answers["Qwen3 - Ryan"]
     assert answers["Qwen3 - Ryan"] != "ready"
@@ -2811,7 +3093,7 @@ def test_a_reference_recording_replaced_by_another_is_refused_as_the_app_refuses
         path = chatterbox_synth.reference_source_path(voice_id)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"RIFF another recording")
-    answers, _problems = oe.voice_readiness_problems()
+    answers, _problems = oe.voice_readiness_problems(app_root)
     assert "does not match" in answers["Chatterbox - Female 1"] and "does not match" in answers["Chatterbox - Male 3"]
 
 
@@ -2820,7 +3102,7 @@ def _prerequisites_seams(oe, monkeypatch, tmp_path, *, environments=None, readin
     monkeypatch.setattr(oe, "engine_environments", lambda root: (environments or {}, []))
     monkeypatch.setattr(oe, "model_needs", lambda root: {"kokoro": (folder,)})
     monkeypatch.setattr(oe, "protected_files", lambda root: (files, []))
-    monkeypatch.setattr(oe, "voice_readiness_problems", lambda: ({}, readiness or []))
+    monkeypatch.setattr(oe, "voice_readiness_problems", lambda root: ({}, readiness or []))
     return folder, files
 
 

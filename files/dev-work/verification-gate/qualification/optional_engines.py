@@ -168,11 +168,13 @@ def engine_environments(root: Path) -> tuple[dict[str, dict], list[str]]:
                 problems.append(f"qwen3: the engine code answers for {qwen3_runtime.repo_root()}, not {root}")
                 continue
             folder, python = qwen3_runtime.venv_dir(), qwen3_runtime.venv_python()
-            ready, reason = qwen3_runtime.environment_status()
+            with held_records(root):  # v0.8.2 Phase 9B-1U: its receipt is read held, never by path
+                ready, reason = qwen3_runtime.environment_status()
         else:
             module = kokoro_env if key == "kokoro" else chatterbox_env
             folder, python = module.env_dir(root), module.python(root)
-            state = module.assess(root)
+            with held_records(root):  # v0.8.2 Phase 9B-1U: its receipt is read held, never by path
+                state = module.assess(root)
             ready, reason = state.state == module.READY, state.reason
         selected[key] = {"environment": Path(folder), "python": Path(python)}
         if not venv_layout.same_path(folder, own):
@@ -624,23 +626,64 @@ def path_problem(root: Path, path) -> str:
     return "" if stat.S_ISREG(info.st_mode) else "not a regular file"
 
 
-def voice_readiness_problems() -> tuple[dict[str, str], list[str]]:
+class RecordRefused(OSError):
+    """A protected record that the held reader would not give (v0.8.2 Phase 9B-1U): reached through a link, junction or
+    unreadable component, outside the application, irregular, replaced between the look and the read, unreadable, or larger
+    than a record may be. An ``OSError``: every production reader answers it as an unreadable record (not ready) -- and no
+    production reader retries by path."""
+
+
+def held_record_reader(root: Path):
+    """The reader the qualification gives ``shared.record_access`` (v0.8.2 Phase 9B-1U, Codex's 9B-1T C1): each receipt or
+    model verification record the production readiness checks read is read under held access (:func:`_read_held`) inside the
+    application at *root*, at most :data:`_RECORD_LIMIT` bytes, or refused (:class:`RecordRefused`; a missing record is
+    ``FileNotFoundError``). It never reads a path the ordinary way, so a refusal is never followed by a path read."""
+    def read(path: Path) -> bytes:
+        why = path_problem(root, path)
+        if why == "missing":
+            raise FileNotFoundError(errno.ENOENT, "the record is missing", str(path))
+        reading = {"problem": why} if why else _read_held(root, path, keep=_RECORD_LIMIT)
+        if "problem" in reading:
+            raise RecordRefused(f"{_shown(Path(path), root)}: {reading['problem']}")
+        if "bytes" not in reading:
+            raise RecordRefused(f"{_shown(Path(path), root)}: {reading['size']} bytes, more than a record may hold "
+                                f"({_RECORD_LIMIT})")
+        return reading["bytes"]
+
+    return read
+
+
+@contextlib.contextmanager
+def held_records(root: Path):
+    """Every receipt and model verification record the production readiness checks read, read held (v0.8.2 Phase 9B-1U):
+    the qualification's readiness probes run inside this block."""
+    from shared import record_access
+
+    with record_access.reading_through(held_record_reader(Path(root))):
+        yield
+
+
+def voice_readiness_problems(root: Path) -> tuple[dict[str, str], list[str]]:
     """``({label: the panel's answer}, [problems])``: each voice asked of the panel's own readiness question with the panel's
     own seams (``epub2tts_gui.voice_readiness``: the engine, the model the voice loads, a clone's reference and transcript).
-    Cheap: no model is loaded and nothing is hashed in full that the production check would not hash itself."""
+    Cheap: no model is loaded and nothing is hashed in full that the production check would not hash itself.
+
+    v0.8.2 Phase 9B-1U (Codex's 9B-1T C1): asked inside :func:`held_records` for the application at *root*, so every engine
+    receipt and model verification record those checks read is read held, never by path."""
     from tts import epub2tts_gui, qwen3_runtime, voice_registry
 
     answers, problems = {}, []
-    for engine, labels in VOICES.items():
-        for label in labels:
-            entry = voice_registry.get_voice(label)
-            ok, reason = epub2tts_gui.voice_readiness(
-                entry, qwen3=qwen3_runtime.voice_availability,
-                omnivoice=lambda voice_id: (False, "OmniVoice is not part of this scenario"),
-                chatterbox=epub2tts_gui.chatterbox_status, local_assets=epub2tts_gui._default_local_assets)
-            answers[label] = "ready" if ok else str(reason)
-            if not ok:
-                problems.append(f"{engine} / {label}: the application would not run this voice: {reason}")
+    with held_records(root):
+        for engine, labels in VOICES.items():
+            for label in labels:
+                entry = voice_registry.get_voice(label)
+                ok, reason = epub2tts_gui.voice_readiness(
+                    entry, qwen3=qwen3_runtime.voice_availability,
+                    omnivoice=lambda voice_id: (False, "OmniVoice is not part of this scenario"),
+                    chatterbox=epub2tts_gui.chatterbox_status, local_assets=epub2tts_gui._default_local_assets)
+                answers[label] = "ready" if ok else str(reason)
+                if not ok:
+                    problems.append(f"{engine} / {label}: the application would not run this voice: {reason}")
     return answers, problems
 
 
@@ -649,9 +692,14 @@ def receipts(root: Path, environments: dict[str, dict]) -> dict[str, dict]:
     and the receipt's SHA-256), and each model's verification record (present, and its SHA-256).
 
     v0.8.2 Phase 9B-1T (Codex's 9B-1S C1): each receipt and record is read under held access (:func:`_read_held`), and the
-    lock a receipt names is parsed from the very bytes that were hashed (with ``engine_env.read_receipt``'s own validity
-    rule), never read again by path: a receipt reached through a link is a named problem, and no lock is recorded from it.
-    The engine's own readiness answer (``receipt_problem``) is still the application's, as it would answer."""
+    lock a receipt names is parsed from the very bytes that were hashed, never read again by path: a receipt reached
+    through a link is a named problem, and no lock is recorded from it.
+
+    v0.8.2 Phase 9B-1U (Codex's 9B-1T C1: the readiness answer still read the receipt again by path, also after the held
+    read refused it). Each receipt is read ONCE, held; its digest, its parsed payload, the lock it names and the
+    application's own judgement of it (``engine_env.parse_receipt`` and ``receipt_payload_problem``: the production rules,
+    not a copy) all come from those same bytes. A receipt that was refused, missing, oversized or malformed is judged as no
+    receipt at all."""
     from shared import engine_env
     from tts import model_assets, qwen3_runtime
 
@@ -665,20 +713,13 @@ def receipts(root: Path, environments: dict[str, dict]) -> dict[str, dict]:
             return {"path": shown, "problem": reading["problem"]}, None
         return {"path": shown, "sha256": reading["sha256"]}, reading.get("bytes")
 
-    def lock_of(data: bytes | None, engine: str):
-        try:
-            payload = json.loads(data.decode("utf-8")) if data is not None else None
-        except ValueError:
-            return None
-        valid = isinstance(payload, dict) and payload.get("schema") == engine_env.RECEIPT_SCHEMA and payload.get("engine") == engine
-        return payload.get("lock") if valid else None
-
     record = {}
     for engine, entry in environments.items():
         receipt, data = recorded(engine_env.receipt_path(root, engine), keep=True)
+        payload = engine_env.parse_receipt(data, engine)
         record[f"{engine}-engine"] = {"environment": _shown(entry["environment"], root), "interpreter": _shown(entry["python"], root),
-                                      "receipt_problem": engine_env.receipt_problem(root, engine),
-                                      "receipt": receipt, "lock": lock_of(data, engine),
+                                      "receipt_problem": engine_env.receipt_payload_problem(root, engine, payload),
+                                      "receipt": receipt, "lock": payload.get("lock") if payload is not None else None,
                                       "current_lock": engine_env.lock_identity(root, engine)}
     record["kokoro-models"] = recorded(model_assets.record_path(model_assets.kokoro_set()))[0]
     record["chatterbox-models"] = recorded(model_assets.record_path(model_assets.chatterbox_set()))[0]
@@ -706,7 +747,7 @@ def prerequisites(root: Path) -> tuple[dict[str, dict], list[str]]:
             problems.append(f"{shown} is {why}" if why.startswith(("outside", "reached", "not a")) else f"{shown}: {why}")
         elif want["size"] is not None and target.stat().st_size != want["size"]:
             problems.append(f"{shown} has {target.stat().st_size} bytes, not the pinned {want['size']}")
-    _answers, unready = voice_readiness_problems()
+    _answers, unready = voice_readiness_problems(root)
     return environments, problems + unready
 
 
@@ -953,7 +994,7 @@ def body(run: common.Scenario) -> None:
     card = gpu()
     watched = watched_folders(root, environments)
     before = {name: fingerprint(path) for name, path in watched.items()}
-    readiness, _unready = voice_readiness_problems()
+    readiness, _unready = voice_readiness_problems(root)
     voices = {label: {**voice, "readiness": readiness[label],
                       "files": sorted(_shown(Path(p), root) for p, f in files.items() if label in f["voices"] and f["role"] != "cache")}
               for label, voice in voice_identities().items()}

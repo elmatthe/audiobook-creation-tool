@@ -19,8 +19,8 @@ without hashing gigabytes again; only the acquirer writes it. Planning and infer
 The approved spaCy English model (owner ruling, 2026-10-25) is pinned here too: one official wheel, by URL, size and
 SHA-256, installable only into a compatible spaCy, never through ``spacy.cli.download``.
 
-Standard library only (plus ``shared.venv_layout`` and ``tts.qwen3_runtime`` for the repository root): it is imported
-by the pre-venv estimate.
+Standard library only (plus ``shared.venv_layout`` and ``tts.qwen3_runtime`` for the repository root, and
+``shared.record_access``, the one read of its verification record): it is imported by the pre-venv estimate.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Mapping, Optional
 
-from shared import spacy_store, venv_layout
+from shared import record_access, spacy_store, venv_layout
 from tts import qwen3_runtime as rt
 
 READY = "ready"
@@ -189,12 +189,13 @@ def _sha256(path: Path, size: int, mtime_ns: int) -> str:
 
 
 def _record(assets: AssetSet) -> dict:
-    """The proved-good files of the record for *assets*, or ``{}`` (absent, unreadable, a link, another revision)."""
+    """The proved-good files of the record for *assets*, or ``{}`` (absent, unreadable, a link, another revision). Read
+    through ``shared.record_access`` (the ordinary read unless a caller supplied its own reader; v0.8.2 Phase 9B-1U)."""
     path = record_path(assets)
     if link_problem(path):
         return {}
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(record_access.read_bytes(path).decode("utf-8"))
     except (OSError, ValueError):
         return {}
     if not isinstance(data, dict) or data.get("repo") != assets.repo or data.get("revision") != assets.revision:

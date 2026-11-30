@@ -42,7 +42,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
 
-from shared import venv_layout
+from shared import record_access, venv_layout
 
 # --------------------------------------------------------------------------- #
 # Identity of the eight voices
@@ -721,8 +721,8 @@ def model_status(key: str) -> tuple[bool, str]:
                            "installed. Choose \"Install / repair Qwen3 voices\" to finish or repair it.")
         return False, (f"The Qwen3 {spec.label} model ({format_bytes(spec.total_bytes)}) is not installed. "
                        "Choose \"Install / repair Qwen3 voices\" to install it; nothing is downloaded until you ask.")
-    try:
-        recorded = json.loads(marker.read_text(encoding="utf-8"))
+    try:  # v0.8.2 Phase 9B-1U: through shared.record_access (the ordinary read unless a caller supplied its own reader)
+        recorded = json.loads(record_access.read_bytes(marker).decode("utf-8"))
     except (OSError, ValueError):
         recorded = None
     if not isinstance(recorded, dict):  # unreadable, or valid JSON of the wrong shape (null, a list, a string)
