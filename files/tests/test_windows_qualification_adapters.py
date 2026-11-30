@@ -14,6 +14,7 @@ application's own helpers.
 from __future__ import annotations
 
 import ast
+from copy import copy as copy_zip_info
 import importlib.util
 import json
 import os
@@ -22,6 +23,7 @@ import threading
 import time
 import zipfile
 from pathlib import Path, PureWindowsPath
+from types import SimpleNamespace
 
 import pytest
 
@@ -146,6 +148,44 @@ def test_stage_zero_refuses_anything_but_the_copys_own_present_managed_interpret
         answer = _answer(copy, python)
     resolved, why = fw.resolve_stage_zero(copy, answer)
     assert resolved is None and fragment in why, (case, why)
+
+
+def test_stage_zero_refuses_normalized_traversal_and_unbalanced_quotes(fw, tmp_path):
+    copy, python = _copy_with_managed(tmp_path)
+    for answer in (str(python.parent / "outside" / ".." / python.name), '"' + str(python), "C:files/python.exe"):
+        assert fw.resolve_stage_zero(copy, answer)[0] is None, answer
+
+
+def test_seed_build_needs_the_pinned_stamp_and_full_interpreter_answer(fw, tmp_path, monkeypatch):
+    from shared import uv_runner
+
+    copy, python = _copy_with_managed(tmp_path)
+    calls = []
+    version = uv_runner.pins("win32").python_sys_version
+    done = SimpleNamespace(returncode=0, stdout=version + "\n")
+
+    def probe(argv, **kwargs):
+        calls.append(argv)
+        assert Path(argv[0]) == python and Path(argv[-1]) == python
+        assert kwargs["cwd"] == copy and kwargs["timeout"] == 30
+        return done
+
+    monkeypatch.setattr(fw.subprocess, "run", probe)
+    with pytest.raises(fw.common.Blocked, match="BUILD"):
+        fw.seed_python_identity(copy, {})
+    stamp = python.with_name("BUILD")
+    stamp.write_text("other", encoding="utf-8")
+    with pytest.raises(fw.common.Blocked, match="BUILD"):
+        fw.seed_python_identity(copy, {})
+    assert not calls
+    stamp.write_text(uv_runner.PYTHON_BUILD, encoding="utf-8")
+    assert fw.seed_python_identity(copy, {})["sys_version"] == version
+    done.stdout = "3.12.15 on another build"
+    with pytest.raises(fw.common.Blocked, match="pinned runtime"):
+        fw.seed_python_identity(copy, {})
+    done.stdout, done.returncode = version, 1
+    with pytest.raises(fw.common.Blocked, match="exit 1"):
+        fw.seed_python_identity(copy, {})
 
 
 def test_stage_zero_refuses_an_interpreter_reached_through_a_link_inside_the_copy_but_not_a_copy_below_one(fw, tmp_path, monkeypatch):
@@ -286,6 +326,50 @@ def test_an_archive_that_differs_from_the_commit_in_any_way_is_refused_by_name(f
     assert any(fragment in problem for problem in problems), problems
 
 
+def test_independent_audit_refuses_an_identical_duplicate_and_excludes_unsanctioned_references(fw, tmp_path):
+    tree = _tree(fw)
+    extra = fw.REFERENCE_ROOT + "Qwen3/extra.wav"
+    tree[extra] = ("100644", b"not an approved voice")
+    expected = fw.expected_members(tree)
+    assert extra not in expected
+    path = _write(tmp_path / "duplicate.zip", expected)
+    with zipfile.ZipFile(path, "a") as bundle, pytest.warns(UserWarning, match="Duplicate name"):
+        bundle.writestr(copy_zip_info(bundle.getinfo("README.md")), expected["README.md"][1])
+    assert "duplicate or case-colliding member: README.md" in fw.audit_members(path, expected)[0]
+
+
+def test_existing_candidate_binding_rejects_a_wrong_tree_or_hash(fw, tmp_path, monkeypatch):
+    import hashlib
+
+    from shared import release
+
+    monkeypatch.setattr(fw, "REPO", tmp_path)
+    commit, version, tree = "a" * 40, "9.9.9", "b" * 40
+    folder = tmp_path / "dist" / release.CANDIDATES_DIRNAME / release.candidate_dir_name(version, commit)
+    digest = hashlib.sha256(b"synthetic Windows fixture").hexdigest()
+    assert fw.candidate_binding(commit, version, digest, tree)[0] is None
+    folder.parent.mkdir(parents=True)
+    folder.write_bytes(b"occupied")
+    assert fw.candidate_binding(commit, version, digest, tree)[0] is False
+    folder.unlink()
+    folder.mkdir()
+    entries = []
+    for platform in release.RELEASE_OS_NAMES:
+        data = f"synthetic {platform} fixture".encode()
+        name = release.archive_name(platform, version)
+        (folder / name).write_bytes(data)
+        entries.append({"platform": platform, "name": name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+    (folder / release.MANIFEST_NAME).write_text(json.dumps({
+        "schema": release.MANIFEST_SCHEMA, "tag": release.release_tag(version), "version": version, "commit": commit,
+        "tree": tree, "archives": entries,
+    }), encoding="utf-8")
+    assert fw.candidate_binding(commit, version, digest, tree)[0] is True
+    assert fw.candidate_binding(commit, version, "0" * 64, tree)[0] is False
+    assert fw.candidate_binding(commit, version, digest, "c" * 40)[0] is False
+    (folder / release.archive_name("Windows", version)).write_bytes(b"changed underneath its manifest")
+    assert fw.candidate_binding(commit, version, digest, tree)[0] is False
+
+
 def test_an_expectation_that_wrongly_includes_what_never_ships_does_not_make_it_pass(fw, tmp_path):
     """Not circular: what may never ship is refused by rules of its own, even when the expectation itself is faulty."""
     expected = fw.expected_members(_tree(fw))
@@ -398,13 +482,40 @@ def _clean_offline_record() -> dict:
     (lambda r: r.update(uv_refused=[{"subcommand": "sync"}]), "could go online was asked for"),
     (lambda r: r["uv_commands"].append({"subcommand": "sync", "offline": False}), "ran without --offline"),
     (lambda r: r.pop("uv_commands"), "no record of the uv commands"),
+    (lambda r: r.pop("network_attempts"), "no audit-hook record"),
+    (lambda r: r.pop("uv_refused"), "no record of refused uv commands"),
     (lambda r: r.update(consent_asked=None), "no record of the download questions"),
-], ids=["online-arm", "connection", "refused-uv", "online-uv", "no-uv-record", "no-consent-record"])
+], ids=["online-arm", "connection", "refused-uv", "online-uv", "no-uv-record", "no-audit-record", "no-refusal-record", "no-consent-record"])
 def test_an_offline_arm_record_passes_only_when_it_shows_nothing_could_go_online(fw, damage, fragment):
     assert fw.offline_problems(_clean_offline_record()) == []
     record = _clean_offline_record()
     damage(record)
     assert any(fragment in problem for problem in fw.offline_problems(record)), fw.offline_problems(record)
+
+
+def test_fresh_step_requires_its_own_record_and_clean_exit(fw, tmp_path, monkeypatch):
+    copy, python = _copy_with_managed(tmp_path)
+    seen = []
+    result = {"finished": True, "copy": str(copy), "app_root": str(copy), "mode": "status",
+              "offline": True, "python": str(python)}
+    record = {"exit": 0, "ended": "exited", "result": result}
+    run = SimpleNamespace(check=lambda *args: seen.append(args), child=lambda *args, **kwargs: record)
+    fresh = fw.Fresh(run, tmp_path)
+    monkeypatch.setattr(fresh, "env", lambda *args, **kwargs: {})
+
+    def act():
+        return fresh.act("A-status", copy, str(python), "status", offline=True, name="A", timeout=10)
+
+    assert act() is result
+    for patch in ({"exit": 7}, {"ended": "timeout"}, {"result": dict(result, finished="yes")},
+                  {"result": dict(result, copy=str(tmp_path / "other"))}, {"result": dict(result, offline=False)},
+                  {"result": dict(result, mode="tools")}, {"result": dict(result, python="other.exe")},
+                  {"result": dict(result, error="contradictory")}, {"result": {"finished": True}}):
+        saved = record.copy()
+        record.update(patch)
+        assert act() is None and seen[-1][1] is False, patch
+        record.clear()
+        record.update(saved)
 
 
 def test_readiness_is_judged_from_what_the_copy_published(fw, tmp_path):
@@ -417,6 +528,7 @@ def test_readiness_is_judged_from_what_the_copy_published(fw, tmp_path):
         assert any(fragment in p for p in fw.readiness_problems(dict(good, **{key: value}), expect_ready=True, copy=copy)), key
     nothing = {"receipt": False, "current": False, "import_proof": False}
     assert fw.readiness_problems(nothing, expect_ready=False) == []
+    assert fw.readiness_problems({}, expect_ready=False)
     for key in ("receipt", "current", "import_proof"):
         assert fw.readiness_problems(dict(nothing, **{key: True}), expect_ready=False), f"a premature {key}"
     assert fw.readiness_problems(None, expect_ready=False) == ["no record of the environment's readiness"]
@@ -643,6 +755,7 @@ def test_a_process_not_proved_to_be_setups_own_fails_the_identity(fc, fw, copy):
     boot._pip(*_base_sync(copy), lambda line: None)
     judged = fw.stop_problems(_stop_record(seam.stop), copy, uv_runner.uv_exe(copy))
     assert any("not proved to be one this setup started" in problem for problem in judged["identity"])
+    assert boot.stops == 0, "without ownership evidence the watcher must not ask production to stop"
 
 
 def test_a_sync_that_ends_unseen_releases_the_runner_at_once_and_a_late_one_times_out(fc, copy):
@@ -861,6 +974,18 @@ def test_a_damaged_or_unreceipted_engine_is_judged_by_the_apps_own_readiness_che
     for key in oe.VOICES:
         assert any(problem.startswith(f"{key}: ") for problem in problems), (key, problems)
     assert not any("earlier version's engine" in problem for problem in problems)
+
+
+def test_optional_engine_sample_rejects_a_success_claim_from_a_failed_child(oe):
+    seen = []
+
+    def check(name, ok, detail):
+        seen.append((name, ok, detail))
+        return ok
+
+    oe.judge(SimpleNamespace(check=check), "qwen3", "Qwen3 - Ryan",
+             {"result": {"finished": True, "state": "SUCCEEDED"}, "ended": "exited", "exit": 7, "seconds": 1})
+    assert seen == [("qwen3 / Qwen3 - Ryan: the run produced a record", False, "exited, exit 7 after 1 s")]
 
 
 def test_absent_engines_are_blocked_by_name(oe, engines_root):

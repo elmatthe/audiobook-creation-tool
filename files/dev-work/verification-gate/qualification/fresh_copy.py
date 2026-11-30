@@ -96,7 +96,7 @@ def is_base_sync(argv, env, copy, uv_exe) -> bool:
     argv = [str(part) for part in (argv or [])]
     if len(argv) < 2 or not _same_path(argv[0], uv_exe) or argv[1] != "sync":
         return False
-    if not _same_path(_option(argv, "--project") or "", copy):
+    if "--locked" not in argv or argv.count("--project") != 1 or not _same_path(_option(argv, "--project") or "", copy):
         return False
     if not _same_path((env or {}).get("UV_PROJECT_ENVIRONMENT", ""), Path(copy) / ".venv"):
         return False
@@ -106,7 +106,8 @@ def is_base_sync(argv, env, copy, uv_exe) -> bool:
 def summary(argv, env) -> dict:
     """What the record keeps of one uv command: its program's name, its subcommand, its project and whether it was offline."""
     argv = [str(part) for part in (argv or [])]
-    return {"program": Path(argv[0]).name if argv else "", "subcommand": argv[1] if len(argv) > 1 else "",
+    return {"program": Path(argv[0]).name if argv else "", "program_path": argv[0] if argv else "",
+            "subcommand": argv[1] if len(argv) > 1 else "",
             "project": _option(argv, "--project"), "environment": (env or {}).get("UV_PROJECT_ENVIRONMENT"),
             "offline": "--offline" in argv or (env or {}).get("UV_OFFLINE") == "1"}
 
@@ -180,7 +181,7 @@ class RunnerSeam:
                 running = proc.poll() is None
                 self.stop.update(observed=True, pid=proc.pid, owned_by_setup=owned, running_when_asked=running,
                                  asked_at=round(time.monotonic(), 3))
-                self.stop["production_said_running"] = bool(self.bootstrap.request_setup_stop())
+                self.stop["production_said_running"] = bool(owned and running and self.bootstrap.request_setup_stop())
                 self.stop["returned_at"] = round(time.monotonic(), 3)
                 return
             time.sleep(self.poll_s)

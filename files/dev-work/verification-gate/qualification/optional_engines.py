@@ -7,9 +7,9 @@ voice): for Chatterbox two of the six bundled reference voices, for Qwen3 one pr
 are asked for every time, because the local engines must stay at one whatever is asked.
 
 **Offline, and nothing is installed.** The engines and models already on this computer are read where the application keeps them.
-Every panel process refuses any non-loopback connection for its whole life and records each attempt; a missing model or engine is
-BLOCKED with its name, never a download. The models and each engine's environment are fingerprinted before and after and must be
-unchanged.
+The panel uses a Python audit hook to refuse and record the non-loopback socket events it handles. Model roots and
+ready engine environments are prerequisites. The models and selected environments are compared before and after
+using file names and sizes, excluding bytecode and lock files.
 
 **Which engine is qualified** (v0.8.2 Phase 9B-1, independent finding 9A-06). Each engine is the one the application itself would
 run, asked of the application: the environment its own selection names (``kokoro_env.env_dir``, ``chatterbox_env.env_dir``,
@@ -179,10 +179,12 @@ def gpu() -> dict:
 
 
 def judge(run: common.Scenario, engine: str, voice: str, record: dict) -> None:
-    result = record["result"]
+    result = record.get("result")
     name = f"{engine} / {voice}"
-    if not run.check(f"{name}: the run produced a record", result is not None and record["ended"] == "exited",
-                     record.get("no_result") or f"exit {record['exit']} after {record['seconds']} s"):
+    code = record.get("exit")
+    exited_cleanly = record.get("ended") == "exited" and type(code) is int and code == 0
+    if not run.check(f"{name}: the run produced a record", isinstance(result, dict) and exited_cleanly,
+                     record.get("no_result") or f"{record.get('ended')}, exit {code} after {record.get('seconds')} s"):
         return
     run.check(f"{name}: narrated to the end", result["finished"] and result["state"] == "SUCCEEDED" and result["succeeded"] == 1
               and not result["failed"], {key: result[key] for key in ("state", "succeeded", "failed", "cancelled")})
@@ -259,7 +261,7 @@ def body(run: common.Scenario) -> None:
     (run.root / "measured.json").write_text(json.dumps(measured, indent=1), encoding="utf-8")
     after = {name: fingerprint(path) for name, path in watched.items()}
     for name in watched:
-        run.check(f"installed {name}: unchanged by the run", before[name] == after[name], f"{before[name]} -> {after[name]}")
+        run.check(f"installed {name}: inventoried file names and sizes unchanged", before[name] == after[name], f"{before[name]} -> {after[name]}")
     if not run.args.smoke:
         kinds = {item["engine"] for item in measured}
         run.check("every engine produced a measured sample", kinds == set(VOICES), sorted(kinds))

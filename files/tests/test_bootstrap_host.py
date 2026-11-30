@@ -175,14 +175,16 @@ def test_the_fallback_uses_only_windows_own_programs_and_says_what_is_missing():
 def test_stage_zero_ships_and_its_downloads_uv_and_the_python_never_do():
     from shared import release
 
-    for script in ("scripts/shared/bootstrap_host.ps1", "scripts/shared/bootstrap_host_fallback.cmd",
-                   "scripts/shared/python-downloads.json"):
-        tracked = subprocess.run(["git", "ls-files", script], cwd=REPO_ROOT, capture_output=True, text=True).stdout
-        assert tracked.strip() == script and not release._is_excluded(Path(script)), script
-    for ignored in ("files/temp/bootstrap/uv-x86_64-pc-windows-msvc.zip", "files/runtime-data/uv/uv.exe",
-                    "files/runtime-data/uv/mirror/20261009/x.tar.gz",
-                    "files/runtime-data/uv/python/cpython-3.12.15-windows-x86_64-none/python.exe",
-                    "files/runtime-data/uvc/CACHEDIR.TAG", "files/runtime-data/python/python.exe"):
+    shipped = {"scripts/shared/bootstrap_host.ps1", "scripts/shared/bootstrap_host_fallback.cmd",
+               "scripts/shared/python-downloads.json"}
+    downloads = {"files/temp/bootstrap/uv-x86_64-pc-windows-msvc.zip", "files/runtime-data/uv/uv.exe",
+                 "files/runtime-data/uv/mirror/20261009/x.tar.gz",
+                 "files/runtime-data/uv/python/cpython-3.12.15-windows-x86_64-none/python.exe",
+                 "files/runtime-data/uvc/CACHEDIR.TAG", "files/runtime-data/python/python.exe"}
+    selection = release.select(REPO_ROOT, release.resolve_commit(REPO_ROOT), ["Windows"])
+    names = {member.name for member in selection.members["Windows"]}
+    assert shipped <= names and names.isdisjoint(downloads)
+    for ignored in sorted(downloads):
         assert subprocess.run(["git", "check-ignore", "-q", ignored], cwd=REPO_ROOT).returncode == 0, ignored
 
 
