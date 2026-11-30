@@ -225,6 +225,36 @@ FRESH_WINDOWS = {
     "stop-job-unread": (lambda e: e.results["B-stop"]["stop"]["operation_job"].update(
         after={"problem": "its accounting could not be read (OSError)"}), "its accounting could not be read"),
     "stop-job-not-released": (lambda e: e.results["B-stop"]["stop"]["operation_job"].update(closed=False), "was not released"),
+    # v0.8.2 Phase 9B-1U (Codex's 9B-1T B1, fresh-windows/3): complete, non-contradictory operation-job evidence
+    "stop-job-error-beside-success": (lambda e: e.results["B-stop"]["stop"]["production"]["operation"].update(job_error=5),
+                                      "recorded terminated beside a termination error 5"),
+    "stop-release-error-beside-closed": (lambda e: e.results["B-stop"]["stop"]["operation_job"].update(
+        close_error="OSError: CloseHandle failed"), "released beside a release error"),
+    "stop-active-zero-alone": (lambda e: e.results["B-stop"]["stop"]["operation_job"].update(after={"active": 0}),
+                               "no lifetime count"),
+    "stop-never-held": (lambda e: e.results["B-stop"]["stop"]["operation_job"]["after"].update(ever=0), "no lifetime count"),
+    "stop-ever-not-a-count": (lambda e: e.results["B-stop"]["stop"]["operation_job"]["after"].update(ever=True),
+                              "no lifetime count"),
+    "stop-active-not-a-count": (lambda e: e.results["B-stop"]["stop"]["operation_job"]["after"].update(active=False),
+                                "still counted False active"),
+    "stop-settle-negative": (lambda e: e.results["B-stop"]["stop"]["operation_job"]["after"].update(settled_s=-4),
+                             "outside its 5.0 s bound"),
+    "stop-settle-past-bound": (lambda e: e.results["B-stop"]["stop"]["operation_job"]["after"].update(settled_s=60.0),
+                               "outside its 5.0 s bound"),
+    "stop-settle-unbounded": (lambda e: e.results["B-stop"]["stop"]["operation_job"]["after"].pop("bound_s"),
+                              "names no settle bound"),
+    "stop-accounting-problem-beside-numbers": (lambda e: e.results["B-stop"]["stop"]["operation_job"]["after"].update(
+        problem="its accounting could not be read (OSError)"), "its accounting could not be read"),
+    "stop-release-unchecked": (lambda e: e.results["B-stop"]["stop"]["operation_job"].pop("release"),
+                               "release was not checked against the kernel's answer"),
+    "stop-release-refused": (lambda e: e.results["B-stop"]["stop"]["operation_job"].update(
+        release={"checked": True, "ok": False, "error": 6, "handle": 0x2A4}), "not a checked success"),
+    "stop-release-error-beside-ok": (lambda e: e.results["B-stop"]["stop"]["operation_job"]["release"].update(error=6),
+                                     "not a checked success"),
+    "stop-cleanup-unresolved": (lambda e: e.results["B-stop"]["stop"]["operation_job"].update(
+        unresolved=["the operation's Job Object was not released (6); its handle is kept"]), "left cleanup unresolved"),
+    "stop-cleanup-unrecorded": (lambda e: e.results["B-stop"]["stop"]["operation_job"].pop("unresolved"),
+                                "no record of what cleanup is unresolved"),
     "stop-refused-exited": (lambda e: (e.results["B-stop"]["stop"]["production"]["termination"].update(ok=False, error=5),
                                        e.results["B-stop"]["stop"].update(exit_code=2)), "exited-independently"),
     "stop-wrong-code": (lambda e: e.results["B-stop"]["stop"]["production"]["termination"].update(exit_code=1),
@@ -852,6 +882,30 @@ def test_a_fresh_windows_1_record_is_read_as_sealed_and_only_the_current_contrac
     assert any("ownership-unproved" in problem for problem in live), live
 
 
+def test_a_fresh_windows_2_record_is_read_as_sealed_and_only_the_current_contract_requires_complete_job_evidence(tmp_path):
+    """v0.8.2 Phase 9B-1U: ``fresh-windows/3`` holds the operation job's evidence to be complete and free of contradiction;
+    ``fresh-windows/2`` is not reinterpreted. A 9B-1T-shaped stop record (``active: 0`` alone, an unchecked ``closed``) sealed
+    under ``/2`` reads PASS as sealed and cannot qualify the current candidate; the very same record judged under the current
+    contract is refused for what it lacks."""
+    runstore = _gate().runstore
+
+    def nine_b_one_t(e):
+        job = e.results["B-stop"]["stop"]["operation_job"]
+        for key in ("release", "unresolved"):
+            job.pop(key)
+        job["after"] = {"active": 0, "ever": 3, "settled_s": 0.02}
+
+    version_2 = json.loads(json.dumps(_requires("fresh-windows")))
+    version_2["exact"]["semantics"] = "fresh-windows/2"
+    directory = qe.seal(runstore, _build(tmp_path / "v2", "fresh-windows", nine_b_one_t), requires=version_2)
+    status = runstore.read_run_status(directory)
+    assert status["status"] == "PASS", status["problems"]
+    assert any("not the current policy's" in problem for problem in runstore.qualification_eligibility(status["results"], POLICY))
+    live = _live(_build(tmp_path / "v3", "fresh-windows", nine_b_one_t))
+    assert any("names no settle bound" in problem for problem in live), live
+    assert any("release was not checked" in problem for problem in live), live
+
+
 def test_the_semantic_constants_are_held_to_their_production_sources():
     """Independent of the validator: what it pins equals what the application states."""
     import ntpath
@@ -881,5 +935,6 @@ def test_the_semantic_constants_are_held_to_their_production_sources():
     assert exact["optional-engines"]["semantics"] == semantics.OPTIONAL_ENGINES
     assert exact["optional-engines"]["expectation"] == qe.runner().EXPECTATION == qe.candidate_assets()["schema"]
     assert (semantics.FRESH_WINDOWS_1, semantics.OPTIONAL_ENGINES_1) == ("fresh-windows/1", "optional-engines/1")
+    assert (semantics.FRESH_WINDOWS_2, semantics.FRESH_WINDOWS) == ("fresh-windows/2", "fresh-windows/3")
     assert [f"{e} / {v}" for e, v, _roles in semantics.OPTIONAL_VOICES] == exact["optional-engines"]["check_matrix"][0]["prefixes"]
     assert sorted(semantics.run_label(e, v) for e, v, _roles in semantics.OPTIONAL_VOICES) == sorted(exact["optional-engines"]["runs"])

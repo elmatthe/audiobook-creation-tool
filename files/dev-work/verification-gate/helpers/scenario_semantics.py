@@ -33,9 +33,14 @@ import zipfile
 #: v0.8.2 Phase 9B-1T: ``fresh-windows/2`` also requires the stopped sync's ownership proved before it ran and its own Job
 #: Object ended (Codex's 9B-1S B1); ``optional-engines/2`` also requires the observed assets to be exactly the candidate's own
 #: production identities, against an expectation the gate derived and bound independently of the run (A1/C1).
+#: v0.8.2 Phase 9B-1U (Codex's 9B-1T findings): ``fresh-windows/3`` also requires the operation job's evidence to be complete
+#: and free of contradiction -- the termination without an error beside it, the lifetime accounting, a checked release and
+#: no unresolved cleanup (:func:`operation_job_problems`). The ``/2`` rules are unchanged and judge ``/2`` records as they
+#: were sealed.
 FRESH_WINDOWS_1 = "fresh-windows/1"
 OPTIONAL_ENGINES_1 = "optional-engines/1"
-FRESH_WINDOWS = "fresh-windows/2"
+FRESH_WINDOWS_2 = "fresh-windows/2"
+FRESH_WINDOWS = "fresh-windows/3"
 OPTIONAL_ENGINES = "optional-engines/2"
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -283,17 +288,36 @@ def _owned_operation(stop: dict, production: dict) -> bool:
             and launched.get("breakaway_allowed") is False and found.get("owned") is True and found.get("member") is True)
 
 
-def operation_job_problems(stop) -> list[str]:
-    """What ending the operation's own Job Object must show (``fresh-windows/2``), apart from the interruption's attribution
+#: The most an operation job may have held (``ever``) for its record to be read as a real accounting (the sync, its
+#: interpreter, their console host and a handful of helpers; a count beyond this is not a reading of that job).
+OPERATION_JOB_EVER_MAX = 4096
+#: How far past its own recorded bound a settle may be read (the last poll's own time).
+SETTLE_TOLERANCE_S = 1.0
+
+
+def operation_job_problems(stop, *, complete: bool = True) -> list[str]:
+    """What ending the operation's own Job Object must show, apart from the interruption's attribution
     (:func:`stop_outcome`) and from the end-of-step qualification job (:func:`tree_problems`): the production stop terminated
     that job, nothing was active in it once the runner had returned (its own accounting, within the recorded settle), and
-    the job was released. Zero active members is the job's own count, not a claim that every resource was released."""
+    the job was released. Zero active members is the job's own count, not a claim that every resource was released.
+
+    *complete* (``fresh-windows/3``, v0.8.2 Phase 9B-1U, Codex's 9B-1T B1; the default) also refuses evidence that is
+    incomplete or contradicts itself, each claim judged on its own facts: a termination reported beside an error of its own;
+    an accounting without its lifetime count (``ever``, at least the operation itself, never below ``active``) or its settle
+    time inside its recorded bound, or with a problem beside its numbers; a release that was not checked against the kernel's
+    own answer, failed, or is contradicted by a ``close_error``; and any unresolved cleanup. ``fresh-windows/2`` records are
+    judged without it, as they were sealed. Interruption attribution, this job's termination, its accounting, the outer
+    qualification job's accounting, the handle's release, the release of every resource and scratch cleanup stay separate
+    claims: none is read as another."""
     stop = stop if isinstance(stop, dict) else {}
     production = stop.get("production") if isinstance(stop.get("production"), dict) else {}
     found = production.get("operation") if isinstance(production.get("operation"), dict) else {}
     problems = []
     if found.get("job_terminated") is not True:
         problems.append(f"the operation's own Job Object was not terminated: {found.get('job_error', found.get('why'))!r}")
+    elif complete and found.get("job_error") is not None:
+        problems.append(f"the operation's own Job Object is recorded terminated beside a termination error "
+                        f"{found.get('job_error')!r}: the record contradicts itself")
     launched = stop.get("operation_job") if isinstance(stop.get("operation_job"), dict) else {}
     after = launched.get("after") if isinstance(launched.get("after"), dict) else {}
     if "problem" in after or not after:
@@ -301,8 +325,49 @@ def operation_job_problems(stop) -> list[str]:
     elif not _is_int(after.get("active")) or after["active"] != 0:
         problems.append(f"the operation's own Job Object still counted {after.get('active')!r} active process(es) "
                         f"{after.get('settled_s')!r} s after the runner returned")
+    elif complete:
+        problems += _accounting_problems(after)
     if launched.get("closed") is not True:
         problems.append(f"the operation's own Job Object was not released: {launched.get('close_error', 'no record')}")
+    elif complete:
+        problems += _release_problems(launched)
+    if complete:
+        unresolved = launched.get("unresolved")
+        if not isinstance(unresolved, list):
+            problems.append(f"the operation's own Job Object: no record of what cleanup is unresolved ({unresolved!r})")
+        elif unresolved:
+            problems.append(f"the operation's own Job Object left cleanup unresolved: {unresolved[:3]}")
+    return problems
+
+
+def _accounting_problems(after: dict) -> list[str]:
+    """``fresh-windows/3``: an accounting of zero active processes is evidence only beside its lifetime count and its settle
+    time inside the bound it was read within."""
+    problems = []
+    ever, settled, bound = after.get("ever"), after.get("settled_s"), after.get("bound_s")
+    if not _is_int(ever) or not 1 <= ever <= OPERATION_JOB_EVER_MAX:
+        problems.append(f"the operation's own Job Object's accounting has no lifetime count it could hold ({ever!r}): "
+                        "zero active is unproved without it")
+    if not _is_number(bound) or bound <= 0:
+        problems.append(f"the operation's own Job Object's accounting names no settle bound ({bound!r})")
+    elif not _is_number(settled) or not 0 <= settled <= bound + SETTLE_TOLERANCE_S:
+        problems.append(f"the operation's own Job Object's accounting was read after {settled!r} s, outside its "
+                        f"{bound!r} s bound")
+    return problems
+
+
+def _release_problems(launched: dict) -> list[str]:
+    """``fresh-windows/3``: a released job is one whose ``CloseHandle`` answer was read and was success, with no error
+    recorded beside it."""
+    release = launched.get("release") if isinstance(launched.get("release"), dict) else None
+    if release is None:
+        return ["the operation's own Job Object's release was not checked against the kernel's answer"]
+    problems = []
+    if release.get("checked") is not True or release.get("ok") is not True or release.get("error") is not None:
+        problems.append(f"the operation's own Job Object's release is not a checked success: {release}")
+    if "close_error" in launched:
+        problems.append(f"the operation's own Job Object is recorded released beside a release error "
+                        f"{launched['close_error']!r}: the record contradicts itself")
     return problems
 
 
@@ -376,12 +441,14 @@ def stop_outcome(stop, *, owned: bool = True) -> str:
     return TERMINATED
 
 
-def stop_problems(result: dict, copy, uv_exe, tree=None, *, owned: bool = True) -> dict[str, list[str]]:
+def stop_problems(result: dict, copy, uv_exe, tree=None, *, owned: bool = True,
+                  complete: bool = True) -> dict[str, list[str]]:
     """What the B-stop record must show, check by check (an empty list passes): the stop's outcome (:func:`stop_outcome`,
     derived again here, never read from the record's own ``outcome``) is :data:`TERMINATED` for the copy's base sync; setup
     ended as stopped and said so promptly; nothing it started outlived it, which the job proves (*tree*); and no readiness was
     published. Under *owned* (``fresh-windows/2``) the operation's own Job Object must also have been ended
-    (:func:`operation_job_problems`, judged with the interruption)."""
+    (:func:`operation_job_problems`, judged with the interruption); under *complete* (``fresh-windows/3``, v0.8.2 Phase
+    9B-1U) that evidence must also be complete and free of contradiction."""
     result = result if isinstance(result, dict) else {}
     stop = result.get("stop")
     identity, interrupted = [], []
@@ -406,7 +473,7 @@ def stop_problems(result: dict, copy, uv_exe, tree=None, *, owned: bool = True) 
         interrupted.append(f"the stop did not end the sync it was asked for: {outcome} "
                            f"(production {stop.get('production')}, exit {stop.get('exit_code')!r})")
     if owned and stop and outcome not in IDENTITY_OUTCOMES:
-        interrupted += operation_job_problems(stop)
+        interrupted += operation_job_problems(stop, complete=complete)
     if stop.get("watcher_finished") is not True:
         interrupted.append("the stop's own watcher did not finish")
     message = result.get("stopped_message")
@@ -1019,7 +1086,8 @@ def _fw_second(j: _Judge, copies: dict) -> None:
     stopped = ev.result("B-stop")
     uv_exe = stopped.get("uv_exe")
     judged = stop_problems(stopped, copy, uv_exe if inside(uv_exe, copy) else ntpath.join(copy, "?"),
-                           tree=_dict(ev.runs.get("B-stop")).get("tree"), owned=j.semantics != FRESH_WINDOWS_1)
+                           tree=_dict(ev.runs.get("B-stop")).get("tree"), owned=j.semantics != FRESH_WINDOWS_1,
+                           complete=j.semantics not in (FRESH_WINDOWS_1, FRESH_WINDOWS_2))
     j.claim("B: setup was stopped while its own base uv sync was running, through the production stop", judged["identity"], "B-stop")
     j.claim("B: the stop ended that sync, and setup ended as stopped and said so, promptly", judged["interrupted"], "B-stop")
     j.claim("B: nothing the stopped setup started was left running", judged["retired"], "B-stop")
@@ -1533,8 +1601,10 @@ _FRESH_WINDOWS_RULES = (_fw_authority, _fw_package, _with_copies(_fw_runs), _wit
                         _with_copies(_fw_first), _with_copies(_fw_repair), _with_copies(_fw_second), _with_copies(_fw_third),
                         _containment)
 _RULES = {
-    # The same rules; _fw_second judges the stop by the identity being applied (/1 as sealed, /2 with owned operation).
+    # The same rules; _fw_second judges the stop by the identity being applied (/1 as sealed, /2 with owned operation, /3
+    # with complete, non-contradictory operation-job evidence).
     FRESH_WINDOWS_1: _FRESH_WINDOWS_RULES,
+    FRESH_WINDOWS_2: _FRESH_WINDOWS_RULES,
     FRESH_WINDOWS: _FRESH_WINDOWS_RULES,
     OPTIONAL_ENGINES_1: (_oe_prerequisites, _oe_measured, _containment),
     # v0.8.2 Phase 9B-1T: /2 also holds the observations to the candidate's own independently derived assets.

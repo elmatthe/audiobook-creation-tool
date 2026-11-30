@@ -216,12 +216,15 @@ def _tools(label: str, letter: str) -> dict:
 def stopped_stop(letter: str = "B") -> dict:
     """The B-stop child's ``stop`` record as ``fresh_copy.RunnerSeam`` writes it when the scoped production stop terminated
     the observed base sync (times relative to the child's start). v0.8.2 Phase 9B-1T: the sync was launched into its own
-    Job Object before it ran (``operation_job``), and the production stop ended its root and that job (``operation``)."""
+    Job Object before it ran (``operation_job``), and the production stop ended its root and that job (``operation``).
+    v0.8.2 Phase 9B-1U: the job's accounting names its settle bound, its release was checked against the kernel's own
+    answer, and no cleanup is unresolved (``fresh-windows/3``)."""
     identity = {"pid": 4242, "created": 133_000_000_000_000_000}
     return {"intended": _command(letter, base=True, answer=-2), "began": 0.5,
             "operation_job": {"owned_before_execution": True, "created_suspended": True, "assigned": True, "member": True,
-                              "breakaway_allowed": False, "after": {"active": 0, "ever": 3, "settled_s": 0.02},
-                              "closed": True},
+                              "breakaway_allowed": False, "unresolved": [],
+                              "after": {"active": 0, "ever": 3, "settled_s": 0.02, "bound_s": 5.0},
+                              "release": {"checked": True, "ok": True, "error": None}, "closed": True},
             "observed": True, "pid": 4242,
             "identity": identity, "owned_by_setup": True, "running_when_seen": True, "asked_at": 0.6, "requested": True,
             "production_said_running": True,

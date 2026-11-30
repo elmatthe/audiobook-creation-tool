@@ -199,7 +199,7 @@
       "pass_requires": {
         "exact": {
           "platform": "win32",
-          "semantics": "fresh-windows/2",
+          "semantics": "fresh-windows/3",
           "identity": [
             "archive",
             "offline_boundary"

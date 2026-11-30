@@ -125,7 +125,20 @@ def summary(argv, env) -> dict:
 # --------------------------------------------------------------------------- the intended sync's own Job Object (9B-1T)
 class OwnershipUnavailable(OSError):
     """The intended operation could not be placed in a Job Object of its own before it ran, so it never ran. An ``OSError``:
-    ``bootstrap._pip`` reads it as a start that failed (-1)."""
+    ``bootstrap._pip`` reads it as a start that failed (-1).
+
+    v0.8.2 Phase 9B-1U (Codex's 9B-1T B1): the refusal and the cleanup after it are separate outcomes. The message is the
+    refusal's own (the primary error); ``cleanup`` is what ending the never-resumed process and releasing its job showed
+    (:func:`_refusal_cleanup`), ``None`` when nothing had been made that needed it."""
+
+    cleanup: dict | None = None
+
+
+class ReleaseFailed(OSError):
+    """``CloseHandle`` answered FALSE for the operation's Job Object handle (v0.8.2 Phase 9B-1U): the handle is kept, never
+    forgotten, and the release is unresolved. ``errno`` is ``GetLastError``; ``handle`` the value that was not released."""
+
+    handle: int | None = None
 
 
 CREATE_SUSPENDED = 0x00000004
@@ -135,6 +148,10 @@ _BREAKAWAY_LIMITS = 0x00000800 | 0x00001000
 _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
 #: How long the operation's job may take to empty once the runner has returned (its console host ends a moment later).
 OPERATION_SETTLE_S = 5.0
+#: How long a refused, never-resumed operation may take to be reaped once it was told to end.
+UNSTARTED_WAIT_S = 15.0
+#: How long the stop's watcher may take to finish once the runner has returned, before the operation is released.
+WATCHER_JOIN_S = 5.0
 
 
 class OperationJob:
@@ -186,7 +203,34 @@ class OperationJob:
         return self.job.accounting()
 
     def close(self) -> None:
-        self.job.close()
+        """Release the job's handle, checked (v0.8.2 Phase 9B-1U, Codex's 9B-1T B1): ``CloseHandle`` is called through the
+        job's own kernel interface and its answer is read. FALSE raises :class:`ReleaseFailed` (``GetLastError`` and the
+        handle's value) and the handle is KEPT -- the only reference to the job is never discarded, so an unresolved
+        release stays visible and can be retried. Releasing an already released job does nothing. Production's
+        ``ProcessJob.close`` (the voice workers' retirement), which discards that answer, is not used and is unchanged."""
+        handle = getattr(self.job, "handle", None)
+        if not handle:
+            return
+        if not self.job._k.CloseHandle(handle):
+            error = self.job._last_error()
+            failure = ReleaseFailed(error, f"CloseHandle refused the operation's Job Object handle {int(handle):#x} "
+                                           f"(error {error}); the handle is kept")
+            failure.handle = int(handle)
+            raise failure
+        self.job.handle = None
+
+
+def release_record(operation) -> dict:
+    """Release *operation*'s job (``operation.close()``) and say how it went, never more: ``checked`` (the kernel's own
+    answer was read), ``ok``, ``error`` (``GetLastError`` for a refused ``CloseHandle``, else the exception) and, when
+    refused, the ``handle`` that is still held."""
+    try:
+        operation.close()
+    except ReleaseFailed as exc:
+        return {"checked": True, "ok": False, "error": exc.errno, "handle": exc.handle}
+    except Exception as exc:  # noqa: BLE001 - recorded; the release is then unresolved
+        return {"checked": True, "ok": False, "error": f"{type(exc).__name__}: {exc}"}
+    return {"checked": True, "ok": True, "error": None}
 
 
 def _resume_checked(proc) -> None:
@@ -203,13 +247,40 @@ def _resume_checked(proc) -> None:
         raise OSError(f"NtResumeProcess returned {status & 0xFFFFFFFF:#010x}")
 
 
-def _end_unstarted(proc) -> None:
-    """End a process that is still suspended (it never ran an instruction) and wait for it, within a bound."""
+def _refusal_cleanup(proc, operation, *, wait_s: float = UNSTARTED_WAIT_S) -> dict:
+    """After a refused launch (v0.8.2 Phase 9B-1U, Codex's 9B-1T B1): end the still-suspended process through its own
+    handle and reap it, read what the operation's job counted, then release the job -- each step recorded on its own,
+    never inferred from another. Closing the job is not counted on to end the process: its membership may never have been
+    established (an assignment or membership refusal). The outer qualification job stays a separate boundary and is not
+    claimed here. ``complete`` only when the process (if one was made) is reaped AND the job was released; otherwise
+    ``unresolved`` names what is not proved."""
+    record: dict = {"process": None, "job": {}, "unresolved": []}
+    if proc is not None:
+        process: dict = {"pid": getattr(proc, "pid", None)}
+        try:
+            proc.kill()
+            process["kill"] = "ok"
+        except Exception as exc:  # noqa: BLE001 - recorded; the wait below still says whether it ended
+            process["kill"] = f"{type(exc).__name__}: {exc}"
+        try:
+            process["returncode"] = proc.wait(wait_s)
+            process["reaped"] = True
+        except Exception as exc:  # noqa: BLE001 - recorded: the process is then not proved ended
+            process.update(reaped=False, wait=f"{type(exc).__name__}: {exc}")
+        if not process["reaped"]:
+            record["unresolved"].append(f"the never-resumed process {process['pid']} is not proved ended (kill: "
+                                        f"{process['kill']}; wait: {process.get('wait')})")
+        record["process"] = process
     try:
-        proc.kill()
-        proc.wait(15)
-    except Exception:  # noqa: BLE001 - its job is closed next, which kills a member that is still there
-        pass
+        active, ever = operation.accounting()
+        record["job"]["accounting"] = {"active": int(active), "ever": int(ever)}
+    except Exception as exc:  # noqa: BLE001 - recorded
+        record["job"]["accounting"] = {"problem": f"{type(exc).__name__}: {exc}"}
+    record["job"]["release"] = release_record(operation)
+    if not record["job"]["release"]["ok"]:
+        record["unresolved"].append(f"the operation's Job Object was not released ({record['job']['release']['error']})")
+    record["complete"] = not record["unresolved"]
+    return record
 
 
 def launch_owned(command, *, job_factory=None, popen=None, resume=None, windows: bool | None = None, **kwargs):
@@ -219,7 +290,13 @@ def launch_owned(command, *, job_factory=None, popen=None, resume=None, windows:
     production stop ends it by). Any failure before the resume ends the still-suspended process unrun, releases its job and
     raises :class:`OwnershipUnavailable`: the operation is refused, never run unowned. *kwargs* are ``subprocess.Popen``'s
     (``bootstrap._pip`` passes its own, the hidden console included). *job_factory*, *popen*, *resume* and *windows* are
-    stand-in seams for the routine tests; the defaults are the copy's own Job Object machinery."""
+    stand-in seams for the routine tests; the defaults are the copy's own Job Object machinery.
+
+    v0.8.2 Phase 9B-1U (Codex's 9B-1T B1): a refusal and its cleanup are separate outcomes. The refusal raised is the
+    primary error, unchanged; what ending the never-resumed process and releasing its job showed is its ``cleanup``
+    (:func:`_refusal_cleanup`: kill, reap, the job's accounting and a checked release, each recorded), never assumed
+    complete. A job that could not be made (``ProcessJob``'s own constructor failed) holds no process and raises no
+    success: it is refused as before, with nothing to clean up here."""
     if not (sys.platform == "win32" if windows is None else windows):
         raise OwnershipUnavailable("an operation-owned Job Object is a Windows mechanism; the operation was not started")
     if job_factory is None:
@@ -257,10 +334,12 @@ def launch_owned(command, *, job_factory=None, popen=None, resume=None, windows:
             (resume or _resume_checked)(proc)
         except OSError as exc:
             raise OwnershipUnavailable(f"it could not be resumed ({exc})") from exc
-    except BaseException:
-        if proc is not None:
-            _end_unstarted(proc)
-        operation.close()
+    except BaseException as refused:
+        cleanup = _refusal_cleanup(proc, operation)
+        if isinstance(refused, OwnershipUnavailable):
+            refused.cleanup = cleanup
+        else:  # not a refusal of ours (an interrupt, a defect): it propagates as it was, its cleanup noted on it
+            refused.add_note(f"fresh_copy.launch_owned cleanup: {json.dumps(cleanup, default=str)}")
         raise
     operation.facts = {"owned_before_execution": True, "created_suspended": True, "assigned": True, "member": True,
                        "breakaway_allowed": False}
@@ -352,25 +431,40 @@ class RunnerSeam:
             entry["cache_miss"] = self.cache_miss(said)
             return entry["answer"]
         self.stop.update(intended=entry, began=round(time.monotonic(), 3))
+        missing = self._owned_launch_missing()
+        if missing:
+            # v0.8.2 Phase 9B-1U (Codex's 9B-1T B1): a copy whose runner cannot start the sync owned is never asked to start
+            # it at all -- no ordinary Popen, no taskkill tree, no unscoped stop. Refused before anything runs, as a start
+            # that failed (-1), and said so; the stop is then unresolved (unobserved).
+            self.stop["operation_job"] = {"owned_before_execution": False, "not_started": True, "problem": missing,
+                                          "unresolved": []}
+            self.stop.update(observed=False, runner_answered=-1, watcher_finished=True)
+            self.stop["outcome"] = stop_outcome(self.stop)
+            entry.update(refused=True, answer=-1, cache_miss=self.cache_miss([]))
+            log(f"  [qualification] refused: {missing}; the copy's base sync was not started.")
+            return -1
         self._watcher = threading.Thread(target=self._watch, args=([str(part) for part in command],), name="fresh-copy-stop",
                                          daemon=True)
         self._watcher.start()
+        result, failure = None, None
         try:
-            if "launch" in inspect.signature(self._real).parameters:
-                result = self._real(command, env, heard, launch=self._launch)
-            else:  # a copy whose runner cannot start the sync owned: the scoped stop then refuses, and says so
-                self.stop["operation_job"] = {"owned_before_execution": False,
-                                              "problem": "the copy's setup runner takes no operation launcher"}
-                result = self._real(command, env, heard)
-        finally:
-            self._done.set()  # the sync is over: a watcher that has not seen it running never will
-            self._release_operation()
-        entry["answer"] = result
-        entry["cache_miss"] = self.cache_miss(said)
+            result = self._real(command, env, heard, launch=self._launch)
+        except BaseException as exc:  # noqa: BLE001 - re-raised below, once the terminal observations are recorded
+            failure = exc
+        # Every path, in this order (v0.8.2 Phase 9B-1U): the watcher is released and given its bound to finish (it may be
+        # inside the production stop, which uses the operation's job), then the operation is released, then what happened
+        # is recorded -- a failed runner included -- and only then does a failure propagate.
+        self._done.set()  # the sync is over: a watcher that has not seen it running never will
+        self._watcher.join(WATCHER_JOIN_S)
+        self.stop["watcher_finished"] = not self._watcher.is_alive()
+        self._release_operation()
+        if failure is None:
+            entry["answer"] = result
+            entry["cache_miss"] = self.cache_miss(said)
+        else:
+            self.stop["runner_error"] = f"{type(failure).__name__}: {failure}"[:400]
         self.stop["runner_answered"] = result
         self.stop["runner_stopped_code"] = getattr(self.bootstrap, "PIP_STOPPED", None)
-        self._watcher.join(5.0)
-        self.stop["watcher_finished"] = not self._watcher.is_alive()
         observed = self._observed
         if observed is not None:
             # Read from the observed operation's own handle, which the runner waited on: its exit status, and its identity
@@ -378,7 +472,20 @@ class RunnerSeam:
             self.stop["exit_code"] = observed.returncode if observed.returncode is not None else observed.poll()
             self.stop["identity_after"] = self.identity(observed)
         self.stop["outcome"] = stop_outcome(self.stop)
+        if failure is not None:
+            raise failure
         return result
+
+    def _owned_launch_missing(self) -> str:
+        """Why the copy's runner cannot start the intended sync through the owned launcher, or ``""``: it must take the
+        ``launch`` keyword (``bootstrap._pip``'s seam, v0.8.2 Phase 9B-1T); a signature that cannot be read is no seam."""
+        try:
+            parameters = inspect.signature(self._real).parameters
+        except (TypeError, ValueError) as exc:
+            return f"the copy's setup runner's signature cannot be read ({type(exc).__name__}), so it has no owned-launch seam"
+        if "launch" not in parameters:
+            return "the copy's setup runner takes no operation launcher"
+        return ""
 
     def _launch(self, command, **kwargs):
         """The intended sync's start, through :attr:`launcher`: what launching established (or why it was refused) is the
@@ -387,7 +494,11 @@ class RunnerSeam:
         try:
             proc = self.launcher(command, **kwargs)
         except OSError as exc:
+            # v0.8.2 Phase 9B-1U: the refusal (primary) and its cleanup are recorded apart; an unresolved cleanup is named.
+            cleanup = getattr(exc, "cleanup", None)
             facts.update(owned_before_execution=False, problem=f"{type(exc).__name__}: {exc}")
+            if cleanup is not None:
+                facts.update(refusal_cleanup=cleanup, unresolved=list(cleanup.get("unresolved") or []))
             raise
         self._operation = getattr(proc, "act_operation", None)
         facts.update(dict(getattr(self._operation, "facts", None) or {"owned_before_execution": False,
@@ -397,19 +508,24 @@ class RunnerSeam:
     def _release_operation(self) -> None:
         """Once the runner has returned (the sync's root reaped): read what is still active in the operation's own job, then
         release it -- on every path. Closing it kills a member still there (cleanup, recorded apart: ``after`` is the
-        evidence, ``closed`` only that the job was let go)."""
+        evidence, ``closed`` only that the job was let go).
+
+        v0.8.2 Phase 9B-1U (Codex's 9B-1T B1): the release is checked (:meth:`OperationJob.close`). ``release`` says what
+        the kernel answered; ``closed`` is True only when it released the handle; a refused release keeps the handle (named
+        in ``release``) and is listed in ``unresolved`` -- never a closed job."""
         operation, self._operation = self._operation, None
         if operation is None:
             return
         facts = self.stop.setdefault("operation_job", {})
+        unresolved = facts.setdefault("unresolved", [])
         try:
-            facts["after"] = _settled(operation, self.settle_s)
+            facts["after"] = {**_settled(operation, self.settle_s), "bound_s": float(self.settle_s)}
         finally:
-            try:
-                operation.close()
-                facts["closed"] = True
-            except Exception as exc:  # noqa: BLE001 - recorded
-                facts.update(closed=False, close_error=f"{type(exc).__name__}: {exc}")
+            facts["release"] = release = release_record(operation)
+            facts["closed"] = release["ok"] is True
+            if not release["ok"]:
+                facts["close_error"] = str(release["error"])
+                unresolved.append(f"the operation's Job Object was not released ({release['error']}); its handle is kept")
 
     def cache_miss(self, lines: list) -> dict:
         """Production's own reading of one uv command's output (``bootstrap.sync_base_packages``): whether a line holds one

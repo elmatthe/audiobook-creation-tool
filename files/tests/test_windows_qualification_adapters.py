@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import ast
 from copy import copy as copy_zip_info
+import ctypes
 import functools
 import importlib.util
 import json
@@ -758,7 +759,10 @@ class _Bootstrap:
             proc = _Proc(self.register_args or command, running=not self.already_ended)
         else:
             self.launched.append(command)
-            proc = launch(self.register_args or command, env=env)
+            try:
+                proc = launch(self.register_args or command, env=env)
+            except OSError:  # as production's runner: a launcher that could not establish ownership never ran it
+                return -1
             if self.already_ended:
                 proc.end(0)
         self.started.append(proc)
@@ -1213,32 +1217,40 @@ class _OpJob:
     def close(self):
         self.order.append("close")
         self.closed += 1
+        if isinstance(self.close_raises, BaseException):
+            raise self.close_raises
         if self.close_raises:
             raise OSError("CloseHandle failed")
 
 
 class _Suspended:
-    """A process created suspended (``popen`` stand-in): it runs nothing until resumed; ``kill`` ends it unrun."""
+    """A process created suspended (``popen`` stand-in): it runs nothing until resumed; ``kill`` ends it unrun. *kill_error*
+    and *wait_error* (v0.8.2 Phase 9B-1U) make ending it or reaping it fail on their own."""
 
-    def __init__(self, order: list, command, kwargs) -> None:
+    def __init__(self, order: list, command, kwargs, *, kill_error=None, wait_error=None) -> None:
         self.order, self.args, self.kwargs, self.pid, self.returncode = order, command, kwargs, 4242, None
+        self.kill_error, self.wait_error = kill_error, wait_error
         order.append(("popen", kwargs.get("creationflags", 0) & 0x4 == 0x4))
 
     def kill(self):
         self.order.append("kill")
+        if self.kill_error is not None:
+            raise self.kill_error
         self.returncode = 1
 
     def wait(self, timeout=None):
         self.order.append("wait")
+        if self.wait_error is not None:
+            raise self.wait_error
         return self.returncode
 
 
-def _launching(fc, order, **job):
+def _launching(fc, order, *, kill_error=None, wait_error=None, **job):
     def resume(proc):
         order.append("resume")
 
-    return dict(job_factory=lambda: _OpJob(order, **job), popen=lambda command, **kwargs: _Suspended(order, command, kwargs),
-                resume=resume, windows=True)
+    return dict(job_factory=lambda: _OpJob(order, **job), resume=resume, windows=True,
+                popen=lambda command, **kwargs: _Suspended(order, command, kwargs, kill_error=kill_error, wait_error=wait_error))
 
 
 def test_the_intended_sync_is_launched_suspended_into_its_own_job_and_only_then_runs(fc):
@@ -1290,6 +1302,168 @@ def test_a_failed_resume_ends_the_unstarted_operation_and_releases_its_job(fc):
     with pytest.raises(fc.OwnershipUnavailable, match="could not be resumed"):
         fc.launch_owned(["uv", "sync"], **seams)
     assert order[-3:] == ["kill", "wait", "close"]
+
+
+# --------------------------------------------------------------------------- 9B-1U (Codex's 9B-1T B1): checked release
+class _FalseClose:
+    """A job's kernel interface whose ``CloseHandle`` answers FALSE (``ERROR_INVALID_HANDLE``) and closes nothing; every other
+    call goes to the real interface it wraps. Nothing real fails: the handle stays open and is released for real afterwards."""
+
+    def __init__(self, real) -> None:
+        self.real, self.calls = real, []
+
+    def __getattr__(self, name):
+        return getattr(self.real, name)
+
+    def CloseHandle(self, handle):  # noqa: N802 - the kernel's own name
+        self.calls.append(handle)
+        if hasattr(ctypes, "set_last_error"):
+            ctypes.set_last_error(6)
+        return 0
+
+
+def test_the_operation_jobs_release_is_checked_against_the_kernels_own_answer(fc):
+    """v0.8.2 Phase 9B-1U (Codex's 9B-1T B1: an inert kernel answering zero from ``CloseHandle`` gave a normal return and a
+    forgotten handle). On Windows a REAL operation Job Object is released through its own kernel interface, which here answers
+    FALSE: the release raises ``ReleaseFailed`` with ``GetLastError`` and the handle, and the handle is KEPT -- never
+    forgotten. Released for real afterwards, it succeeds, and releasing it again does nothing. Elsewhere (no Job Objects) the
+    same rule runs on a stand-in job holding a stand-in handle."""
+    if sys.platform == "win32":
+        from tts import qwen3_process
+
+        job = qwen3_process.ProcessJob()
+    else:
+        job = SimpleNamespace(handle=0x2A4, _k=SimpleNamespace(CloseHandle=lambda handle: 1), _last_error=lambda: 6)
+    real_kernel, handle = job._k, job.handle
+    operation = fc.OperationJob(job)
+    job._k = _FalseClose(real_kernel)
+    try:
+        with pytest.raises(fc.ReleaseFailed) as refused:
+            operation.close()
+        assert isinstance(refused.value, OSError) and refused.value.errno == 6 and refused.value.handle == int(handle)
+        assert job.handle == handle, "the only reference to the job is kept, never forgotten"
+        assert fc.release_record(operation) == {"checked": True, "ok": False, "error": 6, "handle": int(handle)}
+        assert job._k.calls == [handle, handle], "the kernel itself was asked each time"
+    finally:
+        job._k = real_kernel
+    assert fc.release_record(operation) == {"checked": True, "ok": True, "error": None}
+    assert job.handle is None
+    operation.close()  # already released: nothing to do, nothing asked
+
+
+def test_a_release_the_kernel_refuses_is_recorded_unresolved_never_closed(fc, fw, copy):
+    """Through the runner seam: a refused release is ``closed: false``, its kernel answer and the kept handle are recorded, the
+    cleanup is unresolved, and the stop is never a clean interruption (the job's accounting, read first, was empty)."""
+    order: list = []
+    boot = _Bootstrap(run_s=20.0)
+    refused = fc.ReleaseFailed(6, "CloseHandle refused the operation's Job Object handle 0x2a4 (error 6); the handle is kept")
+    refused.handle = 0x2A4
+    seam = _seam(fc, boot, copy, stop_bound_s=10.0, launcher=_launcher(order, close_raises=refused), settle_s=0.2)
+    assert boot._pip(*_base_sync(copy), lambda line: None) == boot.PIP_STOPPED
+    job = seam.stop["operation_job"]
+    assert job["closed"] is False and job["release"] == {"checked": True, "ok": False, "error": 6, "handle": 0x2A4}
+    assert job["after"]["active"] == 0 and job["unresolved"] and "its handle is kept" in job["unresolved"][0]
+    assert seam.stop["outcome"] == fc.TERMINATED, "the interruption's attribution is its own claim"
+    interrupted = _judged(fw, copy, seam)["interrupted"]
+    assert any("was not released" in problem for problem in interrupted), interrupted
+    assert any("left cleanup unresolved" in problem for problem in interrupted), interrupted
+
+
+@pytest.mark.parametrize("seams, primary, unresolved", [
+    ({"assign": OSError(5, "Access is denied"), "kill_error": OSError(5, "TerminateProcess failed"),
+      "wait_error": TimeoutError("still there")}, "could not be placed in its own Job Object", ["not proved ended"]),
+    ({"assign": OSError(5, "Access is denied")}, "could not be placed in its own Job Object", []),
+    ({"holds": False, "close_raises": OSError(6, "CloseHandle failed")}, "does not count it a member",
+     ["was not released"]),
+    ({"holds": OSError(6, "The handle is invalid"), "kill_error": OSError(5, "denied"), "wait_error": TimeoutError("x"),
+      "close_raises": OSError(6, "CloseHandle failed")}, "its membership could not be read", ["not proved ended", "was not released"]),
+], ids=["assignment-refused-kill-and-wait-fail", "assignment-refused-cleanup-complete", "not-a-member-release-refused",
+        "membership-unreadable-everything-fails"])
+def test_a_refused_launch_reports_its_cleanup_apart_from_the_refusal(fc, seams, primary, unresolved):
+    """v0.8.2 Phase 9B-1U (Codex's 9B-1T B1: kill and wait errors were dropped on the assumption that closing the job ends the
+    process). The refusal stays the primary error; ending the never-resumed process through its own handle, reaping it, the
+    job's accounting and the job's release are each recorded on their own; closing the job is never counted on to end a
+    process whose membership was never established. ``complete`` only when the process is reaped and the job released."""
+    order: list = []
+    with pytest.raises(fc.OwnershipUnavailable, match=primary) as refused:
+        fc.launch_owned(["uv", "sync"], **_launching(fc, order, **seams))
+    cleanup = refused.value.cleanup
+    assert "resume" not in order and order[-1] == "close" and order.count("close") == 1
+    assert cleanup["process"]["pid"] == 4242 and cleanup["job"]["accounting"] == {"active": 0, "ever": 3}
+    assert cleanup["process"]["kill"] == ("ok" if "kill_error" not in seams else f"OSError: {seams['kill_error']}")
+    assert cleanup["process"]["reaped"] is ("wait_error" not in seams)
+    assert [next(fragment for fragment in unresolved if fragment in entry) for entry in cleanup["unresolved"]] == unresolved
+    assert cleanup["complete"] is (not unresolved)
+    assert primary in str(refused.value) and "unresolved" not in str(refused.value), "the refusal is the refusal"
+
+
+def test_a_refused_launch_with_unresolved_cleanup_is_named_in_the_stop_record(fc, fw, copy):
+    """Through the seam: the launcher's refusal is recorded as the operation's problem, its cleanup apart, and an unresolved
+    cleanup is listed -- the stop is never credited."""
+    order: list = []
+    boot = _Bootstrap(run_s=0.2)
+    launch = functools.partial(fc.launch_owned, **_launching(fc, order, assign=OSError(5, "denied"),
+                                                             kill_error=OSError(5, "denied"), wait_error=TimeoutError("x")))
+    seam = _seam(fc, boot, copy, stop_bound_s=5.0, launcher=launch)
+    assert boot._pip(*_base_sync(copy), lambda line: None) == -1
+    job = seam.stop["operation_job"]
+    assert job["owned_before_execution"] is False and "could not be placed" in job["problem"]
+    assert job["refusal_cleanup"]["complete"] is False and "not proved ended" in job["unresolved"][0]
+    assert seam.stop["outcome"] != fc.TERMINATED and seam.stop["watcher_finished"] is True
+
+
+def test_a_runner_without_the_owned_launch_seam_is_never_asked_to_start_the_intended_sync(fc, copy):
+    """v0.8.2 Phase 9B-1U (Codex's 9B-1T B1: the compatibility branch called a runner that has no ``launch`` seam). The intended
+    sync is refused before anything is called -- no ordinary Popen, no taskkill tree, no unscoped stop -- as a start that
+    failed (-1), and said so; a runner whose signature cannot be read is no seam either. Other commands still run."""
+
+    class Opaque:
+        def __call__(self, command, env, log, launch=None):
+            raise AssertionError("never called")
+
+        @property
+        def __signature__(self):
+            raise ValueError("no signature")
+
+    for runner, fragment in ((lambda command, env, log: pytest.fail("the seam-less runner was called"),
+                              "takes no operation launcher"), (Opaque(), "signature cannot be read")):
+        boot = _Bootstrap(run_s=0.05)
+        boot._pip = runner
+        seam = _seam(fc, boot, copy, stop_bound_s=5.0)
+        logged: list = []
+        assert boot._pip(*_base_sync(copy), logged.append) == -1
+        job = seam.stop["operation_job"]
+        assert job["not_started"] is True and job["owned_before_execution"] is False and fragment in job["problem"]
+        assert seam.stop["outcome"] == "unobserved" and seam._watcher is None
+        assert seam.commands[-1]["refused"] is True and seam.refused == [], "not an offline refusal"
+        assert any("was not started" in line for line in logged)
+    plain = _Bootstrap(run_s=0.05)
+    plain._pip = lambda command, env, log: 0
+    _seam(fc, plain, copy, stop_bound_s=5.0)
+    assert plain._pip(*_uv_venv(copy), lambda line: None) == 0
+
+
+def test_a_runner_that_fails_after_the_start_still_records_every_terminal_observation(fc, copy):
+    """Exceptional paths strand nothing (v0.8.2 Phase 9B-1U): the watcher is released and joined before the operation is
+    released, the operation's release is checked, the runner's failure, the watcher's end and the outcome are recorded, and
+    only then does the failure propagate."""
+    order: list = []
+    boot = _Bootstrap(run_s=0.05)
+
+    def fails(command, env, log, launch=None):
+        launch(command, env=env)
+        order.append("runner-failed")
+        raise RuntimeError("the runner failed after the start")
+
+    boot._pip = fails
+    seam = _seam(fc, boot, copy, stop_bound_s=5.0, launcher=_launcher(order), settle_s=0.05)
+    with pytest.raises(RuntimeError, match="after the start"):
+        boot._pip(*_base_sync(copy), lambda line: None)
+    assert order[-2:] == ["runner-failed", "close"] and not seam._watcher.is_alive()
+    stop = seam.stop
+    assert stop["watcher_finished"] is True and stop["runner_error"] == "RuntimeError: the runner failed after the start"
+    assert stop["operation_job"]["release"]["ok"] is True and stop["operation_job"]["closed"] is True
+    assert stop["outcome"] == "unobserved" and "answer" not in stop["intended"]
 
 
 def _launcher(order: list, **job):
@@ -1585,11 +1759,17 @@ def test_a_native_operation_whose_job_cannot_take_it_never_runs(fc, tmp_path):
         jobs.append(operation)
         return operation
 
-    with pytest.raises(fc.OwnershipUnavailable, match="could not be placed"):
+    with pytest.raises(fc.OwnershipUnavailable, match="could not be placed") as refused:
         fc.launch_owned([sys.executable, "-c", f"open({str(marker)!r}, 'w').close()"], job_factory=refusing)
     time.sleep(1.0)
     assert not marker.exists(), "the operation never ran a statement"
     assert jobs and jobs[0].job.handle is None, "its Job Object was released"
+    # v0.8.2 Phase 9B-1U: the cleanup is its own record -- the real suspended process ended through its own handle and reaped
+    # (never left to the job, which it never joined: the job's own accounting counted nothing), the job released, checked.
+    cleanup = refused.value.cleanup
+    assert cleanup["process"]["kill"] == "ok" and cleanup["process"]["reaped"] is True, cleanup
+    assert cleanup["job"] == {"accounting": {"active": 0, "ever": 0}, "release": {"checked": True, "ok": True, "error": None}}
+    assert cleanup["unresolved"] == [] and cleanup["complete"] is True
 
 
 def test_an_offline_arm_never_starts_a_uv_command_that_could_go_online(fc, copy):

@@ -27285,7 +27285,11 @@
             "OperationJob",
             "OwnershipUnavailable",
             "RunnerSeam._launch",
-            "RunnerSeam._release_operation"
+            "RunnerSeam._release_operation",
+            "ReleaseFailed",
+            "release_record",
+            "_refusal_cleanup",
+            "RunnerSeam._owned_launch_missing"
           ]
         },
         {
@@ -27347,7 +27351,8 @@
         "optional-engines' exact prerequisites and content integrity (v0.8.2 Phase 9B-1F, Group C): the six voices are resolved through the voice registry and asked of the panel's own epub2tts_gui.voice_readiness with its own seams; the exact files each voice loads come from the production contracts that pin them (tts.model_assets for Kokoro and Chatterbox Turbo, the Qwen3 manifest, chatterbox_synth and qwen3_runtime for the reference recordings), plus Chatterbox's conditionals cache by its own content; a missing, linked, irregular or resized file or a refused voice is BLOCKED before anything is read in full or started, and the samples run only inside a proved per-run offline boundary (none approved, so BLOCKED). Every protected file is read in full and held to its pinned SHA-256 before the run (damage is BLOCKED) and read again after it; the structural inventory (names and sizes, unreadable entries named) and the content check are separate checks; identity.json records the boundary proof, the prerequisites (engine, interpreter, readiness, files, receipts) and every protected reading, and the contract requires each section.",
         "fresh-windows and optional-engines are judged by semantic contracts too (v0.8.2 Phase 9B-1S, the independent Phase 9B-1F re-verification, finding 9B-1F-A1): each exact contract names its semantic identity (fresh-windows/1, optional-engines/1) and runstore.exact_scenario_problems applies helpers/scenario_semantics.validate -- pure predicates the runners share -- to the retained facts, both when the gate first judges the scenario and when the public reader judges sealed evidence. Every claim is derived again from the children's own records, the runner's recorded observations (check facts), the archive, the samples, the source texts and identity.json: a contradiction refuses the PASS whatever its label says, a check no rule judges refuses it, an unknown semantic identity or malformed facts are controlled diagnostics, and a PASS sealed under the Revision 27 contract (no semantic identity) stays historical and cannot qualify the current candidate. B's stop is credited only when the scoped production stop terminated that very operation with SCOPED_STOP_EXIT_CODE and the held handle reports exactly that code under the same complete identity (anything else is named: unresolved, never accepted); Scenario C's failure only as production's own cache-miss diagnosis of that base sync followed directly by the refused question it leads to (ordered events, no online sync anywhere); the next start by the state it found (unproved files hold importable packages and are still unfinished), the launcher's route and its readiness proofs; optional-engines' protected files by a walk from the application folder that follows no reparse point and two complete readings kept in identity.json, with the conditionals cache inventoried apart before and after.",
         "A quick run executes no test by design (v0.8.2 Phase 9B-1S): its sealed PASS reads PASS only on its own legitimate evidence -- the sealed selection.json is a quick plan of known static checks that selects no test, journey or scenario, each of those checks is one required PASS, pytest, guarded and acceptance are NOT APPLICABLE, nothing was collected or executed, and source-identity and tree passed (runstore._quick_problems). Every other mode still needs executed tests.",
-        "fresh-windows' stopped sync is owned before it runs (v0.8.2 Phase 9B-1T, Codex's 9B-1S finding B1; semantic contract fresh-windows/2): fresh_copy.launch_owned makes the operation's own Job Object (the copy's ProcessJob, kill on close), reads back that it permits no breakaway, creates the sync suspended, assigns it and proves its membership (IsProcessInJob) before resuming it; any failure before the resume ends the unrun process, releases the job and refuses the operation. The job nests in the qualification's own job (measured natively: a direct member is refused breakaway; a child that breaks away from the venv launcher's own nested job stays a member of the operation's job). The RunnerSeam starts only the intended base sync that way, then reads the operation job's own accounting and releases it on every path. The stop is credited only with the ownership proved before execution and found by the production stop (else ownership-unproved), and the operation's job must have been terminated, counted no active process after the runner returned and been released -- kept apart from the end-of-step qualification job (tree), from resource release (never claimed) and from scratch cleanup. fresh-windows/1 records are read as sealed.",
+        "fresh-windows' stopped sync is owned before it runs (v0.8.2 Phase 9B-1T, Codex's 9B-1S finding B1; semantic contracts fresh-windows/2 and /3): fresh_copy.launch_owned makes the operation's own Job Object (the copy's ProcessJob, kill on close), reads back that it permits no breakaway, creates the sync suspended, assigns it and proves its membership (IsProcessInJob) before resuming it; any failure before the resume ends the unrun process, releases the job and refuses the operation. The job nests in the qualification's own job (measured natively: a direct member is refused breakaway; a child that breaks away from the venv launcher's own nested job stays a member of the operation's job). The RunnerSeam starts only the intended base sync that way, then reads the operation job's own accounting and releases it on every path. The stop is credited only with the ownership proved before execution and found by the production stop (else ownership-unproved), and the operation's job must have been terminated, counted no active process after the runner returned and been released -- kept apart from the end-of-step qualification job (tree), from resource release (never claimed) and from scratch cleanup. fresh-windows/1 records are read as sealed.",
+        "The operation job's evidence is complete and truthful (v0.8.2 Phase 9B-1U, Codex's 9B-1T finding B1; semantic contract fresh-windows/3): OperationJob.close releases the job's handle through the job's own kernel interface and reads CloseHandle's answer -- FALSE raises ReleaseFailed (GetLastError and the handle) and the handle is kept, never forgotten; the runner records release {checked, ok, error[, handle]}, closed only on a checked success, and lists a refused release in unresolved. A refused launch keeps its primary error and records its cleanup apart (_refusal_cleanup: the never-resumed process ended through its own handle and reaped, the job's own accounting, a checked release, each on its own; complete only when the process is reaped and the job released; closing the job is never counted on to end a process whose membership was not established; the outer qualification job stays a separate boundary). A copy runner without the owned-launch seam (or an unreadable signature) is never asked to start the intended sync (-1, recorded): no ordinary Popen, taskkill tree or unscoped stop. On every path the watcher is joined before the operation is released, and the runner's failure, the watcher's end and the outcome are recorded before a failure propagates. fresh-windows/3 refuses a termination beside its own error, accounting without its lifetime count (1..4096, never below active) or its settle time inside its recorded bound, a release not checked or not a success or beside a close_error, and any unresolved cleanup; fresh-windows/2 records are read as sealed and cannot qualify the current candidate.",
         "optional-engines' protected reads hold what they walk (v0.8.2 Phase 9B-1T, Codex's 9B-1S finding C1: a validated ancestor replaced by a junction between the walk and the reading redirected it out of the application): every folder from the volume's root down -- the application folder among them -- is opened without following it, judged by its own handle and held (on Windows without delete sharing, work_area's _pin_chain pattern with no anchor followed; elsewhere openat), the file is opened in its held folder without following it (shared for reading only on Windows), must be the file looked at and a regular one, and is read and hashed through that one descriptor; every handle is released on every path. Pinned files and references, the conditionals cache listing, engine receipts (digest, and the lock parsed from the bytes hashed) and model verification records all go this way. A redirected out-of-root file is never read or hashed. Equal readings show the same content at two moments, not continuous immutability.",
         "optional-engines PASS evidence is anchored to the candidate's own production assets (v0.8.2 Phase 9B-1T, Codex's 9B-1S findings A1/C1: a same-count, internally consistent substituted asset set -- other reference paths, swapped associations, another registry voice id, another consistent model SHA-256, an unrelated consistent lock -- was accepted by both the initial validator and the sealed reader). Before the scenario starts, and only from a working tree that is exactly its commit, the gate runs the runner's own derivation (optional_engines.py --expected-assets: the voice registry, the model and reference pins, the Qwen3 manifest, the engine registry and each engine project's lock identity; no model, recording or installed environment is opened and no engine is imported), binds it to the run's HEAD, Git tree, policy digest and semantic identity with its canonical SHA-256, records it with the contract it seals, and never starts the scenario without one (BLOCKED). The contract optional-engines/2 names the expectation (optional-engines-assets/1): the initial validator and the sealed reader both require it bound to exactly this candidate, and the semantic rule compares every voice's engine, registry id and files, every pinned file's path, engine, role, voices, size and SHA-256 (none missing, none extra), every engine's environment and interpreter, every receipt's path and lock, and every model record's path with it. optional-engines/1 records read as sealed and cannot qualify the current candidate; no old record is revalidated against the current manifests."
       ],
@@ -29016,6 +29021,106 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_windows_qualification_adapters.py::test_an_expectation_the_contracts_cannot_give_is_answered_unavailable_never_partial"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_operation_jobs_release_is_checked_against_the_kernels_own_answer"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_release_the_kernel_refuses_is_recorded_unresolved_never_closed"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_refused_launch_reports_its_cleanup_apart_from_the_refusal[assignment-refused-kill-and-wait-fail]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_refused_launch_reports_its_cleanup_apart_from_the_refusal[assignment-refused-cleanup-complete]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_refused_launch_reports_its_cleanup_apart_from_the_refusal[not-a-member-release-refused]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_refused_launch_reports_its_cleanup_apart_from_the_refusal[membership-unreadable-everything-fails]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_refused_launch_with_unresolved_cleanup_is_named_in_the_stop_record"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_runner_without_the_owned_launch_seam_is_never_asked_to_start_the_intended_sync"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_runner_that_fails_after_the_start_still_records_every_terminal_observation"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-job-error-beside-success]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-release-error-beside-closed]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-active-zero-alone]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-never-held]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-ever-not-a-count]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-active-not-a-count]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-settle-negative]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-settle-past-bound]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-settle-unbounded]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-accounting-problem-beside-numbers]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-release-unchecked]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-release-refused]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-release-error-beside-ok]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-cleanup-unresolved]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-cleanup-unrecorded]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_fresh_windows_2_record_is_read_as_sealed_and_only_the_current_contract_requires_complete_job_evidence"
           }
         ]
       },
