@@ -34,6 +34,20 @@ its pinned size and SHA-256, the reading before and the reading after (a read er
 inventory and readings before and after; the receipts are recorded with their own SHA-256 and lock identity, before and
 after. The gate's semantic contract (``helpers/scenario_semantics.py``) judges that record again.
 
+**Held access** (v0.8.2 Phase 9B-1T, Codex's 9B-1S finding C1: a validated ancestor replaced by a junction between the walk
+and the reading redirected the reading out of the application). A look at a path proves nothing about what a later open of it
+resolves, so every protected reading and listing holds what it walks (:func:`_held_chain`, :func:`_read_held`): each folder
+from the volume's root down to the file -- the application folder among them -- is opened without following it, judged by its
+own handle (a real folder, no reparse point) and kept open while what is below it is opened. On Windows the folders are held
+without delete sharing (``shared.work_area._pin_chain``'s pattern and handle primitives, but no anchor is followed), so none can
+be renamed, moved or replaced until the reading ends; elsewhere each is opened relative to its held parent. The file is opened
+in its held folder without following it (on Windows shared for reading only: no writer, no deletion while it is read), must be
+the file just looked at and a regular one, and is read and hashed through that one descriptor; every handle is released on
+every path. The pinned files and references, the conditionals cache (listed through held folders), the engine receipts (their
+digest, and the lock parsed from the very bytes hashed) and the model verification records are all read this way. What it
+guarantees: each reading read the file inside the application at that moment. Two equal readings show the same content at
+two moments, not that the content never changed in between (during inference); neither reading changes any permission.
+
 **Two different questions, kept apart.** The structural inventory (:func:`fingerprint`: names and sizes under each watched
 folder, unreadable entries named) shows what was added, removed or resized there; it cannot see a file replaced by other bytes
 of the same size. Content integrity (:func:`content_identity`) is the full SHA-256 of each exact protected file, and only it
@@ -56,10 +70,14 @@ under ``samples/`` in this run's folder.
 
 from __future__ import annotations
 
+import contextlib
+import errno
+import hashlib
 import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -287,42 +305,231 @@ def cache_entry() -> dict:
     return {"engine": "chatterbox", "role": "cache", "size": None, "sha256": None, "voices": list(VOICES["chatterbox"])}
 
 
+# --------------------------------------------------------------------------- held access (v0.8.2 Phase 9B-1T, Codex's 9B-1S C1)
+# Codex reproduced a validated ancestor replaced by a junction between the walk (path_problem) and the reading: the reading
+# then hashed the redirected out-of-root file. A look at a path proves nothing about the path a later open resolves. So every
+# protected reading and listing HOLDS what it walks: each folder from the volume's root down is opened without following it,
+# judged by its own handle (a real folder, no reparse point) and kept open while what is below it is opened -- on Windows
+# without delete sharing (``shared.work_area._pin_chain``'s pattern, whose handle primitives these are), so a held folder cannot
+# be renamed, moved or replaced until it is released; elsewhere opened relative to the held parent (``openat``), so a rename
+# cannot redirect what is opened through it. Unlike the work area's TEMP anchor, no anchor is followed: an application folder
+# reached through a link anywhere above it is refused too. Every handle is released on every path (an ExitStack).
+_WINDOWS = sys.platform == "win32"
+_ATTRIBUTE_DIRECTORY = 0x10
+_ATTRIBUTE_REPARSE_POINT = 0x400
+_GENERIC_READ = 0x80000000
+_SHARE_READ = 0x1
+#: The most a receipt or model verification record may hold to be parsed (they are small JSON records).
+_RECORD_LIMIT = 1 << 20
+
+
+class _Unsafe(Exception):
+    """A component that is a link, junction or other reparse point, not a folder, or could not be held: never followed."""
+
+    def __init__(self, path: str) -> None:
+        super().__init__(path)
+        self.path = path
+
+
+class _Held:
+    """One folder held open: its full path (messages; on Windows, what is opened below it resolves through held folders only)
+    and its handle (Windows) or descriptor (elsewhere)."""
+
+    __slots__ = ("path", "ref")
+
+    def __init__(self, path: str, ref) -> None:
+        self.path, self.ref = path, ref
+
+    def __repr__(self) -> str:
+        return f"_Held({self.path!r})"
+
+
+def _hold_dir(parent: _Held | None, name: str) -> _Held:
+    """Open the folder *name* below *parent* (*name* is the volume's root when *parent* is None) without following it, and
+    hold it; raises :class:`_Unsafe` for a reparse point or a non-folder, ``OSError`` when it cannot be opened."""
+    path = name if parent is None else os.path.join(parent.path, name)
+    if _WINDOWS:
+        from shared import work_area
+
+        handle = work_area._open(path, work_area._FILE_LIST_DIRECTORY | work_area._FILE_READ_ATTRIBUTES
+                                 | work_area._SYNCHRONIZE, work_area._SHARE_READ_WRITE)
+        try:
+            attributes = work_area._attributes(handle)
+        except BaseException:
+            work_area._close(handle)
+            raise
+        if attributes & _ATTRIBUTE_REPARSE_POINT or not attributes & _ATTRIBUTE_DIRECTORY:
+            work_area._close(handle)
+            raise _Unsafe(path)
+        return _Held(path, handle)
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+    try:
+        fd = os.open(name, flags) if parent is None else os.open(name, flags | os.O_NOFOLLOW, dir_fd=parent.ref)
+    except OSError as exc:
+        if exc.errno in (errno.ELOOP, errno.ENOTDIR):
+            raise _Unsafe(path) from exc
+        raise
+    try:
+        if not stat.S_ISDIR(os.stat(fd).st_mode):
+            raise _Unsafe(path)
+    except BaseException:
+        os.close(fd)
+        raise
+    return _Held(path, fd)
+
+
+def _open_leaf(parent: _Held, name: str) -> int:
+    """Open the file *name* in the held folder *parent* for reading, without following it, and return a descriptor that owns
+    the handle. On Windows it is shared for reading only (no writer and no deletion while it is held) and refused when the
+    handle shows a reparse point; elsewhere O_NOFOLLOW (and O_NONBLOCK, so a FIFO cannot block) relative to the held folder."""
+    path = os.path.join(parent.path, name)
+    if _WINDOWS:
+        import msvcrt
+
+        from shared import work_area
+
+        handle = work_area._open(path, _GENERIC_READ, _SHARE_READ)
+        try:
+            if work_area._attributes(handle) & _ATTRIBUTE_REPARSE_POINT:
+                raise _Unsafe(path)
+            return msvcrt.open_osfhandle(handle, os.O_RDONLY)
+        except BaseException:
+            work_area._close(handle)
+            raise
+    try:
+        return os.open(name, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0), dir_fd=parent.ref)
+    except OSError as exc:
+        if exc.errno == errno.ELOOP:
+            raise _Unsafe(path) from exc
+        raise
+
+
+def _close_held(item) -> None:
+    """Release a held folder (:class:`_Held`) or a leaf descriptor."""
+    if isinstance(item, _Held):
+        if _WINDOWS:
+            from shared import work_area
+
+            work_area._close(item.ref)
+        else:
+            os.close(item.ref)
+    else:
+        os.close(item)
+
+
+def _list_held(held: _Held) -> list:
+    """The entries of a held folder (on Windows by its path, which resolves through held folders only; elsewhere by its
+    descriptor)."""
+    with os.scandir(held.path if _WINDOWS else held.ref) as listing:
+        return list(listing)
+
+
+def _lstat_leaf(parent: _Held, name: str):
+    return os.lstat(os.path.join(parent.path, name)) if _WINDOWS else os.lstat(name, dir_fd=parent.ref)
+
+
+@contextlib.contextmanager
+def _held_chain(path):
+    """Hold every folder from the volume's root down to *path*'s parent; yields ``(parent, leaf name)``. A folder that cannot
+    be held for any reason but its absence is :class:`_Unsafe` (an unreadable component); an absent one raises
+    ``FileNotFoundError``. Everything held is released when the block ends, however it ends."""
+    parts = Path(os.path.abspath(path)).parts
+    with contextlib.ExitStack() as stack:
+        held = None
+        for name in parts[:-1]:
+            try:
+                held = _hold_dir(held, name)
+            except (FileNotFoundError, _Unsafe):
+                raise
+            except OSError as exc:
+                raise _Unsafe(name if held is None else os.path.join(held.path, name)) from exc
+            stack.callback(_close_held, held)
+        yield held, parts[-1]
+
+
+def _component_problem(exc: _Unsafe, path, root) -> str:
+    if os.path.normcase(exc.path) == os.path.normcase(os.path.abspath(path)):
+        return "reached through a link"
+    return f"reached through a link, junction or unreadable component ({_shown(Path(exc.path), root)})"
+
+
 def conditionals_inventory(root: Path) -> tuple[dict, list[Path]]:
     """Chatterbox's conditionals cache, listed without following any link (v0.8.2 Phase 9B-1S):
     ``({"folder", "exists", "listed", "problems"}, [files])``. The folder must be reached from the application folder through
     real folders only; inside it a link, junction or other reparse point, an entry that is neither a folder nor a regular
     file, or a folder that cannot be read is a problem, and the inventory is then not complete (``listed`` False). An absent
-    cache is listed, and empty."""
+    cache is listed, and empty.
+
+    v0.8.2 Phase 9B-1T (Codex's 9B-1S C1): listed through held folders only (:func:`_held_chain`): the cache folder and every
+    folder above it is held while it is listed, and each folder below it is held before it is entered, so the traversal
+    stays inside the folder it was asked for."""
     from shared import venv_layout
     from tts import chatterbox_synth
 
     folder = Path(chatterbox_synth.conditionals_dir())
     record: dict = {"folder": _shown(folder, root), "exists": False, "listed": False, "problems": []}
-    unsafe = venv_layout.unsafe_component(root, folder)
-    if unsafe is not None:
-        record["problems"].append(f"{_shown(unsafe, root)} is a link, junction or unreadable component, or outside the application")
-        return record, []
-    if not os.path.lexists(folder):
-        record["listed"] = True
+    problems = record["problems"]
+    if not venv_layout.is_within(os.path.abspath(root), os.path.abspath(folder)):
+        problems.append(f"{record['folder']} is a link, junction or unreadable component, or outside the application")
         return record, []
     files: list[Path] = []
 
-    def refused(error: OSError) -> None:
-        record["problems"].append(f"{_shown(Path(error.filename or folder), root)}: unreadable ({type(error).__name__})")
-
-    for current, folders, names in os.walk(folder, onerror=refused):
-        for name in list(folders):
-            if venv_layout.is_link(Path(current) / name):
-                record["problems"].append(f"{_shown(Path(current) / name, root)} is a link, junction or unreadable entry")
-                folders.remove(name)
-        for name in names:
-            path = Path(current) / name
-            why = path_problem(root, path)
-            if why:
-                record["problems"].append(f"{_shown(path, root)}: {why}")
-            else:
+    def visit(held: _Held) -> None:
+        try:
+            entries = _list_held(held)
+        except OSError as exc:
+            problems.append(f"{_shown(Path(held.path), root)}: unreadable ({type(exc).__name__})")
+            return
+        for entry in sorted(entries, key=lambda item: item.name):
+            path = Path(held.path) / entry.name
+            shown = _shown(path, root)
+            try:
+                info = entry.stat(follow_symlinks=False)
+            except OSError as exc:
+                problems.append(f"{shown}: unreadable ({type(exc).__name__})")
+                continue
+            if entry.is_symlink() or getattr(info, "st_file_attributes", 0) & _ATTRIBUTE_REPARSE_POINT:
+                problems.append(f"{shown} is a link, junction or unreadable entry")
+            elif stat.S_ISDIR(info.st_mode):
+                try:
+                    inner = _hold_dir(held, entry.name)
+                except _Unsafe:
+                    problems.append(f"{shown} is a link, junction or unreadable entry")
+                    continue
+                except OSError as exc:
+                    problems.append(f"{shown}: unreadable ({type(exc).__name__})")
+                    continue
+                try:
+                    visit(inner)
+                finally:
+                    _close_held(inner)
+            elif stat.S_ISREG(info.st_mode):
                 files.append(path)
-    record.update(exists=True, listed=not record["problems"])
+            else:
+                problems.append(f"{shown}: not a regular file")
+
+    try:
+        with _held_chain(folder) as (parent, name):
+            try:
+                held = _hold_dir(parent, name)
+            except _Unsafe:
+                raise
+            except FileNotFoundError:
+                raise
+            except OSError as exc:
+                raise _Unsafe(os.path.join(parent.path, name)) from exc
+            try:
+                record["exists"] = True
+                visit(held)
+            finally:
+                _close_held(held)
+    except FileNotFoundError:
+        record.update(exists=False, listed=not problems)
+        return record, []
+    except _Unsafe as exc:
+        problems.append(f"{_shown(Path(exc.path), root)} is a link, junction or unreadable component, or outside the application")
+        return record, []
+    record["listed"] = not problems
     return record, sorted(files)
 
 
@@ -372,28 +579,45 @@ def voice_readiness_problems() -> tuple[dict[str, str], list[str]]:
 
 def receipts(root: Path, environments: dict[str, dict]) -> dict[str, dict]:
     """What vouches for each engine and model now, for the record: the engine environment's receipt (its own check's answer
-    and the receipt's SHA-256), and each model's verification record (present, and its SHA-256)."""
+    and the receipt's SHA-256), and each model's verification record (present, and its SHA-256).
+
+    v0.8.2 Phase 9B-1T (Codex's 9B-1S C1): each receipt and record is read under held access (:func:`_read_held`), and the
+    lock a receipt names is parsed from the very bytes that were hashed (with ``engine_env.read_receipt``'s own validity
+    rule), never read again by path: a receipt reached through a link is a named problem, and no lock is recorded from it.
+    The engine's own readiness answer (``receipt_problem``) is still the application's, as it would answer."""
     from shared import engine_env
     from tts import model_assets, qwen3_runtime
 
-    def recorded(path: Path) -> dict:
+    def recorded(path: Path, *, keep: bool = False) -> tuple[dict, bytes | None]:
+        shown = _shown(path, root)
+        why = path_problem(root, path)
+        if why == "missing":
+            return {"path": shown, "present": False}, None
+        reading = {"problem": why} if why else _read_held(root, path, keep=_RECORD_LIMIT if keep else 0)
+        if "problem" in reading:
+            return {"path": shown, "problem": reading["problem"]}, None
+        return {"path": shown, "sha256": reading["sha256"]}, reading.get("bytes")
+
+    def lock_of(data: bytes | None, engine: str):
         try:
-            return {"path": _shown(path, root), "sha256": common.sha256(path)} if path.is_file() else {"path": _shown(path, root), "present": False}
-        except OSError as exc:
-            return {"path": _shown(path, root), "unreadable": type(exc).__name__}
+            payload = json.loads(data.decode("utf-8")) if data is not None else None
+        except ValueError:
+            return None
+        valid = isinstance(payload, dict) and payload.get("schema") == engine_env.RECEIPT_SCHEMA and payload.get("engine") == engine
+        return payload.get("lock") if valid else None
 
     record = {}
     for engine, entry in environments.items():
-        receipt = engine_env.read_receipt(root, engine) or {}
+        receipt, data = recorded(engine_env.receipt_path(root, engine), keep=True)
         record[f"{engine}-engine"] = {"environment": _shown(entry["environment"], root), "interpreter": _shown(entry["python"], root),
                                       "receipt_problem": engine_env.receipt_problem(root, engine),
-                                      "receipt": recorded(engine_env.receipt_path(root, engine)),
-                                      "lock": receipt.get("lock"), "current_lock": engine_env.lock_identity(root, engine)}
-    record["kokoro-models"] = recorded(model_assets.record_path(model_assets.kokoro_set()))
-    record["chatterbox-models"] = recorded(model_assets.record_path(model_assets.chatterbox_set()))
+                                      "receipt": receipt, "lock": lock_of(data, engine),
+                                      "current_lock": engine_env.lock_identity(root, engine)}
+    record["kokoro-models"] = recorded(model_assets.record_path(model_assets.kokoro_set()))[0]
+    record["chatterbox-models"] = recorded(model_assets.record_path(model_assets.chatterbox_set()))[0]
     for key in sorted({qwen3_runtime.get_voice(identity["voice_id"]).model_key for label, identity in voice_identities().items()
                        if identity["engine"] == "qwen3" and identity["voice_id"]}):
-        record[f"qwen3-{key}"] = recorded(qwen3_runtime.marker_path(key))
+        record[f"qwen3-{key}"] = recorded(qwen3_runtime.marker_path(key))[0]
     return record
 
 
@@ -424,7 +648,9 @@ def content_identity(paths, *, root, hash_file=None) -> dict[str, dict]:
     *root*, reached through a link, junction or unreadable component, missing, not a regular file, or unreadable
     (:func:`path_problem`, v0.8.2 Phase 9B-1S). The bytes hashed are those of the very file that was looked at: it is opened
     once and its identity through that handle must be the one the walk saw. A failed reading is named, never taken for an
-    unchanged file. *hash_file* (a test's stand-in) hashes by path instead."""
+    unchanged file. *hash_file* (a test's stand-in) hashes by path instead. v0.8.2 Phase 9B-1T: :func:`path_problem` is only
+    the cheap first look; the reading itself holds every folder down to the file and judges each again
+    (:func:`_read_held`), so a folder replaced after the look is refused, never read through."""
     reading = {}
     for path in paths:
         target = Path(path)
@@ -434,28 +660,60 @@ def content_identity(paths, *, root, hash_file=None) -> dict[str, dict]:
                 reading[path] = {"problem": why}
                 continue
             reading[path] = ({"size": target.stat().st_size, "sha256": hash_file(target)} if hash_file is not None
-                             else _read_held(target))
+                             else _read_held(root, target))
         except OSError as exc:
             reading[path] = {"problem": f"unreadable ({type(exc).__name__}: {exc.strerror or exc})"}
     return reading
 
 
-def _read_held(target: Path) -> dict:
-    """The size and SHA-256 of *target*'s bytes, read through one handle whose file is the one ``lstat`` saw."""
-    import hashlib
+def _read_held(root, target, *, keep: int = 0) -> dict:
+    """The size and SHA-256 of *target*'s bytes, read under held access (v0.8.2 Phase 9B-1T, Codex's 9B-1S C1): every folder
+    from the volume's root down is held (:func:`_held_chain`; the application folder at *root* is one of them), the file is
+    looked at in its held folder, opened there without following it (shared for reading only on Windows, so no writer or
+    deletion while it is read), must be that same file and a regular one, and is read and hashed through that one descriptor.
+    It judges every component itself: nothing here relies on a look made before it. A link, junction or unreadable component,
+    a missing or irregular file, a file replaced between the look and the open, or an error while reading is a named
+    problem, never a digest; every handle is released on every path. With *keep*, a file of at most *keep* bytes is also
+    returned (``"bytes"``) -- the exact bytes hashed, for a small record that is parsed.
 
-    seen = os.lstat(target)
-    digest, size = hashlib.sha256(), 0
-    with open(target, "rb") as handle:
-        held = os.fstat(handle.fileno())
-        if (held.st_dev, held.st_ino) != (seen.st_dev, seen.st_ino):
-            return {"problem": "replaced between the walk and the reading"}
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-            size += len(block)
+    What this proves is what one reading read: the file's content at that moment, inside the application. Two readings that
+    agree show the same content at those two moments; they do not show it never changed in between (during inference)."""
+    kept: list = []
+    try:
+        with _held_chain(target) as (parent, name):
+            seen = _lstat_leaf(parent, name)
+            if stat.S_ISLNK(seen.st_mode) or getattr(seen, "st_file_attributes", 0) & _ATTRIBUTE_REPARSE_POINT:
+                return {"problem": "reached through a link"}
+            fd = _open_leaf(parent, name)
+            try:
+                held = os.fstat(fd)
+                if (held.st_dev, held.st_ino) != (seen.st_dev, seen.st_ino):
+                    return {"problem": "replaced between the walk and the reading"}
+                if not stat.S_ISREG(held.st_mode):
+                    return {"problem": "not a regular file"}
+                digest, size = hashlib.sha256(), 0
+                while True:
+                    block = os.read(fd, 1 << 20)
+                    if not block:
+                        break
+                    digest.update(block)
+                    size += len(block)
+                    if keep and size <= keep:
+                        kept.append(block)
+            finally:
+                _close_held(fd)
+    except _Unsafe as exc:
+        return {"problem": _component_problem(exc, target, root)}
+    except FileNotFoundError:
+        return {"problem": "missing"}
+    except OSError as exc:
+        return {"problem": f"unreadable ({type(exc).__name__}: {exc.strerror or exc})"}
     if size != held.st_size:
         return {"problem": f"read {size} bytes of {held.st_size}"}
-    return {"size": size, "sha256": digest.hexdigest()}
+    reading = {"size": size, "sha256": digest.hexdigest()}
+    if keep and size <= keep:
+        reading["bytes"] = b"".join(kept)
+    return reading
 
 
 def protected_record(files: dict[str, dict], before: dict[str, dict], root: Path, inventory: dict) -> dict:

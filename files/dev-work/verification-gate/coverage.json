@@ -27305,7 +27305,12 @@
             "conditionals_inventory",
             "protected_record",
             "finish_protected",
-            "protected_verdicts"
+            "protected_verdicts",
+            "_read_held",
+            "_held_chain",
+            "_hold_dir",
+            "_open_leaf",
+            "_list_held"
           ]
         },
         {
@@ -27335,7 +27340,8 @@
         "optional-engines' exact prerequisites and content integrity (v0.8.2 Phase 9B-1F, Group C): the six voices are resolved through the voice registry and asked of the panel's own epub2tts_gui.voice_readiness with its own seams; the exact files each voice loads come from the production contracts that pin them (tts.model_assets for Kokoro and Chatterbox Turbo, the Qwen3 manifest, chatterbox_synth and qwen3_runtime for the reference recordings), plus Chatterbox's conditionals cache by its own content; a missing, linked, irregular or resized file or a refused voice is BLOCKED before anything is read in full or started, and the samples run only inside a proved per-run offline boundary (none approved, so BLOCKED). Every protected file is read in full and held to its pinned SHA-256 before the run (damage is BLOCKED) and read again after it; the structural inventory (names and sizes, unreadable entries named) and the content check are separate checks; identity.json records the boundary proof, the prerequisites (engine, interpreter, readiness, files, receipts) and every protected reading, and the contract requires each section.",
         "fresh-windows and optional-engines are judged by semantic contracts too (v0.8.2 Phase 9B-1S, the independent Phase 9B-1F re-verification, finding 9B-1F-A1): each exact contract names its semantic identity (fresh-windows/1, optional-engines/1) and runstore.exact_scenario_problems applies helpers/scenario_semantics.validate -- pure predicates the runners share -- to the retained facts, both when the gate first judges the scenario and when the public reader judges sealed evidence. Every claim is derived again from the children's own records, the runner's recorded observations (check facts), the archive, the samples, the source texts and identity.json: a contradiction refuses the PASS whatever its label says, a check no rule judges refuses it, an unknown semantic identity or malformed facts are controlled diagnostics, and a PASS sealed under the Revision 27 contract (no semantic identity) stays historical and cannot qualify the current candidate. B's stop is credited only when the scoped production stop terminated that very operation with SCOPED_STOP_EXIT_CODE and the held handle reports exactly that code under the same complete identity (anything else is named: unresolved, never accepted); Scenario C's failure only as production's own cache-miss diagnosis of that base sync followed directly by the refused question it leads to (ordered events, no online sync anywhere); the next start by the state it found (unproved files hold importable packages and are still unfinished), the launcher's route and its readiness proofs; optional-engines' protected files by a walk from the application folder that follows no reparse point and two complete readings kept in identity.json, with the conditionals cache inventoried apart before and after.",
         "A quick run executes no test by design (v0.8.2 Phase 9B-1S): its sealed PASS reads PASS only on its own legitimate evidence -- the sealed selection.json is a quick plan of known static checks that selects no test, journey or scenario, each of those checks is one required PASS, pytest, guarded and acceptance are NOT APPLICABLE, nothing was collected or executed, and source-identity and tree passed (runstore._quick_problems). Every other mode still needs executed tests.",
-        "fresh-windows' stopped sync is owned before it runs (v0.8.2 Phase 9B-1T, Codex's 9B-1S finding B1; semantic contract fresh-windows/2): fresh_copy.launch_owned makes the operation's own Job Object (the copy's ProcessJob, kill on close), reads back that it permits no breakaway, creates the sync suspended, assigns it and proves its membership (IsProcessInJob) before resuming it; any failure before the resume ends the unrun process, releases the job and refuses the operation. The job nests in the qualification's own job (measured natively: a direct member is refused breakaway; a child that breaks away from the venv launcher's own nested job stays a member of the operation's job). The RunnerSeam starts only the intended base sync that way, then reads the operation job's own accounting and releases it on every path. The stop is credited only with the ownership proved before execution and found by the production stop (else ownership-unproved), and the operation's job must have been terminated, counted no active process after the runner returned and been released -- kept apart from the end-of-step qualification job (tree), from resource release (never claimed) and from scratch cleanup. fresh-windows/1 records are read as sealed."
+        "fresh-windows' stopped sync is owned before it runs (v0.8.2 Phase 9B-1T, Codex's 9B-1S finding B1; semantic contract fresh-windows/2): fresh_copy.launch_owned makes the operation's own Job Object (the copy's ProcessJob, kill on close), reads back that it permits no breakaway, creates the sync suspended, assigns it and proves its membership (IsProcessInJob) before resuming it; any failure before the resume ends the unrun process, releases the job and refuses the operation. The job nests in the qualification's own job (measured natively: a direct member is refused breakaway; a child that breaks away from the venv launcher's own nested job stays a member of the operation's job). The RunnerSeam starts only the intended base sync that way, then reads the operation job's own accounting and releases it on every path. The stop is credited only with the ownership proved before execution and found by the production stop (else ownership-unproved), and the operation's job must have been terminated, counted no active process after the runner returned and been released -- kept apart from the end-of-step qualification job (tree), from resource release (never claimed) and from scratch cleanup. fresh-windows/1 records are read as sealed.",
+        "optional-engines' protected reads hold what they walk (v0.8.2 Phase 9B-1T, Codex's 9B-1S finding C1: a validated ancestor replaced by a junction between the walk and the reading redirected it out of the application): every folder from the volume's root down -- the application folder among them -- is opened without following it, judged by its own handle and held (on Windows without delete sharing, work_area's _pin_chain pattern with no anchor followed; elsewhere openat), the file is opened in its held folder without following it (shared for reading only on Windows), must be the file looked at and a regular one, and is read and hashed through that one descriptor; every handle is released on every path. Pinned files and references, the conditionals cache listing, engine receipts (digest, and the lock parsed from the bytes hashed) and model verification records all go this way. A redirected out-of-root file is never read or hashed. Equal readings show the same content at two moments, not continuous immutability."
       ],
       "selection": [
         "files/tests/test_verification_gate_contract.py",
@@ -28794,6 +28800,38 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_windows_qualification_adapters.py::test_a_launch_the_job_refused_leaves_the_stop_unresolved_and_names_why"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_ancestor_replaced_by_a_junction_after_the_walk_is_never_read_through"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_held_ancestor_cannot_be_replaced_during_the_reading_and_the_file_read_is_the_one_in_it"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_held_reader_refuses_a_link_anywhere_on_its_own[root]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_held_reader_refuses_a_link_anywhere_on_its_own[ancestor]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_held_reader_refuses_a_link_anywhere_on_its_own[leaf]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_component_that_cannot_be_held_or_a_failing_read_is_named_and_every_handle_released"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_receipt_or_model_record_reached_through_a_replaced_folder_is_never_read"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_conditionals_inventory_names_a_folder_it_cannot_list"
           }
         ]
       },

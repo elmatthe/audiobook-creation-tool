@@ -2217,6 +2217,232 @@ def test_a_component_whose_kind_cannot_be_read_is_refused_never_followed(oe, tmp
     assert all("unreadable component (protected)" in item["problem"] for item in reading.values()), reading
 
 
+# --------------------------------------------------------------------------- 9B-1T (Codex's 9B-1S C1): reads that cannot be redirected
+def _redirectable(tmp_path: Path) -> tuple[Path, Path, Path, bytes, bytes]:
+    """A disposable application root with one protected file two folders down, and a disposable folder OUTSIDE it holding a
+    file of the same name with other bytes: ``(root, protected file, outside folder, inside bytes, outside bytes)``."""
+    root = tmp_path / "app"
+    target = root / "models" / "deep" / "model.bin"
+    target.parent.mkdir(parents=True)
+    inside, outside = b"the protected bytes " * 64, b"the OUTSIDE bytes!! " * 64
+    target.write_bytes(inside)
+    elsewhere = tmp_path / "outside" / "deep"
+    elsewhere.mkdir(parents=True)
+    (elsewhere / "model.bin").write_bytes(outside)
+    return root, target, elsewhere.parent, inside, outside
+
+
+def _swap_in_junction(folder: Path, to: Path) -> str:
+    """Replace *folder* with a junction (a symbolic link elsewhere) to *to*; ``"replaced"``, or why Windows refused."""
+    try:
+        folder.rename(folder.with_name(folder.name + ".orig"))
+    except OSError as exc:
+        return f"refused ({type(exc).__name__}, winerror {getattr(exc, 'winerror', None)})"
+    _junction(folder, to)
+    return "replaced"
+
+
+def _hash_spy(monkeypatch) -> list:
+    """Every chunk of bytes any SHA-256 in this process is fed, so a test can show what was (never) hashed."""
+    import hashlib
+
+    fed: list = []
+    real = hashlib.sha256
+
+    class Spy:
+        def __init__(self, data=b""):
+            self._digest = real(data)
+            if data:
+                fed.append(bytes(data))
+
+        def update(self, data):
+            fed.append(bytes(data))
+            self._digest.update(data)
+
+        def hexdigest(self):
+            return self._digest.hexdigest()
+
+    monkeypatch.setattr(hashlib, "sha256", Spy)
+    return fed
+
+
+def test_an_ancestor_replaced_by_a_junction_after_the_walk_is_never_read_through(oe, tmp_path, monkeypatch):
+    """Codex's 9B-1S reproduction, deterministically timed: the walk validates the path, then a validated ancestor is replaced
+    by a junction to an outside folder holding a same-named file. The reading must refuse -- the outside file is never read or
+    hashed (a refusal after hashing it would not be containment)."""
+    root, target, outside_folder, inside, outside = _redirectable(tmp_path)
+    real = oe.path_problem
+    swaps: list = []
+
+    def walk_then_replace(app, path):
+        answer = real(app, path)
+        if not swaps:
+            swaps.append(_swap_in_junction(root / "models", outside_folder))
+        return answer
+
+    monkeypatch.setattr(oe, "path_problem", walk_then_replace)
+    fed = _hash_spy(monkeypatch)
+    reading = oe.content_identity([str(target)], root=root)[str(target)]
+    assert swaps == ["replaced"], "the replacement happened between the walk and the reading"
+    assert "problem" in reading and "reached through a link, junction or unreadable component" in reading["problem"], reading
+    assert not any(outside[:20] in chunk for chunk in fed), "the redirected out-of-root file was never hashed"
+    assert reading.get("sha256") != hashlib_sha(outside)
+
+
+def hashlib_sha(data: bytes) -> str:
+    import hashlib
+
+    return hashlib.sha256(data).hexdigest()
+
+
+def test_a_held_ancestor_cannot_be_replaced_during_the_reading_and_the_file_read_is_the_one_in_it(oe, tmp_path, monkeypatch):
+    """While the leaf is being opened every ancestor is held. On Windows a held folder cannot be renamed away (no delete
+    sharing), so the replacement is refused; elsewhere it can be renamed, but the leaf is opened relative to the held folder, so
+    the file read is still the one inside the application. Either way the outside bytes are never read."""
+    root, target, outside_folder, inside, outside = _redirectable(tmp_path)
+    real = oe._open_leaf
+    swaps: list = []
+
+    def replace_then_open(parent, name):
+        if not swaps:
+            swaps.append(_swap_in_junction(root / "models", outside_folder))
+        return real(parent, name)
+
+    monkeypatch.setattr(oe, "_open_leaf", replace_then_open)
+    fed = _hash_spy(monkeypatch)
+    reading = oe.content_identity([str(target)], root=root)[str(target)]
+    if sys.platform == "win32":
+        assert swaps and swaps[0].startswith("refused"), swaps
+    else:
+        assert swaps == ["replaced"]
+    assert reading == {"size": len(inside), "sha256": hashlib_sha(inside)}, reading
+    assert not any(outside[:20] in chunk for chunk in fed)
+
+
+@pytest.mark.parametrize("where", ["root", "ancestor", "leaf"])
+def test_the_held_reader_refuses_a_link_anywhere_on_its_own(oe, tmp_path, where):
+    """The held reader judges every component itself -- it does not lean on the walk before it: the application root, a
+    folder below it, or the protected file itself reached through a junction (a symbolic link elsewhere) is refused, and the
+    linked bytes are never read."""
+    root, target, outside_folder, inside, outside = _redirectable(tmp_path)
+    if where == "root":
+        real_root = tmp_path / "real-app"
+        root.rename(real_root)
+        _junction(root, real_root)
+    elif where == "ancestor":
+        (root / "models").rename(root / "models.orig")
+        _junction(root / "models", outside_folder)
+    else:
+        target.unlink()
+        target.parent.rmdir()
+        _junction(target.parent, outside_folder / "deep")  # "deep" itself is the link; model.bin below it
+        target = target.parent
+    reading = oe._read_held(root, target)
+    assert "problem" in reading and ("link" in reading["problem"] or "not a regular file" in reading["problem"]), reading
+    assert reading.get("sha256") not in (hashlib_sha(outside),)
+
+
+def test_a_component_that_cannot_be_held_or_a_failing_read_is_named_and_every_handle_released(oe, tmp_path, monkeypatch):
+    """A folder that cannot be opened is an unreadable component; an error in the middle of reading the file is a named
+    problem, never a digest; and on every path each folder and file opened is closed again."""
+    root, target, _outside, inside, _ = _redirectable(tmp_path)
+    opened, closed = [], []
+    real_hold, real_leaf, real_close = oe._hold_dir, oe._open_leaf, oe._close_held
+
+    def hold(parent, name):
+        if name == "deep" and refuse_folder:
+            raise PermissionError(13, "Access is denied")
+        held = real_hold(parent, name)
+        opened.append(held)
+        return held
+
+    def leaf(parent, name):
+        fd = real_leaf(parent, name)
+        opened.append(fd)
+        return fd
+
+    def close(item):
+        closed.append(item)
+        real_close(item)
+
+    monkeypatch.setattr(oe, "_hold_dir", hold)
+    monkeypatch.setattr(oe, "_open_leaf", leaf)
+    monkeypatch.setattr(oe, "_close_held", close)
+    refuse_folder = True
+    reading = oe._read_held(root, target)
+    assert "unreadable component" in reading["problem"] and "deep" in reading["problem"], reading
+    assert sorted(map(repr, opened)) == sorted(map(repr, closed)), "every folder held was released"
+    refuse_folder = False
+    opened.clear()
+    closed.clear()
+    real_read = os.read
+
+    def failing_read(fd, size):
+        raise OSError(23, "Data error (cyclic redundancy check)")
+
+    monkeypatch.setattr(os, "read", failing_read)
+    reading = oe._read_held(root, target)
+    monkeypatch.setattr(os, "read", real_read)
+    assert reading["problem"].startswith("unreadable (OSError"), reading
+    assert len(opened) >= 3 and sorted(map(repr, opened)) == sorted(map(repr, closed)), (opened, closed)
+    opened.clear()
+    closed.clear()
+    assert oe._read_held(root, target) == {"size": len(inside), "sha256": hashlib_sha(inside)}
+    assert sorted(map(repr, opened)) == sorted(map(repr, closed))
+
+
+def test_a_receipt_or_model_record_reached_through_a_replaced_folder_is_never_read(oe, app_root, monkeypatch):
+    """Receipts and model verification records contribute to the proof (their digest, the lock a receipt names), so they
+    are read the same contained way: an engine folder replaced by a junction to a forged receipt is refused -- neither its
+    digest nor its lock is recorded."""
+    import shutil as _shutil
+
+    from shared import engine_env
+
+    for key in oe.VOICES:
+        _interpreter(_sibling(app_root, key))
+    _ready(monkeypatch)
+    selected, _problems = oe.engine_environments(app_root)
+    forged_root = app_root.parent / "forged"
+    forged = forged_root / "kokoro"
+    forged.mkdir(parents=True)
+    lock = engine_env.lock_identity(app_root, "kokoro")
+    (forged / ".act-environment.json").write_text(json.dumps({"schema": engine_env.RECEIPT_SCHEMA, "engine": "kokoro",
+                                                             "lock": lock}), encoding="utf-8")
+    real = _sibling(app_root, "kokoro")
+    _shutil.rmtree(real)
+    _junction(real, forged)
+    record = oe.receipts(app_root, selected)["kokoro-engine"]
+    assert "sha256" not in record["receipt"] and "link" in record["receipt"].get("problem", ""), record
+    assert record["lock"] is None, "a lock read through the junction is never recorded"
+
+
+def test_the_conditionals_inventory_names_a_folder_it_cannot_list(oe, app_root, monkeypatch):
+    """The cache is listed through held folders only; a folder in it that cannot be listed is named (the inventory is then
+    incomplete), and what was listed elsewhere stays listed."""
+    from tts import chatterbox_synth
+
+    cache = chatterbox_synth.conditionals_dir()
+    (cache / "sub").mkdir(parents=True)
+    (cache / "female-1.pt").write_bytes(b"conditionals" * 32)
+    (cache / "sub" / "male-3.pt").write_bytes(b"more" * 32)
+    record, cached = oe.conditionals_inventory(app_root)
+    assert record["listed"] is True and record["problems"] == [], record
+    assert sorted(path.name for path in cached) == ["female-1.pt", "male-3.pt"]
+    real = oe._list_held
+
+    def refuse(held):
+        if Path(held.path).name == "sub":
+            raise PermissionError(13, "Access is denied")
+        return real(held)
+
+    monkeypatch.setattr(oe, "_list_held", refuse)
+    record, cached = oe.conditionals_inventory(app_root)
+    shown = (cache / "sub").relative_to(app_root).as_posix()
+    assert record["listed"] is False and record["problems"] == [f"{shown}: unreadable (PermissionError)"], record
+    assert [path.name for path in cached] == ["female-1.pt"]
+
+
 def test_a_reading_hashes_the_very_file_the_walk_saw(oe, tmp_path, monkeypatch):
     """The bytes hashed come through the one handle the file was opened with, and that handle's file must be the one the walk
     looked at: a file swapped between the look and the open is named, never hashed in its place."""
