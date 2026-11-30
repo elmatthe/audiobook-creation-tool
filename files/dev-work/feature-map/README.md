@@ -68,6 +68,8 @@ Independent Phase 9B-1F review verified the exact-name and ordinary child-outcom
 
 Phase 9B-1S adds `fresh-windows/1` and `optional-engines/1`. The gate and sealed reader both validate the scenario facts. Historical passes retain their original contract. The independent controls confirmed rejection of the original contradictory records and repaired validation of the archive project pairs, operation result, and Scenario C command and question. A sealed quick PASS requires the complete static plan. Optional-engine production pin anchoring and protected path replacement remain open. Both Windows scenarios are BLOCKED.
 
+Phase 9B-1T (awaiting independent re-verification) adds `fresh-windows/2` and `optional-engines/2`. The qualification's intended base sync is started suspended in an operation Job Object that permits no breakaway and resumed only once Windows counts it a member (`fresh_copy.launch_owned` through `bootstrap._pip(launch=)`); the scoped stop ends the held root with its own exit code and that job's OS-established members, and nothing when ownership is unproved (no process list, no `taskkill /T`). Every protected reading holds the folders it walks from the volume's root and reads the file through the one descriptor it opened (`optional_engines._read_held`). Before an optional-engines run the gate derives the candidate's six voices, 38 pins, engine environments, receipts, locks and model records from its production metadata (`optional_engines.py --expected-assets`), binds them to HEAD, tree, policy and semantic identity, and both acceptance paths compare every observation with them; `/1` records stay as sealed and qualify nothing now. Both Windows scenarios are BLOCKED.
+
 ### Selection
 
 `ACT.GATE.SELECTION`

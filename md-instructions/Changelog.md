@@ -31,6 +31,16 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Changed (developers: qualification ownership and evidence anchoring, v0.8.2 Phase 9B-1T, 2026-11-30; HOME-PC, agent-verified with routine tests, not yet independently re-verified; the app's behaviour is unchanged for every user path)**
+- The qualification's stop of one package step now starts that step inside a Windows Job Object of its own before it can
+  run anything, and ends only that step and what Windows itself counts in its job. When it cannot prove that ownership it
+  ends nothing and records why. The window's Stop is unchanged.
+- The optional-engines qualification reads every protected file only through folders it holds open from the drive's root,
+  so a folder swapped for a link while it reads can never redirect the reading.
+- An optional-engines pass must match the six voices, the 38 model and reference files, the engines, receipts, locks and
+  model records that the gate derives from the exact candidate before the run; a record naming any other asset is refused,
+  however consistent it is. Older passing records stay as history and qualify nothing now.
+
 **Fixed (developer verification, independent Phase 9B-1S, 2026-11-30)**
 - Sealed quick evidence requires the complete static plan. The semantic readers reject missing engine project/lock pairs, contradictory scoped-stop delivery or runner answers, and a Scenario C cache miss ascribed to a different sync or download question.
 - Independent review withheld baseline acceptance on scoped descendant ownership, candidate pin anchoring and protected path replacement. Both native scenarios remain blocked. [Independent review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1s-independent-re-verification)

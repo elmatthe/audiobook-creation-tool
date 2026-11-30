@@ -7,17 +7,19 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 ## Execution Snapshot
 
 - **Date:** 2026-11-30
-- **Agent and machine:** Codex on HOME-PC (Windows), D-1 development checkout.
-- **Branch and base:** `0.8.2` from `9d60c2f713680196873d4deff86a3b83f5f89c5f`.
-- **Status:** Phase 9B-1S independent re-verification complete. Source and routine baseline acceptance withheld. `fresh-windows` and `optional-engines` remain BLOCKED and native qualification is NOT RUN.
-- **Active plan:** [Developer Experience Upgrade](../files/plans/Developer-Experience-Upgrade.md#9--final-independent-codex-review-remediation-and-release-qualification), Revision 30.
+- **Agent and machine:** Claude Code on HOME-PC (Windows), D-1 development checkout (`C:\ACT-Dev`).
+- **Branch and base:** `0.8.2` from `e7c503f1fd19281bc49fe60ec3ea9cf3a524dd0c`.
+- **Status:** Phase 9B-1T implemented, agent-verified with routine evidence, awaiting Codex's independent re-verification. No finding is independently resolved. `fresh-windows` and `optional-engines` remain BLOCKED and native qualification is NOT RUN.
+- **Active plan:** [Developer Experience Upgrade](../files/plans/Developer-Experience-Upgrade.md#9--final-independent-codex-review-remediation-and-release-qualification), Revision 31.
 - **Owner decisions:** Accept the revised Smart App Control wording, the 147th control **Remove Earlier-Version Files…**, retained earlier-version migration capability and the output-folder wording. Accept the early macOS launcher exit subject to independent review and provisionally accept the Windows non-ASCII bytecode discrepancy. Long paths off on Windows and standard-user operation on both platforms remain **UNVERIFIED**. Preserve the declined UAC outcome, global settings and user accounts. D-2 through D-4 are deferred through release qualification with their resources and records preserved.
-- **Bounded work:** The original contradictory records were refused. Bounded corrections cover the archive project pairs, operation result, Scenario C evidence and the fixed quick plan. The [independent record](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1s-independent-re-verification) documents the remaining ownership, production-pin and protected-path defects.
-- **Last verification:** Starting candidate `eae6` focused PASS (221, zero skips) and `eb68` quick PASS. Review RED `f8ac` is retained, and `228c` passed 230 controls before the final archive correction. Final committed evidence is labeled `9b1s-independent-final`.
+- **Bounded work:** Phase 9B-1T implements corrections, not yet independently verified, for the three defects of the [Phase 9B-1S independent record](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1s-independent-re-verification): the scoped stop's descendant ownership (an operation Job Object owned before the sync executes), protected-path replacement (held folders) and the optional-engines production anchor (the gate's bound expectation). See the [9B-1T disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1t-implementation-disposition-claude-code-2026-11-30-for-codexs-independent-re-verification).
+- **Last verification:** RED reproductions of all three defects on `e7c503f`; direct routine sweeps; 14 one-change mutants with a passing control (one survivor closed by `9eebaa4`). The formal focused and quick gates run on the final records commit and are read back with `--require-current`; their run ids are in the Phase 9B-1T completion report (not written back). The Phase 9B-1S evidence (`eae6`, `eb68`, `f8ac`, `228c`, `9b1s-independent-final`) is unchanged.
 - **Offline and integrity decisions:** The owner approved one later inert AppContainer feasibility attempt as the direction. Windows Firewall and WFP are rejected. Strict native offline enforcement remains required for both scenarios. A separately authorized optional-engine run may read the 38-file scope twice (11.53 GiB per pass) plus applicable Chatterbox cache. No immediate effects or native run follow from these decisions.
-- **Next exact action:** Planning review of the remaining Phase 9B-1S defects. Maintain the separate B2 and offline lifecycle assignment and the macOS machine-common lock approval requirement.
+- **Next exact action:** Codex's independent re-verification of Phase 9B-1T. Maintain the separate B2 and offline lifecycle assignment and the macOS machine-common lock approval requirement.
 
 ## In Progress
+
+**Phase 9B-1T is implemented and awaits Codex's re-verification.** The qualification's intended sync is created suspended, placed in its own Job Object (no breakaway) and resumed only once Windows counts it a member; the scoped stop ends that root and that job only, and records unproved ownership as unresolved. Protected readings hold every folder they walk. Optional-engines evidence must match the six voices, 38 pins, engines, receipts, locks and records the gate derived from the exact candidate before the run (`optional-engines/2`). Both Windows scenarios remain BLOCKED; 9B-1F-B2 and the boundary lifecycle are still owed. See the [disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1t-implementation-disposition-claude-code-2026-11-30-for-codexs-independent-re-verification).
 
 **Phase 9B-1S independent re-verification is recorded.** Scenario C and the quick reader passed routine controls. The scoped stop needs an ownership boundary established before the sync starts. Optional-engine evidence needs the candidate's independent protected identity and an anchored no-reparse read. See the [independent record](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1s-independent-re-verification).
 
@@ -1331,6 +1333,11 @@ The ten-node skip rule is implemented. Native download-consent placement remains
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- Phase 9B-1T records: Revision 31 and the implementation disposition (the commit after `9eebaa4`).
+- 9eebaa4 Phase 9B-1T C1 mutation follow-up — the held-folder test also replaces the leaf's own folder.
+- 64e1182 Phase 9B-1T A1/C1 — optional-engines evidence anchored to the candidate's own assets, derived and bound by the gate.
+- dd950a6 Phase 9B-1T C1 — protected files read only through folders held from the volume's root.
+- 5412638 Phase 9B-1T B1 — the intended sync runs in an operation Job Object owned before it executes; the scoped stop acts only on that ownership.
 - Phase 9B-1S independent review and bounded gate corrections (see the [review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1s-independent-re-verification)).
 - 9d60c2f Phase 9B-1S records: Revision 29, implementation dispositions, acceptance-contract matrix and supporting documents.
 - 2e32fcf Phase 9B-1S quick reader — a sealed quick PASS reads PASS on its own static-check evidence.
