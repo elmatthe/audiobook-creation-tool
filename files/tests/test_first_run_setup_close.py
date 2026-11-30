@@ -200,19 +200,69 @@ def test_a_stop_scoped_to_the_observed_pip_never_ends_one_registered_in_its_plac
     assert bootstrap.setup_stop_requested(), "the stop still stands: no later step starts"
 
 
-@pytest.mark.parametrize("taskkill_code, end, running_after", [
-    (0, "taskkill ended the tree", False),
-    (128, "taskkill found no such process; killed", False),
-    (1, "taskkill exited 1; killed", False),
-], ids=["ended", "not-found", "failed-then-killed"])
-def test_a_scoped_stop_records_what_ending_the_observed_pip_reported(monkeypatch, taskkill_code, end, running_after):
+def _scoped_termination(monkeypatch, *, ok: bool, error: int = 0, children=(), exited_with=None):
+    """The scoped stop's own Windows primitives answered by stand-ins: terminating the operation through its held handle
+    (*ok*, and GetLastError *error* when it is refused; *exited_with*: it had ended by itself with that code just before),
+    the processes found below it and held (*children*), and ending each held one. What is asked is recorded in order."""
+    asked: dict = {"order": [], "ended": [], "released": []}
+
+    def terminate(proc, code):
+        asked["order"].append(("terminate", proc.pid, code))
+        if exited_with is not None:
+            proc.returncode = exited_with
+        elif ok:
+            proc.returncode = code
+        return ok, 0 if ok else error
+
+    def held_descendants(proc, held):
+        asked["order"].append(("look", proc.pid, sorted(held)))
+        return {**held, **{pid: f"handle-{pid}" for pid in children}}
+
+    monkeypatch.setattr(bootstrap, "_terminate_handle", terminate)
+    monkeypatch.setattr(bootstrap, "_held_descendants", held_descendants)
+    monkeypatch.setattr(bootstrap, "_end_held", lambda handle: asked["ended"].append(handle) or "terminated")
+    monkeypatch.setattr(bootstrap, "_release_handle", lambda handle: asked["released"].append(handle))
+    return asked
+
+
+def test_a_scoped_stop_terminates_the_observed_pip_through_its_own_handle_with_the_scoped_code(monkeypatch):
+    """v0.8.2 Phase 9B-1S (finding 9B-1F-B1): a stop scoped to one observed operation ends exactly that operation, through
+    the handle this process holds, with an exit code of its own. What it started is found and held before (a launcher's
+    job ends its interpreter with it, orphaning what that started) and looked for again after, and each held process is
+    ended through its own handle: no id is ever used once its process could be gone. The record says what was done,
+    never that the tree is gone."""
     observed = _StandInPip(9001)
-    asked = _windows_stop(monkeypatch, observed, taskkill_code)
+    asked = _windows_stop(monkeypatch, observed, 0)
+    seams = _scoped_termination(monkeypatch, ok=True, children=(9010,))
     record: dict = {}
     assert bootstrap.request_setup_stop(only=observed, record=record) is True
-    assert asked and asked[0][:3] == ["taskkill", "/PID", "9001"], "only the observed pip's own id"
-    assert record == {"registered": True, "same": True, "pid": 9001, "running": True, "end": end}
-    assert (observed.poll() is None) is running_after
+    assert seams["order"] == [("look", 9001, []), ("terminate", 9001, bootstrap.SCOPED_STOP_EXIT_CODE), ("look", 9001, [9010])]
+    assert seams["ended"] == seams["released"] == ["handle-9010"]
+    assert asked == [], "nothing is ended by an id: taskkill is never asked"
+    assert observed.killed == 0 and observed.poll() == bootstrap.SCOPED_STOP_EXIT_CODE
+    assert record == {"registered": True, "same": True, "pid": 9001, "running": True,
+                      "termination": {"requested": True, "exit_code": bootstrap.SCOPED_STOP_EXIT_CODE, "ok": True, "error": 0},
+                      "children": [{"pid": 9010, "end": "terminated"}],
+                      "end": "terminated through the held handle"}
+
+
+@pytest.mark.parametrize("error, still_running, end", [
+    (5, False, "the termination was refused (error 5): it had already exited"),
+    (6, True, "the termination was refused (error 6); taskkill ended the tree"),
+], ids=["already-exited", "refused-then-ended"])
+def test_a_refused_scoped_termination_is_recorded_and_a_running_pip_is_still_ended(monkeypatch, error, still_running, end):
+    """Windows refuses to terminate a process that has already exited (ERROR_ACCESS_DENIED): the record says so and the
+    operation keeps the exit code it ended with. A refusal for another reason still ends a running operation by its tree
+    (the unscoped route), and the record says that is what happened."""
+    observed = _StandInPip(9001)
+    asked = _windows_stop(monkeypatch, observed, 0)
+    _scoped_termination(monkeypatch, ok=False, error=error, exited_with=None if still_running else 23)
+    record: dict = {}
+    bootstrap.request_setup_stop(only=observed, record=record)
+    assert record["termination"] == {"requested": True, "exit_code": bootstrap.SCOPED_STOP_EXIT_CODE, "ok": False, "error": error}
+    assert record["end"] == end
+    assert (asked == [["taskkill", "/PID", "9001", "/T", "/F"]]) is still_running
+    assert observed.poll() == (1 if still_running else 23), "ended by its tree, or the code it ended with by itself"
 
 
 def test_a_scoped_stop_of_a_pip_that_already_exited_ends_nothing_and_says_so(monkeypatch):
@@ -223,12 +273,45 @@ def test_a_scoped_stop_of_a_pip_that_already_exited_ends_nothing_and_says_so(mon
     assert asked == [] and record["running"] is False and record["end"] is None
 
 
-def test_a_failed_kill_after_taskkill_failed_is_reported_not_hidden(monkeypatch):
-    observed = _StandInPip(9001, kill_fails=True)
-    _windows_stop(monkeypatch, observed, 5)
-    record: dict = {}
-    assert bootstrap.request_setup_stop(only=observed, record=record) is True
-    assert record["end"] == "taskkill exited 5; kill failed" and observed.poll() is None
+@pytest.mark.skipif(os.name != "nt", reason="TerminateProcess and Windows process creation times")
+def test_a_scoped_stop_of_a_real_operation_ends_it_with_its_own_code_and_then_everything_it_started(tmp_path, sentinel):
+    """The scoped stop on real processes (an inert stand-in "pip" that starts a grandchild; nothing is installed): the
+    observed operation reports exactly the scoped code through the handle that was held, what it started is gone by its
+    own identity, and an unrelated Python process is untouched."""
+    command, barrier = standin(tmp_path)
+    lines: list[str] = []
+    result: dict = {}
+    worker = threading.Thread(target=lambda: result.setdefault("code", bootstrap._pip(command, dict(os.environ), lines.append)),
+                              daemon=True)
+    worker.start()
+    ids = wait_for(barrier)
+    try:
+        with bootstrap._PIP_LOCK:
+            observed = bootstrap._RUNNING_PIP
+        record: dict = {}
+        assert bootstrap.request_setup_stop(only=observed, record=record) is True
+        worker.join(20)
+        assert not worker.is_alive(), "the stop did not end the operation"
+    finally:
+        end_standin(ids)
+    assert result["code"] == bootstrap.PIP_STOPPED
+    assert observed.returncode == bootstrap.SCOPED_STOP_EXIT_CODE, "Windows reports exactly the code it was terminated with"
+    assert record["termination"] == {"requested": True, "exit_code": bootstrap.SCOPED_STOP_EXIT_CODE, "ok": True, "error": 0}
+    assert record["children"] and all(child["end"] in ("terminated", "had already exited") for child in record["children"])
+    assert state(ids) == work_area.GONE and state(ids["grandchild"]) == work_area.GONE, "and everything it started"
+    assert sentinel.poll() is None, "an unrelated Python process is untouched"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="TerminateProcess")
+@pytest.mark.parametrize("own_code", [23, 0], ids=["exit-23", "exit-0"])
+def test_a_scoped_termination_of_an_operation_that_already_ended_is_refused_and_keeps_its_own_code(own_code):
+    """Codex's counterexample (an unrelated exit 23): an operation that ended by itself before the stop is never reported
+    as terminated. Windows refuses the termination (ERROR_ACCESS_DENIED) and the held handle keeps its own exit code."""
+    proc = subprocess.Popen([sys.executable, "-c", f"raise SystemExit({own_code})"], creationflags=NO_WINDOW)
+    proc.wait(30)
+    ok, error = bootstrap._terminate_handle(proc, bootstrap.SCOPED_STOP_EXIT_CODE)
+    assert (ok, error) == (False, 5)
+    assert proc.returncode == own_code and proc.poll() == own_code
 
 
 def test_an_unscoped_stop_is_unchanged_for_every_existing_caller(monkeypatch):

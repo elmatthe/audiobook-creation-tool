@@ -2941,7 +2941,12 @@ def request_setup_stop(only: Optional[subprocess.Popen] = None, record: Optional
     identity, under the lock its registration takes, and a pip registered in its place is left alone (the stop itself
     stands: no later step starts). *record*, when given, receives what was found and done: ``registered`` (a pip was
     registered), ``same`` (it was *only*, or nothing was named), ``pid``, ``running`` (it had not exited when asked)
-    and ``end`` (what ending its tree reported, :func:`_end_owned_pip`).
+    and ``end`` (what ending it reported).
+
+    v0.8.2 Phase 9B-1S (finding 9B-1F-B1): on Windows a stop scoped by *only* ends that operation itself through the
+    handle this process holds, with :data:`SCOPED_STOP_EXIT_CODE`, and then what it started (:func:`_terminate_observed`);
+    *record* then also receives ``termination`` and ``children``. The exit status later read from the same handle tells
+    this termination from an exit of the operation's own: ``taskkill /F`` ends a process with 1, which uv also answers.
     """
     facts = record if record is not None else {}
     _SETUP_STOP.set()
@@ -2964,8 +2969,154 @@ def request_setup_stop(only: Optional[subprocess.Popen] = None, record: Optional
         facts["running"] = False
         return False
     facts["running"] = True
-    facts["end"] = _end_owned_pip(proc)
+    if only is not None and IS_WINDOWS:
+        facts.update(_terminate_observed(proc))
+    else:
+        facts["end"] = _end_owned_pip(proc)
     return True
+
+
+#: v0.8.2 Phase 9B-1S: the exit code a stop scoped to one observed operation ends it with ("ACTS"). Windows reports
+#: exactly the code ``TerminateProcess`` was given, and refuses to terminate a process that has already exited
+#: (:data:`_ERROR_ACCESS_DENIED`), so this code, read through the handle that was held, is this stop's and no exit's own.
+SCOPED_STOP_EXIT_CODE = 0x41435453
+_ERROR_ACCESS_DENIED = 5
+
+
+def _terminate_observed(proc: subprocess.Popen) -> dict:
+    """Windows, a stop scoped to one observed operation (v0.8.2 Phase 9B-1S): end exactly that operation, then what it
+    started. Every unscoped caller is unchanged (:func:`_end_owned_pip`).
+
+    Everything below the operation is found first and each process opened and held (:func:`_held_descendants`), while
+    the tree can still be walked from it: a venv's ``python.exe`` is a launcher whose job ends its interpreter with it,
+    and what that interpreter started is then no one's child that can be found. The operation itself is then terminated
+    through the handle this process holds with :data:`SCOPED_STOP_EXIT_CODE`, the tree is looked at once more for what
+    it started before it ended, and each held process is terminated through its own handle (its id cannot be reused
+    while held). A refused termination is recorded with the reason Windows gave (an operation that had already exited
+    keeps its own exit code); one still running after a refusal is ended by its tree as an unscoped stop would end it,
+    and said so.
+
+    Returns ``termination`` (``requested``, ``exit_code``, ``ok``, ``error``: GetLastError when refused), ``children``
+    (each held process's ``pid`` and what ending it reported) and ``end``; never a claim that the tree is gone."""
+    held = _held_descendants(proc, {})
+    ok, error = _terminate_handle(proc, SCOPED_STOP_EXIT_CODE)
+    held = _held_descendants(proc, held)
+    termination = {"requested": True, "exit_code": SCOPED_STOP_EXIT_CODE, "ok": ok, "error": 0 if ok else error}
+    children = []
+    for pid, handle in held.items():
+        try:
+            children.append({"pid": pid, "end": _end_held(handle)})
+        finally:
+            _release_handle(handle)
+    if ok:
+        end = "terminated through the held handle"
+    elif proc.poll() is not None:
+        end = f"the termination was refused (error {error}): it had already exited"
+    else:
+        end = f"the termination was refused (error {error}); {_end_owned_pip(proc)}"
+    return {"termination": termination, "children": children, "end": end}
+
+
+def _kernel32():
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    kernel.TerminateProcess.restype = wintypes.BOOL
+    kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+    kernel.GetProcessTimes.restype = wintypes.BOOL
+    kernel.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    kernel.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    return ctypes, wintypes, kernel
+
+
+def _terminate_handle(proc: subprocess.Popen, code: int) -> tuple[bool, int]:
+    """``TerminateProcess`` through the handle this process holds for *proc*: ``(succeeded, GetLastError if not)``."""
+    handle = getattr(proc, "_handle", None)
+    if handle is None:
+        return False, -1
+    ctypes, _wintypes, kernel = _kernel32()
+    if kernel.TerminateProcess(int(handle), code):
+        return True, 0
+    return False, ctypes.get_last_error()
+
+
+def _end_held(handle) -> str:
+    """End one held process below a scoped stop's operation, through its own handle; what Windows answered."""
+    ctypes, _wintypes, kernel = _kernel32()
+    if kernel.TerminateProcess(handle, SCOPED_STOP_EXIT_CODE):
+        return "terminated"
+    error = ctypes.get_last_error()
+    return "had already exited" if error == _ERROR_ACCESS_DENIED else f"the termination was refused (error {error})"
+
+
+def _held_descendants(proc: subprocess.Popen, held: dict) -> dict:
+    """Every process below *proc* that can be found from it, each opened and held: ``{pid: handle}``, *held* (from an
+    earlier look) included. A process counts only when its recorded parent is *proc* or a held one and it was created
+    after that parent (an id recorded as a parent may be an earlier process's); no id walked from can be reused while its
+    handle is held. A process whose parent ended before it was found is not found: what proves a whole tree ended is the
+    caller's (the qualification's job accounting). Release each with :func:`_release_handle`."""
+    handle = getattr(proc, "_handle", None)
+    if handle is None:
+        return dict(held)
+    ctypes, wintypes, kernel = _kernel32()
+
+    class Entry(ctypes.Structure):
+        _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
+                    ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wintypes.DWORD),
+                    ("cntThreads", wintypes.DWORD), ("th32ParentProcessID", wintypes.DWORD),
+                    ("pcPriClassBase", ctypes.c_long), ("dwFlags", wintypes.DWORD), ("szExeFile", ctypes.c_wchar * 260)]
+
+    kernel.Process32FirstW.argtypes = kernel.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Entry)]
+
+    def created(process) -> Optional[int]:
+        times = [wintypes.FILETIME() for _ in range(4)]
+        if not kernel.GetProcessTimes(process, *(ctypes.byref(item) for item in times)):
+            return None
+        return (int(times[0].dwHighDateTime) << 32) | int(times[0].dwLowDateTime)
+
+    found = dict(held)
+    born = {pid: created(process) for pid, process in found.items()}
+    born[proc.pid] = created(int(handle))
+    if born[proc.pid] is None:
+        return found
+    snapshot = kernel.CreateToolhelp32Snapshot(2, 0)  # TH32CS_SNAPPROCESS
+    if not snapshot or snapshot == wintypes.HANDLE(-1).value:
+        return found
+    table = []
+    try:
+        entry = Entry()
+        entry.dwSize = ctypes.sizeof(Entry)
+        more = kernel.Process32FirstW(snapshot, ctypes.byref(entry))
+        while more:
+            table.append((int(entry.th32ProcessID), int(entry.th32ParentProcessID)))
+            more = kernel.Process32NextW(snapshot, ctypes.byref(entry))
+    finally:
+        kernel.CloseHandle(snapshot)
+    grew = True
+    while grew:
+        grew = False
+        for pid, parent in table:
+            if pid in found or pid == proc.pid or born.get(parent) is None:
+                continue
+            process = kernel.OpenProcess(0x1000 | 0x0001 | 0x00100000, False, pid)  # query limited, terminate, synchronize
+            if not process:
+                continue
+            when = created(process)
+            if when is not None and when >= born[parent]:
+                found[pid], born[pid], grew = process, when, True
+            else:
+                kernel.CloseHandle(process)
+    return found
+
+
+def _release_handle(handle) -> None:
+    _ctypes, _wintypes, kernel = _kernel32()
+    kernel.CloseHandle(handle)
 
 
 def setup_stop_requested() -> bool:

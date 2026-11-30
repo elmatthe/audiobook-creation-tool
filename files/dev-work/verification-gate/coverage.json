@@ -24224,7 +24224,12 @@
             "_child_run",
             "own_optional_setup",
             "settle_optional_setup",
-            "OPTIONAL_SETUP_SETTLE_S"
+            "OPTIONAL_SETUP_SETTLE_S",
+            "SCOPED_STOP_EXIT_CODE",
+            "_terminate_observed",
+            "_terminate_handle",
+            "_held_descendants",
+            "_end_held"
           ]
         },
         {
@@ -24287,7 +24292,8 @@
         "On macOS the guardian's sweep matches an exact environment entry only, and a process created by a Popen that then raised is kept, retired and reported (v0.8.x P5-I-R3 remediation 3).",
         "On macOS the owner's own retirement of a Python worker also ends its tagged descendants that left its session, and the start-up record is parsed exactly (v0.8.x P5-I-R3 remediation 4).",
         "v0.8.2 Phase 8 (owner-approved): after a Cancel before Begin Setup the launcher says the app and its voices were not installed and that the app's own Python from stage 0 stays in the folder for next time, and names no log folder (none exists yet); the .bat still closes with 0, the .command keeps the bootstrap's status 2, and every other non-zero status is still reported as a failed setup",
-        "v0.8.2 Phase 9B-1F: request_setup_stop(only=, record=) may be scoped to the one pip Popen a caller observed: a pip registered in its place is never ended (the stop latch itself still stands), and record receives what was found and what ending the tree reported (_end_owned_pip returns it: taskkill ended the tree / found no such process / exited n, then killed or kill failed). Every existing caller passes nothing and its behaviour is unchanged."
+        "v0.8.2 Phase 9B-1F: request_setup_stop(only=, record=) may be scoped to the one pip Popen a caller observed: a pip registered in its place is never ended (the stop latch itself still stands), and record receives what was found and what ending the tree reported (_end_owned_pip returns it: taskkill ended the tree / found no such process / exited n, then killed or kill failed). Every existing caller passes nothing and its behaviour is unchanged.",
+        "A stop scoped to one observed operation (v0.8.2 Phase 9B-1S, finding 9B-1F-B1; only the qualification asks for one, every other caller is unchanged): on Windows request_setup_stop(only=...) finds everything below that operation and holds it open, terminates the operation itself through the handle setup holds with SCOPED_STOP_EXIT_CODE (Windows reports exactly that code, and refuses with ERROR_ACCESS_DENIED to terminate a process that has already exited, which then keeps its own code), looks again for what it started, and ends each held process through its own handle; it records termination (requested, exit_code, ok, error), children and end, never that the tree is gone. A refusal for another reason ends a still-running operation by its tree and says so."
       ],
       "selection": [
         "files/tests/test_bootstrap_setup_cancel.py",
@@ -24383,23 +24389,31 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_first_run_setup_close.py::test_a_scoped_stop_records_what_ending_the_observed_pip_reported[ended]"
+            "test": "files/tests/test_first_run_setup_close.py::test_a_scoped_stop_terminates_the_observed_pip_through_its_own_handle_with_the_scoped_code"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_first_run_setup_close.py::test_a_scoped_stop_records_what_ending_the_observed_pip_reported[not-found]"
+            "test": "files/tests/test_first_run_setup_close.py::test_a_refused_scoped_termination_is_recorded_and_a_running_pip_is_still_ended[already-exited]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_first_run_setup_close.py::test_a_scoped_stop_records_what_ending_the_observed_pip_reported[failed-then-killed]"
+            "test": "files/tests/test_first_run_setup_close.py::test_a_refused_scoped_termination_is_recorded_and_a_running_pip_is_still_ended[refused-then-ended]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_first_run_setup_close.py::test_a_scoped_stop_of_a_real_operation_ends_it_with_its_own_code_and_then_everything_it_started"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_first_run_setup_close.py::test_a_scoped_termination_of_an_operation_that_already_ended_is_refused_and_keeps_its_own_code[exit-23]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_first_run_setup_close.py::test_a_scoped_termination_of_an_operation_that_already_ended_is_refused_and_keeps_its_own_code[exit-0]"
           },
           {
             "kind": "behavior",
             "test": "files/tests/test_first_run_setup_close.py::test_a_scoped_stop_of_a_pip_that_already_exited_ends_nothing_and_says_so"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_first_run_setup_close.py::test_a_failed_kill_after_taskkill_failed_is_reported_not_hidden"
           },
           {
             "kind": "behavior",
@@ -31020,7 +31034,7 @@
     "scripts/shared/appearance.py": "1083d4880cc44d146c4ee6682a3f00630f4ada1e1cfa298a33c04e5a502a2d71",
     "scripts/shared/book_workspace.py": "1d9f91bf97d33ca45af9ee344286dfb803a790ccac683aeb03acaf042e35e43b",
     "scripts/shared/book_workspace_ui.py": "e6eca05cecd79854b412af6d4d9c3469dbcb5ac614d9fd44752b0cc7103fb553",
-    "scripts/shared/bootstrap.py": "c7e867f879455a265824d287e00bfe60a7e2c94282436180a1287e4699910bc0",
+    "scripts/shared/bootstrap.py": "5990945dbfb88198a06f3f9ea3d91c3ce67267a86a928859aca594767cfc32d4",
     "scripts/shared/bootstrap_host.ps1": "612bf139092e955f4b6ee16a3ee533a086fb68a0790f771311b1c768c83f4fd5",
     "scripts/shared/bootstrap_host_fallback.cmd": "583e293fb37b0a4fc9e4cd02769c8aef82d25bcc7a4d04c244c1760a763f1c18",
     "scripts/shared/bootstrap_host_macos.sh": "62d1fdae0c84438aee60da85ed5974652b0d4c80b87625c72ca92f5ffcecc973",
