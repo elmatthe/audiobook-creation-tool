@@ -31,6 +31,10 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Independent verification (Phase 9B-1U, 2026-11-30)**
+- Checked Job Object creation cleanup and watcher timeout, removed qualification readiness content fallbacks, and bound optional-engine derivation to the driver and metadata bytes consumed.
+- Current qualification evidence uses fresh-windows/4 and optional-engines/4. Earlier records remain readable under their sealed rules. Both Windows scenarios remain BLOCKED and native qualification is NOT RUN.
+
 **Changed (developers: qualification contract closure, v0.8.2 Phase 9B-1U, 2026-11-30; HOME-PC, agent-verified with routine tests, not yet independently re-verified; the app's behaviour is unchanged for every user path)**
 - The qualification's own Windows Job Object is released only when Windows says it was, and a step it refused to start
   now records whether that step's process was ended, waited for and its job released. A setup runner that cannot be
