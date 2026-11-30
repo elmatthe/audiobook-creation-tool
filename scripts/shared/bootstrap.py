@@ -2944,9 +2944,14 @@ def request_setup_stop(only: Optional[subprocess.Popen] = None, record: Optional
     and ``end`` (what ending it reported).
 
     v0.8.2 Phase 9B-1S (finding 9B-1F-B1): on Windows a stop scoped by *only* ends that operation itself through the
-    handle this process holds, with :data:`SCOPED_STOP_EXIT_CODE`, and then what it started (:func:`_terminate_observed`);
-    *record* then also receives ``termination`` and ``children``. The exit status later read from the same handle tells
-    this termination from an exit of the operation's own: ``taskkill /F`` ends a process with 1, which uv also answers.
+    handle this process holds, with :data:`SCOPED_STOP_EXIT_CODE` (:func:`_terminate_observed`); *record* then also
+    receives ``termination``. The exit status later read from the same handle tells this termination from an exit of the
+    operation's own: ``taskkill /F`` ends a process with 1, which uv also answers.
+
+    v0.8.2 Phase 9B-1T (Codex's 9B-1S finding B1): what the operation started is ended only through the operation's own
+    Job Object, which the qualification launched it into suspended (:func:`_pip`'s *launch*): its members are the OS's to
+    name. Without that proved ownership a scoped stop ends nothing, says so (*record* ``operation``) and returns False;
+    it never looks for descendants by process id and never falls back to a ``taskkill /T`` tree walk.
     """
     facts = record if record is not None else {}
     _SETUP_STOP.set()
@@ -2971,8 +2976,8 @@ def request_setup_stop(only: Optional[subprocess.Popen] = None, record: Optional
     facts["running"] = True
     if only is not None and IS_WINDOWS:
         facts.update(_terminate_observed(proc))
-    else:
-        facts["end"] = _end_owned_pip(proc)
+        return facts["termination"]["requested"] is True  # refused unowned: nothing was told to stop
+    facts["end"] = _end_owned_pip(proc)
     return True
 
 
@@ -2984,37 +2989,60 @@ _ERROR_ACCESS_DENIED = 5
 
 
 def _terminate_observed(proc: subprocess.Popen) -> dict:
-    """Windows, a stop scoped to one observed operation (v0.8.2 Phase 9B-1S): end exactly that operation, then what it
-    started. Every unscoped caller is unchanged (:func:`_end_owned_pip`).
+    """Windows, a stop scoped to one observed operation: end exactly that operation and what its own Job Object holds.
+    Every unscoped caller is unchanged (:func:`_end_owned_pip`).
 
-    Everything below the operation is found first and each process opened and held (:func:`_held_descendants`), while
-    the tree can still be walked from it: a venv's ``python.exe`` is a launcher whose job ends its interpreter with it,
-    and what that interpreter started is then no one's child that can be found. The operation itself is then terminated
-    through the handle this process holds with :data:`SCOPED_STOP_EXIT_CODE`, the tree is looked at once more for what
-    it started before it ended, and each held process is terminated through its own handle (its id cannot be reused
-    while held). A refused termination is recorded with the reason Windows gave (an operation that had already exited
-    keeps its own exit code); one still running after a refusal is ended by its tree as an unscoped stop would end it,
-    and said so.
+    v0.8.2 Phase 9B-1T (Codex's 9B-1S finding B1; replaces 9B-1S's process-list walk, which opened ids a snapshot named
+    and could reach an unrelated process that had been given a departed child's id). The operation must carry the Job
+    Object it was launched into suspended (``act_operation``, the qualification's launcher through :func:`_pip`'s
+    *launch*), and that job must hold it now (``act_operation.holds``, the OS's answer). Then, and only then:
 
-    Returns ``termination`` (``requested``, ``exit_code``, ``ok``, ``error``: GetLastError when refused), ``children``
-    (each held process's ``pid`` and what ending it reported) and ``end``; never a claim that the tree is gone."""
-    held = _held_descendants(proc, {})
-    ok, error = _terminate_handle(proc, SCOPED_STOP_EXIT_CODE)
-    held = _held_descendants(proc, held)
-    termination = {"requested": True, "exit_code": SCOPED_STOP_EXIT_CODE, "ok": ok, "error": 0 if ok else error}
-    children = []
-    for pid, handle in held.items():
+    * the operation's root is terminated through the handle this process holds, with :data:`SCOPED_STOP_EXIT_CODE`
+      (what attributes the interruption: the same handle later reports exactly that code, or its own if it had already
+      exited -- Windows refuses the termination then, :data:`_ERROR_ACCESS_DENIED`);
+    * its Job Object is terminated (``act_operation.terminate``): every process the OS made a member, wherever its parent
+      went, and nothing else.
+
+    Without a proved owned operation nothing is terminated -- no handle, no job, no tree walk, no ``taskkill`` -- and the
+    record says why (the stop latch still stands, so no later step starts). Nothing here opens a handle of its own, and an
+    exception from Windows or from the operation job is recorded, never raised.
+
+    Returns ``termination`` (``requested``, ``exit_code``, ``ok``, ``error``: GetLastError when refused, -1 with
+    ``exception`` when the call raised), ``operation`` (``owned``, and ``member``/``job_terminated``/``job_error`` or
+    ``why``) and ``end``; never a claim that the tree is gone (the qualification proves that from the jobs' accounting)."""
+    termination = {"requested": False, "exit_code": SCOPED_STOP_EXIT_CODE, "ok": False, "error": None}
+    operation = getattr(proc, "act_operation", None)
+    if operation is None:
+        why = "the operation was not launched into a Job Object of its own"
+    else:
         try:
-            children.append({"pid": pid, "end": _end_held(handle)})
-        finally:
-            _release_handle(handle)
+            member = operation.holds(proc)
+            why = "" if member is True else "the operation's Job Object does not hold it"
+        except Exception as exc:  # noqa: BLE001 - an unreadable membership is unproved ownership, recorded
+            why = f"its membership could not be read ({type(exc).__name__}: {exc})"
+    if why:
+        return {"termination": termination, "operation": {"owned": False, "why": why},
+                "end": f"refused: nothing was terminated ({why})"}
+    try:
+        ok, error = _terminate_handle(proc, SCOPED_STOP_EXIT_CODE)
+        termination.update(requested=True, ok=ok, error=0 if ok else error)
+    except Exception as exc:  # noqa: BLE001 - recorded; the job below is still ended
+        ok, error = False, -1
+        termination.update(requested=True, ok=False, error=-1, exception=f"{type(exc).__name__}: {exc}")
+    try:
+        job_terminated, job_error = operation.terminate()
+    except Exception as exc:  # noqa: BLE001 - recorded, never raised
+        job_terminated, job_error = False, f"{type(exc).__name__}: {exc}"
+    record = {"owned": True, "member": True, "job_terminated": job_terminated is True, "job_error": job_error}
     if ok:
         end = "terminated through the held handle"
-    elif proc.poll() is not None:
+    elif error == _ERROR_ACCESS_DENIED and proc.poll() is not None:
         end = f"the termination was refused (error {error}): it had already exited"
     else:
-        end = f"the termination was refused (error {error}); {_end_owned_pip(proc)}"
-    return {"termination": termination, "children": children, "end": end}
+        end = f"the termination was refused (error {error})"
+    end += ("; the operation's own job was terminated" if record["job_terminated"]
+            else f"; the operation's own job could not be terminated ({job_error})")
+    return {"termination": termination, "operation": record, "end": end}
 
 
 def _kernel32():
@@ -3024,13 +3052,6 @@ def _kernel32():
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
     kernel.TerminateProcess.restype = wintypes.BOOL
-    kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-    kernel.OpenProcess.restype = wintypes.HANDLE
-    kernel.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
-    kernel.GetProcessTimes.restype = wintypes.BOOL
-    kernel.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
-    kernel.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
-    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
     return ctypes, wintypes, kernel
 
 
@@ -3043,80 +3064,6 @@ def _terminate_handle(proc: subprocess.Popen, code: int) -> tuple[bool, int]:
     if kernel.TerminateProcess(int(handle), code):
         return True, 0
     return False, ctypes.get_last_error()
-
-
-def _end_held(handle) -> str:
-    """End one held process below a scoped stop's operation, through its own handle; what Windows answered."""
-    ctypes, _wintypes, kernel = _kernel32()
-    if kernel.TerminateProcess(handle, SCOPED_STOP_EXIT_CODE):
-        return "terminated"
-    error = ctypes.get_last_error()
-    return "had already exited" if error == _ERROR_ACCESS_DENIED else f"the termination was refused (error {error})"
-
-
-def _held_descendants(proc: subprocess.Popen, held: dict) -> dict:
-    """Every process below *proc* that can be found from it, each opened and held: ``{pid: handle}``, *held* (from an
-    earlier look) included. A process counts only when its recorded parent is *proc* or a held one and it was created
-    after that parent (an id recorded as a parent may be an earlier process's); no id walked from can be reused while its
-    handle is held. A process whose parent ended before it was found is not found: what proves a whole tree ended is the
-    caller's (the qualification's job accounting). Release each with :func:`_release_handle`."""
-    handle = getattr(proc, "_handle", None)
-    if handle is None:
-        return dict(held)
-    ctypes, wintypes, kernel = _kernel32()
-
-    class Entry(ctypes.Structure):
-        _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
-                    ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wintypes.DWORD),
-                    ("cntThreads", wintypes.DWORD), ("th32ParentProcessID", wintypes.DWORD),
-                    ("pcPriClassBase", ctypes.c_long), ("dwFlags", wintypes.DWORD), ("szExeFile", ctypes.c_wchar * 260)]
-
-    kernel.Process32FirstW.argtypes = kernel.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Entry)]
-
-    def created(process) -> Optional[int]:
-        times = [wintypes.FILETIME() for _ in range(4)]
-        if not kernel.GetProcessTimes(process, *(ctypes.byref(item) for item in times)):
-            return None
-        return (int(times[0].dwHighDateTime) << 32) | int(times[0].dwLowDateTime)
-
-    found = dict(held)
-    born = {pid: created(process) for pid, process in found.items()}
-    born[proc.pid] = created(int(handle))
-    if born[proc.pid] is None:
-        return found
-    snapshot = kernel.CreateToolhelp32Snapshot(2, 0)  # TH32CS_SNAPPROCESS
-    if not snapshot or snapshot == wintypes.HANDLE(-1).value:
-        return found
-    table = []
-    try:
-        entry = Entry()
-        entry.dwSize = ctypes.sizeof(Entry)
-        more = kernel.Process32FirstW(snapshot, ctypes.byref(entry))
-        while more:
-            table.append((int(entry.th32ProcessID), int(entry.th32ParentProcessID)))
-            more = kernel.Process32NextW(snapshot, ctypes.byref(entry))
-    finally:
-        kernel.CloseHandle(snapshot)
-    grew = True
-    while grew:
-        grew = False
-        for pid, parent in table:
-            if pid in found or pid == proc.pid or born.get(parent) is None:
-                continue
-            process = kernel.OpenProcess(0x1000 | 0x0001 | 0x00100000, False, pid)  # query limited, terminate, synchronize
-            if not process:
-                continue
-            when = created(process)
-            if when is not None and when >= born[parent]:
-                found[pid], born[pid], grew = process, when, True
-            else:
-                kernel.CloseHandle(process)
-    return found
-
-
-def _release_handle(handle) -> None:
-    _ctypes, _wintypes, kernel = _kernel32()
-    kernel.CloseHandle(handle)
 
 
 def setup_stop_requested() -> bool:
@@ -3175,10 +3122,17 @@ def _end_owned_pip(proc: subprocess.Popen) -> str:
     return outcome
 
 
-def _pip(command: list[str], env: dict, log: Callable[[str], None]) -> int:
+def _pip(command: list[str], env: dict, log: Callable[[str], None], *,
+         launch: Optional[Callable[..., subprocess.Popen]] = None) -> int:
     """Run one pip command with its output streamed line by line to ``log``, so the progress log stays alive during a
     long download rather than blocking silently on a single capture. Returns pip's exit code (-1 if it cannot run,
     :data:`PIP_STOPPED` if setup was stopped).
+
+    v0.8.2 Phase 9B-1T: *launch* (Windows; ``subprocess.Popen``'s signature) is the one narrow seam through which the
+    fresh-install qualification starts its intended sync inside a Job Object of its own, created suspended and resumed
+    only once it is a member (``fresh_copy.launch_owned``); every other caller passes nothing and is unchanged. A launcher
+    that raises ``OSError`` could not establish that ownership and never let the command run: -1. Contained (POSIX)
+    setup never takes one: -1, nothing started.
 
     The running pip is registered so a stop of the first-run setup can end it with everything it started
     (:func:`request_setup_stop`, v0.7.2, ACT72-039). Before, closing the window during the install left pip running,
@@ -3193,6 +3147,9 @@ def _pip(command: list[str], env: dict, log: Callable[[str], None]) -> int:
         return PIP_STOPPED
     global _RUNNING_PIP
     group = {} if IS_WINDOWS else {"start_new_session": True}
+    if launch is not None and _contained():
+        log("  ERROR: the package installer was not started: an operation launcher is a Windows qualification seam.")
+        return -1
     try:
         if _contained():
             # v0.8.x P1A: pip and its build backends are a class-A child (own group + lifeline): a setup that is
@@ -3200,8 +3157,9 @@ def _pip(command: list[str], env: dict, log: Callable[[str], None]) -> int:
             proc = _owner().popen_python(command, label="pip", stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                          text=True, encoding="utf-8", errors="replace", env=env)
         else:
-            proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                    encoding="utf-8", errors="replace", env=env, **_hidden(), **group)
+            options = dict(stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                           env=env, **_hidden(), **group)
+            proc = subprocess.Popen(command, **options) if launch is None else launch(command, **options)
     except (OSError, child_ownership.ContainmentUnavailable) as exc:
         log(f"  ERROR: the package installer could not be started: {exc}")
         return -1

@@ -210,6 +210,21 @@ FRESH_WINDOWS = {
     "stop-no-creation-identity": (lambda e: e.results["B-stop"]["stop"].update(identity={"pid": 4242}, identity_after={"pid": 4242}),
                                   "ownership-unknown"),
     "stop-target-mismatch": (_production(pid=11), "target-mismatch"),
+    # v0.8.2 Phase 9B-1T (Codex's 9B-1S B1, fresh-windows/2): the stopped sync's own Job Object
+    "stop-launched-unowned": (lambda e: e.results["B-stop"]["stop"].pop("operation_job"), "ownership-unproved"),
+    "stop-launch-refused": (lambda e: e.results["B-stop"]["stop"].update(operation_job={
+        "owned_before_execution": False, "problem": "OwnershipUnavailable: no Job Object could be made"}), "ownership-unproved"),
+    "stop-breakaway-allowed": (lambda e: e.results["B-stop"]["stop"]["operation_job"].update(breakaway_allowed=True),
+                               "ownership-unproved"),
+    "stop-production-found-no-job": (_production(operation={"owned": False, "why": "not launched into a Job Object"}),
+                                     "ownership-unproved"),
+    "stop-job-not-terminated": (lambda e: e.results["B-stop"]["stop"]["production"]["operation"].update(
+        job_terminated=False, job_error=5), "own Job Object was not terminated"),
+    "stop-owned-survivor": (lambda e: e.results["B-stop"]["stop"]["operation_job"]["after"].update(active=1),
+                            "still counted 1 active"),
+    "stop-job-unread": (lambda e: e.results["B-stop"]["stop"]["operation_job"].update(
+        after={"problem": "its accounting could not be read (OSError)"}), "its accounting could not be read"),
+    "stop-job-not-released": (lambda e: e.results["B-stop"]["stop"]["operation_job"].update(closed=False), "was not released"),
     "stop-refused-exited": (lambda e: (e.results["B-stop"]["stop"]["production"]["termination"].update(ok=False, error=5),
                                        e.results["B-stop"]["stop"].update(exit_code=2)), "exited-independently"),
     "stop-wrong-code": (lambda e: e.results["B-stop"]["stop"]["production"]["termination"].update(exit_code=1),
@@ -425,7 +440,7 @@ def test_each_optional_engines_fact_that_contradicts_its_claim_is_refused_live_a
     (_production(termination={"requested": True, "exit_code": qe.STOP_EXIT_CODE, "ok": True, "error": 5}),
      "termination-failed"),
     (_stop(production_said_running=False), "not-delivered"),
-])
+], ids=["runner-answered-another-code", "termination-reported-with-an-error", "production-said-not-running"])
 def test_the_stopped_operation_must_agree_with_the_production_result(tmp_path, change, fragment):
     _both(tmp_path, "fresh-windows", change, fragment)
 
@@ -438,7 +453,7 @@ def test_the_stopped_operation_must_agree_with_the_production_result(tmp_path, c
     (_result("C-offline", uv_commands=[]), "ordered events disagree with the recorded uv commands"),
     (_events(lambda events: events.append({"seq": 3, "uv": dict(events[1]["uv"], base_sync=False)})),
      "another sync followed"),
-])
+], ids=["wrong-subcommand", "another-project", "unrelated-question", "commands-disagree", "another-sync-followed"])
 def test_cache_miss_evidence_is_bound_to_the_exact_offline_command_and_question(tmp_path, change, fragment):
     _both(tmp_path, "fresh-windows", change, fragment)
 
@@ -479,6 +494,28 @@ def test_a_pass_sealed_under_the_revision_27_contract_stays_historical_and_canno
     assert status["status"] == "PASS", "historical authenticity under the contract it was sealed with is unchanged"
     ineligible = runstore.qualification_eligibility(status["results"], POLICY)
     assert any("not the current policy's" in problem for problem in ineligible), ineligible
+
+
+def test_a_fresh_windows_1_record_is_read_as_sealed_and_only_the_current_contract_requires_the_owned_operation(tmp_path):
+    """v0.8.2 Phase 9B-1T: ``fresh-windows/2`` adds the owned operation to the stop's proof; ``fresh-windows/1`` is not
+    reinterpreted. A 9B-1S-shaped stop record (no operation Job Object) sealed under ``/1`` reads PASS as sealed and cannot
+    qualify the current candidate; the very same record judged under the current contract is refused for its ownership."""
+    runstore = _gate().runstore
+
+    def nine_b_one_s(e):
+        stop = e.results["B-stop"]["stop"]
+        stop.pop("operation_job")
+        stop["production"].pop("operation")
+        stop["production"].update(children=[], end="terminated through the held handle")
+
+    version_1 = json.loads(json.dumps(_requires("fresh-windows")))
+    version_1["exact"]["semantics"] = "fresh-windows/1"
+    directory = qe.seal(runstore, _build(tmp_path / "v1", "fresh-windows", nine_b_one_s), requires=version_1)
+    status = runstore.read_run_status(directory)
+    assert status["status"] == "PASS", status["problems"]
+    assert any("not the current policy's" in problem for problem in runstore.qualification_eligibility(status["results"], POLICY))
+    live = _live(_build(tmp_path / "v2", "fresh-windows", nine_b_one_s))
+    assert any("ownership-unproved" in problem for problem in live), live
 
 
 def test_the_semantic_constants_are_held_to_their_production_sources():

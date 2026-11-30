@@ -24227,9 +24227,7 @@
             "OPTIONAL_SETUP_SETTLE_S",
             "SCOPED_STOP_EXIT_CODE",
             "_terminate_observed",
-            "_terminate_handle",
-            "_held_descendants",
-            "_end_held"
+            "_terminate_handle"
           ]
         },
         {
@@ -24293,7 +24291,8 @@
         "On macOS the owner's own retirement of a Python worker also ends its tagged descendants that left its session, and the start-up record is parsed exactly (v0.8.x P5-I-R3 remediation 4).",
         "v0.8.2 Phase 8 (owner-approved): after a Cancel before Begin Setup the launcher says the app and its voices were not installed and that the app's own Python from stage 0 stays in the folder for next time, and names no log folder (none exists yet); the .bat still closes with 0, the .command keeps the bootstrap's status 2, and every other non-zero status is still reported as a failed setup",
         "v0.8.2 Phase 9B-1F: request_setup_stop(only=, record=) may be scoped to the one pip Popen a caller observed: a pip registered in its place is never ended (the stop latch itself still stands), and record receives what was found and what ending the tree reported (_end_owned_pip returns it: taskkill ended the tree / found no such process / exited n, then killed or kill failed). Every existing caller passes nothing and its behaviour is unchanged.",
-        "A stop scoped to one observed operation (v0.8.2 Phase 9B-1S, finding 9B-1F-B1; only the qualification asks for one, every other caller is unchanged): on Windows request_setup_stop(only=...) finds everything below that operation and holds it open, terminates the operation itself through the handle setup holds with SCOPED_STOP_EXIT_CODE (Windows reports exactly that code, and refuses with ERROR_ACCESS_DENIED to terminate a process that has already exited, which then keeps its own code), looks again for what it started, and ends each held process through its own handle; it records termination (requested, exit_code, ok, error), children and end, never that the tree is gone. A refusal for another reason ends a still-running operation by its tree and says so."
+        "A stop scoped to one observed operation (v0.8.2 Phase 9B-1S, finding 9B-1F-B1; v0.8.2 Phase 9B-1T, Codex's 9B-1S finding B1; only the qualification asks for one, every other caller is unchanged): on Windows request_setup_stop(only=...) ends the operation only when it carries the Job Object the qualification launched it into suspended (_pip's launch seam) and IsProcessInJob says that job holds it -- then its root through the handle setup holds with SCOPED_STOP_EXIT_CODE (Windows reports exactly that code, and refuses with ERROR_ACCESS_DENIED to terminate a process that has already exited, which keeps its own code) and then that job (TerminateJobObject: the members the OS made, nothing else). Without that proved ownership nothing is terminated and the record says why; no process list is read, no id is opened, and there is no taskkill fallback. It records termination (requested, exit_code, ok, error), operation (owned, member, job_terminated, job_error or why) and end, never that the tree is gone; an exception is recorded, never raised.",
+        "v0.8.2 Phase 9B-1T: bootstrap._pip(..., launch=) is the one narrow seam through which the fresh-install qualification starts its intended sync owned before it runs; a launcher that raises OSError means the command never ran (-1, nothing registered), and contained (POSIX) setup refuses a launcher (-1). Every other caller passes nothing."
       ],
       "selection": [
         "files/tests/test_bootstrap_setup_cancel.py",
@@ -24389,19 +24388,43 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_first_run_setup_close.py::test_a_scoped_stop_terminates_the_observed_pip_through_its_own_handle_with_the_scoped_code"
+            "test": "files/tests/test_first_run_setup_close.py::test_a_scoped_stop_terminates_the_held_root_and_the_owned_operation_job_and_nothing_found_by_id"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_first_run_setup_close.py::test_a_refused_scoped_termination_is_recorded_and_a_running_pip_is_still_ended[already-exited]"
+            "test": "files/tests/test_first_run_setup_close.py::test_a_refused_root_termination_is_recorded_and_only_the_owned_job_is_ended[already-exited]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_first_run_setup_close.py::test_a_refused_scoped_termination_is_recorded_and_a_running_pip_is_still_ended[refused-then-ended]"
+            "test": "files/tests/test_first_run_setup_close.py::test_a_refused_root_termination_is_recorded_and_only_the_owned_job_is_ended[refused]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_first_run_setup_close.py::test_a_scoped_stop_of_a_real_operation_ends_it_with_its_own_code_and_then_everything_it_started"
+            "test": "files/tests/test_first_run_setup_close.py::test_a_scoped_stop_whose_ownership_is_unproved_terminates_nothing_and_never_falls_back[no-operation-job]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_first_run_setup_close.py::test_a_scoped_stop_whose_ownership_is_unproved_terminates_nothing_and_never_falls_back[not-a-member]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_first_run_setup_close.py::test_a_scoped_stop_whose_ownership_is_unproved_terminates_nothing_and_never_falls_back[membership-unreadable]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_first_run_setup_close.py::test_an_exception_while_terminating_is_recorded_never_raised[root]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_first_run_setup_close.py::test_an_exception_while_terminating_is_recorded_never_raised[job]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_first_run_setup_close.py::test_the_scoped_stop_has_no_process_list_route_left"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_first_run_setup_close.py::test_the_runner_starts_the_operation_through_the_launcher_it_is_given"
           },
           {
             "kind": "behavior",
@@ -27178,7 +27201,8 @@
             "length_problem",
             "speech_problem",
             "ending_problem",
-            "downloaded_problem"
+            "downloaded_problem",
+            "operation_job_problems"
           ]
         },
         {
@@ -27252,7 +27276,12 @@
             "classify_environment",
             "launcher_route",
             "environment_facts",
-            "RunnerSeam.cache_miss"
+            "RunnerSeam.cache_miss",
+            "launch_owned",
+            "OperationJob",
+            "OwnershipUnavailable",
+            "RunnerSeam._launch",
+            "RunnerSeam._release_operation"
           ]
         },
         {
@@ -27305,7 +27334,8 @@
         "fresh-windows' offline arms and Scenario C (v0.8.2 Phase 9B-1F, Group B): B's stop is credited only as fresh_copy.stop_outcome 'terminated' -- the copy's base sync seen running under its handle-read identity, ended by bootstrap.request_setup_stop scoped to that very Popen (a pip registered in its place is never ended), the same identity read again with a nonzero exit, and the runner answering PIP_STOPPED; every other outcome (unobserved, ownership-unknown, ended-before-stop, not-delivered, changed-registration, exited-independently, termination-failed, termination-unconfirmed, completed, not-reported-stopped) fails it by name. Each step runs as a job-owned child and nothing it started may outlive it, by the Job Object's own accounting (common.owned_tree: a console host may end within a recorded settle bound; anything still active is ended and the job proved empty, and the step still fails). Offline arms refuse direct acquisition routes and setup's standing consent, name an unresolvable proxy, refuse loopback services of other processes, and run only inside a proved per-run offline boundary: none is approved, so the scenario is BLOCKED before anything is packaged or downloaded (common.offline_boundary). Scenario C credits only the intended package-cache miss at the base sync, classifies the state setup left, follows the launcher's own route (first run, repair or launch path), and requires recovery ready by every proof; C-tools and its check are required exactly when C-offline's environment.route is the launch path (runstore conditional_runs and result conditions, judged by condition_problem).",
         "optional-engines' exact prerequisites and content integrity (v0.8.2 Phase 9B-1F, Group C): the six voices are resolved through the voice registry and asked of the panel's own epub2tts_gui.voice_readiness with its own seams; the exact files each voice loads come from the production contracts that pin them (tts.model_assets for Kokoro and Chatterbox Turbo, the Qwen3 manifest, chatterbox_synth and qwen3_runtime for the reference recordings), plus Chatterbox's conditionals cache by its own content; a missing, linked, irregular or resized file or a refused voice is BLOCKED before anything is read in full or started, and the samples run only inside a proved per-run offline boundary (none approved, so BLOCKED). Every protected file is read in full and held to its pinned SHA-256 before the run (damage is BLOCKED) and read again after it; the structural inventory (names and sizes, unreadable entries named) and the content check are separate checks; identity.json records the boundary proof, the prerequisites (engine, interpreter, readiness, files, receipts) and every protected reading, and the contract requires each section.",
         "fresh-windows and optional-engines are judged by semantic contracts too (v0.8.2 Phase 9B-1S, the independent Phase 9B-1F re-verification, finding 9B-1F-A1): each exact contract names its semantic identity (fresh-windows/1, optional-engines/1) and runstore.exact_scenario_problems applies helpers/scenario_semantics.validate -- pure predicates the runners share -- to the retained facts, both when the gate first judges the scenario and when the public reader judges sealed evidence. Every claim is derived again from the children's own records, the runner's recorded observations (check facts), the archive, the samples, the source texts and identity.json: a contradiction refuses the PASS whatever its label says, a check no rule judges refuses it, an unknown semantic identity or malformed facts are controlled diagnostics, and a PASS sealed under the Revision 27 contract (no semantic identity) stays historical and cannot qualify the current candidate. B's stop is credited only when the scoped production stop terminated that very operation with SCOPED_STOP_EXIT_CODE and the held handle reports exactly that code under the same complete identity (anything else is named: unresolved, never accepted); Scenario C's failure only as production's own cache-miss diagnosis of that base sync followed directly by the refused question it leads to (ordered events, no online sync anywhere); the next start by the state it found (unproved files hold importable packages and are still unfinished), the launcher's route and its readiness proofs; optional-engines' protected files by a walk from the application folder that follows no reparse point and two complete readings kept in identity.json, with the conditionals cache inventoried apart before and after.",
-        "A quick run executes no test by design (v0.8.2 Phase 9B-1S): its sealed PASS reads PASS only on its own legitimate evidence -- the sealed selection.json is a quick plan of known static checks that selects no test, journey or scenario, each of those checks is one required PASS, pytest, guarded and acceptance are NOT APPLICABLE, nothing was collected or executed, and source-identity and tree passed (runstore._quick_problems). Every other mode still needs executed tests."
+        "A quick run executes no test by design (v0.8.2 Phase 9B-1S): its sealed PASS reads PASS only on its own legitimate evidence -- the sealed selection.json is a quick plan of known static checks that selects no test, journey or scenario, each of those checks is one required PASS, pytest, guarded and acceptance are NOT APPLICABLE, nothing was collected or executed, and source-identity and tree passed (runstore._quick_problems). Every other mode still needs executed tests.",
+        "fresh-windows' stopped sync is owned before it runs (v0.8.2 Phase 9B-1T, Codex's 9B-1S finding B1; semantic contract fresh-windows/2): fresh_copy.launch_owned makes the operation's own Job Object (the copy's ProcessJob, kill on close), reads back that it permits no breakaway, creates the sync suspended, assigns it and proves its membership (IsProcessInJob) before resuming it; any failure before the resume ends the unrun process, releases the job and refuses the operation. The job nests in the qualification's own job (measured natively: a direct member is refused breakaway; a child that breaks away from the venv launcher's own nested job stays a member of the operation's job). The RunnerSeam starts only the intended base sync that way, then reads the operation job's own accounting and releases it on every path. The stop is credited only with the ownership proved before execution and found by the production stop (else ownership-unproved), and the operation's job must have been terminated, counted no active process after the runner returned and been released -- kept apart from the end-of-step qualification job (tree), from resource release (never claimed) and from scratch cleanup. fresh-windows/1 records are read as sealed."
       ],
       "selection": [
         "files/tests/test_verification_gate_contract.py",
@@ -28603,11 +28633,35 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_scenario_semantics.py::test_the_stopped_operation_must_agree_with_the_production_result"
+            "test": "files/tests/test_scenario_semantics.py::test_the_stopped_operation_must_agree_with_the_production_result[runner-answered-another-code]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_scenario_semantics.py::test_cache_miss_evidence_is_bound_to_the_exact_offline_command_and_question"
+            "test": "files/tests/test_scenario_semantics.py::test_the_stopped_operation_must_agree_with_the_production_result[termination-reported-with-an-error]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_the_stopped_operation_must_agree_with_the_production_result[production-said-not-running]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_cache_miss_evidence_is_bound_to_the_exact_offline_command_and_question[wrong-subcommand]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_cache_miss_evidence_is_bound_to_the_exact_offline_command_and_question[another-project]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_cache_miss_evidence_is_bound_to_the_exact_offline_command_and_question[unrelated-question]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_cache_miss_evidence_is_bound_to_the_exact_offline_command_and_question[commands-disagree]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_cache_miss_evidence_is_bound_to_the_exact_offline_command_and_question[another-sync-followed]"
           },
           {
             "kind": "behavior",
@@ -28620,6 +28674,126 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_quick_run_reader.py::test_every_other_routine_mode_still_needs_executed_tests[focused]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_intended_sync_is_launched_suspended_into_its_own_job_and_only_then_runs"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_ownership_that_cannot_be_established_refuses_the_operation_before_it_runs[breakaway-allowed]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_ownership_that_cannot_be_established_refuses_the_operation_before_it_runs[limits-unreadable]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_ownership_that_cannot_be_established_refuses_the_operation_before_it_runs[creation-failed]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_ownership_that_cannot_be_established_refuses_the_operation_before_it_runs[assignment-refused-nested]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_ownership_that_cannot_be_established_refuses_the_operation_before_it_runs[not-a-member]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_ownership_that_cannot_be_established_refuses_the_operation_before_it_runs[membership-unreadable]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_job_that_cannot_be_made_or_a_platform_without_job_objects_refuses_the_operation"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_failed_resume_ends_the_unstarted_operation_and_releases_its_job"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_runner_launches_only_the_intended_sync_into_its_own_job_and_always_releases_it"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_survivor_in_the_operation_job_or_an_unreadable_one_is_never_a_clean_interruption[owned-descendant-survives]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_survivor_in_the_operation_job_or_an_unreadable_one_is_never_a_clean_interruption[accounting-unreadable]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_operation_job_is_released_when_the_runner_fails_or_the_release_fails"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_stop_of_an_operation_not_proved_owned_is_never_an_interruption[launch-refused]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_stop_of_an_operation_not_proved_owned_is_never_an_interruption[no-launch-record]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_stop_of_an_operation_not_proved_owned_is_never_an_interruption[breakaway-allowed]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_stop_of_an_operation_not_proved_owned_is_never_an_interruption[production-found-no-owned-job]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_real_owned_operation_is_interrupted_and_everything_in_its_job_is_ended"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_operation_job_nests_inside_the_qualification_job_and_nothing_breaks_away_from_it"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_native_operation_whose_job_cannot_take_it_never_runs"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-launched-unowned]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-launch-refused]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-breakaway-allowed]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-production-found-no-job]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-job-not-terminated]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-owned-survivor]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-job-unread]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-job-not-released]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_fresh_windows_1_record_is_read_as_sealed_and_only_the_current_contract_requires_the_owned_operation"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_launch_the_job_refused_leaves_the_stop_unresolved_and_names_why"
           }
         ]
       },
@@ -31240,7 +31414,7 @@
     "scripts/shared/appearance.py": "1083d4880cc44d146c4ee6682a3f00630f4ada1e1cfa298a33c04e5a502a2d71",
     "scripts/shared/book_workspace.py": "1d9f91bf97d33ca45af9ee344286dfb803a790ccac683aeb03acaf042e35e43b",
     "scripts/shared/book_workspace_ui.py": "e6eca05cecd79854b412af6d4d9c3469dbcb5ac614d9fd44752b0cc7103fb553",
-    "scripts/shared/bootstrap.py": "5990945dbfb88198a06f3f9ea3d91c3ce67267a86a928859aca594767cfc32d4",
+    "scripts/shared/bootstrap.py": "dfea8879022d9db08077f51c7a006e037b3b513e73f7193f0b10851ded382ad7",
     "scripts/shared/bootstrap_host.ps1": "612bf139092e955f4b6ee16a3ee533a086fb68a0790f771311b1c768c83f4fd5",
     "scripts/shared/bootstrap_host_fallback.cmd": "583e293fb37b0a4fc9e4cd02769c8aef82d25bcc7a4d04c244c1760a763f1c18",
     "scripts/shared/bootstrap_host_macos.sh": "62d1fdae0c84438aee60da85ed5974652b0d4c80b87625c72ca92f5ffcecc973",

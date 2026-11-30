@@ -27,8 +27,13 @@ import re
 import tomllib
 import zipfile
 
-#: The semantic identities a contract may name (``pass_requires.exact.semantics``), one per scenario and version.
-FRESH_WINDOWS = "fresh-windows/1"
+#: The semantic identities a contract may name (``pass_requires.exact.semantics``), one per scenario and version. The current
+#: policy names the newest of each; an older one stays readable exactly as it was sealed (historical authenticity), and a
+#: PASS sealed under it cannot qualify the current candidate (``runstore.qualification_eligibility``).
+#: v0.8.2 Phase 9B-1T: ``fresh-windows/2`` also requires the stopped sync's ownership proved before it ran and its own Job
+#: Object ended (Codex's 9B-1S B1).
+FRESH_WINDOWS_1 = "fresh-windows/1"
+FRESH_WINDOWS = "fresh-windows/2"
 OPTIONAL_ENGINES = "optional-engines/1"
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -263,7 +268,40 @@ PIP_STOPPED = -2
 TERMINATED = "terminated"
 #: Outcomes that say the operation ended was not shown to be the one observed, or that no operation-bound stop was made.
 IDENTITY_OUTCOMES = ("unobserved", "ownership-unknown", "changed-registration", "target-mismatch", "not-delivered",
-                     "termination-not-requested", "unexpected-termination-code")
+                     "termination-not-requested", "unexpected-termination-code", "ownership-unproved")
+
+
+def _owned_operation(stop: dict, production: dict) -> bool:
+    """v0.8.2 Phase 9B-1T (``fresh-windows/2``): the stopped sync was launched owned before it executed -- its own Job
+    Object refused breakaway, it was created suspended, assigned and proved a member, then resumed (the runner's
+    ``operation_job``) -- and the production stop found that very job holding it (``production.operation``)."""
+    launched = stop.get("operation_job") if isinstance(stop.get("operation_job"), dict) else {}
+    found = production.get("operation") if isinstance(production.get("operation"), dict) else {}
+    return (all(launched.get(key) is True for key in ("owned_before_execution", "created_suspended", "assigned", "member"))
+            and launched.get("breakaway_allowed") is False and found.get("owned") is True and found.get("member") is True)
+
+
+def operation_job_problems(stop) -> list[str]:
+    """What ending the operation's own Job Object must show (``fresh-windows/2``), apart from the interruption's attribution
+    (:func:`stop_outcome`) and from the end-of-step qualification job (:func:`tree_problems`): the production stop terminated
+    that job, nothing was active in it once the runner had returned (its own accounting, within the recorded settle), and
+    the job was released. Zero active members is the job's own count, not a claim that every resource was released."""
+    stop = stop if isinstance(stop, dict) else {}
+    production = stop.get("production") if isinstance(stop.get("production"), dict) else {}
+    found = production.get("operation") if isinstance(production.get("operation"), dict) else {}
+    problems = []
+    if found.get("job_terminated") is not True:
+        problems.append(f"the operation's own Job Object was not terminated: {found.get('job_error', found.get('why'))!r}")
+    launched = stop.get("operation_job") if isinstance(stop.get("operation_job"), dict) else {}
+    after = launched.get("after") if isinstance(launched.get("after"), dict) else {}
+    if "problem" in after or not after:
+        problems.append(f"the operation's own Job Object: {after.get('problem', 'no reading after the stop')}")
+    elif not _is_int(after.get("active")) or after["active"] != 0:
+        problems.append(f"the operation's own Job Object still counted {after.get('active')!r} active process(es) "
+                        f"{after.get('settled_s')!r} s after the runner returned")
+    if launched.get("closed") is not True:
+        problems.append(f"the operation's own Job Object was not released: {launched.get('close_error', 'no record')}")
+    return problems
 
 
 def _identity_complete(value) -> bool:
@@ -271,9 +309,13 @@ def _identity_complete(value) -> bool:
             and _is_int(value.get("created")) and value["created"] > 0)
 
 
-def stop_outcome(stop) -> str:
+def stop_outcome(stop, *, owned: bool = True) -> str:
     """What the stop of the observed base sync established, from the record alone (v0.8.2 Phase 9B-1S). Every fact must hold
-    together for :data:`TERMINATED`:
+    together for :data:`TERMINATED`.
+
+    *owned* (``fresh-windows/2``, v0.8.2 Phase 9B-1T, the default): the stopped operation's ownership must also have been
+    established before it ran and found by the production stop (:func:`_owned_operation`) -- else ``ownership-unproved``.
+    ``fresh-windows/1`` records are judged without it, as they were sealed:
 
     * the operation was observed registered and running, under a complete identity (process id AND creation time) read
       through the handle setup holds, the same before and after, and the one setup registered (``owned_by_setup``, the
@@ -305,6 +347,8 @@ def stop_outcome(stop) -> str:
         return "target-mismatch"
     if production.get("running") is not True:
         return "exited-independently"
+    if owned and not _owned_operation(stop, production):
+        return "ownership-unproved"
     if stop.get("production_said_running") is not True:
         return "not-delivered"
     termination = production.get("termination")
@@ -330,11 +374,12 @@ def stop_outcome(stop) -> str:
     return TERMINATED
 
 
-def stop_problems(result: dict, copy, uv_exe, tree=None) -> dict[str, list[str]]:
+def stop_problems(result: dict, copy, uv_exe, tree=None, *, owned: bool = True) -> dict[str, list[str]]:
     """What the B-stop record must show, check by check (an empty list passes): the stop's outcome (:func:`stop_outcome`,
     derived again here, never read from the record's own ``outcome``) is :data:`TERMINATED` for the copy's base sync; setup
     ended as stopped and said so promptly; nothing it started outlived it, which the job proves (*tree*); and no readiness was
-    published."""
+    published. Under *owned* (``fresh-windows/2``) the operation's own Job Object must also have been ended
+    (:func:`operation_job_problems`, judged with the interruption)."""
     result = result if isinstance(result, dict) else {}
     stop = result.get("stop")
     identity, interrupted = [], []
@@ -342,7 +387,7 @@ def stop_problems(result: dict, copy, uv_exe, tree=None) -> dict[str, list[str]]
         identity.append("no record of the stop")
         stop = {}
     intended = stop.get("intended") if isinstance(stop.get("intended"), dict) else {}
-    outcome = stop_outcome(stop)
+    outcome = stop_outcome(stop, owned=owned)
     if not stop.get("observed"):
         identity.append("the copy's base uv sync was never seen running" + (" before the bound ran out" if stop.get("timed_out") else ""))
     if (intended.get("subcommand") != "sync" or intended.get("offline") is not True or intended.get("base_sync") is not True
@@ -358,6 +403,8 @@ def stop_problems(result: dict, copy, uv_exe, tree=None) -> dict[str, list[str]]
     elif outcome != TERMINATED:
         interrupted.append(f"the stop did not end the sync it was asked for: {outcome} "
                            f"(production {stop.get('production')}, exit {stop.get('exit_code')!r})")
+    if owned and stop and outcome not in IDENTITY_OUTCOMES:
+        interrupted += operation_job_problems(stop)
     if stop.get("watcher_finished") is not True:
         interrupted.append("the stop's own watcher did not finish")
     message = result.get("stopped_message")
@@ -599,8 +646,9 @@ class Evidence:
 
 
 class _Judge:
-    def __init__(self, evidence: Evidence) -> None:
+    def __init__(self, evidence: Evidence, semantics: str = "") -> None:
         self.evidence = evidence
+        self.semantics = semantics  # the semantic identity being applied (a rule shared by two versions reads it)
         self.problems: list[str] = []
         self.judged: set[str] = set()
 
@@ -619,7 +667,7 @@ def validate(semantics, evidence: Evidence) -> list[str]:
     rules = _RULES.get(semantics) if isinstance(semantics, str) else None
     if rules is None:
         return [f"the contract names the semantic contract {semantics!r}, which this validator does not know"]
-    judge = _Judge(evidence)
+    judge = _Judge(evidence, semantics)
     for rule in rules:
         try:
             rule(judge)
@@ -965,7 +1013,7 @@ def _fw_second(j: _Judge, copies: dict) -> None:
     stopped = ev.result("B-stop")
     uv_exe = stopped.get("uv_exe")
     judged = stop_problems(stopped, copy, uv_exe if inside(uv_exe, copy) else ntpath.join(copy, "?"),
-                           tree=_dict(ev.runs.get("B-stop")).get("tree"))
+                           tree=_dict(ev.runs.get("B-stop")).get("tree"), owned=j.semantics != FRESH_WINDOWS_1)
     j.claim("B: setup was stopped while its own base uv sync was running, through the production stop", judged["identity"], "B-stop")
     j.claim("B: the stop ended that sync, and setup ended as stopped and said so, promptly", judged["interrupted"], "B-stop")
     j.claim("B: nothing the stopped setup started was left running", judged["retired"], "B-stop")
@@ -1392,9 +1440,12 @@ def _oe_measured(j: _Judge) -> None:
 
 #: Each semantic contract's rules, in order. Each rule runs on its own: one that cannot read malformed facts is reported and
 #: the others still judge theirs (:func:`validate`).
+_FRESH_WINDOWS_RULES = (_fw_authority, _fw_package, _with_copies(_fw_runs), _with_copies(_fw_stage_zero_and_seeds),
+                        _with_copies(_fw_first), _with_copies(_fw_repair), _with_copies(_fw_second), _with_copies(_fw_third),
+                        _containment)
 _RULES = {
-    FRESH_WINDOWS: (_fw_authority, _fw_package, _with_copies(_fw_runs), _with_copies(_fw_stage_zero_and_seeds),
-                    _with_copies(_fw_first), _with_copies(_fw_repair), _with_copies(_fw_second), _with_copies(_fw_third),
-                    _containment),
+    # The same rules; _fw_second judges the stop by the identity being applied (/1 as sealed, /2 with owned operation).
+    FRESH_WINDOWS_1: _FRESH_WINDOWS_RULES,
+    FRESH_WINDOWS: _FRESH_WINDOWS_RULES,
     OPTIONAL_ENGINES: (_oe_prerequisites, _oe_measured, _containment),
 }

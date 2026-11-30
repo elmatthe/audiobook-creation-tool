@@ -27,6 +27,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -200,69 +201,200 @@ def test_a_stop_scoped_to_the_observed_pip_never_ends_one_registered_in_its_plac
     assert bootstrap.setup_stop_requested(), "the stop still stands: no later step starts"
 
 
-def _scoped_termination(monkeypatch, *, ok: bool, error: int = 0, children=(), exited_with=None):
-    """The scoped stop's own Windows primitives answered by stand-ins: terminating the operation through its held handle
-    (*ok*, and GetLastError *error* when it is refused; *exited_with*: it had ended by itself with that code just before),
-    the processes found below it and held (*children*), and ending each held one. What is asked is recorded in order."""
-    asked: dict = {"order": [], "ended": [], "released": []}
+class _Operation:
+    """A stand-in for the operation-owned Job Object the qualification launches its intended sync in (``fresh_copy.OperationJob``,
+    v0.8.2 Phase 9B-1T): whether the OS counts the observed process a member of it (*holds*: True, False or an exception to
+    raise) and what ending the job answered (*terminates*: ``(ok, error)`` or an exception). What is asked is recorded."""
 
-    def terminate(proc, code):
-        asked["order"].append(("terminate", proc.pid, code))
-        if exited_with is not None:
-            proc.returncode = exited_with
-        elif ok:
-            proc.returncode = code
-        return ok, 0 if ok else error
+    def __init__(self, *, holds=True, terminates=(True, None)) -> None:
+        self._holds, self._terminates, self.asked = holds, terminates, []
 
-    def held_descendants(proc, held):
-        asked["order"].append(("look", proc.pid, sorted(held)))
-        return {**held, **{pid: f"handle-{pid}" for pid in children}}
+    def holds(self, proc):
+        self.asked.append(("holds", proc.pid))
+        if isinstance(self._holds, BaseException):
+            raise self._holds
+        return self._holds
 
-    monkeypatch.setattr(bootstrap, "_terminate_handle", terminate)
-    monkeypatch.setattr(bootstrap, "_held_descendants", held_descendants)
-    monkeypatch.setattr(bootstrap, "_end_held", lambda handle: asked["ended"].append(handle) or "terminated")
-    monkeypatch.setattr(bootstrap, "_release_handle", lambda handle: asked["released"].append(handle))
+    def terminate(self):
+        self.asked.append(("terminate",))
+        if isinstance(self._terminates, BaseException):
+            raise self._terminates
+        return self._terminates
+
+
+class _Entry:
+    def __init__(self, call) -> None:
+        self._call = call
+
+    def __call__(self, *args):
+        return self._call(*args)
+
+
+class _Kernel:
+    """A stand-in kernel32 that records every call. Its process snapshot lists *listed* ``(pid, parent pid)`` and ``OpenProcess``
+    hands out *unrelated* -- what a stale snapshot id yields once the child it named has gone and Windows gave the id to a later
+    process (Codex's 9B-1S finding): that handle's creation time is later than the observed operation's, so a creation-time
+    comparison accepts it. ``TerminateProcess`` answers *terminate_ok* (GetLastError *error* when it refuses)."""
+
+    def __init__(self, *, listed=(), unrelated: int = 555, terminate_ok: bool = True, error: int = 0) -> None:
+        self.calls: list = []
+        self.listed, self.unrelated, self.terminate_ok, self.error = list(listed), unrelated, terminate_ok, error
+        self._next = 0
+        for name in ("TerminateProcess", "GetProcessTimes", "CreateToolhelp32Snapshot", "Process32FirstW", "Process32NextW",
+                     "OpenProcess", "CloseHandle"):
+            setattr(self, name, _Entry(getattr(self, name)))  # a kernel entry point carries argtypes, as ctypes' do
+
+    def TerminateProcess(self, handle, code):  # noqa: N802 - the kernel's own name
+        self.calls.append(("TerminateProcess", int(handle), int(code)))
+        return self.terminate_ok
+
+    def GetProcessTimes(self, handle, *times):  # noqa: N802
+        self.calls.append(("GetProcessTimes", int(handle)))
+        times[0]._obj.dwLowDateTime = 200 if int(handle) == self.unrelated else 100
+        return True
+
+    def CreateToolhelp32Snapshot(self, flags, pid):  # noqa: N802
+        self.calls.append(("CreateToolhelp32Snapshot",))
+        self._next = 0
+        return 4321
+
+    def Process32FirstW(self, snapshot, entry):  # noqa: N802
+        self._next = 0
+        return self.Process32NextW(snapshot, entry)
+
+    def Process32NextW(self, snapshot, entry):  # noqa: N802
+        if self._next >= len(self.listed):
+            return False
+        entry._obj.th32ProcessID, entry._obj.th32ParentProcessID = self.listed[self._next]
+        self._next += 1
+        return True
+
+    def OpenProcess(self, access, inherit, pid):  # noqa: N802
+        self.calls.append(("OpenProcess", int(pid)))
+        return self.unrelated
+
+    def CloseHandle(self, handle):  # noqa: N802
+        self.calls.append(("CloseHandle", int(handle)))
+        return True
+
+
+class _Ctypes:
+    """The real ``ctypes`` with GetLastError answered by the stand-in kernel (the real one exists on Windows only)."""
+
+    def __init__(self, kernel: _Kernel) -> None:
+        self._kernel = kernel
+
+    def __getattr__(self, name):
+        import ctypes
+
+        return getattr(ctypes, name)
+
+    def get_last_error(self) -> int:
+        return self._kernel.error
+
+
+def _owned_stop(monkeypatch, observed, kernel: _Kernel):
+    """The production stop's Windows branch over the stand-in kernel (``bootstrap._kernel32``): everything it asks of Windows
+    is recorded by *kernel*, and taskkill by the returned list."""
+    from ctypes import wintypes
+
+    asked = _windows_stop(monkeypatch, observed, 0)
+    monkeypatch.setattr(bootstrap, "_kernel32", lambda: (_Ctypes(kernel), wintypes, kernel))
     return asked
 
 
-def test_a_scoped_stop_terminates_the_observed_pip_through_its_own_handle_with_the_scoped_code(monkeypatch):
-    """v0.8.2 Phase 9B-1S (finding 9B-1F-B1): a stop scoped to one observed operation ends exactly that operation, through
-    the handle this process holds, with an exit code of its own. What it started is found and held before (a launcher's
-    job ends its interpreter with it, orphaning what that started) and looked for again after, and each held process is
-    ended through its own handle: no id is ever used once its process could be gone. The record says what was done,
-    never that the tree is gone."""
+def test_a_scoped_stop_terminates_the_held_root_and_the_owned_operation_job_and_nothing_found_by_id(monkeypatch):
+    """v0.8.2 Phase 9B-1T (Codex's 9B-1S finding B1): a stop scoped to one observed operation ends exactly that operation's root,
+    through the handle this process holds, with its own exit code, and then the operation's own Job Object -- whose members
+    the OS established when the operation was launched into it suspended. No process list is read and no id is opened: the
+    stand-in snapshot names a child whose id now belongs to an unrelated, later process, and it is never touched."""
     observed = _StandInPip(9001)
-    asked = _windows_stop(monkeypatch, observed, 0)
-    seams = _scoped_termination(monkeypatch, ok=True, children=(9010,))
+    observed._handle, observed.act_operation = 777, _Operation()
+    kernel = _Kernel(listed=[(5555, 9001)])
+    asked = _owned_stop(monkeypatch, observed, kernel)
     record: dict = {}
     assert bootstrap.request_setup_stop(only=observed, record=record) is True
-    assert seams["order"] == [("look", 9001, []), ("terminate", 9001, bootstrap.SCOPED_STOP_EXIT_CODE), ("look", 9001, [9010])]
-    assert seams["ended"] == seams["released"] == ["handle-9010"]
-    assert asked == [], "nothing is ended by an id: taskkill is never asked"
-    assert observed.killed == 0 and observed.poll() == bootstrap.SCOPED_STOP_EXIT_CODE
+    assert kernel.calls == [("TerminateProcess", 777, bootstrap.SCOPED_STOP_EXIT_CODE)], "only the held root, by its handle"
+    assert observed.act_operation.asked == [("holds", 9001), ("terminate",)], "its membership proved before the job is ended"
+    assert asked == [], "taskkill is never asked"
     assert record == {"registered": True, "same": True, "pid": 9001, "running": True,
                       "termination": {"requested": True, "exit_code": bootstrap.SCOPED_STOP_EXIT_CODE, "ok": True, "error": 0},
-                      "children": [{"pid": 9010, "end": "terminated"}],
-                      "end": "terminated through the held handle"}
+                      "operation": {"owned": True, "member": True, "job_terminated": True, "job_error": None},
+                      "end": "terminated through the held handle; the operation's own job was terminated"}
 
 
-@pytest.mark.parametrize("error, still_running, end", [
-    (5, False, "the termination was refused (error 5): it had already exited"),
-    (6, True, "the termination was refused (error 6); taskkill ended the tree"),
-], ids=["already-exited", "refused-then-ended"])
-def test_a_refused_scoped_termination_is_recorded_and_a_running_pip_is_still_ended(monkeypatch, error, still_running, end):
-    """Windows refuses to terminate a process that has already exited (ERROR_ACCESS_DENIED): the record says so and the
-    operation keeps the exit code it ended with. A refusal for another reason still ends a running operation by its tree
-    (the unscoped route), and the record says that is what happened."""
+@pytest.mark.parametrize("operation, why", [
+    (None, "the operation was not launched into a Job Object of its own"),
+    (_Operation(holds=False), "the operation's Job Object does not hold it"),
+    (_Operation(holds=OSError(6, "The handle is invalid")), "its membership could not be read (OSError"),
+], ids=["no-operation-job", "not-a-member", "membership-unreadable"])
+def test_a_scoped_stop_whose_ownership_is_unproved_terminates_nothing_and_never_falls_back(monkeypatch, operation, why):
+    """Without an owned operation proved by the OS, a scoped stop ends nothing: no termination through the handle, no Job
+    Object, no process list, no taskkill tree walk. It is recorded unresolved (the stop itself still stands: no later step
+    starts), never taken for an interruption."""
     observed = _StandInPip(9001)
-    asked = _windows_stop(monkeypatch, observed, 0)
-    _scoped_termination(monkeypatch, ok=False, error=error, exited_with=None if still_running else 23)
+    observed._handle = 777
+    if operation is not None:
+        observed.act_operation = operation
+    kernel = _Kernel(listed=[(5555, 9001)])
+    asked = _owned_stop(monkeypatch, observed, kernel)
+    record: dict = {}
+    assert bootstrap.request_setup_stop(only=observed, record=record) is False, "nothing was told to stop"
+    assert kernel.calls == [] and asked == [] and observed.killed == 0 and observed.poll() is None
+    assert record["termination"] == {"requested": False, "exit_code": bootstrap.SCOPED_STOP_EXIT_CODE, "ok": False, "error": None}
+    assert record["operation"]["owned"] is False and why in record["operation"]["why"], record
+    assert record["end"].startswith("refused: nothing was terminated"), record
+    assert operation is None or ("terminate",) not in operation.asked
+    assert bootstrap.setup_stop_requested()
+
+
+@pytest.mark.parametrize("error, end", [
+    (5, "the termination was refused (error 5): it had already exited; the operation's own job was terminated"),
+    (6, "the termination was refused (error 6); the operation's own job was terminated"),
+], ids=["already-exited", "refused"])
+def test_a_refused_root_termination_is_recorded_and_only_the_owned_job_is_ended(monkeypatch, error, end):
+    """Windows refuses to terminate a process that has already exited (ERROR_ACCESS_DENIED), and the operation keeps its own
+    code. A refusal is recorded as such; the operation's own Job Object is still ended (its members are the OS's to name) and
+    no taskkill tree walk is made in its place."""
+    observed = _StandInPip(9001)
+    observed._handle, observed.act_operation = 777, _Operation()
+    kernel = _Kernel(terminate_ok=False, error=error)
+    refuse = kernel.TerminateProcess
+
+    def terminate(handle, code):
+        if error == 5:
+            observed.returncode = 23  # running when the stop was asked; it ended by itself just before the termination
+        return refuse(handle, code)
+
+    kernel.TerminateProcess = terminate
+    asked = _owned_stop(monkeypatch, observed, kernel)
     record: dict = {}
     bootstrap.request_setup_stop(only=observed, record=record)
     assert record["termination"] == {"requested": True, "exit_code": bootstrap.SCOPED_STOP_EXIT_CODE, "ok": False, "error": error}
+    assert record["operation"]["job_terminated"] is True and asked == [] and observed.killed == 0
     assert record["end"] == end
-    assert (asked == [["taskkill", "/PID", "9001", "/T", "/F"]]) is still_running
-    assert observed.poll() == (1 if still_running else 23), "ended by its tree, or the code it ended with by itself"
+
+
+@pytest.mark.parametrize("where", ["root", "job"])
+def test_an_exception_while_terminating_is_recorded_never_raised(monkeypatch, where):
+    observed = _StandInPip(9001)
+    observed._handle = 777
+    observed.act_operation = _Operation(terminates=OSError(5, "Access is denied") if where == "job" else (True, None))
+    kernel = _Kernel()
+    _owned_stop(monkeypatch, observed, kernel)
+    if where == "root":
+        def broken(*_args):
+            raise OSError(6, "The handle is invalid")
+
+        kernel.TerminateProcess = broken
+    record: dict = {}
+    assert bootstrap.request_setup_stop(only=observed, record=record) is True
+    if where == "root":
+        assert record["termination"]["ok"] is False and record["termination"]["error"] == -1
+        assert "OSError" in record["termination"]["exception"] and record["operation"]["job_terminated"] is True
+    else:
+        assert record["termination"]["ok"] is True and record["operation"]["job_terminated"] is False
+        assert "OSError" in record["operation"]["job_error"]
 
 
 def test_a_scoped_stop_of_a_pip_that_already_exited_ends_nothing_and_says_so(monkeypatch):
@@ -273,44 +405,63 @@ def test_a_scoped_stop_of_a_pip_that_already_exited_ends_nothing_and_says_so(mon
     assert asked == [] and record["running"] is False and record["end"] is None
 
 
-@pytest.mark.skipif(os.name != "nt", reason="TerminateProcess and Windows process creation times")
-def test_a_scoped_stop_of_a_real_operation_ends_it_with_its_own_code_and_then_everything_it_started(tmp_path, sentinel):
-    """The scoped stop on real processes (an inert stand-in "pip" that starts a grandchild; nothing is installed): the
-    observed operation reports exactly the scoped code through the handle that was held, what it started is gone by its
-    own identity, and an unrelated Python process is untouched."""
-    command, barrier = standin(tmp_path)
-    lines: list[str] = []
-    result: dict = {}
-    worker = threading.Thread(target=lambda: result.setdefault("code", bootstrap._pip(command, dict(os.environ), lines.append)),
-                              daemon=True)
-    worker.start()
-    ids = wait_for(barrier)
-    try:
-        with bootstrap._PIP_LOCK:
-            observed = bootstrap._RUNNING_PIP
-        record: dict = {}
-        assert bootstrap.request_setup_stop(only=observed, record=record) is True
-        worker.join(20)
-        assert not worker.is_alive(), "the stop did not end the operation"
-    finally:
-        end_standin(ids)
-    assert result["code"] == bootstrap.PIP_STOPPED
-    assert observed.returncode == bootstrap.SCOPED_STOP_EXIT_CODE, "Windows reports exactly the code it was terminated with"
-    assert record["termination"] == {"requested": True, "exit_code": bootstrap.SCOPED_STOP_EXIT_CODE, "ok": True, "error": 0}
-    assert record["children"] and all(child["end"] in ("terminated", "had already exited") for child in record["children"])
-    assert state(ids) == work_area.GONE and state(ids["grandchild"]) == work_area.GONE, "and everything it started"
-    assert sentinel.poll() is None, "an unrelated Python process is untouched"
+def test_the_scoped_stop_has_no_process_list_route_left():
+    """The unsafe descendant discovery (a Toolhelp snapshot, ids opened and compared by creation time) is gone from bootstrap,
+    and the scoped route never reaches the taskkill tree walk."""
+    import ast
+    import inspect
+
+    source = inspect.getsource(bootstrap)
+    for gone in ("CreateToolhelp32Snapshot", "Process32FirstW", "_held_descendants", "_end_held", "_release_handle"):
+        assert gone not in source, gone
+    scoped = next(node for node in ast.parse(source).body
+                  if isinstance(node, ast.FunctionDef) and node.name == "_terminate_observed")
+    used = {node.id for node in ast.walk(scoped) if isinstance(node, ast.Name)}
+    used |= {node.attr for node in ast.walk(scoped) if isinstance(node, ast.Attribute)}
+    assert {"_terminate_handle", "act_operation"} <= used | {"act_operation"} and "_terminate_handle" in used
+    assert not used & {"_end_owned_pip", "_run", "OpenProcess", "kill", "killpg"}, used
 
 
-@pytest.mark.skipif(os.name != "nt", reason="TerminateProcess")
+def test_the_runner_starts_the_operation_through_the_launcher_it_is_given(monkeypatch):
+    """The narrow launch seam (``_pip(..., launch=)``): the qualification supplies the launcher that starts its intended sync
+    inside an operation-owned Job Object; every other caller is unchanged. A launcher that refuses (it could not establish
+    ownership) means the operation never ran: -1, nothing registered."""
+    monkeypatch.setattr(bootstrap, "_contained", lambda: False)
+    started: list = []
+
+    class Done:
+        def __init__(self, command, **kwargs):
+            started.append((command, sorted(kwargs)))
+            self.stdout, self.returncode = iter(["Collecting x\n"]), None
+
+        def wait(self):
+            self.returncode = 0
+            return 0
+
+    lines: list = []
+    assert bootstrap._pip(["uv", "sync"], {}, lines.append, launch=Done) == 0
+    assert started and started[0][0] == ["uv", "sync"] and "env" in started[0][1] and "stdout" in started[0][1]
+
+    def refuses(command, **kwargs):
+        raise OSError("ownership could not be established")
+
+    lines.clear()
+    assert bootstrap._pip(["uv", "sync"], {}, lines.append, launch=refuses) == -1
+    assert bootstrap._RUNNING_PIP is None and any("could not be started" in line for line in lines)
+    monkeypatch.setattr(bootstrap, "_contained", lambda: True)
+    assert bootstrap._pip(["uv", "sync"], {}, lines.append, launch=Done) == -1, "an operation launcher is Windows' only"
+    assert len(started) == 1
+
+
 @pytest.mark.parametrize("own_code", [23, 0], ids=["exit-23", "exit-0"])
 def test_a_scoped_termination_of_an_operation_that_already_ended_is_refused_and_keeps_its_own_code(own_code):
     """Codex's counterexample (an unrelated exit 23): an operation that ended by itself before the stop is never reported
-    as terminated. Windows refuses the termination (ERROR_ACCESS_DENIED) and the held handle keeps its own exit code."""
+    as terminated. Windows refuses the termination (ERROR_ACCESS_DENIED) and the held handle keeps its own exit code.
+    Elsewhere a ``Popen`` holds no Windows handle, and the termination is refused without one."""
     proc = subprocess.Popen([sys.executable, "-c", f"raise SystemExit({own_code})"], creationflags=NO_WINDOW)
     proc.wait(30)
     ok, error = bootstrap._terminate_handle(proc, bootstrap.SCOPED_STOP_EXIT_CODE)
-    assert (ok, error) == (False, 5)
+    assert (ok, error) == ((False, 5) if os.name == "nt" else (False, -1))
     assert proc.returncode == own_code and proc.poll() == own_code
 
 

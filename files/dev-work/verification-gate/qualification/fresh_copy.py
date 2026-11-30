@@ -43,8 +43,10 @@ proved in order, not by their co-occurrence.
 from __future__ import annotations
 
 import argparse
+import inspect
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -120,6 +122,166 @@ def summary(argv, env) -> dict:
             "offline": "--offline" in argv or (env or {}).get("UV_OFFLINE") == "1"}
 
 
+# --------------------------------------------------------------------------- the intended sync's own Job Object (9B-1T)
+class OwnershipUnavailable(OSError):
+    """The intended operation could not be placed in a Job Object of its own before it ran, so it never ran. An ``OSError``:
+    ``bootstrap._pip`` reads it as a start that failed (-1)."""
+
+
+CREATE_SUSPENDED = 0x00000004
+CREATE_NO_WINDOW = 0x08000000
+#: Job limits that would let a member's children leave the job (``JOB_OBJECT_LIMIT_BREAKAWAY_OK``, ``..._SILENT_BREAKAWAY_OK``).
+_BREAKAWAY_LIMITS = 0x00000800 | 0x00001000
+_JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
+#: How long the operation's job may take to empty once the runner has returned (its console host ends a moment later).
+OPERATION_SETTLE_S = 5.0
+
+
+class OperationJob:
+    """The intended operation's own Windows Job Object (v0.8.2 Phase 9B-1T, Codex's 9B-1S finding B1): the copy's own
+    ``tts.qwen3_process.ProcessJob`` (kill on close; no breakaway limit is ever set on it), nested in the qualification's job
+    this process runs in. The production stop asks it ``holds(proc)`` (``IsProcessInJob``: the OS's own membership answer)
+    and ``terminate()`` (``TerminateJobObject``: every member the OS made, nothing else); this runner reads its
+    ``accounting()`` and ``close()``\\ s it. ``facts`` is what launching into it established."""
+
+    def __init__(self, job) -> None:
+        self.job = job
+        self.facts: dict = {}
+
+    def _kernel(self):
+        from tts import qwen3_process
+
+        return qwen3_process._kernel32()
+
+    def breakaway_allowed(self) -> bool:
+        """Whether the job's own limits would let a member's children leave it (read back from Windows, never assumed)."""
+        import ctypes
+
+        from tts import qwen3_process
+
+        limits = qwen3_process._ExtendedLimits()
+        if not self._kernel().QueryInformationJobObject(self.job.handle, _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
+                                                        ctypes.byref(limits), ctypes.sizeof(limits), None):
+            raise OSError(ctypes.get_last_error(), "QueryInformationJobObject failed")
+        return bool(limits.BasicLimitInformation.LimitFlags & _BREAKAWAY_LIMITS)
+
+    def assign(self, proc) -> None:
+        self.job.assign(proc)
+
+    def holds(self, proc) -> bool:
+        """``IsProcessInJob`` for *proc*'s own handle and this job; raises when Windows cannot answer."""
+        import ctypes
+        from ctypes import wintypes
+
+        inside = wintypes.BOOL(False)
+        if not self._kernel().IsProcessInJob(int(proc._handle), self.job.handle, ctypes.byref(inside)):
+            raise OSError(ctypes.get_last_error(), "IsProcessInJob failed")
+        return bool(inside.value)
+
+    def terminate(self) -> tuple[bool, object]:
+        ok = self.job.terminate()
+        return ok, None if ok else getattr(self.job, "terminate_error", None)
+
+    def accounting(self) -> tuple[int, int]:
+        return self.job.accounting()
+
+    def close(self) -> None:
+        self.job.close()
+
+
+def _resume_checked(proc) -> None:
+    """Let a suspended process run (``NtResumeProcess``, as ``qwen3_process._resume``, whose status it discards: a resume that
+    failed would leave the operation suspended and the runner waiting on it for ever)."""
+    import ctypes
+    from ctypes import wintypes
+
+    ntdll = ctypes.WinDLL("ntdll")
+    ntdll.NtResumeProcess.argtypes = [wintypes.HANDLE]
+    ntdll.NtResumeProcess.restype = ctypes.c_long
+    status = ntdll.NtResumeProcess(int(proc._handle))
+    if status != 0:
+        raise OSError(f"NtResumeProcess returned {status & 0xFFFFFFFF:#010x}")
+
+
+def _end_unstarted(proc) -> None:
+    """End a process that is still suspended (it never ran an instruction) and wait for it, within a bound."""
+    try:
+        proc.kill()
+        proc.wait(15)
+    except Exception:  # noqa: BLE001 - its job is closed next, which kills a member that is still there
+        pass
+
+
+def launch_owned(command, *, job_factory=None, popen=None, resume=None, windows: bool | None = None, **kwargs):
+    """Start *command* as the qualification's intended operation, owned before it executes (v0.8.2 Phase 9B-1T): its own Job
+    Object is made and must refuse breakaway, the process is created suspended, assigned to that job and proved a member by
+    Windows, and only then resumed. The returned ``Popen`` carries its :class:`OperationJob` as ``act_operation`` (what the
+    production stop ends it by). Any failure before the resume ends the still-suspended process unrun, releases its job and
+    raises :class:`OwnershipUnavailable`: the operation is refused, never run unowned. *kwargs* are ``subprocess.Popen``'s
+    (``bootstrap._pip`` passes its own, the hidden console included). *job_factory*, *popen*, *resume* and *windows* are
+    stand-in seams for the routine tests; the defaults are the copy's own Job Object machinery."""
+    if not (sys.platform == "win32" if windows is None else windows):
+        raise OwnershipUnavailable("an operation-owned Job Object is a Windows mechanism; the operation was not started")
+    if job_factory is None:
+        from tts import qwen3_process
+
+        job_factory = lambda: OperationJob(qwen3_process.ProcessJob())  # noqa: E731
+    try:
+        operation = job_factory()
+    except OSError as exc:
+        raise OwnershipUnavailable(f"no Job Object could be made for the operation ({exc}); it was not started") from exc
+    proc = None
+    try:
+        try:
+            allowed = operation.breakaway_allowed()
+        except OSError as exc:
+            raise OwnershipUnavailable(f"its Job Object's limits could not be read ({exc})") from exc
+        if allowed:
+            raise OwnershipUnavailable("its Job Object would let processes break away from it")
+        flags = kwargs.pop("creationflags", 0) | CREATE_SUSPENDED | CREATE_NO_WINDOW
+        try:
+            proc = (popen or subprocess.Popen)(command, creationflags=flags, **kwargs)
+        except OSError as exc:
+            raise OwnershipUnavailable(f"it could not be created ({exc})") from exc
+        try:
+            operation.assign(proc)
+        except OSError as exc:
+            raise OwnershipUnavailable(f"it could not be placed in its own Job Object ({exc})") from exc
+        try:
+            member = operation.holds(proc)
+        except OSError as exc:
+            raise OwnershipUnavailable(f"its membership could not be read ({exc})") from exc
+        if member is not True:
+            raise OwnershipUnavailable("Windows does not count it a member of its own Job Object")
+        try:
+            (resume or _resume_checked)(proc)
+        except OSError as exc:
+            raise OwnershipUnavailable(f"it could not be resumed ({exc})") from exc
+    except BaseException:
+        if proc is not None:
+            _end_unstarted(proc)
+        operation.close()
+        raise
+    operation.facts = {"owned_before_execution": True, "created_suspended": True, "assigned": True, "member": True,
+                       "breakaway_allowed": False}
+    proc.act_operation = operation
+    return proc
+
+
+def _settled(operation, bound_s: float, poll_s: float = 0.02) -> dict:
+    """The operation job's own accounting once the runner has returned: what is still active in it (within *bound_s*, the
+    console host's own end) and how many processes it ever held; a failed reading is named, never taken for empty."""
+    began = time.monotonic()
+    try:
+        active, ever = operation.accounting()
+        while active and time.monotonic() - began < bound_s:
+            time.sleep(poll_s)
+            active, ever = operation.accounting()
+    except Exception as exc:  # noqa: BLE001 - recorded
+        return {"problem": f"its accounting could not be read ({type(exc).__name__}: {exc})"}
+    return {"active": int(active), "ever": int(ever), "settled_s": round(time.monotonic() - began, 3)}
+
+
 #: :func:`stop_outcome`'s one answer that proves the interruption; every other answer names why it is not proved.
 TERMINATED = scenario_semantics.TERMINATED
 #: What the stop of the observed base sync established, from the record alone (v0.8.2 Phase 9B-1S: the semantic contract's
@@ -135,7 +297,7 @@ class RunnerSeam:
     wait, no fixed delay; see the module docstring)."""
 
     def __init__(self, bootstrap, copy: Path, *, offline: bool, stop_bound_s=None, poll_s: float = 0.005, identity=None,
-                 events=None) -> None:
+                 events=None, launcher=None, settle_s: float = OPERATION_SETTLE_S) -> None:
         self.bootstrap = bootstrap
         self.copy = Path(copy)
         self.offline = offline
@@ -143,6 +305,10 @@ class RunnerSeam:
         self.poll_s = poll_s
         #: ``identity(proc) -> {"pid", "created"} | None`` (:func:`process_identity`; a stand-in in the routine tests).
         self.identity = identity or process_identity
+        #: v0.8.2 Phase 9B-1T: how the intended sync is started, owned before it runs (:func:`launch_owned`; a stand-in in the
+        #: routine tests), and how long its job may take to empty once the runner returned.
+        self.launcher = launcher or launch_owned
+        self.settle_s = settle_s
         #: Commands and download questions in the order they happened (shared with :class:`ConsentSeam`).
         self.events = events if events is not None else []
         self.commands: list = []
@@ -150,6 +316,7 @@ class RunnerSeam:
         self.stop: dict = {}
         self._watcher = None
         self._observed = None
+        self._operation = None
         self._done = threading.Event()
         self._real = None
 
@@ -189,9 +356,15 @@ class RunnerSeam:
                                          daemon=True)
         self._watcher.start()
         try:
-            result = self._real(command, env, heard)
+            if "launch" in inspect.signature(self._real).parameters:
+                result = self._real(command, env, heard, launch=self._launch)
+            else:  # a copy whose runner cannot start the sync owned: the scoped stop then refuses, and says so
+                self.stop["operation_job"] = {"owned_before_execution": False,
+                                              "problem": "the copy's setup runner takes no operation launcher"}
+                result = self._real(command, env, heard)
         finally:
             self._done.set()  # the sync is over: a watcher that has not seen it running never will
+            self._release_operation()
         entry["answer"] = result
         entry["cache_miss"] = self.cache_miss(said)
         self.stop["runner_answered"] = result
@@ -206,6 +379,37 @@ class RunnerSeam:
             self.stop["identity_after"] = self.identity(observed)
         self.stop["outcome"] = stop_outcome(self.stop)
         return result
+
+    def _launch(self, command, **kwargs):
+        """The intended sync's start, through :attr:`launcher`: what launching established (or why it was refused) is the
+        stop record's ``operation_job``."""
+        facts = self.stop.setdefault("operation_job", {})
+        try:
+            proc = self.launcher(command, **kwargs)
+        except OSError as exc:
+            facts.update(owned_before_execution=False, problem=f"{type(exc).__name__}: {exc}")
+            raise
+        self._operation = getattr(proc, "act_operation", None)
+        facts.update(dict(getattr(self._operation, "facts", None) or {"owned_before_execution": False,
+                                                                       "problem": "the launcher returned no operation job"}))
+        return proc
+
+    def _release_operation(self) -> None:
+        """Once the runner has returned (the sync's root reaped): read what is still active in the operation's own job, then
+        release it -- on every path. Closing it kills a member still there (cleanup, recorded apart: ``after`` is the
+        evidence, ``closed`` only that the job was let go)."""
+        operation, self._operation = self._operation, None
+        if operation is None:
+            return
+        facts = self.stop.setdefault("operation_job", {})
+        try:
+            facts["after"] = _settled(operation, self.settle_s)
+        finally:
+            try:
+                operation.close()
+                facts["closed"] = True
+            except Exception as exc:  # noqa: BLE001 - recorded
+                facts.update(closed=False, close_error=f"{type(exc).__name__}: {exc}")
 
     def cache_miss(self, lines: list) -> dict:
         """Production's own reading of one uv command's output (``bootstrap.sync_base_packages``): whether a line holds one

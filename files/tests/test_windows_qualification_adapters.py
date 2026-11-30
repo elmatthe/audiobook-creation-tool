@@ -727,11 +727,12 @@ STOP_CODE = 0x41435453
 
 class _Bootstrap:
     """The production names the seams touch, with the production stop's rule (``request_setup_stop(only, record)``, v0.8.2
-    Phase 9B-1S): it ends only the registered process, only when it is the one named and still running, by terminating it
-    through its handle with the scoped exit code, answering what it did. ``_pip`` registers the command it is given, as
-    production does, logs *says* and answers *exit_code* when nothing stops it. ``end_code`` is how the termination went:
-    0 it succeeded; 5 Windows refused it because the process had ended on its own with ``self_exit`` just before; anything
-    else it was refused for that reason and the process was then ended by its tree (exit 1)."""
+    Phase 9B-1T): it ends only the registered process, only when it is the one named and still running, and only when the
+    operation's own Job Object holds it -- its root through the handle with the scoped exit code, then that job -- answering
+    what it did. ``_pip`` starts the command through the launcher it is given (``launch=``, as production's runner does for
+    the qualification's intended sync), registers it, logs *says* and answers *exit_code* when nothing stops it. ``end_code``
+    is how the root's termination went: 0 it succeeded; 5 Windows refused it because the process had ended on its own with
+    ``self_exit`` just before; anything else it was refused for that reason and the process was then ended by its job (1)."""
     PIP_STOPPED = -2
 
     def __init__(self, *, run_s=5.0, register_args=None, already_ended=False, ignore_stop=False, register_after_s=0.0,
@@ -746,13 +747,20 @@ class _Bootstrap:
         self.end_code, self.self_exit, self.swap_to = end_code, self_exit, swap_to
         self.says, self.exit_code = list(says), exit_code
         self.started: list[_Proc] = []
+        self.launched: list = []
         self.stops: list = []
         self.stopping = False
         self._pip = self._run
 
-    def _run(self, command, env, log):
+    def _run(self, command, env, log, launch=None):
         time.sleep(self.register_after_s)
-        proc = _Proc(self.register_args or command, running=not self.already_ended)
+        if launch is None:
+            proc = _Proc(self.register_args or command, running=not self.already_ended)
+        else:
+            self.launched.append(command)
+            proc = launch(self.register_args or command, env=env)
+            if self.already_ended:
+                proc.end(0)
         self.started.append(proc)
         with self._PIP_LOCK:
             self._RUNNING_PIP = proc
@@ -784,6 +792,11 @@ class _Bootstrap:
             facts["running"] = False
             return False
         facts["running"] = True
+        operation = getattr(proc, "act_operation", None)
+        if operation is None or operation.holds(proc) is not True:
+            facts.update(termination={"requested": False, "exit_code": STOP_CODE, "ok": False, "error": None},
+                         operation={"owned": False, "why": "unproved"}, end="refused: nothing was terminated (unproved)")
+            return False
         if self.end_code == 0:
             proc.end(STOP_CODE)
             end = "terminated through the held handle"
@@ -791,10 +804,12 @@ class _Bootstrap:
             proc.end(self.self_exit)
             end = "the termination was refused (error 5): it had already exited"
         else:
-            proc.end(1)
-            end = f"the termination was refused (error {self.end_code}); taskkill ended the tree"
+            end = f"the termination was refused (error {self.end_code})"
+        ok, error = operation.terminate()
+        proc.end(1)  # the job's own termination code, for a root its own termination did not end
         facts.update(termination={"requested": True, "exit_code": STOP_CODE, "ok": self.end_code == 0, "error": self.end_code},
-                     children=[], end=end)
+                     operation={"owned": True, "member": True, "job_terminated": ok, "job_error": error},
+                     end=end + "; the operation's own job was terminated")
         return True
 
     def _ask_download_consent(self, log, why):
@@ -876,6 +891,8 @@ def _stop_record(stop: dict, **more) -> dict:
 
 def _seam(fc, boot, copy, **kwargs):
     kwargs.setdefault("identity", _identity)
+    kwargs.setdefault("launcher", _launcher([]))
+    kwargs.setdefault("settle_s", 0.05)
     return fc.RunnerSeam(boot, copy, offline=True, **kwargs).install()
 
 
@@ -897,7 +914,9 @@ def test_setup_is_stopped_through_the_production_stop_scoped_to_its_own_base_syn
     assert stop["identity"] == stop["identity_after"] == _identity(boot.started[0]) and stop["exit_code"] == STOP_CODE
     assert stop["production"] == {"registered": True, "same": True, "pid": stop["pid"], "running": True,
                                   "termination": {"requested": True, "exit_code": STOP_CODE, "ok": True, "error": 0},
-                                  "children": [], "end": "terminated through the held handle"}
+                                  "operation": {"owned": True, "member": True, "job_terminated": True, "job_error": None},
+                                  "end": "terminated through the held handle; the operation's own job was terminated"}
+    assert boot.launched and stop["operation_job"]["owned_before_execution"] is True and stop["operation_job"]["closed"]
     assert stop["outcome"] == fc.TERMINATED and stop["intended"]["base_sync"] is True
     assert _judged(fw, copy, seam) == {"identity": [], "interrupted": [], "retired": [], "readiness": []}
     import qualification_evidence as qe  # noqa: PLC0415 - files/tests support module
@@ -1154,6 +1173,423 @@ def test_a_descendant_that_outlives_its_parent_is_counted_by_the_real_job_and_en
     grandchild = trees["grandchild"]
     assert grandchild["confirmed"] is False and grandchild["left_running"] >= 1 and grandchild["ever"] >= 2, grandchild
     assert grandchild["ended_by_runner"] is True and grandchild["problem"] == "", grandchild
+
+
+# =========================================================================== 9B-1T (Codex's 9B-1S B1): the operation's own Job Object
+class _OpJob:
+    """A stand-in for ``fresh_copy.OperationJob``: what launching into it, proving it and ending it answered, in order."""
+
+    def __init__(self, order: list, *, breakaway=False, assign=None, holds=True, accounting=((0, 3),), close_raises=False):
+        self.order, self._breakaway, self._assign, self._holds = order, breakaway, assign, holds
+        self._accounting, self.close_raises, self.closed, self.facts = list(accounting), close_raises, 0, {}
+
+    def breakaway_allowed(self):
+        self.order.append("limits")
+        if isinstance(self._breakaway, BaseException):
+            raise self._breakaway
+        return self._breakaway
+
+    def assign(self, proc):
+        self.order.append("assign")
+        if self._assign is not None:
+            raise self._assign
+
+    def holds(self, proc):
+        self.order.append("holds")
+        if isinstance(self._holds, BaseException):
+            raise self._holds
+        return self._holds
+
+    def terminate(self):
+        self.order.append("terminate")
+        return True, None
+
+    def accounting(self):
+        value = self._accounting.pop(0) if len(self._accounting) > 1 else self._accounting[0]
+        if isinstance(value, BaseException):
+            raise value
+        return value
+
+    def close(self):
+        self.order.append("close")
+        self.closed += 1
+        if self.close_raises:
+            raise OSError("CloseHandle failed")
+
+
+class _Suspended:
+    """A process created suspended (``popen`` stand-in): it runs nothing until resumed; ``kill`` ends it unrun."""
+
+    def __init__(self, order: list, command, kwargs) -> None:
+        self.order, self.args, self.kwargs, self.pid, self.returncode = order, command, kwargs, 4242, None
+        order.append(("popen", kwargs.get("creationflags", 0) & 0x4 == 0x4))
+
+    def kill(self):
+        self.order.append("kill")
+        self.returncode = 1
+
+    def wait(self, timeout=None):
+        self.order.append("wait")
+        return self.returncode
+
+
+def _launching(fc, order, **job):
+    def resume(proc):
+        order.append("resume")
+
+    return dict(job_factory=lambda: _OpJob(order, **job), popen=lambda command, **kwargs: _Suspended(order, command, kwargs),
+                resume=resume, windows=True)
+
+
+def test_the_intended_sync_is_launched_suspended_into_its_own_job_and_only_then_runs(fc):
+    """v0.8.2 Phase 9B-1T: ownership is established before the operation executes. Its Job Object is made, refuses breakaway,
+    the process is created suspended, assigned, proved a member by the OS -- and only then resumed."""
+    order: list = []
+    proc = fc.launch_owned(["uv", "sync"], stdout=None, creationflags=0x08000000, **_launching(fc, order))
+    assert order == ["limits", ("popen", True), "assign", "holds", "resume"]
+    assert proc.kwargs["creationflags"] & 0x08000000, "the caller's own flags are kept (the hidden console)"
+    assert proc.act_operation.facts == {"owned_before_execution": True, "created_suspended": True, "assigned": True,
+                                        "member": True, "breakaway_allowed": False}
+    assert proc.act_operation.closed == 0, "held for the operation's whole life"
+
+
+@pytest.mark.parametrize("job, popen_fails, fragment, created", [
+    ({"breakaway": True}, False, "would let processes break away", False),
+    ({"breakaway": OSError(5, "denied")}, False, "limits could not be read", False),
+    ({}, True, "it could not be created", False),
+    ({"assign": OSError(5, "Access is denied")}, False, "could not be placed in its own Job Object", True),
+    ({"holds": False}, False, "does not count it a member", True),
+    ({"holds": OSError(6, "The handle is invalid")}, False, "its membership could not be read", True),
+], ids=["breakaway-allowed", "limits-unreadable", "creation-failed", "assignment-refused-nested", "not-a-member",
+        "membership-unreadable"])
+def test_ownership_that_cannot_be_established_refuses_the_operation_before_it_runs(fc, job, popen_fails, fragment, created):
+    """Any failure before the resume refuses the operation: the still-suspended process (it never ran an instruction) is
+    ended and waited for, its Job Object is released, and the runner is told it could not be started -- never resumed."""
+    order: list = []
+    seams = _launching(fc, order, **job)
+    if popen_fails:
+        seams["popen"] = lambda command, **kwargs: (_ for _ in ()).throw(OSError(2, "The system cannot find the file"))
+    with pytest.raises(fc.OwnershipUnavailable, match=fragment):
+        fc.launch_owned(["uv", "sync"], **seams)
+    assert "resume" not in order and order[-1] == "close" and order.count("close") == 1
+    assert (["kill", "wait"] == [step for step in order if step in ("kill", "wait")]) is created
+    assert isinstance(fc.OwnershipUnavailable("x"), OSError), "bootstrap._pip reads a refusal as a start that failed"
+
+
+def test_a_job_that_cannot_be_made_or_a_platform_without_job_objects_refuses_the_operation(fc):
+    with pytest.raises(fc.OwnershipUnavailable, match="no Job Object could be made"):
+        fc.launch_owned(["uv"], job_factory=lambda: (_ for _ in ()).throw(OSError(1455, "paging file")), windows=True)
+    with pytest.raises(fc.OwnershipUnavailable, match="Windows mechanism"):
+        fc.launch_owned(["uv"], windows=False)
+
+
+def test_a_failed_resume_ends_the_unstarted_operation_and_releases_its_job(fc):
+    order: list = []
+    seams = _launching(fc, order)
+    seams["resume"] = lambda proc: (_ for _ in ()).throw(OSError("NtResumeProcess returned 0xc0000008"))
+    with pytest.raises(fc.OwnershipUnavailable, match="could not be resumed"):
+        fc.launch_owned(["uv", "sync"], **seams)
+    assert order[-3:] == ["kill", "wait", "close"]
+
+
+def _launcher(order: list, **job):
+    """A stand-in for ``fresh_copy.launch_owned``: the registered process carries its operation job."""
+    def launch(command, **kwargs):
+        proc = _Proc(command, running=True)
+        proc.act_operation = _OpJob(order, **job)
+        proc.act_operation.facts = {"owned_before_execution": True, "created_suspended": True, "assigned": True,
+                                    "member": True, "breakaway_allowed": False}
+        order.append("launched")
+        return proc
+    return launch
+
+
+def test_the_runner_launches_only_the_intended_sync_into_its_own_job_and_always_releases_it(fc, fw, copy):
+    """The seam passes its operation launcher for the copy's own base sync only. After the runner returns, the operation job's
+    own accounting is read (what is left active in it) and the job is released -- kill on close is cleanup, recorded apart,
+    never the proof of the interruption."""
+    order: list = []
+    boot = _Bootstrap(run_s=20.0)
+    seam = _seam(fc, boot, copy, stop_bound_s=10.0, launcher=_launcher(order), settle_s=0.2)
+    assert boot._pip(*_base_sync(copy), lambda line: None) == boot.PIP_STOPPED
+    assert boot.launched and order == ["launched", "holds", "terminate", "close"]
+    job = seam.stop["operation_job"]
+    assert job["owned_before_execution"] is True and job["breakaway_allowed"] is False and job["closed"] is True
+    assert job["after"]["active"] == 0 and job["after"]["ever"] == 3
+    assert seam.stop["outcome"] == fc.TERMINATED
+    assert _judged(fw, copy, seam) == {"identity": [], "interrupted": [], "retired": [], "readiness": []}
+    other: list = []
+    plain = _Bootstrap(run_s=0.05)
+    _seam(fc, plain, copy, stop_bound_s=5.0, launcher=_launcher(other))
+    assert plain._pip(*_uv_venv(copy), lambda line: None) == 0 and plain.launched == [] and other == []
+
+
+@pytest.mark.parametrize("accounting, fragment", [
+    (((2, 4),), "still counted 2 active process(es)"),
+    ((OSError("QueryInformationJobObject failed"),), "could not be read"),
+], ids=["owned-descendant-survives", "accounting-unreadable"])
+def test_a_survivor_in_the_operation_job_or_an_unreadable_one_is_never_a_clean_interruption(fc, fw, copy, accounting, fragment):
+    order: list = []
+    boot = _Bootstrap(run_s=20.0)
+    seam = _seam(fc, boot, copy, stop_bound_s=10.0, launcher=_launcher(order, accounting=accounting), settle_s=0.1)
+    boot._pip(*_base_sync(copy), lambda line: None)
+    assert seam.stop["operation_job"]["closed"] is True, "released on every path"
+    assert any(fragment in problem for problem in _judged(fw, copy, seam)["interrupted"]), _judged(fw, copy, seam)
+
+
+def test_the_operation_job_is_released_when_the_runner_fails_or_the_release_fails(fc, copy):
+    order: list = []
+    boot = _Bootstrap(run_s=0.05)
+    real = boot._pip
+
+    def fails(command, env, log, launch=None):
+        launch(command, env=env)
+        raise RuntimeError("the runner failed after the start")
+
+    boot._pip = fails
+    seam = _seam(fc, boot, copy, stop_bound_s=5.0, launcher=_launcher(order), settle_s=0.05)
+    with pytest.raises(RuntimeError):
+        boot._pip(*_base_sync(copy), lambda line: None)
+    assert order[-1] == "close" and seam.stop["operation_job"]["closed"] is True
+    boot._pip = real
+    broken: list = []
+    seam = _seam(fc, boot, copy, stop_bound_s=5.0, launcher=_launcher(broken, close_raises=True), settle_s=0.05)
+    boot._pip(*_base_sync(copy), lambda line: None)
+    assert seam.stop["operation_job"]["closed"] is False and "CloseHandle failed" in seam.stop["operation_job"]["close_error"]
+
+
+@pytest.mark.parametrize("facts, production, outcome", [
+    ({"owned_before_execution": False, "problem": "OwnershipUnavailable: no job"}, None, "ownership-unproved"),
+    (None, None, "ownership-unproved"),
+    ({"owned_before_execution": True, "created_suspended": True, "assigned": True, "member": True, "breakaway_allowed": True},
+     None, "ownership-unproved"),
+    (None, {"owned": False, "why": "unproved"}, "ownership-unproved"),
+], ids=["launch-refused", "no-launch-record", "breakaway-allowed", "production-found-no-owned-job"])
+def test_a_stop_of_an_operation_not_proved_owned_is_never_an_interruption(fc, fw, copy, facts, production, outcome):
+    order: list = []
+    boot = _Bootstrap(run_s=20.0)
+    seam = _seam(fc, boot, copy, stop_bound_s=10.0, launcher=_launcher(order), settle_s=0.05)
+    boot._pip(*_base_sync(copy), lambda line: None)
+    stop = json.loads(json.dumps(seam.stop))
+    if facts is None:
+        stop.pop("operation_job", None)
+    else:
+        stop["operation_job"] = dict(facts, after={"active": 0, "ever": 3, "settled_s": 0.0}, closed=True)
+    if production is not None:
+        stop["production"]["operation"] = production
+    assert fc.stop_outcome(stop) == outcome
+    assert any(outcome in problem for problem in fw.stop_problems(_stop_record(stop), copy, _uv(copy), tree=_CLEAN_TREE)["identity"])
+
+
+def test_a_launch_the_job_refused_leaves_the_stop_unresolved_and_names_why(fc, fw, copy):
+    """Through the seam: the launcher could not establish ownership, so the sync never ran owned; the production stop then
+    finds no operation job, terminates nothing and answers False -- the outcome names the unproved ownership."""
+    boot = _Bootstrap(run_s=0.5)
+
+    def unowned(command, **kwargs):
+        return _Proc(command, running=True)  # what a launcher that established nothing would hand back
+
+    seam = _seam(fc, boot, copy, stop_bound_s=10.0, launcher=unowned)
+    boot._pip(*_base_sync(copy), lambda line: None)
+    assert seam.stop["production"]["operation"]["owned"] is False and seam.stop["production_said_running"] is False
+    assert seam.stop["outcome"] == "ownership-unproved"
+    assert seam.stop["operation_job"]["owned_before_execution"] is False
+
+
+def _uv(copy):
+    from shared import uv_runner
+
+    return uv_runner.uv_exe(copy)
+
+
+#: An inert stand-in for the intended sync: it starts a child that starts a grandchild and exits at once (a descendant that
+#: outlives its intermediate parent), records who they are, then prints like uv until it is ended. Nothing is installed.
+_OWNED_TREE = r"""
+import json, os, subprocess, sys, time
+from pathlib import Path
+barrier, scripts = sys.argv[1], sys.argv[2]
+sys.path.insert(0, scripts)
+from shared import work_area
+middle = ("import subprocess, sys; subprocess.Popen([sys.executable, '-c', "
+          "'import json, os, sys, time; sys.path.insert(0, sys.argv[2]); from shared import work_area; "
+          "from pathlib import Path; p = Path(sys.argv[1]); "
+          "p.with_suffix(\".new\").write_text(json.dumps({\"pid\": os.getpid(), \"created\": work_area._own_creation_time()})); "
+          "os.replace(p.with_suffix(\".new\"), p); time.sleep(300)', sys.argv[1], sys.argv[2]])")
+subprocess.run([sys.executable, "-c", middle, barrier + ".grandchild", scripts], timeout=60)
+deadline = time.monotonic() + 60
+while not Path(barrier + ".grandchild").exists() and time.monotonic() < deadline:
+    time.sleep(0.02)
+me = {"pid": os.getpid(), "created": work_area._own_creation_time(), "grandchild": json.loads(Path(barrier + ".grandchild").read_text())}
+Path(barrier + ".new").write_text(json.dumps(me))
+os.replace(barrier + ".new", barrier)
+while True:
+    print("Resolved 1 package", flush=True)
+    time.sleep(0.2)
+"""
+
+
+def _wait_json(path: Path, bound: float = 60.0) -> dict:
+    deadline = time.monotonic() + bound
+    while not path.exists():
+        assert time.monotonic() < deadline, f"never appeared: {path}"
+        time.sleep(0.02)
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_a_real_owned_operation_is_interrupted_and_everything_in_its_job_is_ended(fc, tmp_path):
+    """The native control (inert Python only; nothing is installed or synced): the production runner starts the operation
+    through the qualification's launcher, the scoped production stop ends its root through the held handle with the scoped
+    code and then its own Job Object, and the grandchild that outlived its intermediate parent -- invisible to any walk by
+    parent links -- is ended because the OS made it a member. An unrelated Python process started by this test is untouched.
+    Elsewhere there is no Job Object: the operation is refused before it starts."""
+    from shared import bootstrap, work_area
+
+    barrier = tmp_path / "op-barrier"
+    command = [sys.executable, "-c", _OWNED_TREE, str(barrier), str(REPO_ROOT / "scripts")]
+    lines: list = []
+    if sys.platform != "win32":
+        assert bootstrap._pip(command, dict(os.environ), lines.append, launch=fc.launch_owned) == -1
+        return
+    sentinel = __import__("subprocess").Popen([sys.executable, "-c", "import time; time.sleep(300)"], creationflags=0x08000000)
+    result: dict = {}
+    launched: list = []
+
+    def launch(argv, **kwargs):
+        launched.append(fc.launch_owned(argv, **kwargs))
+        return launched[-1]
+
+    worker = threading.Thread(target=lambda: result.setdefault("code", bootstrap._pip(command, dict(os.environ), lines.append,
+                                                                                       launch=launch)), daemon=True)
+    bootstrap.clear_setup_stop()
+    worker.start()
+    try:
+        ids = _wait_json(barrier)
+        observed = launched[0]
+        assert observed.act_operation.holds(observed) is True and observed.act_operation.breakaway_allowed() is False
+        record: dict = {}
+        assert bootstrap.request_setup_stop(only=observed, record=record) is True
+        worker.join(30)
+        assert not worker.is_alive(), "the stop did not end the operation"
+        assert result["code"] == bootstrap.PIP_STOPPED and observed.returncode == bootstrap.SCOPED_STOP_EXIT_CODE
+        assert record["termination"] == {"requested": True, "exit_code": bootstrap.SCOPED_STOP_EXIT_CODE, "ok": True, "error": 0}
+        assert record["operation"] == {"owned": True, "member": True, "job_terminated": True, "job_error": None}
+        deadline = time.monotonic() + 15
+        while observed.act_operation.accounting()[0] and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert observed.act_operation.accounting()[0] == 0, "nothing is left active in the operation's job"
+        for identity in (ids, ids["grandchild"]):
+            assert work_area.owner_state(identity) == work_area.GONE, identity
+        assert sentinel.poll() is None, "an unrelated Python process is untouched"
+    finally:
+        bootstrap.clear_setup_stop()
+        for proc in launched:
+            proc.act_operation.close()
+        sentinel.kill()
+        sentinel.wait(30)
+
+
+#: Runs inside an OUTER job (as fresh_copy runs inside the qualification's): launches an inert operation through the launcher
+#: twice -- rooted in the base interpreter, and in the venv's python.exe launcher (which nests a job of its own that permits
+#: breakaway) -- and in each the operation asks for one child that breaks away from its job and one that does not. Reports
+#: what Windows answered and whether each child is a member of the OPERATION's job, then ends the operation by its job.
+_NESTED_DRIVER = r"""
+import ctypes, json, subprocess, sys, time
+from ctypes import wintypes
+from pathlib import Path
+out, fresh_copy, scripts = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+sys.path.insert(0, scripts)
+import importlib.util
+spec = importlib.util.spec_from_file_location("fc_nested", fresh_copy)
+fc = importlib.util.module_from_spec(spec); spec.loader.exec_module(fc)
+probe = ("import json, subprocess, sys\n"
+         "out = {}\n"
+         "for name, flags in (('breakaway', 0x01000000 | 0x08000000), ('plain', 0x08000000)):\n"
+         "    try:\n"
+         "        out[name] = {'pid': subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'], creationflags=flags).pid}\n"
+         "    except OSError as exc:\n"
+         "        out[name] = {'refused': getattr(exc, 'winerror', None)}\n"
+         "print(json.dumps(out)); sys.stdout.flush()\n"
+         "import time; time.sleep(120)\n")
+k = ctypes.WinDLL("kernel32", use_last_error=True)
+k.OpenProcess.restype = wintypes.HANDLE
+k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+k.IsProcessInJob.argtypes = [wintypes.HANDLE, wintypes.HANDLE, ctypes.POINTER(wintypes.BOOL)]
+k.CloseHandle.argtypes = [wintypes.HANDLE]
+report = {}
+for label, exe in (("base", getattr(sys, "_base_executable", sys.executable)), ("launcher", sys.executable)):
+    proc = fc.launch_owned([exe, "-c", probe], stdout=subprocess.PIPE, text=True)
+    said = json.loads(proc.stdout.readline())
+    entry = {"facts": proc.act_operation.facts, "root_member": proc.act_operation.holds(proc), "said": said}
+    for name, child in said.items():
+        if "pid" in child:
+            handle = k.OpenProcess(0x1000, False, child["pid"])
+            inside = wintypes.BOOL(False)
+            entry[name + "_in_operation_job"] = bool(handle) and bool(k.IsProcessInJob(handle, proc.act_operation.job.handle, ctypes.byref(inside))) and bool(inside.value)
+            if handle:
+                k.CloseHandle(handle)
+    ok, error = proc.act_operation.terminate()
+    proc.wait(30)
+    deadline = time.monotonic() + 10
+    while proc.act_operation.accounting()[0] and time.monotonic() < deadline:
+        time.sleep(0.02)
+    entry.update(terminated=ok, active_after=proc.act_operation.accounting()[0])
+    proc.act_operation.close()
+    report[label] = entry
+out.write_text(json.dumps(report))
+"""
+
+
+def test_the_operation_job_nests_inside_the_qualification_job_and_nothing_breaks_away_from_it(fc, tmp_path):
+    """Native composition (inert Python only): the launcher runs inside an outer Job Object, as ``fresh_copy`` runs inside the
+    qualification's, and the operation's own job nests in it (the outer job still counts it). Measured on HOME-PC: a process
+    directly in the operation's job is refused breakaway (ERROR_ACCESS_DENIED); the venv's python.exe launcher nests a job of
+    its own that permits breakaway, but a child that breaks away from it is still a member of the OPERATION's job -- Windows
+    keeps it in the first enclosing job that does not permit breakaway -- and ending that job ends it."""
+    common = _load("common")
+    out = tmp_path / "nested.json"
+    argv = [sys.executable, "-c", _NESTED_DRIVER, str(out), str(QUALIFICATION / "fresh_copy.py"), str(REPO_ROOT / "scripts")]
+    (tmp_path / "run").mkdir()
+    with open(tmp_path / "run" / "output.log", "wb") as output:
+        code, ended, tree = common.run_owned(argv, output, dict(os.environ), tmp_path / "run", 180)
+    if sys.platform != "win32":
+        assert code != 0 and not out.exists(), "elsewhere the operation is refused before it starts"
+        return
+    assert (code, ended) == (0, "exited"), (tmp_path / "run" / "output.log").read_bytes()[-2000:]
+    report = json.loads(out.read_text(encoding="utf-8"))
+    for label in ("base", "launcher"):
+        entry = report[label]
+        assert entry["root_member"] is True and entry["facts"]["owned_before_execution"] is True, entry
+        assert entry["plain_in_operation_job"] is True, entry
+        assert entry["terminated"] is True and entry["active_after"] == 0, entry
+    assert report["base"]["said"]["breakaway"] == {"refused": 5}, report["base"]
+    assert report["launcher"]["breakaway_in_operation_job"] is True, report["launcher"]
+    assert tree["ever"] >= 6, f"the outer job counted the nested operations too: {tree}"
+    assert tree["confirmed"] is True, tree
+
+
+def test_a_native_operation_whose_job_cannot_take_it_never_runs(fc, tmp_path):
+    """Native refusal before execution: the process is really created suspended; its assignment is refused (a stand-in for
+    a nested-job refusal), so it is ended unrun -- the file its first statement would write never appears."""
+    marker = tmp_path / "ran"
+    if sys.platform != "win32":
+        with pytest.raises(fc.OwnershipUnavailable):
+            fc.launch_owned([sys.executable, "-c", f"open({str(marker)!r}, 'w').close()"])
+        return
+    from tts import qwen3_process
+
+    jobs: list = []
+
+    def refusing():
+        operation = fc.OperationJob(qwen3_process.ProcessJob())
+        operation.assign = lambda proc: (_ for _ in ()).throw(OSError(5, "Access is denied"))
+        jobs.append(operation)
+        return operation
+
+    with pytest.raises(fc.OwnershipUnavailable, match="could not be placed"):
+        fc.launch_owned([sys.executable, "-c", f"open({str(marker)!r}, 'w').close()"], job_factory=refusing)
+    time.sleep(1.0)
+    assert not marker.exists(), "the operation never ran a statement"
+    assert jobs and jobs[0].job.handle is None, "its Job Object was released"
 
 
 def test_an_offline_arm_never_starts_a_uv_command_that_could_go_online(fc, copy):
