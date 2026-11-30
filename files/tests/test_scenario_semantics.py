@@ -1073,6 +1073,46 @@ def test_a_derivation_whose_extracted_source_is_tampered_with_is_never_proved(tm
                                             "alone: ") and fragment in record["unavailable"], record["unavailable"]
 
 
+def test_the_driver_compiles_every_candidate_module_from_its_committed_source_even_beside_valid_bytecode(tmp_path):
+    """The driver itself (no gate around it): bytecode of other source, stamped with the extracted module's own time and
+    size and placed exactly where the isolated interpreter's bytecode prefix would find it -- valid bytecode an ordinary
+    loader would execute -- is never read; the module is compiled from its committed source and recorded with its blob."""
+    import importlib.machinery  # noqa: PLC0415
+    import importlib.util  # noqa: PLC0415
+    import os  # noqa: PLC0415
+    import py_compile  # noqa: PLC0415
+    import subprocess  # noqa: PLC0415
+    import sys  # noqa: PLC0415
+
+    source_tools = _gate().candidate_source
+    repo = _candidate_repo(tmp_path / "repo")
+    tree = _git(repo, "rev-parse", "HEAD^{tree}").strip()
+    extracted, prefix = tmp_path / "src", tmp_path / "pyc"
+    manifest = source_tools.extract(repo, tree, extracted)
+    module = (extracted / "scripts" / "metadata.py").resolve()
+    other = tmp_path / "other.py"
+    text = b'VALUE = "planted"'
+    other.write_bytes(text + b" " * (module.stat().st_size - len(text) - 1) + b"\n")
+    os.utime(other, (module.stat().st_atime, module.stat().st_mtime))
+    saved = sys.pycache_prefix
+    sys.pycache_prefix = str(prefix)
+    try:
+        target = importlib.util.cache_from_source(str(module))
+    finally:
+        sys.pycache_prefix = saved
+    os.makedirs(os.path.dirname(target))
+    py_compile.compile(str(other), cfile=target, doraise=True)
+    loader = importlib.machinery.SourceFileLoader("metadata", str(module))
+    stamped = loader.get_data(target)
+    assert importlib.util.MAGIC_NUMBER == stamped[:4] and int.from_bytes(stamped[8:12], "little") == int(module.stat().st_mtime)
+    proc = subprocess.run([sys.executable, *source_tools.ISOLATION, "-X", f"pycache_prefix={prefix}",
+                           str(extracted.joinpath(*source_tools.DRIVER.split("/"))), FIXTURE_RUNNER],
+                          cwd=tmp_path, capture_output=True, text=True, timeout=120)
+    report = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert report["answer"]["assets"]["value"] == "committed", report["answer"]
+    assert report["provenance"]["executed"]["scripts/metadata.py"] == manifest["scripts/metadata.py"]
+
+
 @pytest.mark.parametrize("runner, fragment", [
     ("qualification/unavailable.py", "the candidate's metadata does not give it: the contracts do not give it"),
     ("qualification/raises.py", "the candidate's metadata does not give it: RuntimeError: no lock identity"),

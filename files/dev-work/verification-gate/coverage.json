@@ -29511,6 +29511,10 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_scenario_semantics.py::test_the_real_candidates_expectation_is_derived_complete_in_a_disposable_repository"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_the_driver_compiles_every_candidate_module_from_its_committed_source_even_beside_valid_bytecode"
           }
         ]
       },
