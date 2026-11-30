@@ -2443,77 +2443,111 @@ def _put(record: dict, dotted: str, value) -> None:
     record[keys[-1]] = value
 
 
-class _ExactEvidence:
-    """A complete, valid evidence folder of one exact scenario, built from the real policy's contract. Each test changes one
-    thing and asks the gate's own validator (``verify.scenario_evidence_problems``) what it makes of it."""
+def _ExactEvidence(root: Path, name: str, **options):
+    """A complete, internally consistent evidence folder of one exact scenario, in the schema its runner writes, built from
+    the real policy's contract (``qualification_evidence``: v0.8.2 Phase 9B-1S replaced the placeholder identity sections and
+    contract-field-only child results the independent review found accepted). Each test changes one thing and asks the gate's
+    own validator (``verify.scenario_evidence_problems``) what it makes of it."""
+    import qualification_evidence  # noqa: PLC0415 - files/tests support module
 
-    def __init__(self, root: Path, name: str) -> None:
-        runstore = _gate_module().runstore
+    evidence = qualification_evidence.build(root, name, _exact_requires(name), **options)
 
-        self.name, self.requires = name, _exact_requires(name)
-        self.exact = self.requires["exact"]
-        self.folder = root / "run" / "qualification"
-        self.folder.mkdir(parents=True)
-        self.context = {"head": _EXACT_HEAD, "tree": _EXACT_TREE, "policy_sha256": _EXACT_POLICY, "platform": self.exact["platform"]}
-        self.identity = {"scenario": name, "platform": self.exact["platform"], "head": _EXACT_HEAD, "tree": _EXACT_TREE,
-                         "policy_sha256": _EXACT_POLICY}
-        if "archive" in self.exact.get("identity", []):
-            archive = self.folder / "package" / "Audiobook-Creation-Tool-Windows.zip"
-            archive.parent.mkdir()
-            archive.write_bytes(b"an inert stand-in for the packaged archive")
-            self.identity["archive"] = {"archive": archive.name, "sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
-                                        "commit": _EXACT_HEAD, "tree": _EXACT_TREE, "members": 3,
-                                        "candidate_binding": {"matched": None, "detail": "no candidate yet"}}
-        if "offline_boundary" in self.exact.get("identity", []):
-            self.identity["offline_boundary"] = {"name": "inert", "proved": True,
-                                                 "controls": {c: "denied" for c in self.exact["offline_boundary_controls"]}}
-        for other in [s for s in self.exact.get("identity", []) if s not in ("archive", "offline_boundary")]:
-            self.identity[other] = {"recorded": "an inert stand-in"}
-        self.runs = [{"label": label, "exit": 0, "ended": "exited", "seconds": 1.0, "folder": label} for label in self.exact["runs"]]
-        self.results = {}
-        for label, spec in self.exact["runs"].items():
-            result: dict = {}
-            for key, value in spec.items():
-                _put(result, key, value[0] if isinstance(value, list) else value)
-            self.results[label] = result
-        self.checks = [{"name": name, "status": "PASS", "detail": ""} for name in runstore.contract_checks(self.exact)]
-        # A condition that reads another child's result (Scenario C's route): the complete record takes the branch on which
-        # the conditional child and its check are required, and records both.
-        for item, condition in {**self.exact.get("conditional_checks", {}), **self.exact.get("conditional_runs", {})}.items():
-            if isinstance(condition, dict):
-                _put(self.results[condition["run"]], condition["field"], condition["equals"])
-                if item in self.exact.get("conditional_checks", {}):
-                    self.checks.append({"name": item, "status": "PASS", "detail": ""})
-        self.raw: dict = {}  # label -> bytes written instead of the result
-
-    def drop_run(self, label: str) -> None:
-        self.runs = [run for run in self.runs if run["label"] != label]
-        self.results.pop(label, None)
-
-    def drop_check(self, name: str) -> None:
-        self.checks = [check for check in self.checks if check["name"] != name]
-
-    def write(self) -> dict:
-        shutil.rmtree(self.folder / "runs", ignore_errors=True)
-        (self.folder / "identity.json").write_text(json.dumps(self.identity), encoding="utf-8")
-        (self.folder / "runs.json").write_text(json.dumps(self.runs), encoding="utf-8")
-        for label, result in self.results.items():
-            (self.folder / "runs" / label).mkdir(parents=True)
-            target = self.folder / "runs" / label / "result.json"
-            target.write_bytes(self.raw[label]) if label in self.raw else target.write_text(json.dumps(result), encoding="utf-8")
-        return {"scenario": self.name, "status": "PASS", "reason": "every case passed", "runs": len(self.runs), "checks": self.checks}
-
-    def problems(self, verify=None, verdict=None) -> list[str]:
+    def problems(verify=None, verdict=None) -> list[str]:
         verify = verify or _gate_module()
-        written = self.write()
-        return verify.scenario_evidence_problems(self.name, written if verdict is None else verdict, self.folder, _EXACT_HEAD,
-                                                 self.requires, context=self.context)
+        written = evidence.write()
+        return verify.scenario_evidence_problems(name, written if verdict is None else verdict, evidence.folder, _EXACT_HEAD,
+                                                 evidence.requires, context=evidence.context)
+
+    evidence.problems = problems
+    return evidence
 
 
 @pytest.mark.parametrize("name", EXACT_SCENARIOS)
 def test_a_complete_exact_scenario_evidence_is_accepted(tmp_path, name):
     evidence = _ExactEvidence(tmp_path, name)
     assert evidence.problems() == []
+
+
+# v0.8.2 Phase 9B-1S, finding 9B-1F-A1: the independent reproductions. Every required check name and child label is present
+# and PASS, each child ended cleanly with its contract's listed fields; the records contradict themselves. Structure alone
+# accepted both; the semantic contract refuses each for its actual defect, at the gate and from sealed evidence.
+def _codex_fresh_windows(evidence) -> None:
+    stop = evidence.results["B-stop"]["stop"]
+    stop.update(outcome="exited-independently")
+    stop["production"].update(running=False)
+    evidence.results["B-stop"]["readiness"].update(receipt=True, import_proof=True)
+    tree = next(run for run in evidence.runs if run["label"] == "B-stop")["tree"]
+    tree.update(confirmed=False, left_running=1, ended_by_runner=False, problem="")
+
+
+def _codex_optional_engines(evidence) -> None:
+    voices = evidence.identity["prerequisites"]["voices"]
+    voices["Qwen3 - Ryan"].update(readiness="the model is not installed", registered_for="kokoro")
+    evidence.identity["prerequisites"]["receipts"]["qwen3-engine"]["receipt_problem"] = (
+        "it was installed for a different version of its package lock")
+    evidence.identity["prerequisites"]["receipts_after"] = json.loads(json.dumps(evidence.identity["prerequisites"]["receipts"]))
+    entry = next(iter(evidence.identity["protected"]["pinned"].values()))
+    entry["after"] = {"size": entry["before"]["size"], "sha256": "not-a-digest"}
+    first = evidence.results["kokoro-kokoro-female-default-heart-en-us"]
+    first.update(finished=True, state="SUCCEEDED", succeeded=1, failed=1, outputs=[],
+                 network_attempts=[{"event": "socket.connect", "address": "('192.0.2.1', 443)"}])
+
+
+_CODEX = {
+    "fresh-windows": (_codex_fresh_windows, ("B-stop", "exited-independently", "readiness was published",
+                                             "still running when it ended")),
+    "optional-engines": (_codex_optional_engines, ("Qwen3 - Ryan", "would not run it", "different version of its package lock",
+                                                   "not-a-digest", "failed 1", "0 outputs", "network")),
+}
+
+
+@pytest.mark.parametrize("name", EXACT_SCENARIOS)
+def test_the_independent_contradictory_records_are_refused_for_their_actual_defects(tmp_path, name):
+    evidence = _ExactEvidence(tmp_path, name)
+    damage, fragments = _CODEX[name]
+    damage(evidence)
+    found = "\n".join(evidence.problems())
+    for fragment in fragments:
+        assert fragment in found, (fragment, found)
+    assert not any(word in found for word in ("duplicate", "required checks are missing", "contract does not name")), \
+        "refused for what the records say, not for their structure"
+
+
+def _sealed_run(tmp_path: Path, name: str, *, damage=None, requires=None, **options):
+    """A run directory sealed exactly as the gate seals one (``runstore.RunRecord``: start, log, marker, artifact manifest
+    with every hash, result seal), holding one qualification of *name* that the gate recorded PASS under *requires* (default:
+    the current policy's contract) with a clean outer stage and its named PASS checks. Returns ``(directory, evidence)``."""
+    import qualification_evidence  # noqa: PLC0415 - files/tests support module
+
+    evidence = _ExactEvidence(tmp_path, name, **options)
+    if damage is not None:
+        damage(evidence)
+    return qualification_evidence.seal(_gate_module().runstore, evidence, requires=requires), evidence
+
+
+@pytest.mark.parametrize("name", EXACT_SCENARIOS)
+def test_a_complete_sealed_exact_scenario_reads_pass_through_the_public_reader(tmp_path, name):
+    runstore = _gate_module().runstore
+
+    directory, _evidence = _sealed_run(tmp_path, name)
+    status = runstore.read_run_status(directory)
+    assert status["status"] == "PASS" and status["problems"] == [], status["problems"]
+
+
+@pytest.mark.parametrize("name", EXACT_SCENARIOS)
+def test_the_independent_contradictory_records_read_back_sealed_are_invalid(tmp_path, name):
+    """The same records sealed as the gate seals them (normal artifact hashes, the result seal, clean outer stage, named PASS
+    checks), read through the public retained reader (``runstore.read_run_status``, what ``verify.py --status`` prints):
+    INVALID, for the same defects."""
+    runstore = _gate_module().runstore
+
+    damage, fragments = _CODEX[name]
+    directory, _evidence = _sealed_run(tmp_path, name, damage=damage)
+    status = runstore.read_run_status(directory)
+    found = "\n".join(status["problems"])
+    assert status["status"] == "INVALID", status
+    for fragment in fragments:
+        assert fragment in found, (fragment, found)
 
 
 @pytest.mark.parametrize("name", EXACT_SCENARIOS)
@@ -2567,7 +2601,9 @@ _FRESH_WINDOWS_DAMAGE = {
     "archive-commit": (lambda e: e.identity["archive"].update(commit="d" * 40), "archive"),
     "archive-tree": (lambda e: e.identity["archive"].update(tree="e" * 40), "archive"),
     "archive-escape": (lambda e: e.identity["archive"].update(archive="../outside.zip"), "archive"),
-    "archive-missing-file": (lambda e: (e.folder / "package" / e.identity["archive"]["archive"]).unlink(), "archive"),
+    # The builder writes the archive with every write (qualification_evidence): it is withdrawn there and on disk.
+    "archive-missing-file": (lambda e: (e.files.pop(f"package/{e.identity['archive']['archive']}"),
+                                        (e.folder / "package" / e.identity["archive"]["archive"]).unlink()), "archive"),
     "archive-unbound-candidate": (lambda e: e.identity["archive"]["candidate_binding"].update(matched=False), "candidate"),
     "contradicted-install": (lambda e: e.results["A-install"].update(ok=False), "A-install"),
     "contradicted-mode": (lambda e: e.results["B-install"].update(mode="repair"), "B-install"),
@@ -2635,6 +2671,8 @@ def test_an_expected_product_refusal_in_a_child_that_ran_cleanly_is_valid_eviden
 def test_an_approved_conditional_check_is_accepted_only_with_its_condition(tmp_path):
     evidence = _ExactEvidence(tmp_path, "fresh-windows")
     evidence.identity["archive"]["candidate_binding"] = {"matched": True, "detail": "byte-identical"}
+    # v0.8.2 Phase 9B-1S: the runner writes the binding to package/package.json as well; the two copies must agree.
+    evidence.files["package/package.json"] = json.dumps(evidence.identity["archive"]).encode()
     evidence.checks.append({"name": "package: the archive is byte-identical to this commit's release candidate", "status": "PASS"})
     assert evidence.problems() == []
 
@@ -2642,17 +2680,20 @@ def test_an_approved_conditional_check_is_accepted_only_with_its_condition(tmp_p
 _LAUNCH_PATH_CHECK = "C: as its message says, the application still opens: the launcher builds all six tools with no error"
 
 
-@pytest.mark.parametrize("route", ["repair", "first-run"])
-def test_scenario_c_off_the_launch_path_is_complete_without_its_tools_child_and_check(tmp_path, route):
+@pytest.mark.parametrize("route, state", [("repair", "nonrunnable"), ("first-run", "absent")], ids=["repair", "first-run"])
+def test_scenario_c_off_the_launch_path_is_complete_without_its_tools_child_and_check(tmp_path, route, state):
     """v0.8.2 Phase 9B-1F: the launcher opens the application on an unfinished installation only on its launch path. When the
     state setup left routes the next start to a first run or a repair, C-tools never runs and its check is never recorded:
-    that evidence is complete. On the launch path both are required (the complete record above)."""
-    evidence = _ExactEvidence(tmp_path, "fresh-windows")
-    assert evidence.results["C-offline"]["environment"]["route"] == "launch-only" and evidence.problems() == []
-    evidence.results["C-offline"]["environment"]["route"] = route
-    evidence.drop_run("C-tools")
-    evidence.drop_check(_LAUNCH_PATH_CHECK)
+    that evidence is complete. On the launch path both are required (the complete record above). v0.8.2 Phase 9B-1S: the
+    route is the one the state's own facts give, so the off-path record is built from such a state, not by renaming the
+    route; a launch-path child recorded there anyway is refused."""
+    assert _ExactEvidence(tmp_path / "launch", "fresh-windows").problems() == []
+    evidence = _ExactEvidence(tmp_path / "off", "fresh-windows", c_state=state)
+    assert evidence.results["C-offline"]["environment"]["route"] == route and "C-tools" not in evidence.results
+    assert _LAUNCH_PATH_CHECK not in [check["name"] for check in evidence.checks]
     assert evidence.problems() == []
+    evidence.checks.append({"name": _LAUNCH_PATH_CHECK, "status": "PASS"})
+    assert any(_LAUNCH_PATH_CHECK in problem for problem in evidence.problems())
 
 
 def test_a_contract_never_lists_a_check_or_a_child_twice_and_names_its_conditions():
@@ -2732,10 +2773,12 @@ def test_exact_scenario_cannot_read_through_a_junction_at_its_evidence_root(tmp_
             link.rmdir()
 
 
-def _sealed_exact(tmp_path: Path, name: str, *, contract: bool = True, artifacts=None):
+def _sealed_exact(tmp_path: Path, name: str, *, contract: bool = True, artifacts=None, damage=None):
     """A sealed qualification record as the gate writes it, beside the evidence of *name* (results only: what the reader
-    of retained evidence, ``runstore._scenario_problems``, is given)."""
+    of retained evidence, ``runstore._scenario_problems``, is given). *damage* changes the evidence before it is sealed."""
     evidence = _ExactEvidence(tmp_path, name)
+    if damage is not None:
+        damage(evidence)
     verdict = evidence.write()
     (evidence.folder / "verdict.json").write_text(json.dumps(verdict), encoding="utf-8")
     directory = evidence.folder.parent

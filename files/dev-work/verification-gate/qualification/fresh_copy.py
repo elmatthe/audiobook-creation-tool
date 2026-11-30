@@ -31,6 +31,13 @@ v0.8.2 Phase 9B-1 (independent finding 9A-01), the uv-era contract, and Phase 9B
   derived from the launcher's own inputs (:func:`launcher_route`); ``--mode next-start`` follows that route, as
   ``Setup_and_Run-audiobook-creation-tool.bat`` would: first-run setup, the environment repair, or the launch path's
   reconciliation -- headless constituents, never the desktop launch.
+
+v0.8.2 Phase 9B-1S (findings 9B-1F-A1, B1, B3): the classification, the route and the stop's outcome are the semantic
+contract's own predicates (``helpers/scenario_semantics.py``), which the gate and the reader of sealed evidence apply again
+to this record. Every event carries its order (``seq``); a uv command records production's own reading of its output
+(``cache_miss``: the marker of ``bootstrap._OFFLINE_MISSING_MARKERS`` it matched, and the line), and a download question
+names the uv command it followed (``after_uv``), so the intended package-cache miss and the question it leads to are
+proved in order, not by their co-occurrence.
 """
 
 from __future__ import annotations
@@ -46,6 +53,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 CHECKOUT = HERE.parents[3]
+sys.path.insert(0, str(HERE.parent))
+from helpers import scenario_semantics  # noqa: E402  (standard library only: the semantic contract's own predicates)
 
 
 def process_identity(proc) -> dict | None:
@@ -112,49 +121,11 @@ def summary(argv, env) -> dict:
 
 
 #: :func:`stop_outcome`'s one answer that proves the interruption; every other answer names why it is not proved.
-TERMINATED = "terminated"
-#: What the production stop's record says ending the tree did, when it did end it (``bootstrap._end_owned_pip``).
-_TREE_ENDED = "taskkill ended the tree"
-
-
-def stop_outcome(stop: dict) -> str:
-    """What the stop of the observed base sync established, from the record alone (v0.8.2 Phase 9B-1F). One of:
-
-    ``unobserved`` (the sync was never seen registered and running), ``ownership-unknown`` (its identity could not be read,
-    or the identity read after it ended is not the one seen), ``ended-before-stop`` (it had exited when seen), ``not-delivered``
-    (the production stop was not asked, raised, or found nothing registered), ``changed-registration`` (another process was
-    registered by the time it was asked: nothing was ended), ``exited-independently`` (it ended on its own at the request
-    boundary: the production stop found it exited, or taskkill found no such process), ``termination-failed`` (ending the tree
-    reported a failure and the fallback kill was not needed or did not work), ``termination-unconfirmed`` (no exit status was
-    read from its handle), ``completed`` (it exited 0: the sync finished, nothing was interrupted), ``not-reported-stopped``
-    (the runner did not answer ``PIP_STOPPED``), or :data:`TERMINATED`: the observed operation, by its own identity, was
-    ended by that request and setup's runner reported it stopped."""
-    if not isinstance(stop, dict) or not stop.get("observed"):
-        return "unobserved"
-    if stop.get("owned_by_setup") is not True:
-        return "ownership-unknown"
-    if stop.get("running_when_seen") is not True:
-        return "ended-before-stop"
-    production = stop.get("production") if isinstance(stop.get("production"), dict) else {}
-    if stop.get("requested") is not True or "error" in production or production.get("registered") is not True:
-        return "not-delivered"
-    if production.get("same") is not True:
-        return "changed-registration"
-    end = str(production.get("end") or "")
-    if production.get("running") is not True or end.startswith(("taskkill found no such process", "already exited")):
-        return "exited-independently"
-    if not (end.startswith(_TREE_ENDED) or end.endswith("; killed")):
-        return "termination-failed"
-    if not stop.get("identity") or stop.get("identity_after") != stop.get("identity"):
-        return "ownership-unknown"
-    code = stop.get("exit_code")
-    if type(code) is not int:
-        return "termination-unconfirmed"
-    if code == 0:
-        return "completed"
-    if stop.get("runner_stopped_code") is None or stop.get("runner_answered") != stop.get("runner_stopped_code"):
-        return "not-reported-stopped"
-    return TERMINATED
+TERMINATED = scenario_semantics.TERMINATED
+#: What the stop of the observed base sync established, from the record alone (v0.8.2 Phase 9B-1S: the semantic contract's
+#: own predicate, operation-bound -- the production stop's termination of that very handle with
+#: ``bootstrap.SCOPED_STOP_EXIT_CODE``, the same code read back through it, the same identity before and after).
+stop_outcome = scenario_semantics.stop_outcome
 
 
 class RunnerSeam:
@@ -196,25 +167,33 @@ class RunnerSeam:
         entry = summary(command, env)
         entry["base_sync"] = is_base_sync(command, env, self.copy, self._uv_exe())
         self.commands.append(entry)
-        self.events.append({"uv": entry})
+        self.events.append({"seq": len(self.events), "uv": entry})
         if self.offline and not entry["offline"]:
             self.refused.append(entry)
             entry.update(refused=True, answer=-1)
             log("  [qualification] refused: an offline arm never runs a uv command that may go online.")
             return -1
+        said: list = []
+
+        def heard(line):
+            said.append(str(line))
+            log(line)
+
         intended = self.stop_bound_s is not None and not self.stop and entry["base_sync"]
         if not intended:
-            entry["answer"] = self._real(command, env, log)
+            entry["answer"] = self._real(command, env, heard)
+            entry["cache_miss"] = self.cache_miss(said)
             return entry["answer"]
         self.stop.update(intended=entry, began=round(time.monotonic(), 3))
         self._watcher = threading.Thread(target=self._watch, args=([str(part) for part in command],), name="fresh-copy-stop",
                                          daemon=True)
         self._watcher.start()
         try:
-            result = self._real(command, env, log)
+            result = self._real(command, env, heard)
         finally:
             self._done.set()  # the sync is over: a watcher that has not seen it running never will
         entry["answer"] = result
+        entry["cache_miss"] = self.cache_miss(said)
         self.stop["runner_answered"] = result
         self.stop["runner_stopped_code"] = getattr(self.bootstrap, "PIP_STOPPED", None)
         self._watcher.join(5.0)
@@ -227,6 +206,16 @@ class RunnerSeam:
             self.stop["identity_after"] = self.identity(observed)
         self.stop["outcome"] = stop_outcome(self.stop)
         return result
+
+    def cache_miss(self, lines: list) -> dict:
+        """Production's own reading of one uv command's output (``bootstrap.sync_base_packages``): whether a line holds one
+        of ``bootstrap._OFFLINE_MISSING_MARKERS`` -- uv needed a file its cache does not hold -- and which, in which line."""
+        markers = tuple(getattr(self.bootstrap, "_OFFLINE_MISSING_MARKERS", ()))
+        for line in lines:
+            for marker in markers:
+                if marker in line.lower():
+                    return {"recognized": True, "marker": marker, "line": line[:400]}
+        return {"recognized": False, "marker": None, "line": None}
 
     def _watch(self, command: list) -> None:
         deadline = time.monotonic() + float(self.stop_bound_s)
@@ -290,7 +279,8 @@ class ConsentSeam:
 
     def _ask(self, log, why: str) -> bool:
         self.asked.append(str(why)[:200])
-        self.events.append({"consent": str(why)[:200], "answer": self.answer})
+        after = next((event.get("seq") for event in reversed(self.events) if "uv" in event), None)
+        self.events.append({"seq": len(self.events), "consent": str(why)[:200], "answer": self.answer, "after_uv": after})
         log("  [qualification] download " + ("allowed (the scenario answered Yes)." if self.answer else
                                             "refused: this arm is offline; nothing was downloaded."))
         return self.answer
@@ -337,35 +327,12 @@ def readiness_published(bootstrap) -> dict:
             "receipt_home": ((receipt or {}).get("interpreter") or {}).get("home")}
 
 
-#: The states a setup can leave the environment in (:func:`classify_environment`).
-ENVIRONMENT_STATES = ("absent", "nonrunnable", "missing-packages", "unproved-files", "ready")
-#: What Setup_and_Run-audiobook-creation-tool.bat does next (:func:`launcher_route`).
-ROUTES = ("first-run", "repair", "launch-only")
-
-
-def classify_environment(facts: dict) -> str:
-    """The environment a setup left, from what was observed of it: ``absent`` (no ``.venv``), ``nonrunnable`` (its interpreter
-    is missing or does not run with ``ssl``), ``missing-packages`` (it runs, the required packages are not all there),
-    ``unproved-files`` (the packages are there, the receipt, its currency or the import proof is not), or ``ready`` (all of
-    it). File presence alone, or imports that happen to work, are never ``ready``."""
-    if not facts.get("venv"):
-        return "absent"
-    if not facts.get("python") or facts.get("runs") is not True:
-        return "nonrunnable"
-    if facts.get("modules_present") is not True:
-        return "missing-packages"
-    readiness = facts.get("readiness") if isinstance(facts.get("readiness"), dict) else {}
-    proved = all(readiness.get(key) is True for key in ("receipt", "current", "import_proof"))
-    return "ready" if proved else "unproved-files"
-
-
-def launcher_route(python_exists: bool, venv_check) -> str:
-    """What ``Setup_and_Run-audiobook-creation-tool.bat`` does next, from its own two inputs: no ``.venv\\Scripts\\python.exe``
-    is a first run (stage 0, then ``bootstrap.py``); a ``--venv-check`` that does not answer 0 -- the interpreter failing to
-    start included -- is a repair (``--repair-venv`` on the app's own Python); 0 is the launch path (``--launch-only``)."""
-    if not python_exists:
-        return "first-run"
-    return "launch-only" if venv_check == 0 else "repair"
+#: The states a setup can leave the environment in, what Setup_and_Run-audiobook-creation-tool.bat does next, and how
+#: each is derived from what was observed: the semantic contract's own (v0.8.2 Phase 9B-1S).
+ENVIRONMENT_STATES = scenario_semantics.ENVIRONMENT_STATES
+ROUTES = scenario_semantics.ROUTES
+classify_environment = scenario_semantics.classify_environment
+launcher_route = scenario_semantics.launcher_route
 
 
 def environment_facts(bootstrap) -> dict:
@@ -448,6 +415,9 @@ def main() -> int:
             return lambda step, message: steps.append([step, message, round(time.monotonic() - began, 1)])
 
         if args.mode in ("install", "repair"):
+            from shared import uv_runner
+
+            record["uv_exe"] = str(uv_runner.uv_exe(copy))
             steps: list = []
             if args.mode == "install":
                 ok, final = bootstrap.run_setup(progress(steps), bootstrap.LOG)

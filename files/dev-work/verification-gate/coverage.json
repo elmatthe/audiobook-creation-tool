@@ -27156,6 +27156,30 @@
           ]
         },
         {
+          "path": "files/dev-work/verification-gate/helpers/scenario_semantics.py",
+          "symbols": [
+            "validate",
+            "Evidence",
+            "classify_environment",
+            "launcher_route",
+            "environment_problems",
+            "readiness_problems",
+            "tree_problems",
+            "offline_problems",
+            "stop_outcome",
+            "stop_problems",
+            "cache_miss_problems",
+            "next_start_problems",
+            "route_problems",
+            "protected_problems",
+            "reading_problem",
+            "length_problem",
+            "speech_problem",
+            "ending_problem",
+            "downloaded_problem"
+          ]
+        },
+        {
           "path": "files/dev-work/verification-gate/helpers/pytest_reports.py",
           "symbols": []
         },
@@ -27207,7 +27231,9 @@
             "cache_miss_problems",
             "route_problems",
             "Fresh.act",
-            "Fresh.third"
+            "Fresh.third",
+            "next_start_problems",
+            "environment_problems"
           ]
         },
         {
@@ -27223,7 +27249,8 @@
             "AcquisitionSeam",
             "classify_environment",
             "launcher_route",
-            "environment_facts"
+            "environment_facts",
+            "RunnerSeam.cache_miss"
           ]
         },
         {
@@ -27269,12 +27296,14 @@
         "The Windows qualification adapters are the uv-era ones (v0.8.2 Phase 9B-1, independent findings 9A-01 and 9A-06), proved with inert layouts and stand-ins only, never as a qualification PASS. fresh-windows: the archive is built by the packager's supported interfaces (uncommitted_changes, resolve_commit, select, write_archive, validate_archive; no retired private one, no scripts/requirements.txt) and audited against an expectation derived independently from the commit's own tree, with rules of its own for what may never ship (an environment, cache, model, test, plan or private file; scripts/tts/engines ships), the commit's own version, the six sanctioned recordings per cloned engine, the CRLF executable launcher and every registry engine's project and lock; its SHA-256 is recorded with the commit and bound to the commit's release candidate when one exists; stage 0's answer is resolved against the extracted copy and accepted only as the copy's own present managed interpreter, reached through no link inside it; offline arms refuse every connection, every download question and every uv command without --offline; the stop is asked of the production stop only once the copy's own base uv sync is seen running as a process setup started, and is judged on the runner's own answer, the end of everything setup started and no readiness published. optional-engines: each engine is the environment the application itself selects, this version's .venv-engines/<engine>, ready by the application's own check with its interpreter present; an earlier version's engine is BLOCKED, never qualified in its place, and the selected environment is what is fingerprinted. Each scenario's pass_requires states exactly the checks its runner records on a pass.",
         "fresh-windows and optional-engines are judged by exact contracts (v0.8.2 Phase 9B-1F, the independent Phase 9B-1 re-verification): the policy names every check and every child run; a PASS needs each required check exactly once and passed, no check or child the contract does not name, a conditional check exactly when its condition holds, every child exited 0 under its own safe label with a readable result showing the outcome the contract states for it (a product refusal a cleanly finished child recorded is valid evidence, a child that timed out or failed is not), and an identity naming the scenario, platform, HEAD, Git tree and policy the gate measured, with fresh-windows' Windows archive rehashed inside its own folder. The gate and the reader of retained evidence apply the one validator (runstore.exact_scenario_problems); the applied contract is sealed with the result, and a PASS sealed without it, or under another contract, stays a historical record that qualifies nothing now (runstore.qualification_eligibility, the evidence ledger and --status --require-current).",
         "fresh-windows' offline arms and Scenario C (v0.8.2 Phase 9B-1F, Group B): B's stop is credited only as fresh_copy.stop_outcome 'terminated' -- the copy's base sync seen running under its handle-read identity, ended by bootstrap.request_setup_stop scoped to that very Popen (a pip registered in its place is never ended), the same identity read again with a nonzero exit, and the runner answering PIP_STOPPED; every other outcome (unobserved, ownership-unknown, ended-before-stop, not-delivered, changed-registration, exited-independently, termination-failed, termination-unconfirmed, completed, not-reported-stopped) fails it by name. Each step runs as a job-owned child and nothing it started may outlive it, by the Job Object's own accounting (common.owned_tree: a console host may end within a recorded settle bound; anything still active is ended and the job proved empty, and the step still fails). Offline arms refuse direct acquisition routes and setup's standing consent, name an unresolvable proxy, refuse loopback services of other processes, and run only inside a proved per-run offline boundary: none is approved, so the scenario is BLOCKED before anything is packaged or downloaded (common.offline_boundary). Scenario C credits only the intended package-cache miss at the base sync, classifies the state setup left, follows the launcher's own route (first run, repair or launch path), and requires recovery ready by every proof; C-tools and its check are required exactly when C-offline's environment.route is the launch path (runstore conditional_runs and result conditions, judged by condition_problem).",
-        "optional-engines' exact prerequisites and content integrity (v0.8.2 Phase 9B-1F, Group C): the six voices are resolved through the voice registry and asked of the panel's own epub2tts_gui.voice_readiness with its own seams; the exact files each voice loads come from the production contracts that pin them (tts.model_assets for Kokoro and Chatterbox Turbo, the Qwen3 manifest, chatterbox_synth and qwen3_runtime for the reference recordings), plus Chatterbox's conditionals cache by its own content; a missing, linked, irregular or resized file or a refused voice is BLOCKED before anything is read in full or started, and the samples run only inside a proved per-run offline boundary (none approved, so BLOCKED). Every protected file is read in full and held to its pinned SHA-256 before the run (damage is BLOCKED) and read again after it; the structural inventory (names and sizes, unreadable entries named) and the content check are separate checks; identity.json records the boundary proof, the prerequisites (engine, interpreter, readiness, files, receipts) and every protected reading, and the contract requires each section."
+        "optional-engines' exact prerequisites and content integrity (v0.8.2 Phase 9B-1F, Group C): the six voices are resolved through the voice registry and asked of the panel's own epub2tts_gui.voice_readiness with its own seams; the exact files each voice loads come from the production contracts that pin them (tts.model_assets for Kokoro and Chatterbox Turbo, the Qwen3 manifest, chatterbox_synth and qwen3_runtime for the reference recordings), plus Chatterbox's conditionals cache by its own content; a missing, linked, irregular or resized file or a refused voice is BLOCKED before anything is read in full or started, and the samples run only inside a proved per-run offline boundary (none approved, so BLOCKED). Every protected file is read in full and held to its pinned SHA-256 before the run (damage is BLOCKED) and read again after it; the structural inventory (names and sizes, unreadable entries named) and the content check are separate checks; identity.json records the boundary proof, the prerequisites (engine, interpreter, readiness, files, receipts) and every protected reading, and the contract requires each section.",
+        "fresh-windows and optional-engines are judged by semantic contracts too (v0.8.2 Phase 9B-1S, the independent Phase 9B-1F re-verification, finding 9B-1F-A1): each exact contract names its semantic identity (fresh-windows/1, optional-engines/1) and runstore.exact_scenario_problems applies helpers/scenario_semantics.validate -- pure predicates the runners share -- to the retained facts, both when the gate first judges the scenario and when the public reader judges sealed evidence. Every claim is derived again from the children's own records, the runner's recorded observations (check facts), the archive, the samples, the source texts and identity.json: a contradiction refuses the PASS whatever its label says, a check no rule judges refuses it, an unknown semantic identity or malformed facts are controlled diagnostics, and a PASS sealed under the Revision 27 contract (no semantic identity) stays historical and cannot qualify the current candidate. B's stop is credited only when the scoped production stop terminated that very operation with SCOPED_STOP_EXIT_CODE and the held handle reports exactly that code under the same complete identity (anything else is named: unresolved, never accepted); Scenario C's failure only as production's own cache-miss diagnosis of that base sync followed directly by the refused question it leads to (ordered events, no online sync anywhere); the next start by the state it found (unproved files hold importable packages and are still unfinished), the launcher's route and its readiness proofs; optional-engines' protected files by a walk from the application folder that follows no reparse point and two complete readings kept in identity.json, with the conditionals cache inventoried apart before and after."
       ],
       "selection": [
         "files/tests/test_verification_gate_contract.py",
         "files/tests/test_verify_evidence.py",
-        "files/tests/test_windows_qualification_adapters.py"
+        "files/tests/test_windows_qualification_adapters.py",
+        "files/tests/test_scenario_semantics.py"
       ],
       "journeys": [],
       "verification": {
@@ -28414,6 +28443,110 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_verification_gate_contract.py::test_optional_engines_evidence_must_record_its_prerequisites_and_its_protected_files_readings[protected]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_the_independent_contradictory_records_are_refused_for_their_actual_defects[fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_the_independent_contradictory_records_are_refused_for_their_actual_defects[optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_a_complete_sealed_exact_scenario_reads_pass_through_the_public_reader[fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_a_complete_sealed_exact_scenario_reads_pass_through_the_public_reader[optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_the_independent_contradictory_records_read_back_sealed_are_invalid[fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_the_independent_contradictory_records_read_back_sealed_are_invalid[optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_complete_consistent_evidence_is_accepted_live_and_sealed[fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_complete_consistent_evidence_is_accepted_live_and_sealed[optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_scenario_c_is_complete_on_every_route_including_unproved_files_with_importable_packages[absent]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_scenario_c_is_complete_on_every_route_including_unproved_files_with_importable_packages[nonrunnable]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_scenario_c_is_complete_on_every_route_including_unproved_files_with_importable_packages[unproved-files]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-unrelated-exit]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-no-creation-identity]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[stop-target-mismatch]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[cache-miss-unrelated-exit]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed[cache-miss-unrelated-consent]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_optional_engines_fact_that_contradicts_its_claim_is_refused_live_and_sealed[cache-link-after-the-run]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_every_check_a_verdict_holds_must_be_judged_by_a_semantic_rule"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_unknown_semantic_contract_and_malformed_facts_are_controlled_diagnostics"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_pass_sealed_under_the_revision_27_contract_stays_historical_and_cannot_qualify"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_the_semantic_constants_are_held_to_their_production_sources"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_refused_scoped_termination_is_never_an_interruption[exit-23-before-the-stop]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_exit_code_that_is_not_the_scoped_stops_own_is_unresolved_never_an_interruption"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_real_seams_record_the_cache_miss_and_the_question_it_leads_to_in_order"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_only_the_intended_package_cache_miss_is_credited_as_scenario_cs_failure[unrelated-exit]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_only_the_intended_package_cache_miss_is_credited_as_scenario_cs_failure[unrelated-question]"
           }
         ]
       },

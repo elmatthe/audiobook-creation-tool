@@ -70,6 +70,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import common  # noqa: E402
 import fresh_copy  # noqa: E402
+from helpers import scenario_semantics  # noqa: E402  (fresh_copy put the gate's folder on the path)
 
 REPO = common.REPO_ROOT
 BAT = "Setup_and_Run-audiobook-creation-tool.bat"
@@ -98,7 +99,7 @@ FORBIDDEN_SUFFIXES = (".command", ".pyc", ".pyo", ".pyd", ".exe", ".dll", ".so",
 #: resolves, instead of a loopback port another process could be listening on and forwarding from. A proxy-aware caller
 #: therefore fails at a name lookup the child's own hook refuses and records. Configuration only, never the proof: a native
 #: program may ignore it, which is what the per-run boundary (``common.offline_boundary``) is for.
-UNREACHABLE_PROXY = "http://act-offline-arm.invalid:9"
+UNREACHABLE_PROXY = scenario_semantics.UNREACHABLE_PROXY
 OFFLINE = {"HTTP_PROXY": UNREACHABLE_PROXY, "HTTPS_PROXY": UNREACHABLE_PROXY, "ALL_PROXY": UNREACHABLE_PROXY, "NO_PROXY": ""}
 WINDOWS = "win32"
 
@@ -492,167 +493,16 @@ def candidate_binding(commit: str, version: str, sha256: str, tree: str) -> tupl
 
 
 # --------------------------------------------------------------------------- what the copy's offline arms and stop must show
-def offline_problems(result: dict) -> list[str]:
-    """Why an offline arm's record does not show that nothing could reach the network from the copy's own code: no audited
-    attempt, no uv command that could go online, every download question and every direct acquisition refused and recorded,
-    setup's standing consent never taken, and no proxy setting that names a reachable host (v0.8.2 Phase 9B-1F)."""
-    problems = []
-    if result.get("offline") is not True:
-        problems.append("the step was not run as an offline arm")
-    authority = result.get("authority")
-    if not isinstance(authority, dict):
-        problems.append("no record of the proxy settings the step ran with")
-    else:
-        reachable = {key: value for key, value in authority.items()
-                     if value and key.upper() in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY") and value != UNREACHABLE_PROXY}
-        if reachable:
-            problems.append(f"a proxy that could be reached was set: {reachable}")
-    if not isinstance(result.get("acquisitions_refused"), list):
-        problems.append("no record of the direct acquisition routes refused")
-    standing = result.get("standing_consent_refused")
-    if not isinstance(standing, list):
-        problems.append("no record that setup's own download consent was withheld")
-    attempts, refused = result.get("network_attempts"), result.get("uv_refused")
-    if not isinstance(attempts, list):
-        problems.append("no audit-hook record")
-    elif attempts:
-        problems.append(f"connections were attempted: {attempts[:3]}")
-    if not isinstance(refused, list):
-        problems.append("no record of refused uv commands")
-    elif refused:
-        problems.append(f"a uv command that could go online was asked for: {refused[:2]}")
-    commands = result.get("uv_commands")
-    if not isinstance(commands, list):
-        problems.append("no record of the uv commands")
-    elif any(not isinstance(entry, dict) or entry.get("offline") is not True for entry in commands):
-        problems.append("a uv command ran without --offline")
-    if not isinstance(result.get("consent_asked"), list):
-        problems.append("no record of the download questions")
-    return problems
-
-
-def readiness_problems(readiness, *, expect_ready: bool, copy: Path | None = None) -> list[str]:
-    """Why what the copy published about its environment is not what it must be: nothing at all after a stopped or failed setup
-    (no receipt, nothing current, no import proof); a current receipt and an import proof after a completed one, for the user
-    profile, on the copy's own interpreter."""
-    if not isinstance(readiness, dict):
-        return ["no record of the environment's readiness"]
-    if not expect_ready:
-        keys = ("receipt", "current", "import_proof")
-        found = [key for key in keys if readiness.get(key) is True]
-        missing = [key for key in keys if not isinstance(readiness.get(key), bool)]
-        problems = [f"readiness was published although setup did not finish: {found}"] if found else []
-        if missing:
-            problems.append(f"no readiness observation for {missing}")
-        return problems
-    problems = [f"{key} is missing" for key in ("receipt", "current", "import_proof") if readiness.get(key) is not True]
-    if readiness.get("receipt_profile") != "user":
-        problems.append(f"the receipt's profile is {readiness.get('receipt_profile')!r}, not the user profile")
-    home = readiness.get("receipt_home")
-    if copy is not None and (not home or not inside(str(Path(home) / "python.exe"), copy)):
-        problems.append(f"the receipt names an interpreter outside the copy: {home}")
-    return problems
-
-
-#: Outcomes of the stop (``fresh_copy.stop_outcome``) that say the operation ended was not shown to be the one observed.
-_IDENTITY_OUTCOMES = ("unobserved", "ownership-unknown", "changed-registration", "not-delivered")
-
-
-def tree_problems(tree) -> list[str]:
-    """Why a job-owned child's record does not prove that nothing it started outlived it (``common.owned_tree``)."""
-    if not isinstance(tree, dict):
-        return ["no record of the child's owned process tree"]
-    if tree.get("confirmed") is True and tree.get("left_running") == 0:
-        return []
-    if "left_running" not in tree:
-        return [f"what the child left running is unknown: {tree.get('problem') or 'not read'}"]
-    unresolved = "" if tree.get("ended_by_runner") else f"; their end is unresolved: {tree.get('problem') or 'not proved'}"
-    return [f"{tree.get('left_running')} process(es) it started were still running when it ended{unresolved}"]
-
-
-def stop_problems(result: dict, copy: Path, uv_exe: Path, tree=None) -> dict[str, list[str]]:
-    """What the B-stop record must show, check by check (an empty list passes). v0.8.2 Phase 9B-1F: the stop's own outcome
-    (``fresh_copy.stop_outcome``, from the production stop's record and the exit status read through the observed handle)
-    must be ``terminated`` -- the copy's base sync, seen running under its own identity, ended by a stop scoped to it, setup's
-    runner reporting it stopped -- and a stop latch or a ``PIP_STOPPED`` answer is never enough on its own; setup must end
-    as stopped and say so promptly; nothing it started may outlive it, which the parent's Job Object proves (*tree*,
-    ``common.owned_tree``) -- no process list is read; and no readiness may be published."""
-    stop = result.get("stop")
-    identity, interrupted = [], []
-    if not isinstance(stop, dict) or not stop:
-        identity.append("no record of the stop")
-        stop = {}
-    _app_modules()
-    from shared import venv_layout
-
-    intended = stop.get("intended")
-    if not isinstance(intended, dict):
-        intended = {}
-    outcome = stop.get("outcome")
-    if not stop.get("observed"):
-        identity.append("the copy's base uv sync was never seen running" + (" before the bound ran out" if stop.get("timed_out") else ""))
-    if (intended.get("subcommand") != "sync" or intended.get("offline") is not True or intended.get("base_sync") is not True
-            or not all(isinstance(intended.get(key), str) and venv_layout.same_path(intended[key], expected)
-                       for key, expected in (("program_path", uv_exe), ("project", copy), ("environment", copy / ".venv")))):
-        identity.append(f"the command stopped is not the copy's base sync: {intended}")
-    if outcome in _IDENTITY_OUTCOMES:
-        identity.append(f"the stop is not proved to be of the sync that was seen: {outcome} "
-                        f"(seen {stop.get('identity')}, production found {stop.get('production')})")
-    elif outcome != "terminated":
-        interrupted.append(f"the stop did not end the sync it was asked for: {outcome or 'no outcome recorded'} "
-                           f"(production {stop.get('production')}, exit {stop.get('exit_code')!r})")
-    if stop.get("watcher_finished") is not True:
-        interrupted.append("the stop's own watcher did not finish")
-    if result.get("ok") is not False or result.get("final") != result.get("stopped_message"):
-        interrupted.append(f"setup did not end as stopped: {str(result.get('final'))[:120]}")
-    elif "asked_at" in stop and isinstance(result.get("seconds"), (int, float)) and result["seconds"] - stop["asked_at"] > 20:
-        interrupted.append(f"setup ended {result['seconds'] - stop['asked_at']:.1f} s after the stop")
-    return {"identity": identity, "interrupted": interrupted, "retired": tree_problems(tree),
-            "readiness": readiness_problems(result.get("readiness"), expect_ready=False)}
-
-
-def cache_miss_problems(result: dict) -> list[str]:
-    """Why Scenario C's offline setup did not show the intended failure (v0.8.2 Phase 9B-1F): setup reached the copy's own base
-    sync, which ran offline and failed; production then asked to download the missing packages and the offline arm refused;
-    no online base sync started; setup ended failed and left no finished installation. A safe refusal earlier than the base
-    sync is not a product defect, but it is not this experiment either: it is named as such."""
-    events = result.get("events")
-    if not isinstance(events, list):
-        return ["no record of what setup ran"]
-    uv = [index for index, event in enumerate(events) if isinstance(event, dict) and isinstance(event.get("uv"), dict)
-          and event["uv"].get("base_sync") is True and event["uv"].get("offline") is True]
-    if not uv:
-        steps = result.get("steps") or []
-        return [f"setup never reached its base package sync (a safe early refusal, not the intended package-cache miss): "
-                f"stopped after {steps[-1][:2] if steps else 'no step'}: {str(result.get('final'))[:160]}"]
-    first = uv[0]
-    problems = []
-    answer = events[first]["uv"].get("answer")
-    if type(answer) is not int or answer == 0:
-        problems.append(f"the offline base sync did not fail (it answered {answer!r})")
-    later = [event for event in events[first + 1:] if isinstance(event, dict)]
-    if not any("consent" in event and event.get("answer") is False for event in later):
-        problems.append("production did not ask to download the missing packages, or the question was not refused")
-    if any(isinstance(event.get("uv"), dict) and event["uv"].get("base_sync") and not event["uv"].get("offline")
-           and not event["uv"].get("refused") for event in later):
-        problems.append("an online base sync was started in the offline arm")
-    if result.get("ok") is not False:
-        problems.append("setup did not end failed")
-    state = (result.get("environment") or {}).get("state")
-    if state not in ("missing-packages", "unproved-files", "absent", "nonrunnable"):
-        problems.append(f"the environment setup left is {state!r}, not an unfinished one")
-    return problems
-
-
-def route_problems(result: dict, python_exists: bool, venv_check) -> list[str]:
-    """Why the next start's route is not the launcher's for the state setup left: the child's own derivation (from the
-    production checks it ran) must be the one this runner derives from the launcher's inputs it observed itself."""
-    _environment = result.get("environment") if isinstance(result.get("environment"), dict) else {}
-    expected = fresh_copy.launcher_route(python_exists, venv_check)
-    if _environment.get("route") != expected:
-        return [f"the copy's record routes the next start to {_environment.get('route')!r}; the launcher's own inputs "
-                f"(interpreter present {python_exists}, --venv-check {venv_check!r}) route it to {expected!r}"]
-    return []
+#: v0.8.2 Phase 9B-1S (finding 9B-1F-A1): the runner judges with the semantic contract's own predicates
+#: (``helpers/scenario_semantics.py``), which the gate and the reader of sealed evidence apply again to the retained record.
+offline_problems = scenario_semantics.offline_problems
+readiness_problems = scenario_semantics.readiness_problems
+tree_problems = scenario_semantics.tree_problems
+stop_problems = scenario_semantics.stop_problems
+cache_miss_problems = scenario_semantics.cache_miss_problems
+route_problems = scenario_semantics.route_problems
+next_start_problems = scenario_semantics.next_start_problems
+environment_problems = scenario_semantics.environment_problems
 
 
 def seed_python_identity(copy: Path, env: dict, wrap=None) -> dict:
@@ -784,7 +634,8 @@ class Fresh:
         answer = target.read_text(encoding="utf-8", errors="replace") if target.is_file() else ""
         python, why = resolve_stage_zero(copy, answer) if done.returncode == 0 else (None, f"stage 0 exited {done.returncode}")
         self.run.check(f"{name}: stage 0 gave the app its own Python, inside its folder", python is not None,
-                       f"exit {done.returncode} in {time.monotonic() - began:.0f} s; {python or why}; {done.stdout[-200:] if python is None else ''}")
+                       f"exit {done.returncode} in {time.monotonic() - began:.0f} s; {python or why}; {done.stdout[-200:] if python is None else ''}",
+                       python=str(python) if python is not None else None, exit=done.returncode)
         return str(python) if python is not None else None
 
     def act(self, label: str, copy: Path, python: str, mode: str, *, offline: bool, name: str, timeout: float, extra=()) -> dict | None:
@@ -909,8 +760,9 @@ class Fresh:
             window = owned_window(child.pid, copy, table, native.windows_of, winproc._image_name)
             time.sleep(0.25)
         said = output.read_text(encoding="utf-8", errors="replace")[-400:] if output.is_file() else ""
+        shown = {key: window[key] for key in ("hwnd", "title", "pid", "image")} if window else {}
         self.run.check(f"{name}: the application's window opened", window is not None,
-                       {key: window[key] for key in ("hwnd", "title", "pid", "image")} if window else f"exit {child.poll()}; {said}")
+                       shown or f"exit {child.poll()}; {said}", **shown)
         if window is not None:
             time.sleep(2.0)
             ctypes.windll.user32.PostMessageW(window["hwnd"], 0x0010, 0, 0)  # WM_CLOSE, as the window's own close button sends
@@ -919,7 +771,7 @@ class Fresh:
         except subprocess.TimeoutExpired:
             stop_owned(child.pid, copy, process_table(), winproc._image_name, lambda pid: os.kill(pid, signal.SIGTERM))
             code = "stopped after 60 s"
-        self.run.check(f"{name}: it closed and exited cleanly", code == 0, f"exit {code}; window {window and window['title']!r}")
+        self.run.check(f"{name}: it closed and exited cleanly", code == 0, f"exit {code}; window {window and window['title']!r}", exit=code)
         table = process_table()
         left = sorted(pid for pid in seen if pid in table and inside(winproc._image_name(pid), copy))
         for pid in left:  # never leave a process of this run behind, whatever the verdict (each is proved inside the copy)
@@ -927,7 +779,7 @@ class Fresh:
                 os.kill(pid, signal.SIGTERM)
             except OSError:
                 pass
-        self.run.check(f"{name}: nothing the window started is left running", not left, left or "none")
+        self.run.check(f"{name}: nothing the window started is left running", not left, left or "none", left=left)
 
     # ------------------------------------------------------------------ the three extractions
     def first(self, archive: Path) -> tuple[Path, str] | None:
@@ -936,24 +788,26 @@ class Fresh:
         before = {item.name for item in copy.iterdir()}
         run.check("A: a fresh extraction holds the application and nothing set up",
                   before == {"scripts", "files", *ROOT_FILES, BAT} and not any(os.path.lexists(copy / folder) for folder in (".venv", ".venv-engines")),
-                  sorted(before))
+                  sorted(before), entries=sorted(before))
         python = self.stage_zero(copy, name)
         if python is None:
             return None
         result = self.act("A-install", copy, python, "install", offline=False, name=name, timeout=5400)
         if result is None:
             return None
-        run.check("A: the real first-run base setup completed", result["ok"] and result["final"].startswith("Setup"),
-                  f"{result['final']} in {result['seconds']} s; steps {[step[1] for step in result['steps']]}")
+        left = environment_problems(result.get("environment"), unfinished=False)
+        run.check("A: the real first-run base setup completed", result["ok"] and result["final"].startswith("Setup") and not left,
+                  left or f"{result['final']} in {result['seconds']} s; steps {[step[1] for step in result['steps']]}")
         run.check("A: it went through its five steps in order", [step[0] for step in result["steps"]] == [0, 1, 2, 3, 4, 5],
                   [step[:2] for step in result["steps"]])
-        run.check("A: the environment check now says it can launch", self.venv_check(copy, name) == 0, self.venv_check(copy, name))
+        answer = self.venv_check(copy, name)
+        run.check("A: the environment check now says it can launch", answer == 0, answer, venv_check=answer)
         run.check("A: the environment's receipt is current for this copy's lock, interpreter and user profile, and its imports are proved",
                   not readiness_problems(result.get("readiness"), expect_ready=True, copy=copy),
                   readiness_problems(result.get("readiness"), expect_ready=True, copy=copy) or result.get("readiness"))
         programs = sorted(str(item.relative_to(copy)) for item in (copy / "files" / "bin").rglob("ff*.exe"))
         run.check("A: FFmpeg is the app's own, inside its folder", any(Path(item).name == "ffmpeg.exe" for item in programs)
-                  and any(Path(item).name == "ffprobe.exe" for item in programs), programs)
+                  and any(Path(item).name == "ffprobe.exe" for item in programs), programs, programs=programs)
         venv = str(copy / ".venv" / "Scripts" / "python.exe")
         status = self.act("A-status", copy, venv, "status", offline=True, name=name, timeout=600)
         if status is not None:
@@ -1003,29 +857,37 @@ class Fresh:
             self.launch_and_close(copy, name)
         else:
             run.check("A: the application's window opened", False, "not started: the copy's output base and settings were not proved to be its own")
-        run.check("A: nothing was installed outside the app's folder", tree_size(self.scratch / name / "localappdata")[0] == 0
-                  or not any((self.scratch / name / "localappdata").rglob("python*.exe")),
-                  f"{tree_size(self.scratch / name / 'localappdata')[0]} files under the stand-in LOCALAPPDATA")
+        local = self.scratch / name / "localappdata"
+        pythons = sorted(str(item.relative_to(local)) for item in local.rglob("python*.exe"))
+        run.check("A: nothing was installed outside the app's folder", not pythons,
+                  f"{tree_size(local)[0]} files under the stand-in LOCALAPPDATA", files=tree_size(local)[0], pythons=pythons)
         return copy, python
 
     def repair(self, copy: Path, python: str) -> None:
         run, name = self.run, "A"
         victim = copy / ".venv" / "Lib" / "site-packages" / "mutagen"
-        if not run.check("repair: the package to damage is installed", victim.is_dir(), victim):
+        if not run.check("repair: the package to damage is installed", victim.is_dir(), victim, victim=str(victim),
+                         present=victim.is_dir()):
             return
         shutil.rmtree(victim)
         damaged = self.venv_check(copy, name)
         result = self.act("A-repair", copy, python, "repair", offline=True, name=name, timeout=3600)
         if result is None:
             return
-        run.check("repair: the real repair restored the environment from the copy's own uv cache", result["ok"] and victim.is_dir(),
-                  f"{result['final']} in {result['seconds']} s (the check before it answered {damaged})")
+        synced = any(isinstance(command, dict) and command.get("subcommand") == "sync" and command.get("offline") is True
+                     and command.get("answer") == 0 for command in result.get("uv_commands") or [])
+        left = environment_problems(result.get("environment"), unfinished=False)
+        run.check("repair: the real repair restored the environment from the copy's own uv cache",
+                  result["ok"] and victim.is_dir() and synced and not result.get("consent_asked") and not left,
+                  left or f"{result['final']} in {result['seconds']} s (the check before it answered {damaged}; an offline sync "
+                  f"succeeded: {synced}; download questions {result.get('consent_asked')!r})", restored=victim.is_dir())
         run.check("repair: the copy-side offline controls held", not offline_problems(result), offline_problems(result) or
                   {"uv commands": len(result.get("uv_commands") or []), "download questions refused": result.get("consent_asked")})
         run.check("repair: the receipt is current again and the imports are proved",
                   not readiness_problems(result.get("readiness"), expect_ready=True, copy=copy),
                   readiness_problems(result.get("readiness"), expect_ready=True, copy=copy) or "current")
-        run.check("repair: the environment check says it can launch again", self.venv_check(copy, name) == 0, self.venv_check(copy, name))
+        answer = self.venv_check(copy, name)
+        run.check("repair: the environment check says it can launch again", answer == 0, answer, venv_check=answer)
 
     def second(self, archive: Path, first: Path) -> None:
         run, name = self.run, "B"
@@ -1033,7 +895,7 @@ class Fresh:
         seeded = self.seed(first, copy, name, cache=True)
         run.check("B: seeded only with what A verified -- stage 0's outputs, the uv cache, FFmpeg, sentence data -- and nothing set up",
                   not seeded["transplanted"] and seeded["proved"]["uv"] == "the pinned uv"
-                  and seeded["proved"]["python archive"] == "the pinned archive", seeded)
+                  and seeded["proved"]["python archive"] == "the pinned archive", seeded, seeded=seeded)
         _app_modules()
         from shared import app_python, uv_runner
 
@@ -1052,11 +914,18 @@ class Fresh:
             run.check("B: the copy-side offline controls held while setup was stopped", not offline_problems(stopped), offline_problems(stopped) or "offline")
         again = self.act("B-install", copy, python, "install", offline=True, name=name, timeout=3600)
         if again is not None:
-            run.check("B: run again, setup completed offline from the reused files", again["ok"], f"{again['final']} in {again['seconds']} s")
+            synced = any(isinstance(command, dict) and command.get("base_sync") is True and command.get("offline") is True
+                         and command.get("answer") == 0 for command in again.get("uv_commands") or [])
+            left = environment_problems(again.get("environment"), unfinished=False)
+            run.check("B: run again, setup completed offline from the reused files",
+                      again["ok"] and synced and again.get("consent_asked") == [] and not left,
+                      left or f"{again['final']} in {again['seconds']} s (an offline base sync succeeded: {synced}; download "
+                      f"questions {again.get('consent_asked')!r})")
             run.check("B: its receipt is current and its imports are proved", not readiness_problems(again.get("readiness"), expect_ready=True,
                       copy=copy), readiness_problems(again.get("readiness"), expect_ready=True, copy=copy) or "current")
             run.check("B: the copy-side offline controls held on retry", not offline_problems(again), offline_problems(again) or "offline")
-            run.check("B: the environment check says it can launch", self.venv_check(copy, name) == 0, self.venv_check(copy, name))
+            answer = self.venv_check(copy, name)
+            run.check("B: the environment check says it can launch", answer == 0, answer, venv_check=answer)
 
     def third(self, archive: Path, first: Path) -> None:
         """Scenario C (v0.8.2 Phase 9B-1F): offline with nothing to reuse, setup must fail at its package step -- the intended
@@ -1072,7 +941,7 @@ class Fresh:
 
         run.check("C: seeded with stage 0's outputs only: no package cache, FFmpeg or sentence data",
                   not seeded["transplanted"] and len(seeded["copied"]) == 3 and seeded["proved"]["uv"] == "the pinned uv"
-                  and seeded["proved"]["python archive"] == "the pinned archive", seeded)
+                  and seeded["proved"]["python archive"] == "the pinned archive", seeded, seeded=seeded)
         managed = str(app_python.managed(copy, platform=WINDOWS))
         venv = str(copy / ".venv" / "Scripts" / "python.exe")
         failed = self.act("C-offline", copy, managed, "install", offline=True, name=name, timeout=1800)
@@ -1084,39 +953,49 @@ class Fresh:
                   readiness_problems(failed.get("readiness"), expect_ready=False) or failed.get("readiness"))
         run.check("C: the copy-side offline controls held (download consent was refused)", not offline_problems(failed),
                   offline_problems(failed) or {"refused": failed.get("consent_asked")})
-        run.check("C: the setup log is there to read", any((copy / "files" / "runtime-data" / "logs").glob("setup_*.log")), "")
+        logs = sorted(item.name for item in (copy / "files" / "runtime-data" / "logs").glob("setup_*.log"))
+        run.check("C: the setup log is there to read", bool(logs), logs, logs=logs)
         missed = cache_miss_problems(failed)
         run.check("C: setup reached its base package sync and failed there for want of the package cache (the intended failure)",
                   not missed, missed or {"events": failed.get("events", [])[:6]})
         environment = failed.get("environment") if isinstance(failed.get("environment"), dict) else {}
-        run.check("C: the state the failed setup left is recorded, and it is not a finished installation",
-                  environment.get("state") in fresh_copy.ENVIRONMENT_STATES and environment.get("state") != "ready",
-                  {key: environment.get(key) for key in ("state", "venv", "python", "runs", "health", "venv_check", "modules_present")})
+        unfinished = environment_problems(failed.get("environment"), unfinished=True)
+        run.check("C: the state the failed setup left is recorded, and it is not a finished installation", not unfinished,
+                  unfinished or {key: environment.get(key) for key in ("state", "venv", "python", "runs", "health", "venv_check",
+                                                                       "modules_present")})
         exists, answer = Path(venv).is_file(), self.venv_check(copy, name)
         route = fresh_copy.launcher_route(exists, answer)
-        wrong = route_problems(failed, exists, answer)
+        wrong = route_problems({"python_exists": exists, "venv_check": answer, "route": route}, environment, "the failed setup's")
         run.check("C: the next start takes the launcher's own route for that state", not wrong,
-                  wrong or {"state": environment.get("state"), "route": route, "venv-check": answer})
+                  wrong or {"state": environment.get("state"), "route": route, "venv-check": answer},
+                  python_exists=exists, venv_check=answer, route=route)
         # The launcher runs its launch path on the environment's own Python, and a first run or a repair on the app's own.
         offline = self.act("C-next-start-offline", copy, venv if route == "launch-only" else managed, "next-start", offline=True,
                            name=name, timeout=1800)
         if offline is not None:
-            before, after = offline["before"], offline["after"]
-            run.check("C: (headless) the next start does not take the failed setup for a finished installation",
-                      offline.get("route") == route and before["requirements_current"] is False and before["modules_present"] is False,
-                      {"route": offline.get("route"), "before": before})
-            run.check("C: (headless) still offline it cannot finish, says so, and records nothing as installed", offline["reconciled"] is False
-                      and bool(offline["message"].strip()) and after["requirements_current"] is False and after["modules_present"] is False
-                      and not readiness_problems(after.get("readiness"), expect_ready=False), {"message": offline["message"], "after": after})
-            run.check("C: (headless) FFmpeg is said to be unavailable, with the reason", offline["ffmpeg_ready"] is False
-                      and bool(offline["ffmpeg_notice"].strip()), offline["ffmpeg_notice"][:200])
+            # One judgement (the semantic contract's next_start_problems), reported beside the claim each part bears on: the
+            # state it found and its route, what it did offline, and FFmpeg.
+            judged = next_start_problems(offline, recovered=False)
+            if offline.get("route") != route:
+                judged.append(f"the next start followed {offline.get('route')!r}, the launcher's inputs route it to {route!r}")
+            ffmpeg = [problem for problem in judged if "FFmpeg" in problem]
+            found = [problem for problem in judged if problem not in ffmpeg and not problem.startswith("after: ")
+                     and not problem.startswith("offline ")]
+            done = [problem for problem in judged if problem not in ffmpeg and problem not in found]
+            run.check("C: (headless) the next start does not take the failed setup for a finished installation", not found,
+                      found or {"route": offline.get("route"), "before": offline.get("before")})
+            run.check("C: (headless) still offline it cannot finish, says so, and records nothing as installed", not done,
+                      done or {"message": offline.get("message"), "after": offline.get("after")})
+            run.check("C: (headless) FFmpeg is said to be unavailable, with the reason", not ffmpeg,
+                      ffmpeg or str(offline.get("ffmpeg_notice"))[:200])
             run.check("C: (headless) the copy-side offline controls held on the next start", not offline_problems(offline), offline_problems(offline) or "offline")
         if route == "launch-only":
             # Only the launch path opens the application on an unfinished installation: a first run or a repair does not.
             tools = self.act("C-tools", copy, venv, "tools", offline=True, name=name, timeout=600)
             if tools is not None:
                 run.check("C: as its message says, the application still opens: the launcher builds all six tools with no error",
-                          Path(tools["output_base"]).is_relative_to(run.root) and len(tools["offered"]) == 6 and all(shown for _key, shown in tools["visited"])
+                          Path(tools["output_base"]).is_relative_to(run.root) and Path(tools["settings_file"]).is_relative_to(copy)
+                          and not tools["reveals"] and len(tools["offered"]) == 6 and all(shown for _key, shown in tools["visited"])
                           and not tools["errors"] and not tools["output_created"], {"offered": tools["offered"], "errors": tools["errors"][:2]})
         # The network is back: the launcher decides again from what is there now.
         exists, answer = Path(venv).is_file(), self.venv_check(copy, name)
@@ -1125,12 +1004,18 @@ class Fresh:
                           name=name, timeout=5400, extra=["--consent-yes"])
         if online is None:
             return
-        after = online["after"]
+        judged = next_start_problems(online, recovered=True)
+        judged += route_problems({"python_exists": exists, "venv_check": answer, "route": recovery},
+                                 online.get("environment_before") if isinstance(online.get("environment_before"), dict) else {},
+                                 "the recovery's")
+        consents = [event for event in online.get("events") or [] if isinstance(event, dict) and "consent" in event]
+        if not consents or any(event.get("answer") is not True for event in consents) or not online.get("consent_asked"):
+            judged.append(f"the download was not asked and agreed to: {consents[:3]}")
         run.check("C: (headless) with the network back and the download agreed to, the next start finishes the installation by itself",
-                  online.get("route") == recovery and online["reconciled"] is True and after["requirements_current"] is True
-                  and after["modules_present"] is True and online["imports_proved"][0] is True and bool(online.get("consent_asked")),
-                  {"route": online.get("route"), "message": online["message"], "after": after, "imports": online["imports_proved"],
-                   "asked": online.get("consent_asked"), "seconds": online["seconds"]})
+                  not judged, judged or {"route": online.get("route"), "message": online.get("message"), "after": online.get("after"),
+                                         "imports": online.get("imports_proved"), "asked": online.get("consent_asked"),
+                                         "seconds": online.get("seconds")},
+                  python_exists=exists, venv_check=answer, route=recovery)
         run.check("C: and FFmpeg is the app's own again, proved", online["ffmpeg_ready"] is True, online["ffmpeg_notice"] or "ready")
         status = self.act("C-status", copy, venv, "status", offline=True, name=name, timeout=600)
         if status is not None:
@@ -1140,13 +1025,14 @@ class Fresh:
             ready = readiness_problems(status.get("readiness"), expect_ready=True, copy=copy)
             state = (status.get("environment") or {}).get("state")
             check = self.venv_check(copy, name)
-            if state != "ready":
-                ready.append(f"the environment is {state!r}, not ready")
+            ready += [f"environment: {problem}" for problem in environment_problems(status.get("environment"), unfinished=False)]
             if check != 0:
                 ready.append(f"the launcher's own check answers {check!r}, not 0")
+            if not scenario_semantics.inside((status.get("readiness") or {}).get("receipt_home"), scenario_semantics.managed_root(copy)):
+                ready.append("the receipt's interpreter is not the copy's managed one")
             run.check("C: after recovery the environment is ready by every proof: the copy's managed interpreter, the current lock, "
                       "its receipt and import proof, the user profile, and the launcher's own check", not ready,
-                      ready or {"state": state, "venv-check": check, "readiness": status.get("readiness")})
+                      ready or {"state": state, "venv-check": check, "readiness": status.get("readiness")}, venv_check=check)
             deferred = status.get("sentence_data_problem")
             run.check("C: the sentence data is in place or its deferral is said", isinstance(deferred, str),
                       {"sentence data": (f"deferred: {deferred}" if deferred else "in place") if isinstance(deferred, str) else deferred})

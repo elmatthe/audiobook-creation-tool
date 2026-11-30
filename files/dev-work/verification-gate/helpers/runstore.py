@@ -19,6 +19,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from helpers import scenario_semantics
+
 SCHEMA_VERSION = 1
 RESULTS_NAME = "results.json"
 START_NAME = "start.json"
@@ -654,6 +656,12 @@ def exact_scenario_problems(name: str, verdict: dict, folder: Path, exact: dict,
     A condition (:func:`condition_problem`) is judged from the evidence itself: ``candidate-bound`` from the archive's
     candidate binding, a result condition from the named child's result; one that cannot be judged -- that child's result
     missing, or the field absent -- is a problem, never taken to hold or not to hold.
+
+    v0.8.2 Phase 9B-1S (finding 9B-1F-A1): structure is not enough. A contract that names a semantic identity
+    (``semantics``) is also held to it: every claim is derived again from the facts the scenario retained
+    (``scenario_semantics.validate``), reading only through this function's contained readers -- for retained evidence, only
+    files the seal covers. A contract without one is the 9B-1F contract and is judged as it was sealed; whether such a PASS
+    can qualify anything now is :func:`qualification_eligibility`'s question.
     """
     problems: list[str] = []
     context = context if isinstance(context, dict) else {}
@@ -782,6 +790,24 @@ def exact_scenario_problems(name: str, verdict: dict, folder: Path, exact: dict,
                           else "")
                 problems.append(f"{kind} {item!r} is {'missing' if holds else 'present'} although its condition {condition!r} "
                                 f"{'holds' if holds else 'does not hold'}{detail}")
+    # ---- what the records say, not only what they are called (v0.8.2 Phase 9B-1S)
+    if "semantics" in exact:
+        def read_json(relative: str):
+            value, why = _read_json(folder, relative, sealed)
+            return (None, why) if value is _MISSING else (value, "")
+
+        def read_bytes(relative: str):
+            path, why = _contained_file(folder, relative, sealed)
+            if path is None:
+                return None, why
+            try:
+                return path.read_bytes(), ""
+            except OSError as exc:
+                return None, f"{relative} is unreadable ({type(exc).__name__})"
+
+        evidence = scenario_semantics.Evidence(identity=identity, runs=runs, results=read, checks=checks, read_json=read_json,
+                                               read_bytes=read_bytes)
+        problems += [f"semantic: {problem}" for problem in scenario_semantics.validate(exact["semantics"], evidence)]
     return problems
 
 

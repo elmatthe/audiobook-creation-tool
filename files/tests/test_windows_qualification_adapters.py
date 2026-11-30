@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import ast
 from copy import copy as copy_zip_info
+import functools
 import importlib.util
 import json
 import re
@@ -477,7 +478,7 @@ def _clean_offline_record() -> dict:
             "uv_commands": [{"program": "uv.exe", "subcommand": "sync", "offline": True}],
             "authority": {"HTTP_PROXY": "http://act-offline-arm.invalid:9", "HTTPS_PROXY": "http://act-offline-arm.invalid:9",
                           "ALL_PROXY": "http://act-offline-arm.invalid:9", "NO_PROXY": ""},
-            "acquisitions_refused": ["the portable FFmpeg download"], "standing_consent_refused": [True]}
+            "acquisitions_refused": ["the portable FFmpeg download"], "standing_consent_refused": [True], "events": []}
 
 
 @pytest.mark.parametrize("damage, fragment", [
@@ -493,8 +494,12 @@ def _clean_offline_record() -> dict:
     (lambda r: r["authority"].update(HTTPS_PROXY="http://127.0.0.1:9"), "a proxy that could be reached"),
     (lambda r: r.update(acquisitions_refused=None), "direct acquisition routes"),
     (lambda r: r.update(standing_consent_refused=None), "own download consent was withheld"),
+    (lambda r: r.pop("events"), "no ordered record of what the step ran"),
+    (lambda r: r["events"].append({"seq": 0, "consent": "download?", "answer": True, "after_uv": None}),
+     "answered other than No in an offline arm"),
 ], ids=["online-arm", "connection", "refused-uv", "online-uv", "no-uv-record", "no-audit-record", "no-refusal-record",
-        "no-consent-record", "no-authority-record", "loopback-proxy", "no-acquisition-record", "no-standing-consent-record"])
+        "no-consent-record", "no-authority-record", "loopback-proxy", "no-acquisition-record", "no-standing-consent-record",
+        "no-events", "consented-offline"])
 def test_an_offline_arm_record_passes_only_when_it_shows_nothing_could_go_online(fw, damage, fragment):
     assert fw.offline_problems(_clean_offline_record()) == []
     record = _clean_offline_record()
@@ -641,7 +646,7 @@ def test_an_offline_arm_refuses_every_direct_acquisition_and_never_takes_setups_
     assert seam.refused == ["the portable FFmpeg download", "the macOS FFmpeg download", "the sentence-data download",
                             "the package-manager FFmpeg install"]
     assert boot._ask_download_consent(lambda line: None, "Some packages are not kept") is False
-    assert events == [{"consent": "Some packages are not kept", "answer": False}]
+    assert events == [{"seq": 0, "consent": "Some packages are not kept", "answer": False, "after_uv": None}]
 
 
 def test_the_offline_boundary_is_blocked_until_one_is_approved_and_its_proof_needs_every_control():
@@ -716,20 +721,30 @@ def _identity(proc):
     return {"pid": proc.pid, "created": 1000 + proc.pid}
 
 
+#: The production stop's scoped exit code (``bootstrap.SCOPED_STOP_EXIT_CODE``; test_scenario_semantics holds the two equal).
+STOP_CODE = 0x41435453
+
+
 class _Bootstrap:
-    """The production names the seams touch, with the production stop's rule (``request_setup_stop(only, record)``): it ends
-    only the registered process, only when it is the one named and still running, answering what it did. ``_pip`` registers
-    the command it is given, as production does. ``end_code`` is what ending the tree reports (0 ended it; 128 found nothing,
-    the process having ended on its own with ``self_exit``)."""
+    """The production names the seams touch, with the production stop's rule (``request_setup_stop(only, record)``, v0.8.2
+    Phase 9B-1S): it ends only the registered process, only when it is the one named and still running, by terminating it
+    through its handle with the scoped exit code, answering what it did. ``_pip`` registers the command it is given, as
+    production does, logs *says* and answers *exit_code* when nothing stops it. ``end_code`` is how the termination went:
+    0 it succeeded; 5 Windows refused it because the process had ended on its own with ``self_exit`` just before; anything
+    else it was refused for that reason and the process was then ended by its tree (exit 1)."""
     PIP_STOPPED = -2
 
     def __init__(self, *, run_s=5.0, register_args=None, already_ended=False, ignore_stop=False, register_after_s=0.0,
-                 linger_s=0.0, end_code=0, self_exit=2, swap_to=None) -> None:
+                 linger_s=0.0, end_code=0, self_exit=2, swap_to=None, says=(), exit_code=0) -> None:
+        from shared import uv_runner
+
+        self._OFFLINE_MISSING_MARKERS = uv_runner.OFFLINE_MISSING_MARKERS
         self._PIP_LOCK = threading.Lock()
         self._RUNNING_PIP = None
         self.run_s, self.register_args, self.already_ended = run_s, register_args, already_ended
         self.ignore_stop, self.register_after_s, self.linger_s = ignore_stop, register_after_s, linger_s
         self.end_code, self.self_exit, self.swap_to = end_code, self_exit, swap_to
+        self.says, self.exit_code = list(says), exit_code
         self.started: list[_Proc] = []
         self.stops: list = []
         self.stopping = False
@@ -742,9 +757,11 @@ class _Bootstrap:
         with self._PIP_LOCK:
             self._RUNNING_PIP = proc
         try:
+            for line in self.says:
+                log(line)
             proc.ended.wait(self.run_s)
             time.sleep(self.linger_s)
-            proc.end(0)
+            proc.end(self.exit_code)
             return self.PIP_STOPPED if self.stopping and not self.ignore_stop else proc.returncode
         finally:
             with self._PIP_LOCK:
@@ -768,13 +785,16 @@ class _Bootstrap:
             return False
         facts["running"] = True
         if self.end_code == 0:
-            proc.end(1)
-            facts["end"] = "taskkill ended the tree"
-        elif self.end_code == 128:
+            proc.end(STOP_CODE)
+            end = "terminated through the held handle"
+        elif self.end_code == 5:
             proc.end(self.self_exit)
-            facts["end"] = "taskkill found no such process"
+            end = "the termination was refused (error 5): it had already exited"
         else:
-            facts["end"] = f"taskkill exited {self.end_code}; kill failed"
+            proc.end(1)
+            end = f"the termination was refused (error {self.end_code}); taskkill ended the tree"
+        facts.update(termination={"requested": True, "exit_code": STOP_CODE, "ok": self.end_code == 0, "error": self.end_code},
+                     children=[], end=end)
         return True
 
     def _ask_download_consent(self, log, why):
@@ -874,11 +894,31 @@ def test_setup_is_stopped_through_the_production_stop_scoped_to_its_own_base_syn
     stop = seam.stop
     assert stop["observed"] and stop["owned_by_setup"] and stop["running_when_seen"] and stop["production_said_running"]
     assert stop["pid"] == boot.started[0].pid and boot.stops == [stop["pid"]] and stop["watcher_finished"]
-    assert stop["identity"] == stop["identity_after"] == _identity(boot.started[0]) and stop["exit_code"] == 1
+    assert stop["identity"] == stop["identity_after"] == _identity(boot.started[0]) and stop["exit_code"] == STOP_CODE
     assert stop["production"] == {"registered": True, "same": True, "pid": stop["pid"], "running": True,
-                                  "end": "taskkill ended the tree"}
+                                  "termination": {"requested": True, "exit_code": STOP_CODE, "ok": True, "error": 0},
+                                  "children": [], "end": "terminated through the held handle"}
     assert stop["outcome"] == fc.TERMINATED and stop["intended"]["base_sync"] is True
     assert _judged(fw, copy, seam) == {"identity": [], "interrupted": [], "retired": [], "readiness": []}
+    import qualification_evidence as qe  # noqa: PLC0415 - files/tests support module
+
+    built = qe.stopped_stop("B")
+    assert set(stop) == set(built) and set(stop["production"]) == set(built["production"]), \
+        "the evidence builder writes the stop record in the shape the real seam emits"
+
+
+@pytest.mark.parametrize("end_code, self_exit, outcome", [
+    (5, 23, "exited-independently"), (5, 0, "completed"), (6, 2, "termination-failed")],
+    ids=["exit-23-before-the-stop", "finished-before-the-stop", "refused-then-ended"])
+def test_a_refused_scoped_termination_is_never_an_interruption(fc, fw, copy, end_code, self_exit, outcome):
+    """Codex's counterexample (an unrelated exit 23): a sync that ended on its own before the termination keeps its own code
+    and Windows refuses the termination; a termination refused for another reason, ended by its tree instead, is not this
+    stop's either."""
+    boot = _Bootstrap(run_s=20.0, end_code=end_code, self_exit=self_exit)
+    seam = _seam(fc, boot, copy, stop_bound_s=10.0)
+    boot._pip(*_base_sync(copy), lambda line: None)
+    assert seam.stop["outcome"] == outcome
+    assert any(outcome in problem for problem in _judged(fw, copy, seam)["interrupted"])
 
 
 def test_the_registration_swap_never_ends_another_process_and_is_never_an_interruption(fc, fw, copy):
@@ -894,7 +934,7 @@ def test_the_registration_swap_never_ends_another_process_and_is_never_an_interr
 
 
 def test_a_stop_found_ended_at_the_request_boundary_is_an_independent_exit_not_an_interruption(fc, fw, copy):
-    boot = _Bootstrap(run_s=20.0, end_code=128, self_exit=2)
+    boot = _Bootstrap(run_s=20.0, end_code=5, self_exit=2)
     seam = _seam(fc, boot, copy, stop_bound_s=10.0)
     boot._pip(*_base_sync(copy), lambda line: None)
     assert seam.stop["outcome"] == "exited-independently"
@@ -907,6 +947,24 @@ def test_a_termination_that_failed_is_never_an_interruption(fc, fw, copy):
     boot._pip(*_base_sync(copy), lambda line: None)
     assert seam.stop["outcome"] == "termination-failed"
     assert any("termination-failed" in problem for problem in _judged(fw, copy, seam)["interrupted"])
+
+
+def test_an_exit_code_that_is_not_the_scoped_stops_own_is_unresolved_never_an_interruption(fc, fw, copy):
+    """The termination was reported made, but the held handle reports another code: the OS record cannot tell the outcomes
+    apart, so the attribution is unresolved -- never accepted."""
+    boot = _Bootstrap(run_s=20.0)
+    real = boot.request_setup_stop
+
+    def stop_then_other_code(only=None, record=None):
+        said = real(only=only, record=record)
+        only.returncode = 23
+        return said
+
+    boot.request_setup_stop = stop_then_other_code
+    seam = _seam(fc, boot, copy, stop_bound_s=10.0)
+    boot._pip(*_base_sync(copy), lambda line: None)
+    assert seam.stop["outcome"] == "attribution-unresolved"
+    assert any("attribution-unresolved" in problem for problem in _judged(fw, copy, seam)["interrupted"])
 
 
 def test_a_sync_that_had_already_ended_when_seen_is_not_stopped_and_not_an_interruption(fc, fw, copy):
@@ -1027,9 +1085,11 @@ def test_the_setup_child_makes_no_process_search_and_the_stop_is_judged_without_
     source = (QUALIFICATION / "fresh_copy.py").read_text(encoding="utf-8")
     for search in ("CreateToolhelp32Snapshot", "Process32", "EnumProcesses", "psutil", "tasklist", "wmic"):
         assert search not in source, search
-    stop_source = ast.unparse(next(node for node in ast.parse((QUALIFICATION / "fresh_windows.py").read_text(encoding="utf-8")).body
+    semantics = (GATE_DIR / "helpers" / "scenario_semantics.py").read_text(encoding="utf-8")
+    stop_source = ast.unparse(next(node for node in ast.parse(semantics).body
                                    if isinstance(node, ast.FunctionDef) and node.name == "stop_problems"))
     assert "started_by_setup" not in stop_source and "process_table" not in stop_source
+    assert fw.stop_problems is fw.scenario_semantics.stop_problems, "the runner judges with the semantic contract's own predicate"
 
 
 class _Job:
@@ -1101,7 +1161,7 @@ def test_an_offline_arm_never_starts_a_uv_command_that_could_go_online(fc, copy)
     seam = fc.RunnerSeam(boot, copy, offline=True).install()
     assert boot._pip(*_base_sync(copy, offline=False), lambda line: None) == -1
     assert boot.started == [] and len(seam.refused) == 1 and seam.refused[0]["offline"] is False
-    assert seam.commands[0]["refused"] is True and seam.events[0] == {"uv": seam.commands[0]}
+    assert seam.commands[0]["refused"] is True and seam.events[0] == {"seq": 0, "uv": seam.commands[0]}
     assert boot._pip(*_base_sync(copy, offline=True), lambda line: None) == 0 and len(boot.started) == 1
     assert seam.commands[1]["answer"] == 0 and seam.commands[1]["base_sync"] is True
     online = _Bootstrap(run_s=0.01)
@@ -1136,29 +1196,46 @@ def test_the_next_start_takes_the_launchers_own_route(fc, exists, answer, route)
 
 
 def _failed_setup(**more) -> dict:
-    """C's offline setup as fresh_copy records the intended failure: the offline base sync failed, the download question was
-    refused, and setup ended failed leaving an environment with no packages."""
-    sync = {"subcommand": "sync", "offline": True, "base_sync": True, "answer": 2}
-    record = {"ok": False, "final": "Failed to install Python packages (see the log).", "seconds": 5.0,
-              "steps": [[0, "a"], [1, "b"], [2, "c"]],
-              "events": [{"uv": {"subcommand": "venv", "offline": True, "base_sync": False, "answer": 0}}, {"uv": sync},
-                         {"consent": "Some of the app's Python packages are not kept", "answer": False}],
-              "environment": {"state": "missing-packages", "route": "launch-only"}}
+    """C's offline setup as fresh_copy records the intended failure (the evidence builder's, whose events the real seams are
+    held to in the next test): the offline base sync failed with production's recognized cache-miss diagnostic, the download
+    question it leads to followed it at once and was refused, and setup ended failed leaving an unfinished environment."""
+    record = _builder_results()["C-offline"]
     record.update(more)
     return record
+
+
+@functools.lru_cache(maxsize=None)
+def _builder_json(state: str) -> str:
+    import tempfile
+
+    import qualification_evidence as qe  # noqa: PLC0415 - files/tests support module
+
+    with tempfile.TemporaryDirectory() as folder:
+        return json.dumps(qe.FreshWindows(Path(folder), POLICY["scenarios"]["fresh-windows"]["pass_requires"], c_state=state).results)
+
+
+def _builder_results(state: str = "missing-packages") -> dict:
+    """Every fresh-windows child record as the evidence builder writes it (complete and consistent), a fresh copy each time."""
+    return json.loads(_builder_json(state))
 
 
 @pytest.mark.parametrize("change, fragment", [
     (lambda r: r.update(events=r["events"][:1], steps=[[0, "a"], [1, "b"]]), "safe early refusal"),
     (lambda r: r["events"][1]["uv"].update(answer=0), "did not fail"),
-    (lambda r: r["events"].pop(2), "did not ask to download"),
-    (lambda r: r["events"][2].update(answer=True), "did not ask to download"),
-    (lambda r: r["events"].append({"uv": {"subcommand": "sync", "offline": False, "base_sync": True, "answer": 0}}),
-     "online base sync was started"),
+    (lambda r: r["events"][1]["uv"].update(answer=-37), "exit status of uv's own"),
+    (lambda r: r["events"][1]["uv"].update(cache_miss={"recognized": False, "marker": None, "line": None}),
+     "did not recognize a package-cache miss"),
+    (lambda r: r["events"].pop(2), "did not follow that sync directly"),
+    (lambda r: r["events"][2].update(after_uv=0), "did not follow that sync directly"),
+    (lambda r: r["events"][2].update(answer=True), "a download was agreed to"),
+    (lambda r: r["events"].append({"seq": 3, "uv": {"subcommand": "sync", "offline": False, "base_sync": True, "answer": 0}}),
+     "could go online was started"),
     (lambda r: r.update(ok=True), "did not end failed"),
     (lambda r: r["environment"].update(state="ready"), "not an unfinished one"),
     (lambda r: r.pop("events"), "no record of what setup ran"),
-], ids=["early-refusal", "sync-succeeded", "no-question", "consented", "online-sync", "setup-succeeded", "false-ready", "no-record"])
+    (lambda r: [event.pop("seq") for event in r["events"]], "do not carry their order"),
+], ids=["early-refusal", "sync-succeeded", "unrelated-exit", "not-recognized", "no-question", "unrelated-question", "consented",
+        "online-sync", "setup-succeeded", "false-ready", "no-record", "unordered"])
 def test_only_the_intended_package_cache_miss_is_credited_as_scenario_cs_failure(fw, change, fragment):
     assert fw.cache_miss_problems(_failed_setup()) == []
     record = _failed_setup()
@@ -1166,12 +1243,44 @@ def test_only_the_intended_package_cache_miss_is_credited_as_scenario_cs_failure
     assert any(fragment in problem for problem in fw.cache_miss_problems(record)), fw.cache_miss_problems(record)
 
 
+def test_the_real_seams_record_the_cache_miss_and_the_question_it_leads_to_in_order(fc, fw, copy):
+    """The runner's seams around a stand-in production: the copy's offline base sync prints uv's cache-miss line and fails
+    with uv's own exit status, then production asks the download question, which the offline arm refuses. The events carry
+    their order, production's reading of that command's own output (``bootstrap._OFFLINE_MISSING_MARKERS``) and the command
+    the question followed -- exactly the shape the evidence builder writes; an unrelated question is named as such."""
+    line = "  error: Network connectivity is disabled, but the requested data wasn't found in the cache"
+    boot = _Bootstrap(run_s=0.01, says=[line], exit_code=2)
+    events: list = []
+    seam = fc.RunnerSeam(boot, copy, offline=True, events=events).install()
+    fc.ConsentSeam(boot, answer=False, events=events).install()
+    assert boot._pip(*_uv_venv(copy), lambda text: None) == 2
+    assert boot._pip(*_base_sync(copy), lambda text: None) == 2
+    assert boot._ask_download_consent(lambda text: None, "Some of the app's Python packages are not kept") is False
+    assert [event["seq"] for event in events] == [0, 1, 2]
+    assert events[1]["uv"]["cache_miss"] == {"recognized": True, "marker": "network connectivity is disabled", "line": line}
+    assert events[2] == {"seq": 2, "consent": "Some of the app's Python packages are not kept", "answer": False, "after_uv": 1}
+    built = _failed_setup()["events"]
+    assert [sorted(event) for event in events] == [sorted(event) for event in built]
+    assert sorted(events[1]["uv"]) == sorted(built[1]["uv"]) and seam.commands[1]["base_sync"] is True
+    record = _failed_setup(events=events)
+    assert fw.cache_miss_problems(record) == [], fw.cache_miss_problems(record)
+
+
+def _moved(records: dict, copy: Path, run_root: Path) -> dict:
+    """The evidence builder's records, moved from its scratch copy and run folder to this test's own."""
+    import qualification_evidence as qe  # noqa: PLC0415 - files/tests support module
+
+    text = json.dumps(records)
+    for old, new in ((qe.copy_of("C"), str(copy)),
+                     (qe.SCRATCH.replace("fw", "outputs") + "\\run\\qualification", str(run_root))):
+        text = text.replace(json.dumps(old)[1:-1], json.dumps(new)[1:-1])
+    return json.loads(text)
+
+
 def _scenario_c(fw, tmp_path, monkeypatch, *, state="missing-packages", python_exists=True, check=0, records=None):
     """Drive the real ``Fresh.third`` with stand-ins for extraction, seeding, the launcher's check and each step's child:
-    returns the checks it recorded and the steps it asked for ``(label, python, mode, offline, extra)``."""
-    route = {"absent": "first-run", "nonrunnable": "repair" if python_exists else "first-run"}.get(state, "launch-only")
-    if check != 0:
-        route = "repair" if python_exists else "first-run"
+    returns the checks it recorded and the steps it asked for ``(label, python, mode, offline, extra)``. Each child's record is
+    the evidence builder's for *state* (complete and consistent, v0.8.2 Phase 9B-1S), moved to this test's copy."""
     checks: dict = {}
     asked: list = []
     run = SimpleNamespace(root=tmp_path / "run", check=lambda name, ok, detail="", **facts: checks.__setitem__(name, (bool(ok), detail)) or ok,
@@ -1187,27 +1296,12 @@ def _scenario_c(fw, tmp_path, monkeypatch, *, state="missing-packages", python_e
     monkeypatch.setattr(fresh, "extract", lambda archive, name: copy)
     monkeypatch.setattr(fresh, "seed", lambda first, target, name, cache: {
         "transplanted": [], "copied": {"a": 1, "b": 1, "c": 1}, "proved": {"uv": "the pinned uv", "python archive": "the pinned archive"}})
-    checks_asked = iter([check, 0, 0, 0])
+    # The launcher's check after the failed setup, again before the recovery (the offline start left the state as it was),
+    # and once more after the recovery.
+    checks_asked = iter([check, check, 0, 0])
     monkeypatch.setattr(fresh, "venv_check", lambda copy_, name: next(checks_asked))
-    offline = {**_clean_offline_record(), "finished": True}
-    ready = {"receipt": True, "current": True, "import_proof": True, "receipt_profile": "user",
-             "receipt_home": str(copy / "files" / "runtime-data" / "uv" / "python" / "x")}
-    defaults = {
-        "C-offline": _failed_setup(**offline, readiness={"receipt": False, "current": False, "import_proof": False},
-                                   environment={"state": state, "route": route}),
-        "C-next-start-offline": {**offline, "route": route, "before": {"requirements_current": False, "modules_present": False},
-                                 "after": {"requirements_current": False, "modules_present": False,
-                                           "readiness": {"receipt": False, "current": False, "import_proof": False}},
-                                 "reconciled": False, "message": "could not finish offline", "ffmpeg_ready": False,
-                                 "ffmpeg_notice": "FFmpeg could not be acquired offline"},
-        "C-tools": {"output_base": str(run.root / "out"), "offered": list("abcdef"), "visited": [[k, True] for k in "abcdef"],
-                    "errors": [], "output_created": False},
-        "C-next-start-online": {"route": "launch-only", "reconciled": True, "message": "done", "consent_asked": ["download?"],
-                                "after": {"requirements_current": True, "modules_present": True}, "imports_proved": [True, "", "3.12"],
-                                "ffmpeg_ready": True, "ffmpeg_notice": "", "seconds": 9},
-        "C-status": {"imports": {"tkinter": True}, "ffmpeg_verified": True, "ffmpeg": str(copy / "files" / "bin" / "ffmpeg.exe"),
-                     "readiness": ready, "environment": {"state": "ready"}, "sentence_data_problem": "not installed"},
-    }
+    defaults = _moved({label: result for label, result in _builder_results(state).items() if label.startswith("C-")},
+                      copy, run.root)
     for label, change in (records or {}).items():
         change(defaults[label])
 

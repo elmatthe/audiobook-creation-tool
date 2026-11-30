@@ -1,0 +1,481 @@
+"""v0.8.2 Phase 9B-1S (independent finding 9B-1F-A1): the exact qualification scenarios are accepted on what their evidence
+says, not only on what it is called.
+
+Each control below starts from complete, internally consistent inert evidence (``qualification_evidence``), changes ONE fact
+while every check name, child label and contract field stays valid, and asks both acceptance paths what they make of it:
+the gate's own validator (``verify.scenario_evidence_problems``, the initial acceptance) and the public reader of a run sealed
+exactly as the gate seals one (``runstore.read_run_status``, what ``verify.py --status`` prints). Each must refuse it for that
+fact, and only on semantic grounds (structure is intact). The expected fragments are written here independently of the
+validator's code. Inert: no scenario, process, network or model.
+"""
+
+from __future__ import annotations
+
+import functools
+import json
+
+import pytest
+
+import qualification_evidence as qe
+from gate_locator import GATE_DIR, load_gate
+
+POLICY = json.loads((GATE_DIR / "verification.json").read_text(encoding="utf-8"))
+
+
+@functools.lru_cache(maxsize=None)
+def _gate():
+    return load_gate("act_verify_scenario_semantics")
+
+
+def _requires(name: str) -> dict:
+    return POLICY["scenarios"][name]["pass_requires"]
+
+
+def _build(root, name: str, change=None, **options):
+    evidence = qe.build(root, name, _requires(name), **options)
+    if change is not None:
+        change(evidence)
+    return evidence
+
+
+def _live(evidence) -> list[str]:
+    verdict = evidence.write()
+    return _gate().scenario_evidence_problems(evidence.name, verdict, evidence.folder, qe.HEAD, evidence.requires,
+                                              context=evidence.context)
+
+
+def _sealed(evidence) -> dict:
+    return _gate().runstore.read_run_status(qe.seal(_gate().runstore, evidence))
+
+
+def _both(tmp_path, name: str, change, fragment: str) -> None:
+    live = _live(_build(tmp_path / "live", name, change))
+    assert any(fragment in problem for problem in live), (fragment, live)
+    assert all(problem.startswith("semantic: ") for problem in live), ("structure must stay intact", live)
+    sealed = _sealed(_build(tmp_path / "sealed", name, change))
+    assert sealed["status"] == "INVALID" and any(fragment in problem for problem in sealed["problems"]), (fragment, sealed)
+
+
+# --------------------------------------------------------------------------- small changes
+def _result(label: str, **values):
+    def change(e):
+        for dotted, value in values.items():
+            qe.put(e.results[label], dotted.replace("__", "."), value)
+    return change
+
+
+def _fact(name: str, **values):
+    return lambda e: e.facts(name).update(values)
+
+
+def _tree(label: str, tree):
+    def change(e):
+        next(run for run in e.runs if run["label"] == label)["tree"] = tree
+    return change
+
+
+def _identity(**values):
+    return lambda e: e.identity.update(values)
+
+
+def _stop(**values):
+    return lambda e: e.results["B-stop"]["stop"].update(values)
+
+
+def _production(**values):
+    return lambda e: e.results["B-stop"]["stop"]["production"].update(values)
+
+
+def _events(edit):
+    """Edit C-offline's ordered events and keep its other records (uv_commands) as the seams derive them."""
+    def change(e):
+        result = e.results["C-offline"]
+        edit(result["events"])
+        result["uv_commands"] = [event["uv"] for event in result["events"] if "uv" in event]
+    return change
+
+
+def _renumber(events: list) -> None:
+    for index, event in enumerate(events):
+        event["seq"] = index
+
+
+def _online_sync_first(events: list) -> None:
+    events.insert(0, {"uv": dict(events[1]["uv"], offline=False, answer=0, cache_miss={"recognized": False})})
+    _renumber(events)
+    events[3]["after_uv"] = 2
+
+
+def _archive(**values):
+    def change(e):
+        e.identity["archive"].update(values)
+        e.files["package/package.json"] = json.dumps(e.identity["archive"], indent=1).encode()
+        e.facts(qe.names_of([c["name"] for c in e.checks], "package: every member")).update(values)
+    return change
+
+
+def _package(changes=None, **modes):
+    return lambda e: e.repackage(changes, modes=modes.get("modes"))
+
+
+A_CHECK = "A: the environment check now says it can launch"
+WINDOW = "A: the application's window opened"
+ROUTE = "C: the next start takes the launcher's own route for that state"
+RECOVERY = "C: (headless) with the network back and the download agreed to, the next start finishes the installation by itself"
+FINAL = ("C: after recovery the environment is ready by every proof: the copy's managed interpreter, the current lock, its receipt "
+         "and import proof, the user profile, and the launcher's own check")
+SEED_B = "B: seeded only with what A verified -- stage 0's outputs, the uv cache, FFmpeg, sentence data -- and nothing set up"
+SEED_C = "C: seeded with stage 0's outputs only: no package cache, FFmpeg or sentence data"
+CONFIG = b'[project]\nversion = "9.9.9"\n\n[development]\ndeveloper_mode = %s\n'
+
+FRESH_WINDOWS = {
+    # identity and authority
+    "elevated": (_identity(elevated=True), "elevation"),
+    "no-network-grant": (_identity(network=""), "network grant"),
+    # the archive: three independent descriptions and its own bytes
+    "package-json-disagrees": (lambda e: e.files.__setitem__("package/package.json", json.dumps(
+        {**e.identity["archive"], "version": "1.0.0"}).encode()), "package/package.json disagrees"),
+    "archive-size-recorded": (_archive(bytes=7), "bytes, its record says 7"),
+    "archive-members-recorded": (_archive(members=99), "its record says 99"),
+    "package-check-facts": (_fact("package: every member is the commit's own file, nothing else is inside and nothing that "
+                                  "ships is missing", sha256="0" * 64), "package check's own facts"),
+    "version-not-shipped": (_package({"scripts/shared/version.py": b'VERSION = "1.0.0"\n'}), "version.py says '1.0.0'"),
+    "config-version": (_package({"config.toml": b'[project]\nversion = "1.0"\n\n[development]\ndeveloper_mode = false\n'}),
+                       "config.toml says '1.0'"),
+    "developer-mode-on": (_package({"config.toml": CONFIG % b"true"}), "developer_mode is True"),
+    "recording-missing": (_package({"files/Cloned-Voice-Uploads/Qwen3/Qwen3 - Male 4.wav": None}), "recordings"),
+    "launcher-not-executable": (_package(modes={qe.BAT: 0o100644}), "not an executable regular file"),
+    "mac-launcher-shipped": (_package({"Setup_and_Run-audiobook-creation-tool.command": b"#!/bin/sh\n"}), "macOS launcher"),
+    "engine-lock-missing": (_package({"scripts/tts/engines/qwen3/uv.lock": None}), "without its project and lock"),
+    # stage 0, the extraction and the seeds
+    "extraction-not-fresh": (_fact("A: a fresh extraction holds the application and nothing set up",
+                                   entries=sorted(["scripts", "files", ".venv", *qe.ROOT_FILES, qe.BAT])), "extraction held"),
+    "stage-zero-failed": (_fact("A: stage 0 gave the app its own Python, inside its folder", exit=1), "stage 0 exited 1"),
+    "stage-zero-elsewhere": (_fact("A: stage 0 gave the app its own Python, inside its folder", python=qe.venv("A")),
+                             "not the copy's managed interpreter"),
+    "seed-transplanted": (lambda e: e.facts(SEED_B)["seeded"].update(transplanted=[".venv"]), "carried across"),
+    "seed-unproved": (lambda e: e.facts(SEED_B)["seeded"]["proved"].update(uv="?"), "not proved where they landed"),
+    "seed-other-interpreter": (lambda e: e.facts(SEED_B)["seeded"]["proved"]["managed python"].update(path=qe.managed("C")),
+                               "not proved in copy B"),
+    "c-seeded-with-cache": (lambda e: e.facts(SEED_C)["seeded"].update(copied={r"files\runtime-data\uv\uv.exe": 1,
+                                                                               r"files\bin": 1, r"files\runtime-data\uvc": 1}),
+                            "C was seeded with more"),
+    # every child: its copy, its interpreter, its owned tree, its offline record
+    "install-other-copy": (_result("A-install", copy=qe.copy_of("B")), "not copy A"),
+    "status-on-managed-python": (_result("A-status", python=qe.managed("A")), "not the copy's environment"),
+    "child-recorded-error": (_result("A-tools", error="Traceback (most recent call last)"), "recorded an error"),
+    "descendant-left-running": (_tree("A-install", {"left_running": 1, "ever": 4, "confirmed": False, "ended_by_runner": True,
+                                                    "problem": ""}), "still running when it ended"),
+    "tree-unread": (_tree("A-status", {"confirmed": False, "problem": "the job's accounting could not be read"}), "unknown"),
+    "offline-arm-connected": (_result("C-next-start-offline", network_attempts=[{"event": "socket.connect"}]),
+                              "connections were attempted"),
+    "offline-download-agreed": (lambda e: e.results["A-repair"]["events"].append(
+        {"consent": "download?", "answer": True, "seq": len(e.results["A-repair"]["events"])}), "other than No"),
+    "offline-uv-online": (lambda e: e.results["A-status"]["uv_commands"].append({"subcommand": "sync", "offline": False}),
+                          "without --offline"),
+    # A
+    "install-not-ready": (_result("A-install", readiness__import_proof=False), "import_proof is missing"),
+    "install-state-contradicted": (_result("A-install", environment__modules_present=False), "not what its own facts"),
+    "install-steps": (_result("A-install", steps=[[n, "s", 0.0] for n in (0, 2, 1, 3, 4, 5)]), "steps [0, 2, 1"),
+    "launch-check": (_fact(A_CHECK, venv_check=3), "--venv-check answered 3"),
+    "ffmpeg-elsewhere": (_result("A-status", ffmpeg=r"C:\Tools\ffmpeg.exe"), "FFmpeg"),
+    "sentence-data-missing": (_result("A-status", sentence_data_problem="the sentence data is missing"), "sentence data"),
+    "cache-is-a-link": (_result("A-status", repair_cache__link=True), "package cache"),
+    "edge-needs-install": (_result("A-status", **{"voices__edge:en-US-AriaNeural__usable": False}), "voice counts"),
+    "optional-voice-usable": (_result("A-status", **{"voices__kokoro:kokoro-voice__usable": True}), "not reported absent"),
+    "asking-connected": (_result("A-status", network_attempts=[{"event": "socket.getaddrinfo"}]), "asking made connections"),
+    "engine-installed": (_result("A-status", engines__kokoro__environment=True), "installed ['kokoro']"),
+    "model-present": (_result("A-status", model_files=3), "model files 3"),
+    "not-offered": (_result("A-status", **{"voices__qwen3:qwen3-voice__offered": None}), "not offered"),
+    "tools-settings-elsewhere": (_result("A-tools", settings_file=r"C:\Users\owner\settings.json"), "settings file"),
+    "tools-output-elsewhere": (_result("A-tools", output_base=r"C:\Users\owner\Downloads"), "output base"),
+    "tools-error": (_result("A-tools", errors=["TclError"]), "errors"),
+    "window-not-this-copy": (_fact(WINDOW, image=r"C:\ACT-Dev\.venv\Scripts\python.exe"), "not this copy's"),
+    "window-exit": (_fact("A: it closed and exited cleanly", exit=1), "it exited 1"),
+    "window-left": (_fact("A: nothing the window started is left running", left=[5151]), "left running"),
+    "installed-outside": (_fact("A: nothing was installed outside the app's folder", pythons=["python.exe"]),
+                          "interpreters outside"),
+    # repair
+    "victim-absent": (_fact("repair: the package to damage is installed", present=False), "package to damage"),
+    "repair-not-restored": (_fact("repair: the real repair restored the environment from the copy's own uv cache", restored=False),
+                            "damaged package is back"),
+    "repair-downloaded": (_result("A-repair", consent_asked=["download?"]), "asked to download"),
+    "repair-no-sync": (lambda e: e.results["A-repair"]["uv_commands"][0].update(answer=1), "no offline sync"),
+    "repair-not-ready": (_result("A-repair", readiness__receipt=False), "receipt is missing"),
+    # B: the interrupted base sync (finding 9B-1F-B1) and the retry
+    "stop-unrelated-exit": (_stop(exit_code=23), "attribution-unresolved"),
+    "stop-no-creation-identity": (lambda e: e.results["B-stop"]["stop"].update(identity={"pid": 4242}, identity_after={"pid": 4242}),
+                                  "ownership-unknown"),
+    "stop-target-mismatch": (_production(pid=11), "target-mismatch"),
+    "stop-refused-exited": (lambda e: (e.results["B-stop"]["stop"]["production"]["termination"].update(ok=False, error=5),
+                                       e.results["B-stop"]["stop"].update(exit_code=2)), "exited-independently"),
+    "stop-wrong-code": (lambda e: e.results["B-stop"]["stop"]["production"]["termination"].update(exit_code=1),
+                        "unexpected-termination-code"),
+    "stop-not-requested": (lambda e: e.results["B-stop"]["stop"]["production"].pop("termination"), "termination-not-requested"),
+    "stop-outcome-label": (_stop(outcome="exited-independently"), "the record names the outcome"),
+    "stop-not-reported": (_stop(runner_answered=0), "not-reported-stopped"),
+    "stop-slow": (_result("B-stop", seconds=99.0), "s after the stop"),
+    "stopped-left-ready": (lambda e: e.results["B-stop"].update(environment=qe.environment("B", "ready")), "reads as ready"),
+    "stopped-readiness": (_result("B-stop", readiness__receipt=True), "readiness was published"),
+    "stopped-descendant": (_tree("B-stop", {"left_running": 1, "ever": 5, "confirmed": False, "ended_by_runner": False,
+                                            "problem": "WAIT_FAILED"}), "unresolved"),
+    "retry-asked": (_result("B-install", consent_asked=["download?"]), "asked to download"),
+    "retry-sync-failed": (lambda e: e.results["B-install"]["uv_commands"][0].update(answer=2), "no offline base sync completed"),
+    "retry-other-interpreter": (_result("B-install", python=qe.managed("C")), "not the interpreter seeded into copy B"),
+    # C: the intended cache miss (finding 9B-1F-B3)
+    "cache-miss-unrelated-exit": (_events(lambda ev: ev[1]["uv"].update(answer=-37)), "exit status of uv's own"),
+    "cache-miss-not-recognized": (_events(lambda ev: ev[1]["uv"].update(cache_miss={"recognized": False, "marker": None,
+                                                                                     "line": None})), "did not recognize"),
+    "cache-miss-unrelated-consent": (_events(lambda ev: ev[2].update(after_uv=0)), "did not follow that sync directly"),
+    "cache-miss-online-sync-earlier": (_events(_online_sync_first), "could go online"),
+    "cache-miss-out-of-order": (_events(lambda ev: (ev[1].update(seq=2), ev[2].update(seq=1))), "do not carry their order"),
+    "cache-miss-safe-early-refusal": (_events(lambda ev: ev.__delitem__(slice(1, None))), "safe early refusal"),
+    "cache-miss-retried": (_events(lambda ev: ev.append({"uv": dict(ev[1]["uv"]), "seq": 3})), "base syncs"),
+    "c-never-asked": (_result("C-offline", consent_asked=[]), "never asked"),
+    "c-no-log": (_fact("C: the setup log is there to read", logs=[]), "setup logs"),
+    "c-state-contradicted": (_result("C-offline", environment__modules_present=True), "not what its own facts"),
+    "c-route-observed-otherwise": (_fact(ROUTE, venv_check=3), "does not route"),
+    "c-next-readiness": (_result("C-next-start-offline", after__readiness__receipt=True), "readiness was published"),
+    "c-next-packages-contradict-state": (_result("C-next-start-offline", before__modules_present=True),
+                                         "contradicts the classified state"),
+    "c-next-other-route": (_result("C-next-start-offline", route="repair"), "the environment it read routes to"),
+    "c-next-wrong-interpreter": (_result("C-next-start-offline", python=qe.managed("C")), "not the environment's own Python"),
+    "c-next-ffmpeg-ready": (_result("C-next-start-offline", ffmpeg_ready=True), "FFmpeg was not said"),
+    "c-recovery-not-agreed": (lambda e: e.results["C-next-start-online"]["events"][1].update(answer=False),
+                              "not asked and agreed"),
+    "c-recovery-unproved": (_result("C-next-start-online", environment_after=qe.environment("C", "unproved-files")), "not ready"),
+    "c-recovery-imports": (_result("C-next-start-online", imports_proved=[False, "ImportError", ""]), "imports were not proved"),
+    "c-recovery-route-observed-otherwise": (_fact(RECOVERY, route="repair"), "does not route"),
+    "c-final-receipt-elsewhere": (_result("C-status", readiness__receipt_home=r"C:\Python312"), "outside the copy"),
+    "c-final-check": (_fact(FINAL, venv_check=3), "launcher's own check answered 3"),
+    "c-sentence-unsaid": (_result("C-status", sentence_data_problem=None), "sentence data is None"),
+    # containment
+    "containment-changed": (_fact("containment: the owner's default output tree is unchanged", after="0" * 64), "before"),
+    "containment-unrecorded": (lambda e: e.facts("containment: this checkout's settings and logs are unchanged").pop("before"),
+                               "unrecorded"),
+}
+
+# --------------------------------------------------------------------------- optional-engines
+HEART = "kokoro-kokoro-female-default-heart-en-us"
+HEART_VOICE = "Kokoro Female (Default) - Heart (en-US)"
+
+
+def _voice(voice: str, **values):
+    return lambda e: e.identity["prerequisites"]["voices"][voice].update(values)
+
+
+def _receipt(key: str, **values):
+    def change(e):
+        for record in ("receipts", "receipts_after"):
+            e.identity["prerequisites"][record][key].update(json.loads(json.dumps(values)))
+    return change
+
+
+def _first_pinned(edit):
+    def change(e):
+        path = next(iter(e.identity["protected"]["pinned"]))
+        edit(e.identity["protected"]["pinned"][path])
+    return change
+
+
+def _rename_pinned(new: str, *, in_voices: bool):
+    def change(e):
+        pinned = e.identity["protected"]["pinned"]
+        old = next(iter(pinned))
+        pinned[new] = pinned.pop(old)
+        if in_voices:
+            for voice in e.identity["prerequisites"]["voices"].values():
+                voice["files"] = sorted(new if path == old else path for path in voice["files"])
+    return change
+
+
+def _drop_pinned(e):
+    pinned = e.identity["protected"]["pinned"]
+    old = next(iter(pinned))
+    pinned.pop(old)
+    for voice in e.identity["prerequisites"]["voices"].values():
+        voice["files"] = [path for path in voice["files"] if path != old]
+
+
+def _sample(label: str = HEART, **values):
+    return _result(label, **values)
+
+
+def _measured(**values):
+    def change(e):
+        measured = json.loads(e.files["measured.json"])
+        measured[0].update(values)
+        e.files["measured.json"] = json.dumps(measured).encode()
+    return change
+
+
+def _both_measured(edit):
+    """Change a measurement in the child's own record and in measured.json alike (they agree; the fact itself is wrong)."""
+    def change(e):
+        measured = json.loads(e.files["measured.json"])
+        for entry in measured:
+            label = qe.label_of(entry["engine"], entry["voice"])
+            edit(e.results[label], entry)
+        e.files["measured.json"] = json.dumps(measured).encode()
+    return change
+
+
+OPTIONAL_ENGINES = {
+    # prerequisites: the six voices, their readiness, their exact files, the receipts and the engines
+    "voice-registered-elsewhere": (_voice("Qwen3 - Ryan", registered_for="kokoro"), "the registry resolves it"),
+    "voice-not-ready": (_voice("Qwen3 - Ryan", readiness="the model is not installed"), "would not run it"),
+    "voice-file-dropped": (lambda e: e.identity["prerequisites"]["voices"][HEART_VOICE]["files"].pop(), "it loads"),
+    "receipt-stale": (_receipt("qwen3-engine", receipt_problem="it was installed for a different version of its package lock"),
+                      "does not vouch"),
+    "receipt-digest-missing": (_receipt("kokoro-engine", receipt={"path": "x", "present": False}), "digest was not recorded"),
+    "receipt-lock-differs": (_receipt("chatterbox-engine", current_lock={"sha256": "0" * 64}), "lock identity"),
+    "receipts-changed-during-run": (lambda e: e.identity["prerequisites"]["receipts_after"]["kokoro-engine"]["receipt"].update(
+        sha256="1" * 64), "read after the run"),
+    "earlier-engine": (lambda e: e.identity["engines"]["qwen3"].update(environment=".venv/engines/qwen3"), "not this version's"),
+    "model-record-missing": (_receipt("kokoro-models", sha256=None), "verification record"),
+    # the protected content (finding 9B-1F-C1)
+    "pinned-digest-invalid": (_first_pinned(lambda entry: entry["pinned"].update(sha256="xyz")), "not a SHA-256"),
+    "second-reading-missing": (_first_pinned(lambda entry: entry.pop("after")), "the reading after the run: not read"),
+    "same-size-changed": (_first_pinned(lambda entry: entry["after"].update(sha256="1" * 64)), "content different"),
+    "not-as-pinned": (_first_pinned(lambda entry: (entry["before"].update(sha256="2" * 64), entry["after"].update(sha256="2" * 64))),
+                      "not the pinned one"),
+    "resized": (_first_pinned(lambda entry: (entry["before"].update(size=entry["before"]["size"] + 1),
+                                             entry["after"].update(size=entry["after"]["size"] + 1))), "not the pinned"),
+    "read-error": (_first_pinned(lambda entry: entry.update(before={"problem": "unreadable (PermissionError)"})), "unreadable"),
+    "path-mismatch": (_rename_pinned("files/runtime-data/models/elsewhere.bin", in_voices=False), "has no protected reading"),
+    "file-missing-from-scope": (_drop_pinned, "37 pinned files"),
+    "unsafe-path": (_rename_pinned("../outside.bin", in_voices=True), "not a path inside"),
+    "voices-disagree": (_first_pinned(lambda entry: entry["voices"].append("Qwen3 - Ryan")), "voices' own lists"),
+    "cache-not-inventoried": (lambda e: e.identity["protected"].pop("cache"), "no inventory"),
+    "cache-inventory-failed": (lambda e: e.identity["protected"]["cache"]["inventory"].update(listed=False), "could not be inventoried"),
+    "cache-link-after-the-run": (lambda e: e.identity["protected"]["cache"]["inventory_after"].update(
+        listed=False, problems=["files/runtime-data/chatterbox/conditionals/more is a link, junction or unreadable entry"]),
+        "could not be inventoried after the run"),
+    "cache-not-inventoried-after": (lambda e: e.identity["protected"]["cache"].pop("inventory_after"), "inventoried after the run"),
+    "cache-changed": (lambda e: next(iter(e.identity["protected"]["cache"]["after"].values())).update(sha256="3" * 64),
+                      "cached conditionals changed"),
+    "cache-grew": (lambda e: e.identity["protected"]["cache"]["after"].update({"files/runtime-data/chatterbox/conditionals/x.pt":
+                                                                                  {"size": 1, "sha256": "4" * 64}}),
+                   "holds other files"),
+    # each sample: its record, its output, its measurements
+    "sample-failed-work": (_sample(failed=1), "failed 1"),
+    "sample-no-output": (_sample(outputs=[]), "0 outputs"),
+    "sample-network-attempt": (_sample(network_attempts=[{"event": "socket.connect", "address": "('192.0.2.1', 443)"}]), "network"),
+    "sample-other-voice": (_sample(voice="Kokoro Male - George (en-UK)"), "the child ran"),
+    "sample-cancelled": (_sample(cancelled=True), "cancelled True"),
+    "sample-not-imported": (_sample(imported=False), "imported False"),
+    "sample-file-differs": (lambda e: e.files.__setitem__(f"samples/kokoro--{qe.slug(HEART_VOICE)}.mp3", b"another MP3"),
+                            "not the MP3 the run published"),
+    "sample-not-mp3": (lambda e: e.results[HEART]["outputs"][0]["probe"]["streams"][0].update(codec_name="aac"), "codec 'aac'"),
+    "sample-decode-errors": (lambda e: e.results[HEART]["outputs"][0].update(decode_errors="corrupt frame"), "corrupt frame"),
+    "sample-too-short": (lambda e: e.results[HEART]["outputs"][0].update(decoded_seconds=3.0), "3.0 s for 980 characters"),
+    "sample-hole": (lambda e: e.results[HEART]["outputs"][0].update(longest_inner_silence_s=9.0), "longest silence 9.0"),
+    "sample-cut-off": (lambda e: e.results[HEART]["outputs"][0].update(last_frame_dbfs=-5.0), "last frame -5.0"),
+    "sample-one-piece": (_sample(chunk_lines=["one piece"]), "piece(s)"),
+    "sample-workers": (_sample(requested_workers=1), "asked 1"),
+    "sample-install-dialog": (_sample(messages=[["install-dialog", "kokoro", "not installed"]]), "messages"),
+    "sample-leftover": (_sample(leftovers_in_output=["part.wav"]), "leftovers"),
+    "sample-output-elsewhere": (_sample(containment__output_base=r"C:\Users\owner\Downloads"), "output base"),
+    "sample-no-memory": (_both_measured(lambda result, entry: (result["sampler"].update(peak_private_mb=0),
+                                                               entry.update(peak_private_mb=0))), "no memory measurement"),
+    "measured-disagrees": (_measured(sha256="5" * 64), "measured.json does not describe"),
+    "qwen3-not-own-process": (_both_measured(lambda result, entry: (result["sampler"].update(child_images_seen=[]),
+                                                                    entry.update(child_images_seen=[]))), "own process"),
+    "source-text-missing": (lambda e: e.files.pop("source/kokoro/The Keeper.txt"), "no length to judge"),
+    # the structural inventory, kept apart from content
+    "inventory-changed": (lambda e: e.identity["installed_after"]["models"].update(files=5), "->"),
+    "inventory-unreadable": (lambda e: [e.identity[key]["models"].update(unreadable=["x.bin (PermissionError)"])
+                                        for key in ("installed", "installed_after")], "could not be read"),
+    "containment-changed": (_fact("containment: the owner's default output tree is unchanged", after="0" * 64), "before"),
+}
+
+
+@pytest.mark.parametrize("name", ["fresh-windows", "optional-engines"])
+def test_complete_consistent_evidence_is_accepted_live_and_sealed(tmp_path, name):
+    assert _live(_build(tmp_path / "live", name)) == []
+    sealed = _sealed(_build(tmp_path / "sealed", name))
+    assert sealed["status"] == "PASS" and sealed["problems"] == [], sealed["problems"]
+
+
+@pytest.mark.parametrize("state", ["absent", "nonrunnable", "unproved-files"])
+def test_scenario_c_is_complete_on_every_route_including_unproved_files_with_importable_packages(tmp_path, state):
+    """Off the launch path (a first run, a repair) Scenario C has no launch-path child; on it with ``unproved-files`` the
+    packages import and the next start still finds no finished installation. Each is complete evidence."""
+    assert _live(_build(tmp_path / "live", "fresh-windows", c_state=state)) == []
+    assert _sealed(_build(tmp_path / "sealed", "fresh-windows", c_state=state))["status"] == "PASS"
+
+
+@pytest.mark.parametrize("damage", sorted(FRESH_WINDOWS))
+def test_each_fresh_windows_fact_that_contradicts_its_claim_is_refused_live_and_sealed(tmp_path, damage):
+    change, fragment = FRESH_WINDOWS[damage]
+    _both(tmp_path, "fresh-windows", change, fragment)
+
+
+@pytest.mark.parametrize("damage", sorted(OPTIONAL_ENGINES))
+def test_each_optional_engines_fact_that_contradicts_its_claim_is_refused_live_and_sealed(tmp_path, damage):
+    change, fragment = OPTIONAL_ENGINES[damage]
+    _both(tmp_path, "optional-engines", change, fragment)
+
+
+def test_every_check_a_verdict_holds_must_be_judged_by_a_semantic_rule(tmp_path):
+    """The validator's own coverage is part of what it proves: a check no rule judges refuses the PASS."""
+    semantics = _gate().runstore.scenario_semantics
+    evidence = _build(tmp_path, "fresh-windows")
+    evidence.write()
+    checks = [*evidence.checks, {"name": "A: something no rule judges", "status": "PASS"}]
+    found = semantics.validate(semantics.FRESH_WINDOWS, semantics.Evidence(
+        identity=evidence.identity, runs=evidence.runs, results=evidence.results, checks=checks,
+        read_json=lambda relative: (json.loads((evidence.folder / relative).read_text(encoding="utf-8")), ""),
+        read_bytes=lambda relative: ((evidence.folder / relative).read_bytes(), "")))
+    assert found == ["no semantic rule judges these checks, so their claims are unproved: ['A: something no rule judges']"]
+
+
+def test_an_unknown_semantic_contract_and_malformed_facts_are_controlled_diagnostics(tmp_path):
+    semantics = _gate().runstore.scenario_semantics
+    empty = semantics.Evidence(identity={}, runs=[], results={}, checks=[], read_json=lambda r: (None, "x"),
+                               read_bytes=lambda r: (None, "x"))
+    assert semantics.validate("fresh-windows/0", empty) == [
+        "the contract names the semantic contract 'fresh-windows/0', which this validator does not know"]
+    evidence = _build(tmp_path, "fresh-windows", lambda e: e.identity.update(archive=["not", "a", "record"], scratch=7))
+    found = _live(evidence)
+    assert found and any("archive" in problem for problem in found), found  # never an exception
+
+
+def test_a_pass_sealed_under_the_revision_27_contract_stays_historical_and_cannot_qualify(tmp_path):
+    """The 9B-1F contract had no semantic identity. A PASS sealed under it is read as it was sealed (its record still
+    holds), and it is not eligible to qualify the current candidate: the current contract is a different one."""
+    runstore = _gate().runstore
+    revision_27 = json.loads(json.dumps(_requires("fresh-windows")))
+    del revision_27["exact"]["semantics"]
+    evidence = _build(tmp_path, "fresh-windows", _stop(exit_code=23))  # a contradiction the 9B-1F contract cannot see
+    directory = qe.seal(runstore, evidence, requires=revision_27)
+    status = runstore.read_run_status(directory)
+    assert status["status"] == "PASS", "historical authenticity under the contract it was sealed with is unchanged"
+    ineligible = runstore.qualification_eligibility(status["results"], POLICY)
+    assert any("not the current policy's" in problem for problem in ineligible), ineligible
+
+
+def test_the_semantic_constants_are_held_to_their_production_sources():
+    """Independent of the validator: what it pins equals what the application states."""
+    import sys
+
+    semantics = _gate().runstore.scenario_semantics
+    scripts = str(GATE_DIR.parents[2] / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    from shared import bootstrap, uv_runner  # noqa: PLC0415
+    from tts.engines import registry  # noqa: PLC0415
+
+    assert semantics.OFFLINE_MISSING_MARKERS == tuple(uv_runner.OFFLINE_MISSING_MARKERS) == tuple(bootstrap._OFFLINE_MISSING_MARKERS)
+    assert semantics.STOP_EXIT_CODE == bootstrap.SCOPED_STOP_EXIT_CODE == qe.STOP_EXIT_CODE
+    assert semantics.ACCESS_DENIED == bootstrap._ERROR_ACCESS_DENIED and semantics.PIP_STOPPED == bootstrap.PIP_STOPPED
+    assert set(semantics.WINDOWS_BACKENDS) == {d.key for d in registry.DEFINITIONS if "win32" in d.platforms}
+    assert set(semantics.WINDOWS_ENGINES) == {d.key for d in registry.DEFINITIONS
+                                              if d.placement == registry.PLACEMENT_ENGINE and "win32" in d.platforms}
+    assert semantics.ENGINE_ENVIRONMENTS == {key: registry.definition(key).environment for key in semantics.OPTIONAL_ENGINE_KEYS}
+    assert semantics.UNREACHABLE_PROXY == "http://act-offline-arm.invalid:9"
+    exact = {name: _requires(name)["exact"] for name in ("fresh-windows", "optional-engines")}
+    assert exact["fresh-windows"]["semantics"] == semantics.FRESH_WINDOWS
+    assert exact["optional-engines"]["semantics"] == semantics.OPTIONAL_ENGINES
+    assert [f"{e} / {v}" for e, v, _roles in semantics.OPTIONAL_VOICES] == exact["optional-engines"]["check_matrix"][0]["prefixes"]
+    assert sorted(semantics.run_label(e, v) for e, v, _roles in semantics.OPTIONAL_VOICES) == sorted(exact["optional-engines"]["runs"])
