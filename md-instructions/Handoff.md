@@ -7,17 +7,19 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 ## Execution Snapshot
 
 - **Date:** 2026-11-30
-- **Agent and machine:** Codex on HOME-PC (Windows), D-1 development checkout (`C:\ACT-Dev`).
-- **Branch and base:** `0.8.2` from `c7cd4e3058d77938954157645615a87678c0eb82`.
-- **Status:** Independent Phase 9B-1T review completed. Acceptance withheld on operation cleanup evidence, protected receipt access and candidate derivation before launch. `fresh-windows` and `optional-engines` remain BLOCKED. Native qualification is NOT RUN.
-- **Active plan:** [Developer Experience Upgrade](../files/plans/Developer-Experience-Upgrade.md#9--final-independent-codex-review-remediation-and-release-qualification), Revision 32.
+- **Agent and machine:** Claude Code on HOME-PC (Windows), D-1 development checkout (`C:\ACT-Dev`).
+- **Branch and base:** `0.8.2` from `39f57884cdf857f5b94185a2fae5b4e73f89b91e`.
+- **Status:** Phase 9B-1U implemented, agent-verified with routine evidence, awaiting Codex's independent re-verification. No finding is independently resolved. `fresh-windows` and `optional-engines` remain BLOCKED and native qualification is NOT RUN.
+- **Active plan:** [Developer Experience Upgrade](../files/plans/Developer-Experience-Upgrade.md#9--final-independent-codex-review-remediation-and-release-qualification), Revision 33.
 - **Owner decisions:** Accept the revised Smart App Control wording, the 147th control **Remove Earlier-Version Files…**, retained earlier-version migration capability and the output-folder wording. Accept the early macOS launcher exit subject to independent review and provisionally accept the Windows non-ASCII bytecode discrepancy. Long paths off on Windows and standard-user operation on both platforms remain **UNVERIFIED**. Preserve the declined UAC outcome, global settings and user accounts. D-2 through D-4 are deferred through release qualification with their resources and records preserved.
-- **Bounded work:** The scoped stop removes the stale-PID route, the held reader passes directory replacement controls, and both acceptance paths reject the original substituted assets. Three remaining gaps are recorded in the [independent review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1t-independent-re-verification).
-- **Last verification:** Implementation focused and quick reads were exact at entry. The independent routine selection exercised native inert controls and exact evidence, and three additional fault probes exposed source gaps. Final routine gate IDs are in the completion report.
+- **Bounded work:** Phase 9B-1U implements corrections, not yet independently verified, for the three remaining gaps of the [Phase 9B-1T independent record](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1t-independent-re-verification): the operation job's checked release and refusal-path cleanup (`fresh-windows/3`), held receipt and model-record reads through the qualification's readiness probes, and a complete expectation derived in isolation from the committed candidate and checked with the candidate's drift before launch (`optional-engines/3`).
+- **Last verification:** RED reproductions of all three gaps on `39f5788`; direct routine sweeps; adversarial controls in disposable repositories and one native positive derivation of the committed candidate; 12 one-change mutants, all killed against a passing control. The formal focused and quick gates run on the final records commit and are read back with `--require-current`; their run ids are in the Phase 9B-1U completion report (not written back).
 - **Offline and integrity decisions:** The owner approved one later inert AppContainer feasibility attempt as the direction. Windows Firewall and WFP are rejected. Strict native offline enforcement remains required for both scenarios. A separately authorized optional-engine run may read the 38-file scope twice (11.53 GiB per pass) plus applicable Chatterbox cache. No immediate effects or native run follow from these decisions.
-- **Next exact action:** Planning review of the remaining Phase 9B-1T source obligations. Phase 9B-2 entry remains pending. Preserve the separate B2 and offline lifecycle assignment and the macOS machine-common lock approval requirement.
+- **Next exact action:** Codex's independent re-verification of Phase 9B-1U. Phase 9B-2 entry remains pending. Preserve the separate B2 and offline lifecycle assignment and the macOS machine-common lock approval requirement.
 
 ## In Progress
+
+**Phase 9B-1U is implemented and awaits Codex's re-verification.** The operation job's release is the kernel's answer, a refused launch reports its own cleanup, and a runner without the owned-launch seam is never run. The qualification's readiness probes read receipts and model records held, once. The optional-engines expectation is derived from the candidate's committed source in an isolated interpreter, must be complete and proved, and the candidate is checked for drift before the scenario may start. See the [implementation disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1u-implementation-disposition-claude-code-2026-11-30-for-codexs-independent-re-verification).
 
 **Independent Phase 9B-1T re-verification is recorded.** The remaining source obligations are checked release and refusal-path cleanup for the operation job, held receipt and model-record reads used by the qualification, and a complete expectation proved to have been derived from the exact candidate before launch. See the [independent review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1t-independent-re-verification).
 
@@ -1333,6 +1335,12 @@ The ten-node skip rule is implemented. Native download-consent placement remains
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- Phase 9B-1U records: Revision 33 and the implementation disposition (the commit after `20d5042`).
+- 20d5042 Phase 9B-1U A1/C1 mutation follow-up — the derivation driver never executes stamped bytecode (tests only).
+- 9601f1d Phase 9B-1U A1/C1 — the optional-engines expectation is complete and derived from the committed candidate alone.
+- 19189f6 Phase 9B-1U C1 — receipts and model records are read held through the qualification's readiness probes.
+- 5c33375 Phase 9B-1U B1 — the operation job's release is checked and a refused launch reports its own cleanup.
+- Phase 9B-1T independent re-verification recorded (`39f5788`).
 - Phase 9B-1T records: Revision 31 and the implementation disposition (the commit after `9eebaa4`).
 - 9eebaa4 Phase 9B-1T C1 mutation follow-up — the held-folder test also replaces the leaf's own folder.
 - 64e1182 Phase 9B-1T A1/C1 — optional-engines evidence anchored to the candidate's own assets, derived and bound by the gate.

@@ -31,6 +31,16 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Changed (developers: qualification contract closure, v0.8.2 Phase 9B-1U, 2026-11-30; HOME-PC, agent-verified with routine tests, not yet independently re-verified; the app's behaviour is unchanged for every user path)**
+- The qualification's own Windows Job Object is released only when Windows says it was, and a step it refused to start
+  now records whether that step's process was ended, waited for and its job released. A setup runner that cannot be
+  started inside such a job is never run.
+- The optional-engines qualification reads the engine receipts and model verification records its readiness checks need
+  through the folders it holds, once each, and never again by path; the application itself reads them as before.
+- What an optional-engines run must match is now worked out from the exact committed source, in an isolated copy that no
+  local file, cached bytecode or start-up setting can influence, and must be complete before the run may start; the
+  gate also checks again that nothing changed just before it starts. Older passing records stay as history.
+
 **Independent verification (Phase 9B-1T, 2026-11-30)**
 - The routine controls verified the scoped stop, held content reads and candidate asset comparisons. Independent acceptance is pending checked operation cleanup, contained receipt reads and proof of complete derivation from the exact candidate before launch. Both Windows scenarios remain BLOCKED. [Independent review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1t-independent-re-verification)
 
