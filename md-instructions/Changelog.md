@@ -31,6 +31,16 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Changed (developers: Windows qualification runners, v0.8.2 Phase 9B-1F, 2026-11-29; HOME-PC, agent-verified with routine tests, not yet independently re-verified; the app's behaviour is unchanged)**
+- The `fresh-windows` and `optional-engines` qualifications pass only on exact evidence: every check and every step by name, each
+  step's own outcome, and the run's own commit, tree, policy and archive. Older passing records stay as history and qualify nothing now.
+- `fresh-windows` stops setup's own package sync by that exact process and names what happened to it; every step's leftovers are read
+  from Windows' own job accounting. Its offline steps, and the `optional-engines` samples, need a per-run network block that the owner
+  has not approved yet, so both qualifications stop (BLOCKED) before they start anything. Scenario C follows the launcher's own route.
+- `optional-engines` checks each voice with the app's own readiness question and reads every model and reference file it uses in full,
+  before and after, against the identities the app pins.
+- Setup's stop can now be limited to one package operation (used only by the qualification; setup itself behaves as before).
+
 **Fixed (Phase 9B-1 independent re-verification, 2026-11-29)**
 - Windows worker retirement checks the final lifetime member count and captures member identities before asking a warm worker to exit.
   A failed launcher wait still releases the Job Object. Uncertain retirement retains the worker's folders.

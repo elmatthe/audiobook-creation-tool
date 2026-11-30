@@ -195,7 +195,10 @@ simplification there is no launch interception or per-child accounting; each gat
 group, survivors reported). A direct `python -m pytest <module>` from the repository root is a developer check; the gate run is the evidence. The
 guarded groups run only through the gate. The 56 native journeys take over mouse and keyboard; a locked desktop is BLOCKED. Scratch is
 repository-contained (`files/run-temp/`) except the approved `%TEMP%\act-gate`. Feature changes are recorded in `files/dev-work/feature-map/` and
-`coverage.json`. Test rules that bite: AST guards, not substring guards; Windows tests must skip, never fail, on macOS.
+`coverage.json`. Test rules that bite: AST guards, not substring guards; Windows tests must skip, never fail, on macOS. Since v0.8.2
+Phase 9B-1F the `fresh-windows` and `optional-engines` scenarios are judged by exact contracts (every check and child by name, at the gate
+and for retained evidence) and need an owner-approved per-run offline boundary that binds native processes; none exists, so both are
+BLOCKED before they start anything.
 
 ## 9. Documentation and workspace conventions (Implemented)
 

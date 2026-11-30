@@ -227,8 +227,10 @@ instead, still without the heavyweight path), and its final Windows follow-up is
 PASS, the failed `8c0d` kept, quick `3dce` PASS; native proofs again from disposable drivers outside the heavyweight path). The short macOS
 regression of `6fd54b7` is done (2026-11-29: focused `8571` and `61dd` PASS, the failed `df8a` and `59a8` kept, quick `72bc` and
 `04db` PASS). Phase 9A's review is final. Independent Phase 9B-1 routine verification accepted the Windows worker correction and
-narrow adapter checks. The aggregate scenario PASS evidence still accepts repeated names and contradictory child records. Offline
-enforcement, stop attribution and Scenario C recovery are also pending. Preserve the two withheld heavyweight test nodes. The
+narrow adapter checks. Phase 9B-1F (2026-11-29, awaiting Codex's re-verification: focused `23e8`, `a1ad`, `647f` PASS, the failed
+`6a03` and `3745` kept, quick `639b` PASS) judges `fresh-windows` and `optional-engines` by exact contracts at the gate and for
+retained evidence, attributes B's stop to its own operation, routes and proves Scenario C, and holds the optional engines' exact files by
+content; both scenarios are BLOCKED until an owner-approved per-run offline boundary exists. Preserve the two withheld heavyweight test nodes. The
 Phase 9B-1 independent record (`files/plans/ACT-v0.8.2-Phase9A-Review.md`, "Phase 9B-1 independent re-verification"; named
 as a path, not a relative link, so the synthetic gate trees that copy this folder resolve every link they hold) gives the exact requirements for the separate Phase 9B-2 admission
 checkpoint and the later native scenarios. See the plan's "Verification simplification"
