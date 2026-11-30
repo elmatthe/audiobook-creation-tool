@@ -626,7 +626,7 @@ class WorkerHost:
         return Path(folder) / f"{self.engine}-chunk-{os.getpid()}-{self.starts}-{rid}.npy"
 
     # -- end ----------------------------------------------------------------------------------------------------------
-    def _reap_quietly(self, expected: Optional[subprocess.Popen] = None):
+    def _reap_quietly(self, expected: Optional[subprocess.Popen] = None, *, orderly: bool = False):
         """Retire the worker (v0.8.x P5-D): its whole group ended while its id is proved its own -- running or already
         exited -- then its output read to its end, and only then is it reaped. Returns ``child_ownership.Retired`` (None
         when there was no worker, or it is not *expected*), also kept on that worker as ``act_retired``. Bounded by
@@ -640,7 +640,7 @@ class WorkerHost:
             if proc is None or (expected is not None and proc is not expected):
                 return None
             if _on_windows():
-                group, returncode = self._end_job(proc)
+                group, returncode = self._end_job(proc, orderly=orderly)
                 return self._retired(proc, group, returncode)
             group = child_ownership.end_led_group(proc, self._start_time, bound_s=GROUP_END_BOUND_S)
             with contextlib.suppress(OSError, ValueError, AttributeError):
@@ -658,7 +658,7 @@ class WorkerHost:
                     returncode = proc.returncode
             return self._retired(proc, group, returncode)
 
-    def _end_job(self, proc: subprocess.Popen) -> tuple[str, Optional[int]]:
+    def _end_job(self, proc: subprocess.Popen, *, orderly: bool = False) -> tuple[str, Optional[int]]:
         """Windows: terminate the worker's own Job Object -- the worker and everything it started, at once -- and prove
         that every process it held has ended (``ProcessJob.end_and_confirm``), all within one bound
         (:data:`GROUP_END_BOUND_S` + :data:`REAP_BOUND_S`). Only this job is terminated; nothing else is looked up or
@@ -673,26 +673,41 @@ class WorkerHost:
         from shared import child_ownership
         from tts import qwen3_process
 
-        deadline = time.monotonic() + GROUP_END_BOUND_S + REAP_BOUND_S
-        with contextlib.suppress(OSError, ValueError, AttributeError):
-            proc.stdin.close()  # type: ignore[union-attr]
-        job = getattr(proc, "act_job", None)
-        if job is not None:
+        grace = 1.0 if orderly else 0.0
+        deadline = time.monotonic() + grace + GROUP_END_BOUND_S + REAP_BOUND_S
+
+        def request_exit() -> None:
+            # EOF or the exit request can remove a process from the job's PID list. Send them only after capture.
             try:
-                ending = job.end_and_confirm(deadline)
-            except Exception as exc:  # noqa: BLE001 - never raises; an end that could not be proved is unconfirmed
-                ending = qwen3_process.JobEnd(False, problems=[f"its job could not be ended ({exc})"])
-        else:  # never admitted without one (require_job): only a test's stand-in gets here, and nothing proves its end
-            with contextlib.suppress(OSError):
-                proc.kill()
-            ending = qwen3_process.JobEnd(False, problems=["it has no Job Object, so nothing proves what it started "
-                                                           "has ended"])
+                if orderly and proc.poll() is None:
+                    self._request_worker_exit(proc)
+                    _wait_exited(proc, min(grace, max(0.0, deadline - time.monotonic())), self._start_time)
+            finally:
+                with contextlib.suppress(OSError, ValueError, AttributeError):
+                    proc.stdin.close()  # type: ignore[union-attr]
+
         try:
-            returncode = proc.wait(timeout=max(0.0, deadline - time.monotonic()))
-        except subprocess.TimeoutExpired:
-            returncode = None
-        proc.act_job_end = ending  # type: ignore[attr-defined]
-        qwen3_process.release(proc)  # closes the job's handle: anything still in it is killed with it (proves nothing)
+            job = getattr(proc, "act_job", None)
+            if job is not None:
+                try:
+                    ending = job.end_and_confirm(deadline, request_exit)
+                except Exception as exc:  # noqa: BLE001 - an end that could not be proved is unconfirmed
+                    ending = qwen3_process.JobEnd(False, problems=[f"its job could not be ended ({exc})"])
+            else:  # no job, so killing the launcher cannot prove what it started has ended
+                with contextlib.suppress(OSError):
+                    proc.kill()
+                ending = qwen3_process.JobEnd(False, problems=["it has no Job Object, so nothing proves what it "
+                                                               "started has ended"])
+            try:
+                returncode = proc.wait(timeout=max(0.0, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                returncode = None
+            except Exception as exc:  # noqa: BLE001 - a failed wait cannot establish retirement
+                returncode = None
+                ending.problems.append(f"its launcher could not be waited on ({exc})")
+            proc.act_job_end = ending  # type: ignore[attr-defined]
+        finally:
+            qwen3_process.release(proc)  # kill-on-close protection, even if the launcher wait failed
         confirmed = returncode is not None and ending.confirmed
         return (child_ownership.GROUP_ENDED if confirmed else child_ownership.GROUP_REMAINING), returncode
 
@@ -746,6 +761,9 @@ class WorkerHost:
                 self._containment().forget(proc)
         cleanup = self._settle_temp(proc, returncode)
         self.last_cleanup = cleanup
+        if _on_windows() and not cleanup.termination_confirmed and self._scratch is not None:
+            self._note("scratch-kept", pid=proc.pid, folder=str(self._scratch))
+            self._scratch = None  # a later worker must have its own private chunk directory
         proc.act_cleanup = cleanup  # type: ignore[attr-defined]
         self._proc = None
         self.loaded.clear()
@@ -766,14 +784,14 @@ class WorkerHost:
                          f"stopped: {problem}" + (f" ({detail})" if detail else "") + ".")
         return retired
 
-    def _end(self, reason: str, worker: Optional[subprocess.Popen] = None):
+    def _end(self, reason: str, worker: Optional[subprocess.Popen] = None, *, orderly: bool = False):
         """:meth:`kill`, also returning how the worker was retired (``child_ownership.Retired``, or None when there was
         none to end). *worker*: the one a request in flight is using (v0.8.x P5-D-R2); without it, the current one."""
         began = time.monotonic()
         proc = self._proc if worker is None else worker
         if proc is None:
             return 0.0, None
-        retired = self._reap_quietly(proc)
+        retired = self._reap_quietly(proc, orderly=orderly)
         if retired is None:  # v0.8.x P5-D-R1/R2: another caller retired this very worker -- while this end waited, or
             # before it began -- so that worker's own answer stands (never another's): an end it could not confirm never
             # turns into a clean Cancel here.
@@ -788,16 +806,22 @@ class WorkerHost:
         is waited for beyond its bounds. How it went is :attr:`last_end`."""
         return self._end(reason)[0]
 
+    @staticmethod
+    def _request_worker_exit(proc: subprocess.Popen) -> None:
+        with contextlib.suppress(OSError, ValueError, AttributeError):
+            proc.stdin.write(b'{"op": "exit"}\n')  # type: ignore[union-attr]
+            proc.stdin.flush()  # type: ignore[union-attr]
+
     def close(self, reason: str = "") -> None:
-        """An orderly end (engine switch, tool or test done): ask the worker to exit, give it a second (its exit is
-        waited for without reaping it), then end its group (Windows: its job) and reap it."""
+        """Ask a running worker to exit, then retire it. On Windows hold the job identities before asking."""
         proc = self._proc
-        if proc is not None and not self._exited():
-            with contextlib.suppress(OSError, ValueError, AttributeError):
-                proc.stdin.write(b'{"op": "exit"}\n')  # type: ignore[union-attr]
-                proc.stdin.flush()  # type: ignore[union-attr]
-            _wait_exited(proc, 1.0, self._start_time)
-        self.kill(reason or "closed")
+        if _on_windows():
+            self._end(reason or "closed", proc, orderly=True)
+        else:
+            if proc is not None and not self._exited():
+                self._request_worker_exit(proc)
+                _wait_exited(proc, 1.0, self._start_time)
+            self.kill(reason or "closed")
         if self._scratch is not None:
             import shutil
 

@@ -4754,6 +4754,26 @@
           },
           {
             "kind": "behavior",
+            "test": "files/tests/test_qwen3_process.py::test_a_previously_departed_job_member_has_no_signalled_process_proof[some-still-listed]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_qwen3_process.py::test_a_previously_departed_job_member_has_no_signalled_process_proof[none-still-listed]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_qwen3_process.py::test_a_duplicate_pid_in_one_reading_is_not_a_complete_snapshot"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_final_accounting_disagreement_retains_the_worker_folder"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_local_engine_worker.py::test_a_launcher_wait_error_still_releases_the_job_and_retains_the_worker_folder"
+          },
+          {
+            "kind": "behavior",
             "test": "files/tests/test_local_engine_worker.py::test_a_worker_with_no_job_is_never_taken_as_ended"
           },
           {
@@ -30294,7 +30314,7 @@
     "scripts/tts/ffmpeg_watch.py": "cb4a685e0c3e56c3967abae95a87389c355dd1fbfdf88357b1a5923b3dddc192",
     "scripts/tts/generate_voice_samples.py": "a8dcf9947fb3a215f51f14c0544d0df836817a48f207c431454df3704866a72e",
     "scripts/tts/kokoro_synth.py": "f673d839aa52fd6544d93fe8b26b1fb1fb282cae608ee7566f09fb7915725da0",
-    "scripts/tts/local_engine_host.py": "bb41a309f0eec6933c03e0547accd12327f89bef2477eae5e59241f63db903e8",
+    "scripts/tts/local_engine_host.py": "bcd8cc4b9f2c12127d0a7c008e9ee33324eb32a50454b9efa801d75fc9fd53c7",
     "scripts/tts/local_engine_worker.py": "772eb6298483867d57b42cbe9441bf06328f9bda53307bc4bccf388975638702",
     "scripts/tts/model_assets.py": "71655dda37e1648f82778b640446c4af839503007b0f1be905e050eb0fb48f94",
     "scripts/tts/omnivoice_runtime.py": "ca671fb3c5270d6c1576dd9fafe440fe9ba956adcafb011e6a83fa300f08c940",
@@ -30313,7 +30333,7 @@
     "scripts/tts/qwen3_clone_setup.py": "58d4109a90738a13cafb5c4ab14a4fb7deebf04d07baa905ab78df2d90049471",
     "scripts/tts/qwen3_clone_setup_ui.py": "a987c97ecb77ac9ae162ebea4784e08104fdc63a2e2589fdb786fabf8554e4b2",
     "scripts/tts/qwen3_install_ui.py": "c35b9278ef2e2338385a6f4e7a01bea9bdee10f718116ec086d98103889185c0",
-    "scripts/tts/qwen3_process.py": "f0b53cc0c1c7b1807484bb50dd2b6be0045d8a466fabe7ed02ca222290acf6c3",
+    "scripts/tts/qwen3_process.py": "6c3e596aec2b94ae3736caaf63d4bf02fe32328b147ee0e1642e4310caf95b5c",
     "scripts/tts/qwen3_runtime.py": "972136251f67318b534b70a7a28d97c9caa26c9be36b7a751cbf361d43efdba0",
     "scripts/tts/qwen3_setup.py": "128aca694830d178f26620152360550ba40a5ae8914c3c683c844fe4e98794f1",
     "scripts/tts/qwen3_synth.py": "5268d3b7e2a8096de6696d75c6056b04ca124ffd04d3773ee87f5aa3689687aa",

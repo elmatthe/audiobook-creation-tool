@@ -31,7 +31,7 @@ import sys
 import time
 from ctypes import wintypes
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Callable, Optional
 
 from shared import subprocess_utils
 
@@ -217,8 +217,13 @@ class ProcessJob:
             problems = []
             if listed != assigned or listed > _MEMBER_QUERY_LIMIT:
                 problems.append(f"it counts {assigned} member(s) but listed {listed}")
+            seen = set()
             for index in range(min(listed, _MEMBER_QUERY_LIMIT)):
                 pid = int(ids.ProcessIdList[index])
+                if pid in seen:
+                    problems.append(f"duplicate process id {pid} in the member list")
+                    continue
+                seen.add(pid)
                 handle = self._k.OpenProcess(_SYNCHRONIZE | _PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
                 if not handle:
                     problems.append(f"member {pid} could not be opened (error {self._last_error()})")
@@ -248,7 +253,8 @@ class ProcessJob:
             return Membership(not problems, members, "; ".join(problems), total if total is not None else total_before)
         except BaseException:
             for _pid, handle in members:
-                self._k.CloseHandle(handle)
+                with contextlib.suppress(Exception):
+                    self._k.CloseHandle(handle)
             raise
 
     def _await_members(self, held: dict, outcome: dict, deadline: float) -> None:
@@ -269,7 +275,7 @@ class ProcessJob:
             else:
                 outcome[pid] = f"gave an unexpected wait answer ({int(result):#x})"
 
-    def end_and_confirm(self, deadline: float) -> JobEnd:
+    def end_and_confirm(self, deadline: float, before_terminate: Optional[Callable[[], None]] = None) -> JobEnd:
         """Terminate the job and prove, before *deadline* (``time.monotonic()``), that every process it ever held has
         ended -- each by its own handle signalling, which on Windows comes after the process has released what it
         held (v0.8.2 Phase 8, found natively: the job counts a process ended, and the venv launcher has exited, while
@@ -281,12 +287,15 @@ class ProcessJob:
         * a reading after termination finds no member that is not already held -- one that joined between the first
           reading and termination is opened, proved and waited for too, and one that joined but can no longer be found
           (``TotalProcesses`` grew by more than was found) leaves the result unconfirmed --,
-        * and the job then counts no active process.
+        * and the final accounting shows no active process and a stable lifetime count equal to the distinct
+          identities held. An already departed member or one missing from both readings has no handle proof.
 
-        Termination is always attempted, whatever the first reading found. Every handle opened here is closed exactly
-        once, on every path. Never raises: anything that goes wrong is a reason in the result. Closing the job (kill on
+        After the first reading the caller may request a graceful exit with the identities still pinned. Termination
+        is attempted even if that request fails. Each opened handle has one close attempt. Errors are recorded in
+        the result. Closing the job (kill on
         close, :func:`release`) stays the caller's ownership protection; it proves nothing and is not done here."""
         held: dict = {}
+        opened: list = []
         outcome: dict = {}
         problems: list = []
         terminated = False
@@ -302,21 +311,23 @@ class ProcessJob:
             return reading
 
         def hold(reading: Membership) -> int:
-            """Keep each newly found member's handle; close one for a process already held (its first handle has been
-            held throughout, so the id is still that process's). Returns how many were new."""
-            new = 0
+            """Track every opened handle for cleanup and use the first one for each PID's wait.
+            Keeping that first handle open prevents PID reuse across the two readings."""
+            opened.extend(handle for _pid, handle in reading.members)
+            earlier = len(held)
             for pid, handle in reading.members:
-                if pid in held:
-                    self._k.CloseHandle(handle)
-                else:
-                    held[pid] = handle
-                    new += 1
-            return new
+                held.setdefault(pid, handle)
+            return len(held) - earlier
 
         try:
             before = read("before it was ended")
             if before is not None:
                 hold(before)
+            if before_terminate is not None:
+                try:
+                    before_terminate()
+                except Exception as exc:  # noqa: BLE001 - still attempt termination with the held identities
+                    problems.append(f"the worker's exit request could not be completed ({exc})")
             terminated = self.terminate()
             if not terminated:
                 problems.append("the job could not be terminated"
@@ -333,18 +344,21 @@ class ProcessJob:
                                         "found to wait for")
                 self._await_members(held, outcome, deadline)
             try:
-                active, _total = self.accounting()
+                active, total = self.accounting()
                 if active:
                     problems.append(f"it still counts {active} active process(es)")
+                if total != len(held):
+                    problems.append(f"its lifetime count is {total}, but only {len(held)} distinct process(es) were held")
+                if after is not None and after.total is not None and total != after.total:
+                    problems.append(f"its lifetime count changed from {after.total} to {total} after the last reading")
             except OSError as exc:
                 problems.append(f"its accounting could not be read after it was ended ({exc})")
         except Exception as exc:  # noqa: BLE001 - never raises; the reason is the result
             problems.append(f"ending it could not be confirmed ({type(exc).__name__}: {exc})")
         finally:
-            for handle in held.values():
+            for handle in opened:
                 with contextlib.suppress(Exception):
                     self._k.CloseHandle(handle)
-            held.clear()
         return JobEnd(terminated, outcome, problems)
 
     def close(self) -> None:

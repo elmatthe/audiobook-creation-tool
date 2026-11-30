@@ -889,6 +889,45 @@ def test_confirmed_termination_with_a_folder_that_would_not_go_is_unresolved_cle
     assert any("could not be removed" in line for line in logs)
 
 
+def test_final_accounting_disagreement_retains_the_worker_folder(windows_end, monkeypatch, tmp_path):
+    kernel = ks.StandInKernel([101, 102])
+    host, proc, _logs = windows_end(kernel)
+    chunk_scratch = tmp_path / "chunk-scratch"
+    chunk_scratch.mkdir()
+    host._scratch = chunk_scratch
+    accounting = proc.act_job.accounting
+
+    def final_total():
+        # Both snapshots are stable. Only the final reported lifetime total changes.
+        active, total = accounting()
+        return active, total + (kernel._accounting_reads == 5)
+
+    monkeypatch.setattr(proc.act_job, "accounting", final_total)
+    retired = host._reap_quietly()
+    assert retired.group == child_ownership.GROUP_REMAINING and retired.problem()
+    assert proc.act_cleanup.retained and windows_end.folder.is_dir()
+    assert "lifetime count" in proc.act_cleanup.termination_problem
+    host.close()
+    assert chunk_scratch.is_dir() and host._scratch is None
+    assert kernel.every_process_handle_closed_once() and kernel.closed.count(ks.JOB) == 1
+
+
+def test_a_launcher_wait_error_still_releases_the_job_and_retains_the_worker_folder(windows_end, monkeypatch):
+    kernel = ks.StandInKernel([101, 102])
+    host, proc, _logs = windows_end(kernel)
+
+    def broken_wait(timeout):
+        raise OSError(6, "stand-in launcher wait failure")
+
+    monkeypatch.setattr(proc, "wait", broken_wait)
+    retired = host._reap_quietly()
+    assert retired.group == child_ownership.GROUP_REMAINING and retired.problem()
+    assert proc.act_cleanup.retained and windows_end.folder.is_dir()
+    assert "stand-in launcher wait failure" in proc.act_cleanup.termination_problem
+    assert kernel.every_process_handle_closed_once() and kernel.closed.count(ks.JOB) == 1
+    assert proc.act_job is None
+
+
 def test_a_launcher_not_reaped_in_time_is_not_a_confirmed_end(windows_end):
     host, _proc, _logs = windows_end(ks.StandInKernel([101, 102]), reaped=False)
     retired = host._reap_quietly()

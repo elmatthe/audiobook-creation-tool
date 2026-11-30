@@ -264,6 +264,24 @@ def test_a_complete_membership_that_all_ended_is_confirmed_and_every_handle_is_c
     assert len(kernel.process_handles_given()) >= 3 and kernel.every_process_handle_closed_once()
 
 
+@pytest.mark.parametrize("members", [[101], []], ids=["some-still-listed", "none-still-listed"])
+def test_a_previously_departed_job_member_has_no_signalled_process_proof(members):
+    kernel = ks.StandInKernel(members)
+    kernel.total += 1  # one member had already left the PID list before retirement began
+    _job, ending = _end(kernel)
+    assert ending.terminated and not ending.confirmed
+    assert "lifetime count" in ending.problem
+    assert kernel.every_process_handle_closed_once()
+
+
+def test_a_duplicate_pid_in_one_reading_is_not_a_complete_snapshot():
+    kernel = ks.StandInKernel([101, 101, 102])
+    kernel.total = 2
+    _job, ending = _end(kernel)
+    assert not ending.confirmed and "duplicate" in ending.problem
+    assert kernel.every_process_handle_closed_once()
+
+
 def test_a_job_proved_empty_by_the_os_is_confirmed():
     kernel = ks.StandInKernel([])
     _job, ending = _end(kernel)
