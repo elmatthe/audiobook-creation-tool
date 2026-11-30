@@ -7,26 +7,19 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 ## Execution Snapshot
 
 - **Date:** 2026-11-29
-- **Agent and machine:** Claude Code, HOME-PC (Windows), D-1 checkout `C:\ACT-Dev`
-- **Branch and base:** `0.8.2` from the Phase 9A commit `eef84a21b7894a85f090fbdeb70092ca1b30b85a`; Phase 9B-1 is `9465b86` (Group B), `4da0c86` (Group A) and this record, each fetched, compared and pushed normally
-- **Status:** Phase 9B-1, the Windows remediation of independent findings 9A-01, 9A-06 and 9A-02, is implemented and pushed, agent-verified with routine inert evidence only, and awaits Codex's independent re-verification. Phase 9B-2 (9A-07), the macOS items and release qualification remain pending.
-- **Active plan:** [Developer Experience Upgrade](../files/plans/Developer-Experience-Upgrade.md#9--final-independent-codex-review-remediation-and-release-qualification), Revision 25
+- **Agent and machine:** Codex independent review on HOME-PC (Windows), D-1 checkout `C:\ACT-Dev`
+- **Branch and base:** `0.8.2` from the Phase 9B-1 candidate `c8e5a96cbfff196db123f0ac30aa35affc17587c`. Independent corrections `6a656bf`, `0954d4f` and `5567123`.
+- **Status:** Independent Phase 9B-1 review complete and ready for planning. The Windows worker source and routine controls are accepted. The Windows adapter baseline still has qualification-blocking evidence and recovery gaps.
+- **Active plan:** [Developer Experience Upgrade](../files/plans/Developer-Experience-Upgrade.md#9--final-independent-codex-review-remediation-and-release-qualification), Revision 26
 - **Owner decisions:** Accept the revised Smart App Control wording, the 147th control **Remove Earlier-Version Files…**, retained earlier-version migration capability and the output-folder wording. Accept the early macOS launcher exit subject to independent review and provisionally accept the Windows non-ASCII bytecode discrepancy. Long paths off on Windows and standard-user operation on both platforms remain **UNVERIFIED**. Preserve the declined UAC outcome, global settings and user accounts. D-2 through D-4 are deferred through release qualification with their resources and records preserved.
-- **Bounded work:** Group B (`9465b86`, production): a Windows local-engine worker is reported ended, and its temporary folder removed, only on complete, identity-checked Job Object proof within one bound; anything else is the existing unresolved retirement, the folder is kept, and a failed removal after a confirmed end is recorded as such. Group A (`4da0c86`, qualification tooling): `fresh_windows.py`/`fresh_copy.py` and `optional_engines.py` follow the uv-era setup, the deterministic packager and the sibling engine environments; `pass_requires` 60 and 78 checks. Dispositions and design choices for planning review: [Phase 9A review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1-implementation-dispositions-claude-code-2026-11-29-for-codexs-independent-re-verification).
-- **Last verification:** Windows focused gates `2026-11-29_170651_focused_ec5f` (Group B, 1082 passed) and `2026-11-29_173606_focused_beea` (Group A, 822 passed) PASS, skips within policy; quick `2026-11-29_174837_quick_119e` PASS on the records. `0596` and `5a41` are kept as FAIL (pre-existing Phase 7 test debt, Open Issues). No native, changed-mode, full or qualification run.
-- **Planning blockers:** native evidence for the changed retirement and both adapters (exact experiments in the review); reduced heavyweight admission (9A-07); macOS collection and fixture debt (9A-03), the macOS consent dialog (9A-04) and the stderr race (9A-05); three pre-existing Phase 7 test failures. The [Phase 9A review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9a-finalization-and-authoritative-phase-9b-handoff) stays the authoritative Phase 9B assignment.
-- **Next exact action:** Planning review of Phase 9B-1 and Codex's independent re-verification of `9465b86` and `4da0c86`; then Phase 9B-2 (9A-07) under its own reviewed scope. Scenario-specific authorizations remain pending. See [Decisions](Decisions.md#2026-11-29--v082-phase-9a-owner-decisions-and-qualification-boundaries).
+- **Bounded work:** Lifetime-complete Job Object retirement, exact archive and seed checks, qualified child record validation, three historical test repairs, the adjacent stage-zero packaging test and deterministic stderr observation. [Independent review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1-independent-re-verification)
+- **Last verification:** Focused `9175` PASS with 176 passed and 21 policy skips. The historical repairs and delayed stderr control passed in `cd8c` with 58 passed. Quick `5fe7` PASS. All earlier failures and the two withheld heavyweight nodes retain their recorded status.
+- **Planning blockers:** Exact scenario verdict evidence, same-operation stop attribution, offline enforcement and Scenario C recovery. Native Windows worker and adapter runs, macOS collection/fixture and consent work, native macOS stderr re-verification, and Phase 9B-2 admission remain pending.
+- **Next exact action:** Planning review of the [independent record and Phase 9B-2 prerequisites](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1-independent-re-verification). Assign the remaining runner work and approve reduced admission as its own checkpoint before any separately authorized native run.
 
 ## In Progress
 
-**Phase 9B-1 (Windows remediation of 9A-01, 9A-06 and 9A-02) is done and pushed (agent-verified, not independently re-verified).**
-Nothing is in progress. `9465b86`: `qwen3_process.ProcessJob.capture_members` and `end_and_confirm` replace `member_handles` and
-`wait_members_ended`; `local_engine_host.WorkerHost._end_job` reports `GROUP_ENDED` only on that proof and a reaped launcher, and
-`_settle_temp`/`WorkerCleanup` keep the termination proof, the folder's retention and the removal's result apart (POSIX removal rule
-unchanged). `4da0c86`: the `fresh-windows` runner packages with the packager's supported interfaces and audits the archive against
-the commit's own Git tree, resolves stage 0's answer against the extracted copy, seeds uv-era stage 0 outputs and caches, enforces its
-offline arms and stops setup only at the copy's own base `uv sync` through the production stop; `optional-engines` qualifies and
-fingerprints the engine environment the app selects. Phase 9A's review is final; the Phase 8 entries below preserve development history.
+**Phase 9B-1 independent re-verification is recorded.** The worker proof now reconciles held identities with the final lifetime count, captures before orderly exit, and releases the Job Object even after a launcher-wait exception. Windows stub and synthetic cleanup paths passed. The archive, seed and child-record fixes also passed. The named Windows scenarios still require the follow-ups and native evidence in the [independent review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1-independent-re-verification).
 
 **Phase 8's final macOS regression is done (agent-run, not independently reviewed; Open Issues).** Nothing is in progress. One code
 change (`2c46e45`): on macOS the read-only startup dialog is given no parent, so it is centred on the screen.
@@ -144,16 +137,9 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 - **Done:** Windows (Revisions 20 and 22) and macOS (Revisions 21 and 23) measurement and native proof, including on Windows the
   Kokoro throughput comparison with v0.8.1 (equal), a Chatterbox synthesis, an FFmpeg download, a concurrent launch and read-only and
   permission cases; the final macOS regression of `6fd54b7` with its one correction (`2c46e45`).
-- **Phase 9A findings, Windows part (implemented in Phase 9B-1, awaiting Codex's re-verification; not resolved):** 9A-02, the Job
-  Object retirement found in the planning review of `86ebf7d` (`9465b86`); 9A-01, the `fresh-windows` runner, and 9A-06, the
-  `optional-engines` adapter (`4da0c86`). Native evidence is owed for each (the review lists the exact experiments: a warm worker
-  cancelled mid-work with an owned descendant holding a temporary file and a bystander kept; the named `fresh-windows` A/repair/B/C run
-  on the exact candidate; `optional-engines` on the installed sibling engines), each after 9A-07 and its own authorization. The
-  earlier native successes of `86ebf7d` stand for what they observed and are not evidence for the changed retirement.
-- **FAIL, pre-existing, newly found in Phase 9B-1 (not fixed; Phase 7 test debt):** `test_qwen3_packaging.py` cannot be collected (it
-  imports `commit_everything`, removed by `c62d99a`); `test_epub_retirement.py::test_no_archived_path_appears_in_the_built_release_file_list`
-  reads the removed `release._is_excluded`; `test_macos_p1b_containment.py::test_kx9_every_direct_spawn_is_the_ownership_helper_a_routed_wrapper_or_named`
-  does not list the `release.toolchain` spawn. Focused runs `0596` and `5a41` that met them are kept.
+- **9A-02:** Windows retirement accepted at source and routine scope. The warm worker Cancel, resource release, bystander and output checks still require a separately authorized native run. The earlier `86ebf7d` results cover the earlier program.
+- **9A-01 and 9A-06:** Archive identity, managed seed checks and sibling-engine selection were reviewed. Exact PASS evidence, B-stop attribution, offline enforcement, Scenario C recovery and optional model/sample identity are tracked in the [independent review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1-independent-re-verification).
+- **Historical test repairs:** Qwen3 packaging, retired EPUB selection, KX9's developer-only Git query and the stage-zero packaging check now pass. The original `0596` and `5a41` and independent RED records are retained.
 - **BLOCKED:** long paths off and a standard user on Windows (no standard user on the Mac either).
 - **Not yet proved (Phase 9's final qualification):** Edge on Windows (the Mac has only reused evidence); the non-TTS tools natively;
   disk full on Windows; Chatterbox, Qwen3 and (Mac) OmniVoice installs chosen from the window or GUI; deleted Chatterbox, Qwen3 or
@@ -161,11 +147,11 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
   Windows; the over-budget setup and tts-audiobook component regressions; the withheld heavyweight tests; a Windows run of the changed
   `launcher.py`; the final candidate's archive pair and identities; the full gate; the final independent review. Candidate ZIPs are
   qualified before publication; public download verification can only follow an authorized publication. The full table: the plan.
-- **Observations, Minor, not changed:** (1) with the read-only dialog open the Mac `.command` exits 0 and closes its Terminal window
+- **Carried observations:** (1) with the read-only dialog open the Mac `.command` exits 0 and closes its Terminal window
   (the 1.5 s launch watch); (2) the download-consent question in `scripts/shared/bootstrap.py` is parented like the old startup dialog,
-  so it is probably off screen on a Mac (not measured); (3) `test_library_output_never_reaches_the_protocol` is flaky (stderr read
-  before its reader thread need have run); (4) a Mac focused run over all of `test_launch_crash_detection.py` FAILs on 10 Windows-only
-  skips that no darwin rule names; (5) uv kept little install-time bytecode in a non-ASCII Windows folder; (6) the output-folder error
+  so it is probably off screen on a Mac (not measured); (3) the stderr observation race has a deterministic test fix (native macOS rerun
+  owed); (4) the historical Mac `df8a` FAIL on ten Windows-only skips remains in the ledger and the approved exact-ID
+  rule needs its native rerun; (5) uv kept little install-time bytecode in a non-ASCII Windows folder; (6) the output-folder error
   dialog is terse and lower-case; (7) OmniVoice and Qwen3 first syntheses took most of the Windows commit headroom (nothing failed).
 
 **Phase 7 (user documentation and deterministic distributions; agent-verified on Windows and natively on macOS, not independently reviewed)**

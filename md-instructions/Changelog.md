@@ -31,6 +31,13 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Fixed (Phase 9B-1 independent re-verification, 2026-11-29)**
+- Windows worker retirement checks the final lifetime member count and captures member identities before asking a warm worker to exit.
+  A failed launcher wait still releases the Job Object. Uncertain retirement retains the worker's folders.
+- Developer verification now rejects malformed archive member lists, unproved managed Python seeds, and contradictory child records.
+  Updated the three historical test contracts and the adjacent stage-zero packaging test. The worker stderr test now waits for the reader.
+  Windows routine controls passed. Native qualification and the remaining adapter evidence contracts stay pending.
+
 **Fixed (v0.8.2 Phase 9B-1 Windows remediation, 2026-11-29; HOME-PC, agent-verified with routine tests, not yet independently re-verified or proved natively)**
 - Windows: when a Kokoro or Chatterbox Turbo conversion is cancelled, or a voice engine is closed, the app now says the engine stopped
   only when it can confirm that every part of it ended. If it cannot confirm that, the file is reported as not confirmed stopped and the

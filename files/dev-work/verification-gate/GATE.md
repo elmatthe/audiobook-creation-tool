@@ -226,9 +226,9 @@ PASS, the failed `1686` and `0a52` kept; `test_macos_p2_kokoro_real.py` was with
 instead, still without the heavyweight path), and its final Windows follow-up is done (2026-11-29: focused `70a1`, `071d` and `92f5`
 PASS, the failed `8c0d` kept, quick `3dce` PASS; native proofs again from disposable drivers outside the heavyweight path). The short macOS
 regression of `6fd54b7` is done (2026-11-29: focused `8571` and `61dd` PASS, the failed `df8a` and `59a8` kept, quick `72bc` and
-`04db` PASS). Phase 9A's review is final, and its Windows remediation, Phase 9B-1, is done (2026-11-29: focused `ec5f` and `beea`
-PASS, the failed `0596` and `5a41` kept on pre-existing Phase 7 test debt, quick `119e` PASS); the adapted `fresh-windows` and
-`optional-engines` runners state their whole PASS in `pass_requires` (60 and 78 checks) and have not run natively. Next is Phase 9B-2,
-the reduced Phase 1A-2 admission (independent finding 9A-07), in its own planning-reviewed checkpoint, because the owed native
-qualification runs need it (Handoff). See the plan's "Verification simplification"
+`04db` PASS). Phase 9A's review is final. Independent Phase 9B-1 routine verification accepted the Windows worker correction and
+narrow adapter checks. The aggregate scenario PASS evidence still accepts repeated names and contradictory child records. Offline
+enforcement, stop attribution and Scenario C recovery are also pending. Preserve the two withheld heavyweight test nodes. The
+[Phase 9B-1 independent record](../../plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1-independent-re-verification) gives the exact requirements for the separate Phase 9B-2 admission
+checkpoint and the later native scenarios. See the plan's "Verification simplification"
 amendment for the consolidated checkpoint dispositions.

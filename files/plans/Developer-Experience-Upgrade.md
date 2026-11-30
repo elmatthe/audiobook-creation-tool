@@ -1,6 +1,7 @@
 # Audiobook Creation Tool — v0.8.2 Developer Experience Upgrade
 
 > Active implementation plan. Authoritative location since v0.8.2 Phase 0A: `files/plans/Developer-Experience-Upgrade.md` (moved from `md-instructions/`; no other active copy exists).
+> **Revision 26 (2026-11-29, independent Phase 9B-1 re-verification).** The Windows worker and bounded adapter corrections passed routine controls. Exact verdict evidence, interrupted sync attribution, offline enforcement and recovery routing require planning disposition before native qualification. See the [independent record](ACT-v0.8.2-Phase9A-Review.md#phase-9b-1-independent-re-verification).
 > **Revision 24 (2026-11-29, Phase 9A):** owner decisions, exact-ID darwin skip, independent findings and the planning-review stop are recorded under section 9.
 > **Revision 25 (2026-11-29, Phase 9B-1):** the Windows remediation of independent findings 9A-01, 9A-06 and 9A-02 is implemented (agent-verified with routine inert evidence, awaiting Codex's re-verification); recorded under section 9, Phase 9B-1. No requirement changes.
 > Requirements finalized 2026-11-25 after eight scoping batches (40 approved decisions).
@@ -1579,6 +1580,13 @@ Start a fresh Codex context at the exact pushed candidate, in the D-1-approved l
 - **Verification:** focused `ec5f` (Group B) and `beea` (Group A) PASS, the Group B runs `0596` and `5a41` kept as FAIL on pre-existing Phase 7 test debt (named in the review), quick `119e` PASS on the records; 35 and 66 new routine cases, RED against the original code, 16 and 35 one-change mutants each killed with a passing no-change control. About 16 minutes of formal routine gate time in all (`beea` 9.3 min, mostly the gate-contract module the policy change touches); the over-budget changed-mode selection stays outstanding for final qualification.
 - **Not done here (unchanged scope):** 9A-07 reduced heavyweight admission (Phase 9B-2), 9A-03 macOS fixtures, 9A-04 macOS consent dialog, 9A-05 stderr race; every native, full or qualification run; release archives.
 - **Phase 9B-2 prerequisites:** planning review of this checkpoint and Codex's re-verification of 9A-01/9A-02/9A-06 (re-planned if it finds defects); the reviewed 9A-07 scope (one owner-authorized attempt, the Windows machine-wide lock and its recovery record in D-1, the macOS lock location approval); the three pre-existing Phase 7 test-debt failures triaged so routine selections around `release.py` and Qwen3 packaging can pass; then the named native runs, each with its own authorization.
+
+#### Phase 9B-1 independent re-verification (Revision 26)
+
+- Codex accepted the 9A-02 source/routine correction after adding lifetime accounting, capturing identities before orderly exit and guaranteeing Job Object release after a launcher-wait error. The native Windows regression is owed.
+- Codex accepted the migrated Windows package, managed interpreter seed and sibling-engine selection within their routine test scope. The adapter work is blocked from native qualification by incomplete PASS validation, same-operation stop proof, offline enforcement and Scenario C recovery routing. The optional-engine inventory proves relative names and sizes. Exact model readiness and any byte-integrity claim require separate evidence.
+- The three historical test defects and the adjacent stage-zero packaging test were repaired. The stderr observation race has a deterministic control. Native macOS re-verification remains owed. Original and independent FAIL records stay in the ledger.
+- Planning reviews the [independent record and its Phase 9B-2 prerequisites](ACT-v0.8.2-Phase9A-Review.md#phase-9b-1-independent-re-verification) before assigning Claude Code the outstanding adapter changes and reduced admission. The grouped Windows native runs, comprehensive macOS debt and final release qualification remain pending.
 
 ## Native acceptance matrix
 
