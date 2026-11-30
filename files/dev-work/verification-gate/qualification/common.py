@@ -146,7 +146,11 @@ class Scenario:
         return bool(ok)
 
     def identity(self, **more) -> dict:
-        record = {"scenario": self.name, "head": git("rev-parse", "HEAD"), "branch": git("rev-parse", "--abbrev-ref", "HEAD"),
+        """``identity.json``: what this scenario measured. The gate accepts a PASS only when it names this scenario, the
+        platform, and the HEAD, Git tree and policy file the gate itself measured (v0.8.2 Phase 9B-1F, exact contracts)."""
+        record = {"scenario": self.name, "head": git("rev-parse", "HEAD"), "tree": git("rev-parse", "HEAD^{tree}"),
+                  "policy_sha256": sha256(GATE_DIR / "verification.json"),
+                  "branch": git("rev-parse", "--abbrev-ref", "HEAD"),
                   "dirty": git("status", "--porcelain=v1", "--", "scripts", "files/dev-work/verification-gate", "config.toml"),
                   "code_digest": code_digest(), "python": sys.version.split()[0], "platform": sys.platform,
                   "windows": " ".join(os.popen("ver").read().split()) if sys.platform == "win32" else "", "network": self.args.network, **more}

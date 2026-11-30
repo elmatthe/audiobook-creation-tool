@@ -229,6 +229,7 @@ regression of `6fd54b7` is done (2026-11-29: focused `8571` and `61dd` PASS, the
 `04db` PASS). Phase 9A's review is final. Independent Phase 9B-1 routine verification accepted the Windows worker correction and
 narrow adapter checks. The aggregate scenario PASS evidence still accepts repeated names and contradictory child records. Offline
 enforcement, stop attribution and Scenario C recovery are also pending. Preserve the two withheld heavyweight test nodes. The
-[Phase 9B-1 independent record](../../plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1-independent-re-verification) gives the exact requirements for the separate Phase 9B-2 admission
+Phase 9B-1 independent record (`files/plans/ACT-v0.8.2-Phase9A-Review.md`, "Phase 9B-1 independent re-verification"; named
+as a path, not a relative link, so the synthetic gate trees that copy this folder resolve every link they hold) gives the exact requirements for the separate Phase 9B-2 admission
 checkpoint and the later native scenarios. See the plan's "Verification simplification"
 amendment for the consolidated checkpoint dispositions.

@@ -1973,6 +1973,11 @@ def test_a_sealed_qualification_pass_reads_pass(qualified_run):
     assert status.returncode == 0 and "status: PASS" in status.stdout and "problem" not in status.stdout, status.stdout
     current = tree.status(str(directory), "--require-current")
     assert current.returncode == 0 and "current: exact" in current.stdout, current.stdout
+    # v0.8.2 Phase 9B-1F: the contract the PASS was judged by is sealed with it, with what the gate measured.
+    contract = results["qualification"]["contract"]
+    assert contract["scenario"] == "m4b-scaling" and contract["pass_requires"] == SMALL_PASS
+    assert contract["context"]["head"] == results["identity"]["start"]["head"] and contract["context"]["platform"] == sys.platform
+    assert "not eligible" not in current.stdout, "a scenario judged by counts keeps its semantics"
 
 
 def test_the_no_executed_tests_rule_still_stands_for_every_other_mode(qualified_run):
@@ -2371,8 +2376,16 @@ def test_the_real_policy_states_the_whole_of_every_scenarios_pass():
     policy = json.loads((GATE_DIR / "verification.json").read_text(encoding="utf-8"))
     whole = {"m4b-scaling": (79, 207), "edge-low-memory": (61, 6), "optional-engines": (78, 6), "fresh-windows": (60, 11)}
     assert set(policy["scenarios"]) == set(whole)
+    from_gate = _gate_module().runstore
     for name, (checks, runs) in whole.items():
         requires = policy["scenarios"][name]["pass_requires"]
+        exact = from_gate.exact_contract(requires)
+        if exact is not None:
+            # v0.8.2 Phase 9B-1F: these two are named check by check and child by child, never counted.
+            assert set(requires) == {"exact"}, f"{name}: an exact contract carries no count rule beside it"
+            assert (len(from_gate.contract_checks(exact)), len(exact["runs"])) == (checks, runs), name
+            continue
+        assert name not in EXACT_SCENARIOS, f"{name} must be judged by its exact contract"
         assert (requires["checks"], requires["runs"]) == (checks, runs), name
         assert len(requires["names"]) + sum(requires["families"].values()) == checks, f"{name}: a check no rule requires"
         prefixes = list(requires["families"])
@@ -2405,6 +2418,285 @@ def test_a_whole_scenario_verdict_meets_the_real_policy_and_one_missing_budget_c
     # A check of another name does not stand in for a missing one, even when the count is made up.
     padded = [n for n in names if not n.startswith("T5:")] + [f"run:extra-{n}" for n in range(9)]
     assert len(padded) == 79 and any("'T5:'" in text for text in problems(padded))
+
+
+# --------------------------------------------------------------------------- #
+# Exact scenario contracts (v0.8.2 Phase 9B-1F, the independent Phase 9B-1 re-verification): fresh-windows and
+# optional-engines are accepted only on exactly their named checks and child runs, each child's actual outcome and an
+# identity that names this scenario, platform, HEAD, tree, policy and (fresh-windows) the Windows archive. The gate and the
+# retained-evidence reader apply the one validator, runstore.exact_scenario_problems. Inert folders only: no scenario runs.
+# --------------------------------------------------------------------------- #
+EXACT_SCENARIOS = ("fresh-windows", "optional-engines")
+_EXACT_HEAD, _EXACT_TREE, _EXACT_POLICY = "a" * 40, "b" * 40, "c" * 64
+
+
+def _exact_requires(name: str) -> dict:
+    return json.loads((GATE_DIR / "verification.json").read_text(encoding="utf-8"))["scenarios"][name]["pass_requires"]
+
+
+def _put(record: dict, dotted: str, value) -> None:
+    keys = dotted.split(".")
+    for key in keys[:-1]:
+        record = record.setdefault(key, {})
+    record[keys[-1]] = value
+
+
+class _ExactEvidence:
+    """A complete, valid evidence folder of one exact scenario, built from the real policy's contract. Each test changes one
+    thing and asks the gate's own validator (``verify.scenario_evidence_problems``) what it makes of it."""
+
+    def __init__(self, root: Path, name: str) -> None:
+        runstore = _gate_module().runstore
+
+        self.name, self.requires = name, _exact_requires(name)
+        self.exact = self.requires["exact"]
+        self.folder = root / "run" / "qualification"
+        self.folder.mkdir(parents=True)
+        self.context = {"head": _EXACT_HEAD, "tree": _EXACT_TREE, "policy_sha256": _EXACT_POLICY, "platform": self.exact["platform"]}
+        self.identity = {"scenario": name, "platform": self.exact["platform"], "head": _EXACT_HEAD, "tree": _EXACT_TREE,
+                         "policy_sha256": _EXACT_POLICY}
+        if "archive" in self.exact.get("identity", []):
+            archive = self.folder / "package" / "Audiobook-Creation-Tool-Windows.zip"
+            archive.parent.mkdir()
+            archive.write_bytes(b"an inert stand-in for the packaged archive")
+            self.identity["archive"] = {"archive": archive.name, "sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
+                                        "commit": _EXACT_HEAD, "tree": _EXACT_TREE, "members": 3,
+                                        "candidate_binding": {"matched": None, "detail": "no candidate yet"}}
+        if "offline_boundary" in self.exact.get("identity", []):
+            self.identity["offline_boundary"] = {"name": "inert", "proved": True,
+                                                 "controls": {c: "denied" for c in self.exact["offline_boundary_controls"]}}
+        self.runs = [{"label": label, "exit": 0, "ended": "exited", "seconds": 1.0, "folder": label} for label in self.exact["runs"]]
+        self.results = {}
+        for label, spec in self.exact["runs"].items():
+            result: dict = {}
+            for key, value in spec.items():
+                _put(result, key, value[0] if isinstance(value, list) else value)
+            self.results[label] = result
+        self.checks = [{"name": name, "status": "PASS", "detail": ""} for name in runstore.contract_checks(self.exact)]
+        self.raw: dict = {}  # label -> bytes written instead of the result
+
+    def write(self) -> dict:
+        shutil.rmtree(self.folder / "runs", ignore_errors=True)
+        (self.folder / "identity.json").write_text(json.dumps(self.identity), encoding="utf-8")
+        (self.folder / "runs.json").write_text(json.dumps(self.runs), encoding="utf-8")
+        for label, result in self.results.items():
+            (self.folder / "runs" / label).mkdir(parents=True)
+            target = self.folder / "runs" / label / "result.json"
+            target.write_bytes(self.raw[label]) if label in self.raw else target.write_text(json.dumps(result), encoding="utf-8")
+        return {"scenario": self.name, "status": "PASS", "reason": "every case passed", "runs": len(self.runs), "checks": self.checks}
+
+    def problems(self, verify=None, verdict=None) -> list[str]:
+        verify = verify or _gate_module()
+        written = self.write()
+        return verify.scenario_evidence_problems(self.name, written if verdict is None else verdict, self.folder, _EXACT_HEAD,
+                                                 self.requires, context=self.context)
+
+
+@pytest.mark.parametrize("name", EXACT_SCENARIOS)
+def test_a_complete_exact_scenario_evidence_is_accepted(tmp_path, name):
+    evidence = _ExactEvidence(tmp_path, name)
+    assert evidence.problems() == []
+
+
+@pytest.mark.parametrize("name", EXACT_SCENARIOS)
+def test_the_fabricated_pass_of_repeated_checks_duplicate_labels_and_timed_out_children_is_refused(tmp_path, name):
+    """The independent reproduction: names that repeat to make up the count, one child label used for every run, children
+    that timed out with exit 7 and an identity that names no scenario. The gate's own validator refuses each part."""
+    evidence = _ExactEvidence(tmp_path, name)
+    required = [check["name"] for check in evidence.checks]
+    evidence.checks = [{"name": required[0], "status": "PASS"}] * 2 + [{"name": n, "status": "PASS"} for n in required[2:]]
+    evidence.runs = [{"label": "same-run", "exit": 7, "ended": "timeout", "folder": "same-run"}] * len(evidence.runs)
+    evidence.results = {"same-run": {"finished": True}}
+    evidence.identity = {"head": _EXACT_HEAD}
+    found = "\n".join(evidence.problems())
+    for fragment in ("duplicate check names", f"required checks are missing: [{required[1]!r}]", "duplicate child labels",
+                     "required child runs are missing", "timeout", "exit 7", "names no scenario"):
+        assert fragment in found, (fragment, found)
+
+
+_EXACT_DAMAGE = {
+    "missing-check": (lambda e: e.checks.pop(5), "required checks are missing"),
+    "duplicate-check": (lambda e: e.checks.append(dict(e.checks[0])), "duplicate check names"),
+    "foreign-check": (lambda e: e.checks.append({"name": "A: something the contract does not name", "status": "PASS"}),
+                      "checks the contract does not name"),
+    "failed-check": (lambda e: e.checks[3].update(status="FAIL"), "did not pass"),
+    "missing-run": (lambda e: (e.runs.pop(0), e.results.pop(next(iter(e.results)))), "required child runs are missing"),
+    "duplicate-run": (lambda e: e.runs.append(dict(e.runs[0])), "duplicate child labels"),
+    "foreign-run": (lambda e: (e.runs.append({"label": "X-extra", "exit": 0, "ended": "exited", "folder": "X-extra"}),
+                               e.results.update({"X-extra": {"finished": True}})), "child runs the contract does not name"),
+    "timed-out-child": (lambda e: e.runs[1].update(ended="timeout", exit=None), "timeout"),
+    "nonzero-child": (lambda e: e.runs[2].update(exit=1), "exit 1"),
+    "boolean-exit": (lambda e: e.runs[2].update(exit=False), "exit False"),
+    "no-result-recorded": (lambda e: e.runs[0].update(no_result="FileNotFoundError"), "recorded no result"),
+    "missing-result": (lambda e: e.raw.update({e.runs[0]["label"]: None}), "result.json"),
+    "malformed-result": (lambda e: e.raw.update({e.runs[0]["label"]: b"{not json"}), "result.json"),
+    "result-not-an-object": (lambda e: e.raw.update({e.runs[0]["label"]: b"[1, 2]"}), "not an object"),
+    "unfinished-result": (lambda e: e.results[e.runs[0]["label"]].update(finished=False), "finished"),
+    "run-count": (lambda e: e.runs.append(dict(e.runs[0], label="Z-extra", folder="Z-extra")), "child runs the contract does not name"),
+    "escaping-folder": (lambda e: e.runs[0].update(folder="../../elsewhere"), "outside"),
+    "unsafe-label": (lambda e: e.runs[0].update(label="..", folder=".."), "not a safe"),
+    "no-scenario": (lambda e: e.identity.pop("scenario"), "names no scenario"),
+    "wrong-scenario": (lambda e: e.identity.update(scenario="m4b-scaling"), "is of scenario"),
+    "wrong-platform": (lambda e: e.identity.update(platform="darwin"), "platform"),
+    "wrong-head": (lambda e: e.identity.update(head="d" * 40), "HEAD"),
+    "no-tree": (lambda e: e.identity.pop("tree"), "tree"),
+    "wrong-tree": (lambda e: e.identity.update(tree="e" * 40), "tree"),
+    "wrong-policy": (lambda e: e.identity.update(policy_sha256="f" * 64), "policy"),
+}
+_FRESH_WINDOWS_DAMAGE = {
+    "no-archive": (lambda e: e.identity.pop("archive"), "archive"),
+    "archive-hash": (lambda e: e.identity["archive"].update(sha256="0" * 64), "archive"),
+    "archive-commit": (lambda e: e.identity["archive"].update(commit="d" * 40), "archive"),
+    "archive-tree": (lambda e: e.identity["archive"].update(tree="e" * 40), "archive"),
+    "archive-escape": (lambda e: e.identity["archive"].update(archive="../outside.zip"), "archive"),
+    "archive-missing-file": (lambda e: (e.folder / "package" / e.identity["archive"]["archive"]).unlink(), "archive"),
+    "archive-unbound-candidate": (lambda e: e.identity["archive"]["candidate_binding"].update(matched=False), "candidate"),
+    "contradicted-install": (lambda e: e.results["A-install"].update(ok=False), "A-install"),
+    "contradicted-mode": (lambda e: e.results["B-install"].update(mode="repair"), "B-install"),
+    "online-offline-arm": (lambda e: e.results["C-offline"].update(offline=False), "C-offline"),
+    "candidate-check-without-candidate": (
+        lambda e: e.checks.append({"name": "package: the archive is byte-identical to this commit's release candidate",
+                                   "status": "PASS"}), "candidate"),
+    "candidate-without-its-check": (lambda e: e.identity["archive"]["candidate_binding"].update(matched=True), "candidate"),
+}
+
+
+@pytest.mark.parametrize("name", EXACT_SCENARIOS)
+@pytest.mark.parametrize("damage", sorted(_EXACT_DAMAGE))
+def test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused(tmp_path, name, damage):
+    evidence = _ExactEvidence(tmp_path, name)
+    change, fragment = _EXACT_DAMAGE[damage]
+    change(evidence)
+    raw = {label: data for label, data in evidence.raw.items()}
+    if any(data is None for data in raw.values()):  # a missing result: written, then removed
+        evidence.raw = {label: data for label, data in raw.items() if data is not None}
+        verify = _gate_module()
+        verdict = evidence.write()
+        for label in [label for label, data in raw.items() if data is None]:
+            (evidence.folder / "runs" / label / "result.json").unlink()
+        found = verify.scenario_evidence_problems(name, verdict, evidence.folder, _EXACT_HEAD, evidence.requires,
+                                                  context=evidence.context)
+    else:
+        found = evidence.problems()
+    assert any(fragment in problem for problem in found), (damage, found)
+
+
+@pytest.mark.parametrize("damage", sorted(_FRESH_WINDOWS_DAMAGE))
+def test_fresh_windows_evidence_must_name_its_own_archive_and_each_childs_actual_outcome(tmp_path, damage):
+    evidence = _ExactEvidence(tmp_path, "fresh-windows")
+    change, fragment = _FRESH_WINDOWS_DAMAGE[damage]
+    if damage == "archive-missing-file":
+        evidence.write()
+    change(evidence)
+    found = evidence.problems()
+    assert any(fragment in problem for problem in found), (damage, found)
+
+
+def test_an_expected_product_refusal_in_a_child_that_ran_cleanly_is_valid_evidence_and_a_failed_child_is_not(tmp_path):
+    """Scenario C's setup is meant to fail offline: a child that ran to its end (exit 0) and recorded that refusal is the
+    evidence. The same refusal from a child that itself failed (exit 1) is not."""
+    evidence = _ExactEvidence(tmp_path, "fresh-windows")
+    assert evidence.results["C-offline"]["ok"] is False and evidence.results["B-stop"]["ok"] is False
+    assert evidence.problems() == []
+    failed = next(run for run in evidence.runs if run["label"] == "C-offline")
+    failed["exit"] = 1
+    assert any("C-offline" in problem and "exit 1" in problem for problem in evidence.problems())
+
+
+def test_an_approved_conditional_check_is_accepted_only_with_its_condition(tmp_path):
+    evidence = _ExactEvidence(tmp_path, "fresh-windows")
+    evidence.identity["archive"]["candidate_binding"] = {"matched": True, "detail": "byte-identical"}
+    evidence.checks.append({"name": "package: the archive is byte-identical to this commit's release candidate", "status": "PASS"})
+    assert evidence.problems() == []
+
+
+def test_a_contract_never_lists_a_check_or_a_child_twice_and_names_its_conditions():
+    runstore = _gate_module().runstore
+
+    for name in EXACT_SCENARIOS:
+        exact = _exact_requires(name)["exact"]
+        names = runstore.contract_checks(exact)
+        assert len(names) == len(set(names)), name
+        assert not set(names) & set(exact.get("conditional_checks", {})), name
+        assert set(exact.get("conditional_checks", {}).values()) <= set(runstore.CONTRACT_CONDITIONS), name
+        assert all(runstore.safe_label(label) for label in exact["runs"]), name
+
+
+def _sealed_exact(tmp_path: Path, name: str, *, contract: bool = True, artifacts=None):
+    """A sealed qualification record as the gate writes it, beside the evidence of *name* (results only: what the reader
+    of retained evidence, ``runstore._scenario_problems``, is given)."""
+    evidence = _ExactEvidence(tmp_path, name)
+    verdict = evidence.write()
+    (evidence.folder / "verdict.json").write_text(json.dumps(verdict), encoding="utf-8")
+    directory = evidence.folder.parent
+    listed = sorted(path.relative_to(directory).as_posix() for path in directory.rglob("*") if path.is_file())
+    results = {"qualification": {"ran": {name: "PASS"}, "satisfied": [name]},
+               "checks": [{"name": f"scenario:{name}", "status": "PASS", "required": True},
+                          {"name": f"scenario-evidence:{name}", "status": "PASS", "required": True}],
+               "stages": [{"name": f"qualification:{name}", "ended": "exited", "returncode": 0}],
+               "identity": {"start": {"head": _EXACT_HEAD}},
+               "artifacts": [{"path": path} for path in (listed if artifacts is None else artifacts(listed))]}
+    if contract:
+        results["qualification"]["contract"] = {"scenario": name, "pass_requires": evidence.requires, "context": evidence.context}
+    return evidence, directory, results
+
+
+@pytest.mark.parametrize("name", EXACT_SCENARIOS)
+def test_the_retained_evidence_reader_applies_the_same_exact_contract(tmp_path, name):
+    runstore = _gate_module().runstore
+
+    evidence, directory, results = _sealed_exact(tmp_path, name)
+    assert runstore._scenario_problems(directory, results) == []
+    evidence.runs.append(dict(evidence.runs[0]))  # a duplicate child label, written after the gate accepted the run
+    (evidence.folder / "runs.json").write_text(json.dumps(evidence.runs), encoding="utf-8")
+    assert any("duplicate child labels" in problem for problem in runstore._scenario_problems(directory, results))
+
+
+def test_the_retained_reader_refuses_exact_evidence_the_seal_does_not_cover_or_a_missing_evidence_check(tmp_path):
+    runstore = _gate_module().runstore
+
+    _evidence, directory, results = _sealed_exact(
+        tmp_path, "fresh-windows", artifacts=lambda listed: [p for p in listed if not p.endswith("A-install/result.json")])
+    assert any("not part of the sealed evidence" in problem for problem in runstore._scenario_problems(directory, results))
+    _evidence, directory, results = _sealed_exact(tmp_path / "second", "fresh-windows")
+    results["checks"] = [check for check in results["checks"] if not check["name"].startswith("scenario-evidence:")]
+    assert any("scenario-evidence:fresh-windows" in problem for problem in runstore._scenario_problems(directory, results))
+
+
+def test_a_historical_pass_stays_authentic_but_cannot_qualify_the_current_candidate(tmp_path):
+    """Older sealed evidence without the exact contract is read as it was sealed (its own record still holds), and it is not
+    eligible to qualify the current candidate; nor is a PASS recorded under a contract other than the current policy's."""
+    runstore = _gate_module().runstore
+
+    policy = json.loads((GATE_DIR / "verification.json").read_text(encoding="utf-8"))
+    _evidence, directory, results = _sealed_exact(tmp_path, "fresh-windows", contract=False)
+    assert runstore._scenario_problems(directory, results) == [], "historical authenticity is unchanged"
+    assert any("historical" in problem for problem in runstore.qualification_eligibility(results, policy))
+    _evidence, directory, results = _sealed_exact(tmp_path / "current", "fresh-windows")
+    assert runstore.qualification_eligibility(results, policy) == []
+    results["qualification"]["contract"]["pass_requires"] = {"checks": 1, "runs": 1, "names": [], "families": {}}
+    assert any("not the current policy's" in problem for problem in runstore.qualification_eligibility(results, policy))
+    unrelated = {"qualification": {"ran": {"m4b-scaling": "PASS"}}}
+    assert runstore.qualification_eligibility(unrelated, policy) == [], "a scenario with no exact contract keeps its semantics"
+
+
+def test_the_evidence_ledger_never_counts_an_ineligible_scenario_pass(tmp_path):
+    evidence_ledger = _gate_module().evidence_ledger
+
+    policy = json.loads((GATE_DIR / "verification.json").read_text(encoding="utf-8"))
+    _evidence, directory, results = _sealed_exact(tmp_path, "fresh-windows", contract=False)
+    run = evidence_ledger.Run(directory, "r", "2026-11-29", "PASS", _EXACT_HEAD, {}, {}, "recorded", results)
+    item = evidence_ledger.Item("scenario", "fresh-windows")
+    entry = evidence_ledger.assess(item, [run], {}, _EXACT_HEAD, {}, policy)
+    assert entry["status"] == evidence_ledger.RERUN and "historical" in entry["why"], entry
+
+
+def test_the_gate_gives_the_exact_validator_this_runs_head_tree_policy_and_platform():
+    verify = _gate_module()
+    context = verify.scenario_context(verify.REPO_ROOT, _EXACT_HEAD)
+    assert context["head"] == _EXACT_HEAD and context["platform"] == sys.platform
+    assert context["policy_sha256"] == hashlib.sha256((GATE_DIR / "verification.json").read_bytes()).hexdigest()
+    assert "tree" in context
 
 
 # --------------------------------------------------------------------------- #

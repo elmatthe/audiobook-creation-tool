@@ -981,6 +981,9 @@ class GateRun:
         self.coverage_result: coverage_model.CoverageResult | None = None
         #: Qualification scenarios this run executed, and their verdicts.
         self.qualified: dict[str, str] = {}
+        #: The contract the scenario's PASS was judged by, with what the gate measured (v0.8.2 Phase 9B-1F): sealed with the
+        #: result, so the reader of retained evidence applies the same contract (runstore._scenario_problems).
+        self.scenario_contract: dict | None = None
 
     # ------------------------------------------------------------------ bookkeeping
     def enter(self, lifecycle: str) -> None:
@@ -1296,8 +1299,10 @@ class GateRun:
         if status == "PASS":
             # What the reader cannot re-derive from the verdict alone, held by a check of its own (so the record stays one the
             # reader agrees with): the PASS is about this run's source, and it is the whole scenario.
+            context = scenario_context(REPO_ROOT, self.identity_start.get("head"))
+            self.scenario_contract = {"scenario": name, "pass_requires": scenario.get("pass_requires"), "context": context}
             problems = scenario_evidence_problems(name, verdict, folder, self.identity_start.get("head"),
-                                                  scenario.get("pass_requires"))
+                                                  scenario.get("pass_requires"), context=context)
             self.check(f"scenario-evidence:{name}", "FAIL" if problems else "PASS",
                        "; ".join(problems[:8]) if problems else
                        f"its own identity names this run's HEAD, its runs are recorded, and every check the policy requires of "
@@ -1683,7 +1688,8 @@ class GateRun:
                          "exceptions": [item for feature in (self.coverage or {}).get("features", []) for item in feature.get("exceptions", [])]},
             "qualification": {"required": [], "satisfied": satisfied,
                               "pending": [n for n in platform_scenarios() if n not in satisfied],
-                              "ran": dict(self.qualified)},
+                              "ran": dict(self.qualified),
+                              **({"contract": self.scenario_contract} if self.scenario_contract else {})},
             "pending_requirements": self.policy.get("later_phase_requirements", []),
             "release_ready": False,
             "cleanup": {"owned_children_remaining": sum(len(c["remaining"]) + len(c["survivors"]) for c in cleanup),
@@ -2010,7 +2016,22 @@ def judge_scenario(name: str, verdict, ended: str, returncode) -> tuple[str | No
     return ("FAIL" if problems else "PASS"), problems
 
 
-def scenario_evidence_problems(name: str, verdict: dict, folder: Path, head: str | None, requires: dict | None) -> list[str]:
+def scenario_context(repo_root: Path, head: str | None) -> dict:
+    """What the gate itself measured for a scenario's exact contract (v0.8.2 Phase 9B-1F): this run's HEAD, its Git tree,
+    the policy file's SHA-256 and the platform. Recorded with the sealed result, so a reader applies the same contract."""
+    try:
+        tree = _git(repo_root, "rev-parse", f"{head}^{{tree}}").strip() if head else None
+    except (OSError, subprocess.CalledProcessError):
+        tree = None
+    try:
+        policy = hashlib.sha256(POLICY_FILE.read_bytes()).hexdigest()
+    except OSError:
+        policy = None
+    return {"head": head, "tree": tree or None, "policy_sha256": policy, "platform": sys.platform}
+
+
+def scenario_evidence_problems(name: str, verdict: dict, folder: Path, head: str | None, requires: dict | None, *,
+                               context: dict | None = None) -> list[str]:
     """Why a scenario's PASS verdict is not enough to accept, from what lies beside it (v0.7.2 Phase 9, P9-03).
 
     The verdict is the scenario's own word. Accepting it also needs: the scenario's record of what it measured
@@ -2018,7 +2039,15 @@ def scenario_evidence_problems(name: str, verdict: dict, folder: Path, head: str
     verdict counts; and the whole scenario, which the policy states as ``pass_requires``: a least number of checks and
     runs, the checks that must be there by name, and how many each family of checks must hold. A check that is missing
     was not passed. A scenario the policy gives no ``pass_requires`` cannot be accepted: nothing says what its PASS is.
+
+    v0.8.2 Phase 9B-1F: a scenario whose ``pass_requires`` is an exact contract (fresh-windows, optional-engines) is judged
+    by ``runstore.exact_scenario_problems`` alone -- exact check names and child labels, each child's actual outcome and an
+    identity of this scenario, platform, HEAD, tree and policy (*context*, what the gate measured) -- the same function the
+    reader of retained evidence applies. Counts are never enough for it.
     """
+    exact = runstore.exact_contract(requires)
+    if exact is not None:
+        return runstore.exact_scenario_problems(name, verdict, folder, exact, context or {"head": head})
     problems: list[str] = []
     try:
         identity = json.loads((folder / "identity.json").read_text(encoding="utf-8"))
@@ -2245,6 +2274,17 @@ def _status_command(args) -> int:
         else:
             print("  this PASS does not describe the current source and environment")
         return runstore.EXIT_NOT_RUN
+    if args.require_current and code == runstore.EXIT_PASS and outcome["results"]:
+        # v0.8.2 Phase 9B-1F: a historical scenario PASS (sealed before, or under another, exact contract) stays authentic
+        # as a record of its own run but is not acceptance of the current candidate.
+        try:
+            ineligible = runstore.qualification_eligibility(outcome["results"], load_policy())
+        except PolicyError as exc:
+            ineligible = [f"the current policy cannot be read ({exc})"]
+        for problem in ineligible:
+            print(f"  not eligible: {problem}")
+        if ineligible:
+            return runstore.EXIT_NOT_RUN
     return code
 
 

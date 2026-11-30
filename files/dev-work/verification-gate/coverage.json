@@ -27096,7 +27096,9 @@
             "main",
             "GateRun",
             "GateRun.outcome",
-            "GateRun.finalize"
+            "GateRun.finalize",
+            "scenario_evidence_problems",
+            "scenario_context"
           ]
         },
         {
@@ -27104,7 +27106,9 @@
           "symbols": [
             "reserve_run_dir",
             "read_run_status",
-            "_scenario_problems"
+            "_scenario_problems",
+            "exact_scenario_problems",
+            "qualification_eligibility"
           ]
         },
         {
@@ -27184,7 +27188,8 @@
         "a sealed qualification result is read through its scenario: PASS only when the scenario's verdict is part of the sealed evidence, says PASS with checks that all passed and at least one run, and its runner exited 0; a verdict or a runner exit that does not lead to the sealed result makes the record invalid",
         "the m4b-scaling harness reads what it compares: no handle to an exited child is kept, the decoder's console host is found and measured, and everything the application stages is read exactly before every removal, rename, truncation and writing-open of its process (not before two helper functions only), held to Windows' own report of the output base, with a staged file counted as diagnostics only when a child was handed it as its output; a figure that was not measured, or not read completely, fails its check. T5 is the frozen budget to the letter: the exact peak of everything staged no higher than the seeking route's largest, with no allowance (v0.7.2 Phase 9, ACT72-073)",
         "the gate itself seals a scenario PASS only when the scenario's verdict bears it out (this scenario, its runner exited 0, at least one run, every check passed) and the whole scenario is beside it: its own identity names the run's HEAD, its runs are recorded, and every check the policy requires of that scenario's PASS is there (pass_requires). Anything else is sealed FAIL by the gate, a scenario is called satisfied only by a run that itself passed, and the reader derives the same from the sealed evidence (v0.7.2 Phase 9, ACT72-072)",
-        "The Windows qualification adapters are the uv-era ones (v0.8.2 Phase 9B-1, independent findings 9A-01 and 9A-06), proved with inert layouts and stand-ins only, never as a qualification PASS. fresh-windows: the archive is built by the packager's supported interfaces (uncommitted_changes, resolve_commit, select, write_archive, validate_archive; no retired private one, no scripts/requirements.txt) and audited against an expectation derived independently from the commit's own tree, with rules of its own for what may never ship (an environment, cache, model, test, plan or private file; scripts/tts/engines ships), the commit's own version, the six sanctioned recordings per cloned engine, the CRLF executable launcher and every registry engine's project and lock; its SHA-256 is recorded with the commit and bound to the commit's release candidate when one exists; stage 0's answer is resolved against the extracted copy and accepted only as the copy's own present managed interpreter, reached through no link inside it; offline arms refuse every connection, every download question and every uv command without --offline; the stop is asked of the production stop only once the copy's own base uv sync is seen running as a process setup started, and is judged on the runner's own answer, the end of everything setup started and no readiness published. optional-engines: each engine is the environment the application itself selects, this version's .venv-engines/<engine>, ready by the application's own check with its interpreter present; an earlier version's engine is BLOCKED, never qualified in its place, and the selected environment is what is fingerprinted. Each scenario's pass_requires states exactly the checks its runner records on a pass."
+        "The Windows qualification adapters are the uv-era ones (v0.8.2 Phase 9B-1, independent findings 9A-01 and 9A-06), proved with inert layouts and stand-ins only, never as a qualification PASS. fresh-windows: the archive is built by the packager's supported interfaces (uncommitted_changes, resolve_commit, select, write_archive, validate_archive; no retired private one, no scripts/requirements.txt) and audited against an expectation derived independently from the commit's own tree, with rules of its own for what may never ship (an environment, cache, model, test, plan or private file; scripts/tts/engines ships), the commit's own version, the six sanctioned recordings per cloned engine, the CRLF executable launcher and every registry engine's project and lock; its SHA-256 is recorded with the commit and bound to the commit's release candidate when one exists; stage 0's answer is resolved against the extracted copy and accepted only as the copy's own present managed interpreter, reached through no link inside it; offline arms refuse every connection, every download question and every uv command without --offline; the stop is asked of the production stop only once the copy's own base uv sync is seen running as a process setup started, and is judged on the runner's own answer, the end of everything setup started and no readiness published. optional-engines: each engine is the environment the application itself selects, this version's .venv-engines/<engine>, ready by the application's own check with its interpreter present; an earlier version's engine is BLOCKED, never qualified in its place, and the selected environment is what is fingerprinted. Each scenario's pass_requires states exactly the checks its runner records on a pass.",
+        "fresh-windows and optional-engines are judged by exact contracts (v0.8.2 Phase 9B-1F, the independent Phase 9B-1 re-verification): the policy names every check and every child run; a PASS needs each required check exactly once and passed, no check or child the contract does not name, a conditional check exactly when its condition holds, every child exited 0 under its own safe label with a readable result showing the outcome the contract states for it (a product refusal a cleanly finished child recorded is valid evidence, a child that timed out or failed is not), and an identity naming the scenario, platform, HEAD, Git tree and policy the gate measured, with fresh-windows' Windows archive rehashed inside its own folder. The gate and the reader of retained evidence apply the one validator (runstore.exact_scenario_problems); the applied contract is sealed with the result, and a PASS sealed without it, or under another contract, stays a historical record that qualifies nothing now (runstore.qualification_eligibility, the evidence ledger and --status --require-current)."
       ],
       "selection": [
         "files/tests/test_verification_gate_contract.py",
@@ -27592,14 +27597,6 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_windows_qualification_adapters.py::test_the_policy_states_exactly_the_fresh_windows_runners_checks"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_windows_qualification_adapters.py::test_a_fresh_windows_pass_missing_any_required_evidence_is_refused"
-          },
-          {
-            "kind": "behavior",
             "test": "files/tests/test_windows_qualification_adapters.py::test_the_current_sibling_engines_are_accepted_and_are_what_is_fingerprinted"
           },
           {
@@ -27625,6 +27622,314 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_windows_qualification_adapters.py::test_the_qwen3_engine_code_must_answer_for_this_folder"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_policy_names_exactly_the_fresh_windows_runners_checks_and_children"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_policy_names_exactly_the_optional_engines_checks_and_children"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_a_complete_exact_scenario_evidence_is_accepted[fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_a_complete_exact_scenario_evidence_is_accepted[optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_the_fabricated_pass_of_repeated_checks_duplicate_labels_and_timed_out_children_is_refused[fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_the_fabricated_pass_of_repeated_checks_duplicate_labels_and_timed_out_children_is_refused[optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[boolean-exit-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[boolean-exit-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[duplicate-check-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[duplicate-check-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[duplicate-run-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[duplicate-run-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[escaping-folder-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[escaping-folder-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[failed-check-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[failed-check-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[foreign-check-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[foreign-check-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[foreign-run-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[foreign-run-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[malformed-result-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[malformed-result-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[missing-check-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[missing-check-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[missing-result-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[missing-result-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[missing-run-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[missing-run-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[no-result-recorded-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[no-result-recorded-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[no-scenario-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[no-scenario-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[no-tree-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[no-tree-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[nonzero-child-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[nonzero-child-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[result-not-an-object-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[result-not-an-object-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[run-count-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[run-count-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[timed-out-child-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[timed-out-child-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[unfinished-result-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[unfinished-result-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[unsafe-label-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[unsafe-label-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[wrong-head-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[wrong-head-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[wrong-platform-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[wrong-platform-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[wrong-policy-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[wrong-policy-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[wrong-scenario-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[wrong-scenario-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[wrong-tree-fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused[wrong-tree-optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_fresh_windows_evidence_must_name_its_own_archive_and_each_childs_actual_outcome[archive-commit]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_fresh_windows_evidence_must_name_its_own_archive_and_each_childs_actual_outcome[archive-escape]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_fresh_windows_evidence_must_name_its_own_archive_and_each_childs_actual_outcome[archive-hash]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_fresh_windows_evidence_must_name_its_own_archive_and_each_childs_actual_outcome[archive-missing-file]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_fresh_windows_evidence_must_name_its_own_archive_and_each_childs_actual_outcome[archive-tree]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_fresh_windows_evidence_must_name_its_own_archive_and_each_childs_actual_outcome[archive-unbound-candidate]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_fresh_windows_evidence_must_name_its_own_archive_and_each_childs_actual_outcome[candidate-check-without-candidate]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_fresh_windows_evidence_must_name_its_own_archive_and_each_childs_actual_outcome[candidate-without-its-check]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_fresh_windows_evidence_must_name_its_own_archive_and_each_childs_actual_outcome[contradicted-install]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_fresh_windows_evidence_must_name_its_own_archive_and_each_childs_actual_outcome[contradicted-mode]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_fresh_windows_evidence_must_name_its_own_archive_and_each_childs_actual_outcome[no-archive]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_fresh_windows_evidence_must_name_its_own_archive_and_each_childs_actual_outcome[online-offline-arm]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_an_expected_product_refusal_in_a_child_that_ran_cleanly_is_valid_evidence_and_a_failed_child_is_not"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_an_approved_conditional_check_is_accepted_only_with_its_condition"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_a_contract_never_lists_a_check_or_a_child_twice_and_names_its_conditions"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_the_retained_evidence_reader_applies_the_same_exact_contract[fresh-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_the_retained_evidence_reader_applies_the_same_exact_contract[optional-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_the_retained_reader_refuses_exact_evidence_the_seal_does_not_cover_or_a_missing_evidence_check"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_a_historical_pass_stays_authentic_but_cannot_qualify_the_current_candidate"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_the_evidence_ledger_never_counts_an_ineligible_scenario_pass"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_the_gate_gives_the_exact_validator_this_runs_head_tree_policy_and_platform"
           }
         ]
       },

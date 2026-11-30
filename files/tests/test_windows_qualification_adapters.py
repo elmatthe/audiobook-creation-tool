@@ -17,6 +17,7 @@ import ast
 from copy import copy as copy_zip_info
 import importlib.util
 import json
+import re
 import os
 import sys
 import threading
@@ -807,9 +808,11 @@ def test_an_offline_arm_never_starts_a_uv_command_that_could_go_online_and_refus
 
 
 # =========================================================================== 9A-01: the scenario's PASS is the whole scenario
-def _check_names(*paths: Path) -> set[str]:
-    """Every check name a runner can record when its case passes, read from its source: ``{name}`` is ``A`` (the only copy that
-    uses it), and the per-step failure check (``{label}: ...``) is never part of a PASS."""
+def _check_names(*paths: Path, values: dict | None = None) -> set[str]:
+    """Every check name a runner can record when its case passes, read from its source. ``values`` gives what a placeholder
+    stands for (``{name}`` is ``A`` in fresh_windows.py, the only copy that uses it); a name that still starts with a
+    placeholder (the per-step failure check ``{label}: ...``) is never part of a PASS."""
+    values = {"name": "A", **(values or {})}
     names = set()
     for path in paths:
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -820,56 +823,56 @@ def _check_names(*paths: Path) -> set[str]:
                 names.add(first.value)
             elif isinstance(first, ast.JoinedStr):
                 text = "".join(part.value if isinstance(part, ast.Constant) else
-                               ("A" if isinstance(part.value, ast.Name) and part.value.id == "name" else "{" + ast.unparse(part.value) + "}")
-                               for part in first.values)
+                               values.get(ast.unparse(part.value), "{" + ast.unparse(part.value) + "}") for part in first.values)
                 if not text.startswith("{"):
                     names.add(text)
     return names
 
 
-#: Recorded only when this commit's release candidate is already built (``candidate_binding``): never required.
+def _act_calls(path: Path) -> dict[str, dict]:
+    """``{label: {"mode", "offline"}}`` of every ``self.act(label, copy, python, mode, offline=...)`` in a runner's source."""
+    calls = {}
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "act" and node.args
+                and isinstance(node.args[0], ast.Constant)):
+            keywords = {keyword.arg: keyword.value for keyword in node.keywords}
+            calls[node.args[0].value] = {"mode": node.args[3].value, "offline": keywords["offline"].value}
+    return calls
+
+
+#: Recorded only when this commit's release candidate is already built (``candidate_binding``): the contract's one condition.
 OPTIONAL = {"package: the archive is byte-identical to this commit's release candidate"}
 
 
-def test_the_policy_states_exactly_the_fresh_windows_runners_checks(fw):
-    """Every family of the reviewed ``pass_requires`` counts exactly the checks the runner records on a pass, and the named check
-    is one of them: a check the runner stops recording leaves its family short, so a PASS without it is refused by the gate."""
-    requires = POLICY["scenarios"]["fresh-windows"]["pass_requires"]
-    names = _check_names(QUALIFICATION / "fresh_windows.py", QUALIFICATION / "common.py") - OPTIONAL
-    assert set(requires["names"]) <= names
-    for prefix, count in requires["families"].items():
-        assert len([name for name in names if name.startswith(prefix)]) == count, prefix
-    families = tuple(requires["families"])
-    assert sorted(name for name in names if not name.startswith(families)) == sorted(requires["names"])
-    assert requires["checks"] == len(names) and requires["runs"] == 11
+def test_the_policy_names_exactly_the_fresh_windows_runners_checks_and_children(fw):
+    """v0.8.2 Phase 9B-1F: the exact contract is the runner's own list, check by check and child by child: a check or a child
+    the runner stops recording is missing from every PASS it could write, and one the policy does not name is refused."""
+    exact = POLICY["scenarios"]["fresh-windows"]["pass_requires"]["exact"]
+    names = _check_names(QUALIFICATION / "fresh_windows.py", QUALIFICATION / "common.py",
+                         values={"RECORDINGS_PER_ENGINE": str(fw.RECORDINGS_PER_ENGINE)})
+    assert sorted(exact["checks"]) == sorted(names - OPTIONAL)
+    assert set(exact["conditional_checks"]) == OPTIONAL and exact["conditional_checks"][next(iter(OPTIONAL))] == "candidate-bound"
+    calls = _act_calls(QUALIFICATION / "fresh_windows.py")
+    assert sorted(exact["runs"]) == sorted(calls)
+    for label, spec in exact["runs"].items():
+        assert (spec["mode"], spec["offline"], spec["finished"]) == (calls[label]["mode"], calls[label]["offline"], True), label
+    assert exact["platform"] == "win32" and "archive" in exact["identity"]
 
 
-def test_a_fresh_windows_pass_missing_any_required_evidence_is_refused(tmp_path):
-    verify = load_gate("act_verify_9b1_evidence")
-    requires = POLICY["scenarios"]["fresh-windows"]["pass_requires"]
-    head = "f" * 40
-    folder = tmp_path / "q"
-    folder.mkdir()
-
-    def judged(checks, runs=11, identity=True):
-        (folder / "runs.json").write_text(json.dumps([{"label": f"run-{n}"} for n in range(runs)]), encoding="utf-8")
-        if identity:
-            (folder / "identity.json").write_text(json.dumps({"scenario": "fresh-windows", "head": head}), encoding="utf-8")
-        elif (folder / "identity.json").exists():
-            (folder / "identity.json").unlink()
-        verdict = {"scenario": "fresh-windows", "status": "PASS", "runs": runs,
-                   "checks": [{"name": name, "status": "PASS"} for name in checks]}
-        return verify.scenario_evidence_problems("fresh-windows", verdict, folder, head, requires)
-
-    whole = list(requires["names"]) + [f"{prefix} check {n}" for prefix, count in requires["families"].items() for n in range(count)]
-    assert judged(whole) == [], "the whole scenario is accepted"
-    for prefix in requires["families"]:
-        short = list(whole)
-        short.remove(f"{prefix} check 0")
-        assert any(f"checks named {prefix!r}" in problem for problem in judged(short)), prefix
-    assert any("required checks are missing" in problem for problem in judged(whole[1:]))
-    assert any("runs, the scenario has at least" in problem for problem in judged(whole, runs=10))
-    assert any("identity.json" in problem for problem in judged(whole, identity=False))
+def test_the_policy_names_exactly_the_optional_engines_checks_and_children(oe):
+    exact = POLICY["scenarios"]["optional-engines"]["pass_requires"]["exact"]
+    matrix = exact["check_matrix"][0]
+    assert matrix["prefixes"] == [f"{engine} / {voice}" for engine, pair in oe.VOICES.items() for voice in pair]
+    found = _check_names(QUALIFICATION / "optional_engines.py", QUALIFICATION / "common.py", values={"name": "<N>"})
+    assert sorted(matrix["suffixes"]) == sorted(n[len("<N>"):] for n in found if n.startswith("<N>"))
+    watched = oe.watched_folders(REPO_ROOT, {engine: {"environment": REPO_ROOT} for engine in oe.VOICES})
+    expected = {n for n in found if "<N>" not in n} | {n.replace("<N>", key) for n in found
+                                                       if "<N>" in n and not n.startswith("<N>") for key in watched}
+    assert sorted(exact["checks"]) == sorted(expected)
+    labels = [f"{engine}-{re.sub(r'[^A-Za-z0-9]+', '-', voice).strip('-').lower()}" for engine, pair in oe.VOICES.items()
+              for voice in pair]
+    assert sorted(exact["runs"]) == sorted(labels)
+    assert all(spec == {"finished": True, "state": "SUCCEEDED", "succeeded": 1} for spec in exact["runs"].values())
 
 
 # =========================================================================== 9A-06: the engine the application would run

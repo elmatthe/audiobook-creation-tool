@@ -507,6 +507,290 @@ def _scenario_problems(directory: Path, results: dict) -> list[str]:
                         f"runner {ended} with exit {code!r}: that makes {follows}")
     if sealed == "PASS":
         problems += unborne
+        # v0.8.2 Phase 9B-1F: a scenario with an exact contract is held to it here exactly as the gate held it.
+        problems += _exact_retained_problems(directory, results, name, verdict, listed)
+    return problems
+
+
+def _exact_retained_problems(directory: Path, results: dict, name: str, verdict: dict, listed: set) -> list[str]:
+    """A sealed PASS of a scenario whose recorded contract is exact (v0.8.2 Phase 9B-1F): the same validator the gate applied
+    (:func:`exact_scenario_problems`), over the sealed evidence and only over files the seal covers, and the gate's own
+    ``scenario-evidence`` check must be there and PASS. A record without a contract is left as it was sealed: whether it can
+    qualify anything now is :func:`qualification_eligibility`'s question, not its authenticity."""
+    contract = (results.get("qualification") or {}).get("contract")
+    if not isinstance(contract, dict) or exact_contract(contract.get("pass_requires")) is None:
+        return []
+    if contract.get("scenario") != name:
+        return [f"the recorded contract is of scenario {contract.get('scenario')!r}, not {name}"]
+    context = contract.get("context") if isinstance(contract.get("context"), dict) else {}
+    problems = []
+    head = ((results.get("identity") or {}).get("start") or {}).get("head")
+    if not head or context.get("head") != head:
+        problems.append(f"the recorded contract names HEAD {context.get('head')!r}, the run started at {head!r}")
+    evidence = [c for c in results.get("checks") or [] if isinstance(c, dict) and c.get("name") == f"scenario-evidence:{name}"]
+    if len(evidence) != 1 or evidence[0].get("status") != "PASS":
+        problems.append(f"the gate's own scenario-evidence:{name} check is {[c.get('status') for c in evidence] or 'absent'}")
+    sealed = {path[len(SCENARIO_FOLDER) + 1:] for path in listed if isinstance(path, str) and path.startswith(SCENARIO_FOLDER + "/")}
+    return problems + exact_scenario_problems(name, verdict, Path(directory) / SCENARIO_FOLDER,
+                                              exact_contract(contract["pass_requires"]), context, sealed=sealed)
+
+
+# --------------------------------------------------------------------------- exact scenario contracts (v0.8.2 Phase 9B-1F)
+#: Where a qualification run keeps its scenario's evidence, below the run directory.
+SCENARIO_FOLDER = "qualification"
+#: The conditions a contract may attach to a check that is required only sometimes, and what each one reads.
+CONTRACT_CONDITIONS = ("candidate-bound",)
+_SHA256_TEXT = re.compile(r"[0-9a-f]{64}")
+
+
+def exact_contract(requires) -> dict | None:
+    """The exact contract of a scenario's ``pass_requires``, or ``None`` for a scenario still judged by counts."""
+    if isinstance(requires, dict) and isinstance(requires.get("exact"), dict):
+        return requires["exact"]
+    return None
+
+
+def contract_checks(exact: dict) -> list[str]:
+    """Every check an exact contract requires, in its order: the listed names, then each matrix's prefix-suffix products."""
+    names = [name for name in exact.get("checks", []) if isinstance(name, str)]
+    for matrix in exact.get("check_matrix", []):
+        names += [f"{prefix}{suffix}" for prefix in matrix.get("prefixes", []) for suffix in matrix.get("suffixes", [])]
+    return names
+
+
+def safe_label(label) -> bool:
+    """A child run's label is one plain path component (it names the run's own folder under ``runs/``)."""
+    return isinstance(label, str) and bool(_COMPONENT.match(label)) and not _WINDOWS_RESERVED.match(label) and len(label) <= 80
+
+
+def _field(record: dict, dotted: str):
+    value = record
+    for key in dotted.split("."):
+        if not isinstance(value, dict) or key not in value:
+            return _MISSING
+        value = value[key]
+    return value
+
+
+_MISSING = object()
+
+
+def _contained_file(folder: Path, relative: str, sealed: set | None) -> tuple[Path | None, str]:
+    """``folder/relative`` when it is inside *folder*, reached through no link, a regular file and (for a reader of sealed
+    evidence) one the seal covers; else ``(None, why)``. Never follows a path out of the scenario's own folder."""
+    parts = Path(relative).parts
+    if not parts or Path(relative).is_absolute() or any(part in ("..", ".", "") for part in parts) or "\\" in relative:
+        return None, f"{relative!r} lies outside the scenario's folder"
+    path = Path(folder).joinpath(*parts)
+    if any(is_link(Path(folder).joinpath(*parts[:depth])) for depth in range(1, len(parts) + 1)):
+        return None, f"{relative} is reached through a link"
+    if not path.is_file():
+        return None, f"{relative} is missing"
+    if sealed is not None and Path(relative).as_posix() not in sealed:
+        return None, f"{relative} is not part of the sealed evidence"
+    return path, ""
+
+
+def _read_json(folder: Path, relative: str, sealed: set | None):
+    path, why = _contained_file(folder, relative, sealed)
+    if path is None:
+        return _MISSING, why
+    try:
+        return json.loads(path.read_text(encoding="utf-8")), ""
+    except (OSError, ValueError) as exc:
+        return _MISSING, f"{relative} is unreadable ({type(exc).__name__})"
+
+
+def exact_scenario_problems(name: str, verdict: dict, folder: Path, exact: dict, context: dict | None, *,
+                            sealed: set | None = None) -> list[str]:
+    """Why a PASS verdict of a scenario with an exact contract is not accepted; ``[]`` when it is (v0.8.2 Phase 9B-1F).
+
+    The one validator for the gate's acceptance (``verify.scenario_evidence_problems``) and for retained evidence
+    (:func:`_scenario_problems`, with *sealed*: the scenario-relative paths the run's seal covers). Nothing is inferred
+    from counts. Required:
+
+    * ``identity.json`` names this scenario, the contract's platform, and the HEAD, Git tree and policy digest of *context*
+      (what the gate itself measured); each identity section the contract lists is present and consistent (``archive``: the
+      Windows archive under ``package/``, its SHA-256 recomputed, of this HEAD and tree, never bound to a candidate it
+      contradicts; ``offline_boundary``: a proved per-run egress denial with every control the contract names denied);
+    * every required check exactly once, each PASS, no check the contract does not name, and a conditional check present
+      exactly when its condition holds;
+    * every required child run exactly once (``runs.json``), under a safe label in its own folder, no other run, the
+      verdict's run count equal to it, and each child ended by exiting 0 with a readable ``runs/<label>/result.json``
+      whose fields are what the contract says that run must show: a child that failed or timed out is never a pass, while
+      a product refusal a cleanly finished child recorded (Scenario C's offline setup) is evidence like any other.
+    """
+    problems: list[str] = []
+    context = context if isinstance(context, dict) else {}
+    platform = exact.get("platform")
+    identity, why = _read_json(folder, "identity.json", sealed)
+    if identity is _MISSING or not isinstance(identity, dict):
+        problems.append(f"no usable identity.json: {why or 'not an object'}")
+        identity = {}
+    if "scenario" not in identity:
+        problems.append("identity.json names no scenario")
+    elif identity["scenario"] != name:
+        problems.append(f"identity.json is of scenario {identity['scenario']!r}, not {name}")
+    if not platform or identity.get("platform") != platform or context.get("platform") != platform:
+        problems.append(f"the scenario ran on platform {identity.get('platform')!r} and the gate on {context.get('platform')!r}; "
+                        f"the contract is {platform!r}'s")
+    for key, label in (("head", "HEAD"), ("tree", "Git tree"), ("policy_sha256", "policy")):
+        if not context.get(key) or identity.get(key) != context.get(key):
+            problems.append(f"the scenario measured {label} {identity.get(key)!r}, the gate's run is of {context.get(key)!r}")
+    wanted_identity = exact.get("identity", [])
+    archive = identity.get("archive") if isinstance(identity.get("archive"), dict) else None
+    if "archive" in wanted_identity:
+        problems += _archive_problems(folder, archive, context, sealed)
+    if "offline_boundary" in wanted_identity:
+        boundary = identity.get("offline_boundary") if isinstance(identity.get("offline_boundary"), dict) else {}
+        controls = boundary.get("controls") if isinstance(boundary.get("controls"), dict) else {}
+        undenied = [c for c in exact.get("offline_boundary_controls", []) if controls.get(c) != "denied"]
+        if boundary.get("proved") is not True or not isinstance(boundary.get("name"), str) or not boundary.get("name") or undenied:
+            problems.append(f"no proved per-run offline boundary (controls not denied: {undenied}): {boundary or 'none recorded'}")
+    # ---- checks: exactly the contract's
+    checks = verdict.get("checks") if isinstance(verdict.get("checks"), list) else []
+    names = [item.get("name") for item in checks if isinstance(item, dict)]
+    if len(names) != len(checks) or not all(isinstance(n, str) for n in names):
+        problems.append("a check without a name")
+    failing = [item.get("name") for item in checks if isinstance(item, dict) and item.get("status") != "PASS"]
+    if failing:
+        problems.append(f"checks that did not pass: {failing[:8]}")
+    seen, repeated = set(), []
+    for item in names:
+        if item in seen and item not in repeated:
+            repeated.append(item)
+        seen.add(item)
+    if repeated:
+        problems.append(f"duplicate check names: {repeated[:8]}")
+    required = contract_checks(exact)
+    conditional = exact.get("conditional_checks") if isinstance(exact.get("conditional_checks"), dict) else {}
+    missing = [n for n in required if n not in seen]
+    if missing:
+        problems.append(f"required checks are missing: {missing[:8]}")
+    foreign = [n for n in names if n not in required and n not in conditional]
+    if foreign:
+        problems.append(f"checks the contract does not name: {foreign[:8]}")
+    for check, condition in conditional.items():
+        holds = _condition_holds(condition, archive)
+        if holds is None:
+            problems.append(f"the contract's condition {condition!r} for {check!r} is not one this validator knows")
+        elif holds != (check in seen):
+            problems.append(f"{check!r} is {'missing' if holds else 'present'} although its condition {condition!r} "
+                            f"{'holds' if holds else 'does not hold'} (candidate binding {(archive or {}).get('candidate_binding')})")
+    # ---- child runs: exactly the contract's, each ended cleanly with the outcome it must show
+    specs = exact.get("runs") if isinstance(exact.get("runs"), dict) else {}
+    runs, why = _read_json(folder, "runs.json", sealed)
+    if runs is _MISSING or not isinstance(runs, list):
+        problems.append(f"no usable runs.json: {why or 'not a list'}")
+        runs = []
+    if verdict.get("runs") != len(runs) or isinstance(verdict.get("runs"), bool):
+        problems.append(f"runs.json records {len(runs)} run(s), the verdict counts {verdict.get('runs')!r}")
+    labels = [run.get("label") if isinstance(run, dict) else None for run in runs]
+    seen_labels, repeated = set(), []
+    for label in labels:
+        if label in seen_labels and label not in repeated:
+            repeated.append(label)
+        seen_labels.add(label)
+    if repeated:
+        problems.append(f"duplicate child labels: {repeated[:8]}")
+    missing = [label for label in specs if label not in seen_labels]
+    if missing:
+        problems.append(f"required child runs are missing: {missing[:8]}")
+    foreign = [label for label in labels if label not in specs]
+    if foreign:
+        problems.append(f"child runs the contract does not name: {foreign[:8]}")
+    for run in runs:
+        if not isinstance(run, dict):
+            problems.append(f"a child run record is {type(run).__name__}, not an object")
+            continue
+        label = run.get("label")
+        if not safe_label(label):
+            problems.append(f"child label {label!r} is not a safe folder name")
+            continue
+        if run.get("folder") != label:
+            problems.append(f"child {label}'s folder {run.get('folder')!r} is not its own (outside runs/{label})")
+            continue
+        code = run.get("exit")
+        if run.get("ended") != "exited" or type(code) is not int or code != 0:
+            problems.append(f"child {label} ended {run.get('ended')!r} with exit {code!r}: a qualification child that did not "
+                            f"finish cleanly is never a pass")
+        if "no_result" in run:
+            problems.append(f"child {label} recorded no result: {str(run.get('no_result'))[:120]}")
+        result, why = _read_json(folder, f"runs/{label}/result.json", sealed)
+        if result is _MISSING:
+            problems.append(f"child {label}: runs/{label}/result.json: {why}")
+            continue
+        if not isinstance(result, dict):
+            problems.append(f"child {label}'s result is not an object")
+            continue
+        for key, expected in (specs.get(label) or {}).items():
+            found = _field(result, key)
+            allowed = expected if isinstance(expected, list) else [expected]
+            if found is _MISSING or not any(found == value and type(found) is type(value) for value in allowed):
+                problems.append(f"child {label}'s result says {key} = {'nothing' if found is _MISSING else repr(found)[:80]}, "
+                                f"the contract requires {expected!r}")
+    return problems
+
+
+def _condition_holds(condition: str, archive: dict | None) -> bool | None:
+    if condition == "candidate-bound":
+        binding = (archive or {}).get("candidate_binding")
+        return isinstance(binding, dict) and binding.get("matched") is True
+    return None
+
+
+def _archive_problems(folder: Path, archive: dict | None, context: dict, sealed: set | None) -> list[str]:
+    """The Windows archive the scenario qualified: named in its identity, kept under ``package/``, of this HEAD and tree, its
+    SHA-256 recomputed here, and never one a release candidate of this commit contradicts."""
+    if archive is None:
+        return ["identity.json names no Windows archive"]
+    problems = []
+    named = archive.get("archive")
+    if not safe_label(named) or not str(named).lower().endswith(".zip"):
+        return [f"the archive name {named!r} is not a plain .zip name inside package/"]
+    if archive.get("commit") != context.get("head") or not context.get("head"):
+        problems.append(f"the archive is of commit {archive.get('commit')!r}, the run is of {context.get('head')!r}")
+    if archive.get("tree") != context.get("tree") or not context.get("tree"):
+        problems.append(f"the archive is of tree {archive.get('tree')!r}, the run is of {context.get('tree')!r}")
+    if type(archive.get("members")) is not int or archive["members"] < 1:
+        problems.append(f"the archive records {archive.get('members')!r} members")
+    binding = archive.get("candidate_binding")
+    if not isinstance(binding, dict) or binding.get("matched") not in (True, None):
+        problems.append(f"the archive is not bound to this commit's candidate: {binding}")
+    recorded = archive.get("sha256")
+    if not isinstance(recorded, str) or not _SHA256_TEXT.fullmatch(recorded):
+        problems.append(f"the archive's SHA-256 {recorded!r} is not one")
+        return problems
+    path, why = _contained_file(folder, f"package/{named}", sealed)
+    if path is None:
+        problems.append(f"the archive itself: {why}")
+    elif sha256_file(path) != recorded:
+        problems.append(f"the archive package/{named} does not have the recorded SHA-256 {recorded[:16]}")
+    return problems
+
+
+def qualification_eligibility(results: dict, policy: dict) -> list[str]:
+    """Why a sealed qualification PASS cannot qualify the current candidate although its own record holds (v0.8.2 Phase 9B-1F).
+
+    Historical authenticity is :func:`read_run_status`'s answer and is never rewritten. For a scenario the CURRENT policy
+    judges by an exact contract, a PASS qualifies only when the gate recorded that very contract with it: older evidence
+    sealed before the contract existed, or under another contract, stays a historical result. Scenarios still judged by
+    counts keep their semantics (``[]``)."""
+    qualification = results.get("qualification") if isinstance(results.get("qualification"), dict) else {}
+    ran = qualification.get("ran") if isinstance(qualification.get("ran"), dict) else {}
+    scenarios = {**(policy.get("scenarios") or {}), **(policy.get("darwin_scenarios") or {})}
+    problems = []
+    for name, status in ran.items():
+        current = (scenarios.get(name) or {}).get("pass_requires")
+        if status != "PASS" or exact_contract(current) is None:
+            continue
+        contract = qualification.get("contract") if isinstance(qualification.get("contract"), dict) else None
+        if contract is None or contract.get("scenario") != name:
+            problems.append(f"{name}: a historical PASS sealed without the exact contract; it cannot qualify the current "
+                            "candidate (rerun the scenario)")
+        elif json.dumps(contract.get("pass_requires"), sort_keys=True) != json.dumps(current, sort_keys=True):
+            problems.append(f"{name}: the PASS was judged by a contract that is not the current policy's; it cannot qualify "
+                            "the current candidate (rerun the scenario)")
     return problems
 
 

@@ -553,6 +553,14 @@ def assess(item: Item, runs: list[Run], current: dict[str, str], head: str | Non
         if outcome in ("FAIL", "BLOCKED", "NOT RUN", "SKIP", "NOT APPLICABLE"):
             label = {"FAIL": FAIL, "BLOCKED": BLOCKED}.get(outcome, NOT_RUN)
             return {**entry, "status": label, "why": f"its latest run {run.run_id} at {str(run.head)[:12]} said {outcome}"}
+        if item.kind == "scenario":
+            # v0.8.2 Phase 9B-1F: a scenario judged by an exact contract is carried only by a PASS sealed under that very
+            # contract; an older PASS stays a historical result of its own source and qualifies nothing now.
+            from helpers import runstore
+
+            ineligible = runstore.qualification_eligibility(run.results, policy)
+            if ineligible:
+                return {**entry, "status": RERUN, "why": "; ".join(ineligible)}
         if run.files is None:
             return {**entry, "status": RERUN, "why": f"run {run.run_id} was on a tree that cannot be reconstructed (dirty, no file record)"}
         if _environment_key(run.environment) != _environment_key(environment):

@@ -197,8 +197,9 @@ def judge(run: common.Scenario, engine: str, voice: str, record: dict) -> None:
               and not audio["decode_errors"], {"codec": stream.get("codec_name"), "errors": audio["decode_errors"]})
     characters = len(TEXTS[engine])
     seconds = audio["decoded_seconds"]
-    run.check(f"{name}: its length is what {characters} characters take to read", characters / 30 <= seconds <= characters / 5,
-              f"{seconds} s", seconds=seconds, sha256=audio["sha256"], bytes=audio["bytes"])
+    # The name is fixed (v0.8.2 Phase 9B-1F: the policy names every check exactly); the text's length is in the detail.
+    run.check(f"{name}: its length is what its text takes to read", characters / 30 <= seconds <= characters / 5,
+              f"{seconds} s for {characters} characters", seconds=seconds, sha256=audio["sha256"], bytes=audio["bytes"])
     run.check(f"{name}: there is speech throughout, with no hole where a chunk went missing",
               audio.get("voiced_fraction", 0) >= 0.4 and audio.get("rms_dbfs", -99) > -45 and audio.get("longest_inner_silence_s", 99) <= 3.5,
               {key: audio.get(key) for key in ("voiced_fraction", "rms_dbfs", "peak_dbfs", "longest_inner_silence_s")})

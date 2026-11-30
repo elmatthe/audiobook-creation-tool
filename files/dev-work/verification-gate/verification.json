@@ -94,19 +94,80 @@
       "runner": "qualification/optional_engines.py",
       "detail": "bounded real synthesis, offline, on the Kokoro, Chatterbox Turbo and Qwen3-TTS already installed on this computer: two voices each, multi-chunk text, eight workers asked for and one used, the published MP3 decoded and measured (qualification/optional_engines.py); each engine is the environment the application itself selects, this version's .venv-engines/<engine>, ready by the application's own check, and that environment is what is fingerprinted (v0.8.2 Phase 9B-1); never downloads or repairs: a missing, unready or earlier-version engine or a missing model is BLOCKED",
       "pass_requires": {
-        "checks": 78,
-        "runs": 6,
-        "names": [
-          "every engine produced a measured sample",
-          "Qwen3 ran in its own engine process",
-          "memory was measured for every sample"
-        ],
-        "families": {
-          "kokoro / ": 22,
-          "chatterbox / ": 22,
-          "qwen3 / ": 22,
-          "installed ": 6,
-          "containment:": 3
+        "exact": {
+          "platform": "win32",
+          "identity": [],
+          "check_matrix": [
+            {
+              "prefixes": [
+                "kokoro / Kokoro Female (Default) - Heart (en-US)",
+                "kokoro / Kokoro Male - George (en-UK)",
+                "chatterbox / Chatterbox - Female 1",
+                "chatterbox / Chatterbox - Male 3",
+                "qwen3 / Qwen3 - Ryan",
+                "qwen3 / Qwen3 - Male 2"
+              ],
+              "suffixes": [
+                ": the run produced a record",
+                ": narrated to the end",
+                ": exactly one MP3 was published",
+                ": it is a real MP3 that decodes without error",
+                ": its length is what its text takes to read",
+                ": there is speech throughout, with no hole where a chunk went missing",
+                ": it starts promptly and ends as a narration ends (quiet, not cut off, no long tail)",
+                ": the text was narrated in more than one piece",
+                ": eight workers were asked for and one was used",
+                ": nothing was downloaded, asked for or installed",
+                ": the source text is untouched and nothing but the MP3 was left in the output folder"
+              ]
+            }
+          ],
+          "checks": [
+            "installed models: inventoried file names and sizes unchanged",
+            "installed kokoro-engine: inventoried file names and sizes unchanged",
+            "installed chatterbox-engine: inventoried file names and sizes unchanged",
+            "installed qwen3-engine: inventoried file names and sizes unchanged",
+            "installed chatterbox-conditionals: inventoried file names and sizes unchanged",
+            "installed reference-voices: inventoried file names and sizes unchanged",
+            "every engine produced a measured sample",
+            "Qwen3 ran in its own engine process",
+            "memory was measured for every sample",
+            "containment: the owner's default output tree is unchanged",
+            "containment: this checkout's settings and logs are unchanged",
+            "containment: no file-manager window was opened"
+          ],
+          "runs": {
+            "kokoro-kokoro-female-default-heart-en-us": {
+              "finished": true,
+              "state": "SUCCEEDED",
+              "succeeded": 1
+            },
+            "kokoro-kokoro-male-george-en-uk": {
+              "finished": true,
+              "state": "SUCCEEDED",
+              "succeeded": 1
+            },
+            "chatterbox-chatterbox-female-1": {
+              "finished": true,
+              "state": "SUCCEEDED",
+              "succeeded": 1
+            },
+            "chatterbox-chatterbox-male-3": {
+              "finished": true,
+              "state": "SUCCEEDED",
+              "succeeded": 1
+            },
+            "qwen3-qwen3-ryan": {
+              "finished": true,
+              "state": "SUCCEEDED",
+              "succeeded": 1
+            },
+            "qwen3-qwen3-male-2": {
+              "finished": true,
+              "state": "SUCCEEDED",
+              "succeeded": 1
+            }
+          }
         }
       },
       "effects": [
@@ -122,18 +183,140 @@
       "runner": "qualification/fresh_windows.py",
       "detail": "the committed application packaged by the real packager and audited, extracted fresh, set up by the real first-run base setup, launched, repaired offline after controlled damage, stopped through the production stop while its own base uv sync ran and completed offline from kept files, failed cleanly offline with nothing to reuse and then finished by the next start once the network was back (qualification/fresh_windows.py); downloads about 1.6 GB into the gate's scratch, so it runs only with --network online-setup and is BLOCKED without it; a fresh extraction on this Windows 11 account, not a new Windows installation",
       "pass_requires": {
-        "checks": 60,
-        "runs": 11,
-        "names": [
-          "this run is not elevated: setup needs no administrator rights"
-        ],
-        "families": {
-          "package:": 7,
-          "A:": 20,
-          "B:": 10,
-          "C:": 14,
-          "repair:": 5,
-          "containment:": 3
+        "exact": {
+          "platform": "win32",
+          "identity": [
+            "archive"
+          ],
+          "checks": [
+            "this run is not elevated: setup needs no administrator rights",
+            "package: the release packager built and validated the Windows archive of this commit",
+            "package: every member is the commit's own file, nothing else is inside and nothing that ships is missing",
+            "package: the version is one version, and it is the commit's",
+            "package: developer mode ships off",
+            "package: exactly the sanctioned reference recordings, 6 per cloned engine, byte for byte",
+            "package: the Windows launcher is the commit's, in its CRLF checkout form, executable, and the macOS one is absent",
+            "package: the root project and every engine's own project and lock ship",
+            "A: a fresh extraction holds the application and nothing set up",
+            "A: stage 0 gave the app its own Python, inside its folder",
+            "A: the real first-run base setup completed",
+            "A: it went through its five steps in order",
+            "A: the environment check now says it can launch",
+            "A: the environment's receipt is current for this copy's lock, interpreter and user profile, and its imports are proved",
+            "A: FFmpeg is the app's own, inside its folder",
+            "A: the installed environment imports what the app needs",
+            "A: FFmpeg is proved and the sentence data is in place",
+            "A: the uv package cache is the app's own, inside its folder (its sufficiency is what the offline repair proves)",
+            "A: every engine's voices are listed, and the Edge voices need nothing installed",
+            "A: every optional voice says it is not installed, with a reason, and asking made no connection",
+            "A: no optional engine is installed by the base setup: no engine environment, earlier engine or model",
+            "A: the app would offer Install & Continue for each of them, and installs none by itself",
+            "A: the copy's settings are its own, its output base is inside this run, and no folder window was asked for",
+            "A: the real launcher builds all six tools with no error and writes no output",
+            "A: the application's window opened",
+            "A: it closed and exited cleanly",
+            "A: nothing the window started is left running",
+            "A: nothing was installed outside the app's folder",
+            "repair: the package to damage is installed",
+            "repair: the real repair restored the environment from the copy's own uv cache",
+            "repair: the copy-side offline controls held",
+            "repair: the receipt is current again and the imports are proved",
+            "repair: the environment check says it can launch again",
+            "B: seeded only with what A verified -- stage 0's outputs, the uv cache, FFmpeg, sentence data -- and nothing set up",
+            "B: setup was stopped while its own base uv sync was running, through the production stop",
+            "B: the stop ended that sync, and setup ended as stopped and said so, promptly",
+            "B: nothing the stopped setup started was left running",
+            "B: the stopped setup published no readiness (no receipt, no import proof)",
+            "B: the copy-side offline controls held while setup was stopped",
+            "B: run again, setup completed offline from the reused files",
+            "B: its receipt is current and its imports are proved",
+            "B: the copy-side offline controls held on retry",
+            "B: the environment check says it can launch",
+            "C: seeded with stage 0's outputs only: no package cache, FFmpeg or sentence data",
+            "C: offline and with no package cache, setup fails and says so",
+            "C: the failed setup published no readiness",
+            "C: the copy-side offline controls held (download consent was refused)",
+            "C: the setup log is there to read",
+            "C: the failed setup left an environment whose Python runs",
+            "C: (headless) the next start does not take the failed setup for a finished installation",
+            "C: (headless) still offline it cannot finish, says so, and records nothing as installed",
+            "C: (headless) FFmpeg is said to be unavailable, with the reason",
+            "C: (headless) the copy-side offline controls held on the next start",
+            "C: as its message says, the application still opens: the launcher builds all six tools with no error",
+            "C: (headless) with the network back and the download agreed to, the next start finishes the installation by itself",
+            "C: and FFmpeg is the app's own again, proved",
+            "C: the recovered environment imports what the app needs and its FFmpeg is inside its folder",
+            "containment: the owner's default output tree is unchanged",
+            "containment: this checkout's settings and logs are unchanged",
+            "containment: no file-manager window was opened"
+          ],
+          "conditional_checks": {
+            "package: the archive is byte-identical to this commit's release candidate": "candidate-bound"
+          },
+          "runs": {
+            "A-install": {
+              "finished": true,
+              "mode": "install",
+              "offline": false,
+              "ok": true
+            },
+            "A-status": {
+              "finished": true,
+              "mode": "status",
+              "offline": true
+            },
+            "A-tools": {
+              "finished": true,
+              "mode": "tools",
+              "offline": true
+            },
+            "A-repair": {
+              "finished": true,
+              "mode": "repair",
+              "offline": true,
+              "ok": true
+            },
+            "B-stop": {
+              "finished": true,
+              "mode": "install",
+              "offline": true,
+              "ok": false
+            },
+            "B-install": {
+              "finished": true,
+              "mode": "install",
+              "offline": true,
+              "ok": true
+            },
+            "C-offline": {
+              "finished": true,
+              "mode": "install",
+              "offline": true,
+              "ok": false
+            },
+            "C-next-start-offline": {
+              "finished": true,
+              "mode": "next-start",
+              "offline": true,
+              "reconciled": false
+            },
+            "C-tools": {
+              "finished": true,
+              "mode": "tools",
+              "offline": true
+            },
+            "C-next-start-online": {
+              "finished": true,
+              "mode": "next-start",
+              "offline": false,
+              "reconciled": true
+            },
+            "C-status": {
+              "finished": true,
+              "mode": "status",
+              "offline": true
+            }
+          }
         }
       },
       "effects": [
