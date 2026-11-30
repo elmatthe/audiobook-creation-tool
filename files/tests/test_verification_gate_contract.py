@@ -2373,9 +2373,10 @@ def test_the_real_policy_states_the_whole_of_every_scenarios_pass():
     adapted Windows runners (independent findings 9A-01 and 9A-06): optional-engines watches each engine's own selected
     environment (78 checks) and fresh-windows proves the uv-era archive, stop and recovery; neither has a native PASS at these
     numbers yet. Phase 9B-1F: fresh-windows requires 63 checks always, and C-tools (its run and its one check) only when
-    Scenario C's route is the launcher's launch path (11 runs with it)."""
+    Scenario C's route is the launcher's launch path (11 runs with it); optional-engines adds one full-content check per engine
+    (81)."""
     policy = json.loads((GATE_DIR / "verification.json").read_text(encoding="utf-8"))
-    whole = {"m4b-scaling": (79, 207), "edge-low-memory": (61, 6), "optional-engines": (78, 6), "fresh-windows": (63, 11)}
+    whole = {"m4b-scaling": (79, 207), "edge-low-memory": (61, 6), "optional-engines": (81, 6), "fresh-windows": (63, 11)}
     assert set(policy["scenarios"]) == set(whole)
     from_gate = _gate_module().runstore
     for name, (checks, runs) in whole.items():
@@ -2466,6 +2467,8 @@ class _ExactEvidence:
         if "offline_boundary" in self.exact.get("identity", []):
             self.identity["offline_boundary"] = {"name": "inert", "proved": True,
                                                  "controls": {c: "denied" for c in self.exact["offline_boundary_controls"]}}
+        for other in [s for s in self.exact.get("identity", []) if s not in ("archive", "offline_boundary")]:
+            self.identity[other] = {"recorded": "an inert stand-in"}
         self.runs = [{"label": label, "exit": 0, "ended": "exited", "seconds": 1.0, "folder": label} for label in self.exact["runs"]]
         self.results = {}
         for label, spec in self.exact["runs"].items():
@@ -2664,6 +2667,18 @@ def test_a_contract_never_lists_a_check_or_a_child_twice_and_names_its_condition
         for condition in [*exact.get("conditional_checks", {}).values(), *exact.get("conditional_runs", {}).values()]:
             assert runstore.condition_problem(condition, exact) == "", (name, condition)
         assert all(runstore.safe_label(label) for label in exact["runs"]), name
+
+
+@pytest.mark.parametrize("section", ["prerequisites", "protected"])
+def test_optional_engines_evidence_must_record_its_prerequisites_and_its_protected_files_readings(tmp_path, section):
+    """v0.8.2 Phase 9B-1F (Group C): an identity section the contract lists is part of the evidence: the voices' exact
+    prerequisites (engine, interpreter, readiness, files, receipts) and the full reading of every protected file."""
+    evidence = _ExactEvidence(tmp_path, "optional-engines")
+    assert section in evidence.exact["identity"] and evidence.problems() == []
+    evidence.identity.pop(section)
+    assert any(f"no {section} record" in problem for problem in evidence.problems())
+    evidence.identity[section] = {}
+    assert any(f"no {section} record" in problem for problem in evidence.problems())
 
 
 def test_a_condition_names_a_known_rule_or_reads_one_field_of_a_child_the_contract_always_requires():

@@ -632,7 +632,8 @@ def exact_scenario_problems(name: str, verdict: dict, folder: Path, exact: dict,
     * ``identity.json`` names this scenario, the contract's platform, and the HEAD, Git tree and policy digest of *context*
       (what the gate itself measured); each identity section the contract lists is present and consistent (``archive``: the
       Windows archive under ``package/``, its SHA-256 recomputed, of this HEAD and tree, never bound to a candidate it
-      contradicts; ``offline_boundary``: a proved per-run egress denial with every control the contract names denied);
+      contradicts; ``offline_boundary``: a proved per-run egress denial with every control the contract names denied; any
+      other section: a non-empty record);
     * every required check exactly once, each PASS, no check the contract does not name, and a conditional check present
       exactly when its condition holds;
     * every required child run exactly once (``runs.json``), under a safe label in its own folder, no other run, the
@@ -672,6 +673,11 @@ def exact_scenario_problems(name: str, verdict: dict, folder: Path, exact: dict,
         undenied = [c for c in exact.get("offline_boundary_controls", []) if controls.get(c) != "denied"]
         if boundary.get("proved") is not True or not isinstance(boundary.get("name"), str) or not boundary.get("name") or undenied:
             problems.append(f"no proved per-run offline boundary (controls not denied: {undenied}): {boundary or 'none recorded'}")
+    for section in [s for s in wanted_identity if s not in ("archive", "offline_boundary")]:
+        # v0.8.2 Phase 9B-1F (Group C): any other section the contract lists is part of the evidence (optional-engines: the
+        # voices' exact prerequisites and the full reading of every protected file).
+        if not isinstance(identity.get(section), dict) or not identity[section]:
+            problems.append(f"identity.json has no {section} record")
     # ---- checks: exactly the contract's
     checks = verdict.get("checks") if isinstance(verdict.get("checks"), list) else []
     names = [item.get("name") for item in checks if isinstance(item, dict)]

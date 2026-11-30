@@ -1359,15 +1359,23 @@ def test_the_policy_names_exactly_the_fresh_windows_runners_checks_and_children(
 
 
 def test_the_policy_names_exactly_the_optional_engines_checks_and_children(oe):
+    """v0.8.2 Phase 9B-1F (Group C): the structural inventory of each watched folder and the full content reading of each
+    engine's protected files are separate checks, named for what each measures; the identity records the boundary, the
+    exact prerequisites and the protected files' readings."""
     exact = POLICY["scenarios"]["optional-engines"]["pass_requires"]["exact"]
     matrix = exact["check_matrix"][0]
     assert matrix["prefixes"] == [f"{engine} / {voice}" for engine, pair in oe.VOICES.items() for voice in pair]
-    found = _check_names(QUALIFICATION / "optional_engines.py", QUALIFICATION / "common.py", values={"name": "<N>"})
+    found = _check_names(QUALIFICATION / "optional_engines.py", QUALIFICATION / "common.py", values={"name": "<N>", "engine": "<E>"})
     assert sorted(matrix["suffixes"]) == sorted(n[len("<N>"):] for n in found if n.startswith("<N>"))
     watched = oe.watched_folders(REPO_ROOT, {engine: {"environment": REPO_ROOT} for engine in oe.VOICES})
-    expected = {n for n in found if "<N>" not in n} | {n.replace("<N>", key) for n in found
-                                                       if "<N>" in n and not n.startswith("<N>") for key in watched}
+    expected = ({n for n in found if "<N>" not in n and "<E>" not in n}
+                | {n.replace("<N>", key) for n in found if "<N>" in n and not n.startswith("<N>") for key in watched}
+                | {n.replace("<E>", engine) for n in found if "<E>" in n for engine in oe.VOICES})
     assert sorted(exact["checks"]) == sorted(expected)
+    assert [n for n in expected if n.startswith("protected ")] and all("SHA-256" in n for n in expected if n.startswith("protected "))
+    assert all("names and sizes" in n for n in expected if n.startswith("installed "))
+    assert exact["identity"] == ["offline_boundary", "prerequisites", "protected"]
+    assert exact["offline_boundary_controls"] == list(oe.common.BOUNDARY_CONTROLS)
     labels = [f"{engine}-{re.sub(r'[^A-Za-z0-9]+', '-', voice).strip('-').lower()}" for engine, pair in oe.VOICES.items()
               for voice in pair]
     assert sorted(exact["runs"]) == sorted(labels)
@@ -1504,3 +1512,293 @@ def test_the_qwen3_engine_code_must_answer_for_this_folder(oe, engines_root, mon
     monkeypatch.setattr(qwen3_runtime, "repo_root", lambda: tmp_path / "another-app")
     _selected, problems = oe.engine_environments(engines_root)
     assert any(problem.startswith("qwen3: the engine code answers for") for problem in problems)
+
+
+# =========================================================================== 9B-1F Group C: the exact prerequisites and content integrity
+_IDS = {"Kokoro Female (Default) - Heart (en-US)": ("kokoro", "af_heart"), "Kokoro Male - George (en-UK)": ("kokoro", "bm_george"),
+        "Chatterbox - Female 1": ("chatterbox", "chatterbox-female-1"), "Chatterbox - Male 3": ("chatterbox", "chatterbox-male-3"),
+        "Qwen3 - Ryan": ("qwen3", "qwen3-ryan"), "Qwen3 - Male 2": ("qwen3", "qwen3-male-2")}
+
+
+@pytest.fixture
+def app_root(engines_root, monkeypatch):
+    """``engines_root`` with Chatterbox's own code asked about it too (its reference folder is found from its file)."""
+    from tts import chatterbox_synth
+
+    monkeypatch.setattr(chatterbox_synth, "_repo_root", lambda: engines_root)
+    chatterbox_synth._AVAILABILITY_MEMO.clear()
+    return engines_root
+
+
+def test_each_of_the_six_voices_is_resolved_through_the_registry_to_its_own_engine(oe):
+    identities = oe.voice_identities()
+    assert {label: (item["engine"], item["voice_id"]) for label, item in identities.items()} == _IDS
+    assert all(item["registered_for"] == item["engine"] for item in identities.values())
+
+
+def test_the_protected_files_are_exactly_what_the_production_contracts_pin_for_the_six_voices(oe, app_root):
+    """Nothing is read from disk: the list is the contracts' own -- Kokoro's model and each voice's file, Chatterbox Turbo's nine
+    files and the two reference recordings, each Qwen3 voice's model manifest and Male 2's recording."""
+    from tts import chatterbox_synth, model_assets, qwen3_runtime
+
+    files, problems = oe.protected_files(app_root)
+    assert problems == []
+    kokoro = model_assets.snapshot_dir(model_assets.kokoro_set())
+    expected = {str(kokoro.joinpath(*name.split("/"))): ("kokoro", "model", *model_assets.KOKORO_FILES[name])
+                for name in ("config.json", "kokoro-v1_0.pth", "voices/af_heart.pt", "voices/bm_george.pt")}
+    chatterbox = model_assets.snapshot_dir(model_assets.chatterbox_set())
+    expected.update({str(chatterbox.joinpath(*name.split("/"))): ("chatterbox", "model", *pinned)
+                     for name, pinned in model_assets.CHATTERBOX_FILES.items()})
+    for voice_id in ("chatterbox-female-1", "chatterbox-male-3"):
+        expected[str(chatterbox_synth.reference_source_path(voice_id))] = (
+            "chatterbox", "reference", None, chatterbox_synth.get_reference_voice(voice_id).source_sha256)
+    for voice_id in ("qwen3-ryan", "qwen3-male-2"):
+        spec = qwen3_runtime.model_spec(qwen3_runtime.get_voice(voice_id).model_key)
+        expected.update({str(spec.directory.joinpath(*name.split("/"))): ("qwen3", "model", info["size"], info["sha256"])
+                         for name, info in spec.files.items()})
+    male_2 = qwen3_runtime.get_voice("qwen3-male-2")
+    expected[str(qwen3_runtime.reference_path(male_2))] = ("qwen3", "reference", None, male_2.reference_sha256)
+    assert {path: (f["engine"], f["role"], f["size"], f["sha256"]) for path, f in files.items()} == expected
+    assert sorted(files[str(kokoro / "config.json")]["voices"]) == sorted(label for label, key in _IDS.items() if key[0] == "kokoro")
+    assert files[str(kokoro / "voices" / "af_heart.pt")]["voices"] == ["Kokoro Female (Default) - Heart (en-US)"]
+    assert all(Path(path).is_relative_to(app_root) for path in files)
+
+
+def _layout(tmp_path: Path, names=("model.bin", "voice.pt", "reference.wav")) -> tuple[Path, dict]:
+    """Small files standing in for protected ones, and a table pinning each as the contracts do (the reference by content)."""
+    import hashlib
+
+    folder = tmp_path / "protected"
+    folder.mkdir(parents=True)
+    files = {}
+    for index, name in enumerate(names):
+        path = folder / name
+        path.write_bytes(f"{name}-{index}".encode() * 64)
+        files[str(path)] = {"engine": ("kokoro", "chatterbox", "qwen3")[index % 3], "role": "reference" if name.endswith(".wav") else "model",
+                            "size": None if name.endswith(".wav") else path.stat().st_size,
+                            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "voices": ["v"]}
+    return folder, files
+
+
+def test_unchanged_protected_files_read_the_same_before_and_after_and_pass(oe, tmp_path):
+    folder, files = _layout(tmp_path)
+    before = oe.content_identity(files)
+    assert oe.content_problems(files, before, tmp_path) == []
+    after = oe.content_identity(files)
+    assert oe.content_changes(before, after, tmp_path) == []
+    assert {engine: ok for engine, (ok, _detail) in oe.protected_content_verdicts(files, before, after, tmp_path).items()} == \
+        {"kokoro": True, "chatterbox": True, "qwen3": True}
+
+
+def test_a_same_size_replacement_is_invisible_to_the_structural_inventory_and_caught_by_the_content_reading(oe, tmp_path):
+    folder, files = _layout(tmp_path)
+    before, structure = oe.content_identity(files), oe.fingerprint(folder)
+    target = folder / "model.bin"
+    target.write_bytes(bytes(reversed(target.read_bytes())))  # other bytes, the same size and name
+    assert oe.fingerprint(folder) == structure, "names and sizes cannot see it"
+    after = oe.content_identity(files)
+    assert any("model.bin" in change for change in oe.content_changes(before, after, tmp_path))
+    assert any("SHA-256 is not the pinned one" in problem for problem in oe.content_problems(files, after, tmp_path))
+    verdicts = oe.protected_content_verdicts(files, before, after, tmp_path)
+    assert verdicts["kokoro"][0] is False and verdicts["chatterbox"][0] is True
+
+
+@pytest.mark.parametrize("damage, fragment", [
+    (lambda folder: (folder / "voice.pt").unlink(), "missing"),
+    (lambda folder: ((folder / "voice.pt").unlink(), (folder / "voice.pt").mkdir()), "not a regular file"),
+    (lambda folder: (folder / "voice.pt").write_bytes(b"longer" * 200), "bytes, not the pinned"),
+    (lambda folder: (folder / "reference.wav").write_bytes((folder / "model.bin").read_bytes()), "SHA-256 is not the pinned one"),
+], ids=["missing-model-file", "directory-in-its-place", "resized", "wrong-asset"])
+def test_a_missing_resized_or_wrong_protected_file_is_named(oe, tmp_path, damage, fragment):
+    folder, files = _layout(tmp_path)
+    damage(folder)
+    problems = oe.content_problems(files, oe.content_identity(files), tmp_path)
+    assert any(fragment in problem for problem in problems), problems
+
+
+def test_an_unreadable_protected_file_is_named_never_taken_for_an_unchanged_one(oe, tmp_path, monkeypatch):
+    folder, files = _layout(tmp_path)
+    before = oe.content_identity(files)
+
+    def refuse(path):
+        if Path(path).name == "voice.pt":
+            raise PermissionError(13, "Access is denied")
+        return oe.common.sha256(path)
+
+    after = oe.content_identity(files, hash_file=refuse)
+    assert after[str(folder / "voice.pt")]["problem"].startswith("unreadable (PermissionError")
+    assert any("voice.pt" in change for change in oe.content_changes(before, after, tmp_path))
+    assert any("unreadable" in problem for problem in oe.content_problems(files, after, tmp_path))
+    with monkeypatch.context() as patch:
+        patch.setattr(oe.os.path, "islink", lambda path: Path(path).name == "model.bin")
+        assert oe.content_identity(files)[str(folder / "model.bin")] == {"problem": "reached through a link"}
+
+
+def test_the_structural_inventory_names_an_unreadable_entry_instead_of_skipping_it(oe, tmp_path, monkeypatch):
+    folder, _files = _layout(tmp_path)
+    readable = oe.fingerprint(folder)
+    real_stat = Path.stat
+
+    def stat(self, *args, **kwargs):
+        if self.name == "voice.pt":
+            raise PermissionError(13, "Access is denied")
+        return real_stat(self, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "stat", stat)
+        hidden = oe.fingerprint(folder)
+    assert hidden["unreadable"] == ["voice.pt (PermissionError)"] and hidden != readable
+    assert oe.fingerprint(tmp_path / "absent") == {"exists": False, "files": 0, "bytes": 0}
+
+
+def test_an_engine_with_no_protected_file_or_a_changed_one_is_never_a_pass(oe, tmp_path):
+    _folder, files = _layout(tmp_path, names=("model.bin", "voice.pt"))  # nothing of qwen3's
+    reading = oe.content_identity(files)
+    verdicts = oe.protected_content_verdicts(files, reading, reading, tmp_path)
+    assert verdicts["kokoro"][0] and verdicts["chatterbox"][0] and verdicts["qwen3"][0] is False
+
+
+def test_a_voice_the_panel_would_refuse_is_blocked_with_the_panels_own_reason(oe, app_root, monkeypatch):
+    """No stand-in readiness for the voices: the panel's own question (``epub2tts_gui.voice_readiness`` with its own seams),
+    with each engine environment answered ready and nothing else present -- every voice is refused, for its own reason: the
+    Kokoro models and the Chatterbox references are absent, and Qwen3's model folders are unfinished or absent."""
+    from tts import qwen3_runtime
+
+    _ready(monkeypatch)
+    ryan = qwen3_runtime.model_spec(qwen3_runtime.get_voice("qwen3-ryan").model_key)
+    ryan.directory.mkdir(parents=True)  # a model folder with no verification record: an incomplete model
+    answers, problems = oe.voice_readiness_problems()
+    assert sorted(answers) == sorted(_IDS) and len(problems) == 6 and "ready" not in answers.values()
+    assert "not installed" in answers["Kokoro Female (Default) - Heart (en-US)"]
+    assert "reference recording" in answers["Chatterbox - Female 1"] and "not present" in answers["Chatterbox - Male 3"]
+    if sys.platform == "win32":
+        assert "only partly installed" in answers["Qwen3 - Ryan"] and "is not installed" in answers["Qwen3 - Male 2"]
+    else:
+        assert answers["Qwen3 - Ryan"] == answers["Qwen3 - Male 2"] == qwen3_runtime.platform_reason()
+
+
+def test_a_model_whose_verification_record_names_another_version_is_refused_as_the_app_refuses_it(oe, app_root, monkeypatch):
+    """An invalid receipt: Qwen3's verification record of a model the manifest does not describe."""
+    from tts import qwen3_runtime
+
+    _ready(monkeypatch)
+    key = qwen3_runtime.get_voice("qwen3-ryan").model_key
+    qwen3_runtime.marker_path(key).parent.mkdir(parents=True)
+    qwen3_runtime.marker_path(key).write_text(json.dumps({"manifest_sha256": "0" * 64}), encoding="utf-8")
+    answers, _problems = oe.voice_readiness_problems()
+    if sys.platform == "win32":
+        assert "different version" in answers["Qwen3 - Ryan"]
+    assert answers["Qwen3 - Ryan"] != "ready"
+
+
+def test_a_reference_recording_replaced_by_another_is_refused_as_the_app_refuses_it(oe, app_root, monkeypatch):
+    from tts import chatterbox_synth
+
+    _ready(monkeypatch)
+    for voice_id in ("chatterbox-female-1", "chatterbox-male-3"):
+        path = chatterbox_synth.reference_source_path(voice_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"RIFF another recording")
+    answers, _problems = oe.voice_readiness_problems()
+    assert "does not match" in answers["Chatterbox - Female 1"] and "does not match" in answers["Chatterbox - Male 3"]
+
+
+def _prerequisites_seams(oe, monkeypatch, tmp_path, *, environments=None, readiness=None):
+    folder, files = _layout(tmp_path)
+    monkeypatch.setattr(oe, "engine_environments", lambda root: (environments or {}, []))
+    monkeypatch.setattr(oe, "model_needs", lambda root: {"kokoro": (folder,)})
+    monkeypatch.setattr(oe, "protected_files", lambda root: (files, []))
+    monkeypatch.setattr(oe, "voice_readiness_problems", lambda: ({}, readiness or []))
+    return folder, files
+
+
+def test_prerequisites_pass_only_when_every_exact_file_is_there_as_pinned_and_every_voice_is_ready(oe, tmp_path, monkeypatch):
+    folder, _files = _prerequisites_seams(oe, monkeypatch, tmp_path)
+    assert oe.prerequisites(tmp_path)[1] == []
+    (folder / "voice.pt").unlink()
+    assert any("voice.pt is missing" in problem for problem in oe.prerequisites(tmp_path)[1])
+    (folder / "voice.pt").write_bytes(b"x")
+    assert any("voice.pt has 1 bytes, not the pinned" in problem for problem in oe.prerequisites(tmp_path)[1])
+    _prerequisites_seams(oe, monkeypatch, tmp_path / "again", readiness=["qwen3 / Qwen3 - Ryan: not installed"])
+    assert oe.prerequisites(tmp_path / "again")[1] == ["qwen3 / Qwen3 - Ryan: not installed"]
+
+
+class _NoChildRun(SimpleNamespace):
+    def child(self, *args, **kwargs):
+        raise AssertionError("nothing may start once a prerequisite fails")
+
+
+def test_optional_engines_is_blocked_before_any_child_or_full_reading_when_a_prerequisite_fails(oe, tmp_path, monkeypatch):
+    monkeypatch.setattr(oe, "prerequisites", lambda root: ({}, ["kokoro: its interpreter .venv-engines/kokoro is missing"]))
+    monkeypatch.setattr(oe, "content_identity", lambda files, **kw: pytest.fail("no full reading before the prerequisites hold"))
+    with pytest.raises(oe.common.Blocked, match="interpreter"):
+        oe.body(_NoChildRun(root=tmp_path, args=SimpleNamespace(smoke=False)))
+
+
+def test_a_protected_file_damaged_before_the_run_blocks_it_before_any_child(oe, tmp_path, monkeypatch):
+    folder, files = _layout(tmp_path)
+    monkeypatch.setattr(oe, "prerequisites", lambda root: ({}, []))
+    monkeypatch.setattr(oe, "protected_files", lambda root: (files, []))
+    monkeypatch.setattr(oe.common, "offline_boundary", lambda: (_Boundary(), ""))
+    (folder / "model.bin").write_bytes(bytes(reversed((folder / "model.bin").read_bytes())))  # same size, other bytes
+    with pytest.raises(oe.common.Blocked, match="not the one its contract pins"):
+        oe.body(_NoChildRun(root=tmp_path, args=SimpleNamespace(smoke=False), log=lambda text: None))
+
+
+def test_the_record_names_each_engines_receipt_and_each_models_verification_record(oe, app_root, monkeypatch):
+    from tts import qwen3_runtime
+
+    for key in oe.VOICES:
+        _interpreter(_sibling(app_root, key))
+    _ready(monkeypatch)
+    selected, _problems = oe.engine_environments(app_root)
+    record = oe.receipts(app_root, selected)
+    for key in oe.VOICES:
+        assert record[f"{key}-engine"]["interpreter"] == _sibling_python(app_root, key)
+        assert "receipt" in record[f"{key}-engine"]["receipt_problem"], record[f"{key}-engine"]
+    assert record["kokoro-models"]["present"] is False and record["chatterbox-models"]["present"] is False
+    keys = {qwen3_runtime.get_voice(voice_id).model_key for voice_id in ("qwen3-ryan", "qwen3-male-2")}
+    assert {name for name in record if name.startswith("qwen3-") and name != "qwen3-engine"} == {f"qwen3-{key}" for key in keys}
+
+
+def _sibling_python(root: Path, key: str) -> str:
+    from shared import uv_runner
+
+    return uv_runner.venv_python(_sibling(root, key)).relative_to(root).as_posix()
+
+
+def test_optional_engines_is_blocked_without_a_proved_offline_boundary_before_any_full_reading_or_child(oe, tmp_path, monkeypatch):
+    """The panel's audit hook binds the panel's process only: the samples need the per-run boundary, as the fresh-windows
+    offline arms do. None is approved, so the scenario stops there, after naming its cheap prerequisites."""
+    monkeypatch.setattr(oe, "prerequisites", lambda root: ({}, []))
+    monkeypatch.setattr(oe, "content_identity", lambda files, **kw: pytest.fail("no full reading without the boundary"))
+    with pytest.raises(oe.common.Blocked, match="network-egress denial"):
+        oe.body(_NoChildRun(root=tmp_path, args=SimpleNamespace(smoke=False)))
+    leaky = _Boundary(controls={"parent": "denied", "native-child": "reached 192.0.2.1", "loopback-forwarder": "denied"})
+    monkeypatch.setattr(oe.common, "offline_boundary", lambda: (leaky, ""))
+    with pytest.raises(oe.common.Blocked, match="native-child"):
+        oe.body(_NoChildRun(root=tmp_path, args=SimpleNamespace(smoke=False)))
+
+
+def test_every_sample_runs_inside_the_boundary(oe):
+    body = next(node for node in ast.parse((QUALIFICATION / "optional_engines.py").read_text(encoding="utf-8")).body
+                if isinstance(node, ast.FunctionDef) and node.name == "body")
+    children = [node for node in ast.walk(body) if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "child"]
+    assert len(children) == 1 and {kw.arg: ast.unparse(kw.value) for kw in children[0].keywords}["wrap"] == "boundary.wrap"
+
+
+def test_the_chatterbox_conditionals_cache_is_protected_by_its_own_content(oe, app_root):
+    from tts import chatterbox_synth
+
+    cache = chatterbox_synth.conditionals_dir()
+    cache.mkdir(parents=True)
+    (cache / "female-1.pt").write_bytes(b"conditionals" * 32)
+    files, problems = oe.protected_files(app_root)
+    entry = files[str(cache / "female-1.pt")]
+    assert problems == [] and (entry["engine"], entry["role"], entry["size"], entry["sha256"]) == ("chatterbox", "cache", None, None)
+    before = oe.content_identity(files)
+    assert oe.content_problems({str(cache / "female-1.pt"): entry}, before, app_root) == []
+    (cache / "female-1.pt").write_bytes(b"CONDITIONALS" * 32)  # rewritten in place, the same size
+    after = oe.content_identity(files)
+    assert any("female-1.pt" in change for change in oe.content_changes(before, after, app_root))

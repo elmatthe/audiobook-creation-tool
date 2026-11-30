@@ -96,7 +96,16 @@
       "pass_requires": {
         "exact": {
           "platform": "win32",
-          "identity": [],
+          "identity": [
+            "offline_boundary",
+            "prerequisites",
+            "protected"
+          ],
+          "offline_boundary_controls": [
+            "parent",
+            "native-child",
+            "loopback-forwarder"
+          ],
           "check_matrix": [
             {
               "prefixes": [
@@ -134,7 +143,10 @@
             "memory was measured for every sample",
             "containment: the owner's default output tree is unchanged",
             "containment: this checkout's settings and logs are unchanged",
-            "containment: no file-manager window was opened"
+            "containment: no file-manager window was opened",
+            "protected kokoro files: full SHA-256 content unchanged and still as pinned",
+            "protected chatterbox files: full SHA-256 content unchanged and still as pinned",
+            "protected qwen3 files: full SHA-256 content unchanged and still as pinned"
           ],
           "runs": {
             "kokoro-kokoro-female-default-heart-en-us": {
