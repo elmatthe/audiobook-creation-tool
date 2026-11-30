@@ -9,17 +9,27 @@ what they make of it. Nothing here judges anything: the validators are the gate'
 The stopped base sync's and the cache miss's records are written here in the shape the real seams emit;
 ``test_windows_qualification_adapters.py`` produces both through the real ``RunnerSeam`` / ``ConsentSeam`` and holds the shapes
 equal. Inert: no process, download, archive build of the application or model read.
+
+v0.8.2 Phase 9B-1T (Codex's 9B-1S A1/C1): the optional-engines evidence carries the candidate's own production identities --
+the six voices' registry ids, the 38 pinned files with their production pins, the engine environments, receipt and record
+paths and lock identities -- from ``optional_engines.expected_assets`` (lightweight contracts only; nothing is read from a
+model, a recording or an installed environment), and the expectation the gate binds to the run (``expectation``). The readings
+are the pins themselves: nothing is hashed.
 """
 
 from __future__ import annotations
 
+import functools
 import hashlib
+import importlib.util
 import io
 import json
 import ntpath
 import shutil
 import zipfile
 from pathlib import Path
+
+from gate_locator import GATE_DIR, REPO_ROOT
 
 HEAD, TREE, POLICY_SHA = "a" * 40, "b" * 40, "c" * 64
 SCRATCH = r"C:\act-gate\fw"
@@ -70,6 +80,8 @@ class _Evidence:
         self.checks: list[dict] = []
         self.files: dict[str, bytes] = {}
         self.raw: dict[str, bytes | None] = {}
+        #: v0.8.2 Phase 9B-1T: the independent expectation the gate binds to the run (``None``: the contract names none).
+        self.expectation: dict | None = None
 
     def check(self, name: str, **facts) -> None:
         self.checks.append({"name": name, "status": "PASS", "detail": "", **facts})
@@ -424,9 +436,46 @@ def label_of(engine: str, voice: str) -> str:
     return f"{engine}-{slug(voice).lower()}"
 
 
+@functools.lru_cache(maxsize=None)
+def runner():
+    """The optional-engines runner module, loaded once (its derivation reads only production contracts)."""
+    spec = importlib.util.spec_from_file_location("act_qe_optional_engines", GATE_DIR / "qualification" / "optional_engines.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@functools.lru_cache(maxsize=None)
+def _candidate_assets() -> str:
+    return json.dumps(runner().expected_assets(REPO_ROOT), sort_keys=True)
+
+
+def candidate_assets() -> dict:
+    """The candidate's own expected optional-engine assets (``optional_engines.expected_assets``), a fresh copy each time."""
+    return json.loads(_candidate_assets())
+
+
+def expectation_digest(assets: dict) -> str:
+    """The canonical SHA-256 of *assets*, written here independently of ``runstore.expectation_digest``."""
+    return _sha(json.dumps(assets, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii"))
+
+
+def bound_expectation(assets: dict, *, semantics: str, head: str = HEAD, tree: str = TREE, policy: str = POLICY_SHA) -> dict:
+    """An expectation record as the gate binds one to a run (``verify.candidate_expectation``)."""
+    return {"kind": assets.get("schema"), "head": head, "tree": tree, "policy_sha256": policy, "semantics": semantics,
+            "assets": assets, "sha256": expectation_digest(assets)}
+
+
+#: An inert size for a pinned reference recording (the contract pins only its content).
+REFERENCE_SIZE = 1000
+
+
 class OptionalEngines(_Evidence):
     def __init__(self, root: Path, requires: dict) -> None:
         super().__init__(root, "optional-engines", requires)
+        self.assets = candidate_assets()
+        if self.exact.get("expectation"):
+            self.expectation = bound_expectation(candidate_assets(), semantics=self.exact.get("semantics"))
         self.pinned, self.voice_files = self._pinned()
         receipts = self._receipts()
         installed = {name: {"exists": True, "files": 4, "bytes": 4096, "digest": "0123456789abcdef"}
@@ -435,10 +484,10 @@ class OptionalEngines(_Evidence):
         cache = {"files/runtime-data/chatterbox/conditionals/female-1.pt": self._reading(b"female 1 conditionals")}
         self.identity.update(
             gpu={"present": True, "line": "an inert GPU"}, installed=installed, installed_after=json.loads(json.dumps(installed)),
-            engines={engine: {"environment": f".venv-engines/{engine}", "python": f".venv-engines/{engine}/Scripts/python.exe"}
-                     for engine in ("kokoro", "chatterbox", "qwen3")},
-            prerequisites={"voices": {voice: {"engine": engine, "voice_id": slug(voice).lower(), "registered_for": engine,
-                                              "readiness": "ready", "files": sorted(self.voice_files[voice])}
+            engines=json.loads(json.dumps(self.assets["engines"])),
+            prerequisites={"voices": {voice: {"engine": engine, "voice_id": self.assets["voices"][voice]["voice_id"],
+                                              "registered_for": engine, "readiness": "ready",
+                                              "files": sorted(self.voice_files[voice])}
                                       for engine, voice in VOICES},
                            "receipts": receipts, "receipts_after": json.loads(json.dumps(receipts))},
             protected={"pinned": self.pinned,
@@ -468,49 +517,27 @@ class OptionalEngines(_Evidence):
         return {"size": len(data), "sha256": _sha(data)}
 
     def _pinned(self) -> tuple[dict, dict]:
+        """The candidate's 38 pinned files as the runner records them, each read (inertly) as exactly its pin."""
         pinned, voice_files = {}, {voice: [] for _engine, voice in VOICES}
-
-        def add(engine, role, path, voices, data):
-            reading = self._reading(data)
-            entry = pinned.setdefault(path, {"engine": engine, "role": role, "voices": [],
-                                             "pinned": {"size": reading["size"] if role == "model" else None,
-                                                        "sha256": reading["sha256"]},
-                                             "before": dict(reading), "after": dict(reading)})
-            for voice in voices:
-                entry["voices"].append(voice)
+        for path, want in self.assets["pinned"].items():
+            reading = {"size": want["size"] if want["size"] is not None else REFERENCE_SIZE, "sha256": want["sha256"]}
+            pinned[path] = {"engine": want["engine"], "role": want["role"], "voices": sorted(want["voices"]),
+                            "pinned": {"size": want["size"], "sha256": want["sha256"]},
+                            "before": dict(reading), "after": dict(reading)}
+            for voice in want["voices"]:
                 voice_files[voice].append(path)
-
-        hub = "files/runtime-data/models/huggingface/hub"
-        kokoro = [voice for engine, voice in VOICES if engine == "kokoro"]
-        for name in ("config.json", "kokoro-v1_0.pth"):
-            add("kokoro", "model", f"{hub}/models--hexgrad--Kokoro-82M/snapshots/r/{name}", kokoro, name.encode())
-        for voice, file in zip(kokoro, ("af_heart.pt", "bm_george.pt")):
-            add("kokoro", "model", f"{hub}/models--hexgrad--Kokoro-82M/snapshots/r/voices/{file}", [voice], file.encode())
-        chatterbox = [voice for engine, voice in VOICES if engine == "chatterbox"]
-        for index in range(9):
-            add("chatterbox", "model", f"{hub}/models--ResembleAI--chatterbox-turbo/snapshots/r/file{index}", chatterbox,
-                f"cb{index}".encode())
-        for voice in chatterbox:
-            add("chatterbox", "reference", f"files/Cloned-Voice-Uploads/Chatterbox/{voice}.wav", [voice], voice.encode())
-        for voice, model in (("Qwen3 - Ryan", "CustomVoice"), ("Qwen3 - Male 2", "Base")):
-            for index in range(11):
-                add("qwen3", "model", f"files/runtime-data/models/qwen3-tts/{model}/file{index}", [voice],
-                    f"{model}{index}".encode())
-        add("qwen3", "reference", "files/Cloned-Voice-Uploads/Qwen3/Qwen3 - Male 2.wav", ["Qwen3 - Male 2"], b"male 2")
         return pinned, voice_files
 
-    @staticmethod
-    def _receipts() -> dict:
+    def _receipts(self) -> dict:
         record = {}
-        for engine in ("kokoro", "chatterbox", "qwen3"):
-            lock = {"project": f"scripts/tts/engines/{engine}", "sha256": _sha(engine.encode())}
-            record[f"{engine}-engine"] = {"environment": f".venv-engines/{engine}",
-                                          "interpreter": f".venv-engines/{engine}/Scripts/python.exe", "receipt_problem": "",
-                                          "receipt": {"path": f".venv-engines/{engine}/.act-environment.json",
-                                                      "sha256": _sha(f"{engine} receipt".encode())},
-                                          "lock": lock, "current_lock": dict(lock)}
-        for key in ("kokoro-models", "chatterbox-models", "qwen3-customvoice", "qwen3-base"):
-            record[key] = {"path": f"files/runtime-data/models/verified/{key}.json", "sha256": _sha(key.encode())}
+        for engine, receipt in self.assets["receipts"].items():
+            environment = self.assets["engines"][engine]
+            record[f"{engine}-engine"] = {"environment": environment["environment"], "interpreter": environment["python"],
+                                          "receipt_problem": "",
+                                          "receipt": {"path": receipt["path"], "sha256": _sha(f"{engine} receipt".encode())},
+                                          "lock": dict(receipt["lock"]), "current_lock": dict(receipt["lock"])}
+        for key, path in self.assets["records"].items():
+            record[key] = {"path": path, "sha256": _sha(key.encode())}
         return record
 
     @staticmethod
@@ -545,12 +572,19 @@ def build(root: Path, name: str, requires: dict, **options) -> _Evidence:
     return {"fresh-windows": FreshWindows, "optional-engines": OptionalEngines}[name](root, requires, **options)
 
 
-def seal(runstore, evidence: _Evidence, *, requires: dict | None = None) -> Path:
+_UNSET = object()
+
+
+def seal(runstore, evidence: _Evidence, *, requires: dict | None = None, expectation=_UNSET) -> Path:
     """Seal *evidence*'s run directory exactly as the gate does (``runstore.RunRecord``: start, log, marker, the artifact
     manifest with every hash, the result seal), as one qualification the gate recorded PASS under *requires* (default: the
     contract the evidence was built from) with a clean outer stage and its named PASS checks. Returns the run directory, for
-    the public reader (``runstore.read_run_status``, what ``verify.py --status`` prints)."""
+    the public reader (``runstore.read_run_status``, what ``verify.py --status`` prints).
+
+    v0.8.2 Phase 9B-1T: the gate's bound expectation is recorded with the contract (default: the evidence's own,
+    ``evidence.expectation``; ``None`` records none)."""
     name = evidence.name
+    expectation = evidence.expectation if expectation is _UNSET else expectation
     verdict = evidence.write()
     (evidence.folder / "verdict.json").write_text(json.dumps(verdict), encoding="utf-8")
     directory = evidence.folder.parent
@@ -570,5 +604,6 @@ def seal(runstore, evidence: _Evidence, *, requires: dict | None = None) -> Path
         "counts": {"executed": 0, "journeys_passed": 0},
         "qualification": {"ran": {name: "PASS"}, "satisfied": [name],
                           "contract": {"scenario": name, "pass_requires": requires or evidence.requires,
-                                       "context": evidence.context}}})
+                                       "context": evidence.context,
+                                       **({"expectation": expectation} if expectation is not None else {})}}})
     return directory

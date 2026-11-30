@@ -27164,7 +27164,8 @@
             "GateRun.outcome",
             "GateRun.finalize",
             "scenario_evidence_problems",
-            "scenario_context"
+            "scenario_context",
+            "candidate_expectation"
           ]
         },
         {
@@ -27177,7 +27178,9 @@
             "qualification_eligibility",
             "condition_problem",
             "_pass_problems",
-            "_quick_problems"
+            "_quick_problems",
+            "expectation_problems",
+            "expectation_digest"
           ]
         },
         {
@@ -27202,7 +27205,8 @@
             "speech_problem",
             "ending_problem",
             "downloaded_problem",
-            "operation_job_problems"
+            "operation_job_problems",
+            "expected_asset_problems"
           ]
         },
         {
@@ -27310,7 +27314,10 @@
             "_held_chain",
             "_hold_dir",
             "_open_leaf",
-            "_list_held"
+            "_list_held",
+            "expected_assets",
+            "pinned_files",
+            "print_expected_assets"
           ]
         },
         {
@@ -27341,7 +27348,8 @@
         "fresh-windows and optional-engines are judged by semantic contracts too (v0.8.2 Phase 9B-1S, the independent Phase 9B-1F re-verification, finding 9B-1F-A1): each exact contract names its semantic identity (fresh-windows/1, optional-engines/1) and runstore.exact_scenario_problems applies helpers/scenario_semantics.validate -- pure predicates the runners share -- to the retained facts, both when the gate first judges the scenario and when the public reader judges sealed evidence. Every claim is derived again from the children's own records, the runner's recorded observations (check facts), the archive, the samples, the source texts and identity.json: a contradiction refuses the PASS whatever its label says, a check no rule judges refuses it, an unknown semantic identity or malformed facts are controlled diagnostics, and a PASS sealed under the Revision 27 contract (no semantic identity) stays historical and cannot qualify the current candidate. B's stop is credited only when the scoped production stop terminated that very operation with SCOPED_STOP_EXIT_CODE and the held handle reports exactly that code under the same complete identity (anything else is named: unresolved, never accepted); Scenario C's failure only as production's own cache-miss diagnosis of that base sync followed directly by the refused question it leads to (ordered events, no online sync anywhere); the next start by the state it found (unproved files hold importable packages and are still unfinished), the launcher's route and its readiness proofs; optional-engines' protected files by a walk from the application folder that follows no reparse point and two complete readings kept in identity.json, with the conditionals cache inventoried apart before and after.",
         "A quick run executes no test by design (v0.8.2 Phase 9B-1S): its sealed PASS reads PASS only on its own legitimate evidence -- the sealed selection.json is a quick plan of known static checks that selects no test, journey or scenario, each of those checks is one required PASS, pytest, guarded and acceptance are NOT APPLICABLE, nothing was collected or executed, and source-identity and tree passed (runstore._quick_problems). Every other mode still needs executed tests.",
         "fresh-windows' stopped sync is owned before it runs (v0.8.2 Phase 9B-1T, Codex's 9B-1S finding B1; semantic contract fresh-windows/2): fresh_copy.launch_owned makes the operation's own Job Object (the copy's ProcessJob, kill on close), reads back that it permits no breakaway, creates the sync suspended, assigns it and proves its membership (IsProcessInJob) before resuming it; any failure before the resume ends the unrun process, releases the job and refuses the operation. The job nests in the qualification's own job (measured natively: a direct member is refused breakaway; a child that breaks away from the venv launcher's own nested job stays a member of the operation's job). The RunnerSeam starts only the intended base sync that way, then reads the operation job's own accounting and releases it on every path. The stop is credited only with the ownership proved before execution and found by the production stop (else ownership-unproved), and the operation's job must have been terminated, counted no active process after the runner returned and been released -- kept apart from the end-of-step qualification job (tree), from resource release (never claimed) and from scratch cleanup. fresh-windows/1 records are read as sealed.",
-        "optional-engines' protected reads hold what they walk (v0.8.2 Phase 9B-1T, Codex's 9B-1S finding C1: a validated ancestor replaced by a junction between the walk and the reading redirected it out of the application): every folder from the volume's root down -- the application folder among them -- is opened without following it, judged by its own handle and held (on Windows without delete sharing, work_area's _pin_chain pattern with no anchor followed; elsewhere openat), the file is opened in its held folder without following it (shared for reading only on Windows), must be the file looked at and a regular one, and is read and hashed through that one descriptor; every handle is released on every path. Pinned files and references, the conditionals cache listing, engine receipts (digest, and the lock parsed from the bytes hashed) and model verification records all go this way. A redirected out-of-root file is never read or hashed. Equal readings show the same content at two moments, not continuous immutability."
+        "optional-engines' protected reads hold what they walk (v0.8.2 Phase 9B-1T, Codex's 9B-1S finding C1: a validated ancestor replaced by a junction between the walk and the reading redirected it out of the application): every folder from the volume's root down -- the application folder among them -- is opened without following it, judged by its own handle and held (on Windows without delete sharing, work_area's _pin_chain pattern with no anchor followed; elsewhere openat), the file is opened in its held folder without following it (shared for reading only on Windows), must be the file looked at and a regular one, and is read and hashed through that one descriptor; every handle is released on every path. Pinned files and references, the conditionals cache listing, engine receipts (digest, and the lock parsed from the bytes hashed) and model verification records all go this way. A redirected out-of-root file is never read or hashed. Equal readings show the same content at two moments, not continuous immutability.",
+        "optional-engines PASS evidence is anchored to the candidate's own production assets (v0.8.2 Phase 9B-1T, Codex's 9B-1S findings A1/C1: a same-count, internally consistent substituted asset set -- other reference paths, swapped associations, another registry voice id, another consistent model SHA-256, an unrelated consistent lock -- was accepted by both the initial validator and the sealed reader). Before the scenario starts, and only from a working tree that is exactly its commit, the gate runs the runner's own derivation (optional_engines.py --expected-assets: the voice registry, the model and reference pins, the Qwen3 manifest, the engine registry and each engine project's lock identity; no model, recording or installed environment is opened and no engine is imported), binds it to the run's HEAD, Git tree, policy digest and semantic identity with its canonical SHA-256, records it with the contract it seals, and never starts the scenario without one (BLOCKED). The contract optional-engines/2 names the expectation (optional-engines-assets/1): the initial validator and the sealed reader both require it bound to exactly this candidate, and the semantic rule compares every voice's engine, registry id and files, every pinned file's path, engine, role, voices, size and SHA-256 (none missing, none extra), every engine's environment and interpreter, every receipt's path and lock, and every model record's path with it. optional-engines/1 records read as sealed and cannot qualify the current candidate; no old record is revalidated against the current manifests."
       ],
       "selection": [
         "files/tests/test_verification_gate_contract.py",
@@ -28832,6 +28840,178 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_windows_qualification_adapters.py::test_the_conditionals_inventory_names_a_folder_it_cannot_list"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_codexs_substituted_asset_record_is_refused_by_the_initial_validator_and_the_sealed_reader"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_observation_that_is_not_the_candidates_own_asset_is_refused_live_and_sealed[alternative-consistent-sha]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_observation_that_is_not_the_candidates_own_asset_is_refused_live_and_sealed[alternative-consistent-size]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_observation_that_is_not_the_candidates_own_asset_is_refused_live_and_sealed[alternative-path-same-count]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_observation_that_is_not_the_candidates_own_asset_is_refused_live_and_sealed[extra-file-substituted]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_observation_that_is_not_the_candidates_own_asset_is_refused_live_and_sealed[missing-pin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_observation_that_is_not_the_candidates_own_asset_is_refused_live_and_sealed[receipt-path-redirected]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_observation_that_is_not_the_candidates_own_asset_is_refused_live_and_sealed[swapped-association]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_observation_that_is_not_the_candidates_own_asset_is_refused_live_and_sealed[wrong-consistent-lock]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_observation_that_is_not_the_candidates_own_asset_is_refused_live_and_sealed[wrong-engine-interpreter]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_observation_that_is_not_the_candidates_own_asset_is_refused_live_and_sealed[wrong-model-record]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_each_observation_that_is_not_the_candidates_own_asset_is_refused_live_and_sealed[wrong-registry-voice-id]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_expectation_not_bound_to_exactly_this_candidate_refuses_the_pass_live_and_sealed[absent]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_expectation_not_bound_to_exactly_this_candidate_refuses_the_pass_live_and_sealed[another-candidate]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_expectation_not_bound_to_exactly_this_candidate_refuses_the_pass_live_and_sealed[another-kind]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_expectation_not_bound_to_exactly_this_candidate_refuses_the_pass_live_and_sealed[another-policy]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_expectation_not_bound_to_exactly_this_candidate_refuses_the_pass_live_and_sealed[another-semantic-contract]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_expectation_not_bound_to_exactly_this_candidate_refuses_the_pass_live_and_sealed[another-tree]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_expectation_not_bound_to_exactly_this_candidate_refuses_the_pass_live_and_sealed[content-not-its-digest]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_expectation_not_bound_to_exactly_this_candidate_refuses_the_pass_live_and_sealed[unavailable]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_an_optional_engines_1_record_is_read_as_sealed_and_cannot_qualify_the_current_candidate"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_the_semantic_rule_alone_refuses_observations_with_nothing_to_compare_them_with"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_the_gate_binds_the_runners_own_derivation_to_this_exact_candidate"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_working_tree_that_is_not_exactly_its_commit_gives_no_expectation_and_runs_nothing[changed]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_working_tree_that_is_not_exactly_its_commit_gives_no_expectation_and_runs_nothing[deleted]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_working_tree_that_is_not_exactly_its_commit_gives_no_expectation_and_runs_nothing[untracked-code]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_working_tree_that_is_not_exactly_its_commit_gives_no_expectation_and_runs_nothing[another-head]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_working_tree_that_is_not_exactly_its_commit_gives_no_expectation_and_runs_nothing[no-fingerprint]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_working_tree_that_is_not_exactly_its_commit_gives_no_expectation_and_runs_nothing[withheld-fingerprint]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_only_the_gates_own_outputs_may_be_untracked"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_that_does_not_answer_exactly_gives_no_expectation[cannot-start]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_that_does_not_answer_exactly_gives_no_expectation[timed-out]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_that_does_not_answer_exactly_gives_no_expectation[no-answer]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_that_does_not_answer_exactly_gives_no_expectation[failed]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_that_does_not_answer_exactly_gives_no_expectation[garbage]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_that_does_not_answer_exactly_gives_no_expectation[unexpected-shape]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_that_does_not_answer_exactly_gives_no_expectation[says-unavailable]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_a_derivation_that_does_not_answer_exactly_gives_no_expectation[wrong-kind]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_the_gate_establishes_the_expectation_before_the_scenario_starts_and_never_starts_it_without_one[established]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_scenario_semantics.py::test_the_gate_establishes_the_expectation_before_the_scenario_starts_and_never_starts_it_without_one[unavailable]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_candidates_expected_assets_are_its_production_contracts_exactly"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_gates_derivation_runs_alone_reads_no_installed_content_and_loads_no_engine"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_an_expectation_the_contracts_cannot_give_is_answered_unavailable_never_partial"
           }
         ]
       },

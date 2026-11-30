@@ -41,7 +41,7 @@ def _build(root, name: str, change=None, **options):
 def _live(evidence) -> list[str]:
     verdict = evidence.write()
     return _gate().scenario_evidence_problems(evidence.name, verdict, evidence.folder, qe.HEAD, evidence.requires,
-                                              context=evidence.context)
+                                              context=evidence.context, expectation=evidence.expectation)
 
 
 def _sealed(evidence) -> dict:
@@ -290,9 +290,11 @@ def _receipt(key: str, **values):
 
 
 def _first_pinned(edit):
+    """Edit the first pinned model file (a model's pin has a size; a reference recording's pins only its content)."""
     def change(e):
-        path = next(iter(e.identity["protected"]["pinned"]))
-        edit(e.identity["protected"]["pinned"][path])
+        pinned = e.identity["protected"]["pinned"]
+        path = next(path for path, entry in pinned.items() if entry["role"] == "model")
+        edit(pinned[path])
     return change
 
 
@@ -435,6 +437,338 @@ def test_each_optional_engines_fact_that_contradicts_its_claim_is_refused_live_a
     _both(tmp_path, "optional-engines", change, fragment)
 
 
+# --------------------------------------------------------------------------- the candidate's own assets (9B-1T, A1/C1)
+F1, M3 = "Chatterbox - Female 1", "Chatterbox - Male 3"
+
+
+def _reference(e, voice: str) -> str:
+    pinned = e.identity["protected"]["pinned"]
+    return next(path for path in e.identity["prerequisites"]["voices"][voice]["files"] if pinned[path]["role"] == "reference")
+
+
+def _move_pinned(e, old: str, new: str) -> None:
+    """Record *old* under the path *new* everywhere it is named (the count and every association kept)."""
+    pinned = e.identity["protected"]["pinned"]
+    pinned[new] = pinned.pop(old)
+    for voice in e.identity["prerequisites"]["voices"].values():
+        voice["files"] = sorted(new if path == old else path for path in voice["files"])
+
+
+def _alternative_path(e):
+    old = _reference(e, F1)
+    _move_pinned(e, old, old.replace("Female 1", "Female 2"))
+
+
+def _swap_association(e):
+    pinned, voices = e.identity["protected"]["pinned"], e.identity["prerequisites"]["voices"]
+    a, b = _reference(e, F1), _reference(e, M3)
+    pinned[a]["voices"], pinned[b]["voices"] = [M3], [F1]
+    voices[F1]["files"] = sorted(b if path == a else path for path in voices[F1]["files"])
+    voices[M3]["files"] = sorted(a if path == b else path for path in voices[M3]["files"])
+
+
+def _kokoro_model(e) -> str:
+    return next(path for path, entry in e.identity["protected"]["pinned"].items()
+                if entry["role"] == "model" and entry["engine"] == "kokoro" and path.endswith(".pth"))
+
+
+def _consistent_pin(**values):
+    """Change one Kokoro model's pin and both its readings alike (self-consistent; the identity itself is wrong)."""
+    def change(e):
+        entry = e.identity["protected"]["pinned"][_kokoro_model(e)]
+        for key in ("pinned", "before", "after"):
+            entry[key].update(values)
+    return change
+
+
+def _both_receipts(engine_key: str, **values):
+    def change(e):
+        for record in ("receipts", "receipts_after"):
+            e.identity["prerequisites"][record][engine_key].update(json.loads(json.dumps(values)))
+    return change
+
+
+UNRELATED_LOCK = {"pyproject_sha256": "1" * 64, "uv_lock_sha256": "2" * 64, "uv": "0.0.1"}
+
+
+def _other_interpreter(e):
+    e.identity["engines"]["kokoro"]["python"] = ".venv-engines/kokoro/Scripts/pythonw.exe"
+    _both_receipts("kokoro-engine", interpreter=".venv-engines/kokoro/Scripts/pythonw.exe")(e)
+
+
+def _other_model_record(e):
+    records = e.identity["prerequisites"]
+    other = records["receipts"]["qwen3-base"]["path"]
+    _both_receipts("qwen3-customvoice", path=other)(e)
+    assert records["receipts"]["qwen3-customvoice"]["path"] == other
+
+
+def _extra_file(e):
+    """One pinned model replaced by a file the candidate does not pin, with the same engine, role, voices and pin."""
+    old = _kokoro_model(e)
+    _move_pinned(e, old, old.rsplit("/", 1)[0] + "/kokoro-v0_19.pth")
+
+
+def _missing_pin(e):
+    old = _reference(e, M3)
+    e.identity["protected"]["pinned"].pop(old)
+    for voice in e.identity["prerequisites"]["voices"].values():
+        voice["files"] = [path for path in voice["files"] if path != old]
+
+
+def _codex_substitution(e):
+    """Codex's 9B-1S counterexample, exactly: each change internally consistent and the count kept -- both Chatterbox
+    reference paths changed and their associations swapped, a registry voice id changed, one model file's pin and both
+    readings another SHA-256, and Qwen3's lock identity replaced by an unrelated one in the receipts and as the current
+    lock. The scenario's own identity.json even carries an 'expectation' that agrees with it: never consulted."""
+    voices = e.identity["prerequisites"]["voices"]
+    a, b = _reference(e, F1), _reference(e, M3)
+    new_a, new_b = a.replace("Female 1", "Female 2"), b.replace("Male 3", "Male 4")
+    _move_pinned(e, a, new_a)
+    _move_pinned(e, b, new_b)
+    _swap_association(e)
+    voices[F1]["voice_id"] = "chatterbox-female-2"
+    _consistent_pin(sha256="e" * 64)(e)
+    _both_receipts("qwen3-engine", lock=UNRELATED_LOCK, current_lock=UNRELATED_LOCK)(e)
+    e.identity["expectation"] = {"pinned": sorted(e.identity["protected"]["pinned"]), "voices": voices}
+
+
+EXPECTED = {
+    "alternative-path-same-count": (_alternative_path, "the candidate pins no such file"),
+    "alternative-consistent-sha": (_consistent_pin(sha256="e" * 64), "recorded pin eeeeeeeeeeeeeeee"),
+    "alternative-consistent-size": (_consistent_pin(size=12345), "recorded pinned size 12345"),
+    "swapped-association": (_swap_association, "the candidate associates it with"),
+    "wrong-registry-voice-id": (_voice(F1, voice_id="chatterbox-female-2"), "registry voice id 'chatterbox-female-2'"),
+    "wrong-model-record": (_other_model_record, "qwen3-customvoice: the verification record read is"),
+    "wrong-engine-interpreter": (_other_interpreter, "kokoro: the engine qualified is"),
+    "wrong-consistent-lock": (_both_receipts("qwen3-engine", lock=UNRELATED_LOCK, current_lock=UNRELATED_LOCK),
+                              "qwen3: the recorded lock identity"),
+    "receipt-path-redirected": (_both_receipts("chatterbox-engine", receipt={"path": ".venv-engines/other/.act-environment.json",
+                                                                             "sha256": "6" * 64}),
+                                "chatterbox: the receipt read is"),
+    "missing-pin": (_missing_pin, "the candidate pins it, but it was not recorded"),
+    "extra-file-substituted": (_extra_file, "kokoro-v0_19.pth: recorded as a protected file, but the candidate pins no such file"),
+}
+
+
+@pytest.mark.parametrize("damage", sorted(EXPECTED))
+def test_each_observation_that_is_not_the_candidates_own_asset_is_refused_live_and_sealed(tmp_path, damage):
+    """v0.8.2 Phase 9B-1T (Codex's 9B-1S A1/C1): each substitution keeps the record internally consistent; only the
+    candidate's own expectation, derived by the gate and bound to the run, shows it is not this candidate's asset."""
+    change, fragment = EXPECTED[damage]
+    _both(tmp_path, "optional-engines", change, "expected: ")
+    _both(tmp_path / "fragment", "optional-engines", change, fragment)
+
+
+def test_codexs_substituted_asset_record_is_refused_by_the_initial_validator_and_the_sealed_reader(tmp_path):
+    live = _live(_build(tmp_path / "live", "optional-engines", _codex_substitution))
+    sealed = _sealed(_build(tmp_path / "sealed", "optional-engines", _codex_substitution))
+    assert sealed["status"] == "INVALID", sealed
+    for found in (live, sealed["problems"]):
+        text = "\n".join(found)
+        assert all(problem.startswith("semantic: ") for problem in live), ("structure intact; refused on meaning", live)
+        for fragment in ("Chatterbox - Female 2.wav: recorded as a protected file, but the candidate pins no such file",
+                         "Chatterbox - Male 4.wav: recorded as a protected file, but the candidate pins no such file",
+                         "Chatterbox - Female 1.wav: the candidate pins it, but it was not recorded",
+                         "registry voice id 'chatterbox-female-2'", "recorded pin eeeeeeeeeeeeeeee",
+                         "qwen3: the recorded lock identity"):
+            assert fragment in text, (fragment, found)
+
+
+BINDING = {
+    "absent": (lambda e: setattr(e, "expectation", None), "no independent expectation (optional-engines-assets/1) of the "
+                                                          "candidate was recorded"),
+    "unavailable": (lambda e: setattr(e, "expectation", {**{k: v for k, v in e.expectation.items() if k not in ("assets", "sha256")},
+                                                         "unavailable": "the candidate's metadata does not give it"}),
+                    "of the candidate could be established: the candidate's metadata does not give it"),
+    "another-candidate": (lambda e: e.expectation.update(head="f" * 40), "bound to HEAD 'ffff"),
+    "another-tree": (lambda e: e.expectation.update(tree="9" * 40), "bound to Git tree '9999"),
+    "another-policy": (lambda e: e.expectation.update(policy_sha256="8" * 64), "bound to policy '8888"),
+    "another-semantic-contract": (lambda e: e.expectation.update(semantics="optional-engines/1"),
+                                  "bound to the semantic contract 'optional-engines/1'"),
+    "another-kind": (lambda e: e.expectation.update(kind="optional-engines-assets/0"), "of kind 'optional-engines-assets/0'"),
+    "content-not-its-digest": (lambda e: e.expectation["assets"]["voices"][F1].update(voice_id="chatterbox-female-2"),
+                               "not the ones its recorded SHA-256 names"),
+}
+
+
+@pytest.mark.parametrize("damage", sorted(BINDING))
+def test_an_expectation_not_bound_to_exactly_this_candidate_refuses_the_pass_live_and_sealed(tmp_path, damage):
+    """The expectation itself must be the gate's, of exactly this run's candidate: HEAD, Git tree, policy digest and
+    semantic identity, with the assets its digest names. Anything else anchors nothing, and the evidence is refused even
+    though every observation is the candidate's own."""
+    change, fragment = BINDING[damage]
+    live = _live(_build(tmp_path / "live", "optional-engines", change))
+    assert any(problem.startswith("expectation: ") and fragment in problem for problem in live), (fragment, live)
+    assert any("no independent expectation of the candidate's assets was bound" in problem for problem in live), live
+    sealed = _sealed(_build(tmp_path / "sealed", "optional-engines", change))
+    assert sealed["status"] == "INVALID" and any(fragment in problem for problem in sealed["problems"]), (fragment, sealed)
+
+
+def test_an_optional_engines_1_record_is_read_as_sealed_and_cannot_qualify_the_current_candidate(tmp_path):
+    """``optional-engines/1`` had no expectation. A PASS sealed under it -- here even Codex's substituted record, which /1
+    cannot see -- reads PASS exactly as sealed and is not eligible to qualify the current candidate; the very same evidence
+    judged under the current contract is refused for its assets. Old records are never revalidated against today's
+    manifests."""
+    runstore = _gate().runstore
+    version_1 = json.loads(json.dumps(_requires("optional-engines")))
+    version_1["exact"]["semantics"] = "optional-engines/1"
+    del version_1["exact"]["expectation"]
+    evidence = qe.build(tmp_path / "v1", "optional-engines", version_1)
+    _codex_substitution(evidence)
+    assert evidence.expectation is None
+    status = runstore.read_run_status(qe.seal(runstore, evidence))
+    assert status["status"] == "PASS", status["problems"]
+    ineligible = runstore.qualification_eligibility(status["results"], POLICY)
+    assert any("not the current policy's" in problem for problem in ineligible), ineligible
+    live = _live(_build(tmp_path / "v2", "optional-engines", _codex_substitution))
+    assert any("expected: " in problem for problem in live), live
+
+
+def test_the_semantic_rule_alone_refuses_observations_with_nothing_to_compare_them_with():
+    semantics = _gate().runstore.scenario_semantics
+    assert semantics.expected_asset_problems({}, None) == [
+        "no independent expectation of the candidate's assets was bound to this run: what it observed is anchored to nothing"]
+
+
+# --------------------------------------------------------------------------- the gate's own derivation (9B-1T, A1/C1)
+CLEAN_START = {"available": True, "privacy": "ok", "head": qe.HEAD, "dirty_tracked": [], "deleted_tracked": [],
+               "untracked_in_scope": []}
+CONTEXT = {"head": qe.HEAD, "tree": qe.TREE, "policy_sha256": qe.POLICY_SHA, "platform": "win32"}
+
+
+class _Child:
+    def __init__(self, *, stdout: str = "", returncode: int = 0, raises: BaseException | None = None) -> None:
+        self.stdout, self.returncode, self.raises, self.calls = stdout, returncode, raises, []
+
+    def __call__(self, command, **options):
+        self.calls.append((command, options))
+        if self.raises is not None:
+            raise self.raises
+        return type("Done", (), {"stdout": self.stdout, "returncode": self.returncode})()
+
+
+def _derive(child, start=CLEAN_START, context=CONTEXT):
+    from pathlib import Path  # noqa: PLC0415
+
+    return _gate().candidate_expectation("optional-engines-assets/1", Path("runner.py"), context, "optional-engines/2",
+                                         start, env={"TEMP": "t"}, run=child)
+
+
+def test_the_gate_binds_the_runners_own_derivation_to_this_exact_candidate():
+    import sys  # noqa: PLC0415
+
+    assets = qe.candidate_assets()
+    child = _Child(stdout="noise\n" + json.dumps({"assets": assets}) + "\n")
+    record = _derive(child)
+    assert record == {"kind": "optional-engines-assets/1", "head": qe.HEAD, "tree": qe.TREE, "policy_sha256": qe.POLICY_SHA,
+                      "semantics": "optional-engines/2", "assets": assets, "sha256": qe.expectation_digest(assets)}
+    assert record["sha256"] == _gate().runstore.expectation_digest(assets)
+    (command, options), = child.calls
+    assert command == [sys.executable, "-B", "runner.py", "--expected-assets"]
+    assert options["env"] == {"TEMP": "t"} and options["timeout"] == _gate().EXPECTATION_TIMEOUT_S
+
+
+@pytest.mark.parametrize("start, fragment", [
+    (dict(CLEAN_START, dirty_tracked=[" M scripts/tts/model_assets.py"]), "1 path(s) differ"),
+    (dict(CLEAN_START, deleted_tracked=["scripts/tts/voice_registry.py"]), "1 path(s) differ"),
+    (dict(CLEAN_START, untracked_in_scope=["scripts/tts/model_assets_override.py"]), "1 path(s) differ"),
+    (dict(CLEAN_START, head="f" * 40), "could not be identified"),
+    (dict(CLEAN_START, available=False), "could not be identified"),
+    (dict(CLEAN_START, privacy="violation"), "could not be identified"),
+], ids=["changed", "deleted", "untracked-code", "another-head", "no-fingerprint", "withheld-fingerprint"])
+def test_a_working_tree_that_is_not_exactly_its_commit_gives_no_expectation_and_runs_nothing(start, fragment):
+    child = _Child(stdout=json.dumps({"assets": qe.candidate_assets()}))
+    record = _derive(child, start)
+    assert fragment in record["unavailable"] and "assets" not in record and child.calls == []
+    assert "model_assets" not in record["unavailable"], "no path is named"
+
+
+def test_only_the_gates_own_outputs_may_be_untracked():
+    record = _derive(_Child(stdout=json.dumps({"assets": qe.candidate_assets()})),
+                     dict(CLEAN_START, untracked_in_scope=["files/dev-work/verification-gate/outputs/r/x.json"]))
+    assert "unavailable" not in record and record["assets"]["schema"] == "optional-engines-assets/1"
+
+
+@pytest.mark.parametrize("child, fragment", [
+    (_Child(raises=OSError("no python")), "could not finish (OSError)"),
+    (_Child(raises=__import__("subprocess").TimeoutExpired("runner.py", 120)), "could not finish (TimeoutExpired)"),
+    (_Child(stdout="", returncode=0), "without a usable answer"),
+    (_Child(stdout=json.dumps({"assets": {}}), returncode=1), "exited 1 without a usable answer"),
+    (_Child(stdout="not json"), "without a usable answer"),
+    (_Child(stdout=json.dumps({"assets": {}, "extra": 1})), "without a usable answer"),
+    (_Child(stdout=json.dumps({"unavailable": "ExpectationUnavailable: qwen3: no lock identity"})),
+     "does not give it: ExpectationUnavailable: qwen3: no lock identity"),
+    (_Child(stdout=json.dumps({"assets": {"schema": "optional-engines-assets/0"}})), "not of the kind"),
+], ids=["cannot-start", "timed-out", "no-answer", "failed", "garbage", "unexpected-shape", "says-unavailable", "wrong-kind"])
+def test_a_derivation_that_does_not_answer_exactly_gives_no_expectation(child, fragment):
+    record = _derive(child)
+    assert fragment in record["unavailable"] and "assets" not in record and "sha256" not in record
+    assert {key: record[key] for key in ("kind", "head", "tree", "policy_sha256", "semantics")} == {
+        "kind": "optional-engines-assets/1", "head": qe.HEAD, "tree": qe.TREE, "policy_sha256": qe.POLICY_SHA,
+        "semantics": "optional-engines/2"}
+
+
+class _Run:
+    """Just enough of a gate run for ``check_scenario`` to reach the scenario's start; ``supervise`` never runs anything."""
+
+    def __init__(self, tmp_path, expectation, events) -> None:
+        from types import SimpleNamespace  # noqa: PLC0415
+
+        self.args = SimpleNamespace(scenario="optional-engines", network=None)
+        self.policy = POLICY
+        self.directory = tmp_path
+        self.identity_start = dict(CLEAN_START)
+        self.checks, self.events, self.logged = [], events, []
+        self.scenario_expectation = None
+        self.record = SimpleNamespace(log=self.logged.append)
+        self._expectation = expectation
+
+    def scratch(self, name):
+        (self.directory / name / "t").mkdir(parents=True)
+        return self.directory / name
+
+    def enter(self, state):
+        self.events.append(("enter", state))
+
+    def stage_env(self, temp):
+        return {"TEMP": str(temp)}
+
+    def check(self, name, status, detail, **_):
+        self.checks.append((name, status, detail))
+
+    def supervise(self, *args, **kwargs):
+        self.events.append(("supervise", self.scenario_expectation))
+        raise _gate().winproc.JobUnavailable("an inert stand-in: nothing is started")
+
+
+@pytest.mark.parametrize("available", [True, False], ids=["established", "unavailable"])
+def test_the_gate_establishes_the_expectation_before_the_scenario_starts_and_never_starts_it_without_one(
+        tmp_path, monkeypatch, available):
+    gate, events = _gate(), []
+    assets = qe.candidate_assets()
+    expectation = qe.bound_expectation(assets, semantics="optional-engines/2") if available else {
+        "kind": "optional-engines-assets/1", "unavailable": "the working tree is not exactly the candidate's commit"}
+
+    def derive(kind, script, context, semantics, start, **options):
+        events.append(("derive", kind, script.name, semantics, start["head"]))
+        return expectation
+
+    monkeypatch.setattr(gate, "candidate_expectation", derive)
+    monkeypatch.setattr(gate.routine_context, "check_operation", lambda *a, **k: events.append(("operation-checked",)))
+    run = _Run(tmp_path, expectation, events)
+    gate.GateRun.check_scenario(run)
+    assert events[:3] == [("enter", "running"), ("operation-checked",),
+                          ("derive", "optional-engines-assets/1", "optional_engines.py", "optional-engines/2", qe.HEAD)]
+    if available:
+        assert events[3] == ("supervise", expectation) and run.scenario_expectation is expectation
+        assert run.checks == [("process-ownership", "BLOCKED", run.checks[0][2])]
+    else:
+        assert len(events) == 3, "the scenario is never started without an expectation"
+        assert run.checks == [("scenario:optional-engines", "BLOCKED", "no independent expectation (optional-engines-assets/1) "
+                               "of the candidate could be established: the working tree is not exactly the candidate's commit")]
+
+
 @pytest.mark.parametrize("change, fragment", [
     (_stop(runner_stopped_code=23, runner_answered=23), "not-reported-stopped"),
     (_production(termination={"requested": True, "exit_code": qe.STOP_EXIT_CODE, "ok": True, "error": 5}),
@@ -545,5 +879,7 @@ def test_the_semantic_constants_are_held_to_their_production_sources():
     exact = {name: _requires(name)["exact"] for name in ("fresh-windows", "optional-engines")}
     assert exact["fresh-windows"]["semantics"] == semantics.FRESH_WINDOWS
     assert exact["optional-engines"]["semantics"] == semantics.OPTIONAL_ENGINES
+    assert exact["optional-engines"]["expectation"] == qe.runner().EXPECTATION == qe.candidate_assets()["schema"]
+    assert (semantics.FRESH_WINDOWS_1, semantics.OPTIONAL_ENGINES_1) == ("fresh-windows/1", "optional-engines/1")
     assert [f"{e} / {v}" for e, v, _roles in semantics.OPTIONAL_VOICES] == exact["optional-engines"]["check_matrix"][0]["prefixes"]
     assert sorted(semantics.run_label(e, v) for e, v, _roles in semantics.OPTIONAL_VOICES) == sorted(exact["optional-engines"]["runs"])

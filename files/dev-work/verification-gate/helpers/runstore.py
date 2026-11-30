@@ -593,7 +593,46 @@ def _exact_retained_problems(directory: Path, results: dict, name: str, verdict:
         problems.append(f"the gate's own scenario-evidence:{name} check is {[c.get('status') for c in evidence] or 'absent'}")
     sealed = {path[len(SCENARIO_FOLDER) + 1:] for path in listed if isinstance(path, str) and path.startswith(SCENARIO_FOLDER + "/")}
     return problems + exact_scenario_problems(name, verdict, Path(directory) / SCENARIO_FOLDER,
-                                              exact_contract(contract["pass_requires"]), context, sealed=sealed)
+                                              exact_contract(contract["pass_requires"]), context, sealed=sealed,
+                                              expectation=contract.get("expectation"))
+
+
+# --------------------------------------------------------------------------- independent expectations (v0.8.2 Phase 9B-1T)
+def expectation_digest(assets) -> str:
+    """The SHA-256 of an expectation's assets, canonically serialised (what binds the sealed record to its content)."""
+    return hashlib.sha256(json.dumps(assets, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")).hexdigest()
+
+
+def expectation_problems(exact: dict, context: dict, expectation) -> list[str]:
+    """Why the independent expectation a contract requires (``exact["expectation"]``, v0.8.2 Phase 9B-1T, Codex's 9B-1S
+    findings A1/C1) is not usable for this evidence; ``[]`` when it is. The gate derives it from the candidate's own
+    production metadata before the scenario starts, independently of what the scenario reports, and records it beside the
+    contract it sealed; it must name the kind the contract requires and be bound to exactly this run's candidate -- its
+    HEAD, Git tree, policy digest and semantic identity (*context* and the contract) -- with assets whose canonical SHA-256 it
+    states. An expectation the gate could not establish, one bound to another candidate or tree, or one whose content does
+    not match its digest refuses the PASS: observations are never judged against themselves."""
+    kind = exact.get("expectation")
+    if not isinstance(expectation, dict):
+        return [f"no independent expectation ({kind}) of the candidate was recorded: the observed identities are anchored "
+                "to nothing"]
+    if "unavailable" in expectation:
+        return [f"no independent expectation ({kind}) of the candidate could be established: "
+                f"{str(expectation['unavailable'])[:300]}"]
+    problems = []
+    if expectation.get("kind") != kind:
+        problems.append(f"the expectation is of kind {expectation.get('kind')!r}, the contract requires {kind!r}")
+    for key, label in (("head", "HEAD"), ("tree", "Git tree"), ("policy_sha256", "policy")):
+        if not context.get(key) or expectation.get(key) != context.get(key):
+            problems.append(f"the expectation is bound to {label} {expectation.get(key)!r}, the run is of {context.get(key)!r}")
+    if expectation.get("semantics") != exact.get("semantics"):
+        problems.append(f"the expectation is bound to the semantic contract {expectation.get('semantics')!r}, "
+                        f"not {exact.get('semantics')!r}")
+    assets = expectation.get("assets")
+    if not isinstance(assets, dict) or assets.get("schema") != kind:
+        problems.append("the expectation holds no assets of its kind")
+    elif expectation.get("sha256") != expectation_digest(assets):
+        problems.append("the expectation's assets are not the ones its recorded SHA-256 names")
+    return problems
 
 
 # --------------------------------------------------------------------------- exact scenario contracts (v0.8.2 Phase 9B-1F)
@@ -688,7 +727,7 @@ def read_scenario_verdict(folder: Path) -> tuple[object, str]:
 
 
 def exact_scenario_problems(name: str, verdict: dict, folder: Path, exact: dict, context: dict | None, *,
-                            sealed: set | None = None) -> list[str]:
+                            sealed: set | None = None, expectation=None) -> list[str]:
     """Why a PASS verdict of a scenario with an exact contract is not accepted; ``[]`` when it is (v0.8.2 Phase 9B-1F).
 
     The one validator for the gate's acceptance (``verify.scenario_evidence_problems``) and for retained evidence
@@ -717,9 +756,19 @@ def exact_scenario_problems(name: str, verdict: dict, folder: Path, exact: dict,
     (``scenario_semantics.validate``), reading only through this function's contained readers -- for retained evidence, only
     files the seal covers. A contract without one is the 9B-1F contract and is judged as it was sealed; whether such a PASS
     can qualify anything now is :func:`qualification_eligibility`'s question.
+
+    v0.8.2 Phase 9B-1T (Codex's 9B-1S findings A1/C1): consistency is not identity either. A contract that names an
+    independent expectation (``expectation``) is also held to the one the gate derived from the candidate's own production
+    metadata and recorded with it (*expectation*: the gate's own record, never the scenario's): it must be bound to this
+    candidate (:func:`expectation_problems`), and the semantic rules then compare the observations with it exactly.
     """
     problems: list[str] = []
     context = context if isinstance(context, dict) else {}
+    bound = None
+    if exact.get("expectation"):
+        unbound = expectation_problems(exact, context, expectation)
+        problems += [f"expectation: {problem}" for problem in unbound]
+        bound = None if unbound else expectation["assets"]
     platform = exact.get("platform")
     identity, why = _read_json(folder, "identity.json", sealed)
     if identity is _MISSING or not isinstance(identity, dict):
@@ -861,7 +910,7 @@ def exact_scenario_problems(name: str, verdict: dict, folder: Path, exact: dict,
                 return None, f"{relative} is unreadable ({type(exc).__name__})"
 
         evidence = scenario_semantics.Evidence(identity=identity, runs=runs, results=read, checks=checks, read_json=read_json,
-                                               read_bytes=read_bytes)
+                                               read_bytes=read_bytes, expectation=bound)
         problems += [f"semantic: {problem}" for problem in scenario_semantics.validate(exact["semantics"], evidence)]
     return problems
 

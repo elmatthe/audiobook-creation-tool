@@ -984,6 +984,9 @@ class GateRun:
         #: The contract the scenario's PASS was judged by, with what the gate measured (v0.8.2 Phase 9B-1F): sealed with the
         #: result, so the reader of retained evidence applies the same contract (runstore._scenario_problems).
         self.scenario_contract: dict | None = None
+        #: v0.8.2 Phase 9B-1T: the independent expectation the gate established before the scenario started, if its contract
+        #: names one (recorded with the contract; never the scenario's own word).
+        self.scenario_expectation: dict | None = None
 
     # ------------------------------------------------------------------ bookkeeping
     def enter(self, lifecycle: str) -> None:
@@ -1263,6 +1266,19 @@ class GateRun:
         except PermissionError as exc:
             self.check(f"scenario:{name}", "BLOCKED", f"{exc}: a qualification scenario never starts inside routine verification")
             return
+        exact = runstore.exact_contract(scenario.get("pass_requires"))
+        if exact is not None and exact.get("expectation"):
+            # v0.8.2 Phase 9B-1T (Codex's 9B-1S A1/C1): what the candidate's own production metadata says the scenario must
+            # observe, established here, before it starts and independently of anything it reports. Without one a PASS is
+            # impossible, so the scenario is not started at all.
+            self.scenario_expectation = candidate_expectation(
+                exact["expectation"], script, scenario_context(REPO_ROOT, self.identity_start.get("head")),
+                exact.get("semantics"), self.identity_start, env=self.stage_env(scratch / "t"))
+            if "unavailable" in self.scenario_expectation:
+                self.check(f"scenario:{name}", "BLOCKED", f"no independent expectation ({exact['expectation']}) of the candidate "
+                                                          f"could be established: {self.scenario_expectation['unavailable']}")
+                return
+            self.record.log(f"expectation: {exact['expectation']} {self.scenario_expectation['sha256']}")
         try:
             result = self.supervise("qualification", command,
                                     log=log, env=self.stage_env(scratch / "t"),
@@ -1299,9 +1315,11 @@ class GateRun:
             # What the reader cannot re-derive from the verdict alone, held by a check of its own (so the record stays one the
             # reader agrees with): the PASS is about this run's source, and it is the whole scenario.
             context = scenario_context(REPO_ROOT, self.identity_start.get("head"))
-            self.scenario_contract = {"scenario": name, "pass_requires": scenario.get("pass_requires"), "context": context}
+            expectation = self.scenario_expectation
+            self.scenario_contract = {"scenario": name, "pass_requires": scenario.get("pass_requires"), "context": context,
+                                      **({"expectation": expectation} if expectation is not None else {})}
             problems = scenario_evidence_problems(name, verdict, folder, self.identity_start.get("head"),
-                                                  scenario.get("pass_requires"), context=context)
+                                                  scenario.get("pass_requires"), context=context, expectation=expectation)
             self.check(f"scenario-evidence:{name}", "FAIL" if problems else "PASS",
                        "; ".join(problems[:8]) if problems else
                        f"its own identity names this run's HEAD, its runs are recorded, and every check the policy requires of "
@@ -2029,8 +2047,57 @@ def scenario_context(repo_root: Path, head: str | None) -> dict:
     return {"head": head, "tree": tree or None, "policy_sha256": policy, "platform": sys.platform}
 
 
+#: v0.8.2 Phase 9B-1T: how long the gate waits for a scenario runner to state the candidate's own expected assets.
+EXPECTATION_TIMEOUT_S = 120
+
+
+def candidate_expectation(kind: str, script: Path, context: dict, semantics, start: dict, *, env: dict | None = None,
+                          run=subprocess.run) -> dict:
+    """The independent expectation an exact contract names (``exact["expectation"]``; v0.8.2 Phase 9B-1T, Codex's 9B-1S
+    findings A1/C1), established by the gate before the scenario starts and recorded with the contract it seals.
+
+    It is the scenario runner's own derivation from the candidate's lightweight production metadata (``<runner>
+    --expected-assets``, in a process of its own that starts nothing else, reads no model and writes nothing), bound to this
+    run's HEAD, Git tree, policy digest and semantic identity (*context*, *semantics*) with the canonical SHA-256 of its
+    assets. Only a working tree that is exactly its commit speaks for the candidate: with a tracked file changed or deleted,
+    or an untracked file where code is read (*start*, the gate's own starting fingerprint), or a derivation that fails,
+    times out, answers nothing usable or says it cannot, the expectation is ``unavailable`` and nothing can qualify
+    (``runstore.expectation_problems``). Nothing the scenario reports plays any part in it; no path is named."""
+    bound = {"kind": kind, "head": context.get("head"), "tree": context.get("tree"),
+             "policy_sha256": context.get("policy_sha256"), "semantics": semantics}
+    start = start if isinstance(start, dict) else {}
+    changed = [*start.get("dirty_tracked", []), *start.get("deleted_tracked", []),
+               *(path for path in start.get("untracked_in_scope", []) if not str(path).startswith(_OUTPUTS_RELATIVE))]
+    if not start.get("available") or start.get("privacy", "ok") != "ok" or not context.get("head") \
+            or start.get("head") != context.get("head") or not context.get("tree") or not context.get("policy_sha256"):
+        return {**bound, "unavailable": "the candidate's commit, tree or policy could not be identified"}
+    if changed:
+        return {**bound, "unavailable": f"the working tree is not exactly the candidate's commit ({len(changed)} path(s) "
+                                        "differ from it)"}
+    flags = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if sys.platform == "win32" else {}
+    try:
+        proc = run([sys.executable, "-B", str(script), "--expected-assets"], cwd=str(REPO_ROOT), env=env,
+                   capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=EXPECTATION_TIMEOUT_S,
+                   stdin=subprocess.DEVNULL, **flags)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return {**bound, "unavailable": f"the runner's derivation could not finish ({type(exc).__name__})"}
+    lines = [line for line in (proc.stdout or "").splitlines() if line.strip()]
+    try:
+        answer = json.loads(lines[-1]) if proc.returncode == 0 and lines else None
+    except ValueError:
+        answer = None
+    if not isinstance(answer, dict) or not (set(answer) == {"assets"} or set(answer) == {"unavailable"}):
+        return {**bound, "unavailable": f"the runner's derivation exited {proc.returncode} without a usable answer"}
+    if "unavailable" in answer:
+        return {**bound, "unavailable": f"the candidate's metadata does not give it: {str(answer['unavailable'])[:1000]}"}
+    assets = answer["assets"]
+    if not isinstance(assets, dict) or assets.get("schema") != kind:
+        return {**bound, "unavailable": "the runner's derivation is not of the kind the contract names"}
+    return {**bound, "assets": assets, "sha256": runstore.expectation_digest(assets)}
+
+
 def scenario_evidence_problems(name: str, verdict: dict, folder: Path, head: str | None, requires: dict | None, *,
-                               context: dict | None = None) -> list[str]:
+                               context: dict | None = None, expectation=None) -> list[str]:
     """Why a scenario's PASS verdict is not enough to accept, from what lies beside it (v0.7.2 Phase 9, P9-03).
 
     The verdict is the scenario's own word. Accepting it also needs: the scenario's record of what it measured
@@ -2043,10 +2110,14 @@ def scenario_evidence_problems(name: str, verdict: dict, folder: Path, head: str
     by ``runstore.exact_scenario_problems`` alone -- exact check names and child labels, each child's actual outcome and an
     identity of this scenario, platform, HEAD, tree and policy (*context*, what the gate measured) -- the same function the
     reader of retained evidence applies. Counts are never enough for it.
+
+    v0.8.2 Phase 9B-1T: a contract that names an independent expectation is also held to *expectation*, the one the gate
+    established before the scenario started (:func:`candidate_expectation`), never anything the scenario wrote.
     """
     exact = runstore.exact_contract(requires)
     if exact is not None:
-        return runstore.exact_scenario_problems(name, verdict, folder, exact, context or {"head": head})
+        return runstore.exact_scenario_problems(name, verdict, folder, exact, context or {"head": head},
+                                                expectation=expectation)
     problems: list[str] = []
     try:
         identity = json.loads((folder / "identity.json").read_text(encoding="utf-8"))

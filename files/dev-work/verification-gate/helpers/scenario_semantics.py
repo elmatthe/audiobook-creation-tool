@@ -31,10 +31,12 @@ import zipfile
 #: policy names the newest of each; an older one stays readable exactly as it was sealed (historical authenticity), and a
 #: PASS sealed under it cannot qualify the current candidate (``runstore.qualification_eligibility``).
 #: v0.8.2 Phase 9B-1T: ``fresh-windows/2`` also requires the stopped sync's ownership proved before it ran and its own Job
-#: Object ended (Codex's 9B-1S B1).
+#: Object ended (Codex's 9B-1S B1); ``optional-engines/2`` also requires the observed assets to be exactly the candidate's own
+#: production identities, against an expectation the gate derived and bound independently of the run (A1/C1).
 FRESH_WINDOWS_1 = "fresh-windows/1"
+OPTIONAL_ENGINES_1 = "optional-engines/1"
 FRESH_WINDOWS = "fresh-windows/2"
-OPTIONAL_ENGINES = "optional-engines/1"
+OPTIONAL_ENGINES = "optional-engines/2"
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _MISSING = object()
@@ -628,7 +630,11 @@ class Evidence:
     evidence, covered by the seal (``runstore`` supplies both readers). Each reader returns ``(value, why)`` with ``value``
     ``None`` when it cannot be read."""
 
-    def __init__(self, *, identity: dict, runs: list, results: dict, checks: list, read_json, read_bytes) -> None:
+    def __init__(self, *, identity: dict, runs: list, results: dict, checks: list, read_json, read_bytes,
+                 expectation=None) -> None:
+        #: v0.8.2 Phase 9B-1T: the candidate's own expected assets, already proved bound to this run by the caller
+        #: (``runstore.expectation_problems``), or ``None`` when there is none.
+        self.expectation = expectation if isinstance(expectation, dict) else None
         self.identity = identity if isinstance(identity, dict) else {}
         self.runs = {run["label"]: run for run in runs if isinstance(run, dict) and isinstance(run.get("label"), str)}
         self.results = results if isinstance(results, dict) else {}
@@ -1438,6 +1444,89 @@ def _oe_measured(j: _Judge) -> None:
     _oe_whole(j, _oe_samples(j))
 
 
+def expected_asset_problems(identity: dict, expected) -> list[str]:
+    """Why the observed optional-engine assets are not exactly the candidate's own production identities (v0.8.2 Phase
+    9B-1T, Codex's 9B-1S findings A1/C1; ``optional-engines/2``). *expected* is the expectation the gate derived from the
+    candidate's production metadata, independently of the run, and bound to it (``runstore.expectation_problems``); without
+    one nothing is anchored and the record is refused. Counts are not identities: each voice's engine, registry voice id and
+    exact files; each pinned file's path, engine, role, voices, pinned size and SHA-256 (none missing, none extra); each
+    engine's environment and interpreter; each receipt's path and the candidate lock it and the current lock name; and each
+    model verification record's path must be the expected one. Each mismatch is named."""
+    if not isinstance(expected, dict):
+        return ["no independent expectation of the candidate's assets was bound to this run: what it observed is anchored "
+                "to nothing"]
+    problems: list[str] = []
+    prerequisites = _dict(identity.get("prerequisites"))
+    voices, want_voices = _dict(prerequisites.get("voices")), _dict(expected.get("voices"))
+    if sorted(voices) != sorted(want_voices):
+        problems.append(f"the voices recorded are {sorted(voices)}, the candidate's are {sorted(want_voices)}")
+    for label, want in sorted(want_voices.items()):
+        got = _dict(voices.get(label))
+        if got.get("engine") != want.get("engine") or got.get("registered_for") != want.get("engine"):
+            problems.append(f"{label}: recorded for {got.get('engine')!r} / {got.get('registered_for')!r}, the candidate's "
+                            f"registry holds it for {want.get('engine')!r}")
+        if got.get("voice_id") != want.get("voice_id"):
+            problems.append(f"{label}: registry voice id {got.get('voice_id')!r}, the candidate's is {want.get('voice_id')!r}")
+        files, want_files = sorted(map(str, _list(got.get("files")))), sorted(map(str, _list(want.get("files"))))
+        if files != want_files:
+            problems.append(f"{label}: it is recorded loading {sorted(set(files) - set(want_files))[:3]} instead of "
+                            f"{sorted(set(want_files) - set(files))[:3]}, as the candidate's contracts say")
+    pinned, want_pinned = _dict(_dict(identity.get("protected")).get("pinned")), _dict(expected.get("pinned"))
+    for path in sorted(set(pinned) - set(want_pinned)):
+        problems.append(f"{path}: recorded as a protected file, but the candidate pins no such file")
+    for path in sorted(set(want_pinned) - set(pinned)):
+        problems.append(f"{path}: the candidate pins it, but it was not recorded")
+    for path in sorted(set(pinned) & set(want_pinned)):
+        got, want = _dict(pinned[path]), _dict(want_pinned[path])
+        if (got.get("engine"), got.get("role")) != (want.get("engine"), want.get("role")):
+            problems.append(f"{path}: recorded as {got.get('engine')!r} {got.get('role')!r}, the candidate's is "
+                            f"{want.get('engine')!r} {want.get('role')!r}")
+        listed, want_listed = sorted(map(str, _list(got.get("voices")))), sorted(map(str, _list(want.get("voices"))))
+        if listed != want_listed:
+            problems.append(f"{path}: recorded for the voices {listed}, the candidate associates it with {want_listed}")
+        pin = _dict(got.get("pinned"))
+        if pin.get("sha256") != want.get("sha256"):
+            problems.append(f"{path}: recorded pin {str(pin.get('sha256'))[:16]}, the candidate pins "
+                            f"{str(want.get('sha256'))[:16]}")
+        if pin.get("size") != want.get("size"):
+            problems.append(f"{path}: recorded pinned size {pin.get('size')!r}, the candidate pins {want.get('size')!r}")
+    engines, want_engines = _dict(identity.get("engines")), _dict(expected.get("engines"))
+    receipts, want_receipts = _dict(prerequisites.get("receipts")), _dict(expected.get("receipts"))
+    if sorted(engines) != sorted(want_engines):
+        problems.append(f"the engines recorded are {sorted(engines)}, the candidate's are {sorted(want_engines)}")
+    for engine, want in sorted(want_engines.items()):
+        got = _dict(engines.get(engine))
+        if got.get("environment") != want.get("environment") or got.get("python") != want.get("python"):
+            problems.append(f"{engine}: the engine qualified is {got.get('environment')!r} ({got.get('python')!r}), the "
+                            f"candidate's is {want.get('environment')!r} ({want.get('python')!r})")
+        receipt = _dict(receipts.get(f"{engine}-engine"))
+        if receipt.get("environment") != want.get("environment") or receipt.get("interpreter") != want.get("python"):
+            problems.append(f"{engine}: its receipt record is of {receipt.get('environment')!r} "
+                            f"({receipt.get('interpreter')!r}), not the candidate's {want.get('environment')!r}")
+    for engine, want in sorted(want_receipts.items()):
+        receipt = _dict(receipts.get(f"{engine}-engine"))
+        if _dict(receipt.get("receipt")).get("path") != want.get("path"):
+            problems.append(f"{engine}: the receipt read is {_dict(receipt.get('receipt')).get('path')!r}, the candidate's "
+                            f"is {want.get('path')!r}")
+        if not isinstance(want.get("lock"), dict) or receipt.get("lock") != want.get("lock") \
+                or receipt.get("current_lock") != want.get("lock"):
+            problems.append(f"{engine}: the recorded lock identity {receipt.get('lock')!r} (current "
+                            f"{receipt.get('current_lock')!r}) is not the candidate's {want.get('lock')!r}")
+    want_records = _dict(expected.get("records"))
+    recorded = sorted(key for key in receipts if not key.endswith("-engine"))
+    if recorded != sorted(want_records):
+        problems.append(f"the model verification records read are {recorded}, the candidate's are {sorted(want_records)}")
+    for key, path in sorted(want_records.items()):
+        if key in receipts and _dict(receipts[key]).get("path") != path:
+            problems.append(f"{key}: the verification record read is {_dict(receipts[key]).get('path')!r}, the "
+                            f"candidate's is {path!r}")
+    return problems
+
+
+def _oe_expected(j: _Judge) -> None:
+    j.note(expected_asset_problems(j.evidence.identity, j.evidence.expectation), "expected")
+
+
 #: Each semantic contract's rules, in order. Each rule runs on its own: one that cannot read malformed facts is reported and
 #: the others still judge theirs (:func:`validate`).
 _FRESH_WINDOWS_RULES = (_fw_authority, _fw_package, _with_copies(_fw_runs), _with_copies(_fw_stage_zero_and_seeds),
@@ -1447,5 +1536,7 @@ _RULES = {
     # The same rules; _fw_second judges the stop by the identity being applied (/1 as sealed, /2 with owned operation).
     FRESH_WINDOWS_1: _FRESH_WINDOWS_RULES,
     FRESH_WINDOWS: _FRESH_WINDOWS_RULES,
-    OPTIONAL_ENGINES: (_oe_prerequisites, _oe_measured, _containment),
+    OPTIONAL_ENGINES_1: (_oe_prerequisites, _oe_measured, _containment),
+    # v0.8.2 Phase 9B-1T: /2 also holds the observations to the candidate's own independently derived assets.
+    OPTIONAL_ENGINES: (_oe_prerequisites, _oe_measured, _containment, _oe_expected),
 }

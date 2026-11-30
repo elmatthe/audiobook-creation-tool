@@ -251,6 +251,22 @@ def protected_files(root: Path) -> tuple[dict[str, dict], list[str]]:
     recording), and each file of Chatterbox's conditionals cache (role ``cache``: nothing pins it, so only its own content
     before the run is what it must still be after). A file two voices share is listed once, naming both. No file is read
     here; only the cache folder is listed."""
+    files, problems = pinned_files(root)
+    inventory, cached = conditionals_inventory(root)
+    problems += [f"the Chatterbox conditionals cache: {problem}" for problem in inventory["problems"]]
+    for path in cached:
+        files[str(path)] = cache_entry()
+    from shared import venv_layout
+
+    for path in files:
+        if not venv_layout.is_within(os.path.abspath(root), os.path.abspath(path)):
+            problems.append(f"{path} is outside this application's folder")
+    return files, problems
+
+
+def pinned_files(root: Path) -> tuple[dict[str, dict], list[str]]:
+    """The pinned part of :func:`protected_files` (v0.8.2 Phase 9B-1T): every file the six voices load with its production
+    pin, from the production contracts alone -- nothing on disk is read or listed."""
     from tts import chatterbox_synth, model_assets, qwen3_runtime
 
     files: dict[str, dict] = {}
@@ -288,16 +304,67 @@ def protected_files(root: Path) -> tuple[dict[str, dict], list[str]]:
                     add(engine, "reference", qwen3_runtime.reference_path(voice), None, voice.reference_sha256, label)
         except Exception as exc:  # noqa: BLE001 - a contract that cannot be read is a prerequisite problem, named
             problems.append(f"{engine} / {label}: its pinned files could not be listed ({type(exc).__name__}: {exc})")
-    inventory, cached = conditionals_inventory(root)
-    problems += [f"the Chatterbox conditionals cache: {problem}" for problem in inventory["problems"]]
-    for path in cached:
-        files[str(path)] = cache_entry()
-    from shared import venv_layout
-
-    for path in files:
-        if not venv_layout.is_within(os.path.abspath(root), os.path.abspath(path)):
-            problems.append(f"{path} is outside this application's folder")
     return files, problems
+
+
+# --------------------------------------------------------------------------- the candidate's own expectation (9B-1T, A1/C1)
+#: The kind of independent expectation the optional-engines contract names (``pass_requires.exact.expectation``).
+EXPECTATION = "optional-engines-assets/1"
+
+
+class ExpectationUnavailable(RuntimeError):
+    """The candidate's production metadata could not give a complete expectation; nothing then qualifies."""
+
+
+def expected_assets(root: Path) -> dict:
+    """What the candidate's own production metadata says the qualification must observe (v0.8.2 Phase 9B-1T, Codex's 9B-1S
+    findings A1/C1): independent of any run, derived only from lightweight production contracts -- the voice registry, the
+    Kokoro and Chatterbox model pins (``tts.model_assets``), the reference pins (``chatterbox_synth``, ``qwen3_runtime``), the
+    Qwen3 model manifest, the engine registry's environments and each engine project's lock identity (``engine_env``). No
+    model or recording is read, no engine is imported or initialised, nothing is listed on disk. Paths are relative to the
+    application folder at *root*:
+
+    * ``voices``: each of the six voices' engine, registry voice id and the exact files it loads;
+    * ``pinned``: each of those files (38), its engine, role, the voices that load it, and its pinned size and SHA-256;
+    * ``engines``: each engine's own environment and interpreter; ``receipts``: each engine receipt's path and the lock
+      identity it must name; ``records``: each model verification record's path.
+
+    Raises :class:`ExpectationUnavailable` when the contracts cannot give it completely."""
+    from shared import engine_env, uv_runner
+    from tts import model_assets, qwen3_runtime
+    from tts.engines import registry
+
+    root = Path(root)
+    files, problems = pinned_files(root)
+    identities = voice_identities()
+
+    def relative(path) -> str:
+        shown = _shown(Path(path), root)
+        if Path(shown).is_absolute() or shown.startswith(".."):
+            problems.append(f"{path} is outside this application's folder")
+        return shown
+
+    pinned = {relative(path): {"engine": want["engine"], "role": want["role"], "voices": sorted(want["voices"]),
+                               "size": want["size"], "sha256": want["sha256"]} for path, want in files.items()}
+    voices = {label: {"engine": item["engine"], "voice_id": item["voice_id"],
+                      "files": sorted(path for path, want in pinned.items() if label in want["voices"])}
+              for label, item in identities.items()}
+    engines, receipts = {}, {}
+    for engine in VOICES:
+        environment = root.joinpath(*registry.definition(engine).environment.split("/"))
+        engines[engine] = {"environment": relative(environment), "python": relative(uv_runner.venv_python(environment))}
+        receipts[engine] = {"path": relative(engine_env.receipt_path(root, engine)), "lock": engine_env.lock_identity(root, engine)}
+        if receipts[engine]["lock"] is None:
+            problems.append(f"{engine}: the candidate's engine project has no lock identity")
+    records = {"kokoro-models": relative(model_assets.record_path(model_assets.kokoro_set())),
+               "chatterbox-models": relative(model_assets.record_path(model_assets.chatterbox_set()))}
+    for key in sorted({qwen3_runtime.get_voice(item["voice_id"]).model_key for item in identities.values()
+                       if item["engine"] == "qwen3" and item["voice_id"]}):
+        records[f"qwen3-{key}"] = relative(qwen3_runtime.marker_path(key))
+    if problems:
+        raise ExpectationUnavailable("; ".join(problems))
+    return {"schema": EXPECTATION, "voices": voices, "pinned": pinned, "engines": engines, "receipts": receipts,
+            "records": records}
 
 
 def cache_entry() -> dict:
@@ -939,7 +1006,23 @@ def body(run: common.Scenario) -> None:
                     item.get("gpu_mb_attributed_to_this_tree")) for item in measured])
 
 
+def print_expected_assets() -> int:
+    """``optional_engines.py --expected-assets``: the gate's independent derivation (v0.8.2 Phase 9B-1T), run by the gate in
+    a process of its own before the scenario starts. Prints ``{"assets": ...}`` or ``{"unavailable": why}`` as one JSON line;
+    starts nothing, reads no model and writes nothing."""
+    try:
+        record = {"assets": expected_assets(common.REPO_ROOT)}
+    except Exception as exc:  # noqa: BLE001 - an expectation that cannot be made is reported, and nothing qualifies
+        record = {"unavailable": f"{type(exc).__name__}: {exc}"[:2000]}
+    print(json.dumps(record, sort_keys=True), flush=True)
+    return 0
+
+
 def main(argv=None) -> int:
+    if list(sys.argv[1:] if argv is None else argv) == ["--expected-assets"]:
+        if str(common.SCRIPTS) not in sys.path:
+            sys.path.insert(0, str(common.SCRIPTS))
+        return print_expected_assets()
     run = common.start("optional-engines", argv)
     return run if isinstance(run, int) else run.finish(body)
 

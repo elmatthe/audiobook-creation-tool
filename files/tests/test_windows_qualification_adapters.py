@@ -2443,6 +2443,102 @@ def test_the_conditionals_inventory_names_a_folder_it_cannot_list(oe, app_root, 
     assert [path.name for path in cached] == ["female-1.pt"]
 
 
+# =========================================================================== 9B-1T (Codex's 9B-1S A1/C1): the candidate's own expectation
+#: What the derivation must never open: installed models, caches, engine environments and reference recordings.
+_CONTENT_ROOTS = ("files/runtime-data/models", "files/runtime-data/chatterbox", "files/runtime-data/kokoro",
+                  "files/runtime-data/qwen3", "files/runtime-data/omnivoice", ".venv-engines", "files/Cloned-Voice-Uploads")
+#: Run as the gate runs it (``<runner> --expected-assets``), with an audit hook naming every file opened below those roots.
+_EXPECTED_DRIVER = r"""
+import contextlib, io, json, os, runpy, sys
+roots = [os.path.normcase(os.path.abspath(p)) for p in sys.argv[2:]]
+opened = []
+def hook(event, args):
+    if event == "open" and args and isinstance(args[0], (str, bytes, os.PathLike)):
+        path = os.path.normcase(os.path.abspath(os.fsdecode(args[0])))
+        if any(path == root or path.startswith(root + os.sep) for root in roots):
+            opened.append(path)
+sys.addaudithook(hook)
+script = sys.argv[1]
+sys.path.insert(0, os.path.dirname(script))
+sys.argv = [script, "--expected-assets"]
+out, code = io.StringIO(), None
+with contextlib.redirect_stdout(out):
+    try:
+        runpy.run_path(script, run_name="__main__")
+    except SystemExit as exc:
+        code = exc.code
+engines = sorted({m.split(".")[0] for m in sys.modules} & {"torch", "transformers", "kokoro", "chatterbox", "qwen_tts",
+                                                         "omnivoice", "onnxruntime", "huggingface_hub", "safetensors"})
+print(json.dumps({"code": code, "lines": out.getvalue().splitlines(), "opened": opened, "engines": engines}))
+"""
+
+
+def test_the_candidates_expected_assets_are_its_production_contracts_exactly(oe):
+    """v0.8.2 Phase 9B-1T: the six voices' registry ids and exact files; the 38 pinned files, each with its engine, role,
+    voices and production pin (equal to the runner's own pinned list); each engine's own environment, interpreter, receipt
+    and lock identity; each model verification record -- 12,382,615,842 bytes per reading (the references' sizes are their
+    committed blobs'), conditionals separate and unpinned."""
+    import subprocess
+
+    from shared import engine_env, uv_runner
+    from tts import model_assets, qwen3_runtime
+    from tts.engines import registry
+
+    assets = oe.expected_assets(REPO_ROOT)
+    assert assets["schema"] == oe.EXPECTATION == "optional-engines-assets/1"
+    assert {label: (v["engine"], v["voice_id"]) for label, v in assets["voices"].items()} == _IDS
+    files, problems = oe.pinned_files(REPO_ROOT)
+    assert problems == []
+    assert {Path(path).relative_to(REPO_ROOT).as_posix(): (f["engine"], f["role"], sorted(f["voices"]), f["size"], f["sha256"])
+            for path, f in files.items()} == \
+        {path: (p["engine"], p["role"], p["voices"], p["size"], p["sha256"]) for path, p in assets["pinned"].items()}
+    assert len(assets["pinned"]) == 38 and all(p["role"] in ("model", "reference") for p in assets["pinned"].values())
+    for label, voice in assets["voices"].items():
+        assert voice["files"] == sorted(path for path, p in assets["pinned"].items() if label in p["voices"])
+    references = [path for path, p in assets["pinned"].items() if p["size"] is None]
+    blobs = sum(int(subprocess.run(["git", "cat-file", "-s", f"HEAD:{path}"], cwd=REPO_ROOT, capture_output=True, text=True,
+                                   check=True).stdout) for path in references)
+    assert sum(p["size"] for p in assets["pinned"].values() if p["size"] is not None) + blobs == 12_382_615_842
+    for engine in ("kokoro", "chatterbox", "qwen3"):
+        environment = REPO_ROOT.joinpath(*registry.definition(engine).environment.split("/"))
+        assert assets["engines"][engine] == {"environment": environment.relative_to(REPO_ROOT).as_posix(),
+                                             "python": uv_runner.venv_python(environment).relative_to(REPO_ROOT).as_posix()}
+        assert assets["receipts"][engine] == {"path": engine_env.receipt_path(REPO_ROOT, engine).relative_to(REPO_ROOT).as_posix(),
+                                              "lock": engine_env.lock_identity(REPO_ROOT, engine)}
+        assert isinstance(assets["receipts"][engine]["lock"], dict)
+    assert assets["records"] == {
+        "kokoro-models": model_assets.record_path(model_assets.kokoro_set()).relative_to(REPO_ROOT).as_posix(),
+        "chatterbox-models": model_assets.record_path(model_assets.chatterbox_set()).relative_to(REPO_ROOT).as_posix(),
+        **{f"qwen3-{key}": qwen3_runtime.marker_path(key).relative_to(REPO_ROOT).as_posix() for key in ("base", "customvoice")}}
+
+
+def test_the_gates_derivation_runs_alone_reads_no_installed_content_and_loads_no_engine(oe):
+    """Run exactly as the gate runs it: one JSON answer, equal to the contracts; nothing opened below the installed models,
+    caches, engine environments or reference recordings; no engine or model library imported."""
+    import subprocess
+
+    script = QUALIFICATION / "optional_engines.py"
+    roots = [str(REPO_ROOT.joinpath(*root.split("/"))) for root in _CONTENT_ROOTS]
+    proc = subprocess.run([sys.executable, "-B", "-c", _EXPECTED_DRIVER, str(script), *roots], cwd=REPO_ROOT,
+                          capture_output=True, text=True, encoding="utf-8", timeout=180)
+    assert proc.returncode == 0, proc.stderr[-2000:]
+    report = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert report["code"] == 0 and report["opened"] == [] and report["engines"] == [], report
+    assert [json.loads(line) for line in report["lines"]] == [{"assets": oe.expected_assets(REPO_ROOT)}]
+
+
+def test_an_expectation_the_contracts_cannot_give_is_answered_unavailable_never_partial(oe, monkeypatch, capsys):
+    from tts import voice_registry
+
+    real = voice_registry.get_voice
+    monkeypatch.setattr(voice_registry, "get_voice", lambda label: None if label == "Qwen3 - Ryan" else real(label))
+    with pytest.raises(oe.ExpectationUnavailable, match="Qwen3 - Ryan: the voice registry holds it for None"):
+        oe.expected_assets(REPO_ROOT)
+    assert oe.main(["--expected-assets"]) == 0
+    answer = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert list(answer) == ["unavailable"] and "ExpectationUnavailable" in answer["unavailable"], answer
+
+
 def test_a_reading_hashes_the_very_file_the_walk_saw(oe, tmp_path, monkeypatch):
     """The bytes hashed come through the one handle the file was opened with, and that handle's file must be the one the walk
     looked at: a file swapped between the look and the open is named, never hashed in its place."""

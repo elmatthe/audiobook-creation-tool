@@ -2456,7 +2456,8 @@ def _ExactEvidence(root: Path, name: str, **options):
         verify = verify or _gate_module()
         written = evidence.write()
         return verify.scenario_evidence_problems(name, written if verdict is None else verdict, evidence.folder, _EXACT_HEAD,
-                                                 evidence.requires, context=evidence.context)
+                                                 evidence.requires, context=evidence.context,
+                                                 expectation=evidence.expectation)
 
     evidence.problems = problems
     return evidence
@@ -2640,7 +2641,7 @@ def test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is
         for label in [label for label, data in raw.items() if data is None]:
             (evidence.folder / "runs" / label / "result.json").unlink()
         found = verify.scenario_evidence_problems(name, verdict, evidence.folder, _EXACT_HEAD, evidence.requires,
-                                                  context=evidence.context)
+                                                  context=evidence.context, expectation=evidence.expectation)
     else:
         found = evidence.problems()
     assert any(fragment in problem for problem in found), (damage, found)
@@ -2790,7 +2791,8 @@ def _sealed_exact(tmp_path: Path, name: str, *, contract: bool = True, artifacts
                "identity": {"start": {"head": _EXACT_HEAD}},
                "artifacts": [{"path": path} for path in (listed if artifacts is None else artifacts(listed))]}
     if contract:
-        results["qualification"]["contract"] = {"scenario": name, "pass_requires": evidence.requires, "context": evidence.context}
+        results["qualification"]["contract"] = {"scenario": name, "pass_requires": evidence.requires, "context": evidence.context,
+                                                **({"expectation": evidence.expectation} if evidence.expectation else {})}
     return evidence, directory, results
 
 
