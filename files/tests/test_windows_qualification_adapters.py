@@ -1676,9 +1676,9 @@ def _layout(tmp_path: Path, names=("model.bin", "voice.pt", "reference.wav")) ->
 
 def test_unchanged_protected_files_read_the_same_before_and_after_and_pass(oe, tmp_path):
     folder, files = _layout(tmp_path)
-    before = oe.content_identity(files)
+    before = oe.content_identity(files, root=tmp_path)
     assert oe.content_problems(files, before, tmp_path) == []
-    after = oe.content_identity(files)
+    after = oe.content_identity(files, root=tmp_path)
     assert oe.content_changes(before, after, tmp_path) == []
     assert {engine: ok for engine, (ok, _detail) in oe.protected_content_verdicts(files, before, after, tmp_path).items()} == \
         {"kokoro": True, "chatterbox": True, "qwen3": True}
@@ -1686,11 +1686,11 @@ def test_unchanged_protected_files_read_the_same_before_and_after_and_pass(oe, t
 
 def test_a_same_size_replacement_is_invisible_to_the_structural_inventory_and_caught_by_the_content_reading(oe, tmp_path):
     folder, files = _layout(tmp_path)
-    before, structure = oe.content_identity(files), oe.fingerprint(folder)
+    before, structure = oe.content_identity(files, root=tmp_path), oe.fingerprint(folder)
     target = folder / "model.bin"
     target.write_bytes(bytes(reversed(target.read_bytes())))  # other bytes, the same size and name
     assert oe.fingerprint(folder) == structure, "names and sizes cannot see it"
-    after = oe.content_identity(files)
+    after = oe.content_identity(files, root=tmp_path)
     assert any("model.bin" in change for change in oe.content_changes(before, after, tmp_path))
     assert any("SHA-256 is not the pinned one" in problem for problem in oe.content_problems(files, after, tmp_path))
     verdicts = oe.protected_content_verdicts(files, before, after, tmp_path)
@@ -1706,26 +1706,98 @@ def test_a_same_size_replacement_is_invisible_to_the_structural_inventory_and_ca
 def test_a_missing_resized_or_wrong_protected_file_is_named(oe, tmp_path, damage, fragment):
     folder, files = _layout(tmp_path)
     damage(folder)
-    problems = oe.content_problems(files, oe.content_identity(files), tmp_path)
+    problems = oe.content_problems(files, oe.content_identity(files, root=tmp_path), tmp_path)
     assert any(fragment in problem for problem in problems), problems
 
 
 def test_an_unreadable_protected_file_is_named_never_taken_for_an_unchanged_one(oe, tmp_path, monkeypatch):
     folder, files = _layout(tmp_path)
-    before = oe.content_identity(files)
+    before = oe.content_identity(files, root=tmp_path)
 
     def refuse(path):
         if Path(path).name == "voice.pt":
             raise PermissionError(13, "Access is denied")
         return oe.common.sha256(path)
 
-    after = oe.content_identity(files, hash_file=refuse)
+    after = oe.content_identity(files, root=tmp_path, hash_file=refuse)
     assert after[str(folder / "voice.pt")]["problem"].startswith("unreadable (PermissionError")
     assert any("voice.pt" in change for change in oe.content_changes(before, after, tmp_path))
     assert any("unreadable" in problem for problem in oe.content_problems(files, after, tmp_path))
+
+
+def _junction(link: Path, target: Path) -> None:
+    """An inert reparse point inside the test's own folder: a directory junction on Windows (no privilege needed), a
+    symbolic link elsewhere."""
+    if sys.platform == "win32":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        os.symlink(target, link, target_is_directory=True)
+
+
+@pytest.mark.parametrize("depth", [1, 3], ids=["parent-folder", "deeper-folder"])
+def test_a_protected_file_reached_through_a_junction_anywhere_below_the_application_is_refused(oe, tmp_path, depth):
+    """v0.8.2 Phase 9B-1S (finding 9B-1F-C1): every component from the application folder down is walked without following a
+    reparse point; a junction in ANY of them -- not only the file itself -- refuses the reading, and nothing is hashed."""
+    _folder, files = _layout(tmp_path)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "model.bin").write_bytes(b"same bytes as a protected file")
+    parent = tmp_path.joinpath(*[f"level{n}" for n in range(depth - 1)])
+    parent.mkdir(parents=True, exist_ok=True)
+    _junction(parent / "linked", elsewhere)
+    path = str(parent / "linked" / "model.bin")
+    hashed: list = []
+    reading = oe.content_identity([path], root=tmp_path, hash_file=lambda target: hashed.append(target) or "0" * 64)
+    assert reading[path]["problem"].startswith("reached through a link, junction or unreadable component") and hashed == []
+    assert "linked" in reading[path]["problem"]
+    assert oe.path_problem(tmp_path, elsewhere / "model.bin") == "", "the same file reached through real folders is readable"
+
+
+def test_a_protected_path_outside_the_application_or_climbing_out_of_it_is_refused(oe, tmp_path):
+    root = tmp_path / "app"
+    root.mkdir()
+    (tmp_path / "outside.bin").write_bytes(b"outside")
+    for path in (tmp_path / "outside.bin", root / ".." / "outside.bin", root / "sub" / ".." / ".." / "outside.bin"):
+        assert oe.path_problem(root, path) == "outside this application's folder", path
+        assert oe.content_identity([str(path)], root=root)[str(path)] == {"problem": "outside this application's folder"}
+
+
+def test_a_component_whose_kind_cannot_be_read_is_refused_never_followed(oe, tmp_path, monkeypatch):
+    """``venv_layout.is_link`` fails closed: a component whose attributes cannot be read is treated as a reparse point."""
+    _folder, files = _layout(tmp_path)
+    real = os.lstat
+
+    def lstat(path, *args, **kwargs):
+        if Path(path).name == "protected":
+            raise PermissionError(13, "Access is denied")
+        return real(path, *args, **kwargs)
+
     with monkeypatch.context() as patch:
-        patch.setattr(oe.os.path, "islink", lambda path: Path(path).name == "model.bin")
-        assert oe.content_identity(files)[str(folder / "model.bin")] == {"problem": "reached through a link"}
+        patch.setattr(os, "lstat", lstat)
+        reading = oe.content_identity(files, root=tmp_path)
+    assert all("unreadable component (protected)" in item["problem"] for item in reading.values()), reading
+
+
+def test_a_reading_hashes_the_very_file_the_walk_saw(oe, tmp_path, monkeypatch):
+    """The bytes hashed come through the one handle the file was opened with, and that handle's file must be the one the walk
+    looked at: a file swapped between the look and the open is named, never hashed in its place."""
+    folder, files = _layout(tmp_path)
+    good = oe.content_identity(files, root=tmp_path)
+    assert all(set(item) == {"size", "sha256"} for item in good.values())
+    assert good[str(folder / "model.bin")]["sha256"] == files[str(folder / "model.bin")]["sha256"]
+    real = os.fstat
+    voice = str(folder / "voice.pt")
+
+    def other_file(descriptor):
+        held = real(descriptor)
+        return SimpleNamespace(st_dev=held.st_dev, st_ino=held.st_ino + 1, st_size=held.st_size)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "fstat", other_file)
+        swapped = oe.content_identity([voice], root=tmp_path)
+    assert swapped[voice] == {"problem": "replaced between the walk and the reading"}
 
 
 def test_the_structural_inventory_names_an_unreadable_entry_instead_of_skipping_it(oe, tmp_path, monkeypatch):
@@ -1747,7 +1819,7 @@ def test_the_structural_inventory_names_an_unreadable_entry_instead_of_skipping_
 
 def test_an_engine_with_no_protected_file_or_a_changed_one_is_never_a_pass(oe, tmp_path):
     _folder, files = _layout(tmp_path, names=("model.bin", "voice.pt"))  # nothing of qwen3's
-    reading = oe.content_identity(files)
+    reading = oe.content_identity(files, root=tmp_path)
     verdicts = oe.protected_content_verdicts(files, reading, reading, tmp_path)
     assert verdicts["kokoro"][0] and verdicts["chatterbox"][0] and verdicts["qwen3"][0] is False
 
@@ -1847,9 +1919,14 @@ def test_the_record_names_each_engines_receipt_and_each_models_verification_reco
     _ready(monkeypatch)
     selected, _problems = oe.engine_environments(app_root)
     record = oe.receipts(app_root, selected)
+    from shared import engine_env
+
     for key in oe.VOICES:
         assert record[f"{key}-engine"]["interpreter"] == _sibling_python(app_root, key)
         assert "receipt" in record[f"{key}-engine"]["receipt_problem"], record[f"{key}-engine"]
+        assert record[f"{key}-engine"]["receipt"] == {"path": f".venv-engines/{key}/.act-environment.json", "present": False}
+        assert record[f"{key}-engine"]["lock"] is None, "no receipt, so no lock it was installed for"
+        assert record[f"{key}-engine"]["current_lock"] == engine_env.lock_identity(app_root, key)
     assert record["kokoro-models"]["present"] is False and record["chatterbox-models"]["present"] is False
     keys = {qwen3_runtime.get_voice(voice_id).model_key for voice_id in ("qwen3-ryan", "qwen3-male-2")}
     assert {name for name in record if name.startswith("qwen3-") and name != "qwen3-engine"} == {f"qwen3-{key}" for key in keys}
@@ -1882,6 +1959,69 @@ def test_every_sample_runs_inside_the_boundary(oe):
     assert len(children) == 1 and {kw.arg: ast.unparse(kw.value) for kw in children[0].keywords}["wrap"] == "boundary.wrap"
 
 
+def test_the_conditionals_cache_is_inventoried_without_following_a_link_and_an_absent_one_is_listed_empty(oe, app_root):
+    from tts import chatterbox_synth
+
+    record, cached = oe.conditionals_inventory(app_root)
+    assert (record["listed"], record["exists"], record["problems"], cached) == (True, False, [], [])
+    cache = chatterbox_synth.conditionals_dir()
+    cache.mkdir(parents=True)
+    (cache / "female-1.pt").write_bytes(b"conditionals" * 32)
+    record, cached = oe.conditionals_inventory(app_root)
+    assert record["listed"] is True and record["problems"] == [] and cached == [cache / "female-1.pt"]
+    elsewhere = app_root / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "more.pt").write_bytes(b"not the cache's")
+    _junction(cache / "more", elsewhere)
+    record, cached = oe.conditionals_inventory(app_root)
+    shown = (cache / "more").relative_to(app_root).as_posix()
+    assert record["listed"] is False and record["problems"] == [f"{shown} is a link, junction or unreadable entry"], record
+    assert cached == [cache / "female-1.pt"], "nothing is listed through the junction, and nothing below it is walked"
+    _files, problems = oe.protected_files(app_root)
+    assert any(problem.startswith("the Chatterbox conditionals cache:") for problem in problems), "a prerequisite: BLOCKED"
+
+
+def test_the_protected_record_keeps_both_complete_readings_and_the_cache_apart(oe, app_root):
+    """identity.json's ``protected`` section as the runner writes it, judged by the semantic contract's own predicate: each
+    pinned file with its engine, role, voices, pinned identity and both full readings; the conditionals cache's inventory
+    and readings, before and after, apart. A same-size rewrite during the run, a file added to the cache and a junction
+    placed in it afterwards are each named; the small layout's count of pinned files is the one record-level problem."""
+    from tts import chatterbox_synth
+
+    scenario_semantics = oe.scenario_semantics
+    folder, files = _layout(app_root)
+    for path, want in files.items():
+        want["voices"] = [f"{want['engine']} voice"]
+    voices = {f"{engine} voice": {"engine": engine, "files": sorted(Path(path).relative_to(app_root).as_posix()
+                                                                   for path, want in files.items() if want["engine"] == engine)}
+              for engine in ("kokoro", "chatterbox", "qwen3")}
+    cache = chatterbox_synth.conditionals_dir()
+    cache.mkdir(parents=True)
+    (cache / "female-1.pt").write_bytes(b"conditionals" * 32)
+    inventory, cached = oe.conditionals_inventory(app_root)
+    files.update({str(path): oe.cache_entry() for path in cached})
+    record = oe.protected_record(files, oe.content_identity(files, root=app_root), app_root, inventory)
+    assert sorted(record["pinned"]) == ["protected/model.bin", "protected/reference.wav", "protected/voice.pt"]
+    assert all("after" not in entry for entry in record["pinned"].values()) and "after" not in record["cache"]
+    shown_cache = (cache / "female-1.pt").relative_to(app_root).as_posix()
+    assert list(record["cache"]["before"]) == [shown_cache]
+    finished = oe.finish_protected(record, files, app_root)
+    entry = finished["pinned"]["protected/model.bin"]
+    assert entry["before"] == entry["after"] and entry["before"]["sha256"] == entry["pinned"]["sha256"]
+    assert (entry["engine"], entry["role"], entry["voices"]) == ("kokoro", "model", ["kokoro voice"])
+    assert finished["cache"]["after"] == finished["cache"]["before"] and finished["cache"]["inventory_after"]["listed"] is True
+    judged = scenario_semantics.protected_problems(finished, voices)
+    assert judged == {"kokoro": [], "chatterbox": [], "qwen3": [],
+                      "record": [f"3 pinned files were recorded, the six voices load {scenario_semantics.PINNED_FILES}"]}
+    (folder / "model.bin").write_bytes(bytes(reversed((folder / "model.bin").read_bytes())))  # same size, other bytes
+    (cache / "female-2.pt").write_bytes(b"new conditionals")
+    _junction(cache / "more", folder)
+    judged = scenario_semantics.protected_problems(oe.finish_protected(record, files, app_root), voices)
+    assert any("model.bin: changed during the run" in problem for problem in judged["kokoro"]), judged
+    assert any("holds other files after the run" in problem for problem in judged["chatterbox"]), judged
+    assert any("could not be inventoried after the run" in problem for problem in judged["chatterbox"]), judged
+
+
 def test_the_chatterbox_conditionals_cache_is_protected_by_its_own_content(oe, app_root):
     from tts import chatterbox_synth
 
@@ -1891,8 +2031,8 @@ def test_the_chatterbox_conditionals_cache_is_protected_by_its_own_content(oe, a
     files, problems = oe.protected_files(app_root)
     entry = files[str(cache / "female-1.pt")]
     assert problems == [] and (entry["engine"], entry["role"], entry["size"], entry["sha256"]) == ("chatterbox", "cache", None, None)
-    before = oe.content_identity(files)
+    before = oe.content_identity(files, root=app_root)
     assert oe.content_problems({str(cache / "female-1.pt"): entry}, before, app_root) == []
     (cache / "female-1.pt").write_bytes(b"CONDITIONALS" * 32)  # rewritten in place, the same size
-    after = oe.content_identity(files)
+    after = oe.content_identity(files, root=app_root)
     assert any("female-1.pt" in change for change in oe.content_changes(before, after, app_root))

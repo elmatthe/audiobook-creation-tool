@@ -27269,7 +27269,12 @@
             "content_problems",
             "protected_content_verdicts",
             "content_changes",
-            "body"
+            "body",
+            "path_problem",
+            "conditionals_inventory",
+            "protected_record",
+            "finish_protected",
+            "protected_verdicts"
           ]
         },
         {
@@ -28547,6 +28552,34 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_windows_qualification_adapters.py::test_only_the_intended_package_cache_miss_is_credited_as_scenario_cs_failure[unrelated-question]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_protected_file_reached_through_a_junction_anywhere_below_the_application_is_refused[parent-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_protected_file_reached_through_a_junction_anywhere_below_the_application_is_refused[deeper-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_protected_path_outside_the_application_or_climbing_out_of_it_is_refused"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_component_whose_kind_cannot_be_read_is_refused_never_followed"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_reading_hashes_the_very_file_the_walk_saw"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_conditionals_cache_is_inventoried_without_following_a_link_and_an_absent_one_is_listed_empty"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_the_protected_record_keeps_both_complete_readings_and_the_cache_apart"
           }
         ]
       },

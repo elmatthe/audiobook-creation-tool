@@ -23,6 +23,17 @@ voices read, is protected too (by its own content, which nothing pins). Every pr
 SHA-256 held to the pinned one before anything runs (a missing, unreadable, resized or replaced file is BLOCKED as damaged),
 and read in full again afterwards: the content must be unchanged.
 
+**Protected paths and durable content** (v0.8.2 Phase 9B-1S, finding 9B-1F-C1). Every protected file is reached from the
+application folder through real folders only: each component is walked without following any link, junction or other
+reparse point (``venv_layout.unsafe_component``; one whose kind cannot be read counts as one), and a file outside the folder,
+missing or not a regular file is named (:func:`path_problem`). Each full reading hashes the bytes of the very file that was
+looked at, through the one handle it was opened with. Chatterbox's conditionals cache is listed the same way, before and
+after the run, by its own inventory (:func:`conditionals_inventory`), separate from the pinned files. ``identity.json``'s
+``protected`` section keeps both complete readings of every pinned file -- its path, engine, role, the voices that load it,
+its pinned size and SHA-256, the reading before and the reading after (a read error in place of a reading) -- and the cache's
+inventory and readings before and after; the receipts are recorded with their own SHA-256 and lock identity, before and
+after. The gate's semantic contract (``helpers/scenario_semantics.py``) judges that record again.
+
 **Two different questions, kept apart.** The structural inventory (:func:`fingerprint`: names and sizes under each watched
 folder, unreadable entries named) shows what was added, removed or resized there; it cannot see a file replaced by other bytes
 of the same size. Content integrity (:func:`content_identity`) is the full SHA-256 of each exact protected file, and only it
@@ -56,6 +67,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import common  # noqa: E402
+
+sys.path.insert(0, str(HERE.parent))
+from helpers import scenario_semantics  # noqa: E402  (standard library only: the semantic contract's own predicates)
 
 RUNTIME = common.REPO_ROOT / "files" / "runtime-data"
 #: engine -> the two voices narrated (the reviewed scope: three engines, two voices each)
@@ -256,15 +270,84 @@ def protected_files(root: Path) -> tuple[dict[str, dict], list[str]]:
                     add(engine, "reference", qwen3_runtime.reference_path(voice), None, voice.reference_sha256, label)
         except Exception as exc:  # noqa: BLE001 - a contract that cannot be read is a prerequisite problem, named
             problems.append(f"{engine} / {label}: its pinned files could not be listed ({type(exc).__name__}: {exc})")
-    cache = chatterbox_synth.conditionals_dir()
-    if cache.is_dir():
-        users = list(VOICES["chatterbox"])
-        for path in sorted(item for item in cache.rglob("*") if item.is_file() or item.is_symlink()):
-            files[str(path)] = {"engine": "chatterbox", "role": "cache", "size": None, "sha256": None, "voices": users}
+    inventory, cached = conditionals_inventory(root)
+    problems += [f"the Chatterbox conditionals cache: {problem}" for problem in inventory["problems"]]
+    for path in cached:
+        files[str(path)] = cache_entry()
+    from shared import venv_layout
+
     for path in files:
-        if not Path(path).resolve().is_relative_to(Path(root).resolve()):
+        if not venv_layout.is_within(os.path.abspath(root), os.path.abspath(path)):
             problems.append(f"{path} is outside this application's folder")
     return files, problems
+
+
+def cache_entry() -> dict:
+    """A file of Chatterbox's conditionals cache: nothing pins it; the two Chatterbox voices read it."""
+    return {"engine": "chatterbox", "role": "cache", "size": None, "sha256": None, "voices": list(VOICES["chatterbox"])}
+
+
+def conditionals_inventory(root: Path) -> tuple[dict, list[Path]]:
+    """Chatterbox's conditionals cache, listed without following any link (v0.8.2 Phase 9B-1S):
+    ``({"folder", "exists", "listed", "problems"}, [files])``. The folder must be reached from the application folder through
+    real folders only; inside it a link, junction or other reparse point, an entry that is neither a folder nor a regular
+    file, or a folder that cannot be read is a problem, and the inventory is then not complete (``listed`` False). An absent
+    cache is listed, and empty."""
+    from shared import venv_layout
+    from tts import chatterbox_synth
+
+    folder = Path(chatterbox_synth.conditionals_dir())
+    record: dict = {"folder": _shown(folder, root), "exists": False, "listed": False, "problems": []}
+    unsafe = venv_layout.unsafe_component(root, folder)
+    if unsafe is not None:
+        record["problems"].append(f"{_shown(unsafe, root)} is a link, junction or unreadable component, or outside the application")
+        return record, []
+    if not os.path.lexists(folder):
+        record["listed"] = True
+        return record, []
+    files: list[Path] = []
+
+    def refused(error: OSError) -> None:
+        record["problems"].append(f"{_shown(Path(error.filename or folder), root)}: unreadable ({type(error).__name__})")
+
+    for current, folders, names in os.walk(folder, onerror=refused):
+        for name in list(folders):
+            if venv_layout.is_link(Path(current) / name):
+                record["problems"].append(f"{_shown(Path(current) / name, root)} is a link, junction or unreadable entry")
+                folders.remove(name)
+        for name in names:
+            path = Path(current) / name
+            why = path_problem(root, path)
+            if why:
+                record["problems"].append(f"{_shown(path, root)}: {why}")
+            else:
+                files.append(path)
+    record.update(exists=True, listed=not record["problems"])
+    return record, sorted(files)
+
+
+def path_problem(root: Path, path) -> str:
+    """Why *path* cannot be read as a protected file of the application at *root*, or ``""`` (v0.8.2 Phase 9B-1S): outside
+    the application folder, reached through a link, junction or other reparse point -- or a component whose kind cannot be
+    read -- on the way down from *root* (``venv_layout.unsafe_component``), missing, or not a regular file."""
+    from shared import venv_layout
+
+    root_abs, path_abs = os.path.abspath(root), os.path.abspath(path)
+    if not venv_layout.is_within(root_abs, path_abs):
+        return "outside this application's folder"
+    unsafe = venv_layout.unsafe_component(root_abs, path_abs)
+    if unsafe is not None:
+        return ("reached through a link" if Path(unsafe) == Path(path_abs) else
+                f"reached through a link, junction or unreadable component ({_shown(unsafe, root)})")
+    try:
+        info = os.lstat(path_abs)
+    except FileNotFoundError:
+        return "missing"
+    except OSError as exc:
+        return f"unreadable ({type(exc).__name__})"
+    import stat
+
+    return "" if stat.S_ISREG(info.st_mode) else "not a regular file"
 
 
 def voice_readiness_problems() -> tuple[dict[str, str], list[str]]:
@@ -301,8 +384,11 @@ def receipts(root: Path, environments: dict[str, dict]) -> dict[str, dict]:
 
     record = {}
     for engine, entry in environments.items():
+        receipt = engine_env.read_receipt(root, engine) or {}
         record[f"{engine}-engine"] = {"environment": _shown(entry["environment"], root), "interpreter": _shown(entry["python"], root),
-                                      "receipt_problem": engine_env.receipt_problem(root, engine)}
+                                      "receipt_problem": engine_env.receipt_problem(root, engine),
+                                      "receipt": recorded(engine_env.receipt_path(root, engine)),
+                                      "lock": receipt.get("lock"), "current_lock": engine_env.lock_identity(root, engine)}
     record["kokoro-models"] = recorded(model_assets.record_path(model_assets.kokoro_set()))
     record["chatterbox-models"] = recorded(model_assets.record_path(model_assets.chatterbox_set()))
     for key in sorted({qwen3_runtime.get_voice(identity["voice_id"]).model_key for label, identity in voice_identities().items()
@@ -322,39 +408,92 @@ def prerequisites(root: Path) -> tuple[dict[str, dict], list[str]]:
     problems += listing
     for path, want in files.items():
         target, shown = Path(path), _shown(Path(path), root)
-        if os.path.islink(target) or getattr(target, "is_junction", lambda: False)():
-            problems.append(f"{shown} is reached through a link")
-        elif not target.exists():
+        why = path_problem(root, target)
+        if why == "missing":
             problems.append(f"{shown} is missing ({want['engine']} {want['role']} for {want['voices']})")
-        elif not target.is_file():
-            problems.append(f"{shown} is not a regular file")
+        elif why:
+            problems.append(f"{shown} is {why}" if why.startswith(("outside", "reached", "not a")) else f"{shown}: {why}")
         elif want["size"] is not None and target.stat().st_size != want["size"]:
             problems.append(f"{shown} has {target.stat().st_size} bytes, not the pinned {want['size']}")
     _answers, unready = voice_readiness_problems()
     return environments, problems + unready
 
 
-def content_identity(paths, *, hash_file=None) -> dict[str, dict]:
-    """``{path: {"size", "sha256"}}`` of each file read in full, or ``{path: {"problem"}}``: missing, not a regular file,
-    reached through a link, or unreadable. A failed reading is named, never taken for an unchanged file."""
-    hash_file = hash_file or common.sha256
+def content_identity(paths, *, root, hash_file=None) -> dict[str, dict]:
+    """``{path: {"size", "sha256"}}`` of each file read in full, or ``{path: {"problem"}}``: outside the application folder at
+    *root*, reached through a link, junction or unreadable component, missing, not a regular file, or unreadable
+    (:func:`path_problem`, v0.8.2 Phase 9B-1S). The bytes hashed are those of the very file that was looked at: it is opened
+    once and its identity through that handle must be the one the walk saw. A failed reading is named, never taken for an
+    unchanged file. *hash_file* (a test's stand-in) hashes by path instead."""
     reading = {}
     for path in paths:
         target = Path(path)
         try:
-            if os.path.islink(target) or getattr(target, "is_junction", lambda: False)():
-                reading[path] = {"problem": "reached through a link"}
+            why = path_problem(root, target)
+            if why:
+                reading[path] = {"problem": why}
                 continue
-            if not target.exists():
-                reading[path] = {"problem": "missing"}
-                continue
-            if not target.is_file():
-                reading[path] = {"problem": "not a regular file"}
-                continue
-            reading[path] = {"size": target.stat().st_size, "sha256": hash_file(target)}
+            reading[path] = ({"size": target.stat().st_size, "sha256": hash_file(target)} if hash_file is not None
+                             else _read_held(target))
         except OSError as exc:
             reading[path] = {"problem": f"unreadable ({type(exc).__name__}: {exc.strerror or exc})"}
     return reading
+
+
+def _read_held(target: Path) -> dict:
+    """The size and SHA-256 of *target*'s bytes, read through one handle whose file is the one ``lstat`` saw."""
+    import hashlib
+
+    seen = os.lstat(target)
+    digest, size = hashlib.sha256(), 0
+    with open(target, "rb") as handle:
+        held = os.fstat(handle.fileno())
+        if (held.st_dev, held.st_ino) != (seen.st_dev, seen.st_ino):
+            return {"problem": "replaced between the walk and the reading"}
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+            size += len(block)
+    if size != held.st_size:
+        return {"problem": f"read {size} bytes of {held.st_size}"}
+    return {"size": size, "sha256": digest.hexdigest()}
+
+
+def protected_record(files: dict[str, dict], before: dict[str, dict], root: Path, inventory: dict) -> dict:
+    """``identity.json``'s ``protected`` section before the run (v0.8.2 Phase 9B-1S): each pinned file under its path relative
+    to the application folder, with its engine, role, the voices that load it, its pinned size and SHA-256 and its full
+    reading before the run; and Chatterbox's conditionals cache -- its folder, its inventory and each file's reading -- kept
+    apart. :func:`finish_protected` adds the readings after the run."""
+    pinned, cache = {}, {"folder": inventory.get("folder"), "inventory": dict(inventory), "before": {}}
+    for path, want in files.items():
+        shown = _shown(Path(path), root)
+        reading = before.get(path) or {"problem": "not read"}
+        if want["role"] == "cache":
+            cache["before"][shown] = reading
+        else:
+            pinned[shown] = {"engine": want["engine"], "role": want["role"], "voices": sorted(want["voices"]),
+                             "pinned": {"size": want["size"], "sha256": want["sha256"]}, "before": reading}
+    return {"pinned": pinned, "cache": cache}
+
+
+def finish_protected(record: dict, files: dict[str, dict], root: Path) -> dict:
+    """The ``protected`` section with the second complete reading: every pinned file read in full again, and the conditionals
+    cache inventoried again and every file read -- the files it held before and any it holds now."""
+    inventory, cached = conditionals_inventory(root)
+    after_files = {path: want for path, want in files.items() if want["role"] != "cache"}
+    cache_paths = {path for path, want in files.items() if want["role"] == "cache"} | {str(path) for path in cached}
+    after_files.update({path: cache_entry() for path in cache_paths})
+    reading = content_identity(after_files, root=root)
+    record = json.loads(json.dumps(record))
+    for path, want in after_files.items():
+        shown = _shown(Path(path), root)
+        if want["role"] == "cache":
+            if path in {str(item) for item in cached}:
+                record["cache"].setdefault("after", {})[shown] = reading[path]
+        else:
+            record["pinned"].setdefault(shown, {})["after"] = reading[path]
+    record["cache"].setdefault("after", {})
+    record["cache"]["inventory_after"] = inventory
+    return record
 
 
 def content_problems(files: dict[str, dict], reading: dict[str, dict], root: Path) -> list[str]:
@@ -383,6 +522,20 @@ def protected_content_verdicts(files: dict[str, dict], before: dict[str, dict], 
         verdicts[engine] = (bool(mine) and not changed,
                             changed[:5] or f"{len(mine)} files, {sum(item.get('size') or 0 for item in mine.values())} bytes")
     return verdicts
+
+
+def protected_verdicts(record: dict, voices: dict) -> dict[str, tuple[bool, object]]:
+    """``{engine: (ok, detail)}`` of the finished ``protected`` record, by the semantic contract's own predicate
+    (``scenario_semantics.protected_problems``) -- the one the gate and the reader of sealed evidence apply to it again. A
+    problem of the record as a whole (the count of pinned files, a file a voice loads with no reading) fails every engine."""
+    judged = scenario_semantics.protected_problems(record, voices)
+    whole = judged.pop("record")
+    out = {}
+    for engine, problems in judged.items():
+        mine = [entry for entry in record.get("pinned", {}).values() if entry.get("engine") == engine]
+        problems = whole + problems
+        out[engine] = (bool(mine) and not problems, problems[:5] or f"{len(mine)} pinned files, both readings the pinned content")
+    return out
 
 
 def content_changes(before: dict[str, dict], after: dict[str, dict], root: Path) -> list[str]:
@@ -419,29 +572,27 @@ def judge(run: common.Scenario, engine: str, voice: str, record: dict) -> None:
               and not audio["decode_errors"], {"codec": stream.get("codec_name"), "errors": audio["decode_errors"]})
     characters = len(TEXTS[engine])
     seconds = audio["decoded_seconds"]
-    # The name is fixed (v0.8.2 Phase 9B-1F: the policy names every check exactly); the text's length is in the detail.
-    run.check(f"{name}: its length is what its text takes to read", characters / 30 <= seconds <= characters / 5,
+    # v0.8.2 Phase 9B-1S: the semantic contract's own predicates (scenario_semantics), applied again by the gate.
+    length = scenario_semantics.length_problem(characters, seconds)
+    run.check(f"{name}: its length is what its text takes to read", not length,
               f"{seconds} s for {characters} characters", seconds=seconds, sha256=audio["sha256"], bytes=audio["bytes"])
-    run.check(f"{name}: there is speech throughout, with no hole where a chunk went missing",
-              audio.get("voiced_fraction", 0) >= 0.4 and audio.get("rms_dbfs", -99) > -45 and audio.get("longest_inner_silence_s", 99) <= 3.5,
-              {key: audio.get(key) for key in ("voiced_fraction", "rms_dbfs", "peak_dbfs", "longest_inner_silence_s")})
-    run.check(f"{name}: it starts promptly and ends as a narration ends (quiet, not cut off, no long tail)",
-              (audio.get("leading_silence_s") or 0) <= 2.0 and (audio.get("trailing_silence_s") or 0) <= 2.5
-              and audio.get("last_frame_dbfs", 0) <= -30,
-              {key: audio.get(key) for key in ("leading_silence_s", "trailing_silence_s", "last_frame_dbfs")})
-    pieces = [int(number) for line in result["chunk_lines"] for found in re.findall(r"\d+\s*/\s*(\d+)|(\d+) (?:chunk|segment)", line)
-              for number in found if number]
-    run.check(f"{name}: the text was narrated in more than one piece", max(pieces, default=0) >= 2,
-              f"largest count the log names: {max(pieces, default=0)}; {result['chunk_lines'][:2]}")
-    one_worker = [line for line in result["worker_lines"] if re.search(r"\b1\b", line)]
-    run.check(f"{name}: eight workers were asked for and one was used", bool(one_worker) and result["requested_workers"] == 8,
-              result["worker_lines"][:4])
-    run.check(f"{name}: nothing was downloaded, asked for or installed", not result["network_attempts"]
-              and not [m for m in result["messages"] if m[0] in ("install-dialog", "showerror", "askyesno")],
-              {"network": result["network_attempts"][:3], "messages": result["messages"][:3]})
+    speech = scenario_semantics.speech_problem(audio)
+    run.check(f"{name}: there is speech throughout, with no hole where a chunk went missing", not speech,
+              speech or {key: audio.get(key) for key in ("voiced_fraction", "rms_dbfs", "peak_dbfs", "longest_inner_silence_s")})
+    ending = scenario_semantics.ending_problem(audio)
+    run.check(f"{name}: it starts promptly and ends as a narration ends (quiet, not cut off, no long tail)", not ending,
+              ending or {key: audio.get(key) for key in ("leading_silence_s", "trailing_silence_s", "last_frame_dbfs")})
+    pieces = scenario_semantics.pieces(result["chunk_lines"])
+    run.check(f"{name}: the text was narrated in more than one piece", pieces >= 2,
+              f"largest count the log names: {pieces}; {result['chunk_lines'][:2]}")
+    run.check(f"{name}: eight workers were asked for and one was used",
+              scenario_semantics.one_worker(result["worker_lines"]) and result["requested_workers"] == 8, result["worker_lines"][:4])
+    downloaded = scenario_semantics.downloaded_problem(result)
+    run.check(f"{name}: nothing was downloaded, asked for or installed", not downloaded,
+              downloaded or {"network": result["network_attempts"][:3], "messages": result["messages"][:3]})
     run.check(f"{name}: the source text is untouched and nothing but the MP3 was left in the output folder",
               result["sources_unchanged"] and not result["leftovers_in_output"], result["leftovers_in_output"][:5])
-    sample = run.root / "samples" / f"{engine}--{re.sub(r'[^A-Za-z0-9]+', '-', voice).strip('-')}.mp3"
+    sample = run.root.joinpath(*scenario_semantics.sample_name(engine, voice).split("/"))
     sample.parent.mkdir(exist_ok=True)
     shutil.copyfile(Path(result["containment"]["output_base"]) / result["published_at_end"][0], sample)
     record["sample"] = str(sample.relative_to(run.root))
@@ -468,25 +619,24 @@ def body(run: common.Scenario) -> None:
         raise common.Blocked(f"the per-run offline boundary {getattr(boundary, 'name', '?')!r} was not proved: {unproved}")
     files, _listing = protected_files(root)
     run.log(f"reading {len(files)} protected files in full ({sum(Path(p).stat().st_size for p in files) / 2**30:.1f} GiB)")
-    protected = content_identity(files)
+    protected = content_identity(files, root=root)
     damaged = content_problems(files, protected, root)
     if damaged:
         raise common.Blocked(f"a file a voice loads is not the one its contract pins (missing, unreadable or damaged); this "
                              f"scenario never repairs it: {damaged}")
+    inventory, _cached = conditionals_inventory(root)
     card = gpu()
     watched = watched_folders(root, environments)
     before = {name: fingerprint(path) for name, path in watched.items()}
     readiness, _unready = voice_readiness_problems()
-    identity = run.identity(gpu=card, installed=before, offline_boundary=proof,
-                            engines={engine: {name: _shown(path, root) for name, path in entry.items()}
-                                     for engine, entry in environments.items()},
-                            prerequisites={"voices": {label: {**voice, "readiness": readiness[label],
-                                                              "files": sorted(_shown(Path(p), root) for p, f in files.items()
-                                                                              if label in f["voices"])}
-                                                      for label, voice in voice_identities().items()},
-                                           "receipts": receipts(root, environments)},
-                            protected={_shown(Path(path), root): {**reading, "role": files[path]["role"]}
-                                       for path, reading in protected.items()})
+    voices = {label: {**voice, "readiness": readiness[label],
+                      "files": sorted(_shown(Path(p), root) for p, f in files.items() if label in f["voices"] and f["role"] != "cache")}
+              for label, voice in voice_identities().items()}
+    facts = {"gpu": card, "installed": before, "offline_boundary": proof,
+             "engines": {engine: {name: _shown(path, root) for name, path in entry.items()} for engine, entry in environments.items()},
+             "prerequisites": {"voices": voices, "receipts": receipts(root, environments)},
+             "protected": protected_record(files, protected, root, inventory)}
+    identity = run.identity(**facts)
     run.log(f"identity: HEAD {identity['head']}, code {identity['code_digest'][:12]}, GPU {card['line']}")
     measured = []
     for engine, voices in VOICES.items():
@@ -508,9 +658,15 @@ def body(run: common.Scenario) -> None:
     (run.root / "measured.json").write_text(json.dumps(measured, indent=1), encoding="utf-8")
     after = {name: fingerprint(path) for name, path in watched.items()}
     for name in watched:
-        run.check(f"installed {name}: inventoried file names and sizes unchanged", before[name] == after[name], f"{before[name]} -> {after[name]}")
-    # Content, not structure (v0.8.2 Phase 9B-1F): every exact protected file read in full again, held to its reading before.
-    for engine, (ok, detail) in protected_content_verdicts(files, protected, content_identity(files), root).items():
+        run.check(f"installed {name}: inventoried file names and sizes unchanged", before[name] == after[name]
+                  and "unreadable" not in before[name] and "unreadable" not in after[name], f"{before[name]} -> {after[name]}")
+    # Content, not structure (v0.8.2 Phase 9B-1F/1S): every exact protected file read in full again, through the same walk, and
+    # the conditionals cache inventoried and read again; both complete readings are kept in identity.json beside the receipts
+    # read again, and judged by the semantic contract's own predicate.
+    facts["protected"] = finish_protected(facts["protected"], files, root)
+    facts["prerequisites"]["receipts_after"] = receipts(root, environments)
+    run.identity(**facts, installed_after=after)
+    for engine, (ok, detail) in protected_verdicts(facts["protected"], voices).items():
         run.check(f"protected {engine} files: full SHA-256 content unchanged and still as pinned", ok, detail)
     if not run.args.smoke:
         kinds = {item["engine"] for item in measured}
