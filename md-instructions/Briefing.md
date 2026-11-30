@@ -199,6 +199,8 @@ repository-contained (`files/run-temp/`) except the approved `%TEMP%\act-gate`. 
 Phase 9B-1F the `fresh-windows` and `optional-engines` gates check exact names, child outcomes and candidate identity; since Phase
 9B-1S both acceptance paths judge the retained facts under the two scenario semantic contracts. A sealed quick PASS requires the fixed static plan. The independent review found open scoped-stop ownership and optional-engine protected identity and path defects. Phase 9B-1T (awaiting independent re-verification) starts the qualification's intended sync in an operation Job Object owned before it executes and limits the scoped stop to that proved ownership (`fresh-windows/2`), holds every folder a protected reading walks, and anchors optional-engines evidence to an expectation the gate derives from the exact candidate and binds to the run (`optional-engines/2`). Both scenarios remain BLOCKED. The desktop launch's offline routing (9B-1F-B2) and the boundary lifecycle remain due. The AppContainer direction requires a separate feasibility assignment. [Independent review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1s-independent-re-verification)
 
+Independent Phase 9B-1T re-verification withheld acceptance pending checked operation release, held receipt and model-record access throughout the qualification proof, and verified derivation source and completeness before scenario launch. [Independent Phase 9B-1T review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1t-independent-re-verification)
+
 ## 9. Documentation and workspace conventions (Implemented)
 
 - `md-instructions/` holds exactly five permanent documents in exact case and nothing else: `Briefing.md`, `Handoff.md`, `Feature-Map.md`,

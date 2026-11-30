@@ -31,6 +31,9 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Independent verification (Phase 9B-1T, 2026-11-30)**
+- The routine controls verified the scoped stop, held content reads and candidate asset comparisons. Independent acceptance is pending checked operation cleanup, contained receipt reads and proof of complete derivation from the exact candidate before launch. Both Windows scenarios remain BLOCKED. [Independent review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1t-independent-re-verification)
+
 **Changed (developers: qualification ownership and evidence anchoring, v0.8.2 Phase 9B-1T, 2026-11-30; HOME-PC, agent-verified with routine tests, not yet independently re-verified; the app's behaviour is unchanged for every user path)**
 - The qualification's stop of one package step now starts that step inside a Windows Job Object of its own before it can
   run anything, and ends only that step and what Windows itself counts in its job. When it cannot prove that ownership it
