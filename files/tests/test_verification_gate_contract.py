@@ -126,9 +126,21 @@ class Tree:
     def declare(self, relative: str, recipe: str) -> None:
         """Declare a file of this tree as the reviewed synthetic recipe standing in for the runner it replaces (Phase 1A-1 R2:
         it is a stand-in only while its bytes are exactly that recipe's source and its data file validates)."""
-        declared = json.loads((self.root / routine_effects.context.SYNTHETIC_DECLARATION).read_text(encoding="utf-8"))["recipes"]
-        declared[relative] = recipe
-        declare_fixture(self.root, declared)
+        declaration = json.loads((self.root / routine_effects.context.SYNTHETIC_DECLARATION).read_text(encoding="utf-8"))
+        declaration["recipes"][relative] = recipe
+        declare_fixture(self.root, declaration["recipes"], declaration.get("admission"))
+
+    def admission(self, **changes) -> dict:
+        """This tree's declared synthetic admission authority (v0.8.2 Phase 9B-2), changed as asked: ``interaction`` (accept,
+        decline, no-console, late), ``namespace`` or ``control``. Returns the section now declared."""
+        declaration = json.loads((self.root / routine_effects.context.SYNTHETIC_DECLARATION).read_text(encoding="utf-8"))
+        section = {**declaration["admission"], **changes}
+        declare_fixture(self.root, declaration["recipes"], section)
+        return section
+
+    def admission_records(self) -> list[dict]:
+        control = Path(self.admission()["control"]) / "attempts"
+        return [json.loads(path.read_text(encoding="utf-8")) for path in sorted(control.glob("*.json"))]
 
     def stand_in(self, relative: str, recipe: str, data=None) -> Path:
         """Put the reviewed recipe's exact source at ``relative``, its data beside it, and declare it."""
@@ -186,11 +198,29 @@ class Tree:
         return outcome
 
 
-def declare_fixture(root: Path, recipes: dict) -> None:
-    """Write the synthetic-fixture declaration of a disposable gate tree (helpers/routine_context.py synthetic_fixture)."""
-    (root / routine_effects.context.SYNTHETIC_DECLARATION).write_text(json.dumps(
-        {"format": routine_effects.context.SYNTHETIC_FORMAT, "root": str(root.resolve()), "recipes": recipes,
-         "purpose": "test_verification_gate_contract.py synthetic gate tree"}), encoding="utf-8")
+def declare_fixture(root: Path, recipes: dict, admission: dict | None = None) -> None:
+    """Write the synthetic-fixture declaration of a disposable gate tree (helpers/routine_context.py synthetic_fixture).
+    v0.8.2 Phase 9B-2: with ``admission``, the tree's synthetic admission authority (helpers/admission.py)."""
+    declaration = {"format": routine_effects.context.SYNTHETIC_FORMAT, "root": str(root.resolve()), "recipes": recipes,
+                   "purpose": "test_verification_gate_contract.py synthetic gate tree"}
+    if admission is not None:
+        declaration["admission"] = admission
+    (root / routine_effects.context.SYNTHETIC_DECLARATION).write_text(json.dumps(declaration), encoding="utf-8")
+
+
+def synthetic_admission(root: Path, control: Path, *, interaction: str = "accept", initialize: bool = True) -> dict:
+    """Give the tree at ``root`` its own synthetic admission authority (v0.8.2 Phase 9B-2): a fresh namespace of the one
+    production lock name and a control directory beside the tree, initialized by the same code an owner's
+    ``--admission-init`` runs. Every test gets its own, so an unresolved attempt of one never blocks another."""
+    declaration = json.loads((root / routine_effects.context.SYNTHETIC_DECLARATION).read_text(encoding="utf-8"))
+    section = {"namespace": os.urandom(6).hex(), "control": str(control), "interaction": interaction}
+    declare_fixture(root, declaration["recipes"], section)
+    if initialize:
+        admission = routine_effects.context.admission_module()
+        authority = admission.synthetic_authority(root)
+        assert authority is not None, "the tree's synthetic admission authority must validate"
+        admission.ControlStore(authority).initialize()
+    return section
 
 
 class Outcome:
@@ -248,6 +278,7 @@ def tree(template_tree, tmp_path_factory) -> Tree:
     instance.outputs = instance.gate / "outputs"
     declared = json.loads((root / routine_effects.context.SYNTHETIC_DECLARATION).read_text(encoding="utf-8"))["recipes"]
     declare_fixture(root, declared)  # the copy is its own tree: the declaration names this one, never the template
+    synthetic_admission(root, base / "adm")  # v0.8.2 Phase 9B-2: its own synthetic authority, beside the tree
     return instance
 
 
@@ -287,6 +318,7 @@ def _with_later_requirement(tree, **overrides) -> None:
 
 def test_later_phase_requirements_are_reported_as_not_run_and_never_as_satisfied(tree):
     _with_later_requirement(tree)
+    tree.commit("a later requirement")  # v0.8.2 Phase 9B-2: a full attempt binds a clean candidate
     outcome = tree.full()
     assert outcome.code == 0, outcome
     later = outcome.check("requirement:later-thing")
@@ -320,6 +352,7 @@ def test_a_full_run_that_did_not_execute_the_gates_own_negative_controls_cannot_
     policy = tree.policy()
     policy["required_self_tests"] = ["files/tests/test_ordinary.py", "files/tests/test_missing_controls.py"]
     tree.write_policy(policy)
+    tree.commit("a self-test that is not there")  # v0.8.2 Phase 9B-2: a full attempt binds a clean candidate
     outcome = tree.full()
     assert outcome.code == 1, outcome
     gate = outcome.check("self-tests")
@@ -330,6 +363,7 @@ def test_a_full_run_that_did_not_execute_the_gates_own_negative_controls_cannot_
 def test_a_later_requirement_made_required_stops_the_pass_until_it_exists(tree):
     """How a phase turns a requirement on: the same list, one flag. Until the check exists the run is NOT RUN."""
     _with_later_requirement(tree, required=True)
+    tree.commit("a required later requirement")  # v0.8.2 Phase 9B-2: a full attempt binds a clean candidate
     outcome = tree.full()
     assert outcome.code == 3 and outcome.results["status"] == "NOT RUN", outcome
 
@@ -357,6 +391,7 @@ def test_a_failing_assertion_setup_or_teardown_fails_and_names_the_stage(tree, s
 
 def test_a_failure_in_a_guarded_group_fails_the_guarded_gate(tree):
     tree.write("files/tests/test_guarded.py", "def test_guarded_bad():\n    assert False, 'GUARDED-RAN'\n")
+    tree.commit("a failing guarded test")  # v0.8.2 Phase 9B-2: a full attempt binds a clean candidate
     outcome = tree.full()
     assert outcome.code == 1, outcome
     assert outcome.check("guarded")["status"] == "FAIL" and "pytest exit 1" in outcome.check("guarded")["detail"]
@@ -661,6 +696,7 @@ def test_a_conftest_that_silently_drops_a_test_is_caught_by_the_full_inventory(t
             if not config.getoption("collectonly"):
                 items[:] = [item for item in items if item.name != "test_two"]
         """))
+    tree.commit("a conftest that drops a test")  # v0.8.2 Phase 9B-2: a full attempt binds a clean candidate
     outcome = tree.full()
     assert outcome.code == 1, outcome
     assert outcome.check("inventory")["status"] == "FAIL" and "test_two" in outcome.check("inventory")["detail"]
@@ -821,6 +857,7 @@ def test_a_guarded_group_without_its_own_report_fails(tree, damage, needle):
             return [sys.executable, {str(fake)!r}, str(report)]
         gate._guarded_command = fake_command
         """)
+    tree.commit("a guarded runner that reports wrongly")  # v0.8.2 Phase 9B-2: a full attempt binds a clean candidate
     outcome = tree.run("--mode", "full", script=launcher)
     assert outcome.code == 1, outcome
     gate = outcome.check("guarded")
@@ -864,9 +901,11 @@ def test_a_module_the_policy_says_is_empty_is_allowed_only_while_that_stays_true
     policy = tree.policy()
     policy["inventory"]["modules_without_tests"] = {"test_harness.py": "a script, not a suite"}
     tree.write_policy(policy)
+    tree.commit("a declared module without tests")  # v0.8.2 Phase 9B-2: a full attempt binds a clean candidate
     outcome = tree.full()
     assert outcome.code == 0, outcome
     tree.write("files/tests/test_harness.py", "def test_now_a_suite():\n    pass\n")
+    tree.commit("the module gains a test")
     outcome = tree.full()
     assert outcome.code == 1, outcome
     assert "remove the entry" in outcome.check("partition")["detail"]
@@ -3686,3 +3725,237 @@ def test_r1_a_passing_focused_run_reconciles_its_requested_scope(tree):
     outcome = tree.focused("files/tests/test_ordinary.py::test_one")
     assert outcome.code == 0, outcome
     assert outcome.check("requested-scope")["status"] == "PASS"
+
+
+# --------------------------------------------------------------------------- #
+# v0.8.2 Phase 9B-2: reduced heavyweight admission at the gate (helpers/admission.py), with synthetic authorities only
+# --------------------------------------------------------------------------- #
+QUALIFY = "files/dev-work/verification-gate/scaling/qualify.py"
+
+
+def _admission_check(outcome) -> dict:
+    return outcome.check("admission")
+
+
+def _qualification_again(tree):
+    return tree.run("--mode", "qualification", "--scenario", "m4b-scaling")
+
+
+def _gate_runstore():
+    sys.path.insert(0, str(GATE_DIR))
+    try:
+        from helpers import runstore  # noqa: PLC0415
+    finally:
+        sys.path.remove(str(GATE_DIR))
+    return runstore
+
+
+def test_9b2_a_scenario_starts_only_inside_one_consumed_admitted_attempt_and_closes_it(tree):
+    """The positive control: one synthetic authorization, one attempt, one admitted stage in its own job, its terminal record
+    naming this very sealed run, the lock released, and the run read back current."""
+    outcome = _qualification(tree, _verdict("PASS"), 0, before=[["admission-probe", "scaling", QUALIFY]])
+    assert outcome.code == 0, outcome
+    check = _admission_check(outcome)
+    assert check["status"] == "PASS" and check["kind"] == "synthetic", check
+    results = outcome.results
+    evidence = results["admission"]
+    assert evidence["format"] == "act-admission/1" and evidence["attempt"] == check["attempt"]
+    assert evidence["identity"]["scope"] == "m4b-scaling" and evidence["identity"]["mode"] == "qualification"
+    assert evidence["identity"]["head"] == results["identity"]["head"] and evidence["identity"]["clean"] is True
+    assert [stage["name"] for stage in evidence["stages"]] == ["qualification"]
+    assert not evidence["stages"][0]["outcome"]["survivors"]
+    [record] = tree.admission_records()
+    assert record["state"] == "closed" and record["terminal"]["cleanup"] == "verified", record
+    assert record["terminal"]["run"] == outcome.directory.name and record["terminal"]["seal"] == results["seal"]
+    assert record["kind"] == "synthetic" and record["authorization"]["interaction"] == "accept"
+    probes = json.loads((outcome.directory / "qualification" / "admission-probe.json").read_text(encoding="utf-8"))
+    if sys.platform == "win32":
+        assert evidence["stages"][0]["outcome"]["job_closed"] is True
+        assert record["lock"]["kernel_name"].startswith("\\BaseNamedObjects\\"), record["lock"]
+        assert probes == [{"effect": "scaling", "entry": QUALIFY, "problems": []}], "the stand-in is inside its admitted stage"
+    status = tree.status(str(outcome.directory), "--require-current")
+    assert status.returncode == 0 and "current: exact" in status.stdout, status.stdout
+
+
+@pytest.mark.parametrize("effect, entry, needle", [
+    ("install", QUALIFY, "does not permit install"),
+    ("scaling", "files/dev-work/verification-gate/qualification/fresh_windows.py", "does not permit the entrypoint"),
+], ids=["another-effect", "another-entrypoint"])
+def test_9b2_a_stage_child_gains_only_its_own_entrypoints_and_effects(tree, effect, entry, needle):
+    outcome = _qualification(tree, _verdict("PASS"), 0, before=[["admission-probe", effect, entry]])
+    assert outcome.code == 0, outcome
+    [probe] = json.loads((outcome.directory / "qualification" / "admission-probe.json").read_text(encoding="utf-8"))
+    assert any(needle in problem for problem in probe["problems"]), probe
+
+
+@pytest.mark.parametrize("interaction, refusal", [("decline", "declined"), ("no-console", "noninteractive"),
+                                                  ("late", "expired")])
+def test_9b2_a_missing_declined_or_expired_authorization_consumes_nothing_and_starts_nothing(tree, interaction, refusal):
+    tree.admission(interaction=interaction)
+    outcome = _qualification(tree, _verdict("PASS"), 0)
+    assert outcome.code == 2, outcome
+    check = _admission_check(outcome)
+    assert check["status"] == "BLOCKED" and check["refusal"] == refusal, check
+    assert not (outcome.directory / "qualification").exists(), "the runner never started"
+    assert tree.admission_records() == [], "nothing was consumed"
+    assert "admission" not in outcome.results
+
+
+def test_9b2_a_full_run_admits_its_stages_and_nothing_starts_without_it(tree):
+    outcome = tree.full()
+    assert outcome.code == 0, outcome
+    stages = [stage["name"] for stage in outcome.results["admission"]["stages"]]
+    assert stages == ["pytest", "guarded"], stages
+    assert [record["state"] for record in tree.admission_records()] == ["closed"]
+    tree.admission(interaction="decline")
+    refused = tree.full()
+    assert refused.code == 2 and _admission_check(refused)["refusal"] == "declined", refused
+    assert "pytest" not in [check["name"] for check in refused.results["checks"]], "no test stage started"
+
+
+def test_9b2_a_dirty_tree_is_never_admitted(tree):
+    """An attempt binds an exact clean candidate: an uncommitted change refuses before anything is displayed or consumed."""
+    tree.write("files/tests/test_ordinary.py", PASSING + "\n# an uncommitted edit\n")
+    outcome = tree.full()
+    assert outcome.code == 2 and _admission_check(outcome)["refusal"] == "identity", outcome
+    assert "not clean" in _admission_check(outcome)["detail"] and tree.admission_records() == []
+
+
+def test_9b2_a_focused_run_needs_and_takes_no_admission(tree):
+    tree.admission(interaction="decline")
+    outcome = tree.focused("files/tests/test_ordinary.py::test_one")
+    assert outcome.code == 0, outcome
+    assert "admission" not in [check["name"] for check in outcome.results["checks"]]
+    assert "admission" not in outcome.results and tree.admission_records() == []
+
+
+#: An inert contender: takes the synthetic lock of a tree's declared authority, says so, waits for stdin to close.
+HOLD_LOCK = """
+import importlib.util, sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("hold_admission", Path(sys.argv[1]) / "helpers" / "admission.py")
+admission = importlib.util.module_from_spec(spec)
+sys.modules["hold_admission"] = admission
+spec.loader.exec_module(admission)
+authority = admission.synthetic_authority(sys.argv[3])
+assert authority is not None and authority.mutex.endswith(sys.argv[2]), authority
+lock = admission.Lock(authority)
+lock.acquire()
+print("held", flush=True)
+sys.stdin.read()
+lock.release()
+"""
+
+
+def test_9b2_a_held_lock_refuses_admission_before_anything_is_consumed(tree):
+    """Another process (an owned inert contender, from this tree's own copy) holds the lock: busy, BLOCKED, nothing consumed
+    or started; with the lock free the same request is admitted."""
+    section = tree.admission()
+    contender = subprocess.Popen([sys.executable, "-c", HOLD_LOCK, str(tree.gate), section["namespace"], str(tree.root)],
+                                 stdout=subprocess.PIPE, stdin=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    try:
+        said = contender.stdout.readline().strip()
+        assert said == "held", f"the contender never took the lock: {said} {contender.stdout.read() if contender.poll() is not None else ''}"
+        outcome = _qualification(tree, _verdict("PASS"), 0)
+        assert outcome.code == 2 and _admission_check(outcome)["refusal"] == "busy", outcome
+        assert tree.admission_records() == [] and not (outcome.directory / "qualification").exists()
+    finally:
+        contender.stdin.close()
+        contender.wait(timeout=30)
+    assert _qualification_again(tree).code == 0, "the control: with the lock free the same request is admitted"
+
+
+def test_9b2_a_killed_gate_leaves_its_attempt_blocking_until_verified_manual_recovery_and_a_new_authorization(tree):
+    """A crash after admission: the gate is killed while its admitted stage works. Its job's kill-on-close ends the stage,
+    the mutex is abandoned, the record stays running and blocks every later start; manual recovery verifies the recorded
+    job is gone, keeps the original record and resolves it; the next start is a new attempt with a new authorization."""
+    started = tree.root / "runner-started"
+    tree.stand_in(QUALIFY, "scenario-runner",
+                  {"runs": 3, "verdict": _verdict("PASS"), "code": 0, "before": [["touch", str(started)], ["sleep", 120]]})
+    policy = tree.policy()
+    policy["scenarios"]["m4b-scaling"]["pass_requires"] = SMALL_PASS
+    tree.write_policy(policy)
+    tree.commit("a runner that is still working")
+    proc = subprocess.Popen([sys.executable, str(tree.gate / "verify.py"), "--mode", "qualification", "--scenario",
+                             "m4b-scaling"], cwd=tree.outside, env=tree.environment(), stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL)
+    try:
+        deadline = time.monotonic() + 90
+        while not started.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert started.exists(), "the runner never started"
+    finally:
+        proc.kill()
+        proc.wait(timeout=30)
+    [crashed] = tree.admission_records()
+    assert crashed["state"] == "running" and crashed["stages"][0]["state"] == "running", crashed
+    blocked = _qualification_again(tree)
+    assert blocked.code == 2 and _admission_check(blocked)["refusal"] == "unresolved", blocked
+    assert crashed["attempt"] in _admission_check(blocked)["detail"]
+    # The killed gate held the mutex's only handle, so the object went with it: the next gate found no lock at all, free and
+    # not abandoned. Only the durable record knew an attempt had not ended (abandonment proper: test_heavyweight_admission).
+    assert _admission_check(blocked)["lock_abandoned"] is False, _admission_check(blocked)
+    assert len(tree.admission_records()) == 1, "a refused start consumed nothing"
+    recovered = tree.run("--admission-recover", crashed["attempt"])
+    if sys.platform != "win32":
+        # Off Windows no stage job exists to prove the stage ended (A5-M is not approved): recovery refuses, nothing changes.
+        assert recovered.code == 2 and "cannot be recovered safely" in recovered.stderr, recovered
+        assert tree.admission_records() == [crashed]
+        return
+    assert recovered.code == 0, recovered
+    [record] = tree.admission_records()
+    assert record["state"] == "recovered" and record["recovery"]["previous_state"] == "running", record
+    assert record["recovery"]["stages"][0]["job_state"] == "gone", record["recovery"]
+    assert record["identity"] == crashed["identity"] and record["stages"] == crashed["stages"], "the original evidence stays"
+    again = tree.run("--admission-recover", crashed["attempt"])
+    assert again.code == 2 and "already recovered" in again.stderr, again
+    after = _qualification(tree, _verdict("PASS"), 0)
+    assert after.code == 0 and _admission_check(after)["attempt"] != crashed["attempt"], after
+
+
+def test_9b2_a_timeout_after_admission_is_a_closed_fail_and_the_next_start_needs_a_new_authorization(tree):
+    """No refund: the admitted stage times out within its budget; the attempt closes FAIL with verified cleanup, and the
+    next start consumes a different attempt."""
+    first = _qualification(tree, _verdict("PASS"), 0, before=[["sleep", 60]],
+                           stage={"timeout_seconds": 3, "stall_seconds": 60})
+    assert first.code == 1, first
+    [record] = tree.admission_records()
+    assert record["state"] == "closed" and record["terminal"]["status"] == "FAIL", record
+    assert record["stages"][0]["outcome"]["ended"] == "timeout", record["stages"]
+    second = _qualification(tree, _verdict("PASS"), 0)
+    assert second.code == 0, second
+    assert _admission_check(second)["attempt"] != record["attempt"] and len(tree.admission_records()) == 2
+
+
+def test_9b2_an_uninitialized_control_directory_refuses_admission_and_is_never_created(tree, tmp_path_factory):
+    missing = tmp_path_factory.mktemp("noadm") / "never-made"
+    tree.admission(control=str(missing))
+    outcome = _qualification(tree, _verdict("PASS"), 0)
+    assert outcome.code == 2 and _admission_check(outcome)["refusal"] == "control-unverified", outcome
+    assert "not initialized" in _admission_check(outcome)["detail"] and not missing.exists(), "no implicit creation"
+
+
+def test_9b2_a_heavyweight_pass_without_admission_evidence_is_historical_and_never_current(qualified_run):
+    """A sealed PASS without an admission section (re-sealed, as a PASS sealed before act-admission/1 would be) stays an
+    authentic record of its own run and is not current qualification."""
+    tree, directory = qualified_run
+    results = json.loads((directory / "results.json").read_text(encoding="utf-8"))
+    del results["admission"]
+    results["seal"] = _gate_runstore().seal_of(results)
+    (directory / "results.json").write_text(json.dumps(results), encoding="utf-8")
+    plain = tree.status(str(directory))
+    assert plain.returncode == 0 and "status: PASS" in plain.stdout, plain.stdout
+    current = tree.status(str(directory), "--require-current")
+    assert current.returncode == 3 and "sealed before act-admission/1" in current.stdout, current.stdout
+
+
+def test_9b2_a_heavyweight_pass_whose_attempt_record_disagrees_is_not_current(qualified_run):
+    tree, directory = qualified_run
+    results = json.loads((directory / "results.json").read_text(encoding="utf-8"))
+    control = Path(tree.admission()["control"]) / "attempts" / f"{results['admission']['attempt']}.json"
+    record = json.loads(control.read_text(encoding="utf-8"))
+    record["terminal"]["run"] = "another-run"
+    record["seal"] = routine_effects.context.admission_module().seal_of(record)
+    control.write_text(json.dumps(record), encoding="utf-8")
+    current = tree.status(str(directory), "--require-current")
+    assert current.returncode == 3 and "names another run" in current.stdout, current.stdout

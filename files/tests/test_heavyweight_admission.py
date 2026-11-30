@@ -1,0 +1,743 @@
+"""Reduced heavyweight admission (v0.8.2 Phase 9B-2, helpers/admission.py): authorization, the machine-wide lock, the
+protected control directory, stage and child binding, interruption and manual recovery, evidence.
+
+Every lock here is a synthetic authority (the one production name plus a test-unique suffix) and every control directory
+lies in this session's basetemp, so nothing reaches the real admission authority. The production identity itself is only
+computed and compared (from two checkout copies), never created. Children are owned, inert Python processes. On macOS the
+Windows mechanisms are not approved (A5-M): those tests assert the BLOCKED answer instead of skipping.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import importlib.util
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+import routine_effects
+from gate_locator import GATE_DIR, REPO_ROOT
+
+WINDOWS = sys.platform == "win32"
+HELPERS = ("admission.py", "routine_context.py", "winproc.py")
+GATE = "files/dev-work/verification-gate/"
+PROBE_ENTRY = GATE + "qualification/probe.py"
+
+#: An inert stage child. Modes: ``stage EFFECT`` and ``node EFFECT NODE`` print the stage problems as JSON; ``root`` runs a
+#: gate root's own check; ``operation EFFECT`` an imported operation's; ``nested EFFECT`` reruns ``stage`` in a grandchild
+#: placed in a nested job of its own (as the qualification's operation jobs are). Starts nothing else.
+PROBE = '''
+import importlib.util, json, subprocess, sys
+from pathlib import Path
+here = Path(__file__).resolve()
+def load(name, stem):
+    spec = importlib.util.spec_from_file_location(name, here.parents[1] / "helpers" / (stem + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+rc = load("probe_rc", "routine_context")
+mode = sys.argv[1]
+if mode == "stage":
+    print(json.dumps(rc.admission_module().stage_problems(sys.argv[2], entry=rc.main_entry())))
+elif mode == "node":
+    print(json.dumps(rc.admission_module().stage_problems(sys.argv[2], node=sys.argv[3])))
+elif mode == "root":
+    rc.refuse_under_routine("qualification/probe.py", "real-app-launch", sys.argv[2:])
+    print("RAN")
+elif mode == "operation":
+    try:
+        rc.check_operation(sys.argv[2], "an imported heavyweight callable")
+        print("RAN")
+    except PermissionError as exc:
+        print("REFUSED", exc)
+elif mode == "nested":
+    winproc = load("probe_winproc", "winproc")
+    job = winproc._Job()
+    child = subprocess.Popen([sys.executable, str(here), "stage", sys.argv[2]], creationflags=winproc.CREATE_SUSPENDED,
+                             stdout=subprocess.PIPE, text=True)
+    job.adopt_and_resume(child)
+    print(child.communicate(timeout=60)[0].strip())
+    job.close()
+'''
+
+
+# --------------------------------------------------------------------------- #
+# Fixtures: a declared synthetic tree carrying copies of the admission helpers
+# --------------------------------------------------------------------------- #
+class Synthetic:
+    def __init__(self, base: Path, *, interaction: str = "accept", namespace: str | None = None,
+                 control: Path | None = None) -> None:
+        self.root = (base / "t").resolve()
+        helpers = self.root / GATE / "helpers"
+        helpers.mkdir(parents=True)
+        for name in HELPERS:
+            shutil.copyfile(GATE_DIR / "helpers" / name, helpers / name)
+        (self.root / GATE / "qualification").mkdir()
+        (self.root / PROBE_ENTRY).write_text(PROBE, encoding="utf-8")
+        self.control = control or (base / "adm").resolve()
+        self.namespace = namespace or os.urandom(6).hex()
+        self.declare(interaction)
+        name = f"adm_{os.urandom(4).hex()}"
+        spec = importlib.util.spec_from_file_location(name, helpers / "admission.py")
+        self.admission = importlib.util.module_from_spec(spec)
+        sys.modules[name] = self.admission
+        spec.loader.exec_module(self.admission)
+
+    def declare(self, interaction: str) -> None:
+        (self.root / routine_effects.context.SYNTHETIC_DECLARATION).write_text(json.dumps(
+            {"format": routine_effects.context.SYNTHETIC_FORMAT, "root": str(self.root), "recipes": {},
+             "admission": {"namespace": self.namespace, "control": str(self.control), "interaction": interaction}}),
+            encoding="utf-8")
+
+    @property
+    def authority(self):
+        authority, why = self.admission.authority_for(self.root)
+        assert authority is not None and authority.kind == "synthetic", why
+        return authority
+
+    def initialize(self):
+        self.admission.ControlStore(self.authority).initialize()
+        return self.authority
+
+    def probe(self, *args, env=None, job=None, timeout: float = 60, replace: bool = False) -> tuple[int, str]:
+        """Run the probe with ``env`` added to this session's environment (or, with ``replace``, as its whole environment)."""
+        argv = [sys.executable, str(self.root / PROBE_ENTRY), *args]
+        environment = dict(env) if replace else {**os.environ, **(env or {})}
+        if job is None:
+            done = subprocess.run(argv, env=environment, capture_output=True, text=True, timeout=timeout)
+            return done.returncode, (done.stdout + done.stderr).strip()
+        log = self.root.parent / f"probe-{os.urandom(3).hex()}.log"
+        result = winproc().run_supervised(argv, log_path=log, cwd=self.root, env=environment, timeout=timeout,
+                                          job_name=job, drain=2, kill_wait=5)
+        text = log.read_text(encoding="utf-8", errors="replace").splitlines()
+        return result.returncode, "\n".join(text[1:]).strip()
+
+
+def winproc():
+    spec = importlib.util.spec_from_file_location("adm_test_winproc", GATE_DIR / "helpers" / "winproc.py")
+    module = sys.modules.get("adm_test_winproc")
+    if module is None:
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["adm_test_winproc"] = module
+        spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def synthetic(tmp_path) -> Synthetic:
+    return Synthetic(tmp_path)
+
+
+def identity(**changes) -> dict:
+    stage = {"name": "qualification", "count": 1, "entrypoints": [PROBE_ENTRY], "effects": ["real-app-launch"],
+             "nodes": {"files/tests/test_x.py::test_heavy": ["real-app-launch"]},
+             "budget": {"timeout_seconds": 60, "stall_seconds": 30, "drain_seconds": 2, "kill_wait_seconds": 5}}
+    value = {"contract": "act-admission/1", "head": "a" * 40, "tree": "b" * 40, "clean": True, "fingerprint": "c" * 64,
+             "policy_digest": "d" * 64, "plan_digest": "e" * 64, "platform": "win32/AMD64", "mode": "qualification",
+             "scope": "m4b-scaling", "scenario_contract": {"pass_requires": "f" * 64, "semantics": "fresh-windows/4",
+                                                           "expectation_kind": "optional-engines-assets/1"},
+             "expectation": "0" * 64, "effects": ["real-app-launch"], "network": None, "stages": [stage],
+             "deadline_seconds": 70}
+    value.update(changes)
+    return value
+
+
+def admit(synthetic: Synthetic, value=None, *, revalidated=None):
+    value = value or identity()
+    return synthetic.admission.admit(synthetic.authority, value, lambda: revalidated or value)
+
+
+# --------------------------------------------------------------------------- #
+# A. Authorization
+# --------------------------------------------------------------------------- #
+def test_one_authorization_admits_one_attempt_whose_record_is_consumed_exclusively(synthetic):
+    synthetic.initialize()
+    attempt = admit(synthetic)
+    try:
+        record = synthetic.admission.ControlStore(synthetic.authority).read(attempt.id)
+        assert record["state"] == "admitted" and record["kind"] == "synthetic" and record["digest"] == \
+            synthetic.admission.digest_of(identity())
+        assert synthetic.admission.held_permits("real-app-launch") and not synthetic.admission.held_permits("install")
+        with pytest.raises(synthetic.admission.Refused) as replay:
+            attempt.store.consume(dict(record))
+        assert replay.value.kind == "replayed"
+    finally:
+        attempt.interrupt("test end")
+    assert not synthetic.admission.held_permits("real-app-launch"), "a finished attempt permits nothing"
+
+
+@pytest.mark.parametrize("field, value", [
+    ("head", "9" * 40), ("tree", "8" * 40), ("fingerprint", "7" * 64), ("policy_digest", "6" * 64),
+    ("plan_digest", "5" * 64), ("platform", "darwin/arm64"), ("scope", "fresh-windows"), ("mode", "full"),
+    ("effects", ["real-app-launch", "install"]), ("network", "online-setup"), ("expectation", "1" * 64),
+    ("scenario_contract", {"pass_requires": "2" * 64, "semantics": "fresh-windows/3", "expectation_kind": None}),
+    ("deadline_seconds", 7000)])
+def test_a_change_to_any_bound_field_after_authorization_is_refused_and_consumes_nothing(synthetic, field, value):
+    synthetic.initialize()
+    with pytest.raises(synthetic.admission.Refused) as refused:
+        admit(synthetic, revalidated=identity(**{field: value}))
+    assert refused.value.kind == "mismatch" and field in str(refused.value)
+    assert synthetic.admission.ControlStore(synthetic.authority).records() == []
+
+
+def test_a_changed_stage_scope_or_budget_is_a_mismatch(synthetic):
+    synthetic.initialize()
+    changed = identity()
+    changed["stages"] = [dict(changed["stages"][0], budget={**changed["stages"][0]["budget"], "timeout_seconds": 6000})]
+    with pytest.raises(synthetic.admission.Refused) as refused:
+        admit(synthetic, revalidated=changed)
+    assert refused.value.kind == "mismatch" and "stages" in str(refused.value)
+
+
+@pytest.mark.parametrize("changes, needle", [({"clean": False}, "not clean"), ({"head": None}, "exact HEAD"),
+                                             ({"contract": "act-admission/0"}, "contract")])
+def test_an_inadmissible_identity_is_refused_before_anything_is_displayed(synthetic, changes, needle):
+    synthetic.initialize()
+    with pytest.raises(synthetic.admission.Refused) as refused:
+        admit(synthetic, identity(**changes))
+    assert refused.value.kind == "identity" and needle in str(refused.value)
+
+
+def test_the_console_authorization_reads_only_the_exact_challenge_from_a_real_console(synthetic):
+    adm = synthetic.admission
+    value = identity()
+    out = io.StringIO()
+    with pytest.raises(adm.Refused) as refused:
+        adm.console_confirm(value, "a" * 32, stdin=io.StringIO("ADMIT aaaaaa\n"), stdout=out, console=lambda: False)
+    assert refused.value.kind == "noninteractive" and out.getvalue() == "", "nothing is displayed without a console"
+    with pytest.raises(adm.Refused) as refused:
+        adm.console_confirm(value, "a" * 32, stdin=io.StringIO("yes\n"), stdout=out, console=lambda: True)
+    assert refused.value.kind == "declined"
+    clock = iter([1000.0, 1000.0 + adm.AUTHORIZATION_SECONDS + 1])
+    with pytest.raises(adm.Refused) as refused:
+        adm.console_confirm(value, "a" * 32, stdin=io.StringIO("ADMIT aaaaaa\n"), stdout=io.StringIO(),
+                            console=lambda: True, clock=lambda: next(clock))
+    assert refused.value.kind == "expired"
+    shown = io.StringIO()
+    confirmation = adm.console_confirm(value, "a" * 32, stdin=io.StringIO("ADMIT aaaaaa\n"), stdout=shown,
+                                       console=lambda: True)
+    assert confirmation.kind == "owner" and confirmation.digest == adm.digest_of(value)
+    text = shown.getvalue()
+    for fact in ("a" * 40, "b" * 40, "m4b-scaling", "real-app-launch", "win32/AMD64", "qualification (real-app-launch; 60 s)"):
+        assert fact in text, fact
+
+
+def test_this_test_process_has_no_console_so_a_production_authorization_is_refused_here(synthetic):
+    """The agent-shell case: pytest's stdin is not a console, so the production authority's one route refuses."""
+    adm = synthetic.admission
+    assert adm.console_input() is False
+    production = adm.make_authority()
+    with pytest.raises(adm.Refused) as refused:
+        adm.confirm_for(production, identity(), "a" * 32)
+    assert refused.value.kind == "noninteractive"
+
+
+# --------------------------------------------------------------------------- #
+# B. The authority and machine-wide serialization
+# --------------------------------------------------------------------------- #
+def test_every_checkout_copy_computes_the_same_production_authority_and_the_synthetic_one_differs_only_by_its_suffix(
+        tmp_path, synthetic):
+    copies = []
+    for index in range(2):
+        folder = tmp_path / f"checkout{index}" / "files" / "dev-work" / "verification-gate" / "helpers"
+        folder.mkdir(parents=True)
+        for name in HELPERS:
+            shutil.copyfile(GATE_DIR / "helpers" / name, folder / name)
+        spec = importlib.util.spec_from_file_location(f"adm_copy_{index}_{os.urandom(3).hex()}", folder / "admission.py")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        copies.append(module)
+    production = [module.make_authority() for module in copies]
+    facts = [(item.kind, item.mutex, item.control, item.anchor) for item in production]
+    assert facts[0] == facts[1], "one authority for every checkout"
+    assert production[0].mutex == "Global\\ACT-Dev-Heavyweight-Admission-1"
+    assert Path(production[0].control) == Path("C:/ACT-Dev/files/dev-work/heavyweight-admission")
+    assert all(not str(production[0].control).lower().startswith(str(tmp_path).lower()) for _ in copies), \
+        "never relative to the checkout that computes it"
+    found = copies[0].production_authority()
+    assert (found is not None and (found.mutex, found.control) == (production[0].mutex, production[0].control)) is WINDOWS
+    synthetic_authority = synthetic.authority
+    assert synthetic_authority.mutex == production[0].mutex + "-synthetic-" + synthetic.namespace
+    assert synthetic_authority.kind == "synthetic" and synthetic_authority.control == synthetic.control
+    assert copies[0].expected_kernel_name(production[0].mutex) == "\\BaseNamedObjects\\ACT-Dev-Heavyweight-Admission-1"
+
+
+def test_outside_a_declared_fixture_there_is_no_synthetic_or_checkout_local_authority(synthetic):
+    adm = synthetic.admission
+    (synthetic.root / routine_effects.context.SYNTHETIC_DECLARATION).write_text(json.dumps(
+        {"format": routine_effects.context.SYNTHETIC_FORMAT, "root": str(synthetic.root), "recipes": {}}), encoding="utf-8")
+    authority, why = adm.authority_for(synthetic.root)
+    assert authority is None and "declares no valid synthetic admission authority" in why
+    for control in (str(synthetic.root / "inside-the-tree"), "relative/path", str(REPO_ROOT / "files" / "run-temp" / "x"),
+                    str(adm.PRODUCTION_CONTROL), str(adm.PRODUCTION_CONTROL / "attempts")):
+        synthetic.control = Path(control)
+        synthetic.declare("accept")
+        assert adm.synthetic_authority(synthetic.root) is None, control
+    unmarked = {key: value for key, value in os.environ.items() if key != routine_effects.CONTEXT_ENV}
+    authority, why = adm.authority_for(synthetic.root, unmarked)
+    assert (authority == adm.make_authority()) if WINDOWS else (authority is None and "A5-M" in why)
+
+
+HOLDER = '''
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("holder_admission", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+sys.modules["holder_admission"] = module
+spec.loader.exec_module(module)
+lock = module.Lock(module.synthetic_authority(sys.argv[2]))
+try:
+    lock.acquire()
+except module.Refused as exc:
+    print("REFUSED", exc.kind, flush=True)
+    sys.exit(3)
+print("held", lock.abandoned, flush=True)
+if sys.argv[3] == "wait":
+    sys.stdin.read()
+    print(lock.release(), flush=True)
+'''
+
+
+def _holder(tree: Synthetic, mode: str, *, shell: bool = False) -> subprocess.Popen:
+    script = tree.root.parent / "holder.py"
+    script.write_text(HOLDER, encoding="utf-8")
+    argv = [sys.executable, str(script), str(tree.root / GATE / "helpers" / "admission.py"), str(tree.root), mode]
+    if shell and WINDOWS:  # another process context: started through cmd.exe, not straight from this interpreter
+        argv = ["cmd.exe", "/d", "/c", subprocess.list2cmdline(argv)]
+    return subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+
+def test_two_checkout_copies_sharing_one_authority_exclude_each_other_natively(tmp_path):
+    """The cross-checkout control: two separate trees (each with its own copy of the helpers) declare one shared authority;
+    a holder started from the first excludes the second, started through another shell, until it releases."""
+    first = Synthetic(tmp_path / "one")
+    second = Synthetic(tmp_path / "two", namespace=first.namespace, control=first.control)
+    assert first.authority.mutex == second.authority.mutex and first.root != second.root
+    holder = _holder(first, "wait")
+    try:
+        assert holder.stdout.readline().split()[0] == "held"
+        contender = _holder(second, "once", shell=True)
+        assert contender.communicate(timeout=60)[0].split()[:2] == ["REFUSED", "busy"]
+    finally:
+        holder.stdin.close()
+        assert "'released': True" in holder.communicate(timeout=60)[0]
+    contender = _holder(second, "once", shell=True)
+    assert contender.communicate(timeout=60)[0].split()[0] == "held", "the control: free again, the second may take it"
+
+
+@pytest.mark.skipif(not WINDOWS, reason="Windows behaviour")
+def test_an_abandoned_lock_is_seen_as_abandoned_by_a_later_holder_and_still_refused_while_an_attempt_is_unresolved(
+        synthetic):
+    """A holder dies holding the mutex while another handle keeps the object alive: the next acquirer is told it was
+    abandoned. The abandonment itself admits nothing: an unresolved record still refuses."""
+    synthetic.initialize()
+    adm = synthetic.admission
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenMutexW.restype = ctypes.c_void_p
+    kernel32.OpenMutexW.argtypes = [ctypes.c_ulong, ctypes.c_int, ctypes.c_wchar_p]
+    holder = _holder(synthetic, "wait")
+    keeper = None
+    try:
+        assert holder.stdout.readline().split()[0] == "held"
+        keeper = kernel32.OpenMutexW(0x00100000, False, synthetic.authority.mutex)  # SYNCHRONIZE: keeps the object alive
+        assert keeper
+        holder.kill()
+        holder.wait(timeout=30)
+        stale = adm.Lock(synthetic.authority)
+        assert stale.acquire()["abandoned"] is True
+        stale.release()
+        attempt = admit(synthetic)
+        attempt.interrupt("simulated crash after admission")
+        with pytest.raises(adm.Refused) as refused:
+            admit(synthetic)
+        assert refused.value.kind == "unresolved" and attempt.id in str(refused.value)
+    finally:
+        if keeper:
+            kernel32.CloseHandle(ctypes.c_void_p(keeper))
+        if holder.poll() is None:
+            holder.kill()
+
+
+@pytest.mark.skipif(not WINDOWS, reason="Windows behaviour")
+def test_a_squatted_lock_name_is_refused_never_used(synthetic):
+    """The name already belongs to something this design did not create: a mutex with a permissive descriptor, one this
+    account may not modify, or another kind of object. Each refuses; none is used or replaced."""
+    adm = synthetic.admission
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32.CreateMutexW.restype = kernel32.CreateEventW.restype = ctypes.c_void_p
+    kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+    kernel32.CreateEventW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_wchar_p]
+
+    class SA(ctypes.Structure):
+        _fields_ = [("n", ctypes.c_ulong), ("sd", ctypes.c_void_p), ("inherit", ctypes.c_int)]
+
+    def squat(sddl: str):
+        pointer = ctypes.c_void_p()
+        assert advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, 1, ctypes.byref(pointer), None)
+        attributes = SA(ctypes.sizeof(SA), pointer, 0)
+        return kernel32.CreateMutexW(ctypes.byref(attributes), False, synthetic.authority.mutex)
+
+    sid = adm.current_user_sid()
+    cases = [("D:(A;;0x1f0001;;;WD)", "lock-unverified", "grants access"),
+             (f"D:(A;;0x100000;;;{sid})", "lock-unavailable", "access denied")]
+    for sddl, kind, needle in cases:
+        synthetic.namespace = os.urandom(6).hex()
+        synthetic.declare("accept")
+        handle = squat(sddl)
+        assert handle
+        try:
+            with pytest.raises(adm.Refused) as refused:
+                adm.Lock(synthetic.authority).acquire()
+            assert refused.value.kind == kind and needle in str(refused.value), (sddl, refused.value)
+        finally:
+            kernel32.CloseHandle(ctypes.c_void_p(handle))
+    synthetic.namespace = os.urandom(6).hex()
+    synthetic.declare("accept")
+    event = kernel32.CreateEventW(None, True, False, synthetic.authority.mutex)
+    try:
+        with pytest.raises(adm.Refused) as refused:
+            adm.Lock(synthetic.authority).acquire()
+        assert refused.value.kind == "lock-unavailable" and "another kind of object" in str(refused.value)
+    finally:
+        kernel32.CloseHandle(ctypes.c_void_p(event))
+    with pytest.raises(adm.Refused) as refused:
+        adm.expected_kernel_name("Local\\ACT-Dev-Heavyweight-Admission-1")
+    assert "not in the global namespace" in str(refused.value)
+
+
+# --------------------------------------------------------------------------- #
+# B (continued). The protected control directory
+# --------------------------------------------------------------------------- #
+def test_the_control_directory_is_created_once_explicitly_and_verified_before_every_use(synthetic):
+    adm = synthetic.admission
+    store = adm.ControlStore(synthetic.authority)
+    with pytest.raises(adm.Refused) as refused:
+        store.verify()
+    assert refused.value.kind == "control-unverified" and "not initialized" in str(refused.value)
+    with pytest.raises(adm.Refused) as refused:
+        admit(synthetic)
+    assert refused.value.kind == "control-unverified" and not synthetic.control.exists(), "never created implicitly"
+    synthetic.initialize()
+    store.verify()
+    with pytest.raises(adm.Refused) as refused:
+        store.initialize()
+    assert refused.value.kind == "control-exists", "an existing directory is verified, never replaced"
+
+
+def _damage_cases():
+    def stray(store):
+        (store.root / "notes.txt").write_text("x", encoding="utf-8")
+
+    def authority_file(store):
+        (store.root / "authority.json").write_text('{"format": "act-admission-authority/1"}', encoding="utf-8")
+
+    def unprotected(store):
+        shutil.rmtree(store.root)
+        store.root.mkdir()  # inherits the parent's access list: not the protected directory
+        (store.root / "attempts").mkdir()
+        record = {"format": "act-admission-authority/1", "mutex": store.authority.mutex, "kind": "synthetic"}
+        record["seal"] = sys.modules[store.__class__.__module__].seal_of(record)
+        (store.root / "authority.json").write_text(json.dumps(record), encoding="utf-8")
+
+    cases = [("a stray file", stray, "holds"), ("a rewritten authority file", authority_file, "does not name")]
+    if WINDOWS:
+        cases.append(("an unprotected directory", unprotected, "not protected"))
+    return cases
+
+
+@pytest.mark.parametrize("damage, needle", [(case[1], case[2]) for case in _damage_cases()],
+                         ids=[case[0] for case in _damage_cases()])
+def test_a_damaged_control_directory_refuses_admission(synthetic, damage, needle):
+    adm = synthetic.admission
+    synthetic.initialize()
+    damage(adm.ControlStore(synthetic.authority))
+    with pytest.raises(adm.Refused) as refused:
+        admit(synthetic)
+    assert refused.value.kind == "control-unverified" and needle in str(refused.value), refused.value
+
+
+@pytest.mark.skipif(not WINDOWS, reason="Windows behaviour")
+def test_a_junction_on_the_control_path_refuses(tmp_path):
+    import _winapi
+
+    real = tmp_path / "elsewhere"
+    real.mkdir()
+    link = tmp_path / "via"
+    _winapi.CreateJunction(str(real), str(link))
+    synthetic = Synthetic(tmp_path / "tree", control=link / "adm")
+    with pytest.raises(synthetic.admission.Refused) as refused:
+        synthetic.admission.ControlStore(synthetic.authority).initialize()
+    assert "link or junction" in str(refused.value)
+
+
+@pytest.mark.parametrize("plant, needle", [
+    (lambda attempts: (attempts / ("0" * 32 + ".json")).write_text("{ not json", encoding="utf-8"), "malformed"),
+    (lambda attempts: (attempts / ("1" * 32 + ".json.next")).write_text("{}", encoding="utf-8"), "interrupted record update"),
+    (lambda attempts: (attempts / "stray.txt").write_text("x", encoding="utf-8"), "not an attempt record"),
+], ids=["malformed-record", "interrupted-update", "stray-file"])
+def test_missing_malformed_or_unknown_records_block_every_later_attempt(synthetic, plant, needle):
+    synthetic.initialize()
+    plant(synthetic.control / "attempts")
+    with pytest.raises(synthetic.admission.Refused) as refused:
+        admit(synthetic)
+    assert refused.value.kind == "unresolved" and needle in str(refused.value), refused.value
+
+
+def test_an_edited_record_is_malformed_and_blocks(synthetic):
+    synthetic.initialize()
+    attempt = admit(synthetic)
+    attempt.close("run", "seal", "PASS")
+    path = synthetic.control / "attempts" / f"{attempt.id}.json"
+    record = json.loads(path.read_text(encoding="utf-8"))
+    record["state"] = "closed"
+    record["identity"]["scope"] = "fresh-windows"  # unsealed edit
+    path.write_text(json.dumps(record), encoding="utf-8")
+    with pytest.raises(synthetic.admission.Refused) as refused:
+        admit(synthetic)
+    assert "seal does not match" in str(refused.value)
+
+
+# --------------------------------------------------------------------------- #
+# C. Owned execution: roots, operations and stage children
+# --------------------------------------------------------------------------- #
+def _unmarked() -> dict:
+    return {key: value for key, value in os.environ.items() if not key.startswith("ACT_VERIFY")}
+
+
+def test_clearing_the_routine_marker_gives_a_gate_root_or_an_imported_operation_no_authority(synthetic):
+    """Outside routine verification, a root the gate's stages start and an imported heavyweight operation refuse without an
+    admitted stage binding (here the production authority answers, read-only); a data-only invocation still works."""
+    env = _unmarked()
+    code, text = synthetic.probe("root", env=env, replace=True)
+    assert code == 2 and "outside an admitted heavyweight attempt" in text and "RAN" not in text, text
+    code, text = synthetic.probe("root", "--help", env=env, replace=True)
+    assert code == 0 and text == "RAN", "the control: a data-only shape needs no admission"
+    code, text = synthetic.probe("operation", "real-app-launch", env=env, replace=True)
+    assert text.startswith("REFUSED") and "outside an admitted heavyweight attempt" in text, text
+    copied = {**env, "ACT_ADMISSION_STAGE": f"{'a' * 32}/0/{'b' * 16}"}
+    code, text = synthetic.probe("root", env=copied, replace=True)
+    assert code == 2 and "RAN" not in text, "a made-up binding is no authority either"
+
+
+def test_under_the_routine_marker_a_root_refuses_whatever_binding_it_carries(synthetic):
+    code, text = synthetic.probe("root", env={"ACT_ADMISSION_STAGE": f"{'a' * 32}/0/{'b' * 16}"})
+    assert code == 2 and "inside routine verification" in text, text
+
+
+def _bound(synthetic, value=None):
+    synthetic.initialize()
+    attempt = admit(synthetic, value)
+    binding = attempt.bind_stage("qualification")
+    return attempt, binding
+
+
+def test_a_child_inside_its_admitted_stage_job_is_admitted_and_the_same_binding_outside_it_is_not(synthetic):
+    attempt, binding = _bound(synthetic)
+    try:
+        if not WINDOWS:
+            code, text = synthetic.probe("stage", "real-app-launch", env=binding.env)
+            assert json.loads(text) == ["no stage binding is proved on this platform (A5-M)"]
+            return
+        code, text = synthetic.probe("stage", "real-app-launch", env=binding.env, job=binding.job)
+        assert code == 0 and json.loads(text) == [], text
+        code, text = synthetic.probe("nested", "real-app-launch", env=binding.env, job=binding.job)
+        assert code == 0 and json.loads(text) == [], "a nested operation job inside the stage is still inside it"
+        code, text = synthetic.probe("node", "real-app-launch", "files/tests/test_x.py::test_heavy[case]",
+                                     env=binding.env, job=binding.job)
+        assert json.loads(text) == [], "a permitted node (and its parameters) inside the stage"
+        code, text = synthetic.probe("node", "real-app-launch", "files/tests/test_x.py::test_other", env=binding.env,
+                                     job=binding.job)
+        assert any("does not permit real-app-launch for" in problem for problem in json.loads(text)), text
+        code, text = synthetic.probe("stage", "install", env=binding.env, job=f"{binding.job}x")
+        problems = json.loads(text)
+        assert any("does not permit install" in problem for problem in problems), text
+        code, text = synthetic.probe("stage", "real-app-launch", env=binding.env)
+        assert any("cannot be opened" in problem for problem in json.loads(text)), "the stage's job ended with its stage"
+        # The same binding copied to a process outside a live stage job: the job exists, this process is not in it.
+        job = winproc()._Job(binding.job)
+        member = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],
+                                  creationflags=winproc().CREATE_SUSPENDED)
+        try:
+            job.adopt_and_resume(member)
+            code, text = synthetic.probe("stage", "real-app-launch", env=binding.env)
+            assert any("not inside stage 0's job" in problem for problem in json.loads(text)), text
+        finally:
+            job.terminate()
+            member.wait(timeout=30)
+            job.close()
+    finally:
+        attempt.interrupt("test end")
+
+
+@pytest.mark.parametrize("tamper, needle", [
+    ("nonce", "copied or replayed binding"), ("ended", "is ended, not running"), ("deadline", "past its admitted deadline"),
+    ("finished", "is interrupted, not running")])
+def test_a_replayed_ended_late_or_finished_binding_is_refused_even_inside_a_job_of_the_same_name(synthetic, tamper, needle):
+    attempt, binding = _bound(synthetic)
+    env = dict(binding.env)
+    try:
+        if tamper == "nonce":
+            env["ACT_ADMISSION_STAGE"] = env["ACT_ADMISSION_STAGE"][:-16] + "0" * 16
+        elif tamper == "ended":
+            attempt.stage_ended(binding, {"ended": "exited", "returncode": 0, "survivors": [], "job_closed": True})
+        elif tamper == "deadline":
+            attempt.record["stages"][0]["deadline_at"] = "2000-01-01T00:00:00Z"
+            attempt.store.update(attempt.record)
+        else:
+            attempt.interrupt("finished before the replay")
+        code, text = synthetic.probe("stage", "real-app-launch", env=env, job=binding.job if WINDOWS else None)
+        assert any(needle in problem for problem in json.loads(text)), text
+    finally:
+        attempt.interrupt("test end")
+
+
+def test_a_stage_outside_the_admitted_scope_or_count_never_binds(synthetic):
+    attempt, _binding = _bound(synthetic)
+    try:
+        for name in ("pytest", "qualification"):
+            with pytest.raises(synthetic.admission.Refused) as refused:
+                attempt.bind_stage(name)
+            assert refused.value.kind == "scope", name
+    finally:
+        attempt.interrupt("test end")
+
+
+def test_the_routine_guard_admits_no_declared_boundary_without_a_bound_stage(monkeypatch):
+    monkeypatch.setenv("PYTEST_CURRENT_TEST", "files/tests/test_x.py::test_heavy (call)")
+    assert routine_effects.admitted("real-app-launch") is False
+    monkeypatch.setenv("ACT_ADMISSION_STAGE", f"{'a' * 32}/0/{'b' * 16}")
+    assert routine_effects.admitted("real-app-launch") is False, "a made-up binding admits nothing"
+    with routine_effects.expected_refusals("real-app-launch"):
+        with pytest.raises(routine_effects.EffectRefused):
+            routine_effects.require("real-app-launch", "a synthetic negative control")
+
+
+# --------------------------------------------------------------------------- #
+# D. Interruption, cleanup and manual recovery
+# --------------------------------------------------------------------------- #
+def test_an_interruption_after_consumption_but_before_any_stage_blocks_until_recovery_and_is_never_refunded(synthetic):
+    adm = synthetic.admission
+    synthetic.initialize()
+    attempt = admit(synthetic)
+    attempt.interrupt("failed before the stage started")
+    record = adm.ControlStore(synthetic.authority).read(attempt.id)
+    assert record["state"] == "interrupted" and record["stages"] == [] and record["terminal"] is None
+    with pytest.raises(adm.Refused) as refused:
+        admit(synthetic)
+    assert refused.value.kind == "unresolved"
+    disposition = adm.recover(synthetic.authority, attempt.id)
+    assert disposition["previous_state"] == "interrupted" and disposition["stages"] == []
+    again = admit(synthetic)
+    try:
+        assert again.id != attempt.id, "a new attempt, from a new authorization"
+    finally:
+        again.close("run", "seal", "PASS")
+
+
+def test_unverified_cleanup_leaves_the_attempt_unresolved(synthetic):
+    adm = synthetic.admission
+    attempt, binding = _bound(synthetic)
+    attempt.stage_ended(binding, {"ended": "exited", "returncode": 0, "survivors": [{"pid": 1, "image": "x"}],
+                                  "job_closed": True})
+    attempt.close("run", "seal", "PASS")
+    record = adm.ControlStore(synthetic.authority).read(attempt.id)
+    assert record["state"] == "unresolved" and record["terminal"]["cleanup"] == "unresolved"
+    assert "owned survivor" in record["terminal"]["doubts"][0]
+    with pytest.raises(adm.Refused) as refused:
+        admit(synthetic)
+    assert refused.value.kind == "unresolved"
+
+
+@pytest.mark.skipif(not WINDOWS, reason="Windows behaviour")
+def test_recovery_refuses_while_a_recorded_stage_job_still_holds_a_process_and_never_touches_a_bystander(synthetic):
+    """Manual recovery judges the job the record names, never a pid or an image name: while it still holds a process the
+    recovery refuses and changes nothing; an unrelated python process (the same image) is never touched; once the job is
+    gone the attempt is recovered with its original evidence kept."""
+    adm = synthetic.admission
+    attempt, binding = _bound(synthetic)
+    attempt.interrupt("the gate stopped while its stage still ran")
+    bystander = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)"])
+    job = winproc()._Job(binding.job)
+    sleeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)"],
+                               creationflags=winproc().CREATE_SUSPENDED)
+    try:
+        job.adopt_and_resume(sleeper)
+        with pytest.raises(adm.Refused) as refused:
+            adm.recover(synthetic.authority, attempt.id)
+        assert refused.value.kind == "unsafe" and "is active with" in str(refused.value)
+        assert adm.ControlStore(synthetic.authority).read(attempt.id)["state"] == "interrupted", "nothing was changed"
+        job.terminate()
+        sleeper.wait(timeout=30)
+        assert job.close() is True
+        disposition = adm.recover(synthetic.authority, attempt.id)
+        assert disposition["stages"][0]["job_state"] == "gone"
+        assert bystander.poll() is None, "an unrelated process of the same image is untouched"
+        record = adm.ControlStore(synthetic.authority).read(attempt.id)
+        assert record["state"] == "recovered" and record["stages"][0]["nonce"] == binding.nonce
+    finally:
+        bystander.kill()
+        bystander.wait(timeout=30)
+        if sleeper.poll() is None:
+            sleeper.kill()
+        job.close()
+
+
+def test_recovery_of_a_resolved_or_unknown_attempt_refuses(synthetic):
+    adm = synthetic.admission
+    synthetic.initialize()
+    attempt = admit(synthetic)
+    attempt.close("run", "seal", "PASS")
+    for target, kind in ((attempt.id, "resolved"), ("f" * 32, "malformed"), ("not-an-id", "malformed")):
+        with pytest.raises(adm.Refused) as refused:
+            adm.recover(synthetic.authority, target)
+        assert refused.value.kind == kind, target
+
+
+# --------------------------------------------------------------------------- #
+# E. Evidence
+# --------------------------------------------------------------------------- #
+def _sealed(synthetic):
+    attempt, binding = _bound(synthetic)
+    attempt.stage_ended(binding, {"ended": "exited", "returncode": 0, "survivors": [], "job_closed": True})
+    value = identity()
+    results = {"mode": "qualification", "status": "PASS", "run_id": "run-1", "admission": attempt.evidence(),
+               "identity": {"start": {"head": value["head"], "sha256": value["fingerprint"]}},
+               "qualification": {"ran": {"m4b-scaling": "PASS"}}}
+    results["seal"] = "s" * 64
+    attempt.close("run-1", results["seal"], "PASS")
+    return results
+
+
+def test_admission_evidence_establishes_a_current_heavyweight_pass_only_when_complete_and_agreeing(synthetic):
+    adm = synthetic.admission
+    results = _sealed(synthetic)
+    authority = synthetic.authority
+    assert adm.evidence_problems(results, synthetic_ok=True, authority=authority) == []
+    assert any("not an owner's authorization" in p for p in adm.evidence_problems(results, synthetic_ok=False,
+                                                                                  authority=authority))
+    damages = {
+        "another HEAD": lambda r: r["identity"]["start"].update(head="9" * 40),
+        "another scenario": lambda r: r["qualification"].update(ran={"fresh-windows": "PASS"}),
+        "an unended stage": lambda r: r["admission"]["stages"][0].update(state="running"),
+        "survivors": lambda r: r["admission"]["stages"][0]["outcome"].update(survivors=[{"pid": 1}]),
+        "an edited identity": lambda r: r["admission"]["identity"].update(network="online-setup"),
+        "another run": lambda r: r.update(run_id="run-2"),
+        "no stages": lambda r: r["admission"].update(stages=[]),
+    }
+    for name, damage in damages.items():
+        damaged = json.loads(json.dumps(results))
+        damage(damaged)
+        assert adm.evidence_problems(damaged, synthetic_ok=True, authority=authority), name
+    historical = {key: value for key, value in results.items() if key != "admission"}
+    assert "sealed before act-admission/1" in adm.evidence_problems(historical, synthetic_ok=True, authority=authority)[0]
+    assert adm.evidence_problems({**historical, "mode": "focused"}, synthetic_ok=False, authority=None) == [], \
+        "routine evidence is not judged by admission"
+    assert adm.evidence_problems({**historical, "status": "FAIL"}, synthetic_ok=False, authority=None) == []

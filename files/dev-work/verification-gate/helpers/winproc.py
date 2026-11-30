@@ -92,9 +92,10 @@ class JobUnavailable(OSError):
 
 
 class _Job:
-    """One kill-on-close Job Object over a child started suspended. Windows only."""
+    """One kill-on-close Job Object over a child started suspended. Windows only. ``name`` (v0.8.2 Phase 9B-2) names the job
+    of an admitted stage so its members can prove membership; an existing object of that name is refused, never joined."""
 
-    def __init__(self) -> None:
+    def __init__(self, name: str | None = None) -> None:
         import ctypes.wintypes as w
 
         self._w = w
@@ -115,10 +116,14 @@ class _Job:
         self._ntdll.NtResumeProcess.argtypes = [w.HANDLE]
         self._ntdll.NtResumeProcess.restype = ctypes.c_long
         self._info_class = self._limit_information_type()
-        handle = kernel32.CreateJobObjectW(None, None)
+        handle = kernel32.CreateJobObjectW(None, name)
+        error = ctypes.get_last_error()
         if not handle:
-            raise JobUnavailable(f"CreateJobObject failed: error {ctypes.get_last_error()}")
+            raise JobUnavailable(f"CreateJobObject failed: error {error}")
         self.handle = handle
+        if name is not None and error == 183:  # ERROR_ALREADY_EXISTS: someone else's object, never this stage's
+            self.close()
+            raise JobUnavailable(f"a job named {name} already exists")
         info = self._info_class()
         info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
         if not kernel32.SetInformationJobObject(handle, _JobObjectExtendedLimitInformation, ctypes.byref(info),
@@ -186,10 +191,13 @@ class _Job:
     def terminate(self) -> None:
         self._kernel32.TerminateJobObject(self.handle, STOPPED_EXIT_CODE)
 
-    def close(self) -> None:
-        if self.handle:
-            self._kernel32.CloseHandle(self.handle)
-            self.handle = None
+    def close(self) -> bool | None:
+        """Close the job (kill-on-close ends whatever it still holds). The kernel's answer, or None when already closed."""
+        if not self.handle:
+            return None
+        closed = bool(self._kernel32.CloseHandle(self.handle))
+        self.handle = None
+        return closed
 
 
 def _image_name(pid: int) -> str:
@@ -232,6 +240,8 @@ class ChildResult:
     survivors: list[dict] = field(default_factory=list)
     peak_memory_bytes: int | None = None
     start_error: str | None = None
+    #: v0.8.2 Phase 9B-2: CloseHandle's answer for the stage's job (None: no job, or it was never opened).
+    job_closed: bool | None = None
 
     @property
     def clean(self) -> bool:
@@ -242,7 +252,7 @@ class ChildResult:
                 "seconds": round(self.seconds, 3), "ownership": self.ownership,
                 "error_mode_at_launch": self.error_mode_at_launch, "owned_remaining": self.remaining,
                 "owned_survivors": self.survivors, "peak_memory_bytes": self.peak_memory_bytes,
-                "start_error": self.start_error}
+                "start_error": self.start_error, "job_closed": self.job_closed}
 
 
 def _progress_marker(paths) -> tuple:
@@ -255,10 +265,10 @@ def _progress_marker(paths) -> tuple:
     return tuple(marker)
 
 
-def _start(argv, sink, cwd, env) -> tuple[subprocess.Popen, _Job | None, str]:
+def _start(argv, sink, cwd, env, job_name=None) -> tuple[subprocess.Popen, _Job | None, str]:
     kwargs = {"cwd": str(cwd), "env": env, "stdin": subprocess.DEVNULL, "stdout": sink, "stderr": subprocess.STDOUT}
     if IS_WINDOWS:
-        job = _Job()
+        job = _Job(job_name)
         try:
             proc = subprocess.Popen(argv, creationflags=CREATE_SUSPENDED, **kwargs)
         except BaseException:
@@ -320,7 +330,8 @@ def _stop_tree(proc, job, *, kill_wait: float) -> None:
 
 
 def run_supervised(argv, *, log_path: Path, cwd, env, timeout: float, stall: float | None = None, progress_paths=(),
-                   drain: float = 10.0, kill_wait: float = 10.0, on_start=None, poll: float = 0.25) -> ChildResult:
+                   drain: float = 10.0, kill_wait: float = 10.0, on_start=None, poll: float = 0.25,
+                   job_name: str | None = None) -> ChildResult:
     """Run one child to its end under a whole-tree budget, with its output in ``log_path``, and report what is left over.
 
     ``stall`` ends the tree when neither the log nor any of ``progress_paths`` has grown for that long, which is what a
@@ -337,7 +348,7 @@ def run_supervised(argv, *, log_path: Path, cwd, env, timeout: float, stall: flo
         sink.write((" ".join(result.argv) + "\n").encode("utf-8", "replace"))
         sink.flush()
         try:
-            proc, job, result.ownership = _start(argv, sink, cwd, env)
+            proc, job, result.ownership = _start(argv, sink, cwd, env, job_name)
         except JobUnavailable:
             raise
         except OSError as exc:
@@ -403,5 +414,5 @@ def run_supervised(argv, *, log_path: Path, cwd, env, timeout: float, stall: flo
     finally:
         result.seconds = time.monotonic() - began
         if job is not None:
-            job.close()  # kill-on-close: nothing owned can outlive this, even if a step above raised
+            result.job_closed = job.close()  # kill-on-close: nothing owned can outlive this, even if a step above raised
     return result

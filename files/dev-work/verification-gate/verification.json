@@ -35,6 +35,7 @@
       "phase": 7,
       "network": [],
       "runner": "scaling/qualify.py",
+      "children": ["scaling/bench_run.py"],
       "detail": "M4B Converter split at scale against the frozen Phase 7A/7B budgets T1-T8 and T1b and the pinned per-build reference outputs (scaling/README.md); about three hours, never part of a routine mode",
       "pass_requires": {
         "about": "What a PASS of this scenario must contain (v0.7.2 Phase 9): the gate refuses a PASS verdict with fewer checks or runs, without a named check, or with fewer checks of a family than the whole scenario makes. A check that is missing was not passed.",
@@ -68,6 +69,7 @@
         "online-edge"
       ],
       "runner": "qualification/edge_low_memory.py",
+      "children": ["qualification/panel_run.py"],
       "detail": "real Microsoft Edge speech through the real TTS panel: eight files in flight at once, a mixed folder with PDFs, Cancel during synthesis and during finalization, Pause then Cancel, and the queue under a real per-process memory limit (qualification/edge_low_memory.py); sends a few hundred short requests, so it runs only with --network online-edge and is BLOCKED without it",
       "pass_requires": {
         "checks": 61,
@@ -92,6 +94,7 @@
       "phase": 8,
       "network": [],
       "runner": "qualification/optional_engines.py",
+      "children": ["qualification/panel_run.py"],
       "detail": "bounded real synthesis, offline, on the Kokoro, Chatterbox Turbo and Qwen3-TTS already installed on this computer: two voices each, multi-chunk text, eight workers asked for and one used, the published MP3 decoded and measured (qualification/optional_engines.py); each engine is the environment the application itself selects, this version's .venv-engines/<engine>, ready by the application's own check, and that environment is what is fingerprinted (v0.8.2 Phase 9B-1); never downloads or repairs: a missing, unready or earlier-version engine or a missing model is BLOCKED",
       "pass_requires": {
         "exact": {
@@ -195,6 +198,7 @@
         "online-setup"
       ],
       "runner": "qualification/fresh_windows.py",
+      "children": ["qualification/fresh_copy.py"],
       "detail": "the committed application packaged by the real packager and audited, extracted fresh, set up by the real first-run base setup, launched, repaired offline after controlled damage, stopped through the production stop while its own base uv sync ran and completed offline from kept files, failed cleanly offline with nothing to reuse and then finished by the next start once the network was back (qualification/fresh_windows.py); downloads about 1.6 GB into the gate's scratch, so it runs only with --network online-setup and is BLOCKED without it; a fresh extraction on this Windows 11 account, not a new Windows installation",
       "pass_requires": {
         "exact": {

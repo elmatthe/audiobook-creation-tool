@@ -9,8 +9,8 @@ same environment already applied. The guard is deliberately small:
 * **In-process refusals** through one audit hook: a non-loopback network connection or lookup, a model library reading a
   weight file outside the session's disposable roots, resolving a native input function outside the gate's input adapter,
   and ``os.startfile``.
-* **Declared boundaries.** :func:`require` is called by a test immediately before real heavyweight work; nothing grants it
-  (:func:`admitted` is always False until owner-authorized heavyweight admission exists).
+* **Declared boundaries.** :func:`require` is called by a test immediately before real heavyweight work; only the pytest
+  stage of an owner-admitted full run grants it, node by node (:func:`admitted`, v0.8.2 Phase 9B-2).
 
 A refusal raises :class:`EffectRefused` and is recorded in this process; ``conftest.py`` fails the test that caused one even
 if the test caught it, unless the test declared it with :func:`expected_refusals`. Child processes are not intercepted or
@@ -89,16 +89,20 @@ def _check(effect: str) -> None:
 
 
 def admitted(effect: str) -> bool:
-    """Whether this process may perform ``effect`` for real. Always False: heavyweight work needs owner authorization and
-    runs outside routine verification (GATE.md)."""
+    """Whether the current test may perform ``effect`` for real: only inside the pytest stage of an owner-admitted full run
+    whose binding names this very node id with this effect, and only from inside that stage's job (v0.8.2 Phase 9B-2,
+    ``helpers/admission.py``). Everywhere else False; nothing in a routine session can make it True."""
     _check(effect)
-    return False
+    node = os.environ.get("PYTEST_CURRENT_TEST", "").rsplit(" (", 1)[0]
+    if not node or not os.environ.get("ACT_ADMISSION_STAGE"):
+        return False
+    return not context.admission_module().stage_problems(effect, node=node)
 
 
 def require(effect: str, detail: str) -> None:
     """Call immediately before a real heavyweight operation. Refuses (and records the refusal) unless admitted."""
     _check(effect)
-    if admitted(effect):  # pragma: no cover - unreachable while nothing grants admission
+    if admitted(effect):
         return
     refuse(effect, detail, origin="declared boundary")
 

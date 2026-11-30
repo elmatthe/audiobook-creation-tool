@@ -12,6 +12,13 @@ session's basetemp and declared in ``act-synthetic-fixture.json``. Its copied ``
 acceptance and qualification operations may start the tree's stand-ins; a real runner copied into such a tree still refuses
 itself, because its own ``__main__`` check is not exempt.
 
+**Outside routine verification (v0.8.2 Phase 9B-2, reduced heavyweight admission).** Clearing the marker is no authority.
+A root the gate launches inside an admitted stage (:data:`ADMITTED_ROOTS`: the acceptance runner, its adapters, the
+qualification runners and the scaling programs; judged by the code file that calls the check, never by ``argv``) and every
+heavyweight operation (:func:`check_operation`) start only inside an admitted attempt: the gate's own operations through the
+attempt it holds, a child through its stage binding (``helpers/admission.py`` :func:`stage_problems`). The developer tools
+outside the gate (``files/dev-tools``, the manual harnesses) keep the marker check only; they produce no gate evidence.
+
 This is accident prevention for cooperating tests and agents, not an operating-system sandbox: a test that replaces the
 environment of its child, or a program that never checks the marker, is outside it. Standard library only; programs that
 must not change their own import path load it by file path.
@@ -70,6 +77,56 @@ LAUNCH_ROOTS = {
     "Setup_and_Run-audiobook-creation-tool.bat": "install",
     "Setup_and_Run-audiobook-creation-tool.command": "install",
 }
+
+
+#: v0.8.2 Phase 9B-2: the roots an admitted gate stage starts. Outside routine verification each needs its stage binding.
+ADMITTED_ROOTS = (GATE + "acceptance_runner" + _PY, GATE + "adapters/", GATE + "qualification/", GATE + "scaling/")
+
+
+def admission_module():
+    """``helpers/admission.py`` beside this file, one module object per file path (shared with the gate's own use)."""
+    import hashlib
+    import importlib.util
+
+    path = Path(__file__).with_name("admission" + _PY).resolve()
+    name = f"act_gate_admission_{hashlib.sha256(os.path.normcase(str(path)).encode()).hexdigest()[:12]}"
+    module = sys.modules.get(name)
+    if module is None:
+        spec = importlib.util.spec_from_file_location(name, path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    return module
+
+
+def admitted_root(path) -> str | None:
+    """The checkout-relative path of an admitted-stage root (:data:`ADMITTED_ROOTS`) that ``path`` names, or None."""
+    role = launch_role(path) if path else None
+    if role is None:
+        return None
+    relative = role[2]
+    return relative if any(relative == root or (root.endswith("/") and relative.startswith(root))
+                           for root in ADMITTED_ROOTS) else None
+
+
+def main_entry() -> str | None:
+    """The checkout-relative path of the program this process runs (its ``__main__`` file), or None (``-c``, a REPL)."""
+    main = sys.modules.get("__main__")
+    filename = getattr(main, "__file__", None)
+    role = launch_role(filename) if filename else None
+    return role[2] if role else None
+
+
+def _require_admitted(entry: str, effect: str, detail: str) -> None:
+    """Outside routine verification: proceed only inside an admitted stage that permits this entrypoint and effect."""
+    program = main_entry()
+    problems = admission_module().stage_problems(effect, entry=program) if program else [
+        "the program is not an identified heavyweight entrypoint"]
+    if problems:
+        sys.stderr.write(f"{entry}: refused ({effect}): {detail} outside an admitted heavyweight attempt: "
+                         f"{'; '.join(problems)[:600]} (GATE.md)\n")
+        sys.stderr.flush()
+        raise SystemExit(REFUSED_EXIT)
 
 
 def in_routine(environ=None) -> bool:
@@ -160,9 +217,14 @@ def refuse_under_routine(entry: str, effect: str, argv=None, *, data_only=frozen
     A data-only invocation stays usable; a synthetic fixture's own ``verify.py`` may orchestrate. Exits ``REFUSED_EXIT``."""
     if effect not in EFFECTS:
         raise ValueError(f"unknown effect {effect!r}")
-    if not in_routine():
-        return
     argv = list(sys.argv[1:] if argv is None else argv)
+    if not in_routine():
+        # v0.8.2 Phase 9B-2: a root an admitted stage starts gains nothing from the marker's absence. Judged by the code
+        # file that asks (the caller), so a copied command line, ``-c`` or ``runpy`` cannot step around it.
+        caller = sys._getframe(1).f_code.co_filename
+        if admitted_root(caller) and not data_only_shape(argv, data_only, anywhere):
+            _require_admitted(entry, effect, "a heavyweight verification entrypoint does not start")
+        return
     if data_only_shape(argv, data_only, anywhere):
         return
     origin = os.fspath(origin if origin is not None else (sys.argv[0] if sys.argv else ""))
@@ -184,6 +246,17 @@ def check_operation(effect: str, detail: str, *, root=None, stand_in: str | None
     if effect not in EFFECTS:
         raise ValueError(f"unknown effect {effect!r}")
     if not in_routine():
+        # v0.8.2 Phase 9B-2: the gate's own operations run under the attempt it holds; any other caller (an imported
+        # callable, a stage's child) needs its admitted stage binding for this effect and program.
+        admission = admission_module()
+        if admission.held_permits(effect):
+            return
+        program = main_entry()
+        problems = admission.stage_problems(effect, entry=program) if program else [
+            "the program is not an identified heavyweight entrypoint"]
+        if problems:
+            raise PermissionError(f"refused outside an admitted heavyweight attempt: {effect}: {detail}: "
+                                  f"{'; '.join(problems)[:600]}")
         return
     tree = Path(root) if root is not None else _own_root()
     if stand_in and argv is not None and synthetic_fixture(tree) is not None:

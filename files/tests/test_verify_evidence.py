@@ -109,8 +109,14 @@ def fake_repo(tmp_path) -> Path:
     orchestrator = root / routine_effects.context.ORCHESTRATOR
     orchestrator.parent.mkdir(parents=True)
     shutil.copyfile(GATE_PATH, orchestrator)
+    # v0.8.2 Phase 9B-2: its own synthetic admission authority beside it (helpers/admission.py), so the full runs below are
+    # admitted by the same code an owner's run uses, never by the real authority.
     (root / routine_effects.context.SYNTHETIC_DECLARATION).write_text(json.dumps(
-        {"format": routine_effects.context.SYNTHETIC_FORMAT, "root": str(root), "recipes": {}}), encoding="utf-8")
+        {"format": routine_effects.context.SYNTHETIC_FORMAT, "root": str(root), "recipes": {},
+         "admission": {"namespace": os.urandom(6).hex(), "control": str(tmp_path / "adm"), "interaction": "accept"}}),
+        encoding="utf-8")
+    admission = routine_effects.context.admission_module()
+    admission.ControlStore(admission.synthetic_authority(root)).initialize()
     git(root, "init", "-q")
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "fixture")
@@ -687,6 +693,9 @@ def test_the_real_non_pytest_gates_are_recorded_exactly_as_they_report(monkeypat
     monkeypatch.setattr(module.GateRun, "preflight_children", lambda self: True)
     monkeypatch.setattr(module.GateRun, "collect", lambda self, selection: True)
     monkeypatch.setattr(module.GateRun, "run_guarded", lambda self, selection: self.check("guarded", "PASS", "synthetic"))
+    # v0.8.2 Phase 9B-2: this run reads the real checkout, whose authority is the production one, which routine verification
+    # never uses; with every heavyweight stage a stand-in, the admission point is one too (test_heavyweight_admission.py).
+    monkeypatch.setattr(module.GateRun, "admit_attempt", lambda self, plan: True)
     # v0.8.2 Phase 1A-1: the real gate refuses to execute a run against this checkout inside routine verification. Every
     # heavyweight stage of this run is a stand-in (fake pytest child, collection and guarded stubbed, a synthetic policy
     # with no journey), so this fresh module instance stands the guard in as well; the audit hook still refuses any real

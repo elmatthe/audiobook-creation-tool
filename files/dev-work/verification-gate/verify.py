@@ -99,6 +99,8 @@ from helpers import candidate_source  # noqa: E402
 
 if not _on_path:
     sys.path.remove(str(GATE_DIR))
+#: v0.8.2 Phase 9B-2: reduced heavyweight admission, the one module object routine_context's checks consult.
+admission = routine_context.admission_module()
 
 SCRIPTS_DIR = REPO_ROOT / "scripts"
 # The pytest suite is dev-only and lives under files/tests/ (not shipped).
@@ -989,6 +991,8 @@ class GateRun:
         #: v0.8.2 Phase 9B-1T: the independent expectation the gate established before the scenario started, if its contract
         #: names one (recorded with the contract; never the scenario's own word).
         self.scenario_expectation: dict | None = None
+        #: v0.8.2 Phase 9B-2: the admitted heavyweight attempt this run holds (full, qualification --scenario), if any.
+        self.attempt = None
 
     # ------------------------------------------------------------------ bookkeeping
     def enter(self, lifecycle: str) -> None:
@@ -1011,15 +1015,36 @@ class GateRun:
 
     def supervise(self, stage: str, argv, *, log: Path, env: dict, progress=()) -> winproc.ChildResult:
         budget = self.budget(stage)
+        binding = None
+        if self.attempt is not None:
+            # v0.8.2 Phase 9B-2: inside an admitted attempt every stage is recorded before it starts and runs in its own
+            # named kill-on-close job; its children prove membership of that job to use the stage's permissions. A stage
+            # the attempt does not admit, or one past its deadline, never starts (admission.Refused -> BLOCKED).
+            binding = self.attempt.bind_stage(stage)
+            env = {**env, **binding.env}
+            self.record.log(f"{log.stem}: admitted stage {binding.index} ({stage}) of attempt {self.attempt.id}, job {binding.job}")
 
         def started(result: winproc.ChildResult) -> None:
             self.record.log(f"{log.stem} child started, pid {result.pid}, ownership {result.ownership}, "
                             f"error mode {result.error_mode_at_launch}")
+            if binding is not None:
+                self.attempt.stage_started(binding, result.pid)
 
-        result = winproc.run_supervised(
-            argv, log_path=log, cwd=REPO_ROOT, env=env, timeout=budget.get("timeout_seconds", 600),
-            stall=budget.get("stall_seconds"), progress_paths=progress, drain=budget.get("drain_seconds", 15),
-            kill_wait=budget.get("kill_wait_seconds", 20), on_start=started)
+        try:
+            result = winproc.run_supervised(
+                argv, log_path=log, cwd=REPO_ROOT, env=env, timeout=budget.get("timeout_seconds", 600),
+                stall=budget.get("stall_seconds"), progress_paths=progress, drain=budget.get("drain_seconds", 15),
+                kill_wait=budget.get("kill_wait_seconds", 20), on_start=started,
+                job_name=binding.job if binding is not None else None)
+        except winproc.JobUnavailable as exc:
+            if binding is not None:
+                self.attempt.stage_ended(binding, {"ended": "not-started", "error": str(exc), "survivors": [],
+                                                   "job_closed": None})
+            raise
+        if binding is not None:
+            self.attempt.stage_ended(binding, {"ended": result.ended, "returncode": result.returncode, "pid": result.pid,
+                                               "seconds": round(result.seconds, 3), "remaining": result.remaining,
+                                               "survivors": result.survivors, "job_closed": result.job_closed})
         self.record.log(f"{log.stem} child pid {result.pid} ended: {result.ended}, exit {result.returncode}, "
                         f"{result.seconds:.1f}s, remaining {result.remaining}, survivors {result.survivors}")
         return result
@@ -1059,6 +1084,8 @@ class GateRun:
             self._sequence()
         except runstore.RunRefused as exc:
             self.check("safe-paths", "BLOCKED", str(exc))
+        except admission.Refused as exc:
+            self.check("admission", "BLOCKED", f"{exc}; the stage did not start", refusal=exc.kind)
 
     def _sequence(self) -> None:
         self.enter("preflight")
@@ -1101,6 +1128,8 @@ class GateRun:
                 return
         if self.args.collect_only:
             self.check("execution", "NOT RUN", "--collect-only: no test ran, so this establishes nothing")
+            return
+        if plan.mode == "full" and not self.admit_attempt(plan):
             return
         self.enter("running")
         self.run_acceptance(plan)
@@ -1261,13 +1290,16 @@ class GateRun:
         granted = ["--network", self.args.network] if self.args.network else []
         effects = [effect for effect in scenario.get("effects", []) if effect in routine_context.EFFECTS]
         command = [sys.executable, "-u", str(script), "--out", str(folder), *granted]
-        try:
-            # v0.8.2 Phase 1A-1 R1: the operation boundary (see run_acceptance). The checked and supervised commands are one.
-            routine_context.check_operation(effects[0] if effects else "real-app-launch", f"the qualification scenario {name}",
-                                            root=REPO_ROOT, stand_in=f"{routine_context.GATE}{runner}", argv=command)
-        except PermissionError as exc:
-            self.check(f"scenario:{name}", "BLOCKED", f"{exc}: a qualification scenario never starts inside routine verification")
-            return
+        if routine_context.in_routine():
+            try:
+                # v0.8.2 Phase 1A-1 R1: the operation boundary (see run_acceptance). The checked and supervised commands are one.
+                routine_context.check_operation(effects[0] if effects else "real-app-launch",
+                                                f"the qualification scenario {name}", root=REPO_ROOT,
+                                                stand_in=f"{routine_context.GATE}{runner}", argv=command)
+            except PermissionError as exc:
+                self.check(f"scenario:{name}", "BLOCKED", f"{exc}: a qualification scenario never starts inside routine "
+                                                          "verification")
+                return
         exact = runstore.exact_contract(scenario.get("pass_requires"))
         if exact is not None and exact.get("expectation"):
             # v0.8.2 Phase 9B-1T (Codex's 9B-1S A1/C1): what the candidate's own production metadata says the scenario must
@@ -1295,6 +1327,17 @@ class GateRun:
                 self.check(f"scenario:{name}", "BLOCKED", f"the candidate changed after its expectation was derived: "
                                                           f"{'; '.join(drift)}")
                 return
+        # v0.8.2 Phase 9B-2: the preparation above is metadata only. Nothing of the scenario starts before one owner
+        # authorization of this exact attempt is consumed under the machine-wide lock, and then only its admitted effects.
+        if not self.admit_attempt(self.admitted_scope_plan):
+            return
+        try:
+            for effect in effects or ["real-app-launch"]:
+                routine_context.check_operation(effect, f"the qualification scenario {name}", root=REPO_ROOT,
+                                                stand_in=f"{routine_context.GATE}{runner}", argv=command)
+        except PermissionError as exc:
+            self.check(f"scenario:{name}", "BLOCKED", f"{exc}: the scenario did not start")
+            return
         try:
             result = self.supervise("qualification", command,
                                     log=log, env=self.stage_env(scratch / "t"),
@@ -1340,6 +1383,106 @@ class GateRun:
                        "; ".join(problems[:8]) if problems else
                        f"its own identity names this run's HEAD, its runs are recorded, and every check the policy requires of "
                        f"a PASS is there ({len(judged)} checks, {verdict.get('runs')} runs)")
+
+    # ------------------------------------------------------------------ heavyweight admission (v0.8.2 Phase 9B-2)
+    def admitted_stages(self, plan: execution_plan.ExecutionPlan) -> list[dict]:
+        """The stages this attempt may start, each with its exact permitted entrypoints, effects, pytest nodes, number of
+        starts and budget: everything an owner authorizes is displayed from here."""
+
+        def stage(name: str, *, count: int = 1, entrypoints=(), effects=(), nodes=None) -> dict:
+            budget = self.budget(name)
+            return {"name": name, "count": count, "entrypoints": sorted(entrypoints), "effects": sorted(set(effects)),
+                    "nodes": dict(sorted((nodes or {}).items())),
+                    "budget": {"timeout_seconds": budget.get("timeout_seconds", 600),
+                               "stall_seconds": budget.get("stall_seconds"),
+                               "drain_seconds": budget.get("drain_seconds", 15),
+                               "kill_wait_seconds": budget.get("kill_wait_seconds", 20)}}
+
+        if plan.mode == "qualification":
+            name = plan.scenario
+            entry = {**self.policy.get("scenarios", {}), **self.policy.get("darwin_scenarios", {})}[name]
+            roots = [routine_context.GATE + entry["runner"], *(routine_context.GATE + child for child in entry.get("children", []))]
+            return [stage("qualification", entrypoints=roots, effects=entry.get("effects", []))]
+        stages = []
+        if plan.journeys:
+            stages.append(stage("acceptance", entrypoints=admission.ACCEPTANCE_ROOTS,
+                                effects=("native-desktop", "real-app-launch")))
+        nodes = self.declared_nodes()
+        stages.append(stage("pytest", effects=[effect for effects in nodes.values() for effect in effects], nodes=nodes))
+        if plan.guarded:
+            stages.append(stage("guarded", count=len(plan.guarded)))
+        return stages
+
+    def declared_nodes(self) -> dict[str, list[str]]:
+        """The release partition's declared heavyweight nodes (``ACT_EFFECTS``) outside the guarded groups: the only tests a
+        full run's pytest stage may admit, each for its own effects only."""
+        guarded = {f"files/tests/{module}" for modules in guarded_group_map().values() for module in modules}
+        classifier = effect_rules.Classifier(REPO_ROOT, self.policy, evidence_ledger.Closures(REPO_ROOT))
+        nodes = {}
+        for relative in sorted(p for p in _git(REPO_ROOT, "ls-files", "-z", "--", "files/tests").split("\0")
+                               if re.fullmatch(r"files/tests/(.*/)?test_[^/]*\.py", p or "") and p not in guarded):
+            for key, effects in classifier.facts(relative).declared.items():
+                nodes[relative if key == "*" else f"{relative}::{key}"] = sorted(effects)
+        return nodes
+
+    def attempt_identity(self, plan: execution_plan.ExecutionPlan) -> dict:
+        """Everything one authorization binds, resolved now from the tree, the policy and the admitted plan."""
+        start = tree_fingerprint(local_only=_local_only())
+        try:
+            tree = _git(REPO_ROOT, "rev-parse", "HEAD^{tree}").strip()
+        except (OSError, subprocess.CalledProcessError):
+            tree = None
+        clean = bool(start.get("available") and start.get("privacy", "ok") == "ok" and not start.get("dirty_tracked")
+                     and not start.get("untracked_in_scope") and not start.get("deleted_tracked"))
+        scenario, contract = plan.scenario, None
+        if scenario:
+            entry = {**self.policy.get("scenarios", {}), **self.policy.get("darwin_scenarios", {})}[scenario]
+            exact = runstore.exact_contract(entry.get("pass_requires")) or {}
+            contract = {"pass_requires": admission.digest_of(entry.get("pass_requires")), "semantics": exact.get("semantics"),
+                        "expectation_kind": exact.get("expectation")}
+        stages = self.admitted_stages(plan)
+        effects = sorted(set(plan.effects) | {effect for item in stages for effect in item["effects"]})
+        return {"contract": admission.CONTRACT, "head": start.get("head"), "tree": tree, "clean": clean,
+                "fingerprint": start.get("sha256"), "policy_digest": _policy_digest(),
+                "plan_digest": admission.digest_of(plan.record()), "platform": f"{sys.platform}/{platform.machine()}",
+                "mode": plan.mode, "scope": scenario or "full", "scenario_contract": contract,
+                "expectation": (self.scenario_expectation or {}).get("sha256"), "effects": effects,
+                "network": self.args.network, "stages": stages,
+                "deadline_seconds": admission.bound_deadline(stages)}
+
+    def admit_attempt(self, plan: execution_plan.ExecutionPlan) -> bool:
+        """Present the bound identity, take one owner authorization, lock, check, revalidate and consume. False (with the
+        refusal recorded as BLOCKED) when anything is missing, declined, expired, changed, busy, unverified or unresolved."""
+        authority, why = admission.authority_for(REPO_ROOT)
+        if authority is None:
+            self.check("admission", "BLOCKED", why, refusal="platform")
+            return False
+        identity = self.attempt_identity(plan)
+        if identity["fingerprint"] != self.identity_start.get("sha256"):
+            self.check("admission", "BLOCKED", "the tree changed after this run's start: nothing was authorized",
+                       refusal="mismatch")
+            return False
+
+        def revalidate() -> dict:
+            request = plan_request(self.args)
+            try:
+                execution_plan.admit(plan, request, plan_context(request))
+            except (execution_plan.PlanError, GuardedSpecError, PolicyError, git_changes.ChangeError,
+                    effect_rules.DeclarationError, ValueError) as exc:
+                raise admission.Refused("mismatch", f"the plan no longer resolves the same: {exc}") from None
+            return self.attempt_identity(plan)
+
+        gate = {"pid": os.getpid(), "run": self.record.run_id, "checkout": str(REPO_ROOT)}
+        try:
+            self.attempt = admission.admit(authority, identity, revalidate, gate=gate, log=self.record.log)
+        except admission.Refused as exc:
+            self.check("admission", "BLOCKED", str(exc), refusal=exc.kind, authority=authority.kind,
+                       lock_abandoned=(exc.facts.get("lock") or {}).get("abandoned"))
+            return False
+        self.check("admission", "PASS", f"attempt {self.attempt.id} admitted ({self.attempt.kind}, {authority.mutex}); "
+                                        f"{identity['mode']} {identity['scope']} on {identity['platform']}, at most "
+                                        f"{identity['deadline_seconds']} s", attempt=self.attempt.id, kind=self.attempt.kind)
+        return True
 
     # ------------------------------------------------------------------ collection and partition
     def collect(self, plan: execution_plan.ExecutionPlan) -> bool:
@@ -1733,12 +1876,19 @@ class GateRun:
             "elapsed_seconds": round(time.monotonic() - self.began, 3),
             "invocation_error": self.invocation_error,
         }
+        if self.attempt is not None:
+            results["admission"] = self.attempt.evidence()
         self.write_summary(results)
         # The log is an artifact like any other, so it is finished before the manifest hashes it.
         self.record.log("\n".join(_report_lines(results, self.directory)))
         self.record.log(f"complete: RESULT {status}")
         self.record.close()
-        return self.record.finalize(results)
+        sealed = self.record.finalize(results)
+        if self.attempt is not None:
+            # v0.8.2 Phase 9B-2: the terminal record names this run's sealed result; only then is the lock released.
+            release = self.attempt.close(sealed["run_id"], sealed["seal"], status)
+            print(f"admission: attempt {self.attempt.id} {self.attempt.state}; lock released {release}")
+        return sealed
 
     def check_requested_scope(self) -> None:
         """Phase 1A-1 R1 (M1): every item of the admitted plan's reported scope executed. A requested node that static
@@ -2386,18 +2536,69 @@ def _execute_run(args, argv: list[str], established: dict, plan: execution_plan.
         print("\n".join(_report_lines(results, directory)))
         return results["exit_code"]
     except KeyboardInterrupt:
+        _interrupt_attempt(run, "interrupted (KeyboardInterrupt)")
         record.log(f"INTERRUPTED (KeyboardInterrupt) during gate {run.current_gate}; no result was recorded")
         record.mark("interrupted", reason="interrupted (KeyboardInterrupt)", started_at=run.started_at,
                     current_gate=run.current_gate, interrupted_at=runstore.now_utc())
         print(f"verify.py: INCOMPLETE - interrupted during gate {run.current_gate}; evidence: {directory}", file=sys.stderr)
         return runstore.EXIT_INTERRUPTED
     except BaseException as exc:
+        _interrupt_attempt(run, f"error: {type(exc).__name__}: {exc}")
         record.log(f"ERROR during gate {run.current_gate}; no result was recorded\n{traceback.format_exc()}")
         record.mark(run.lifecycle, reason=f"error: {type(exc).__name__}: {exc}", started_at=run.started_at,
                     current_gate=run.current_gate, failed_at=runstore.now_utc())
         raise
     finally:
         record.close()
+
+
+def _interrupt_attempt(run: GateRun, reason: str) -> None:
+    """An admitted attempt that did not reach its terminal record is recorded interrupted (it blocks the next attempt until
+    manual recovery) and its lock released. Never a terminal result; never a refund."""
+    attempt = run.attempt
+    if attempt is None or attempt.state not in ("admitted", "running"):
+        return
+    try:
+        attempt.interrupt(reason)
+        run.record.log(f"admission: attempt {attempt.id} recorded interrupted; manual recovery is required")
+    except BaseException as exc:  # noqa: BLE001 - the original exception is the one that propagates
+        run.record.log(f"admission: attempt {attempt.id} could not be recorded interrupted ({type(exc).__name__}); its record "
+                       "still blocks the next attempt")
+
+
+def _admission_command(args) -> int:
+    """--admission-status (read-only), --admission-init (create the protected control directory once) and
+    --admission-recover ATTEMPT (manual recovery by verified job state). Inside routine verification only a synthetic
+    fixture's own authority may be written."""
+    authority, why = admission.authority_for(REPO_ROOT)
+    if authority is None:
+        print(f"verify.py: {why}", file=sys.stderr)
+        return runstore.EXIT_BLOCKED
+    if args.admission_status:
+        print(json.dumps(admission.status(authority), indent=1))
+        return runstore.EXIT_PASS
+    if routine_context.in_routine() and authority.kind != "synthetic":
+        print("verify.py: refused: the production admission authority is never written inside routine verification",
+              file=sys.stderr)
+        return routine_context.REFUSED_EXIT
+    try:
+        if args.admission_init:
+            store = admission.ControlStore(authority)
+            lock = admission.Lock(authority)
+            lock.acquire()
+            try:
+                created = store.initialize()
+                store.verify()
+            finally:
+                lock.release()
+            print(f"admission: initialized {authority.control} for {created['mutex']}")
+            return runstore.EXIT_PASS
+        outcome = admission.recover(authority, args.admission_recover)
+        print(json.dumps(outcome, indent=1))
+        return runstore.EXIT_PASS
+    except admission.Refused as exc:
+        print(f"verify.py: admission refused ({exc.kind}): {exc}", file=sys.stderr)
+        return runstore.EXIT_BLOCKED
 
 
 def _not_in_place(directory: Path) -> str | None:
@@ -2460,6 +2661,9 @@ def _status_command(args) -> int:
             ineligible = runstore.qualification_eligibility(outcome["results"], load_policy())
         except PolicyError as exc:
             ineligible = [f"the current policy cannot be read ({exc})"]
+        # v0.8.2 Phase 9B-2: a full or qualification PASS stands for the current candidate only with its admission, owned
+        # stages and verified cleanup (act-admission/1); one sealed before that contract stays a historical record.
+        ineligible += admission.eligibility(outcome["results"], REPO_ROOT)
         for problem in ineligible:
             print(f"  not eligible: {problem}")
         if ineligible:
@@ -2687,7 +2891,18 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--evidence", action="store_true", help="incremental evidence bookkeeping over recorded runs; runs nothing")
     parser.add_argument("--evidence-root", action="append", metavar="DIR",
                         help="with --evidence: also read the runs below this outputs folder (another worktree of this repository)")
+    parser.add_argument("--admission-status", action="store_true", help="read the heavyweight admission authority; changes nothing")
+    parser.add_argument("--admission-init", action="store_true",
+                        help="create the protected admission control directory once (never replaces one)")
+    parser.add_argument("--admission-recover", action=_OnceOnly, metavar="ATTEMPT",
+                        help="manual recovery of one interrupted or unresolved attempt, by its recorded jobs")
     args = parser.parse_args(argv)
+    chosen = [args.admission_status, args.admission_init, bool(args.admission_recover)]
+    if any(chosen):
+        if sum(chosen) != 1 or any((args.mode, args.status, args.evidence, args.audit_scratch, args.require_current,
+                                     args.test, args.feature, args.component, args.journey, args.scenario, args.plan)):
+            parser.error("--admission-status, --admission-init and --admission-recover each stand alone")
+        return args
     if args.evidence:
         if args.component or args.feature or args.base or args.plan:
             parser.error("--evidence takes --test, --journey, --scenario and --evidence-root only")
@@ -2763,6 +2978,8 @@ def main(argv: list[str] | None = None) -> int:
         if hasattr(stream, "reconfigure"):  # a test name the console cannot encode must not crash a finished run
             stream.reconfigure(errors="backslashreplace")
     args = _parse_args(argv)
+    if args.admission_status or args.admission_init or args.admission_recover:
+        return _admission_command(args)
     if args.audit_scratch:
         print("\n".join(scratch_store.audit_lines(scratch_store.audit(SCRATCH_ROOT, OUTPUTS_ROOT))))
         return runstore.EXIT_PASS

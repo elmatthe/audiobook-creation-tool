@@ -1265,6 +1265,12 @@ class _Run:
         self.scenario_expectation = None
         self.record = SimpleNamespace(log=self.logged.append)
         self._expectation = expectation
+        self.admitted_scope_plan = SimpleNamespace(mode="qualification", scenario="optional-engines")
+
+    def admit_attempt(self, plan):
+        """v0.8.2 Phase 9B-2: the admission point, after the expectation is proved and the candidate checked."""
+        self.events.append(("admit", plan.scenario, self.scenario_expectation is not None))
+        return True
 
     def scratch(self, name):
         (self.directory / name / "t").mkdir(parents=True)
@@ -1321,7 +1327,10 @@ def test_the_gate_establishes_a_complete_proved_expectation_before_the_scenario_
                            ["env", "policy", "scratch"])]
     blocked = [check for check in run.checks if check[1] == "BLOCKED" and check[0] == "scenario:optional-engines"]
     if outcome == "established":
-        assert events[3:] == [("drift", True), ("supervise", run.scenario_expectation)]
+        # v0.8.2 Phase 9B-2: admitted after the proved expectation and the drift check, then each declared effect's
+        # operation check, and only then the start.
+        assert events[3:] == [("drift", True), ("admit", "optional-engines", True), ("operation-checked",),
+                              ("operation-checked",), ("supervise", run.scenario_expectation)]
         assert run.checks == [("process-ownership", "BLOCKED", run.checks[0][2])]
         return
     assert not any(event[0] == "supervise" for event in events), "the scenario is never started"

@@ -8,7 +8,9 @@ code is formatted into this file.
 one of: ["unlink", <file in the scenario's output folder>]; ["write", <file in the output folder>, <text>];
 ["write-identity", <scenario>, <head or null for the measured HEAD>]; ["write-verdict", <object>]; ["touch", <path in the
 tree>]; ["write-path", <path in the tree>, <text>]; ["sleep", <seconds, at most 300>]; ["sleeper", <pid file in the tree>]
-(a Python child that sleeps 120 s, left behind on purpose).
+(a Python child that sleeps 120 s, left behind on purpose); ["admission-probe", <effect>, <checkout-relative entrypoint>]
+(v0.8.2 Phase 9B-2: this tree's own ``helpers/admission.py`` judges whether this process is inside an admitted stage that
+permits the effect for the entrypoint; the problems it names are appended to ``admission-probe.json``; it starts nothing).
 """
 import json
 import subprocess
@@ -42,6 +44,17 @@ for operation in data["before"]:
     elif kind == "sleeper":
         child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
         Path(args[0]).write_text(str(child.pid), encoding="ascii")
+    elif kind == "admission-probe":
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("probe_context", Path(__file__).resolve().parents[1] / "helpers" /
+                                                      "routine_context.py")
+        context = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(context)
+        problems = context.admission_module().stage_problems(args[0], entry=args[1])
+        probes = out / "admission-probe.json"
+        found = json.loads(probes.read_text()) if probes.exists() else []
+        probes.write_text(json.dumps([*found, {"effect": args[0], "entry": args[1], "problems": problems}]))
 verdict = data["verdict"]
 if isinstance(verdict, str):
     (out / "verdict.json").write_text(verdict)

@@ -29730,7 +29730,7 @@
       ],
       "contracts": [
         "every pytest process of this checkout installs the routine guard before any test module is imported: the routine marker that every ordinary child inherits, real-engine opt-ins and overrides scrubbed, third-party plugin autoload off",
-        "nothing grants a heavyweight effect: not an environment variable, not running under pytest, not a flag; heavyweight work needs the owner's authorization for that run (GATE.md)",
+        "nothing in a routine session grants a heavyweight effect: not an environment variable, not running under pytest, not a flag; only the pytest stage of an owner-admitted full run admits a declared node, node by node, from inside that stage's job (ACT.GATE.ADMISSION)",
         "a refused effect fails its test and the session even when the test caught it; non-loopback network, real model-weight reads, native input outside the gate's adapter and desktop hand-offs are refused in-process",
         "a declared or unclassified heavyweight test is never part of a routine plan (requested: INCOMPLETE; reached: a qualification obligation)",
         "every executable verification entrypoint is classified, and the maintained heavyweight roots refuse to start under the routine marker, wherever they lie (the check is in their own bytes)",
@@ -29775,6 +29775,129 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_execution_plan.py::test_a_mixed_module_selected_whole_runs_only_its_routine_tests"
+          }
+        ]
+      },
+      "exceptions": []
+    },
+    {
+      "id": "ACT.GATE.ADMISSION",
+      "tool": "verification-gate",
+      "title": "Reduced heavyweight admission (one owner-authorized attempt)",
+      "release_required": true,
+      "applicability": {
+        "platforms": [
+          "windows"
+        ]
+      },
+      "source": [
+        {
+          "path": "files/dev-work/verification-gate/helpers/admission.py",
+          "symbols": [
+            "make_authority",
+            "authority_for",
+            "Lock",
+            "ControlStore",
+            "console_confirm",
+            "admit",
+            "Attempt",
+            "stage_problems",
+            "recover",
+            "evidence_problems"
+          ]
+        },
+        {
+          "path": "files/dev-work/verification-gate/helpers/routine_context.py",
+          "symbols": [
+            "admission_module",
+            "admitted_root",
+            "main_entry",
+            "refuse_under_routine",
+            "check_operation"
+          ]
+        },
+        {
+          "path": "files/dev-work/verification-gate/helpers/winproc.py",
+          "symbols": [
+            "run_supervised"
+          ]
+        }
+      ],
+      "contracts": [
+        "v0.8.2 Phase 9B-2 (A5-W, A6-R, 9A-07): --mode full and --mode qualification --scenario start nothing heavyweight until one owner authorization of the displayed exact identity (clean HEAD and tree, policy and plan digests, platform, scope, scenario contract and expectation, effects, network, stages with their entrypoints, nodes and budgets) is confirmed at a real console, the machine-wide Global\\ mutex is acquired and verified, the protected control directory under D-1 is verified, no earlier attempt is unresolved, the identity is re-resolved unchanged before its expiry, and the attempt's record is created exclusively; it is never refunded",
+        "every stage of an admitted attempt is recorded before it starts and runs in its own named kill-on-close job; a gate root or a heavyweight operation outside routine verification proceeds only inside that stage's job with a running record that permits its entrypoint and effect within the deadline",
+        "the lock is released only after the run's results are sealed and the terminal record names them: closed with verified cleanup, otherwise unresolved; an interruption or a crash leaves the attempt blocking until manual recovery proves every recorded stage job gone or empty, judged never by a pid or an image name",
+        "a full or qualification PASS is current only with act-admission/1 evidence agreeing with its run and its closed attempt record; earlier PASS records stay authentic history; macOS stays BLOCKED until A5-M exists"
+      ],
+      "selection": [
+        "files/tests/test_heavyweight_admission.py"
+      ],
+      "journeys": [],
+      "verification": {
+        "all_of": [
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_heavyweight_admission.py::test_one_authorization_admits_one_attempt_whose_record_is_consumed_exclusively"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_heavyweight_admission.py::test_a_change_to_any_bound_field_after_authorization_is_refused_and_consumes_nothing"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_heavyweight_admission.py::test_the_console_authorization_reads_only_the_exact_challenge_from_a_real_console"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_heavyweight_admission.py::test_every_checkout_copy_computes_the_same_production_authority_and_the_synthetic_one_differs_only_by_its_suffix"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_heavyweight_admission.py::test_two_checkout_copies_sharing_one_authority_exclude_each_other_natively"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_heavyweight_admission.py::test_an_abandoned_lock_is_seen_as_abandoned_by_a_later_holder_and_still_refused_while_an_attempt_is_unresolved"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_heavyweight_admission.py::test_a_squatted_lock_name_is_refused_never_used"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_heavyweight_admission.py::test_the_control_directory_is_created_once_explicitly_and_verified_before_every_use"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_heavyweight_admission.py::test_clearing_the_routine_marker_gives_a_gate_root_or_an_imported_operation_no_authority"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_heavyweight_admission.py::test_a_child_inside_its_admitted_stage_job_is_admitted_and_the_same_binding_outside_it_is_not"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_heavyweight_admission.py::test_recovery_refuses_while_a_recorded_stage_job_still_holds_a_process_and_never_touches_a_bystander"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_heavyweight_admission.py::test_admission_evidence_establishes_a_current_heavyweight_pass_only_when_complete_and_agreeing"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_9b2_a_scenario_starts_only_inside_one_consumed_admitted_attempt_and_closes_it"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_9b2_a_missing_declined_or_expired_authorization_consumes_nothing_and_starts_nothing"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_9b2_a_killed_gate_leaves_its_attempt_blocking_until_verified_manual_recovery_and_a_new_authorization"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_9b2_a_heavyweight_pass_without_admission_evidence_is_historical_and_never_current"
           }
         ]
       },
