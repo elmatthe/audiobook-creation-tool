@@ -2295,17 +2295,24 @@ def hashlib_sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def test_a_held_ancestor_cannot_be_replaced_during_the_reading_and_the_file_read_is_the_one_in_it(oe, tmp_path, monkeypatch):
+@pytest.mark.parametrize("which", ["ancestor", "own-folder"])
+def test_a_held_ancestor_cannot_be_replaced_during_the_reading_and_the_file_read_is_the_one_in_it(oe, tmp_path, monkeypatch,
+                                                                                                  which):
     """While the leaf is being opened every ancestor is held. On Windows a held folder cannot be renamed away (no delete
     sharing), so the replacement is refused; elsewhere it can be renamed, but the leaf is opened relative to the held folder, so
-    the file read is still the one inside the application. Either way the outside bytes are never read."""
+    the file read is still the one inside the application. Either way the outside bytes are never read.
+
+    Both a higher ancestor and the leaf's own folder are replaced (9B-1T mutation control: a higher ancestor is also pinned
+    by the held folder inside it, so only the leaf's own folder -- nothing below it open yet -- shows that the held folder
+    itself refuses delete sharing)."""
     root, target, outside_folder, inside, outside = _redirectable(tmp_path)
     real = oe._open_leaf
     swaps: list = []
+    folder, to = (root / "models", outside_folder) if which == "ancestor" else (target.parent, outside_folder / "deep")
 
     def replace_then_open(parent, name):
         if not swaps:
-            swaps.append(_swap_in_junction(root / "models", outside_folder))
+            swaps.append(_swap_in_junction(folder, to))
         return real(parent, name)
 
     monkeypatch.setattr(oe, "_open_leaf", replace_then_open)

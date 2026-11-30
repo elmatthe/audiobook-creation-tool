@@ -28815,7 +28815,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_windows_qualification_adapters.py::test_a_held_ancestor_cannot_be_replaced_during_the_reading_and_the_file_read_is_the_one_in_it"
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_held_ancestor_cannot_be_replaced_during_the_reading_and_the_file_read_is_the_one_in_it[ancestor]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_windows_qualification_adapters.py::test_a_held_ancestor_cannot_be_replaced_during_the_reading_and_the_file_read_is_the_one_in_it[own-folder]"
           },
           {
             "kind": "behavior",
