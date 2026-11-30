@@ -1,6 +1,8 @@
 # Audiobook Creation Tool — v0.8.2 Developer Experience Upgrade
 
 > Active implementation plan. Authoritative location since v0.8.2 Phase 0A: `files/plans/Developer-Experience-Upgrade.md` (moved from `md-instructions/`; no other active copy exists).
+> **Revision 28 (2026-11-29, independent Phase 9B-1F):** Source and routine baseline acceptance withheld. Records the remaining evidence and offline launch defects, approved AppContainer feasibility direction and protected-content scope, and the reduced 9A-07 admission boundary. See section 9.
+
 > **Revision 27 (2026-11-29, Phase 9B-1F):** the final Windows qualification adapter remediation is implemented (agent-verified with routine evidence, awaiting Codex's re-verification): exact scenario verdicts, same-operation stop attribution, offline arms BLOCKED until an approved per-run boundary exists, Scenario C routing and recovery, optional-engine prerequisites and content integrity. Recorded under section 9, Phase 9B-1F. No requirement changes.
 > **Revision 26 (2026-11-29, independent Phase 9B-1 re-verification).** The Windows worker and bounded adapter corrections passed routine controls. Exact verdict evidence, interrupted sync attribution, offline enforcement and recovery routing require planning disposition before native qualification. See the [independent record](ACT-v0.8.2-Phase9A-Review.md#phase-9b-1-independent-re-verification).
 > **Revision 24 (2026-11-29, Phase 9A):** owner decisions, exact-ID darwin skip, independent findings and the planning-review stop are recorded under section 9.
@@ -1600,6 +1602,16 @@ Start a fresh Codex context at the exact pushed candidate, in the D-1-approved l
 - **Optional engines:** the panel's own readiness for the six voices, the exact pinned files from the production contracts, full SHA-256 before and after (damage BLOCKED), structural inventory kept separate; native scope 38 files, 11.53 GiB per reading.
 - **Verification:** focused `23e8`, `a1ad`, `647f` PASS (`6a03`, `3745` kept FAIL), quick `639b` PASS; RED for each group, 11, 16 and 12 one-change mutants killed with passing no-change controls. About 22 minutes of formal routine gate time, nearly all in the two broad focused runs that failed on record issues (9.3 and 9.3 min).
 - **Not done here (unchanged scope):** 9A-07 admission (Phase 9B-2), 9A-03, 9A-04, 9A-05; every native, full or qualification run; release archives; any security or networking change.
+
+#### Phase 9B-1F independent disposition (Revision 28)
+
+Phase 9B-1F is **not independently acceptable as the source and routine-verification baseline**. The count-padding fault is corrected and the focused gates confirm the exact-name and ordinary child-outcome checks. Bounded corrections cover malformed verdict fields, archive binding and a linked evidence root. The gate and retained reader still accept material contradictions in fresh Windows and optional-engine records. The stop verdict still credits some unrelated exits, the native desktop branch bypasses the offline wrapper, and the cache-miss and optional protected-path/after-reading proof have specific follow-ups. Keep 9A-02 accepted at source and routine scope. [Independent findings, controls and implementation ownership](ACT-v0.8.2-Phase9A-Review.md#phase-9b-1f-independent-re-verification)
+
+The owner approves the direction for one subsequently assigned inert, non-elevated AppContainer feasibility attempt. Windows Firewall and Windows Filtering Platform implementations are rejected for v0.8.2. Retain strict native offline enforcement for both scenarios. Approved direction, authorization to execute, verified enforcement and completed native qualification are separate checkpoints. Both scenarios remain **BLOCKED** and native execution remains **NOT RUN**.
+
+The owner approves the proposed 38-file protected-content scope for a future separately authorized run. Confirm the exact inventory against the selected six voices and candidate, read it twice using full SHA-256 (11.53 GiB per reading, 23.06 GiB total before the separately inventoried Chatterbox conditionals cache), and report missing, unreadable or changed files. The independent review read declarations and reference blob sizes only.
+
+A separately approved Phase 9B-2 inert admission implementation can proceed with the two blocked scenarios. Use reduced 9A-07 and bind candidate SHA/tree, policy and plan, exact scenario, platform, effects, network, owned child scope, wall/stall budgets and the future offline proof under one owner authorization and a verified machine-wide lock. Retain honest terminal and unresolved-cleanup evidence and manual recovery. Preserve separate macOS machine-common lock location approval. Stop at planning review before any implementation, feasibility execution or full/native qualification.
 
 ## Native acceptance matrix
 

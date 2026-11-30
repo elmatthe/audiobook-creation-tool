@@ -31,6 +31,10 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Fixed (developer qualification evidence, v0.8.2 independent Phase 9B-1F review, 2026-11-29)**
+- The gate rejects malformed check names, child labels, verdict status and archive binding with diagnostics. Initial and retained verdict readers refuse a junction at the scenario evidence root.
+- Independent review found further evidence and containment gaps. Fresh Windows and optional engines remain blocked pending correction and independently proved strict native offline enforcement. The owner approved the direction for a later inert AppContainer feasibility attempt and the subsequent 38-file hash scope. See the [independent review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1f-independent-re-verification).
+
 **Changed (developers: Windows qualification runners, v0.8.2 Phase 9B-1F, 2026-11-29; HOME-PC, agent-verified with routine tests, not yet independently re-verified; the app's behaviour is unchanged)**
 - The `fresh-windows` and `optional-engines` qualifications pass only on exact evidence: every check and every step by name, each
   step's own outcome, and the run's own commit, tree, policy and archive. Older passing records stay as history and qualify nothing now.

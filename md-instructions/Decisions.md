@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-11-29 — v0.8.2 Phase 9B-1F owner decisions on strict Windows offline qualification.
 - 2026-11-29 — v0.8.2 Phase 9A owner decisions and qualification boundaries.
 - 2026-11-29 — v0.8.2 Phase 8 final macOS regression: the startup dialog is unparented on a Mac; the launcher's status and the skip policy are left to the owner.
 - 2026-11-29 — v0.8.2 Phase 8 Windows follow-up: the owner's eight explicit authorizations (three minor corrections, the Kokoro comparison, one Chatterbox proof, the concurrency, read-only and permission experiments, a pinned FFmpeg download, a supervised long-path window) and what was not authorized.
@@ -113,6 +114,14 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-11-29 — v0.8.2 Phase 9B-1F owner decisions on strict Windows offline qualification
+
+- The approved direction is one subsequent non-elevated, inert AppContainer feasibility attempt using one disposable profile, scoped scratch grants, network and ownership controls, and explicit cleanup. A separate execution assignment is required. Protected resources receive no grants and the production application has no AppContainer dependency.
+- Windows Firewall and Windows Filtering Platform implementations are rejected for v0.8.2. If the proposed AppContainer fails, take its evidence back to planning.
+- Fresh Windows and the six optional-engine voices retain strict offline enforcement for native processes and descendants. Both are BLOCKED pending independent boundary proof and a separately authorized qualification run. Cooperating audit hooks, consent gates and proxy settings remain supplementary.
+- The subsequent authorized optional-engine qualification may read the exact 38-file protected scope in full before and after, with applicable Chatterbox conditionals accounted for separately. The static estimate is 11.53 GiB per pass and 23.06 GiB total before the cache. Verify the actual selected inventory and compute independent full SHA-256 values. This scope approval grants no current model reads, loading, synthesis, installation or repair.
+- The [independent review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1f-independent-re-verification) specifies the proposed profile, grants, controls, budget, cleanup and recovery. Existing qualification and release authorizations continue to apply.
 
 ## 2026-11-29 — v0.8.2 Phase 9A owner decisions and qualification boundaries
 

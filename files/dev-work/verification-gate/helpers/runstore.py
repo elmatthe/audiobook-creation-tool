@@ -351,7 +351,10 @@ def read_run_status(directory: Path, current_identity: dict | None = None, curre
         return _status("INVALID", [f"{RESULTS_NAME} is unreadable: {type(exc).__name__}"])
     if not isinstance(results, dict):
         return _status("INVALID", [f"{RESULTS_NAME} is not an object"])
-    problems = _record_problems(directory, results)
+    try:
+        problems = _record_problems(directory, results)
+    except (AttributeError, OSError, TypeError, ValueError) as exc:
+        return _status("INVALID", [f"malformed or unreadable run evidence: {type(exc).__name__}"], results)
     status = results.get("status")
     if problems or status not in RESULTS:
         return _status("INVALID", problems or [f"unknown status {status!r}"], results)
@@ -488,13 +491,14 @@ def _scenario_problems(directory: Path, results: dict) -> list[str]:
     listed = {item.get("path") for item in results.get("artifacts") or [] if isinstance(item, dict)}
     if SCENARIO_VERDICT not in listed:
         return problems + [f"scenario {name}'s verdict is not part of the sealed evidence"]
-    try:
-        verdict = json.loads((Path(directory) / SCENARIO_VERDICT).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        return problems + [f"scenario {name}'s verdict is missing or unreadable: {type(exc).__name__}"]
+    verdict, why = read_scenario_verdict(Path(directory) / SCENARIO_FOLDER)
+    if why:
+        return problems + [f"scenario {name}'s verdict is missing or unreadable: {why}"]
     if not isinstance(verdict, dict) or verdict.get("scenario") != name:
         return problems + [f"{SCENARIO_VERDICT} is not the verdict of scenario {name}"]
-    said = verdict.get("status") if verdict.get("status") in _SCENARIO_EXIT else "FAIL"
+    said = verdict.get("status")
+    if not isinstance(said, str) or said not in _SCENARIO_EXIT:
+        said = "FAIL"
     unborne = _pass_not_borne_out(name, verdict)
     # A PASS the verdict does not bear out makes FAIL, exactly as a PASS with any other exit does. Until v0.7.2 Phase 9 only
     # the exit was held against it here, so this line answered "that makes PASS" for a verdict with a failed check, and the
@@ -556,7 +560,7 @@ def condition_problem(condition, exact: dict) -> str:
         return f"the condition {condition!r} is neither a known name nor {{run, field, equals}}"
     runs = exact.get("runs") if isinstance(exact.get("runs"), dict) else {}
     conditional = exact.get("conditional_runs") if isinstance(exact.get("conditional_runs"), dict) else {}
-    if condition["run"] not in runs or condition["run"] in conditional:
+    if not isinstance(condition["run"], str) or condition["run"] not in runs or condition["run"] in conditional:
         return f"the condition reads child {condition['run']!r}, which the contract does not always require"
     if not isinstance(condition["field"], str) or not condition["field"]:
         return f"the condition names no field of child {condition['run']!r}"
@@ -580,7 +584,7 @@ def contract_checks(exact: dict) -> list[str]:
 
 def safe_label(label) -> bool:
     """A child run's label is one plain path component (it names the run's own folder under ``runs/``)."""
-    return isinstance(label, str) and bool(_COMPONENT.match(label)) and not _WINDOWS_RESERVED.match(label) and len(label) <= 80
+    return isinstance(label, str) and len(label) <= 80 and bool(_COMPONENT.fullmatch(label)) and not _WINDOWS_RESERVED.fullmatch(label)
 
 
 def _field(record: dict, dotted: str):
@@ -598,11 +602,11 @@ _MISSING = object()
 def _contained_file(folder: Path, relative: str, sealed: set | None) -> tuple[Path | None, str]:
     """``folder/relative`` when it is inside *folder*, reached through no link, a regular file and (for a reader of sealed
     evidence) one the seal covers; else ``(None, why)``. Never follows a path out of the scenario's own folder."""
-    parts = Path(relative).parts
-    if not parts or Path(relative).is_absolute() or any(part in ("..", ".", "") for part in parts) or "\\" in relative:
+    parts = relative.split("/")
+    if any(part in ("..", ".", "") for part in parts) or any(char in relative for char in ("\\", ":", "\x00")):
         return None, f"{relative!r} lies outside the scenario's folder"
     path = Path(folder).joinpath(*parts)
-    if any(is_link(Path(folder).joinpath(*parts[:depth])) for depth in range(1, len(parts) + 1)):
+    if any(is_link(Path(folder).joinpath(*parts[:depth])) for depth in range(len(parts) + 1)):
         return None, f"{relative} is reached through a link"
     if not path.is_file():
         return None, f"{relative} is missing"
@@ -617,8 +621,13 @@ def _read_json(folder: Path, relative: str, sealed: set | None):
         return _MISSING, why
     try:
         return json.loads(path.read_text(encoding="utf-8")), ""
-    except (OSError, ValueError) as exc:
+    except (OSError, RecursionError, ValueError) as exc:
         return _MISSING, f"{relative} is unreadable ({type(exc).__name__})"
+
+
+def read_scenario_verdict(folder: Path) -> tuple[object, str]:
+    """Read the verdict only from the scenario's own unlinked evidence folder."""
+    return _read_json(folder, "verdict.json", None)
 
 
 def exact_scenario_problems(name: str, verdict: dict, folder: Path, exact: dict, context: dict | None, *,
@@ -680,8 +689,8 @@ def exact_scenario_problems(name: str, verdict: dict, folder: Path, exact: dict,
             problems.append(f"identity.json has no {section} record")
     # ---- checks: exactly the contract's
     checks = verdict.get("checks") if isinstance(verdict.get("checks"), list) else []
-    names = [item.get("name") for item in checks if isinstance(item, dict)]
-    if len(names) != len(checks) or not all(isinstance(n, str) for n in names):
+    names = [item["name"] for item in checks if isinstance(item, dict) and isinstance(item.get("name"), str)]
+    if len(names) != len(checks):
         problems.append("a check without a name")
     failing = [item.get("name") for item in checks if isinstance(item, dict) and item.get("status") != "PASS"]
     if failing:
@@ -709,9 +718,9 @@ def exact_scenario_problems(name: str, verdict: dict, folder: Path, exact: dict,
     if runs is _MISSING or not isinstance(runs, list):
         problems.append(f"no usable runs.json: {why or 'not a list'}")
         runs = []
-    if verdict.get("runs") != len(runs) or isinstance(verdict.get("runs"), bool):
+    if type(verdict.get("runs")) is not int or verdict["runs"] != len(runs):
         problems.append(f"runs.json records {len(runs)} run(s), the verdict counts {verdict.get('runs')!r}")
-    labels = [run.get("label") if isinstance(run, dict) else None for run in runs]
+    labels = [run["label"] for run in runs if isinstance(run, dict) and safe_label(run.get("label"))]
     seen_labels, repeated = set(), []
     for label in labels:
         if label in seen_labels and label not in repeated:
@@ -806,7 +815,8 @@ def _archive_problems(folder: Path, archive: dict | None, context: dict, sealed:
     if type(archive.get("members")) is not int or archive["members"] < 1:
         problems.append(f"the archive records {archive.get('members')!r} members")
     binding = archive.get("candidate_binding")
-    if not isinstance(binding, dict) or binding.get("matched") not in (True, None):
+    if (not isinstance(binding, dict) or "matched" not in binding
+            or (binding["matched"] is not True and binding["matched"] is not None)):
         problems.append(f"the archive is not bound to this commit's candidate: {binding}")
     recorded = archive.get("sha256")
     if not isinstance(recorded, str) or not _SHA256_TEXT.fullmatch(recorded):
@@ -815,8 +825,14 @@ def _archive_problems(folder: Path, archive: dict | None, context: dict, sealed:
     path, why = _contained_file(folder, f"package/{named}", sealed)
     if path is None:
         problems.append(f"the archive itself: {why}")
-    elif sha256_file(path) != recorded:
-        problems.append(f"the archive package/{named} does not have the recorded SHA-256 {recorded[:16]}")
+    else:
+        try:
+            actual = sha256_file(path)
+        except OSError as exc:
+            problems.append(f"the archive package/{named} is unreadable ({type(exc).__name__})")
+        else:
+            if actual != recorded:
+                problems.append(f"the archive package/{named} does not have the recorded SHA-256 {recorded[:16]}")
     return problems
 
 

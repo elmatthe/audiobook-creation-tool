@@ -2692,6 +2692,46 @@ def test_a_condition_names_a_known_rule_or_reads_one_field_of_a_child_the_contra
         assert runstore.condition_problem(condition, exact), condition
 
 
+@pytest.mark.parametrize("name", EXACT_SCENARIOS)
+@pytest.mark.parametrize("field", ("check", "child", "status"))
+def test_exact_scenario_malformed_fields_fail_with_a_diagnostic(tmp_path, name, field):
+    gate = _gate_module()
+    evidence = _ExactEvidence(tmp_path, name)
+    if field == "check":
+        evidence.checks[0]["name"] = []
+        assert any("check without a name" in problem for problem in evidence.problems())
+    elif field == "child":
+        evidence.runs[0]["label"] = {}
+        assert any("not a safe folder name" in problem for problem in evidence.problems())
+    else:
+        verdict = evidence.write()
+        verdict["status"] = {}
+        status, problems = gate.judge_scenario(name, verdict, "exited", 0)
+        assert status == "FAIL" and "status" in problems[0]
+
+
+def test_exact_scenario_archive_binding_is_a_boolean_or_null(tmp_path):
+    evidence = _ExactEvidence(tmp_path, "fresh-windows")
+    evidence.identity["archive"]["candidate_binding"]["matched"] = 1
+    assert any("candidate" in problem for problem in evidence.problems())
+
+
+def test_exact_scenario_cannot_read_through_a_junction_at_its_evidence_root(tmp_path):
+    evidence = _ExactEvidence(tmp_path / "source", "fresh-windows")
+    verdict = evidence.write()
+    link = tmp_path / "linked"
+    _junction_or_skip(evidence.folder, link)
+    try:
+        problems = _gate_module().scenario_evidence_problems(evidence.name, verdict, link, _EXACT_HEAD,
+                                                             evidence.requires, context=evidence.context)
+        assert any("link" in problem for problem in problems)
+    finally:
+        if link.is_symlink():
+            link.unlink()
+        else:
+            link.rmdir()
+
+
 def _sealed_exact(tmp_path: Path, name: str, *, contract: bool = True, artifacts=None):
     """A sealed qualification record as the gate writes it, beside the evidence of *name* (results only: what the reader
     of retained evidence, ``runstore._scenario_problems``, is given)."""

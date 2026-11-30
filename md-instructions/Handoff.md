@@ -7,27 +7,22 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 ## Execution Snapshot
 
 - **Date:** 2026-11-29
-- **Agent and machine:** Claude Code on HOME-PC (Windows), D-1 checkout `C:\ACT-Dev`
-- **Branch and base:** `0.8.2` from `3ef5d8804ef1f03d082d627f687ba19b2fb2c63f` (the independent Phase 9B-1 record). Phase 9B-1F commits `0954817`, `038eb27`, `a108a94` and its record.
-- **Status:** Phase 9B-1F (final Windows qualification adapter remediation) is implemented and agent-verified with routine evidence; awaiting Codex's independent re-verification. `fresh-windows` and `optional-engines` are BLOCKED by design until an approved per-run offline boundary exists; both remain NOT RUN.
-- **Active plan:** [Developer Experience Upgrade](../files/plans/Developer-Experience-Upgrade.md#9--final-independent-codex-review-remediation-and-release-qualification), Revision 27
+- **Agent and machine:** Codex on HOME-PC (Windows), D-1 checkout.
+- **Branch and base:** `0.8.2`, reviewed `90b1f838535f0e24f8f33ba8118eaded7420a686` against `3ef5d8804ef1f03d082d627f687ba19b2fb2c63f`.
+- **Status:** Phase 9B-1F independent review complete. Source and routine baseline acceptance is withheld. `fresh-windows` and `optional-engines` are BLOCKED and native execution is NOT RUN.
+- **Active plan:** [Developer Experience Upgrade](../files/plans/Developer-Experience-Upgrade.md#9--final-independent-codex-review-remediation-and-release-qualification), Revision 28.
 - **Owner decisions:** Accept the revised Smart App Control wording, the 147th control **Remove Earlier-Version Files…**, retained earlier-version migration capability and the output-folder wording. Accept the early macOS launcher exit subject to independent review and provisionally accept the Windows non-ASCII bytecode discrepancy. Long paths off on Windows and standard-user operation on both platforms remain **UNVERIFIED**. Preserve the declined UAC outcome, global settings and user accounts. D-2 through D-4 are deferred through release qualification with their resources and records preserved.
-- **Bounded work:** Exact scenario verdicts for gate and retained evidence; a production stop scoped to the observed operation with named outcomes and Job-accounted retirement; offline-arm refusals plus the per-run boundary contract; Scenario C failure classification, launcher routing and recovery proof; optional-engine readiness, exact pinned files and full-content integrity. [Dispositions](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1f-implementation-dispositions-claude-code-2026-11-29-for-codexs-independent-re-verification)
-- **Last verification:** Focused `23e8`, `a1ad` and `647f` PASS; `6a03` and `3745` kept as FAIL (record issues corrected: a GATE.md relative link, a stale `bootstrap.py` source stamp). Quick `639b` PASS. The two withheld heavyweight nodes and all earlier records keep their status.
-- **Owner authorization needed:** a per-run egress denial that binds native processes (candidate: a per-run Windows AppContainer without network capabilities; alternatives need elevation or machine-wide policy). Until the owner decides, no offline arm or optional-engine sample can run. Details in the dispositions.
-- **Next exact action:** Codex's independent re-verification of Phase 9B-1F. Then planning review of the boundary authorization and of Phase 9B-2 (9A-07 admission); no native run before both.
+- **Bounded work:** Gate parsing and contained-path fixes. The [independent review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1f-independent-re-verification) records the original false PASS rejection and remaining contradictions, stop attribution, desktop wrapping, cache-miss evidence and optional-engine path/after-reading proof.
+- **Last verification:** Independent focused `fac3` (16), `7772` (154) and `8ac7` (48) PASS. `35fe` RED and `2e99` FAIL preserved along with implementation FAILs `6a03` and `3745`. Checkpoint quick `f5da` PASS. The two heavyweight nodes are still withheld.
+- **Offline and integrity decisions:** The owner approved one later inert AppContainer feasibility attempt as the direction. Windows Firewall and WFP are rejected. Strict native offline enforcement remains required for both scenarios. A separately authorized optional-engine run may read the 38-file scope twice (11.53 GiB per pass) plus applicable Chatterbox cache. No immediate effects or native run follow from these decisions.
+- **Next exact action:** Planning review of the independent findings and the separate inert feasibility/admission assignments. Keep both native scenarios blocked.
 
 ## In Progress
 
-**Phase 9B-1F is implemented (agent-verified with routine evidence, awaiting Codex's re-verification); nothing is in progress.**
-The shared validator (`runstore.exact_scenario_problems`) judges `fresh-windows` and `optional-engines` by exact contracts at the gate
-and for retained evidence. `bootstrap.request_setup_stop(only=, record=)` can be scoped to the observed pip `Popen` (existing callers
-unchanged); the fresh-windows child names the stop's outcome from the process's durable identity, and every step is a job-owned child
-whose leftovers are read from the Job Object's accounting (`common.owned_tree`; a console host may end within a recorded 5 s). Offline
-arms refuse direct acquisition, standing consent and loopback forwarding and need a proved per-run boundary
-(`common.offline_boundary`, none approved): both scenarios are BLOCKED before they start anything. Scenario C is classified and
-routed as the launcher routes it. optional-engines asks the panel's own readiness of its six voices and holds their 38 pinned files
-(11.53 GiB) by full SHA-256 before and after. No engine, setup, download or security change was made.
+**Phase 9B-1F independent review is complete and returns to planning.** The shared validator rejects the original duplicate-name/duplicate-run fabricated PASS. The bounded review fix handles malformed fields and unsafe scenario evidence paths. Open work is the stricter initial and retained evidence contract (A1/C1), stop attribution (B1), the desktop offline boundary (B2) and C cache-miss evidence (B3). The two Windows scenarios remain BLOCKED and unexecuted natively. The accepted 9A-02 worker correction remains at source and routine scope.
+The settled qualification Job accounting and the scoped production stop passed the inert controls. Scenario C runs
+headless constituents to exercise the launcher routes. The exact protected inventory for the six optional voices is
+estimated at 38 files plus the conditionals cache. The native observations and two content readings remain pending.
 
 **Phase 9B-1 independent re-verification is recorded.** The worker proof now reconciles held identities with the final lifetime count, captures before orderly exit, and releases the Job Object even after a launcher-wait exception. Windows stub and synthetic cleanup paths passed. The archive, seed and child-record fixes also passed. The named Windows scenarios still require the follow-ups and native evidence in the [independent review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1-independent-re-verification).
 
@@ -148,8 +143,8 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
   Kokoro throughput comparison with v0.8.1 (equal), a Chatterbox synthesis, an FFmpeg download, a concurrent launch and read-only and
   permission cases; the final macOS regression of `6fd54b7` with its one correction (`2c46e45`).
 - **9A-02:** Windows retirement accepted at source and routine scope. The warm worker Cancel, resource release, bystander and output checks still require a separately authorized native run. The earlier `86ebf7d` results cover the earlier program.
-- **9A-01 and 9A-06:** Archive identity, managed seed checks and sibling-engine selection were reviewed. Exact PASS evidence, B-stop attribution, offline enforcement, Scenario C recovery and optional model/sample identity are tracked in the [independent review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1-independent-re-verification); Phase 9B-1F implements each (awaiting Codex's re-verification, [dispositions](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1f-implementation-dispositions-claude-code-2026-11-29-for-codexs-independent-re-verification)).
-- **BLOCKED (by design, Phase 9B-1F):** `fresh-windows` and `optional-engines` until the owner approves a per-run offline boundary that binds native processes (none exists; nothing was changed to make one).
+- **9A-01 and 9A-06:** Remaining gate and runner defects are in the [Phase 9B-1F independent review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1f-independent-re-verification).
+- **BLOCKED:** `fresh-windows` and `optional-engines` await those corrections, independently verified native offline enforcement and exact run authorization.
 - **Historical test repairs:** Qwen3 packaging, retired EPUB selection, KX9's developer-only Git query and the stage-zero packaging check now pass. The original `0596` and `5a41` and independent RED records are retained.
 - **BLOCKED:** long paths off and a standard user on Windows (no standard user on the Mac either).
 - **Not yet proved (Phase 9's final qualification):** Edge on Windows (the Mac has only reused evidence); the non-TTS tools natively;
@@ -1334,7 +1329,8 @@ The ten-node skip rule is implemented. Native download-consent placement remains
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
-- (this commit) Phase 9B-1F records: plan Revision 27, the Phase 9A review's 9B-1F dispositions, the permanent documents, GATE.md.
+- (this commit) Phase 9B-1F independent re-verification, bounded evidence validation fixes, Revision 28 and owner decisions.
+- `90b1f83` Phase 9B-1F implementation records (Revision 27).
 - a108a94 Phase 9B-1F Group C — optional-engines prerequisites are the application's own, protected files held by content.
 - 038eb27 Phase 9B-1F Group B — the stop is attributed to its own operation, offline arms BLOCKED without a proved boundary, Scenario C follows the launcher.
 - 0954817 Phase 9B-1F Group A — fresh-windows and optional-engines accepted only on exact evidence.

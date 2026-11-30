@@ -1277,11 +1277,10 @@ class GateRun:
                    f"owned processes left behind: {self.cleanup_violations}" if self.cleanup_violations
                    else "no owned process remained after the scenario")
         verdict_file = folder / "verdict.json"
-        try:
-            verdict = json.loads(verdict_file.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
+        verdict, unreadable = runstore.read_scenario_verdict(folder)
+        if unreadable:
             self.check(f"scenario:{name}", "FAIL", f"the scenario ended {result.ended} (exit {result.returncode}) without a "
-                                                   f"readable verdict: {type(exc).__name__}: {exc}")
+                                                   f"readable verdict: {unreadable}")
             return
         status, refused = judge_scenario(name, verdict, result.ended, result.returncode)
         if status is None:
@@ -1995,7 +1994,7 @@ def judge_scenario(name: str, verdict, ended: str, returncode) -> tuple[str | No
     if verdict.get("scenario") != name:
         return None, [f"the verdict is about scenario {verdict.get('scenario')!r}, not {name}"]
     said = verdict.get("status")
-    if said not in _SCENARIO_EXIT:
+    if not isinstance(said, str) or said not in _SCENARIO_EXIT:
         return "FAIL", [f"the verdict's status is {said!r}"]
     if said != "PASS":
         return said, []

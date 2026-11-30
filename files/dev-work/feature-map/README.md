@@ -64,6 +64,8 @@ The Windows qualification adapters follow the uv-era application (v0.8.2 Phase 9
 
 The two Windows qualifications are judged by exact contracts (v0.8.2 Phase 9B-1F; `ACT.GATE.RUNNER`): `verification.json` names every check and child run of `fresh-windows` and `optional-engines`, the result fields each child must show, conditional entries with their condition (a candidate binding, or Scenario C's route read from C-offline's own result) and the identity sections; `runstore.exact_scenario_problems` applies it at the gate and to retained evidence, and an older PASS stays history. `fresh-windows` stops setup's own base sync through the production stop scoped to the observed process and names the outcome; each step is a job-owned child whose leftovers are read from its Job Object's accounting. Offline arms and the optional-engine samples need a proved per-run boundary (`common.offline_boundary`); none is approved, so both scenarios are BLOCKED before they start anything. `optional-engines` asks the panel's own readiness of its six voices and holds the exact pinned files they load by full SHA-256 before and after, apart from the structural inventory of names and sizes.
 
+Independent Phase 9B-1F review verified the exact-name and ordinary child-outcome controls and corrected malformed fields and linked scenario evidence roots. The current contracts still lack required contradiction and content reconciliation. Both Windows scenarios remain BLOCKED pending correction and independently proved and authorized native offline containment.
+
 ### Selection
 
 `ACT.GATE.SELECTION`
