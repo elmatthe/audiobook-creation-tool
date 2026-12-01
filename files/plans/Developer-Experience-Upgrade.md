@@ -1,6 +1,7 @@
 # Audiobook Creation Tool — v0.8.2 Developer Experience Upgrade
 
 > Active implementation plan. Authoritative location since v0.8.2 Phase 0A: `files/plans/Developer-Experience-Upgrade.md` (moved from `md-instructions/`; no other active copy exists).
+> **Revision 38 (2026-11-30, Phase 9 macOS routine remediation):** The owner approved portable Zig for the later Windows AppContainer feasibility attempt and deferred that attempt (no isolated network peer). It is not done, and the Windows offline requirements are unchanged. On HOME-MacOS, finding 9A-03's dialog-containment collection error, the uv-era own-base fixture debt (110 cases) and two portable contract drifts were reproduced and corrected in tests and policy (`5932fd0`; no production source changed). The owner approved an exact nine-node darwin skip rule. 9A-05's stderr regression passed natively. 100 Windows-simulation cases, 17 M4B real-media proofs and one desktop test remain open with exact manifests. 9A-03 is not marked resolved. Both Windows scenarios and macOS heavyweight admission remain BLOCKED. See section 9.
 > **Revision 37 (2026-11-30, Phase 9B-2):** The owner-approved test-contract correction closes Phase 9B-2 and independently accepts 9A-07 at Windows source and inert-verification scope. Routine stand-ins verify scenario routing and evidence. Separate real-runner refusal checks cover all four scenario entrypoints. Both named Windows scenarios and macOS heavyweight admission remain BLOCKED. Native qualification and real full verification remain NOT RUN. The production admission authority is uninitialized. See section 9.
 > **Revision 36 (2026-11-30, Phase 9B-2):** Independent review corrected defects in heavyweight admission and verified the Windows mechanism with inert controls. Phase 9B-2 and 9A-07 remain open for planning because the two withheld full-run nodes expect real runners in synthetic fixtures to produce scenario verdicts. Those runners refuse before effects. The production control directory is uninitialized. Both Windows scenarios and macOS admission remain BLOCKED. Native qualification is NOT RUN. See section 9.
 
@@ -1697,6 +1698,20 @@ Phase 9B-2 and 9A-07 return to planning. The two withheld full-run nodes keep th
 **CLOSED at Windows source and inert-verification scope.** Finding 9A-07 is independently accepted at that scope. The owner authorized replacing the two previously withheld test contracts. All six routine routing cases verify the owned runner's actual arguments and retained BLOCKED result. Separate checks verify the gate and each copied real runner refuse before effects. Generic routing uses a fixture-only counts contract. Independent expectation, admitted execution and current evidence retain the production act-admission/2, fresh-windows/4, optional-engines/4 and optional-engines-assets/1 rules. [Independent test-contract closure](ACT-v0.8.2-Phase9A-Review.md#phase-9b-2-test-contract-closure)
 
 Planning next reviews the separately scoped inert AppContainer feasibility assignment. Both named Windows scenarios remain BLOCKED on the offline boundary obligations, including B2. macOS heavyweight admission remains BLOCKED pending A5-M. Native qualification and real full verification remain NOT RUN. Production admission is uninitialized.
+
+#### Phase 9 macOS routine remediation (Revision 38)
+
+**Owner scheduling decision.** Portable Zig is approved as the compiler for the later inert Windows AppContainer feasibility attempt. That attempt is deferred until an isolated network peer exists. Nothing was downloaded or attempted, and the Windows offline-boundary requirements are unchanged. [Decision](../../md-instructions/Decisions.md#2026-11-30--v082-phase-9-macos-remediation-appcontainer-deferral-portable-zig-the-offline-verification-clone-and-the-dialog-containment-skip-rule)
+
+**macOS remediation (agent-run, awaiting Codex's independent review; 9A-03 not marked resolved).** HOME-MacOS, from `c780fe4`. Reproduction ran in an owner-approved offline clone with its own uv dev environment, built from verified local stores with the network denied. The corrections are in `5932fd0`, and no production source changed:
+
+- The dialog-containment module imports its Windows adapter only on Windows and marks its nine Windows-native tests. Its two portable checks run on macOS. The owner approved the exact-ID darwin rule `windows-dialog-containment`, which `test_macos_p1b_gate.py` pins.
+- The `own_base_python` fixture places a fresh copy's base CPython where production resolves it (`shared.app_python.managed`). This clears 81 errors and 4 failures in `test_optional_tts_setup.py`, 7 errors in `test_normal_exit_group_retirement.py` and 17 of 18 errors in `test_first_run_setup_ownership.py`. The 18th is a desktop test the gate withholds. The legacy-literal cases name the same base.
+- Two contracts had drifted on every platform: the pre-venv allowlist lacked `shared.record_access` (9B-1U), and `ACT.GATE.ADMISSION` (9B-2) had no macOS standing.
+- 9A-05's stderr regression passed natively (11 of 11).
+- The exact remaining debt, the historical census, the HOME-PC follow-up manifest and the proposed 9A-04 and A5-M assignments are in the [Phase 9A review](ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-routine-remediation-disposition-claude-code-2026-11-30-for-codexs-independent-review).
+
+Still open: 100 Windows-simulation cases (70 functions), the 17 M4B continuous-route real-media proofs (FFmpeg build qualification, heavyweight), the withheld first-run force-quit desktop test, 9A-04 and A5-M. Both named Windows scenarios and macOS heavyweight admission remain BLOCKED. Native qualification and real full verification remain NOT RUN.
 
 ## Native acceptance matrix
 

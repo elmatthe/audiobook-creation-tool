@@ -31,6 +31,11 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Phase 9 macOS routine remediation (2026-11-30, agent-run, awaiting independent review)**
+- On a Mac the dialog-containment tests now collect (its Windows-native tests skip under an owner-approved exact rule)
+  and the optional-setup fixtures place a fresh copy's own Python where the app looks for it. Test and policy changes
+  only; the application is unchanged. Remaining macOS test debt and native qualification stay open.
+
 **Phase 9B-2 test-contract closure (2026-11-30)**
 - The gate now checks exact scenario recipe bytes before launching a routine fixture. Routine tests exercise BLOCKED verdict
   routing and observed arguments, with separate refusal checks for copied real runners. 9A-07 is independently accepted at

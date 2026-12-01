@@ -7,17 +7,19 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 ## Execution Snapshot
 
 - **Date:** 2026-11-30
-- **Agent and machine:** Codex on HOME-PC (Windows), D-1 development checkout (`C:\ACT-Dev`).
-- **Branch and base:** `0.8.2` from `77c67237571f61e4f1825f3f7f5f9367a0205829` (Revision 36). The test-contract correction is `12618ea`.
-- **Status:** Phase 9B-2 CLOSED and 9A-07 independently accepted at Windows source and inert-verification scope. Both named Windows scenarios and macOS heavyweight admission remain BLOCKED. Native qualification and real full verification remain NOT RUN.
-- **Active plan:** [Developer Experience Upgrade](../files/plans/Developer-Experience-Upgrade.md#phase-9b-2-test-contract-closure-revision-37), Revision 37.
-- **Bounded work:** The owner-approved routine tests cover all six inert BLOCKED routes, observed arguments and owned cleanup. The gate admits only the exact scenario recipe in fixtures. All four copied real runners retain independent refusal controls.
-- **Last verification:** Both Revision 36 final runs read back exact at entry. The targeted closure selection passed 44 tests with zero skips. Revision 37 post-record focused and quick IDs and exact readbacks are in the completion report.
-- **Owner decisions:** Accept the revised Smart App Control wording, the 147th control **Remove Earlier-Version Files…**, retained earlier-version migration capability and the output-folder wording. Accept the early macOS launcher exit subject to independent review and provisionally accept the Windows non-ASCII bytecode discrepancy. Long paths off on Windows and standard-user operation on both platforms remain **UNVERIFIED**. Preserve the declined UAC outcome, global settings and user accounts. D-2 through D-4 are deferred through release qualification with their resources and records preserved.
-- **Offline and integrity decisions:** The owner approved one later inert AppContainer feasibility attempt as the direction. Windows Firewall and WFP are rejected. Strict native offline enforcement remains required for both scenarios. A separately authorized optional-engine run may read the 38-file scope twice (11.53 GiB per pass) plus applicable Chatterbox cache. No immediate effects or native run follow from these decisions.
-- **Next exact action:** Planning reviews the separately scoped inert AppContainer feasibility assignment. Production admission remains uninitialized. B2, native offline boundary integration, A5-M and native qualification remain owed.
+- **Agent and machine:** Claude Code on HOME-MacOS (macOS 27.0.1, arm64), the primary macOS checkout. Reproduction and gate runs use an owner-approved offline LF clone in the ignored `files/dev-work/p9m/`. It is removed once its gate evidence is copied to `files/dev-work/p9m/ev/gate/`.
+- **Branch and base:** `0.8.2` from `c780fe4bf0d2c769ea58088f797419ff5a9484a9` (Revision 37). Corrections `5932fd0`; this record is the commit after it.
+- **Status:** Phase 9 macOS routine remediation recorded (Revision 38, agent-run, awaiting Codex's independent review; 9A-03 is **not** marked resolved). Phase 9B-2 stays CLOSED at Windows source and inert-verification scope. Both named Windows scenarios and macOS heavyweight admission remain BLOCKED. Native qualification and real full verification remain NOT RUN.
+- **Active plan:** [Developer Experience Upgrade](../files/plans/Developer-Experience-Upgrade.md#phase-9-macos-routine-remediation-revision-38), Revision 38.
+- **Bounded work:** The dialog-containment module collects on macOS (2 portable checks run, 9 Windows-native tests under the owner-approved exact rule `windows-dialog-containment`). The own-base fixture follows the uv-managed layout (110 cases). Two portable contract drifts are fixed (the pre-venv allowlist and `ACT.GATE.ADMISSION`'s macOS standing). 9A-05's stderr regression passed natively. No production source changed.
+- **Last verification:** Development quick `2026-11-30_220619_quick_cf9d` PASS on the working changes; the starting checkout's quick `2026-11-30_212937_quick_fd97` FAIL (`deps`: no pinned uv in the legacy environment), kept. The formal focused and quick gates run in the clone on this record's commit and are read back with `--status --require-current`. Their IDs are in the completion report.
+- **Owner decisions:** Portable Zig is approved for the later Windows AppContainer feasibility attempt, which is deferred because no isolated network peer exists. It is not done, and the Windows offline requirements are unchanged. Also approved: this assignment's offline verification clone and the exact nine-node darwin rule. Earlier decisions stand: Smart App Control wording, control 147, retained migration, the output-folder wording, the early macOS launcher exit and the provisional Windows bytecode outcome. Long paths off and standard-user operation remain **UNVERIFIED**. D-2 through D-4 are deferred with their resources preserved.
+- **Offline and integrity decisions:** The owner approved one later inert AppContainer feasibility attempt as the direction. Windows Firewall and WFP are rejected. Strict native offline enforcement remains required for both scenarios. A separately authorized optional-engine run may read the 38-file scope twice (11.53 GiB per pass) plus applicable Chatterbox cache. No immediate effects or native run follow from these decisions. The AppContainer attempt is now deferred (above).
+- **Next exact action:** Codex independently reviews `5932fd0` and this record, then runs the HOME-PC follow-up manifest in the [disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-routine-remediation-disposition-claude-code-2026-11-30-for-codexs-independent-review). Planning then assigns the 100 deferred Windows-simulation cases, 9A-04's native No-only test, A5-M's location decision and native proof, and the deferred AppContainer attempt.
 
 ## In Progress
+
+**Phase 9 macOS routine remediation is recorded (agent-run, awaiting independent review; 9A-03 open).** Corrections are in tests and gate policy only (`5932fd0`). Remaining macOS debt: 100 Windows-simulation cases in 70 functions, the 17 M4B continuous-route real-media proofs (Riedl 9.0.1 build not qualified, heavyweight), and the withheld first-run force-quit desktop test. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-routine-remediation-disposition-claude-code-2026-11-30-for-codexs-independent-review)
 
 **Phase 9B-2 is closed at Windows source and inert-verification scope.** The owner-approved test contracts now verify inert routing and retained BLOCKED evidence with separate real-runner refusal. The act-admission/2 evidence contract and the Phase 9B-1 contracts stand. [Independent closure](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-2-test-contract-closure)
 
@@ -161,6 +163,7 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
   Windows; the over-budget setup and tts-audiobook component regressions; the withheld heavyweight tests; a Windows run of the changed
   `launcher.py`; the final candidate's archive pair and identities; the full gate; the final independent review. Candidate ZIPs are
   qualified before publication; public download verification can only follow an authorized publication. The full table: the plan.
+- **9A-03 (macOS, Phase 9, agent-run):** collection error and own-base fixture debt corrected; open: `test_long_paths.py` 18, `test_omnivoice_layout.py` 39, `test_venv_recovery.py` 8, `test_optional_setup_acquisition.py` 34 (5 order-dependent), `test_optional_tts_setup.py::test_stage2_survivor_is_not_equivalent_when_the_lock_disappears`; `test_m4b_continuous.py` 17 (build qualification); the withheld desktop test. HOME-PC follow-up owed. **9A-05:** native macOS routine proof done (11 of 11).
 - **Carried observations:** (1) with the read-only dialog open the Mac `.command` exits 0 and closes its Terminal window
   (the 1.5 s launch watch); (2) the download-consent question in `scripts/shared/bootstrap.py` is parented like the old startup dialog,
   so it is probably off screen on a Mac (not measured); (3) the stderr observation race has a deterministic test fix (native macOS rerun
@@ -1337,6 +1340,8 @@ The ten-node skip rule is implemented. Native download-consent placement remains
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- Phase 9 macOS remediation records: Revision 38, the 9A-03 disposition, the owner's AppContainer deferral and Zig approval (the commit after `5932fd0`).
+- 5932fd0 Phase 9 macOS (9A-03) — dialog containment collects; the own-base fixture follows the uv layout; the pre-venv allowlist and `ACT.GATE.ADMISSION`'s macOS standing.
 - Phase 9B-2 records: Revision 35 and the implementation disposition (the commit after `8ce6418`).
 - 8ce6418 Phase 9B-2 — reduced heavyweight admission (A5-W lock, single-attempt authorization, stage binding, recovery, `act-admission/1`).
 - 866e665 Phase 9B-2 (defects present at the start) — the expectation driver classified; two GATE.md links as path text.

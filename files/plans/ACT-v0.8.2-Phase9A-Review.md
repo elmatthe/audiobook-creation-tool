@@ -666,3 +666,153 @@ The gate checks the fixture's declared recipe, exact target and reviewed source 
 The first focused run 2026-11-30_181548_focused_c454 is retained FAIL. Its six recipe invocations recorded the expected network arguments. A Windows venv launcher and its interpreter have distinct PIDs, so the corrected test proves native Job Object membership directly. The synthetic full cleanup control now verifies removal of the sealed scratch path after terminal publication. Focused run 2026-11-30_181759_focused_ba70 passed 44 tests with zero skips and a reviewed inventory. Raw inputs and logs remain under files/run-temp/9b2-closure and the gate outputs directory. Final formal focused and quick IDs and exact readback are reported outside this commit.
 
 PowerShell, Git, the checkout interpreter and pytest, the ACT gate and inventory, and installed Git, testing and review guidance supported this assignment. Processes were owned and inert or exercised only the reviewed refusal-before-effects entrypoints. No genuine owner confirmation or production admission record was created. Native qualification and real full verification remain NOT RUN. Both named Windows scenarios and macOS heavyweight admission remain BLOCKED. The next step is planning review of the separately scoped inert AppContainer feasibility assignment.
+
+## Phase 9 macOS routine remediation disposition (Claude Code, 2026-11-30; for Codex's independent review)
+
+Added after the records above, which stand as written. **9A-03 is not marked resolved.** The corrected cases are agent-verified and await Codex's independent review. The remaining debt below is explicit. Both named Windows scenarios and macOS heavyweight admission remain **BLOCKED**, and native qualification and real full verification remain **NOT RUN**.
+
+**Identity.** HOME-MacOS: macOS 27.0.1 (26A434), Apple Silicon (arm64), the primary macOS checkout on branch `0.8.2`. It was fast-forwarded from `b4944c8` to the expected `c780fe4bf0d2c769ea58088f797419ff5a9484a9` (tree `ad0c073fd1824c3eae2d77e63c2de216dd83f405`). The owner's nine working-tree deletions and four untracked paths were left in place, unstaged. Corrections are in `5932fd0`. This record is a separate commit.
+
+**Owner decisions in this assignment** ([Decisions](../../md-instructions/Decisions.md#2026-11-30--v082-phase-9-macos-remediation-appcontainer-deferral-portable-zig-the-offline-verification-clone-and-the-dialog-containment-skip-rule)):
+
+- Portable Zig is approved for the later Windows AppContainer feasibility attempt, and that attempt is deferred because no isolated network peer is available. It is not done.
+- One offline disposable verification clone was approved for this assignment.
+- The exact nine-node darwin rule `windows-dialog-containment` was approved.
+
+**Environment.** The primary checkout's v0.8.1-era `.venv` (legacy interpreter, pytest 9.1.1) has no pinned uv, so the quick gate failed `deps` there (`2026-11-30_212937_quick_fd97`, FAIL, kept). Its legacy `files/runtime-data/python` also masks the uv-era fixture debt. All reproduction and gate runs used an offline LF clone built as Phase 8's was:
+
+- verified local stores only: the uv 0.13.10 and PBS CPython 3.12.15 archives and the spaCy wheel, each equal to its source pin, plus the uv cache and the Riedl FFmpeg pair, all as APFS clones;
+- stage 0 and `--profile dev` under a `sandbox-exec` profile that denies outbound network, with nothing downloaded;
+- the managed CPython 3.12.15 dev environment with pytest 9.1.1.
+
+The FFmpeg pair matches `ffmpeg_portable.py`'s pins (size, recorded SHA-256 and the `Developer ID Application: Martin Riedl (KU3N25YGLU)` signature), and `codesign --verify --strict` passes. No binary was rehashed and no model content was read.
+
+### Historical evidence recovered
+
+Every cited Mac record was found locally and read, not inferred from counts:
+
+| Record | Non-pass then | Now (`c780fe4`, clone) |
+|---|---|---|
+| `df8a` (Phase 8 final) | 10 skips, then unrecognized: exactly the ten fresh-windows nodes | the same 10 skip under the exact rule, and everything else in the module runs |
+| `59a8` / `61dd` | `test_local_engine_worker.py::test_library_output_never_reaches_the_protocol` FAIL / PASS | passes natively, 11 of 11 (below) |
+| `1686` (Phase 8) | 5 failed and 81 errors in 47 `test_optional_tts_setup.py` functions | the same 81 setup errors and 4 failures (the three `python312` cases and the alias case, legacy own-base fixture), plus the Windows lock import; corrected except the lock import |
+| `0a52` | 7 errors, the three named `test_normal_exit_group_retirement.py` functions (4, 2, 1 parameters) | the same 7, corrected |
+| `1d0e` (Phase 6) | 18 failures, 3 `test_long_paths.py` functions | identical, deferred |
+| Phase 6 direct classification | 47 failures, 35 `test_omnivoice_layout.py` / `test_venv_recovery.py` functions | 47 cases in 35 functions, identical; 11 older nested-layout functions are retired from source |
+| `357e` (5C/5D) | 32 `test_optional_setup_acquisition.py` | 34 cases in 31 functions (3 functions retired, 5 order-dependent: below) |
+| P1B census `abd938bd` (`macos-p1b/perfile-p1b-final/test_m4b_continuous.xml`) | **17 setup errors**: this Mac's FFmpeg build is not qualified for the continuous route | identical 17 (below) |
+| `4083` | 5 `local-engine-windows-only` skips | unchanged, within policy |
+
+The phrase "60+ failures and 17 media errors" first appears in `eef84a2` (written on Windows). No Mac record uses it. The 17 are the P1B `test_m4b_continuous.py` setup errors above.
+
+The full-suite 5C and 5D JUnit records (about 720 failures) are dominated by modules retired since (the v3 stack, nested layouts, `test_m3_reference_b.py`). Three historically failing functions now pass: `test_local_engine_worker.py::test_the_parent_flow_is_identical_on_both_routes`, `test_macos_p1b_gate.py::test_the_five_tools_shutdown_and_behaviour_controls_are_automated_now` and `test_optional_tts_setup.py::test_planning_the_real_installation_is_read_only_offline_and_never_claims_unproved_health`.
+
+### Current reproduction and corrections (`5932fd0`)
+
+A direct baseline of the ten named modules at `c780fe4`: 615 passed, 101 failed, 88 errors, 35 skipped. Classified by exact ID:
+
+| Class | Cases | Correction |
+|---|---:|---|
+| `test_dialog_containment.py` collection error: `adapters/windows/containment.py` imports `winreg` (and binds kernel32/advapi32) before the module mark can act | module | The adapter is imported on Windows only, and each Windows-native test is marked `windows_only`. The registry-write static scan and `history_added` run on every platform, the latter from the adapter's own source compiled alone off Windows. Every Windows assertion is unchanged. On macOS: 2 passed, 9 exact-rule skips. |
+| Fixture architecture: `own_base_python` cloned the suite's base into the legacy `files/runtime-data/python`, but `proto.app_python` (production `app_env_base`) resolves a fresh copy to the uv-managed interpreter, so the fixture's own check failed | 110 | The fixture places the base at `shared.app_python.managed` (`BASE_HOME`). The literal-path cases (link escapes, redirected folders, `pyvenv.cfg` alias executables, relative `home`/`executable`, permissions, runtime-data listings) name the same base, so none passes trivially. The first-run drivers start `proto.app_python(copy)`. Cleared: `test_optional_tts_setup.py` 81 errors and 4 failures (the 2 listings and 8 literal cases among them, which surfaced once setup passed); `test_normal_exit_group_retirement.py` 7; `test_first_run_setup_ownership.py` 17 of its 18 errors (5 needed the driver change). The 18th, the desktop test, now reaches its withheld routine refusal. |
+| Portable drift on every platform: `test_optional_tts_setup.py::test_the_pre_venv_planning_path_is_standard_library_only_and_process_free` (9B-1U `shared.record_access`: `contextlib`, `contextvars`, `pathlib`, `typing` only) | 1 | Added to the allowlist with its reason. |
+| Portable drift on every platform: `test_macos_p1b_gate.py::test_every_feature_has_exactly_one_macos_standing_derived_from_the_census` (9B-2 `ACT.GATE.ADMISSION` had no macOS standing) | 1 | Recorded `pending` (P7) under the block's documented post-census rule, with macOS admission BLOCKED until A5-M. |
+
+No production source changed and no coverage restamp was needed.
+
+**Controls.**
+
+- RED: the baseline above. The two new `test_macos_p1b_gate.py` regressions both failed on the starting policy and module.
+- GREEN: the four fixture consumers gave 347 passed, with only the deferred family and the withheld desktop test left. `test_first_run_setup_ownership.py` passed 22 of 23 (the desktop test is refused by the routine guard). The p1b gate, dialog-containment and launch-crash modules gave 55 passed and 19 policy skips.
+- Mutations (clone only, each restore hash-checked):
+  - M2: `Retired.problem()` answering `None` for an unproved group failed exactly the two `test_an_optional_setup_whose_pip_cannot_be_proved_ended_fails_once_and_says_why` parameters, while the five normal-exit and helper cases passed. Expected retirement, unconfirmed retirement and descendant cleanup stay distinguishable.
+  - M3: an only-new-keys `history_added` failed the portable test on macOS.
+  - M1: muting `Owner.run_python`'s unconfirmed note survived, because those tests do not exercise that path. It is recorded, not counted.
+- The quick gate on the working changes, `2026-11-30_220619_quick_cf9d`, passed (development evidence).
+
+**Darwin skips.** The `fresh-windows-qualification-contract` rule is unchanged (ten nodes, ceiling ten). On darwin the module skips exactly those ten with the approved reason, and its other nodes execute. The new `windows-dialog-containment` rule covers exactly nine IDs with reason `Windows integrity levels` and max 9. It is darwin only, and it is the only darwin rule whose pattern matches that reason. The p1b regression pins all of this and rejects the two portable IDs, another module, an extra parameter, altered or near reasons and a tenth skip. A second test pins that the module marks exactly those nine and has no module-wide mark. No other skip allowance changed. The four `local-engine-windows-only` skips and the one Chatterbox skip are unchanged.
+
+### 9A-05 native routine evidence
+
+`test_local_engine_worker.py` ran on HOME-MacOS with the existing POSIX worker stand-in: 49 passed, 4 policy skips. `test_library_output_never_reaches_the_protocol` passed 10 more times in separate runs.
+
+The test holds the real stderr reader's append on the noise with events (5 s bounds, no sleeps or retries). It asserts that exact float32 PCM arrived while the noise was still unappended, then releases the reader in `finally`, waits for the actual append and checks that the protocol parser never saw the noise. No stub process or temporary folder remained. The accepted worker architecture is unchanged.
+
+### Remaining debt (exact manifest, not run further in this assignment)
+
+Each case below is a host-independent test that simulates Windows: a sandbox answering `win32`, then reaching `winreg`, `msvcrt`, `_winapi` or `_overlapped`, or Windows path arithmetic. They need case-by-case review: make the simulation complete with explicit platform-shaped inputs, or narrow the case to a native Windows control under its own reviewed scope. No skip was added for them.
+
+100 cases in 70 functions:
+
+- `test_long_paths.py`: 18 cases in 3 functions.
+- `test_omnivoice_layout.py`: 39 cases in 28 functions.
+- `test_venv_recovery.py`: 8 cases in 7 functions.
+- `test_optional_setup_acquisition.py`: 34 cases in 31 functions.
+- `test_optional_tts_setup.py`: 1 case, `test_stage2_survivor_is_not_equivalent_when_the_lock_disappears` (`msvcrt`).
+
+Five acquisition functions pass only after other modules have run (order dependence): `test_a_kokoro_pipeline_is_built_from_the_verified_local_files_only`, `test_a_missing_english_model_is_refused_before_misaki_could_pip_install_it`, `test_a_missing_or_wrong_kokoro_file_is_refused_not_downloaded`, `test_a_refusal_is_not_mistaken_for_a_broken_engine` and `test_chatterbox_loads_from_the_verified_pinned_folder_never_from_pretrained`.
+
+Estimated cost: one focused session per family. A direct baseline of the five modules takes about 2 minutes on HOME-MacOS, plus Windows controls on HOME-PC.
+
+- `test_long_paths.py`: `test_a_probe_path_is_exactly_as_long_as_asked`, `test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries`, `test_the_omnivoice_refusal_names_the_manual_way_only_where_it_would_help`
+- `test_omnivoice_layout.py`: `test_a_broken_engine_is_never_preferred_over_or_hidden_behind_a_healthy_sibling`, `test_a_failed_migration_keeps_the_sibling_and_never_claims_readiness`, `test_a_fresh_install_builds_the_engine_with_uv_at_its_final_place_beside_the_app_s_environment`, `test_a_healthy_sibling_is_built_again_in_its_new_place_and_then_retired_whole`, `test_a_native_library_the_real_worker_cannot_load_makes_the_ready_engine_broken_and_offers_the_repair`, `test_a_nested_engine_that_cannot_be_moved_aside_stays_whole_and_unused_and_is_said`, `test_a_new_engine_left_half_built_beside_a_working_nested_one_never_stops_the_voices`, `test_a_qwen3_only_repair_changes_nothing_of_omnivoice`, `test_a_ready_engine_that_fails_at_use_is_recorded_broken_and_its_repair_builds_a_fresh_one`, `test_a_ready_engine_whose_recheck_fails_is_recorded_broken_so_a_repair_is_offered`, `test_a_set_aside_folder_that_is_a_link_keeps_the_sibling_and_never_fails_the_finished_install`, `test_a_sibling_that_cannot_be_moved_stays_whole_and_unused_and_the_new_engine_still_stands`, `test_a_wrong_package_version_is_broken_and_a_failed_import_proof_is_recorded_as_rejected`, `test_an_earlier_nested_engine_keeps_working_until_a_new_one_is_proved_and_is_then_retired_whole`, `test_an_environment_that_is_not_this_copy_s_own_uv_engine_is_broken_whatever_its_receipt_says`, `test_an_install_lock_that_cannot_open_a_later_lock_gives_back_the_ones_it_took`, `test_an_interrupted_migration_leaves_the_sibling_untouched_and_the_retry_finishes_it`, `test_an_omnivoice_install_and_a_parent_repair_exclude_each_other_in_both_orders`, `test_an_omnivoice_only_repair_changes_nothing_of_qwen3_or_of_the_app_s_own_packages`, `test_both_present_an_unproved_engine_is_adopted_by_proof_and_only_then_is_the_sibling_retired`, `test_deleting_the_app_s_environment_leaves_the_engine_ready_and_a_deleted_engine_s_receipt_authorises_nothing`, `test_the_engine_does_not_depend_on_the_app_s_own_environment`, `test_the_model_without_the_environment_and_the_environment_without_the_model_are_each_said_and_fixed_alone`, `test_the_retired_copy_is_never_judged_an_environment_where_it_is_kept`, `test_the_sibling_is_never_retired_before_the_new_engine_is_proved`, `test_the_sibling_s_states_are_told_apart_and_none_of_them_is_ever_ready`, `test_the_worker_s_search_path_keeps_its_own_folder_and_drops_the_parent_s_and_qwen3_s`, `test_without_its_lock_uv_or_managed_python_nothing_is_downloaded_or_built`
+- `test_venv_recovery.py`: `test_a_carry_refusal_that_is_not_transient_is_not_retried`, `test_a_momentary_carry_refusal_is_retried_and_the_engine_still_comes_home`, `test_a_momentary_refusal_is_retried_and_the_replacement_goes_ahead`, `test_a_refused_aside_is_a_truthful_repair_failure`, `test_a_refused_aside_leaves_the_parent_and_its_engine_exactly_where_they_were`, `test_a_refused_aside_stops_the_replacement_before_anything_is_built`, `test_a_refused_carry_keeps_the_old_folder_and_the_next_run_brings_the_engine_home`
+- `test_optional_setup_acquisition.py`: `test_a_busy_component_is_refused_and_nothing_is_fetched`, `test_a_changed_file_behind_a_valid_record_is_hashed_again_and_found_damaged`, `test_a_concurrent_installer_is_refused_by_the_install_lock`, `test_a_consent_given_to_the_first_run_estimate_acquires_only_what_is_still_missing`, `test_a_cut_connection_is_resumed_and_the_whole_file_rehashed`, `test_a_disk_full_error_mid_download_fails_that_component_and_keeps_the_others_working`, `test_a_failed_optional_install_leaves_healthy_voices_and_their_files_exactly_as_they_were`, `test_a_kept_verified_wheel_is_reinstalled_without_downloading_it_again`, `test_a_kept_wheel_that_is_not_exactly_the_approved_file_is_never_used`, `test_a_kokoro_pipeline_is_built_from_the_verified_local_files_only`, `test_a_lock_is_read_without_ever_being_created`, `test_a_missing_english_model_is_refused_before_misaki_could_pip_install_it`, `test_a_missing_or_wrong_kokoro_file_is_refused_not_downloaded`, `test_a_proved_broken_local_engine_gets_no_download`, `test_a_refusal_is_not_mistaken_for_a_broken_engine`, `test_a_wheel_pip_rejects_is_a_failure_and_nothing_is_claimed`, `test_all_four_together_install_once_each_and_both_qwen3_models_in_one_installer_call`, `test_both_qwen3_models_through_the_real_installer_fetch_the_shared_files_once`, `test_cancel_during_a_transfer_keeps_the_partial_file_for_a_later_consented_resume`, `test_cancel_during_pip_ends_cancelled_and_installs_nothing`, `test_cancel_during_the_health_proof_is_one_cancelled_outcome`, `test_chatterbox_alone_fetches_exactly_the_files_turbo_loads`, `test_chatterbox_loads_from_the_verified_pinned_folder_never_from_pretrained`, `test_forged_stale_or_replayed_consent_acquires_nothing`, `test_kokoro_alone_is_fetched_at_its_pinned_commit_verified_recorded_and_proved`, `test_mixed_damaged_and_missing_files_fetch_only_those_under_repair_consent`, `test_pip_reporting_another_version_afterwards_is_not_a_success`, `test_progress_travels_through_the_worker_events`, `test_the_acquirer_checks_containment_at_each_write_not_once`, `test_the_spacy_install_holds_the_kokoro_runtime_lock_and_is_refused_while_a_worker_runs`, `test_the_spacy_step_runs_pip_only_from_this_copys_venv_link`
+- `test_optional_tts_setup.py`: `test_stage2_survivor_is_not_equivalent_when_the_lock_disappears`
+
+**M4B continuous route (the historical 17).** `test_m4b_continuous.py` is routine, and its plan is COMPLETE with no effects. It ran: 69 passed and 17 setup errors, the same IDs as the P1B census. `require_qualified_build` fails loudly, by design, because the pinned Riedl 9.0.1 build (`e6aa4f98402b/0d8e15ffcfb2`) is not in `m4b_continuous.QUALIFIED_BUILDS`. That covers 16 IDs mapped to `ACT.CONVERTER.*` features plus `test_two_copies_of_one_book_get_numbered_folders_on_the_continuous_route`.
+
+Production keeps every book on the seeking route for an unqualified build, and that control passes. So this is neither a fixture failure nor a production defect. It is a native qualification obligation: qualifying the build through `verification-gate/scaling` is heavyweight work, excluded here and blocked on macOS by A5-M.
+
+**Blocked desktop test.** `test_first_run_setup_ownership.py::test_force_quitting_the_first_run_window_ends_its_worker_pip_and_helper` declares `native-desktop`. The gate withholds it, and its routine run is refused. It needs its own desktop authorization.
+
+### Required Windows follow-up on HOME-PC (not run here; do not infer Windows behavior from these macOS runs)
+
+Run one focused gate in `C:\ACT-Dev` on this record's commit with these selections:
+
+- `files/tests/test_dialog_containment.py`: all 11 execute on Windows with no skip. The nine marked tests run natively and the two portable ones use the imported adapter.
+- `files/tests/test_macos_p1b_gate.py`: includes the two new regressions and the census standing.
+- `files/tests/test_optional_tts_setup.py`: the fixture is POSIX-only by marks, so check that the Windows outcomes and skips equal the accepted baseline, including the `record_access` allowlist case.
+- `files/tests/test_first_run_setup_ownership.py` and `files/tests/test_normal_exit_group_retirement.py`: POSIX-only, so expect skips under the existing Windows rules.
+- `files/tests/test_launch_crash_detection.py`: the ten fresh-windows contracts execute.
+
+Expect no new Windows skip. Any difference from the accepted Windows baseline is a finding.
+
+### Proposed later assignments (read-only planning output; nothing here was executed)
+
+**9A-04, a native No-only consent investigation.** The suspected path is `scripts/shared/bootstrap.py:705-708`, the main-thread branch of `_ask_download_consent`. It creates `tkinter.Tk()`, withdraws it and passes that never-placed root as `parent=` to `messagebox.askyesno`. That is the arrangement `2c46e45` corrected for the startup alert (`launcher._show_startup_error`: no parent on darwin). The main-thread entrypoints that reach it are `bootstrap.py --profile <p>` (`_set_profile`'s in-place sync) and `--repair-venv --headless`, when the offline base sync reports missing packages (`_sync_base`, line 805). `run_setup` grants consent itself (`allow_downloads(True)`). The windowed repair asks through `_CONSENT_ASKER` with its visible root (line 4337), which is the comparison case.
+
+Proposed experiment, with scenario-specific desktop authorization:
+
+1. Make a disposable offline clone as above, but withhold one base package from its copied uv cache so the offline sync reports it missing.
+2. Under `sandbox-exec` denying outbound network, in the owner's logged-in Aqua session, run `bootstrap.py --profile user`.
+3. Capture the screen work area and the dialog's bounds (CGWindowList), its text and buttons, and a screenshot.
+4. Answer **No** through Accessibility, never a click aimed by guess.
+5. Record exit status and the log lines `Download declined; nothing was downloaded.` and `The packages were not installed…`, and a before/after snapshot showing no write to `.venv`, the uv cache or `files/runtime-data`.
+6. Repeat on the windowed-repair route for comparison.
+
+If the dialog is clipped, correct only that branch, as in `2c46e45`: no parent on darwin, Windows unchanged. Add a call-contract test (darwin omits the parent, Windows keeps it), rerun the native No experiment and run a standalone Windows call-contract control.
+
+**A5-M, the macOS machine-common admission lock.** Recommendation: a developer-only control directory `/Users/Shared/ACT-Dev/heavyweight-admission`, created once by an owner-run `verify.py --admission-init` at an interactive console, without elevation.
+
+- **Directory checks.** It is owned by the developer account, mode `0700`, and holds only `authority.json` and `attempts/`, as in A5-W. `/Users/Shared` is machine-common (root, `drwxrwxrwt`), the same for every checkout and every process of the account, and survives reboot. Its sticky bit stops other accounts renaming or removing the directory. Every use must verify by `lstat` that no path component is a link, then open with `O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC` and `fstat` the descriptor: same device and inode, owner equal to `getuid()`, no group or other access. It must also verify that `/Users` and `/Users/Shared` are root-owned and `/Users/Shared` is sticky. A pre-created (squatted) name, another owner or a link refuses with no fallback.
+- **Lock primitive.** `flock(LOCK_EX|LOCK_NB)` on that directory's descriptor, the same primitive the synthetic POSIX stand-in already uses. It is machine-wide for every process that opens the same inode, refuses `busy` without waiting, and releases when the holder's last descriptor closes, including after a crash. Records go through `dir_fd`-relative `O_CREAT|O_EXCL|O_NOFOLLOW` writes with `fsync`.
+- **Abandonment.** As on Windows, the durable attempt record (not the lock) blocks the next attempt after a crash, until manual recovery.
+- **Descendants.** POSIX has no Job Object. A stage would be bound by its process group and the group leader's start time (PID reuse), the existing `child_ownership` token in each child's environment, and the gate supervisor's group stop (Darwin's `killpg` EPERM handling, Phase 4 D1). A child that calls `setsid` can leave the group. That is a documented limitation, and the stage end must report unresolved cleanup when any token-bearing descendant survives.
+- **Compatibility.** `act-admission/2` binds Windows lock facts (kernel name and descriptor). macOS needs a reviewed POSIX fact set (path, device and inode, owner and mode, `flock`) and the eligibility reader to accept it. That is a contract revision for planning, not a quiet extension.
+- **Alternative.** `/Library/Application Support/ACT-Dev/heavyweight-admission` puts the parent under `root:admin 0755`, so only an administrator can create or replace the name. It needs one elevated creation, and that is a persistent system effect.
+- **Rejected.** Per-user `$TMPDIR` and checkout-local paths are not machine-wide. `/tmp` is cleaned, so not durable. Named POSIX semaphores are not released on crash. The desktop lease file (`outputs/.macos-acceptance-lease`) is per checkout.
+- **Prerequisites.** The owner approves the exact location (and whether elevation is acceptable). A native inert proof on HOME-MacOS shows contention from two separate checkouts, crash abandonment with a durable blocker, a symlinked or squatted directory refused, and reachability from each intended agent context: a sandboxed agent that cannot open the path must fail closed. The `act-admission` revision for POSIX lock facts is also needed.
+- **Persistent effect.** One directory and its records under `/Users/Shared`.
+
+### Verification and protection
+
+The formal focused and quick gates run in the clone on this record's commit, and are read back with `--status --require-current`. Their IDs are reported outside this commit.
+
+The selection is resolved and inspected first. It has 165 selectors: the 141 `test_optional_tts_setup.py` functions other than `test_stage2_survivor…`, `test_first_run_setup_ownership.py` less the declared desktop test, and `test_normal_exit_group_retirement.py`, `test_dialog_containment.py`, `test_macos_p1b_gate.py`, `test_launch_crash_detection.py` and `test_local_engine_worker.py` whole. The plan is COMPLETE, with no effects, nothing withheld, no obligations and no gaps.
+
+About 20 minutes of direct routine runs preceded the gates. The gate runs are copied to the ignored `files/dev-work/p9m/ev/gate/` before the clone is removed, after checking that no link leaves it. The raw census, JUnit, logs and mutation records stay local in `files/dev-work/p9m/`.
+
+A metadata-only snapshot of the protected roots was taken before and after: `.venv`, `files/runtime-data`, the earlier evidence folders, `files/bin`, `files/temp`, `files/output`, `files/release-history`, `dist` and `files/run-temp`. No content was read.
+
+Not done: installation, download, model access, engine loading, synthesis, M4B scaling, desktop or consent dialogs, AppContainer or Zig, admission creation, elevation, network or security changes. Capabilities used: the shell, file and question tools, Git, the clone's Python, pytest and gate. No skill, subagent, MCP server or local model was used, the `files/dev/qwen_worker.py` named in `.claude/CLAUDE.md` does not exist, and nothing was installed, enabled or authenticated.

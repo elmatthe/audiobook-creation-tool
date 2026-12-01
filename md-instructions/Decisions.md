@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-11-30 — v0.8.2 Phase 9 macOS remediation: AppContainer deferral, portable Zig, the offline verification clone and the dialog-containment skip rule.
 - 2026-11-29 — v0.8.2 Phase 9B-1F owner decisions on strict Windows offline qualification.
 - 2026-11-29 — v0.8.2 Phase 9A owner decisions and qualification boundaries.
 - 2026-11-29 — v0.8.2 Phase 8 final macOS regression: the startup dialog is unparented on a Mac; the launcher's status and the skip policy are left to the owner.
@@ -114,6 +115,13 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-11-30 — v0.8.2 Phase 9 macOS remediation: AppContainer deferral, portable Zig, the offline verification clone and the dialog-containment skip rule
+
+- **AppContainer and Zig (scheduling and prerequisite only).** The owner approves portable Zig as the compiler for the later inert Windows AppContainer feasibility attempt (2026-11-29 Phase 9B-1F entry). The attempt is deferred because no isolated network peer is available. Nothing was downloaded, installed or attempted. The attempt is not done, and the strict Windows offline-boundary requirements and both BLOCKED Windows scenarios are unchanged. Acquiring Zig still happens only inside that separately authorized assignment.
+- **The macOS verification environment for this assignment.** HOME-MacOS's primary checkout keeps its v0.8.1-era `.venv` and has no pinned uv, so its quick gate fails `deps` and its legacy interpreter masks uv-era fixtures. The owner approved one disposable offline LF clone in the ignored `files/dev-work/p9m/`, built as Phase 8's was. Verified local archives and the uv cache were copied in as APFS clones, and stage 0 and `bootstrap.py --profile dev` ran under a `sandbox-exec` profile that denies outbound network. Nothing was downloaded. The clone is removed after its gate evidence is copied out. This approval is for this assignment only.
+- **Exact darwin skip rule `windows-dialog-containment`.** The owner approved nine exact node IDs of `files/tests/test_dialog_containment.py`, with reason `Windows integrity levels` and max 9, after the module was made to collect on macOS (finding 9A-03). Its two portable checks are not excused. `files/tests/test_macos_p1b_gate.py` pins the IDs, reason, ceiling, platform and the module's marks. Windows still runs all eleven. No other skip allowance changed.
+- **Why.** The first two decisions are owner instructions. The rule keeps a Windows-only adapter's native tests visible without letting the module disappear on a Mac, in the same exact-ID form as the Phase 9A fresh-windows rule. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-routine-remediation-disposition-claude-code-2026-11-30-for-codexs-independent-review). Signed: the owner (decisions); recorded by Claude Code.
 
 ## 2026-11-29 — v0.8.2 Phase 9B-1F owner decisions on strict Windows offline qualification
 

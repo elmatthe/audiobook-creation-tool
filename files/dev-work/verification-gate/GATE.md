@@ -52,7 +52,9 @@ collection does not reconcile with what it kept and deselected fails. After a pa
 every requested item with the node ids that actually executed: a missing requested node never passes on a guard alone.
 A skip must match its platform rule's reason and stay within the rule's count. A rule with `nodeids` also
 requires an exact match to one of those pytest node IDs. The darwin exception for the Windows fresh-install harness
-covers ten named tests. The Windows harness checks and native macOS qualification still apply.
+covers ten named tests. The Windows harness checks and native macOS qualification still apply. A second exact darwin
+rule, `windows-dialog-containment` (v0.8.2 Phase 9, owner-approved), covers the nine Windows-native tests of
+`test_dialog_containment.py`; its two portable checks run on macOS and are not excused.
 Unexpected skips, a timeout, a stall, an interruption or a missing stage outcome are visible non-passing results. Each run
 records platform, interpreter, command, plan, candidate identity, results and cleanup in its own folder under `outputs/`.
 
@@ -274,3 +276,5 @@ Independent Phase 9B-1T re-verification (Revision 32) withheld acceptance pendin
 Phase 9B-1U independent closeout (Revision 34) accepts the three source and routine contracts. Fresh-windows/4 requires coherent checked release and refusal evidence. Optional-engines/4 binds the executed driver and consumed metadata to committed blobs before launch. The qualification performs bounded held readiness reads and leaves model and reference content to the approved held reading stages. The public reader judges /1 through /3 under their original rules and current qualification requires /4. Both Windows scenarios remain BLOCKED and native qualification is NOT RUN. See the Phase 9A review by path above ("Phase 9B-1U independent closeout").
 
 Phase 9B-2 (plan Revision 35, 2026-11-30, agent-reported, awaiting Codex's independent verification; finding 9A-07 is not marked resolved): the reduced heavyweight admission above is built (A5-W, A6-R). No heavyweight attempt was made and the production control directory is not initialized. Both Windows scenarios remain BLOCKED, macOS admission is BLOCKED and native qualification is NOT RUN. See the Phase 9A review by path above ("Phase 9B-2 implementation disposition").
+
+Phase 9 macOS routine remediation (plan Revision 38, 2026-11-30, agent-run on HOME-MacOS, awaiting Codex's independent review; 9A-03 is not marked resolved): the dialog-containment module collects on macOS, the own-base fixture follows the uv-managed layout, and two portable contract drifts are corrected (the pre-venv allowlist; `ACT.GATE.ADMISSION`'s macOS standing). The macOS gate ran from an owner-approved offline clone, because the primary macOS checkout's v0.8.1-era environment has no pinned uv. 100 Windows-simulation cases, the 17 M4B continuous-route real-media proofs (FFmpeg build qualification) and one withheld desktop test remain. See the Phase 9A review by path above ("Phase 9 macOS routine remediation disposition").
