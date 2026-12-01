@@ -117,6 +117,14 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
 
+## 2026-12-01 — v0.8.2 Phase 9 Revision 44 work-area skip rule
+
+The owner approves the Darwin-only `work-area-process-creation-time-windows-only` rule with an exact reason,
+the two existing Qwen3 and uv-provisioning recovery node IDs, and a limit of two skip events. Both tests rely on
+the Windows kernel creation-time check to distinguish a stale identity from a live owner. ACT72-076 and Darwin's
+preservation of unverifiable work areas continue. The policy adds no Windows skip allowance.
+[Disposition and exact IDs](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-windows-routine-closeout-revision-44)
+
 ## 2026-12-01 — v0.8.2 Phase 9 Revision 42: Option B keeps interpreter ownership at the spaCy acquisition boundary
 
 The owner approves a bounded guard in the consented spaCy unit. The unit reuses managed Kokoro identity and checks the

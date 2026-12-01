@@ -7,19 +7,20 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 ## Execution Snapshot
 
 - **Date** 2026-12-01
-- **Agent and machine** Claude Code on HOME-MacOS. Routine verification uses a new owned offline clone under `files/dev-work/p9r43/`.
-- **Branch and reviewed base** `0.8.2` from `f8d1b52c6de7f84d52cf138b34e76507b6586f16` (Revision 42). Revision 43 implementation `88f8904` (tests only).
-- **Status** Codex's spaCy correction `43f1d08` is independently accepted at macOS routine scope; no production change. All 24 residual routine cases pass after test-only corrections, completing the identified routine fixture campaign at macOS implementation scope, awaiting Codex's independent review and the HOME-PC regression.
-- **Verification** The final Revision 43 focused (the 16-module manifest) and quick IDs are reported outside the records commit. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-routine-fixture-completion-and-independent-spacy-review-revision-43)
-- **Active plan** [Developer Experience Upgrade, Revision 43](../files/plans/Developer-Experience-Upgrade.md#phase-9-macos-routine-fixture-completion-and-independent-spacy-review-revision-43).
-- **Next action** Switch to HOME-PC for one Codex assignment: independent review of `88f8904` and the consolidated 16-module HOME-PC regression for Revisions 41-43 (NOT RUN). The release-critical path is in the [disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-routine-fixture-completion-and-independent-spacy-review-revision-43).
-- **Blocked** Both named Windows scenarios and macOS heavyweight admission. Windows production admission remains uninitialized. Native qualification and real full verification are NOT RUN. AppContainer is deferred until an isolated network peer exists. Portable Zig is approved only for that attempt.
+- **Agent and machine** Codex on HOME-PC in the dedicated Windows development checkout.
+- **Branch and reviewed base** `0.8.2`, from `316ca209` through `705db6e` (Revision 43).
+- **Status** Revision 43 source independently accepted. All 24 residual tests passed on Windows. The identified fixture campaign has reached cross-platform routine acceptance. The new exact Darwin rule still needs native Mac confirmation.
+- **Verification** Windows focused `2026-12-01_133136_focused_63e9` PASS, 1,179 passed and 79 approved skips. Final focused and quick IDs are reported with the records candidate. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-windows-routine-closeout-revision-44)
+- **Active plan** [Developer Experience Upgrade, Revision 44](../files/plans/Developer-Experience-Upgrade.md#phase-9-windows-routine-closeout-revision-44).
+- **Next action** Return to planning for the native 9A-04 No-only consent investigation. Include the three exact routine policy confirmation nodes during the next authorized Mac assignment.
+- **Blocked** Both named Windows scenarios and macOS heavyweight admission. Windows production admission remains uninitialized. Native qualification and real full verification are NOT RUN. AppContainer remains deferred.
 
 ## In Progress
 
-**Finding 9A-03 remains OPEN.** The 100 original and 24 residual routine cases pass on macOS (the 24 are agent-verified,
-awaiting Codex's review and the HOME-PC regression). The 17 M4B continuous-route real-media proofs and native first-run force
-quit remain due. Finding 9A-05 remains closed at macOS routine scope. Phase 9B-1 remains closed. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-routine-fixture-completion-and-independent-spacy-review-revision-43)
+**Finding 9A-03 remains OPEN.** The identified routine implementation campaign reached cross-platform routine acceptance.
+The exact Darwin policy confirmation is due with the next authorized Mac assignment. The 17 M4B continuous-route
+proofs and native first-run force-quit test remain due. 9A-05 remains closed at native macOS routine scope.
+Phase 9B-1 remains closed. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-windows-routine-closeout-revision-44)
 
 **Phase 9B-2 is closed at Windows source and inert-verification scope.** The owner-approved test contracts now verify inert routing and retained BLOCKED evidence with separate real-runner refusal. The act-admission/2 evidence contract and the Phase 9B-1 contracts stand. [Independent closure](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-2-test-contract-closure)
 
@@ -1339,6 +1340,7 @@ The ten-node skip rule is implemented. Native download-consent placement remains
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- Phase 9 Windows routine closeout (Revision 44): independent source review, consolidated Windows PASS and the exact Darwin work-area rule.
 - Phase 9 macOS routine fixture completion (Revision 43): independent spaCy acceptance; `88f8904` corrects the 24 residual cases (tests only); consolidated HOME-PC manifest.
 - Phase 9 Windows-native follow-up (Revision 40) accepted the Revision 38 corrections at Windows routine scope.
 - Phase 9 macOS independent review (Revision 39), exact HOME-PC selection, 9A-05 routine closeout and remaining macOS obligations.

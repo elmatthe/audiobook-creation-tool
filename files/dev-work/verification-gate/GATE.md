@@ -55,6 +55,9 @@ requires an exact match to one of those pytest node IDs. The darwin exception fo
 covers ten named tests. The Windows harness checks and native macOS qualification still apply. A second exact darwin
 rule, `windows-dialog-containment` (v0.8.2 Phase 9, owner-approved), covers the nine Windows-native tests of
 `test_dialog_containment.py`; its two portable checks run on macOS and are not excused.
+The owner-approved Darwin rule `work-area-process-creation-time-windows-only` covers exactly two stale uv
+scratch tests that need Windows process creation times, with a two-event limit. ACT72-076 remains open.
+[Disposition and exact IDs](../../plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-windows-routine-closeout-revision-44).
 Unexpected skips, a timeout, a stall, an interruption or a missing stage outcome are visible non-passing results. Each run
 records platform, interpreter, command, plan, candidate identity, results and cleanup in its own folder under `outputs/`.
 

@@ -1550,3 +1550,119 @@ On Windows, follow the same pattern only after the HOME-PC regression. The block
 About 5 minutes of bounded direct routine runs preceded the formal gates: the RED baseline, the cold, reversed and seam controls, the spaCy controls and mutation, and the 10-module consumer census. Clone-only mutations were restored and hash-checked. The formal focused gate (the 16-module selection above) and the quick gate run on this record's commit in the clean clone and are read back with `--status --require-current`. Their IDs are reported outside this commit. A metadata-only snapshot of the protected roots (now including p9f and p9r42) was taken before the work. Its comparison is reported with the gates.
 
 Not done: installation, download, model access, engine loading, synthesis, M4B scaling, desktop or consent dialogs, AppContainer or Zig, admission creation, elevation, network or security changes, release archives and any HOME-PC execution. Capabilities used: the shell, file and search tools, Git, `sandbox-exec`, APFS copy, the clone's Python, pytest, uv from the local store and the public gate. Installed plugins, skills and MCP servers were inspected, but none materially applied, so none was used. No subagent or local model was used, and `files/dev/qwen_worker.py` (named in `.claude/CLAUDE.md`) does not exist. Nothing was installed, enabled or authenticated. Return to planning.
+
+## Phase 9 Windows routine closeout (Revision 44)
+
+**ACCEPTED at the identified cross-platform routine scope.** Codex reviewed the entire `88f8904` diff against the 24
+committed residual IDs and exercised all 24 on HOME-PC. Revision 43 touches the expected six test modules. It changes
+neither production source nor executable verification or skip policy. The 100 original and 198 additional identified
+fixture cases have reached the established implementation and review scope. Finding 9A-03 remains OPEN for the
+17 M4B continuous-route proofs and native first-run force quit. Phase 9B-1 remains CLOSED. Phase 9B-2 and 9A-07 retain
+Windows source and inert acceptance. 9A-05 remains CLOSED at native macOS routine scope.
+
+### Source disposition and native controls
+
+- The nine Qwen3 discovery cases import the synth with the captured host platform and restore the sandbox policy
+  immediately. There is no artificial dependency preload. The production link, write and stale-job paths still
+  run, and the planted victim survives.
+- The child installer receives the sandbox platform and only uses host stand-ins when it differs from the real
+  platform. The native Windows child uses `msvcrt` byte-range locks and the Windows guard. Install-first,
+  cleanup-first and repair-first results preserve partial and healthy resources. A separate synthetic same-fixture
+  check saw both setup and inference ranges held before `os._exit(3)` and all ranges free afterwards.
+- The crash helper's test by itself allows the spawner's fallback. A separate native check of that same helper
+  captured all three Job Object members, saw real install-lock contention, confirmed each held process handle
+  signaled after owned termination, and reacquired the lock. The Windows suite also passed cross-copy global named
+  mutex acquisition, contention and release, real kernel name collision, and steered refusal and failure controls.
+- The real child environments still demonstrate `PYTHONPATH` contamination and the scrubbed interpreter's
+  isolation, and verify its prefix after removing `PYTHONHOME`. Windows keeps `Scripts/python.exe`,
+  `Lib/site-packages` and the `C:\Windows\System32` PATH entry. The worker still drops unrelated environments.
+- OmniVoice uses a real junction, checks unverified planning and leaves the target untouched. Windows carried-engine
+  recovery after handle release, the read-only registry controls, long-path probes and managed interpreter checks
+  passed. The pre-venv test asked both platforms under a process-spawn tripwire. It pinned engine artifacts at
+  3,663,315,198 bytes for Windows and 246,737,206 for macOS, plus the shared 3,267,467,171-byte model, with the
+  upper-bound, unverified readiness, disk, temporary-space and displayed 6.9 GB / 3.5 GB assertions intact.
+- Revision 42's spaCy guard passed all seven new Windows cases. They cover a foreign configured home, wrong
+  environment or executable, a real junction redirecting the interpreter directory, drift before uv with lock
+  release, consented repair before spaCy, and a compatible metadata-only no-op. The existing native fake-runner
+  checks pin the selected interpreter, offline uv flags, local wheel/hash requirement, readback and lock lifecycle.
+  The two unchanged POSIX interpreter-link IDs keep their existing Windows skip. This evidence is from synthetic
+  acquisitions with a fake uv runner.
+
+### Windows evidence and comparison
+
+HOME-PC fast-forwarded `C:\ACT-Dev` from `316ca209` to `705db6e`. Its dev environment used pinned uv 0.13.10,
+managed CPython 3.12.15 and pytest 9.1.1. Existing scratch and the historical process were left in place.
+The committed 16-module selection plus the two exact controls below resolved COMPLETE with 18 requested and
+19 ordinary selectors including the application-source guard. It had zero effects, gaps, withheld selectors,
+guarded stages or journeys. Focused `2026-12-01_133136_focused_63e9` passed **1,179**, with **79** approved skips
+and zero failures or errors across **1,258** nodes (203.27 s elapsed, 186.92 s pytest). The final focused and quick
+run IDs and public currentness are reported with the final commit.
+
+| Test module or selected node | Collected | Passed | Skipped | Retained Windows baseline suffix |
+|---|---:|---:|---:|---|
+| qwen3_runtime | 77 | 77 | 0 | 8829 |
+| qwen3_setup | 152 | 150 | 2 | ec5f |
+| optional_setup_acquisition | 83 | 81 | 2 | 0ee3 |
+| long_paths | 120 | 120 | 0 | 071d |
+| venv_recovery | 133 | 133 | 0 | 071d |
+| omnivoice_layout | 88 | 88 | 0 | 0ee3 |
+| omnivoice_setup | 64 | 64 | 0 | 0ee3 |
+| optional_tts_setup | 252 | 178 | 74 | 7d2a (Revision 40) |
+| omnivoice_reference | 44 | 43 | 1 | 0ee3 |
+| qwen3_lifecycle_locks | 39 | 39 | 0 | 2e4c |
+| cleanup_engine_lease | 51 | 51 | 0 | 0ee3 |
+| qwen3_nested_adoption | 59 | 59 | 0 | 0ee3 |
+| qwen3_environment_layout | 39 | 39 | 0 | 0ee3 |
+| kokoro_env | 11 | 11 | 0 | 0ee3 |
+| spacy_restore | 12 | 12 | 0 | 2e4c (pre-5C) |
+| engine_env | 19 | 19 | 0 | 8829 |
+| uv_provisioning (one exact node) | 1 | 1 | 0 | 0ee3 |
+| macos_p1b_gate (one exact node) | 1 | 1 | 0 | New policy regression |
+| application_source_boundary (guard) | 13 | 13 | 0 | 7d2a |
+
+All common IDs matched outcomes and skip reasons. Optional TTS matched all 252 Revision 40 nodes, including the
+54 POSIX interpreter-link, 18 POSIX process-group and two account-dependent skips. The only new IDs in the
+Revision 40-to-44 source range are the seven acquisition cases and the new policy regression. The retained spaCy
+restore probe predates the Phase 5C rewrite (`f47e8b3`). Three IDs match, eight old IDs were retired or reshaped
+in that earlier commit, and nine current IDs lack matching prior formal evidence here. All 12 passed now.
+
+### Exact Darwin rule and native confirmation due
+
+Both Windows recovery controls still invoke `uv_runner.clear_stale_scratch` through the real recovery paths and
+depend on `work_area.owner_state` using `GetProcessTimes`. On Darwin, ownership remains unverifiable and the
+scratch is preserved. ACT72-076 remains open. The owner-approved `work-area-process-creation-time-windows-only`
+rule matches the exact reason and exactly the two IDs below with max 2. The policy test passed on Windows using
+both policy tables. It accepts either event alone and both together on Darwin. It rejects other modules, parameter
+variants, an altered reason and a third event on Darwin, and both events under Windows policy. The targeted RED
+`2026-12-01_133033_focused_0119` remains a recorded FAIL. Both original native Windows recovery tests passed.
+
+Claude Code reported that all 24 residual IDs passed on Mac, and that 666 nodes across ten affected consumer modules
+had no pass-to-fail regression. The local HOME-MacOS artifacts under `files/dev-work/p9r43/` were unavailable for
+independent inspection. The original 16-module gate `2026-12-01_130223_focused_1bee` remains a historical **FAIL**
+(1,186 passed, 70 skipped, zero pytest failures, 243.8 s). Its only gate failure was the unapproved work-area skip
+for the Qwen3 node below. The later `2026-12-01_130750_focused_d25a` **PASS** (1,186 passed, 69 approved skips,
+237.8 s) omitted that node. Quick `2026-12-01_130623_quick_f6e0` was reported **PASS** (6.9 s).
+
+Use one focused selection at the next authorized HOME-MacOS checkpoint. Preview it with `--plan` and read it back
+with `--status <run> --require-current`. Expect the two exact skips and a passing policy regression, plus the guard.
+
+```text
+files/tests/test_qwen3_setup.py::test_a_killed_installs_partial_downloads_are_cleared_by_the_next_install
+files/tests/test_uv_provisioning.py::test_only_the_scratch_of_a_provably_gone_operation_is_cleared
+files/tests/test_macos_p1b_gate.py::test_work_area_skips_require_the_exact_node_and_reason_on_darwin
+```
+
+### Release handoff
+
+9A-04 native No-only consent investigation comes next with desktop authorization. Then A5-M macOS admission,
+Windows offline-boundary feasibility and B2, Phase 9C independent review, admitted native full verification and
+qualification on both platforms, deterministic archives and readiness verdict, and explicit owner merge approval.
+The 17 M4B proofs remain due unless the owner changes release scope. Both named Windows scenarios and macOS
+heavyweight admission remain **BLOCKED**. Windows production admission remains uninitialized. Native
+qualification and real full verification remain **NOT RUN**. AppContainer remains deferred. Evidence remains
+under `act-admission/2`, `fresh-windows/4`, `optional-engines/4` and `optional-engines-assets/1`.
+
+For later personal use, verify the pushed Revision 44 commit at HEAD before invoking `release.py build --dist`
+with a dedicated output directory. The Windows and macOS ZIPs belong in new isolated installations with separate
+inputs and outputs. Keep v0.8.1 available as a fallback. The pre-release still carries the open native limits,
+including the macOS M4B seeking route and unverified No-only dialog placement.

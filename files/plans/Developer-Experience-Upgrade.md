@@ -1,6 +1,7 @@
 # Audiobook Creation Tool — v0.8.2 Developer Experience Upgrade
 
 > Active implementation plan. Authoritative location since v0.8.2 Phase 0A: `files/plans/Developer-Experience-Upgrade.md` (moved from `md-instructions/`; no other active copy exists).
+> **Revision 44 (2026-12-01, Windows routine closeout):** Codex independently accepts the 24 Revision 43 fixture corrections. The consolidated HOME-PC regression passed at routine scope. The exact Darwin work-area skip policy awaits its three-node native Mac confirmation during the next authorized assignment. Finding 9A-03 remains OPEN for 17 M4B continuous-route proofs and native first-run force quit. [Windows disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-windows-routine-closeout-revision-44)
 > **Revision 43 (2026-12-01, Phase 9 macOS routine fixture completion):** Codex's spaCy ownership correction (`43f1d08`) is independently accepted at macOS routine scope, with no material defect and no production change. All 24 residual cases pass after test-only corrections (`88f8904`), completing the identified routine fixture campaign at macOS implementation scope; it awaits Codex's independent review and the consolidated 16-module HOME-PC regression (NOT RUN). Finding 9A-03 remains OPEN (17 M4B continuous-route proofs, native force quit). See [the disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-routine-fixture-completion-and-independent-spacy-review-revision-43).
 > **Revision 42 (2026-12-01, independent macOS routine review):** Revision 41's 98 original fixture corrections are independently accepted at macOS routine scope. The exact adjacent census supports 174 additional passes and 24 residual cases. Under the owner's Option B, the spaCy acquisition unit checks Kokoro interpreter ownership before wheel acquisition and before uv under its runtime lock. The two original cases pass on macOS. The new production guard awaits separate independent review and the exact HOME-PC follow-up. Finding 9A-03 remains OPEN. See [the disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-independent-disposition-and-spacy-ownership-revision-42).
 > **Revision 41 (2026-12-01, Phase 9 macOS routine fixture campaign, agent-verified, awaiting Codex's independent review):** On HOME-MacOS, 98 of the 100 remaining routine cases are corrected in tests alone (`8604707`; no production, policy or skip change): the Windows-simulating sandbox now meets Windows-only native seams with host-backed or host-answered stand-ins, and the cold-import, path-shape and retry-policy fixtures are scoped to what they test. The two spaCy interpreter-link variants are BLOCKED and return to planning (their pre-5C contract has no equivalent at the current spaCy unit). The adjacent census found 198 further macOS failures in seven sandbox-consumer modules that the ledger never listed; 174 now pass, 24 return to planning. 9A-03 remains OPEN. HOME-PC follow-up is NOT RUN. See [the disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-routine-fixture-campaign-revision-41-claude-code-2026-12-01-for-codexs-independent-review).
@@ -1784,6 +1785,16 @@ Finding 9A-03 stays OPEN for the 17 M4B continuous-route real-media proofs and t
 A5-M, deferred AppContainer feasibility, Windows offline-boundary integration and B2, Phase 9C and final qualification
 remain. Both Windows scenarios and macOS heavyweight admission stay BLOCKED. Windows production admission remains
 uninitialized. Native qualification and real full verification remain NOT RUN. Return to planning.
+
+#### Phase 9 Windows routine closeout (Revision 44)
+
+The identified fixture campaign has reached cross-platform routine acceptance. HOME-PC passed 1,179 nodes with
+79 approved skips, including passes for all 24 residual nodes and the seven new spaCy acquisition cases.
+The exact two-node Darwin policy correction remains due for native Mac confirmation with the next authorized
+macOS assignment. The historical unmodified macOS gate retains its FAIL. [Windows disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-windows-routine-closeout-revision-44)
+
+Findings 9A-03 and 9A-04 remain open. Follow the native prerequisites in the disposition before Phase 9C,
+final admitted qualification and release readiness. Return to planning.
 
 ## Native acceptance matrix
 
