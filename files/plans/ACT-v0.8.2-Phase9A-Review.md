@@ -1666,3 +1666,125 @@ For later personal use, verify the pushed Revision 44 commit at HEAD before invo
 with a dedicated output directory. The Windows and macOS ZIPs belong in new isolated installations with separate
 inputs and outputs. Keep v0.8.1 available as a fallback. The pre-release still carries the open native limits,
 including the macOS M4B seeking route and unverified No-only dialog placement.
+
+## Phase 9 macOS Darwin confirmation and native 9A-04 consent investigation (Revision 45)
+
+**The exact Darwin rule is CONFIRMED natively. 9A-04 is NOT REPRODUCED in the tested configuration, so no production
+change was made.** Claude Code ran this on HOME-MacOS (arm64, macOS 27.0.1 build 26A434, one Aqua console session)
+on 2026-12-01. Local `705db6e` fast-forwarded to the fetched `cd56a97` (tree `a22880a`). The nine owner deletions and
+four untracked entries were preserved. The owned offline clone `files/dev-work/p9r45/c` at `cd56a97` was built with the
+Revision 43 method in 11 s. It uses APFS clones of the verified uv 0.13.10, PBS CPython 3.12.15, the local uv cache
+and the spaCy wheel, and runs every setup step under `sandbox-exec` with outbound IP denied.
+
+### Exact Darwin confirmation
+
+The `--plan` preview of the three Revision 44 nodes was COMPLETE: 3 requested and 4 ordinary selectors including the
+application-source guard. It had no effects, guarded stages, withheld selectors or gaps. Focused
+`2026-12-01_135456_focused_9a22` **PASS**. It collected 16 nodes: 14 passed (13 boundary-guard nodes and the policy
+regression), and the Qwen3 and uv-provisioning recovery nodes skipped with exactly
+`a process's creation time is read on Windows only (work_area)`. The `skips` check accepted both under
+`work-area-process-creation-time-windows-only` (two of its two events). `--status --require-current` read the run back
+as current. The Revision 43 gate `2026-12-01_130223_focused_1bee` remains a historical **FAIL**. ACT72-076 remains an
+open, recorded macOS limitation.
+
+### Source reviewed
+
+On the main thread, `bootstrap._ask_download_consent` creates `tkinter.Tk()`, withdraws it and calls
+`messagebox.askyesno(CONSENT_TITLE, question, parent=root)`, with `root.destroy()` in a `finally` block. A Tk or display
+exception leaves no answer. The console asks only when stdin is a TTY. Only an answer that a person actually gave is cached
+in `_DOWNLOAD_ALLOWED`, and both outcomes are logged. Worker threads never create Tk: they ask through `_CONSENT_ASKER` (the
+visible `show_repair_dialog` root), or record a No that is not cached when no asker exists. This is the parent arrangement
+that `2c46e45` changed for the startup alert. The existing routine controls are the three consent functions in
+`test_uv_provisioning.py`.
+
+### Native experiment
+
+The driver and supervisor are ignored scratch tools in `files/dev-work/p9r45/tools/` and are outside the pytest
+campaign. The driver is a fresh process on the clone's managed interpreter (Python 3.12.15, Tk 9.0.4, `aqua`) inside
+`nonet.sb`; a TEST-NET connect returned EPERM. Its stdin is `/dev/null`, it runs on the main thread, and it starts with
+`_DOWNLOAD_ALLOWED` and `_CONSENT_ASKER` both None. It imports the clone's unchanged `bootstrap.py` (SHA-256 `dfea8879…`)
+and passes the production offline-cache-miss sentence as the explanation.
+
+Tripwires: an audit hook refuses process creation, network and writes under the clone's environment, runtime and temp
+folders, and refusal stubs replace the 21 setup and acquisition entrypoints. A pass-through spy records what the real
+`askyesno` returns.
+
+The supervisor owns the driver's process group. It allows 60 s for appearance and reads CoreGraphics geometry for that
+exact pid, captures only that window, and permits AXPress of No only on a positively identified element. After that the
+watching owner may click No. A hard limit and a reserved cleanup interval end every attempt.
+
+| Attempt | Desktop | Observation | Answer | Outcome |
+|---|---|---|---|---|
+| 1 | VS Code in a full-screen Space | A 260×368 window existed but never on the active Space. AX listed no windows. | None | Ended by the reserved cleanup at 107 s. The call never returned. This is not decline evidence. |
+| 2 | The same, with the owner watching | The same window at (219, 207) stayed `kCGWindowIsOnscreen` false for 225 s, and the owner saw nothing. | None | Ended by the cleanup at 228 s. |
+| 3 | The owner left full screen, making the desktop Space current | The dialog was shown 0.4 s after the call, frontmost, with only the transparent Dock overlay above it. | The owner clicked No with the mouse at 6.2 s. | A genuine decline |
+
+In all three attempts no tripwire fired, no file was written, no entrypoint was refused, the clone's metadata diff
+was 0/0/0 and its Git status was clean, and the owned group was gone afterwards.
+
+**Attempt 3.** The screen is 1512×982 pt at 2x. The work area is x 0–1512, y 33–905. The dialog occupied x 219–479,
+y 207–575, entirely inside the work area. It was not centred (the screen centre is x 756) but was neither clipped nor
+behind another window. The retained window image shows the whole question and both No and Yes. Yes is the default,
+highlighted button. The withdrawn parent was the unmapped `200x200+34+67`. The spy saw exactly one call, which returned
+False after 6.19 s. The function returned the bool `False`, set `_DOWNLOAD_ALLOWED` to False and logged one line,
+`  Download declined; nothing was downloaded.`, with no Tk root alive and `_default_root` None.
+
+The second call returned the cached False in 4 µs. The spy count stayed 1, so no prompt was shown, and nothing further
+was logged. The driver exited 0. Three facts separate this No from a fallback False: the real `askyesno` returned it,
+nothing raised, and stdin was not a TTY. The owner confirmed the mouse click. The supervisor's AX inspection of the
+live Tk 9 alert exceeded its 20 s limit without pressing anything. The supervisor stopped on that timeout after its
+cleanup and diff had run.
+
+### Disposition
+
+The suspected placement or clipping defect was not reproduced with the managed Tk 9.0.4 runtime on the single built-in
+display with the desktop Space current. No production change was made, so no Windows control is due. Planning should
+close 9A-04 at native macOS desktop scope after independent review of this record.
+
+The limits: one display, one appearance mode and one observation. The answer came from the owner's mouse click, not
+from AX. The startup alert's Phase 8 clipping was not re-tested.
+
+A new observation is also recorded for planning, with no change made. When the launching application occupies a
+full-screen Space, the dialog opens unseen on the desktop Space and the main-thread call waits without a timeout.
+
+### Retained boundaries
+
+`test_first_run_setup_ownership.py::test_force_quitting_the_first_run_window_ends_its_worker_pip_and_helper` was not
+run. It stays for the admitted native qualification. No download, uv sync outside clone preparation, installation,
+repair, model access, synthesis, heavyweight or full verification, admission work, elevation or permission change
+took place. The existing screen-capture and Accessibility grants of the VS Code host were checked by non-prompting
+preflight and used unchanged.
+
+### A5-M recommendation
+
+The read-only metadata shows `/Users` as root:admin `0755` with no ACL and `/Users/Shared` as root:wheel `1777`
+(sticky) with no ACL, both on the local APFS Data volume. `/Users/Shared/ACT-Dev` does not exist, and nothing was
+created.
+
+Keep the Revision 39 design. The location is `/Users/Shared/ACT-Dev/heavyweight-admission`, for one approved developer
+UID and cooperating agents, with a machine-common fixed authority and no elevation. The design uses a descriptor-held
+`flock`, durable unresolved-attempt and recovery records, and fails closed when ownership or cleanup cannot be proved.
+
+The remaining owner decision is the same-UID limitation. Option (a) accepts that the developer-owned `ACT-Dev` can be
+replaced by that same UID, and detects replacement by checking device and inode through held descriptors. Option (b)
+separately authorizes elevated one-time provisioning of a root-owned, non-writable parent. **Option (a) is
+recommended.** Same-UID processes are trusted cooperating agents and can already end or edit the work, so a root-owned
+parent adds little. The first assignment should be an inert native proof covering two contenders, crash abandonment,
+squatting and replacement refusal, descriptor leakage and escaped descendants.
+
+### Verification
+
+The final focused gate (the three Darwin nodes and the three consent controls: 6 requested, 7 ordinary, COMPLETE
+plan) and the quick gate run on this record's commit in the clone. Both are read back with `--status
+--require-current`, and their IDs are reported outside the commit. Desktop evidence is kept separately under
+`files/dev-work/p9r45/ev/consent-before*/` and is not a gate result.
+
+Capabilities used: the shell, file tools, Git, `sandbox-exec`, APFS copy, the clone's Python, pytest and uv from the
+local store, the public gate, `osascript` JXA (CoreGraphics window list and System Events AX reads),
+`screencapture -l` (owned window only) and owner questions. Installed plugins, skills and MCP servers were inspected,
+and none applied. No subagent or local model was used; `files/dev/qwen_worker.py` does not exist.
+
+Next: planning review of 9A-04 closure and the A5-M decision. The 17 M4B proofs, native force quit, A5-M, Windows
+offline-boundary work and B2, Phase 9C and admitted native qualification remain. Both Windows scenarios and macOS
+heavyweight admission remain **BLOCKED**, Windows production admission remains uninitialized, native qualification
+and real full verification remain **NOT RUN**, and AppContainer remains deferred.

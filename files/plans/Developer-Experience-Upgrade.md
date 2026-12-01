@@ -1,6 +1,7 @@
 # Audiobook Creation Tool — v0.8.2 Developer Experience Upgrade
 
 > Active implementation plan. Authoritative location since v0.8.2 Phase 0A: `files/plans/Developer-Experience-Upgrade.md` (moved from `md-instructions/`; no other active copy exists).
+> **Revision 45 (2026-12-01, macOS Darwin confirmation and native 9A-04 investigation):** The exact Darwin work-area rule is confirmed natively (focused PASS with exactly its two skips). The native No-only consent investigation did not reproduce 9A-04 in the tested configuration: the real dialog was fully inside the work area, the owner's No returned False and was cached, and nothing was downloaded. No production change. Closure awaits planning and independent review. [Disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-darwin-confirmation-and-native-9a-04-consent-investigation-revision-45)
 > **Revision 44 (2026-12-01, Windows routine closeout):** Codex independently accepts the 24 Revision 43 fixture corrections. The consolidated HOME-PC regression passed at routine scope. The exact Darwin work-area skip policy awaits its three-node native Mac confirmation during the next authorized assignment. Finding 9A-03 remains OPEN for 17 M4B continuous-route proofs and native first-run force quit. [Windows disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-windows-routine-closeout-revision-44)
 > **Revision 43 (2026-12-01, Phase 9 macOS routine fixture completion):** Codex's spaCy ownership correction (`43f1d08`) is independently accepted at macOS routine scope, with no material defect and no production change. All 24 residual cases pass after test-only corrections (`88f8904`), completing the identified routine fixture campaign at macOS implementation scope; it awaits Codex's independent review and the consolidated 16-module HOME-PC regression (NOT RUN). Finding 9A-03 remains OPEN (17 M4B continuous-route proofs, native force quit). See [the disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-routine-fixture-completion-and-independent-spacy-review-revision-43).
 > **Revision 42 (2026-12-01, independent macOS routine review):** Revision 41's 98 original fixture corrections are independently accepted at macOS routine scope. The exact adjacent census supports 174 additional passes and 24 residual cases. Under the owner's Option B, the spaCy acquisition unit checks Kokoro interpreter ownership before wheel acquisition and before uv under its runtime lock. The two original cases pass on macOS. The new production guard awaits separate independent review and the exact HOME-PC follow-up. Finding 9A-03 remains OPEN. See [the disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-independent-disposition-and-spacy-ownership-revision-42).
@@ -1795,6 +1796,20 @@ macOS assignment. The historical unmodified macOS gate retains its FAIL. [Window
 
 Findings 9A-03 and 9A-04 remain open. Follow the native prerequisites in the disposition before Phase 9C,
 final admitted qualification and release readiness. Return to planning.
+
+#### Phase 9 macOS Darwin confirmation and native 9A-04 investigation (Revision 45)
+
+HOME-MacOS confirmed the exact Darwin work-area rule: focused `2026-12-01_135456_focused_9a22` passed with exactly
+its two approved skips. The bounded No-only experiment ran the real `_ask_download_consent` on the main thread of a
+managed-runtime offline clone (Tk 9.0.4), with outbound IP denied and setup tripwires armed. With the desktop Space
+current, the dialog was fully inside the work area and usable. The owner's No returned False, which was logged and
+cached, and the second call raised no prompt. Nothing was downloaded or written. 9A-04 was not reproduced and needs
+no production change. Closure awaits planning and independent review. Two earlier attempts with VS Code in a
+full-screen Space showed the dialog opening unseen on the desktop Space, which is recorded as an observation.
+[Disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-darwin-confirmation-and-native-9a-04-consent-investigation-revision-45)
+
+Finding 9A-03 remains open for the 17 M4B proofs and native force quit. The owner's A5-M decision (same-UID
+limitation versus a root-controlled parent) is next. Return to planning.
 
 ## Native acceptance matrix
 

@@ -7,18 +7,18 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 ## Execution Snapshot
 
 - **Date** 2026-12-01
-- **Agent and machine** Codex on HOME-PC in the dedicated Windows development checkout.
-- **Branch and reviewed base** `0.8.2`, from `316ca209` through `705db6e` (Revision 43).
-- **Status** Revision 43 source independently accepted. All 24 residual tests passed on Windows. The identified fixture campaign has reached cross-platform routine acceptance. The new exact Darwin rule still needs native Mac confirmation.
-- **Verification** Windows focused `2026-12-01_133136_focused_63e9` PASS, 1,179 passed and 79 approved skips. Final focused and quick IDs are reported with the records candidate. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-windows-routine-closeout-revision-44)
-- **Active plan** [Developer Experience Upgrade, Revision 44](../files/plans/Developer-Experience-Upgrade.md#phase-9-windows-routine-closeout-revision-44).
-- **Next action** Return to planning for the native 9A-04 No-only consent investigation. Include the three exact routine policy confirmation nodes during the next authorized Mac assignment.
+- **Agent and machine** Claude Code on HOME-MacOS. Routine verification and the native consent experiment use the new owned offline clone under `files/dev-work/p9r45/`.
+- **Branch and reviewed base** `0.8.2` from `cd56a975a6f4a542198de9950780536c03272d0a` (Revision 44). Records only; no production change.
+- **Status** The exact Darwin work-area rule is confirmed natively. The 9A-04 No-only experiment did not reproduce the suspected placement defect: the real consent dialog was fully inside the work area, the owner's No returned False and was cached, and nothing was downloaded. Closure awaits planning and independent review.
+- **Verification** Darwin focused `2026-12-01_135456_focused_9a22` PASS (14 passed, the two approved skips). The final focused (three Darwin nodes plus three consent controls) and quick IDs are reported outside the records commit. Desktop evidence is kept separately and is not a gate result. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-darwin-confirmation-and-native-9a-04-consent-investigation-revision-45)
+- **Active plan** [Developer Experience Upgrade, Revision 45](../files/plans/Developer-Experience-Upgrade.md#phase-9-macos-darwin-confirmation-and-native-9a-04-investigation-revision-45).
+- **Next action** Planning review: 9A-04 closure, and the owner's A5-M decision (same-UID limitation versus a root-controlled parent), then the inert A5-M native proof.
 - **Blocked** Both named Windows scenarios and macOS heavyweight admission. Windows production admission remains uninitialized. Native qualification and real full verification are NOT RUN. AppContainer remains deferred.
 
 ## In Progress
 
 **Finding 9A-03 remains OPEN.** The identified routine implementation campaign reached cross-platform routine acceptance.
-The exact Darwin policy confirmation is due with the next authorized Mac assignment. The 17 M4B continuous-route
+Revision 45 confirmed the exact Darwin policy natively. The 17 M4B continuous-route
 proofs and native first-run force-quit test remain due. 9A-05 remains closed at native macOS routine scope.
 Phase 9B-1 remains closed. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-windows-routine-closeout-revision-44)
 
@@ -626,7 +626,7 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 
 The Phase 9A decisions above and in Decisions.md supersede the earlier requests below about Smart App Control, the
 147th control, migration, output wording, the two provisional limitations, long paths, standard users and D-2 through D-4.
-The ten-node skip rule is implemented. Native download-consent placement remains open under its scenario-specific authorization boundary.
+The ten-node skip rule is implemented. Native download-consent placement (9A-04) was not reproduced in Revision 45; closure awaits planning review. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-darwin-confirmation-and-native-9a-04-consent-investigation-revision-45)
 
 - **NEW (Phase 8 macOS closeout, Minor): the launcher's status with the read-only dialog.** The Mac `.command` exits 0 and closes its
   Terminal window while the dialog is open. Options: (a, recommended) accept and record it: the dialog says the app cannot start; (b)
@@ -1340,6 +1340,7 @@ The ten-node skip rule is implemented. Native download-consent placement remains
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- Phase 9 macOS Darwin confirmation and native 9A-04 investigation (Revision 45): exact rule confirmed; consent dialog fully visible, owner No cached; no production change.
 - Phase 9 Windows routine closeout (Revision 44): independent source review, consolidated Windows PASS and the exact Darwin work-area rule.
 - Phase 9 macOS routine fixture completion (Revision 43): independent spaCy acceptance; `88f8904` corrects the 24 residual cases (tests only); consolidated HOME-PC manifest.
 - Phase 9 Windows-native follow-up (Revision 40) accepted the Revision 38 corrections at Windows routine scope.
