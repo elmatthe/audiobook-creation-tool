@@ -20,7 +20,19 @@ name, owner and access list. The control directory is one protected directory in
 (:data:`PRODUCTION_CONTROL`), created only by an explicit initialization and verified before every use (no link on its
 path, owner and access list). There is no fallback of any kind: a lock or directory that cannot be verified refuses.
 
-**macOS (A5-M).** Not approved: :func:`production_authority` is None and every heavyweight attempt there is BLOCKED.
+**macOS (A5-M, v0.8.2 Revision 47).** The owner-approved machine-common authority is the directory
+:data:`POSIX_CONTROL` (``/Users/Shared/ACT-Dev/heavyweight-admission``) for one developer account and cooperating agents,
+created only by ``--admission-init``. The lock is a non-blocking ``flock`` on a held no-follow descriptor of that directory;
+its device, inode and owner are recorded when it is created and checked through held descriptors on every acquisition and
+release, so a replaced or renamed directory refuses. No elevation, no privileged service: a hostile process of the same
+account can defeat it, and that is outside this model. Records follow their own contract, ``act-admission-posix/1``: the
+Windows Job Object facts are never reinterpreted, and a Windows ``act-admission/2`` record is never accepted here (nor the
+reverse). Every POSIX attempt before Revision 47 stays ineligible. Other POSIX platforms have no authority (BLOCKED).
+
+**POSIX stages.** A stage starts held in a session of its own and is released only after its identity (pid, kernel start
+time, group, session) is durably recorded; intentional detachments inside it are reserved, identified, registered and
+acknowledged before they run; its end is accounted by identity with doubts (``helpers/posix_stage.py``). A child proves
+it is inside the running stage by its session (the stage's, or a registered detachment's), never by the variable alone.
 
 **Stages.** A stage of an admitted attempt runs in a named kill-on-close Job Object (``helpers/winproc.py``) and receives
 ``ACT_ADMISSION_STAGE=<attempt>/<stage index>/<nonce>``. A heavyweight entrypoint the stage starts is admitted only when the
@@ -55,18 +67,26 @@ from pathlib import Path
 
 IS_WINDOWS = sys.platform == "win32"
 
-#: The admission contract an attempt's identity and a run's evidence name.
-CONTRACT = "act-admission/2"
-ATTEMPT_FORMAT = "act-admission-attempt/2"
-AUTHORITY_FORMAT = "act-admission-authority/1"
+#: The admission contract an attempt's identity and a run's evidence name: Windows (A5-W) keeps act-admission/2 unchanged;
+#: POSIX (A5-M, Revision 47) has its own, whose authority, lock and stage facts are POSIX ones.
+WINDOWS_CONTRACT, POSIX_CONTRACT = "act-admission/2", "act-admission-posix/1"
+CONTRACT = WINDOWS_CONTRACT if IS_WINDOWS else POSIX_CONTRACT
+ATTEMPT_FORMAT = "act-admission-attempt/2" if IS_WINDOWS else "act-admission-posix-attempt/1"
+AUTHORITY_FORMAT = "act-admission-authority/1" if IS_WINDOWS else "act-admission-posix-authority/1"
 STAGE_ENV = "ACT_ADMISSION_STAGE"
+IS_DARWIN = sys.platform == "darwin"
 
 #: A5-W: one name for every checkout on this machine, in the global (machine-wide) kernel namespace.
 PRODUCTION_MUTEX = "Global\\ACT-Dev-Heavyweight-Admission-1"
 #: A5-W: the protected control directory, inside the approved D-1 development checkout and nowhere else. A development
 #: location only: no application code, launcher or package depends on it.
 D1_ROOT = Path("C:/ACT-Dev")
-PRODUCTION_CONTROL = D1_ROOT / "files" / "dev-work" / "heavyweight-admission"
+WINDOWS_CONTROL = D1_ROOT / "files" / "dev-work" / "heavyweight-admission"
+#: A5-M (owner-approved, Revision 39/46): one machine-common directory for every checkout of this developer account.
+POSIX_ANCHOR = Path("/Users/Shared")
+POSIX_CONTROL = POSIX_ANCHOR / "ACT-Dev" / "heavyweight-admission"
+POSIX_LOCK = "flock:ACT-Dev-Heavyweight-Admission-1"
+PRODUCTION_CONTROL = WINDOWS_CONTROL if IS_WINDOWS else POSIX_CONTROL
 SYNTHETIC_SUFFIX = "-synthetic-"
 AUTHORITY_FILE = "authority.json"
 ATTEMPTS = "attempts"
@@ -78,11 +98,13 @@ STATES = ("admitted", "running", "interrupted", "closed", "unresolved", "recover
 RESOLVED = ("closed", "recovered")
 #: The interactions a synthetic fixture may declare. None of them is an owner's authorization.
 SYNTHETIC_INTERACTIONS = ("accept", "decline", "no-console", "late")
-#: The roots an admitted acceptance stage may start (the runner and its Windows adapters; the macOS ones wait for A5-M).
+#: The roots an admitted acceptance stage may start (the runner and this platform's adapters).
 _GATE = "files/dev-work/verification-gate/"
 ACCEPTANCE_ROOTS = tuple(_GATE + relative for relative in (
     "acceptance_runner.py", "adapters/windows/app_launcher.py", "adapters/windows/control_target.py",
-    "adapters/windows/setup_launcher.py"))
+    "adapters/windows/setup_launcher.py")) if IS_WINDOWS else tuple(_GATE + relative for relative in (
+    "acceptance_runner.py", "adapters/macos/app_launcher.py", "adapters/macos/control_target.py",
+    "adapters/macos/setup_launcher.py"))
 
 _ATTEMPT_ID = re.compile(r"^[0-9a-f]{32}$")
 _NAMESPACE = re.compile(r"^[a-z0-9]{8,32}$")
@@ -121,16 +143,19 @@ def make_authority(namespace: str | None = None, control: Path | None = None, an
                    interaction: str | None = None) -> Authority:
     """The one constructor. Without a namespace it is the production authority; a synthetic one differs only by the
     declared suffix of the same name and its declared control directory (the relationship the tests prove)."""
+    lock = PRODUCTION_MUTEX if IS_WINDOWS else POSIX_LOCK
     if namespace is None:
-        return Authority("production", PRODUCTION_MUTEX, PRODUCTION_CONTROL, D1_ROOT)
+        if IS_WINDOWS:
+            return Authority("production", PRODUCTION_MUTEX, PRODUCTION_CONTROL, D1_ROOT)
+        return Authority("production", POSIX_LOCK, POSIX_CONTROL, POSIX_ANCHOR)
     if not _NAMESPACE.match(namespace):
         raise Refused("authority", f"a synthetic namespace must be 8-32 lower-case letters or digits, not {namespace!r}")
-    return Authority("synthetic", PRODUCTION_MUTEX + SYNTHETIC_SUFFIX + namespace, Path(control), Path(anchor), interaction)
+    return Authority("synthetic", lock + SYNTHETIC_SUFFIX + namespace, Path(control), Path(anchor), interaction)
 
 
 def production_authority() -> Authority | None:
-    """A5-W's authority on Windows; None elsewhere (A5-M is not approved, so macOS heavyweight admission is BLOCKED)."""
-    return make_authority() if IS_WINDOWS else None
+    """A5-W's authority on Windows, A5-M's on macOS (Revision 47); None on any other platform (BLOCKED)."""
+    return make_authority() if IS_WINDOWS or IS_DARWIN else None
 
 
 def _load_sibling(stem: str):
@@ -202,8 +227,8 @@ def authority_for(root=None, environ=None) -> tuple[Authority | None, str]:
         return None, "this synthetic gate fixture declares no valid synthetic admission authority"
     production = production_authority()
     if production is None:
-        return None, ("heavyweight admission on this platform is BLOCKED: A5-M (an owner-approved machine-common lock location "
-                      "and its native cross-checkout proof) does not exist yet")
+        return None, ("heavyweight admission on this platform is BLOCKED: no reviewed machine-common admission authority "
+                      "exists for it")
     return production, ""
 
 
@@ -452,6 +477,7 @@ class Lock:
         self.abandoned = False
         self.facts: dict = {}
         self._posix = None
+        self._identity: dict | None = None
 
     def acquire(self) -> dict:
         if not IS_WINDOWS:
@@ -543,33 +569,143 @@ class Lock:
         self.handle = None
         return True
 
-    # POSIX: only a synthetic authority reaches here (production_authority is None off Windows). An inert stand-in so the
-    # synthetic gate trees keep running on macOS; it is not A5-M and admits nothing real.
+    # POSIX (A5-M, Revision 47): the same code for the production authority and a synthetic one. The control directory is
+    # opened through held no-follow descriptors from its anchor, its recorded identity is checked, and the held descriptor
+    # carries a non-blocking flock (close-on-exec; the gate never forks without exec).
     def _acquire_posix(self) -> dict:
-        if self.authority.kind != "synthetic":
-            raise Refused("platform", "no production admission lock exists on this platform (A5-M)")
+        if not IS_DARWIN and self.authority.kind == "production":
+            raise Refused("platform", "no production admission lock exists on this platform")
         import fcntl
 
-        try:  # the control directory itself is locked, so the lock adds no file to it
-            handle = os.open(self.authority.control, os.O_RDONLY)
-        except OSError as exc:
-            raise Refused("control-unverified", f"the synthetic control directory cannot be opened: {exc}") from None
+        problems = _path_problems(self.authority, must_exist=True)
+        if problems:
+            raise Refused("control-unverified", "; ".join(problems))
+        handle, expected = _posix_open(self.authority)
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             os.close(handle)
-            raise Refused("busy", "another synthetic attempt holds the synthetic lock") from None
+            raise Refused("busy", f"another heavyweight attempt holds the admission lock {self.authority.mutex}") from None
         self._posix, self.owned = handle, True
-        self.facts = {"mutex": self.authority.mutex, "posix_synthetic": True, "acquired_at": now_utc(), "abandoned": False}
+        self._identity = expected
+        self.facts = {"mutex": self.authority.mutex, "flock": True, "device": expected["device"],
+                      "inode": expected["inode"], "uid": expected["uid"], "acquired_at": now_utc(), "abandoned": False}
         return dict(self.facts)
 
     def _release_posix(self) -> dict:
         import fcntl
 
+        held = _posix_still_named(self.authority, self._posix, self._identity)
         fcntl.flock(self._posix, fcntl.LOCK_UN)
         os.close(self._posix)
         self._posix, self.owned = None, False
-        return {"released": True, "closed": True}
+        # A directory replaced or renamed while held: the release is reported unverified, so the attempt stays unresolved.
+        return {"released": True, "closed": True} if held else {"released": False, "closed": True,
+                                                                  "release_error": "the authority directory was replaced"}
+
+
+# --------------------------------------------------------------------------- #
+# POSIX authority identity (A5-M)
+# --------------------------------------------------------------------------- #
+_DIRECTORY = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+
+
+def _posix_facts(info) -> dict:
+    return {"device": info.st_dev, "inode": info.st_ino, "uid": info.st_uid, "mode": stat.S_IMODE(info.st_mode)}
+
+
+def _posix_chain(authority: Authority) -> list[str]:
+    """Problems of the trusted parents of a production authority: ``/Users`` root-owned 0755 and ``/Users/Shared``
+    root-owned, sticky and world-writable (1777), both real directories on the control directory's device."""
+    if authority.kind != "production":
+        return []
+    found = []
+    for path, mode in ((Path("/Users"), 0o755), (POSIX_ANCHOR, 0o1777)):
+        try:
+            info = os.lstat(path)
+        except OSError as exc:
+            return [f"{path} cannot be read: {exc}"]
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or stat.S_IMODE(info.st_mode) != mode:
+            found.append(f"{path} is not the root-owned {mode:o} directory this design trusts")
+    return found
+
+
+def _posix_open(authority: Authority) -> tuple[int, dict]:
+    """A held no-follow descriptor of the control directory, walked from its anchor, whose identity is the one its own
+    ``authority.json`` recorded at creation, owned by this account and private (0700). Refused otherwise."""
+    problems = _posix_chain(authority)
+    if problems:
+        raise Refused("control-unverified", "; ".join(problems))
+    anchor = Path(os.path.abspath(authority.anchor))
+    parts = Path(os.path.abspath(authority.control)).relative_to(anchor).parts
+    fds = []
+    try:
+        fds.append(os.open(anchor, _DIRECTORY))
+        for part in parts:
+            fds.append(os.open(part, _DIRECTORY, dir_fd=fds[-1]))
+        info = os.fstat(fds[-1])
+        actual = _posix_facts(info)
+        parent = _posix_facts(os.fstat(fds[-2])) if len(fds) > 1 else None
+        if actual["uid"] != os.getuid() or actual["mode"] != 0o700:
+            raise Refused("control-unverified", f"{authority.control} is not private to this account (0700)")
+        if parent is None or parent["device"] != actual["device"] or (
+                authority.kind == "production" and (parent["uid"] != os.getuid() or parent["mode"] != 0o700)):
+            raise Refused("control-unverified", f"{authority.control}'s parent is not this account's private directory "
+                                                "on the same device")
+        recorded = _recorded_identity(fds[-1])
+        if recorded != {"device": actual["device"], "inode": actual["inode"], "uid": actual["uid"],
+                        "parent_inode": parent["inode"]}:
+            raise Refused("control-unverified", f"{authority.control} is not the directory its initialization recorded "
+                                                "(replaced, copied or never initialized)")
+        handle = fds.pop()
+        return handle, recorded
+    except OSError as exc:
+        raise Refused("control-unverified", f"the admission control directory cannot be opened safely: {exc}") from None
+    finally:
+        for fd in fds:
+            os.close(fd)
+
+
+def _recorded_identity(directory_fd: int) -> dict | None:
+    try:
+        fd = os.open(AUTHORITY_FILE, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0),
+                     dir_fd=directory_fd)
+    except OSError:
+        return None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.getuid() or info.st_size > 65536:
+            return None
+        value = json.loads(os.read(fd, 65537).decode("utf-8"))
+    except (OSError, ValueError):
+        return None
+    finally:
+        os.close(fd)
+    identity = value.get("posix") if isinstance(value, dict) else None
+    if not isinstance(identity, dict) or set(identity) != {"device", "inode", "uid", "parent_inode"} or not all(
+            type(identity[key]) is int for key in identity):
+        return None
+    return identity
+
+
+def _posix_still_named(authority: Authority, handle: int, expected: dict) -> bool:
+    """The held directory is still the one its path names (not renamed or replaced while the lock was held)."""
+    try:
+        held, named = os.fstat(handle), os.lstat(authority.control)
+    except OSError:
+        return False
+    return (held.st_dev, held.st_ino) == (named.st_dev, named.st_ino) == (expected["device"], expected["inode"])
+
+
+def _sync_directory(path: Path) -> None:
+    """POSIX: make a created or renamed entry durable against a process crash of this gate (not a power loss claim)."""
+    if IS_WINDOWS:
+        return
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 # --------------------------------------------------------------------------- #
@@ -652,6 +788,8 @@ class ControlStore:
         self.authority = authority
         self.root = Path(os.path.abspath(authority.control))
         self.attempts = self.root / ATTEMPTS
+        #: POSIX: the verified directory identity (device, inode, owner, parent inode), set by :meth:`verify`.
+        self.identity: dict | None = None
 
     def verify(self) -> None:
         problems = _path_problems(self.authority, must_exist=True)
@@ -678,6 +816,14 @@ class ControlStore:
                     authority.get("mutex") != self.authority.mutex or authority.get("kind") != self.authority.kind or \
                     not timestamp(authority.get("created_at")) or authority.get("seal") != seal_of(authority):
                 problems.append(f"{AUTHORITY_FILE} does not name this authority's lock {self.authority.mutex}")
+            elif not IS_WINDOWS:
+                try:
+                    handle, self.identity = _posix_open(self.authority)
+                    os.close(handle)
+                except Refused as exc:
+                    problems.append(str(exc))
+                if self.identity is not None and authority.get("posix") != self.identity:
+                    problems.append(f"{AUTHORITY_FILE} does not record this directory's identity")
         if problems:
             raise Refused("control-unverified", "the admission control directory cannot be trusted: " + "; ".join(problems))
 
@@ -698,6 +844,17 @@ class ControlStore:
         if os.path.lexists(self.root):
             raise Refused("control-exists", f"{self.root} already exists; it is verified, never replaced")
         parent = self.root.parent
+        if not IS_WINDOWS:
+            problems = _posix_chain(self.authority)
+            if problems:
+                raise Refused("control-unverified", "; ".join(problems))
+            if self.authority.kind == "production" and not os.path.lexists(parent):
+                os.mkdir(parent, 0o700)  # /Users/Shared/ACT-Dev: this account's, private
+                _sync_directory(parent.parent)
+            info = os.lstat(parent) if os.path.lexists(parent) else None
+            if info is None or not stat.S_ISDIR(info.st_mode) or (self.authority.kind == "production" and (
+                    info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700)):
+                raise Refused("control-unverified", f"{parent} is not this account's private (0700) directory")
         if not parent.is_dir():
             raise Refused("control-unverified", f"{parent} does not exist")
         if IS_WINDOWS:
@@ -711,11 +868,16 @@ class ControlStore:
                 api.k.LocalFree(pointer)
         else:
             os.mkdir(self.root, 0o700)
-        os.mkdir(self.attempts)
+        os.mkdir(self.attempts, 0o700) if not IS_WINDOWS else os.mkdir(self.attempts)
         record = {"format": AUTHORITY_FORMAT, "mutex": self.authority.mutex, "kind": self.authority.kind,
                   "created_at": now_utc()}
+        if not IS_WINDOWS:
+            info, above = os.lstat(self.root), os.lstat(parent)
+            record["posix"] = {"device": info.st_dev, "inode": info.st_ino, "uid": info.st_uid,
+                               "parent_inode": above.st_ino}
         record["seal"] = seal_of(record)
         self._write_new(self.root / AUTHORITY_FILE, record)
+        _sync_directory(parent)
         return record
 
     @staticmethod
@@ -727,6 +889,7 @@ class ControlStore:
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
+        _sync_directory(path.parent)
 
     def consume(self, record: dict, *, before_create=None) -> None:
         """Exclusively publish the consumed attempt before any stage can start."""
@@ -745,6 +908,7 @@ class ControlStore:
         if replaces is not None and self.read(record["attempt"])["seal"] != replaces:
             raise Refused("mismatch", "the durable attempt changed before final publication")
         os.replace(pending, final)
+        _sync_directory(final.parent)
 
     def read(self, attempt: str, *, suffix: str = "") -> dict:
         if not isinstance(attempt, str) or not _ATTEMPT_ID.fullmatch(attempt):
@@ -757,6 +921,9 @@ class ControlStore:
         record = None if problems else self._read_json(path)
         try:
             problems += record_problems(record, attempt, authority=self.authority)
+            if not problems and not IS_WINDOWS and self.identity is not None and any(
+                    record["lock"].get(key) != self.identity[key] for key in ("device", "inode", "uid")):
+                problems.append("the attempt's lock was not this authority's directory")
         except (KeyError, TypeError, ValueError, OSError, OverflowError):
             problems.append("invalid attempt record fields")
         if problems:
@@ -841,8 +1008,9 @@ def record_problems(record, attempt: str | None = None, *, authority: Authority 
                 or (lock["abandoned"] and not lock["existed"])
                 or mutex_descriptor_problems(lock["descriptor"], current_user_sid())):
             problems.append("the native lock was not the verified machine-wide object")
-    elif authority_entry.get("kind") != "synthetic" or lock.get("posix_synthetic") is not True:
-        problems.append("the evidence lacks a supported lock")
+    elif (lock.get("flock") is not True or lock["abandoned"] is not False or "kernel_name" in lock or "descriptor" in lock
+          or not all(type(lock.get(key)) is int for key in ("device", "inode", "uid"))):
+        problems.append("the evidence lacks the POSIX authority's flock facts (or carries Windows ones)")
     if not isinstance(record.get("gate"), dict) or not isinstance(record.get("events"), list):
         problems.append("the gate or lifecycle evidence is missing")
     stages = record.get("stages")
@@ -861,8 +1029,10 @@ def record_problems(record, attempt: str | None = None, *, authority: Authority 
         counts[name] = ordinal + 1
         if ordinal >= scope["count"] or any(stage.get(field) != scope[field] for field in ("entrypoints", "effects", "nodes")):
             problems.append(f"stage {index} exceeds its admitted scope")
-        if stage.get("job") != stage_job_name(key, index, stage["nonce"]):
+        if IS_WINDOWS and stage.get("job") != stage_job_name(key, index, stage["nonce"]):
             problems.append(f"stage {index} does not identify its global Job Object")
+        if not IS_WINDOWS:
+            problems += [f"stage {index}: {problem}" for problem in posix_stage_problems(stage)]
         if stage.get("state") not in ("running", "ended") or stage.get("launch") not in ("bound", "creating", "owned"):
             problems.append(f"stage {index} lacks a valid launch state")
         if stage.get("launch") == "owned" and (type(stage.get("pid")) is not int or stage["pid"] <= 0):
@@ -882,7 +1052,7 @@ def record_problems(record, attempt: str | None = None, *, authority: Authority 
                 or terminal.get("cleanup") != "verified" or terminal.get("doubts") != [] or not timestamp(terminal.get("at"))
                 or not terminal.get("run") or not terminal.get("seal") or terminal.get("status") not in ("PASS", "FAIL", "BLOCKED", "NOT RUN")):
             problems.append("closed attempt has incomplete terminal, cleanup or release evidence")
-        if any(cleanup_problems(stage, native=IS_WINDOWS) for stage in stages):
+        if any(cleanup_problems(stage, native=True) for stage in stages):
             problems.append("closed attempt has stages with unverified cleanup")
     if state == "closed" and isinstance(terminal, dict) and terminal.get("status") == "PASS" and not stages:
         problems.append("a PASS spent no admitted stages")
@@ -899,7 +1069,7 @@ def record_problems(record, attempt: str | None = None, *, authority: Authority 
                                                authority_entry["kind"])
             jobs = {item.get("job") for item in recovery["stages"] if isinstance(item, dict)
                     and item.get("job_state") in ("gone", "empty") and item.get("pids") == []}
-            if any(stage["job"] not in jobs for stage in stages):
+            if any(_unit(stage) not in jobs for stage in stages):
                 problems.append("recovery did not resolve the recorded jobs")
     return problems
 
@@ -1068,6 +1238,8 @@ def identity_problems(identity: dict) -> list[str]:
     problems = [f"no {name}" for name in IDENTITY_FIELDS if name not in identity]
     if identity.get("contract") != CONTRACT:
         problems.append(f"contract {identity.get('contract')!r} is not {CONTRACT}")
+    if not IS_WINDOWS and not str(identity.get("platform") or "").startswith(sys.platform + "/"):
+        problems.append("the POSIX contract binds this platform only")
     if identity.get("clean") is not True:
         problems.append("the candidate is not clean (tracked changes or untracked in-scope files)")
     if not all(_hex(identity.get(key), 40) for key in ("head", "tree")):
@@ -1153,6 +1325,10 @@ class Attempt:
         self.permitted = {stage["name"]: stage for stage in record["identity"]["stages"]}
         self.effects = frozenset(record["identity"]["effects"])
         self.deadline = time.monotonic() + record["identity"]["deadline_seconds"]
+        import threading
+
+        #: POSIX: a stage's observer records registrations from its own thread (helpers/posix_stage.py).
+        self.mutation = threading.RLock()
 
     @property
     def state(self) -> str:
@@ -1168,8 +1344,8 @@ class Attempt:
                 and (entry is None or any(effect in stage["effects"] and entry in stage["entrypoints"]
                                          for stage in self.permitted.values())))
 
-    def bind_stage(self, name: str, argv=()) -> StageBinding:
-        """Persist the exact stage and its cross-session job name before beginning launch."""
+    def bind_stage(self, name: str, argv=(), registry: Path | None = None) -> StageBinding:
+        """Persist the exact stage and its cross-session job name (POSIX: its observer's registry) before launch."""
         if self.state not in ("admitted", "running") or not self.lock.owned:
             raise Refused("not-admitted", f"attempt {self.id} is {self.state}: no stage may start")
         scope = self.permitted.get(name)
@@ -1192,11 +1368,17 @@ class Attempt:
             raise Refused("budget", f"attempt {self.id} has insufficient time for stage {name} and its cleanup reserve")
         index = len(self.record["stages"])
         nonce = secrets.token_hex(8)
-        job = stage_job_name(self.id, index, nonce)
-        self.record["stages"].append({"index": index, "name": name, "nonce": nonce, "job": job, "state": "running",
-                                      "launch": "bound", "argv": argv, "entrypoints": scope["entrypoints"],
-                                      "effects": scope["effects"], "nodes": scope["nodes"], "started_at": _stamp(wall),
-                                      "deadline_at": _stamp(wall + execution)})
+        job = stage_job_name(self.id, index, nonce) if IS_WINDOWS else None
+        stage = {"index": index, "name": name, "nonce": nonce, "job": job, "state": "running",
+                 "launch": "bound", "argv": argv, "entrypoints": scope["entrypoints"],
+                 "effects": scope["effects"], "nodes": scope["nodes"], "started_at": _stamp(wall),
+                 "deadline_at": _stamp(wall + execution)}
+        if not IS_WINDOWS:
+            if registry is None:
+                raise Refused("platform", "a POSIX stage needs its observer's registry before it is bound")
+            del stage["job"]
+            stage["posix"] = {"registry": str(registry), "leader": None, "reservations": [], "detached": []}
+        self.record["stages"].append(stage)
         self.record["state"] = "running"
         self._event("stage-bound", stage=index, name=name)
         self.store.update(self.record)
@@ -1206,19 +1388,37 @@ class Attempt:
         self.record["stages"][binding.index]["launch"] = "creating"
         self.store.update(self.record)
 
-    def stage_started(self, binding: StageBinding, pid) -> None:
-        self.record["stages"][binding.index].update(launch="owned", pid=pid)
-        self.store.update(self.record)
+    def stage_started(self, binding: StageBinding, pid, leader: dict | None = None) -> None:
+        with self.mutation:
+            stage = self.record["stages"][binding.index]
+            stage.update(launch="owned", pid=pid)
+            if not IS_WINDOWS:
+                if not isinstance(leader, dict) or leader.get("pid") != pid:
+                    raise Refused("ownership", "a POSIX stage starts only with its held leader's identity")
+                stage["posix"]["leader"] = {key: leader[key] for key in ("pid", "start", "pgid", "sid", "ppid")}
+            self.store.update(self.record)
+
+    def posix_event(self, binding: StageBinding, kind: str, entry: dict) -> None:
+        """POSIX: durably record a reservation or registration of an intentional detachment before it is acknowledged."""
+        with self.mutation:
+            stage = self.record["stages"][binding.index]
+            if stage.get("state") != "running" or self.state != "running" or not self.lock.owned:
+                raise Refused("not-admitted", "the stage is not running")
+            key = {"reservation": "reservations", "registration": "detached"}[kind]
+            stage["posix"][key].append({name: value for name, value in entry.items() if name != "at"})
+            self._event(f"posix-{kind}", stage=binding.index, id=entry.get("id"))
+            self.store.update(self.record)
 
     def stage_ended(self, binding: StageBinding, outcome: dict) -> None:
-        stage = self.record["stages"][binding.index]
-        stage.update(state="ended", ended_at=now_utc(), outcome=outcome)
-        self._event("stage-ended", stage=binding.index, ended=outcome.get("ended"))
-        self.store.update(self.record)
+        with self.mutation:
+            stage = self.record["stages"][binding.index]
+            stage.update(state="ended", ended_at=now_utc(), outcome=outcome)
+            self._event("stage-ended", stage=binding.index, ended=outcome.get("ended"))
+            self.store.update(self.record)
 
     def cleanup_verified(self) -> tuple[bool, list[str]]:
         doubts = [f"stage {stage['index']} ({stage['name']}): {problem}"
-                  for stage in self.record["stages"] for problem in cleanup_problems(stage, native=IS_WINDOWS)]
+                  for stage in self.record["stages"] for problem in cleanup_problems(stage, native=True)]
         return not doubts, doubts
 
     def evidence(self) -> dict:
@@ -1264,7 +1464,44 @@ def stage_job_name(attempt: str, index: int, nonce: str) -> str:
     return f"Global\\ACT-Admission-{attempt}-{index}-{nonce}"
 
 
+def _unit(stage: dict) -> str:
+    """What recovery resolves for a stage: its Job Object (Windows) or its POSIX stage identity."""
+    return stage["job"] if IS_WINDOWS else f"posix:{stage.get('index')}/{stage.get('nonce')}"
+
+
+def posix_stage_problems(stage: dict) -> list[str]:
+    """The shape of a POSIX stage record: no Windows facts; a registry; a leader identity once owned; registrations."""
+    posix = stage.get("posix")
+    if "job" in stage or not isinstance(posix, dict) or set(posix) != {"registry", "leader", "reservations", "detached"}:
+        return ["it is not a POSIX stage record (missing POSIX facts, or Windows ones)"]
+    if not isinstance(posix["registry"], str) or not isinstance(posix["reservations"], list) or \
+            not isinstance(posix["detached"], list):
+        return ["malformed POSIX stage facts"]
+    leader = posix["leader"]
+    if stage.get("launch") == "owned":
+        if not _posix_identity(leader) or leader["pid"] != stage.get("pid") or leader["sid"] != leader["pid"]:
+            return ["the owned stage lacks its leader's identity in a session of its own"]
+    elif leader is not None:
+        return ["a leader identity without an owned launch"]
+    ids = [item.get("id") for item in posix["reservations"] if isinstance(item, dict)]
+    if len(ids) != len(posix["reservations"]) or len(set(ids)) != len(ids) or not all(_hex(i, 32) for i in ids):
+        return ["malformed reservations"]
+    for item in posix["detached"]:
+        if not isinstance(item, dict) or item.get("id") not in ids or not _posix_identity(item.get("child")):
+            return ["a registration without its reservation or identity"]
+    return []
+
+
+def _posix_identity(value) -> bool:
+    return (isinstance(value, dict) and all(type(value.get(key)) is int and value[key] > 0
+                                            for key in ("pid", "pgid", "sid", "ppid"))
+            and isinstance(value.get("start"), list) and len(value["start"]) == 2
+            and all(type(part) is int for part in value["start"]))
+
+
 def cleanup_problems(stage: dict, *, native: bool) -> list[str]:
+    if not IS_WINDOWS:
+        return _posix_cleanup_problems(stage)
     outcome = stage.get("outcome")
     if stage.get("state") != "ended" or not isinstance(outcome, dict):
         return ["no recorded end"]
@@ -1280,6 +1517,44 @@ def cleanup_problems(stage: dict, *, native: bool) -> list[str]:
         return ["the process launch or ownership was not accounted for"]
     if native and outcome.get("job_closed") is not True:
         return ["the job closure was not verified"]
+    return []
+
+
+def _posix_cleanup_problems(stage: dict) -> list[str]:
+    """POSIX: verified only with the observer's confirmed accounting -- census complete, no doubt, every reservation
+    registered, every registration (the durable list, not only the outcome's) confirmed ended, the leader's identity."""
+    outcome = stage.get("outcome")
+    if stage.get("state") != "ended" or not isinstance(outcome, dict):
+        return ["no recorded end"]
+    if not isinstance(outcome.get("remaining"), list) or not isinstance(outcome.get("survivors"), list):
+        return ["missing owned-process accounting"]
+    if outcome["survivors"]:
+        return ["owned survivors remain"]
+    shape = posix_stage_problems(stage)
+    if shape:
+        return shape
+    posix = stage["posix"]
+    if outcome.get("ended") == "not-started" and outcome.get("start_clean") is True:
+        return [] if not posix["reservations"] else ["a stage that never started has reservations"]
+    if stage.get("launch") != "owned" or outcome.get("pid") != stage.get("pid") or type(stage.get("pid")) is not int:
+        return ["the process launch or ownership was not accounted for"]
+    if outcome.get("job_closed") is not None:
+        return ["a POSIX stage carries a Job Object fact"]
+    doubts, facts = outcome.get("doubts"), outcome.get("posix")
+    if not isinstance(doubts, list) or not isinstance(facts, dict):
+        return ["no POSIX ownership accounting"]
+    if doubts:
+        return [f"ownership doubts: {'; '.join(map(str, doubts))[:600]}"]
+    if facts.get("census") != "complete" or facts.get("leader") != posix["leader"]:
+        return ["the end-of-stage census was not complete for this stage's leader"]
+    retired = {item.get("id"): item for item in facts.get("registered") or [] if isinstance(item, dict)}
+    for item in posix["detached"]:
+        seen = retired.get(item["id"])
+        if seen is None or seen.get("retired") is not True or seen.get("child") != item["child"]:
+            return [f"registered {item.get('label')} was not confirmed ended"]
+    registered = {item["id"] for item in posix["detached"]}
+    if any(item["id"] not in registered for item in posix["reservations"]):
+        return ["a reservation never reached a registration"]
     return []
 
 
@@ -1475,11 +1750,71 @@ def stage_problems(effect: str, *, entry: str | None = None, node: str | None = 
     if problems:
         return problems
     if not IS_WINDOWS:
-        return ["no stage binding is proved on this platform (A5-M)"]
+        return _posix_membership(stage)
     member, why = _in_job(stage["job"])
     if not member:
         return [why or f"this process is not inside stage {index}'s job (a copied binding outside the admitted stage)"]
     return []
+
+
+def _posix_stage_module():
+    return _load_sibling("posix_stage")
+
+
+def _posix_membership(stage: dict) -> list[str]:
+    """POSIX: this process is in the running stage's session (its leader still the recorded process), or in the session
+    of one of its registered detachments. The variable alone, a copied binding or another session proves nothing."""
+    if not IS_DARWIN:
+        return ["no stage binding is proved on this platform"]
+    posix = stage.get("posix") or {}
+    leader = posix.get("leader")
+    if not _posix_identity(leader):
+        return ["the stage has no recorded leader"]
+    observed = _posix_stage_module()
+    if not observed.alive(leader):
+        return ["the stage's leader has ended (a copied binding outside the admitted stage)"]
+    sessions = {leader["sid"]} | {item["child"]["sid"] for item in posix.get("detached") or []
+                                  if isinstance(item, dict) and _posix_identity(item.get("child"))}
+    try:
+        session = os.getsid(0)
+    except OSError as exc:
+        return [f"this process's session cannot be read: {exc}"]
+    if session not in sessions:
+        return ["this process is outside the admitted stage's session and its registered detachments"]
+    return []
+
+
+def launch_detached(argv, *, label: str, environ=None, root=None, **popen_kwargs):
+    """POSIX (Revision 47): start ``argv`` as an intentional detachment of the admitted stage this process belongs to,
+    through the pre-effect handoff (helpers/posix_stage.launch_detached). Refused (Refused, nothing run) outside a running
+    admitted POSIX stage or when the observer does not acknowledge."""
+    environ = os.environ if environ is None else environ
+    if IS_WINDOWS:
+        raise Refused("platform", "intentional detachments are handed off on POSIX only; Windows stages use their job")
+    value = environ.get(STAGE_ENV, "")
+    parts = value.split("/")
+    if len(parts) != 3 or not _ATTEMPT_ID.match(parts[0]) or not parts[1].isdigit() or len(parts[1]) > 8 or \
+            not re.fullmatch(r"[0-9a-f]{16}", parts[2]):
+        raise Refused("not-admitted", "no admitted stage binding: a detachment starts only inside an admitted stage")
+    authority, why = authority_for(root, environ)
+    if authority is None:
+        raise Refused("platform", why)
+    store = ControlStore(authority)
+    store.verify()
+    record = store.read(parts[0])
+    index = int(parts[1])
+    if record["state"] != "running" or index >= len(record["stages"]) or record["stages"][index].get("nonce") != parts[2]:
+        raise Refused("not-admitted", "the binding names no running stage of a running attempt")
+    stage = record["stages"][index]
+    problems = _posix_membership(stage)
+    if stage.get("state") != "running" or problems:
+        raise Refused("not-admitted", "; ".join(problems) or "the stage has ended")
+    observed = _posix_stage_module()
+    try:
+        return observed.launch_detached(argv, registry=Path(stage["posix"]["registry"]), token=value, label=label,
+                                        **popen_kwargs)
+    except observed.HandoffRefused as exc:
+        raise Refused("ownership", f"the detachment {label!r} was not acknowledged: {exc}") from None
 
 
 def _node_key(node: str, nodes: dict) -> str | None:
@@ -1521,7 +1856,49 @@ def _job_state(name: str) -> tuple[str, list[int]]:
     return state if closed else ("unknown", [])
 
 
+def _posix_recovery_findings(records: list[dict]) -> list[dict]:
+    """POSIX: a stage is resolved only when its recorded leader, its session, every registered detachment and every
+    registered session are observed gone, and every reservation reached a registration (else unknown)."""
+    observed = _posix_stage_module()
+    findings = {}
+    try:
+        table = observed.snapshot() if IS_DARWIN else None
+    except OSError:
+        table = None
+    for record in records:
+        for stage in record["stages"]:
+            posix = stage.get("posix") if isinstance(stage.get("posix"), dict) else {}
+            outcome = stage.get("outcome") or {}
+            leader = posix.get("leader")
+            detached = [item for item in posix.get("detached") or [] if isinstance(item, dict)]
+            registered = {item.get("id") for item in detached}
+            pids: list[int] = []
+            if table is None:
+                state = "unknown (the process table cannot be read here)"
+            elif leader is None:
+                state = "gone" if outcome.get("start_clean") is True else (
+                    "unknown (a held launch was not proved ended)" if stage.get("launch") != "bound" else "gone")
+            else:
+                sessions = {leader["sid"]} | {item["child"]["sid"] for item in detached}
+                identities = [leader] + [item["child"] for item in detached]
+                pids = sorted({pid for pid, item in table.items() if item["sid"] in sessions}
+                              | {item["pid"] for item in identities if observed.alive(item)})
+                state = "active" if pids else "gone"
+            if state == "gone" and any(item.get("id") not in registered for item in posix.get("reservations") or []):
+                state = "unknown (a reservation never reached a registration)"
+            if state == "gone" and outcome.get("doubts"):
+                state = "unknown (the stage ended with ownership doubts)"
+            unit = _unit(stage)
+            previous = findings.get(unit)
+            if previous is None or state not in ("gone", "empty"):
+                findings[unit] = {"stage": stage["index"], "name": stage["name"], "job": unit, "job_state": state,
+                                  "pids": pids}
+    return list(findings.values())
+
+
 def recovery_findings(records: list[dict]) -> list[dict]:
+    if not IS_WINDOWS:
+        return _posix_recovery_findings(records)
     findings = {}
     owned_jobs = {stage["job"] for record in records for stage in record["stages"] if stage["launch"] == "owned"}
     for record in records:
@@ -1651,12 +2028,14 @@ def execution_problems(evidence: dict, actual_stages: list[dict], plan: dict) ->
         if name.startswith("guarded-"):
             name = "guarded"
         if (name != stage["name"] or launched.get("argv") != stage["argv"]
-                or launched.get("ownership") != ("job" if IS_WINDOWS else "process-group")
+                or launched.get("ownership") != ("job" if IS_WINDOWS else "posix-session")
+                or (not IS_WINDOWS and (outcome.get("doubts") != launched.get("doubts") or launched.get("doubts")
+                                        or outcome.get("posix") != launched.get("posix")))
                 or any(outcome.get(field) != launched.get(field) for field in
                        ("pid", "ended", "returncode", "job_closed", "seconds"))
                 or any(outcome.get(field) != launched.get("owned_" + field) for field in ("remaining", "survivors"))
                 or outcome.get("ended") != "exited" or type(outcome.get("returncode")) is not int or outcome["returncode"] != 0
-                or outcome.get("remaining") or cleanup_problems(stage, native=IS_WINDOWS)):
+                or outcome.get("remaining") or cleanup_problems(stage, native=True)):
             problems.append(f"admitted stage {stage['index']} has inconsistent execution or cleanup evidence")
     return problems
 

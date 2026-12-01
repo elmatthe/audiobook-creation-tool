@@ -125,11 +125,19 @@ permissions. Production authority is refused in routine verification.
 The run stays incomplete until the sealed result, terminal attempt record and checked mutex release agree. Manual recovery
 weighs committed and interrupted records, verifies the exact global jobs, and retains interrupted evidence. A missing job
 cannot resolve a suspended launch whose assignment or cleanup was never proved. `--status --require-current` and `--evidence`
-require `act-admission/2` for a current heavyweight PASS. Earlier records keep their historical semantics. macOS heavyweight
-admission remains BLOCKED pending A5-M. Phase 9B-2 and finding 9A-07 are independently closed at Windows source and inert-verification scope.
-Revision 46 confirms the approved macOS location's native inert lock and process-crash primitives. A stage process group
-does not account for intentional separate-session descendants. Production macOS admission remains unavailable pending a
-reviewed ownership handoff and independent cleanup proof. [Disposition](../../plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-accelerated-release-closeout-and-macos-admission-revision-46)
+require `act-admission/2` for a current heavyweight PASS on Windows. Earlier records keep their historical semantics. Phase 9B-2 and finding 9A-07 are independently closed at Windows source and inert-verification scope.
+
+**macOS (A5-M, Revision 47, agent-verified, awaiting independent review).** The authority is a non-blocking `flock` on
+`/Users/Shared/ACT-Dev/heavyweight-admission` for one developer account and cooperating agents. Its device, inode and
+owner are recorded at `--admission-init` and checked through held no-follow descriptors on every use. There is no
+elevation, and same-account hostility is outside the model. An admitted stage starts held in its own session and is
+released only after its identity is durably recorded. A child it launches in another session on purpose goes through
+`admission.launch_detached`: reserved, started held, identified, registered and acknowledged before it runs. At the end,
+everything owned is ended by identity and confirmed gone. An unregistered detachment, an unattributable orphan in the
+gate's coalition, an unfinished reservation or an observer failure is a doubt, and a doubt keeps the attempt unresolved.
+Admitted runs need a quiet machine, because unrelated orphans in the same terminal or IDE coalition also read as doubts.
+Records use `act-admission-posix/1`, never Windows facts; no pre-Revision-47 macOS run is eligible. Production admission
+on macOS is not initialized. [Disposition](../../plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-a5-m-ownership-handoff-and-synthetic-routing-revision-47-claude-code-2026-12-01-for-codexs-independent-review)
 
 The owner deferred the Windows OS-enforced offline boundary, AppContainer feasibility, lifecycle, B2 and the dependent
 strict qualification evidence to v0.9.0. The real `fresh-windows/4` and `optional-engines/4` scenarios remain BLOCKED.
@@ -174,7 +182,7 @@ Run from the repository root with the checkout's own interpreter (`.venv\Scripts
 | `verify.py --audit-scratch` | Lists the scratch root's children; changes nothing. |
 | `verify.py --admission-status` | Reads the admission authority and each attempt's state; changes nothing. |
 | `verify.py --admission-init` | At the owner console, creates the protected admission control directory once under the lock. |
-| `verify.py --admission-recover <attempt>` | At the owner console, confirms disposition after verifying the committed and interrupted stage records and global jobs. |
+| `verify.py --admission-recover <attempt>` | At the owner console, confirms disposition after verifying the committed and interrupted stage records and global jobs (macOS: the recorded leader, sessions and registered identities). |
 | `python -m pytest files/tests/test_x.py -q -p no:cacheprovider --basetemp files/run-temp/<short>` | A direct targeted run (rules below). |
 
 **Direct pytest.** Allowed for modules that need no guarded runner, from the repository root so `pytest.ini` and

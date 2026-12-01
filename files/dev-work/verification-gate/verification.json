@@ -1197,6 +1197,12 @@
       "routine": "bounded",
       "why": "v0.8.2 Phase 9B-1U: the isolated expectation driver; the gate runs it from blob-verified bytes on extracted candidate metadata (starts nothing, writes nothing). Classified in Phase 9B-2, where test_every_executable_verification_entrypoint_is_classified found it unclassified"
     },
+    "files/dev-work/verification-gate/helpers/posix_hold.py": {
+      "class": "support",
+      "effects": [],
+      "routine": "bounded",
+      "why": "v0.8.2 Revision 47 (A5-M): the pre-effect barrier of an admitted POSIX stage or registered detachment. It only reads one byte from its supervisor's pipe and then execs the program it was given; end of file ends it unrun. It adds no effect of its own: whatever it execs is judged as itself"
+    },
     "files/dev-work/verification-gate/helpers/inventory.py": {
       "class": "maintained",
       "effects": [],

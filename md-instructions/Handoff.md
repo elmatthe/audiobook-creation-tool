@@ -6,12 +6,12 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
-- **Date and machine** 2026-12-01, Codex on HOME-MacOS. Owned outbound-denied dev clone and inert evidence in `files/dev-work/p9r46/`.
-- **Branch and reviewed base** `0.8.2` from `708bf23d6afc246a8cd9f050fec893056a5714df` (Revision 45). Records only.
-- **Status** Windows offline boundary, AppContainer and Zig, boundary lifecycle, B2 and dependent strict evidence move to v0.9.0. Both scenarios remain BLOCKED. 9A-04 closes for the observed macOS desktop scope; retain the full-screen VS Code observation and desktop-Space workaround. The exact Darwin policy is independently confirmed. ACT72-076 remains open.
-- **Admission** Native APFS lock and process-crash records passed inert controls. The current POSIX gate reported clean with an owned separate-session child still running. A5-M integration is withheld pending an explicit ownership handoff. Windows source and inert acceptance stands and production initialization is owner-run.
-- **Verification** Targeted routine focused and quick use the final records commit. The run IDs and exact-current readbacks are reported outside that commit. The initial focused FAIL is retained. Ten synthetic Windows-scenario cases stop at Mac platform selection before their assertions. Native qualification and real full verification remain NOT RUN.
-- **Next action** Review the bounded A5-M ownership change, the Mac test-fixture mismatch and the Darwin-specific M4B build qualification route. Use the consolidated application verification manifest for both native assignments and Phase 9C. [Revision 46 disposition and manifest](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-accelerated-release-closeout-and-macos-admission-revision-46)
+- **Date and machine** 2026-12-01, Claude Code on HOME-MacOS. Owned outbound-denied dev clone and inert evidence in `files/dev-work/p9r47/`.
+- **Branch and reviewed base** `0.8.2` from `ff478a306ed469cb5a6eacb6b99ff88fb5580a22` (Revision 46). Revision 47 implementation and records.
+- **Status** A5-M is integrated and agent-verified and awaits Codex's independent review. The POSIX stage is held in its own session; intentional detachments use a pre-effect reservation/registration/acknowledgement handoff; cleanup is by identity with a coalition census whose doubts keep an attempt unresolved; records use `act-admission-posix/1`. The Revision 46 false clean is reproduced and eliminated for admitted stages. Windows strict offline work stays deferred to v0.9.0 and both scenarios stay BLOCKED. ACT72-076 remains open.
+- **Admission** Production admission is uninitialized on both platforms (owner-run `--admission-init` after review). Windows shared-code regression is owed on HOME-PC (exact selection in the review).
+- **Verification** The ten macOS synthetic fixture cases and their 94-node synthetic qualification family pass; formal RED at `ff478a3` retained. Final focused and quick run on the records commit; IDs reported outside it. Native qualification and real full verification remain NOT RUN.
+- **Next action** Codex independently reviews A5-M with a native prototype rerun, then owner `--admission-init` and the admitted macOS full run. [Revision 47 disposition, manifests and native route](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-a5-m-ownership-handoff-and-synthetic-routing-revision-47-claude-code-2026-12-01-for-codexs-independent-review)
 
 ## In Progress
 

@@ -2031,3 +2031,247 @@ scope would need a separately reviewed release-scope contract in planning. The p
 decisions still include native run authorizations, the REAL CLEAN machine, subjective listening and visual
 sign-off, and explicit fast-forward or other approved merge into `master`. An M4B fallback-only release requires
 a separate scope decision. Tag and publication require separate authorization.
+
+## Phase 9 macOS A5-M ownership handoff and synthetic routing (Revision 47; Claude Code, 2026-12-01; for Codex's independent review)
+
+**Disposition.** The A5-M native ownership prototype **passed** and A5-M is **integrated, agent-verified and awaiting
+independent review**. Production macOS admission is **not initialized** and nothing here authorizes it. The ten Revision 46
+synthetic fixture cases reach their intended assertions and pass. The same fixture defect affected the whole synthetic
+qualification family in `test_verification_gate_contract.py` on macOS (66 failed and 26 errors at `ff478a3`). The same
+correction makes all 94 nodes pass. 9A-03 stays OPEN (native force quit and the 17 M4B proofs). Both Windows scenarios
+stay BLOCKED. The v0.9.0 deferral is unchanged. Native qualification and real full verification remain **NOT RUN**.
+
+### Revision 46 false clean, reproduced
+
+The retained driver (`files/dev-work/p9r46/tools/supervisor-red.py`, log `ev/supervisor-native.log`) is confirmed. On
+POSIX `winproc.run_supervised` watches only the stage's process group (`killpg(pid, 0)`). A separate-session child reported
+`clean=True` with empty `owned_remaining`/`owned_survivors` while it ran (session 59781). Control A of the Revision 47
+prototype repeats it on the unchanged supervisor at `ff478a3`. The same-group child was reported and ended. The
+separate-session child read clean and was still alive, and the independent driver then ended it by identity. Two native
+facts shaped the fix. On Darwin the parent unique id (`proc_pidinfo` flavor 17 `p_puniqueid`) is rewritten to launchd's
+on re-parenting, so it cannot attribute an orphan. The resource coalition (flavor 20) and the responsible pid are
+inherited across `fork` and `setsid` and differ from launchd jobs. The coalition cannot be changed without privilege.
+
+### The ownership contract (`helpers/posix_stage.py`, `helpers/posix_hold.py`)
+
+- **The stage.** An admitted POSIX stage starts held in a session of its own. `posix_hold.py` reads one byte from a pipe
+  and then `exec`s, so the pid and kernel start time stay the same. The gate reads the identity (pid, start, group,
+  session, parent), records it durably in the attempt (`stage.posix.leader`), and only then releases the stage. A
+  failure before release ends it unrun (`HELD_EXIT`, `start_clean`). Its unit is the session, not the group.
+- **Intentional detachments** use `admission.launch_detached`, which wraps `posix_stage.launch_detached`. The launcher
+  must be a live member of the running stage. The steps are: (1) a reservation, recorded durably by the gate's observer
+  before anything is created; (2) the child started held, in a new session; (3) its identity read; (4) registration,
+  where the observer checks in the kernel the start time, parent equal to the reserving launcher, session, group,
+  account, and that the process is still the held barrier (`KERN_PROCARGS2` shows `posix_hold.py` and the reservation
+  id), then records it durably; (5) release only on that acknowledgement. Requests and acknowledgements are exclusive
+  atomic files in a private per-stage registry under the run's scratch, named in the stage record. A launcher or observer
+  that dies at any step leaves the held child to read end of file and exit unrun. The reservation stays unresolved.
+- **Membership** (`admission.stage_problems` on POSIX) means this process's session is the running stage's (its recorded
+  leader still the same process) or a registered detachment's session. The environment variable alone, a copied binding,
+  another session or an ended stage proves nothing.
+- **Accounting at stage end** (`StageObserver.account`). Owned processes are those in the stage session or a registered
+  session, registered processes, processes seen owned earlier (kept by identity), and processes whose live parent is
+  owned. They are drained, then ended one by one by identity, with start time re-read before each signal and never a
+  numeric group, and only a confirmed absence counts. *Doubts* keep the attempt unresolved:
+  - an owned process in an unregistered session (ended);
+  - a launchd-adopted process of this account born after the stage started, in this gate's coalition, that cannot be
+    attributed (never signalled);
+  - a reservation without a registration;
+  - a registration not confirmed ended;
+  - an observer failure or an unreadable process table.
+
+  Platform services that launchd starts for the stage (`/System/`, `/usr/libexec/`) are recorded and left alone. Before
+  a stage that did not exit by itself is stopped, the observer looks once while its ancestry is still live.
+- **Limits.** An unregistered double fork whose intermediate exits leaves an orphan that only the coalition census sees.
+  It is a doubt and is never ended. Unrelated orphans in the same coalition during a stage (another tab of the same
+  terminal or IDE) are also doubts, which fails closed. A process that leaves its coalition, or hostile same-account
+  code, is outside the model. Unadmitted POSIX runs keep the process-group supervisor and claim nothing for admission.
+
+### A5-M integration (`helpers/admission.py`, `helpers/winproc.py`, `verify.py`)
+
+- **Authority.** The production authority on macOS is `flock:ACT-Dev-Heavyweight-Admission-1` on
+  `/Users/Shared/ACT-Dev/heavyweight-admission`, anchored at `/Users/Shared`. Lock acquisition and store verification
+  walk held no-follow descriptors from the anchor. For production they check root-owned `/Users` 0755 and
+  `/Users/Shared` 1777, a private 0700 `ACT-Dev` and control directory of this account on one device, and the device,
+  inode, owner and parent inode recorded in `authority.json` at `--admission-init`. A replaced, copied or
+  never-initialized directory refuses. Release re-checks the held directory against its name and reports an unverified
+  release, so the attempt stays unresolved. Synthetic authorities run the same code, and the Revision 46 POSIX stand-in
+  lock is gone. Writes sync the directory, which covers a process crash but makes no power-loss claim. No production
+  authority was created.
+- **Lifecycle.** `bind_stage(registry=...)`, `stage_started(leader=...)` (refused without the held leader's identity),
+  `posix_event` (durable reservations and registrations, under a lock shared with the observer thread), and
+  `stage_ended` with the observer's accounting. A full run still has one owner authorization, exact candidate and
+  checkout, exact scope and effects, non-blocking exclusion, durable consumption, no retry, bounded execution with a
+  cleanup reserve, stage-specific permissions and honest terminal status. Recovery on POSIX judges the recorded leader,
+  its session and every registered identity. It refuses while any is active, when a held launch or a reservation was
+  never proved resolved, or when the stage ended with doubts.
+- **Launch sites.** The macOS application session (`adapters/macos/app_session.py`, outside routine verification) and the
+  first-run force-quit test's window (`test_first_run_setup_ownership.py`) now go through the handoff. The latter has no
+  admission bypass: it still needs `routine_effects.require("native-desktop")`. `ACCEPTANCE_ROOTS` names the macOS
+  adapters on macOS. The other launch sites need no handoff:
+  - the containment preflight's setsid child is attached, killed and reaped inside its call;
+  - the launcher's own GUI detachment and Finder opens are recorders inside the setup adapter;
+  - class-A children stay children of their live owner, are owned by ancestry, and end by their lifeline.
+
+### Evidence contract
+
+A new POSIX contract `act-admission-posix/1` is used: attempt `act-admission-posix-attempt/1`, authority
+`act-admission-posix-authority/1`. Windows keeps `act-admission/2` byte for byte in meaning.
+- **Required POSIX facts.** Lock: `flock`, device, inode, uid, `abandoned: false`. Each stage carries `posix` (registry,
+  leader, reservations, detached), plus the outcome's `posix` accounting and `doubts`. The run's stage ownership is
+  `posix-session`.
+- **Prohibited fields.** Lock `kernel_name` and `descriptor`, stage `job`, and a non-null `job_closed`.
+- **Binding.** Identities must name a `darwin/...` platform. Cleanup is verified only by a complete census with no doubt,
+  every reservation registered, and every durable registration confirmed ended. Execution evidence must match the
+  run's `doubts` and `posix` facts.
+- **Refusals.** A Windows `/2` record or evidence is refused on macOS and the reverse. No pre-Revision-47 macOS run is
+  eligible: none had an admitted PASS, and every synthetic `/2` POSIX record now reads as another contract. Negative
+  controls cover missing registration, substituted identity, incomplete census, an ownership doubt, a Job Object fact,
+  a Windows contract and another stage ownership.
+
+### Native inert proof (`files/dev-work/p9r47/`, harmless sleeping processes only)
+
+`tools/prototype.py`, run on the clone's PBS CPython 3.12.15 under the routine profile, passed all 16 controls with the
+unrelated sentinel surviving (`ev/prototype-4.log`):
+
+| Control | Result |
+|---|---|
+| A | Revision 46 RED, as above |
+| B | A registered separate-session child ran as the registered pid and was observed exiting; clean. |
+| B2 | A registered child was left running: ended by identity and confirmed; not clean (remaining). |
+| C | A grandchild and a separately grouped member of the session: both ended. |
+| D | The Revision 46 case under the contract: a doubt, never clean, the orphan not signalled. |
+| D2 | An unregistered attached child: ended, still a doubt. |
+| E | The launcher died before registration: the held child ended unrun; doubt. |
+| F | The launcher died after registration: the child was owned by identity, ended and confirmed. |
+| G | A budget timeout. |
+| N | A forced `KeyboardInterrupt` that propagated only after the registered child and the member ended. |
+| H | A registration record failure. |
+| I | A substituted identity. |
+| J | The child died before acknowledgement. |
+| K | No observer: refused, never ran. |
+| L | A kill request that delivered nothing: a survivor, not clean. |
+| M | A stale identity was never signalled. |
+
+The integrated controls run the real gate. `test_9b2_a_killed_gate_…` covers observer loss: the killed gate's held
+stage keeps running, so recovery refuses while the recorded leader lives. After the test ends exactly that identity,
+recovery resolves the attempt with the record kept, and a new attempt is admitted. The registered and unregistered
+detachment tests and the recovery tests are in `test_heavyweight_admission.py`.
+
+### Synthetic fixture correction
+
+The ten node IDs are recovered from the retained JUnit of `2026-12-01_143033_focused_a3a4`. They are
+`test_9b2_terminal_publication_failure_keeps_run_incomplete_and_scratch`, the four
+`test_a_real_runner_copied_into_a_synthetic_tree_never_starts_inside_routine_verification[...]` cases and the five
+`test_phase_8_gate_routes_an_inert_runners_blocked_verdict[...]` cases.
+
+Formal RED at `ff478a3` in the clone (`2026-12-01_154222_focused_fce0`): FAIL, exactly these ten failed. The cause was
+that `plan_context` maps the frozen `scenarios` to Windows, so each inner plan was BLOCKED before its stand-in. The
+correction is that a valid synthetic fixture declaration inside routine verification may name `host_scenarios` (only the
+four frozen Windows names), which `plan_context` routes on the host and records as a plan fact. The test tree declares
+them off Windows. Production platform declarations, real trees, copied-runner refusal (recipe bytes in `check_operation`)
+and wrong-platform refusal are unchanged. The direct copied-runner control also exposed `scaling/qualify.py` importing
+its Windows `winjob` before its routine guard (exit 1, not refused). The guard now runs first, in an early `__main__`
+block.
+
+All ten reach and pass their intended assertions: actual routing, BLOCKED, exact verdict and reason, output location,
+runner identity, zero effects, owned cleanup, publication and the terminal write fault. The changed A5-M expectations
+are explicit:
+- the stand-in's probe now has `[]` problems because it is inside its observed session;
+- ownership is `posix-session`;
+- the contract is POSIX's;
+- the killed-gate test resolves after an identity-checked end.
+
+### Verification (disposable offline clone `files/dev-work/p9r47/c`, uv 0.13.10, PBS CPython 3.12.15)
+
+| Check | Result |
+|---|---|
+| Direct RED, 10 nodes at `ff478a3` | 10 failed |
+| Synthetic-qualification family at HEAD | 66 failed, 26 errors |
+| Synthetic-qualification family after the change | 94 passed, 11 Windows-only skips |
+| Synthetic full and acceptance tests | 44 passed |
+| `test_heavyweight_admission.py` | 76 passed, 4 Windows-only skips; HEAD baseline 1 failed (the two-checkout test's closed-stdin handshake, fixed) |
+| Adjacent modules | 1,163 passed |
+
+Pre-existing failures, unchanged at HEAD:
+- `test_a_guarded_group_without_its_own_report_fails[no-report|foreign-report]`, admission correctly refusing the
+  patched guarded program;
+- direct-run environmental failures of `test_omnivoice_phase1.py::test_the_base_python_is_never_an_environment_or_the_app_folder`;
+- the admitted-only force-quit node outside admission.
+
+Six mutation controls were each killed and each restored byte-identically (`ev/mutations.log`):
+- removing the acknowledgement barrier;
+- omitting the detachment registration;
+- ignoring an unresolved reservation;
+- counting an unconfirmed process as ended;
+- accepting a substituted identity;
+- verifying cleanup despite doubts.
+
+M4's mutated run orphaned one inert sleeper, which was ended by identity. The final formal focused and quick gates run
+on the records commit, and their IDs are reported outside it.
+
+### Independent review manifest (A5-M)
+
+- **Diff from `ff478a3`:**
+  - `helpers/posix_stage.py` and `helpers/posix_hold.py` (new);
+  - `helpers/admission.py`, `helpers/winproc.py`, `helpers/routine_context.py`, `verify.py`;
+  - `adapters/macos/app_session.py`, `scaling/qualify.py`, `verification.json` (the `posix_hold.py` entrypoint);
+  - `files/tests/test_heavyweight_admission.py`, `files/tests/test_verification_gate_contract.py`,
+    `files/tests/test_first_run_setup_ownership.py`.
+- **Verify natively.** Rerun `files/dev-work/p9r47/tools/prototype.py` on HOME-MacOS. Confirm the held barrier with
+  `ps`/`KERN_PROCARGS2` while a launcher waits. Check the coalition census behaviour with an unrelated orphan from
+  another terminal tab, which should be a doubt and must not be signalled. Read a synthetic attempt record's POSIX
+  facts. Do not accept the result on gate counts alone.
+- **Remaining unsupported routes.** A real launcher GUI detachment or a LaunchServices `open` inside an admitted stage is
+  outside accounting. It would read as an uncertain doubt, which stays blocked.
+- **New release limitation.** A busy development session in the same coalition can make an admitted macOS attempt
+  unresolved. The owner runs admitted stages on a quiet machine.
+- **Planning item.** `coverage.json` verification lists have no per-platform form. `ACT.GATE.ADMISSION` therefore keeps
+  Windows applicability. Its source now names `posix_stage.py`, and its contract text and macOS standing describe A5-M.
+  The POSIX tests are not in its `all_of`, because they skip on Windows and would leave it unsatisfied there.
+
+### Windows regression selection (shared code changed; NOT RUN here)
+
+On HOME-PC, preview and run focused with:
+- the whole `files/tests/test_heavyweight_admission.py`;
+- `files/tests/test_gate_scratch_exception.py`;
+- `files/tests/test_routine_guard.py::test_every_refused_entrypoint_guards_itself_before_it_does_anything`;
+- `files/tests/test_execution_plan.py::test_every_executable_verification_entrypoint_is_classified`;
+- the 34 exact `test_verification_gate_contract.py` nodes in `files/dev-work/p9r47/ev/windows-regression-gate-nodes.txt`
+  (the `test_9b2_*` nodes, phase-8 and m4b-scaling routing, copied-runner, recipe-substitution, network-misroute and
+  verdict-propagation nodes).
+
+Then run quick. Expected Windows semantics are unchanged: `act-admission/2`, the Job Object, `job_closed`, no
+`host_scenarios` declaration on Windows, the Windows-only tests and an unchanged `ACCEPTANCE_ROOTS`. The `qualify.py`
+guard moved earlier but has the same call.
+
+### Darwin FFmpeg recommendation (not implemented)
+
+`m4b_continuous.QUALIFIED_BUILDS` is per-build byte identity, and the pinned Riedl 9.0.1 pair is not in it. The seeking
+fallback stays correct. `scaling/bench_run.py` and `qualify.py` account through `winjob` Job Objects. The smallest Darwin
+route is a build-specific qualification of the Riedl pair:
+- reuse `recipe.py`, `staging.py`, `reference.json`'s pinned fixtures and digests, and the T-check structure;
+- account each benchmark child through the admitted POSIX stage, replacing Job peak commit with `proc_pid_rusage`
+  peak footprint and `getrusage` CPU;
+- require two-route byte identity per metadata mode and stream shape on that build, plus the existing scale budgets
+  re-measured on Apple Silicon;
+- independently accept the results before adding the pair to `QUALIFIED_BUILDS`.
+
+The frozen scenario sets mean this needs an owner decision: a new Darwin scenario name, or a focused build-qualification
+tool outside `qualification`. The 17 continuous-route proofs stay in scope until then or until a separate deferral.
+
+### Shortest remaining native route
+
+1. **Codex independent review of A5-M.** Use the manifest above, with a native rerun of the prototype.
+2. **Owner on HOME-MacOS.** Run `verify.py --admission-init` at the console, which creates
+   `/Users/Shared/ACT-Dev/heavyweight-admission`, then `--admission-status`.
+3. **Admitted macOS full run.** Preview `verify.py --mode full --platform macos --plan`, then run it once with the owner
+   authorizing the scope. Require the force-quit node, the real Kokoro tests and `test_real_clone_proof` where required.
+   Reconcile the 17 M4B IDs against the Darwin route decision.
+4. **Native desktop assignment.** Preview and authorize `macos-native-dialogs`, `macos-visual` and `macos-kx10`. Run the
+   engine and tool residuals of the Revision 46 matrix. Run `fresh-macos` on REAL CLEAN Apple Silicon for the final
+   archive.
+5. **HOME-PC.** Run the Windows regression selection above and quick. The owner runs `--admission-init`. Then run the
+   admitted full Windows run and the Windows `edge-low-memory`/`m4b-scaling` qualifications as Revision 46 lists them.
+6. **Phase 9C.** Run the independent release review, then the deterministic archive build, extraction and validation.
+   Then owner sign-offs and the merge decision.

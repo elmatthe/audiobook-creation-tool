@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-01 — v0.8.2 Revision 47 A5-M ownership contract: held POSIX stage sessions, the pre-effect detachment handoff, the coalition census and `act-admission-posix/1`; synthetic host scenario routing.
 - 2026-12-01 — v0.8.2 Revision 46 release scope and A5-M authority. Strict Windows boundary-dependent qualification moves to v0.9.0.
 - 2026-12-01 — v0.8.2 Phase 9 Revision 42: Option B keeps interpreter ownership at the spaCy acquisition boundary.
 - 2026-11-30 — v0.8.2 Phase 9 macOS remediation: AppContainer deferral, portable Zig, the offline verification clone and the dialog-containment skip rule.
@@ -117,6 +118,37 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-01 — v0.8.2 Revision 47 A5-M ownership contract: held POSIX stage sessions, the pre-effect detachment handoff, the coalition census and `act-admission-posix/1`; synthetic host scenario routing (implementation decisions by Claude Code within the owner-approved A5-M authority; awaiting independent review)
+
+**Decision.** An admitted macOS stage starts held at a reviewed barrier (`helpers/posix_hold.py`) in a session of its
+own and is released only after its identity is durably recorded. Its unit of ownership is that session. A child it
+deliberately puts in another session must use `admission.launch_detached`. The child is reserved, started held,
+identified, registered after independent kernel checks, and acknowledged before it runs. At the end of the stage,
+everything owned is ended by pid and start time only and confirmed gone. Any doubt keeps the attempt unresolved:
+- an unregistered detachment;
+- a launchd-adopted orphan born during the stage in the gate's resource coalition that cannot be attributed (never
+  signalled);
+- an unfinished reservation;
+- an unconfirmed end;
+- an observer failure.
+
+POSIX admission records use their own contract, `act-admission-posix/1`. Windows `act-admission/2` facts are never
+reinterpreted, and each platform refuses the other's records. A synthetic gate fixture inside routine verification may
+declare `host_scenarios` (the four frozen Windows names only) so that its inert recipes route on the host. Production
+platforms and runner refusal are unchanged.
+
+**Why.** Revision 46 showed the process-group supervisor reading clean with a separate-session child alive. Darwin offers
+no unprivileged way to follow forks, and its parent unique id is rewritten on re-parenting. The coalition and the
+responsible pid survive `setsid`, and the coalition cannot be changed without privilege, so a census can refuse a clean
+verdict that it cannot otherwise prove. An unregistered double fork can still escape being ended. It cannot escape being
+a doubt unless it leaves the coalition. Hostile same-account code remains outside the cooperating-agent model the owner
+approved. A separate contract keeps the accepted Windows evidence semantics intact.
+
+**Consequence.** Unrelated orphans in the same terminal or IDE coalition during an admitted stage also read as doubts,
+which fails closed. The owner runs admitted macOS stages on a quiet machine. The launcher's real GUI detachment and
+LaunchServices opens are not exercised inside admitted stages. Production initialization is owner-run after independent
+review. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-a5-m-ownership-handoff-and-synthetic-routing-revision-47-claude-code-2026-12-01-for-codexs-independent-review)
 
 ## 2026-12-01 — v0.8.2 Phase 9 Revision 44 work-area skip rule
 

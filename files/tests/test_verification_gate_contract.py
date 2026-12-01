@@ -36,6 +36,10 @@ TESTS_SOURCE = REPO_ROOT / "files" / "tests"
 PASSING = "def test_one():\n    pass\n\n\ndef test_two():\n    pass\n"
 GUARDED = "def test_guarded_one():\n    pass\n\n\ndef test_guarded_two():\n    pass\n"
 WINDOWS_ONLY = pytest.mark.skipif(sys.platform != "win32", reason="Windows behaviour")
+#: Revision 47: each platform's own admission contract (helpers/admission.py).
+ADMISSION_CONTRACT = "act-admission/2" if sys.platform == "win32" else "act-admission-posix/1"
+#: The frozen Windows scenarios a synthetic tree declares applicable to a non-Windows host (Revision 47).
+HOST_SCENARIOS = ("m4b-scaling", "edge-low-memory", "optional-engines", "fresh-windows")
 
 
 def git(root: Path, *args: str) -> str:
@@ -197,6 +201,11 @@ def declare_fixture(root: Path, recipes: dict, admission: dict | None = None) ->
     v0.8.2 Phase 9B-2: with ``admission``, the tree's synthetic admission authority (helpers/admission.py)."""
     declaration = {"format": routine_effects.context.SYNTHETIC_FORMAT, "root": str(root.resolve()), "recipes": recipes,
                    "purpose": "test_verification_gate_contract.py synthetic gate tree"}
+    if sys.platform != "win32":
+        # Revision 47: this disposable tree's scenario runners are inert recipes, so its inner gate routes the four Windows
+        # scenarios on this host as the tests intend (helpers/routine_context.synthetic_host_scenarios). Real trees, real
+        # runners and the production policy keep their platform (test_a_real_tree_never_routes_a_windows_scenario_here).
+        declaration["host_scenarios"] = sorted(HOST_SCENARIOS)
     if admission is not None:
         declaration["admission"] = admission
     (root / routine_effects.context.SYNTHETIC_DECLARATION).write_text(json.dumps(declaration), encoding="utf-8")
@@ -579,14 +588,17 @@ def _assert_owned_blocked_scenario(tree, outcome, scenario, network, verdict):
     [probe] = read("admission-probe.json")
     _, effect, entry = _blocked_stage_probe(scenario)
     assert probe["effect"] == effect and probe["entry"] == entry
-    # A venv launcher can have its own PID on Windows. The interpreter proves actual membership of the same Job Object.
-    assert probe["problems"] == ([] if sys.platform == "win32" else
-                                 ["no stage binding is proved on this platform (A5-M)"])
+    # A venv launcher can have its own PID on Windows. The interpreter proves actual membership of the same Job Object;
+    # on macOS (Revision 47) membership of the stage's own held, observed session.
+    assert probe["problems"] == []
     assert child["name"] == f"qualification:{scenario}"
     assert child["argv"] == [sys.executable, "-u", str(tree.gate / runner), *expected_argv]
     assert child["pid"] > 0 and child["ended"] == "exited" and child["returncode"] == 2
-    assert child["ownership"] == ("job" if sys.platform == "win32" else "process-group")
+    assert child["ownership"] == ("job" if sys.platform == "win32" else "posix-session")
     assert child["job_closed"] is (True if sys.platform == "win32" else None)
+    if sys.platform != "win32":
+        assert child["doubts"] == [] and child["posix"]["census"] == "complete", child
+        assert child["posix"]["leader"]["pid"] == child["pid"] == child["posix"]["leader"]["sid"]
     assert child["owned_remaining"] == child["owned_survivors"] == []
     assert outcome.check("cleanup")["status"] == "PASS" and result["cleanup"]["owned_children_remaining"] == 0
     plan = json.loads((outcome.directory / "selection.json").read_text(encoding="utf-8"))
@@ -601,7 +613,7 @@ def _assert_owned_blocked_scenario(tree, outcome, scenario, network, verdict):
     else:
         assert scenario in pending
     admission = result["admission"]
-    assert admission["format"] == "act-admission/2"
+    assert admission["format"] == ADMISSION_CONTRACT
     assert admission["kind"] == admission["authority"]["kind"] == "synthetic"
     assert admission["identity"]["scope"] == scenario and admission["identity"]["network"] == network
     [attempt] = tree.admission_records()
@@ -3843,6 +3855,11 @@ def _qualification_again(tree):
     return tree.run("--mode", "qualification", "--scenario", "m4b-scaling")
 
 
+def _posix_stage_module():
+    """The real checkout's helpers/posix_stage.py, the one module object admission shares (Revision 47)."""
+    return routine_effects.context.admission_module()._posix_stage_module()
+
+
 def _gate_runstore():
     sys.path.insert(0, str(GATE_DIR))
     try:
@@ -3861,7 +3878,7 @@ def test_9b2_a_scenario_starts_only_inside_one_consumed_admitted_attempt_and_clo
     assert check["status"] == "PASS" and check["kind"] == "synthetic", check
     results = outcome.results
     evidence = results["admission"]
-    assert evidence["format"] == "act-admission/2" and evidence["attempt"] == check["attempt"]
+    assert evidence["format"] == ADMISSION_CONTRACT and evidence["attempt"] == check["attempt"]
     assert evidence["identity"]["scope"] == "m4b-scaling" and evidence["identity"]["mode"] == "qualification"
     assert evidence["identity"]["head"] == results["identity"]["head"] and evidence["identity"]["clean"] is True
     assert [stage["name"] for stage in evidence["stages"]] == ["qualification"]
@@ -3874,7 +3891,12 @@ def test_9b2_a_scenario_starts_only_inside_one_consumed_admitted_attempt_and_clo
     if sys.platform == "win32":
         assert evidence["stages"][0]["outcome"]["job_closed"] is True
         assert record["lock"]["kernel_name"].startswith("\\BaseNamedObjects\\"), record["lock"]
-        assert probes == [{"effect": "scaling", "entry": QUALIFY, "problems": []}], "the stand-in is inside its admitted stage"
+    else:  # Revision 47: the POSIX lock and the stage's held leader, recorded before it was released
+        assert record["lock"]["flock"] is True and "kernel_name" not in record["lock"], record["lock"]
+        stage = evidence["stages"][0]
+        assert "job" not in stage and stage["posix"]["leader"]["pid"] == stage["pid"], stage
+        assert stage["outcome"]["doubts"] == [] and stage["outcome"]["job_closed"] is None
+    assert probes == [{"effect": "scaling", "entry": QUALIFY, "problems": []}], "the stand-in is inside its admitted stage"
     status = tree.status(str(outcome.directory), "--require-current")
     assert status.returncode == 0 and "current: exact" in status.stdout, status.stdout
 
@@ -4000,10 +4022,19 @@ def test_9b2_a_killed_gate_leaves_its_attempt_blocking_until_verified_manual_rec
     assert len(tree.admission_records()) == 1, "a refused start consumed nothing"
     recovered = tree.run("--admission-recover", crashed["attempt"])
     if sys.platform != "win32":
-        # Off Windows no stage job exists to prove the stage ended (A5-M is not approved): recovery refuses, nothing changes.
+        # Revision 47: no kill-on-close container outlives the gate here, so its held stage still runs. Recovery judges the
+        # recorded leader by identity and refuses while it lives; nothing changes. An independent observer (this test, as
+        # an owner would after inspection) ends exactly that recorded process; then recovery resolves the attempt.
         assert recovered.code == 2 and "cannot be recovered safely" in recovered.stderr, recovered
-        assert tree.admission_records() == [crashed]
-        return
+        assert "is active with" in recovered.stderr and tree.admission_records() == [crashed]
+        stages = _posix_stage_module()
+        leader = crashed["stages"][0]["posix"]["leader"]
+        assert stages.alive(leader) and stages.signal_identity(leader, signal.SIGKILL)
+        deadline = time.monotonic() + 30
+        while stages.alive(leader) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert not stages.alive(leader)
+        recovered = tree.run("--admission-recover", crashed["attempt"])
     assert recovered.code == 0, recovered
     [record] = tree.admission_records()
     assert record["state"] == "recovered" and record["recovery"]["previous_state"] == "running", record
@@ -4088,7 +4119,7 @@ def test_9b2_full_admits_only_a_declared_node_after_collection(tree):
         assert not routine_effects.admitted("scaling"), "collection and imports get no authority"
 
         def test_declared():
-            assert routine_effects.admitted("scaling") is (sys.platform == "win32")
+            assert routine_effects.admitted("scaling") is (sys.platform in ("win32", "darwin"))
             assert not routine_effects.admitted("install")
 
         def test_ordinary():

@@ -101,6 +101,8 @@ if not _on_path:
     sys.path.remove(str(GATE_DIR))
 #: v0.8.2 Phase 9B-2: reduced heavyweight admission, the one module object routine_context's checks consult.
 admission = routine_context.admission_module()
+#: v0.8.2 Revision 47 (A5-M): the POSIX stage observer, the same module object winproc and admission load by path.
+posix_stage = admission._load_sibling("posix_stage")
 
 SCRIPTS_DIR = REPO_ROOT / "scripts"
 # The pytest suite is dev-only and lives under files/tests/ (not shipped).
@@ -1018,7 +1020,7 @@ class GateRun:
 
     def supervise(self, stage: str, argv, *, log: Path, env: dict, progress=()) -> winproc.ChildResult:
         budget = self.budget(stage)
-        binding = None
+        binding = observer = None
         if self.attempt is not None:
             # v0.8.2 Phase 9B-2: inside an admitted attempt every stage is recorded before it starts and runs in its own
             # named kill-on-close job; its children prove membership of that job to use the stage's permissions. A stage
@@ -1029,15 +1031,28 @@ class GateRun:
                     or current.get("privacy") != "ok" or current.get("unreadable")
                     or current.get("dirty_tracked") or current.get("untracked_in_scope")):
                 raise admission.Refused("mismatch", f"the admitted candidate changed before launching stage {stage}")
-            binding = self.attempt.bind_stage(stage, argv)
+            registry = None
+            if not winproc.IS_WINDOWS:
+                # Revision 47 (A5-M): the stage's observer serves intentional detachments from this private registry.
+                registry = self.scratch(f"a{len(self.attempt.record['stages'])}") / "reg"
+            binding = self.attempt.bind_stage(stage, argv, registry=registry)
             env = {**env, **binding.env}
-            self.record.log(f"{log.stem}: admitted stage {binding.index} ({stage}) of attempt {self.attempt.id}, job {binding.job}")
+            if registry is not None:
+                observer = posix_stage.StageObserver(
+                    registry, binding.env[admission.STAGE_ENV],
+                    lambda kind, entry, _binding=binding: self.attempt.posix_event(_binding, kind, entry),
+                    log=self.record.log)
+            self.record.log(f"{log.stem}: admitted stage {binding.index} ({stage}) of attempt {self.attempt.id}, "
+                            f"{'job ' + binding.job if binding.job else 'POSIX session observer ' + str(registry)}")
 
         def started(result: winproc.ChildResult) -> None:
             self.record.log(f"{log.stem} child started, pid {result.pid}, ownership {result.ownership}, "
                             f"error mode {result.error_mode_at_launch}")
             if binding is not None:
-                self.attempt.stage_started(binding, result.pid)
+                if winproc.IS_WINDOWS:
+                    self.attempt.stage_started(binding, result.pid)
+                else:
+                    self.attempt.stage_started(binding, result.pid, leader=(result.posix or {}).get("leader"))
 
         if binding is not None:
             self.attempt.begin_launch(binding)
@@ -1047,7 +1062,7 @@ class GateRun:
                 stall=budget.get("stall_seconds"), progress_paths=progress, drain=budget.get("drain_seconds", 15),
                 kill_wait=budget.get("kill_wait_seconds", 20), on_start=started,
                 job_name=binding.job if binding is not None else None,
-                execution_end=binding.execution_end if binding is not None else None)
+                execution_end=binding.execution_end if binding is not None else None, observer=observer)
         except winproc.JobUnavailable as exc:
             if binding is not None:
                 started_stage = self.attempt.record["stages"][binding.index]
@@ -1056,11 +1071,15 @@ class GateRun:
                                                    "pid": started_stage.get("pid"), "start_clean": exc.clean})
             raise
         if binding is not None:
-            self.attempt.stage_ended(binding, {"ended": result.ended, "returncode": result.returncode, "pid": result.pid,
-                                               "seconds": round(result.seconds, 3), "remaining": result.remaining,
-                                               "survivors": result.survivors, "job_closed": result.job_closed})
+            outcome = {"ended": result.ended, "returncode": result.returncode, "pid": result.pid,
+                       "seconds": round(result.seconds, 3), "remaining": result.remaining,
+                       "survivors": result.survivors, "job_closed": result.job_closed}
+            if not winproc.IS_WINDOWS:
+                outcome.update(posix=result.posix, doubts=result.doubts)
+            self.attempt.stage_ended(binding, outcome)
         self.record.log(f"{log.stem} child pid {result.pid} ended: {result.ended}, exit {result.returncode}, "
-                        f"{result.seconds:.1f}s, remaining {result.remaining}, survivors {result.survivors}")
+                        f"{result.seconds:.1f}s, remaining {result.remaining}, survivors {result.survivors}"
+                        + (f", doubts {result.doubts}" if result.doubts else ""))
         return result
 
     def stage_env(self, temp: Path, *, probe: Path | None = None, token: str = "") -> dict:
@@ -1843,8 +1862,9 @@ class GateRun:
                    exit_status=result.returncode)
 
     def judge_cleanup(self, stage: str, result: winproc.ChildResult) -> None:
-        if result.remaining or result.survivors:
-            self.cleanup_violations.append({"stage": stage, "remaining": result.remaining, "survivors": result.survivors})
+        if result.remaining or result.survivors or result.doubts:
+            self.cleanup_violations.append({"stage": stage, "remaining": result.remaining, "survivors": result.survivors,
+                                            **({"doubts": result.doubts} if result.doubts else {})})
 
     # ------------------------------------------------------------------ finalizing
     def finalize(self) -> dict:
@@ -3112,12 +3132,18 @@ def plan_context(request: execution_plan.Request) -> execution_plan.Context:
     scenarios = {**policy.get("scenarios", {}), **policy.get("darwin_scenarios", {})}
     platforms = {**{name: "windows" for name in policy.get("scenarios", {})},
                  **{name: "macos" for name in policy.get("darwin_scenarios", {})}}
+    # Revision 47: only a declared synthetic gate fixture inside routine verification may route its inert Windows-scenario
+    # recipes on this host; a real tree, or any other declaration, keeps every scenario on its own platform.
+    hosted = routine_context.synthetic_host_scenarios(REPO_ROOT, SCENARIO_NAMES)
+    platforms.update({name: native for name in hosted})
     digest = _policy_digest()
     # One no-follow inventory per snapshot, shared by selector identity, the closures and the classifier (R1, H4 and C1).
     context = execution_plan.Context(policy=policy, coverage=coverage, groups=groups, native_platform=native,
                                      effects_for=classifier, scenarios=scenarios, scenario_platform=platforms,
                                      candidate=_candidate(policy, digest) if request.mode != "changed" else {},
                                      policy_digest=digest, inventory=closures.inventory)
+    if hosted:
+        context.facts = {**context.facts, "synthetic_host_scenarios": sorted(hosted)}
     if request.mode == "changed":
         changes = git_changes.collect(REPO_ROOT, base=request.base, local_only=policy.get("changed", {}).get("local_only", []))
         context.candidate = {**git_changes.candidate_identity(REPO_ROOT, changes, digest, closures.inventory),

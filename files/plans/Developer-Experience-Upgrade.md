@@ -1,6 +1,7 @@
 # Audiobook Creation Tool — v0.8.2 Developer Experience Upgrade
 
 > Active implementation plan. Authoritative location since v0.8.2 Phase 0A: `files/plans/Developer-Experience-Upgrade.md` (moved from `md-instructions/`; no other active copy exists).
+> **Revision 47 (2026-12-01, macOS A5-M ownership handoff):** The Revision 46 false clean is reproduced and eliminated for admitted POSIX stages: a held stage session, a pre-effect reservation/registration/acknowledgement handoff for intentional detachments, identity-only cleanup and a coalition census whose doubts keep the attempt unresolved. A5-M is integrated under the POSIX contract `act-admission-posix/1` and agent-verified, awaiting independent review; production admission is not initialized. The ten macOS synthetic fixture cases (and their whole synthetic qualification family) pass through a declared host routing that leaves production platforms unchanged. [Disposition, manifests and native route](ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-a5-m-ownership-handoff-and-synthetic-routing-revision-47-claude-code-2026-12-01-for-codexs-independent-review)
 > **Revision 46 (2026-12-01, accelerated release closeout):** Windows strict offline boundary, B2, AppContainer feasibility and dependent proof move to v0.9.0 by owner decision. Both named scenarios stay BLOCKED. Independent review closes 9A-04 at tested desktop scope and accepts the exact Darwin rule. A5-M's native filesystem primitives passed, but detached-process cleanup is unproved through supported heavyweight paths. macOS admission stays BLOCKED. [Disposition and release manifest](ACT-v0.8.2-Phase9A-Review.md#phase-9-accelerated-release-closeout-and-macos-admission-revision-46)
 > **Revision 45 (2026-12-01, macOS Darwin confirmation and native 9A-04 investigation):** The exact Darwin work-area rule is confirmed natively (focused PASS with exactly its two skips). The native No-only consent investigation did not reproduce 9A-04 in the tested configuration: the real dialog was fully inside the work area, the owner's No returned False and was cached, and nothing was downloaded. No production change. Closure awaits planning and independent review. [Disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-darwin-confirmation-and-native-9a-04-consent-investigation-revision-45)
 > **Revision 44 (2026-12-01, Windows routine closeout):** Codex independently accepts the 24 Revision 43 fixture corrections. The consolidated HOME-PC regression passed at routine scope. The exact Darwin work-area skip policy awaits its three-node native Mac confirmation during the next authorized assignment. Finding 9A-03 remains OPEN for 17 M4B continuous-route proofs and native first-run force quit. [Windows disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-windows-routine-closeout-revision-44)
@@ -1826,6 +1827,17 @@ The 298-case routine campaign retains cross-platform acceptance. The approved A5
 filesystem tests. Detached process accounting prevents integration and needs planning review. macOS heavyweight
 admission stays BLOCKED. The force-quit node and the 17 M4B proofs still hold 9A-03 open. No qualification ran.
 [Detailed disposition and remaining platform selections](ACT-v0.8.2-Phase9A-Review.md#phase-9-accelerated-release-closeout-and-macos-admission-revision-46)
+
+#### Phase 9 macOS A5-M ownership handoff (Revision 47)
+
+An admitted POSIX stage now starts held in its own session and is released only after its identity is durably recorded.
+Intentional separate-session children go through a pre-effect reservation, registration and acknowledgement handoff.
+The stage's end is accounted by identity, with a coalition census, and any doubt keeps the attempt unresolved
+(`helpers/posix_stage.py`). A5-M runs under its own POSIX evidence contract, and Windows keeps `act-admission/2`. The
+native inert prototype, the integrated controls and six mutation controls passed. A5-M awaits Codex's independent
+review. The owner's `--admission-init` and every admitted native run follow that review. The synthetic Windows-scenario
+fixtures route on the host through a declared synthetic fixture, and the production platforms are unchanged. 9A-03
+stays open. [Disposition and manifests](ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-a5-m-ownership-handoff-and-synthetic-routing-revision-47-claude-code-2026-12-01-for-codexs-independent-review)
 
 ## Native acceptance matrix
 

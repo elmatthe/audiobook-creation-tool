@@ -3,8 +3,9 @@ protected control directory, stage and child binding, interruption and manual re
 
 Every lock here is a synthetic authority (the one production name plus a test-unique suffix) and every control directory
 lies in this session's basetemp, so nothing reaches the real admission authority. The production identity itself is only
-computed and compared (from two checkout copies), never created. Children are owned, inert Python processes. On macOS the
-Windows mechanisms are not approved (A5-M): those tests assert the BLOCKED answer instead of skipping.
+computed and compared (from two checkout copies), never created. Children are owned, inert Python processes. On macOS
+(A5-M, Revision 47) the stage is a held, observed POSIX session (helpers/posix_stage.py): the same flows run against the
+POSIX lock, records and membership, and the Windows-only mechanisms keep their Windows-only tests.
 """
 
 from __future__ import annotations
@@ -15,8 +16,10 @@ import io
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -26,7 +29,12 @@ import routine_effects
 from gate_locator import GATE_DIR, REPO_ROOT
 
 WINDOWS = sys.platform == "win32"
-HELPERS = ("admission.py", "routine_context.py", "winproc.py")
+DARWIN = sys.platform == "darwin"
+HELPERS = ("admission.py", "routine_context.py", "winproc.py", "posix_stage.py", "posix_hold.py")
+#: Revision 47: each platform's own admission contract and a platform its identity can bind.
+CONTRACT = "act-admission/2" if WINDOWS else "act-admission-posix/1"
+PLATFORM = "win32/AMD64" if WINDOWS else "darwin/arm64"
+OTHER_PLATFORM = "darwin/arm64" if WINDOWS else "win32/AMD64"
 GATE = "files/dev-work/verification-gate/"
 PROBE_ENTRY = GATE + "qualification/probe.py"
 
@@ -84,6 +92,8 @@ class Synthetic:
         (self.root / PROBE_ENTRY).write_text(PROBE, encoding="utf-8")
         self.control = control or (base / "adm").resolve()
         self.namespace = namespace or os.urandom(6).hex()
+        self.leaders: list[subprocess.Popen] = []  # POSIX stage leaders this test started (ended at teardown)
+        self.runs = 0
         self.declare(interaction)
         name = f"adm_{os.urandom(4).hex()}"
         spec = importlib.util.spec_from_file_location(name, helpers / "admission.py")
@@ -107,10 +117,14 @@ class Synthetic:
         self.admission.ControlStore(self.authority).initialize()
         return self.authority
 
-    def probe(self, *args, env=None, job=None, timeout: float = 60, replace: bool = False) -> tuple[int, str]:
-        """Run the probe with ``env`` added to this session's environment (or, with ``replace``, as its whole environment)."""
+    def probe(self, *args, env=None, job=None, stage=None, timeout: float = 60, replace: bool = False) -> tuple[int, str]:
+        """Run the probe with ``env`` added to this session's environment (or, with ``replace``, as its whole environment).
+        POSIX: with ``stage=(attempt, binding)`` the probe is that admitted stage's held, observed leader."""
         argv = [sys.executable, str(self.root / PROBE_ENTRY), *args]
         environment = dict(env) if replace else {**os.environ, **(env or {})}
+        if stage is not None:
+            result, text = self.run_stage(stage, argv, environment, timeout=timeout)
+            return result.returncode, text
         if job is None:
             done = subprocess.run(argv, env=environment, capture_output=True, text=True, timeout=timeout)
             return done.returncode, (done.stdout + done.stderr).strip()
@@ -119,6 +133,36 @@ class Synthetic:
                                           job_name=job, drain=2, kill_wait=5)
         text = log.read_text(encoding="utf-8", errors="replace").splitlines()
         return result.returncode, "\n".join(text[1:]).strip()
+
+    def run_stage(self, stage, argv, environment, *, timeout: float = 60):
+        """POSIX (Revision 47): run ``argv`` as the admitted stage's leader through the real held, observed supervision."""
+        attempt, binding = stage
+        posix = self.admission._posix_stage_module()
+        recorded = Path(attempt.record["stages"][binding.index]["posix"]["registry"])
+        self.runs += 1
+        registry = recorded if self.runs == 1 and not recorded.exists() else recorded.with_name(f"reg-{self.runs}")
+        observer = posix.StageObserver(registry, binding.env["ACT_ADMISSION_STAGE"],
+                                       lambda kind, entry: attempt.posix_event(binding, kind, entry))
+        log = self.root.parent / f"stage-{os.urandom(3).hex()}.log"
+        result = winproc().run_supervised(
+            argv, log_path=log, cwd=self.root, env=environment, timeout=timeout, drain=2, kill_wait=5,
+            observer=observer, on_start=lambda r: attempt.stage_started(binding, r.pid, leader=r.posix["leader"]))
+        text = log.read_text(encoding="utf-8", errors="replace").splitlines()
+        return result, "\n".join(text[1:]).strip()
+
+    def leader(self) -> dict:
+        """POSIX: a real, inert process in a session of its own, standing for a stage's held leader."""
+        proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)"], start_new_session=True)
+        self.leaders.append(proc)
+        identity = self.admission._posix_stage_module().identify(proc.pid)
+        assert identity is not None and identity["sid"] == proc.pid
+        return identity
+
+    def end_leaders(self) -> None:
+        for proc in self.leaders:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait(timeout=30)
 
 
 def winproc():
@@ -132,16 +176,18 @@ def winproc():
 
 
 @pytest.fixture
-def synthetic(tmp_path) -> Synthetic:
-    return Synthetic(tmp_path)
+def synthetic(tmp_path):
+    tree = Synthetic(tmp_path)
+    yield tree
+    tree.end_leaders()
 
 
 def identity(**changes) -> dict:
     stage = {"name": "qualification", "count": 1, "entrypoints": [PROBE_ENTRY], "effects": ["real-app-launch"],
              "nodes": {"files/tests/test_x.py::test_heavy": ["real-app-launch"]},
              "budget": {"timeout_seconds": 60, "stall_seconds": 30, "drain_seconds": 2, "kill_wait_seconds": 5}}
-    value = {"contract": "act-admission/2", "head": "a" * 40, "tree": "b" * 40, "clean": True, "fingerprint": "c" * 64,
-             "policy_digest": "d" * 64, "plan_digest": "e" * 64, "platform": "win32/AMD64", "mode": "qualification",
+    value = {"contract": CONTRACT, "head": "a" * 40, "tree": "b" * 40, "clean": True, "fingerprint": "c" * 64,
+             "policy_digest": "d" * 64, "plan_digest": "e" * 64, "platform": PLATFORM, "mode": "qualification",
              "scope": "m4b-scaling", "scenario_contract": {"pass_requires": "f" * 64, "semantics": "fresh-windows/4",
                                                            "expectation_kind": "optional-engines-assets/1"},
              "expectation": "0" * 64, "effects": ["real-app-launch"], "network": None, "stages": [stage],
@@ -177,7 +223,7 @@ def test_one_authorization_admits_one_attempt_whose_record_is_consumed_exclusive
 
 @pytest.mark.parametrize("field, value", [
     ("head", "9" * 40), ("tree", "8" * 40), ("fingerprint", "7" * 64), ("policy_digest", "6" * 64),
-    ("plan_digest", "5" * 64), ("platform", "darwin/arm64"), ("scope", "fresh-windows"), ("mode", "full"),
+    ("plan_digest", "5" * 64), ("platform", OTHER_PLATFORM), ("scope", "fresh-windows"), ("mode", "full"),
     ("effects", ["real-app-launch", "install"]), ("network", "online-setup"), ("expectation", "1" * 64),
     ("scenario_contract", {"pass_requires": "2" * 64, "semantics": "fresh-windows/3", "expectation_kind": None}),
     ("deadline_seconds", 7000)])
@@ -227,7 +273,7 @@ def test_the_console_authorization_reads_only_the_exact_challenge_from_a_real_co
                                        console=lambda: True)
     assert confirmation.kind == "owner" and confirmation.digest == adm.digest_of(value)
     text = shown.getvalue()
-    for fact in ("a" * 40, "b" * 40, "m4b-scaling", "real-app-launch", "win32/AMD64", "qualification (real-app-launch; 60 s)"):
+    for fact in ("a" * 40, "b" * 40, "m4b-scaling", "real-app-launch", PLATFORM, "qualification (real-app-launch; 60 s)"):
         assert fact in text, fact
 
 
@@ -260,16 +306,23 @@ def test_every_checkout_copy_computes_the_same_production_authority_and_the_synt
     production = [module.make_authority() for module in copies]
     facts = [(item.kind, item.mutex, item.control, item.anchor) for item in production]
     assert facts[0] == facts[1], "one authority for every checkout"
-    assert production[0].mutex == "Global\\ACT-Dev-Heavyweight-Admission-1"
-    assert Path(production[0].control) == Path("C:/ACT-Dev/files/dev-work/heavyweight-admission")
+    if WINDOWS:
+        assert production[0].mutex == "Global\\ACT-Dev-Heavyweight-Admission-1"
+        assert Path(production[0].control) == Path("C:/ACT-Dev/files/dev-work/heavyweight-admission")
+    else:  # A5-M: the owner-approved machine-common directory (Revision 47)
+        assert production[0].mutex == "flock:ACT-Dev-Heavyweight-Admission-1"
+        assert Path(production[0].control) == Path("/Users/Shared/ACT-Dev/heavyweight-admission")
+        assert Path(production[0].anchor) == Path("/Users/Shared")
     assert all(not str(production[0].control).lower().startswith(str(tmp_path).lower()) for _ in copies), \
         "never relative to the checkout that computes it"
     found = copies[0].production_authority()
-    assert (found is not None and (found.mutex, found.control) == (production[0].mutex, production[0].control)) is WINDOWS
+    assert (found is not None and (found.mutex, found.control) == (production[0].mutex, production[0].control)) is (
+        WINDOWS or DARWIN)
     synthetic_authority = synthetic.authority
     assert synthetic_authority.mutex == production[0].mutex + "-synthetic-" + synthetic.namespace
     assert synthetic_authority.kind == "synthetic" and synthetic_authority.control == synthetic.control
-    assert copies[0].expected_kernel_name(production[0].mutex) == "\\BaseNamedObjects\\ACT-Dev-Heavyweight-Admission-1"
+    if WINDOWS:
+        assert copies[0].expected_kernel_name(production[0].mutex) == "\\BaseNamedObjects\\ACT-Dev-Heavyweight-Admission-1"
 
 
 def test_outside_a_declared_fixture_there_is_no_synthetic_or_checkout_local_authority(synthetic):
@@ -285,7 +338,7 @@ def test_outside_a_declared_fixture_there_is_no_synthetic_or_checkout_local_auth
         assert adm.synthetic_authority(synthetic.root) is None, control
     unmarked = {key: value for key, value in os.environ.items() if key != routine_effects.CONTEXT_ENV}
     authority, why = adm.authority_for(synthetic.root, unmarked)
-    assert (authority == adm.make_authority()) if WINDOWS else (authority is None and "A5-M" in why)
+    assert (authority == adm.make_authority()) if WINDOWS or DARWIN else (authority is None and "BLOCKED" in why)
 
 
 HOLDER = '''
@@ -322,13 +375,15 @@ def test_two_checkout_copies_sharing_one_authority_exclude_each_other_natively(t
     first = Synthetic(tmp_path / "one")
     second = Synthetic(tmp_path / "two", namespace=first.namespace, control=first.control)
     assert first.authority.mutex == second.authority.mutex and first.root != second.root
+    if not WINDOWS:
+        first.initialize()  # A5-M: the POSIX lock is a flock on the verified control directory itself
     holder = _holder(first, "wait")
     try:
         assert holder.stdout.readline().split()[0] == "held"
         contender = _holder(second, "once", shell=True)
         assert contender.communicate(timeout=60)[0].split()[:2] == ["REFUSED", "busy"]
     finally:
-        holder.stdin.close()
+        # communicate() closes the holder's stdin itself (its end of input is the release signal).
         assert "'released': True" in holder.communicate(timeout=60)[0]
     contender = _holder(second, "once", shell=True)
     assert contender.communicate(timeout=60)[0].split()[0] == "held", "the control: free again, the second may take it"
@@ -449,7 +504,9 @@ def _damage_cases():
         record["seal"] = sys.modules[store.__class__.__module__].seal_of(record)
         (store.root / "authority.json").write_text(json.dumps(record), encoding="utf-8")
 
-    cases = [("a stray file", stray, "holds"), ("a rewritten authority file", authority_file, "does not name")]
+    # POSIX (Revision 47): the held-identity check of the lock refuses a rewritten authority file first.
+    cases = [("a stray file", stray, "holds"),
+             ("a rewritten authority file", authority_file, "does not name" if WINDOWS else "initialization recorded")]
     if WINDOWS:
         cases.append(("an unprotected directory", unprotected, "not protected"))
     return cases
@@ -534,24 +591,57 @@ def test_under_the_routine_marker_a_root_refuses_whatever_binding_it_carries(syn
     assert code == 2 and "inside routine verification" in text, text
 
 
-def _bound(synthetic, value=None, *, record_owned=True):
-    synthetic.initialize()
+def _bind(synthetic, attempt, name: str):
+    """bind_stage with this platform's facts: POSIX stages name their observer's registry (Revision 47)."""
+    registry = None if WINDOWS else synthetic.root.parent / f"reg-{os.urandom(3).hex()}"
+    return attempt.bind_stage(name, registry=registry)
+
+
+def _bound(synthetic, value=None, *, record_owned=True, initialize=True):
+    if initialize:
+        synthetic.initialize()
     attempt = admit(synthetic, value)
-    binding = attempt.bind_stage(value["stages"][0]["name"] if value else "qualification")
+    binding = _bind(synthetic, attempt, value["stages"][0]["name"] if value else "qualification")
     if record_owned:
-        attempt.stage_started(binding, os.getpid())
+        if WINDOWS:
+            attempt.stage_started(binding, os.getpid())
+        else:
+            leader = synthetic.leader()
+            attempt.stage_started(binding, leader["pid"], leader=leader)
     return attempt, binding
+
+
+def _stage_pid(attempt, binding) -> int:
+    return attempt.record["stages"][binding.index]["pid"]
+
+
+def _outcome(attempt, binding, **changes) -> dict:
+    """An ended stage's outcome as the gate records it on this platform (POSIX: with its observer's accounting)."""
+    outcome = {"ended": "exited", "returncode": 0, "pid": _stage_pid(attempt, binding), "seconds": 0.2,
+               "remaining": [], "survivors": [], "job_closed": True if WINDOWS else None}
+    if not WINDOWS:
+        stage = attempt.record["stages"][binding.index]["posix"]
+        outcome.update(doubts=[], posix={"leader": stage["leader"], "registry": stage["registry"], "coalition": 1,
+                                         "census": "complete", "registered": [], "reservations": [], "refusals": [],
+                                         "platform_services": []})
+    outcome.update(changes)
+    return outcome
 
 
 def test_a_child_inside_its_admitted_stage_job_is_admitted_and_the_same_binding_outside_it_is_not(synthetic):
     value = identity(mode="full", scope="full")
     value["stages"][0]["name"] = "pytest"
+    if not WINDOWS:
+        synthetic.initialize()
+        attempt = admit(synthetic, value)
+        binding = _bind(synthetic, attempt, "pytest")
+        try:
+            _posix_membership_controls(synthetic, attempt, binding)
+        finally:
+            attempt.interrupt("test end")
+        return
     attempt, binding = _bound(synthetic, value)
     try:
-        if not WINDOWS:
-            code, text = synthetic.probe("stage", "real-app-launch", env=binding.env)
-            assert json.loads(text) == ["no stage binding is proved on this platform (A5-M)"]
-            return
         code, text = synthetic.probe("stage", "real-app-launch", env=binding.env, job=binding.job)
         assert code == 0 and json.loads(text) == [], text
         code, text = synthetic.probe("nested", "real-app-launch", env=binding.env, job=binding.job)
@@ -583,6 +673,83 @@ def test_a_child_inside_its_admitted_stage_job_is_admitted_and_the_same_binding_
         attempt.interrupt("test end")
 
 
+def _posix_membership_controls(synthetic, attempt, binding):
+    """Revision 47: inside the running stage's own session a child is admitted, for its own effects and nodes only; the
+    same binding in a process outside that session, or after the stage ended, is not."""
+    stage = (attempt, binding)
+    code, text = synthetic.probe("stage", "real-app-launch", env=binding.env, stage=stage)
+    assert code == 0 and json.loads(text) == [], text
+    code, text = synthetic.probe("node", "real-app-launch", "files/tests/test_x.py::test_heavy[case]", env=binding.env,
+                                 stage=stage)
+    assert json.loads(text) == [], "a permitted node (and its parameters) inside the stage"
+    code, text = synthetic.probe("node", "real-app-launch", "files/tests/test_x.py::test_other", env=binding.env,
+                                 stage=stage)
+    assert any("does not permit real-app-launch for" in problem for problem in json.loads(text)), text
+    code, text = synthetic.probe("stage", "install", env=binding.env, stage=stage)
+    assert any("does not permit install" in problem for problem in json.loads(text)), text
+    # The same binding in a process outside the stage's session while the stage (a held leader) still runs.
+    leader = synthetic.leader()
+    attempt.stage_started(binding, leader["pid"], leader=leader)
+    code, text = synthetic.probe("stage", "real-app-launch", env=binding.env)
+    assert any("outside the admitted stage's session" in problem for problem in json.loads(text)), text
+    synthetic.end_leaders()
+    code, text = synthetic.probe("stage", "real-app-launch", env=binding.env)
+    assert any("leader has ended" in problem for problem in json.loads(text)), "the stage ended with its leader"
+
+
+DETACHING_STAGE = '''
+import importlib.util, json, os, subprocess, sys
+from pathlib import Path
+helpers = Path(sys.argv[1])
+spec = importlib.util.spec_from_file_location("stage_rc", helpers / "routine_context.py")
+rc = importlib.util.module_from_spec(spec)
+sys.modules["stage_rc"] = rc
+spec.loader.exec_module(rc)
+adm = rc.admission_module()
+probe = [sys.executable, sys.argv[2], "stage", "real-app-launch"]
+mode = sys.argv[3]
+if mode == "registered":
+    child = adm.launch_detached(probe, label="inert registered window", stdout=subprocess.PIPE, text=True)
+else:
+    child = subprocess.Popen(probe, start_new_session=True, stdout=subprocess.PIPE, text=True)
+print(json.dumps({"pid": child.pid, "sid": os.getsid(child.pid), "problems": json.loads(child.communicate(timeout=60)[0])}))
+'''
+
+
+@pytest.mark.skipif(not DARWIN, reason="the POSIX stage handoff is macOS's (A5-M)")
+@pytest.mark.parametrize("mode", ["registered", "unregistered"])
+def test_a_registered_detachment_is_inside_its_stage_and_an_unregistered_one_is_not(synthetic, mode):
+    """Revision 47: a separate-session child started through the pre-effect handoff is reserved, identified, registered
+    and acknowledged before it runs, proves membership through its registered session, and is accounted ended; the same
+    child started in a new session without the handoff is refused its effects. Neither leaves anything behind."""
+    value = identity(mode="full", scope="full")
+    value["stages"][0]["name"] = "pytest"
+    synthetic.initialize()
+    attempt = admit(synthetic, value)
+    binding = _bind(synthetic, attempt, "pytest")
+    script = synthetic.root.parent / "detaching.py"
+    script.write_text(DETACHING_STAGE, encoding="utf-8")
+    try:
+        result, text = synthetic.run_stage((attempt, binding), [sys.executable, str(script),
+                                                                str(synthetic.root / GATE / "helpers"),
+                                                                str(synthetic.root / PROBE_ENTRY), mode],
+                                           {**os.environ, **binding.env})
+        reported = json.loads(text.splitlines()[-1])
+        assert reported["sid"] == reported["pid"] != result.pid, "the child led a session of its own"
+        stage = attempt.record["stages"][binding.index]["posix"]
+        if mode == "registered":
+            assert reported["problems"] == [], reported
+            assert [item["child"]["pid"] for item in stage["detached"]] == [reported["pid"]]
+            assert [item["id"] for item in stage["reservations"]] == [item["id"] for item in stage["detached"]]
+            assert result.clean and result.posix["registered"][0]["retired"] is True, result.record()
+        else:
+            assert any("outside the admitted stage's session" in p for p in reported["problems"]), reported
+            assert stage["detached"] == [] and stage["reservations"] == []
+            assert result.clean, "the unregistered child ended before the stage did: nothing was left to account"
+    finally:
+        attempt.interrupt("test end")
+
+
 @pytest.mark.parametrize("tamper, needle", [
     ("nonce", "copied or replayed binding"), ("ended", "is ended, not running"), ("deadline", "past its admitted deadline"),
     ("finished", "is interrupted, not running")])
@@ -593,8 +760,7 @@ def test_a_replayed_ended_late_or_finished_binding_is_refused_even_inside_a_job_
         if tamper == "nonce":
             env["ACT_ADMISSION_STAGE"] = env["ACT_ADMISSION_STAGE"][:-16] + "0" * 16
         elif tamper == "ended":
-            attempt.stage_ended(binding, {"ended": "exited", "returncode": 0, "pid": os.getpid(),
-                                          "remaining": [], "survivors": [], "job_closed": True})
+            attempt.stage_ended(binding, _outcome(attempt, binding))
         elif tamper == "deadline":
             attempt.record["stages"][0]["deadline_at"] = "2000-01-01T00:00:00Z"
             attempt.store.update(attempt.record)
@@ -611,7 +777,7 @@ def test_a_stage_outside_the_admitted_scope_or_count_never_binds(synthetic):
     try:
         for name in ("pytest", "qualification"):
             with pytest.raises(synthetic.admission.Refused) as refused:
-                attempt.bind_stage(name)
+                _bind(synthetic, attempt, name)
             assert refused.value.kind == "scope", name
     finally:
         attempt.interrupt("test end")
@@ -652,8 +818,7 @@ def test_an_interruption_after_consumption_but_before_any_stage_blocks_until_rec
 def test_unverified_cleanup_leaves_the_attempt_unresolved(synthetic):
     adm = synthetic.admission
     attempt, binding = _bound(synthetic)
-    attempt.stage_ended(binding, {"ended": "exited", "returncode": 0, "pid": os.getpid(),
-                                  "remaining": [], "survivors": [{"pid": 1, "image": "x"}], "job_closed": True})
+    attempt.stage_ended(binding, _outcome(attempt, binding, survivors=[{"pid": 1, "image": "x"}]))
     attempt.close("run", "seal", "FAIL")
     record = adm.ControlStore(synthetic.authority).read(attempt.id)
     assert record["state"] == "unresolved" and record["terminal"]["cleanup"] == "unresolved"
@@ -697,6 +862,39 @@ def test_recovery_refuses_while_a_recorded_stage_job_still_holds_a_process_and_n
         job.close()
 
 
+@pytest.mark.skipif(not DARWIN, reason="the POSIX stage recovery is macOS's (A5-M)")
+def test_posix_recovery_refuses_while_a_recorded_stage_still_holds_a_process_and_never_touches_a_bystander(synthetic):
+    """Revision 47: recovery judges the recorded leader's identity and session, never a name: while it still runs the
+    recovery refuses and changes nothing; an unrelated process of the same image is untouched; once it is gone the attempt
+    is recovered with its evidence kept. A recorded reservation that never reached a registration keeps it unrecoverable."""
+    adm = synthetic.admission
+    attempt, binding = _bound(synthetic)
+    attempt.interrupt("the gate stopped while its stage still ran")
+    bystander = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)"], start_new_session=True)
+    try:
+        with pytest.raises(adm.Refused) as refused:
+            adm.recover(synthetic.authority, attempt.id)
+        assert refused.value.kind == "unsafe" and "is active with" in str(refused.value)
+        assert adm.ControlStore(synthetic.authority).read(attempt.id)["state"] == "interrupted", "nothing was changed"
+        synthetic.end_leaders()
+        disposition = adm.recover(synthetic.authority, attempt.id)
+        assert disposition["stages"][0]["job_state"] == "gone"
+        assert bystander.poll() is None, "an unrelated process of the same image is untouched"
+        record = adm.ControlStore(synthetic.authority).read(attempt.id)
+        assert record["state"] == "recovered" and record["stages"][0]["nonce"] == binding.nonce
+    finally:
+        bystander.kill()
+        bystander.wait(timeout=30)
+    attempt, binding = _bound(synthetic, initialize=False)
+    attempt.posix_event(binding, "reservation", {"id": "c" * 32, "label": "never registered",
+                                                 "launcher": {"pid": 1, "start": [1, 0]}})
+    attempt.interrupt("the launcher died between reservation and registration")
+    synthetic.end_leaders()
+    with pytest.raises(adm.Refused) as refused:
+        adm.recover(synthetic.authority, attempt.id)
+    assert refused.value.kind == "unsafe" and "never reached a registration" in str(refused.value)
+
+
 def test_recovery_of_a_resolved_or_unknown_attempt_refuses(synthetic):
     adm = synthetic.admission
     synthetic.initialize()
@@ -718,14 +916,14 @@ def _sealed(synthetic):
     value = identity(plan_digest=adm.digest_of(plan), scenario_contract={"pass_requires": adm.digest_of(requires),
                      "semantics": "fresh-windows/4", "expectation_kind": "optional-engines-assets/1"})
     attempt, binding = _bound(synthetic, value)
-    outcome = {"ended": "exited", "returncode": 0, "pid": os.getpid(), "seconds": 0.2,
-               "remaining": [], "survivors": [], "job_closed": True if WINDOWS else None}
+    outcome = _outcome(attempt, binding)
     attempt.stage_ended(binding, outcome)
+    system, machine = PLATFORM.split("/")
     results = {"mode": "qualification", "status": "PASS", "run_id": "run-1", "admission": attempt.evidence(),
                "identity": {"git_tree": value["tree"], "start": {"head": value["head"], "sha256": value["fingerprint"]}},
-               "environment": {"sys_platform": "win32", "machine": "AMD64"},
+               "environment": {"sys_platform": system, "machine": machine},
                "stages": [{"name": "qualification:m4b-scaling", "argv": [],
-                           "ownership": "job" if WINDOWS else "process-group",
+                           "ownership": "job" if WINDOWS else "posix-session",
                            "owned_remaining": [], "owned_survivors": [], **outcome}],
                "qualification": {"ran": {"m4b-scaling": "PASS"},
                                  "contract": {"pass_requires": requires, "expectation": {"sha256": value["expectation"]}}}}
@@ -749,7 +947,7 @@ def test_admission_evidence_establishes_a_current_heavyweight_pass_only_when_com
         "missing release": lambda r: r["admission"].pop("authorization"),
         "wrong job command": lambda r: r["stages"][0].update(argv=["other"]),
         "wrong child exit": lambda r: r["stages"][0].update(returncode=7),
-        "absent closure": lambda r: r["admission"]["stages"][0]["outcome"].pop("job_closed"),
+        "absent closure": lambda r: r["admission"]["stages"][0]["outcome"].pop("job_closed" if WINDOWS else "posix"),
         "different expectation": lambda r: r["qualification"]["contract"]["expectation"].update(sha256="9" * 64),
         "another scenario": lambda r: r["qualification"].update(ran={"fresh-windows": "PASS"}),
         "an unended stage": lambda r: r["admission"]["stages"][0].update(state="running"),
@@ -758,6 +956,14 @@ def test_admission_evidence_establishes_a_current_heavyweight_pass_only_when_com
         "another run": lambda r: r.update(run_id="run-2"),
         "no stages": lambda r: r["admission"].update(stages=[]),
     }
+    if not WINDOWS:  # Revision 47: the POSIX accounting is evidence too
+        damages.update({
+            "an ownership doubt": lambda r: r["admission"]["stages"][0]["outcome"].update(doubts=["x"]),
+            "an incomplete census": lambda r: r["admission"]["stages"][0]["outcome"]["posix"].update(census="failed"),
+            "a Job Object fact": lambda r: r["admission"]["stages"][0]["outcome"].update(job_closed=True),
+            "a Windows contract": lambda r: r["admission"].update(format="act-admission/2"),
+            "another stage ownership": lambda r: r["stages"][0].update(ownership="process-group"),
+        })
     for name, damage in damages.items():
         damaged = json.loads(json.dumps(results))
         damage(damaged)
@@ -814,12 +1020,53 @@ def test_console_expires_without_receiving_an_input_event(synthetic):
 
 
 def test_started_stage_missing_job_close_stays_unresolved(synthetic):
+    """Windows: no verified job closure; POSIX (Revision 47): no observer accounting. Neither is verified cleanup."""
     attempt, binding = _bound(synthetic)
-    attempt.stage_ended(binding, {"ended": "exited", "pid": os.getpid(), "remaining": [], "survivors": []})
+    attempt.stage_ended(binding, {"ended": "exited", "pid": _stage_pid(attempt, binding), "remaining": [], "survivors": []})
     verified, _ = attempt.cleanup_verified()
     attempt.close("run", "seal", "FAIL")
-    assert verified is not WINDOWS
-    assert attempt.state == ("unresolved" if WINDOWS else "closed")
+    assert verified is False
+    assert attempt.state == "unresolved"
+
+
+@pytest.mark.skipif(WINDOWS, reason="POSIX accounting (Revision 47)")
+@pytest.mark.parametrize("damage, needle", [
+    (None, None), ("doubt", "ownership doubts"), ("census", "census was not complete"),
+    ("unretired", "was not confirmed ended"), ("unregistered", "never reached a registration"),
+    ("job", "Job Object fact"), ("foreign", "not a POSIX stage")])
+def test_posix_cleanup_is_verified_only_with_complete_confirmed_accounting(synthetic, damage, needle):
+    """Revision 47: a POSIX stage's cleanup is verified only by its observer's complete census with no doubt, every
+    reservation registered and every durable registration confirmed ended -- never by a kill request or a Windows fact."""
+    import copy
+
+    attempt, binding = _bound(synthetic)
+    try:
+        child = {"pid": 4242, "start": [1, 2], "pgid": 4242, "sid": 4242, "ppid": _stage_pid(attempt, binding)}
+        if damage in ("unretired", "unregistered"):
+            attempt.posix_event(binding, "reservation", {"id": "d" * 32, "label": "window",
+                                                         "launcher": {"pid": 1, "start": [1, 0]}})
+        if damage == "unretired":
+            attempt.posix_event(binding, "registration", {"id": "d" * 32, "label": "window", "child": child})
+        stage = copy.deepcopy(attempt.record["stages"][binding.index])
+        outcome = _outcome(attempt, binding)
+        if damage == "doubt":
+            outcome["doubts"] = ["pid 9 cannot be attributed"]
+        elif damage == "census":
+            outcome["posix"]["census"] = "failed"
+        elif damage == "unretired":
+            outcome["posix"]["registered"] = [{"id": "d" * 32, "label": "window", "child": child, "retired": False}]
+        elif damage == "job":
+            outcome["job_closed"] = True
+        elif damage == "foreign":
+            stage["job"] = "Global\\ACT-Admission-x"
+        stage.update(state="ended", outcome=outcome)
+        problems = synthetic.admission.cleanup_problems(stage, native=True)
+        if damage is None:
+            assert problems == [], problems
+        else:
+            assert problems and needle in problems[0], problems
+    finally:
+        attempt.interrupt("test end")
 
 
 def test_failed_native_close_preserves_the_job_handle():
@@ -852,18 +1099,23 @@ def test_pending_ownership_is_reviewed_and_preserved_without_a_permanent_block(s
     store = attempt.store
     pending = store.attempts / f"{attempt.id}.json.next"
     update = store.read(attempt.id)
-    update["stages"][0].update(launch="owned", pid=1234)
+    if WINDOWS:
+        update["stages"][0].update(launch="owned", pid=1234)
+    else:  # Revision 47: the pending update names a real, still-running held leader
+        leader = synthetic.leader()
+        update["stages"][0].update(launch="owned", pid=leader["pid"])
+        update["stages"][0]["posix"]["leader"] = {key: leader[key] for key in ("pid", "start", "pgid", "sid", "ppid")}
     update["seal"] = adm.seal_of(update)
     store._write_new(pending, update)
-    if not WINDOWS:
-        with pytest.raises(adm.Refused, match="cannot be recovered safely"):
-            adm.recover(synthetic.authority, attempt.id)
-        return
-    monkeypatch.setattr(adm, "_job_state", lambda name: ("active", [1234]))
+    if WINDOWS:
+        monkeypatch.setattr(adm, "_job_state", lambda name: ("active", [1234]))
     with pytest.raises(adm.Refused, match="active"):
         adm.recover(synthetic.authority, attempt.id)
     assert pending.exists()
-    monkeypatch.setattr(adm, "_job_state", lambda name: ("gone", []))
+    if WINDOWS:
+        monkeypatch.setattr(adm, "_job_state", lambda name: ("gone", []))
+    else:
+        synthetic.end_leaders()
     adm.recover(synthetic.authority, attempt.id)
     assert not pending.exists()
     assert store.read(attempt.id, suffix=".interrupted") == update
@@ -880,7 +1132,7 @@ def test_attempt_budget_caps_stage_and_revokes_gate_permission(synthetic, monkey
     try:
         monkeypatch.setattr(adm.time, "monotonic", lambda: started + 50)
         monkeypatch.setattr(adm.time, "time", lambda: wall + 50)
-        binding = attempt.bind_stage("qualification")
+        binding = _bind(synthetic, attempt, "qualification")
         assert 8 < binding.execution_end - adm.time.monotonic() <= 10
         monkeypatch.setattr(adm.time, "monotonic", lambda: started + 78)
         monkeypatch.setattr(adm.time, "time", lambda: wall - 1000)
@@ -956,3 +1208,107 @@ def test_native_inert_supervision_honors_the_absolute_execution_deadline(tmp_pat
     assert child.clean and child.returncode is not None
     assert child.job_closed is (True if WINDOWS else None)
     assert child.seconds < 5
+
+
+# --------------------------------------------------------------------------- #
+# F. The POSIX pre-effect handoff and its accounting (A5-M, Revision 47; helpers/posix_stage.py)
+# --------------------------------------------------------------------------- #
+#: A stage leader's body: ``launch`` an inert program through the handoff (it writes ``effect`` only if it ever runs),
+#: with an optional fault; or ``member`` (a session member that outlives the leader). Prints what happened as JSON.
+STAGE_BODY = '''
+import importlib.util, json, os, subprocess, sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("stage_posix", sys.argv[1])
+ps = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ps)
+mode, fault, out = sys.argv[2], sys.argv[3], Path(sys.argv[4])
+registry = Path(os.environ["R47_REGISTRY"])
+if mode == "member":
+    subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    sys.exit(0)
+kwargs = {}
+if fault == "substituted-identity":
+    real = ps.identify
+    ps.identify = lambda pid: dict(real(pid), start=[1, 0]) if pid != os.getpid() else real(pid)
+elif fault == "no-observer":
+    registry = out / "nobody"
+    registry.mkdir()
+    kwargs["timeout"] = 1.0
+elif fault == "child-dies":
+    kwargs["after_spawn"] = lambda proc: (proc.kill(), proc.wait())
+program = [sys.executable, "-c", "import sys; open(sys.argv[1], 'w').write('ran')", str(out / "effect")]
+try:
+    child = ps.launch_detached(program, registry=registry, token=os.environ["R47_TOKEN"], label="inert", **kwargs)
+    print(json.dumps({"launched": child.pid, "code": child.wait(30), "sid": os.getsid(0)}))
+except ps.HandoffRefused as exc:
+    print(json.dumps({"refused": str(exc)}))
+'''
+
+
+def _observed_stage(tmp_path, mode: str, fault: str = "none", *, persist=None, timeout: float = 30):
+    """Run STAGE_BODY as a real held, observed stage leader (winproc.run_supervised with a StageObserver)."""
+    ps = winproc()._posix_stage()
+    records = []
+
+    def keep(kind, entry):
+        if persist is not None:
+            persist(kind, entry)
+        records.append(kind)
+
+    token = f"{'a' * 32}/0/{'b' * 16}"
+    observer = ps.StageObserver(tmp_path / "reg", token, keep)
+    body = tmp_path / "stage.py"
+    body.write_text(STAGE_BODY, encoding="utf-8")
+    log = tmp_path / "stage.log"
+    result = winproc().run_supervised(
+        [sys.executable, "-B", str(body), str(GATE_DIR / "helpers" / "posix_stage.py"), mode, fault, str(tmp_path)],
+        log_path=log, cwd=tmp_path, env={**os.environ, "R47_REGISTRY": str(tmp_path / "reg"), "R47_TOKEN": token},
+        timeout=timeout, drain=1.0, kill_wait=3.0, observer=observer)
+    said = [line for line in log.read_text(encoding="utf-8").splitlines() if line.startswith("{")]
+    return result, records, json.loads(said[-1]) if said else {}
+
+
+@pytest.mark.skipif(not DARWIN, reason="the POSIX stage handoff is macOS's (A5-M)")
+def test_the_pre_effect_handoff_releases_only_an_acknowledged_registered_identity(tmp_path):
+    """Reserved and registered (durably, in that order) before the child runs; the child runs as that very process in a
+    session of its own; the observer confirms it ended and the stage is clean."""
+    result, records, said = _observed_stage(tmp_path, "launch")
+    assert said.get("code") == 0 and (tmp_path / "effect").read_text() == "ran", said
+    assert records == ["reservation", "registration"]
+    [registered] = result.posix["registered"]
+    assert registered["child"]["pid"] == said["launched"] == registered["child"]["sid"] != said["sid"]
+    assert result.clean and registered["retired"] is True and result.ownership == "posix-session", result.record()
+
+
+@pytest.mark.skipif(not DARWIN, reason="the POSIX stage handoff is macOS's (A5-M)")
+@pytest.mark.parametrize("fault", ["substituted-identity", "record-fails", "no-observer", "child-dies"])
+def test_a_refused_or_unanswered_handoff_never_runs_the_child_and_never_reads_clean(tmp_path, fault):
+    persist = None
+    if fault == "record-fails":
+        def persist(kind, _entry):
+            if kind == "registration":
+                raise OSError("inert record fault")
+    result, records, said = _observed_stage(tmp_path, "launch", fault, persist=persist)
+    assert "refused" in said and not (tmp_path / "effect").exists(), (said, "the held child never ran")
+    if fault == "no-observer":
+        assert "no acknowledgement" in said["refused"] and records == [], "nothing was reserved with this stage"
+        return
+    assert records == ["reservation"] and not result.clean, result.record()
+    assert any("never reached a registration" in doubt for doubt in result.doubts), result.doubts
+
+
+@pytest.mark.skipif(not DARWIN, reason="the POSIX stage accounting is macOS's (A5-M)")
+def test_a_kill_request_is_never_counted_as_an_end(tmp_path, monkeypatch):
+    """A stage member the stop cannot end (the stop is faulted here) is a survivor: only a confirmed absence counts."""
+    ps = winproc()._posix_stage()
+    real = ps.signal_identity
+    monkeypatch.setattr(ps, "signal_identity", lambda identity, sig: True)  # claims delivery, delivers nothing
+    result, _records, _said = _observed_stage(tmp_path, "member")
+    monkeypatch.setattr(ps, "signal_identity", real)
+    assert result.remaining and result.survivors and not result.clean, result.record()
+    for item in result.survivors:  # this test's own cleanup, by the recorded identity
+        real(item, signal.SIGKILL)
+    deadline = time.monotonic() + 10
+    while any(ps.alive(item) for item in result.survivors) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert not any(ps.alive(item) for item in result.survivors)

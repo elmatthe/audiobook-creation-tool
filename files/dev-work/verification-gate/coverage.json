@@ -29852,13 +29852,23 @@
           "symbols": [
             "run_supervised"
           ]
+        },
+        {
+          "path": "files/dev-work/verification-gate/helpers/posix_stage.py",
+          "symbols": [
+            "StageObserver",
+            "launch_detached",
+            "identify",
+            "snapshot"
+          ]
         }
       ],
       "contracts": [
         "v0.8.2 Phase 9B-2 (A5-W, A6-R, 9A-07): --mode full and --mode qualification --scenario start nothing heavyweight until one owner authorization of the displayed exact identity (clean HEAD and tree, policy and plan digests, platform, scope, scenario contract and expectation, effects, network, stages with their entrypoints, nodes and budgets) is confirmed at a real console, the machine-wide Global\\ mutex is acquired and verified, the protected control directory under D-1 is verified, no earlier attempt is unresolved, the identity is re-resolved unchanged before its expiry, and the attempt's record is created exclusively; it is never refunded",
         "stage scope binds launched programs, node selections and effects; each Windows stage runs in a globally named kill-on-close job, with durable launch intent and assignment before resume; the execution deadline reserves drain and bounded termination time",
         "the run stays incomplete until terminal evidence and checked mutex release agree; uncertain launch or cleanup blocks manual recovery, which reconciles committed and interrupted records against the exact global jobs",
-        "a full or qualification PASS is current only with act-admission/2 evidence agreeing with its run, plan and closed attempt record; earlier PASS records keep their historical semantics; macOS stays BLOCKED pending A5-M"
+        "a full or qualification PASS is current only with act-admission/2 evidence agreeing with its run, plan and closed attempt record; earlier PASS records keep their historical semantics; macOS (A5-M, Revision 47, awaiting independent review) has its own act-admission-posix/1 contract and refuses Windows records, and the reverse",
+        "macOS (Revision 47): an admitted stage starts held in its own session and is released only after its identity is durably recorded; an intentional separate-session child is reserved, held, identified, registered and acknowledged before it runs (admission.launch_detached); the stage's end is accounted by identity with a coalition census, and any doubt (an unregistered detachment, an unattributable orphan, an unfinished reservation, an unconfirmed end, an observer failure) keeps the attempt unresolved"
       ],
       "selection": [
         "files/tests/test_heavyweight_admission.py"
@@ -35493,7 +35503,7 @@
         "class": "pending",
         "phase": "P7",
         "source": "owner decision, not the census",
-        "why": "Not in the census: added on Windows in v0.8.2 Phase 9B-2 after the census SHA (recorded in v0.8.2 Phase 9, finding 9A-03, where the missing standing failed this block's completeness test on every platform). No macOS test of it has run. macOS heavyweight admission is BLOCKED by owner decision until A5-M (an owner-approved machine-common lock location and a native cross-checkout proof): on POSIX every stage binding is refused. Native macOS qualification is owned by the macOS release qualification (P7); its Windows standing is unaffected."
+        "why": "Not in the census: added on Windows in v0.8.2 Phase 9B-2 after the census SHA (recorded in v0.8.2 Phase 9, finding 9A-03, where the missing standing failed this block's completeness test on every platform). Its macOS implementation (A5-M, v0.8.2 Revision 47: the POSIX authority, the held stage session and the pre-effect detachment handoff) is agent-verified at routine and native inert scope and awaits independent review; production macOS admission is not initialized, and this feature's verification list has no per-platform form yet (a planning item), so its applicability stays Windows. Native macOS qualification is owned by the macOS release qualification (P7); its Windows standing is unaffected."
       },
       "ACT.SHARED.WORKSPACE-SCALING": {
         "tests": {},

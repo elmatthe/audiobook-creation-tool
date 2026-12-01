@@ -193,6 +193,19 @@ def synthetic_fixture(root, environ=None) -> dict | None:
     return data
 
 
+def synthetic_host_scenarios(root, known, environ=None) -> frozenset[str]:
+    """v0.8.2 Revision 47: the scenarios a valid synthetic gate fixture declares applicable to this host
+    (``host_scenarios``), restricted to ``known`` (the frozen Windows set). Its scenario runners are inert reviewed
+    recipes, so the declaration lets the tree's inner gate route them on a Mac as its tests intend; it starts nothing
+    by itself (the recipe check in :func:`check_operation` still decides what may run). Anything malformed, any name
+    outside ``known``, and every tree that is not a valid synthetic fixture inside routine verification: empty."""
+    declaration = synthetic_fixture(root, environ)
+    names = (declaration or {}).get("host_scenarios")
+    if not isinstance(names, list) or not all(isinstance(name, str) for name in names) or not set(names) <= set(known):
+        return frozenset()
+    return frozenset(names)
+
+
 def _own_root() -> Path:
     return Path(__file__).resolve().parents[4]
 

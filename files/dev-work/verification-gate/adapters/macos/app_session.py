@@ -195,15 +195,26 @@ class AppSession:
             env.pop(key, None)
         self.evidence.mkdir(parents=True, exist_ok=True)
         stderr = open(self.stderr_path, "xb")
+        argv = [self.python, "-I", "-B", str(self.script), str(config_path)]
         try:
             # Its own process group: what the application starts without a group of its own stays in this one, so
-            # tear-down and the orphan check reach it.
-            self.proc = subprocess.Popen([self.python, "-I", "-B", str(self.script), str(config_path)], cwd=self.work, env=env,
-                                         stdin=subprocess.DEVNULL, stdout=stderr, stderr=stderr, start_new_session=True)
+            # tear-down and the orphan check reach it. v0.8.2 Revision 47 (A5-M): outside routine verification this runs
+            # only inside an admitted stage, and the application's own session is an intentional detachment of it:
+            # reserved, held, identified, registered and acknowledged before it runs (helpers/admission.py).
+            from helpers import routine_context  # noqa: PLC0415
+
+            if routine_context.in_routine():
+                self.proc = subprocess.Popen(argv, cwd=self.work, env=env, stdin=subprocess.DEVNULL, stdout=stderr,
+                                             stderr=stderr, start_new_session=True)
+            else:
+                self.proc = routine_context.admission_module().launch_detached(
+                    argv, label=f"application session {self.name}", environ=env, cwd=self.work, env=env,
+                    stdin=subprocess.DEVNULL, stdout=stderr, stderr=stderr)
         finally:
             stderr.close()
         self.identity = (self.proc.pid, child_ownership.process_start_time(self.proc.pid))
-        self._log("launched", pid=self.proc.pid, ownership="own process group")
+        self._log("launched", pid=self.proc.pid, ownership="own process group" if routine_context.in_routine()
+                  else "own session, registered with the admitted stage")
         info = wait_until(lambda: self._read_channel_file(channel_file), startup, "the application's observation channel")
         self.pid = int(info["pid"])
         if self.pid != self.proc.pid:

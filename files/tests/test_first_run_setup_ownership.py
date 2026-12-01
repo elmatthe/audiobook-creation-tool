@@ -821,8 +821,11 @@ def test_force_quitting_the_first_run_window_ends_its_worker_pip_and_helper(app_
     routine_effects.require("native-desktop", "the real first-run setup window, force-quit")
     (ev / "standin.py").write_text(STANDIN, encoding="utf-8")
     base = proto.app_python(app_copy)  # the copy's own base Python, where own_base_python put it (9A-03)
-    window = subprocess.Popen([str(base), "-I", "-c", WINDOW_DRIVER, str(app_copy), str(ev), "plan=block"],
-                              start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    # v0.8.2 Revision 47 (A5-M): the window leads a session of its own, so it is an intentional detachment of the admitted
+    # pytest stage: reserved, held, identified, registered and acknowledged before it runs (helpers/admission.py).
+    window = routine_effects.context.admission_module().launch_detached(
+        [str(base), "-I", "-c", WINDOW_DRIVER, str(app_copy), str(ev), "plan=block"],
+        label="first-run window (force-quit test)", stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     try:
         wait_note(ev, "ready", window)
         ids = identities(ev)
