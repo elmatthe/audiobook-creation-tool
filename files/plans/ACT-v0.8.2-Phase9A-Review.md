@@ -1788,3 +1788,235 @@ Next: planning review of 9A-04 closure and the A5-M decision. The 17 M4B proofs,
 offline-boundary work and B2, Phase 9C and admitted native qualification remain. Both Windows scenarios and macOS
 heavyweight admission remain **BLOCKED**, Windows production admission remains uninitialized, native qualification
 and real full verification remain **NOT RUN**, and AppContainer remains deferred.
+
+## Phase 9 accelerated release closeout and macOS admission (Revision 46)
+
+**Disposition.** The owner moves Windows strict offline qualification infrastructure and its dependent proofs to
+v0.9.0. The Windows scenarios stay **BLOCKED**. **9A-04 is independently closed at the tested macOS desktop scope**
+and the exact Darwin rule confirmation is complete. **A5-M integration is withheld:** the native authority and
+process-crash record primitives work, but the current gate cannot prove complete ownership and cleanup for detached
+work on supported paths. **9A-03 remains OPEN** for native force quit and 17 M4B continuous-route proofs. 9A-05,
+Phase 9B-1, and the Windows source and inert acceptance of Phase 9B-2 and 9A-07 retain their existing scope. The
+298-case fixture campaign retains cross-platform acceptance. Production admission is uninitialized on Windows and
+unavailable on macOS. Native qualification and real full verification remain **NOT RUN**.
+
+### Independent Revision 45 review
+
+The consent driver imported the production `shared.bootstrap._ask_download_consent` from the disposable
+`cd56a975a6f4a542198de9950780536c03272d0a` Mac clone. The retained bootstrap hash
+`dfea8879022d9db08077f51c7a006e037b3b513e73f7193f0b10851ded382ad7` matches the committed blob. Revision 45's
+records commit `708bf23` changes only documentation. The clone used PBS Python 3.12.15 and Tk 9.0.4 Aqua with the
+main thread, no prior answer or injected asker, and non-TTY stdin. The reviewed supervisor launched the driver in
+an owned session under the outbound-denied profile. The external TEST-NET probe returned EPERM. The audit hook,
+acquisition/setup refusal stubs, clone snapshots and logs show no tripwire, write, install or download.
+
+The first two IDE-launched attempts were unanswered and ended in cleanup. Attempt 1 has the owned process,
+unanswered spy call and empty AX window list. Attempt 2 also retains CoreGraphics bounds and an off-screen
+window flag. Attempt 3 was on the desktop Space. CoreGraphics identifies the owned 260×368 pt dialog at (219, 207)
+on the single 1512×982 pt screen, inside x 0–1512 and y 33–905. The retained 520×736 px window-only image shows the
+whole question and both buttons. Revision 45 records the owner's mouse No. The supervisor issued no AXPress
+in that attempt. Its AX inspection timed out after cleanup while the driver exited 0. The pass-through spy recorded
+the real dialog's False after 6.19 s, and the application returned bool False, cached it and logged one decline.
+The next call returned cached False with one total prompt and one log entry. The temporary Tk root was gone and
+the owned group was empty. Retained protected inventories match. These are desktop observations; the gate evidence
+below is separate. No new native desktop experiment ran in Revision 46.
+
+**Known Spaces limitation.** The IDE-launched driver showed an unseen consent window while VS Code was full screen,
+with the main-thread call waiting for an answer. The evidence is consistent with a Spaces or application-activation
+interaction and does not establish its cause. Ordinary Finder double-click through the Terminal launcher was not
+exercised under those conditions. The regular first-run setup collects its own permission and windowed repair uses
+its visible owner window; the observed hidden-root branch also serves main-thread profile sync and headless repair
+when consent is needed. This does not establish an ACT-specific supported-workflow defect. Leave full screen or switch
+to the desktop Space to answer the dialog. Carry the observation into Phase 9C. If ordinary candidate launch or
+repair reproduces a material failure, isolate the launch and consent context and assess a branch-local activation
+or parent correction. The closure does not establish placement across displays, Spaces, scaling modes or launchers.
+
+**Darwin policy accepted.** Independent sealed readback preserves the three PASS records below and the Revision 43
+`2026-12-01_130223_focused_1bee` historical FAIL. The in-place Revision 45 readbacks were exact on their originating
+clones. Retained copies are historical records outside their original output locations and cannot be promoted to
+current evidence. The real policy, JUnit and probe agree on exactly the two events listed in
+[Revision 44](#exact-darwin-rule-and-native-confirmation-due), both at
+`work-area-process-creation-time-windows-only` with exact reason
+`a process's creation time is read on Windows only (work_area)` and ceiling 2. No other skip occurred in either focused
+run. ACT72-076 remains open because Darwin still cannot establish the stale work-area owner through that path.
+
+| Sealed run | Candidate | Verdict |
+|---|---|---|
+| `2026-12-01_135456_focused_9a22` | `cd56a97` | PASS, 16 collected, 14 passed, two approved skips |
+| `2026-12-01_141126_focused_a07a` | `708bf23` | PASS, 20 collected, 18 passed, two approved skips |
+| `2026-12-01_141140_quick_a430` | `708bf23` | PASS, fixed quick checks, no pytest |
+
+### A5-M native boundary and integration decision
+
+The owner approved `/Users/Shared/ACT-Dev/heavyweight-admission` for one UID and cooperating agents. The proof used
+unique owned siblings under `/Users/Shared` on local APFS. The permanent path was absent throughout. No elevation,
+ACL change or login session was needed. The root-owned `/Users` (0755) and sticky `/Users/Shared` (1777) had no ACL.
+The private fixture directories were developer-owned (0700). Held no-follow descriptors verified the device,
+inode, ownership and mode from the trusted parent chain. Sticky behavior was established from native mode and
+ownership. Cross-UID enforcement was outside the experiment.
+
+- **Lock and context.** Independent openers with the primary and disposable checkout as their working directories
+  shared one directory flock. The contender refused in about 56 ms including process startup. Closing the last
+  descriptor allowed reacquisition. An exec with descriptor closing disabled at the subprocess layer still did not
+  inherit the close-on-exec authority. A plain fork inherits open descriptors, and a surviving duplicate retains
+  the lock. The native outbound-denied context and standard Codex shell both opened the same disposable authority
+  and the latter saw it busy. Standard Codex's write sandbox does not authorize writes in `/Users/Shared`;
+  restricted contexts must refuse any required operation they cannot perform. Other hosts and IDE/console variants
+  were not separately exercised.
+- **Refusals.** A pre-existing directory without persisted identity, wrong device/inode/UID claims, wrong mode,
+  inaccessible permissions, symlink substitution and a renamed/replaced held directory refused. The mode-000 fixture
+  returned EACCES and the held-parent check caught the live rename. The fixture restored only its own directory
+  for cleanup. No routine repair can recreate a locked authority.
+- **Process-crash records.** The synthetic unresolved record was created exclusively with no-follow before child
+  spawn, flushed, and followed by directory sync. After SIGKILL the flock was available to another opener and the
+  record still blocked a new attempt. The fixture refused an exclusive duplicate, symlink, oversize, malformed,
+  unknown-state and wrong-nonce reads. Once the observer proved actual disposition, it flushed a terminal temp file,
+  atomically renamed it and synced the directory. Darwin accepted file fsync/F_FULLFSYNC and directory fsync in
+  the probe. These controls show process-crash retention, not physical power-loss behavior.
+- **Ownership.** The external observer recorded exact PID/start times, groups and sessions. ACT's existing
+  `shared.child_ownership.Owner` cleared a normal grandchild and a tagged `setsid` grandchild after the
+  owner died. The deliberately token-free `setsid` control survived. Its record stayed unresolved until the
+  observer used the previously captured identity to stop that exact owned process and confirmed its exit.
+  A mismatched start time refused a signal; the unrelated harmless bystander survived all tests.
+- **Gate RED.** The unchanged POSIX `winproc.run_supervised` reported the same-group survivor and cleaned it.
+  For an otherwise equivalent separate session it reported `clean=True` and empty remaining/survivor lists while
+  the observed child still ran. The outer observer retired only the identified test child. This is a limitation of
+  the existing group supervisor, with no resulting admitted PASS. The full partition's force-quit test launches
+  its window in a new session, and the macOS native adapter also opens a new session for its application target.
+  Their normal in-process cleanup cannot supply independent disposition if the supervisory process dies between
+  launch and registration or before its teardown. The supported launcher can also deliberately detach its GUI.
+  `child_guardian` skips unavailable environment observations and Apple binaries whose recorded argument
+  information omits the environment. A zero-token result alone cannot prove cleanup. These are concrete
+  supported-route accounting gaps even within the approved cooperating-agent trust model.
+
+**Smallest next design for review.** Keep the approved authority. Define the smallest explicit ownership handoff for
+the existing macOS gate and intentional native-session launch sites. Use a cooperating pre-effect stage barrier,
+identity-checked registrations for intentional detachments, an independent observer with bounded cleanup, and durable
+unresolved state on missing registration, observer failure, or uncertain release. Bind the registration and cleanup
+facts to the run seal and terminal authority record. Review every supported stage launch path for that contract,
+including the native desktop and force-quit routes. Rerun only an inert prototype of these launch/cleanup handoffs
+before integrating. If a supported path cannot provide independent accounting, keep that scope blocked and return
+the exact route to planning. A group, an environment token or a pytest finalizer alone cannot stand in for
+membership and cleanup. No system broker or per-checkout fallback is part of the approved model.
+
+No admission or other executable source changed. `act-admission/2`, `fresh-windows/4`, `optional-engines/4` and
+`optional-engines-assets/1` retain their semantics. A future POSIX contract needs explicit authority and process facts,
+platform-aware validation at all writers and readers (admission, supervisor, routine context, runstore and evidence
+ledger), preserved Windows /2 validation, and refusals for missing or contradictory facts on both platforms.
+Never make pre-A5-M POSIX runs eligible. No Windows A5-M regression is triggered by this records-only checkpoint.
+If shared code changes later, preview a Windows focused selection of `test_heavyweight_admission.py`, the
+`test_9b2_*` admission-contract nodes of `test_verification_gate_contract.py`, that module's
+`test_phase_8_gate_routes_an_inert_runners_blocked_verdict`,
+`test_a_real_runner_copied_into_a_synthetic_tree_never_starts_inside_routine_verification` and
+`test_m4b_scaling_gate_routes_an_inert_runners_blocked_verdict`, and run quick. Expand the prefix into exact nodes
+from the reviewed diff before preview. The portable formal controls in this checkpoint exercise existing admission
+mismatch, expiry, unresolved cleanup and terminal-publication refusal. They establish no new POSIX admission.
+
+Native logs, inert drivers and final seals are retained under ignored `files/dev-work/p9r46/`. The native proof
+used only synthetic records and harmless processes, with no ACT desktop, engine, model, heavyweight or qualification
+execution.
+
+### Application-focused release verification manifest
+
+Run on one stabilized clean candidate. Preview every formal selection. Report exact SHA, Git tree, platform,
+interpreter/toolchain, scenario or native checklist, outputs, cleanup, sealed evidence and any candidate-bound
+qualifications separately. Reuse accepted behavior and native evidence only at its actual scope. Phase 8 native
+Windows/macOS records and Phase 6/7 migration and packaging records are starting evidence for targeted verification,
+with acceptance and candidate as indicated in [Handoff](../../md-instructions/Handoff.md). Revision 44's
+`2026-12-01_133907_focused_36f8` (1,179 passed, 79 approved skips) and the accepted Mac fixture chain cover routine
+behavior. Neither supplies exact-candidate runtime qualification.
+
+| Retained requirement | Accepted or reusable evidence | Shortest new verification | Platform | Effect of Windows deferral and current limitation |
+|---|---|---|---|---|
+| Normal launch, first-run defaults/Skip/Cancel, optional choice and consent | Phase 8 native setup/launch observations and routine controls. Revision 45 No-only | Double-click the final fresh supported distribution. Cover Kokoro default, refusal, all supported choices, license/size and unselected units absent. Reuse first extraction for later checks. | Both | Independent application route. Entire `fresh-windows/4` still BLOCKED, Mac clean-machine proof pending. |
+| Managed uv/Python, engine isolation, dependency/model integrity, locks and no unauthorized global installation | Lock pins and receipts, Phase 4–6 native setup/engine evidence, Revision 44 routine acceptance | In the same disposable roots record pinned stage 0, user/dev profile and engine interpreter/receipt/lock identity. Test one targeted package/native-library/model damage at the affected boundary. Check that access stays contained and take a persistent-write census (including Windows registry/PEP 514, global uv/pip and Mac Library paths) with no global installs. | Both | Normal integrity and consent can execute. Defer the exact six-voice boundary-sealed before/after readings and offline-only no-egress claim. |
+| Migration, relocation, setup/repair, verified cache reuse and honest incomplete-cache refusal | Phase 6 native migration/repair and Revision 44 cache/lease fixture evidence | Use one disposable v0.8.1 seed and two controlled cache states. Verify prefs/assets/outputs, move through a spaces/Unicode path, remove root and one engine env, repair only the target, retain free-space/path/permission refusal evidence and side effects. A complete verified cache reuses local content. In a deliberately incomplete cache decline acquisition and confirm no readiness/partial success, then recover with separately granted consent. | Both | Supported launch/repair demonstrates application-level behavior. Windows A repair, B scoped-stop/retry and C ordered cache-miss/refusal/recovery under OS denial are deferred. Proxy/settings/manual network isolation give no equivalent proof. |
+| Supported engines, consented acquisition, audiobook and chapters | Routine panel/worker/source controls and Phase 8 samples and timings (historical candidates) | Same candidate through TTS panel: Kokoro default on both, supported Chatterbox Turbo and OmniVoice on both, Qwen3 preset and clone on Windows, Edge with its authorized network. Use small representative multi-chapter input and supported voices/settings; record worker/accelerator, decoded audio, chapter boundaries, atomic publication, Pause/Cancel/Retry and listening. Do optional acquisition once per needed unit with consent. | Both, supported engines only | Functional smoke and owner listening independent. Six strict offline samples, their full protected readings and scenario PASS deferred; OmniVoice is outside that Windows six-voice recipe. |
+| Ownership, interrupted/canceled or competing launch, preservation and atomic output | 9B-1/9A-02 Windows ownership scope and accepted routine Mac controls | Final full native journeys for orderly/forced shutdown, concurrency, lock/repair interruption and existing output safety. In the admitted Mac full pytest stage require the exact first-run force-quit node to execute. Confirm the owned processes ended and unrelated/previous outputs survived. | Both | Independent of Windows offline boundary. Mac currently BLOCKED on A5-M; Windows production initialization and actual runs pending. |
+| Non-TTS panels, conversion and M4B | Accepted routine coverage and Phase 8 native smoke; current Mac seeking fallback control | Use full gate's actual media journeys with short disposable inputs for MP3 Tool, M4B Converter, M4B Maker, Metadata Editor and Cover Resizer. Verify audio decode, chapter/tag/cover output and safe cancellation/overwrite. Cover the Mac pinned build and the 17 continuous-route nodes below. | Both | Independent of Windows boundary. Mac build qualification requires an approved native measurement path and A5-M. |
+| Deterministic official archives and GitHub source ZIP | Phase 7 builder/extraction behavior and source contracts | Final pair from one frozen commit, two independent same-toolchain builds, identical hashes/members/modes, extraction and double-click per platform, official and source ZIP with no reliance on Git/system Python/system uv. Check version/locks/assets, quarantine/MOTW instructions and exclusion of private/development/runtime files. | Both | Independent packager and user launch. Archive binding within `fresh-windows/4` remains deferred; source and official archive checks remain required. |
+
+**Gate semantics.** `helpers/execution_plan.full_plan` runs the whole release partition and lists platform-specific
+named scenarios as separate obligations. `verify.py` records them as pending in the full result. A separately invoked
+qualification records its own BLOCKED scenario check or verdict, which satisfies nothing. A BLOCKED mandatory native
+journey or other required in-full stage prevents that full PASS; it cannot be omitted. A full partition PASS by itself
+does not satisfy a separate scenario or make the release ready. `--mode qualification --journey` is plan-only, and
+focused mode declines direct heavyweight selection. The smallest current route is one complete admitted full per
+platform, one run of each still-required runnable named scenario, and the signed application-specific residuals
+through the normal launchers/tools. Keep those manual observations distinct from scenario evidence. No bypass via
+`fresh_copy.py`, `panel_run.py` or the recipes' internal functions.
+
+**HOME-MacOS order.**
+
+1. Review the POSIX ownership handoff and evidence design, run the finite inert controls, and independently accept A5-M
+   before owner-run `verify.py --admission-init`. Confirm native tool/desktop prerequisites without granting new system
+   permissions implicitly. Resolve the Riedl 9.0.1 pair's continuous-route qualification before the first full when
+   practicable. `m4b-scaling` is Windows-registered and its current measurement driver is Windows Job-based. Return
+   to planning for the smallest Darwin build-specific equivalent with pinned fixture/reference digests, the existing
+   scale budgets and measured ownership, safe interruption and output preservation. Independently accept those results
+   before changing the qualified-build registry. The existing seeking fallback is valid. It does not close these proofs.
+2. On the frozen candidate preview `verify.py --mode full --platform macos --plan`, then run it once with the owner
+   authorizing its displayed scope at the console. Require the native acceptance matrix and
+   `test_first_run_setup_ownership.py::test_force_quitting_the_first_run_window_ends_its_worker_pip_and_helper`,
+   the real Kokoro tests where applicable, and `test_omnivoice_phase1.py::test_real_clone_proof` where required.
+   Reconcile all 17 prior `test_m4b_continuous.py` setup-error IDs against observed execution and PASS. If a later
+   build-registration correction alone requires an affected rerun, use the exact focused node selection
+   below and the existing reconciliation rules. Preserve any earlier failed stage.
+3. Group the remaining native work into one desktop assignment. Preview and owner-authorize the named
+   `macos-native-dialogs`, `macos-visual` and `macos-kx10` scenarios separately where the applicable exact-candidate
+   evidence remains owed. Follow the signed `fresh-macos` procedure on REAL CLEAN Apple Silicon for the final
+   archive. HOME-MacOS can perform the developer Mac checks but cannot supply that evidence class. Complete the
+   engine and media residuals above on disposable copies and retain owner listening, visual decisions and
+   candidate-named manual journey records.
+
+The exact Mac continuous-route IDs are below. Use these node suffixes after `files/tests/test_m4b_continuous.py::`
+for an affected focused rerun where eligible.
+
+```text
+test_ffmpeg_selects_by_the_half_up_rule_at_ties_and_neighbours_overlap_or_gap[overlap]
+test_ffmpeg_selects_by_the_half_up_rule_at_ties_and_neighbours_overlap_or_gap[gap]
+test_the_packet_scan_proves_a_real_book_and_its_total
+test_both_routes_write_the_same_bytes_in_every_metadata_mode[preserve]
+test_both_routes_write_the_same_bytes_in_every_metadata_mode[replace]
+test_both_routes_write_the_same_bytes_in_every_metadata_mode[strip]
+test_both_routes_write_the_same_bytes_for_each_qualified_stream_shape[noelst]
+test_both_routes_write_the_same_bytes_for_each_qualified_stream_shape[mono22k]
+test_both_routes_write_the_same_bytes_for_each_qualified_stream_shape[s48k]
+test_a_rate_lame_does_not_take_keeps_the_seeking_route
+test_two_copies_of_one_book_get_numbered_folders_on_the_continuous_route
+test_a_killed_process_fails_its_book_and_retry_repeats_it_exactly[decoder]
+test_a_killed_process_fails_its_book_and_retry_repeats_it_exactly[encoder]
+test_cancel_during_a_late_chapter_reaps_both_processes_and_keeps_the_finished_book
+test_pause_between_chapters_then_resume_gives_the_same_bytes
+test_an_occupied_destination_fails_the_book_and_foreign_files_are_left_alone
+test_a_book_whose_audio_is_damaged_fails_on_the_continuous_route_without_publishing
+```
+
+**HOME-PC order.**
+
+1. Owner initializes existing Windows admission at the D-1 console with `verify.py --admission-init`. No Windows
+   code regression is owed from Revision 46. If later shared A5-M work changes the Windows admission path, run the
+   focused regression above before native work. Reuse Revision 44 and Phase 9B-2 accepted scope.
+2. Preview `verify.py --mode full --platform windows --plan`, then run the complete partition once with owner
+   confirmation. Use its native journeys for Windows process/output, real media and setup choice coverage.
+   Preview and owner-authorize `verify.py --mode qualification --scenario edge-low-memory --network online-edge`
+   and `verify.py --mode qualification --scenario m4b-scaling` for still-owed candidate-bound Windows scenario
+   evidence. Preserve their declared toolchain and budget prerequisites.
+3. In the same assignment use the real Windows launchers and panels for the application-matrix residuals
+   above, including consented clean setup and recovery, cache refusal, migration, relocation, supported
+   Kokoro/Chatterbox/Qwen3/OmniVoice and all tools. Retain candidate and process/output observations with the
+   actual tested coverage and owner listening. Record `fresh-windows/4` and `optional-engines/4` as BLOCKED,
+   with strict evidence deferred to v0.9.0. Running them merely to repeat the same refusal is unnecessary.
+   The Windows offline protections stay in force.
+
+**Phase 9C and merge.** Use one independent review of the stabilized candidate and its actual evidence, with a
+material-change diff from accepted checkpoints. Close or return release-critical failures. Prepare the final
+deterministic archives early enough to run exact archive extraction and REAL CLEAN acceptance, subject to a
+separate authorized assignment. Reconcile checks, approvals, archive hashes, deferred scenarios, manual owner
+evidence and eligible reruns in `agent-review.md` and the release-history record. The plan's release-readiness
+criteria allow the explicitly deferred Windows qualification limitation. A consumer requiring both named scenario
+PASSes can expect no complete qualification PASS in v0.8.2. Any request for an automated release verdict with that
+scope would need a separately reviewed release-scope contract in planning. The present gate is unchanged. Owner
+decisions still include native run authorizations, the REAL CLEAN machine, subjective listening and visual
+sign-off, and explicit fast-forward or other approved merge into `master`. An M4B fallback-only release requires
+a separate scope decision. Tag and publication require separate authorization.

@@ -1,6 +1,7 @@
 # Audiobook Creation Tool — v0.8.2 Developer Experience Upgrade
 
 > Active implementation plan. Authoritative location since v0.8.2 Phase 0A: `files/plans/Developer-Experience-Upgrade.md` (moved from `md-instructions/`; no other active copy exists).
+> **Revision 46 (2026-12-01, accelerated release closeout):** Windows strict offline boundary, B2, AppContainer feasibility and dependent proof move to v0.9.0 by owner decision. Both named scenarios stay BLOCKED. Independent review closes 9A-04 at tested desktop scope and accepts the exact Darwin rule. A5-M's native filesystem primitives passed, but detached-process cleanup is unproved through supported heavyweight paths. macOS admission stays BLOCKED. [Disposition and release manifest](ACT-v0.8.2-Phase9A-Review.md#phase-9-accelerated-release-closeout-and-macos-admission-revision-46)
 > **Revision 45 (2026-12-01, macOS Darwin confirmation and native 9A-04 investigation):** The exact Darwin work-area rule is confirmed natively (focused PASS with exactly its two skips). The native No-only consent investigation did not reproduce 9A-04 in the tested configuration: the real dialog was fully inside the work area, the owner's No returned False and was cached, and nothing was downloaded. No production change. Closure awaits planning and independent review. [Disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-darwin-confirmation-and-native-9a-04-consent-investigation-revision-45)
 > **Revision 44 (2026-12-01, Windows routine closeout):** Codex independently accepts the 24 Revision 43 fixture corrections. The consolidated HOME-PC regression passed at routine scope. The exact Darwin work-area skip policy awaits its three-node native Mac confirmation during the next authorized assignment. Finding 9A-03 remains OPEN for 17 M4B continuous-route proofs and native first-run force quit. [Windows disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-windows-routine-closeout-revision-44)
 > **Revision 43 (2026-12-01, Phase 9 macOS routine fixture completion):** Codex's spaCy ownership correction (`43f1d08`) is independently accepted at macOS routine scope, with no material defect and no production change. All 24 residual cases pass after test-only corrections (`88f8904`), completing the identified routine fixture campaign at macOS implementation scope; it awaits Codex's independent review and the consolidated 16-module HOME-PC regression (NOT RUN). Finding 9A-03 remains OPEN (17 M4B continuous-route proofs, native force quit). See [the disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-routine-fixture-completion-and-independent-spacy-review-revision-43).
@@ -1811,6 +1812,21 @@ full-screen Space showed the dialog opening unseen on the desktop Space, which i
 Finding 9A-03 remains open for the 17 M4B proofs and native force quit. The owner's A5-M decision (same-UID
 limitation versus a root-controlled parent) is next. Return to planning.
 
+#### Phase 9 accelerated release closeout and macOS admission (Revision 46)
+
+The v0.8.2 release scope defers Windows OS-enforced offline-boundary feasibility and implementation, AppContainer
+(the isolated peer and portable Zig prerequisite included), boundary lifecycle integration, desktop-route B2 and the
+strict proofs they enable. The production paths, refusal checks and both Windows BLOCKED scenario outcomes stand.
+Use the permanent [owner decision](../../md-instructions/Decisions.md#2026-12-01--v082-revision-46-release-scope-and-a5-m-authority)
+to resume the deferred work in v0.9.0. Definitive source and acceptance references are recorded there.
+
+Revision 45's native consent and exact Darwin evidence are independently accepted. Close 9A-04 at the tested desktop
+scope. Keep the full-screen Spaces observation, the ACT72-076 limitation and the historical Revision 43 FAIL.
+The 298-case routine campaign retains cross-platform acceptance. The approved A5-M location passed the native inert
+filesystem tests. Detached process accounting prevents integration and needs planning review. macOS heavyweight
+admission stays BLOCKED. The force-quit node and the 17 M4B proofs still hold 9A-03 open. No qualification ran.
+[Detailed disposition and remaining platform selections](ACT-v0.8.2-Phase9A-Review.md#phase-9-accelerated-release-closeout-and-macos-admission-revision-46)
+
 ## Native acceptance matrix
 
 Run on both Windows and Apple Silicon macOS unless marked N/A; only platform-supported engines. Disposable installations and repeatable procedures; automated wherever feasible, actual evidence on the native machine. Group scenarios to avoid redundant downloads while keeping cold vs warm distinctions. Expensive/native/desktop runs require owner authorization; no global security changes or real destructive tests without consent.
@@ -1823,7 +1839,7 @@ Run on both Windows and Apple Silicon macOS unless marked N/A; only platform-sup
 | Legacy v0.8.1 migration | Preserve models/prefs/outputs, recoverable prior env, consent shown for any re-download, no duplicate long-term GBs; failed/interrupted migration recovers |
 | Deleted root `.venv` and individual engine env | Recreate from local cache when complete; preserve unaffected models/engine readiness or accurately restore them; nested engines preserved or accurately restored |
 | Damaged installed Python/dependency/native library/model and cache | Detect; targeted bounded repair; invalid receipts not accepted; cache corruption cannot silently poison healthy engines |
-| Offline complete and incomplete cache | Repair succeeds with sufficient verified artifacts; otherwise actionable BLOCKED state, no unauthorized traffic |
+| Offline complete and incomplete cache | Repair reuses sufficient verified artifacts. Incomplete cache takes the actionable refusal path without unauthorized acquisition or false readiness. The strict Windows native descendant egress proofs are deferred to v0.9.0 and their scenario outcomes remain BLOCKED. |
 | Interrupt/cancel/competing launch | Owned process tree stopped, no partial success, lock/recovery and atomic publication correct; Kokoro/Chatterbox Cancel preemptive in the worker |
 | Relocation, paths with spaces/Unicode, long paths | Recreate invalid absolute paths; Windows UTF-16 boundary on/off (N/A on macOS); no silent external fallback |
 | Disk full, permissions, read-only/quarantine | Preflight/fail safely, preserve existing good data; real OS settings only with consent; verified GUI/security guides |
@@ -1840,9 +1856,9 @@ Run on both Windows and Apple Silicon macOS unless marked N/A; only platform-sup
 - uv-based runtime fully repository-contained (no registry/user-dir writes), pinned verified executable/Python/locks, explicit supported platform/accelerator profiles, separate heavyweight envs, shared cache and reliable offline-first targeted repair/migration/relocation; all existing engine families supported on the same platforms with the same behaviour, no active legacy pip installers or open transitional seams. No user-visible workflow regression; measured setup/repair/launch and engine performance recorded; meaningful regressions resolved or explicitly accepted if non-material.
 - Concise README with accurate platform/security guidance, real native screenshots and safe optional commands; both source ZIP and official Windows/macOS distributions validated and deterministic. All locally existing versions preserved in root `dist/`; builder cannot silently overwrite or leak development/runtime data. Final archives and evidence refer to the final candidate. Missing historical archives reported, not fabricated.
 - Classified historical cleanup and automated retention verified; no deletion of protected/unknown/active material; reclaimed space and retained evidence reported; no Git history rewrite.
-- Native Windows and Apple Silicon macOS acceptance matrix and required release/qualification scope satisfied with trustworthy current candidate evidence. Initial full gate(s) explicitly authorized; small remediation uses validated affected-check reruns and stage reconciliation. Single-run vs composite evidence clearly distinguished. No unverified platform claim. Owner-only listening/security/hardware steps completed or explicitly documented as pending/blocking.
+- Native Windows and Apple Silicon macOS application matrix and all in-scope qualifications satisfied with trustworthy current candidate evidence. The strict Windows boundary-dependent qualifications are the explicit Revision 46 limitation, with both scenario verdicts BLOCKED and no implication of a complete qualification PASS. Initial full gate(s) explicitly authorized; small remediation uses validated affected-check reruns and stage reconciliation. Single-run vs composite evidence clearly distinguished. No unverified platform claim. Owner-only listening/security/hardware steps completed or explicitly documented as pending/blocking.
 - Fresh Codex independent review complete; all critical/high findings, material regressions, supported-platform packaging failures and verification/safety integrity defects resolved and independently reverified; lower-risk limitations documented and owner-accepted where required. No agent self-approval substituted for independent review. `agent-review.md` and release-history record complete; final evidence manifest lists new/reused/invalidated results, native platforms, archive hashes and limitations.
-- Final verdict `READY FOR OWNER APPROVAL` only if all above are satisfied; otherwise explicit FAIL/BLOCKED and next action. Stop for separate explicit owner authorization to merge into `master` (and separately for tag/publication).
+- Final verdict `READY FOR OWNER APPROVAL` only if all above are satisfied; otherwise explicit FAIL/BLOCKED and next action. Stop for separate explicit owner authorization to merge into `master` (and separately for tag/publication). Phase 9C reconciles the stabilized candidate in one review using the Revision 46 manifest, the final deterministic archive and extraction proofs, and the owner acceptance record.
 
 ## Requirement traceability
 

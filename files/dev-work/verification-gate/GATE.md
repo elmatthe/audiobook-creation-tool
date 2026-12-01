@@ -127,6 +127,16 @@ weighs committed and interrupted records, verifies the exact global jobs, and re
 cannot resolve a suspended launch whose assignment or cleanup was never proved. `--status --require-current` and `--evidence`
 require `act-admission/2` for a current heavyweight PASS. Earlier records keep their historical semantics. macOS heavyweight
 admission remains BLOCKED pending A5-M. Phase 9B-2 and finding 9A-07 are independently closed at Windows source and inert-verification scope.
+Revision 46 confirms the approved macOS location's native inert lock and process-crash primitives. A stage process group
+does not account for intentional separate-session descendants. Production macOS admission remains unavailable pending a
+reviewed ownership handoff and independent cleanup proof. [Disposition](../../plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-accelerated-release-closeout-and-macos-admission-revision-46)
+
+The owner deferred the Windows OS-enforced offline boundary, AppContainer feasibility, lifecycle, B2 and the dependent
+strict qualification evidence to v0.9.0. The real `fresh-windows/4` and `optional-engines/4` scenarios remain BLOCKED.
+The full gate runs its entire native/routine partition and reports separate qualification obligations as pending. A
+required in-full stage that is BLOCKED still prevents a full PASS. Separate Windows scenario refusals satisfy nothing.
+Normal application checks continue through supported launchers and admitted gate entrypoints with their exact scope
+recorded. [Release verification manifest](../../plans/ACT-v0.8.2-Phase9A-Review.md#application-focused-release-verification-manifest)
 
 Routine scenario fixtures run a declared, byte-matching recipe at one of four exact runner paths. The recipe records its
 actual arguments for the five Phase 8 routing cases and the M4B scaling case. Their BLOCKED reasons come from test data.

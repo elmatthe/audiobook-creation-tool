@@ -6,21 +6,18 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
-- **Date** 2026-12-01
-- **Agent and machine** Claude Code on HOME-MacOS. Routine verification and the native consent experiment use the new owned offline clone under `files/dev-work/p9r45/`.
-- **Branch and reviewed base** `0.8.2` from `cd56a975a6f4a542198de9950780536c03272d0a` (Revision 44). Records only; no production change.
-- **Status** The exact Darwin work-area rule is confirmed natively. The 9A-04 No-only experiment did not reproduce the suspected placement defect: the real consent dialog was fully inside the work area, the owner's No returned False and was cached, and nothing was downloaded. Closure awaits planning and independent review.
-- **Verification** Darwin focused `2026-12-01_135456_focused_9a22` PASS (14 passed, the two approved skips). The final focused (three Darwin nodes plus three consent controls) and quick IDs are reported outside the records commit. Desktop evidence is kept separately and is not a gate result. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-darwin-confirmation-and-native-9a-04-consent-investigation-revision-45)
-- **Active plan** [Developer Experience Upgrade, Revision 45](../files/plans/Developer-Experience-Upgrade.md#phase-9-macos-darwin-confirmation-and-native-9a-04-investigation-revision-45).
-- **Next action** Planning review: 9A-04 closure, and the owner's A5-M decision (same-UID limitation versus a root-controlled parent), then the inert A5-M native proof.
-- **Blocked** Both named Windows scenarios and macOS heavyweight admission. Windows production admission remains uninitialized. Native qualification and real full verification are NOT RUN. AppContainer remains deferred.
+- **Date and machine** 2026-12-01, Codex on HOME-MacOS. Owned outbound-denied dev clone and inert evidence in `files/dev-work/p9r46/`.
+- **Branch and reviewed base** `0.8.2` from `708bf23d6afc246a8cd9f050fec893056a5714df` (Revision 45). Records only.
+- **Status** Windows offline boundary, AppContainer and Zig, boundary lifecycle, B2 and dependent strict evidence move to v0.9.0. Both scenarios remain BLOCKED. 9A-04 closes for the observed macOS desktop scope; retain the full-screen VS Code observation and desktop-Space workaround. The exact Darwin policy is independently confirmed. ACT72-076 remains open.
+- **Admission** Native APFS lock and process-crash records passed inert controls. The current POSIX gate reported clean with an owned separate-session child still running. A5-M integration is withheld pending an explicit ownership handoff. Windows source and inert acceptance stands and production initialization is owner-run.
+- **Verification** Targeted routine focused and quick use the final records commit. The run IDs and exact-current readbacks are reported outside that commit. Native qualification and real full verification remain NOT RUN.
+- **Next action** Review the bounded A5-M ownership change and the Darwin-specific M4B build qualification route. Use the consolidated application verification manifest for both native assignments and Phase 9C. [Revision 46 disposition and manifest](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-accelerated-release-closeout-and-macos-admission-revision-46)
 
 ## In Progress
 
-**Finding 9A-03 remains OPEN.** The identified routine implementation campaign reached cross-platform routine acceptance.
-Revision 45 confirmed the exact Darwin policy natively. The 17 M4B continuous-route
-proofs and native first-run force-quit test remain due. 9A-05 remains closed at native macOS routine scope.
-Phase 9B-1 remains closed. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-windows-routine-closeout-revision-44)
+**Finding 9A-03 remains OPEN** for the 17 M4B continuous-route proofs and the native first-run force-quit test.
+The identified 298-case routine campaign reached cross-platform acceptance. 9A-05 stays closed at native macOS
+routine scope. The Revision 43 historical FAIL remains. Phase 9B-1 stays closed at its accepted scope.
 
 **Phase 9B-2 is closed at Windows source and inert-verification scope.** The owner-approved test contracts now verify inert routing and retained BLOCKED evidence with separate real-runner refusal. The act-admission/2 evidence contract and the Phase 9B-1 contracts stand. [Independent closure](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-2-test-contract-closure)
 

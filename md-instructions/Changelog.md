@@ -31,6 +31,12 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Phase 9 accelerated release closeout (Revision 46, 2026-12-01)**
+- The owner deferred strict Windows offline qualification, AppContainer feasibility and the desktop-route boundary
+  integration to v0.9.0. Both scenarios remain blocked. Independent review accepted the exact Darwin skip rule and closed
+  the consent clipping finding in the tested desktop configuration. A separate-session cleanup gap keeps macOS
+  heavyweight admission blocked. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-accelerated-release-closeout-and-macos-admission-revision-46)
+
 **Phase 9 macOS independent disposition and spaCy ownership (Revision 42, 2026-12-01)**
 - Independently accepted 98 fixture corrections. The acquisition unit now checks that uv will use this copy's Kokoro
   interpreter before fetching the spaCy wheel and again before installation under the runtime-use lock. Both original

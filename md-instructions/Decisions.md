@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-01 — v0.8.2 Revision 46 release scope and A5-M authority. Strict Windows boundary-dependent qualification moves to v0.9.0.
 - 2026-12-01 — v0.8.2 Phase 9 Revision 42: Option B keeps interpreter ownership at the spaCy acquisition boundary.
 - 2026-11-30 — v0.8.2 Phase 9 macOS remediation: AppContainer deferral, portable Zig, the offline verification clone and the dialog-containment skip rule.
 - 2026-11-29 — v0.8.2 Phase 9B-1F owner decisions on strict Windows offline qualification.
@@ -132,6 +133,50 @@ interpreter selected for uv. It checks before wheel acquisition and again under 
 installation. Identity can be checked before a readiness receipt exists. The two original POSIX-link scenarios keep
 their intent, IDs and Windows skip. The 24 residual fixture cases and other native obligations stay with planning.
 Signed by the owner, recorded by Codex. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-independent-disposition-and-spacy-ownership-revision-42)
+
+## 2026-12-01 — v0.8.2 Revision 46 release scope and A5-M authority
+
+The owner directed: “Save the Windows offline boundary and B2 to be deferred until v0.9.0. For now, just make sure all other components of the application are working without issue. I want to merge ASAP.”
+
+**Forward work for v0.9.0.** Defer the Windows OS-enforced offline-boundary feasibility and implementation,
+the AppContainer experiment (with its isolated peer and separately authorized portable Zig acquisition), the
+boundary lifecycle, 9B-1F-B2 and the strict proofs that require those mechanisms. The approval covers timing only.
+Keep the existing Windows production protections, supported application behavior and developer qualification seams.
+Both `fresh-windows/4` and `optional-engines/4` remain BLOCKED as complete scenarios. Native setup, repair,
+migration, relocation, cache refusal, engine functionality and the rest of the application matrix remain in scope.
+No proxy, disconnected-host or Python audit-hook substitute supplies the missing OS denial.
+
+Resume with these exact source and acceptance requirements, even after the v0.8.2 plans are retired:
+
+1. **Feasibility.** Follow “Approved direction and exact proposed AppContainer feasibility attempt” in
+   `git show 708bf23:files/plans/ACT-v0.8.2-Phase9A-Review.md`. Await the existing isolated peer and separate
+   execution authority. Use that record's non-elevated zero-capability disposable profile, confined grants,
+   suspended Job-backed native probe, reachable direct and relay controls, IPv4/IPv6 and applicable datagrams,
+   native descendant denial, explicit deadlines and verified cleanup. The 2026-11-30 decision below records Zig.
+2. **Boundary lifecycle, then B2.** Compose the independently accepted native boundary with the outer and per-step
+   owned Jobs and admission. In `qualification/common.py` keep the `OfflineBoundary.prove/wrap` seam, with bounded
+   setup, held ownership, teardown and recovery that refuses unresolved cleanup. Prove compatibility of the actual
+   runtime and desktop launch paths without production AppContainer dependencies or broad grants. The same pinned
+   review's “Group B” names 9B-1F-B2: include `fresh_windows.Fresh.launch_and_close`, the actual window, its
+   interpreter and descendants in verified native denial and ownership. Preserve the owned HWND check and cover
+   every strict offline path, including seed, environment probes, A repair, B and C.
+3. **Strict evidence.** After independent boundary and B2 acceptance, separately authorize both exact candidate
+   scenarios. Use the versioned `pass_requires.exact` contracts in
+   `git show 708bf23:files/dev-work/verification-gate/verification.json` and the kept `scenario_semantics.py` validators.
+   Fresh Windows needs the complete A/B/C sequence, operation-bound stop, ready and refusal states, cleanup
+   and archive identity. Optional engines needs all six named samples, production readiness, held before/after
+   protected identities and SHA-256, and the exact verified inventory (historically estimated at 38 files plus
+   conditionals under the 2026-11-29 decision below). The separately consented online arms remain distinct.
+
+**A5-M.** The owner approves `/Users/Shared/ACT-Dev/heavyweight-admission` for one developer UID, cooperating
+agents, local APFS, fixed directory identity, a nonblocking held descriptor flock and durable unresolved and
+terminal records. Assume no protection against hostile same-UID activity. Detect observable substitutions and
+fail closed on uncertain process ownership, recovery or cleanup. No elevated or privileged broker is authorized.
+The native lock and crash-record experiments passed at their scope. Current stage and detached descendant accounting
+cannot establish the necessary cleanup, so implementation returns to planning. Production initialization is owner-run
+after independent review. [Revision 46 disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-accelerated-release-closeout-and-macos-admission-revision-46)
+
+Signed by the owner (scope and trust decisions), recorded by Codex.
 
 ## 2026-11-30 — v0.8.2 Phase 9 macOS remediation: AppContainer deferral, portable Zig, the offline verification clone and the dialog-containment skip rule
 
