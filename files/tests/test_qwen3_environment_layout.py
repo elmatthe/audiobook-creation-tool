@@ -26,7 +26,7 @@ from shared import venv_layout as vl
 from tts import qwen3_runtime as rt
 from tts import qwen3_setup as su
 
-from test_qwen3_runtime import make_junction, sandbox  # noqa: F401  (the sandbox fixture)
+from test_qwen3_runtime import HOST_PLATFORM, make_junction, sandbox  # noqa: F401  (the sandbox fixture)
 
 windows_only = pytest.mark.skipif(sys.platform != "win32", reason="junctions are a Windows mechanism")
 
@@ -50,8 +50,17 @@ def make_venv(path: Path) -> Path:
 
 
 def run_in(env_dir: Path, code: str, environ: dict | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run([str(vl.interpreter(env_dir)), "-c", code], capture_output=True, text=True,
+    return subprocess.run([str(host_interpreter(env_dir)), "-c", code], capture_output=True, text=True,
                           env=_clean_environ() if environ is None else environ, timeout=60)
+
+
+def host_interpreter(env_dir: Path) -> Path:
+    """The interpreter of a real environment :func:`make_venv` built: laid out by this host's own ``venv``, so found by
+    ``venv_layout.interpreter`` under the platform this process really runs on, even inside the sandbox's Windows
+    answer (which the worker environment under test still gets)."""
+    with pytest.MonkeyPatch.context() as host:
+        host.setattr(sys, "platform", HOST_PLATFORM)
+        return vl.interpreter(env_dir)
 
 
 def probe(env_dir: Path, environ: dict | None = None) -> dict:
@@ -71,7 +80,8 @@ def rename(source: Path, destination: Path) -> None:
 
 
 def site_packages(env_dir: Path) -> Path:
-    return env_dir / ("Lib" if sys.platform == "win32" else f"lib/python{sys.version_info[0]}.{sys.version_info[1]}") \
+    """A real environment's own packages folder, in this host's layout (see :func:`host_interpreter`)."""
+    return env_dir / ("Lib" if HOST_PLATFORM == "win32" else f"lib/python{sys.version_info[0]}.{sys.version_info[1]}") \
         / "site-packages"
 
 

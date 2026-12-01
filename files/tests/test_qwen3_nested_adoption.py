@@ -439,7 +439,15 @@ _INSTALLER = textwrap.dedent("""
     import json, os, sys
     from pathlib import Path
     sys.path.insert(0, sys.argv[1])
-    root, base, mode, guard = Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4], sys.argv[5]
+    root, base, mode, guard, policy = Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4], sys.argv[5], sys.argv[6]
+    if policy != sys.platform:  # the parent's sandbox answers another platform's policy for this copy: answer it too
+        sys.path.append(sys.argv[7])
+        import pytest
+        from test_qwen3_runtime import machine_guard_as_on_this_host, windows_file_locks_on_this_host
+        answered = pytest.MonkeyPatch()  # (the process ends with the install; nothing is undone)
+        answered.setattr(sys, "platform", policy)
+        windows_file_locks_on_this_host(answered)  # this host's real lock under the locks' Windows branch
+        machine_guard_as_on_this_host(answered)
     from shared import uv_runner
     from tts import qwen3_runtime as rt
     from tts import qwen3_setup as su
@@ -514,7 +522,15 @@ def first_install(env, sandbox, monkeypatch):
 
 
 def _installer_argv(sandbox: Path, base: Path, mode: str) -> list[str]:
-    return [sys.executable, "-c", _INSTALLER, str(SCRIPTS), str(sandbox), str(base), mode, rt.MACHINE_GUARD_NAME]
+    """The child installer is a fresh process: it inherits none of this process's monkeypatches. The sandbox built this
+    copy for the platform it answers (``sys.platform`` here: its managed Python, pinned uv and engine layout) and the
+    parent judges the result by that answer, so the child is told it and answers the same policy. On Windows that is
+    the child's own platform and nothing is supplied: real ``msvcrt`` locks and the real named mutex. Elsewhere the
+    child supplies, inside itself, the sandbox's own reviewed stand-ins (``test_qwen3_runtime``): ``msvcrt.locking``
+    backed by this host's real exclusive lock, which contends with the parent's and every probe's, and the machine
+    guard's host answer. Its stand-in uv identity and wheel size below are answered on every host."""
+    return [sys.executable, "-c", _INSTALLER, str(SCRIPTS), str(sandbox), str(base), mode, rt.MACHINE_GUARD_NAME,
+            sys.platform, str(Path(__file__).resolve().parent)]
 
 
 @contextlib.contextmanager
@@ -664,7 +680,9 @@ def test_the_worker_environment_drops_steering_variables_and_other_environments_
     own = venv_layout.interpreter(rt.venv_dir()).parent
     app = sandbox / ".venv" / "Scripts"
     app.mkdir()
-    system = r"C:\Windows\System32"
+    # A system folder of this host: ``PATH`` is split at this host's ``os.pathsep``, so a drive-letter entry is one
+    # entry only on Windows (where it stays the control) and is cut at its colon elsewhere.
+    system = r"C:\Windows\System32" if os.name == "nt" else "/usr/bin"
     path = os.pathsep.join([str(folders["foreign"]), system, str(app), "", str(folders["conda_bin"]),
                             f'"{folders["conda_root"]}"', str(folders["cuda"]), str(own), str(folders["conda_scripts"]),
                             str(folders["base"]), str(folders["base_scripts"])])

@@ -23,6 +23,7 @@ import base64
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -63,6 +64,20 @@ WHEEL_BYTES = sum(len(b) for b in WHEELS.values())
 MODEL_BYTES = sum(len(b) for b in MODEL_FILES.values())
 ENV_BYTES = 5_000  # the stand-in for the measured environment size
 MARGIN = osu.OMNIVOICE_DISK_MARGIN_BYTES
+
+
+def link_folder(link: Path, target: Path) -> None:
+    """*link* made a folder link to *target*: a junction on Windows (the link that needs no privilege), a symbolic link
+    elsewhere. Chosen by the real host (``os.name``), never by the sandbox's Windows answer: ``_winapi`` exists only on
+    Windows, and the app refuses either kind of link (``venv_layout.is_link``)."""
+    if os.name == "nt":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+
 #: v0.8.2 Phase 5B: the engine's uv project in the sandbox (tiny stand-ins; the real lock's parity is
 #: test_omnivoice_uv_project.py's).
 ENGINE_PYPROJECT = b'[project]\nname = "act-omnivoice-engine"\nversion = "0.0.0"\nrequires-python = "==3.12.*"\n'
@@ -444,17 +459,33 @@ def test_the_shipped_manifest_pins_every_wheel_and_model_file_exactly_as_phase_1
     assert ov.model_manifest_sha256().startswith("1fda8c175cb3")
 
 
-def test_the_pre_venv_estimate_is_the_manifest_upper_bound_and_proves_nothing():
-    data = osu.plan_to_json(osu.estimate([OV]))
-    assert component(data, OV)["readiness"] == proto.UNVERIFIED and data["upper_bound"]
-    assert data["acquire_units"] == [ENGINE, MODEL]
-    assert data["totals"]["download"] == fig(6_930_782_369, proto.MANIFEST)
-    assert data["totals"]["disk"] == fig(ov.engine_installed_bytes() + 3_267_467_171, proto.APPROXIMATE)
-    # uv unpacks the downloads in its own temporary folder before it copies them in: about the environment again
-    assert data["totals"]["temp"] == fig(ov.install_temp_bytes() + MARGIN, proto.APPROXIMATE)
-    assert client.estimate_texts([OV]) == {OV: "6.9 GB"}
-    assert data["disclosures"][OV]["summary"] and "checked before anything is downloaded" in data["hardware"]["omnivoice"]
-    assert unit(data, ENGINE)["source"] == osu.omnivoice_engine_source()
+#: What the pre-venv estimate must say a fresh install downloads on each supported platform: that platform's locked
+#: engine artifacts (the reviewed lock totals test_dependency_locks and test_omnivoice_uv_project pin, 88 packages on
+#: Windows and 86 on a Mac) plus the 11 model files (3,267,467,171 bytes), and the figure a person is shown.
+PRE_VENV_DOWNLOADS = {"win32": (3_663_315_198 + 3_267_467_171, "6.9 GB"),
+                      "darwin": (246_737_206 + 3_267_467_171, "3.5 GB")}
+
+
+def test_the_pre_venv_estimate_is_the_manifest_upper_bound_and_proves_nothing(monkeypatch):
+    """Asked as each supported platform in turn (``ov._system``), whatever this host is: each installs its own locked
+    set, so each has its own reviewed total (Windows' was the only one pinned here before)."""
+    monkeypatch.setattr(ov, "_machine", lambda: "arm64")  # a Mac is supported natively on Apple Silicon only
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: pytest.fail(f"the estimate started a process: {a}"))
+    assert PRE_VENV_DOWNLOADS["win32"][0] == 6_930_782_369  # the Windows figure this test always pinned
+    for system, (download, shown) in PRE_VENV_DOWNLOADS.items():
+        monkeypatch.setattr(ov, "_system", lambda system=system: system)
+        assert ov.lock_platform() == system and ov.platform_supported()
+        data = osu.plan_to_json(osu.estimate([OV]))
+        assert component(data, OV)["readiness"] == proto.UNVERIFIED and data["upper_bound"], system
+        assert data["acquire_units"] == [ENGINE, MODEL]
+        assert data["totals"]["download"] == fig(download, proto.MANIFEST), system
+        assert data["totals"]["disk"] == fig(ov.ENGINE_INSTALLED_BYTES[system] + 3_267_467_171, proto.APPROXIMATE)
+        # uv unpacks the downloads in its own temporary folder before it copies them in: about the environment again
+        assert data["totals"]["temp"] == fig(ov.ENGINE_INSTALLED_BYTES[system] + MARGIN, proto.APPROXIMATE), system
+        assert client.estimate_texts([OV]) == {OV: shown}, system
+        assert data["disclosures"][OV]["summary"] and \
+            "checked before anything is downloaded" in data["hardware"]["omnivoice"], system
+        assert unit(data, ENGINE)["source"] == osu.omnivoice_engine_source()
     assert osu.omnivoice_engine_source().startswith("uv-lock:scripts/tts/engines/omnivoice/uv.lock@sha256:")
 
 
@@ -631,14 +662,11 @@ def test_busy_locks_and_bad_recordings_are_reported_and_never_acquire(omni, monk
 def test_links_make_it_unverified_and_nothing_is_written_through_them(omni, tmp_path):
     outside = tmp_path / "outside-env"
     outside.mkdir()
-    if sys.platform == "win32":  # a junction needs no privilege, so this never skips on Windows
-        import _winapi
-
-        ov.venv_dir().parent.mkdir(parents=True, exist_ok=True)  # .venv/engines, inside the app's own environment
-        _winapi.CreateJunction(str(outside), str(ov.venv_dir()))
-    else:
-        ov.venv_dir().parent.mkdir(parents=True, exist_ok=True)
-        os.symlink(outside, ov.venv_dir(), target_is_directory=True)
+    ov.venv_dir().parent.mkdir(parents=True, exist_ok=True)
+    # A real junction on Windows (it needs no privilege, so this never skips there), a real symbolic link elsewhere:
+    # chosen by the real host, never by the sandbox's Windows answer (``_winapi`` exists only on Windows).
+    link_folder(ov.venv_dir(), outside)
+    assert venv_layout.is_link(ov.venv_dir())
     data = omni.plan()
     assert component(data, OV)["readiness"] == proto.UNVERIFIED and data["acquire_units"] == []
     assert ov.install_would_help() is False

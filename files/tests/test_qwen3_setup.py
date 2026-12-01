@@ -9,6 +9,7 @@ few bytes and every branch of the real code (resume, hash check, reuse, repair, 
 from __future__ import annotations
 
 import http.client
+import importlib
 import json
 import os
 import sys
@@ -27,6 +28,7 @@ from tts import qwen3_setup as su
 from test_qwen3_runtime import (  # noqa: F401  (the sandbox fixture and its builders)
     BASE_ONLY,
     CUSTOM_ONLY,
+    HOST_PLATFORM,
     TINY_FILES,
     install_environment,
     make_engine,
@@ -34,6 +36,20 @@ from test_qwen3_runtime import (  # noqa: F401  (the sandbox fixture and its bui
     install_model,
     sandbox,
 )
+
+
+def qwen3_synth_as_the_app_imports_it():
+    """``tts.qwen3_synth``, imported as the app imports it: under the platform this process really runs on.
+
+    The sandbox answers Windows for product policy, but ``qwen3_synth`` loads ``soundfile`` at import, and a native
+    library is found by the real platform, as in the app, whose ``sys.platform`` never changes. Imported cold inside the
+    simulation, ``soundfile`` looked for libsndfile the Windows way and reached ``shutil.which``'s Windows branch
+    (``_winapi``): these tests passed only after another module had imported it first. The policy answer resumes as soon
+    as the import is done, so the links, folders, locks and records under test are judged exactly as before; on Windows
+    nothing differs. (``test_optional_setup_acquisition.imported_as_on_this_host`` does the same for the other synths.)"""
+    with pytest.MonkeyPatch.context() as host:
+        host.setattr(sys, "platform", HOST_PLATFORM)
+        return importlib.import_module("tts.qwen3_synth")
 
 
 # --------------------------------------------------------------------------- #
@@ -1601,7 +1617,7 @@ def test_a_runtime_folder_that_is_a_link_is_refused_before_anything_is_written(s
     ("runtime", "write_state"), ("runtime", "take_lock"),
 ])
 def test_every_runtime_folder_the_app_creates_is_checked_for_links(sandbox, monkeypatch, linked, action):
-    from tts import qwen3_synth
+    qwen3_synth = qwen3_synth_as_the_app_imports_it()
 
     folders = {"runtime": rt.runtime_dir(), "jobs": rt.jobs_root(), "tmp": rt.tmp_root(), "cache": rt.cache_root()}
     actions = {
@@ -1616,7 +1632,7 @@ def test_every_runtime_folder_the_app_creates_is_checked_for_links(sandbox, monk
 
 
 def test_the_stale_job_cleanup_never_walks_into_a_linked_jobs_folder(sandbox, monkeypatch, tmp_path):
-    from tts import qwen3_synth
+    qwen3_synth = qwen3_synth_as_the_app_imports_it()
 
     elsewhere = tmp_path / "elsewhere"
     (elsewhere / "old-job").mkdir(parents=True)
@@ -1656,7 +1672,7 @@ def test_an_in_between_folder_that_is_a_link_is_caught(sandbox, monkeypatch):
 
 
 def test_the_failure_record_replaces_a_planted_link_instead_of_writing_through_it(sandbox, tmp_path):
-    from tts import qwen3_synth
+    qwen3_synth = qwen3_synth_as_the_app_imports_it()
 
     victim = tmp_path / "victim.txt"
     victim.write_text("precious", encoding="utf-8")

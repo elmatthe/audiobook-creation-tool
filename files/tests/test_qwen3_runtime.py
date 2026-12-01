@@ -7,6 +7,7 @@ and the transcripts; the conftest isolation guard proves no test touched the dev
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -912,15 +913,31 @@ time.sleep(120)
 
 def hold_in_another_process(path: Path):
     """Another process holding the lock. Started through the job-object spawner, so killing it kills the whole tree
-    (a Windows venv python is a launcher with a child, and the CHILD is what holds the lock)."""
+    (a Windows venv python is a launcher with a child, and the CHILD is what holds the lock).
+
+    The holder is a real process of this host, so it is started -- and :func:`stop_holder` ends it -- by this host's own
+    containment, whatever a sandbox answers for product policy: a Windows Job Object on Windows (unchanged), and on any
+    other host an owned process group whose start time is recorded. Inside the sandbox's Windows answer a Mac reached
+    the Job Object branch and failed at ``ctypes.WinDLL`` before any lock was held. The lock itself is not answered: the
+    holder takes this host's real lock in its own process, and the caller's refusal and the lock's release after the
+    holder is killed are decided by the operating system."""
     from tts import qwen3_process as qp
 
     import subprocess
 
-    proc = qp.spawn([sys.executable, "-c", HOLDER, str(Path(rt.__file__).resolve().parents[1]), str(path)],
-                    stdout=subprocess.PIPE, text=True)
+    with _as_this_host_contains_processes():
+        proc = qp.spawn([sys.executable, "-c", HOLDER, str(Path(rt.__file__).resolve().parents[1]), str(path)],
+                        stdout=subprocess.PIPE, text=True)
     assert proc.stdout.readline().strip() == "held"
     return proc
+
+
+@contextlib.contextmanager
+def _as_this_host_contains_processes():
+    """The real platform for process containment (spawn, kill, release); no change when nothing is simulated."""
+    with pytest.MonkeyPatch.context() as host:
+        host.setattr(sys, "platform", HOST_PLATFORM)
+        yield
 
 
 def stop_holder(proc, path: Path | None = None) -> None:
@@ -931,8 +948,9 @@ def stop_holder(proc, path: Path | None = None) -> None:
 
     from tts import qwen3_process as qp
 
-    qp.kill_tree(proc)
-    qp.release(proc)
+    with _as_this_host_contains_processes():  # ended by the containment that started it (hold_in_another_process)
+        qp.kill_tree(proc)
+        qp.release(proc)
     if path is not None:
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:

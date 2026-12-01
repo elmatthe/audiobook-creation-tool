@@ -50,7 +50,7 @@ from tts import optional_setup as osu
 from tts import qwen3_runtime as rt
 from tts import qwen3_setup as su
 from test_omnivoice_setup import (ENGINE, MODEL, MODEL_FILES, OV, PINS, WHEEL_BYTES, FakeGuard,  # noqa: F401
-                                  FakeRunner, Omni, make_env, omni)
+                                  FakeRunner, Omni, link_folder, make_env, omni)
 from test_omnivoice_synth import DLL_193, NETWORK_AT_IMPORT, PAGING_1455, SAC_4551, run_stack_worker
 from test_optional_tts_setup import (component, fig, probes_are_explicit, sandbox, tiny_assets, tripwire,  # noqa: F401
                                      unit, world)
@@ -116,18 +116,6 @@ def plant(parent: Path, parts: tuple[str, ...], marker: str) -> dict[str, str]:
     (child / "Scripts" / "python.exe").write_bytes(b"child interpreter " + marker.encode())
     (child / "Lib" / "site-packages" / "torch" / "weights.bin").write_bytes(marker.encode() * 4096)
     return _tree(child)
-
-
-def link_folder(link: Path, target: Path) -> None:
-    """*link* made a folder link to *target*: a junction on Windows (the link that needs no privilege), a symbolic link
-    elsewhere. Chosen by the real host (``os.name``), never by the sandbox's Windows answer: ``_winapi`` exists only on
-    Windows, and the app refuses either kind of link (``venv_layout.is_link``)."""
-    if os.name == "nt":
-        import _winapi
-
-        _winapi.CreateJunction(str(target), str(link))
-    else:
-        link.symlink_to(target, target_is_directory=True)
 
 
 def both_engines(parent: Path) -> tuple[dict, dict]:
