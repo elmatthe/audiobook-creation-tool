@@ -1535,6 +1535,26 @@ def _controlled_time(monkeypatch, **kwargs) -> _Clock:
     return clock
 
 
+def _windows_rename_retry(monkeypatch) -> None:
+    """Windows' bounded retry of a refused rename (WinError 5 or 32), applied where it acts: ``_replace_retrying``, which
+    both setting the venv aside and carrying held engines use, runs with ``bootstrap.IS_WINDOWS`` answering True.
+
+    ``IS_WINDOWS`` also chooses the venv's layout (``Scripts/python.exe`` or ``bin/python``) and switches on the repair's
+    long-path preflight, which reads this copy's real folder depth and the machine's registry (``winreg``; proved in
+    test_long_paths). Set for the whole test after the fixture had laid the venv out for this host, it made the repair
+    look for an interpreter that was not there and read a registry a Mac does not have, so the refusal injected at
+    ``os.replace`` was never reached. Here everything else the repair does stays this host's, and the injected refusal
+    meets exactly the Windows retry policy. On Windows nothing changes."""
+    retrying = bootstrap._replace_retrying
+
+    def with_the_windows_policy(*args, **kwargs):
+        with pytest.MonkeyPatch.context() as policy:
+            policy.setattr(bootstrap, "IS_WINDOWS", True)
+            return retrying(*args, **kwargs)
+
+    monkeypatch.setattr(bootstrap, "_replace_retrying", with_the_windows_policy)
+
+
 def _win_error(code: int | None) -> OSError:
     """A refusal carrying ``code`` as its Windows error, on any platform."""
     exc = PermissionError(13, "Access is denied")
@@ -1584,7 +1604,7 @@ def test_a_refused_aside_stops_the_replacement_before_anything_is_built(
         env, monkeypatch):
     """Scenario A, first-run ownership: the replace decision stands or nothing happens."""
     keepsake = _existing_venv(env)
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
+    _windows_rename_retry(monkeypatch)
     monkeypatch.setattr(bootstrap, "venv_is_valid", lambda: True)
     monkeypatch.setattr(bootstrap, "probe_venv", lambda py: _probe(tk=False))
     _versions(monkeypatch, venv=(3, 12), base=(3, 12))
@@ -1613,7 +1633,7 @@ def test_a_refused_aside_is_a_truthful_repair_failure(env, monkeypatch):
     reconciled into it and reported "rebuilt, with limits".
     """
     keepsake = _existing_venv(env)
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
+    _windows_rename_retry(monkeypatch)
     monkeypatch.setattr(bootstrap, "venv_is_valid", lambda: True)
     monkeypatch.setattr(bootstrap, "probe_venv", lambda py: _probe(version=(3, 10)))
     _versions(monkeypatch, venv=(3, 10), base=(3, 12))
@@ -1646,7 +1666,7 @@ def test_a_momentary_refusal_is_retried_and_the_replacement_goes_ahead(
         env, monkeypatch, code):
     """Scenario B: one refusal, then the same rename succeeds and the transaction runs."""
     keepsake = _existing_venv(env)
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
+    _windows_rename_retry(monkeypatch)
     monkeypatch.setattr(bootstrap, "find_suitable_python",
                         lambda log, prefer_tk=True: ["py", "-3.12"])
     monkeypatch.setattr(bootstrap, "_interp_version_argv", lambda argv: (3, 12))
@@ -1925,7 +1945,7 @@ def test_a_refused_aside_leaves_the_parent_and_its_engine_exactly_where_they_wer
     keepsake = _existing_venv(env)
     engine = _plant_engine(env.venv)
     _successful_repair_fakes(monkeypatch)
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
+    _windows_rename_retry(monkeypatch)
     _controlled_time(monkeypatch)
     _refusing_rename(monkeypatch, _always(5))
 
@@ -2086,7 +2106,7 @@ def test_a_refused_carry_keeps_the_old_folder_and_the_next_run_brings_the_engine
     engine = _plant_engine(env.venv)
     protected = _protected(env)
     _successful_repair_fakes(monkeypatch)
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
+    _windows_rename_retry(monkeypatch)
     _controlled_time(monkeypatch)
     with monkeypatch.context() as patch:
         attempts = _refusing_engine_rename(patch, _always(32))
@@ -2107,7 +2127,7 @@ def test_a_momentary_carry_refusal_is_retried_and_the_engine_still_comes_home(en
     aside = _interrupted_both(env)
     engine = _plant_engine(aside)
     monkeypatch.setattr(bootstrap, "probe_venv", lambda py: _probe())
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
+    _windows_rename_retry(monkeypatch)
     _controlled_time(monkeypatch)
     attempts = _refusing_engine_rename(monkeypatch, [_win_error(5)])
     log = _Log()
@@ -2121,7 +2141,7 @@ def test_a_carry_refusal_that_is_not_transient_is_not_retried(env, monkeypatch):
     aside = _interrupted_both(env)
     engine = _plant_engine(aside)
     monkeypatch.setattr(bootstrap, "probe_venv", lambda py: _probe())
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
+    _windows_rename_retry(monkeypatch)
     _controlled_time(monkeypatch)
     attempts = _refusing_engine_rename(monkeypatch, _always(1392))  # ERROR_FILE_CORRUPT
 

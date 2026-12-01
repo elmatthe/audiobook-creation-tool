@@ -118,6 +118,18 @@ def plant(parent: Path, parts: tuple[str, ...], marker: str) -> dict[str, str]:
     return _tree(child)
 
 
+def link_folder(link: Path, target: Path) -> None:
+    """*link* made a folder link to *target*: a junction on Windows (the link that needs no privilege), a symbolic link
+    elsewhere. Chosen by the real host (``os.name``), never by the sandbox's Windows answer: ``_winapi`` exists only on
+    Windows, and the app refuses either kind of link (``venv_layout.is_link``)."""
+    if os.name == "nt":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+
 def both_engines(parent: Path) -> tuple[dict, dict]:
     return plant(parent, QWEN3, "qwen3"), plant(parent, NESTED, "omnivoice")
 
@@ -1291,7 +1303,9 @@ def test_the_worker_s_search_path_keeps_its_own_folder_and_drops_the_parent_s_an
     (parent / "Scripts").mkdir(exist_ok=True)
     install_qwen3(omni.root)
     install_engine_environment(omni.root)  # v0.8.2 Phase 5A: Qwen3's own place beside .venv is dropped too
-    system = r"C:\Windows\System32"
+    # A folder of no Python environment, which must be kept. ``PATH`` is split with this host's own separator (";" on
+    # Windows, ":" elsewhere), so on a host other than Windows a drive-letter folder is not one entry: use the host's.
+    system = r"C:\Windows\System32" if os.name == "nt" else "/usr/bin"
     entries = [str(parent / "Scripts"), str(nested / "Scripts"), str(rt.nested_venv_dir() / "Scripts"),
                str(rt.engine_venv_dir() / "Scripts"), system]
     environment = ov.worker_environment({"PATH": os.pathsep.join(entries), "VIRTUAL_ENV": str(parent)})
@@ -1305,15 +1319,13 @@ def test_the_worker_s_search_path_keeps_its_own_folder_and_drops_the_parent_s_an
 def test_a_set_aside_folder_that_is_a_link_keeps_the_sibling_and_never_fails_the_finished_install(omni, tmp_path):
     """The engine is built, proved and recorded before the sibling is touched; a set-aside folder the app refuses to
     use (a junction to another drive) must leave the sibling where it is and the install a success, said plainly."""
-    import _winapi
-
     legacy = make_legacy(omni)
     omni.model()
     before = omni.tree(legacy)
     elsewhere = tmp_path / "another-drive"
     elsewhere.mkdir()
     ov.set_aside_root().parent.mkdir(parents=True, exist_ok=True)
-    _winapi.CreateJunction(str(elsewhere), str(ov.set_aside_root()))
+    link_folder(ov.set_aside_root(), elsewhere)
     said: list[str] = []
     shown = omni.plan()
     report = omni.acquirer().acquire(shown, osu.consent_for(shown), progress=lambda p: said.append(str(p.get("message"))),

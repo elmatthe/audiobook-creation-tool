@@ -12,6 +12,7 @@ import ast
 import dataclasses
 import errno
 import hashlib
+import importlib
 import json
 import os
 import sys
@@ -704,8 +705,21 @@ def fake_kokoro(monkeypatch):
     return built
 
 
+def imported_as_on_this_host(name: str) -> types.ModuleType:
+    """Production module *name*, imported as the app imports it: under the platform this process really runs on.
+
+    The sandbox answers Windows for product policy, but a native library a module loads at import is found by the
+    real platform, as in the app, whose ``sys.platform`` never changes. Imported inside the simulation, ``soundfile``
+    (``kokoro_synth``/``chatterbox_synth`` load it at import) looked for libsndfile the Windows way and, failing,
+    reached ``shutil.which``'s Windows branch, which needs ``_winapi``: these tests passed only after another module had
+    imported it first. The policy answer resumes as soon as the import is done; on Windows nothing differs."""
+    with pytest.MonkeyPatch.context() as host:
+        host.setattr(sys, "platform", HOST_PLATFORM)
+        return importlib.import_module(name)
+
+
 def test_a_kokoro_pipeline_is_built_from_the_verified_local_files_only(world, fake_kokoro, monkeypatch):
-    from tts import kokoro_synth
+    kokoro_synth = imported_as_on_this_host("tts.kokoro_synth")
 
     install_kokoro(world)
     monkeypatch.setattr(assets, "installed_version", lambda name: "3.8.0")
@@ -718,7 +732,7 @@ def test_a_kokoro_pipeline_is_built_from_the_verified_local_files_only(world, fa
 
 
 def test_a_missing_or_wrong_kokoro_file_is_refused_not_downloaded(world, fake_kokoro, monkeypatch):
-    from tts import kokoro_synth
+    kokoro_synth = imported_as_on_this_host("tts.kokoro_synth")
 
     monkeypatch.setattr(assets, "installed_version", lambda name: "3.8.0")
     with pytest.raises(assets.AssetsUnavailable, match="Nothing was downloaded"):
@@ -736,7 +750,7 @@ def test_a_missing_or_wrong_kokoro_file_is_refused_not_downloaded(world, fake_ko
 
 
 def test_a_missing_english_model_is_refused_before_misaki_could_pip_install_it(world, fake_kokoro, monkeypatch):
-    from tts import kokoro_synth
+    kokoro_synth = imported_as_on_this_host("tts.kokoro_synth")
 
     install_kokoro(world)
     downloads: list = []
@@ -751,7 +765,7 @@ def test_a_missing_english_model_is_refused_before_misaki_could_pip_install_it(w
 
 def test_a_refusal_is_not_mistaken_for_a_broken_engine(world, fake_kokoro, monkeypatch):
     """It is neither retried as a first-load Application Control block nor allowed to forget the dependency proof."""
-    from tts import kokoro_synth
+    kokoro_synth = imported_as_on_this_host("tts.kokoro_synth")
 
     forgotten: list = []
     monkeypatch.setattr(kokoro_synth, "_forget_kokoro_proof", lambda: forgotten.append(1))
@@ -772,7 +786,7 @@ def test_a_refusal_is_not_mistaken_for_a_broken_engine(world, fake_kokoro, monke
 
 
 def test_chatterbox_loads_from_the_verified_pinned_folder_never_from_pretrained(world, monkeypatch):
-    from tts import chatterbox_synth
+    chatterbox_synth = imported_as_on_this_host("tts.chatterbox_synth")
 
     calls: list = []
 
@@ -973,8 +987,10 @@ def test_cancel_during_a_transfer_keeps_the_partial_file_for_a_later_consented_r
     def add(self, count, message=""):
         original(self, count, message)
         trigger({"step": "download", "done": self.done})
-    import unittest.mock as mock
-    with mock.patch.object(osa._Meter, "add", add):
+    # Scoped to the cancelled install alone (``unittest.mock`` imported here, inside the sandbox's Windows answer, would
+    # load asyncio's Windows event loop, which needs ``_overlapped``).
+    with pytest.MonkeyPatch.context() as meter:
+        meter.setattr(osa._Meter, "add", add)
         code, result = run_main(world, request, facts=local_facts(pip, {C: True}), acquirer=acq,
                                 health=lambda c: {C: True})
     assert result["state"] == proto.CANCELLED_STATE and code == proto.EXIT_CODES[proto.CANCELLED_STATE]

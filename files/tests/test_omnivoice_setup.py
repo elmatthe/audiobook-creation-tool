@@ -294,6 +294,29 @@ class Omni:
         return [r["path"] for r in self.hub.requests]
 
 
+#: The Windows folder this sandbox's copy of the app stands for when OmniVoice's depth rule asks where it is installed:
+#: an ordinary one, within the limit even with long paths off.
+SUPPORTED_WINDOWS_FOLDER = "C:\\Audiobook-Creation-Tool"
+
+
+def installed_in_a_supported_windows_folder(monkeypatch) -> None:
+    """OmniVoice's depth rule (``ov.install_depth_problem``), asked about this copy, judges a supported Windows folder.
+
+    The sandbox's root is a temporary folder of whatever computer runs the suite, not a Windows install folder: asked
+    about it, the rule measured that host path against Windows' limits and read this computer's long-path setting from
+    the registry (``winreg``, which only Windows has). Every install here then passed or failed by where the suite ran.
+    So the copy stands for :data:`SUPPORTED_WINDOWS_FOLDER`, with long paths off (as Windows comes), and the real rule
+    judges that. A depth asked for an explicit folder is the real rule, unchanged; the rule itself is proved on
+    synthetic Windows folders (test_long_paths, and test_omnivoice_layout's too-deep copy, which sets the setting)."""
+    judged = ov.install_depth_problem
+
+    def depth_rule(root=None, *, long_paths=None) -> str:
+        return judged(SUPPORTED_WINDOWS_FOLDER if root is None else root, long_paths=long_paths)
+
+    monkeypatch.setattr(ov, "windows_long_paths_enabled", lambda: False)
+    monkeypatch.setattr(ov, "install_depth_problem", depth_rule)
+
+
 @pytest.fixture
 def omni(world, tmp_path_factory, monkeypatch):
     files = {f"/k2-fsa/OmniVoice/resolve/{'c' * 40}/{name}": data for name, data in MODEL_FILES.items()}
@@ -321,6 +344,7 @@ def omni(world, tmp_path_factory, monkeypatch):
     monkeypatch.setattr(ov, "ENGINE_INSTALLED_BYTES", {"win32": ENV_BYTES, "darwin": ENV_BYTES})
     monkeypatch.setattr(ov, "reference_status", lambda voice: (True, "ok"))
     monkeypatch.setattr(su, "HUB_URL", base_url + "/{repo}/resolve/{revision}/{path}")
+    installed_in_a_supported_windows_folder(monkeypatch)
     make_project(world)  # scripts/tts/engines/omnivoice: the engine's uv project
     base = tmp_path_factory.mktemp("base-python") / "python.exe"  # outside the sandboxed app folder: an earlier
     base.write_bytes(b"base interpreter")  # version's engines were built from it

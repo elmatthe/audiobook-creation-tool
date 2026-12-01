@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
+import types
 from dataclasses import replace
 from pathlib import Path
 
@@ -60,6 +62,8 @@ def sandbox(tmp_path, monkeypatch):
     }
     monkeypatch.setattr(rt, "load_manifest", lambda: manifest)
     monkeypatch.setattr(sys, "platform", "win32")
+    windows_file_locks_on_this_host(monkeypatch)  # the locks' Windows branch, with a real lock under it on any host
+    machine_guard_as_on_this_host(monkeypatch)  # a Windows kernel mutex: off Windows, the guard's own host answer
     monkeypatch.setattr(rt, "gpu_probe", lambda: None)
     rt._GPU_CACHE.clear()
     make_parent(tmp_path)  # the app's own .venv (since v0.8.2 Phase 5A the engine is its sibling, not inside it)
@@ -67,6 +71,67 @@ def sandbox(tmp_path, monkeypatch):
     make_engine_project(tmp_path)  # scripts/tts/engines/qwen3: the engine's uv project
     serve_tiny_wheels(monkeypatch)
     return tmp_path
+
+
+#: ``msvcrt.locking`` modes (the values Windows' own module has); production uses only these two.
+MSVCRT_LK_UNLCK, MSVCRT_LK_NBLCK = 0, 2
+
+
+def windows_file_locks_on_this_host(monkeypatch) -> None:
+    """The sandbox answers Windows, so production's file locks (``qwen3_runtime.FileLock``, ``engine_lease.FileLock``,
+    ``optional_setup_health.lock_held``) take their Windows branch: ``msvcrt.locking`` on byte 0 of an open handle.
+
+    On Windows that is the real ``msvcrt``, untouched (its native contention is proved by the Windows controls). Any
+    other host has no ``msvcrt`` -- the Windows branch was unreachable there, so every sandboxed install, busy check and
+    repair stopped at ``import msvcrt`` instead of reaching what it tests. Off Windows the sandbox therefore supplies an
+    ``msvcrt`` whose ``locking`` takes this host's own exclusive, non-blocking ``flock`` on the same descriptor: a real
+    operating-system lock with the semantics that branch relies on (one holder per open handle, even inside one process;
+    ``LK_NBLCK`` raises ``OSError`` while another handle holds it; released when the handle closes). Only byte 0, one
+    byte, in the two modes production uses, is accepted; anything else fails the test rather than being emulated."""
+    if os.name == "nt":
+        return
+    import fcntl
+
+    def locking(fd: int, mode: int, nbytes: int) -> None:
+        position = os.lseek(fd, 0, os.SEEK_CUR)
+        assert (position, nbytes) == (0, 1), f"msvcrt.locking at byte {position} for {nbytes} bytes: not production's"
+        if mode == MSVCRT_LK_NBLCK:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)  # BlockingIOError (an OSError) while another handle holds it
+        elif mode == MSVCRT_LK_UNLCK:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        else:
+            raise AssertionError(f"msvcrt.locking mode {mode} is not one production uses")
+
+    msvcrt = types.ModuleType("msvcrt", "Host-backed stand-in for Windows' msvcrt.locking (test_qwen3_runtime).")
+    msvcrt.LK_UNLCK, msvcrt.LK_NBLCK, msvcrt.locking = MSVCRT_LK_UNLCK, MSVCRT_LK_NBLCK, locking
+    monkeypatch.setitem(sys.modules, "msvcrt", msvcrt)
+
+
+#: The platform this suite runs on, read at import, before any sandbox answers Windows.
+HOST_PLATFORM = sys.platform
+
+
+def machine_guard_as_on_this_host(monkeypatch) -> None:
+    """``rt.MachineGuard`` is a ``Global\\`` named kernel mutex, made through kernel32 (``ctypes.WinDLL``): one model
+    operation per computer, a Windows-only mechanism. Inside the sandbox's Windows answer a host without kernel32 failed
+    at ``ctypes.WinDLL`` wherever an install proved its engine under the guard. Off Windows the guard's ``acquire`` is
+    therefore answered as production answers on this host (``scope`` ``"none"``: there is no machine-wide guard here),
+    unless the test has steered the guard's own seam (``MachineGuard._kernel32``, as the tests below do): then its
+    Windows branch runs against that stand-in kernel, exactly as before. The real mutex is proved natively on Windows.
+    A sandboxed test that refuses the guard patches ``acquire`` over this one. On Windows nothing changes."""
+    if os.name == "nt":
+        return
+    acquire = rt.MachineGuard.acquire
+    native_kernel32 = rt.MachineGuard.__dict__["_kernel32"]
+
+    def on_this_host(self) -> bool:
+        if rt.MachineGuard.__dict__.get("_kernel32") is not native_kernel32:
+            return acquire(self)  # steered: the Windows branch, against the test's own kernel
+        with pytest.MonkeyPatch.context() as host:
+            host.setattr(sys, "platform", HOST_PLATFORM)
+            return acquire(self)
+
+    monkeypatch.setattr(rt.MachineGuard, "acquire", on_this_host)
 
 
 #: v0.7.0: the engine's packages are exact wheels fetched one by one, then installed offline. In the sandbox they are

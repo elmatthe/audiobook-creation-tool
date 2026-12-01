@@ -116,8 +116,21 @@ def url_path(spec: rt.ModelSpec, name: str) -> str:
     return f"/{spec.repo}/resolve/{spec.revision}/{name}"
 
 
+class PlainHttpOnly(urllib.request.HTTPSHandler):
+    """Stands where ``build_opener`` puts its HTTPS handler, which builds a TLS context and so loads this platform's
+    certificate store -- inside a sandbox answering Windows, Windows' own store (``ssl.enum_certificates``), which only
+    Windows has. The hub is plain HTTP on loopback, so no TLS context is ever needed; an https URL fails the test
+    instead of reaching anything. Every other handler ``build_opener`` installs is unchanged."""
+
+    def __init__(self):
+        urllib.request.AbstractHTTPHandler.__init__(self)  # no TLS context
+
+    def https_open(self, req):
+        raise AssertionError(f"the loopback hub is plain HTTP; {req.full_url} was asked for")
+
+
 def opener(request):
-    return urllib.request.build_opener().open(request, timeout=10)
+    return urllib.request.build_opener(PlainHttpOnly).open(request, timeout=10)
 
 
 @pytest.fixture()

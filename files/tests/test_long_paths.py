@@ -31,11 +31,13 @@ The first-run window is the real one (``run_with_gui``), run as a Toplevel of th
 from __future__ import annotations
 
 import inspect
+import ntpath
 import os
 import queue
 import subprocess
 import sys
 import time
+import types
 from pathlib import Path
 
 import pytest
@@ -150,7 +152,7 @@ def test_the_tested_limits_are_the_ones_the_installer_enforces_and_one_set_of_nu
     (88, None, False, False, False, False),    # a setting that cannot be read counts as off and is never changed
 ])
 def test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries(
-        length, enabled, app_fits, omnivoice_fits, app_offer, omnivoice_offer):
+        as_windows, length, enabled, app_fits, omnivoice_fits, app_offer, omnivoice_offer):
     found = lp.assess(synthetic_folder(length), APP, enabled=enabled)
     assert found.length == length and found.folder == synthetic_folder(length)
     assert (found.app_fits, found.omnivoice_fits) == (app_fits, omnivoice_fits)
@@ -181,7 +183,7 @@ def test_a_folder_too_long_even_with_long_paths_is_told_to_move_and_never_offere
         "too long for windows", "")
 
 
-def test_the_omnivoice_refusal_names_the_manual_way_only_where_it_would_help():
+def test_the_omnivoice_refusal_names_the_manual_way_only_where_it_would_help(as_windows):
     helped = ov.install_depth_problem(synthetic_folder(OMNI.default + 1), long_paths=False)
     assert "Or switch on Windows long paths" in helped and lp.README_SECTION in helped and str(OMNI.long_paths) in helped
     assert "Or switch on" not in ov.install_depth_problem(synthetic_folder(OMNI.long_paths + 1), long_paths=False)
@@ -661,10 +663,23 @@ def test_the_probe_runs_as_a_program_in_a_new_process_and_prints_its_facts(tmp_p
     assert set(facts) >= {"python", "process_long_paths", "file", "pip", "native"}
 
 
+def windows_path_of_length(base: str, total: int, leaf: str) -> str:
+    """``lp.path_of_length`` as it runs on Windows: the same code, given Windows' path module (``ntpath``) as its ``os``.
+    The function joins with the host's ``os.path`` because the probe it builds paths for runs on the host; this test's
+    expectations (a ``C:\\`` base, ``\\`` separators) are Windows', so the code is given Windows' path module rather than
+    the expectations being bent to the host's. (The test below checks the same function with the host's separator.) On
+    Windows ``ntpath`` is ``os.path`` and nothing differs; any other ``os`` attribute the function came to use would
+    fail here instead of quietly answering for the host."""
+    function = lp.path_of_length
+    windows_os = types.SimpleNamespace(path=ntpath, sep=ntpath.sep)
+    scope = {**function.__globals__, "os": windows_os}
+    return types.FunctionType(function.__code__, scope, function.__name__, function.__defaults__)(base, total, leaf)
+
+
 @pytest.mark.parametrize("total", [5, 40, 41, 42, 100, 141, 142, 143, 260, 300, 505])
 def test_a_probe_path_is_exactly_as_long_as_asked(total):
     base = "C:\\some\\base"
-    made = lp.path_of_length(base, total, "leaf.pyd")
+    made = windows_path_of_length(base, total, "leaf.pyd")
     shortest = len(base) + 1 + len("leaf.pyd")
     assert len(made) == max(total, shortest) and made.startswith(base + "\\") and made.endswith("leaf.pyd")
     assert all(0 < len(part) <= 100 for part in made[len(base) + 1:].split("\\")[:-1])
