@@ -1909,8 +1909,19 @@ If shared code changes later, preview a Windows focused selection of `test_heavy
 `test_phase_8_gate_routes_an_inert_runners_blocked_verdict`,
 `test_a_real_runner_copied_into_a_synthetic_tree_never_starts_inside_routine_verification` and
 `test_m4b_scaling_gate_routes_an_inert_runners_blocked_verdict`, and run quick. Expand the prefix into exact nodes
-from the reviewed diff before preview. The portable formal controls in this checkpoint exercise existing admission
-mismatch, expiry, unresolved cleanup and terminal-publication refusal. They establish no new POSIX admission.
+from the reviewed diff before preview. The portable formal controls exercise existing admission mismatch, expiry,
+unresolved cleanup and evidence binding. They establish no new POSIX admission.
+
+**Separate macOS fixture blocker.** The first final focused selection included Windows scenario routing, copied
+runner refusal and the terminal-write fault integration tests in `test_verification_gate_contract.py`. Ten
+cases failed on macOS. Each sealed inner plan names a Windows scenario and is BLOCKED at platform selection,
+so the inner run returns NOT RUN (3) before the targeted route, refusal or write fault. This is a mismatch in
+the synthetic contract selection on macOS. No scenario runner started. The production selector and test bytes
+match Revision 45. Keep this exact-current focused FAIL and the ten inner records. The separate portable run
+does not satisfy these ten cases, including the terminal-write fault integration control. Before a real Mac
+full run, review the tests sharing this fixture and give the declared synthetic routes a native test context
+while preserving real wrong-platform and copied-runner refusal and the accepted Windows cases. This is a
+test-fixture obligation. No new skip, production routing change or runner bypass is established here.
 
 Native logs, inert drivers and final seals are retained under ignored `files/dev-work/p9r46/`. The native proof
 used only synthetic records and harmless processes, with no ACT desktop, engine, model, heavyweight or qualification
@@ -1950,7 +1961,7 @@ through the normal launchers/tools. Keep those manual observations distinct from
 
 1. Review the POSIX ownership handoff and evidence design, run the finite inert controls, and independently accept A5-M
    before owner-run `verify.py --admission-init`. Confirm native tool/desktop prerequisites without granting new system
-   permissions implicitly. Resolve the Riedl 9.0.1 pair's continuous-route qualification before the first full when
+   permissions implicitly. Resolve the synthetic Windows-scenario fixture issue above before the Mac full run. Resolve the Riedl 9.0.1 pair's continuous-route qualification before the first full when
    practicable. `m4b-scaling` is Windows-registered and its current measurement driver is Windows Job-based. Return
    to planning for the smallest Darwin build-specific equivalent with pinned fixture/reference digests, the existing
    scale budgets and measured ownership, safe interruption and output preservation. Independently accept those results
