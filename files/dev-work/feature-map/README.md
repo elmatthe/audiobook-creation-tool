@@ -90,7 +90,7 @@ Every pytest process of this checkout installs the routine guard (`files/tests/r
 
 `ACT.GATE.ADMISSION`
 
-Phase 9B-2 binds one interactive owner confirmation to the exact candidate, selection, platform, effects, network policy and budgets. A verified Windows mutex and protected control store serialize across checkouts. The gate records global Job Object ownership before resuming each stage. Children check permitted scope and live membership. Pending records and uncertain ownership block manual recovery until resolution is proved. Initial and retained current evidence follow `act-admission/2`. Revision 36 records inert proof and the two withheld full-run contracts still in planning. See `files/plans/ACT-v0.8.2-Phase9A-Review.md`. macOS admission remains BLOCKED pending A5-M.
+Phase 9B-2 binds one interactive owner confirmation to the exact candidate, selection, platform, effects, network policy and budgets. A verified Windows mutex and protected control store serialize across checkouts. The gate records global Job Object ownership before resuming each stage. Children check permitted scope and live membership. Pending records and uncertain ownership block manual recovery until resolution is proved. Initial and retained current evidence follow `act-admission/2`. Revision 37 independently closes the Windows source and inert scope. Routine checks prove owned BLOCKED verdict routing and actual network arguments with a byte-matched scenario recipe. Separate checks prove real-runner refusal across all four scenario entrypoints. Native prerequisites and real full verification remain owed. See `files/plans/ACT-v0.8.2-Phase9A-Review.md`. macOS admission remains BLOCKED pending A5-M.
 
 ### Guarded suites
 

@@ -8,18 +8,18 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 - **Date:** 2026-11-30
 - **Agent and machine:** Codex on HOME-PC (Windows), D-1 development checkout (`C:\ACT-Dev`).
-- **Branch and base:** `0.8.2` from `81192707e7872d03ebcc328189f2d76683974ab3` (Revision 35). Corrections are in `eed8a8a`.
-- **Status:** Phase 9B-2 independent review and bounded corrections recorded in Revision 36. The corrected Windows mechanism passed source and inert checks. 9A-07 remains open for the two withheld full-run test contracts. Both Windows scenarios and macOS admission remain BLOCKED. Native qualification is NOT RUN.
-- **Active plan:** [Developer Experience Upgrade](../files/plans/Developer-Experience-Upgrade.md#phase-9b-2-independent-disposition-revision-36), Revision 36.
-- **Bounded work:** The corrected gate ties one interactive confirmation to the exact candidate and stage scope, then uses global Job Objects and checked manual recovery. The production control directory is uninitialized. [Independent disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-2-independent-disposition)
-- **Last verification:** Entry focused `2026-11-30_160427_focused_bff5` and quick `2026-11-30_161725_quick_2dfa` read back exact PASS. Independent focused controls passed on HOME-PC. The Revision 36 post-record focused and quick IDs and exact readbacks are in the completion report.
+- **Branch and base:** `0.8.2` from `77c67237571f61e4f1825f3f7f5f9367a0205829` (Revision 36). The test-contract correction is `12618ea`.
+- **Status:** Phase 9B-2 CLOSED and 9A-07 independently accepted at Windows source and inert-verification scope. Both named Windows scenarios and macOS heavyweight admission remain BLOCKED. Native qualification and real full verification remain NOT RUN.
+- **Active plan:** [Developer Experience Upgrade](../files/plans/Developer-Experience-Upgrade.md#phase-9b-2-test-contract-closure-revision-37), Revision 37.
+- **Bounded work:** The owner-approved routine tests cover all six inert BLOCKED routes, observed arguments and owned cleanup. The gate admits only the exact scenario recipe in fixtures. All four copied real runners retain independent refusal controls.
+- **Last verification:** Both Revision 36 final runs read back exact at entry. The targeted closure selection passed 44 tests with zero skips. Revision 37 post-record focused and quick IDs and exact readbacks are in the completion report.
 - **Owner decisions:** Accept the revised Smart App Control wording, the 147th control **Remove Earlier-Version Files…**, retained earlier-version migration capability and the output-folder wording. Accept the early macOS launcher exit subject to independent review and provisionally accept the Windows non-ASCII bytecode discrepancy. Long paths off on Windows and standard-user operation on both platforms remain **UNVERIFIED**. Preserve the declined UAC outcome, global settings and user accounts. D-2 through D-4 are deferred through release qualification with their resources and records preserved.
 - **Offline and integrity decisions:** The owner approved one later inert AppContainer feasibility attempt as the direction. Windows Firewall and WFP are rejected. Strict native offline enforcement remains required for both scenarios. A separately authorized optional-engine run may read the 38-file scope twice (11.53 GiB per pass) plus applicable Chatterbox cache. No immediate effects or native run follow from these decisions.
-- **Next exact action:** Planning reviews the independent disposition and decides the two withheld full-run test contracts. The production authority remains uninitialized. B2, the native offline boundary lifecycle, AppContainer feasibility and A5-M remain outside this checkpoint.
+- **Next exact action:** Planning reviews the separately scoped inert AppContainer feasibility assignment. Production admission remains uninitialized. B2, native offline boundary integration, A5-M and native qualification remain owed.
 
 ## In Progress
 
-**Phase 9B-2 independent disposition.** Windows inert verification covered exact interaction, mutex contention, stage ownership and budgets, incomplete publication and manual recovery. The act-admission/2 reader rejects incomplete or contradictory evidence. [Independent disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-2-independent-disposition)
+**Phase 9B-2 is closed at Windows source and inert-verification scope.** The owner-approved test contracts now verify inert routing and retained BLOCKED evidence with separate real-runner refusal. The act-admission/2 evidence contract and the Phase 9B-1 contracts stand. [Independent closure](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-2-test-contract-closure)
 
 **Phase 9B-1U independent closeout is recorded.** The three assigned contracts are accepted after bounded corrections. Native work remains pending. [Independent disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1u-independent-closeout)
 

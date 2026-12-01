@@ -31,6 +31,11 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Phase 9B-2 test-contract closure (2026-11-30)**
+- The gate now checks exact scenario recipe bytes before launching a routine fixture. Routine tests exercise BLOCKED verdict
+  routing and observed arguments, with separate refusal checks for copied real runners. 9A-07 is independently accepted at
+  Windows source and inert-verification scope. Native qualification and real full verification remain NOT RUN.
+
 **Independent verification (Phase 9B-2, 2026-11-30)**
 - Tightened the console deadline, supervision and recovery evidence. Windows stages use global Job Objects and a
   completed heavyweight PASS requires agreeing act-admission/2 evidence. The two withheld full-run contracts return

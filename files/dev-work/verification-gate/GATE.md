@@ -121,7 +121,12 @@ The run stays incomplete until the sealed result, terminal attempt record and ch
 weighs committed and interrupted records, verifies the exact global jobs, and retains interrupted evidence. A missing job
 cannot resolve a suspended launch whose assignment or cleanup was never proved. `--status --require-current` and `--evidence`
 require `act-admission/2` for a current heavyweight PASS. Earlier records keep their historical semantics. macOS heavyweight
-admission remains BLOCKED pending A5-M. Phase 9B-2 remains in planning for the two withheld full-run test contracts.
+admission remains BLOCKED pending A5-M. Phase 9B-2 and finding 9A-07 are independently closed at Windows source and inert-verification scope.
+
+Routine scenario fixtures run a declared, byte-matching recipe at one of four exact runner paths. The recipe records its
+actual arguments for the five Phase 8 routing cases and the M4B scaling case. Their BLOCKED reasons come from test data.
+Separate controls verify gate and direct-entry refusal of copied real runners. The fixture-only counts policy isolates
+verdict routing, while separate checks enforce the production optional-engines expectation before supervision.
 
 ## Privacy and evidence identity
 
@@ -248,7 +253,7 @@ regression of `6fd54b7` is done (2026-11-29: focused `8571` and `61dd` PASS, the
 narrow adapter checks. Phase 9B-1F implementation (2026-11-29, agent-reported: focused `23e8`, `a1ad`, `647f` PASS, the failed
 `6a03` and `3745` kept, quick `639b` PASS) judges `fresh-windows` and `optional-engines` by exact contracts at the gate and for
 retained evidence, attributes B's stop to its own operation, routes and proves Scenario C, and holds the optional engines' exact files by
-content; both scenarios are BLOCKED until an owner-approved per-run offline boundary exists. Preserve the two withheld heavyweight test nodes. The
+content; both scenarios are BLOCKED until an owner-approved per-run offline boundary exists. The
 Phase 9B-1 independent record (`files/plans/ACT-v0.8.2-Phase9A-Review.md`, "Phase 9B-1 independent re-verification"; named
 as a path, not a relative link, so the synthetic gate trees that copy this folder resolve every link they hold) gives the exact requirements for the separate Phase 9B-2 admission
 checkpoint and the later native scenarios. See the plan's "Verification simplification"
