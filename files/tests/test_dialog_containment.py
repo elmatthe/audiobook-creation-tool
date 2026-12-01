@@ -21,14 +21,29 @@ import pytest
 
 from gate_locator import GATE_DIR
 
-pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows integrity levels")
+# v0.8.2 Phase 9 (finding 9A-03): the adapter imports ``winreg`` and binds kernel32 and advapi32 as it loads, so it is
+# imported on Windows only and each test that needs it is marked. A module-wide mark cannot stop an import at collection,
+# which on a Mac was a collection error. The two portable checks below read the adapter's source and run everywhere.
+WINDOWS = sys.platform == "win32"
+windows_only = pytest.mark.skipif(not WINDOWS, reason="Windows integrity levels")
 
-sys.path.insert(0, str(GATE_DIR))
-from adapters.windows import containment  # noqa: E402
+if WINDOWS:
+    sys.path.insert(0, str(GATE_DIR))
+    from adapters.windows import containment  # noqa: E402
 
-sys.path.remove(str(GATE_DIR))
+    sys.path.remove(str(GATE_DIR))
 
 SOURCE = GATE_DIR / "adapters" / "windows" / "containment.py"
+
+
+def _source_function(name: str):
+    """One top-level function of the adapter, compiled from its own source alone: pure logic checked where the adapter
+    itself cannot be imported. Windows uses the imported module's function instead."""
+    tree = ast.parse(SOURCE.read_text(encoding="utf-8"))
+    node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
+    namespace: dict = {}
+    exec(compile(ast.Module(body=[node], type_ignores=[]), str(SOURCE), "exec"), namespace)
+    return namespace[name]
 
 
 def _low_python(tmp_path: Path, code: str, name: str = "child") -> tuple[int, str]:
@@ -39,6 +54,7 @@ def _low_python(tmp_path: Path, code: str, name: str = "child") -> tuple[int, st
     return code_, out.read_text(encoding="utf-8", errors="replace")
 
 
+@windows_only
 def test_a_process_started_low_is_low_and_this_one_is_not(tmp_path):
     containment.label_low(tmp_path)
     probe = f"import sys; sys.path.insert(0, {str(SOURCE.parent)!r}); import containment as c; print(hex(c.integrity_of()))"
@@ -48,6 +64,7 @@ def test_a_process_started_low_is_low_and_this_one_is_not(tmp_path):
     assert containment.integrity_of() > containment.LOW_RID
 
 
+@windows_only
 def test_the_preflight_finds_every_dialog_history_key_refused(tmp_path):
     facts = containment.preflight(tmp_path / "pre")
     assert facts["verdict"] == "contained" and int(facts["integrity"], 16) == containment.LOW_RID
@@ -57,6 +74,7 @@ def test_the_preflight_finds_every_dialog_history_key_refused(tmp_path):
     assert "LW" in facts["scratch_label"]
 
 
+@windows_only
 def test_the_same_probe_at_this_processs_level_is_granted_so_the_check_can_tell():
     """The no-change control: opened from a Medium process the same keys are writable, so "refused" above is a real measurement."""
     keys = containment._probe_here()["keys"]
@@ -64,6 +82,7 @@ def test_the_same_probe_at_this_processs_level_is_granted_so_the_check_can_tell(
     assert keys["<root>"] == 0 and keys["<classes root>"] == 0
 
 
+@windows_only
 def test_the_preflight_refuses_when_the_child_is_not_low(tmp_path, monkeypatch):
     """A negative control: the same preflight with the child started at this process's own level must refuse."""
 
@@ -80,6 +99,7 @@ def test_the_preflight_refuses_when_the_child_is_not_low(tmp_path, monkeypatch):
             containment.preflight(tmp_path / "medium")
 
 
+@windows_only
 def test_require_low_refuses_a_process_above_low():
     with pytest.raises(containment.ContainmentUnavailable, match="not Low integrity"):
         containment.require_low([os.getpid()], "this test")
@@ -87,6 +107,7 @@ def test_require_low_refuses_a_process_above_low():
         containment.require_low([], "nothing")
 
 
+@windows_only
 def test_a_low_process_writes_its_labelled_scratch_and_nothing_beside_it(tmp_path):
     scratch, beside = tmp_path / "scratch", tmp_path / "beside"
     (scratch / "in").mkdir(parents=True)
@@ -108,6 +129,7 @@ def test_a_low_process_writes_its_labelled_scratch_and_nothing_beside_it(tmp_pat
     assert result == {"earlier": "written", "later": "written", "new": "written", "beside": "refused PermissionError"}, result
 
 
+@windows_only
 def test_the_session_refuses_a_file_dialog_before_any_input_unless_contained(tmp_path, monkeypatch):
     sys.path.insert(0, str(GATE_DIR))
     try:
@@ -131,6 +153,7 @@ def test_the_session_refuses_a_file_dialog_before_any_input_unless_contained(tmp
     assert typed == [], "input was sent to a dialog that was not contained"
 
 
+@windows_only
 def test_the_runner_refuses_every_scenario_when_containment_is_unavailable(tmp_path, monkeypatch):
     sys.path.insert(0, str(GATE_DIR))
     try:
@@ -159,11 +182,14 @@ def test_the_runner_refuses_every_scenario_when_containment_is_unavailable(tmp_p
 
 
 def test_history_added_sees_new_and_changed_entries_and_not_the_owner_pushing_old_ones_out():
+    """Portable: pure logic. Windows checks the imported adapter's function, elsewhere the same source compiled alone."""
+    history_added = containment.history_added if WINDOWS else _source_function("history_added")
     before = {"k\\1": "a", "k\\2": "b", "k\\3": "c"}
-    assert containment.history_added(before, {"k\\1": "a"}) == {}
-    assert containment.history_added(before, {"k\\1": "a", "k\\2": "B", "k\\4": "d"}) == {"k\\2": "B", "k\\4": "d"}
+    assert history_added(before, {"k\\1": "a"}) == {}
+    assert history_added(before, {"k\\1": "a", "k\\2": "B", "k\\4": "d"}) == {"k\\2": "B", "k\\4": "d"}
 
 
+@windows_only
 def test_the_oracle_sees_values_that_name_the_needle():
     """Read-only. The owner's history already holds Phase 3's entries, so the oracle has something real to find; whatever it finds is a
     dict of digests, never data. A needle no path contains finds nothing."""

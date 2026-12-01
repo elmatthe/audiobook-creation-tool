@@ -277,6 +277,76 @@ def test_fresh_windows_skips_require_the_exact_node_and_reason_on_darwin():
         assert len(problems) == 1 and problems[0].startswith("unexpected skip:") and tally == {}, skip
 
 
+#: v0.8.2 Phase 9 (finding 9A-03, owner-approved exact scope): the nine Windows-native tests of the dialog-containment
+#: module, which now collects on macOS. Its two portable checks run there and are not excused.
+DIALOG_CONTAINMENT_SKIP_REASON = "Windows integrity levels"
+DIALOG_CONTAINMENT_SKIP_IDS = {
+    f"files/tests/test_dialog_containment.py::{name}"
+    for name in (
+        "test_a_process_started_low_is_low_and_this_one_is_not",
+        "test_the_preflight_finds_every_dialog_history_key_refused",
+        "test_the_same_probe_at_this_processs_level_is_granted_so_the_check_can_tell",
+        "test_the_preflight_refuses_when_the_child_is_not_low",
+        "test_require_low_refuses_a_process_above_low",
+        "test_a_low_process_writes_its_labelled_scratch_and_nothing_beside_it",
+        "test_the_session_refuses_a_file_dialog_before_any_input_unless_contained",
+        "test_the_runner_refuses_every_scenario_when_containment_is_unavailable",
+        "test_the_oracle_sees_values_that_name_the_needle",
+    )
+}
+DIALOG_CONTAINMENT_PORTABLE_IDS = {
+    "files/tests/test_dialog_containment.py::test_history_added_sees_new_and_changed_entries_and_not_the_owner_pushing_old_ones_out",
+    "files/tests/test_dialog_containment.py::test_nothing_in_containment_can_write_the_registry",
+}
+
+
+def test_dialog_containment_skips_require_the_exact_node_and_reason_on_darwin():
+    darwin = POLICY["skip_policy"]["darwin"]
+    windows = POLICY["skip_policy"]["win32"]
+    rule_id = "windows-dialog-containment"
+    rule = next((item for item in darwin if item["id"] == rule_id), None)
+    assert rule is not None
+    assert not any(item["id"] == rule_id for item in windows)
+    assert rule["max"] == len(DIALOG_CONTAINMENT_SKIP_IDS) == 9
+    assert sorted(rule["nodeids"]) == sorted(DIALOG_CONTAINMENT_SKIP_IDS)
+    assert not DIALOG_CONTAINMENT_SKIP_IDS & DIALOG_CONTAINMENT_PORTABLE_IDS
+    assert [item["id"] for item in darwin if re.search(item["pattern"], DIALOG_CONTAINMENT_SKIP_REASON)] == [rule_id]
+
+    expected = [{"id": nodeid, "reason": DIALOG_CONTAINMENT_SKIP_REASON} for nodeid in sorted(DIALOG_CONTAINMENT_SKIP_IDS)]
+    assert pytest_reports.skip_policy_problems(expected, [], darwin) == ([], {rule_id: 9})
+    assert len(pytest_reports.skip_policy_problems(expected, [], windows)[0]) == 9
+    problems, _ = pytest_reports.skip_policy_problems(expected + expected[:1], [], darwin)
+    assert len(problems) == 1 and rule_id in problems[0] and "more than" in problems[0]
+
+    wrong = [{"id": nodeid, "reason": DIALOG_CONTAINMENT_SKIP_REASON} for nodeid in sorted(DIALOG_CONTAINMENT_PORTABLE_IDS)]
+    wrong += [
+        {"id": "files/tests/test_other.py::" + expected[0]["id"].split("::")[1], "reason": DIALOG_CONTAINMENT_SKIP_REASON},
+        {"id": expected[0]["id"] + "[extra]", "reason": DIALOG_CONTAINMENT_SKIP_REASON},
+        {"id": expected[0]["id"], "reason": DIALOG_CONTAINMENT_SKIP_REASON + " (unreviewed)"},
+        {"id": expected[0]["id"], "reason": "Windows integrity"},
+        {"id": expected[0]["id"], "reason": FRESH_WINDOWS_SKIP_REASON},
+    ]
+    for skip in wrong:
+        problems, tally = pytest_reports.skip_policy_problems([skip], [], darwin)
+        assert len(problems) == 1 and problems[0].startswith("unexpected skip:") and tally == {}, skip
+
+
+def test_the_dialog_containment_module_marks_exactly_the_excused_tests_windows_only():
+    """The rule and the module agree: every excused node carries the Windows-only mark, and the portable ones do not."""
+    import ast
+
+    tree = ast.parse((REPO_ROOT / "files" / "tests" / "test_dialog_containment.py").read_text(encoding="utf-8"))
+    marked, unmarked = set(), set()
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name.startswith("test_"):
+            names = {d.id for d in node.decorator_list if isinstance(d, ast.Name)}
+            (marked if "windows_only" in names else unmarked).add(f"files/tests/test_dialog_containment.py::{node.name}")
+    assert marked == DIALOG_CONTAINMENT_SKIP_IDS
+    assert unmarked == DIALOG_CONTAINMENT_PORTABLE_IDS
+    assert not any(isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "pytestmark" for t in node.targets)
+                   for node in tree.body), "a module-wide mark would skip the portable checks too"
+
+
 #: The two reasons of the five Windows-only local-engine test bodies (owner-approved darwin rule, v0.8.2 Phase 6).
 JOB_OBJECT_REASON = "the Windows worker route: a Job Object of its own"
 CHATTERBOX_WINDOWS_REASON = "Chatterbox Turbo is offered on Windows only"

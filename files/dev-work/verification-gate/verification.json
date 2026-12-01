@@ -589,6 +589,23 @@
         "why": "Phase 9A owner-approved scope. These ten tests cover the fresh-windows runner's creation flag and ownership of Windows interpreter descendants, Tk HWNDs, and process termination. Their common fixture skips before loading that runner off Windows. The rule leaves the Windows checks and the separate native macOS qualification required."
       },
       {
+        "id": "windows-dialog-containment",
+        "max": 9,
+        "pattern": "\\AWindows integrity levels\\Z",
+        "nodeids": [
+          "files/tests/test_dialog_containment.py::test_a_process_started_low_is_low_and_this_one_is_not",
+          "files/tests/test_dialog_containment.py::test_the_preflight_finds_every_dialog_history_key_refused",
+          "files/tests/test_dialog_containment.py::test_the_same_probe_at_this_processs_level_is_granted_so_the_check_can_tell",
+          "files/tests/test_dialog_containment.py::test_the_preflight_refuses_when_the_child_is_not_low",
+          "files/tests/test_dialog_containment.py::test_require_low_refuses_a_process_above_low",
+          "files/tests/test_dialog_containment.py::test_a_low_process_writes_its_labelled_scratch_and_nothing_beside_it",
+          "files/tests/test_dialog_containment.py::test_the_session_refuses_a_file_dialog_before_any_input_unless_contained",
+          "files/tests/test_dialog_containment.py::test_the_runner_refuses_every_scenario_when_containment_is_unavailable",
+          "files/tests/test_dialog_containment.py::test_the_oracle_sees_values_that_name_the_needle"
+        ],
+        "why": "v0.8.2 Phase 9 (finding 9A-03), owner-approved exact scope (2026-11-30). These nine tests start processes at Low integrity, read and open the owner's per-user registry for writing, or drive the Windows gate's session and runner through the Windows containment adapter, which imports winreg and binds kernel32 and advapi32 as it loads, so it is imported on Windows only. The module's two portable checks (the registry-write static scan and the history diff from the adapter's own source) run on every platform. Windows still runs all eleven; the macOS gate's own isolation of the journeys' dialogs is separate and unaffected."
+      },
+      {
         "id": "windows-process-and-job-mechanics",
         "max": 111,
         "pattern": "^(Windows\\ process\\ identity|Windows\\ console\\ and\\ process\\ identity|the\\ identity\\ checks\\ read\\ Windows\\ process\\ creation\\ times|Job\\ Objects\\ are\\ Windows'|Job\\ Objects\\ are\\ a\\ Windows\\ mechanism|Windows\\ Job\\ Object\\ containment|handles\\ are\\ a\\ Windows\\ primitive|an\\ open\\ handle\\ only\\ blocks\\ deletion\\ on\\ Windows|an\\ open\\ handle\\ only\\ blocks\\ a\\ rename\\ on\\ Windows|what\\ Windows\\ reports|the\\ guard\\ is\\ a\\ no\\-op\\ off\\ Windows\\ by\\ design|the\\ launcher/child\\ arrangement\\ is\\ the\\ Windows\\ venv's|the\\ stand\\-in\\ ffmpeg\\ is\\ a\\ Windows\\ \\.cmd\\ wrapper|the\\ measured\\ crash\\ and\\ its\\ exit\\ status\\ are\\ Windows'|a\\ Windows\\ lock|Media\\ Foundation\\ is\\ Windows')$",

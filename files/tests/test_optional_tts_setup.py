@@ -28,6 +28,7 @@ from pathlib import Path
 
 import pytest
 
+from shared import app_python as app_python_paths
 from shared import engine_policy
 from shared import optional_setup_protocol as proto
 from shared import venv_layout
@@ -1200,7 +1201,7 @@ def test_the_worker_runs_in_the_apps_environment_and_acquires_nothing(app):
     ours = {m: f for m, f in modules.items() if m.split(".")[0] in ("shared", "tts") and f}
     assert ours and all(venv_layout.is_within(app / "scripts", f) for f in ours.values())
     assert sorted(p.name for p in (app / "files").iterdir()) == ["runtime-data"]
-    placed = [] if os.name == "nt" else ["python"]  # POSIX: the copy's own base Python, put there by the fixture
+    placed = [] if os.name == "nt" else [BASE_HOME.parts[2]]  # POSIX: the copy's own base Python, put there by the fixture
     assert sorted(p.name for p in (app / "files" / "runtime-data").iterdir()) == sorted(["optional-setup"] + placed)
 
 
@@ -1294,8 +1295,10 @@ FORBIDDEN_PRE_VENV = ("subprocess", "socket", "ssl", "urllib.request", "http.cli
 # macOS P4C: shared.engine_policy (standard library only, process-free) answers which engines a platform offers.
 # v0.8.2 Phase 5A: the engine registry and the Qwen3 engine's uv lock identity (shared.engine_env -> shared.uv_runner,
 # whose only process-starting code imports subprocess where it runs) are standard library only and process-free too.
+# v0.8.2 Phase 9B-1U: shared.record_access (the one read of the installed-state records, through engine_env and
+# model_assets) imports only contextlib, contextvars, pathlib and typing: standard library only and process-free.
 ALLOWED_PROJECT = {"shared", "shared.chatterbox_env", "shared.engine_env", "shared.engine_policy", "shared.kokoro_env",
-                   "shared.optional_setup_protocol",
+                   "shared.optional_setup_protocol", "shared.record_access",
                    "shared.spacy_store", "shared.uv_runner", "shared.venv_integrity", "shared.venv_layout", "tts",
                    "tts.clone_references", "tts.engines", "tts.engines.registry", "tts.model_assets",
                    "tts.omnivoice_runtime", "tts.optional_setup", "tts.qwen3_runtime", "tts.voice_registry"}
@@ -2448,6 +2451,11 @@ def test_a_job_run_keeps_the_workers_own_success_on_every_platform(plain_app, mo
 # =========================================================================== #
 #: ``python -m venv`` makes ``.venv/bin/python`` a symlink only off Windows; Windows' rule is pinned further below.
 POSIX_ONLY = pytest.mark.skipif(os.name == "nt", reason="python -m venv makes interpreter links only off Windows")
+#: Where setup's stage 0 puts a fresh copy's own base CPython, relative to the copy (v0.8.2 Phase 9, finding 9A-03):
+#: the uv-managed folder, ``shared.app_python.managed``. A fresh copy has no ``files/runtime-data/python``
+#: (``APP_PYTHON_PARTS``, the interpreter of v0.8.1 and earlier), so ``proto.app_python`` never resolves there for one.
+BASE_HOME = app_python_paths.managed(Path(), "darwin").parent.parent
+BASE = BASE_HOME.as_posix()
 
 
 def clone_tree(source: Path, destination: Path) -> None:
@@ -2461,10 +2469,11 @@ def clone_tree(source: Path, destination: Path) -> None:
 
 
 def own_base_python(root: Path) -> Path:
-    """Give the disposable copy *root* its own base CPython where setup's stage 0 puts it
-    (``files/runtime-data/python``): a copy of the one running this suite. Returns its ``bin/python3.12``."""
-    clone_tree(Path(sys.base_prefix), root.joinpath(*proto.APP_PYTHON_PARTS))
+    """Give the disposable copy *root* its own base CPython where setup's stage 0 puts it (:data:`BASE_HOME`): a copy
+    of the one running this suite. Returns its ``bin/python3.12``, which is what the app resolves for the copy."""
+    clone_tree(Path(sys.base_prefix), root / BASE_HOME)
     python = proto.app_python(root)
+    assert python == root / BASE_HOME / "bin" / proto.POSIX_APP_PYTHON, python
     assert python.is_file() and not venv_layout.is_link(python), python
     return python
 
@@ -2589,11 +2598,11 @@ def test_a_link_that_leaves_or_redirects_this_copys_chain_is_refused(linked_copy
         relink(venv_bin / "python", "evil")
         refused(root, "unexpected link")
     elif case == "relative-escape":  # lands on the right file, but by a path the rule does not vouch for
-        relink(venv_bin / "python", "../../files/runtime-data/python/bin/python3.12")
+        relink(venv_bin / "python", f"../../{BASE}/bin/python3.12")
         assert os.path.samefile(venv_bin / "python", proto.app_python(root))
         refused(root, "unexpected link")
     elif case == "absolute-unnormalised":
-        relink(venv_bin / "python3.12", f"{root}/files/runtime-data/python/bin/../bin/python3.12")
+        relink(venv_bin / "python3.12", f"{root}/{BASE}/bin/../bin/python3.12")
         assert os.path.samefile(venv_bin / "python", proto.app_python(root))
         refused(root, "unexpected link")
     elif case == "dangling":
@@ -2624,8 +2633,7 @@ def test_a_moved_or_copied_environment_is_refused(linked_copy, tmp_path):
 
 
 @POSIX_ONLY
-@pytest.mark.parametrize("case", [".venv", ".venv/bin", "files/runtime-data/python",
-                                  "files/runtime-data/python/bin", "files/runtime-data/python/bin/python3.12"])
+@pytest.mark.parametrize("case", [".venv", ".venv/bin", BASE, f"{BASE}/bin", f"{BASE}/bin/python3.12"])
 def test_a_redirected_folder_or_base_python_is_refused(linked_copy, case):
     place = linked_copy / case
     real = place.with_name(place.name + "-real")
@@ -2664,10 +2672,10 @@ def test_a_missing_or_corrupt_base_python_is_refused(linked_copy, case):
     ("<no executable>", "pyvenv.cfg executable"),
     ("executable =", "pyvenv.cfg executable"),
     ("executable = python3.12", "pyvenv.cfg executable"),
-    ("executable = <root>/files/runtime-data/python/bin/python3", "pyvenv.cfg executable"),
-    ("executable = <root>/files/runtime-data/python/bin/python", "pyvenv.cfg executable"),
+    ("executable = <root>/<base>/bin/python3", "pyvenv.cfg executable"),
+    ("executable = <root>/<base>/bin/python", "pyvenv.cfg executable"),
     ("executable = <root>/.venv/bin/python3.12", "pyvenv.cfg executable"),
-    ("executable = <root>/files/runtime-data/python/bin/../bin/python3.12x", "pyvenv.cfg executable"),
+    ("executable = <root>/<base>/bin/../bin/python3.12x", "pyvenv.cfg executable"),
     ("home =", "pyvenv.cfg home"),
 ])
 def test_a_tampered_pyvenv_cfg_is_refused(linked_copy, tmp_path, change, words):
@@ -2687,13 +2695,13 @@ def test_a_tampered_pyvenv_cfg_is_refused(linked_copy, tmp_path, change, words):
     else:
         key = change.split("=")[0].strip()
         kept = [line for line in lines if line.split("=")[0].strip() != key]
-        cfg.write_text("\n".join(kept + [change.replace("<root>", str(linked_copy))]) + "\n", encoding="utf-8")
+        value = change.replace("<root>", str(linked_copy)).replace("<base>", BASE)
+        cfg.write_text("\n".join(kept + [value]) + "\n", encoding="utf-8")
     refused(linked_copy, words)
 
 
 @POSIX_ONLY
-@pytest.mark.parametrize("key, value", [("home", "files/runtime-data/python/bin"),
-                                        ("executable", "files/runtime-data/python/bin/python3.12")])
+@pytest.mark.parametrize("key, value", [("home", f"{BASE}/bin"), ("executable", f"{BASE}/bin/python3.12")])
 def test_a_relative_home_or_executable_is_refused_even_when_checked_from_the_copys_own_folder(
         linked_copy, monkeypatch, key, value):
     """v0.8.x P5-A: the comparison is lexical after ``abspath``, so before, a relative value matched whenever the check
@@ -2723,8 +2731,8 @@ def test_a_venv_made_by_this_copys_python_under_any_of_its_names_records_its_own
 
 
 @POSIX_ONLY
-@pytest.mark.parametrize("place", [".venv", ".venv/bin", ".venv/pyvenv.cfg", "files/runtime-data/python",
-                                   "files/runtime-data/python/bin", "files/runtime-data/python/bin/python3.12"])
+@pytest.mark.parametrize("place", [".venv", ".venv/bin", ".venv/pyvenv.cfg", BASE, f"{BASE}/bin",
+                                   f"{BASE}/bin/python3.12"])
 def test_a_chain_member_other_accounts_can_change_is_refused(linked_copy, place):
     path = linked_copy / place
     mode = stat.S_IMODE(os.lstat(path).st_mode)
@@ -2827,7 +2835,7 @@ def test_the_real_worker_refuses_a_consent_that_is_not_the_reviewed_plan_and_acq
     assert not (proto.exchange_root(app) / proto.CONSENTS_DIR).exists()  # checked, never spent
     assert tripped(app) == before  # no network
     assert sorted(p.name for p in (app / "files" / "runtime-data").iterdir()) == \
-        sorted(["optional-setup"] + ([] if os.name == "nt" else ["python"]))  # no model, no download area
+        sorted(["optional-setup"] + ([] if os.name == "nt" else [BASE_HOME.parts[2]]))  # no model, no download area
 
 
 @POSIX_ONLY

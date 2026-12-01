@@ -35476,6 +35476,15 @@
         "source": "owner decision, not the census",
         "why": "Not in the census: added on Windows in v0.8.2 Checkpoint 5 after the census SHA; no macOS test of it has run. Native macOS qualification is PENDING by owner decision (2026-11-21), owned by the macOS release qualification (P7); its Windows standing is unaffected."
       },
+      "ACT.GATE.ADMISSION": {
+        "tests": {},
+        "skipped_by": {},
+        "journeys": {},
+        "class": "pending",
+        "phase": "P7",
+        "source": "owner decision, not the census",
+        "why": "Not in the census: added on Windows in v0.8.2 Phase 9B-2 after the census SHA (recorded in v0.8.2 Phase 9, finding 9A-03, where the missing standing failed this block's completeness test on every platform). No macOS test of it has run. macOS heavyweight admission is BLOCKED by owner decision until A5-M (an owner-approved machine-common lock location and a native cross-checkout proof): on POSIX every stage binding is refused. Native macOS qualification is owned by the macOS release qualification (P7); its Windows standing is unaffected."
+      },
       "ACT.SHARED.WORKSPACE-SCALING": {
         "tests": {},
         "skipped_by": {},

@@ -664,7 +664,7 @@ time.sleep(120)
 
 def start_driver(app_copy: Path, ev: Path, behaviours: str, case: str) -> subprocess.Popen:
     (ev / "standin.py").write_text(STANDIN, encoding="utf-8")
-    base = app_copy / "files" / "runtime-data" / "python" / "bin" / "python3.12"
+    base = proto.app_python(app_copy)  # the copy's own base Python, where own_base_python put it (9A-03)
     return subprocess.Popen([str(base), "-I", "-c", DRIVER, str(app_copy), str(ev), behaviours, case],
                             start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
 
@@ -820,7 +820,7 @@ bootstrap.run_with_gui(skip_kokoro_default=False)
 def test_force_quitting_the_first_run_window_ends_its_worker_pip_and_helper(app_copy, ev, sentinel):
     routine_effects.require("native-desktop", "the real first-run setup window, force-quit")
     (ev / "standin.py").write_text(STANDIN, encoding="utf-8")
-    base = app_copy / "files" / "runtime-data" / "python" / "bin" / "python3.12"
+    base = proto.app_python(app_copy)  # the copy's own base Python, where own_base_python put it (9A-03)
     window = subprocess.Popen([str(base), "-I", "-c", WINDOW_DRIVER, str(app_copy), str(ev), "plan=block"],
                               start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     try:
