@@ -31,8 +31,8 @@ from gate_locator import GATE_DIR, REPO_ROOT
 WINDOWS = sys.platform == "win32"
 DARWIN = sys.platform == "darwin"
 HELPERS = ("admission.py", "routine_context.py", "winproc.py", "posix_stage.py", "posix_hold.py")
-#: Revision 47: each platform's own admission contract and a platform its identity can bind.
-CONTRACT = "act-admission/2" if WINDOWS else "act-admission-posix/1"
+#: Revision 47: each platform's own admission contract and a platform its identity can bind (POSIX /2: Revision 48).
+CONTRACT = "act-admission/2" if WINDOWS else "act-admission-posix/2"
 PLATFORM = "win32/AMD64" if WINDOWS else "darwin/arm64"
 OTHER_PLATFORM = "darwin/arm64" if WINDOWS else "win32/AMD64"
 GATE = "files/dev-work/verification-gate/"
@@ -621,9 +621,9 @@ def _outcome(attempt, binding, **changes) -> dict:
                "remaining": [], "survivors": [], "job_closed": True if WINDOWS else None}
     if not WINDOWS:
         stage = attempt.record["stages"][binding.index]["posix"]
-        outcome.update(doubts=[], posix={"leader": stage["leader"], "registry": stage["registry"], "coalition": 1,
-                                         "census": "complete", "registered": [], "reservations": [], "refusals": [],
-                                         "platform_services": []})
+        outcome.update(doubts=[], posix={"leader": stage["leader"], "registry": stage["registry"],
+                                         "coalition": stage["coalition"], "boot": stage["boot"], "census": "complete",
+                                         "registered": [], "reservations": [], "refusals": [], "platform_services": []})
     outcome.update(changes)
     return outcome
 
@@ -1033,7 +1033,8 @@ def test_started_stage_missing_job_close_stays_unresolved(synthetic):
 @pytest.mark.parametrize("damage, needle", [
     (None, None), ("doubt", "ownership doubts"), ("census", "census was not complete"),
     ("unretired", "was not confirmed ended"), ("unregistered", "never reached a registration"),
-    ("job", "Job Object fact"), ("foreign", "not a POSIX stage")])
+    ("job", "Job Object fact"), ("foreign", "not a POSIX stage"), ("revision-47", "not a POSIX stage"),
+    ("other-coalition", "coalition and boot"), ("other-boot", "coalition and boot")])
 def test_posix_cleanup_is_verified_only_with_complete_confirmed_accounting(synthetic, damage, needle):
     """Revision 47: a POSIX stage's cleanup is verified only by its observer's complete census with no doubt, every
     reservation registered and every durable registration confirmed ended -- never by a kill request or a Windows fact."""
@@ -1059,6 +1060,12 @@ def test_posix_cleanup_is_verified_only_with_complete_confirmed_accounting(synth
             outcome["job_closed"] = True
         elif damage == "foreign":
             stage["job"] = "Global\\ACT-Admission-x"
+        elif damage == "revision-47":  # act-admission-posix/1's stage facts: no recorded coalition or boot (Revision 48)
+            del stage["posix"]["coalition"], stage["posix"]["boot"]
+        elif damage == "other-coalition":
+            outcome["posix"]["coalition"] += 1
+        elif damage == "other-boot":
+            outcome["posix"]["boot"] = "0" * 8 + "-0000-0000-0000-" + "0" * 12
         stage.update(state="ended", outcome=outcome)
         problems = synthetic.admission.cleanup_problems(stage, native=True)
         if damage is None:
@@ -1312,3 +1319,300 @@ def test_a_kill_request_is_never_counted_as_an_end(tmp_path, monkeypatch):
     while any(ps.alive(item) for item in result.survivors) and time.monotonic() < deadline:
         time.sleep(0.05)
     assert not any(ps.alive(item) for item in result.survivors)
+
+
+# --------------------------------------------------------------------------- #
+# G. Unknown is never an end; interrupted recovery sees what the stage left (Revision 48, P48-1 and P48-2)
+# --------------------------------------------------------------------------- #
+class _KernelFault:
+    """A deterministic native read fault for one pid, in front of the real libc/libproc (everything else is real):
+    ``sysctl`` KERN_PROC_PID (its start time, state and account) or ``proc_pidinfo`` of one flavor fails with EIO."""
+
+    def __init__(self, real, pid: int, kind: str) -> None:
+        self.real, self.pid, self.kind = real, pid, kind
+
+    def sysctl(self, mib, count, old, size, new, new_size):
+        if self.kind == "kinfo" and count == 4 and list(mib[:3]) == [1, 14, 1] and mib[3] == self.pid:
+            ctypes.set_errno(5)
+            return -1
+        return self.real.sysctl(mib, count, old, size, new, new_size)
+
+    def proc_pidinfo(self, pid, flavor, arg, buffer, size):
+        if pid == self.pid and self.kind == {3: "bsdinfo", 20: "coalition"}.get(flavor):
+            ctypes.set_errno(5)
+            return 0
+        return self.real.proc_pidinfo(pid, flavor, arg, buffer, size)
+
+    def __getattr__(self, name):
+        return getattr(self.real, name)
+
+
+def _fault(monkeypatch, ps, pid: int, kind: str) -> None:
+    if kind == "kinfo":
+        monkeypatch.setattr(ps, "_LIBC", _KernelFault(ps._libc(), pid, kind))
+    else:
+        monkeypatch.setattr(ps, "_LIBPROC", _KernelFault(ps._libproc(), pid, kind))
+
+
+def _end_by_identity(ps, identity: dict) -> None:
+    """The test's own cleanup of a process it made: by its exact recorded identity, confirmed."""
+    if ps.signal_identity(identity, signal.SIGKILL):
+        deadline = time.monotonic() + 10
+        while ps.alive(identity) and time.monotonic() < deadline:
+            time.sleep(0.05)
+    assert not ps.alive(identity), identity
+
+
+#: Leads a session of its own; starts one inert sleeper (``member``: in this session; ``orphan``: in a session of its
+#: own, never registered), prints both identities' pids, and exits when its stdin closes, leaving the sleeper behind.
+LEAVER = '''
+import json, subprocess, sys
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], start_new_session=sys.argv[1] == "orphan")
+print(json.dumps({"child": child.pid}), flush=True)
+sys.stdin.read()
+'''
+
+
+@pytest.mark.skipif(not DARWIN, reason="the POSIX stage accounting is macOS's (A5-M)")
+@pytest.mark.parametrize("fault", ["kinfo", "bsdinfo", "coalition"])
+def test_an_unreadable_owned_or_uncertain_process_is_never_accounted_as_ended_or_absent(tmp_path, monkeypatch, fault):
+    """P48-1: a native read that fails is unknown, never an end and never an empty census entry. ``kinfo``: a registered
+    detachment still running whose start time cannot be read; ``bsdinfo``: a member of the stage's session (its leader
+    gone) whose process facts cannot be read; ``coalition``: a launchd-adopted, never-registered orphan born during the
+    stage whose coalition cannot be read. Each still runs, so the stage is never clean; the fault removed, the test ends
+    each by its exact identity."""
+    ps = winproc()._posix_stage()
+    observer = ps.StageObserver(tmp_path / "reg", "t", lambda kind, entry: None)
+    observer.open()
+    leaver = subprocess.Popen([sys.executable, "-c", LEAVER, "member" if fault == "bsdinfo" else "orphan"],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, start_new_session=True)
+    target = None
+    try:
+        leader = ps.identify(leaver.pid)
+        child = json.loads(leaver.stdout.readline())["child"]
+        target = ps.identify(child)
+        assert leader and target and leader["sid"] == leaver.pid
+        leaver.stdin.close()
+        leaver.wait(timeout=30)
+        observer.set_leader(leader)
+        if fault == "kinfo":  # a registered detachment (its reservation and registration as the observer records them)
+            observer.reservations["e" * 32] = {"id": "e" * 32, "label": "window", "launcher": ps.brief(leader)}
+            observer.registrations["e" * 32] = {"id": "e" * 32, "label": "window", "child": ps.brief(target)}
+        deadline = time.monotonic() + 10
+        while ps.identify(child) is None or ps.identify(child)["ppid"] != 1:  # adopted once its parent is gone
+            assert time.monotonic() < deadline
+            time.sleep(0.02)
+        observer.close()
+        _fault(monkeypatch, ps, child, fault)
+        facts = observer.account(ended="exited", drain=0.3, kill_wait=0.5)
+        monkeypatch.undo()
+        assert ps.alive(target), "the faulted process still runs"
+        assert facts["doubts"], facts
+        if fault == "kinfo":
+            assert facts["posix"]["registered"][0]["retired"] is not True, facts
+        if fault == "bsdinfo":
+            assert facts["posix"]["census"] != "complete", facts
+    finally:
+        monkeypatch.undo()
+        if leaver.poll() is None:
+            leaver.kill()
+            leaver.wait(timeout=30)
+        if target is not None:
+            _end_by_identity(ps, target)
+
+
+@pytest.mark.skipif(not DARWIN, reason="the POSIX stage recovery is macOS's (A5-M)")
+def test_posix_recovery_never_reads_an_unreadable_recorded_leader_as_gone(synthetic, monkeypatch):
+    """P48-1 at recovery: the interrupted stage's recorded leader still runs but its start time cannot be read; recovery
+    refuses and changes nothing. With the fault removed and the leader ended by identity, it recovers."""
+    adm = synthetic.admission
+    ps = adm._posix_stage_module()
+    attempt, binding = _bound(synthetic)
+    attempt.interrupt("the gate stopped while its stage still ran")
+    leader = attempt.record["stages"][binding.index]["posix"]["leader"]
+    _fault(monkeypatch, ps, leader["pid"], "kinfo")
+    with pytest.raises(adm.Refused) as refused:
+        adm.recover(synthetic.authority, attempt.id)
+    monkeypatch.undo()
+    assert refused.value.kind == "unsafe", refused.value
+    assert adm.ControlStore(synthetic.authority).read(attempt.id)["state"] == "interrupted", "nothing was changed"
+    synthetic.end_leaders()
+    assert adm.recover(synthetic.authority, attempt.id)["stages"][0]["job_state"] == "gone"
+
+
+#: An admitted gate in miniature, from the synthetic tree's own helpers: admit, bind, and run the stage body held and
+#: observed exactly as verify.py does; the test kills it while the stage works (before any end-of-stage accounting).
+KILLED_GATE = '''
+import importlib.util, json, os, sys
+from pathlib import Path
+helpers, root, value, body, out = Path(sys.argv[1]), sys.argv[2], json.loads(Path(sys.argv[3]).read_text()), sys.argv[4], Path(sys.argv[5])
+def load(name, stem):
+    spec = importlib.util.spec_from_file_location(name, helpers / (stem + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+adm = load("kg_admission", "admission")
+winproc = load("kg_winproc", "winproc")
+authority, why = adm.authority_for(root)
+attempt = adm.admit(authority, value, lambda: value, gate={"checkout": root, "run": "run-1"})
+binding = attempt.bind_stage("qualification", registry=out / "reg")
+observer = adm._posix_stage_module().StageObserver(out / "reg", binding.env["ACT_ADMISSION_STAGE"],
+                                                   lambda kind, entry: attempt.posix_event(binding, kind, entry))
+winproc.run_supervised([sys.executable, body, str(out)], log_path=out / "stage.log", cwd=out,
+                       env={**os.environ, **binding.env}, timeout=120, drain=2, kill_wait=5, observer=observer,
+                       on_start=lambda r: attempt.stage_started(binding, r.pid, leader=r.posix["leader"]))
+'''
+
+#: The stage: one never-registered sleeper in a session of its own (the negative control), its pid reported, then work.
+LEAVING_STAGE = '''
+import json, subprocess, sys, time
+from pathlib import Path
+out = Path(sys.argv[1])
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], start_new_session=True)
+(out / "child.json").write_text(json.dumps({"pid": child.pid}))
+time.sleep(120)
+'''
+
+
+@pytest.mark.skipif(not DARWIN, reason="the POSIX stage recovery is macOS's (A5-M)")
+def test_interrupted_recovery_refuses_while_an_unregistered_descendant_of_the_stage_survives(synthetic):
+    """P48-2: the gate is killed before end-of-stage accounting, the stage leader then ends, and a never-registered
+    separate-session descendant of the stage keeps running. The attempt's recorded sessions are empty, but recovery must
+    not resolve it: the stage's recorded coalition and birth show a survivor nobody accounted for. Recovery changes
+    nothing and signals nothing (an unrelated sentinel is untouched); once the test ends that descendant by its exact
+    identity, recovery resolves the attempt with its evidence kept."""
+    adm = synthetic.admission
+    ps = adm._posix_stage_module()
+    synthetic.initialize()
+    work = synthetic.root.parent / "kg"
+    work.mkdir()
+    (work / "identity.json").write_text(json.dumps(identity(deadline_seconds=adm.bound_deadline(identity()["stages"]))))
+    (work / "gate.py").write_text(KILLED_GATE, encoding="utf-8")
+    (work / "stage.py").write_text(LEAVING_STAGE, encoding="utf-8")
+    sentinel = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)"], start_new_session=True)
+    gate = subprocess.Popen([sys.executable, str(work / "gate.py"), str(synthetic.root / GATE / "helpers"),
+                             str(synthetic.root), str(work / "identity.json"), str(work / "stage.py"), str(work)],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    descendant = None
+    try:
+        deadline = time.monotonic() + 60
+        while not (work / "child.json").exists() and gate.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.05)
+        descendant = ps.identify(json.loads((work / "child.json").read_text())["pid"])
+        assert descendant is not None and descendant["sid"] == descendant["pid"]
+        gate.kill()
+        gate.wait(timeout=30)
+        [name] = [path.name for path in (synthetic.control / "attempts").iterdir()]
+        record = adm.ControlStore(synthetic.authority).read(name.split(".")[0])
+        stage = record["stages"][0]
+        assert record["state"] == "running" and stage["posix"]["detached"] == [] and "outcome" not in stage
+        leader = stage["posix"]["leader"]
+        _end_by_identity(ps, leader)  # the owner ends the recorded leader after inspection, as in the killed-gate test
+        assert ps.alive(descendant), "the unregistered descendant outlived its stage"
+        with pytest.raises(adm.Refused) as refused:
+            adm.recover(synthetic.authority, record["attempt"])
+        assert refused.value.kind == "unsafe", refused.value
+        assert adm.ControlStore(synthetic.authority).read(record["attempt"])["state"] == "running", "nothing changed"
+        assert ps.alive(descendant) and sentinel.poll() is None, "recovery signals nothing"
+        _end_by_identity(ps, descendant)
+        descendant = None
+        disposition = adm.recover(synthetic.authority, record["attempt"])
+        assert disposition["stages"][0]["job_state"] == "gone", disposition
+        after = adm.ControlStore(synthetic.authority).read(record["attempt"])
+        assert after["state"] == "recovered" and after["stages"] == record["stages"], "the original evidence stays"
+        assert sentinel.poll() is None
+    finally:
+        if gate.poll() is None:
+            gate.kill()
+            gate.wait(timeout=30)
+        if descendant is not None and ps.alive(descendant):
+            _end_by_identity(ps, descendant)
+        sentinel.kill()
+        sentinel.wait(timeout=30)
+
+
+@pytest.mark.skipif(not DARWIN, reason="the POSIX stage recovery is macOS's (A5-M)")
+def test_posix_recovery_findings_keep_this_boots_doubts_and_resolve_only_an_earlier_boots(synthetic):
+    """Revision 48: in this boot an unregistered reservation or a recorded doubt keeps the stage unknown even when its
+    leader is gone; a stage recorded in an earlier boot (nothing survives a restart) is gone. Read-only findings."""
+    import copy
+
+    adm = synthetic.admission
+    attempt, binding = _bound(synthetic)
+    try:
+        synthetic.end_leaders()
+        record = copy.deepcopy(attempt.record)
+        stage = record["stages"][binding.index]
+        assert [row["job_state"] for row in adm.recovery_findings([record])] == ["gone"]
+        stage["posix"]["reservations"].append({"id": "c" * 32, "label": "never registered",
+                                               "launcher": {"pid": 1, "start": [1, 0]}})
+        stage["outcome"] = {"doubts": ["pid 9 cannot be attributed"]}
+        [row] = adm.recovery_findings([record])
+        assert row["job_state"].startswith("unknown"), row
+        stage["posix"]["boot"] = "0" * 8 + "-0000-0000-0000-" + "0" * 12
+        [row] = adm.recovery_findings([record])
+        assert row["job_state"] == "gone" and row["pids"] == [], row
+    finally:
+        attempt.interrupt("test end")
+
+
+@pytest.mark.skipif(not DARWIN, reason="the POSIX stage accounting is macOS's (A5-M)")
+def test_an_observation_tells_running_exited_reused_and_unknown_apart(monkeypatch):
+    """P48-1's four dispositions on real inert processes: (A) the same identity still running; (B) exited, as a zombie
+    and once reaped; (C) the pid naming a later process (here: a recorded start time it does not have) -- the recorded
+    one is gone and the other is never signalled; (D) a failed read -- unknown: neither alive nor ended, never signalled."""
+    ps = winproc()._posix_stage()
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        running = ps.identify(proc.pid)
+        assert ps.observe(running) == ps.RUNNING and ps.alive(running) and not ps.retired(running)
+        reused = dict(running, start=[running["start"][0] - 1, 0])
+        assert ps.observe(reused) == ps.REUSED and ps.retired(reused) and not ps.signal_identity(reused, signal.SIGKILL)
+        _fault(monkeypatch, ps, proc.pid, "kinfo")
+        assert ps.observe(running) == ps.UNKNOWN and not ps.alive(running) and not ps.retired(running)
+        assert not ps.signal_identity(running, signal.SIGKILL) and ps.identify(proc.pid) is None
+        monkeypatch.undo()
+        assert proc.poll() is None, "nothing was signalled"
+        proc.kill()
+        deadline = time.monotonic() + 10
+        while ps.observe(running) == ps.RUNNING and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert ps.observe(running) == ps.EXITED and ps.retired(running), "a zombie has exited"
+        proc.wait(timeout=30)
+        assert ps.observe(running) == ps.EXITED and ps.retired(running), "reaped"
+    finally:
+        monkeypatch.undo()
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=30)
+
+
+@pytest.mark.skipif(not DARWIN, reason="the POSIX stage accounting is macOS's (A5-M)")
+def test_a_recycled_session_number_is_never_owned_or_signalled(tmp_path):
+    """Revision 48 (adjacent integrity): a registered detachment led session S and ended; later an unrelated process got
+    pid S and started a session of its own, so S names that unrelated session now. The record is exactly that: the
+    registration names session S with the earlier leader's start time, and an unrelated sentinel leads session S. Its
+    session number is not the recorded session, so the stage's accounting must neither own nor signal it."""
+    ps = winproc()._posix_stage()
+    sentinel = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
+    gone = subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True)
+    try:
+        leader = ps.identify(gone.pid)
+        bystander = ps.identify(sentinel.pid)
+        assert leader and bystander and bystander["sid"] == sentinel.pid
+        gone.wait(timeout=30)
+        observer = ps.StageObserver(tmp_path / "reg", "t", lambda kind, entry: None)
+        observer.open()
+        observer.set_leader(leader)
+        recorded = dict(ps.brief(bystander), start=[bystander["start"][0] - 5, 0], ppid=os.getpid())
+        observer.reservations["f" * 32] = {"id": "f" * 32, "label": "window", "launcher": ps.brief(leader)}
+        observer.registrations["f" * 32] = {"id": "f" * 32, "label": "window", "child": recorded}
+        observer.close()
+        facts = observer.account(ended="exited", drain=0.2, kill_wait=1.0)
+        assert sentinel.poll() is None and ps.alive(bystander), "the unrelated session was signalled"
+        assert sentinel.pid not in [item["pid"] for item in facts["remaining"]], facts
+        assert facts["posix"]["registered"][0]["retired"] is True, "the recorded leader of S is gone (its pid reused)"
+    finally:
+        sentinel.kill()
+        sentinel.wait(timeout=30)

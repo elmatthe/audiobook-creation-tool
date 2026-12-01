@@ -356,6 +356,8 @@ def _start_held(argv, sink, cwd, env, observer, *, before_resume, kill_wait):
         identity = posix_stage.identify(proc.pid)
         if identity is None or identity["sid"] != proc.pid or identity["ppid"] != os.getpid():
             raise JobUnavailable(f"the held stage's identity could not be established: {identity}")
+        if posix_stage.coalition(proc.pid) != observer.coalition:  # Revision 48: recovery's census depends on it
+            raise JobUnavailable("the held stage is not in this gate's resource coalition")
         before_resume(proc, identity)
         observer.set_leader(identity)
         os.write(write, b"g")
@@ -458,7 +460,7 @@ def run_supervised(argv, *, log_path: Path, cwd, env, timeout: float, stall: flo
             if observer is not None:
                 def held(proc, identity) -> None:
                     result.pid, result.ownership = proc.pid, "posix-session"
-                    result.posix = {"leader": identity}
+                    result.posix = {"leader": identity, "coalition": observer.coalition, "boot": observer.boot}
                     if on_start is not None:
                         on_start(result)
                     if time.monotonic() >= deadline:

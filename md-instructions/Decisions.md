@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-01 — v0.8.2 Revision 48 A5-M corrections: unknown is never an end, recovery takes its own coalition census, recycled sessions are never owned (`act-admission-posix/2`); Claude-only release workflow.
 - 2026-12-01 — v0.8.2 Revision 47 A5-M ownership contract: held POSIX stage sessions, the pre-effect detachment handoff, the coalition census and `act-admission-posix/1`; synthetic host scenario routing.
 - 2026-12-01 — v0.8.2 Revision 46 release scope and A5-M authority. Strict Windows boundary-dependent qualification moves to v0.9.0.
 - 2026-12-01 — v0.8.2 Phase 9 Revision 42: Option B keeps interpreter ownership at the spaCy acquisition boundary.
@@ -118,6 +119,35 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-01 — v0.8.2 Revision 48 A5-M corrections and Claude-only release workflow (Claude Code, independent review of Revision 47; the corrections await a fresh review)
+
+**Decision.** In a POSIX admitted stage, a native read about a process that fails is UNKNOWN. It is never an end, never an
+absence from the census, and never a reason to signal. The census then fails, and known identities are still ended by
+identity. A recorded session number counts only while no later process holds that pid. Each stage records the gate's
+resource coalition and this boot's identity when it is bound, so before anything launches. Recovery after a killed gate
+takes its own census from them:
+- recorded identities and sessions;
+- launchd-adopted processes of this account born after the stage leader, in that coalition (possible unregistered
+  descendants, never signalled);
+- unreadable observations.
+
+Any of these keeps the attempt unresolved. A different boot resolves it, because nothing survives a restart. Records
+move to `act-admission-posix/2` (stage facts `coalition` and `boot`), and Revision 47's `/1` records are refused. The owner
+directs that the rest of v0.8.2 uses Claude Code only.
+
+**Why.** Revision 48 reproduced all three gaps natively, each giving a false clean or a false resolution:
+- one faulted read made a running registered child count as retired, and dropped a session member or an orphan from
+  the census;
+- a gate killed before its accounting left an unregistered descendant that recovery could not see;
+- a recycled session number made accounting signal an unrelated process.
+
+The coalition and boot are known before launch and cannot be changed without privilege. They let recovery stay
+bounded and truthful without a privileged broker.
+
+**Consequence.** Unrelated orphans in the gate's coalition also block recovery until the owner ends them after
+inspection, or restarts. Signalling still has a microsecond check-to-kill window for non-children, because Darwin has no
+process descriptor. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-a5-m-independent-review-and-corrections-revision-48-claude-code-2026-12-01)
 
 ## 2026-12-01 — v0.8.2 Revision 47 A5-M ownership contract: held POSIX stage sessions, the pre-effect detachment handoff, the coalition census and `act-admission-posix/1`; synthetic host scenario routing (implementation decisions by Claude Code within the owner-approved A5-M authority; awaiting independent review)
 

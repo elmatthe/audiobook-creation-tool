@@ -127,7 +127,7 @@ weighs committed and interrupted records, verifies the exact global jobs, and re
 cannot resolve a suspended launch whose assignment or cleanup was never proved. `--status --require-current` and `--evidence`
 require `act-admission/2` for a current heavyweight PASS on Windows. Earlier records keep their historical semantics. Phase 9B-2 and finding 9A-07 are independently closed at Windows source and inert-verification scope.
 
-**macOS (A5-M, Revision 47, agent-verified, awaiting independent review).** The authority is a non-blocking `flock` on
+**macOS (A5-M, Revision 47, independently reviewed and corrected in Revision 48; the corrections await a fresh review).** The authority is a non-blocking `flock` on
 `/Users/Shared/ACT-Dev/heavyweight-admission` for one developer account and cooperating agents. Its device, inode and
 owner are recorded at `--admission-init` and checked through held no-follow descriptors on every use. There is no
 elevation, and same-account hostility is outside the model. An admitted stage starts held in its own session and is
@@ -136,8 +136,12 @@ released only after its identity is durably recorded. A child it launches in ano
 everything owned is ended by identity and confirmed gone. An unregistered detachment, an unattributable orphan in the
 gate's coalition, an unfinished reservation or an observer failure is a doubt, and a doubt keeps the attempt unresolved.
 Admitted runs need a quiet machine, because unrelated orphans in the same terminal or IDE coalition also read as doubts.
-Records use `act-admission-posix/1`, never Windows facts; no pre-Revision-47 macOS run is eligible. Production admission
-on macOS is not initialized. [Disposition](../../plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-a5-m-ownership-handoff-and-synthetic-routing-revision-47-claude-code-2026-12-01-for-codexs-independent-review)
+Revision 48: a process observation that cannot be read is unknown, never an end or an absence (the census then fails and
+known identities are still ended); a recycled session number is never owned. Each stage records its gate's coalition and
+boot when it is bound, so recovery after a killed gate takes its own census and refuses while a possible unregistered
+descendant survives; after a restart every recorded process has ended. Records use `act-admission-posix/2`, never Windows
+facts; Revision 47's `act-admission-posix/1` records are refused, and no earlier macOS run is eligible. Production
+admission on macOS is not initialized. [Disposition](../../plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-a5-m-independent-review-and-corrections-revision-48-claude-code-2026-12-01)
 
 The owner deferred the Windows OS-enforced offline boundary, AppContainer feasibility, lifecycle, B2 and the dependent
 strict qualification evidence to v0.9.0. The real `fresh-windows/4` and `optional-engines/4` scenarios remain BLOCKED.

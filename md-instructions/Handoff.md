@@ -6,12 +6,19 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
-- **Date and machine** 2026-12-01, Claude Code on HOME-MacOS. Owned outbound-denied dev clone and inert evidence in `files/dev-work/p9r47/`.
-- **Branch and reviewed base** `0.8.2` from `ff478a306ed469cb5a6eacb6b99ff88fb5580a22` (Revision 46). Revision 47 implementation and records.
-- **Status** A5-M is integrated and agent-verified and awaits Codex's independent review. The POSIX stage is held in its own session; intentional detachments use a pre-effect reservation/registration/acknowledgement handoff; cleanup is by identity with a coalition census whose doubts keep an attempt unresolved; records use `act-admission-posix/1`. The Revision 46 false clean is reproduced and eliminated for admitted stages. Windows strict offline work stays deferred to v0.9.0 and both scenarios stay BLOCKED. ACT72-076 remains open.
-- **Admission** Production admission is uninitialized on both platforms (owner-run `--admission-init` after review). Windows shared-code regression is owed on HOME-PC (exact selection in the review).
-- **Verification** The ten macOS synthetic fixture cases and their 94-node synthetic qualification family pass; formal RED at `ff478a3` retained. Final focused and quick run on the records commit; IDs reported outside it. Native qualification and real full verification remain NOT RUN.
-- **Next action** Codex independently reviews A5-M with a native prototype rerun, then owner `--admission-init` and the admitted macOS full run. [Revision 47 disposition, manifests and native route](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-a5-m-ownership-handoff-and-synthetic-routing-revision-47-claude-code-2026-12-01-for-codexs-independent-review)
+- **Date and machine** 2026-12-01, Claude Code on HOME-MacOS. Owned outbound-denied dev clone and inert evidence in `files/dev-work/p9r48/` (Revision 47's in `p9r47/`).
+- **Workflow** The rest of v0.8.2 runs on Claude Code only (owner direction): review, verification, qualification and merge preparation. No Codex checkpoint.
+- **Branch and reviewed base** `0.8.2` from `1dc0699caeff1ac975d0e5f6a936bd7cb95c4586` (Revision 47). Revision 48 independent review, corrections and records.
+- **Status** Revision 47's A5-M is independently reviewed and its native evidence reproduced. Three integrity gaps were reproduced natively and corrected:
+  - an unreadable process read as ended or absent (P48-1);
+  - interrupted recovery resolving with an unregistered survivor (P48-2);
+  - a recycled session number owned and signalled (P48-3).
+
+  The contract is now `act-admission-posix/2`; stages record their coalition and boot before launch. The guarded-report and OmniVoice fixtures are corrected. The corrections are agent-verified and await a fresh-Claude review.
+- **Admission** Production admission is uninitialized on both platforms (owner-run `--admission-init` after acceptance). The Windows regression manifest is committed in the review and owed on HOME-PC.
+- **Verification** Formal focused iteration `2026-12-01_162815_focused_c085` PASS (295 passed, 18 policy skips). Final focused and quick run on the records commit; IDs reported outside it. Native qualification and real full verification remain NOT RUN.
+- **Next action** A fresh Claude session reviews only the Revision 48 corrections (selection in the review). Then the owner makes the M4B decision, runs `--admission-init` and the admitted macOS sequence. [Revision 48 disposition, manifests and native route](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-a5-m-independent-review-and-corrections-revision-48-claude-code-2026-12-01)
+- **After merge (separate authorization; nothing done now)** Consolidate HOME-PC storage into the canonical repository `C:\Users\ematthew\Desktop\Apps\Coding\Repository_Workspaces\MyProjects\Home-PC\Audiobook-Creation-Tool`. Inventory old checkouts (`C:\ACT-Dev`), worktrees, verification clones, scratch, distribution candidates, duplicate environments and caches. Keep owner data, archives, recordings, audiobooks and models, and keep the Windows dev checkout until final Windows verification is done. [Scope](../files/plans/ACT-v0.8.2-Phase9A-Review.md#post-merge-storage-cleanup-separate-assignment-nothing-authorized-now)
 
 ## In Progress
 
@@ -624,6 +631,10 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 The Phase 9A decisions above and in Decisions.md supersede the earlier requests below about Smart App Control, the
 147th control, migration, output wording, the two provisional limitations, long paths, standard users and D-2 through D-4.
 The ten-node skip rule is implemented. Native download-consent placement (9A-04) was not reproduced in Revision 45; closure awaits planning review. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-darwin-confirmation-and-native-9a-04-consent-investigation-revision-45)
+
+- **NEW (Revision 48): the macOS M4B continuous route.** Either (a) approve the Darwin build-qualification route, or (b) defer
+  the 17 continuous-route proofs from v0.8.2 on macOS with an exact Darwin skip rule. The seeking fallback and the M4B tool
+  journeys stay required either way; (b) is shorter. [Options](../files/plans/ACT-v0.8.2-Phase9A-Review.md#m4b-decision-still-owed)
 
 - **NEW (Phase 8 macOS closeout, Minor): the launcher's status with the read-only dialog.** The Mac `.command` exits 0 and closes its
   Terminal window while the dialog is open. Options: (a, recommended) accept and record it: the dialog says the app cannot start; (b)
@@ -1337,6 +1348,9 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- Phase 9 macOS A5-M independent review (Revision 48, Claude Code): R47 reviewed and reproduced; P48-1/2/3 corrected (`act-admission-posix/2`); guarded-report and OmniVoice fixtures; Windows manifest committed.
+- Phase 9 macOS A5-M ownership handoff (Revision 47): held stage session, pre-effect detachment handoff, coalition census; synthetic host scenario routing.
+- Phase 9 accelerated release closeout (Revision 46): Windows strict offline work deferred to v0.9.0; A5-M authority.
 - Phase 9 macOS Darwin confirmation and native 9A-04 investigation (Revision 45): exact rule confirmed; consent dialog fully visible, owner No cached; no production change.
 - Phase 9 Windows routine closeout (Revision 44): independent source review, consolidated Windows PASS and the exact Darwin work-area rule.
 - Phase 9 macOS routine fixture completion (Revision 43): independent spaCy acceptance; `88f8904` corrects the 24 residual cases (tests only); consolidated HOME-PC manifest.

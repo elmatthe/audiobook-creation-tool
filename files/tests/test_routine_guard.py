@@ -118,6 +118,32 @@ def test_check_operation_refuses_under_the_marker_and_the_synthetic_exception_ne
     assert context.synthetic_fixture(tmp_path, environ={}) is None  # outside routine verification nothing is synthetic
 
 
+def test_only_a_declared_synthetic_fixture_routes_only_the_frozen_windows_scenarios_on_this_host(tmp_path):
+    """Revision 47's ``host_scenarios`` (checked independently in Revision 48): a valid synthetic declaration inside
+    routine verification may name only the four frozen Windows scenarios; any other name, a malformed value, a tree that is
+    not a valid fixture, the marked checkout and anything outside routine verification route nothing on this host."""
+    known = ("m4b-scaling", "edge-low-memory", "optional-engines", "fresh-windows")
+    tree = tmp_path / "tree"
+    tree.mkdir()
+
+    def declare(names) -> frozenset:
+        (tree / context.SYNTHETIC_DECLARATION).write_text(json.dumps(
+            {"format": context.SYNTHETIC_FORMAT, "root": str(tree), "host_scenarios": names}), encoding="utf-8")
+        return context.synthetic_host_scenarios(tree, known)
+
+    assert context.synthetic_host_scenarios(tree, known) == frozenset(), "undeclared"
+    assert declare(list(known)) == frozenset(known)
+    assert declare(["m4b-scaling"]) == {"m4b-scaling"}
+    for invalid in (["m4b-scaling", "fresh-macos"], ["bogus"], "m4b-scaling", [1], {"m4b-scaling": True}):
+        assert declare(invalid) == frozenset(), invalid
+    declare(list(known))
+    assert context.synthetic_host_scenarios(tree, known, environ={}) == frozenset(), "outside routine verification"
+    assert context.synthetic_host_scenarios(REPO_ROOT, known) == frozenset(), "the marked checkout"
+    (tree / context.SYNTHETIC_DECLARATION).write_text(json.dumps(
+        {"format": context.SYNTHETIC_FORMAT, "root": str(tmp_path), "host_scenarios": list(known)}), encoding="utf-8")
+    assert context.synthetic_host_scenarios(tree, known) == frozenset(), "a declaration naming another tree"
+
+
 def test_the_real_gate_refuses_to_execute_a_run_inside_routine_verification_but_plans():
     verify = [sys.executable, str(GATE_DIR / "verify.py")]
     refused = subprocess.run([*verify, "--mode", "focused", "--test", "files/tests/test_routine_guard.py"], cwd=REPO_ROOT,

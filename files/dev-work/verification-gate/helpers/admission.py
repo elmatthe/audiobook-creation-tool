@@ -25,14 +25,21 @@ path, owner and access list). There is no fallback of any kind: a lock or direct
 created only by ``--admission-init``. The lock is a non-blocking ``flock`` on a held no-follow descriptor of that directory;
 its device, inode and owner are recorded when it is created and checked through held descriptors on every acquisition and
 release, so a replaced or renamed directory refuses. No elevation, no privileged service: a hostile process of the same
-account can defeat it, and that is outside this model. Records follow their own contract, ``act-admission-posix/1``: the
+account can defeat it, and that is outside this model. Records follow their own contract, ``act-admission-posix/2``: the
 Windows Job Object facts are never reinterpreted, and a Windows ``act-admission/2`` record is never accepted here (nor the
-reverse). Every POSIX attempt before Revision 47 stays ineligible. Other POSIX platforms have no authority (BLOCKED).
+reverse). Every POSIX attempt before Revision 47 stays ineligible, and Revision 47's ``act-admission-posix/1`` records
+(which lack the recovery facts below) are refused, never upgraded. Other POSIX platforms have no authority (BLOCKED).
 
 **POSIX stages.** A stage starts held in a session of its own and is released only after its identity (pid, kernel start
 time, group, session) is durably recorded; intentional detachments inside it are reserved, identified, registered and
 acknowledged before they run; its end is accounted by identity with doubts (``helpers/posix_stage.py``). A child proves
 it is inside the running stage by its session (the stage's, or a registered detachment's), never by the variable alone.
+Revision 48: each POSIX stage records, when it is bound and so before anything starts, the gate's resource coalition and
+this boot's identity, and the held leader is checked to be in that coalition before it is released. Recovery of an
+attempt whose gate died before its end-of-stage accounting takes its own census from those facts: a launchd-adopted
+process of this account born after the stage began in that coalition is a possible unregistered descendant and keeps the
+attempt unresolved; an unreadable observation is never an end; a recorded boot that is not this one proves every recorded
+process ended.
 
 **Stages.** A stage of an admitted attempt runs in a named kill-on-close Job Object (``helpers/winproc.py``) and receives
 ``ACT_ADMISSION_STAGE=<attempt>/<stage index>/<nonce>``. A heavyweight entrypoint the stage starts is admitted only when the
@@ -69,9 +76,9 @@ IS_WINDOWS = sys.platform == "win32"
 
 #: The admission contract an attempt's identity and a run's evidence name: Windows (A5-W) keeps act-admission/2 unchanged;
 #: POSIX (A5-M, Revision 47) has its own, whose authority, lock and stage facts are POSIX ones.
-WINDOWS_CONTRACT, POSIX_CONTRACT = "act-admission/2", "act-admission-posix/1"
+WINDOWS_CONTRACT, POSIX_CONTRACT = "act-admission/2", "act-admission-posix/2"
 CONTRACT = WINDOWS_CONTRACT if IS_WINDOWS else POSIX_CONTRACT
-ATTEMPT_FORMAT = "act-admission-attempt/2" if IS_WINDOWS else "act-admission-posix-attempt/1"
+ATTEMPT_FORMAT = "act-admission-attempt/2" if IS_WINDOWS else "act-admission-posix-attempt/2"
 AUTHORITY_FORMAT = "act-admission-authority/1" if IS_WINDOWS else "act-admission-posix-authority/1"
 STAGE_ENV = "ACT_ADMISSION_STAGE"
 IS_DARWIN = sys.platform == "darwin"
@@ -1376,8 +1383,14 @@ class Attempt:
         if not IS_WINDOWS:
             if registry is None:
                 raise Refused("platform", "a POSIX stage needs its observer's registry before it is bound")
+            # Revision 48: what recovery needs to take its own census if this gate dies before the stage's accounting.
+            observed = _posix_stage_module()
+            group, boot = observed.coalition(os.getpid()), observed.boot_session()
+            if group is None or boot is None:
+                raise Refused("ownership", "this gate's resource coalition or boot session cannot be read")
             del stage["job"]
-            stage["posix"] = {"registry": str(registry), "leader": None, "reservations": [], "detached": []}
+            stage["posix"] = {"registry": str(registry), "leader": None, "reservations": [], "detached": [],
+                              "coalition": group, "boot": boot}
         self.record["stages"].append(stage)
         self.record["state"] = "running"
         self._event("stage-bound", stage=index, name=name)
@@ -1395,6 +1408,8 @@ class Attempt:
             if not IS_WINDOWS:
                 if not isinstance(leader, dict) or leader.get("pid") != pid:
                     raise Refused("ownership", "a POSIX stage starts only with its held leader's identity")
+                if _posix_stage_module().coalition(pid) != stage["posix"]["coalition"]:
+                    raise Refused("ownership", "the held leader is not in the stage's recorded resource coalition")
                 stage["posix"]["leader"] = {key: leader[key] for key in ("pid", "start", "pgid", "sid", "ppid")}
             self.store.update(self.record)
 
@@ -1472,10 +1487,11 @@ def _unit(stage: dict) -> str:
 def posix_stage_problems(stage: dict) -> list[str]:
     """The shape of a POSIX stage record: no Windows facts; a registry; a leader identity once owned; registrations."""
     posix = stage.get("posix")
-    if "job" in stage or not isinstance(posix, dict) or set(posix) != {"registry", "leader", "reservations", "detached"}:
+    if "job" in stage or not isinstance(posix, dict) or set(posix) != POSIX_STAGE_FACTS:
         return ["it is not a POSIX stage record (missing POSIX facts, or Windows ones)"]
     if not isinstance(posix["registry"], str) or not isinstance(posix["reservations"], list) or \
-            not isinstance(posix["detached"], list):
+            not isinstance(posix["detached"], list) or type(posix["coalition"]) is not int or posix["coalition"] <= 0 \
+            or not isinstance(posix["boot"], str) or not _BOOT.fullmatch(posix["boot"]):
         return ["malformed POSIX stage facts"]
     leader = posix["leader"]
     if stage.get("launch") == "owned":
@@ -1490,6 +1506,11 @@ def posix_stage_problems(stage: dict) -> list[str]:
         if not isinstance(item, dict) or item.get("id") not in ids or not _posix_identity(item.get("child")):
             return ["a registration without its reservation or identity"]
     return []
+
+
+#: Revision 48 (act-admission-posix/2): the facts every POSIX stage record carries from the moment it is bound.
+POSIX_STAGE_FACTS = frozenset({"registry", "leader", "reservations", "detached", "coalition", "boot"})
+_BOOT = re.compile(r"[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}")
 
 
 def _posix_identity(value) -> bool:
@@ -1545,8 +1566,9 @@ def _posix_cleanup_problems(stage: dict) -> list[str]:
         return ["no POSIX ownership accounting"]
     if doubts:
         return [f"ownership doubts: {'; '.join(map(str, doubts))[:600]}"]
-    if facts.get("census") != "complete" or facts.get("leader") != posix["leader"]:
-        return ["the end-of-stage census was not complete for this stage's leader"]
+    if facts.get("census") != "complete" or facts.get("leader") != posix["leader"] \
+            or facts.get("coalition") != posix["coalition"] or facts.get("boot") != posix["boot"]:
+        return ["the end-of-stage census was not complete for this stage's leader, coalition and boot"]
     retired = {item.get("id"): item for item in facts.get("registered") or [] if isinstance(item, dict)}
     for item in posix["detached"]:
         seen = retired.get(item["id"])
@@ -1773,12 +1795,15 @@ def _posix_membership(stage: dict) -> list[str]:
     observed = _posix_stage_module()
     if not observed.alive(leader):
         return ["the stage's leader has ended (a copied binding outside the admitted stage)"]
-    sessions = {leader["sid"]} | {item["child"]["sid"] for item in posix.get("detached") or []
-                                  if isinstance(item, dict) and _posix_identity(item.get("child"))}
     try:
+        # Revision 48: a registered session counts only while its number still names it (never a recycled one).
+        sessions = {leader["sid"]} | {item["child"]["sid"] for item in posix.get("detached") or []
+                                      if isinstance(item, dict) and _posix_identity(item.get("child"))
+                                      and (item["child"]["pid"] != item["child"]["sid"]
+                                           or observed.session_current(item["child"]["sid"], item["child"]["start"]))}
         session = os.getsid(0)
     except OSError as exc:
-        return [f"this process's session cannot be read: {exc}"]
+        return [f"this process's session or the stage's sessions cannot be read: {exc}"]
     if session not in sessions:
         return ["this process is outside the admitted stage's session and its registered detachments"]
     return []
@@ -1857,12 +1882,17 @@ def _job_state(name: str) -> tuple[str, list[int]]:
 
 
 def _posix_recovery_findings(records: list[dict]) -> list[dict]:
-    """POSIX: a stage is resolved only when its recorded leader, its session, every registered detachment and every
-    registered session are observed gone, and every reservation reached a registration (else unknown)."""
+    """POSIX (Revision 48, P48-2): a stage is resolved only on this boot's complete census showing its recorded leader
+    and every registered detachment observed ended (an unreadable one is unknown, never ended), nothing left in their
+    sessions, and no launchd-adopted process of this account born after the stage's leader in the stage's recorded
+    coalition (a possible descendant nobody registered: the gate may have died before its own accounting, so empty
+    recorded sessions prove nothing); and every reservation registered and no recorded doubt. A recorded boot that is not
+    this one proves every recorded process ended. Nothing is signalled."""
     observed = _posix_stage_module()
     findings = {}
+    boot = observed.boot_session() if IS_DARWIN else None
     try:
-        table = observed.snapshot() if IS_DARWIN else None
+        table = observed.snapshot() if boot is not None else None
     except OSError:
         table = None
     for record in records:
@@ -1873,20 +1903,39 @@ def _posix_recovery_findings(records: list[dict]) -> list[dict]:
             detached = [item for item in posix.get("detached") or [] if isinstance(item, dict)]
             registered = {item.get("id") for item in detached}
             pids: list[int] = []
-            if table is None:
-                state = "unknown (the process table cannot be read here)"
+            earlier_boot = boot is not None and isinstance(posix.get("boot"), str) and posix["boot"] != boot
+            if earlier_boot:
+                state = "gone"  # nothing outlives a restart: every process the stage could have left has ended
+            elif table is None:
+                state = "unknown (this boot's process table cannot be read completely here)"
             elif leader is None:
                 state = "gone" if outcome.get("start_clean") is True else (
                     "unknown (a held launch was not proved ended)" if stage.get("launch") != "bound" else "gone")
+            elif type(posix.get("coalition")) is not int:
+                state = "unknown (the stage's coalition was not recorded)"
             else:
-                sessions = {leader["sid"]} | {item["child"]["sid"] for item in detached}
                 identities = [leader] + [item["child"] for item in detached]
-                pids = sorted({pid for pid, item in table.items() if item["sid"] in sessions}
-                              | {item["pid"] for item in identities if observed.alive(item)})
-                state = "active" if pids else "gone"
-            if state == "gone" and any(item.get("id") not in registered for item in posix.get("reservations") or []):
+                seen = [observed.observe(item) for item in identities]
+                sessions = {leader["sid"]} | {item["child"]["sid"] for item in detached}
+                active = {pid for pid, item in table.items() if item["sid"] in sessions} | {
+                    item["pid"] for item, what in zip(identities, seen) if what == observed.RUNNING}
+                born = leader["start"][0] + leader["start"][1] / 1e6
+                adopted = {pid for pid, item in table.items() if pid not in active
+                           and observed.adopted_in(item, posix["coalition"], born)
+                           and not str(item.get("path") or "").startswith(observed.PLATFORM_PREFIXES)}
+                if active:
+                    state, pids = "active", sorted(active)
+                elif observed.UNKNOWN in seen:
+                    state = "unknown (a recorded process could not be observed)"
+                elif adopted:
+                    state, pids = ("unknown (processes of this account adopted by launchd after the stage began, in its "
+                                   "coalition, may be descendants nobody registered; never signalled)"), sorted(adopted)
+                else:
+                    state = "gone"
+            if not earlier_boot and state == "gone" and any(item.get("id") not in registered
+                                                            for item in posix.get("reservations") or []):
                 state = "unknown (a reservation never reached a registration)"
-            if state == "gone" and outcome.get("doubts"):
+            if not earlier_boot and state == "gone" and outcome.get("doubts"):
                 state = "unknown (the stage ended with ownership doubts)"
             unit = _unit(stage)
             previous = findings.get(unit)

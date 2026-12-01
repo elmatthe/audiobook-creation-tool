@@ -31,6 +31,11 @@ resource coalition (inherited across ``fork`` and ``setsid``, not changeable wit
 cannot be attributed (it is never signalled); or the observer itself failed. A kill request is never counted as an end:
 only a confirmed absence is.
 
+**Revision 48 (P48-1).** A native read that fails is UNKNOWN (:func:`observe`): never an end (:func:`retired`), never
+a running process (:func:`alive`), never signalled, and never an omitted census entry -- :func:`snapshot` raises instead,
+the census is then not complete, and what is known by identity is still ended. A registered session number counts only
+while no later process holds that pid (:func:`session_current`), so a recycled session is never owned or signalled.
+
 **Limits, stated.** An unregistered double fork whose intermediate exits before the end of the stage leaves an orphan
 that only the coalition census can see, so it is a doubt (never a clean result) but it is not ended. A process that moves
 itself to another coalition, or a hostile process of this account, is outside the model. Platform services that launchd
@@ -43,6 +48,7 @@ Standard library only (ctypes).
 from __future__ import annotations
 
 import ctypes
+import errno
 import json
 import os
 import re
@@ -103,37 +109,72 @@ def _libproc():
     return _LIBPROC
 
 
+class Unobservable(OSError):
+    """Revision 48 (P48-1): a native read about a process failed, so nothing about it is known. Never evidence that it
+    ended, and never a reason to leave it out of a census."""
+
+
+#: What one observation of a recorded identity established (:func:`observe`). Only EXITED and REUSED are an end.
+RUNNING, EXITED, REUSED, UNKNOWN = "running", "exited", "reused", "unknown"
+#: ``kinfo_proc.kp_eproc.e_ucred.cr_uid`` (Darwin arm64 and x86_64; Revision 48 checked it against ``ps`` natively).
+_KINFO_UID_OFFSET = 420
+
+
 def _sysctl(mib: list[int]) -> bytes | None:
+    """The kernel's answer. None only when the kernel answers with nothing (``KERN_PROC_PID``: no such process); a call
+    that fails raises :class:`Unobservable`."""
     libc = _libc()
     array = (ctypes.c_int * len(mib))(*mib)
     size = ctypes.c_size_t(0)
-    if libc.sysctl(array, len(mib), None, ctypes.byref(size), None, 0) != 0 or size.value == 0:
+    if libc.sysctl(array, len(mib), None, ctypes.byref(size), None, 0) != 0:
+        raise Unobservable(ctypes.get_errno(), f"sysctl {list(mib)} could not be read")
+    if size.value == 0:
         return None
     buffer = ctypes.create_string_buffer(size.value)
-    if libc.sysctl(array, len(mib), buffer, ctypes.byref(size), None, 0) != 0 or size.value == 0:
-        return None
-    return buffer.raw[:size.value]
+    if libc.sysctl(array, len(mib), buffer, ctypes.byref(size), None, 0) != 0:
+        raise Unobservable(ctypes.get_errno(), f"sysctl {list(mib)} could not be read")
+    return buffer.raw[:size.value] if size.value else None
 
 
 def _kinfo(pid: int) -> bytes | None:
+    """``kinfo_proc`` of ``pid``; None when the kernel reports no such process. Raises Unobservable otherwise."""
     info = _sysctl([_CTL_KERN, _KERN_PROC, _KERN_PROC_PID, int(pid)])
-    return info if info is not None and len(info) > _P_STAT_OFFSET else None
+    if info is not None and len(info) < _KINFO_UID_OFFSET + 4:
+        raise Unobservable(f"pid {pid}: a truncated kinfo_proc")
+    return info
 
 
-def start_time(pid: int) -> tuple[int, int] | None:
-    """The kernel start time ``(seconds, microseconds)`` of ``pid``; a zombie still answers. None: no such process."""
-    if not isinstance(pid, int) or pid <= 0:
-        return None
-    info = _kinfo(pid)
-    if info is None:
-        return None
+def _started(info: bytes) -> tuple[int, int]:
     seconds, micros = struct.unpack_from("=qi", info, 0)
     return int(seconds), int(micros)
 
 
-def _zombie(pid: int) -> bool:
+def start_time(pid: int) -> tuple[int, int] | None:
+    """The kernel start time ``(seconds, microseconds)`` of ``pid``; a zombie still answers. None: no such process.
+    Raises Unobservable when the kernel could not be read."""
+    if not isinstance(pid, int) or pid <= 0:
+        return None
     info = _kinfo(pid)
-    return info is None or info[_P_STAT_OFFSET] == _SZOMB
+    return None if info is None else _started(info)
+
+
+def observe(identity) -> str:
+    """One kernel observation of a recorded identity: RUNNING (the same pid and start time, not a zombie), EXITED (no
+    such process, or that process is a zombie), REUSED (the pid names a later process: the recorded one is gone), or
+    UNKNOWN (the read failed or the identity is malformed). Revision 48: an unknown is never an end."""
+    pid = identity.get("pid") if isinstance(identity, dict) else None
+    start = identity.get("start") if isinstance(identity, dict) else None
+    if type(pid) is not int or pid <= 0 or not isinstance(start, (list, tuple)) or len(start) != 2:
+        return UNKNOWN
+    try:
+        info = _kinfo(pid)
+    except Unobservable:
+        return UNKNOWN
+    if info is None:
+        return EXITED
+    if _started(info) != tuple(start):
+        return REUSED
+    return EXITED if info[_P_STAT_OFFSET] == _SZOMB else RUNNING
 
 
 class _BsdInfo(ctypes.Structure):
@@ -147,10 +188,19 @@ class _BsdInfo(ctypes.Structure):
 
 
 def _bsdinfo(pid: int) -> _BsdInfo | None:
+    return _bsdinfo_read(pid)[0]
+
+
+def _bsdinfo_read(pid: int) -> tuple[_BsdInfo | None, int]:
+    """``proc_bsdinfo`` of ``pid`` and, when it could not be read, the errno (ESRCH: gone or a zombie; EPERM: another
+    account's process)."""
     info = _BsdInfo()
+    ctypes.set_errno(0)
     size = _libproc().proc_pidinfo(int(pid), _PROC_PIDTBSDINFO, ctypes.c_uint64(0), ctypes.byref(info),
                                    ctypes.sizeof(info))
-    return info if size == ctypes.sizeof(info) and info.pid == pid else None
+    if size == ctypes.sizeof(info) and info.pid == pid:
+        return info, 0
+    return None, ctypes.get_errno() or errno.EIO
 
 
 def coalition(pid: int) -> int | None:
@@ -186,43 +236,69 @@ def arguments(pid: int) -> list[str] | None:
 
 
 def all_pids() -> list[int]:
+    """Every pid in the process table. Raises Unobservable when the table cannot be listed completely (Revision 48: a
+    listing that fills its whole buffer may have been cut short, so it is not a census)."""
     libproc = _libproc()
     count = libproc.proc_listallpids(None, 0)
     if count <= 0:
-        return []
-    buffer = (ctypes.c_int * (count + 64))()
+        raise Unobservable("the process table could not be listed")
+    capacity = count + 64
+    buffer = (ctypes.c_int * capacity)()
     found = libproc.proc_listallpids(buffer, ctypes.sizeof(buffer))
-    return [int(pid) for pid in buffer[:max(found, 0)] if pid > 0]
+    if found <= 0 or found >= capacity:
+        raise Unobservable("the process table could not be listed completely")
+    return [int(pid) for pid in buffer[:found] if pid > 0]
 
 
-def identify(pid: int) -> dict | None:
-    """The identity of a live process of this account: pid, kernel start time, group, session, parent. None otherwise."""
-    started = start_time(pid)
-    info = _bsdinfo(pid)
-    if started is None or info is None or info.uid != os.getuid() or _zombie(pid):
+def _identify(pid: int) -> dict | None:
+    """The identity of a live process of this account: pid, kernel start time, group, session, parent. None only when
+    that is established otherwise: no such process, a zombie, or another account's process. Raises Unobservable when it
+    cannot be established (Revision 48: an unreadable process is unknown, never absent)."""
+    me = os.getuid()
+    info = _kinfo(pid)
+    if info is None or info[_P_STAT_OFFSET] == _SZOMB:
+        return None
+    started = _started(info)
+    bsd, error = _bsdinfo_read(pid)
+    if bsd is None:
+        if error == errno.ESRCH:
+            return None  # it exited (or became a zombie) since the read above
+        if error == errno.EPERM and struct.unpack_from("=I", info, _KINFO_UID_OFFSET)[0] != me:
+            return None  # another account's process: outside this model
+        raise Unobservable(error, f"pid {pid}: its process facts could not be read")
+    if bsd.uid != me:
         return None
     try:
         session, group = os.getsid(pid), os.getpgid(pid)
-    except OSError:
+    except ProcessLookupError:
         return None
-    if start_time(pid) != started:
+    except OSError as exc:
+        raise Unobservable(exc.errno, f"pid {pid}: its session could not be read") from exc
+    again = _kinfo(pid)
+    if again is None or again[_P_STAT_OFFSET] == _SZOMB:
         return None
-    return {"pid": pid, "start": list(started), "pgid": group, "sid": session, "ppid": int(info.ppid), "uid": int(info.uid)}
+    if _started(again) != started:
+        raise Unobservable(f"pid {pid} was reused while it was being read")
+    return {"pid": pid, "start": list(started), "pgid": group, "sid": session, "ppid": int(bsd.ppid), "uid": int(bsd.uid)}
+
+
+def identify(pid: int) -> dict | None:
+    """:func:`_identify` for a caller that only proceeds on an established identity: anything else is None."""
+    if not isinstance(pid, int) or pid <= 0:
+        return None
+    try:
+        return _identify(pid)
+    except Unobservable:
+        return None
 
 
 def snapshot() -> dict[int, dict]:
-    """Every live process of this account: identity plus coalition and executable path. Raises OSError when the process
-    table itself cannot be read (an observer failure, never an empty answer)."""
-    pids = all_pids()
-    if not pids:
-        raise OSError("the process table could not be listed")
-    me = os.getuid()
+    """Every live process of this account: identity plus coalition and executable path. Raises OSError (Unobservable)
+    when the table cannot be listed completely or any process in it cannot be established as gone, a zombie, another
+    account's, or this account's with its identity (an observer failure, never an empty or shortened answer)."""
     found = {}
-    for pid in pids:
-        info = _bsdinfo(pid)
-        if info is None or info.uid != me:
-            continue
-        identity = identify(pid)
+    for pid in all_pids():
+        identity = _identify(pid)
         if identity is None:
             continue
         identity["coalition"] = coalition(pid)
@@ -232,15 +308,33 @@ def snapshot() -> dict[int, dict]:
 
 
 def alive(identity: dict) -> bool:
-    """The exact process (pid and start time) still exists and has not exited."""
-    pid = identity.get("pid")
-    return start_time(pid) == tuple(identity.get("start") or ()) and not _zombie(pid)
+    """The exact process (pid and start time) is observed running. For admitting something; an UNKNOWN is not alive."""
+    return observe(identity) == RUNNING
+
+
+def retired(identity: dict) -> bool:
+    """The exact process is observed ended: exited, a zombie, or its pid now names another process. For accounting and
+    recovery; an UNKNOWN is not ended (Revision 48, P48-1)."""
+    return observe(identity) in (EXITED, REUSED)
+
+
+def session_current(sid: int, leader_start) -> bool:
+    """Whether session ``sid`` can still be the recorded session led by the process (pid ``sid``, start ``leader_start``):
+    that leader still exists, or no process holds pid ``sid`` now (a session outlives its leader while a member lives, and
+    Darwin does not hand out a pid still in use as a session id). False when a later process holds that pid: the number
+    was recycled, so session ``sid`` is not the recorded one (Revision 48). Raises Unobservable when it cannot be read."""
+    info = _kinfo(sid)
+    return info is None or _started(info) == tuple(leader_start or ())
 
 
 def signal_identity(identity: dict, sig: int) -> bool:
-    """Signal one process only while it is still the recorded one; never a group, never a stale id."""
+    """Signal one process only while it is still the recorded one; never a group, never a stale or unreadable id."""
     pid = identity.get("pid")
-    if start_time(pid) != tuple(identity.get("start") or ()):
+    try:
+        started = start_time(pid)
+    except Unobservable:
+        return False
+    if started is None or started != tuple(identity.get("start") or ()):
         return False
     try:
         os.kill(pid, sig)
@@ -251,6 +345,29 @@ def signal_identity(identity: dict, sig: int) -> bool:
 
 def brief(identity: dict) -> dict:
     return {key: identity[key] for key in ("pid", "start", "pgid", "sid", "ppid") if key in identity}
+
+
+def _same(recorded: dict, item: dict) -> bool:
+    return recorded.get("pid") == item.get("pid") and tuple(recorded.get("start") or ()) == tuple(item["start"])
+
+
+def adopted_in(item: dict, coalition_id: int | None, born_after: float) -> bool:
+    """A census entry launchd adopted, born at or after ``born_after`` (epoch seconds), whose resource coalition is
+    ``coalition_id`` or cannot be read (Revision 48: unreadable is never a reason to leave it out). Platform services
+    are told apart by the caller."""
+    if item.get("ppid") != 1 or item["start"][0] + item["start"][1] / 1e6 < born_after:
+        return False
+    return item.get("coalition") is None or item.get("coalition") == coalition_id
+
+
+def boot_session() -> str | None:
+    """This boot's identity (``kern.bootsessionuuid``): a recorded process from another boot has certainly ended."""
+    buffer = ctypes.create_string_buffer(64)
+    size = ctypes.c_size_t(64)
+    if _libc().sysctlbyname(b"kern.bootsessionuuid", buffer, ctypes.byref(size), None, 0) != 0:
+        return None
+    value = buffer.value.decode("ascii", "replace")
+    return value if re.fullmatch(r"[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}", value) else None
 
 
 def hold_argv(fd: int, token: str, argv) -> list[str]:
@@ -302,6 +419,7 @@ class StageObserver:
         self.leader: dict | None = None
         self.began = 0.0
         self.coalition: int | None = None
+        self.boot: str | None = None
         self.reservations: dict[str, dict] = {}
         self.registrations: dict[str, dict] = {}
         self.failures: list[str] = []
@@ -315,11 +433,13 @@ class StageObserver:
 
     # -- lifetime -------------------------------------------------------------------------- #
     def open(self) -> None:
-        """Create the registry (exclusive, private) and read this gate's coalition, before the stage launches."""
+        """Create the registry (exclusive, private) and read this gate's coalition and boot, before the stage launches."""
         self.registry.mkdir(mode=0o700)
         self.coalition = coalition(os.getpid())
-        if self.coalition is None:
-            raise OSError("this gate's resource coalition cannot be read: the stage could not be accounted for")
+        self.boot = boot_session()
+        if self.coalition is None or self.boot is None:
+            raise OSError("this gate's resource coalition or boot session cannot be read: the stage could not be "
+                          "accounted for")
         self.began = time.time()
 
     def set_leader(self, identity: dict) -> None:
@@ -337,10 +457,13 @@ class StageObserver:
         self._serve_once(final=True)
 
     def sessions(self) -> set[int]:
-        found = {self.leader["sid"]} if self.leader else set()
+        """The stage's session and every registered session that is still the recorded one (:func:`session_current`;
+        raises Unobservable when that cannot be read)."""
+        leaders = {self.leader["sid"]: self.leader} if self.leader else {}
         with self._lock:
-            found |= {entry["child"]["sid"] for entry in self.registrations.values()}
-        return found
+            leaders.update({entry["child"]["sid"]: entry["child"] for entry in self.registrations.values()})
+        return {sid for sid, leader in leaders.items()
+                if leader["pid"] != sid or session_current(sid, leader["start"])}
 
     # -- registrations --------------------------------------------------------------------- #
     def _serve(self) -> None:
@@ -377,9 +500,9 @@ class StageObserver:
             return False
         try:
             session = os.getsid(identity["pid"])
+            return session in self.sessions()
         except OSError:
             return False
-        return session in self.sessions()
 
     def _answer(self, op: str, ident: str, request: dict | None) -> dict:
         if not isinstance(request, dict) or request.get("op") != op or request.get("id") != ident:
@@ -440,8 +563,8 @@ class StageObserver:
         with self._lock:
             registered = {entry["child"]["pid"]: entry["child"] for entry in self.registrations.values()}
         owned = {pid: item for pid, item in table.items()
-                 if item["sid"] in sessions or (pid in registered and alive(registered[pid]))
-                 or (pid in self.tracked and tuple(self.tracked[pid]["start"]) == tuple(item["start"]))}
+                 if item["sid"] in sessions or (pid in registered and _same(registered[pid], item))
+                 or (pid in self.tracked and _same(self.tracked[pid], item))}
         changed = True
         while changed:
             changed = False
@@ -450,13 +573,8 @@ class StageObserver:
                 if pid not in owned and parent is not None and tuple(item["start"]) >= tuple(parent["start"]):
                     owned[pid] = item
                     changed = True
-        uncertain = {}
-        for pid, item in table.items():
-            if pid in owned or pid == os.getpid() or item["ppid"] != 1 or item.get("coalition") != self.coalition:
-                continue
-            if item["start"][0] + item["start"][1] / 1e6 < self.began:
-                continue
-            uncertain[pid] = item
+        uncertain = {pid: item for pid, item in table.items()
+                     if pid not in owned and pid != os.getpid() and adopted_in(item, self.coalition, self.began)}
         self.tracked.update(owned)
         return owned, uncertain
 
@@ -500,7 +618,7 @@ class StageObserver:
                 for item in owned.values():
                     signal_identity(item, signal.SIGTERM)
                 deadline = time.monotonic() + kill_wait
-                while any(alive(item) for item in owned.values()) and time.monotonic() < deadline:
+                while not all(retired(item) for item in owned.values()) and time.monotonic() < deadline:
                     time.sleep(poll)
                 for _round in range(3):
                     owned, uncertain = look()
@@ -509,14 +627,29 @@ class StageObserver:
                     for item in owned.values():
                         signal_identity(item, signal.SIGKILL)
                     deadline = time.monotonic() + kill_wait
-                    while any(alive(item) for item in owned.values()) and time.monotonic() < deadline:
+                    while not all(retired(item) for item in owned.values()) and time.monotonic() < deadline:
                         time.sleep(poll)
                 owned, uncertain = look()
                 survivors = [brief(item) for item in owned.values()]
         except OSError as exc:
             census = "failed"
-            doubts.append(f"the process table could not be read: {exc}"[:300])
+            doubts.append(f"the process table could not be read completely: {exc}"[:300])
             uncertain = {}
+            # Revision 48: without a complete census, still end what is known by identity, within the same bounds.
+            with self._lock:
+                known = {**self.tracked, **{entry["child"]["pid"]: entry["child"] for entry in self.registrations.values()}}
+            pending = [item for item in known.values() if not retired(item)]
+            remaining = remaining or [brief(item) for item in pending]
+            for sig in (signal.SIGTERM, signal.SIGKILL):
+                if not pending:
+                    break
+                for item in pending:
+                    signal_identity(item, sig)
+                deadline = time.monotonic() + kill_wait
+                while not all(retired(item) for item in pending) and time.monotonic() < deadline:
+                    time.sleep(poll)
+                pending = [item for item in pending if not retired(item)]
+            survivors = [brief(item) for item in pending]
         for item in unregistered.values():
             doubts.append(f"pid {item['pid']} ({Path(item.get('path') or '?').name}) left the stage in session "
                           f"{item['sid']} without a registration")
@@ -531,16 +664,17 @@ class StageObserver:
                 doubts.append(f"reservation {ident} ({entry['label']}) never reached a registration")
         registered = []
         for ident, entry in registrations.items():
-            retired = not alive(entry["child"])
-            registered.append({"id": ident, "label": entry["label"], "child": entry["child"], "retired": retired})
-            if not retired:
-                doubts.append(f"registered {entry['label']} pid {entry['child']['pid']} was not confirmed ended")
+            seen = observe(entry["child"])
+            gone = seen in (EXITED, REUSED)
+            registered.append({"id": ident, "label": entry["label"], "child": entry["child"], "retired": gone})
+            if not gone:
+                doubts.append(f"registered {entry['label']} pid {entry['child']['pid']} was not confirmed ended ({seen})")
         doubts += self.failures
-        if self.leader is not None and alive(self.leader):
-            doubts.append(f"the stage's leader {self.leader['pid']} was not confirmed ended")
+        if self.leader is not None and not retired(self.leader):
+            doubts.append(f"the stage's leader {self.leader['pid']} was not confirmed ended ({observe(self.leader)})")
         return {"remaining": remaining, "survivors": survivors, "doubts": doubts,
                 "posix": {"leader": self.leader, "registry": str(self.registry), "coalition": self.coalition,
-                          "census": census, "registered": registered,
+                          "boot": self.boot, "census": census, "registered": registered,
                           "reservations": sorted(reservations), "refusals": list(self.refusals),
                           "platform_services": [brief(item) | {"path": item.get("path")} for item in services.values()]}}
 
@@ -578,7 +712,10 @@ def launch_detached(argv, *, registry: Path, token: str, label: str, timeout: fl
     registry = Path(registry)
     ident = secrets.token_hex(16)
     me = os.getpid()
-    launcher = {"pid": me, "start": list(start_time(me) or ())}
+    try:
+        launcher = {"pid": me, "start": list(start_time(me) or ())}
+    except Unobservable as exc:
+        raise HandoffRefused(f"the launcher's own identity could not be read: {exc}") from None
     answer = _request(registry, ident, "reserve", {"op": "reserve", "id": ident, "stage": token, "label": label,
                                                    "launcher": launcher}, timeout)
     if not answer.get("ok"):

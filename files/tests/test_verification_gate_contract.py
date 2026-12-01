@@ -37,7 +37,7 @@ PASSING = "def test_one():\n    pass\n\n\ndef test_two():\n    pass\n"
 GUARDED = "def test_guarded_one():\n    pass\n\n\ndef test_guarded_two():\n    pass\n"
 WINDOWS_ONLY = pytest.mark.skipif(sys.platform != "win32", reason="Windows behaviour")
 #: Revision 47: each platform's own admission contract (helpers/admission.py).
-ADMISSION_CONTRACT = "act-admission/2" if sys.platform == "win32" else "act-admission-posix/1"
+ADMISSION_CONTRACT = "act-admission/2" if sys.platform == "win32" else "act-admission-posix/2"
 #: The frozen Windows scenarios a synthetic tree declares applicable to a non-Windows host (Revision 47).
 HOST_SCENARIOS = ("m4b-scaling", "edge-low-memory", "optional-engines", "fresh-windows")
 
@@ -947,31 +947,63 @@ def test_a_junit_report_that_does_not_hold_together_is_rejected(tree, action, ne
     assert gate["status"] == "FAIL" and gate["exit_status"] == 0 and needle in gate["detail"], gate["detail"]
 
 
-@pytest.mark.parametrize("damage, needle", [
-    ("no-report", "guard report"),
-    ("foreign-report", "does not belong to this run"),
+#: Revision 48: a stand-in for the tree's guarded runner. Collection goes to the real runner (kept beside it), so the
+#: partition is real; the group's run itself records that it ran, then leaves no report or somebody else's, and exits 0.
+FAKE_GUARD = """\
+    import json, pathlib, subprocess, sys
+    here = pathlib.Path(__file__)
+    if "--collect-only" in sys.argv:  # waited for, not exec'd: Windows emulates exec by starting another process
+        real = str(here.with_name("guarded_pytest_real.py"))
+        sys.exit(subprocess.call([sys.executable, "-I", "-B", real, *sys.argv[1:]]))
+    damage, report = here.with_name("fake-guard-damage.txt").read_text().strip(), pathlib.Path(sys.argv[2])
+    pathlib.Path(here.read_text().split("MARKER=")[-1].strip()).write_text(damage)
+    if damage == "foreign-report":
+        report.write_text(json.dumps({"outer_exit": 0, "pytest_exit": 0, "counts": {"passed": 2},
+            "unintended_production_refusals": [], "unexpected_processes": [], "network_model_refusals": [],
+            "runner_sha256": "0" * 64, "config_sha256": "0" * 64}), encoding="utf-8")
+    sys.exit(0)
+    """
+
+
+@pytest.mark.parametrize("damage, code, needle", [
+    ("no-report", 1, "guard report"),
+    ("foreign-report", 1, "does not belong to this run"),
+    ("substituted-program", 2, "differs from its admitted program"),
 ])
-def test_a_guarded_group_without_its_own_report_fails(tree, damage, needle):
-    """The runner is replaced by a child that reports success and leaves no report, or somebody else's."""
-    fake = tree.write("files/dev-work/verification-gate/fake_guard.py", f"""\
-        import json, pathlib, sys
-        report = pathlib.Path(sys.argv[1])
-        if {damage!r} == "foreign-report":
-            report.write_text(json.dumps({{"outer_exit": 0, "pytest_exit": 0, "counts": {{"passed": 2}},
-                "unintended_production_refusals": [], "unexpected_processes": [], "network_model_refusals": [],
-                "runner_sha256": "0" * 64, "config_sha256": "0" * 64}}), encoding="utf-8")
-        sys.exit(0)
-        """)
-    launcher = _patched_gate(tree, f"""\
-        def fake_command(config, report, basetemp, targets, *, extra=()):
-            if "--collect-only" in extra:
-                return real_guarded_command(config, report, basetemp, targets, extra=extra)
-            return [sys.executable, {str(fake)!r}, str(report)]
-        gate._guarded_command = fake_command
-        """)
+def test_a_guarded_group_without_its_own_report_fails(tree, damage, code, needle):
+    """The group's runner reports success and leaves no report, or somebody else's: the group fails on its report. Revision
+    48: the stand-in is the tree's own runner at the admitted path (files/tests/guarded_pytest.py, committed), so admission
+    admits exactly the program that runs and the report contract is what is tested; collection still goes through the real
+    runner. Substituting a different program instead (a patched launcher) is refused by admission before the stage starts,
+    and that program never runs. A valid own report passing is every full-mode run of this module (e.g.
+    test_9b2_a_full_run_admits_its_stages_and_nothing_starts_without_it)."""
+    marker = tree.root.parent / f"fake-guard-ran-{damage}"
+    fake = FAKE_GUARD + f"    # MARKER={marker}\n"
+    script = None
+    if damage == "substituted-program":
+        substitute = tree.write("files/dev-work/verification-gate/fake_guard.py", fake)
+        tree.write("files/dev-work/verification-gate/fake-guard-damage.txt", damage)
+        script = _patched_gate(tree, f"""\
+            def fake_command(config, report, basetemp, targets, *, extra=()):
+                if "--collect-only" in extra:
+                    return real_guarded_command(config, report, basetemp, targets, extra=extra)
+                return [sys.executable, {str(substitute)!r}, str(config), str(report)]
+            gate._guarded_command = fake_command
+            """)
+    else:
+        (tree.tests / "guarded_pytest.py").rename(tree.tests / "guarded_pytest_real.py")
+        tree.write("files/tests/guarded_pytest.py", fake)
+        tree.write("files/tests/fake-guard-damage.txt", damage)
     tree.commit("a guarded runner that reports wrongly")  # v0.8.2 Phase 9B-2: a full attempt binds a clean candidate
-    outcome = tree.run("--mode", "full", script=launcher)
-    assert outcome.code == 1, outcome
+    outcome = tree.run("--mode", "full", script=script)
+    assert outcome.code == code, outcome
+    if damage == "substituted-program":
+        refusals = [check for check in outcome.results["checks"] if check["name"] == "admission"
+                    and check["status"] == "BLOCKED" and needle in check["detail"]]
+        assert refusals and "guarded" not in [check["name"] for check in outcome.results["checks"]], outcome.results
+        assert not marker.exists(), "the substituted program never ran"
+        return
+    assert marker.read_text() == damage, "the admitted stand-in really ran as the guarded stage"
     gate = outcome.check("guarded")
     assert gate["status"] == "FAIL" and needle in gate["detail"], gate["detail"]
 

@@ -2275,3 +2275,338 @@ tool outside `qualification`. The 17 continuous-route proofs stay in scope until
    admitted full Windows run and the Windows `edge-low-memory`/`m4b-scaling` qualifications as Revision 46 lists them.
 6. **Phase 9C.** Run the independent release review, then the deterministic archive build, extraction and validation.
    Then owner sign-offs and the merge decision.
+
+## Phase 9 macOS A5-M independent review and corrections (Revision 48; Claude Code, 2026-12-01)
+
+**Disposition.** By owner direction the rest of v0.8.2 uses Claude Code only (no Codex checkpoint). This fresh-context
+session independently reviewed Revision 47 (`ff478a3`..`1dc0699`) and reran its native evidence. The Revision 47 design
+holds: held stage, pre-effect handoff, identity-only cleanup, coalition census, separate POSIX contract. Its native
+controls reproduce. Three integrity gaps were reproduced natively and corrected (P48-1, P48-2, P48-3 below). The contract
+is now `act-admission-posix/2`. The two guarded-report fixtures and one portable OmniVoice fixture were corrected. **The
+Revision 48 corrections are agent-verified only and need the fresh-Claude review below.** Production admission stays
+uninitialized on both platforms. 9A-03 stays OPEN. Native qualification and real full verification remain **NOT RUN**.
+Windows strict offline work stays deferred to v0.9.0.
+
+### Independent Revision 47 verdict
+
+- **Source.** The diff was read in full for `posix_stage.py`, `posix_hold.py`, `admission.py`, `winproc.py`,
+  `routine_context.py`, `verify.py`, `app_session.py` and `qualify.py`, with the tests. The behaviour matches the Revision 47
+  record, except for the three defects below. `qualify.py`'s guard now runs before its Windows imports.
+- **Native rerun** (offline disposable clone at `1dc0699`, uv 0.13.10, PBS CPython 3.12.15, routine sandbox). The
+  unchanged `prototype.py` passed all 16 controls, and the unrelated sentinel survived. Control A again showed Revision
+  46's false clean on the old supervisor.
+- **Independent controls** (`independent.py`, a separate driver read from outside the stage):
+  - **X1.** The registration's durable write was held open for 1 s. `/bin/ps` and `KERN_PROCARGS2` showed the child still
+    at `posix_hold.py` with its reservation id, and no effect existed before or after the wait.
+  - **X2.** The registered identity equals the kernel's at registration, and the `ps` start second matches. The program
+    reported the same pid, session and parent, so it ran by `exec` as the registered process.
+  - **X3.** A forged registration without a reservation was refused. A duplicate registration request is never served
+    again; the launcher times out and nothing registers.
+- **Mutations.** Revision 47's six retained mutations were inspected: each was killed, and restoration was
+  hash-checked against the primary.
+- **Verdict.** Revision 47 is accepted as reviewed, subject to the Revision 48 corrections. Its claim that unknown or
+  incomplete observations keep an attempt unresolved was not true in three places.
+
+### P48-1: an unreadable process read as ended or absent (reproduced, corrected)
+
+The defect was in the kernel reads. `_sysctl` returned None on a failed call, and `start_time`, `_zombie` and `alive`
+treated that None as "no such process". `snapshot` silently skipped any process whose `proc_pidinfo` or identity failed.
+`_owned` also skipped an orphan whose coalition was unreadable.
+
+Native facts:
+- a gone pid answers `KERN_PROC_PID` with rc 0 and an empty buffer;
+- a zombie answers `KERN_PROC_PID` with `SZOMB`, but `proc_pidinfo` fails with ESRCH;
+- another account's processes fail `proc_pidinfo` with EPERM (294 on HOME-MacOS);
+- the `kinfo_proc` uid at offset 420 matched `ps` on all 841 processes.
+
+**RED** used live inert processes, with one native read faulted (EIO) for one pid. All four cases read falsely clean or
+resolved (`doubts: []`, census `complete`):
+- a registered detachment still running whose start time was unreadable: counted retired;
+- a session member whose `proc_pidinfo` was unreadable: absent;
+- an unregistered adopted orphan whose coalition was unreadable: not flagged;
+- a live recorded leader whose start time was unreadable: recovery resolved.
+
+**Correction** (`posix_stage.py`):
+- `Unobservable` is raised on a failed read.
+- `observe(identity)` returns RUNNING, EXITED (gone or a zombie), REUSED (the pid names a later process) or UNKNOWN.
+- `alive` is RUNNING only. The new `retired` is EXITED or REUSED only.
+- `_identify` returns None only for an established gone, zombie or other-account process. EPERM counts as another
+  account only when the kinfo uid confirms it. Any other failure raises.
+- `snapshot` raises rather than shorten the census. `all_pids` refuses a listing that fills its buffer.
+- An adopted orphan with an unreadable coalition is uncertain.
+- Every accounting wait, retirement, leader and registration check uses `retired`/`observe`.
+- `signal_identity` never signals an unreadable identity.
+- When the census fails, the identities already known (tracked and registered) are still ended by identity within the
+  same bounds, and what remains is reported as survivors.
+
+**GREEN:** the five P48-1 controls, including a direct four-way observation test (A–D on real processes).
+
+### P48-2: interrupted recovery resolved despite an unregistered survivor (reproduced, corrected)
+
+**RED.** A miniature admitted gate (the synthetic tree's own helpers, the real `run_supervised` with the held observer)
+ran a stage that started a never-registered separate-session sleeper. The test killed the gate before end-of-stage
+accounting, then ended the recorded leader by identity. The sleeper stayed alive and adopted. `recover()` resolved the
+attempt: the recorded sessions were empty and there was no outcome.
+
+**Correction** (`admission.py`, `winproc.py`). Each POSIX stage record now carries `coalition` (the gate's resource
+coalition) and `boot` (`kern.bootsessionuuid`). Both are written at `bind_stage`, before anything launches, and
+`bind_stage` refuses if either is unreadable. `_start_held` and `stage_started` refuse a held leader outside that coalition
+before release. The leader's recorded kernel start is the birth boundary.
+
+Recovery takes its own census on this boot:
+- **active:** any process in the recorded sessions, or a recorded identity observed RUNNING;
+- **unknown:** a recorded identity is UNKNOWN, or the table is unreadable;
+- **unknown, possible unregistered descendants:** launchd-adopted processes of this account born after the leader, in
+  the recorded coalition or with an unreadable coalition, platform services excepted (their pids are listed; they are
+  never signalled);
+- **unknown:** in this boot, unregistered reservations and recorded doubts still keep the stage unknown;
+- **resolved:** a recorded boot that is not this one, because nothing survives a restart. This is the owner's provable
+  exit from a doubt-blocked attempt.
+
+**GREEN.** Recovery refuses while the descendant lives, changes nothing and signals nothing; an unrelated sentinel is
+untouched. After the test ends the descendant by identity, recovery resolves with the original stage evidence. The
+legitimate killed-gate control `test_9b2_a_killed_gate_…` still recovers once retirement is established.
+
+### P48-3: a recycled session number owned and signalled (reproduced, corrected)
+
+Ownership by session used recorded session numbers. Suppose a registered detachment's session ended during a long stage
+and an unrelated process later received that pid and called `setsid`. End-of-stage accounting would then own and signal
+the unrelated session.
+
+**RED.** The registration named session S with the earlier leader's start, while an unrelated sentinel led S. The
+sentinel received SIGTERM (exit −15).
+
+**Correction.** `session_current(sid, leader_start)` treats a session as current while its recorded leader exists, or
+while no process holds that pid. Darwin does not hand out a pid that is in use as a session id. Observer sessions,
+reservation membership and `admission._posix_membership` use it. An unreadable answer is a census failure in
+accounting and a refusal in membership.
+
+**GREEN:** the sentinel is neither owned nor signalled.
+
+### Adjacent handoff review (no further defect)
+
+The following were checked and need no change:
+- ordering: durable persist, then acknowledgement, then release (X1);
+- kernel identity checks on registration: the child's parent is the reserving launcher and the launcher is alive;
+- the held-barrier `KERN_PROCARGS2` check;
+- duplicate and forged registrations (X3);
+- observer thread failure and stop, which are recorded as failures;
+- the reservation limit;
+- terminal publication, which stays unresolved on any doubt or incomplete census.
+
+Limitations recorded rather than changed:
+- **Signal race.** `signal_identity` checks the start time and then calls `kill`. Darwin has no process descriptor, so a
+  non-child's pid could be reused inside that microsecond window.
+- **Cleanup reserve.** The reserve is drain + 3 × kill-wait. A stage whose processes survive SIGTERM can take up to
+  6 × kill-wait (leader stop plus four accounting waits) before its outcome is written. Execution stays bounded, but this
+  can exceed the attempt's displayed deadline.
+- **Coalition noise.** Unrelated orphans in the gate's coalition still read as doubts, during the stage and at
+  recovery. Run admitted stages from a quiet terminal. After inspection the owner may end them, or restart and recover.
+
+### Evidence contract
+
+`act-admission-posix/2` (attempt `act-admission-posix-attempt/2`; the authority record stays
+`act-admission-posix-authority/1`).
+- **New mandatory stage facts.** `posix` is exactly `registry`, `leader`, `reservations`, `detached`, `coalition` (a
+  positive int) and `boot` (an uppercase UUID).
+- **Cleanup binding.** Verified cleanup now also requires the outcome census's `coalition` and `boot` to equal the
+  stage's.
+- **Older records.** Revision 47 `/1` attempt records fail `record_problems` (format) and the stage shape check, so they
+  are never read as `/2`. Their sealed run evidence reads as historical ("current acceptance requires
+  act-admission-posix/2"). No pre-Revision-48 macOS run had an admitted PASS, so none becomes eligible.
+- **Unchanged.** Windows `act-admission/2`, its Job Object fields and its recovery are untouched. Every changed path is
+  POSIX-only, and Job Object fields still refuse on POSIX.
+
+### Fixtures
+
+- **Guarded report** (`test_a_guarded_group_without_its_own_report_fails`).
+  - *Cause.* The retained trace and the inner results show that admission refused the patched launcher's substituted
+    program before the stage started ("the actual guarded program differs from its admitted program"). That is correct
+    production behaviour, so no production code changed.
+  - *Fixture change.* The stand-in is now the tree's own `files/tests/guarded_pytest.py` at the admitted path,
+    committed, so admission admits exactly what runs. Collection is delegated to the real runner, kept beside it.
+  - *Cases.* `no-report` and `foreign-report` run as the admitted stage (a marker proves it) and fail on the report
+    ("guard report …", "does not belong to this run: runner hash differs"). A third case, `substituted-program`, keeps
+    the refusal: exit 2, admission BLOCKED, and the program never ran.
+  - *Positive control.* A valid own report passing is `test_9b2_a_full_run_admits_its_stages_and_nothing_starts_without_it`.
+- **OmniVoice base Python.** `test_the_base_python_is_never_an_environment_or_the_app_folder` also failed under the
+  formal managed gate (`2026-12-01_162329_focused_9383`, FAIL), because it assumed this checkout's Windows-only
+  `.venv/Scripts/python.exe`. The interpreter inside the app folder is now made in the test's own disposable app root,
+  with the assertion unchanged.
+- **Force-quit node.** It stays withheld: a focused plan naming its module is INCOMPLETE, with the node withheld for
+  `native-desktop`.
+
+### Synthetic host-scenario routing
+
+Confirmed from source and controls:
+- **Source.** Only `synthetic_fixture` can select hosted routing: routine context, a disposable root, not the marked
+  checkout, and a declaration naming the tree. Hosted names must be a subset of the frozen four. Production
+  `scenarios`/`darwin_scenarios` platforms are unchanged.
+- **New direct control** (`test_routine_guard.py::test_only_a_declared_synthetic_fixture_routes_only_the_frozen_windows_scenarios_on_this_host`).
+  Any other name, a malformed value, outside routine, the marked checkout or a declaration naming another tree routes
+  nothing.
+- **Real tree on macOS.** `--mode qualification --scenario m4b-scaling --plan` is BLOCKED with target `windows`.
+- **Copied runners, recipe bytes and targets, network misroutes and inert BLOCKED evidence.** These nodes, the
+  `qualify.py` guard placement node and the killed-gate node ran in the focused set below. The admission contract
+  changed under them, so the 92-node synthetic family was rerun.
+
+### Coverage
+
+`ACT.GATE.ADMISSION` keeps Windows applicability, and its macOS standing is `pending` (P7) with an explanation, so
+coverage makes no macOS claim through Windows-only tests. A macOS-applicable entry would need a census-backed macOS-block
+change, which is not small. The contract and standing text now name `act-admission-posix/2` and Revision 48. POSIX
+evidence is this record plus the native controls.
+
+### Verification
+
+All runs used the offline clone `files/dev-work/p9r48/c` (ignored local evidence under `files/dev-work/p9r48/ev`).
+
+| Check | Result |
+|---|---|
+| R47 `prototype.py` at `1dc0699` / after the corrections | 16 controls + sentinel pass / pass (twice) |
+| `independent.py` X1–X3 | pass (the first attempt's wrong X3 expectation retained) |
+| RED P48-1 ×4, P48-2 at `1dc0699` helpers | 5 failed, each with a false clean or resolution |
+| RED P48-3 | the sentinel received SIGTERM |
+| `test_heavyweight_admission.py` after the corrections | 87 passed, 4 Windows-only skips |
+| Mutations R48-M1..M4 (unknown counted ended; recovery ignores adopted; unreadable entry omitted; recycled session owned) | 4 killed, restored byte-identically. M1 first survived; a direct four-way test was added |
+| Guarded report, directly at HEAD / after | 2 failed (admission refusal) / 3 passed |
+| Formal focused iteration `2026-12-01_162815_focused_c085` (102 selectors: the 92 synthetic contract nodes, guarded-report, killed gate, admission, scratch, routing, coverage, OmniVoice) | PASS: 295 passed, 18 policy skips |
+
+The final focused and quick runs use the records commit; their IDs are reported outside it.
+
+### Fresh-Claude review selection (Revision 48 corrections only)
+
+Diff `1dc0699`..the Revision 48 commit:
+- `helpers/posix_stage.py`: `Unobservable`, `observe`, `retired`, `_identify`, `snapshot`, `all_pids`,
+  `session_current`, `adopted_in`, `boot_session`, and the census-failure fallback in `account`;
+- `helpers/admission.py`: `bind_stage` facts, the `stage_started` coalition check, `POSIX_STAGE_FACTS`, cleanup binding,
+  `_posix_recovery_findings`, `_posix_membership`;
+- `helpers/winproc.py`: `_start_held`'s coalition check;
+- the tests in section G of `test_heavyweight_admission.py`, the guarded-report and OmniVoice fixtures, and the routing
+  control.
+
+Natively on HOME-MacOS:
+1. Rebuild the clone with `files/dev-work/p9r48/tools/mkclone.sh` at the Revision 48 commit.
+2. Rerun `tools/prototype.py`, `tools/independent.py` (unsandboxed, for `/bin/ps`) and `tools/mutations48.py`.
+3. Run the five P48 RED tests against `1dc0699`'s helpers.
+
+Do not repeat the Revision 47 audit.
+
+### Consolidated Windows regression manifest (HOME-PC, Claude Code; NOT RUN here)
+
+Preview, then run focused with these selectors, then run quick. Expected: `act-admission/2` semantics, Job Object
+cleanup and recovery unchanged. The Revision 48 POSIX tests skip on Windows.
+
+```text
+--test=files/tests/test_heavyweight_admission.py
+--test=files/tests/test_gate_scratch_exception.py
+--test=files/tests/test_routine_guard.py::test_every_refused_entrypoint_guards_itself_before_it_does_anything
+--test=files/tests/test_routine_guard.py::test_only_a_declared_synthetic_fixture_routes_only_the_frozen_windows_scenarios_on_this_host
+--test=files/tests/test_execution_plan.py::test_every_executable_verification_entrypoint_is_classified
+--test=files/tests/test_omnivoice_phase1.py::test_the_base_python_is_never_an_environment_or_the_app_folder
+--test=files/tests/test_verification_gate_contract.py::test_a_guarded_group_without_its_own_report_fails
+--test=files/tests/test_verification_gate_contract.py::test_phase_8_gate_routes_an_inert_runners_blocked_verdict[edge-without-its-grant]
+--test=files/tests/test_verification_gate_contract.py::test_phase_8_gate_routes_an_inert_runners_blocked_verdict[edge-without-the-application]
+--test=files/tests/test_verification_gate_contract.py::test_phase_8_gate_routes_an_inert_runners_blocked_verdict[engines-without-the-application]
+--test=files/tests/test_verification_gate_contract.py::test_phase_8_gate_routes_an_inert_runners_blocked_verdict[fresh-windows-without-its-grant]
+--test=files/tests/test_verification_gate_contract.py::test_phase_8_gate_routes_an_inert_runners_blocked_verdict[fresh-windows-without-the-application]
+--test=files/tests/test_verification_gate_contract.py::test_m4b_scaling_gate_routes_an_inert_runners_blocked_verdict
+--test=files/tests/test_verification_gate_contract.py::test_an_inert_scenario_cannot_launch_when_the_gate_misroutes_its_network_argument[omitted]
+--test=files/tests/test_verification_gate_contract.py::test_an_inert_scenario_cannot_launch_when_the_gate_misroutes_its_network_argument[substituted]
+--test=files/tests/test_verification_gate_contract.py::test_inert_blocked_evidence_exposes_a_fault_in_gate_verdict_propagation
+--test=files/tests/test_verification_gate_contract.py::test_a_real_runner_copied_into_a_synthetic_tree_never_starts_inside_routine_verification[edge-low-memory]
+--test=files/tests/test_verification_gate_contract.py::test_a_real_runner_copied_into_a_synthetic_tree_never_starts_inside_routine_verification[optional-engines]
+--test=files/tests/test_verification_gate_contract.py::test_a_real_runner_copied_into_a_synthetic_tree_never_starts_inside_routine_verification[fresh-windows]
+--test=files/tests/test_verification_gate_contract.py::test_a_real_runner_copied_into_a_synthetic_tree_never_starts_inside_routine_verification[m4b-scaling]
+--test=files/tests/test_verification_gate_contract.py::test_a_scenario_recipe_declaration_cannot_authorize_substituted_bytes_or_targets[changed-recipe]
+--test=files/tests/test_verification_gate_contract.py::test_a_scenario_recipe_declaration_cannot_authorize_substituted_bytes_or_targets[real-runner]
+--test=files/tests/test_verification_gate_contract.py::test_a_scenario_recipe_declaration_cannot_authorize_substituted_bytes_or_targets[other-target]
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_scenario_starts_only_inside_one_consumed_admitted_attempt_and_closes_it
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_stage_child_gains_only_its_own_entrypoints_and_effects[another-effect]
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_stage_child_gains_only_its_own_entrypoints_and_effects[another-entrypoint]
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_missing_declined_or_expired_authorization_consumes_nothing_and_starts_nothing[decline-declined]
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_missing_declined_or_expired_authorization_consumes_nothing_and_starts_nothing[no-console-noninteractive]
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_missing_declined_or_expired_authorization_consumes_nothing_and_starts_nothing[late-expired]
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_full_run_admits_its_stages_and_nothing_starts_without_it
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_dirty_tree_is_never_admitted
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_focused_run_needs_and_takes_no_admission
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_held_lock_refuses_admission_before_anything_is_consumed
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_killed_gate_leaves_its_attempt_blocking_until_verified_manual_recovery_and_a_new_authorization
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_timeout_after_admission_is_a_closed_fail_and_the_next_start_needs_a_new_authorization
+--test=files/tests/test_verification_gate_contract.py::test_9b2_an_uninitialized_control_directory_refuses_admission_and_is_never_created
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_heavyweight_pass_without_admission_evidence_is_historical_and_never_current
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_heavyweight_pass_whose_attempt_record_disagrees_is_not_current
+--test=files/tests/test_verification_gate_contract.py::test_9b2_terminal_publication_failure_keeps_run_incomplete_and_scratch
+--test=files/tests/test_verification_gate_contract.py::test_9b2_full_admits_only_a_declared_node_after_collection
+--test=files/tests/test_verification_gate_contract.py::test_9b2_incremental_evidence_refuses_a_contradictory_terminal_status
+```
+
+The 34 node IDs from `test_9b2_*` through `test_phase_8_*` are Revision 47's retained list. The guarded-report test (its
+three cases) is new, so it runs on Windows. Its collection delegation waits for the real runner and never `exec`s it,
+because Windows emulates `exec` by starting another process.
+
+### Owner-admitted macOS sequence (after acceptance; not executed here)
+
+`$ACT` is the exact accepted candidate checkout, clean at the accepted commit. It needs the managed developer environment
+(stage 0 and `bootstrap.py --profile dev`). The primary checkout's quick gate fails `deps` without
+`files/runtime-data/uv`, so run from such a candidate. It also needs the real assets the admitted nodes use. Use a
+quiet Terminal window: nothing else running in that terminal app's coalition. Run every command from `$ACT`; `verify.py` below stands
+for `.venv/bin/python files/dev-work/verification-gate/verify.py` (written out, because zsh does not split a variable).
+
+1. **Initialize and confirm the authority.** At the console, `verify.py --admission-init` creates
+   `/Users/Shared/ACT-Dev/heavyweight-admission` once. Then `verify.py --admission-status` should read verified, with no
+   blocking attempt.
+2. **Preview, then run full.** `verify.py --mode full --platform macos --plan`: confirm the force-quit node is in the
+   pytest stage's admitted nodes, and confirm the effects, obligations and budgets. Then `verify.py --mode full --platform macos`,
+   typing the displayed challenge. Afterwards `verify.py --status <outputs/run dir> --require-current`.
+3. **Native force-quit evidence.** In that run's JUnit and results, require
+   `test_first_run_setup_ownership.py::test_force_quitting_the_first_run_window_ends_its_worker_pip_and_helper` to have
+   executed and passed. The stage's `posix.registered` must show the first-run window's registration retired, with
+   no doubt. Reconcile the 17 M4B IDs against the decision below.
+4. **Recovery after an unresolved attempt.** If an attempt ends unresolved, use `verify.py --admission-status`, inspect, then
+   `verify.py --admission-recover <attempt>`. It refuses while anything recorded, or a possible unregistered descendant,
+   survives. A restart resolves doubt-only attempts.
+5. **Native macOS scenarios.** Separately for each scenario, `verify.py --mode qualification --scenario <s> --platform macos
+   --plan`, then run it with owner confirmation, for `macos-native-dialogs`, `macos-visual` and `macos-kx10`. Run
+   `fresh-macos` on REAL CLEAN Apple Silicon for the final archive.
+6. **Engine and tool acceptance.** Use the normal launcher on a disposable extracted candidate, per the Revision 46
+   application manifest: Kokoro, Chatterbox Turbo and OmniVoice, MP3 Tool, M4B Converter, M4B Maker, Metadata Editor
+   and Cover Resizer. Owner listening and visual sign-off are recorded separately.
+
+### M4B decision still owed
+
+The pinned Riedl 9.0.1 pair is not in `QUALIFIED_BUILDS`. Mac uses the valid seeking fallback, and the 17 continuous-route
+proofs stay in scope. The owner chooses one of two options:
+- **(a) Darwin build qualification.** Use Revision 47's recommended route: a new Darwin scenario name or a focused build
+  tool, POSIX-stage accounting, two-route byte identity and Apple Silicon budgets, then independent acceptance. This
+  needs planning and native measurement.
+- **(b) Defer the 17 proofs from v0.8.2 on macOS** (continuous route not offered on Mac). Release then needs the owner's
+  exact Darwin skip rule for those 17 node IDs. The existing seeking-route controls and the M4B Converter and M4B Maker
+  native journeys still run.
+
+(b) is the shorter path to release.
+
+### Post-merge storage cleanup (separate assignment; nothing authorized now)
+
+After a successful merge, the canonical retained HOME-PC repository is
+`C:\Users\ematthew\Desktop\Apps\Coding\Repository_Workspaces\MyProjects\Home-PC\Audiobook-Creation-Tool`. A separate
+authorized assignment will inventory and consolidate:
+- `C:\ACT-Dev` and other ACT checkouts, and old worktrees;
+- disposable verification clones, test scratch and retained evidence;
+- generated distribution candidates;
+- duplicate environments, and ACT-specific caches and temporary installs;
+- other positively identified obsolete ACT resources.
+
+It keeps the merged canonical repository, owner data, archives, recordings, generated audiobooks, models and every
+owner-designated resource. The Windows development checkout is kept until the final Windows verification is done.
+
+### Shortest remaining path
+
+1. Fresh-Claude review of the Revision 48 corrections, using the selection above.
+2. Owner M4B decision, (a) or (b).
+3. The owner-admitted macOS sequence above.
+4. On HOME-PC with Claude Code: the Windows manifest above and quick, then owner `--admission-init`, the admitted
+   Windows full run and the Revision 46 Windows qualifications and residuals.
+5. Phase 9C independent release review, the deterministic archives and REAL CLEAN acceptance, then the owner's merge
+   into `master`.
+6. Then the separately authorized post-merge HOME-PC storage cleanup.

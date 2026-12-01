@@ -400,8 +400,13 @@ def test_create_env_refuses_without_every_verified_wheel(tmp_path, manifest):
 
 
 def test_the_base_python_is_never_an_environment_or_the_app_folder(tmp_path):
-    assert "inside the app folder" in p1.base_problem(REPO_ROOT / ".venv" / "Scripts" / "python.exe", root=REPO_ROOT)
     app = tmp_path / "app"  # the scratch folder may itself sit inside the repository, so the app is another folder
+    # v0.8.2 Revision 48: an environment's interpreter inside the app folder, made here rather than assumed from this
+    # checkout's own .venv (whose Windows layout does not exist on macOS, where the check read "not there" instead).
+    inside = app / ".venv" / "Scripts" / "python.exe"
+    inside.parent.mkdir(parents=True)
+    inside.write_bytes(b"")
+    assert "inside the app folder" in p1.base_problem(inside, root=app)
     fake = tmp_path / "py" / "python.exe"
     fake.parent.mkdir()
     fake.write_bytes(b"")
