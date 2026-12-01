@@ -1,6 +1,7 @@
 # Audiobook Creation Tool — v0.8.2 Developer Experience Upgrade
 
 > Active implementation plan. Authoritative location since v0.8.2 Phase 0A: `files/plans/Developer-Experience-Upgrade.md` (moved from `md-instructions/`; no other active copy exists).
+> **Revision 41 (2026-12-01, Phase 9 macOS routine fixture campaign, agent-verified, awaiting Codex's independent review):** On HOME-MacOS, 98 of the 100 remaining routine cases are corrected in tests alone (`8604707`; no production, policy or skip change): the Windows-simulating sandbox now meets Windows-only native seams with host-backed or host-answered stand-ins, and the cold-import, path-shape and retry-policy fixtures are scoped to what they test. The two spaCy interpreter-link variants are BLOCKED and return to planning (their pre-5C contract has no equivalent at the current spaCy unit). The adjacent census found 198 further macOS failures in seven sandbox-consumer modules that the ledger never listed; 174 now pass, 24 return to planning. 9A-03 remains OPEN. HOME-PC follow-up is NOT RUN. See [the disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-routine-fixture-campaign-revision-41-claude-code-2026-12-01-for-codexs-independent-review).
 > **Revision 40 (2026-12-01, Windows-native follow-up):** The exact HOME-PC regression independently accepts Revision 38 at Windows routine scope. All 399 nodes were accounted for, with 271 passes and 128 approved skips. Finding 9A-05 remains closed at native macOS routine scope, and 9A-03 remains open. Both named Windows scenarios and macOS heavyweight admission remain BLOCKED. Native qualification and real full verification remain NOT RUN. See [the Windows disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-windows-native-follow-up-revision-40).
 > **Revision 39 (2026-12-01, Phase 9 macOS independent review):** Revision 38 is independently accepted at bounded macOS routine scope. Finding 9A-05 closes at native routine scope. Finding 9A-03 remains open with 100 routine cases, 17 M4B continuous-route proofs and one native desktop test. HOME-PC is NOT RUN. Both named Windows scenarios and macOS heavyweight admission remain BLOCKED. Native qualification and real full verification remain NOT RUN. Return to planning for the exact Windows control and remaining macOS assignments.
 > **Revision 38 (2026-11-30, Phase 9 macOS routine remediation):** The owner approved portable Zig for the later Windows AppContainer feasibility attempt and deferred that attempt (no isolated network peer). It is not done, and the Windows offline requirements are unchanged. On HOME-MacOS, finding 9A-03's dialog-containment collection error, the uv-era own-base fixture debt (110 cases) and two portable contract drifts were reproduced and corrected in tests and policy (`5932fd0`; no production source changed). The owner approved an exact nine-node darwin skip rule. 9A-05's stderr regression passed natively. 100 Windows-simulation cases, 17 M4B real-media proofs and one desktop test remain open with exact manifests. 9A-03 is not marked resolved. Both Windows scenarios and macOS heavyweight admission remain BLOCKED. See section 9.
@@ -1735,6 +1736,21 @@ Windows AppContainer feasibility experiment, and Windows offline-boundary integr
 9A-05 stays closed at native macOS routine scope. Both named Windows scenarios and macOS heavyweight admission
 remain BLOCKED. Windows production admission remains uninitialized. Native qualification and real full verification
 remain NOT RUN.
+
+#### Phase 9 macOS routine fixture campaign (Revision 41)
+
+Agent-verified on HOME-MacOS, awaiting Codex's independent review. 98 of the 100 cases pass after test-only corrections
+(`8604707`); the two `test_the_spacy_step_runs_pip_only_from_this_copys_venv_link` variants are BLOCKED for a planning
+decision (rewrite to the current architecture, a unit-level identity guard in production, or retirement). No node
+identity changed, no skip or policy changed, and no case of the adjacent 19-module census went from pass to fail. The
+census also found 198 unlisted macOS failures in seven sandbox-consumer modules; 174 pass now and 24 return to
+planning. See the [disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-routine-fixture-campaign-revision-41-claude-code-2026-12-01-for-codexs-independent-review).
+
+Return to planning for the independent Codex review, the exact HOME-PC regression recorded there, the two blocked
+spaCy cases and the 24 out-of-manifest cases. 9A-03 stays OPEN (with the 17 M4B continuous-route proofs and the native
+force-quit test). 9A-04, A5-M, the deferred AppContainer experiment, and Windows offline-boundary integration and B2
+remain due. Both named Windows scenarios and macOS heavyweight admission remain BLOCKED. Native qualification and real
+full verification remain NOT RUN.
 
 ## Native acceptance matrix
 

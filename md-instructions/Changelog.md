@@ -31,6 +31,11 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Phase 9 macOS routine fixture campaign (Revision 41, 2026-12-01; agent-verified, awaiting independent review)**
+- 98 of the 100 remaining macOS routine cases pass after test-only corrections to the Windows simulation's native
+  seams; two spaCy interpreter-link variants await a planning decision. Finding 9A-03 remains open.
+  [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-routine-fixture-campaign-revision-41-claude-code-2026-12-01-for-codexs-independent-review)
+
 **Phase 9 Windows-native routine follow-up (Revision 40, 2026-12-01)**
 - Independent Windows regression accepted the Revision 38 fixture and policy corrections. All 399 requested and guard
   nodes were accounted for, including 128 approved skips. Finding 9A-03 remains open for further macOS proof.

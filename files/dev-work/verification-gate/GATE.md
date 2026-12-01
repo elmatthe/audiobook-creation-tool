@@ -285,3 +285,9 @@ Phase 9 Windows-native follow-up (Revision 40, 2026-12-01) accepts the Revision 
 routine scope. The exact selection accounted for 399 nodes with 271 passes and 128 approved Windows skips. Neither
 Darwin exception applied on Windows. Finding 9A-03 remains open and native qualification remains NOT RUN.
 [Windows disposition](../../plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-windows-native-follow-up-revision-40).
+
+Phase 9 macOS routine fixture campaign (Revision 41, 2026-12-01, agent-verified on HOME-MacOS, awaiting Codex's
+independent review): 98 of the 100 cases pass after test-only corrections to the Windows-simulating sandbox's native
+seams; no skip rule, policy entry or production source changed. Two spaCy interpreter-link variants are BLOCKED for a
+planning decision. The run came from the approved offline clone method at a new owned location. Finding 9A-03 remains
+open. [Disposition](../../plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-routine-fixture-campaign-revision-41-claude-code-2026-12-01-for-codexs-independent-review).
