@@ -1,6 +1,7 @@
 # Audiobook Creation Tool — v0.8.2 Developer Experience Upgrade
 
 > Active implementation plan. Authoritative location since v0.8.2 Phase 0A: `files/plans/Developer-Experience-Upgrade.md` (moved from `md-instructions/`; no other active copy exists).
+> **Revision 40 (2026-12-01, Windows-native follow-up):** The exact HOME-PC regression independently accepts Revision 38 at Windows routine scope. All 399 nodes were accounted for, with 271 passes and 128 approved skips. Finding 9A-05 remains closed at native macOS routine scope, and 9A-03 remains open. Both named Windows scenarios and macOS heavyweight admission remain BLOCKED. Native qualification and real full verification remain NOT RUN. See [the Windows disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-windows-native-follow-up-revision-40).
 > **Revision 39 (2026-12-01, Phase 9 macOS independent review):** Revision 38 is independently accepted at bounded macOS routine scope. Finding 9A-05 closes at native routine scope. Finding 9A-03 remains open with 100 routine cases, 17 M4B continuous-route proofs and one native desktop test. HOME-PC is NOT RUN. Both named Windows scenarios and macOS heavyweight admission remain BLOCKED. Native qualification and real full verification remain NOT RUN. Return to planning for the exact Windows control and remaining macOS assignments.
 > **Revision 38 (2026-11-30, Phase 9 macOS routine remediation):** The owner approved portable Zig for the later Windows AppContainer feasibility attempt and deferred that attempt (no isolated network peer). It is not done, and the Windows offline requirements are unchanged. On HOME-MacOS, finding 9A-03's dialog-containment collection error, the uv-era own-base fixture debt (110 cases) and two portable contract drifts were reproduced and corrected in tests and policy (`5932fd0`; no production source changed). The owner approved an exact nine-node darwin skip rule. 9A-05's stderr regression passed natively. 100 Windows-simulation cases, 17 M4B real-media proofs and one desktop test remain open with exact manifests. 9A-03 is not marked resolved. Both Windows scenarios and macOS heavyweight admission remain BLOCKED. See section 9.
 > **Revision 37 (2026-11-30, Phase 9B-2):** The owner-approved test-contract correction closes Phase 9B-2 and independently accepts 9A-07 at Windows source and inert-verification scope. Routine stand-ins verify scenario routing and evidence. Separate real-runner refusal checks cover all four scenario entrypoints. Both named Windows scenarios and macOS heavyweight admission remain BLOCKED. Native qualification and real full verification remain NOT RUN. The production admission authority is uninitialized. See section 9.
@@ -1721,6 +1722,19 @@ Still open: 100 Windows-simulation cases (70 functions), the 17 M4B continuous-r
 Finding 9A-05 is closed at native macOS routine scope. Finding 9A-03 is open. The exact HOME-PC selection and 100-case macOS manifest, evidence limits, the No-only 9A-04 proposal, and the A5-M owner decision are recorded together. [Independent review](ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-independent-review-revision-39)
 
 Return to planning before assigning the Windows control, remaining routine families or native work. The 17 M4B continuous-route proofs require build qualification. The separate force-quit test requires native desktop authorization. Both Windows scenarios and macOS heavyweight admission remain BLOCKED. Native qualification and real full verification remain NOT RUN. Production admission remains uninitialized and the AppContainer attempt remains deferred.
+
+#### Phase 9 Windows-native follow-up (Revision 40)
+
+The exact 23-selector HOME-PC run independently accepts the Revision 38 corrections at Windows routine scope. The
+formal gate accounted for 399 nodes with 271 passes and 128 approved skips. See the
+[Windows disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-windows-native-follow-up-revision-40).
+
+Return to planning for the 100 remaining macOS routine fixture cases across 70 functions. Findings 9A-03 and 9A-04
+stay open. The 17 M4B continuous-route real-media proofs, native first-run force-quit test, A5-M, the deferred
+Windows AppContainer feasibility experiment, and Windows offline-boundary integration and B2 remain due. Finding
+9A-05 stays closed at native macOS routine scope. Both named Windows scenarios and macOS heavyweight admission
+remain BLOCKED. Windows production admission remains uninitialized. Native qualification and real full verification
+remain NOT RUN.
 
 ## Native acceptance matrix
 

@@ -7,17 +7,17 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 ## Execution Snapshot
 
 - **Date:** 2026-12-01
-- **Agent and machine:** Codex on HOME-MacOS (arm64), primary macOS checkout.
-- **Branch and reviewed base:** `0.8.2` from `48c7f022447aa25a883d944f4fb477187de4b874` (Revision 38). Implementation `5932fd0`.
-- **Status:** Revision 38 accepted at bounded macOS routine scope. 9A-05 closed at native macOS routine scope and 9A-03 remains OPEN. Phase 9B-1 is CLOSED. Phase 9B-2 and 9A-07 remain accepted at Windows source and inert-verification scope.
-- **Verification:** Retained focused `2026-11-30_221235_focused_e2d5` was 427 pass and 24 approved skips. Retained quick `2026-11-30_221740_quick_76df` passed all seven static checks. Both originally read back exact in the removed clone and validate as historical PASS today. Primary quick `2026-11-30_212937_quick_fd97` remains FAIL for missing pinned uv. Revision 39 is a records checkpoint with no fresh gate run.
-- **Active plan:** [Developer Experience Upgrade](../files/plans/Developer-Experience-Upgrade.md#phase-9-macos-independent-review-revision-39), Revision 39.
-- **Next exact action:** Return to planning for separate authorization of the exact HOME-PC routine selection (NOT RUN) and the next macOS fixture checkpoint. The 100 fixture cases, 17 continuous-route build proofs and native force-quit test are explicit obligations. 9A-04 and A5-M remain planning proposals. [Independent review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-independent-review-revision-39)
+- **Agent and machine** Codex on HOME-PC in the permanent development checkout.
+- **Branch and reviewed base** `0.8.2` from `e51703a6db2cef9b6eab62a7a4a72059ce7ee7c9` (Revision 39). Implementation `5932fd0`.
+- **Status** Revision 38 accepted on both platforms at routine scope. 9A-05 is closed at native macOS routine scope and 9A-03 remains OPEN. Phase 9B-1 is CLOSED. Phase 9B-2 and 9A-07 remain accepted at Windows source and inert-verification scope.
+- **Verification** Windows focused `2026-12-01_110106_focused_e4f1` passed on Revision 39 with 271 passes and 128 approved skips, and read back exact at that commit. The final records candidate's run IDs are reported separately. The earlier macOS focused and quick runs remain historical PASS and the legacy primary quick remains FAIL. [macOS evidence](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-independent-review-revision-39)
+- **Active plan** [Developer Experience Upgrade, Revision 40](../files/plans/Developer-Experience-Upgrade.md#phase-9-windows-native-follow-up-revision-40).
+- **Next exact action** Return to planning for the 100-case routine fixture assignment on HOME-MacOS. The 17 continuous-route build proofs, native force-quit test, 9A-04 and A5-M remain separate. [Windows disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-windows-native-follow-up-revision-40)
 - **Blocked:** Both named Windows scenarios and macOS heavyweight admission. Windows production admission remains uninitialized. Native qualification and real full verification are NOT RUN. AppContainer is deferred until an isolated network peer exists, with portable Zig approved only for that later attempt.
 
 ## In Progress
 
-**Phase 9 macOS routine remediation is independently accepted at bounded scope.** Finding 9A-03 remains open for 100 routine cases, 17 M4B continuous-route proofs and the native force-quit test. Finding 9A-05 is closed at native macOS routine scope. HOME-PC is NOT RUN. [Independent review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-independent-review-revision-39)
+**Phase 9 macOS routine remediation is independently accepted at bounded scope.** Finding 9A-03 remains open for 100 routine cases, 17 M4B continuous-route proofs and the native force-quit test. Finding 9A-05 is closed at native macOS routine scope. The Windows routine follow-up passed in Revision 40. [Independent review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-independent-review-revision-39)
 
 **Phase 9B-2 is closed at Windows source and inert-verification scope.** The owner-approved test contracts now verify inert routing and retained BLOCKED evidence with separate real-runner refusal. The act-admission/2 evidence contract and the Phase 9B-1 contracts stand. [Independent closure](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-2-test-contract-closure)
 
@@ -161,7 +161,7 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
   Windows; the over-budget setup and tts-audiobook component regressions; the withheld heavyweight tests; a Windows run of the changed
   `launcher.py`; the final candidate's archive pair and identities; the full gate; the final independent review. Candidate ZIPs are
   qualified before publication; public download verification can only follow an authorized publication. The full table: the plan.
-- **9A-03 (macOS, Phase 9):** The collection and managed-base corrections are independently accepted at routine scope. The exact remaining routine, M4B and desktop manifests are in the phase review. **9A-05:** closed at native macOS routine scope. The HOME-PC control is NOT RUN.
+- **9A-03 (macOS, Phase 9):** The collection and managed-base corrections are independently accepted at routine scope. The exact remaining routine, M4B and desktop manifests are in the phase review. **9A-05:** closed at native macOS routine scope. The HOME-PC routine control passed in Revision 40.
 - **Carried observations:** (1) with the read-only dialog open the Mac `.command` exits 0 and closes its Terminal window
   (the 1.5 s launch watch); (2) the download-consent question in `scripts/shared/bootstrap.py` is parented like the old startup dialog,
   and native placement remains unmeasured; (3) the historical Mac `df8a` FAIL on ten Windows-only skips remains in the ledger.
@@ -1337,6 +1337,7 @@ The ten-node skip rule is implemented. Native download-consent placement remains
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- Phase 9 Windows-native follow-up (Revision 40) accepted the Revision 38 corrections at Windows routine scope.
 - Phase 9 macOS independent review (Revision 39), exact HOME-PC selection, 9A-05 routine closeout and remaining macOS obligations.
 - Phase 9 macOS remediation records: Revision 38, the 9A-03 disposition, the owner's AppContainer deferral and Zig approval (the commit after `5932fd0`).
 - 5932fd0 Phase 9 macOS (9A-03) — dialog containment collects; the own-base fixture follows the uv layout; the pre-venv allowlist and `ACT.GATE.ADMISSION`'s macOS standing.

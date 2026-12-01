@@ -31,6 +31,11 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Phase 9 Windows-native routine follow-up (Revision 40, 2026-12-01)**
+- Independent Windows regression accepted the Revision 38 fixture and policy corrections. All 399 requested and guard
+  nodes were accounted for, including 128 approved skips. Finding 9A-03 remains open for further macOS proof.
+  [Windows disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-windows-native-follow-up-revision-40)
+
 **Phase 9 macOS routine remediation (Revision 39, 2026-12-01)**
 - Independent review accepted macOS dialog collection, managed-Python fixtures and two portable test contracts at routine
   scope. The native macOS stderr/protocol regression is closed at stand-in worker scope. The Windows control remains

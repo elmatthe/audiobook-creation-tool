@@ -1035,3 +1035,56 @@ test_stage2_survivor_is_not_equivalent_when_the_lock_disappears
 ```
 
 Return to planning before assigning the Windows control, fixture campaign, native desktop work, or A5-M. The deferred AppContainer attempt remains a separate assignment.
+
+## Phase 9 Windows-native follow-up (Revision 40)
+
+**ACCEPTED at Windows routine scope.** The Revision 38 dialog-containment, managed-Python fixture and policy corrections
+preserve the corresponding Windows contracts. HOME-PC ran the exact 23 selectors recorded in Revision 39 on
+`e51703a6db2cef9b6eab62a7a4a72059ce7ee7c9`, Git tree `d2032ebfe18f40edeaeb4b2a558724b2af438dad`,
+with the checkout's managed CPython 3.12.15 and pinned uv 0.13.10. The plan was COMPLETE with 24 ordinary selectors
+including the mandatory application-source boundary guard. Guarded routing, effects, gaps, obligations and withheld
+selectors were empty. The 18 named first-run functions excluded the desktop force-quit test.
+
+| Selected module | Passed | Approved skips |
+|---|---:|---:|
+| Application-source boundary | 13 | 0 |
+| Dialog containment | 11 | 0 |
+| macOS P1B gate policy | 32 | 0 |
+| Optional TTS setup | 178 | 74 |
+| Normal-exit group retirement | 2 | 36 |
+| Launch crash detection | 31 | 0 |
+| First-run ownership | 4 | 18 |
+| **Total** | **271** | **128** |
+
+The initial focused run `2026-12-01_110106_focused_e4f1` accounted for all 399 collected nodes in the probe and JUnit,
+with zero failures, errors or deselections. Its public retained readback returned `current: exact []` at Revision 39.
+Candidate identity was stable. The seal and all 11 artifacts validated, the evidence blob map matched all 804 committed
+files, and the Windows Job Object and run scratch were cleared. Final exact-current run IDs are reported separately
+against the records commit.
+
+All nine Windows dialog bodies and both portable checks passed. The Windows module imported the real adapter and
+called its `history_added`. The registry-write source scan and existing Low-integrity fixture passed. All ten
+fresh-Windows runner contracts passed with synthetic input. The exact Darwin controls accepted only their ten and nine
+named skips, rejected wrong IDs, changed reasons, extra parameters and exceeded ceilings, and refused all 19 skips on
+Windows. The dialog marker inventory and macOS feature-standing controls passed.
+
+The suite-interpreter, Windows lock and `shared.record_access` pre-venv controls passed. Optional setup had 54
+interpreter-link and 18 process-group skips plus the two existing account-dependent symlink skips
+(`test_a_linked_message_file_is_never_read` and `test_windows_keeps_its_strict_no_link_rule_and_never_reads_a_chain`).
+The first-run and normal-retirement skips matched their existing POSIX reasons. The four portable first-run controls
+and both released Windows retirement-route controls passed.
+
+The retained Windows comparison matched outcome and reason for 386 exact IDs, including all 11 dialog tests and all
+ten fresh-Windows contracts. Eleven POSIX-only parameter IDs changed with the managed-base fixture across the folder
+redirection, relative home or executable, permission and pyvenv.cfg controls. Each matched its historical counterpart
+in `79ff` by parameter and skip reason. The two new dialog policy regressions passed. The accepted gate-contract and
+admission controls in `f1f7` and `5fc7` remain historical evidence. The 282-feature inventory passed with all 278
+required entries mapped. `ACT.GATE.ADMISSION` retains its Windows standing and its macOS P7 entry stays pending until
+A5-M. The assignment required no fixture, policy or production code change.
+
+9A-05 stays CLOSED at native macOS routine scope. 9A-03 stays OPEN for 100 routine cases across 70 functions, 17 M4B
+continuous-route real-media proofs and the native first-run force-quit test. 9A-04, A5-M, the deferred AppContainer
+feasibility experiment and Windows offline-boundary integration and B2 remain due. Both named Windows scenarios and
+macOS heavyweight admission are BLOCKED. Windows production admission remains uninitialized. Native qualification and
+real full verification are NOT RUN. The legacy macOS primary failure and the historical Revision 38 results remain
+recorded in Revision 39. Return to planning for the remaining HOME-MacOS routine fixture checkpoint.
