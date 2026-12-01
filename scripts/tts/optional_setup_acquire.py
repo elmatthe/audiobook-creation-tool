@@ -34,9 +34,10 @@ acquirer still trusts nothing it is handed:
 * every downloaded file must be the approved bytes (size and SHA-256: ``qwen3_setup.download_file``, which resumes a
   ``.part`` and hashes the whole file before it is accepted); afterwards each unit is hashed again from disk, by
   ``tts.model_assets``, independently of the downloader, and that proof is recorded;
-* the spaCy English model is the approved wheel, size- and hash-checked before pip ever sees it, installed from that
-  local file with ``--no-index --no-deps --require-hashes`` into the app's own environment, only when its spaCy is
-  ``>=3.8.0,<3.9.0`` (never changed to fit), and its installed version read back afterwards.
+* the spaCy English model is the approved wheel, size- and hash-checked before uv sees it, installed offline from
+  that local file with ``--no-index --no-deps --require-hashes`` into the Kokoro environment owned by this copy.
+  The unit checks interpreter ownership before fetching and again under the runtime-use lock before installation.
+  Its spaCy must be ``>=3.8.0,<3.9.0`` (never changed to fit), and the installed model version is read back afterwards.
 
 Already-verified files are kept, never fetched again. A failure in one component does not stop the others; a cancel
 stops everything (each child process is ended with its whole tree). A local engine whose packages were proved not to
@@ -55,6 +56,7 @@ version's engine is moved aside once the new one is proved, never deleted.
 from __future__ import annotations
 
 import os
+import sys
 import time
 from pathlib import Path
 from typing import Callable, Iterable, Optional
@@ -473,6 +475,29 @@ class RealAcquirer:
             raise AcquisitionError(result.message)
         bootstrap.record_kokoro_proof(True, "ok")
 
+    def _spacy_python(self, root: Path) -> Path:
+        """The exact Kokoro interpreter uv may use, independently of the engine's readiness receipt."""
+        from shared import engine_env, kokoro_env, uv_runner
+
+        problem = engine_env.identity_problem(root, kokoro_env.KEY)
+        if problem:
+            raise AcquisitionError(f"the Kokoro environment cannot receive its English model: {problem}")
+        python = kokoro_env.python(root)
+        base = uv_runner.managed_python(root)
+        if ((self.python is not None and not venv_layout.same_path(self.python, python))
+                or venv_layout.unsafe_component(root, python.parent) is not None
+                or venv_layout.unsafe_component(root, base) is not None):
+            raise AcquisitionError("the Kokoro interpreter must belong to this copy's own environment")
+        if venv_layout.is_link(python):
+            # uv uses a regular launcher on Windows and a link to the managed Python on POSIX.
+            try:
+                if sys.platform != "win32" and venv_layout.same_path(python.resolve(strict=True), base.resolve(strict=True)):
+                    return python
+            except (OSError, RuntimeError):
+                pass
+            raise AcquisitionError("the Kokoro interpreter link must lead to this copy's managed Python")
+        return python
+
     def _acquire_spacy(self, root: Path, progress, cancel_check) -> None:
         problem = assets.spacy_problem(self.version_of)
         if problem:
@@ -482,12 +507,10 @@ class RealAcquirer:
             return  # already there (installed meanwhile, or with the Kokoro environment from the kept wheel)
         if installed is not None:
             raise AcquisitionError(f"spaCy English model {installed} is installed; it is not replaced automatically")
-        from shared import kokoro_env, uv_runner
+        from shared import engine_lease, kokoro_env, uv_runner
 
         # v0.8.2 Phase 5C: into the Kokoro engine's own environment, by uv (that environment has no pip).
-        python = Path(self.python) if self.python is not None else kokoro_env.python(root)
-        if kokoro_env.assess(root).state == kokoro_env.ABSENT or not python.is_file():
-            raise AcquisitionError("the Kokoro voice engine is not installed, so its English model cannot be")
+        self._spacy_python(root)
         exchange = proto.exchange_root(root)
         staging = exchange / "downloads"
         # A verified wheel kept from an earlier install (a rebuilt .venv lost only the installed package) is reused:
@@ -503,12 +526,6 @@ class RealAcquirer:
                                       cancel_check=cancel_check, sleep=self.sleep)
             _require_inside(root, exchange, wheel)
         requirement = staging / "spacy-english-requirement.txt"
-        _require_inside(root, exchange, requirement)
-        staging.mkdir(parents=True, exist_ok=True)  # a kept wheel means nothing was downloaded into it yet
-        _require_inside(root, exchange, requirement)
-        rt.remove_entry(requirement)
-        # pip reads only this verified local file: no index, no dependencies, its hash enforced a second time.
-        requirement.write_text(assets.spacy_requirement_line(wheel), encoding="utf-8")
         tail: list[str] = []
 
         def keep(line: str) -> None:
@@ -520,13 +537,18 @@ class RealAcquirer:
         # v0.8.2 Phase 5D (correcting 5C): installing into the Kokoro environment changes it, so it holds the Kokoro
         # runtime-use lock as a build does -- refused while a Kokoro worker runs, and no worker starts meanwhile. Not
         # nested: the engine's own unit (``kokoro_env.build``) took and released it before this unit began.
-        from shared import engine_lease
-
         try:
             runtime = kokoro_env.hold_runtime_lock(root)
         except engine_lease.Refused as exc:
             raise AcquisitionError(str(exc)) from None
         try:
+            python = self._spacy_python(root)
+            _require_inside(root, exchange, requirement)
+            staging.mkdir(parents=True, exist_ok=True)  # a kept wheel may have left no staging folder yet
+            _require_inside(root, exchange, requirement)
+            rt.remove_entry(requirement)
+            # uv reads only this verified local file, with the hash enforced a second time.
+            requirement.write_text(assets.spacy_requirement_line(wheel), encoding="utf-8")
             with uv_runner.Operation(root) as operation:
                 code = self._run(uv_runner.pip_install_command(root, python, requirement,
                                                                project=kokoro_env.project_dir(root)),

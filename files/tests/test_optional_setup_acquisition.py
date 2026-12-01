@@ -15,6 +15,7 @@ import hashlib
 import importlib
 import json
 import os
+import shutil
 import sys
 import threading
 import time
@@ -25,6 +26,7 @@ from urllib.request import url2pathname
 import pytest
 
 import write_tripwire
+from shared import engine_env, kokoro_env, uv_runner
 from shared import optional_setup_protocol as proto
 from tts import model_assets as assets
 from tts import optional_setup as osu
@@ -36,7 +38,7 @@ from tts import qwen3_setup as su
 from test_optional_tts_setup import (ALL, B, C, CV, K, SESSION, WHEEL, as_json, component, facts, install_chatterbox,  # noqa: F401
                                      install_kokoro, install_request, make_venv, own_base_python, probes_are_explicit,
                                      kokoro_engine, relink, run_main, sandbox, tiny_assets, tripwire, unit, world)
-from test_qwen3_runtime import BASE_ONLY, CUSTOM_ONLY, TINY_FILES, install_environment, install_model
+from test_qwen3_runtime import BASE_ONLY, CUSTOM_ONLY, TINY_FILES, install_environment, install_model, make_uv_engine
 from test_qwen3_setup import Hub, fake_runner, no_sleep, opener, url_path
 
 pytestmark = pytest.mark.usefixtures("production_writes_refused")
@@ -69,15 +71,16 @@ def server(world, monkeypatch):
     monkeypatch.setattr(su, "HUB_URL", base + "/{repo}/resolve/{revision}/{path}")
     monkeypatch.setattr(assets, "SPACY_WHEEL_URL", base + WHEEL_PATH)
     monkeypatch.setattr(su, "DOWNLOAD_BLOCK", 4)  # several reads per file: a cut really is mid-file
-    python = proto.main_console_python(world)  # the app's own interpreter, as the pip step expects to find it
+    python = proto.main_console_python(world)  # the app console is distinct from Kokoro's uv target
     python.parent.mkdir(parents=True, exist_ok=True)
     python.write_bytes(b"")
+    make_uv_engine(kokoro_env.env_dir(world), world)
     yield hub
     hub.close()
 
 
 class FakePip:
-    """pip, faked: records the command, checks it installs exactly the verified local wheel, then reports the version."""
+    """Fake uv pip runner. It records the command and verified local wheel, then reports the installed version."""
 
     def __init__(self, *, spacy="3.8.16", installed=None, code=0, hang=False, reports="3.8.0"):
         self.versions = {"spacy": spacy, assets.SPACY_ENGLISH: installed}
@@ -340,15 +343,16 @@ def test_kokoro_alone_is_fetched_at_its_pinned_commit_verified_recorded_and_prov
 
 def test_the_spacy_install_holds_the_kokoro_runtime_lock_and_is_refused_while_a_worker_runs(world, server):
     """v0.8.2 Phase 5D (correcting 5C): installing the English model changes the Kokoro environment, so it takes the
-    Kokoro runtime-use lock as a build does: refused (nothing downloaded or run) while a worker holds it, held while uv
-    installs, and released afterwards."""
-    from shared import engine_lease, kokoro_env
+    Kokoro runtime-use lock after staging the wheel. A worker blocks uv, and uv holds the lock until it returns."""
+    from shared import engine_lease
 
     worker = kokoro_env.hold_runtime_lock(world)  # what a running Kokoro worker holds
     pip = FakePip()
     try:
         with pytest.raises(osa.AcquisitionError, match="using the Kokoro voice engine right now"):
             acquirer(pip)._acquire_spacy(world, lambda e: None, lambda: False)
+        assert server.paths() == [WHEEL_PATH]
+        assert (proto.exchange_root(world) / "downloads" / assets.SPACY_WHEEL_NAME).read_bytes() == WHEEL
         assert pip.commands == [] and pip.versions[assets.SPACY_ENGLISH] is None, "the environment was not touched"
     finally:
         worker.release()
@@ -377,6 +381,17 @@ def test_a_kept_verified_wheel_is_reinstalled_without_downloading_it_again(world
     assert code == 0 and result["state"] == proto.SUCCEEDED, result
     assert WHEEL_PATH not in fetched(server)  # not downloaded again
     assert pip.wheels == [store / assets.SPACY_WHEEL_NAME] and assets.kept_spacy_wheel() is not None
+
+
+def test_the_current_spacy_model_is_an_effect_free_no_op_even_with_invalid_identity(world, server):
+    (kokoro_env.env_dir(world) / "pyvenv.cfg").unlink()
+    assert engine_env.identity_problem(world, "kokoro")
+    pip = FakePip(installed=assets.SPACY_ENGLISH_VERSION)
+    acquisition = acquirer(pip)
+    acquisition._acquire_spacy(world, pytest.fail, lambda: False)
+    assert pip.commands == [] and server.paths() == [] and acquisition.openers == []
+    assert not (proto.exchange_root(world) / "downloads").exists()
+    assert not kokoro_env.engine_lock_path(world).exists()
 
 
 @pytest.mark.parametrize("damage", ["size", "content", "directory"])
@@ -574,6 +589,8 @@ def test_a_wheel_pip_rejects_is_a_failure_and_nothing_is_claimed(world, server):
     code, result, _ = install(world, [K], pip, health=KOKORO_HEALTHY)
     assert result["state"] == proto.FAILED and "could not install the approved spaCy" in result["error"]["message"]
     assert pip.versions[assets.SPACY_ENGLISH] is None and result["verified"] == []
+    lock = kokoro_env.hold_runtime_lock(world)
+    lock.release()
 
 
 def test_pip_reporting_another_version_afterwards_is_not_a_success(world, server):
@@ -598,28 +615,133 @@ def test_an_incompatible_or_absent_spacy_is_never_changed_to_fit(world, server, 
 
 #: The platform this suite runs on, read at import, before any sandbox answers Windows.
 HOST_PLATFORM = sys.platform
+REAL_KOKORO_ASSESS = kokoro_env.assess
 
 
 @pytest.mark.skipif(os.name == "nt", reason="python -m venv makes interpreter links only off Windows")
 @pytest.mark.parametrize("foreign", [False, True], ids=["this-copys-python", "another-copys-python"])
 def test_the_spacy_step_runs_pip_only_from_this_copys_venv_link(world, server, tmp_path, monkeypatch, foreign):
-    """v0.8.x P4C remediation: the pip step asks the launch's own interpreter rule. A real ``-m venv`` made from this
-    copy's own Python runs pip through its ``.venv/bin/python`` link; the same venv turned to another copy's Python is
-    refused before any download or pip."""
-    monkeypatch.setattr(sys, "platform", HOST_PLATFORM)  # the sandbox answers Windows; this is the POSIX layout
-    make_venv(own_base_python(world), world / ".venv")
-    if foreign:
-        relink(world / ".venv" / "bin" / "python3.12", own_base_python(tmp_path / "other-copy"))
+    """The P4C ownership cases at the current boundary, uv installing into Kokoro's sibling environment."""
+    monkeypatch.setattr(sys, "platform", HOST_PLATFORM)
+    monkeypatch.setattr(kokoro_env, "assess", REAL_KOKORO_ASSESS)
+    env = kokoro_env.env_dir(world)
+    shutil.rmtree(env)
+    base = own_base_python(world)
+    make_venv(base, env)
+    cfg = env / "pyvenv.cfg"
+    cfg.write_text(cfg.read_text(encoding="utf-8") + f"uv = {uv_runner.UV_VERSION}\n", encoding="utf-8")
+    python = kokoro_env.python(world)
+    assert engine_env.identity_problem(world, "kokoro") == ""
+    assert kokoro_env.assess(world).state == kokoro_env.NOT_READY  # no readiness receipt is needed for this unit
+    assert python.is_symlink() and python.resolve(strict=True) == base.resolve(strict=True)
     pip = FakePip()
+    acquisition = acquirer(pip)
+    staging = proto.exchange_root(world) / "downloads"
+    lock = kokoro_env.engine_lock_path(world)
     if foreign:
-        with pytest.raises(osa.AcquisitionError, match="could not be found where it belongs"):
-            acquirer(pip)._acquire_spacy(world, lambda e: None, lambda: False)
-        assert pip.commands == [] and server.paths() == []
+        other = tmp_path / "other-copy"
+        other_python = own_base_python(other)
+        before = other_python.stat()
+        relink(env / "bin" / "python3.12", other_python)
+        assert python.resolve(strict=True) == other_python.resolve(strict=True)
+        assert engine_env.identity_problem(world, "kokoro") == ""  # only the live link was changed
+        with pytest.raises(osa.AcquisitionError, match="interpreter.*this copy"):
+            acquisition._acquire_spacy(world, lambda e: None, lambda: False)
+        assert pip.commands == [] and server.paths() == [] and acquisition.openers == []
+        assert not staging.exists() and not lock.exists()
+        assert other_python.stat() == before and not kokoro_env.env_dir(other).exists()
         return
-    acquirer(pip)._acquire_spacy(world, lambda e: None, lambda: False)
+    acquisition._acquire_spacy(world, lambda e: None, lambda: False)
     (cmd,) = pip.commands
-    assert cmd[0] == str(world / ".venv" / "bin" / "python") and os.path.islink(cmd[0])
-    assert pip.versions[assets.SPACY_ENGLISH] == "3.8.0"
+    assert cmd[:3] == [str(uv_runner.uv_exe(world)), "pip", "install"]
+    assert cmd[cmd.index("--python") + 1] == str(python)
+    assert {"--offline", "--no-index", "--no-deps", "--require-hashes"} <= set(cmd)
+    assert pip.wheels == [staging / assets.SPACY_WHEEL_NAME]
+    wheel_uri = pip.wheels[0].resolve().as_uri()
+    assert pip.requirements == [f"{assets.SPACY_ENGLISH} @ {wheel_uri} --hash=sha256:{assets.SPACY_WHEEL_SHA256}\n"]
+    assert server.paths() == [WHEEL_PATH] and assets.kept_spacy_wheel().read_bytes() == WHEEL
+    assert not list(staging.iterdir())
+    assert pip.versions[assets.SPACY_ENGLISH] == assets.SPACY_ENGLISH_VERSION
+
+
+@pytest.mark.parametrize("damage", ["foreign-home", "other-environment", "other-executable",
+                                    "linked-interpreter-dir", "after-transfer"])
+def test_the_spacy_unit_refuses_invalid_or_changed_kokoro_identity(world, server, tmp_path, damage):
+    python = kokoro_env.python(world)
+    cfg = kokoro_env.env_dir(world) / "pyvenv.cfg"
+    good_cfg = cfg.read_text(encoding="utf-8")
+    foreign_home = uv_runner.managed_venv_home(tmp_path / "other-copy")
+    bad_cfg = good_cfg.replace(str(uv_runner.managed_venv_home(world)), str(foreign_home))
+    assert engine_env.identity_problem(world, "kokoro") == ""
+    selected = None
+    if damage == "foreign-home":
+        cfg.write_text(bad_cfg, encoding="utf-8")
+        assert "not on this copy's managed Python" in engine_env.identity_problem(world, "kokoro")
+    elif damage == "other-environment":
+        selected = proto.main_console_python(world)
+    elif damage == "other-executable":
+        selected = python.with_name("other.exe")
+        selected.write_bytes(b"other executable")
+    elif damage == "linked-interpreter-dir":
+        from test_optional_tts_setup import _junction
+
+        outside = tmp_path / "interpreter-dir"
+        python.parent.rename(outside)
+        assert _junction(python.parent, outside)
+        assert engine_env.identity_problem(world, "kokoro") == ""
+    if selected is not None:
+        assert selected.is_file() and engine_env.identity_problem(world, "kokoro") == ""
+
+    def progress(event):
+        if damage == "after-transfer" and event["step"] == "install":
+            assert server.paths() == [WHEEL_PATH]
+            cfg.write_text(bad_cfg, encoding="utf-8")
+
+    pip = FakePip()
+    acquisition = acquirer(pip, python=selected)
+    with pytest.raises(osa.AcquisitionError, match="Kokoro.*(managed Python|interpreter)"):
+        acquisition._acquire_spacy(world, progress, lambda: False)
+    assert pip.commands == [] and pip.versions[assets.SPACY_ENGLISH] is None
+    staging = proto.exchange_root(world) / "downloads"
+    if damage == "after-transfer":
+        assert server.paths() == [WHEEL_PATH]
+        assert (staging / assets.SPACY_WHEEL_NAME).read_bytes() == WHEEL
+        assert not (staging / "spacy-english-requirement.txt").exists()
+        lock = kokoro_env.hold_runtime_lock(world)
+        lock.release()
+    else:
+        assert server.paths() == [] and acquisition.openers == [] and not staging.exists()
+        assert not kokoro_env.engine_lock_path(world).exists()
+    if damage == "linked-interpreter-dir":
+        assert list(outside.iterdir()) == [outside / python.name]
+
+
+def test_a_consented_kokoro_repair_restores_identity_before_the_spacy_unit_runs(world, server, tmp_path, monkeypatch):
+    monkeypatch.setattr(kokoro_env, "assess", REAL_KOKORO_ASSESS)
+    env = kokoro_env.env_dir(world)
+    (env / "pyvenv.cfg").write_text(
+        f"home = {uv_runner.managed_venv_home(tmp_path / 'other-copy')}\n"
+        f"uv = {uv_runner.UV_VERSION}\ninclude-system-site-packages = false\n", encoding="utf-8")
+    install_kokoro(world)
+    pip = FakePip()
+    plan = osu.plan_to_json(osu.plan([K], facts=local_facts(pip, KOKORO_HEALTHY)))
+    assert unit(plan, osu.KOKORO_ENGINE_UNIT)["state"] == proto.DAMAGED
+    assert plan["acquire_units"] == [osu.KOKORO_ENGINE_UNIT, "spacy-english"]
+
+    def build(root, run, **kwargs):
+        assert root == world and server.paths() == [] and pip.commands == []
+        lock = kokoro_env.hold_runtime_lock(root)
+        try:
+            make_uv_engine(env, root)
+        finally:
+            lock.release()
+        return kokoro_env.Result(True, "repaired", installed=True, proved=True)
+
+    report = acquirer(pip, kokoro_build=build).acquire(
+        plan, osu.consent_for(plan), progress=lambda e: None, cancel_check=lambda: False)
+    assert report.completed and list(report.units) == plan["acquire_units"], report
+    assert server.paths() == [WHEEL_PATH] and len(pip.commands) == 1
+    assert engine_env.identity_problem(world, "kokoro") == ""
 
 
 def test_another_installed_english_model_is_reported_not_replaced(world):
