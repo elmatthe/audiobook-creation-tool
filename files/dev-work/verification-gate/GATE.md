@@ -291,3 +291,11 @@ independent review): 98 of the 100 cases pass after test-only corrections to the
 seams; no skip rule, policy entry or production source changed. Two spaCy interpreter-link variants are BLOCKED for a
 planning decision. The run came from the approved offline clone method at a new owned location. Finding 9A-03 remains
 open. [Disposition](../../plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-routine-fixture-campaign-revision-41-claude-code-2026-12-01-for-codexs-independent-review).
+
+Phase 9 macOS independent disposition (Revision 42, 2026-12-01): Revision 41's retained seals, candidate blobs,
+probe and JUnit independently account for all 98 corrected original cases at macOS routine scope. The literal
+focused split is 92 original selectors and 53 adjacent selectors. Six of the 174 additional census passes are in
+the sealed focused run, and 24 residual IDs remain open. The approved spaCy ownership correction preserves the two
+original node IDs and their Windows skip. Its production change requires separate independent review and the exact
+HOME-PC routine selection. The earlier spaCy run remains a historical FAIL. The Revision 42 records candidate
+has its own focused and quick runs. [Disposition](../../plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-independent-disposition-and-spacy-ownership-revision-42).

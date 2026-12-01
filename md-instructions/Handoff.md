@@ -6,20 +6,20 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
-- **Date:** 2026-12-01
-- **Agent and machine** Claude Code on HOME-MacOS in the primary macOS checkout; gates in an owned offline disposable clone (`files/dev-work/p9f/`, removed after the final readbacks).
-- **Branch and reviewed base** `0.8.2` from `316ca2094c1998f7252c0177aa9ab2dee3176cef` (Revision 40). Implementation `8604707`; this records commit follows it.
-- **Status** Revision 41: 98 of the 100 remaining macOS routine fixture cases corrected in tests and agent-verified, awaiting Codex's independent review. Two spaCy interpreter-link variants are BLOCKED for planning. 9A-03 remains OPEN; 9A-05 stays closed. Phase 9B-1 is CLOSED. Phase 9B-2 and 9A-07 remain accepted at Windows source and inert-verification scope.
-- **Verification** The formal focused and quick runs on the records commit, read back exact in the clone, are reported outside this commit. Earlier macOS and Windows results remain as recorded; the legacy primary quick remains FAIL. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-routine-fixture-campaign-revision-41-claude-code-2026-12-01-for-codexs-independent-review)
-- **Active plan** [Developer Experience Upgrade, Revision 41](../files/plans/Developer-Experience-Upgrade.md#phase-9-macos-routine-fixture-campaign-revision-41).
-- **Next exact action** Return to planning: Codex's independent review of Revision 41, then the exact HOME-PC regression it records; decide the two spaCy variants and the 24 out-of-manifest sandbox-consumer failures. The 17 continuous-route build proofs, native force-quit test, 9A-04 and A5-M remain separate. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-routine-fixture-campaign-revision-41-claude-code-2026-12-01-for-codexs-independent-review)
-- **Blocked:** Both named Windows scenarios and macOS heavyweight admission. Windows production admission remains uninitialized. Native qualification and real full verification are NOT RUN. AppContainer is deferred until an isolated network peer exists, with portable Zig approved only for that later attempt.
+- **Date** 2026-12-01
+- **Agent and machine** Codex on HOME-MacOS. Routine verification uses a new owned offline clone under `files/dev-work/p9r42/`.
+- **Branch and reviewed base** `0.8.2` at `130e6357a676ae01aba87e4296d4fb1d7a738c34` before Revision 42. SpaCy implementation `43f1d08`.
+- **Status** Revision 41's 98 cases are independently accepted at macOS routine scope. The census supports 174 additional passes and 24 residual failures. Option B restores spaCy unit ownership, with both original cases passing on macOS. Codex's production change remains agent-verified and needs independent review.
+- **Verification** Historical `ae28` and `6568` are PASS and `747b` is FAIL. The final Revision 42 focused and quick IDs are reported outside the records commit. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-independent-disposition-and-spacy-ownership-revision-42)
+- **Active plan** [Developer Experience Upgrade, Revision 42](../files/plans/Developer-Experience-Upgrade.md#phase-9-macos-independent-disposition-and-spacy-ownership-revision-42).
+- **Next action** Return to planning for separate independent review of the spaCy change, the exact HOME-PC follow-up (NOT RUN) and the 24-case remediation assignment. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-independent-disposition-and-spacy-ownership-revision-42)
+- **Blocked** Both named Windows scenarios and macOS heavyweight admission. Windows production admission remains uninitialized. Native qualification and real full verification are NOT RUN. AppContainer is deferred until an isolated network peer exists. Portable Zig is approved only for that attempt.
 
 ## In Progress
 
-**Phase 9 macOS routine fixture campaign (Revision 41) is agent-verified for 98 of 100 cases and awaits independent review.** Two spaCy variants and 24 newly found out-of-manifest cases return to planning. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-routine-fixture-campaign-revision-41-claude-code-2026-12-01-for-codexs-independent-review)
-
-**Phase 9 macOS routine remediation is independently accepted at bounded scope.** Finding 9A-03 remains open for the two blocked spaCy cases of Revision 41 (above), 17 M4B continuous-route proofs and the native force-quit test. Finding 9A-05 is closed at native macOS routine scope. The Windows routine follow-up passed in Revision 40. [Independent review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-independent-review-revision-39)
+**Finding 9A-03 remains OPEN.** The 100 original routine cases reached the bounded macOS implementation milestone.
+The 24 sandbox-consumer cases, 17 M4B continuous-route real-media proofs, and native first-run force quit remain due.
+Finding 9A-05 remains closed at macOS routine scope. Phase 9B-1 remains closed. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-independent-disposition-and-spacy-ownership-revision-42)
 
 **Phase 9B-2 is closed at Windows source and inert-verification scope.** The owner-approved test contracts now verify inert routing and retained BLOCKED evidence with separate real-runner refusal. The act-admission/2 evidence contract and the Phase 9B-1 contracts stand. [Independent closure](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-2-test-contract-closure)
 

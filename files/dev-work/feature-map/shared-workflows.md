@@ -504,6 +504,7 @@ Everything that gets the Audiobook Creation Tool onto a computer, starts it, kee
 
 - **Purpose:** keep Kokoro usable after an environment rebuild, with no new download or consent, when an earlier consented install kept the model's wheel.
 - **Behaviour:** since v0.8.2 Phase 5C the model lives in the Kokoro engine's own environment (`ACT.TTS.SETUP.KOKORO-ENVIRONMENT`), outside its lock: after every sync of that environment, if the kept wheel in `files/runtime-data/models/spacy` is exactly the approved size and SHA-256, the model is absent and spaCy is compatible, uv installs it offline (no index, no dependencies, hash enforced). A model of another version is never replaced. Otherwise nothing runs, and Kokoro offers Install & Continue as before. The app's own `.venv` holds no spaCy, and its reconcile installs nothing for Kokoro.
+- **Consented acquisition:** the optional-setup unit verifies Kokoro's interpreter ownership before wheel acquisition and under its runtime-use lock before uv. See `ACT.TTS.SETUP.KOKORO`.
 
 ### Engine lease
 `ACT.SETUP.ENGINE-LEASE`

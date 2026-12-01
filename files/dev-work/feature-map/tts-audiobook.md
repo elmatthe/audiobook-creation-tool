@@ -663,7 +663,8 @@ The engines live in `scripts/tts/kokoro_synth.py`, `chatterbox_synth.py` and `qw
 `ACT.TTS.SETUP.KOKORO`
 
 - **How to reach it:** select a Kokoro voice that is not installed and press Start. The Install & Continue window shows exactly what will be downloaded, and only its install button installs anything. The other route is ticking Kokoro in the first-run setup.
-- **What is acquired:** the Kokoro-82M configuration and weights, one file per voice, and the approved spaCy English wheel. Everything comes from the pinned commit, never a moving branch. The wheel is checked before pip sees it, installed offline, and kept so that a rebuilt environment can reinstall it without downloading.
+- **What is acquired:** the Kokoro-82M configuration and weights, one file per voice, and the approved spaCy English wheel. Everything comes from the pinned commit, never a moving branch. The approved wheel is checked for size and hash, installed offline by uv into Kokoro's own environment with no index or dependencies and its hash enforced, then kept for offline reuse.
+- **Interpreter ownership:** the consented spaCy step checks this copy's Kokoro environment and the exact interpreter before fetching a wheel and again under the Kokoro runtime-use lock before invoking uv. A POSIX interpreter link must resolve to this copy's managed Python. A pre-existing worker can block installation after transfer, leaving the verified wheel staged.
 - **Outcome:** success only after the files are checked again, recorded, and Kokoro is proved to load. From the panel, the conversion the user asked for then starts once, by itself. Skip, Cancel, closing the window or a failure starts nothing and creates nothing.
 - **Failure, cancel, retry:** wrong bytes are never installed. Cancel keeps a partial file that a later, newly confirmed install resumes. A retry needs a fresh plan and a fresh confirmation.
 - **States:** missing, damaged, ready, unverified, busy, unsupported Python, or engine proved broken. In the last case nothing is downloaded, because the app's own environment repair fixes packages.
@@ -797,7 +798,7 @@ A command-line tool that is never imported by the app. It makes one sample per v
 - The local engines are capped at one file at a time. Edge runs many at once.
 - Qwen3 and OmniVoice run out of process in their own environments and can be killed mid-chunk. Kokoro and Chatterbox run in-process and stop between chunks.
 - Qwen3 has its own install/repair dialog. Kokoro and Chatterbox are installed only through Install & Continue or the first-run setup.
-- Only Kokoro installs a Python package (the spaCy English model) into the app's own environment.
+- Kokoro installs the spaCy English model into its own sibling environment.
 - Kokoro and Chatterbox report any non-ready model file as "not installed". Qwen3 distinguishes missing, partly installed and damaged.
 
 ### Not verified here

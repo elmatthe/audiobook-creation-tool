@@ -5616,6 +5616,7 @@
           "symbols": [
             "RealAcquirer._acquire_local",
             "RealAcquirer._acquire_files",
+            "RealAcquirer._spacy_python",
             "RealAcquirer._acquire_spacy"
           ]
         },
@@ -5650,7 +5651,8 @@
       ],
       "contracts": [
         "Installing Kokoro acquires exactly the pinned model, one .pt per roster voice and the approved spaCy English wheel, at the pinned commit, never a moving main.",
-        "The spaCy wheel is size- and hash-checked before pip sees it, installed offline with --no-index --no-deps --require-hashes, and kept so a rebuilt environment can reinstall it without downloading.",
+        "The spaCy wheel is size- and hash-checked before uv sees it, installed offline with --no-index --no-deps --require-hashes, and kept so a rebuilt environment can reinstall it without downloading.",
+        "The consented spaCy unit verifies Kokoro's environment and exact interpreter before wheel acquisition and rechecks ownership under the Kokoro runtime-use lock before uv. A POSIX interpreter link must resolve to this copy's pinned managed Python.",
         "Success is claimed only after the files are hashed again, recorded and the Kokoro engine is proved to load.",
         "From the TTS panel, Install & Continue starts the frozen run exactly once after a successful install; Skip, Cancel or a failure starts nothing and creates nothing.",
         "The panel shows one Kokoro message at a time: while the voice can run, that it runs locally from its installed model files (no download is promised); while it cannot, the setup line naming Install & Continue."
@@ -5676,6 +5678,14 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_optional_setup_acquisition.py::test_a_kept_verified_wheel_is_reinstalled_without_downloading_it_again"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_optional_setup_acquisition.py::test_the_spacy_unit_refuses_invalid_or_changed_kokoro_identity"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_optional_setup_acquisition.py::test_a_consented_kokoro_repair_restores_identity_before_the_spacy_unit_runs"
           },
           {
             "kind": "behavior",
@@ -32430,7 +32440,7 @@
     "scripts/tts/omnivoice_synth.py": "260f37cf0a5b8877fcb689251dd10db2196ed37dce9ab3a664b3c0dc322f5c73",
     "scripts/tts/omnivoice_worker.py": "85c56d4e56b613f04bb41032354e033eadd3395a4be7c9f557d52612d7896bde",
     "scripts/tts/optional_setup.py": "c50e58a32435d8f9aa469b47cdb59ddc3bdf7a886107de829c5d11f5605dee08",
-    "scripts/tts/optional_setup_acquire.py": "6c512a9f4c96fb8d7d4844f19811c5ba20fe0ceebfb634cb13b3a0b90737249a",
+    "scripts/tts/optional_setup_acquire.py": "2bc6c24ef3f9a13509cbb6c5cf4681abaeccb10a35ab17c424ea2c5d37c2981e",
     "scripts/tts/optional_setup_health.py": "920d5c799cf1ecbc9a1d60fc44aed59f998eff9b5bcc89397d1839d30f2b5348",
     "scripts/tts/optional_setup_lifecycle.py": "98de2e70d7ff1f3bb0b1ee912648a58a1fd19229a063ca4eafc8de96b80bf8db",
     "scripts/tts/optional_setup_worker.py": "1875161eca60b92efc3cf749114c70d30724bad936656e6eeaf533855b6bb0d9",

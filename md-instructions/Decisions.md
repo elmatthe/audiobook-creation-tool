@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-01 — v0.8.2 Phase 9 Revision 42: Option B keeps interpreter ownership at the spaCy acquisition boundary.
 - 2026-11-30 — v0.8.2 Phase 9 macOS remediation: AppContainer deferral, portable Zig, the offline verification clone and the dialog-containment skip rule.
 - 2026-11-29 — v0.8.2 Phase 9B-1F owner decisions on strict Windows offline qualification.
 - 2026-11-29 — v0.8.2 Phase 9A owner decisions and qualification boundaries.
@@ -115,6 +116,14 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-01 — v0.8.2 Phase 9 Revision 42: Option B keeps interpreter ownership at the spaCy acquisition boundary
+
+The owner approves a bounded guard in the consented spaCy unit. The unit reuses managed Kokoro identity and checks the
+interpreter selected for uv. It checks before wheel acquisition and again under Kokoro's runtime-use lock before
+installation. Identity can be checked before a readiness receipt exists. The two original POSIX-link scenarios keep
+their intent, IDs and Windows skip. The 24 residual fixture cases and other native obligations stay with planning.
+Signed by the owner, recorded by Codex. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-independent-disposition-and-spacy-ownership-revision-42)
 
 ## 2026-11-30 — v0.8.2 Phase 9 macOS remediation: AppContainer deferral, portable Zig, the offline verification clone and the dialog-containment skip rule
 

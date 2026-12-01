@@ -1237,3 +1237,203 @@ Every skip they yield matches an existing darwin rule. A separate focused run of
 A metadata-only snapshot of the protected roots (by path, mode, length, mtime and link target, with no content read) was taken before the work; its comparison after the gates is reported outside this commit. It covers `.venv`, `files/runtime-data`, the earlier evidence folders including `p9m`, `files/bin`, `files/temp`, `files/output`, `files/release-history`, archived plans, `files/run-temp`, `dist` and the gate outputs.
 
 Not done: installation, download, model access, engine loading, synthesis, M4B scaling, desktop or consent dialogs, AppContainer or Zig, admission creation, elevation, network or security changes, and any HOME-PC execution. Capabilities used: the shell, file and search tools, Git, the clone's Python, pytest and the gate. No skill, subagent, MCP server or local model was used. The `files/dev/qwen_worker.py` named in `.claude/CLAUDE.md` does not exist. Nothing was installed, enabled or authenticated.
+
+## Phase 9 macOS independent disposition and spaCy ownership (Revision 42)
+
+**Revision 41 is independently accepted for the 98 corrected cases at macOS routine scope.** The additional 174 transitions are supported by the exact 19-module census. Six also appear as passes in the sealed focused run. The 24 residual cases remain open for planning. The owner's Option B keeps interpreter ownership at the spaCy acquisition boundary. Codex reproduced the defect and checked its correction as the implementing agent. The production change requires separate independent review and a HOME-PC run. Both original spaCy IDs pass on macOS, completing the bounded 100-case implementation milestone. Finding 9A-03 remains **OPEN**.
+
+### Candidate and retained results
+
+HOME-MacOS started at `130e6357a676ae01aba87e4296d4fb1d7a738c34` on `0.8.2`, Git tree `f4f26dfe2240b4e331f812113a220c7062aff065`, equal to the fetched `origin/0.8.2`. The previously accepted `316ca2094c1998f7252c0177aa9ab2dee3176cef` is an ancestor through `8604707`. The complete range has seven test modules in the implementation commit and six Markdown records in the next commit. The author and committer are the maintainer, with no co-author trailers. Production source, executable gate policy, skip policy and coverage mappings are identical over that range. The primary checkout retains the nine owner deletions and four untracked entries.
+
+| Revision 41 run | Outcome | Elapsed | Sealed artifacts |
+|---|---|---:|---:|
+| `2026-12-01_115635_focused_ae28` | 385 collected, 373 passed, 12 approved skips | 60.997 s | 10 |
+| `2026-12-01_115746_focused_747b` | 15 collected, 13 boundary-guard passes, two original spaCy failures | 13.946 s | 941, including failed scratch |
+| `2026-12-01_115802_quick_6568` | PASS, all applicable static checks passed | 6.820 s | 8 |
+
+The public reader validated the three retained seals and inventories. Its currentness readbacks from the primary checkout report `elsewhere`. The two historical PASS runs return 3 with `--require-current`, and the historical FAIL returns 1. The original transcripts reported `exact` inside the removed clone. Every run's 804-entry blob map equals the Git blobs of `130e635`. Start/end identities agree. The gate fingerprint is `cc0490e8f862f8752e274f52546259d90ed433430f86c901956fb66c32856c7f`. Collected and initially selected nodes, probe outcomes, JUnit, stage exits, cleanup and requested scope agree. Both focused runs had zero errors or deselections and zero owned children left. `747b` remains a historical FAIL. Its retained failed-scratch copy is in its inventory.
+
+The Revision 39 manifest has 100 exact nodes, covering 70 functions and 94 literal selectors. All 100 fail in the original family baseline. The focused plan has 145 requested selectors and 146 ordinary selectors after adding the mandatory boundary guard. A literal comparison corrects the reported partition. The 94 baseline selectors include **two** exact spaCy parameter selectors. The remaining **92** cover the **98** original passes and the difference is **53** adjacent selectors. The adjacent set includes `test_optional_tts_setup.py::test_disappearing_lock_is_never_created_by_read_only_probe`, the sibling of the original lock case. The blocked run uses one function selector for both spaCy IDs. Every one of the 145 selectors is represented in `ae28`. Its 12 skips match policy by node and reason: six Windows named-mutex cases, four Windows junction cases, one Windows open-handle rename and one Windows-only Chatterbox depth case.
+
+### Independent 19-module comparison
+
+Entries show pass / failure / skip. The before OmniVoice setup report is the copy of the adjacent baseline, and the final Qwen3 runtime report is in `after2`. The interim `after` Qwen3 runtime report retains two steered mutex refusal failures. They pass in `after2` and in the sealed focused gate. The final implementation's class-level seam check accounts for the difference.
+
+| Test module | Before | After |
+|---|---:|---:|
+| `test_bundled_clone_transcripts.py` | 48 / 0 / 0 | 48 / 0 / 0 |
+| `test_chatterbox_env.py` | 17 / 0 / 1 | 17 / 0 / 1 |
+| `test_cleanup_engine_lease.py` | 12 / 32 / 7 | 41 / 3 / 7 |
+| `test_engine_policy.py` | 80 / 0 / 0 | 80 / 0 / 0 |
+| `test_kokoro_env.py` | 11 / 0 / 0 | 11 / 0 / 0 |
+| `test_long_paths.py` | 97 / 18 / 5 | 115 / 0 / 5 |
+| `test_omnivoice_layout.py` | 45 / 39 / 4 | 84 / 0 / 4 |
+| `test_omnivoice_reference.py` | 44 / 0 / 0 | 44 / 0 / 0 |
+| `test_omnivoice_setup.py` | 19 / 45 / 0 | 62 / 2 / 0 |
+| `test_optional_acquisition_gate.py` | 3 / 0 / 0 | 3 / 0 / 0 |
+| `test_optional_setup_acquisition.py` | 42 / 34 / 0 | 74 / 2 / 0 |
+| `test_optional_tts_setup.py` | 250 / 1 / 1 | 251 / 0 / 1 |
+| `test_p05b_isolation.py` | 10 / 0 / 0 | 10 / 0 / 0 |
+| `test_qwen3_environment_layout.py` | 35 / 2 / 2 | 35 / 2 / 2 |
+| `test_qwen3_lifecycle_locks.py` | 36 / 1 / 2 | 37 / 0 / 2 |
+| `test_qwen3_nested_adoption.py` | 32 / 24 / 3 | 49 / 7 / 3 |
+| `test_qwen3_runtime.py` | 65 / 3 / 9 | 68 / 0 / 9 |
+| `test_qwen3_setup.py` | 53 / 91 / 8 | 134 / 10 / 8 |
+| `test_venv_recovery.py` | 115 / 8 / 10 | 123 / 0 / 10 |
+| **1,364 exact IDs** | **1,014 / 298 / 52** | **1,286 / 26 / 52** |
+
+The JUnit ID sets match in every module. All 52 skip IDs and reasons are identical. There were zero errors and no reported deselections, additions or losses. The 272 fail-to-pass transitions split into 98 original and 174 additional. The additional transitions are 81 in Qwen3 setup, 43 in OmniVoice setup, 29 in engine cleanup, 17 in nested adoption, three in Qwen3 runtime and one in lifecycle locks. The seven-module 198-case historical failure set also included two environment-layout failures. The 26 continuing failures were the old spaCy pair and the 24 exact cases below. The remaining 168 of the 174 additional passes rely on direct census evidence for Revision 41.
+
+### Shared fixture integrity
+
+- The Windows file-lock adapter checks the current byte offset is zero, length is one and the mode is either nonblocking acquire or unlock. The independent control rejected wrong offset, length and mode. Separate handles and a fresh host process contended on the same file. A distinct file remained independent. Explicit unlock and close released the lock. Reusing a descriptor number gave a new handle, and using a closed descriptor raised `OSError`. Both production lock classes exercised these operations. The stand-in keeps no descriptor registry. `monkeypatch` restores the `sys.modules` entry, and the importing test module already brought in `subprocess` under the real platform. Other same-process importers can see the limited stand-in during the fixture; it supplies only the production lock API. Separate processes see their real host. Native Windows retains untouched `msvcrt`. The Mac control proves logical exclusion and release with whole-file `flock`; native byte ranges, Windows error codes and handle behavior remain Windows obligations.
+- The unsteered `MachineGuard` follows the real Mac `scope = "none"` branch and releases that state without a kernel call. A steered `_kernel32` drove `Global\\` creation, acquisition and paired release and close, exactly once over repeated release. The retained targeted Windows-branch controls exercise denied, failed create, failed wait and busy paths. The lease-refusal pair proves the local lock is returned on refusal or exception. Deliberate `acquire` refusal overrides still run and native exception-release cases remain selected on Windows. These tests depend on the kernel override living for the guard's acquire and release; the test fixtures keep it in place. Windows does not receive the substitution.
+- The two synth modules and cold `soundfile` load under the captured host platform. The helper's scoped monkeypatch restores the simulated platform on normal return and on an import exception. The retained five separate processes and reversed order reconcile by node ID. Fresh instrumented runs confirmed all five in independent processes and the five in reversed order, with no preloaded synth module or `soundfile` at the first call. Python keeps successful module imports in its standard cache. Platform-dependent import state is initialized as on the host. The instrumented tests refused real upstream imports, verified removal of fake engines after each case, and observed an empty restored Kokoro pipeline cache. The explicit cached-pipeline refusal uses its own temporary cache and first-load flag. The fake-engine calls proved local path dispatch. No real loader or synthesis ran.
+- The loopback server is plain HTTP. `PlainHttpOnly` replaces only the HTTPS handler's construction and fails an HTTPS request before connection. Existing URL consent, pinned bytes, hash, transferred-byte and file-write checks still exercise production. The change applies on Windows too.
+- The Windows path arithmetic helper uses the production function's code, globals and positional defaults, replacing only its `os` binding with `ntpath` and its separator. The production function has no closure or keyword-only defaults. Eleven length rows keep exact total, separator and component limits. Six depth rows retain the exact transitions and the adjacent wide-character rows drive host separators and UTF-16 units. Windows' real registry readings and long-path probes have separate coverage.
+- Venv repair uses the actual host layout and preflight; only `_replace_retrying` sees the Windows timing policy. The injected aside refusal reaches replacement of the intended parent and stops before building. Carry refusals reach movement of the held child; transient 5/32 retry, persistent refusal stays bounded and 1392 stops immediately. Preservation, return on the next run, and rollback controls remain discriminating. Native hold-and-move cases remain required.
+- `C:\Audiobook-Creation-Tool` is 26 UTF-16 units, within the default OmniVoice limit of 84. The depth helper sends explicit folder strings through the real rule. Its fixture defaults the registry answer off even for explicit folders whose caller omits `long_paths`; the too-deep test supplies explicit flags and overrides registry answers for its implicit cases. The read-only registry tests live outside that fixture. `link_folder` uses a real Windows junction or a native POSIX symlink, both rejected as links by the real product path rule. The set-aside test preserves the old environment and lets the proved replacement stand. The PATH control keeps a host system entry while excluding the unrelated app and Qwen3 environment paths.
+
+### Mutation reconciliation
+
+All nine old/new fragments reproduce the recorded mutated SHA-256 hashes from the committed source. Every restoration hash and Git blob matches. Retained JUnit identifies the failing assertions and controls.
+
+| Mutation | Result and interpretation |
+|---|---|
+| M1 simulated platform import | 1/1 fails in cold native-library discovery with the helper removed. |
+| M2 Qwen3 file lock | 3/5 fail: busy, lock read and install/repair exclusion. The in-process installer lock independently refuses one case. The spaCy case uses the other lock implementation. |
+| M2b engine lease | 2/2 fail: runtime-use refusal and install/repair exclusion. |
+| M3 early retirement call | 4/5 fail at outcome or proof-order assertions. The surviving control calls the unchanged retirement guard directly. The injected early call hits that guard and fails the operation, so these results do not establish what unguarded destructive retirement would do. |
+| M4 path component | 6/11 fail when a folder uses the expanded limit. Five short paths never reach it. |
+| M5 depth boundary | Only the 123 exact boundary row fails, as expected for `<=` changed to `<`. |
+| M6 permanent rename refusal | 1/1 fails with six attempts instead of one. |
+| M7 foreign Python home | 1/7 fails when the foreign environment becomes ready. Six other identity controls still pass. This mutation addresses configuration home, not a redirected executable with local metadata. |
+| M8 lock creation | 2/2 fail. The direct read-only test observes `False` instead of unknown; the Stage 2 sibling detects the changed open flags before its dynamic decision. One behavioural detection and one structural detection. |
+
+### The approved spaCy correction
+
+Implementation `43f1d08` changes only `scripts/tts/optional_setup_acquire.py` and `files/tests/test_optional_setup_acquisition.py`.
+
+`kokoro_env.assess` normally feeds the planning decision through shared environment identity and readiness. A bad home makes the unit damaged, and fresh-plan consent spends authority for its repair before spaCy runs. `uv_runner.check_target` constrains the installation folder and project but formerly accepted the app base or another sibling if selected through the injected path. Reading a valid `pyvenv.cfg` home also leaves the actual terminal target of a POSIX interpreter link unchecked. The existing `RealAcquirer(python=...)` parameter had no production override. The production worker uses the default acquirer. The owner approved unit-level protection as defense in depth for the normal consented lifecycle.
+
+The real initial test fixture uses a pip-less POSIX venv constructed from a separate copy's own verified managed CPython, plus the uv metadata line, and an approved tiny wheel from loopback. Both original full node IDs are unchanged. On Revision 41, the positive control passed with the same fixture and the foreign link with a still-local `pyvenv.cfg` also fetched the wheel and reached the fake uv runner. The portable foreign-home case, the selected base environment, the same-folder alternate executable, the redirected interpreter folder and post-transfer drift also reached fake uv. The failures were the required refusal assertions. The baseline and the previously retained probe show complementary cases: the shared helper rejects the foreign configured home and accepts a valid configured home even when the actual interpreter link now resolves to the other copy.
+
+The unit now asks `engine_env.identity_problem` before any wheel staging or download, and again under Kokoro's runtime-use lock before preparing the offline requirement and invoking uv. It accepts only the canonical Kokoro interpreter argument, checks the interpreter's parent and managed base path for redirected components, rejects linked Windows launchers, and accepts a POSIX interpreter link when its resolved executable is this copy's managed Python. A regular interpreter at the expected location follows the existing local-file convention. The same source contains a point-in-time identity and path check. It does not authenticate executable bytes, provide continuous OS containment or prevent every same-user race. Readiness receipts, download consent, target checks, offline environment, no index, no dependencies, hash, cancellation, version readback and healthy-engine preservation still follow their existing paths.
+
+The positive case verifies a real successful identity check without a readiness receipt, the resolved managed Python, the exact Kokoro `--python` path, all four uv flags, the staged wheel and pinned hash requirement, version readback, verified kept wheel and empty staging on success. The negative case verifies the actual linked target, refusal, zero requests, zero opened acquisition front doors, zero uv commands, no staging or runtime lock and no change to the other copy. Five new portable exception cases cover foreign home, a different environment, an alternate executable in the same directory, a linked interpreter directory and identity drift after transfer. In the drift case the authorized verified wheel remains staged, no requirement or uv launch occurs, and the runtime lock is released. Two further portable tests prove the consented engine repair precedes spaCy and that the already-installed compatible-model unit returns before any effects even if environment identity is bad. That no-op merely observes metadata and makes no readiness claim.
+
+Traced RED recorded six refusal failures and one positive pass in 6.75 seconds. Direct GREEN ran all nine new or updated case outcomes successfully in 7.15 seconds. Removing both unit-level protections left the positive case passing and failed the foreign-link, foreign-home and drift assertions in 5.06 seconds. The mutation was confined to the disposable clone and the exact original bytes were restored. Adjacent controls exercise the runtime lock during uv and its release on success and failed uv, worker refusal, verified kept-wheel reuse, corrupt kept-wheel rejection, compatible and incompatible versions, wrong installed version, repair and pre-venv planning, linked destination refusal and healthy-engine preservation. The old worker-lock test docstring promised no transfer while a worker held the lock. The actual transfer precedes the lock; its old assertions only excluded uv effects. The test now explicitly verifies the staged wheel transfer and refusal to install. Runtime lock order relative to transfer is unchanged.
+
+### Next remediation manifest — 24 exact IDs
+
+Keep the assertions that distinguish refused acquisition, untouched paths, contention and crash recovery. Start each family in a fresh managed disposable test environment and preview exact formal selections. The source paths below identify the code under test and the fixture dependencies. These failures have no demonstrated production defect so far.
+
+#### Executable discovery (9)
+
+Portable path and link contracts. Import the real `tts.qwen3_synth` with the host platform at its cold native-library boundary, then restore the simulated Qwen3 policy for `new_job_dir`, stale cleanup, lock, state, environment and failure publication. The retained trace is `soundfile → ctypes.util → shutil.which → _winapi` under the wrong platform. Use cold and reversed controls and retain the no-write and victim-preservation assertions.
+
+```text
+files/tests/test_qwen3_setup.py::test_every_runtime_folder_the_app_creates_is_checked_for_links[cache-worker_environment]
+files/tests/test_qwen3_setup.py::test_every_runtime_folder_the_app_creates_is_checked_for_links[jobs-new_job_dir]
+files/tests/test_qwen3_setup.py::test_every_runtime_folder_the_app_creates_is_checked_for_links[runtime-new_job_dir]
+files/tests/test_qwen3_setup.py::test_every_runtime_folder_the_app_creates_is_checked_for_links[runtime-take_lock]
+files/tests/test_qwen3_setup.py::test_every_runtime_folder_the_app_creates_is_checked_for_links[runtime-worker_environment]
+files/tests/test_qwen3_setup.py::test_every_runtime_folder_the_app_creates_is_checked_for_links[runtime-write_state]
+files/tests/test_qwen3_setup.py::test_every_runtime_folder_the_app_creates_is_checked_for_links[tmp-worker_environment]
+files/tests/test_qwen3_setup.py::test_the_failure_record_replaces_a_planted_link_instead_of_writing_through_it
+files/tests/test_qwen3_setup.py::test_the_stale_job_cleanup_never_walks_into_a_linked_jobs_folder
+```
+
+#### Installer, repair and cleanup ordering (9)
+
+Portable ordering and preservation with native ownership controls. Audit the synthetic child `_INSTALLER` and the `first_install` / `copy` fixtures against `qwen3_setup.install_environment`, `uv_runner` pinned uv and managed Python identity, `engine_lease` and the current sibling layout. Build the child fixture for its host and supply stand-ins inside the child rather than relying on the parent monkeypatch. Make the child reach the actual lock and prove both orders, killed-holder release and partial sibling recovery. Keep real Windows file and process obligations.
+
+```text
+files/tests/test_cleanup_engine_lease.py::test_an_engine_left_half_made_by_a_killed_installer_is_never_removed
+files/tests/test_cleanup_engine_lease.py::test_cleanup_first_an_install_refuses_and_nothing_is_created_under_the_parent_being_removed
+files/tests/test_cleanup_engine_lease.py::test_install_first_cleanup_leaves_the_environment_and_models_whole_and_still_clears_the_rest
+files/tests/test_qwen3_nested_adoption.py::test_an_installer_that_dies_mid_creation_frees_the_repair_and_its_leftover_is_redone
+files/tests/test_qwen3_nested_adoption.py::test_install_first_a_repair_refuses_until_the_engine_exists_at_its_final_path
+files/tests/test_qwen3_nested_adoption.py::test_install_first_first_run_setup_refuses_the_same_way
+files/tests/test_qwen3_nested_adoption.py::test_repair_first_a_new_install_refuses_and_nothing_is_created_under_the_parent_being_replaced[before recovery]
+files/tests/test_qwen3_nested_adoption.py::test_repair_first_a_new_install_refuses_and_nothing_is_created_under_the_parent_being_replaced[packages being installed]
+files/tests/test_qwen3_nested_adoption.py::test_repair_first_a_new_install_refuses_and_nothing_is_created_under_the_parent_being_replaced[parent set aside]
+```
+
+#### Real environment fixture paths (2)
+
+Portable. The nested real pip-less child is built with the host layout but `run_in` asks `venv_layout.interpreter` under simulated Windows, so it tries `Scripts/python.exe`. Select the fixture interpreter from the host layout and retain the real contamination-positive and scrubbed-child checks against `qwen3_runtime.worker_environment`.
+
+```text
+files/tests/test_qwen3_environment_layout.py::test_a_pythonhome_override_is_removed_before_a_child_runs
+files/tests/test_qwen3_environment_layout.py::test_an_ambient_pythonpath_leaks_the_parent_into_the_child_unless_the_worker_scrubs_it
+```
+
+#### OmniVoice junction (1)
+
+Portable link refusal and native Windows junction proof. Follow the real host when creating the disposable link, as the existing layout fixture does. Keep `optional_setup.plan` unverified and unable to offer install, and require the target to stay empty.
+
+```text
+files/tests/test_omnivoice_setup.py::test_links_make_it_unverified_and_nothing_is_written_through_them
+```
+
+#### Cross-process installer and Job Object (1)
+
+Split only the execution evidence as needed. `hold_in_another_process` reaches the Windows `qwen3_process` spawn under the global Windows answer and fails at `ctypes.WinDLL`. Windows must keep the real Job Object, child containment and held-lock/crash-release checks. A Mac portable counterpart can use owned host subprocess containment and actual file contention. A fake kernel success would not establish crash release.
+
+```text
+files/tests/test_qwen3_setup.py::test_an_install_in_another_process_of_this_copy_blocks_us_and_a_crash_never_leaves_it_stale
+```
+
+#### Pre-venv byte estimate (1)
+
+Portable planner and platform-specific byte pin. `optional_setup.estimate` and `engine_env.locked_artifacts` choose the host OmniVoice lock rows. Test each platform explicitly against reviewed byte totals, retaining the manifest upper bound, no proof, no process, and unit and text checks. The retained Mac result is different from the Windows total pinned by this fixture.
+
+```text
+files/tests/test_omnivoice_setup.py::test_the_pre_venv_estimate_is_the_manifest_upper_bound_and_proves_nothing
+```
+
+#### PATH split (1)
+
+Portable `qwen3_runtime.worker_environment` contract. A drive-letter entry under POSIX `os.pathsep` is split at the colon. Use a real host system entry and preserve positions and dropped venv/Conda/override assertions, with the Windows drive path still tested natively.
+
+```text
+files/tests/test_qwen3_nested_adoption.py::test_the_worker_environment_drops_steering_variables_and_other_environments_but_keeps_system_paths
+```
+
+### HOME-PC follow-up — NOT RUN
+
+Preview this exact selection via repeated `--test` arguments with `--mode focused --plan` in the HOME-PC development checkout at the Revision 42 records candidate. Then run the same routine selection and read back with `--status --require-current`. The macOS classifier preview resolved 16 requested modules and 17 ordinary selectors including the boundary guard, with no effects, gaps, guarded stages or withheld entries. That preview does not establish the Windows outcomes.
+
+```text
+files/tests/test_qwen3_runtime.py
+files/tests/test_qwen3_setup.py
+files/tests/test_optional_setup_acquisition.py
+files/tests/test_long_paths.py
+files/tests/test_venv_recovery.py
+files/tests/test_omnivoice_layout.py
+files/tests/test_omnivoice_setup.py
+files/tests/test_optional_tts_setup.py
+files/tests/test_omnivoice_reference.py
+files/tests/test_qwen3_lifecycle_locks.py
+files/tests/test_cleanup_engine_lease.py
+files/tests/test_qwen3_nested_adoption.py
+files/tests/test_qwen3_environment_layout.py
+files/tests/test_kokoro_env.py
+files/tests/test_spacy_restore.py
+files/tests/test_engine_env.py
+```
+
+- The original nine cover the actual Windows byte locks, mutex contention / crash / exception release, the plain-HTTP opener and changed OmniVoice depth fixture, real junctions, read-only registry and long-path probes, and native held-handle rename and carry controls. Native execution needs those mechanisms active on the real OS. Elevation and registry changes are outside this run.
+- `test_qwen3_lifecycle_locks.py`, `test_cleanup_engine_lease.py`, `test_qwen3_nested_adoption.py` and `test_qwen3_environment_layout.py` check shared lock, cleanup and recovery ordering, cross-process crash release, real-junction refusal, and real environment layout and scrubbed subprocesses. Some use the same loopback opener or sandbox. Exercise the 24 listed nodes on their native Windows paths as applicable. A Windows pass does not close the Mac fixture debt.
+- `test_kokoro_env.py`, `test_engine_env.py` and `test_spacy_restore.py` check the reused environment identity, managed build and receipt, repair and lock lifecycle, destination containment, and the separate offline kept-wheel restore entry point. The acquisition module exercises the new unit guard with native Windows paths, including the real junction directing the interpreter folder and the exact fake uv interpreter argument.
+- The optional TTS setup comparison is 252 nodes against Revision 40, with 178 passes and 74 approved skips on that account: 54 interpreter links, 18 POSIX group cases and two permissions-dependent link cases. For the acquisition module compare the prior 76 IDs with the 83 current IDs. The two unchanged POSIX spaCy IDs still consume two existing interpreter-link skips. The seven added IDs are expected to run on Windows. The OmniVoice reference POSIX-`fcntl` test uses its one existing skip. Other account-dependent symlink cases retain only their existing policy reasons. Windows-native junction, mutex, Job Object and held-handle controls must be represented by actual outcomes. Require no new skip rule, clean owned-process retirement, and report count and reason changes by node.
+
+### Local verification and remaining obligations
+
+The approved disposable, LF, no-hardlinks clone used APFS copies of the pinned local stores. The uv 0.13.10, PBS CPython 3.12.15 build 20261009 and stage-0 kept-wheel archive hashes match the pins. Stage 0 and the offline base bootstrap ran with outbound IP denied. The routine evidence used clone pytest 9.1.1, Tk 9.0.4 and the existing loopback fixtures, with outbound access otherwise denied. Setup took 2 seconds for Stage 0 and 9 seconds for the dev profile and headless setup. Venv health passed. The clone and its temporary directory are owned by this review. The primary legacy environment was kept out of verification. The original and new evidence remain local. Capabilities used were the shell, Git, ripgrep, macOS sandbox and APFS copy, Python, pytest, uv from the local store, and the public verification gate. Installed capability names were inspected. No external agent, plugin, skill or MCP server ran this work.
+
+Final focused verification includes the entire acquisition module, the rest of the historical focused selection, the kept-wheel restore suite, coverage inventory controls, and named pre-venv, consent and engine-lease controls. Final focused and quick results and exact-current readbacks follow the records commit and are reported separately with the candidate identity. Independent review of this new production correction and its HOME-PC follow-up remain due.
+
+Phase 9B-1 remains closed. Phase 9B-2 and 9A-07 retain Windows source and inert acceptance, and 9A-05 retains native macOS routine closure. Both Windows scenarios and macOS heavyweight admission remain **BLOCKED**, and Windows production admission remains uninitialized. Outstanding work includes the 24 Mac fixture cases, 17 M4B continuous-route real-media proofs, native first-run force quit, 9A-04, A5-M, deferred AppContainer feasibility and Windows offline-boundary integration and B2. Portable Zig is approved for the deferred experiment only. The evidence contracts remain `act-admission/2`, `fresh-windows/4`, `optional-engines/4` and `optional-engines-assets/1`. Native qualification and real full verification remain **NOT RUN**. Return to planning.
