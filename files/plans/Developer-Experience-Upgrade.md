@@ -1,6 +1,7 @@
 # Audiobook Creation Tool — v0.8.2 Developer Experience Upgrade
 
 > Active implementation plan. Authoritative location since v0.8.2 Phase 0A: `files/plans/Developer-Experience-Upgrade.md` (moved from `md-instructions/`; no other active copy exists).
+> **Revision 43 (2026-12-01, Phase 9 macOS routine fixture completion):** Codex's spaCy ownership correction (`43f1d08`) is independently accepted at macOS routine scope, with no material defect and no production change. All 24 residual cases pass after test-only corrections (`88f8904`), completing the identified routine fixture campaign at macOS implementation scope; it awaits Codex's independent review and the consolidated 16-module HOME-PC regression (NOT RUN). Finding 9A-03 remains OPEN (17 M4B continuous-route proofs, native force quit). See [the disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-routine-fixture-completion-and-independent-spacy-review-revision-43).
 > **Revision 42 (2026-12-01, independent macOS routine review):** Revision 41's 98 original fixture corrections are independently accepted at macOS routine scope. The exact adjacent census supports 174 additional passes and 24 residual cases. Under the owner's Option B, the spaCy acquisition unit checks Kokoro interpreter ownership before wheel acquisition and before uv under its runtime lock. The two original cases pass on macOS. The new production guard awaits separate independent review and the exact HOME-PC follow-up. Finding 9A-03 remains OPEN. See [the disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-independent-disposition-and-spacy-ownership-revision-42).
 > **Revision 41 (2026-12-01, Phase 9 macOS routine fixture campaign, agent-verified, awaiting Codex's independent review):** On HOME-MacOS, 98 of the 100 remaining routine cases are corrected in tests alone (`8604707`; no production, policy or skip change): the Windows-simulating sandbox now meets Windows-only native seams with host-backed or host-answered stand-ins, and the cold-import, path-shape and retry-policy fixtures are scoped to what they test. The two spaCy interpreter-link variants are BLOCKED and return to planning (their pre-5C contract has no equivalent at the current spaCy unit). The adjacent census found 198 further macOS failures in seven sandbox-consumer modules that the ledger never listed; 174 now pass, 24 return to planning. 9A-03 remains OPEN. HOME-PC follow-up is NOT RUN. See [the disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-routine-fixture-campaign-revision-41-claude-code-2026-12-01-for-codexs-independent-review).
 > **Revision 40 (2026-12-01, Windows-native follow-up):** The exact HOME-PC regression independently accepts Revision 38 at Windows routine scope. All 399 nodes were accounted for, with 271 passes and 128 approved skips. Finding 9A-05 remains closed at native macOS routine scope, and 9A-03 remains open. Both named Windows scenarios and macOS heavyweight admission remain BLOCKED. Native qualification and real full verification remain NOT RUN. See [the Windows disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-windows-native-follow-up-revision-40).
@@ -1766,6 +1767,22 @@ contains the exact 24 residual IDs and the Windows-native obligations.
 Finding 9A-03 stays OPEN. The 17 M4B continuous-route real-media proofs, native first-run force quit, 9A-04,
 A5-M, deferred AppContainer feasibility, and Windows offline-boundary integration and B2 remain separate.
 Both Windows scenarios and macOS heavyweight admission stay BLOCKED. Windows production admission remains
+uninitialized. Native qualification and real full verification remain NOT RUN. Return to planning.
+
+#### Phase 9 macOS routine fixture completion and independent spaCy review (Revision 43)
+
+Codex's `43f1d08` is independently accepted at macOS routine scope. Independent controls used a Kokoro environment built by
+the pinned uv, plus one clone-only mutation; no material defect was found and production is unchanged. All 24 residual IDs
+pass after test-only corrections in `88f8904`. The 10-module consumer comparison has no pass-to-fail case, no skip change
+and no identity change. The identified routine fixture campaign is complete at macOS implementation scope. It awaits
+Codex's independent review and the consolidated 16-module HOME-PC regression covering Revisions 41-43, which is NOT RUN
+and adds no selector. The [Revision 43 disposition](ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-routine-fixture-completion-and-independent-spacy-review-revision-43)
+holds the family accounting, the Windows expectations, the release-critical-path table and a read-only
+personal-use pre-release recommendation.
+
+Finding 9A-03 stays OPEN for the 17 M4B continuous-route real-media proofs and the native first-run force quit. 9A-04,
+A5-M, deferred AppContainer feasibility, Windows offline-boundary integration and B2, Phase 9C and final qualification
+remain. Both Windows scenarios and macOS heavyweight admission stay BLOCKED. Windows production admission remains
 uninitialized. Native qualification and real full verification remain NOT RUN. Return to planning.
 
 ## Native acceptance matrix

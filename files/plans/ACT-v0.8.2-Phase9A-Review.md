@@ -1437,3 +1437,116 @@ The approved disposable, LF, no-hardlinks clone used APFS copies of the pinned l
 Final focused verification includes the entire acquisition module, the rest of the historical focused selection, the kept-wheel restore suite, coverage inventory controls, and named pre-venv, consent and engine-lease controls. Final focused and quick results and exact-current readbacks follow the records commit and are reported separately with the candidate identity. Independent review of this new production correction and its HOME-PC follow-up remain due.
 
 Phase 9B-1 remains closed. Phase 9B-2 and 9A-07 retain Windows source and inert acceptance, and 9A-05 retains native macOS routine closure. Both Windows scenarios and macOS heavyweight admission remain **BLOCKED**, and Windows production admission remains uninitialized. Outstanding work includes the 24 Mac fixture cases, 17 M4B continuous-route real-media proofs, native first-run force quit, 9A-04, A5-M, deferred AppContainer feasibility and Windows offline-boundary integration and B2. Portable Zig is approved for the deferred experiment only. The evidence contracts remain `act-admission/2`, `fresh-windows/4`, `optional-engines/4` and `optional-engines-assets/1`. Native qualification and real full verification remain **NOT RUN**. Return to planning.
+
+## Phase 9 macOS routine fixture completion and independent spaCy review (Revision 43)
+
+**Codex's spaCy correction (`43f1d08`) is independently accepted at macOS routine scope. All 24 residual cases pass after test-only corrections (`88f8904`).** The identified routine fixture campaign is complete at macOS implementation scope. It awaits Codex's independent review of `88f8904` and the consolidated HOME-PC regression below. **9A-03 remains OPEN** for the 17 M4B continuous-route real-media proofs and the native first-run force-quit test. Phase 9B-1 stays CLOSED. Phase 9B-2 and 9A-07 keep their Windows source and inert acceptance, and 9A-05 its native macOS routine closure. Both named Windows scenarios and macOS heavyweight admission remain **BLOCKED**. Windows production admission remains uninitialized. Native qualification and real full verification remain **NOT RUN**. The evidence contracts are unchanged.
+
+**Candidate and environment.** HOME-MacOS, primary checkout, `0.8.2` at the expected `f8d1b52c6de7f84d52cf138b34e76507b6586f16` (tree `4cc16cbeda18c688c040b3f23ae3110bc1d7bc6d`). The owner's nine deletions and four untracked entries were left unstaged. The approved offline method (`mkclone.sh`, recovered from p9m, p9f and p9r42) made a new LF, `--no-hardlinks` clone under the ignored `files/dev-work/p9r43/`. The verified stores were APFS-cloned with `cp -c`, and their archive hashes equal the pins: uv 0.13.10, PBS CPython 3.12.15 (20261009), the spaCy wheel and the uv cache. Stage 0 and setup ran with outbound IP denied (3 s and 8 s), and `--venv-check` reported healthy. Routine runs used the clone's managed CPython, pytest 9.1.1 and a loopback-only sandbox profile. The legacy primary environment was not used or repaired.
+
+### Independent verdict on `43f1d08`
+
+**ACCEPTED at macOS routine scope.** The correction preserves the owner's Option B. `_spacy_python` asks `engine_env.identity_problem` without a readiness receipt. It accepts only the canonical `kokoro_env.python` path, which is the one uv receives. It refuses a linked interpreter folder or managed-Python path (`unsafe_component`), and a Windows launcher that is a link. It accepts a POSIX link only when its fully resolved target is this copy's resolved managed Python. The unit calls it before any staging or transfer and again under Kokoro's runtime-use lock, before the requirement is written and uv is started. The lock is released in `finally`. Exact uv flags, the hash-pinned local requirement and the version read-back are unchanged and still asserted.
+
+Independent controls ran outside the regression tests. A Kokoro environment was built by the real pinned uv with production's `venv_command`, offline, in a separate disposable root, producing uv's absolute `bin/python` link. Fifteen of 15 cases behaved as expected (`p9r43/ev/spacy-controls.log`):
+
+- **Accepted:** the real layout without a receipt; the explicit canonical argument; a link through this root's own minor-version link; a relative in-environment chain ending at the managed Python; the simulated Windows regular launcher.
+- **Refused:** an explicit alias of the canonical path; another copy's identical Python with a still-local `pyvenv.cfg`; dangling and looping links; a `bin` folder redirected outside; the managed versioned folder redirected to another copy; a foreign configured home; a simulated Windows launcher that is a link.
+
+The redirected managed folder passes `identity_problem` (`''`), so the unit's own base-path check is the only guard there. One clone-only mutation removed the under-lock re-check and failed only `[after-transfer]` (1 of 7 targeted cases); the source was restored by hash. The whole acquisition module passed (83 of 83).
+
+Limits stated by the correction stand and are not expanded. It is point-in-time validation, not continuous protection, so uv's own later resolution of the link is not re-proved. A regular file at the expected interpreter location is accepted without byte authentication (control R1). The compatible already-installed model returns before identity is consulted, as a metadata-only no-op. An authorized wheel transfer can still precede a worker-lock refusal. **No material defect was found, and no production change was made.**
+
+### The 24 cases
+
+Every case failed cold at `f8d1b52`. The nine discovery cases pass in mixed order only after another module has imported `soundfile` (`p9r43/ev/red24.log`, `red-qwen3setup10-cold.log`). No production defect was found. Node identities are unchanged.
+
+| Family | Cases | Cause at the original fixture | Correction (tests only) | Result and control |
+|---|---:|---|---|---|
+| A. Executable discovery | 9 | Cold `tts.qwen3_synth` import under the sandbox's `win32` loaded `soundfile`, reaching `shutil.which`'s Windows branch (`_winapi`) | `qwen3_synth_as_the_app_imports_it()` imports under the captured host platform, as `imported_as_on_this_host` does for the other synths; policy answers `win32` again for the code under test | 9/9 in separate cold processes and 9/9 reversed. An import observer required no preloaded `soundfile`/`qwen3_synth`, native import on `darwin`, `win32` during each call, and no engine import |
+| B. Installer, repair and cleanup ordering | 9 | The fresh child installer ran as real `darwin` against a copy the sandbox built Windows-shaped, so `_uv_preconditions` refused before any lock | `_installer_argv` passes the parent's platform answer. Only when it differs from the child's own does the child supply, inside itself, the sandbox's reviewed `msvcrt` stand-in (host `flock`) and machine-guard host answer. On Windows nothing is supplied | 9/9. A child-lock no-op mutation failed 7 of 9 on the ordering assertions. The two killed-holder cases instead proved, from a separate process, `setup.lock` and `inference.lock` held while the `die` child paused, then `os._exit(3)` and all locks free |
+| C. Environment fixture paths | 2 | `run_in` and `site_packages` asked the platform under the sandbox and looked for `Scripts/python.exe` in host-built venvs | `host_interpreter()` asks `venv_layout.interpreter` under the host platform. `site_packages` uses the captured host platform | 2/2 against real `bin/python` children while the worker environment answers `win32`. The contaminated `PYTHONPATH` child imports the parent marker, and the scrubbed child fails with `No module named 'parent_only_marker'`. `PYTHONHOME` contamination breaks the child (`encodings`) |
+| D. OmniVoice link | 1 | A `sys.platform` branch inside the sandbox called `_winapi.CreateJunction` | The reviewed `link_folder` (moved verbatim to `test_omnivoice_setup.py`, re-imported by `test_omnivoice_layout.py` to avoid a circular import) makes a real junction on Windows and a symbolic link elsewhere; `is_link` asserted | 1/1: unverified, no install offered, target untouched |
+| E. Cross-process crash release | 1 | `hold_in_another_process` reached `qwen3_process.spawn`'s Job Object branch under the sandbox (`ctypes.WinDLL`) | The holder is started and ended under the host platform: a Job Object on Windows (unchanged) and an owned POSIX process group elsewhere. The lock is not answered | 1/1. The holder had no job and a recorded start time, was killed with `-9`, and its group was confirmed gone. Holder without lock: `DID NOT RAISE`. Holder never killed: `lock_is_free()` false, then the owned holder was cleaned up |
+| F. Pre-venv estimate | 1 | Only the Windows total was pinned; a Mac host read its own lock rows | Asked as `win32` and as `darwin` (`ov._system`, `_machine` arm64) against the reviewed lock totals (3,663,315,198 / 246,737,206 plus the 3,267,467,171-byte model), including disk, temp, shown text (6.9 GB / 3.5 GB), unverified readiness, upper bound and a `Popen` guard | 1/1 |
+| G. PATH split | 1 | A drive-letter entry is cut at the colon by POSIX `os.pathsep` | The system entry is `/usr/bin` off Windows; Windows keeps `C:\Windows\System32` | 1/1. Positions and every removal assertion unchanged |
+
+**Affected consumers.** One cold process per whole module covered the six changed modules, plus `test_cleanup_engine_lease.py`, `test_omnivoice_reference.py`, `test_optional_setup_acquisition.py` and `test_qwen3_lifecycle_locks.py`. They yielded 666 exact IDs, 0 failures and every skip unchanged. Compared by ID with the Revision 41 census after-state (`p9r42/ev/census-reconciled.tsv`), the 24 manifest IDs went fail→pass and nothing went pass→fail. Apart from Revision 42's seven new acquisition IDs and its two corrected spaCy IDs, no ID was gained or lost. A first `test_omnivoice_layout.py` run used a basetemp containing "omnivoice" and hit the known Revision 41 harness artifact. The neutral rerun passed 84 with 4 skips.
+
+### Consolidated HOME-PC follow-up — NOT RUN (Revisions 41–43)
+
+Revision 43 changes only contracts already inside the Revision 42 manifest, so no selector is added. Run this one focused selection in the HOME-PC development checkout at the Revision 43 records commit. Preview it there with `--mode focused --plan`, run it and read back with `--status --require-current`. The identical macOS preview resolved COMPLETE: 16 requested modules and 17 ordinary selectors with the guard, with no effects, withheld entries, obligations, gaps, guarded stages or journeys.
+
+```text
+files/tests/test_qwen3_runtime.py
+files/tests/test_qwen3_setup.py
+files/tests/test_optional_setup_acquisition.py
+files/tests/test_long_paths.py
+files/tests/test_venv_recovery.py
+files/tests/test_omnivoice_layout.py
+files/tests/test_omnivoice_setup.py
+files/tests/test_optional_tts_setup.py
+files/tests/test_omnivoice_reference.py
+files/tests/test_qwen3_lifecycle_locks.py
+files/tests/test_cleanup_engine_lease.py
+files/tests/test_qwen3_nested_adoption.py
+files/tests/test_qwen3_environment_layout.py
+files/tests/test_kokoro_env.py
+files/tests/test_spacy_restore.py
+files/tests/test_engine_env.py
+```
+
+- **Revision 41 native obligations.** Real `msvcrt` byte locks, the `Global\` mutex and its steered refusals, the plain-HTTP opener, the changed OmniVoice depth fixture, real junctions, read-only registry and long-path probes, and the held-handle rename and carry controls.
+- **Revision 42 native obligations.** The spaCy unit guard on Windows paths, including the real junction redirecting the interpreter folder. Acquisition has 83 IDs against the prior 76. The seven new IDs run, and the two POSIX spaCy IDs keep their existing interpreter-link skips.
+- **Revision 43, Windows outcome expected unchanged** (each change resolves to its earlier native path):
+  - The `qwen3_synth` import happens under `win32`, as before.
+  - The child installer's policy equals its own platform, so it gets the real `msvcrt` and mutex and no stand-in.
+  - The fixture interpreter is `Scripts/python.exe`.
+  - `link_folder` makes a real junction.
+  - The holder runs in a real Job Object.
+  - The PATH control keeps its drive letter.
+- **Revision 43, Windows behavior changed.** `test_the_pre_venv_estimate_is_the_manifest_upper_bound_and_proves_nothing` now also asks the Mac lock rows from the real OmniVoice `uv.lock` under a `Popen` guard. It is expected to pass. A `Popen` failure there would be new evidence about Windows planning, not a fixture defect to waive.
+- **Comparison.** `test_optional_tts_setup.py` against Revision 40 (252 nodes, 178 passed, 74 approved skips: 54 interpreter-link, 18 POSIX group, 2 permissions-dependent link). Other modules against their accepted Windows baseline by ID and reason. Require no new skip rule, actual outcomes for every Windows-native junction, mutex, Job Object, rename and managed-interpreter control, clean owned-process retirement, and an exact-current readback. Report count and reason changes by node.
+
+### Release-critical path
+
+| Class | Remaining work | Assessment |
+|---|---|---|
+| A. Routine implementation and independent review | Codex's independent review of `88f8904` plus the HOME-PC selection above | One consolidated HOME-PC assignment closes the Revision 41–43 routine chain. Only then is 9A-03's routine-fixture part fully accepted. |
+| A | 9A-04 No-only consent investigation | Open. Native evidence comes first, then a bounded correction and review only if the clipping is confirmed. It needs owner desktop authorization (E). |
+| A | Phase 9C comprehensive independent review | Required by the plan before readiness. Run it once on a frozen candidate after the routine chain is accepted. It should reuse the accepted dispositions rather than re-audit them, re-verify only what changed since, and add the final `agent-review.md`. |
+| B. Native feasibility prerequisites | A5-M machine-common admission location, inert implementation and native proof | The owner chooses the location and model first (E). Without it, macOS heavyweight admission, macOS real full verification and M4B build qualification cannot start. |
+| B | Windows offline-boundary integration and B2; deferred AppContainer feasibility | AppContainer waits for an isolated network peer, and B2 and the boundary lifecycle are owed. Together they block both named Windows scenarios. |
+| B | Windows production `--admission-init` | Owner-run, once, at the console. |
+| C. Material qualification blockers | Both named Windows scenarios (`fresh-windows/4`, `optional-engines/4`) | BLOCKED on B. No production defect is known. |
+| C | macOS heavyweight admission | BLOCKED on A5-M. |
+| C | 17 M4B continuous-route proofs | A qualification obligation, not a defect. Production keeps the seeking route for the unqualified pinned Riedl 9.0.1 build, and that control passes. Closing it needs scaling build qualification (heavyweight, behind A5-M) or an owner release-scope decision (E). |
+| D. Final acceptance and archive checks | Real full verification on both platforms, admitted (`act-admission/2`); the native acceptance matrix, including the first-run force-quit desktop test; the six-voice protected readings; deterministic candidate archives (build twice, hash, member and extraction checks); `agent-review.md` and the release-history record; plan retirement | Mandatory. Routine focused evidence cannot replace any of it. Small later defects use incremental requalification of affected stages. |
+| E. Owner-only decisions | A5-M location and single-UID model; desktop authorization on HOME-MacOS (9A-04 and force-quit together); each heavyweight run's `ADMIT`; whether to keep M4B continuous-route qualification in v0.8.2 scope or accept the seeking-route limitation; AppContainer timing versus another approved offline boundary; final merge | Any scope change needs an explicit owner decision. None is proposed as already made. |
+| F. Permitted deferrals | The Phase 9A accepted limitations (long paths disabled and standard-user operation UNVERIFIED); the subject-to-review observations (Mac launcher early return, Windows non-ASCII bytecode); the stale `dist/SHA256SUMS.txt`; the owner's uncommitted housekeeping entries | Not release-blocking unless material evidence reopens them. |
+
+**Reusable evidence.** The independently accepted routine dispositions (Revisions 38–42, and 43 once reviewed) and the Phase 9B-1 and 9B-2 source and inert acceptances stand under `act-admission/2`, `fresh-windows/4`, `optional-engines/4` and `optional-engines-assets/1`. Earlier contract versions stay ineligible. Candidate-bound heavyweight results are valid only for the exact candidate they name. No historical suite or completed phase needs repeating. Final full scope must be executed on the final candidate or recorded as an explicit owner-accepted limitation.
+
+**Combining without weakening review:**
+
+1. One HOME-PC Codex assignment: review `88f8904` and run the 16-module regression.
+2. One HOME-MacOS owner-authorized desktop session: 9A-04, then the force-quit test, on one disposable copy.
+3. One A5-M checkpoint: inert implementation and native proof, then the M4B build qualification under that admission, if kept in scope.
+4. One Windows boundary checkpoint (B2, the lifecycle and AppContainer) once the network peer exists.
+5. Phase 9C on the frozen candidate, followed by one admitted final full and qualification pass per platform and the archive build.
+
+**Fastest safe personal-use pre-release (read-only recommendation; nothing was built, installed or launched).**
+
+1. After the HOME-PC regression is accepted, package the pushed `0.8.2` tip with `scripts/shared/release.py build` into a separate, explicitly named `--dist` folder, not the protected `dist/`.
+2. Extract the macOS ZIP into a new folder outside the development checkout and any v0.8.1 installation, then start it with its `Setup_and_Run` launcher.
+3. Begin with the default Kokoro engine and add optional engines through the consented panel.
+4. Do not migrate the existing v0.8.1 installation. It stays the fallback, and inputs and outputs are copied in, not shared.
+5. Treat the result as an unqualified pre-release. M4B uses the seeking route, consent-dialog placement is unverified, and no qualification claim attaches.
+
+On Windows, follow the same pattern only after the HOME-PC regression. The blocked offline-boundary work concerns qualification evidence, not normal runtime.
+
+### Verification and protection
+
+About 5 minutes of bounded direct routine runs preceded the formal gates: the RED baseline, the cold, reversed and seam controls, the spaCy controls and mutation, and the 10-module consumer census. Clone-only mutations were restored and hash-checked. The formal focused gate (the 16-module selection above) and the quick gate run on this record's commit in the clean clone and are read back with `--status --require-current`. Their IDs are reported outside this commit. A metadata-only snapshot of the protected roots (now including p9f and p9r42) was taken before the work. Its comparison is reported with the gates.
+
+Not done: installation, download, model access, engine loading, synthesis, M4B scaling, desktop or consent dialogs, AppContainer or Zig, admission creation, elevation, network or security changes, release archives and any HOME-PC execution. Capabilities used: the shell, file and search tools, Git, `sandbox-exec`, APFS copy, the clone's Python, pytest, uv from the local store and the public gate. Installed plugins, skills and MCP servers were inspected, but none materially applied, so none was used. No subagent or local model was used, and `files/dev/qwen_worker.py` (named in `.claude/CLAUDE.md`) does not exist. Nothing was installed, enabled or authenticated. Return to planning.
