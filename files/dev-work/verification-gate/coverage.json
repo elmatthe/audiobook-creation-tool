@@ -27475,15 +27475,35 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_verification_gate_contract.py::test_a_phase_8_scenario_is_blocked_without_its_network_grant_or_the_application[edge-without-its-grant]"
+            "test": "files/tests/test_verification_gate_contract.py::test_phase_8_gate_routes_an_inert_runners_blocked_verdict[edge-without-its-grant]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_verification_gate_contract.py::test_a_phase_8_scenario_is_blocked_without_its_network_grant_or_the_application[engines-without-the-application]"
+            "test": "files/tests/test_verification_gate_contract.py::test_phase_8_gate_routes_an_inert_runners_blocked_verdict[engines-without-the-application]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_verification_gate_contract.py::test_a_phase_8_scenario_is_blocked_without_its_network_grant_or_the_application[fresh-windows-without-its-grant]"
+            "test": "files/tests/test_verification_gate_contract.py::test_phase_8_gate_routes_an_inert_runners_blocked_verdict[fresh-windows-without-its-grant]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_phase_8_gate_routes_an_inert_runners_blocked_verdict[edge-without-the-application]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_phase_8_gate_routes_an_inert_runners_blocked_verdict[fresh-windows-without-the-application]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_m4b_scaling_gate_routes_an_inert_runners_blocked_verdict"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_an_inert_scenario_cannot_launch_when_the_gate_misroutes_its_network_argument"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_inert_blocked_evidence_exposes_a_fault_in_gate_verdict_propagation"
           },
           {
             "kind": "behavior",
@@ -29813,7 +29833,8 @@
             "admitted_root",
             "main_entry",
             "refuse_under_routine",
-            "check_operation"
+            "check_operation",
+            "_matches_recipe"
           ]
         },
         {
@@ -29910,6 +29931,14 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_verification_gate_contract.py::test_9b2_incremental_evidence_refuses_a_contradictory_terminal_status"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_a_real_runner_copied_into_a_synthetic_tree_never_starts_inside_routine_verification"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_verification_gate_contract.py::test_a_scenario_recipe_declaration_cannot_authorize_substituted_bytes_or_targets"
           },
           {
             "kind": "behavior",

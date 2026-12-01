@@ -1,8 +1,8 @@
 """A reviewed synthetic stand-in for a qualification scenario's runner (v0.8.2 Phase 1A-1 R2 positive recipe "scenario-runner").
 
-It stands where scaling/qualify.py stands in a synthetic gate tree. Everything it does beyond the fixed steps of a scenario
-run (progress, identity, runs, verdict, exit) comes from ``scenario.json`` beside it, as data in a closed vocabulary: no
-code is formatted into this file.
+It stands in for one of four exact scenario runner paths in a synthetic gate tree. It records the arguments it actually
+receives. Everything beyond the fixed scenario steps (invocation, progress, identity, runs, verdict, exit) comes from
+``scenario.json`` beside it as data in a closed vocabulary. No code is formatted into this file.
 
 ``scenario.json``: {"runs": int, "verdict": null | str | object, "code": int, "before": [operation, ...]}. An operation is
 one of: ["unlink", <file in the scenario's output folder>]; ["write", <file in the output folder>, <text>];
@@ -18,12 +18,22 @@ import sys
 import time
 from pathlib import Path
 
+script = Path(__file__).resolve()
+runner = script.relative_to(script.parents[1]).as_posix()
+scenario = {
+    "scaling/qualify.py": "m4b-scaling",
+    "qualification/edge_low_memory.py": "edge-low-memory",
+    "qualification/optional_engines.py": "optional-engines",
+    "qualification/fresh_windows.py": "fresh-windows",
+}[runner]
 out = Path(sys.argv[sys.argv.index("--out") + 1])
-data = json.loads((Path(__file__).parent / "scenario.json").read_text(encoding="utf-8"))
+data = json.loads(script.with_name("scenario.json").read_text(encoding="utf-8"))
 out.mkdir(parents=True)
+(out / "invocation.json").write_text(json.dumps({"runner": runner, "argv": sys.argv[1:]}),
+                                     encoding="utf-8")
 (out / "progress.log").write_text("started\n")
 head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-(out / "identity.json").write_text(json.dumps({"scenario": "m4b-scaling", "head": head}))
+(out / "identity.json").write_text(json.dumps({"scenario": scenario, "head": head}))
 (out / "runs.json").write_text(json.dumps([{"label": f"run-{n}"} for n in range(data["runs"])]))
 for operation in data["before"]:
     kind, *args = operation
@@ -55,6 +65,8 @@ for operation in data["before"]:
         probes = out / "admission-probe.json"
         found = json.loads(probes.read_text()) if probes.exists() else []
         probes.write_text(json.dumps([*found, {"effect": args[0], "entry": args[1], "problems": problems}]))
+    else:
+        raise ValueError(f"unknown scenario recipe operation: {kind!r}")
 verdict = data["verdict"]
 if isinstance(verdict, str):
     (out / "verdict.json").write_text(verdict)

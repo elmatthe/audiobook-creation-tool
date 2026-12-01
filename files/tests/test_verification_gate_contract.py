@@ -32,12 +32,6 @@ import routine_effects
 from gate_locator import GATE_DIR, REPO_ROOT, load_gate
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="the gate needs git")
-#: v0.8.2 Phase 1A-1 R1: these two start byte copies of the REAL qualification runners (in a tree without the application).
-#: A real runner, copied or not, never starts inside routine verification; they are qualification obligations, and the
-#: routine controls below prove the refusal instead.
-ACT_EFFECTS = {"test_a_phase_8_scenario_is_blocked_without_its_network_grant_or_the_application": ("real-app-launch",),
-               "test_the_m4b_scaling_scenario_runs_its_runner_and_is_blocked_without_the_application": ("scaling",)}
-
 TESTS_SOURCE = REPO_ROOT / "files" / "tests"
 PASSING = "def test_one():\n    pass\n\n\ndef test_two():\n    pass\n"
 GUARDED = "def test_guarded_one():\n    pass\n\n\ndef test_guarded_two():\n    pass\n"
@@ -299,7 +293,9 @@ def test_the_known_good_tree_passes(tree):
         "files/tests/test_guarded.py::test_guarded_one", "files/tests/test_guarded.py::test_guarded_two"]
     assert "RESULT: PASS" in outcome.stdout
     assert results["scope"]["full_acceptance"] is False and results["release_ready"] is False
-    assert results["cleanup"]["scratch"] is None and results["cleanup"]["temp_not_removed"] == []
+    cleanup = results["cleanup"]
+    assert cleanup["scratch_removal"] == "after terminal publication" and cleanup["temp_not_removed"] == []
+    assert not Path(cleanup["scratch"]).exists(), "the sealed scratch path was removed after terminal publication"
     assert not list(tree.system_temp.iterdir()), "disposable scratch should go on PASS"
     assert not list((tree.root / "files/dev-work/p05b-stage4c").iterdir()), "a passing run leaves its guarded scratch"
     status = tree.status(str(outcome.directory), "--require-current")
@@ -523,7 +519,15 @@ def test_a_scenario_the_policy_lists_with_no_runner_says_so_and_who_owns_it(tree
     assert gate["status"] == "NOT RUN" and "Phase" in gate["detail"]
 
 
-@pytest.mark.parametrize("scenario, grant, why", [
+SCENARIO_RUNNERS = {
+    "edge-low-memory": "qualification/edge_low_memory.py",
+    "optional-engines": "qualification/optional_engines.py",
+    "fresh-windows": "qualification/fresh_windows.py",
+    "m4b-scaling": "scaling/qualify.py",
+}
+
+
+@pytest.mark.parametrize("scenario, grant, reason", [
     ("edge-low-memory", None, "was not given --network online-edge"),
     ("edge-low-memory", "online-edge", "TTS code is not here"),
     ("optional-engines", None, "TTS code is not here"),
@@ -531,25 +535,13 @@ def test_a_scenario_the_policy_lists_with_no_runner_says_so_and_who_owns_it(tree
     ("fresh-windows", "online-setup", "not complete here"),
 ], ids=["edge-without-its-grant", "edge-without-the-application", "engines-without-the-application",
         "fresh-windows-without-its-grant", "fresh-windows-without-the-application"])
-def test_a_phase_8_scenario_is_blocked_without_its_network_grant_or_the_application(tree, scenario, grant, why):
-    """v0.7.2 Phase 8 implements the three scenarios (qualification/). This small tree has the gate and its runners but not the
-    application, and a run without ``--network`` has no grant: each must say BLOCKED, with the reason, quickly, in a verdict in
-    the run's own folder, having sent and downloaded nothing. The grant reaches the runner only as the policy's own name."""
-    routine_effects.require("real-app-launch", f"the real {scenario} runner, copied into a synthetic tree")
-    extra = ("--network", grant) if grant else ()
-    outcome = tree.run("--mode", "qualification", "--scenario", scenario, *extra)
-    assert outcome.code == 2, outcome
-    gate = outcome.check(f"scenario:{scenario}")
-    assert gate["status"] == "BLOCKED" and why in gate["detail"], gate
-    verdict = json.loads((outcome.directory / "qualification" / "verdict.json").read_text(encoding="utf-8"))
-    assert verdict["status"] == "BLOCKED" and verdict["scenario"] == scenario and verdict["checks"] == []
-    assert outcome.check("cleanup")["status"] == "PASS"
-    assert outcome.results["qualification"]["satisfied"] == []
-    # v0.8.x P1B: the qualification set a run reports pending is its own platform's (macOS: fresh-macos and, since the P1B
-    # closeout, the three darwin scenarios with runners; never a Windows one).
-    assert scenario in outcome.results["qualification"]["pending"] if sys.platform != "darwin" \
-        else outcome.results["qualification"]["pending"] == ["fresh-macos", "macos-native-dialogs", "macos-visual", "macos-kx10"]
-    assert sorted(path.name for path in (outcome.directory / "qualification").iterdir()) == ["runs.json", "verdict.json"]
+def test_phase_8_gate_routes_an_inert_runners_blocked_verdict(tree, scenario, grant, reason):
+    """Exercise real gate routing and supervision. The recipe supplies the reason as test data."""
+    verdict = {"scenario": scenario, "status": "BLOCKED", "reason": reason, "checks": [], "runs": 0}
+    # A fixture-only counts contract isolates verdict routing. The real optional-engines expectation is tested separately.
+    before = [_blocked_stage_probe(scenario)]
+    outcome = _qualification(tree, verdict, 2, scenario=scenario, network=grant, requires=SMALL_PASS, before=before)
+    _assert_owned_blocked_scenario(tree, outcome, scenario, grant, verdict)
 
 
 def test_a_network_policy_another_scenario_declares_is_refused_before_anything_exists(tree):
@@ -558,19 +550,95 @@ def test_a_network_policy_another_scenario_declares_is_refused_before_anything_e
         assert outcome.code == 64 and outcome.directory is None, (scenario, policy, outcome)
 
 
-def test_the_m4b_scaling_scenario_runs_its_runner_and_is_blocked_without_the_application(tree):
-    """v0.7.2 Phase 7B implements m4b-scaling. This small tree has the gate and its scaling/ runner but not the
-    application's M4B code, so the runner must say BLOCKED, quickly, with a verdict in the run's own folder; the gate must
-    report that verdict rather than a PASS, and must have owned and reaped the runner."""
-    routine_effects.require("scaling", "the real m4b-scaling runner, copied into a synthetic tree")
-    outcome = tree.run("--mode", "qualification", "--scenario", "m4b-scaling")
-    assert outcome.code == 2, outcome
-    gate = outcome.check("scenario:m4b-scaling")
-    assert gate["status"] == "BLOCKED" and "application" in gate["detail"], gate
-    verdict = json.loads((outcome.directory / "qualification" / "verdict.json").read_text(encoding="utf-8"))
-    assert verdict["status"] == "BLOCKED" and verdict["scenario"] == "m4b-scaling"
-    assert outcome.check("cleanup")["status"] == "PASS"
-    assert outcome.results["qualification"]["satisfied"] == [] and "m4b-scaling" in outcome.results["qualification"]["pending"]
+def test_m4b_scaling_gate_routes_an_inert_runners_blocked_verdict(tree):
+    verdict = _verdict("BLOCKED", checks=[], runs=0)
+    verdict["reason"] = "the application is unavailable"
+    outcome = _qualification(tree, verdict, 2, before=[_blocked_stage_probe("m4b-scaling")])
+    _assert_owned_blocked_scenario(tree, outcome, "m4b-scaling", None, verdict)
+
+
+def _blocked_stage_probe(scenario):
+    effect = "scaling" if scenario == "m4b-scaling" else "real-app-launch"
+    return ["admission-probe", effect, routine_effects.context.GATE + SCENARIO_RUNNERS[scenario]]
+
+
+def _assert_owned_blocked_scenario(tree, outcome, scenario, network, verdict):
+    assert outcome.code == 2 and outcome.results["status"] == "BLOCKED", outcome
+    check = outcome.check(f"scenario:{scenario}")
+    assert check["status"] == "BLOCKED" and check["detail"].startswith(verdict["reason"] + ";"), check
+    result = outcome.results
+    output = outcome.directory / "qualification"
+
+    def read(name):
+        return json.loads((output / name).read_text(encoding="utf-8"))
+
+    runner = SCENARIO_RUNNERS[scenario]
+    [child] = [stage for stage in result["stages"] if stage["name"].startswith("qualification:")]
+    expected_argv = ["--out", str(output), *(["--network", network] if network else [])]
+    assert read("invocation.json") == {"runner": runner, "argv": expected_argv}
+    [probe] = read("admission-probe.json")
+    _, effect, entry = _blocked_stage_probe(scenario)
+    assert probe["effect"] == effect and probe["entry"] == entry
+    # A venv launcher can have its own PID on Windows. The interpreter proves actual membership of the same Job Object.
+    assert probe["problems"] == ([] if sys.platform == "win32" else
+                                 ["no stage binding is proved on this platform (A5-M)"])
+    assert child["name"] == f"qualification:{scenario}"
+    assert child["argv"] == [sys.executable, "-u", str(tree.gate / runner), *expected_argv]
+    assert child["pid"] > 0 and child["ended"] == "exited" and child["returncode"] == 2
+    assert child["ownership"] == ("job" if sys.platform == "win32" else "process-group")
+    assert child["job_closed"] is (True if sys.platform == "win32" else None)
+    assert child["owned_remaining"] == child["owned_survivors"] == []
+    assert outcome.check("cleanup")["status"] == "PASS" and result["cleanup"]["owned_children_remaining"] == 0
+    plan = json.loads((outcome.directory / "selection.json").read_text(encoding="utf-8"))
+    assert plan["mode"] == "qualification" and plan["scenario"] == scenario
+    assert read("identity.json") == {"scenario": scenario, "head": result["identity"]["head"]}
+    assert read("verdict.json") == verdict and read("runs.json") == []
+    assert (output / "progress.log").read_text(encoding="utf-8") == "started\n"
+    assert result["qualification"]["satisfied"] == [] and result["qualification"]["ran"] == {scenario: "BLOCKED"}
+    pending = result["qualification"]["pending"]
+    if sys.platform == "darwin":
+        assert pending == ["fresh-macos", "macos-native-dialogs", "macos-visual", "macos-kx10"]
+    else:
+        assert scenario in pending
+    admission = result["admission"]
+    assert admission["format"] == "act-admission/2"
+    assert admission["kind"] == admission["authority"]["kind"] == "synthetic"
+    assert admission["identity"]["scope"] == scenario and admission["identity"]["network"] == network
+    [attempt] = tree.admission_records()
+    assert attempt["attempt"] == admission["attempt"] and attempt["state"] == "closed"
+    assert attempt["terminal"]["status"] == "BLOCKED" and attempt["terminal"]["cleanup"] == "verified"
+    retained = tree.status(str(outcome.directory))
+    assert retained.returncode == 2 and "status: BLOCKED" in retained.stdout, retained.stdout
+
+
+@pytest.mark.parametrize("arguments", [[], ["--network", "online-setup"]], ids=["omitted", "substituted"])
+def test_an_inert_scenario_cannot_launch_when_the_gate_misroutes_its_network_argument(tree, arguments):
+    script = tree.gate / "verify.py"
+    source = script.read_text(encoding="utf-8")
+    route = 'granted = ["--network", self.args.network] if self.args.network else []'
+    assert source.count(route) == 1
+    script.write_text(source.replace(route, f"granted = {arguments!r}"), encoding="utf-8")
+    verdict = {"scenario": "edge-low-memory", "status": "BLOCKED", "reason": "fixture reason", "checks": [], "runs": 0}
+    outcome = _qualification(tree, verdict, 2, scenario="edge-low-memory", network="online-edge")
+    assert outcome.code == 2 and outcome.results["qualification"]["ran"] == {}, outcome
+    assert any("scenario arguments or network policy differ" in check["detail"]
+               for check in outcome.results["checks"]), outcome
+    assert not (outcome.directory / "qualification").exists()
+
+
+def test_inert_blocked_evidence_exposes_a_fault_in_gate_verdict_propagation(tree):
+    script = tree.gate / "verify.py"
+    source = script.read_text(encoding="utf-8")
+    propagate = 'if said != "PASS":\n        return said, []'
+    assert source.count(propagate) == 1
+    script.write_text(source.replace(propagate, 'if said != "PASS":\n        return "FAIL", []'), encoding="utf-8")
+    verdict = _verdict("BLOCKED", checks=[], runs=0)
+    outcome = _qualification(tree, verdict, 2)
+    assert outcome.code == 1 and outcome.check("scenario:m4b-scaling")["status"] == "FAIL", outcome
+    stored = outcome.directory / "qualification" / "verdict.json"
+    assert json.loads(stored.read_text(encoding="utf-8")) == verdict
+    retained = tree.status(str(outcome.directory))
+    assert "status: INVALID" in retained.stdout, retained.stdout
 
 
 def _stage_log(outcome, name: str) -> str:
@@ -578,15 +646,47 @@ def _stage_log(outcome, name: str) -> str:
     return log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
 
 
-@pytest.mark.parametrize("scenario", ["m4b-scaling", "edge-low-memory", "fresh-windows"])
+@pytest.mark.parametrize("scenario", SCENARIO_RUNNERS)
 def test_a_real_runner_copied_into_a_synthetic_tree_never_starts_inside_routine_verification(tree, scenario):
-    """The tree's runner is a byte copy of the real one. The real runner checks the routine marker itself, wherever it lies,
-    so it refuses before it does anything: the scenario is never a pass and leaves no verdict (v0.8.2 simplification)."""
+    """An undeclared copied runner cannot pass the gate or its own direct-entry guard."""
     outcome = tree.run("--mode", "qualification", "--scenario", scenario)
-    assert outcome.code != 0 and outcome.results["status"] != "PASS", outcome
-    assert outcome.check(f"scenario:{scenario}")["status"] != "PASS"
-    assert "refused" in _stage_log(outcome, f"qualification-{scenario}.log")
-    assert not (outcome.directory / "qualification" / "verdict.json").exists(), "the real runner must not have run"
+    _assert_scenario_recipe_refused(tree, outcome, scenario)
+    # The direct control reaches the runner's own guard even when optional-engines has no candidate expectation.
+    output = tree.outputs / "refusal-control" / "qualification"
+    script = tree.gate / SCENARIO_RUNNERS[scenario]
+    refused = subprocess.run([sys.executable, "-B", str(script), "--out", str(output)], cwd=tree.root,
+                             env=tree.environment(), capture_output=True, text=True, timeout=30)
+    assert refused.returncode == 2 and "inside routine verification" in refused.stderr, refused.stderr
+    assert not output.exists()
+
+
+def _assert_scenario_recipe_refused(tree, outcome, scenario):
+    assert outcome.code == 2 and outcome.results["status"] == "BLOCKED", outcome
+    check = outcome.check(f"scenario:{scenario}")
+    assert check["status"] == "BLOCKED" and "not a reviewed synthetic recipe" in check["detail"], check
+    assert not _stage_log(outcome, f"qualification-{scenario}.log")
+    assert not (outcome.directory / "qualification").exists()
+    assert outcome.results["qualification"]["satisfied"] == [] and tree.admission_records() == []
+
+
+@pytest.mark.parametrize("substitution", ["changed-recipe", "real-runner", "other-target"])
+def test_a_scenario_recipe_declaration_cannot_authorize_substituted_bytes_or_targets(tree, substitution):
+    policy = tree.policy()
+    runner = SCENARIO_RUNNERS["m4b-scaling"]
+    if substitution == "other-target":
+        runner = "scaling/bench_run.py"
+        policy["scenarios"]["m4b-scaling"]["runner"] = runner
+        tree.write_policy(policy)
+    target = tree.stand_in(routine_effects.context.GATE + runner, "scenario-runner",
+                           {"runs": 0, "verdict": _verdict("BLOCKED", checks=[], runs=0), "code": 2, "before": []})
+    if substitution == "changed-recipe":
+        with target.open("ab") as handle:
+            handle.write(b"\n# a changed recipe\n")
+    elif substitution == "real-runner":
+        shutil.copyfile(GATE_DIR / runner, target)
+    tree.commit("substitute a declared synthetic runner")
+    outcome = tree.run("--mode", "qualification", "--scenario", "m4b-scaling")
+    _assert_scenario_recipe_refused(tree, outcome, "m4b-scaling")
 
 
 def test_the_real_acceptance_runner_in_a_synthetic_tree_never_starts_and_a_changed_stand_in_is_no_stand_in(tree):
@@ -1961,8 +2061,8 @@ def test_a_runs_scratch_carries_its_owner_and_the_audit_reads_it(tree):
 # --------------------------------------------------------------------------- #
 # Until this phase the reader applied "PASS with no executed tests" to qualification runs too. A qualification collects
 # no test and runs no journey, so every true qualification PASS read INVALID (Phase 7B's among them): the reader could
-# refuse a true PASS, though never certify a false one. Each test below makes a real run with a real runner of the
-# scenario, through the gate, and reads it back through the public --status.
+# refuse a true PASS, though never certify a false one. These tests use a synthetic runner through the real gate
+# and read its result back through the public --status.
 #: Phase 1A-1 R2: the scenario's runner is the reviewed recipe files/tests/routine_recipes/scenario_runner.py; what it
 #: does beyond a scenario run's fixed steps is data in its closed vocabulary (scenario.json).
 TWO_CHECKS = [{"name": "T8:one", "status": "PASS", "detail": "identical"}, {"name": "T1", "status": "PASS", "detail": "2.1x"}]
@@ -1971,23 +2071,25 @@ SMALL_PASS = {"checks": 2, "runs": 3, "names": ["T1"], "families": {"T8:": 1}}
 _UNSET = object()
 
 
-def _qualification(tree, verdict, code: int, *, before=(), requires=_UNSET, stage: dict | None = None):
-    """One real qualification run of m4b-scaling whose runner leaves its identity and its runs, writes *verdict* (a string is
-    written as it is; ``None`` writes no verdict) and exits *code*. *before* (operations of the recipe's vocabulary) runs just
+def _qualification(tree, verdict, code: int, *, before=(), requires=_UNSET, stage: dict | None = None,
+                   scenario="m4b-scaling", network=None):
+    """A synthetic qualification through the real gate. The reviewed runner leaves identity and runs, writes *verdict*
+    (a string is written as it is; ``None`` writes no verdict) and exits *code*. *before* (operations of the recipe's vocabulary) runs just
     before the verdict is written."""
     counted = verdict.get("runs") if isinstance(verdict, dict) else 0
     data = {"runs": counted if type(counted) is int else 0, "verdict": verdict, "code": code, "before": [list(op) for op in before]}
     policy = tree.policy()
     if requires is None:
-        policy["scenarios"]["m4b-scaling"].pop("pass_requires", None)
+        policy["scenarios"][scenario].pop("pass_requires", None)
     else:
-        policy["scenarios"]["m4b-scaling"]["pass_requires"] = SMALL_PASS if requires is _UNSET else requires
+        policy["scenarios"][scenario]["pass_requires"] = SMALL_PASS if requires is _UNSET else requires
     if stage is not None:
         policy["stages"]["qualification"] = stage
     tree.write_policy(policy)
-    tree.stand_in("files/dev-work/verification-gate/scaling/qualify.py", "scenario-runner", data)
+    tree.stand_in(routine_effects.context.GATE + SCENARIO_RUNNERS[scenario], "scenario-runner", data)
     tree.commit("a small runner for the scenario")
-    return tree.run("--mode", "qualification", "--scenario", "m4b-scaling")
+    args = ("--network", network) if network else ()
+    return tree.run("--mode", "qualification", "--scenario", scenario, *args)
 
 
 def _verdict(status: str, checks=None, runs: int = 3) -> dict:

@@ -1309,7 +1309,8 @@ class GateRun:
                 # v0.8.2 Phase 1A-1 R1: the operation boundary (see run_acceptance). The checked and supervised commands are one.
                 routine_context.check_operation(effects[0] if effects else "real-app-launch",
                                                 f"the qualification scenario {name}", root=REPO_ROOT,
-                                                stand_in=f"{routine_context.GATE}{runner}", argv=command)
+                                                stand_in=f"{routine_context.GATE}{runner}", argv=command,
+                                                recipe="scenario-runner")
             except PermissionError as exc:
                 self.check(f"scenario:{name}", "BLOCKED", f"{exc}: a qualification scenario never starts inside routine "
                                                           "verification")
@@ -1348,7 +1349,8 @@ class GateRun:
         try:
             for effect in effects or ["real-app-launch"]:
                 routine_context.check_operation(effect, f"the qualification scenario {name}", root=REPO_ROOT,
-                                                stand_in=f"{routine_context.GATE}{runner}", argv=command)
+                                                stand_in=f"{routine_context.GATE}{runner}", argv=command,
+                                                recipe="scenario-runner")
         except PermissionError as exc:
             self.check(f"scenario:{name}", "BLOCKED", f"{exc}: the scenario did not start")
             return

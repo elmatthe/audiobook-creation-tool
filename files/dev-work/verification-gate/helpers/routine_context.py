@@ -53,7 +53,9 @@ SYNTHETIC_RECIPES = {
     "scripted-acceptance-runner": {"source": "files/tests/routine_recipes/scripted_acceptance_runner" + _PY,
                                    "targets": (GATE + "acceptance_runner" + _PY,), "data": "scripted.json"},
     "scenario-runner": {"source": "files/tests/routine_recipes/scenario_runner" + _PY,
-                        "targets": (GATE + "scaling/qualify" + _PY,), "data": "scenario.json"},
+                        "targets": (GATE + "scaling/qualify" + _PY, GATE + "qualification/edge_low_memory" + _PY,
+                                    GATE + "qualification/optional_engines" + _PY,
+                                    GATE + "qualification/fresh_windows" + _PY), "data": "scenario.json"},
     "fake-pytest": {"source": "files/tests/routine_recipes/fake_pytest" + _PY, "targets": None, "data": None},
 }
 #: Where a classified heavyweight entrypoint lives, relative to any checkout (a key ending in ``/`` covers its folder). Used
@@ -239,10 +241,30 @@ def refuse_under_routine(entry: str, effect: str, argv=None, *, data_only=frozen
     _refuse(entry, effect, "a heavyweight verification entrypoint does not start")
 
 
-def check_operation(effect: str, detail: str, *, root=None, stand_in: str | None = None, argv=None) -> None:
+def _matches_recipe(tree: Path, declaration: dict, target: str, name: str) -> bool:
+    """Verify the fixture program against the marked routine checkout before it can be run."""
+    recipe = SYNTHETIC_RECIPES.get(name)
+    declared = declaration.get("recipes")
+    if not recipe or target not in (recipe["targets"] or ()) or not isinstance(declared, dict) or declared.get(target) != name:
+        return False
+    candidate = tree / target
+    marked = os.environ.get(ROOT_ENV)
+    if not marked or not _within(candidate, tree):
+        return False
+    try:
+        if os.path.normcase(os.path.abspath(candidate)) != _norm(candidate):
+            return False
+        return candidate.read_bytes() == (Path(marked) / recipe["source"]).read_bytes()
+    except OSError:
+        return False
+
+
+def check_operation(effect: str, detail: str, *, root=None, stand_in: str | None = None, argv=None,
+                    recipe: str | None = None) -> None:
     """At a heavyweight operation inside an imported callable: refuse inside routine verification (PermissionError). In a
     synthetic fixture tree, an operation that starts the tree's stand-in for ``stand_in`` may proceed: whatever it starts
-    is that tree's file, and a real runner copied there refuses itself."""
+    is that tree's file, and a real runner copied there refuses itself. A call naming a recipe also requires its declared
+    target and exact reviewed bytes before launch."""
     if effect not in EFFECTS:
         raise ValueError(f"unknown effect {effect!r}")
     if not in_routine():
@@ -261,10 +283,13 @@ def check_operation(effect: str, detail: str, *, root=None, stand_in: str | None
                                   f"{'; '.join(problems)[:600]}")
         return
     tree = Path(root) if root is not None else _own_root()
-    if stand_in and argv is not None and synthetic_fixture(tree) is not None:
+    declaration = synthetic_fixture(tree) if stand_in and argv is not None else None
+    if declaration is not None:
         started = [os.path.normcase(os.path.abspath(os.fspath(arg))) for arg in argv]
         if os.path.normcase(os.path.abspath(tree / stand_in)) in started:
-            return
+            if recipe is None or _matches_recipe(tree, declaration, stand_in, recipe):
+                return
+            detail += ": the runner is not a reviewed synthetic recipe"
     guard = _guard()
     if guard is not None:
         guard.refuse(effect, detail, origin="operation")
