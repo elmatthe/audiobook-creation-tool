@@ -310,13 +310,71 @@ def test_the_qualified_builds_are_exactly_the_builds_the_reference_pins():
                     build["ffmpeg_fingerprint"], build["ffprobe_fingerprint"])
 
 
+#: v0.8.2 Revision 49, owner-approved release scope: macOS continuous-route build qualification is deferred to v0.9.0.
+#: This is the one deferred build, by the production fingerprints (m4b_continuous.executable_fingerprint) of the adopted
+#: Riedl 9.0.1 arm64 ffmpeg/ffprobe (ffmpeg_portable.MACOS_RIEDL_9_0_1). Only on Darwin, only with exactly this pair, and
+#: only for the 17 real-media proofs that take the ``books`` fixture, is the proof skipped with DEFERRED_DARWIN_REASON;
+#: the gate's darwin rule ``m4b-continuous-darwin-build-deferred`` admits exactly those 17 node IDs. Any other unqualified
+#: or changed build, and a missing FFmpeg, still fail loudly. Production keeps such a book on the seeking route.
+DEFERRED_DARWIN_BUILD = ("e6aa4f98402bd8e575378396693d7004712439aa9dcfdf00535fe8303e31597a",
+                         "0d8e15ffcfb29d37c6d96f41866b83d9c7665ed17a3ad413640840a8eb534caa")
+DEFERRED_DARWIN_REASON = "macOS continuous-route FFmpeg build qualification is deferred to v0.9.0"
+
+
+def deferred_build_reason(platform: str, pair) -> str | None:
+    """The skip reason when this is the one deferred Darwin build and it is still unqualified; otherwise None."""
+    if platform == "darwin" and tuple(pair) == DEFERRED_DARWIN_BUILD and \
+            DEFERRED_DARWIN_BUILD not in m4b_continuous.QUALIFIED_BUILDS:
+        return DEFERRED_DARWIN_REASON
+    return None
+
+
+def _resolved_pair() -> tuple:
+    return (m4b_continuous._identity(ffmpeg_utils.ffmpeg_cmd()), m4b_continuous._identity(ffmpeg_utils.ffprobe_cmd()))
+
+
 def require_qualified_build() -> None:
-    """The real-media proofs below need the build the route is qualified on, or a loud verdict: never a skip."""
+    """The real-media proofs below need the build the route is qualified on, or a loud verdict: never a skip, except the
+    one owner-deferred Darwin build above (Revision 49), which is a policy-checked skip and never a pass."""
     require_ffmpeg()
     reason = m4b_continuous.build_refusal()
     if reason is not None:
+        deferred = deferred_build_reason(sys.platform, _resolved_pair())
+        if deferred is not None:
+            pytest.skip(deferred)
         pytest.fail(f"this machine's FFmpeg is not a qualified build ({reason}); the continuous route's real-media "
                     "proofs cannot run here. Qualify the build (files/dev-work/verification-gate/scaling) first.")
+
+
+def test_the_deferral_names_exactly_one_unqualified_darwin_build_and_nothing_else():
+    """Revision 49: the deferral is Darwin-only, for exactly the pinned Riedl pair, and only while it stays unqualified;
+    the same pair on Windows, any other pair on Darwin, and a half-matching pair all keep the loud failure."""
+    assert DEFERRED_DARWIN_BUILD not in m4b_continuous.QUALIFIED_BUILDS, "the deferred build must not be qualified"
+    assert deferred_build_reason("darwin", DEFERRED_DARWIN_BUILD) == DEFERRED_DARWIN_REASON
+    assert deferred_build_reason("win32", DEFERRED_DARWIN_BUILD) is None
+    for pair in [*m4b_continuous.QUALIFIED_BUILDS, (DEFERRED_DARWIN_BUILD[0], "0" * 64),
+                 ("0" * 64, DEFERRED_DARWIN_BUILD[1]), (None, None), DEFERRED_DARWIN_BUILD[::-1]]:
+        assert deferred_build_reason("darwin", pair) is None, pair
+
+
+def test_the_production_check_keeps_the_deferred_darwin_build_on_the_seeking_route(monkeypatch):
+    """Revision 49: production's own build check (qualify's default, build_refusal) refuses the deferred pair, so an
+    otherwise eligible book keeps the seeking route and is never scanned. On Darwin the real resolved pair must be exactly
+    the deferred one and refused the same way: a changed build is a loud failure here, not a silent deferral."""
+    def never(*_args, **_kwargs):
+        pytest.fail("an unqualified build must never reach the packet scan")
+
+    expected = f"FFmpeg build {DEFERRED_DARWIN_BUILD[0][:12]}/{DEFERRED_DARWIN_BUILD[1][:12]} is not qualified for this route"
+    with monkeypatch.context() as patch:  # synthetic: the deferred identities in front of the real check, any platform
+        patch.setattr(m4b_continuous, "_identity",
+                      lambda command: DEFERRED_DARWIN_BUILD["ffprobe" in Path(str(command)).name.lower()])
+        decision = qualify(Path("Book.m4b"), eligible_report(), split=True, scan=never)
+    assert decision.route is None and decision.reason == expected
+    if sys.platform == "darwin":  # the real pair this Mac resolves, through the unpatched production check
+        require_ffmpeg()
+        assert _resolved_pair() == DEFERRED_DARWIN_BUILD, "this Mac's FFmpeg is not the deferred Riedl 9.0.1 pair"
+        decision = qualify(Path("Book.m4b"), eligible_report(), split=True, scan=never)
+        assert decision.route is None and decision.reason == expected
 
 
 # --------------------------------------------------------------------------- #

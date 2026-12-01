@@ -387,6 +387,78 @@ def test_work_area_skips_require_the_exact_node_and_reason_on_darwin():
             assert len(problems) == 1 and problems[0].startswith("unexpected skip:") and tally == {}, skip
 
 
+#: v0.8.2 Revision 49 (owner-approved release scope): the 17 continuous-route real-media proofs deferred to v0.9.0 on
+#: macOS, exactly the 17 setup errors of the retained Mac JUnit (macos-p1b/perfile-p1b-final, Revisions 38-39).
+M4B_DEFERRED_IDS = tuple(f"files/tests/test_m4b_continuous.py::{name}" for name in (
+    "test_a_book_whose_audio_is_damaged_fails_on_the_continuous_route_without_publishing",
+    "test_a_killed_process_fails_its_book_and_retry_repeats_it_exactly[decoder]",
+    "test_a_killed_process_fails_its_book_and_retry_repeats_it_exactly[encoder]",
+    "test_a_rate_lame_does_not_take_keeps_the_seeking_route",
+    "test_an_occupied_destination_fails_the_book_and_foreign_files_are_left_alone",
+    "test_both_routes_write_the_same_bytes_for_each_qualified_stream_shape[mono22k]",
+    "test_both_routes_write_the_same_bytes_for_each_qualified_stream_shape[noelst]",
+    "test_both_routes_write_the_same_bytes_for_each_qualified_stream_shape[s48k]",
+    "test_both_routes_write_the_same_bytes_in_every_metadata_mode[preserve]",
+    "test_both_routes_write_the_same_bytes_in_every_metadata_mode[replace]",
+    "test_both_routes_write_the_same_bytes_in_every_metadata_mode[strip]",
+    "test_cancel_during_a_late_chapter_reaps_both_processes_and_keeps_the_finished_book",
+    "test_ffmpeg_selects_by_the_half_up_rule_at_ties_and_neighbours_overlap_or_gap[gap]",
+    "test_ffmpeg_selects_by_the_half_up_rule_at_ties_and_neighbours_overlap_or_gap[overlap]",
+    "test_pause_between_chapters_then_resume_gives_the_same_bytes",
+    "test_the_packet_scan_proves_a_real_book_and_its_total",
+    "test_two_copies_of_one_book_get_numbered_folders_on_the_continuous_route",
+))
+M4B_DEFERRED_REASON = "macOS continuous-route FFmpeg build qualification is deferred to v0.9.0"
+
+
+def test_the_m4b_continuous_deferral_excuses_exactly_its_17_nodes_once_each_on_darwin_only():
+    """Revision 49: exact node IDs, one reason, at most 17 events, Darwin only. An unrelated node, an extra parameter
+    variant, an altered reason, an eighteenth event and the same events under the Windows policy are all refused."""
+    darwin, windows = POLICY["skip_policy"]["darwin"], POLICY["skip_policy"]["win32"]
+    rule_id = "m4b-continuous-darwin-build-deferred"
+    rule = next((item for item in darwin if item["id"] == rule_id), None)
+    assert rule is not None and len(M4B_DEFERRED_IDS) == 17 == len(set(M4B_DEFERRED_IDS))
+    assert rule["max"] == 17 and sorted(rule["nodeids"]) == sorted(M4B_DEFERRED_IDS)
+    assert rule["pattern"] == r"\AmacOS continuous\-route FFmpeg build qualification is deferred to v0\.9\.0\Z"
+    assert not any(item["id"] == rule_id for item in windows)
+    assert not any(re.search(item["pattern"], M4B_DEFERRED_REASON) for item in windows)
+    module = (REPO_ROOT / "files" / "tests" / "test_m4b_continuous.py").read_text(encoding="utf-8")
+    assert f'DEFERRED_DARWIN_REASON = "{M4B_DEFERRED_REASON}"' in module, "the reason is the test's own words"
+
+    expected = [{"id": node, "reason": M4B_DEFERRED_REASON} for node in M4B_DEFERRED_IDS]
+    assert pytest_reports.skip_policy_problems(expected, [], darwin) == ([], {rule_id: 17})
+    problems, _ = pytest_reports.skip_policy_problems(expected + expected[:1], [], darwin)
+    assert len(problems) == 1 and rule_id in problems[0] and "more than the 17" in problems[0], problems
+    problems, tally = pytest_reports.skip_policy_problems(expected, [], windows)
+    assert len(problems) == 17 and all(problem.startswith("unexpected skip:") for problem in problems) and tally == {}
+    for event in expected:
+        node = event["id"]
+        base = node.split("[")[0]
+        wrong = (
+            dict(event, id="files/tests/test_m4b_metadata.py::" + node.split("::")[1]),
+            dict(event, id=base + "[extra]"),
+            dict(event, id=base + "[shape-from-a-new-parameter]" if "[" in node else node + "[variant]"),
+            dict(event, reason=M4B_DEFERRED_REASON + "."),
+            dict(event, reason="this machine's FFmpeg is not a qualified build"),
+        )
+        for skip in wrong:
+            problems, tally = pytest_reports.skip_policy_problems([skip], [], darwin)
+            assert len(problems) == 1 and problems[0].startswith("unexpected skip:") and tally == {}, skip
+
+
+def test_the_m4b_deferral_rule_and_module_agree_on_the_tests_that_need_the_qualified_build():
+    """Every deferred node is a test that takes the books fixture (the one place the qualified build is required), and
+    every such test is deferred: no portable timeline, fallback, publication or safety test is excused."""
+    import ast
+
+    tree = ast.parse((REPO_ROOT / "files" / "tests" / "test_m4b_continuous.py").read_text(encoding="utf-8"))
+    needing = {node.name for node in tree.body if isinstance(node, ast.FunctionDef) and node.name.startswith("test_")
+               and "books" in [arg.arg for arg in node.args.args]}
+    assert needing == {node.split("::")[1].split("[")[0] for node in M4B_DEFERRED_IDS}
+    assert not any(isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "pytestmark" for t in node.targets)
+                   for node in tree.body), "a module-wide mark would skip the portable checks too"
+
+
 #: The two reasons of the five Windows-only local-engine test bodies (owner-approved darwin rule, v0.8.2 Phase 6).
 JOB_OBJECT_REASON = "the Windows worker route: a Job Object of its own"
 CHATTERBOX_WINDOWS_REASON = "Chatterbox Turbo is offered on Windows only"

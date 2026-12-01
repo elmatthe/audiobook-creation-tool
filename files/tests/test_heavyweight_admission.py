@@ -1616,3 +1616,70 @@ def test_a_recycled_session_number_is_never_owned_or_signalled(tmp_path):
     finally:
         sentinel.kill()
         sentinel.wait(timeout=30)
+
+
+# --------------------------------------------------------------------------- #
+# H. One shared cleanup deadline (Revision 49): POSIX cleanup stays inside the reserve admission subtracts
+# --------------------------------------------------------------------------- #
+#: A stage leader that ignores SIGTERM and leaves one session member that ignores it too; prints the member's pid.
+STUBBORN_STAGE = '''
+import json, signal, subprocess, sys, time
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+member = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+print(json.dumps({"member": member.pid}), flush=True)
+time.sleep(60)
+'''
+
+
+@pytest.mark.skipif(not DARWIN, reason="the POSIX stage accounting is macOS's (A5-M)")
+def test_posix_cleanup_never_outlasts_the_admitted_reserve_and_an_exhausted_budget_is_never_clean(tmp_path, monkeypatch):
+    """Revision 49: admission reserves drain + 3 x kill-wait after a stage's execution window. Before, a stage whose
+    processes outlived their stop could spend about 5 x kill-wait (leader stop, then four accounting waits). Here the leader
+    ignores SIGTERM and the member's stop is faulted (it never ends), so every wait runs to its bound: cleanup must still
+    end within the reserve, with the member a survivor (its exact identity kept, so it stays recoverable), a doubt naming
+    the exhausted budget, and never a clean result."""
+    ps = winproc()._posix_stage()
+    real = ps.signal_identity
+    monkeypatch.setattr(ps, "signal_identity", lambda identity, sig: True)  # claims delivery, delivers nothing
+    observer = ps.StageObserver(tmp_path / "reg", "t", lambda kind, entry: None)
+    body = tmp_path / "stage.py"
+    body.write_text(STUBBORN_STAGE, encoding="utf-8")
+    timeout, drain, kill_wait = 1.5, 0.5, 1.0
+    result = winproc().run_supervised([sys.executable, "-B", str(body)], log_path=tmp_path / "stage.log", cwd=tmp_path,
+                                      env=os.environ, timeout=timeout, drain=drain, kill_wait=kill_wait, observer=observer)
+    monkeypatch.setattr(ps, "signal_identity", real)
+    said = [json.loads(line) for line in (tmp_path / "stage.log").read_text().splitlines() if line.startswith("{")]
+    survivors = result.survivors
+    try:
+        assert result.ended == "timeout" and said, result.record()
+        assert result.seconds <= timeout + drain + 3 * kill_wait + 0.75, ("cleanup outlasted the reserve", result.seconds)
+        assert [item["pid"] for item in survivors] == [said[0]["member"]] and ps.alive(survivors[0]), result.record()
+        assert not result.clean and any("cleanup budget" in doubt for doubt in result.doubts), result.doubts
+    finally:
+        for item in survivors:  # the test's own cleanup, by the recorded identity
+            _end_by_identity(ps, item)
+
+
+@pytest.mark.skipif(not DARWIN, reason="the POSIX stage accounting is macOS's (A5-M)")
+def test_a_failed_census_still_ends_known_identities_only_within_the_shared_cleanup_deadline(tmp_path, monkeypatch):
+    """Revision 49: when the census fails, the identities already known are ended by identity, but only until the shared
+    cleanup deadline: never two more full kill-waits past it. What is not confirmed ended stays a survivor."""
+    ps = winproc()._posix_stage()
+    sleeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        identity = ps.identify(sleeper.pid)
+        observer = ps.StageObserver(tmp_path / "reg", "t", lambda kind, entry: None)
+        observer.open()
+        observer.tracked[identity["pid"]] = identity
+        monkeypatch.setattr(ps, "signal_identity", lambda item, sig: True)  # claims delivery, delivers nothing
+        monkeypatch.setattr(ps, "snapshot", lambda: (_ for _ in ()).throw(ps.Unobservable("inert census fault")))
+        began = time.monotonic()
+        facts = observer.account(ended="timeout", drain=0.0, kill_wait=2.0, end=began + 0.5)
+        spent = time.monotonic() - began
+        monkeypatch.undo()
+        assert spent <= 0.5 + 0.5, ("the fallback outlasted the shared deadline", spent)
+        assert facts["posix"]["census"] == "failed" and [item["pid"] for item in facts["survivors"]] == [sleeper.pid]
+        assert any("cleanup budget" in doubt for doubt in facts["doubts"]), facts["doubts"]
+    finally:
+        sleeper.kill()
+        sleeper.wait(timeout=30)

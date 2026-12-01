@@ -447,11 +447,11 @@ class StageObserver:
         self._thread = threading.Thread(target=self._serve, name="act-posix-stage-observer", daemon=True)
         self._thread.start()
 
-    def close(self) -> None:
+    def close(self, timeout: float = 5.0) -> None:
         """Stop serving; requests after this are refused. A request that arrived unserved stays unresolved."""
         self._stop.set()
         if self._thread is not None:
-            self._thread.join(timeout=5)
+            self._thread.join(timeout=max(0.0, timeout))
             if self._thread.is_alive():
                 self.failures.append("the observer thread did not stop")
         self._serve_once(final=True)
@@ -585,8 +585,19 @@ class StageObserver:
         except OSError as exc:
             self.failures.append(f"the process table could not be read: {exc}"[:300])
 
-    def account(self, *, ended: str, drain: float, kill_wait: float, poll: float = 0.05) -> dict:
-        """Wait (when the stage exited by itself), end and confirm everything owned; return the facts and doubts."""
+    def account(self, *, ended: str, drain: float, kill_wait: float, poll: float = 0.05,
+                end: float | None = None) -> dict:
+        """Wait (when the stage exited by itself), end and confirm everything owned; return the facts and doubts.
+
+        Revision 49: every wait below shares one monotonic cleanup deadline ``end`` (by default now + drain + 3 x
+        kill-wait, the reserve admission keeps after a stage's execution window). Past it nothing waits any more: what is
+        owned is still sent SIGKILL once (sending never waits), and whatever is not observed ended stays a survivor, with a
+        doubt naming the exhausted budget, so it is never clean and its identity stays recorded for recovery."""
+        end = time.monotonic() + drain + 3 * kill_wait if end is None else end
+
+        def until(limit: float) -> float:
+            return min(time.monotonic() + limit, end)
+
         doubts: list[str] = []
         remaining: list[dict] = []
         survivors: list[dict] = []
@@ -609,7 +620,7 @@ class StageObserver:
         try:
             owned, uncertain = look()
             if ended == "exited":
-                deadline = time.monotonic() + drain
+                deadline = until(drain)
                 while (owned or uncertain) and time.monotonic() < deadline:
                     time.sleep(poll)
                     owned, uncertain = look()
@@ -617,7 +628,7 @@ class StageObserver:
                 remaining = [brief(item) for item in owned.values()]
                 for item in owned.values():
                     signal_identity(item, signal.SIGTERM)
-                deadline = time.monotonic() + kill_wait
+                deadline = until(kill_wait)
                 while not all(retired(item) for item in owned.values()) and time.monotonic() < deadline:
                     time.sleep(poll)
                 for _round in range(3):
@@ -626,9 +637,11 @@ class StageObserver:
                         break
                     for item in owned.values():
                         signal_identity(item, signal.SIGKILL)
-                    deadline = time.monotonic() + kill_wait
+                    deadline = until(kill_wait)
                     while not all(retired(item) for item in owned.values()) and time.monotonic() < deadline:
                         time.sleep(poll)
+                    if time.monotonic() >= end:
+                        break
                 owned, uncertain = look()
                 survivors = [brief(item) for item in owned.values()]
         except OSError as exc:
@@ -645,11 +658,14 @@ class StageObserver:
                     break
                 for item in pending:
                     signal_identity(item, sig)
-                deadline = time.monotonic() + kill_wait
+                deadline = until(kill_wait)
                 while not all(retired(item) for item in pending) and time.monotonic() < deadline:
                     time.sleep(poll)
                 pending = [item for item in pending if not retired(item)]
             survivors = [brief(item) for item in pending]
+        if survivors and time.monotonic() >= end:
+            doubts.append(f"the cleanup budget ({drain:g} s drain + 3 x {kill_wait:g} s) ended before {len(survivors)} "
+                          "owned process(es) were confirmed ended")
         for item in unregistered.values():
             doubts.append(f"pid {item['pid']} ({Path(item.get('path') or '?').name}) left the stage in session "
                           f"{item['sid']} without a registration")

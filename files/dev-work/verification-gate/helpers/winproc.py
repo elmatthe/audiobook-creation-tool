@@ -510,7 +510,8 @@ def run_supervised(argv, *, log_path: Path, cwd, env, timeout: float, stall: flo
             result.ended = "interrupted"
             if observer is not None:
                 try:
-                    _account(result, observer, proc, drain=0.0, kill_wait=kill_wait, poll=poll)
+                    _account(result, observer, proc, drain=0.0, kill_wait=kill_wait, poll=poll,
+                             end=_cleanup_end(deadline, drain, kill_wait))
                 except Exception as exc:  # the interruption still propagates; the accounting failure is a doubt
                     result.doubts = [*result.doubts, f"the interrupted stage could not be accounted for: {exc}"[:300]]
             else:
@@ -518,7 +519,8 @@ def run_supervised(argv, *, log_path: Path, cwd, env, timeout: float, stall: flo
             result.returncode = proc.returncode
             raise
         if observer is not None:
-            _account(result, observer, proc, drain=drain, kill_wait=kill_wait, poll=poll)
+            _account(result, observer, proc, drain=drain, kill_wait=kill_wait, poll=poll,
+                     end=_cleanup_end(deadline, drain, kill_wait))
         elif result.ended != "exited":
             _stop_tree(proc, job, kill_wait=kill_wait)
             result.returncode = proc.returncode
@@ -555,21 +557,36 @@ def run_supervised(argv, *, log_path: Path, cwd, env, timeout: float, stall: flo
     return result
 
 
-def _account(result: ChildResult, observer, proc, *, drain: float, kill_wait: float, poll: float) -> None:
+def _cleanup_end(deadline: float, drain: float, kill_wait: float) -> float:
+    """Revision 49: the one monotonic deadline every POSIX cleanup wait shares. It starts when execution ends (never later
+    than the stage's execution deadline) and lasts exactly the reserve admission keeps for it (drain + 3 x kill-wait), so
+    cleanup cannot run past the attempt's budget."""
+    return min(time.monotonic(), deadline) + drain + 3 * kill_wait
+
+
+def _account(result: ChildResult, observer, proc, *, drain: float, kill_wait: float, poll: float, end: float) -> None:
     """Revision 47: the admitted POSIX stage's end. The leader is reaped first (its session id stays reserved while any
-    member lives), then the observer stops serving and accounts for everything the stage owned."""
+    member lives), then the observer stops serving and accounts for everything the stage owned. Revision 49: every wait
+    here and in the accounting is bounded by the shared cleanup deadline ``end``; a leader still unconfirmed then is the
+    accounting's doubt, never a raise."""
+    def left() -> float:
+        return max(0.0, end - time.monotonic())
+
     if result.ended != "exited" and proc.poll() is None:
         observer.track()
         try:
             os.kill(proc.pid, signal.SIGTERM)  # our own unreaped child: its pid cannot have been reused
-            proc.wait(timeout=kill_wait)
+            proc.wait(timeout=min(kill_wait, left()))
         except (OSError, subprocess.TimeoutExpired):
             pass
         if proc.poll() is None:
             proc.kill()
-            proc.wait(timeout=kill_wait)
-    observer.close()
-    facts = observer.account(ended=result.ended, drain=drain, kill_wait=kill_wait, poll=min(poll, 0.05))
+            try:
+                proc.wait(timeout=min(kill_wait, left()))
+            except subprocess.TimeoutExpired:
+                pass
+    observer.close(timeout=min(5.0, left()))
+    facts = observer.account(ended=result.ended, drain=drain, kill_wait=kill_wait, poll=min(poll, 0.05), end=end)
     result.remaining, result.survivors, result.doubts = facts["remaining"], facts["survivors"], facts["doubts"]
     result.posix = facts["posix"]
     if result.returncode is None:

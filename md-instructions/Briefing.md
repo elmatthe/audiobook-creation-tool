@@ -218,6 +218,13 @@ Independent Phase 9B-1T re-verification withheld acceptance pending checked oper
 - Branches: `master` integrates; `0.8.2` is long-running. The owner's primary checkout (`0.8.1`, daily use, uncommitted owner work) is never
   switched, reset or edited by an agent; `0.8.2` is developed in the permanent short-path clone `C:\ACT-Dev` (owner decision D-1, approved 2026-11-25; its own real root `.venv/`, a development
   location only, never referenced by application code). The old nested worktree `files/dev-work/wt082` is preserved, documentation-only, and holds protected local evidence.
+- **One canonical HOME-PC repository after the v0.8.2 merge (owner, Revision 49; supersedes D-1's `C:\ACT-Dev` from then on).**
+  All HOME-PC ACT development happens in, and the application is launched only from,
+  `%USERPROFILE%\Desktop\Apps\Coding\Repository_Workspaces\MyProjects\Home-PC\Audiobook-Creation-Tool`. No new external development
+  checkouts and no abandoned clones or worktrees; ZIP extraction checks use one bounded ignored repository-local location, cleaned
+  afterwards; evidence and scratch retention are bounded; large environments or models are never duplicated without explicit
+  authorization; free space is checked before creating a large resource; each assignment cleans the disposable artifacts it
+  demonstrably owns. A separate post-merge assignment consolidates the other HOME-PC ACT resources (Handoff).
 - The main application environment is always `.venv/` directly inside the application root, in development checkouts, source ZIPs and release ZIPs on both platforms (fixed requirement).
 
 ## 10. Protected paths
@@ -248,7 +255,9 @@ the final macOS regression of those corrections** (first-run Cancel proved; the 
 corrected). **Phase 9**: Codex's independent review (9A) is final; its Windows remediation (9B-1: Job Object retirement proof,
 the `fresh-windows` and `optional-engines` qualification adapters) has been independently reviewed. The Windows worker and bounded
 adapter corrections passed routine controls; 9B-1U was independently closed. Windows admission has independent source and inert acceptance (9B-2). The strict Windows qualification boundary is
-deferred to v0.9.0. The macOS ownership handoff and the in-scope release qualification are pending. See Handoff and the active plan.
+deferred to v0.9.0. The macOS ownership handoff is implemented and independently reviewed (Revisions 47–49); macOS continuous-route
+FFmpeg build qualification is deferred to v0.9.0 (the seeking route stays in use on macOS). The in-scope release qualification is
+pending. See Handoff and the active plan.
 
 **Pending decisions:** D-2 external scratch, D-3 ACL-locked folders, D-4 the owner's uncommitted plan/release-history archiving (see
 `Handoff.md`). D-6 was approved and implemented in Phase 4.

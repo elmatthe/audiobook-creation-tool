@@ -616,6 +616,31 @@
         "why": "Owner-approved in v0.8.2 Phase 9 Revision 44. These two tests distinguish process identities through Windows GetProcessTimes. Darwin leaves unverifiable owners' scratch alone (ACT72-076)."
       },
       {
+        "id": "m4b-continuous-darwin-build-deferred",
+        "max": 17,
+        "pattern": "\\AmacOS continuous\\-route FFmpeg build qualification is deferred to v0\\.9\\.0\\Z",
+        "nodeids": [
+          "files/tests/test_m4b_continuous.py::test_a_book_whose_audio_is_damaged_fails_on_the_continuous_route_without_publishing",
+          "files/tests/test_m4b_continuous.py::test_a_killed_process_fails_its_book_and_retry_repeats_it_exactly[decoder]",
+          "files/tests/test_m4b_continuous.py::test_a_killed_process_fails_its_book_and_retry_repeats_it_exactly[encoder]",
+          "files/tests/test_m4b_continuous.py::test_a_rate_lame_does_not_take_keeps_the_seeking_route",
+          "files/tests/test_m4b_continuous.py::test_an_occupied_destination_fails_the_book_and_foreign_files_are_left_alone",
+          "files/tests/test_m4b_continuous.py::test_both_routes_write_the_same_bytes_for_each_qualified_stream_shape[mono22k]",
+          "files/tests/test_m4b_continuous.py::test_both_routes_write_the_same_bytes_for_each_qualified_stream_shape[noelst]",
+          "files/tests/test_m4b_continuous.py::test_both_routes_write_the_same_bytes_for_each_qualified_stream_shape[s48k]",
+          "files/tests/test_m4b_continuous.py::test_both_routes_write_the_same_bytes_in_every_metadata_mode[preserve]",
+          "files/tests/test_m4b_continuous.py::test_both_routes_write_the_same_bytes_in_every_metadata_mode[replace]",
+          "files/tests/test_m4b_continuous.py::test_both_routes_write_the_same_bytes_in_every_metadata_mode[strip]",
+          "files/tests/test_m4b_continuous.py::test_cancel_during_a_late_chapter_reaps_both_processes_and_keeps_the_finished_book",
+          "files/tests/test_m4b_continuous.py::test_ffmpeg_selects_by_the_half_up_rule_at_ties_and_neighbours_overlap_or_gap[gap]",
+          "files/tests/test_m4b_continuous.py::test_ffmpeg_selects_by_the_half_up_rule_at_ties_and_neighbours_overlap_or_gap[overlap]",
+          "files/tests/test_m4b_continuous.py::test_pause_between_chapters_then_resume_gives_the_same_bytes",
+          "files/tests/test_m4b_continuous.py::test_the_packet_scan_proves_a_real_book_and_its_total",
+          "files/tests/test_m4b_continuous.py::test_two_copies_of_one_book_get_numbered_folders_on_the_continuous_route"
+        ],
+        "why": "v0.8.2 Revision 49, owner-approved release scope: macOS continuous-route FFmpeg build qualification and these 17 build-dependent real-media proofs are deferred to v0.9.0. They are exactly the 17 setup errors of the retained Mac JUnit (macos-p1b/perfile-p1b-final, Revisions 38-39): every test that takes the module's books fixture. test_m4b_continuous.require_qualified_build skips them with this reason only on Darwin and only when the resolved pair is the adopted Riedl 9.0.1 build (fingerprints e6aa4f98402b/0d8e15ffcfb2) and it is still unqualified; a missing FFmpeg or any other unqualified build still fails loudly. Production keeps every book on the seeking route for that build (the portable controls and test_the_production_check_keeps_the_deferred_darwin_build_on_the_seeking_route run). Windows runs all 17 on its qualified build; this rule is Darwin's only. These skips are evidence of nothing: the continuous route stays unqualified on macOS until v0.9.0."
+      },
+      {
         "id": "windows-process-and-job-mechanics",
         "max": 111,
         "pattern": "^(Windows\\ process\\ identity|Windows\\ console\\ and\\ process\\ identity|the\\ identity\\ checks\\ read\\ Windows\\ process\\ creation\\ times|Job\\ Objects\\ are\\ Windows'|Job\\ Objects\\ are\\ a\\ Windows\\ mechanism|Windows\\ Job\\ Object\\ containment|handles\\ are\\ a\\ Windows\\ primitive|an\\ open\\ handle\\ only\\ blocks\\ deletion\\ on\\ Windows|an\\ open\\ handle\\ only\\ blocks\\ a\\ rename\\ on\\ Windows|what\\ Windows\\ reports|the\\ guard\\ is\\ a\\ no\\-op\\ off\\ Windows\\ by\\ design|the\\ launcher/child\\ arrangement\\ is\\ the\\ Windows\\ venv's|the\\ stand\\-in\\ ffmpeg\\ is\\ a\\ Windows\\ \\.cmd\\ wrapper|the\\ measured\\ crash\\ and\\ its\\ exit\\ status\\ are\\ Windows'|a\\ Windows\\ lock|Media\\ Foundation\\ is\\ Windows')$",

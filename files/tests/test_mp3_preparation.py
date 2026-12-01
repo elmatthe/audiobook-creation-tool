@@ -65,12 +65,12 @@ def no_tags(_path):
     return wf.SourceTags()
 
 
-def library(root: Path, tracks_total: int) -> Path:
-    """*tracks_total* placeholder MP3s in seven Book folders, numbered across the whole series."""
-    per_book = [tracks_total // 7 + (1 if n < tracks_total % 7 else 0) for n in range(7)]
+def library(root: Path, tracks_total: int, books: int = 7) -> Path:
+    """*tracks_total* placeholder MP3s in *books* Book folders (seven by default), numbered across the whole series."""
+    per_book = [tracks_total // books + (1 if n < tracks_total % books else 0) for n in range(books)]
     number = 0
     for index, count in enumerate(per_book, start=1):
-        folder = root / f"Book {index}"
+        folder = root / f"Book {index:02d}" if books > 9 else root / f"Book {index}"
         folder.mkdir(parents=True)
         for _ in range(count):
             number += 1
@@ -211,6 +211,140 @@ def test_the_press_returns_at_once_and_tk_keeps_its_heartbeat_while_the_job_is_p
     engine.hold = False
     join_all(panel)
     assert panel.last_result.state is JobState.CANCELLED
+
+
+#: v0.8.2 Revision 49: the owner's own workload shape, from the MP3 Tool freeze reproduced on HOME-PC with v0.8.1:
+#: 3,282 tracks in 13 Books, Shared metadata, per-Book Album and artwork, custom Chapter Titles and 3 s added at the end
+#: of every track. Placeholders only (no audio): the work is planning, which is where v0.8.1 froze.
+OWNER_TRACKS, OWNER_BOOKS, OWNER_TIME_DELTA = 3282, 13, "3"
+
+
+def owner_workspace(panel, tmp_path: Path) -> dict:
+    """Import the owner's shape and enter what the owner enters, Book by Book through the real panel. Returns the
+    expected per-Book values (by Book id) and every source's (size, mtime) to prove nothing is modified."""
+    root = library(tmp_path / "Library", OWNER_TRACKS, books=OWNER_BOOKS)
+    import_and_settle(panel, root)
+    assert panel.workspace.count == OWNER_BOOKS
+    panel.workspace = set_shared_metadata(panel.workspace, SharedMetadata(wf.SHARED_FIELDS, {
+        **panel.workspace.shared.values, "artist": "Shared Author", "album_artist": "Shared House",
+        "time_delta": OWNER_TIME_DELTA})).workspace
+    panel.render()
+    art = tmp_path / "Art"
+    art.mkdir()
+    expected = {}
+    for index in range(1, OWNER_BOOKS + 1):
+        book = panel.workspace.current
+        folder = book.files.files[0].path.parent
+        cover = art / f"cover-{index:02d}.jpg"
+        cover.write_bytes(b"placeholder artwork")
+        panel.set_book_field("album", f"Series Book {index:02d}")
+        panel.set_book_field("artwork", str(cover))
+        titles = [f"Book {index:02d} Opening", f"Book {index:02d} Second Chapter"]
+        panel.type_chapter_titles("\n".join(titles))
+        expected[book.book_id] = {"folder": folder, "count": len(book.files.files), "album": f"Series Book {index:02d}",
+                                  "artwork": cover, "titles": titles}
+        if index < OWNER_BOOKS:
+            panel.on_next()
+    assert len(expected) == OWNER_BOOKS, "every Book was visited once"
+    sources = {path: (path.stat().st_size, path.stat().st_mtime_ns) for path in root.rglob("*.mp3")}
+    assert len(sources) == OWNER_TRACKS
+    return {"books": expected, "sources": sources, "root": root}
+
+
+@pytest.mark.parametrize("action", ["write_id3_tags", "combine_mp3s"])
+def test_the_owners_13_book_workload_stays_responsive_and_freezes_exactly_what_was_entered(
+        make_panel, tmp_path, monkeypatch, tk_root, action):
+    """Revision 49 (required HOME-PC acceptance shape): the press returns within 0.5 s and Tk's heartbeat never stalls
+    a second while 3,282 tracks are prepared; Cancel is offered throughout; the frozen plan assigns every track to its
+    own Book with the Shared, per-Book, artwork, Chapter Titles and +3 s values entered; one run is reserved and,
+    cancelled before any media work, nothing is published; no source is modified."""
+    made = reservations_under(tmp_path, monkeypatch)
+    engine = EngineSpy(monkeypatch, hold=True)
+    panel = make_panel(thread_factory=RealThreads(), reader=no_tags)
+    owner = owner_workspace(panel, tmp_path)
+
+    gaps: list[float] = []
+    press: dict[str, object] = {}
+    state = {"last": time.perf_counter(), "beating": True}
+
+    def beat():
+        now = time.perf_counter()
+        gaps.append(now - state["last"])
+        state["last"] = now
+        if state["beating"]:
+            state["after"] = tk_root.after(20, beat)
+
+    def press_start():
+        began = time.perf_counter()
+        press["accepted"] = getattr(panel, action)()
+        press["seconds"] = time.perf_counter() - began
+        press["status"] = panel.status.status_text
+        press["cancel"] = panel.controls.availability()[JobAction.CANCEL]
+        state["preparing_from"] = len(gaps)
+
+    state["after"] = tk_root.after(20, beat)
+    tk_root.after(60, press_start)
+    deadline = time.monotonic() + 180.0
+    while not engine.started.is_set():
+        assert time.monotonic() < deadline, "the prepared plan was never adopted"
+        if press and panel.is_preparing:
+            assert panel.controls.availability()[JobAction.CANCEL] is True, "Cancel stays offered while preparing"
+        tk_root.update()
+        time.sleep(0.002)
+    state["beating"] = False
+    tk_root.after_cancel(state["after"])
+    preparing = gaps[state.get("preparing_from", 0):]
+
+    assert press["accepted"] is True and press["seconds"] < 0.5, press
+    assert press["status"] == mp3_tool.STATUS_PREPARING and press["cancel"] is True
+    assert preparing and max(preparing) < 1.0, max(preparing)
+    plan = engine.plans[0]
+    assert plan.operation is (mp3_plan.MP3Operation.COMBINE if action == "combine_mp3s"
+                              else mp3_plan.MP3Operation.WRITE_ID3)
+    assert len(plan.books) == OWNER_BOOKS and sum(len(book.tracks) for book in plan.books) == OWNER_TRACKS
+    for book in plan.books:
+        want = owner["books"][book.book_id]
+        assert len(book.tracks) == want["count"] and {t.source.parent for t in book.tracks} == {want["folder"]}
+        assert (book.album, book.artwork, book.time_delta) == (want["album"], want["artwork"], 3.0), book.book_id
+        assert (book.artist, book.album_artist) == ("Shared Author", "Shared House")
+        assert [track.title for track in book.tracks[:2]] == want["titles"]
+    assert len(made) == 1 and plan.run_directory == made[0].run_directory, "exactly one run reserved"
+    panel.cancel()
+    pump_until(panel, lambda: not panel.is_running)
+    engine.hold = False
+    join_all(panel)
+    assert panel.last_result.state is JobState.CANCELLED
+    assert not any(path.exists() for book in plan.books for path in book.published_outputs), "nothing was published"
+    assert {path: (path.stat().st_size, path.stat().st_mtime_ns)
+            for path in owner["root"].rglob("*.mp3")} == owner["sources"], "no source was modified"
+
+
+@pytest.mark.parametrize("action", ["write_id3_tags", "combine_mp3s"])
+def test_cancel_while_the_owners_13_book_workload_is_prepared_starts_nothing(make_panel, tmp_path, monkeypatch, action):
+    """Revision 49: Cancel during the preparation of the owner's shape starts nothing, releases the one empty run it
+    reserved, and leaves every Book's entered values and every source exactly as they were."""
+    made = reservations_under(tmp_path, monkeypatch)
+    engine = EngineSpy(monkeypatch)
+    gate = PreparationGate(monkeypatch)
+    panel = make_panel(thread_factory=RealThreads(), reader=no_tags)
+    owner = owner_workspace(panel, tmp_path)
+    before = panel.workspace
+    assert getattr(panel, action)() is True
+    assert gate.entered.wait(30.0)
+    assert panel.is_preparing and panel.controls.availability()[JobAction.CANCEL] is True
+    panel.cancel()
+    gate.release.set()
+    pump_until(panel, lambda: not panel.is_running, timeout=60.0)
+    join_all(panel)
+    assert engine.plans == [] and conversion_workers(panel) == [], "no media was started"
+    assert len(made) == 1 and not made[0].run_directory.exists(), "the empty run it reserved is released"
+    assert panel.workspace is before and panel.status.status_text == mp3_tool.STATUS_PREPARATION_CANCELLED
+    for book in panel.workspace.books:
+        want = owner["books"][book.book_id]
+        assert book.configuration["album"] == want["album"] and book.configuration["artwork"] == str(want["artwork"])
+        assert book.configuration["chapter_titles"] == "\n".join(want["titles"])
+    assert {path: (path.stat().st_size, path.stat().st_mtime_ns)
+            for path in owner["root"].rglob("*.mp3")} == owner["sources"], "no source was modified"
 
 
 # --------------------------------------------------------------------------- #

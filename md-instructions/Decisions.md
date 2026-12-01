@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-01 — v0.8.2 Revision 49: macOS continuous-route build qualification deferred to v0.9.0 (exact 17-node Darwin rule); one shared POSIX cleanup deadline; one canonical HOME-PC repository after merge.
 - 2026-12-01 — v0.8.2 Revision 48 A5-M corrections: unknown is never an end, recovery takes its own coalition census, recycled sessions are never owned (`act-admission-posix/2`); Claude-only release workflow.
 - 2026-12-01 — v0.8.2 Revision 47 A5-M ownership contract: held POSIX stage sessions, the pre-effect detachment handoff, the coalition census and `act-admission-posix/1`; synthetic host scenario routing.
 - 2026-12-01 — v0.8.2 Revision 46 release scope and A5-M authority. Strict Windows boundary-dependent qualification moves to v0.9.0.
@@ -119,6 +120,42 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-01 — v0.8.2 Revision 49 release scope: macOS continuous-route deferral, shared POSIX cleanup deadline and one canonical HOME-PC repository (owner decisions; implementation by Claude Code, agent-verified)
+
+**Decision.**
+- **M4B continuous route on macOS (owner).** Continuous-route FFmpeg build qualification on macOS, and its 17
+  build-dependent real-media proofs (`test_m4b_continuous.py`, the tests taking the `books` fixture), are deferred to
+  v0.9.0. On Darwin, for exactly the adopted Riedl 9.0.1 pair (fingerprints `e6aa4f98402b…`/`0d8e15ffcfb2…`) while it
+  stays unqualified, those proofs skip with one reason under the darwin rule `m4b-continuous-darwin-build-deferred`
+  (exact `nodeids`, `max` 17). A missing FFmpeg or any other unqualified build still fails loudly. Production is
+  unchanged: that build keeps every book on the seeking route. `QUALIFIED_BUILDS` and the Windows continuous route are
+  untouched.
+- **POSIX cleanup deadline (implementation).** An admitted POSIX stage's cleanup shares one monotonic deadline: the
+  execution end plus the reserve admission already keeps (drain + 3 × kill-wait). Past it nothing waits, owned identities
+  are sent SIGKILL once, and any survivor is a doubt naming the exhausted budget.
+- **One canonical HOME-PC repository (owner).** After the merge, all HOME-PC ACT development happens in, and the
+  application is launched only from,
+  `%USERPROFILE%\Desktop\Apps\Coding\Repository_Workspaces\MyProjects\Home-PC\Audiobook-Creation-Tool`. There are no
+  new external checkouts, clones or worktrees. ZIP extraction checks use a bounded ignored repository-local location
+  that is cleaned afterwards. Evidence and scratch are bounded. Environments and models are never duplicated without
+  authorization. Free space is checked first. Each assignment cleans what it demonstrably owns. This supersedes D-1's
+  `C:\ACT-Dev` development location from the merge on. A separate post-merge assignment consolidates and removes the
+  rest.
+
+**Why.**
+- **The deferral.** Qualifying the Riedl build needs a new Darwin scaling route and native measurement. The seeking
+  route is already correct on macOS, and release speed is the owner's priority.
+- **The deadline.** Revision 48 found, and Revision 49 reproduced, that POSIX cleanup could take about 5–7 × kill-wait
+  against a 3 × kill-wait reserve (5.3 s against 3.5 s natively).
+- **The repository.** Duplicate HOME-PC checkouts and scratch had consumed storage and confused which tree was current.
+
+**Consequence.**
+- The 17 proofs are unexecuted on macOS, never passes. **v0.9.0 must** qualify a Darwin build for the continuous route,
+  then remove `DEFERRED_DARWIN_BUILD` and the darwin rule together.
+- A stage that will not die inside the reserve now ends unresolved and recoverable, instead of overrunning the attempt.
+- The A5-M tests that are Darwin-only need a win32 skip rule before the Windows full run (owner decision pending).
+  [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-final-admission-review-and-release-scope-closeout-revision-49-claude-code-2026-12-01)
 
 ## 2026-12-01 — v0.8.2 Revision 48 A5-M corrections and Claude-only release workflow (Claude Code, independent review of Revision 47; the corrections await a fresh review)
 
