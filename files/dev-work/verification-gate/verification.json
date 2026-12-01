@@ -606,6 +606,16 @@
         "why": "v0.8.2 Phase 9 (finding 9A-03), owner-approved exact scope (2026-11-30). These nine tests start processes at Low integrity, read and open the owner's per-user registry for writing, or drive the Windows gate's session and runner through the Windows containment adapter, which imports winreg and binds kernel32 and advapi32 as it loads, so it is imported on Windows only. The module's two portable checks (the registry-write static scan and the history diff from the adapter's own source) run on every platform. Windows still runs all eleven; the macOS gate's own isolation of the journeys' dialogs is separate and unaffected."
       },
       {
+        "id": "work-area-process-creation-time-windows-only",
+        "max": 2,
+        "pattern": "\\Aa process's creation time is read on Windows only \\(work_area\\)\\Z",
+        "nodeids": [
+          "files/tests/test_qwen3_setup.py::test_a_killed_installs_partial_downloads_are_cleared_by_the_next_install",
+          "files/tests/test_uv_provisioning.py::test_only_the_scratch_of_a_provably_gone_operation_is_cleared"
+        ],
+        "why": "Owner-approved in v0.8.2 Phase 9 Revision 44. These two tests distinguish process identities through Windows GetProcessTimes. Darwin leaves unverifiable owners' scratch alone (ACT72-076)."
+      },
+      {
         "id": "windows-process-and-job-mechanics",
         "max": 111,
         "pattern": "^(Windows\\ process\\ identity|Windows\\ console\\ and\\ process\\ identity|the\\ identity\\ checks\\ read\\ Windows\\ process\\ creation\\ times|Job\\ Objects\\ are\\ Windows'|Job\\ Objects\\ are\\ a\\ Windows\\ mechanism|Windows\\ Job\\ Object\\ containment|handles\\ are\\ a\\ Windows\\ primitive|an\\ open\\ handle\\ only\\ blocks\\ deletion\\ on\\ Windows|an\\ open\\ handle\\ only\\ blocks\\ a\\ rename\\ on\\ Windows|what\\ Windows\\ reports|the\\ guard\\ is\\ a\\ no\\-op\\ off\\ Windows\\ by\\ design|the\\ launcher/child\\ arrangement\\ is\\ the\\ Windows\\ venv's|the\\ stand\\-in\\ ffmpeg\\ is\\ a\\ Windows\\ \\.cmd\\ wrapper|the\\ measured\\ crash\\ and\\ its\\ exit\\ status\\ are\\ Windows'|a\\ Windows\\ lock|Media\\ Foundation\\ is\\ Windows')$",

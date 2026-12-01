@@ -347,6 +347,46 @@ def test_the_dialog_containment_module_marks_exactly_the_excused_tests_windows_o
                    for node in tree.body), "a module-wide mark would skip the portable checks too"
 
 
+WORK_AREA_SKIP_IDS = (
+    "files/tests/test_qwen3_setup.py::test_a_killed_installs_partial_downloads_are_cleared_by_the_next_install",
+    "files/tests/test_uv_provisioning.py::test_only_the_scratch_of_a_provably_gone_operation_is_cleared",
+)
+WORK_AREA_SKIP_REASON = "a process's creation time is read on Windows only (work_area)"
+
+
+def test_work_area_skips_require_the_exact_node_and_reason_on_darwin():
+    darwin = POLICY["skip_policy"]["darwin"]
+    windows = POLICY["skip_policy"]["win32"]
+    rule_id = "work-area-process-creation-time-windows-only"
+    rule = next((item for item in darwin if item["id"] == rule_id), None)
+    assert rule is not None
+    assert rule["max"] == 2 and sorted(rule["nodeids"]) == sorted(WORK_AREA_SKIP_IDS)
+    assert rule["pattern"] == r"\Aa process's creation time is read on Windows only \(work_area\)\Z"
+    assert not any(item["id"] == rule_id for item in windows)
+
+    expected = [{"id": node, "reason": WORK_AREA_SKIP_REASON} for node in WORK_AREA_SKIP_IDS]
+    assert pytest_reports.skip_policy_problems(expected, [], darwin) == ([], {rule_id: 2})
+    for event in expected:
+        assert pytest_reports.skip_policy_problems([event], [], darwin) == ([], {rule_id: 1})
+
+    problems, _ = pytest_reports.skip_policy_problems(expected + expected[:1], [], darwin)
+    assert len(problems) == 1 and rule_id in problems[0] and "more than" in problems[0]
+    problems, tally = pytest_reports.skip_policy_problems(expected, [], windows)
+    assert len(problems) == 2 and all(problem.startswith("unexpected skip:") for problem in problems)
+    assert tally == {}
+
+    for event in expected:
+        node = event["id"]
+        wrong = (
+            dict(event, id="files/tests/test_unrelated.py::" + node.split("::")[1]),
+            dict(event, id=node + "[extra]"),
+            dict(event, reason=WORK_AREA_SKIP_REASON + "."),
+        )
+        for skip in wrong:
+            problems, tally = pytest_reports.skip_policy_problems([skip], [], darwin)
+            assert len(problems) == 1 and problems[0].startswith("unexpected skip:") and tally == {}, skip
+
+
 #: The two reasons of the five Windows-only local-engine test bodies (owner-approved darwin rule, v0.8.2 Phase 6).
 JOB_OBJECT_REASON = "the Windows worker route: a Job Object of its own"
 CHATTERBOX_WINDOWS_REASON = "Chatterbox Turbo is offered on Windows only"
