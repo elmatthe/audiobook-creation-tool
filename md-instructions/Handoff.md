@@ -44,6 +44,9 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
   cancelled Converter run named and revealed its released folder) was found natively and fixed. Limits: OmniVoice could
   not start under Smart App Control (enforce: torch 2.8.0's unsigned `shm.dll` blocked; the app says so); one Qwen3
   first-attempt crash under memory pressure, Retry succeeded. Matrix and evidence: the closeout file's Windows section.
+- **Windows distributable ZIP accepted (2026-12-02).** Candidate built from `2aadeaa` (deterministic, contents checked):
+  `dist/candidates/v0.8.2-2aadeaa07cab/` on HOME-PC, not promoted. Its extracted first run (consented downloads, Kokoro)
+  reached the window, and Edge and Kokoro narrated. Engine copies, environments and the extracted copy were removed.
 - **Next action**
   1. The owner reviews the release and authorizes the merge of `0.8.2` into `master` (nothing merged, tagged or published).
   2. Still owed on the Mac: the final-candidate ZIP first run (Phase 9C).

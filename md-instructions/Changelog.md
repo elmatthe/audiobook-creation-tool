@@ -46,6 +46,8 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
   (CustomVoice and a cloned voice), Pause/Resume/Cancel, Retry Failed, all six tools, the 13-book 3,282-track MP3
   workload tests. OmniVoice could not start under Smart App Control (a Windows platform limitation, reported by the app).
   [Closeout](../files/plans/ACT-v0.8.2-Application-Closeout.md)
+- Verified: the Windows distributable ZIP built deterministically from the committed candidate; its first run
+  (consented downloads, Kokoro) reached the window and narrated with Edge and Kokoro.
 - Deferred to v0.9.0: M4B Maker prefilling metadata from MP3 tags; optional artwork resizing in the Metadata Editor.
 
 **Application-focused closeout (2026-12-01; Application-First rule)**

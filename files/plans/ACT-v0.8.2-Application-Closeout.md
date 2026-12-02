@@ -76,7 +76,7 @@ with cover, a 1051×1500 JPG, a 4000×3000 HEIC). No clone, environment or model
 ## Remaining owner checks (product decisions only)
 
 - Optional: listen to the Edge and Kokoro samples in `~/Downloads/Audiobook-Creation-Tool-Outputs/TTS-Audiobook-Outputs/` (Mac).
-- Approve the final-candidate ZIP first run on the Mac (new copy plus downloads) in Phase 9C.
+- Approve the final-candidate ZIP first run on the Mac (new copy plus downloads) in Phase 9C (the Windows ZIP first run passed).
 - Merge authorization (see "Merge and cleanup").
 
 ## Windows application acceptance (HOME-PC, Claude Code, 2026-12-02)
@@ -175,6 +175,41 @@ accessed (not needed).
   cloned voice succeeded first time. HOME-PC idles near its commit limit (VS Code, browsers, the owner's own open ACT
   window).
 - Observation (cosmetic, not fixed): a Cancel shows "Cancelling…" two or three times in the Summary before "Cancelled.".
+
+### Distributable ZIP (Windows, HOME-PC, 2026-12-02)
+
+- **Candidate.** `scripts/shared/release.py build` from the pushed commit `2aadeaa` (tree `3a2ae1a`):
+  `dist/candidates/v0.8.2-2aadeaa07cab/` (ignored). `AudiobookTool-Windows-v0.8.2.zip` 198 members, 12,794,761 bytes,
+  SHA-256 `bd9683db…3ce113`; `AudiobookTool-MacOS-v0.8.2.zip` 198 members, 12,795,581 bytes, SHA-256 `a0882ab3…cd6609d`
+  (full values in its `manifest.json`). Not promoted.
+- **Contents.** README, LICENSE, `config.toml`, `pyproject.toml`, `uv.lock`, the one platform launcher, the 18 bundled
+  clone-reference WAVs and `scripts/` only. No agent instructions (`AGENTS.md`, `.claude`, `.codex`, `.ai`), no
+  environments, models, settings, tests, dev-work, scratch or personal files. `testzip` clean; every member dated
+  1980-02-01 from Unix. **Deterministic:** a second build from the same commit gave byte-identical archives.
+- **Windows first run** (extracted to the short ignored `C:\ACT-Dev\dist\zx`, double-click route, owner-approved
+  downloads): the `.bat` asked before downloading anything (uv 16 MB + its own Python 46 MB); the welcome window listed the
+  base packages (53.5 MB) and Kokoro (≤ 677.9 MB, checked by default); Begin Setup → the Kokoro review (engine 333.2 MB,
+  model 327.2 MB, spaCy 12.8 MB) → Install → "Installed and checked: Kokoro." → Continue → the main window, the setup
+  console closed. Edge narration 27.4 s and Kokoro narration 25.5 s from the extracted copy: clean decode, speech
+  throughout. Quit left no process; the daily relaunch through the `.bat` went straight to the window.
+- **What this does not prove.** Not a clean machine (FFmpeg, GPU drivers and the uv/Python download origins already
+  known here) and not a browser download (a locally built ZIP has no Mark of the Web, so the Smart App Control ZIP
+  block the README describes was not exercised). The Mac ZIP first run remains owed (Phase 9C).
+- **Note.** The extracted copy wrote its two narrations to the default `Downloads\Audiobook-Creation-Tool-Outputs`
+  (the redirect written into its settings before a restart was replaced when the app saved its own settings on Quit);
+  those two folders, which this test created, were removed again, and the owner's earlier folders there are untouched.
+
+### Storage (this closeout)
+
+- Created and removed: model copies (Kokoro, Chatterbox Turbo, Qwen3 CustomVoice and Base, OmniVoice; ~14.7 GB), the
+  Qwen3 (5.2 GB) and OmniVoice (7.9 GB) environments, their install/probe records, ACT-Dev's temporary `settings.json`,
+  the extracted ZIP copy (4.5 GB), two run folders in Downloads, one empty Chatterbox worker temp folder, the generated
+  audio, fixtures and pytest scratch.
+- Retained: the candidate archives (`dist/candidates/v0.8.2-2aadeaa07cab`, ~25 MB) and 5.6 MB of evidence in the
+  untracked `files/run-temp/w82/` (screenshots, probe and JUnit results, logs, the small drivers). ACT-Dev's runtime is
+  back to its pre-session layout. Docker Desktop and WSL were left stopped for the owner to restart.
+- Downloaded: the OmniVoice environment (3.7 GB, removed) and the ZIP first run's uv, Python, base packages and Kokoro
+  (~0.8 GB, removed with the copy).
 
 ## Merge and cleanup
 
