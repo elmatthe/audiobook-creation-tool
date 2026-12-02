@@ -6,20 +6,23 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
-- **Date and machine** 2026-12-01, Claude Code on HOME-MacOS. Inert evidence in ignored `files/dev-work/p9r48/ev49/` (Revision 48's in `ev/`); the disposable clone is removed at the end of each assignment and rebuilt with `p9r48/tools/mkclone.sh`.
+- **Date and machine** 2026-12-01, Claude Code on HOME-MacOS. Evidence in ignored `files/dev-work/p9r48/ev50/` (Revision 49's in `ev49/`, 48's in `ev/`). One reusable candidate, the offline APFS clone `files/dev-work/p9r48/c`, rebuilt with `p9r48/tools/mkclone.sh`.
 - **Workflow** The rest of v0.8.2 runs on Claude Code only (owner direction). No Codex checkpoint.
-- **Branch and reviewed base** `0.8.2` from `9132bb3fc3986d3f2292f44e3f48864d333df0c1` (Revision 48). Revision 49 independent review, one correction, the M4B release-scope change and records.
+- **Branch and reviewed base** `0.8.2` from `23ff296ac66bf0bb71d99471df7c8da94cc8f20f` (Revision 49). Revision 50: the independent cleanup-budget review, owner decisions A and B, and records.
 - **Status**
-  - **Revision 48 accepted.** P48-1/2/3 are independently reviewed and their native controls reproduced: prototype, X1–X3, R48-M1..M4 and the five REDs (the two recovery REDs needed a faithful function-level substitution).
-  - **Cleanup budget, agent-verified.** The POSIX cleanup overrun was reproduced (5.3 s against a 3.5 s reserve) and corrected by one shared monotonic cleanup deadline. It needs one independent review: exact diff and controls in the review.
-  - **M4B (owner).** macOS continuous-route build qualification and its 17 proofs are deferred to v0.9.0 under the exact darwin rule `m4b-continuous-darwin-build-deferred`. Production and Windows are unchanged.
-  - **MP3 acceptance.** The owner's 3,282-track, 13-book MP3 shape is a test and a required HOME-PC acceptance.
-- **Pre-run blockers (planning decisions)**
-  - **(1) macOS full run.** `tts.kokoro-local` reads NOT APPLICABLE in a correct candidate (its probe looks in the gate's `.venv`, while Kokoro lives in `.venv-engines/kokoro`), and `judge_darwin` makes that FAIL. Recommended: the darwin judge honours `optional` as the Windows judge does.
-  - **(2) Windows.** The 29 Darwin-only admission-test skip events have no win32 rule. The Windows manifest avoids them; the owner approves the proposed exact rule before the Windows full run.
-- **Admission** Production admission is uninitialized on both platforms. Native qualification and real full verification remain NOT RUN.
-- **Verification** Focused iteration `2026-12-01_171021_focused_0c06` PASS (870 passed, 35 policy skips, 17 of them the M4B rule). Final focused and quick run on the records commit; IDs reported outside it.
-- **Next action** Planning review of Revision 49 and the two decisions above. Then: the fresh review of the cleanup-budget diff, owner `--admission-init` and the admitted macOS sequence (exact commands in the review). Then HOME-PC: the Windows manifest, admission, the full run and the MP3 acceptance. [Revision 49 disposition, commands and manifests](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-final-admission-review-and-release-scope-closeout-revision-49-claude-code-2026-12-01)
+  - **Cleanup budget accepted.** Revision 49's shared POSIX cleanup deadline is independently accepted. The section H RED on the Revision 48 helpers, the GREEN, R49-M1..M3 and the unchanged prototype all reproduced. The A5-M implementation-review obligation is closed.
+  - **Kokoro probe (decision A).** `tts.kokoro-local` is applicable only when the candidate's own managed `.venv-engines/kokoro`, pinned model, Heart voice and spaCy English model are ready (production checks, isolated child). It has 17 tests, a RED (16 of 17) and 4 killed mutations. `judge_darwin` is unchanged.
+  - **Windows A5-M skips (decision B).** The exact win32 rule `a5m-posix-stage-darwin-only` (29 IDs). It has 2 policy tests and 4 killed mutations. The Windows manifest runs the admission module whole (48 selectors).
+  - **M4B (owner, Revision 49).** The macOS continuous route stays deferred under `m4b-continuous-darwin-build-deferred` (17). Production and Windows are unchanged.
+- **Admission** Production admission is uninitialized at this checkpoint. Native macOS results are recorded against this exact commit after it.
+- **Verification** Focused iteration `2026-12-01_184918_focused_e888` PASS (445 passed, 12 policy skips). The final focused and quick runs use the records commit; their IDs are reported outside it.
+- **Next action** The owner-supervised macOS sequence on the candidate at this commit:
+  1. Supply Kokoro (owner approval: the offline engine build and the APFS clone of the verified model);
+  2. `--admission-init` and `--admission-status` at the owner's console;
+  3. the full `--plan`, then one admitted full run;
+  4. the three scenarios.
+
+  Then HOME-PC (Revision 50 manifest). [Revision 50 disposition and manifest](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-admission-closeout-and-native-macos-acceptance-revision-50-claude-code-2026-12-01)
 - **After merge (separate authorization; nothing done now)** One canonical HOME-PC repository, `%USERPROFILE%\Desktop\Apps\Coding\Repository_Workspaces\MyProjects\Home-PC\Audiobook-Creation-Tool` (permanent rules in Briefing §9). A separate assignment first verifies that the canonical repository is on the merged `master` and works. It then inventories every HOME-PC drive by contents, ownership, Git metadata and history, never by name alone (`C:\ACT-Dev`, `C:\t` and other short paths, clones, worktrees, environments, caches, media and FFmpeg copies, extracted candidates, ACT OS temp), and removes only what is demonstrably redundant. Owner data, models, audiobooks, recordings, archives and important evidence are kept. [Scope](../files/plans/ACT-v0.8.2-Phase9A-Review.md#mandatory-post-merge-cleanup-separate-assignment-nothing-authorized-now)
 
 ## In Progress
@@ -635,13 +638,11 @@ The Phase 9A decisions above and in Decisions.md supersede the earlier requests 
 147th control, migration, output wording, the two provisional limitations, long paths, standard users and D-2 through D-4.
 The ten-node skip rule is implemented. Native download-consent placement (9A-04) was not reproduced in Revision 45; closure awaits planning review. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-darwin-confirmation-and-native-9a-04-consent-investigation-revision-45)
 
-- **NEW (Revision 49): `tts.kokoro-local` on macOS.** Approve (a) `judge_darwin` accepting a policy-`optional` scenario's
-  justified NOT APPLICABLE, as the Windows judge does; real Kokoro is then proven in the engine acceptance. Or approve (b)
-  correcting its probe to `.venv-engines/kokoro` and provisioning Kokoro in the candidate. Without one of them the admitted
-  macOS full run cannot PASS. [Finding](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-final-admission-review-and-release-scope-closeout-revision-49-claude-code-2026-12-01)
-- **NEW (Revision 49): the win32 skip rule for the Darwin-only A5-M admission tests.** Approve the exact proposed rule
-  `a5m-posix-stage-darwin-only` (29 node IDs, `max` 29), or reword the reasons. It is needed before the Windows full run;
-  the Windows manifest avoids it meanwhile. [Proposal](../files/plans/ACT-v0.8.2-Phase9A-Review.md#windows-manifest-finding-owner-decision-no-policy-edit-made)
+- **DECIDED (Revision 50, decision A): `tts.kokoro-local`.** Option (b): its probe asks the candidate's managed Kokoro
+  environment and pinned model, and real Kokoro synthesis is required in the admitted macOS run; `judge_darwin` is
+  unchanged. [Decision](Decisions.md)
+- **DECIDED (Revision 50, decision B): the win32 A5-M rule.** Implemented exactly as proposed (29 node IDs, `max` 29).
+  [Decision](Decisions.md)
 - **DECIDED (Revision 49): the macOS M4B continuous route.** Option (b): the 17 proofs are deferred to v0.9.0 under an exact
   Darwin rule. [Decision](Decisions.md)
 
@@ -1357,6 +1358,7 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- Phase 9 admission closeout (Revision 50, Claude Code): cleanup deadline independently accepted; Kokoro probe asks the candidate's managed engine (decision A); exact win32 A5-M rule (decision B); Windows manifest runs the admission module whole.
 - Phase 9 final admission review and release-scope closeout (Revision 49, Claude Code): R48 accepted; one shared POSIX cleanup deadline; exact M4B Darwin deferral; owner-shape MP3 acceptance; canonical HOME-PC rules.
 - Phase 9 macOS A5-M independent review (Revision 48, Claude Code): R47 reviewed and reproduced; P48-1/2/3 corrected (`act-admission-posix/2`); guarded-report and OmniVoice fixtures; Windows manifest committed.
 - Phase 9 macOS A5-M ownership handoff (Revision 47): held stage session, pre-effect detachment handoff, coalition census; synthetic host scenario routing.

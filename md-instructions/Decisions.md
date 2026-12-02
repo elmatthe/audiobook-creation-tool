@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-01 — v0.8.2 Revision 50: the Kokoro journey's applicability asks the candidate's managed engine; exact win32 A5-M skip rule; the shared POSIX cleanup deadline independently accepted.
 - 2026-12-01 — v0.8.2 Revision 49: macOS continuous-route build qualification deferred to v0.9.0 (exact 17-node Darwin rule); one shared POSIX cleanup deadline; one canonical HOME-PC repository after merge.
 - 2026-12-01 — v0.8.2 Revision 48 A5-M corrections: unknown is never an end, recovery takes its own coalition census, recycled sessions are never owned (`act-admission-posix/2`); Claude-only release workflow.
 - 2026-12-01 — v0.8.2 Revision 47 A5-M ownership contract: held POSIX stage sessions, the pre-effect detachment handoff, the coalition census and `act-admission-posix/1`; synthetic host scenario routing.
@@ -120,6 +121,33 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-01 — v0.8.2 Revision 50: Kokoro journey applicability from the candidate, the exact win32 A5-M skip rule, and the cleanup deadline accepted (owner decisions A and B; Claude Code)
+
+**Decision.**
+- **Kokoro applicability (owner decision A, option B).** `tts.kokoro-local` is applicable only when the candidate it
+  runs in could synthesize with Kokoro offline. That means its own managed `.venv-engines/kokoro` READY by
+  `shared.kokoro_env.assess`, the pinned model and Heart voice READY by `tts.model_assets.assess`, and spaCy's English
+  model ready in that environment. An isolated `-I -B` child asks the candidate's own standard-library production
+  modules. A `kokoro` package in the gate's interpreter or in the base `.venv` never counts. `judge_darwin` keeps refusing
+  a required scenario's NOT APPLICABLE, and nothing is installed into the gate's `.venv` for the probe.
+- **Windows A5-M skips (owner decision B).** The win32 rule `a5m-posix-stage-darwin-only` excuses exactly the 29 macOS
+  A5-M POSIX stage events of `test_heavyweight_admission.py`: exact node IDs, the approved `\A…\Z` reason pattern, `max`
+  29, win32 only. Every Windows admission, Job Object, lifecycle and recovery test still runs.
+- **Cleanup deadline (independent review).** Revision 49's one monotonic POSIX cleanup deadline, inside the admitted
+  reserve, is accepted as implemented. It bounds explicit waits, not individual kernel or file-system call latency.
+
+**Why.**
+- **The probe.** It checked the wrong interpreter since Phase 5C. A correct candidate read NOT APPLICABLE, which the darwin
+  judge rightly fails, and an incidental package or snapshot could have read applicable. Kokoro is a core engine: the
+  admitted run must prove real synthesis, not excuse it.
+- **The rule.** Those tests exercise mechanisms Windows does not have, and without the rule the admission module could
+  not run whole on Windows.
+- **The deadline.** Independently reproduced: RED 6.84 s on the Revision 48 helpers, GREEN on Revision 49's, mutations
+  killed, prototype unchanged.
+
+**Not changed.** Production code, `QUALIFIED_BUILDS`, the Darwin M4B rule, every other skip rule and marker, and the
+deferred Windows boundary work. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-admission-closeout-and-native-macos-acceptance-revision-50-claude-code-2026-12-01)
 
 ## 2026-12-01 — v0.8.2 Revision 49 release scope: macOS continuous-route deferral, shared POSIX cleanup deadline and one canonical HOME-PC repository (owner decisions; implementation by Claude Code, agent-verified)
 

@@ -487,6 +487,118 @@ def test_the_local_engine_windows_only_rule_excuses_exactly_its_two_reasons_up_t
         assert not any(re.search(r["pattern"], reason) for r in windows), reason
 
 
+#: v0.8.2 Revision 50 (owner-approved Decision B of Revision 49): the A5-M POSIX stage tests of the admission module, as Windows
+#: collects them. Reconciled against collection, markers, parameters and reasons in Revision 50 (29 events, 14 functions).
+ADMISSION = "files/tests/test_heavyweight_admission.py::"
+A5M_REASONS = {"the POSIX stage handoff is macOS's (A5-M)", "the POSIX stage accounting is macOS's (A5-M)",
+               "the POSIX stage recovery is macOS's (A5-M)", "POSIX accounting (Revision 47)"}
+A5M_FUNCTIONS = {  # function: parameter ids (None: not parametrized)
+    "test_a_registered_detachment_is_inside_its_stage_and_an_unregistered_one_is_not": ["registered", "unregistered"],
+    "test_posix_recovery_refuses_while_a_recorded_stage_still_holds_a_process_and_never_touches_a_bystander": None,
+    "test_posix_cleanup_is_verified_only_with_complete_confirmed_accounting": [
+        "None-None", "doubt-ownership doubts", "census-census was not complete", "unretired-was not confirmed ended",
+        "unregistered-never reached a registration", "job-Job Object fact", "foreign-not a POSIX stage",
+        "revision-47-not a POSIX stage", "other-coalition-coalition and boot", "other-boot-coalition and boot"],
+    "test_the_pre_effect_handoff_releases_only_an_acknowledged_registered_identity": None,
+    "test_a_refused_or_unanswered_handoff_never_runs_the_child_and_never_reads_clean": [
+        "substituted-identity", "record-fails", "no-observer", "child-dies"],
+    "test_a_kill_request_is_never_counted_as_an_end": None,
+    "test_an_unreadable_owned_or_uncertain_process_is_never_accounted_as_ended_or_absent": ["kinfo", "bsdinfo", "coalition"],
+    "test_posix_recovery_never_reads_an_unreadable_recorded_leader_as_gone": None,
+    "test_interrupted_recovery_refuses_while_an_unregistered_descendant_of_the_stage_survives": None,
+    "test_posix_recovery_findings_keep_this_boots_doubts_and_resolve_only_an_earlier_boots": None,
+    "test_an_observation_tells_running_exited_reused_and_unknown_apart": None,
+    "test_a_recycled_session_number_is_never_owned_or_signalled": None,
+    "test_posix_cleanup_never_outlasts_the_admitted_reserve_and_an_exhausted_budget_is_never_clean": None,
+    "test_a_failed_census_still_ends_known_identities_only_within_the_shared_cleanup_deadline": None,
+}
+A5M_IDS = [ADMISSION + name + (f"[{param}]" if param is not None else "")
+           for name, params in A5M_FUNCTIONS.items() for param in (params or [None])]
+
+
+def _admission_skip_reasons() -> dict:
+    """``{function: (condition, reason)}`` of every skipif in the admission module (its source, never its import)."""
+    import ast
+
+    tree = ast.parse((REPO_ROOT / "files" / "tests" / "test_heavyweight_admission.py").read_text(encoding="utf-8"))
+    found = {}
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef):
+            for deco in node.decorator_list:
+                if isinstance(deco, ast.Call) and ast.unparse(deco.func) == "pytest.mark.skipif":
+                    reason = next(k.value.value for k in deco.keywords if k.arg == "reason")
+                    found[node.name] = (ast.unparse(deco.args[0]), reason)
+    return found
+
+
+def _a5m_reason(node: str) -> str:
+    return _admission_skip_reasons()[node.split("::")[1].split("[")[0]][1]
+
+
+def test_the_a5m_windows_rule_excuses_exactly_its_29_posix_stage_events_once_each_on_windows_only():
+    """Revision 50: exact node IDs, the four exact reasons, at most 29 events, win32 only. Every intended event and any subset of
+    them pass; an unrelated node, an extra or new parameter variant, a changed reason, a thirtieth event and the same events under
+    the Darwin policy are each refused."""
+    windows, darwin = POLICY["skip_policy"]["win32"], POLICY["skip_policy"]["darwin"]
+    rule_id = "a5m-posix-stage-darwin-only"
+    rule = next((item for item in windows if item["id"] == rule_id), None)
+    assert rule is not None and len(A5M_IDS) == 29 == len(set(A5M_IDS))
+    assert rule["max"] == 29 and rule["nodeids"] == A5M_IDS
+    assert rule["pattern"] == r"\A(the POSIX stage (handoff|accounting|recovery) is macOS's \(A5\-M\)|POSIX accounting \(Revision 47\))\Z"
+    assert len(rule.get("why", "")) > 120
+    assert not any(item["id"] == rule_id for item in darwin), "Darwin runs these tests; it has no such rule"
+    for reason in A5M_REASONS:  # first match wins: no other Windows rule may absorb these events
+        assert [item["id"] for item in windows if re.search(item["pattern"], reason)] == [rule_id], reason
+        assert not any(re.search(item["pattern"], reason) for item in darwin), reason
+
+    expected = [{"id": node, "reason": _a5m_reason(node)} for node in A5M_IDS]
+    assert {event["reason"] for event in expected} == A5M_REASONS
+    assert pytest_reports.skip_policy_problems(expected, [], windows) == ([], {rule_id: 29})
+    subset = expected[::3]
+    assert pytest_reports.skip_policy_problems(subset, [], windows) == ([], {rule_id: len(subset)})
+    problems, _ = pytest_reports.skip_policy_problems(expected + expected[:1], [], windows)
+    assert len(problems) == 1 and rule_id in problems[0] and "more than the 29" in problems[0], problems
+    problems, tally = pytest_reports.skip_policy_problems(expected, [], darwin)
+    assert len(problems) == 29 and all(problem.startswith("unexpected skip:") for problem in problems) and tally == {}
+    for event in expected:
+        node = event["id"]
+        base = node.split("[")[0]
+        wrong = (
+            dict(event, id="files/tests/test_routine_guard.py::" + node.split("::")[1]),
+            dict(event, id=ADMISSION + "test_a_change_to_any_bound_field_after_authorization_is_refused_and_consumes_nothing"),
+            dict(event, id=base + "[extra]"),
+            dict(event, id=base + "[a-new-parameter]" if "[" in node else node + "[variant]"),
+            dict(event, reason=event["reason"] + "."),
+            dict(event, reason="Windows behaviour"),
+            dict(event, reason="the POSIX stage cleanup is macOS's (A5-M)"),
+        )
+        for skip in wrong:
+            problems, tally = pytest_reports.skip_policy_problems([skip], [], windows)
+            assert len(problems) == 1 and problems[0].startswith("unexpected skip:") and tally == {}, skip
+
+
+def test_the_a5m_windows_rule_and_the_admission_module_agree_and_every_windows_admission_test_still_runs():
+    """The rule's functions are exactly the module's tests that skip on Windows (Darwin-only, or not Windows), and with exactly the
+    four reasons; every other test of the module -- the Windows admission, Job Object, lifecycle and recovery controls -- is not
+    excused and runs on Windows."""
+    marks = _admission_skip_reasons()
+    off_windows = {name for name, (condition, _reason) in marks.items() if condition in ("not DARWIN", "WINDOWS")}
+    assert off_windows == set(A5M_FUNCTIONS)
+    assert {marks[name][1] for name in off_windows} == A5M_REASONS
+    assert {condition for name, (condition, _r) in marks.items() if name not in off_windows} == {"not WINDOWS"}, \
+        "the only other skips are Windows-only tests, which run on Windows"
+    import ast
+
+    tree = ast.parse((REPO_ROOT / "files" / "tests" / "test_heavyweight_admission.py").read_text(encoding="utf-8"))
+    tests = {node.name for node in tree.body if isinstance(node, ast.FunctionDef) and node.name.startswith("test_")}
+    for name in ("test_failed_native_close_preserves_the_job_handle", "test_native_inert_supervision_honors_the_absolute_execution_deadline",
+                 "test_recovery_refuses_while_a_recorded_stage_job_still_holds_a_process_and_never_touches_a_bystander",
+                 "test_unverified_cleanup_leaves_the_attempt_unresolved", "test_two_checkout_copies_sharing_one_authority_exclude_each_other_natively"):
+        assert name in tests and name not in A5M_FUNCTIONS, name
+    assert not any(isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "pytestmark" for t in node.targets)
+                   for node in tree.body), "a module-wide mark would excuse the Windows controls too"
+
+
 def test_fresh_macos_is_a_darwin_scenario_and_windows_keeps_its_frozen_set():
     verify = load_gate("act_verify_p1b_gate")
 

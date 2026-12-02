@@ -3595,7 +3595,8 @@
         "files/tests/test_tts_final_tail.py",
         "files/tests/test_chatterbox_longform.py",
         "files/tests/test_tts_start_values.py",
-        "files/tests/test_local_engine_worker.py"
+        "files/tests/test_local_engine_worker.py",
+        "files/tests/test_kokoro_journey_applicability.py"
       ],
       "journeys": [
         "tts.kokoro-local"
@@ -29868,7 +29869,7 @@
         "stage scope binds launched programs, node selections and effects; each Windows stage runs in a globally named kill-on-close job, with durable launch intent and assignment before resume; the execution deadline reserves drain and bounded termination time",
         "the run stays incomplete until terminal evidence and checked mutex release agree; uncertain launch or cleanup blocks manual recovery, which reconciles committed and interrupted records against the exact global jobs",
         "a full or qualification PASS is current only with act-admission/2 evidence agreeing with its run, plan and closed attempt record; earlier PASS records keep their historical semantics; macOS (A5-M, Revision 47, corrected in Revision 48) has its own act-admission-posix/2 contract, refuses Revision 47's act-admission-posix/1 records and Windows records, and Windows refuses POSIX ones",
-        "macOS (Revision 47): an admitted stage starts held in its own session and is released only after its identity is durably recorded; an intentional separate-session child is reserved, held, identified, registered and acknowledged before it runs (admission.launch_detached); the stage's end is accounted by identity with a coalition census, and any doubt (an unregistered detachment, an unattributable orphan, an unfinished reservation, an unconfirmed end, an observer failure) keeps the attempt unresolved; Revision 48: an unreadable process observation is unknown, never an end or an absence, a recycled session number is never owned, and interrupted recovery takes its own census from the stage's coalition and boot recorded before launch; Revision 49: every POSIX cleanup wait shares one monotonic deadline inside the admitted reserve, and a survivor past it is a doubt"
+        "macOS (Revision 47): an admitted stage starts held in its own session and is released only after its identity is durably recorded; an intentional separate-session child is reserved, held, identified, registered and acknowledged before it runs (admission.launch_detached); the stage's end is accounted by identity with a coalition census, and any doubt (an unregistered detachment, an unattributable orphan, an unfinished reservation, an unconfirmed end, an observer failure) keeps the attempt unresolved; Revision 48: an unreadable process observation is unknown, never an end or an absence, a recycled session number is never owned, and interrupted recovery takes its own census from the stage's coalition and boot recorded before launch; Revision 49: every POSIX cleanup wait shares one monotonic deadline inside the admitted reserve, and a survivor past it is a doubt (independently accepted in Revision 50); on Windows the 29 A5-M POSIX stage test events are excused only by the exact win32 rule a5m-posix-stage-darwin-only (Revision 50), and every Windows admission test runs"
       ],
       "selection": [
         "files/tests/test_heavyweight_admission.py"
@@ -35503,7 +35504,7 @@
         "class": "pending",
         "phase": "P7",
         "source": "owner decision, not the census",
-        "why": "Not in the census: added on Windows in v0.8.2 Phase 9B-2 after the census SHA (recorded in v0.8.2 Phase 9, finding 9A-03, where the missing standing failed this block's completeness test on every platform). Its macOS implementation (A5-M, v0.8.2 Revision 47: the POSIX authority, the held stage session and the pre-effect detachment handoff) was independently reviewed in Revision 48, whose corrections (act-admission-posix/2) were independently accepted with native inert evidence in Revision 49 (its shared cleanup-deadline correction is agent-verified and awaits review); production macOS admission is not initialized, and this feature's verification list has no per-platform form yet (a planning item), so its applicability stays Windows. Native macOS qualification is owned by the macOS release qualification (P7); its Windows standing is unaffected."
+        "why": "Not in the census: added on Windows in v0.8.2 Phase 9B-2 after the census SHA (recorded in v0.8.2 Phase 9, finding 9A-03, where the missing standing failed this block's completeness test on every platform). Its macOS implementation (A5-M, v0.8.2 Revision 47: the POSIX authority, the held stage session and the pre-effect detachment handoff) was independently reviewed in Revision 48, whose corrections (act-admission-posix/2) were independently accepted with native inert evidence in Revision 49, and whose shared cleanup-deadline correction was independently accepted with its native controls in Revision 50; production macOS admission is not initialized at that checkpoint, and this feature's verification list has no per-platform form yet (a planning item), so its applicability stays Windows. Native macOS qualification is owned by the macOS release qualification (P7); its Windows standing is unaffected."
       },
       "ACT.SHARED.WORKSPACE-SCALING": {
         "tests": {},

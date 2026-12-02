@@ -141,12 +141,21 @@ known identities are still ended); a recycled session number is never owned. Eac
 boot when it is bound, so recovery after a killed gate takes its own census and refuses while a possible unregistered
 descendant survives; after a restart every recorded process has ended. Records use `act-admission-posix/2`, never Windows
 facts; Revision 47's `act-admission-posix/1` records are refused, and no earlier macOS run is eligible. Revision 49
-(agent-verified, awaiting independent review): every POSIX cleanup wait (leader stop, observer close, drain, SIGTERM,
-SIGKILL rounds, census-failure fallback) shares one monotonic deadline, the execution end plus exactly the admitted reserve
+(independently accepted in Revision 50): every POSIX cleanup wait (leader stop, observer close, drain, SIGTERM, SIGKILL
+rounds, census-failure fallback) shares one monotonic deadline, the execution end plus exactly the admitted reserve
 (drain + 3 x kill-wait); past it owned identities are sent SIGKILL once and nothing waits, and a survivor is recorded with
-a doubt naming the exhausted budget, so the attempt is unresolved. Production admission on macOS is not initialized.
+a doubt naming the exhausted budget, so the attempt is unresolved. The deadline bounds the explicit waits, not the latency
+of an individual kernel or file-system call. On Windows the 29 A5-M test events are excused only by the exact win32 rule
+`a5m-posix-stage-darwin-only`; every Windows admission test runs.
 [Revision 48](../../plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-a5-m-independent-review-and-corrections-revision-48-claude-code-2026-12-01),
-[Revision 49](../../plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-final-admission-review-and-release-scope-closeout-revision-49-claude-code-2026-12-01)
+[Revision 49](../../plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-final-admission-review-and-release-scope-closeout-revision-49-claude-code-2026-12-01),
+[Revision 50](../../plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-admission-closeout-and-native-macos-acceptance-revision-50-claude-code-2026-12-01)
+
+`tts.kokoro-local` (Revision 50) is applicable only when the candidate itself could synthesize: its own managed
+`.venv-engines/kokoro` READY by `shared.kokoro_env.assess`, the pinned model and Heart voice READY by
+`tts.model_assets.assess`, and spaCy's English model ready in that environment. An isolated `-I -B` child asks the
+candidate's own production modules; nothing is loaded, written or downloaded. A `kokoro` package in the gate's interpreter
+or the base `.venv` never counts.
 
 The owner deferred the Windows OS-enforced offline boundary, AppContainer feasibility, lifecycle, B2 and the dependent
 strict qualification evidence to v0.9.0. The real `fresh-windows/4` and `optional-engines/4` scenarios remain BLOCKED.

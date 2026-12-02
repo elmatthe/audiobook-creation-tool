@@ -269,20 +269,93 @@ def no_text(context: Context) -> None:
 
 
 KOKORO_VOICE = "Kokoro Female (Default) - Heart (en-US)"
+KOKORO_VOICE_ID = "af_heart"  # the pinned voice file the Heart voice loads (tts.voice_registry)
 REPO_ROOT = Path(__file__).resolve().parents[4]
 MODEL_CACHE = REPO_ROOT / "files" / "runtime-data" / "models" / "huggingface"
 
+#: v0.8.2 Revision 50: what the candidate itself would answer before it synthesizes, asked of the candidate's own production modules
+#: (standard library only) in an isolated child: the managed environment's state (``shared.kokoro_env.assess``: its own location, no
+#: link, this copy's uv on the managed Python, a current receipt), the pinned model and voice files (``tts.model_assets.assess``: size and
+#: SHA-256, or a current verification record) and spaCy's English model in that environment (metadata only). Nothing is imported from the
+#: engine, nothing is loaded, started, written or downloaded. Every module the child ended up holding is reported, so that can be checked.
+_KOKORO_PROBE = """
+import json, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+sys.path.insert(0, str(root / "scripts"))
+from shared import kokoro_env
+from tts import model_assets as assets, qwen3_runtime as rt
+state = kokoro_env.assess(root)
+names = (*assets.KOKORO_MODEL_NAMES, assets.kokoro_voice_name(sys.argv[2]))
+spacy = (assets.spacy_english_state(lambda name: kokoro_env.package_version(root, name))
+         if state.state == kokoro_env.READY else None)
+print(json.dumps({
+    "root": str(rt.repo_root()), "modules": [kokoro_env.__file__, assets.__file__],
+    "env": [state.state, state.reason], "base_kokoro": kokoro_env.base_carries_kokoro(root),
+    "files": {name: list(found) for name, found in assets.assess(assets.kokoro_set(), names).items()},
+    "spacy": None if spacy is None else list(spacy),
+    "imported": sorted({name.split(".")[0] for name in sys.modules} - set(sys.stdlib_module_names) - {"__main__", "shared", "tts"}),
+}))
+"""
 
-def kokoro_applicable() -> tuple[bool, str]:
-    """Declared, evidenced applicability: the engine package and its model must really be on this machine. Nothing is ever downloaded for this."""
+
+def kokoro_facts(root: Path = REPO_ROOT, *, timeout: float = 120.0) -> dict:
+    """The candidate's own readiness facts for real Kokoro (see ``_KOKORO_PROBE``), from an isolated child (``-I -B``: no user site,
+    no PYTHONPATH, no bytecode written into the candidate). Raises when the child cannot answer."""
+    import subprocess
+    import sys
+
+    done = subprocess.run([sys.executable, "-I", "-B", "-c", _KOKORO_PROBE, str(root), KOKORO_VOICE_ID], capture_output=True,
+                          text=True, timeout=timeout, cwd=root)
+    if done.returncode != 0:
+        raise RuntimeError(f"exit {done.returncode}: {done.stderr.strip()[-400:]}")
+    return json.loads(done.stdout)
+
+
+def kokoro_judgement(facts: dict, root: Path = REPO_ROOT, *, gate_has_kokoro: bool = False) -> tuple[bool, str]:
+    """Applicable only when the candidate at ``root`` would really synthesize offline with what it holds: its own managed Kokoro
+    environment READY, the pinned model and Heart voice READY, spaCy's English model READY. A ``kokoro`` package in the gate's own
+    interpreter or in the app's base ``.venv`` (the layout before v0.8.2 Phase 5C) never counts: the application never runs Kokoro there."""
+    root = Path(root).resolve()
+    scripts = root / "scripts"
+    if Path(facts.get("root", "")).resolve() != root or not all(Path(path).resolve().is_relative_to(scripts) for path in facts.get("modules", [])):
+        return False, f"the readiness answer came from another copy ({facts.get('root')}), not the candidate {root}"
+    if facts.get("imported"):
+        return False, f"the readiness probe imported more than the standard library and the candidate's own modules: {facts['imported']}"
+    state, reason = facts.get("env") or ["", "no answer"]
+    where = ".venv-engines/kokoro"
+    if state == "absent":
+        if facts.get("base_kokoro"):
+            return False, (f"Kokoro is installed only in the app's own .venv (the layout before v0.8.2 Phase 5C); the candidate's managed {where} "
+                           "is not installed, and the application never synthesizes from the base environment")
+        if gate_has_kokoro:
+            return False, (f"the kokoro package is importable only by the gate's own interpreter; the candidate's managed {where} is not "
+                           "installed, and the application never synthesizes from the gate's interpreter")
+        return False, f"the candidate's managed Kokoro environment ({where}) is not installed: {reason}"
+    if state != "ready":
+        return False, f"the candidate's managed Kokoro environment ({where}) is not ready (foreign, moved, unfinished or stale): {reason}"
+    files = facts.get("files") or {}
+    wrong = [f"{name} {found[0]}: {found[1]}" for name, found in files.items() if found[0] != "ready"]
+    if wrong or not files:
+        return False, "the pinned Kokoro model is not complete in the candidate's verified cache: " + ("; ".join(wrong) or "no files were judged")
+    spacy = facts.get("spacy") or ["", "not judged"]
+    if spacy[0] != "ready":
+        return False, f"Kokoro's English pronunciation model (spaCy) is not ready in {where}: {spacy[0]} {spacy[1]}".strip()
+    return True, (f"the candidate's managed {where} is ready (its own uv environment, current receipt), and the pinned model, the Heart voice "
+                  "and spaCy's English model are verified; nothing was loaded or downloaded to decide this")
+
+
+def kokoro_applicable(root: Path = REPO_ROOT, *, facts_of=kokoro_facts) -> tuple[bool, str]:
+    """Declared, evidenced applicability (v0.8.2 Revision 50): the candidate's own managed Kokoro environment and pinned model must really be
+    in this candidate, judged as the candidate itself judges them before it synthesizes. Nothing is ever downloaded, loaded or synthesized for
+    this. (Before Revision 50 this looked for ``kokoro`` in the gate's own interpreter, which since Phase 5C never holds it.)"""
     import importlib.util
 
-    if importlib.util.find_spec("kokoro") is None:
-        return False, "the kokoro package is not installed in this environment"
-    snapshot = MODEL_CACHE / "hub" / "models--hexgrad--Kokoro-82M" / "snapshots"
-    if not snapshot.is_dir() or not any(snapshot.iterdir()):
-        return False, f"no Kokoro model snapshot under {snapshot}"
-    return True, "the kokoro package and a model snapshot are present"
+    try:
+        facts = facts_of(root)
+    except Exception as exc:  # noqa: BLE001 - an unanswerable probe is not applicable, with the reason, never a pass
+        return False, f"the candidate's Kokoro readiness could not be read: {type(exc).__name__}: {exc}"[:600]
+    return kokoro_judgement(facts, root, gate_has_kokoro=importlib.util.find_spec("kokoro") is not None)
 
 
 @scenario("tts.kokoro-local", tool="tts-audiobook", layers=("native", "media"), tier="journey", budget=420, applicable=kokoro_applicable,

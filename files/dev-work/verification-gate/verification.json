@@ -567,6 +567,43 @@
         "pattern": "^this macOS simulation imports fcntl, which only POSIX has$",
         "max": 8,
         "why": "v0.8.1 Checkpoint F1: 8 tests in test_omnivoice_synth.py (7) and test_omnivoice_reference.py (1) that simulate a Mac by setting the platform to darwin; the code under test then takes a real fcntl lock, and Windows has no fcntl module. Faking one would hide the lock these tests are about (Checkpoint D), so they are skipped here and run for real on the Mac (135 passed there in Checkpoint E, Handoff)."
+      },
+      {
+        "id": "a5m-posix-stage-darwin-only",
+        "max": 29,
+        "pattern": "\\A(the POSIX stage (handoff|accounting|recovery) is macOS's \\(A5\\-M\\)|POSIX accounting \\(Revision 47\\))\\Z",
+        "nodeids": [
+          "files/tests/test_heavyweight_admission.py::test_a_registered_detachment_is_inside_its_stage_and_an_unregistered_one_is_not[registered]",
+          "files/tests/test_heavyweight_admission.py::test_a_registered_detachment_is_inside_its_stage_and_an_unregistered_one_is_not[unregistered]",
+          "files/tests/test_heavyweight_admission.py::test_posix_recovery_refuses_while_a_recorded_stage_still_holds_a_process_and_never_touches_a_bystander",
+          "files/tests/test_heavyweight_admission.py::test_posix_cleanup_is_verified_only_with_complete_confirmed_accounting[None-None]",
+          "files/tests/test_heavyweight_admission.py::test_posix_cleanup_is_verified_only_with_complete_confirmed_accounting[doubt-ownership doubts]",
+          "files/tests/test_heavyweight_admission.py::test_posix_cleanup_is_verified_only_with_complete_confirmed_accounting[census-census was not complete]",
+          "files/tests/test_heavyweight_admission.py::test_posix_cleanup_is_verified_only_with_complete_confirmed_accounting[unretired-was not confirmed ended]",
+          "files/tests/test_heavyweight_admission.py::test_posix_cleanup_is_verified_only_with_complete_confirmed_accounting[unregistered-never reached a registration]",
+          "files/tests/test_heavyweight_admission.py::test_posix_cleanup_is_verified_only_with_complete_confirmed_accounting[job-Job Object fact]",
+          "files/tests/test_heavyweight_admission.py::test_posix_cleanup_is_verified_only_with_complete_confirmed_accounting[foreign-not a POSIX stage]",
+          "files/tests/test_heavyweight_admission.py::test_posix_cleanup_is_verified_only_with_complete_confirmed_accounting[revision-47-not a POSIX stage]",
+          "files/tests/test_heavyweight_admission.py::test_posix_cleanup_is_verified_only_with_complete_confirmed_accounting[other-coalition-coalition and boot]",
+          "files/tests/test_heavyweight_admission.py::test_posix_cleanup_is_verified_only_with_complete_confirmed_accounting[other-boot-coalition and boot]",
+          "files/tests/test_heavyweight_admission.py::test_the_pre_effect_handoff_releases_only_an_acknowledged_registered_identity",
+          "files/tests/test_heavyweight_admission.py::test_a_refused_or_unanswered_handoff_never_runs_the_child_and_never_reads_clean[substituted-identity]",
+          "files/tests/test_heavyweight_admission.py::test_a_refused_or_unanswered_handoff_never_runs_the_child_and_never_reads_clean[record-fails]",
+          "files/tests/test_heavyweight_admission.py::test_a_refused_or_unanswered_handoff_never_runs_the_child_and_never_reads_clean[no-observer]",
+          "files/tests/test_heavyweight_admission.py::test_a_refused_or_unanswered_handoff_never_runs_the_child_and_never_reads_clean[child-dies]",
+          "files/tests/test_heavyweight_admission.py::test_a_kill_request_is_never_counted_as_an_end",
+          "files/tests/test_heavyweight_admission.py::test_an_unreadable_owned_or_uncertain_process_is_never_accounted_as_ended_or_absent[kinfo]",
+          "files/tests/test_heavyweight_admission.py::test_an_unreadable_owned_or_uncertain_process_is_never_accounted_as_ended_or_absent[bsdinfo]",
+          "files/tests/test_heavyweight_admission.py::test_an_unreadable_owned_or_uncertain_process_is_never_accounted_as_ended_or_absent[coalition]",
+          "files/tests/test_heavyweight_admission.py::test_posix_recovery_never_reads_an_unreadable_recorded_leader_as_gone",
+          "files/tests/test_heavyweight_admission.py::test_interrupted_recovery_refuses_while_an_unregistered_descendant_of_the_stage_survives",
+          "files/tests/test_heavyweight_admission.py::test_posix_recovery_findings_keep_this_boots_doubts_and_resolve_only_an_earlier_boots",
+          "files/tests/test_heavyweight_admission.py::test_an_observation_tells_running_exited_reused_and_unknown_apart",
+          "files/tests/test_heavyweight_admission.py::test_a_recycled_session_number_is_never_owned_or_signalled",
+          "files/tests/test_heavyweight_admission.py::test_posix_cleanup_never_outlasts_the_admitted_reserve_and_an_exhausted_budget_is_never_clean",
+          "files/tests/test_heavyweight_admission.py::test_a_failed_census_still_ends_known_identities_only_within_the_shared_cleanup_deadline"
+        ],
+        "why": "v0.8.2 Revision 50, owner-approved exact scope (Revision 49 Decision B). These 29 events are the macOS A5-M POSIX stage tests of test_heavyweight_admission.py: 13 Darwin-only functions (19 events) whose reasons say the POSIX stage handoff, accounting or recovery is macOS's (A5-M), and the one skipif(WINDOWS) function with 10 parameters, reason POSIX accounting (Revision 47). They exercise the POSIX session observer, launchd adoption, coalitions, kernel start times and the shared POSIX cleanup deadline, none of which exist on Windows; Windows owns a stage with a Job Object, and every Windows admission, Job Object, lifecycle and recovery test of the module still runs. Exact node IDs and reasons, at most 29 events, win32 only; they run natively on macOS."
       }
     ],
     "darwin": [

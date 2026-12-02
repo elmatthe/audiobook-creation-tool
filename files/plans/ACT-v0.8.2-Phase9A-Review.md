@@ -3085,3 +3085,244 @@ After the merge, a separate authorized assignment does the following:
    - owner sign-offs;
    - the owner's merge into `master`.
 5. **The separately authorized post-merge HOME-PC cleanup.**
+
+## Phase 9 admission closeout and native macOS acceptance (Revision 50; Claude Code, 2026-12-01)
+
+**Disposition.** This fresh-context session independently reviewed the Revision 49 cleanup-budget correction
+(`9132bb3`..`23ff296`) and **accepts it**, which closes the A5-M implementation-review obligation. The two owner-approved
+planning decisions are implemented:
+- **Decision A** (option B): the `tts.kokoro-local` applicability probe now asks the candidate's own managed Kokoro
+  environment and pinned model. `judge_darwin` is unchanged, and nothing is installed into the gate's `.venv`.
+- **Decision B**: the exact win32 rule `a5m-posix-stage-darwin-only` (29 node IDs, `max` 29). Nothing else in the policy
+  changed.
+
+The consolidated Windows manifest now runs the admission module whole. Production admission is uninitialized at this
+checkpoint. Native macOS results are recorded after it, against this exact commit.
+
+### Independent cleanup-budget verdict (accepted)
+
+Read in full: `helpers/winproc.py` (`_cleanup_end`, `_account`, both `_account` calls in `run_supervised`),
+`helpers/posix_stage.py` (`StageObserver.close`, `StageObserver.account`), section H of
+`test_heavyweight_admission.py`, and the admission reserve (`Attempt.bind_stage`).
+
+- **One monotonic deadline.** `_cleanup_end` is `min(now, execution deadline) + drain + 3 × kill_wait`. It is computed
+  once per stage end, on the normal path and on the interrupted path, and passed down as `end`.
+- **Reserve.** `bind_stage` sets `execution = min(timeout, remaining − (drain + 3 × kill_wait))`, and
+  `run_supervised`'s deadline is no later than `execution_end`. So `end` is never past the attempt deadline. The formula
+  is the reserve's own.
+- **No restarted budget.** Every wait is capped by `end`:
+  - the leader's SIGTERM and SIGKILL waits (`min(kill_wait, left())`);
+  - the observer join (`min(5, left())`);
+  - the drain, the SIGTERM wait, each SIGKILL round (with a break once `end` has passed) and both census-failure
+    fallback waits (`until(limit) = min(now + limit, end)`).
+
+  A leader still unreaped is no longer a raised `TimeoutExpired`. It is the accounting's existing "leader was not
+  confirmed ended" doubt.
+- **Exhaustion is never clean.** Survivors past `end` add the budget doubt. `_posix_cleanup_problems` refuses any
+  survivor and any doubt, so the attempt stays unresolved. Survivors keep their pid and start identity in the outcome.
+  The stage record keeps its leader, registrations and coalition and boot facts, so recovery still refuses while they live.
+- **An observer that has not stopped.** When the join times out, `close()` records "the observer thread did not stop" in
+  `failures`, which `account` turns into a doubt. A registration that thread completes late is either refused
+  (`posix_event` refuses once `stage_ended` has set the stage `ended`, under the attempt's `mutation` lock), or it is
+  in the durable `detached` list that `_posix_cleanup_problems` checks against the outcome. Neither can produce a
+  misleading clean. A zero-length join after budget exhaustion can report a doubt for a thread that was about to stop.
+  That is conservative, never a false clean.
+- **Evidence publication** (`stage_ended`, `Attempt.close`) is not gated by the deadline.
+- **Windows** (`observer is None`) is unchanged by the diff.
+- **Bound, stated accurately.** The deadline bounds the explicit waits. It does not bound the latency of an individual
+  kernel, `sysctl`, `ps` or file-system call, nor the small terminal-evidence I/O after it.
+- **Cosmetic note (no change).** On the interrupted path, `_account` gets `drain=0` while `end` includes `drain`, so the
+  budget doubt would print "0 s drain". The bound is unaffected.
+
+**Native controls** (HOME-MacOS; one rebuilt offline clone `files/dev-work/p9r48/c` at `23ff296`; evidence in ignored
+`files/dev-work/p9r48/ev50/`, with the Revision 49 logs in `ev49/` untouched):
+
+| Control | Result |
+|---|---|
+| Section H on the Revision 48 helpers (`9132bb3` `winproc.py` and `posix_stage.py` substituted, then restored clean) | RED: 2 failed. Cleanup took 6.84 s against a 5.75 s bound, and `TypeError` on `end` |
+| Section H on the Revision 49 helpers | GREEN: 2 passed (5.12 s and 0.56 s) |
+| R49-M1..M3 (`mutations49.py` sites; logs to `ev50`) | 3 of 3 killed, each restored byte-identically |
+| `prototype.py`, unchanged | PASS: the same 18 controls with the same outcomes as `ev49/proto-after.log` (differing only in pids and ids) |
+
+### Decision A: the Kokoro applicability probe (`journeys/tts.py`)
+
+**Before.** `importlib.util.find_spec("kokoro")` checked the gate's own interpreter, and any non-empty
+`models--hexgrad--Kokoro-82M/snapshots` folder counted. Since Phase 5C a correct candidate therefore read NOT
+APPLICABLE, while a gate interpreter that held `kokoro` (or any stray snapshot) would have read applicable.
+
+**After.**
+- `kokoro_facts(root)` runs one isolated child, `sys.executable -I -B -c`, with the candidate root explicit. It imports
+  only the candidate's own standard-library production modules: `shared.kokoro_env` and `tts.model_assets` (with
+  `tts.qwen3_runtime` for the root).
+- The child reports:
+  - `kokoro_env.assess(root)`: the environment at its own location, no link, this copy's uv on the managed Python, and a
+    current receipt;
+  - `base_carries_kokoro(root)`;
+  - `model_assets.assess` of `config.json`, `kokoro-v1_0.pth` and `voices/af_heart.pt` at the pinned commit (size and
+    SHA-256, or a current verification record);
+  - spaCy's English model in that environment (metadata only);
+  - the module files it read, and every non-standard-library module it holds.
+- `kokoro_judgement` is applicable only when the child's root and modules are the candidate's, it imported nothing
+  else, and all three readiness questions say READY. It distinguishes, in its own words:
+  - Kokoro only in the base `.venv` (the pre-5C layout);
+  - Kokoro only in the gate's interpreter;
+  - a managed environment that is not installed;
+  - one that is foreign, moved, unfinished or stale (the `assess` reason);
+  - each missing, damaged or unverified model file;
+  - spaCy not ready;
+  - an answer from another copy;
+  - a probe that could not be read.
+- Nothing is loaded, started, written or downloaded. The journey's real-audio assertions and its call sites are unchanged.
+  The same probe now serves Windows, where the journey is optional (a correctly built Windows candidate with Kokoro
+  installed now runs it instead of reading NOT APPLICABLE). The Windows confirmation is owed.
+
+**Read-only native probes:**
+- **The clone** (bare): absent, all three files missing, no foreign imports.
+- **The primary checkout:** not applicable, "only in the app's own .venv" (the owner's legacy layout). Its pinned model
+  files read READY through their verification record in 0.07 s. Nothing in its runtime data changed.
+
+**Controls.**
+- **Tests:** `files/tests/test_kokoro_journey_applicability.py`, 17 tests:
+  - real-child cases against real production modules on a candidate-shaped copy: bare, base-only, gate-only, a foreign
+    home, an unvouched folder, a link (POSIX), and partial or wrong model files;
+  - fact-driven judgement cases: READY although the gate interpreter lacks `kokoro`, plus eight not-applicable variants,
+    another copy's modules and an unreadable probe;
+  - a static check that the probe imports only those modules and never the engine;
+  - the journey's audio assertions.
+- **RED:** on the Revision 49 probe, 16 of the 17 fail.
+- **Mutations** (`p9r48/tools/mutations50.py`), all killed and restored byte-identically:
+  - K50-M1: the gate interpreter counts;
+  - K50-M2: an answer from another copy is trusted;
+  - K50-M3: the model files are not required;
+  - K50-M4: a not-ready environment counts.
+
+**Supplying Kokoro to the candidate (owner approval needed; installation, no network).**
+- **Engine environment.** The launcher's own offline repair, `shared.bootstrap.rebuild_kokoro_engine` →
+  `kokoro_env.build(ask_download=False)`, builds `.venv-engines/kokoro` from the candidate's repair cache. That cache is
+  the verified `files/dev-work/uv-3b/cache`, already holding Kokoro's locked packages; the build runs under the
+  deny-network sandbox. It installs spaCy's English model from the kept, SHA-checked wheel, proves the environment in its
+  own interpreter and writes the receipt last.
+- **Model.** An APFS copy-on-write clone (`cp -c`, no links) of the 11 pinned files from the primary's verified store
+  `files/runtime-data/models/huggingface/hub/models--hexgrad--Kokoro-82M/snapshots/f3ff3571…`. They are then judged by
+  SHA-256 on use (no verification record is written). The source is unchanged, and nothing is downloaded.
+
+### Decision B: the win32 A5-M rule
+
+**Reconciled before editing.** Collection, markers, parameters and reasons agree:
+- 93 items;
+- 13 `skipif(not DARWIN)` functions (19 events) with the three A5-M reasons, plus `skipif(WINDOWS)` (10 parameters), reason
+  `POSIX accounting (Revision 47)`;
+- exactly the committed 29 IDs, in the same order;
+- the four "Windows behaviour" skips never fire on win32.
+
+**Added** (win32 only): `a5m-posix-stage-darwin-only`, with `max` 29, those 29 `nodeids` and the approved `\A…\Z` pattern.
+No other rule or marker changed.
+
+**Tests** (`test_macos_p1b_gate.py`):
+- `test_the_a5m_windows_rule_excuses_exactly_its_29_posix_stage_events_once_each_on_windows_only` checks:
+  - all 29 and a subset are accepted;
+  - an unrelated node, an unexcused admission node, an extra or new parameter variant, a changed or similar reason and a
+    thirtieth event are each refused;
+  - all 29 are refused under the Darwin policy;
+  - no other win32 rule matches the reasons (first match wins);
+- `test_the_a5m_windows_rule_and_the_admission_module_agree_and_every_windows_admission_test_still_runs` checks that the
+  rule's functions are exactly the module's off-Windows skips, that the Windows controls are not excused, and that there
+  is no module mark.
+
+**Mutations**, all killed and restored:
+- P50-M1: the rule also on Darwin;
+- P50-M2: reason only, no node IDs;
+- P50-M3: ceiling 30;
+- P50-M4: an unanchored pattern.
+
+### Verification (Revision 50)
+
+| Check | Result |
+|---|---|
+| Focused iteration `2026-12-01_184918_focused_e888`. Whole: admission, Kokoro applicability, p1b gate, coverage, execution plan, platform exception, p1b closeout gate, native acceptance. Plus the 2 gate-contract skip-policy nodes | PASS: 445 passed, 12 policy skips, cleanup PASS, tree unchanged |
+| Coverage | `ACT.GATE.ADMISSION` contract and its macOS standing text updated (applicability unchanged); `ACT.TTS.ENGINE.KOKORO` selection gains the applicability tests; no production source changed, so no restamp |
+
+The final focused and quick runs use the records commit; their IDs are reported outside it.
+
+### Consolidated Windows regression manifest (HOME-PC, Claude Code; NOT RUN here; supersedes Revision 49's)
+
+Preview with `--plan`, then run focused with exactly these 48 selectors, then quick. Revision 49's 38 by-name admission
+selectors are replaced by the whole module; its other 44 selectors are kept.
+
+Expected results:
+- the admission module runs whole, with exactly 29 skips under `a5m-posix-stage-darwin-only` and every Windows admission,
+  Job Object, lifecycle and recovery test executed;
+- `act-admission/2` behaviour is unchanged;
+- the 17 continuous-route proofs PASS on the qualified Gyan build;
+- the Kokoro applicability tests PASS on Windows (first native run);
+- no skip outside policy.
+
+```text
+--test=files/tests/test_heavyweight_admission.py
+--test=files/tests/test_kokoro_journey_applicability.py
+--test=files/tests/test_macos_p1b_gate.py::test_the_a5m_windows_rule_excuses_exactly_its_29_posix_stage_events_once_each_on_windows_only
+--test=files/tests/test_macos_p1b_gate.py::test_the_a5m_windows_rule_and_the_admission_module_agree_and_every_windows_admission_test_still_runs
+--test=files/tests/test_gate_scratch_exception.py
+--test=files/tests/test_routine_guard.py::test_every_refused_entrypoint_guards_itself_before_it_does_anything
+--test=files/tests/test_routine_guard.py::test_only_a_declared_synthetic_fixture_routes_only_the_frozen_windows_scenarios_on_this_host
+--test=files/tests/test_execution_plan.py::test_every_executable_verification_entrypoint_is_classified
+--test=files/tests/test_omnivoice_phase1.py::test_the_base_python_is_never_an_environment_or_the_app_folder
+--test=files/tests/test_verification_gate_contract.py::test_a_guarded_group_without_its_own_report_fails
+--test=files/tests/test_verification_gate_contract.py::test_phase_8_gate_routes_an_inert_runners_blocked_verdict[edge-without-its-grant]
+--test=files/tests/test_verification_gate_contract.py::test_phase_8_gate_routes_an_inert_runners_blocked_verdict[edge-without-the-application]
+--test=files/tests/test_verification_gate_contract.py::test_phase_8_gate_routes_an_inert_runners_blocked_verdict[engines-without-the-application]
+--test=files/tests/test_verification_gate_contract.py::test_phase_8_gate_routes_an_inert_runners_blocked_verdict[fresh-windows-without-its-grant]
+--test=files/tests/test_verification_gate_contract.py::test_phase_8_gate_routes_an_inert_runners_blocked_verdict[fresh-windows-without-the-application]
+--test=files/tests/test_verification_gate_contract.py::test_m4b_scaling_gate_routes_an_inert_runners_blocked_verdict
+--test=files/tests/test_verification_gate_contract.py::test_an_inert_scenario_cannot_launch_when_the_gate_misroutes_its_network_argument[omitted]
+--test=files/tests/test_verification_gate_contract.py::test_an_inert_scenario_cannot_launch_when_the_gate_misroutes_its_network_argument[substituted]
+--test=files/tests/test_verification_gate_contract.py::test_inert_blocked_evidence_exposes_a_fault_in_gate_verdict_propagation
+--test=files/tests/test_verification_gate_contract.py::test_a_real_runner_copied_into_a_synthetic_tree_never_starts_inside_routine_verification[edge-low-memory]
+--test=files/tests/test_verification_gate_contract.py::test_a_real_runner_copied_into_a_synthetic_tree_never_starts_inside_routine_verification[optional-engines]
+--test=files/tests/test_verification_gate_contract.py::test_a_real_runner_copied_into_a_synthetic_tree_never_starts_inside_routine_verification[fresh-windows]
+--test=files/tests/test_verification_gate_contract.py::test_a_real_runner_copied_into_a_synthetic_tree_never_starts_inside_routine_verification[m4b-scaling]
+--test=files/tests/test_verification_gate_contract.py::test_a_scenario_recipe_declaration_cannot_authorize_substituted_bytes_or_targets[changed-recipe]
+--test=files/tests/test_verification_gate_contract.py::test_a_scenario_recipe_declaration_cannot_authorize_substituted_bytes_or_targets[real-runner]
+--test=files/tests/test_verification_gate_contract.py::test_a_scenario_recipe_declaration_cannot_authorize_substituted_bytes_or_targets[other-target]
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_scenario_starts_only_inside_one_consumed_admitted_attempt_and_closes_it
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_stage_child_gains_only_its_own_entrypoints_and_effects[another-effect]
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_stage_child_gains_only_its_own_entrypoints_and_effects[another-entrypoint]
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_missing_declined_or_expired_authorization_consumes_nothing_and_starts_nothing[decline-declined]
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_missing_declined_or_expired_authorization_consumes_nothing_and_starts_nothing[no-console-noninteractive]
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_missing_declined_or_expired_authorization_consumes_nothing_and_starts_nothing[late-expired]
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_full_run_admits_its_stages_and_nothing_starts_without_it
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_dirty_tree_is_never_admitted
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_focused_run_needs_and_takes_no_admission
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_held_lock_refuses_admission_before_anything_is_consumed
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_killed_gate_leaves_its_attempt_blocking_until_verified_manual_recovery_and_a_new_authorization
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_timeout_after_admission_is_a_closed_fail_and_the_next_start_needs_a_new_authorization
+--test=files/tests/test_verification_gate_contract.py::test_9b2_an_uninitialized_control_directory_refuses_admission_and_is_never_created
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_heavyweight_pass_without_admission_evidence_is_historical_and_never_current
+--test=files/tests/test_verification_gate_contract.py::test_9b2_a_heavyweight_pass_whose_attempt_record_disagrees_is_not_current
+--test=files/tests/test_verification_gate_contract.py::test_9b2_terminal_publication_failure_keeps_run_incomplete_and_scratch
+--test=files/tests/test_verification_gate_contract.py::test_9b2_full_admits_only_a_declared_node_after_collection
+--test=files/tests/test_verification_gate_contract.py::test_9b2_incremental_evidence_refuses_a_contradictory_terminal_status
+--test=files/tests/test_m4b_continuous.py
+--test=files/tests/test_macos_p1b_gate.py::test_the_m4b_continuous_deferral_excuses_exactly_its_17_nodes_once_each_on_darwin_only
+--test=files/tests/test_macos_p1b_gate.py::test_the_m4b_deferral_rule_and_module_agree_on_the_tests_that_need_the_qualified_build
+--test=files/tests/test_mp3_preparation.py
+```
+
+### macOS native sequence (after this commit; Revision 49's commands, candidate `files/dev-work/p9r48/c` at this commit)
+
+1. Prerequisites:
+   - the clean exact candidate;
+   - the managed developer environment;
+   - the pinned uv and Python;
+   - the Riedl FFmpeg pair;
+   - Kokoro supplied as above;
+   - free space;
+   - an unlocked desktop session;
+   - the existing Screen Recording and Accessibility grants for the terminal that runs the gate;
+   - a quiet terminal coalition (not the IDE hosting Claude Code);
+   - no other verification running.
+2. The owner runs `--admission-init`, then `--admission-status`.
+3. The full `--plan`, reconciled against Revision 49's preview (56 journeys, 4 obligations, nothing withheld, no gaps).
+4. One admitted full run, `--status --require-current`, the native force-quit node and real Kokoro evidence.
+5. The three scenarios (`macos-native-dialogs`, `macos-visual`, `macos-kx10`), each previewed and separately admitted.
+6. `fresh-macos` stays pending: no clean Apple Silicon environment exists.
