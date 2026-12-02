@@ -223,7 +223,7 @@ Source: `scripts/artwork/cover_resizer.py` (the panel `CoverResizerUI`, the brow
 `ACT.COVER.LAYOUT`
 
 - **Purpose:** keep 1. Sources, 2. Resize Options, 3. Output & Run and Activity usable at every supported size.
-- **Behaviour:** at 920x600, 1024x720 and larger every required control is on screen with no whole-panel scrollbar; only the browser and the log scroll. The arrangement is chosen from measured sizes; Activity stays on the right unless the panel is too narrow, and the browser keeps at least one thumbnail row whenever Sources sits on top.
+- **Behaviour:** at 920x600, 1024x720 and larger every required control is on screen with no whole-panel scrollbar; only the browser and the log scroll. The arrangement is chosen from measured sizes; Activity stays on the right unless the panel is too narrow, and the browser keeps at least one thumbnail row whenever Sources sits on top. On macOS (v0.8.2 Revision 51, owner decision) a larger window never shrinks the browser: Sources moves on top only once its browser is at least as tall as its own column gives it in the 1120x800 minimum window, so a maximized window that gains mostly width keeps the columns arrangement.
 - **Owner checks:** visual baselines, and display scaling other than 100%.
 
 ### Light and Dark appearance

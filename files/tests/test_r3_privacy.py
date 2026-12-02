@@ -201,7 +201,10 @@ def test_r3_a_public_looking_junction_into_private_storage_is_never_read(tmp_pat
     first = module.tree_fingerprint(root, local_only=LOCAL_ONLY)
     private.write_text("second inert payload", encoding="utf-8")
     second = module.tree_fingerprint(root, local_only=LOCAL_ONLY)
-    assert first == second and (first["privacy"], first["sha256"], first["linked_paths"]) == ("linked", None, 1), first
+    # The tracked path below the link, and (Revision 51) on POSIX the link itself: Git lists a symlink as an untracked
+    # in-scope file, and an in-scope path that is a link is withheld as well. Git for Windows lists no junction.
+    linked = 1 if sys.platform == "win32" else 2
+    assert first == second and (first["privacy"], first["sha256"], first["linked_paths"]) == ("linked", None, linked), first
     assert SENTINEL not in json.dumps(first)
     for read in (lambda: evidence_ledger.blob_map(root, local_only=LOCAL_ONLY),
                  lambda: git_changes.collect(root, local_only=LOCAL_ONLY)):
@@ -358,6 +361,7 @@ def test_r3_a_raw_private_argument_is_never_logged_or_recorded(tmp_path, monkeyp
 
     class Run:
         started_at, current_gate, lifecycle = "2026-01-01", "preflight", "started"
+        attempt = None  # GateRun's own default since Phase 9B-2: an unadmitted run holds no admission attempt
 
         def __init__(self, args, argv, record, established, plan, plan_error):
             seen["argv"] = list(argv)

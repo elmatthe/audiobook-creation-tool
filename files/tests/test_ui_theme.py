@@ -964,3 +964,43 @@ def test_a_wheel_turned_over_the_region_or_its_controls_moves_it_and_stops_once_
     mapped_root.update_idletasks()
     assert canvas.yview()[0] == pytest.approx(20 / 2000), "the pointer has left: the wheel is no longer the region's"
     wrap.destroy()
+
+
+class _Window:
+    """A stand-in toplevel: its live height and the minimum it declares (``wm minsize``)."""
+
+    def __init__(self, height, minimum):
+        self.height, self.minimum = height, minimum
+
+    def winfo_height(self):
+        return self.height
+
+    def wm_minsize(self):
+        return (1, self.minimum)
+
+
+class _Panel:
+    def __init__(self, height, window):
+        self.height, self.window = height, window
+
+    def winfo_toplevel(self):
+        return self.window
+
+    def winfo_height(self):
+        return self.height
+
+
+def test_height_in_minimum_window_is_the_panel_less_what_the_window_grew_by():
+    """v0.8.2 Revision 51: the panel's height in its window's minimum size, whatever size a layout chooser is asked about."""
+    window = _Window(842, 800)
+    panel = _Panel(726, window)
+    for asked in (300, 726, 1400):  # a sweep: the answer depends on the window, never on the size asked about
+        assert ui_theme.height_in_minimum_window(panel, asked) == 684
+    assert ui_theme.height_in_minimum_window(_Panel(684, _Window(800, 800)), 999) == 684  # at the minimum itself
+    # Below its own minimum (the platform refused the size) nothing is added back.
+    assert ui_theme.height_in_minimum_window(_Panel(600, _Window(700, 800)), 999) == 600
+    # No minimum declared, not laid out yet, or no window at all: judged at the height asked about.
+    assert ui_theme.height_in_minimum_window(_Panel(726, _Window(842, 1)), 777) == 777
+    assert ui_theme.height_in_minimum_window(_Panel(1, _Window(842, 800)), 777) == 777
+    assert ui_theme.height_in_minimum_window(_Panel(726, _Window(1, 800)), 777) == 777
+    assert ui_theme.height_in_minimum_window(object(), 777) == 777

@@ -57,6 +57,10 @@ rule, `windows-dialog-containment` (v0.8.2 Phase 9, owner-approved), covers the 
 `test_dialog_containment.py`; its two portable checks run on macOS and are not excused.
 The owner-approved Darwin rule `work-area-process-creation-time-windows-only` covers exactly two stale uv
 scratch tests that need Windows process creation times, with a two-event limit. ACT72-076 remains open.
+Since v0.8.2 Revision 51 every Darwin rule is exact: the whole macOS partition was run module by module (Review,
+"Revision 51"), each rule's `nodeids` are the node ids it matched in that inventory and its `max` is their count, with no
+headroom. A new macOS skip therefore fails the run until its rule names it; a Windows-only test must say so in its reason
+and be added to its rule by node id, never by widening a pattern.
 [Disposition and exact IDs](../../plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-windows-routine-closeout-revision-44).
 Unexpected skips, a timeout, a stall, an interruption or a missing stage outcome are visible non-passing results. Each run
 records platform, interpreter, command, plan, candidate identity, results and cleanup in its own folder under `outputs/`.

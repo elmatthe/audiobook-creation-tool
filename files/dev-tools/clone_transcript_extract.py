@@ -456,6 +456,9 @@ def run(root: Path, manifest_rel: str, registry, report: dict, stamp: str, _afte
     artifact_dir_rel = f"{REVIEW_BASE_REL}/run-{dir_stamp}"
     artifact_path = Path(os.path.normpath(root / artifact_dir_rel / (PENDING_ARTIFACT_NAME if pending
                                                                      else ARTIFACT_NAME)))
+    # Revision 51: a link in the destination's path is named before Git is asked about ignoring. POSIX Git refuses a
+    # path beyond a symbolic link, so asking first reported a symlinked destination as "not gitignored" on macOS.
+    _check_chain(root, Path(os.path.normpath(root / REVIEW_BASE_REL)), "review destination")
     if not _git_ignored(root, artifact_path):
         raise ExtractError("review destination: not gitignored")
     forbidden = [preserved, Path(os.path.normpath(root / RUNTIME_DATA_ORIGINAL))]

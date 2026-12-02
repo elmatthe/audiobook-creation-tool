@@ -240,9 +240,9 @@ WIDE_LIST_ROWS = 8
 WORKFLOW_BREATHING = 48
 
 #: v0.6.5 Phase 8 macOS remediation. The shared status view's progress bar
-#: defaults to 240px (job_ui.JobStatusView); narrower here only, alongside
-#: the Toolbutton restyling in _install_jobs, keeps the run row from being
-#: the widest thing in Output & Run under native aqua metrics.
+#: defaults to 240px (job_ui.JobStatusView); narrower here only keeps the run
+#: row from being the widest thing in Output & Run under native aqua metrics.
+#: (v0.8.2 Revision 51: the run controls keep their approved outline roles.)
 PROGRESS_BAR_AQUA_LENGTH = 140
 
 #: v0.8.x P1B remediation (ACT72-078). Characters the Voice list asks for on
@@ -1499,7 +1499,7 @@ class TtsPanel(ttk.Frame):
         # v0.6.5 Phase 8 macOS remediation. Native aqua controls (wider fonts,
         # roomier button/checkbutton padding) measure wider than the same rows
         # under Windows' ttk metrics; asked once here and read by
-        # ``_compact_import_actions``/``_arrange_sections`` rather than every
+        # ``_arrange_sections``/``_left_width`` rather than every
         # caller re-querying Tcl. The real windowing system decides, never
         # ``sys.platform`` (matches the aqua-only test convention already used
         # for the M4B/MP3 layout regressions).
@@ -1560,8 +1560,6 @@ class TtsPanel(ttk.Frame):
         # import status bar can share one row when there is width for it
         # (_arrange_sections). ImportOptionsBar leaves this to its adopter.
         self.importer.list.frame.grid_configure(columnspan=2)
-        if self._is_aqua:
-            self._compact_import_actions()
 
         # ---- 2. Voice & Audio --------------------------------------------- #
         # Built before Band 3's dependants are wired: the rate control shown
@@ -2386,16 +2384,11 @@ class TtsPanel(ttk.Frame):
             jobs.status.label_status.configure(
                 style=job_ui.style_name(bundle, "secondary_label"))
             if self._is_aqua:
-                # Same remediation as _compact_import_actions, and for the same
-                # reason: native aqua push buttons make this four-button row wide
-                # enough to compete with Sources for the workflow column's width
-                # (plan Section 11's "Activity is dominant"). A fresh JobAdapter
-                # is built per run (see this method's own docstring), so this
-                # runs every time rather than once in __init__. No danger style is
-                # lost -- Aqua danger-button names inherit the native push-button
-                # layout; the built-in Toolbutton remains native as well.
-                for button in jobs.controls.buttons.values():
-                    button.configure(style="Toolbutton")
+                # v0.8.2 Revision 51: the run controls keep the outline roles the
+                # shared job bar gives them (Pause/Resume/Retry Failed yellow,
+                # Cancel red; Appendix A). The v0.6.5 Toolbutton restyle that
+                # replaced them on aqua predates the v0.8.1 role buttons, which
+                # Converter and Cover already show here at the same native size.
                 # The status row's progress bar defaults to 240px (job_ui.py's own
                 # ``JobStatusView``); at that length it, not the button row above,
                 # is what keeps Output & Run wide on aqua. Narrower still reads
@@ -2701,22 +2694,6 @@ class TtsPanel(ttk.Frame):
         else:
             flow.rowconfigure(0, weight=1)
 
-    def _compact_import_actions(self) -> None:
-        """Restyle the shared import list's six action buttons on aqua only.
-
-        The buttons, their commands and their grid positions are entirely
-        ``shared.job_ui``'s and stay untouched (no re-grid, so no extra row and
-        no height cost). ``Toolbutton`` is a real built-in ttk style aqua
-        already ships -- flat, minimal-padding -- and is dramatically
-        narrower per button than the default push-button style aqua otherwise
-        draws them with, which is what made this one row measure ~640px and
-        made Sources the widest workflow section (plan Section 11's "Activity
-        is dominant"). Presentation only: the same six widgets, the same
-        commands, the same enabled/disabled behaviour.
-        """
-        for button in self.importer.list.buttons.values():
-            button.configure(style="Toolbutton")
-
     def _measure_layout(self) -> None:
         """Measure what each arrangement needs, from the live widgets.
 
@@ -2863,7 +2840,12 @@ class TtsPanel(ttk.Frame):
         activity_w, activity_h = self._needs["activity"]
         activity_floor = activity_h - self._needs["log_give"]
         flow_w, flow_floor = self._workflow_needs("stack")
-        if (room_w - COLUMN_GAP >= flow_w + activity_w
+        # v0.8.2 Revision 51 (owner decision): on macOS a larger window never
+        # shrinks a list, so TTS keeps the split arrangement at every size. Beside
+        # Activity the list is capped at WIDE_LIST_ROWS, fewer than the split
+        # list shows in the 1120x800 minimum window, and a maximized Mac window
+        # adds mostly width (1512x842 on a 1512x982-point display).
+        if (not self._is_aqua and room_w - COLUMN_GAP >= flow_w + activity_w
                 and max(flow_floor, activity_floor) <= room_h):
             return ("wide", "stack"), False
         right_w, right_floor = self._split_right_needs()

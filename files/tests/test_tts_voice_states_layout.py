@@ -270,6 +270,16 @@ def _start_and_cancel_on_screen(app, panel, where: str) -> None:
         assert widget.winfo_ismapped() and _inside(widget, app.content), f"{name} is off screen: {where}"
 
 
+#: v0.8.2 Revision 51: the compact presentation is for the 920x600 Windows minimum (ACT72-058). A macOS window is never
+#: smaller than ui_theme.AQUA_MIN_SIZE (1120x800), where the full disclosure fits, so there the minimum shows it in full.
+COMPACT_IS_WINDOWS = "the compact Qwen3 disclosure exists only below the macOS minimum window (ACT72-058: 920x600)"
+
+
+def _at_minimum(panel) -> str:
+    """The presentation the minimum window shows: compact at the Windows minimum, in full at the macOS one."""
+    return "full" if panel.tk.call("tk", "windowingsystem") == "aqua" else "compact"
+
+
 def _presentation(panel) -> str:
     """Which presentation of the Qwen3 disclosure is on screen: full, compact, or none."""
     full, compact = panel.kokoro_notice_lbl.winfo_ismapped(), panel.qwen3_details_btn.winfo_ismapped()
@@ -294,8 +304,15 @@ def test_a_qwen3_voice_at_the_minimum_is_compact_and_keeps_every_action_on_scree
         _assert_on_screen(app, panel, where)
         _start_and_cancel_on_screen(app, panel, where)
         _floors_hold(panel, where)
-        assert _presentation(panel) == "compact", where
+        assert _presentation(panel) == _at_minimum(panel), where
         details, install = panel.qwen3_details_btn, panel.qwen3_setup_btn
+        if _at_minimum(panel) == "full":
+            assert install.winfo_ismapped() and _inside(install, app.content), f"{install} is off screen: {where}"
+            assert _inside(panel.kokoro_notice_lbl, app.content), where
+            assert panel.kokoro_notice_var.get() == note and note in _visible_messages(panel), where
+            if not status[0]:
+                assert status[1] in _visible_messages(panel), f"the model's state is not shown: {where}"
+            return
         assert str(details.cget("text")) == DETAILS_LABEL
         for widget in (details, install):
             assert widget.winfo_ismapped() and _inside(widget, app.content), f"{widget} is off screen: {where}"
@@ -316,6 +333,8 @@ def test_the_details_control_is_reachable_by_keyboard_and_shows_the_complete_dis
     shown = []
     monkeypatch.setattr(panel_module.messagebox, "showinfo",
                         lambda title, message, **kwargs: shown.append((title, message, kwargs.get("parent"))))
+    if tk_root.tk.call("tk", "windowingsystem") == "aqua":
+        pytest.skip(COMPACT_IS_WINDOWS)
     existing = set(tk_root.winfo_children())
     try:
         app = _fresh_shell(tk_root, MINIMUM)
@@ -363,7 +382,7 @@ def test_resizing_and_the_appearance_toggle_move_between_compact_and_full_disclo
         panel = app.containers["tts"].winfo_children()[0]
         _set_state(panel, *STATES["qwen3-absent"])
         _settled(tk_root)
-        expected = {MINIMUM: "compact", ui_theme.DEFAULT_GEOMETRY: "full", "1920x1009": "full"}
+        expected = {MINIMUM: _at_minimum(panel), ui_theme.DEFAULT_GEOMETRY: "full", "1920x1009": "full"}
         for geometry in (MINIMUM, ui_theme.DEFAULT_GEOMETRY, MINIMUM, "1920x1009", MINIMUM):
             tk_root.geometry(geometry)
             _settled(tk_root)
@@ -376,7 +395,7 @@ def test_resizing_and_the_appearance_toggle_move_between_compact_and_full_disclo
         for _ in range(2):
             app._toggle_appearance()
             _settled(tk_root)
-            assert _presentation(panel) == "compact", "after the appearance toggle"
+            assert _presentation(panel) == _at_minimum(panel), "after the appearance toggle"
             _assert_on_screen(app, panel, "qwen3-absent after the appearance toggle")
     finally:
         _tear_down_shell(tk_root, existing)
@@ -396,7 +415,7 @@ def test_a_qwen3_voice_becoming_installed_or_missing_at_the_minimum_stays_usable
             _settled(tk_root)
             where = f"qwen3 now {'installed' if answer[0] else 'absent'}"
             assert (QWEN3_ABSENT in _visible_messages(panel)) is (not answer[0]), where
-            assert _presentation(panel) == "compact", where
+            assert _presentation(panel) == _at_minimum(panel), where
             _assert_on_screen(app, panel, where)
             _start_and_cancel_on_screen(app, panel, where)
             assert panel.qwen3_setup_btn.winfo_ismapped() and _inside(panel.qwen3_setup_btn, app.content), where

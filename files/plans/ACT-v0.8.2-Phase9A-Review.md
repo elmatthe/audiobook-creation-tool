@@ -3415,3 +3415,166 @@ run the partition and are not affected.
 | Check (after the corrections) | Result |
 |---|---|
 | Focused `2026-12-01_192816_focused_3b3c` (the Revision 50 selection plus 4 gate-contract nodes) | PASS: 449 passed, 12 policy skips |
+
+## Complete macOS partition remediation (Revision 51; Claude Code, 2026-12-01)
+
+Owner direction: run the whole macOS `files/tests` partition before any admitted full run, classify every failure,
+fix what is defective, reconcile the Darwin skip policy exactly, then present the full run. Production macOS admission
+stays as initialized at `38842a9` (not initialized again). Candidate: the offline clone `files/dev-work/p9r48/c`, its
+Kokoro environment and model preserved. Evidence (ignored): `files/dev-work/p9r48/ev51/`.
+
+### Partition census (direct pytest from the candidate root, routine guard intact; nothing admitted)
+
+- **Scope.** All 332 test modules: the 140 holding a runtime skip site (`ev51/rt`, run in the routine sandbox) and the
+  other 192 (`ev51/rt2`, run as the gate's pytest stage runs, unsandboxed). The gate's six withheld live-boundary items
+  were deselected, and the guarded `test_p05b_isolation.py` and the native `test_macos_p1b_gui_containment.py` and
+  `test_macos_p2_kokoro_real.py` were left to the gate. Their skip events come from the collection census
+  (`ev51/marker-census.json`), as the admitted run's collection decides them. Tk modules ran one per process.
+- **After the corrections** every module the changes touch (123: each edited test module and each one that builds the
+  TTS, Converter or Cover panels or the launcher shell) was run again on the corrected source (`ev51/fix2`). Unchanged
+  modules keep their census results; the whole partition was not rerun.
+- **Result.** 17,377 nodes executed across the layers (census, the affected rerun and the post-review rerun). Every remaining failure is classified below and none is open: 0 failures on the corrected source as the gate runs it. 550 skip events (523 at runtime, 27 by collection marker for the nodes routine runs never execute), every one matched by an exact Darwin rule (`ev51/final-inventory.json`, `ev51/policy-run2.txt`).
+
+### Failure inventory and classes
+
+Classes: A production (or maintained tool) defect; B stale platform fixture; C unsupported or misconstructed
+environment; D legitimate Windows-only behaviour; E optional owner fixture; F missing required capability.
+
+| # | Node(s) | Class | Disposition |
+|---|---|---|---|
+| 1 | `test_tts_appearance.py` ×2 (Toolbutton instead of the approved outline roles) | A | TTS restyle on Aqua withdrawn; roles restored |
+| 2 | `test_cross_tool_consistency.py::test_maximized_grows_every_flexible_region` (TTS list 333x192 → 471x51; Converter 418x252 → 437x34; Cover trees 252x342 → 542x182) | A | owner decision: lists never shrink on macOS (below) |
+| 3 | `test_macos_p5_first_run_choices.py` real-copy test (legacy `files/runtime-data/python`) | A (journey driver) | managed base Python from `.venv/pyvenv.cfg` |
+| 4 | `test_clone_transcript_extract.py::test_a_review_destination_that_is_a_junction_is_refused` | A (dev tool diagnostic) | refusal held; now names the link before asking Git |
+| 5 | `test_qwen3_calm_harness.py` transcript test | B | the platform refusal came first; fixture stands in the platform |
+| 6 | `test_qwen3_install_ui.py` dialog wording | B | Tk 9 returns a textvariable's value from `cget("text")` |
+| 7 | `test_r3_privacy.py` linked-path count | B | POSIX Git lists the symlink itself (2, Windows 1) |
+| 8 | `test_r3_privacy.py` raw private argument | B | stub `Run` lacked `attempt` (since Phase 9B-2, every platform) |
+| 9 | `test_verify_guarded.py` pinned sources | B | the Windows numpy site is pinned on Windows only (P1B) |
+| 10 | `test_speech_characterization.py` ×4, `test_speech_pipeline.py` ×2 | B | the obsolete A0 harness stubbed routes 5C/5D removed (every platform); goldens unchanged |
+| 11 | `test_windows_qualification_adapters.py` ×4 | B | `ctypes.get_last_error` is Windows'; builder separators; the Windows copy's uv |
+| 12 | `test_plan6_boundaries.py` packager walk | B | Phase 7 reads committed blobs (every platform) |
+| 13 | `test_macos_p5i_r3_remediation7.py` caller's grace | B | fixture race: SIGTERM before the shell's trap; now waits for it |
+| 14 | `test_tts_voice_states_layout.py` ×7 | D | the compact Qwen3 disclosure is the 920x600 Windows minimum's; macOS asserts the full one, 1 keyboard test skips |
+| 15 | `test_macos_p5h_r1_evidence_tools.py` KX-1 drill ×3 | C | the routine sandbox blocks setuid `/bin/ps`; pass unsandboxed as the gate runs them |
+| 16 | `test_macos_p1b_containment.py::test_a_supervised_step_cancelled_is_stopped_reaped_and_forgotten` | not reproduced | failed once under concurrent load; passed in 18 later runs (quiet, repeated, CPU-loaded, and the module whole) |
+| 17 | `test_macos_p1b_visual_remediation.py::test_status_and_preferences_keep_working_through_appearance_changes` | not reproduced | once in the affected rerun, a window-server capture 16 px out of register; passed in the census and in 3 later runs |
+| 18 | `test_chatterbox_colon_a6.py` and three sibling modules: 60 skips "engine environment not installed" | D | macOS does not offer Chatterbox (owner decision P4C); `chatterbox_wheel.py` now says so on such a platform; the absence stays unexcused where Chatterbox is offered |
+
+Counts: 5 class A, 17 class B, 7 class D (plus the 60 Chatterbox skips), 3 class C, 2 not reproduced. Classes E and F
+hold no failure: owner fixtures and optional libraries skip, and are named below.
+
+No failure was excused by a skip.
+
+### Production corrections
+
+- **TTS button roles (A).** `_compact_import_actions` and the Aqua Toolbutton loop in `_install_jobs` are removed, so
+  the six import actions and the four run controls keep the outline roles the shared importer and job bar give them
+  (Appendix A), as Converter and Cover already did on Aqua. Labels, keyboard behaviour, disabled and running states and
+  Windows are unchanged. The narrower Aqua progress bar stays.
+- **Maximize (A; owner decision "lists never shrink", then "TTS stays split on Mac").** On this Mac the maximized window
+  is 1512x842 against the 1120x800 minimum, so each width-triggered switch took height from the lists. Now, on Aqua
+  only:
+  - TTS keeps its split arrangement at every size (`_layout_for`). Beside Activity its list is capped at
+    `WIDE_LIST_ROWS`, fewer rows than the minimum window shows.
+  - Converter uses the vertical workflow only when `_wide_keeps_the_list` holds.
+  - Cover puts Sources on top only once its browser is at least as tall as its `columns` arrangement gives it in the
+    minimum window.
+  - The shared helper `ui_theme.height_in_minimum_window` gives a panel's height in its window's minimum size: the live
+    height less what the window grew by. It falls back to the size asked about when the panel is not laid out or the
+    window has no minimum.
+  - Measured after the change: every flexible region grows from the minimum to maximized, and the cross-tool maximize
+    check passes.
+  - Windows choosers, measurements and every Windows-pinned test are unchanged.
+- **First-run journey (A, verification driver).** The app's base Python is production's own `bootstrap.APP_PYTHON`
+  (`uv_runner.managed_python`). It is read as data from the checkout's pinned `python_key` (AST, no import, no process),
+  never from whatever an older `.venv` was built on, and an unreadable pin names a path that does not exist. The
+  real-copy check, the four mutable-path refusals and the setup-launcher tripwire test (silently skipping since the
+  legacy interpreter left) run again. The tripwire test first proves that a copy keeping the launcher's routine guard is
+  refused (exit 2, nothing recorded). Only then does it run the reviewed-bounded window-less copy.
+- **Transcript extraction (A, maintained dev tool).** A link in the review destination is named before Git is asked
+  about ignoring, because POSIX Git refuses a path beyond a symlink. The refusal held before too, under the wrong reason.
+
+### Fixture corrections (B), each portable and none a skip
+
+- `test_qwen3_calm_harness.py`: the `engine_ready` stand-in also stands in the platform.
+- `test_qwen3_install_ui.py`: only text a widget holds itself is collected.
+- `test_r3_privacy.py`: the POSIX link count, and the stub's `attempt`.
+- `test_verify_guarded.py`: the Windows numpy site is pinned on Windows only.
+- `speech_characterization.py` (obsolete A0 harness): stands in only the process boundary and drives the worker's own
+  `KokoroAdapter` and `ChatterboxAdapter` in-process, as conftest's `chatterbox_in_process_worker` does. The goldens are
+  unchanged and still match.
+- `test_windows_qualification_adapters.py`: off Windows, a stand-in last-error slot, and the Windows copy's uv. Moved
+  builder paths take the host's separators.
+- `test_plan6_boundaries.py`: the packager walks nothing on disk; its one listing is the root files and `scripts`.
+- `test_macos_p5i_r3_remediation7.py`: the fixture announces its TERM handler before it is stopped.
+- `test_m4b_preparation.py`: the Windows-only marker on the worker-to-Tk profiler is removed; it runs and passes on a
+  Mac.
+- `test_tts_compact_ui.py` and `test_tts_voice_states_layout.py`:
+  - On Aqua they assert the split arrangement, the full Qwen3 disclosure at the minimum and the log's growth.
+  - On Windows they keep asserting the wide composition and the compact disclosure.
+  - One keyboard test of the compact control skips on Aqua, where that control cannot appear.
+
+### Exact Darwin skip policy (`verification.json` `skip_policy.darwin`)
+
+- **Shape.** Every one of the 22 rules now lists the exact node ids it matched in the inventory, and its `max` is
+  their count, with no headroom.
+- **Ceiling changes.**
+  - `windows-gate-harness`: 95 to 108.
+  - `windows-process-and-job-mechanics`: 111 to 112.
+  - `windows-filesystem-mechanics`: 46 to 54.
+  - `windows-launch-layout`: 18 to 15.
+  - `windows-design-shell`: 29 to 30.
+  - `below-the-aqua-minimum`: 33 to 34.
+  - `local-fixture-absent`: 4 to 8.
+
+  The others keep their counts, and every grown rule holds only reasons of its own Windows-only class.
+- **Reasons added to existing rules.**
+  - `windows-design-shell`: the shell navigation styles.
+  - `windows-filesystem-mechanics`: the owner-only DACL.
+  - `below-the-aqua-minimum`: the compact Qwen3 disclosure.
+  - `local-fixture-absent`: Jack Ryan, the A4 listening folders and the sealed e12e run.
+  - The Toolbutton alternative is removed, and `empty-parameter-set` is anchored to its exact reason.
+- **New rules.**
+  - `windows-cmd-shell` (2).
+  - `optional-analysis-library-absent` (3): librosa and num2words, which the app does not lock.
+  - `macos-xhe-owner-fixture` (2).
+  - `chatterbox-not-offered-on-macos` (60).
+  - `omnivoice-real-clone-opt-in` (1), decided at collection.
+- **Unchanged.**
+  - The 17-node M4B deferral, the dialog-containment and fresh-windows rules, and every win32 rule (compared
+    structurally).
+  - The rest of `verification.json`.
+- **Controls** (`test_macos_p1b_gate.py`).
+  - Every rule is exact, anchored and unique by node, and names tests this tree defines.
+  - The new rules excuse their own nodes and reasons only.
+  - Its own node twice is over the ceiling; its reason on any other node is unexpected.
+  - The local-engine control uses the rule's own node ids.
+- **Records.** GATE.md says every Darwin rule is exact.
+
+### Independent review
+
+A fresh Claude reviewer worked read-only on the uncommitted changes and returned REJECT until the policy landed, then
+ACCEPT WITH NOTES. All of its notes are taken:
+- The base Python comes from production's pin, not from `pyvenv.cfg`. This checkout's `.venv` still names the legacy
+  interpreter, so the `pyvenv.cfg` reading failed here.
+- A unit test now covers `height_in_minimum_window`, including not laid out, no minimum, below the minimum and a sweep.
+- The A0 harness drives the worker's own adapters.
+- The choosers' docstrings say they read the live window on macOS.
+- Two test patches apply only off Windows.
+
+On the questions put to it:
+- There is no feedback loop in the layout choice: the reference does not depend on the arrangement.
+- The Converter algebra is exact.
+- The tripwire copy is bounded: its install, network, reveal and window are all refused or recorded.
+- No assertion on Windows is weakened.
+
+### Evidence and what is next
+
+- **Evidence.** In `files/dev-work/p9r48/ev51/`:
+  - `rt/`, `rt2/`, `fix1/`, `fix2/`, `fix3/`;
+  - `final-inventory.json`, `policy-run2.txt`;
+  - the tools `p9r48/tools/r51_*`.
+- **Coverage.** Restamped for the four changed app sources.
+- **Final checks.** The focused and quick gate runs on the candidate at this commit are reported outside it.
+- **Next.** The owner's admitted full run, in Terminal.app.

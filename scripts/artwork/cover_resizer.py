@@ -2266,6 +2266,7 @@ class CoverResizerUI(ttk.Frame):
         bundle = self.appearance_bundle
         self._needs: dict | None = None
         self._layout_mode: str | None = None
+        self._is_aqua = ui_theme.is_aqua(self)  # v0.8.2 Revision 51: _choose_layout
         self.workflow = ttk.Frame(self, style=job_ui.style_name(bundle, "window"))
         self.sources_section = ttk.LabelFrame(
             self.workflow, text="1. Sources", padding=SECTION_PADDING,
@@ -3561,7 +3562,11 @@ class CoverResizerUI(ttk.Frame):
         to a sliver would defeat the point of the layout. Otherwise Sources
         takes its own full-height column beside Resize Options over Output &
         Run (``columns`` -- the default and minimum windows). Only a panel too
-        small for all three puts Activity underneath (``stacked``).
+        small for all three puts Activity underneath (``stacked``). On macOS
+        (v0.8.2 Revision 51) Sources on top also needs the browser to keep its
+        height in the minimum window, read from the live window
+        (``ui_theme.height_in_minimum_window``); elsewhere it is a pure function
+        of the size.
         """
         room_w = width - 2 * OUTER_PAD
         room_h = height - 2 * OUTER_PAD
@@ -3572,6 +3577,14 @@ class CoverResizerUI(ttk.Frame):
                     and max(flow_floor, activity_floor) <= room_h)
             comfortable = (mode == "columns"
                            or self._browser_height(mode, height) >= BROWSER_COMFORT_HEIGHT)
+            if comfortable and mode != "columns" and self._is_aqua:
+                # v0.8.2 Revision 51 (owner decision): on macOS a larger window
+                # never shrinks a list -- Sources on top only once the browser is
+                # at least as tall as its own column gives it in the minimum
+                # window. A maximized Mac window adds mostly width.
+                minimum = ui_theme.height_in_minimum_window(self, height)
+                comfortable = (self._browser_height(mode, height)
+                               >= self._browser_height("columns", minimum))
             if fits and comfortable:
                 return mode
         return "stacked"

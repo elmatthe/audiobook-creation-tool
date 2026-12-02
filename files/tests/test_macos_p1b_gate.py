@@ -224,7 +224,8 @@ def test_windows_excuses_only_the_dev_work_local_fixture_absence_and_nothing_wid
     # 8 for the Qwen3 reasons plus test_engine_env.py's 19 module skips (combined 5A/5B macOS acceptance, 2026-11-28)
     assert darwin_rules["qwen3-windows-only"]["max"] == 27 and re.search(darwin_rules["qwen3-windows-only"]["pattern"], QWEN3_REASON)
     assert re.search(darwin_rules["qwen3-windows-only"]["pattern"], ENGINE_ENV_REASON)
-    assert darwin_rules["local-fixture-absent"]["max"] == 4 and re.search(darwin_rules["local-fixture-absent"]["pattern"], DEV_WORK_REASON)
+    # Revision 51: 8, the whole partition's (the Jack Ryan, A4 listening and sealed e12e owner fixtures joined it)
+    assert darwin_rules["local-fixture-absent"]["max"] == 8 and re.search(darwin_rules["local-fixture-absent"]["pattern"], DEV_WORK_REASON)
     assert "windows-dev-work-local-fixture-absent" not in darwin_rules
 
 
@@ -472,12 +473,16 @@ def test_the_local_engine_windows_only_rule_excuses_exactly_its_two_reasons_up_t
     worker = (REPO_ROOT / "files" / "tests" / "test_local_engine_worker.py").read_text(encoding="utf-8")
     depth = (REPO_ROOT / "files" / "tests" / "test_chatterbox_env.py").read_text(encoding="utf-8")
     assert f'reason="{JOB_OBJECT_REASON}"' in worker and f'reason="{CHATTERBOX_WINDOWS_REASON}"' in depth
-    five = [{"id": f"test_local_engine_worker.py::test_windows_{n}", "reason": JOB_OBJECT_REASON} for n in range(4)]
-    five.append({"id": "test_chatterbox_env.py::test_its_own_depth_rule", "reason": CHATTERBOX_WINDOWS_REASON})
+    # Revision 51: the rule names its five node ids (four worker tests, one depth test); each is excused with its own reason.
+    five = [{"id": node, "reason": CHATTERBOX_WINDOWS_REASON if "test_chatterbox_env.py" in node else JOB_OBJECT_REASON}
+            for node in rule["nodeids"]]
+    assert sorted(item["reason"] for item in five) == sorted([JOB_OBJECT_REASON] * 4 + [CHATTERBOX_WINDOWS_REASON])
     problems, tally = pytest_reports.skip_policy_problems(five, [], darwin)
     assert problems == [] and tally == {"local-engine-windows-only": 5}
-    problems, _ = pytest_reports.skip_policy_problems(five + [{"id": "t::six", "reason": JOB_OBJECT_REASON}], [], darwin)
+    problems, _ = pytest_reports.skip_policy_problems(five + five[:1], [], darwin)
     assert any("more than" in p and "local-engine-windows-only" in p for p in problems), "a sixth is over the ceiling"
+    problems, _ = pytest_reports.skip_policy_problems([{"id": "t::six", "reason": JOB_OBJECT_REASON}], [], darwin)
+    assert problems and problems[0].startswith("unexpected skip"), "its reason on another node is not excused"
     for other in (JOB_OBJECT_REASON + ".", "x " + CHATTERBOX_WINDOWS_REASON, "the Windows worker route",
                   "Chatterbox Turbo is offered on Windows", "Kokoro is offered on Windows only", ""):
         problems, _ = pytest_reports.skip_policy_problems([{"id": "t::x", "reason": other}], [], darwin)
@@ -770,8 +775,61 @@ def test_an_unknown_darwin_skip_and_one_over_its_limit_fail():
     problems, _ = pytest_reports.skip_policy_problems([{"id": "t::x", "reason": "a reason nobody reviewed"}], [], darwin)
     assert problems and problems[0].startswith("unexpected skip")
     rule = next(rule for rule in darwin if rule["id"] == "empty-parameter-set")
-    over = [{"id": f"t::{i}", "reason": "got empty parameter set for (x)"} for i in range(rule["max"] + 1)]
-    problems, _ = pytest_reports.skip_policy_problems(over, [], darwin)
-    assert any("more than" in problem for problem in problems)
-    problems, tally = pytest_reports.skip_policy_problems(over[:rule["max"]], [], darwin)
+    own = [{"id": node, "reason": "got empty parameter set for (relative)"} for node in rule["nodeids"]]
+    problems, tally = pytest_reports.skip_policy_problems(own, [], darwin)
     assert problems == [] and tally == {"empty-parameter-set": rule["max"]}
+    # Revision 51: the rule is exact -- its reason on any other node is not excused, and its own node twice is over it.
+    problems, _ = pytest_reports.skip_policy_problems(own + [{"id": "t::0", "reason": own[0]["reason"]}], [], darwin)
+    assert any(problem.startswith("unexpected skip: t::0") for problem in problems), problems
+    problems, _ = pytest_reports.skip_policy_problems(own + own[:1], [], darwin)
+    assert any("more than" in problem for problem in problems), problems
+
+
+#: v0.8.2 Revision 51: the five rules the whole-partition inventory added, each with its verified count.
+R51_NEW_RULES = {"windows-cmd-shell": 2, "optional-analysis-library-absent": 3, "macos-xhe-owner-fixture": 2,
+                 "chatterbox-not-offered-on-macos": 60, "omnivoice-real-clone-opt-in": 1}
+
+
+def test_every_darwin_rule_is_exact_from_the_revision_51_whole_partition_inventory():
+    """Revision 51 ran the whole macOS partition module by module and rebuilt the Darwin policy from it: every rule names
+    the node ids it excuses (no pattern-only rule), its ceiling is their count (no headroom), no node is excused twice,
+    every pattern is anchored and excuses no unreviewed reason, and every named node is a test this tree defines."""
+    darwin = POLICY["skip_policy"]["darwin"]
+    ids = [rule["id"] for rule in darwin]
+    assert len(ids) == len(set(ids))
+    seen: set = set()
+    for rule in darwin:
+        nodes = rule.get("nodeids")
+        assert nodes and rule["max"] == len(nodes) == len(set(nodes)), rule["id"]
+        assert not seen & set(nodes), rule["id"]
+        seen |= set(nodes)
+        anchored = rule["pattern"].startswith(("^", "\\A")) and rule["pattern"].endswith(("$", "\\Z"))
+        assert anchored and len(rule["why"]) > 80, rule["id"]
+        assert not re.search(rule["pattern"], "a reason nobody reviewed") and not re.search(rule["pattern"], ""), rule["id"]
+        for node in nodes:
+            module, _, name = node.partition("::")
+            assert module.startswith("files/tests/test_") and name, node
+            function = name.split("::")[-1].split("[")[0]
+            assert f"def {function}(" in (REPO_ROOT / module).read_text(encoding="utf-8"), node
+    assert {rule["id"]: rule["max"] for rule in darwin if rule["id"] in R51_NEW_RULES} == R51_NEW_RULES
+    # The withdrawn TTS Toolbutton restyle left no reason behind it, and Windows' own rules were not touched here.
+    assert not any("Toolbutton" in rule["pattern"] for rule in darwin)
+    windows = {rule["id"] for rule in POLICY["skip_policy"]["win32"]}
+    assert not windows & {"windows-cmd-shell", "optional-analysis-library-absent", "chatterbox-not-offered-on-macos"}
+
+
+def test_the_revision_51_rules_excuse_their_own_nodes_and_reasons_only():
+    darwin = POLICY["skip_policy"]["darwin"]
+    rules = {rule["id"]: rule for rule in darwin}
+    for rule_id in R51_NEW_RULES:
+        rule = rules[rule_id]
+        reasons = re.findall(r"(?:[^|\\]|\\.)+", rule["pattern"][2:-2])
+        for node in rule["nodeids"]:
+            for reason in (re.sub(r"\\(.)", r"\1", text) for text in reasons):
+                problems, tally = pytest_reports.skip_policy_problems([{"id": node, "reason": reason}], [], darwin)
+                assert problems == [] and tally == {rule_id: 1}, (node, reason, tally)
+            problems, _ = pytest_reports.skip_policy_problems([{"id": node, "reason": "Windows behaviour."}], [], darwin)
+            assert problems, node
+        stranger = {"id": "files/tests/test_elsewhere.py::test_x", "reason": re.sub(r"\\(.)", r"\1", reasons[0])}
+        problems, _ = pytest_reports.skip_policy_problems([stranger], [], darwin)
+        assert problems and problems[0].startswith("unexpected skip"), rule_id

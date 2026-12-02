@@ -106,7 +106,7 @@ def test_no_tts_owned_ttk_widget_is_left_on_a_generic_style(make_panel, tk_root)
     it hosts -- is on a ``Compact.*`` style. A generic (empty) style renders
     native and light inside a Dark tool."""
     if _is_aqua(tk_root):
-        pytest.skip("aqua keeps native controls (and the Phase 8 Toolbutton restyle)")
+        pytest.skip("aqua keeps native controls")
     panel = make_panel(appearance_bundle=_bundle(tk_root, appearance.DARK))
     generic = []
     for widget in _descendants(panel):

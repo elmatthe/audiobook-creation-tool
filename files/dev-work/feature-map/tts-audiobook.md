@@ -474,11 +474,16 @@ OmniVoice voices use the same run, queue and output rules, with their own synthe
 - **Behaviour:** wide windows put Sources, Voice & Audio and Output & Run in a left column and Activity on the right;
   the launcher's 920x600 and 1024x720 sizes split the workflow with Activity still on the right; only a smaller panel
   stacks Activity beneath. Only the queue list and the log scroll. Light and Dark repaint without moving any state.
+- **macOS (v0.8.2 Revision 51, owner decision):** a larger window never shrinks the queue list, so on a Mac the panel
+  keeps the split arrangement at every size (beside Activity the list is capped at 8 rows, fewer than the 1120x800
+  minimum window shows); maximizing grows the list, the log and Activity. Its buttons take their approved outline roles
+  on macOS as elsewhere (the earlier Aqua Toolbutton restyle of the import actions and run controls is withdrawn).
 - **Optional voices at the minimum:** every Kokoro, Chatterbox and Qwen3 state, installed or not, keeps Start and
   Cancel on screen at 920x600: a Kokoro voice shows one message at a time (ACT72-007, fixed in Phase 5).
 - **Qwen3 disclosure at the minimum (v0.7.2 Phase 6, ACT72-058, owner-approved):** the hardware and speed disclosure
-  is shown in full wherever it fits, which is 1024x720 and larger. Only where the split arrangement cannot fit it (the
-  920x600 minimum) does the notice line step aside for a **Hardware and speed...** button on the Install / repair row,
+  is shown in full wherever it fits, which is 1024x720 and larger (and the whole macOS range, from its 1120x800
+  minimum). Only where the split arrangement cannot fit it (the 920x600 Windows minimum) does the notice line step aside
+  for a **Hardware and speed...** button on the Install / repair row,
   after it in Tab order, which shows the complete text. The model's own state line and Install / repair stay, the
   queue and the log keep their floors, and resizing or Light/Dark moves between the two presentations.
 

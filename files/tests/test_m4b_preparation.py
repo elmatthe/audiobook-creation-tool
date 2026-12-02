@@ -30,7 +30,6 @@ from __future__ import annotations
 
 import ast
 import json
-import sys
 import threading
 import time
 import types
@@ -1286,7 +1285,6 @@ def test_the_custom_build_never_stages_in_the_chosen_folder_or_an_unowned_tempor
     assert not owned[0].path.exists(), "the owned entry is closed with the tool"
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="the worker-to-Tk profiler is exercised on the Windows host")
 @pytest.mark.parametrize("tool_name", ["maker-custom", "editor-clear"])
 def test_no_preparation_release_or_processing_worker_calls_into_tk(panels, tmp_path, monkeypatch, output_base,
                                                                    tool_name):

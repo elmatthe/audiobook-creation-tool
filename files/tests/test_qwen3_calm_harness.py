@@ -344,7 +344,11 @@ def approved(tmp_path, monkeypatch):
 
 @pytest.fixture()
 def engine_ready(monkeypatch):
-    """Only the machine-dependent parts (venv, model files) are assumed present; reference and transcript rules stay real."""
+    """Only the machine-dependent parts (platform, venv, model files) are assumed present; reference and transcript rules
+    stay real. Revision 51: the platform is one of them -- Qwen3 is Windows-only (owner ruling Q4), so on macOS the app's
+    platform refusal came first and the transcript rules these tests exist for were never reached; that refusal has its
+    own tests (test_qwen3_gui)."""
+    monkeypatch.setattr(rt, "platform_supported", lambda: True)
     monkeypatch.setattr(rt, "environment_status", lambda: (True, "ok"))
     monkeypatch.setattr(rt, "model_status", lambda key: (True, "ok"))
 

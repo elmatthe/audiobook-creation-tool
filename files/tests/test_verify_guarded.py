@@ -100,13 +100,21 @@ def test_the_run_configuration_pins_each_reviewed_source_by_its_current_bytes():
     verify = load_verify()
     spec = verify.load_guarded_spec()
     config = verify.guarded_run_config(spec)
-    assert config["version"] == 1 and set(config["process_sites"]) == set(spec["process_sites"])
+    # Revision 51: the Windows venv's reviewed numpy site is pinned on Windows only (guarded_pytest.py honours its rule
+    # only when os.name == "nt"; v0.8.x P1B leaves it out of every other platform's configuration rather than failing
+    # the run on a path that cannot exist there). Every other reviewed source is pinned on every platform.
+    numpy_site = ".venv/Lib/site-packages/numpy/testing/_private/utils.py"
+    windows_only = {relative for relative in spec["process_sites"] if relative.startswith(".venv/Lib/")}
+    assert windows_only == {numpy_site}
+    expected = set(spec["process_sites"]) - (set() if sys.platform == "win32" else windows_only)
+    assert config["version"] == 1 and set(config["process_sites"]) == expected
     for relative, entry in config["process_sites"].items():
         assert entry["sha256"] == hashlib.sha256((REPO_ROOT / relative).read_bytes()).hexdigest()
         assert entry["functions"] == spec["process_sites"][relative]
     # NumPy's Windows-unavailable SVE probe is refused before launch only when its caller is pinned.
-    assert config["process_sites"][".venv/Lib/site-packages/numpy/testing/_private/utils.py"]["functions"] == \
-        ["check_support_sve"]
+    assert spec["process_sites"][numpy_site] == ["check_support_sve"]
+    if sys.platform == "win32":
+        assert config["process_sites"][numpy_site]["functions"] == ["check_support_sve"]
     # v0.8.2 Phase 6: the synthetic spaCy consumer (and its sealed offline pip) was retired with the v3 stack.
     assert "spacy_fixture" not in config and "spacy_fixture" not in spec
 

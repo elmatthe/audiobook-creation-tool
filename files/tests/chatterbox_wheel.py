@@ -9,7 +9,10 @@ input, imports nothing but the wheel, loads no model and has the Hugging Face hu
 does.
 
 Where this copy has no ready Chatterbox environment the asking test skips with :data:`ABSENT_REASON`. That absence is
-not excused by the skip policy (an engine's absence never is): it is reported, never hidden. Never shipped.
+not excused by the skip policy (an engine's absence never is): it is reported, never hidden. On a platform that does not
+offer Chatterbox at all (macOS, owner decision P4C: ``shared.engine_policy``) there is no environment to be absent, and the
+test skips with :data:`NOT_OFFERED_REASON` instead (v0.8.2 Revision 51), which that platform's policy names node by node.
+Never shipped.
 """
 
 from __future__ import annotations
@@ -27,6 +30,8 @@ import pytest
 REPO = Path(__file__).resolve().parents[2]
 ABSENT_REASON = ("the Chatterbox Turbo engine environment (.venv-engines/chatterbox) is not installed and ready in this "
                  "copy, so the pinned wheel's own code cannot be consulted")
+NOT_OFFERED_REASON = ("Chatterbox Turbo is not offered on this platform (owner decision, macOS P4C), so there is no "
+                      "engine environment whose pinned wheel could be consulted")
 #: The child's whole program: the questions it answers, nothing else.
 _SERVER = r"""
 import inspect, json, sys
@@ -87,7 +92,10 @@ def _ask(op: str, **fields):
         if _child is None or _child.poll() is not None:
             python = engine_python()
             if python is None:
-                pytest.skip(ABSENT_REASON)
+                from shared import engine_policy
+
+                offered = engine_policy.is_offered(engine_policy.CHATTERBOX, sys.platform)
+                pytest.skip(ABSENT_REASON if offered else NOT_OFFERED_REASON)
             env = {**os.environ, "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "PYTHONIOENCODING": "utf-8"}
             flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
             _child = subprocess.Popen([str(python), "-I", "-B", "-c", _SERVER], stdin=subprocess.PIPE,

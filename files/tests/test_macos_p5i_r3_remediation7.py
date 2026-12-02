@@ -97,7 +97,10 @@ def test_a_late_noticed_cancel_never_starts_a_grace_past_c2(tmp_path):
 
 def test_a_stop_without_a_cancel_keeps_its_callers_grace(tmp_path):
     program = tmp_path / "ffmpeg"
-    program.write_text("#!/bin/sh\ntrap 'exit 0' TERM\nwhile :; do sleep 0.05; done\n")
+    ready = tmp_path / "trap-installed"
+    # Revision 51: the program says when its TERM handler is in place; a SIGTERM before that line ran ended it by the
+    # default action (-15), which is the fixture's race, not the grace under test.
+    program.write_text(f"#!/bin/sh\ntrap 'exit 0' TERM\n: > '{ready}'\nwhile :; do sleep 0.05; done\n")
     program.chmod(0o700)
     ctl = JobController("plain", cancel_clock=time.monotonic)
     ctl.start()
@@ -105,6 +108,7 @@ def test_a_stop_without_a_cancel_keeps_its_callers_grace(tmp_path):
     try:
         with patch.object(sp, "_owner", owner):
             proc = owner.popen_external([str(program)], owner_run=ctl.cancel_check)
+            assert until(ready.exists), "the program never installed its TERM handler"
             assert sp._grace_inside_c2(owner, proc, 5.0) == 5.0
             assert sp.stop_child(proc, 5.0)
         assert proc.returncode == 0, "it got its SIGTERM and its grace"

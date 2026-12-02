@@ -614,7 +614,7 @@ def first_run_cancel_macos(context: Context) -> None:
     work = Path(os.path.realpath(context.work))
     copy = make_copy(work / "copy" / "app")
     bystander = make_copy(work / "bystander" / "app")
-    interpreter = REPO_ROOT / "files" / "runtime-data" / "python" / "bin" / "python3.12"  # the app's own base Python (a first run's)
+    interpreter = first_run_journey.app_base_python(REPO_ROOT)  # the app's own base Python (a first run's; Revision 51: uv-managed)
     protected = cleanup_journey.protected_locations(REPO_ROOT)
     protected["runtime_data"] = REPO_ROOT / "files" / "runtime-data"
 

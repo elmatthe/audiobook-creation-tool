@@ -2112,19 +2112,26 @@ def release_tree() -> ast.Module:
 
 
 def test_the_packager_walks_exactly_one_tree_and_it_is_not_files():
-    """``scripts/`` is walked; bundled references use a closed named allowlist."""
+    """``scripts/`` is the one packaged tree; bundled references use a closed named allowlist.
+
+    Revision 51: since v0.8.2 Phase 7 the packager reads the committed tree (``git ls-tree`` and ``cat-file``), never the
+    working tree, so nothing on disk is walked to find what to package: its one listing names the root files and
+    ``PACKAGED_TREE`` only."""
     tree = release_tree()
     walked = {ast.unparse(node.func.value) for node in ast.walk(tree)
               if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
               and node.func.attr in {"rglob", "glob", "walk", "iterdir"}}
-    assert walked == {"SCRIPTS_DIR"}, walked
+    assert walked == set(), walked
+    listed = [ast.unparse(node) for node in ast.walk(tree)
+              if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "_tree_entries"]
+    assert listed == ["_tree_entries(repo_root, commit, [*named, PACKAGED_TREE])"], listed
 
     assigned = {}
     for node in tree.body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1 \
                 and isinstance(node.targets[0], ast.Name):
             assigned[node.targets[0].id] = ast.unparse(node.value)
-    assert "SCRIPTS_DIR" in assigned
+    assert assigned.get("PACKAGED_TREE") == "'scripts'", assigned.get("PACKAGED_TREE")
     assert "FILES_DIR" not in assigned, "the dev tree is not a packaging source"
 
 

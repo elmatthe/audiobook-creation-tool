@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 from gate_locator import GATE_DIR, REPO_ROOT
+from routine_effects import REFUSED_EXIT as ROUTINE_REFUSED_EXIT
 
 sys.path.insert(0, str(GATE_DIR))
 from helpers import acceptance_report as ar  # noqa: E402
@@ -30,7 +31,10 @@ from helpers import first_run_journey as frj  # noqa: E402
 sys.path.remove(str(GATE_DIR))
 
 SCENARIO = "setup.first-run-choices-and-cancel"
-BASE_PYTHON = REPO_ROOT / "files" / "runtime-data" / "python" / "bin" / "python3.12"
+#: v0.8.2 Revision 51: the app's own base Python is production's pinned uv-managed one (bootstrap.APP_PYTHON), not whatever this
+#: checkout's .venv was built on (files/runtime-data/python, v0.8.1's, does not exist in a candidate built by stage 0, which silently
+#: skipped the launcher test below).
+BASE_PYTHON = frj.app_base_python(REPO_ROOT)
 
 
 # --------------------------------------------------------------------------------------------------------------------- #
@@ -50,7 +54,7 @@ def world(tmp_path_factory):
     env = {key: value for key, value in os.environ.items() if key not in ("PYTHONPATH", "PYTHONHOME")}
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     facts = frj.copy_facts(copy, python=sys.executable, env=env)
-    interpreter = REPO_ROOT / "files" / "runtime-data" / "python" / "bin" / "python3.12"
+    interpreter = BASE_PYTHON
     facts = {**facts, "platform": "darwin", "probe_interpreter": str(interpreter), "probe_is_a_venv": False}
     protected = frj.protected_locations(REPO_ROOT, home=work / "home")
     protected["runtime_data"] = REPO_ROOT / "files" / "runtime-data"
@@ -91,7 +95,7 @@ def test_a_root_or_setup_code_that_is_not_the_copys_is_refused(world):
 def test_every_mutable_path_in_the_real_checkout_is_refused(world, name):
     real = {"virtual_environment": REPO_ROOT / ".venv", "portable_binaries": REPO_ROOT / "files" / "bin",
             "runtime_data": REPO_ROOT / "files" / "runtime-data", "logs": REPO_ROOT / "files" / "runtime-data" / "logs",
-            "app_python": REPO_ROOT / "files" / "runtime-data" / "python" / "bin" / "python3.12"}[name]
+            "app_python": BASE_PYTHON}[name]
     mutable = {**world["facts"]["mutable"], name: str(real)}
     problems = judge(world, facts=with_fact(world, mutable=mutable))
     assert any(name in p and ("is not the copy's own" in p or "inside the real checkout" in p) for p in problems), problems
@@ -134,9 +138,30 @@ def test_each_rule_holds_on_its_own_not_only_through_an_overlapping_one(world):
     """Rules that overlap are each held to a case only they can refuse: with the copy standing in as the checkout, its own paths are
     "inside the real checkout" and an interpreter under its runtime-data is "inside the copy" -- while still the right place for a base."""
     copy = world["copy"]
-    as_checkout = judge(world, real_root=copy, interpreter=copy / "files" / "runtime-data" / "python" / "bin" / "python3.12")
+    as_checkout = judge(world, real_root=copy, interpreter=copy / world["interpreter"].relative_to(REPO_ROOT))
     assert any("inside the real checkout" in p for p in as_checkout), as_checkout
     assert any("is inside the copy, which setup writes into" in p for p in as_checkout), as_checkout
+
+
+def test_the_base_python_is_productions_pinned_managed_one_and_the_legacy_place_is_refused(world, tmp_path):
+    """Revision 51: the window runs on production's own base Python (``bootstrap.APP_PYTHON``, the pinned uv-managed install),
+    whatever this checkout's .venv happens to have been built on, and the copy must name the same place inside itself as its own
+    Python. The v0.8.1 place (files/runtime-data/python) is not the app's own base any more."""
+    from shared import uv_runner
+
+    assert BASE_PYTHON == uv_runner.managed_python(REPO_ROOT, "darwin"), BASE_PYTHON
+    assert BASE_PYTHON.is_relative_to(REPO_ROOT.joinpath(*frj.MANAGED_PYTHON_ROOT)), BASE_PYTHON
+    legacy = REPO_ROOT / "files" / "runtime-data" / "python" / "bin" / "python3.12"
+    assert any("not the app's own base Python" in p for p in judge(world, interpreter=legacy))
+    assert any("app_python: the copy's own Python cannot be judged" in p for p in judge(world, interpreter=legacy))
+    other = {**world["facts"]["mutable"], "app_python": str(world["copy"] / "files" / "runtime-data" / "python" / "bin" / "python3.12")}
+    assert any("app_python" in p and "is not the copy's own" in p for p in judge(world, facts=with_fact(world, mutable=other)))
+    # A checkout whose pins cannot be read names no interpreter that exists: the preflight then refuses, it never guesses.
+    assert not frj.app_base_python(tmp_path / "no-checkout").exists()
+    broken = tmp_path / "broken" / "scripts" / "shared"
+    broken.mkdir(parents=True)
+    (broken / "uv_runner.py").write_text("MACOS = PlatformPins(python_key=KEY)\n", encoding="utf-8")
+    assert "unreadable-pin" in str(frj.app_base_python(tmp_path / "broken"))
 
 
 def test_a_probe_on_another_interpreter_or_in_a_venv_or_as_another_platform_is_refused(world):
@@ -522,6 +547,13 @@ def test_the_setup_launchers_tripwires_record_and_refuse_without_a_window(tmp_pa
     here = str(GATE_DIR / "adapters" / "macos")
     launcher = launcher.replace("HERE = Path(__file__).resolve().parent\nREPO_ROOT = HERE.parents[4]",
                                 f"HERE = Path({here!r})\nREPO_ROOT = HERE.parents[4]")
+    # Revision 51: the routine guard is loaded from this gate too, not from beside the copy (where it does not exist).
+    helpers = "Path(__file__).resolve().parents[2] / \"helpers\" / \"routine_context.py\""
+    assert launcher.count(helpers) == 1
+    launcher = launcher.replace(helpers, f"Path({str(GATE_DIR / 'helpers' / 'routine_context.py')!r})")
+    guard = ('    _routine_context().refuse_under_routine("adapters/macos/setup_launcher.py", "native-desktop")'
+             '  # v0.8.2 Phase 1A-1 R1: wherever it lies\n')
+    assert launcher.count(guard) == 1
     start = "    tk.Tk = ObservedTk\n    code = bootstrap.run_with_gui()\n    note(\"exit\", code=code)\n    return code\n"
     assert launcher.count(start) == 1
     attempts = ("    import socket as _s\n    for attempt in (lambda: _s.create_connection(('192.0.2.1', 80), timeout=1),\n"
@@ -529,14 +561,26 @@ def test_the_setup_launchers_tripwires_record_and_refuse_without_a_window(tmp_pa
                 "                    lambda: bootstrap._open_folder(Path('/tmp')), lambda: bootstrap.launch_gui(None)):\n"
                 "        try:\n            attempt()\n        except BaseException as exc:\n            print('refused', type(exc).__name__)\n"
                 "    return 0\n")
-    path = work / "tripwires.py"
-    path.write_text(launcher.replace(start, attempts), encoding="utf-8")
+    tripwired = launcher.replace(start, attempts)
     config = {"app_root": str(app), "record": str(work / "record.jsonl"), "runtime_dir": str(work / "w" / "runtime"),
               "channel_file": str(work / "channel.json"), "pictures_dir": str(work / "pictures")}
     (work / "w").mkdir()
     (work / "config.json").write_text(json.dumps(config), encoding="utf-8")
-    done = subprocess.run([str(BASE_PYTHON), "-I", "-B", str(path), str(work / "config.json")], capture_output=True, text=True, timeout=120,
-                          cwd=str(work / "w"))
+
+    def run(source: str) -> subprocess.CompletedProcess:
+        path = work / "tripwires.py"
+        path.write_text(source, encoding="utf-8")
+        return subprocess.run([str(BASE_PYTHON), "-I", "-B", str(path), str(work / "config.json")], capture_output=True,
+                              text=True, timeout=120, cwd=str(work / "w"))
+
+    # The control: with the launcher's own routine guard in place, even this window-less copy starts nothing inside routine
+    # verification (it inherits the routine marker) -- refused before main(), nothing recorded.
+    refused = run(tripwired)
+    assert refused.returncode == ROUTINE_REFUSED_EXIT and "refused (native-desktop)" in refused.stderr, refused.stderr[-800:]
+    assert not (work / "record.jsonl").exists()
+    # The tripwire program itself: the reviewed-bounded child (verification.json effects.reviewed_bounded) whose window start
+    # is replaced by refused attempts. Only that copy, never the launcher, has the entrypoint guard taken out.
+    done = run(tripwired.replace(guard, ""))
     assert done.returncode == 0, done.stderr[-800:]
     kinds = [json.loads(line)["kind"] for line in (work / "record.jsonl").read_text(encoding="utf-8").splitlines()]
     assert kinds[0] == "started" and "run-setup-called" in kinds and "open-folder" in kinds and "launch-gui" in kinds

@@ -12,6 +12,7 @@ import ast
 import hashlib
 import json
 import os
+import stat
 import subprocess
 import sys
 import unicodedata
@@ -216,6 +217,21 @@ def test_the_artifact_is_restricted_to_the_current_user_on_windows(fake):
     assert o.code == cte.EXIT_PASS
     access = o.report["artifact"]["access"]
     assert access["method"] == "windows-protected-dacl" and access["ace_count"] == 1
+
+
+def test_the_artifact_is_owner_only_by_this_platforms_own_method(fake):
+    """v0.8.2 Revision 51: runs everywhere, so a Mac proves its own owner-only branch (mode 0600) instead of only skipping the
+    Windows DACL test above; on Windows it is the DACL again."""
+    fake.write()
+    o = fake.run()
+    assert o.code == cte.EXIT_PASS
+    access = o.report["artifact"]["access"]
+    if os.name == "nt":
+        assert access["method"] == "windows-protected-dacl" and access["owner_only"] is True
+        return
+    assert access == {"method": "posix-0600", "owner_only": True}
+    (artifact,) = fake.artifacts()
+    assert stat.S_IMODE(os.lstat(artifact).st_mode) == 0o600 and os.lstat(artifact).st_uid == os.getuid()
 
 
 # --------------------------------------------------------------------------- #

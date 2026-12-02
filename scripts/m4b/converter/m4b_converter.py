@@ -55,6 +55,7 @@ from shared import output_paths
 from shared import paths
 from shared import settings
 from shared import subprocess_utils as sp
+from shared import ui_theme
 from shared.cancellation import ConversionCancelled
 from shared.import_coordination import ImportCoordinator
 from shared.importing import (
@@ -535,6 +536,7 @@ class M4BConverterUI(ttk.Frame):
         st = self._style
         self._needs: dict | None = None
         self._layout_mode: str | None = None
+        self._is_aqua = ui_theme.is_aqua(self)  # v0.8.2 Revision 51: _wide_keeps_the_list
         self._inputs_locked = False
         self.workflow = ttk.Frame(self, style=st("window"))
         self.sources_section = ttk.LabelFrame(
@@ -2403,13 +2405,18 @@ class M4BConverterUI(ttk.Frame):
         cannot -- the real launcher's small content areas -- the approved TTS
         precedent: 1 over 2 on the left, 3 over Activity on the right. Only a
         panel too small even for that drops Activity beneath the workflow.
+        On macOS (v0.8.2 Revision 51) the vertical workflow also needs
+        ``_wide_keeps_the_list``, which reads the live window's minimum
+        (``ui_theme.height_in_minimum_window``); elsewhere it is a pure function
+        of the size.
         """
         room_w = width - 2 * OUTER_PAD
         room_h = height - 2 * OUTER_PAD
         activity_floor = self._needs["activity"][1] - self._needs["log_give"]
         flow_w, flow_floor = self._workflow_needs("wide")
         if (flow_w + COLUMN_GAP + ACTIVITY_MIN_WIDTH <= room_w
-                and max(flow_floor, activity_floor) <= room_h):
+                and max(flow_floor, activity_floor) <= room_h
+                and (not self._is_aqua or self._wide_keeps_the_list(height))):
             return "wide"
         left_w, left_floor = self._workflow_needs("split")
         right_w, right_floor = self._split_right_needs()
@@ -2417,6 +2424,17 @@ class M4BConverterUI(ttk.Frame):
                 and max(left_floor, right_floor) <= room_h):
             return "split"
         return "stacked"
+
+    def _wide_keeps_the_list(self, height: int) -> bool:
+        """Whether the vertical workflow at *height* shows the imported list at least as tall as the split arrangement
+        shows it in the minimum window (v0.8.2 Revision 51, owner decision: on macOS a larger window never shrinks a
+        list). The list is the workflow's elastic row in both: it keeps its floor and takes the column's spare height."""
+        _, wide_floor = self._workflow_needs("wide")
+        _, split_floor = self._workflow_needs("split")
+        minimum = ui_theme.height_in_minimum_window(self, height)
+        wide = (height - 2 * OUTER_PAD) - wide_floor - self._needs["list_give"]
+        split = (minimum - 2 * OUTER_PAD) - split_floor - self._needs["list_give_split"]
+        return wide >= split
 
     def _left_width(self, width: int) -> int:
         """The workflow column's width beside Activity.

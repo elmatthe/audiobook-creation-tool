@@ -512,7 +512,11 @@ def test_the_dialog_states_that_nothing_is_downloaded_until_asked_and_where_thin
     def walk(widget):
         for child in widget.winfo_children():
             try:
-                texts.append(str(child.cget("text")))
+                # Only text a widget holds itself. Revision 51: under Tk 9 (macOS) a ttk label's -text reads back its
+                # -textvariable's value, so the path-authority label must be left out here explicitly; under Tk 8.6
+                # (Windows) its -text was empty. It is judged through location_var below.
+                if not str(child.cget("textvariable")):
+                    texts.append(str(child.cget("text")))
             except tk.TclError:
                 pass
             walk(child)

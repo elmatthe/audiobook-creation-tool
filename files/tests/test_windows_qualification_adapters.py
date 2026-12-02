@@ -1860,11 +1860,18 @@ def test_only_the_intended_package_cache_miss_is_credited_as_scenario_cs_failure
     assert any(fragment in problem for problem in fw.cache_miss_problems(record)), fw.cache_miss_problems(record)
 
 
-def test_the_real_seams_record_the_cache_miss_and_the_question_it_leads_to_in_order(fc, fw, copy):
+def test_the_real_seams_record_the_cache_miss_and_the_question_it_leads_to_in_order(fc, fw, copy, monkeypatch):
     """The runner's seams around a stand-in production: the copy's offline base sync prints uv's cache-miss line and fails
     with uv's own exit status, then production asks the download question, which the offline arm refuses. The events carry
     their order, production's reading of that command's own output (``bootstrap._OFFLINE_MISSING_MARKERS``) and the command
     the question followed -- exactly the shape the evidence builder writes; an unrelated question is named as such."""
+    from shared import uv_runner
+
+    # Revision 51: the copy is a Windows copy (this scenario's judge names its uv as files\\runtime-data\\uv\\uv.exe); on any
+    # other host the seam and the commands it records take that layout's uv, as they do on Windows by themselves.
+    if sys.platform != "win32":
+        windows_uv = functools.partial(uv_runner.uv_exe, platform="win32")
+        monkeypatch.setattr(uv_runner, "uv_exe", lambda root, platform=None: windows_uv(root))
     line = "  error: Network connectivity is disabled, but the requested data wasn't found in the cache"
     boot = _Bootstrap(run_s=0.01, says=[line], exit_code=2)
     events: list = []
@@ -1892,7 +1899,23 @@ def _moved(records: dict, copy: Path, run_root: Path) -> dict:
     for old, new in ((qe.copy_of("C"), str(copy)),
                      (qe.SCRATCH.replace("fw", "outputs") + "\\run\\qualification", str(run_root))):
         text = text.replace(json.dumps(old)[1:-1], json.dumps(new)[1:-1])
-    return json.loads(text)
+    moved = json.loads(text)
+    if os.sep == "\\":
+        return moved
+    # Revision 51: elsewhere the rest of a moved path keeps the builder's Windows separators, which are no separators there
+    # (".../Audiobook Creation Tool\\files\\bin\\ffmpeg.exe" is not inside the copy); a moved path takes this platform's.
+    prefixes = tuple(str(folder) + "\\" for folder in (copy, run_root))
+
+    def local(value):
+        if isinstance(value, dict):
+            return {key: local(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [local(item) for item in value]
+        if isinstance(value, str) and value.startswith(prefixes):
+            return value.replace("\\", os.sep)
+        return value
+
+    return local(moved)
 
 
 def _scenario_c(fw, tmp_path, monkeypatch, *, state="missing-packages", python_exists=True, check=0, records=None):
@@ -3327,6 +3350,10 @@ def test_failed_job_initialization_checks_release_and_keeps_an_unreleased_owner(
     k = Kernel()
     monkeypatch.setattr(fc, "_unreleased_operations", [])
     monkeypatch.setattr(qwen3_process, "_kernel32", lambda: k)
+    # Revision 51: the stand-in kernel's last-error slot as well -- ctypes.get_last_error exists only on Windows, so a
+    # failing stand-in call (SetInformationJobObject answering 0) raised AttributeError elsewhere instead of its OSError.
+    if sys.platform != "win32":
+        monkeypatch.setattr(ctypes, "get_last_error", lambda: 87, raising=False)
     with pytest.raises(fc.OwnershipUnavailable, match="SetInformationJobObject") as err:
         fc.launch_owned(["inert"], windows=True, popen=lambda *a, **kw: pytest.fail("process creation"))
     assert k.calls == [29]

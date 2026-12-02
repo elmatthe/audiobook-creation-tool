@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-01 — v0.8.2 Revision 51: on macOS a larger window never shrinks a list (TTS keeps split); the TTS outline roles restored on Aqua; every Darwin skip rule exact from the whole-partition inventory.
 - 2026-12-01 — v0.8.2 Revision 50: the Kokoro journey's applicability asks the candidate's managed engine; exact win32 A5-M skip rule; the shared POSIX cleanup deadline independently accepted.
 - 2026-12-01 — v0.8.2 Revision 49: macOS continuous-route build qualification deferred to v0.9.0 (exact 17-node Darwin rule); one shared POSIX cleanup deadline; one canonical HOME-PC repository after merge.
 - 2026-12-01 — v0.8.2 Revision 48 A5-M corrections: unknown is never an end, recovery takes its own coalition census, recycled sessions are never owned (`act-admission-posix/2`); Claude-only release workflow.
@@ -121,6 +122,29 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-01 — v0.8.2 Revision 51: macOS lists never shrink when a window grows, the TTS outline roles on Aqua, and an exact Darwin skip policy from the whole partition (owner decisions; Claude Code)
+
+**Decision.**
+- **Maximize on macOS (owner).** A larger window never shrinks a list. TTS keeps its split arrangement at every size on
+  Aqua: beside Activity its list is capped at 8 rows, fewer than the 1120x800 minimum window shows. Converter uses its
+  vertical workflow, and Cover puts Sources on top, only once the list or browser is at least as tall as the minimum
+  window gives it (`ui_theme.height_in_minimum_window`). Windows is unchanged.
+- **TTS buttons on Aqua.** The v0.6.5 Toolbutton restyle of the six import actions and four run controls is withdrawn,
+  so they take their approved v0.8.1 outline roles, as Converter and Cover already did there.
+- **Darwin skip policy.** The whole macOS partition was run module by module. Every Darwin rule now names the exact node
+  ids it excuses, and its ceiling is their count with no headroom. Five rules are new: `windows-cmd-shell` (2),
+  `optional-analysis-library-absent` (3), `macos-xhe-owner-fixture` (2), `chatterbox-not-offered-on-macos` (60; macOS
+  does not offer Chatterbox, owner decision P4C) and `omnivoice-real-clone-opt-in` (1). Four existing rules gain the
+  anchored reasons of their own class. The Windows rules are unchanged.
+
+**Why.** Before any admitted macOS full run the partition had to be known. It had never run whole on a uv-built Mac:
+29 tests failed (5 of them defects, two the owner had seen), rotted tests skipped silently, three rules were over their
+ceilings and 60 Chatterbox skips had no rule. A maximized Mac window gains width (1512x842 against 1120x800 here), so every width-triggered layout
+switch took height from the lists. No failure was excused by a skip.
+
+**Not changed.** The accepted A5-M admission, Revisions 48 to 50, the Kokoro correction, the 29-node win32 rule, the
+17-node Darwin M4B deferral and every Windows layout and rule. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#complete-macos-partition-remediation-revision-51-claude-code-2026-12-01)
 
 ## 2026-12-01 — v0.8.2 Revision 50: Kokoro journey applicability from the candidate, the exact win32 A5-M skip rule, and the cleanup deadline accepted (owner decisions A and B; Claude Code)
 

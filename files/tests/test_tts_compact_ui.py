@@ -245,6 +245,20 @@ windows_only = pytest.mark.skipif(
            "real macOS launcher")
 
 
+def _wide_applies(panel, where) -> bool:
+    """Whether the vertical workflow beside Activity ("wide") is this platform's arrangement here.
+
+    v0.8.2 Revision 51 (owner decision): on macOS a larger window never shrinks a list, and beside Activity the list is
+    capped at WIDE_LIST_ROWS -- fewer than the split list shows in the 1120x800 minimum window -- so on aqua TTS keeps its
+    split arrangement at every size and every claim about the wide geometry is Windows' alone. On aqua this asserts the
+    split arrangement, whole and on screen, and answers False."""
+    if panel.tk.call("tk", "windowingsystem") != "aqua":
+        return True
+    assert panel._layout_mode == ("split", "narrow"), (where, panel._layout_mode)
+    _assert_composed(panel, where)
+    return False
+
+
 def _skip_920x600_off_windows(geometry: str) -> None:
     """Skip just this one otherwise-parametrized/looped case, off Windows."""
     if geometry == "920x600" and sys.platform != "win32":
@@ -442,7 +456,8 @@ def test_the_minimum_window_keeps_activity_right_and_large_windows_use_two_colum
         assert run[0] >= sources[2] and activity[0] >= sources[2]
         assert activity[1] >= run[3] and activity[0] == run[0]
         shown.resize("1920x1009")
-        assert panel._layout_mode == ("wide", "stack")
+        if _wide_applies(panel, "1920x1009"):
+            assert panel._layout_mode == ("wide", "stack")
         assert _box(panel, panel.activity)[0] >= _box(panel, panel.workflow)[2]
 
 
@@ -468,6 +483,8 @@ def test_beside_activity_the_workflow_is_one_vertical_column(make_panel, geometr
     of all three and filling the height."""
     panel = make_panel()
     with _Shown(panel, geometry):
+        if not _wide_applies(panel, geometry):
+            return
         assert panel._layout_mode == ("wide", "stack"), geometry
         _assert_vertical_workflow(panel, geometry)
         activity = _box(panel, panel.activity)
@@ -493,6 +510,9 @@ def test_no_size_ever_puts_sections_2_and_3_side_by_side_beside_activity(make_pa
                 assert mode[1] == "stack", (width, height, mode)
             if mode[0] == "split":
                 assert mode[1] == "narrow", (width, height, mode)
+    if panel.tk.call("tk", "windowingsystem") == "aqua":  # Revision 51: split at every size (_wide_applies)
+        assert ("split", "narrow") in seen and not any(mode[0] == "wide" for mode in seen), seen
+        return
     assert ("wide", "stack") in seen and ("split", "narrow") in seen, seen
 
 
@@ -525,6 +545,8 @@ def test_sources_stays_compact_beside_activity(make_panel, geometry):
     need is left below Output & Run rather than handed to an empty list."""
     panel = make_panel()
     with _Shown(panel, geometry):
+        if not _wide_applies(panel, geometry):
+            return
         listbox = panel.importer.list.listbox
         rows = int(listbox.cget("height"))
         assert rows == panel_module.WIDE_LIST_ROWS, (geometry, rows)
@@ -539,6 +561,8 @@ def test_a_short_two_column_window_shows_fewer_list_rows_not_less_workflow(make_
     IMPORTER_FLOOR_ROWS) so sections 2 and 3 stay whole and on screen."""
     panel = make_panel()
     with _Shown(panel, "1024x720"):
+        if not _wide_applies(panel, "1024x720"):
+            return
         rows = int(panel.importer.list.listbox.cget("height"))
         assert panel_module.IMPORTER_FLOOR_ROWS <= rows < panel_module.WIDE_LIST_ROWS
         _assert_vertical_workflow(panel, "1024x720")
@@ -575,7 +599,9 @@ def test_activity_is_the_dominant_region_on_wide_windows(make_panel, geometry):
     progress bar making Sources and Output & Run measure wider than Windows'
     ttk metrics ever did, and fixed with presentation-only changes
     (_compact_import_actions, the Toolbutton restyle and narrower progress bar in
-    _install_jobs, WORKFLOW_BREATHING granting no bonus on aqua). Those fixes
+    _install_jobs, WORKFLOW_BREATHING granting no bonus on aqua; v0.8.2 Revision 51
+    withdrew both Toolbutton restyles for the approved outline roles, and this
+    invariant is held without them). Those fixes
     restore the dominance invariant itself on real aqua hardware at both
     geometries here. The stricter "at least double" bonus at the largest
     tested window was calibrated from Windows' comparatively narrow measured
@@ -664,8 +690,12 @@ def test_the_log_grows_substantially_on_larger_windows(make_panel):
         with _Shown(panel, geometry):
             text = panel.log.summary_text
             areas[geometry] = text.winfo_width() * text.winfo_height()
+            aqua = panel.tk.call("tk", "windowingsystem") == "aqua"
     assert areas["1280x900"] >= 4 * areas["920x600"], areas
-    assert areas["1920x1009"] >= 6 * areas["920x600"], areas
+    # Revision 51: on aqua the log is beneath Output & Run at every size (_wide_applies), not a full-height column, so
+    # the largest window gives it a smaller multiple; it still grows substantially and keeps growing.
+    assert areas["1920x1009"] >= (4 if aqua else 6) * areas["920x600"], areas
+    assert areas["1920x1009"] > areas["1280x900"], areas
 
 
 @pytest.mark.parametrize("start", ("920x600", "1920x1009"))
@@ -681,11 +711,13 @@ def test_two_column_widths_are_exactly_the_layout_math(make_panel, geometry, sta
     panel = make_panel()
     with _Shown(panel, start) as shown:
         shown.resize(geometry)
-        assert panel._layout_mode[0] == "wide", geometry
+        wide = _wide_applies(panel, geometry)
+        assert panel._layout_mode[0] == ("wide" if wide else "split"), geometry
         expected = panel._left_width(panel.winfo_width(), panel._layout_mode[1])
         assert abs(panel.workflow.winfo_width() - expected) <= 1, (
             geometry, panel.workflow.winfo_width(), expected)
-        assert panel.activity.winfo_width() >= panel._needs["activity"][0], geometry
+        natural = panel._needs["activity"][0] if wide else panel._split_right_needs()[0]
+        assert panel.activity.winfo_width() >= natural, geometry
 
 
 def test_resizing_is_deterministic_and_never_ratchets_a_column(make_panel):

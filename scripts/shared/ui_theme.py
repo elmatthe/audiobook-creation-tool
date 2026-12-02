@@ -1091,6 +1091,24 @@ def is_aqua(widget) -> bool:
         return False
 
 
+def height_in_minimum_window(panel, height: int) -> int:
+    """The height *panel* has when its window is at the window's own minimum size (v0.8.2 Revision 51).
+
+    Its live height less what the window has grown by above that minimum: the launcher's chrome around a tool panel does
+    not change with the window, so this is the panel's height at the platform minimum (``AQUA_MIN_SIZE`` on macOS). A
+    panel not laid out yet, or in a window that declares no minimum, is judged at *height* itself.
+    """
+    try:
+        top = panel.winfo_toplevel()
+        minimum = int(top.wm_minsize()[1])
+        live, window = int(panel.winfo_height()), int(top.winfo_height())
+    except (tk.TclError, AttributeError, TypeError, ValueError, IndexError):
+        return height
+    if minimum <= 1 or live <= 1 or window <= 1:
+        return height
+    return live - max(0, window - minimum)
+
+
 def wheel_units(delta: int) -> int:
     """Units to scroll for one ``<MouseWheel>`` event: Windows' ±120 steps by their count, a smaller (macOS) delta by
     its sign only, so a small delta never rounds to no movement and never jumps by its raw size."""

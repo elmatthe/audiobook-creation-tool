@@ -6,26 +6,26 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
-- **Date and machine** 2026-12-01, Claude Code on HOME-MacOS. Evidence in ignored `files/dev-work/p9r48/ev50/` (Revision 49's in `ev49/`, 48's in `ev/`). One reusable candidate, the offline APFS clone `files/dev-work/p9r48/c`, rebuilt with `p9r48/tools/mkclone.sh`.
+- **Date and machine** 2026-12-01, Claude Code on HOME-MacOS. Evidence in ignored `files/dev-work/p9r48/ev51/` (Revision 50's in `ev50/`, 49's in `ev49/`, 48's in `ev/`). One reusable candidate, the offline APFS clone `files/dev-work/p9r48/c` (its Kokoro environment and model kept), rebuilt with `p9r48/tools/mkclone.sh`.
 - **Workflow** The rest of v0.8.2 runs on Claude Code only (owner direction). No Codex checkpoint.
-- **Branch and reviewed base** `0.8.2` from `23ff296ac66bf0bb71d99471df7c8da94cc8f20f` (Revision 49). Revision 50: the independent cleanup-budget review, owner decisions A and B, and records.
+- **Branch and reviewed base** `0.8.2` from `38842a9cff7bc275120dc811fb7c7b554a446840` (Revision 50 and the POSIX init correction). Revision 51: the complete macOS partition remediation.
 - **Status**
-  - **Cleanup budget accepted.** Revision 49's shared POSIX cleanup deadline is independently accepted. The section H RED on the Revision 48 helpers, the GREEN, R49-M1..M3 and the unchanged prototype all reproduced. The A5-M implementation-review obligation is closed.
-  - **Kokoro probe (decision A).** `tts.kokoro-local` is applicable only when the candidate's own managed `.venv-engines/kokoro`, pinned model, Heart voice and spaCy English model are ready (production checks, isolated child). It has 17 tests, a RED (16 of 17) and 4 killed mutations. `judge_darwin` is unchanged.
-  - **Windows A5-M skips (decision B).** The exact win32 rule `a5m-posix-stage-darwin-only` (29 IDs). It has 2 policy tests and 4 killed mutations. The Windows manifest runs the admission module whole (48 selectors).
-  - **`--admission-init` on macOS (native finding, corrected).** The CLI took the flock before creating the directory it locks, so the owner's real init was refused. On POSIX it now creates first, then locks and verifies; Windows is unchanged. There is a CLI regression (RED reproduced the owner's refusal) and 2 killed mutations, and a fresh independent review gave ACCEPT WITH NOTES. A pre-existing gate-contract fixture defect (`doc-links`, since Revision 48) is fixed.
-  - **Full macOS run blocked by Darwin skip policy (owner decision).** A census of the whole partition finds `windows-process-and-job-mechanics` at 112 against 111 and 13 marker skips with no Darwin rule; `windows-gate-harness` is at least 108 against 95 at runtime. The admitted full run would FAIL `skips` regardless of the application, so it was not started.
+  - **Whole macOS partition run (first time on a uv-built candidate).** 17,377 nodes. Every failure is classified and none is open: 5 defects corrected, 17 stale fixtures corrected, 7 Windows-minimum layout assertions made platform-aware, 3 routine-sandbox artifacts (pass as the gate runs them), 2 one-offs not reproduced. Nothing was excused by a skip.
+  - **Maximize (owner decision).** On a Mac a larger window never shrinks a list: TTS keeps its split arrangement at every size; Converter and Cover switch only once their list or browser keeps its minimum-window height. Windows is unchanged.
+  - **TTS buttons on Aqua.** The Toolbutton restyle is withdrawn; the approved outline roles apply.
+  - **First-run journey.** Runs on production's pinned managed base Python; the setup-launcher tripwire test runs again.
+  - **Darwin skip policy exact.** All 22 rules name their node ids, ceilings equal the verified counts (550 events), five rules are new (including `chatterbox-not-offered-on-macos`, 60). Win32 policy unchanged.
+  - **Independent review.** Fresh Claude reviewer: REJECT until the policy landed, then ACCEPT WITH NOTES; every note taken.
   - **M4B (owner, Revision 49).** The macOS continuous route stays deferred under `m4b-continuous-darwin-build-deferred` (17). Production and Windows are unchanged.
-- **Admission** Production macOS admission: the first owner init was refused by the defect above. It is to be rerun on the corrected commit; the result is reported outside this commit.
-- **Verification** Focused `2026-12-01_192816_focused_3b3c` PASS (449 passed, 12 policy skips). The whole gate-contract module run directly gives 353 passed, 0 failed. The final focused and quick runs use the records commit; their IDs are reported outside it.
+- **Admission** Production macOS admission was initialized and verified on `38842a9` (verified, nothing blocking, no attempts). It is not initialized again.
+- **Verification** Partition inventory: 0 failures, 550 skips, all policy-matched. The final focused and quick runs use the records commit; their IDs are reported outside it.
 - **Next action**
-  1. The owner reruns `--admission-init` and `--admission-status` on the candidate at this commit.
-  2. The owner decides the Darwin skip-policy reconciliation that the full run needs.
-  3. Optionally, the three separately admitted macOS scenarios meanwhile.
-  4. The full run, after the policy decision.
-  5. Then HOME-PC (Revision 50 manifest).
+  1. The owner runs the one admitted macOS full run in Terminal.app on the candidate at this commit.
+  2. Exact-current readback of that run.
+  3. The three separately admitted scenarios (`macos-native-dialogs`, `macos-visual`, `macos-kx10`), each separately authorized.
+  4. Application and engine acceptance, then HOME-PC (the Revision 50 manifest plus the Windows-side items of Revision 51).
 
-  [Revision 50 findings](../files/plans/ACT-v0.8.2-Phase9A-Review.md#native-finding-3-the-macos-full-run-cannot-pass-under-the-current-darwin-skip-policy-owner-decision-not-run)
+  [Revision 51 disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#complete-macos-partition-remediation-revision-51-claude-code-2026-12-01)
 - **After merge (separate authorization; nothing done now)** One canonical HOME-PC repository, `%USERPROFILE%\Desktop\Apps\Coding\Repository_Workspaces\MyProjects\Home-PC\Audiobook-Creation-Tool` (permanent rules in Briefing §9). A separate assignment first verifies that the canonical repository is on the merged `master` and works. It then inventories every HOME-PC drive by contents, ownership, Git metadata and history, never by name alone (`C:\ACT-Dev`, `C:\t` and other short paths, clones, worktrees, environments, caches, media and FFmpeg copies, extracted candidates, ACT OS temp), and removes only what is demonstrably redundant. Owner data, models, audiobooks, recordings, archives and important evidence are kept. [Scope](../files/plans/ACT-v0.8.2-Phase9A-Review.md#mandatory-post-merge-cleanup-separate-assignment-nothing-authorized-now)
 
 ## In Progress

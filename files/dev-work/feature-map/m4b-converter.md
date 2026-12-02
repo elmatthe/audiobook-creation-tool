@@ -14,7 +14,7 @@ Source: the panel is `scripts/m4b/converter/m4b_converter.py` (`M4BConverterUI`)
 
 - **Purpose:** the panel the launcher embeds, plus a standalone `main()` for running the tool on its own.
 - **How to reach it:** choose M4B Converter in the launcher.
-- **Layout:** four sections: 1. Sources, 2. Conversion & Metadata, 3. Output & Run, and Activity on the right. The arrangement (wide, split or stacked) is chosen from the widgets' measured sizes; there is no whole-panel scrollbar. At the launcher's sizes from 920x600 up, every required control stays on screen and the list and log keep usable heights.
+- **Layout:** four sections: 1. Sources, 2. Conversion & Metadata, 3. Output & Run, and Activity on the right. The arrangement (wide, split or stacked) is chosen from the widgets' measured sizes; there is no whole-panel scrollbar. At the launcher's sizes from 920x600 up, every required control stays on screen and the list and log keep usable heights. On macOS (v0.8.2 Revision 51, owner decision) a larger window never shrinks the list: the vertical workflow is used only once its list is at least as tall as the split arrangement shows it in the 1120x800 minimum window.
 - **Appearance:** Light/Dark switches in place; imports, selections, options, log text and a running job are untouched.
 - **Persistence:** only the shared appearance setting.
 

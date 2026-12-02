@@ -354,6 +354,7 @@ def collect_kokoro() -> dict:
 
     _ensure_importable()
     from tts import kokoro_synth as ks
+    from tts import local_engine_worker as worker
 
     out: dict = {"constants": {"sample_rate": ks.SAMPLE_RATE}, "inputs": {}}
     with tempfile.TemporaryDirectory(prefix="speech_char_in_") as tmp:
@@ -373,9 +374,20 @@ def collect_kokoro() -> dict:
             def fake_export(arr, sample_rate, output_path, bitrate=None, log=None, _exported=exported):
                 _exported.append({"samples": int(len(arr)), "sample_rate": sample_rate})
 
-            # The in-process route: the parent's flow is the same on macOS's worker route (test_local_engine_worker).
+            # Kokoro is worker-only since v0.8.2 Phase 5C. Only the process boundary (``_worker_renderer``) is stood in for:
+            # the worker's own ``KokoroAdapter`` renders each chunk in this process on the fake pipeline, and its PCM comes
+            # back as ``_worker_render`` returns it, so both halves of the route are the shipped code.
+            def renderer(lang_code, voice_id, speed, log, cancel_check):
+                adapter = worker.KokoroAdapter()
+
+                def render(chunk):
+                    pcm, _details = adapter.synthesize({"text": chunk, "voice": voice_id, "speed": float(speed),
+                                                        "split_pattern": ks.SPLIT_PATTERN, "seed": None})
+                    return [pcm] if pcm.size else []
+                return render
+
             with quiet(), mock.patch.object(ks, "_get_pipeline", lambda lang_code: fake_pipeline), \
-                    mock.patch.object(ks, "_use_worker", lambda: False), \
+                    mock.patch.object(ks, "_worker_renderer", renderer), \
                     mock.patch.object(ks, "_export_mp3", fake_export):
                 result = attempt(ks.kokoro_file_to_mp3, str(source), str(Path(tmp) / f"{name}.mp3"), "af_heart",
                                  1.0, 3000, 50)
@@ -398,6 +410,7 @@ def collect_chatterbox() -> dict:
 
     _ensure_importable()
     from tts import chatterbox_synth as cb
+    from tts import local_engine_worker as worker
 
     out: dict = {"constants": {"max_chunk_chars": cb.CHATTERBOX_MAX_CHUNK_CHARS, "colon_pause_ms": cb.COLON_PAUSE_MS},
                  "inputs": {}}
@@ -418,9 +431,25 @@ def collect_chatterbox() -> dict:
                 _exported.append({"samples": int(len(arr)), "sample_rate": sample_rate})
 
             model = FakeModel()
+
+            # Chatterbox is worker-only since v0.8.2 Phase 5D. Only the process boundary (``_worker_renderer``) is stood in
+            # for, as conftest's ``chatterbox_in_process_worker`` does: the worker's own ``ChatterboxAdapter`` loads the fake
+            # model and renders each chunk in this process; the reference recording is not checked (``resolve_reference``).
+            def renderer(voice_id, log, cancel_check=None, device=None, generation=None):
+                adapter = worker.ChatterboxAdapter()
+                adapter.load({"voice": voice_id, "device": device, "id": 0})
+
+                def render(text):
+                    pcm, _details = adapter.synthesize({"text": text, "voice": voice_id, "device": device, "id": 1})
+                    return np.asarray(pcm, dtype="float32")
+                return render
+
             with quiet(), mock.patch.object(cb, "get_reference_voice", lambda voice_id: types.SimpleNamespace(label="Test voice")), \
                     mock.patch.object(cb, "_get_model", lambda device=None: model), \
                     mock.patch.object(cb, "load_conditionals", lambda *a, **k: None), \
+                    mock.patch.object(cb, "resolve_reference", lambda voice_id: None), \
+                    mock.patch.object(worker, "emit", lambda event, **fields: None), \
+                    mock.patch.object(cb, "_worker_renderer", renderer), \
                     mock.patch.object(cb, "_export_mp3", fake_export):
                 result = attempt(cb.chatterbox_file_to_mp3, str(source), str(Path(tmp) / f"{name}.mp3"),
                                  "chatterbox-female-1", 3000, 50)
