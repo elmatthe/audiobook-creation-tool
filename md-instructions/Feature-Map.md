@@ -9,6 +9,12 @@ their source and how each is verified. The detailed maps hold prose and name fea
 ids or mapping tables. To see how a feature is verified, look its id up in `coverage.json`. Which verification an agent
 may run is `files/dev-work/verification-gate/GATE.md`'s policy, not this document's.
 
+**Baseline (v0.9.0 planning, 2026-12-02).** The maps describe the published v0.8.2 application, which is the v0.9.0 baseline:
+Chatterbox Turbo and Qwen3-TTS are still mapped there and are removed in v0.9.0 P01; every other feature is protected. When a
+v0.9.0 checkpoint removes, moves or changes a feature, its map changes in the same commit. Planned layout, relocation map and the
+regression inventory: [the v0.9.0 plan](../files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md) (sections 6 and 9).
+In v0.9.0 P07 this document becomes the feature → source → test navigation map and the detailed maps fold into it.
+
 ## Detailed maps
 
 | Map | Covers |

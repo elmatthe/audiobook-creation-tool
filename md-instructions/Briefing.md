@@ -17,8 +17,9 @@ Status words used below: **Implemented** (in the shipped code), **Approved futur
 A desktop application for Windows and Apple Silicon Macs that turns PDF and TXT books into narrated MP3 audiobooks and prepares audiobook
 files: combining, converting, tagging and building M4B. Its users are **non-technical**: they download a ZIP, extract it, double-click one
 setup/launch file and use one window. No terminal, no console flashes, no manual installs, nothing silently overwritten. The current release is
-**v0.8.1** (published 2026-11-21 UTC, Windows and macOS ZIPs, on a maintainer verification exception); the `0.8.2` branch is long-running
-development (nothing merged, tagged or released per fix) and carries VERSION 0.8.2 since its Phase 7 (published 2026-12-02 as v0.8.2). The source is GPL-3.0; it credits epub2tts-edge, edge-tts and Kokoro-82M.
+**v0.8.2** (published 2026-12-02, Windows and macOS ZIPs; tag `v0.8.2` at `7f7ffc9`, archives built from `2aadeaa`; merged into `master`).
+**v0.9.0 is in progress on branch `0.9.0`** (P00 planning done 2026-12-02; see §11): this Briefing still describes the v0.8.2 code,
+which is the v0.9.0 baseline, until each checkpoint lands. The source is GPL-3.0; it credits epub2tts-edge, edge-tts and Kokoro-82M.
 
 Owner ground rules: every dependency exactly pinned; the repository root stays minimal; Tkinter/ttk is the only GUI toolkit; commits carry no AI
 co-author trailer (Decisions, 2026-07-07).
@@ -239,7 +240,18 @@ unknown paths and ACL-locked folders. Retention rules for agents' scratch and ga
 
 ## 11. Direction (Approved future; none of it is built)
 
-The active plan `files/plans/Developer-Experience-Upgrade.md` (Revision 20) sets the v0.8.2 direction: Phases 0 to 3 are done (documentation,
+**v0.9.0 (approved by the owner 2026-12-02; P00 planning done, nothing implemented).** The active plan is
+`files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md` (Decisions, 2026-12-02 "v0.9.0 approved direction"). A
+structural refactor and simplification, not a feature release: Chatterbox Turbo and Qwen3-TTS removed (both platforms then offer Edge,
+Kokoro and OmniVoice, 20 voices); the six tools and the v0.8.2 user experience kept; **fresh installation only** (no migration from
+earlier releases); mandatory offline setup and repair withdrawn (healthy installs still launch offline); production code in `src/act/`
+(feature-oriented: `app/`, `features/`, `core/`, `media/`, `runtime/`, `ui/`, `resources/`), tests in root `tests/`, all Python
+infrastructure (manifests, locks, environments, managed Python, uv, caches) under `env/`, `config.toml` in `files/config/`, built ZIPs in
+`files/releases/`; obsolete verification machinery retired; uv, pytest, Ruff and Git as the toolchain. Phases P01 (engine removal) to P09
+(release). Where §§4-10 and 12 describe migration, offline-first repair, root `.venv`/`pyproject.toml`, `scripts/` or the five-engine
+roster, they describe the v0.8.2 baseline that the plan supersedes step by step.
+
+**v0.8.2 (done and published; historical).** The plan `files/plans/Developer-Experience-Upgrade.md` (Revision 20) set the v0.8.2 direction: Phases 0 to 3 are done (documentation,
 the simplified verification gate, cleanup, uv feasibility on Windows and macOS); **Phase 4, base provisioning through uv, is done**
 (accepted natively on Windows and macOS); **Phase 5A, the engine registry and Qwen3 in `.venv-engines/qwen3`, and Phase 5B, OmniVoice in
 `.venv-engines/omnivoice`, are done on Windows and accepted natively on macOS** (above); **Phase 5C, Kokoro in
@@ -355,5 +367,5 @@ generator, the Qwen3 and OmniVoice reference lists) and the v3 optional-setup gr
 | What shipped when | `Changelog.md` index |
 | What a feature must do and how it is verified | `Feature-Map.md`, `files/dev-work/feature-map/`, `coverage.json` |
 | What verification may run | `files/dev-work/verification-gate/GATE.md` |
-| The active plan | `files/plans/Developer-Experience-Upgrade.md` |
+| The active plan | `files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md` (v0.8.2's `Developer-Experience-Upgrade.md` is historical) |
 | Release qualification evidence | `files/release-history/` |

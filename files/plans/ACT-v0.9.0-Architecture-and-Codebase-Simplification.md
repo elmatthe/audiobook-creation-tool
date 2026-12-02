@@ -1,0 +1,876 @@
+# ACT v0.9.0 — Architecture and Codebase Simplification (master implementation plan)
+
+Status: **P00 complete (planning only). Nothing in this plan is implemented or verified.** Next: P01-A (section 12).
+
+| | |
+|---|---|
+| Baseline | `master` `bcd9061c0829c985d125af1ebfb03db95e88f865` (documents only since application code `2aadeaa`); release `v0.8.2`, tag at `7f7ffc900ab5af6f8543accb2aee06228e97c5f6`, published 2026-12-02 |
+| Working branch | `0.9.0` (from `bcd9061`); `0.8.2` and the published release are preserved |
+| Authority | Owner's six architecture planning batches and the P00 assignment (2026-12-02); root `AGENTS.md` (Application-First, workspace rules) |
+| Prepared by | Claude Code on HOME-PC, 2026-12-02, from read-only inspection of the v0.8.2 source |
+| Owner of this file | The v0.9.0 implementation; it replaces `files/plans/Developer-Experience-Upgrade.md` as the active plan |
+
+How to use this plan: read sections 1-3 once; then go straight to the checkpoint you are executing (section 12) and its
+acceptance (section 13). The inventories (sections 5-9) are the evidence each checkpoint relies on. Line numbers cite the
+`bcd9061` tree and will drift as work proceeds; search by name.
+
+---
+
+## 1. Approved requirements and scope
+
+v0.9.0 is a **major structural refactor and application simplification**, not a feature expansion and not a rewrite.
+
+Required outcomes (owner, 2026-12-02):
+
+1. Remove **Chatterbox Turbo** and **Qwen3-TTS** completely (Qwen3 CustomVoice and the Qwen3 cloned voices included).
+2. Retain **Edge**, **Kokoro** and **OmniVoice** (with its six cloned voices).
+3. Preserve all six tools: TTS Audiobook, M4B Converter, MP3 Tool, M4B Maker, Cover Image, M4B Metadata Editor.
+4. Preserve the GUI design, workflows, output behaviour, narration settings and every retained function.
+5. No material regression in performance, responsiveness, startup, processing speed, cancellation, memory or stability.
+6. A professionally organized, feature-oriented Python codebase (`src/act/`).
+7. A minimal repository root that keeps conventional `src/` and `tests/`.
+8. All Python infrastructure and dependency projects under `env/`.
+9. Simpler installation, repair and historical-compatibility logic.
+10. A repository future AI coding agents can navigate, understand, maintain and extend easily.
+11. Proven dead code, unnecessary dependencies, duplication and unjustified abstractions removed.
+12. Simpler developer verification and documentation, application safety not weakened.
+
+The user-facing experience stays v0.8.2's, minus the retired engines, their voices and their install options.
+**No new application features.** Narrow corrections to genuine application defects are allowed in later checkpoints.
+
+Explicitly deferred (not in v0.9.0 unless the owner asks): M4B Maker metadata prefilling; M4B Metadata Editor artwork
+optimization; macOS continuous M4B route qualification (the 17 deferred Darwin proofs); new engines or voices; other
+operating systems; major verification infrastructure development.
+
+## 2. Superseded historical requirements
+
+Older v0.8.2 documents and decisions say otherwise in the places below. **For v0.9.0 the newer owner decisions govern.**
+The historical entries stay in `Decisions.md` (append-only); the v0.9.0 entry there records the supersession.
+
+| Historical requirement | Where it was recorded | v0.9.0 rule |
+|---|---|---|
+| Migrating existing installations (v0.8.1/v0.8.2) must stay possible; "keep independent engine installation, repair **and migration**" | Decisions 2026-12-02 "v0.9.0 scope" (items 8 and Why); Decisions 2026-11-28 Phase 6; Briefing §5 "Nested layout", "Migration, recovery and cleanup" | **Fresh installation only.** v0.9.0 needs a fresh install directory and fresh runtime data. No automated migration from earlier releases, no automatic cleanup of retired-engine environments or models in earlier installations, no production migration code kept only for v0.8.2 compatibility |
+| The earlier interpreter (`files/runtime-data/python`), nested `.venv/engines/*`, sibling `.venv-qwen3`/`.venv-omnivoice` and set-aside folders stay supported as migration capability until a person removes them; "Remove Earlier-Version Files…" offers them | Decisions 2026-11-28 Phase 6, 2026-11-29 Phase 6 macOS acceptance, 2026-10-25 P04C; Briefing §5 | Retired with migration (P02) |
+| Setup and repair are **offline first** from the repair cache; downloads only after a cache miss; mandatory offline repair qualification; strict Windows OS-enforced offline boundary, AppContainer feasibility, 9B-1F-B2 deferred "to v0.9.0" | Decisions 2026-11-27 Phase 3B/4 (A4/D-8), 2026-11-29 Phase 9B-1F, 2026-11-30 AppContainer deferral, 2026-12-01 Revision 46; Briefing §5, §8 | **Mandatory offline setup and repair are withdrawn.** Internet may be required for managed Python, uv, packages, repairs and models. Healthy installs still launch offline; installed Kokoro/OmniVoice and the offline tools still work offline; Edge needs internet. Useful caching stays; offline-repair qualification machinery is retired, not carried into v0.9.0 |
+| "The main application environment is always `.venv/` directly inside the application root" (fixed requirement) | Decisions 2026-11-25 Pre-Phase 1A; Briefing §9 | The base environment is `env/.venv/`; engine environments `env/.venv-engines/<engine>/` |
+| The base `pyproject.toml`/`uv.lock` at the repository root; engine projects in `scripts/tts/engines/<engine>/` | Decisions 2026-11-27 Phase 4, 5A-5D | Authoritative manifests and locks live **inside `env/`**: `env/pyproject.toml`, `env/uv.lock`, `env/projects/{kokoro,omnivoice}/` |
+| Recovery after deletion of the whole environment area must be possible | (Earlier planning discussion) | **Withdrawn.** Deleting all of `env/` deletes the permanent manifests too; restore from Git or the original distribution. No duplicate manifests or recovery bundles |
+| `scripts/` is the single import root; packages imported as `shared`, `tts`, `mp3`, `m4b`, `artwork` | Briefing §4; `scripts/README.md` | Production code in `src/act/`, imported as `act.*`; `scripts/` eliminated |
+| Tests in `files/tests/`; `pytest.ini` at the root | Briefing §4, §8; `pytest.ini` | Tests in root `tests/` with `tests/pytest.ini` and `tests/conftest.py` |
+| `config.toml` at the root; `dist/` at the root | Briefing §4, §6 | `files/config/config.toml`; `files/releases/` (historical archives preserved byte for byte) |
+| `[development] developer_mode` (reference-transcript tools) | Decisions 2026-10-24 | It exists only for the Qwen3 clone-transcript workflow; it is retired with Qwen3 (P01). An old key in a user's config falls into the existing "unknown key, mentioned once" path |
+| Heavyweight admission, qualification scenarios (`fresh-windows`, `optional-engines`, `fresh-macos`, …), Phase 9 contracts, evidence ledger | Decisions 2026-11-25 … 2026-12-01 (verification gate entries); `GATE.md` | Retired as obsolete verification infrastructure (P01-A, P07); routine checks and meaningful production safety tests stay |
+| Windows offers five engines (34 voices), macOS three (20 voices) | Decisions 2026-11-16; Briefing §3 | Both platforms offer Edge, Kokoro, OmniVoice (**20 voices**: Edge 5, Kokoro 9, OmniVoice 6). OmniVoice keeps its own hardware readiness (NVIDIA GPU on Windows; MPS/CPU on Apple Silicon) |
+| Active plan `files/plans/Developer-Experience-Upgrade.md` (Revision 20) | Briefing §11, §14 | Historical (its v0.8.2 work is done); archived in P07. This file is the active plan |
+
+Not superseded (still binding): Application-First (`AGENTS.md`); workspace and storage rules (`AGENTS.md` §10, one
+canonical HOME-PC checkout); every dependency exactly pinned; Tkinter/ttk only; no AI co-author trailers; acquisition only
+from pinned identities under explicit consent; voice identity is (backend, voice_id); sources never modified; outputs
+published whole-or-nothing; nothing silently overwritten; a Tk object is touched only on the main thread; Windows starts
+the app on the venv's `python.exe` (never `pythonw.exe`); the release is one exact commit's Git blobs, deterministic.
+
+`AGENTS.md` §10 still says "Use the application's own supported install, repair **and migration** mechanisms and its
+**offline repair cache**." That wording becomes stale when P02 lands. `AGENTS.md` is a committed owner directive, so P00
+does not edit it; the owner should approve a one-line amendment at P02 (section 15, D-90-5).
+
+## 3. Machine and agent strategy
+
+- **HOME-PC** (Windows 11, administrator) is the implementation machine: the canonical checkout only (`AGENTS.md` §10).
+- **HOME-MacOS** (Apple Silicon) gives native macOS acceptance at platform-sensitive checkpoints: P03-D, P04-F, P08-C
+  and P09. An approved, bounded **Mac storage inventory/consolidation** happens on the Mac before substantial Mac work.
+  HOME-PC never cleans the Mac remotely.
+- Linux and Intel macOS are not release targets. Windows evidence is never macOS evidence.
+- **Claude Code does about 90% or more of the work.** Codex only where it is clearly better; no automatic independent
+  reviews. Routine work on efficient models; frontier models for short, difficult, high-leverage investigations
+  (examples: the import-root contract in P04-A, bootstrap decomposition in P05-B, the OmniVoice Smart App Control
+  investigation in P08-A).
+- Read-only fan-out agents are fine for inventories. No parallel agents edit the same files.
+- The owner is **not** the verification operator. The owner is asked only for product decisions, subjective audio
+  quality, visual acceptance and consent to consequential actions (downloads, deleting data, merge, publication).
+
+**Running-application rule.** The owner launches the application from the canonical checkout. Before any checkpoint that
+moves, deletes or rewrites files the running app uses (P01 onward, especially P03 and P04), check that no ACT process
+runs from this checkout (window title and the process's command line); if one does, wait or ask. Never stop it.
+
+---
+
+## 4. Final proposed directory architecture
+
+```
+Audiobook-Creation-Tool/
+  src/
+    act/                          production code (section 6); the only import root, imported as act.*
+  tests/
+    pytest.ini                    explicit config (rootdir = tests/); cache_dir inside tests/ (ignored)
+    conftest.py
+    support/                      non-test helpers (tk_gate, routine guard, stand-ins, output guard, ...)
+    golden/                       speech goldens and other committed fixtures
+    app/ core/ media/ runtime/ ui/
+    features/{tts,mp3,m4b_converter,m4b_maker,m4b_metadata,cover_image}/
+  env/
+    pyproject.toml  uv.lock       the base environment's project and lock (tracked)
+    projects/
+      kokoro/{pyproject.toml,uv.lock}        tracked
+      omnivoice/{pyproject.toml,uv.lock}     tracked
+    .venv/                        base environment (ignored)
+    .venv-engines/{kokoro,omnivoice}/        independent engine environments (ignored)
+    python/                       uv-managed CPython 3.12.15 (ignored)
+    uv/                           pinned uv 0.13.10 and its confined home/scratch (ignored)
+    cache/                        uv package cache and the verified Python archive mirror (ignored)
+  files/
+    config/config.toml            shipped defaults (tracked; the GUI never writes it)
+    runtime-data/                 settings.json, logs, models, nltk/spaCy data, locks (ignored)
+    bin/                          portable FFmpeg (ignored)
+    releases/                     built ZIPs: candidates/, AudiobookTool-<tag>/, historical archives (ignored)
+    dev-tools/                    developer-only tools incl. release.py, generate_voice_samples.py, verify.py
+    dev-work/                     ignored scratch; tracked feature-map/ until P07 folds it into Feature-Map.md
+    plans/  documentation-history/  release-history/  Archives/
+    voice-previews/  UI-Tool-Screenshots/   tracked developer and README assets
+    temp/  run-temp/  test-files/ ...       existing ignored working folders, unchanged
+  md-instructions/                Briefing, Handoff, Feature-Map, Decisions, Changelog (exactly five)
+  Setup_and_Run-audiobook-creation-tool.bat
+  Setup_and_Run-audiobook-creation-tool.command
+  AGENTS.md  README.md  LICENSE  .gitignore  .gitattributes
+  (local-only, never tracked: AI-WORKSPACE.md, CLAUDE.md, .ai/, .claude/, .codex/)
+```
+
+Generated folders appear only when needed. Every generated `env/` component is ignored **individually**
+(`env/.venv/`, `env/.venv-engines/`, `env/python/`, `env/uv/`, `env/cache/`, plus `env/.venv.replaced*/` and
+`env/.venv.discarded*/` for the current-version repair transaction); the manifests and locks are never ignored.
+
+Refinements to the supplied tree (section 11 explains each): reference recordings move to `src/act/resources/`;
+`env/cache/` also holds uv's verified Python archive mirror; `tests/support/` holds test helpers; module-owned data
+(speech JSON, the OmniVoice model manifest, `python-downloads.json`) stays beside the module that reads it.
+
+---
+
+## 5. Source inventory findings (v0.8.2, `bcd9061`)
+
+Scale: `scripts/` holds 172 tracked files, about 115,600 lines (locks included). `files/tests/` holds 381 tracked files
+(343 `test_*.py`, 25 helpers, 12 speech goldens, 1 `conftest.py`). The gate (`files/dev-work/verification-gate/`) holds
+about 83 tracked files; `coverage.json` alone is 35,536 lines.
+
+### 5.1 Entry points and process starts
+
+| Process | Today | Notes for v0.9.0 |
+|---|---|---|
+| Windows launcher | `Setup_and_Run-audiobook-creation-tool.bat`: fast path `.venv\Scripts\python.exe scripts\shared\bootstrap.py --venv-check`, then `--launch-only` (exit 3 = repair); stage 0 `scripts\shared\bootstrap_host.ps1 -OutFile files\temp\bootstrap\selected-python.txt`, fallback `bootstrap_host_fallback.cmd`; then `"%PYCMD%" bootstrap.py [--repair-venv]` | Paths change in P03 (env) and P04 (src) |
+| macOS launcher | `.command`: App Translocation guard `[ ! -d "$HERE/scripts" ]` (l.35); `.venv/bin/python scripts/shared/bootstrap.py --launch-only`; `nohup … scripts/shared/close_terminal.py`; stage 0 `bootstrap_host_macos.sh --out-file` | The translocation guard must test a folder that still exists (`src/act`) |
+| Stage 0 | `bootstrap_host.ps1` (`$Repo = $PSScriptRoot\..\..`), `.cmd` (`cd /d %~dp0..\..`), `.sh` (`$SELF_DIR/../..`); each hardcodes `files\runtime-data\uv`, `uvc`, `scripts\shared\python-downloads.json`; pins (uv 0.13.10, CPython 3.12.15+20261009, SHA-256s) duplicated in all three and held equal by `test_bootstrap_host*.py` | Depth and literals change in P03/P04 |
+| GUI | `bootstrap.launch_gui` (`shared/bootstrap.py` ~l.3453): `Popen([venv_python, scripts/launcher.py], cwd=scripts)`; `launcher.py` inserts its folder into `sys.path`, then `importlib.import_module(spec.module)` for the six `TOOLS` (`tts.epub2tts_gui`, `m4b.converter.m4b_converter`, `mp3.mp3_tool`, `m4b.maker.m4b_maker`, `artwork.cover_resizer`, `m4b.metadata.m4b_metadata_editor`) | String module names and `"tts.voice_registry"` / `"tts.local_engine_host"` string compares (l.206, l.1092) change together |
+| Optional-setup worker | `optional_setup_protocol.worker_launch` (~l.1118): `[.venv python, -E, -s, -m, tts.optional_setup_worker, …]`, `cwd=scripts` (finds `tts` via cwd) | |
+| Local-engine worker (Kokoro) | `local_engine_host._worker_argv`: `[engine python, -I, -B, local_engine_worker.py, kokoro]`; worker inserts `parents[1]`; `ENVIRONMENT_MODULES` imported by name | Runs inside the engine venv, which does **not** contain `act`; `-I` ignores cwd/PYTHONPATH |
+| OmniVoice worker | `omnivoice_synth` (~l.339): `[python, -I, omnivoice_worker.py, job.json]`; stdlib only, no app imports | Moves as a script file |
+| Cleanup coordinator | `cleanup_state.spawn_coordinator`: `[base python, cleanup_worker.py, --run, …]`; `cleanup_worker.repository_root()` checks the marker `scripts/shared/cleanup_worker.py` | Marker and catalog change together (safety check) |
+| POSIX lifeline/guardian | `child_ownership.python_argv` prefixes `child_entry.py` (runpy `run_module`/`run_path`); `child_guardian.py`, `child_launch.py` via `-I` | Sibling-file paths from `__file__` |
+| Probes | `optional_setup_health.run_probe` (`-E -s -c`, `cwd=scripts`); bootstrap `KOKORO_SUBPROCESS_PREAMBLE`/`_KOKORO_PROOF` embed `sys.path.insert(0, SCRIPTS_DIR)` in `-c` source; `long_paths.py --probe` | String-embedded imports must be rewritten with the package rename |
+| Developer tools | `shared/release.py`, `tts/generate_voice_samples.py` (the two `DEVELOPER_ONLY_SCRIPTS`), `shared/uv_runner.py lock` | Move to `files/dev-tools/` (P04-E) |
+
+`sys.path` is manipulated in 17 production places (`launcher.py`, every tool panel, `batch_convert.py`,
+`epub2tts_edge.py`, `local_engine_worker.py`, `bootstrap.py`, `cleanup_worker.py`, `nltk_store.py`, `uv_runner.py`,
+`release.py`, `child_entry.py`, `generate_voice_samples.py`) and in `files/tests/conftest.py`, `guarded_pytest.py` and
+about 80 test modules.
+
+### 5.2 Path authorities and duplicates
+
+Intended authorities: `shared/paths.py` (repository paths), `shared/uv_runner.py` (uv home, managed Python, cache,
+mirror, `.venv`, `.venv-engines`, `check_target`), `shared/engine_env.py` (engine project/env/set-aside),
+`tts/engines/registry.py` (engine table, `project="scripts/tts/engines/<k>"`), `shared/app_python.py`.
+
+Independent duplicates that P03/P05 must fold into one authority:
+- `bootstrap.py` l.55-72 re-derives `REPO_ROOT`, `RESOURCES_DIR`, `LOGS_DIR`, `BIN_DIR`, `PYPROJECT_FILE`, `UV_LOCK_FILE`,
+  `VENV_DIR`, `LAUNCHER` (it must run before the venv exists, so it avoids `shared.paths`).
+- `ffmpeg_health.py` l.77-83 and `ffmpeg_portable.py` l.49-55 (`parent.parent.parent`).
+- `cleanup_state.py` (`default_repo_root`, `STATE_DIR_PARTS`, `APP_BASE_PYTHON_PARTS`), `cleanup_worker.py` (marker).
+- `optional_setup_protocol.py` (`EXCHANGE_DIR`, `main_venv`, `APP_PYTHON_PARTS`, POSIX `.venv/bin` link-chain checks
+  l.903-1075), `venv_integrity.py` (`APP_PYTHON_PARTS`), `engine_lease.py` (`runtime-data/qwen3`, `/omnivoice`).
+- `kokoro_env.py`, `nltk_store.py`, `spacy_store.py`, `maintenance.py` (`CATALOG`, `PROTECTED_RELATIVE` naming `scripts`,
+  `files/tests`, `config.toml`), `long_paths.py` (probe folder), `omnivoice_runtime.py` (`runtime_dir`, `parent_venv_dir`,
+  `engine_venv_dir`, receipts, `set_aside_root`, `wheel_cache_dir`).
+- **Marker walk-ups for a folder holding both `scripts/` and `files/`**: `kokoro_synth.py` l.32-38, `chatterbox_synth.py`
+  l.62-66, `qwen3_runtime.repo_root` l.124-129. They silently fall back to `parents[2]` and will be wrong once `scripts/`
+  is gone; `omnivoice_runtime.repo_root` and `model_assets` delegate to `qwen3_runtime.repo_root`.
+- The Hugging Face cache path `files/runtime-data/models/huggingface` is computed in seven places
+  (`bootstrap._configure_hf_cache`, `launcher._configure_hf_cache`, `kokoro_synth`, `chatterbox_synth`,
+  `optional_setup_health.probe_environment`, `model_assets.hf_hub_root`, `chatterbox_env`).
+- `config.DEFAULT_ENTRY_POINT = "scripts/launcher.py"` and `config.toml` `entry_point` are validated as an existing file
+  (`config.project_entry_point`).
+
+### 5.3 Layering
+
+- Eight `shared/` modules import `tts`: `bootstrap`, `engine_env`, `engine_policy`, `optional_setup_protocol`,
+  `release`, `venv_layout` (`tts.engines.registry`), `optional_setup_client` (`tts.optional_setup`) and
+  `optional_setup_protocol` (`tts.qwen3_process`). The engine registry is stdlib-only provisioning data; it belongs to
+  `act.runtime`, which removes the inversion.
+- Tool packages never import `tts` (a test pins it): `mp3`, `m4b`, `artwork` import only `shared` and `artwork`.
+  M4B tools share `m4b/*.py`; Maker and Editor share `artwork/m4b_artwork*.py`; MP3 shares `artwork/mp3_artwork.py`.
+
+### 5.4 Mixed-responsibility modules (largest first)
+
+`shared/bootstrap.py` 5,035 (stage-1 setup, repair, launch, Kokoro/Chatterbox migration, long paths, first-run UI glue,
+legacy layouts); `tts/epub2tts_gui.py` 4,615 (panel, queue, dispatch to every engine, Qwen3/Chatterbox setup UI);
+`artwork/cover_resizer.py` 4,052 (panel, browser, planning, processing); `mp3/mp3_tool.py` 3,469; `shared/job_control.py`
+2,969; `shared/job_ui.py` 2,956; `shared/child_ownership.py` 2,820; `m4b/metadata/m4b_metadata_editor.py` 2,796;
+`m4b/maker/m4b_maker.py` 2,769; `m4b/converter/m4b_converter.py` 2,704; `shared/importing.py` 2,372;
+`tts/omnivoice_runtime.py` 1,844 (includes nested/legacy/set-aside layouts); `tts/qwen3_runtime.py` 1,653 (shared
+helpers mixed with Qwen3); `shared/optional_setup_protocol.py` 1,506. Decomposition is justified only where
+responsibilities are genuinely mixed (bootstrap, the TTS panel, the qwen3 infrastructure modules, cover_resizer); size
+alone is not a reason (no arbitrary file-size limits).
+
+### 5.5 Bundled production assets and runtime data
+
+Located from `__file__` (move with their module): `shared/python-downloads.json` (but stage 0 hardcodes its path),
+`tts/omnivoice_manifest.json` (also named as a repo-relative string in `registry.OMNIVOICE.model_manifest`),
+`tts/data/clone_references.json`, `tts/speech/data/{glossary.default,lexicon,modes,units}.json`,
+`tts/data/bundled_clone_transcripts.json` (Qwen3 only). Repo-relative: the reference recordings
+`files/Cloned-Voice-Uploads/<Engine>/*.wav` (`voice_registry.REFERENCE_DIRECTORY`, `clone_references.Entry.parts`) and
+the engine projects. No icons or images are read by production code. `files/voice-previews/` and
+`files/UI-Tool-Screenshots/` are developer/README assets, never read by the app (README images use commit-pinned URLs,
+so moving files does not break them). `files/Dockerfile` is the upstream epub2tts Dockerfile, unreferenced and stale.
+
+### 5.6 Release packaging (`shared/release.py`, 738 lines, developer-only)
+
+Builds from Git blobs of one commit (never the working tree). `ROOT_FILES = (README.md, config.toml, LICENSE,
+pyproject.toml, uv.lock)`; `PACKAGED_TREE = "scripts"`; `VERSION_FILE = scripts/shared/version.py`; 18 exact
+`REFERENCE_ASSETS` WAVs; `ENGINE_PROJECT_FILES` from the registry; `DEVELOPER_ONLY_SCRIPTS` = `release.py`,
+`generate_voice_samples.py`; never-packaged environment folder names from `registry.TABLES.environment_folders`;
+`.bat`/`.cmd` written CRLF and the build refuses unless `.gitattributes` says so; `_refuse_developer_mode` on the
+`config.toml` blob; `DIST_DIR = REPO_ROOT/"dist"`, candidates in `dist/candidates/<tag>-<commit12>/`, `promote` to
+`dist/AudiobookTool-<tag>/` by one non-replacing rename. Tests: `test_release_packaging.py` (1,865 lines),
+`test_release_installer.py` (484).
+
+### 5.7 Verification tooling dependencies
+
+- `pytest.ini`: `addopts = --disable-plugin-autoload`, `testpaths = files/tests`, `norecursedirs` = pytest defaults plus
+  `dev-work runtime-data Archives` (they hold historical test copies; collecting from the root once gave 158 import
+  mismatches). Pinned by `test_dev_work_isolation.py`.
+- `files/tests/conftest.py` (1,240 lines): inserts `scripts/` into `sys.path`; installs `routine_effects` (which loads
+  `files/dev-work/verification-gate/helpers/routine_context.py` **by path** — tests depend on the gate folder),
+  `cache_sandbox`, `gate_session_probe`; collection reconciliation; production-state write guard (fingerprints real
+  `.venv`, receipts, settings, logs, `files/bin`, Qwen3/OmniVoice environments); autouse `_no_real_provisioning`,
+  `_no_real_qwen3_install` (imports Qwen3 modules — breaks when they go), `_no_real_long_path_change`.
+- `verify.py` (3,189 lines) hardcodes `scripts`, `files/tests`, `pytest.ini`, `config.toml`, root `pyproject.toml`,
+  `coverage.json`, `verification.json` (11 `required_self_tests`), `guarded_groups.json`, `files/dev-work/feature-map/`,
+  the active plan path, and `scripts/tts/engines/{chatterbox,qwen3}/` in its `locks` group. `coverage.json` carries a
+  per-source-file review stamp for every application file, so every source move or edit needs restamping.
+
+### 5.8 Shared infrastructure hidden in `qwen3_*` modules (critical)
+
+These four modules carry code OmniVoice, Kokoro's host and the setup pipeline need. **Deleting them wholesale breaks
+retained features.** They are split first (P01-B).
+
+| Module | Shared content | Retained consumers |
+|---|---|---|
+| `tts/qwen3_process.py` (639) | `ProcessJob` (Windows Job Object), `spawn`, `end_group`, `leader_exited`, `hand_over`, `release`, `kill_tree`, `end_unadmitted`, `JobEnd`, `ContainmentUnavailable` | `omnivoice_synth.py:66`, `local_engine_host.py:343,426,674` (Kokoro), `optional_setup_protocol.py:1162`, gate `qualification/common.py:185` |
+| `tts/qwen3_runtime.py` (1,653) | `repo_root`, `FileLock`, `MachineGuard` (OmniVoice subclasses it), `GpuInfo`/`detect_gpu`, `format_bytes`, `sha256_file`, `scrubbed_path`, `shown_path`, `is_link`, `remove_entry`, `check_relative_name`, `setup_lock_path` | `omnivoice_runtime.py:71`, `omnivoice_setup.py:58`, `model_assets.py:37`, `optional_setup*.py`, `voice_install.py`, `epub2tts_gui.py`, `record_access.py`, `engine_lease.py`, `bootstrap.py` |
+| `tts/qwen3_setup.py` (1,376) | `download_file`, `run_command`, `InstallLock`, `SetupCancelled`, `SetupError`, `free_bytes`, `hub_url`, `DISK_MARGIN_BYTES`, `Progress`, `_check_cancel` | `omnivoice_setup.py:59`, `optional_setup_acquire.py`, `optional_setup_health.py`, `optional_setup.py` |
+| `tts/qwen3_synth.py` (948) | The engine-neutral planner, assembly, encode and publication: `plan_chunks`, `assemble`, `encode_mp3`, `publish_mp3`, `validate_chunk_audio`, `parse_event`, `Chunk`, `AssemblyError`, `chunk_source_spans` | `omnivoice_synth.py:67` (`_local`), `epub2tts_gui.py`, `generate_voice_samples.py` |
+
+Tests named `test_qwen3_process.py`, `test_qwen3_lifecycle_locks.py`, and parts of `test_qwen3_runtime.py`,
+`test_qwen3_setup.py`, `test_qwen3_synth.py`, `test_qwen3_environment_layout.py` protect this shared code and must be
+split and kept, not deleted. `files/tests/job_kernel_standin.py` (the Windows kernel stand-in for `ProcessJob`) stays.
+
+---
+
+## 6. Source-grounded relocation and ownership map
+
+Legend: **R** retain (move as is), **M** relocate with mechanical import edits, **D** decompose, **C** consolidate into
+another module, **X** retire (confirmed dead or retired-engine-only), **I** investigate before removal. "→" gives the
+target under `src/act/`. Phase = when it happens.
+
+### 6.1 Application shell — `act/`, `act/app/`
+
+| Source | Action | Target | Phase |
+|---|---|---|---|
+| `scripts/launcher.py` (1,195) | M, then D | `app/launcher.py` (window, sidebar, `TOOLS`, navigation); process start-up (HF cache env, no-window guard, signal and fatal-diagnostic set-up) → `app/startup.py` only if P05-F shows it is separable; `act/__main__.py` is the GUI entry | P04, P05-F |
+| `shared/version.py` | M | `act/__init__.py` exposes `__version__` from `core/version.py` (one source) | P04 |
+
+### 6.2 `act/core/` — jobs, settings, importing, workspace, paths
+
+| Source | Action | Target |
+|---|---|---|
+| `shared/paths.py`, `config.py`, `settings.py`, `logging_setup.py`, `version.py` | M (P04), C (P05-A: one path authority) | `core/paths.py`, `core/config.py`, `core/settings.py`, `core/logging_setup.py`, `core/version.py` |
+| `shared/cancellation.py`, `job_control.py` | M | `core/cancellation.py`, `core/jobs.py` (D only if P05-C justifies) |
+| `shared/importing.py`, `import_coordination.py`, `source_readback.py` | M | `core/importing/` (three modules) |
+| `shared/book_workspace.py` | M | `core/book_workspace.py` |
+| `shared/output_paths.py`, `numbering.py`, `work_area.py` | M | `core/output_paths.py`, `core/numbering.py`, `core/work_area.py` |
+| `m4b/m4b_numbering.py` (compatibility re-export of `shared/numbering.py`) | X | callers import `core.numbering` (P04) |
+
+### 6.3 `act/media/` — FFmpeg, metadata, artwork, M4B processing
+
+| Source | Action | Target |
+|---|---|---|
+| `shared/ffmpeg_health.py`, `ffmpeg_portable.py`, `ffmpeg_utils.py`, `macho.py` | M; P05-A removes their private root derivation | `media/ffmpeg/` (`health.py`, `portable.py`, `utils.py`, `macho.py`) |
+| `shared/metadata.py`, `image_capabilities.py` | M | `media/metadata.py`, `media/image_capabilities.py` |
+| `artwork/m4b_artwork.py`, `artwork/mp3_artwork.py` | M | `media/artwork/m4b.py`, `media/artwork/mp3.py` |
+| `m4b/m4b_probe.py`, `m4b_commands.py`, `m4b_execution.py`, `m4b_continuous.py`, `m4b_chapters.py`, `m4b_nero.py`, `m4b_naming.py`, `m4b_winaudio.py` | M | `media/m4b/` (shared by Converter, Maker, Editor) |
+| `m4b/m4b_staging.py`, `m4b_preparation.py` | M, I | `media/m4b/staging.py`, `media/m4b/preparation.py`; P05-D decides whether staging belongs with `core` publication |
+| `tts/ffmpeg_watch.py`, `tts/disk_assembly.py`, `tts/audio_tail.py` | R in TTS (Edge/narration-specific) | `features/tts/audio/` |
+
+### 6.4 `act/runtime/` — bootstrap, provisioning, environments, processes, maintenance
+
+| Source | Action | Target | Phase |
+|---|---|---|---|
+| `shared/bootstrap.py` (5,035) | X (retired-engine and migration parts, P01/P02), M (P04), D (P05-B) | `runtime/bootstrap/` — candidate split: `launch.py` (fast path, `--venv-check`, `--launch-only`, GUI start), `base_env.py` (sync, health, receipts, import proof), `repair.py` (`VenvReplacement`, interrupted-repair recovery), `first_run.py` (first-run window glue), `engines.py` (Kokoro readiness at launch), `__main__.py` (CLI); exact split decided by P05-B | P01-P05 |
+| `shared/bootstrap_host.ps1`, `bootstrap_host_fallback.cmd`, `bootstrap_host_macos.sh`, `python-downloads.json` | M; literals re-pointed to `env/` (P03) | `runtime/stage0/` | P03, P04 |
+| `shared/uv_runner.py`, `engine_env.py`, `kokoro_env.py`, `venv_integrity.py`, `app_python.py` | M; `app_python` shrinks to the managed resolver (P02) | `runtime/env/` (`uv.py`, `engine_env.py`, `kokoro_env.py`, `integrity.py`, `python.py`) | P02-P04 |
+| `tts/engines/registry.py` | M (fixes the `shared`→`tts` inversion) | `runtime/engines.py` | P04 (P01 trims it) |
+| `shared/venv_layout.py` (322) | X after nested/sibling retirement, keeping only what the current repair transaction needs (I) | folded into `runtime/env/` or removed | P02 |
+| `shared/legacy_cleanup.py` (406) | X | — (with the "Remove Earlier-Version Files…" control; D-90-2) | P02 |
+| `shared/engine_lease.py` (303) | D (P01-E: Qwen3-centred lock folder → engine-neutral `files/runtime-data/locks/`) then M | `runtime/env/leases.py` | P01, P04 |
+| `shared/record_access.py` | M | `runtime/env/records.py` | P04 |
+| `tts/qwen3_process.py` (shared part) | C (P01-B) then M | `runtime/process/job.py` (Job Object, spawn, end/kill) | P01, P04 |
+| `shared/child_ownership.py`, `child_entry.py`, `child_guardian.py`, `child_launch.py`, `subprocess_utils.py` | M | `runtime/process/` (`ownership.py`, `entry.py`, `guardian.py`, `launch_gate.py`, `subprocess_utils.py`) | P04 |
+| `shared/close_terminal.py` | M | `runtime/macos/close_terminal.py` (the `.command` names it) | P04 |
+| `shared/long_paths.py`, `espeak_data.py`, `nltk_store.py`, `spacy_store.py` | M; long-path limits re-measured | `runtime/long_paths.py`, `runtime/assets/{espeak_data,nltk_store,spacy_store}.py` | P03, P04 |
+| `shared/maintenance.py`, `cleanup_state.py`, `cleanup_worker.py` (Clear Downloaded Data) | M; catalog, protected list and marker change together | `runtime/maintenance/` | P04 |
+| `shared/optional_setup_protocol.py`, `optional_setup_client.py`; `tts/optional_setup.py`, `optional_setup_acquire.py`, `optional_setup_health.py`, `optional_setup_lifecycle.py`, `optional_setup_worker.py` | X Qwen3/Chatterbox parts (P01); M | `runtime/setup/` (`protocol.py`, `client.py`, `planner.py`, `acquire.py`, `health.py`, `lifecycle.py`, `worker.py`) | P01, P04 |
+| `tts/model_assets.py` | X Chatterbox parts; M | `runtime/setup/model_assets.py` | P01, P04 |
+| `tts/qwen3_runtime.py`, `qwen3_setup.py` (shared parts) | C (P01-B) | `runtime/support.py` (FileLock, MachineGuard base, GPU probe, hashing, PATH scrub, display/link helpers), `runtime/setup/downloads.py` (download_file, run_command, SetupCancelled/SetupError, free_bytes, Progress) | P01 |
+| `shared/engine_policy.py` | M (becomes trivial; I: fold into `runtime/engines.py` if nothing platform-specific remains) | `runtime/engines.py` | P01, P04 |
+| `shared/release.py` | M to developer tools | `files/dev-tools/release.py` (imports `act` via an explicit `src` path) | P04 |
+
+Names are provisional where marked "candidate"; the implementing checkpoint refines them from the code and records the
+final names in the Feature Map.
+
+### 6.5 `act/ui/` — reusable GUI
+
+| Source | Action | Target |
+|---|---|---|
+| `shared/appearance.py`, `ui_theme.py` | M | `ui/appearance.py`, `ui/theme.py` |
+| `shared/job_ui.py` (2,956), `book_workspace_ui.py` | M | `ui/job_ui.py`, `ui/book_workspace_ui.py` |
+| `shared/preferences_ui.py` | M (loses the Earlier-Version control in P02) | `ui/preferences.py` |
+| `shared/optional_setup_panel.py` | M | `ui/setup_panel.py` (used by first run and Install & Continue) |
+| `artwork/m4b_artwork_ui.py` | M | `ui/artwork_picker.py` (Maker and Editor) |
+
+### 6.6 `act/features/`
+
+| Feature | Sources | Target |
+|---|---|---|
+| `cover_image/` (P06 pilot) | `artwork/cover_resizer.py` (4,052) | `features/cover_image/panel.py` + split of browser/planning/processing where P06-A shows clear seams |
+| `mp3/` | `mp3/mp3_tool.py`, `mp3_workflow.py`, `mp3_plan.py`, `mp3_processing.py` | `features/mp3/{panel,workflow,plan,processing}.py` |
+| `m4b_converter/` | `m4b/converter/{m4b_converter,m4b_plan,m4b_destinations,m4b_metadata}.py` | `features/m4b_converter/{panel,plan,destinations,metadata}.py` |
+| `m4b_maker/` | `m4b/maker/{m4b_maker,_workflow,_plan,_batch,_processing}.py` | `features/m4b_maker/{panel,workflow,plan,batch,processing}.py` |
+| `m4b_metadata/` | `m4b/metadata/{m4b_metadata_editor,_workflow,_plan,_batch,_processing}.py` | `features/m4b_metadata/{panel,workflow,plan,batch,processing}.py` |
+| `tts/` | `tts/epub2tts_gui.py` (4,615, D in P06-F: panel vs queue/dispatch), `voice_registry.py`, `voice_install.py`, `output_names.py`, `publication.py`, `worker_limits.py`, `pdf_extractor.py`, `speech/` (+`data/`) | `features/tts/` (`panel.py` keeps the GPL provenance notice of `epub2tts_gui`), `voices.py`, `voice_install.py`, `output_names.py`, `publication.py`, `worker_limits.py`, `pdf_extractor.py`, `speech/` |
+| `tts/` Edge | `batch_convert.py`, `edge_failures.py`, `edge_requests.py`, `epub2tts_edge/` | `features/tts/edge/` |
+| `tts/` local engines | `kokoro_synth.py`, `local_engine_host.py`, `local_engine_worker.py`, `omnivoice_runtime.py`, `omnivoice_synth.py`, `omnivoice_setup.py`, `omnivoice_worker.py`, `omnivoice_manifest.json`, `clone_references.py`, `data/clone_references.json`; shared part of `qwen3_synth.py` (P01-B) | `features/tts/engines/` (`kokoro.py`, `local_host.py`, `local_worker.py`, `omnivoice/{runtime,synth,setup,worker}.py` + `manifest.json`, `clone_references.py` + `clone_references.json`, `local_synthesis.py`) |
+| Reference recordings | `files/Cloned-Voice-Uploads/OmniVoice/*.wav` (6, tracked by exact name) | `act/resources/voices/omnivoice/` (shipped inside `src/`; the release allowlist then needs no separate asset list) |
+| Developer-only TTS | `tts/generate_voice_samples.py`, `tts/quality_corpus.py` (I: also used by tests and dev tools) | `files/dev-tools/` (P04-E); `quality_corpus` moves with whichever side still needs it |
+
+### 6.7 Retire list (confirmed vs. to investigate)
+
+**Confirmed dead / retired-engine-only (X):** `shared/chatterbox_env.py`, `tts/chatterbox_synth.py`,
+`tts/qwen3_worker.py`, `qwen3_wheels.py`, `qwen3_clone_setup.py`, `qwen3_clone_setup_ui.py`, `qwen3_install_ui.py`,
+`qwen3_models.json`, `tts/data/bundled_clone_transcripts.json`, `tts/engines/{chatterbox,qwen3}/` (projects and locks),
+the Qwen3-only remainder of `qwen3_runtime.py`/`qwen3_setup.py`/`qwen3_synth.py` after P01-B, `files/Cloned-Voice-Uploads/
+{Chatterbox,Qwen3}/` (12 WAVs), 14 retired voice previews, the Qwen3/Chatterbox dev tools (section 7.4),
+`shared/legacy_cleanup.py` (P02), the `scripts/Universal` stale-layout notice (`bootstrap.py` ~l.4746-4810,
+`launcher.present_startup_notice`), `m4b/m4b_numbering.py`, `files/Dockerfile`.
+
+**Investigate before removal (I):** `shared/venv_layout.py` (what survives once nested/sibling layouts go);
+`shared/engine_policy.py` (anything platform-specific left?); `tts/audio_tail.py` comment about the Qwen3 Aiden burst
+(is the policy itself engine-neutral? keep unless proven Qwen3-only); `quality_corpus.STRUCTURAL_STRESS_CHATTERBOX`;
+speech golden corpora `.jsonl` entries naming the retired routes; `files/dev-tools/omnivoice_p1*.py` (a historical
+OmniVoice Phase 1 tool that imports Qwen3 modules: archive or delete); `files/codex-summary-for-remote-access/`
+(historical: move to `files/documentation-history/` in P07); the owner's untracked `scripts/project-status.py`
+(owner's file; D-90-4).
+
+---
+
+## 7. Engine removal inventory and boundaries
+
+### 7.1 What goes
+
+- **Qwen3-TTS**: 8 voices (CustomVoice Aiden and Ryan; cloned Female 1-2, Male 1-4), components `qwen3-customvoice` and
+  `qwen3-base`, `.venv-engines/qwen3`, models `files/runtime-data/models/qwen3-tts` (in new installs), the clone
+  transcript bundle and its developer workflow, `developer_mode`, the Qwen3 machine guard name, the CUDA install of its
+  torch 2.10.0+cu128.
+- **Chatterbox Turbo**: 6 cloned voices, component `chatterbox`, `.venv-engines/chatterbox`, its model set
+  (`model_assets.CHATTERBOX_*`), its install-depth rule (`long_paths.CHATTERBOX_*`, `chatterbox_env.install_depth_problem`),
+  the move-out-of-base migration, the local-worker adapter (`local_engine_worker.ChatterboxAdapter`).
+- About 3,700 lines of exclusive production modules (`chatterbox_env`, `chatterbox_synth`, `qwen3_worker`,
+  `qwen3_wheels`, `qwen3_clone_setup(_ui)`, `qwen3_install_ui`) plus the Qwen3-only remainder of the four `qwen3_*`
+  infrastructure modules and the branches in about 30 mixed files; 33 test modules named for the retired engines (about
+  18,800 lines), of which six protect shared infrastructure and are split rather than deleted; 15 developer tools; 12
+  reference WAVs; 14 voice previews; 10 `coverage.json` feature ids.
+
+### 7.2 What stays (boundary)
+
+- **OmniVoice's clone mechanism**: `clone_references.py` and `clone_references.json` trimmed to the 6 `omnivoice`
+  entries (`load()` requires `len(entries) == len(voice_registry.VOICE_REFERENCES)`, both shrink 18 → 6; drop
+  `TEXT_ELSEWHERE`); the 6 OmniVoice WAVs.
+- **The CUDA 12.8 index** (OmniVoice's torch 2.8.0+cu128). **The one-machine GPU mutex** (`MachineGuard` base; OmniVoice's
+  `AudiobookCreationTool-OmniVoice-ModelGuard-v1`). **The setup lock every optional install takes** (re-homed in P01-E).
+- Kokoro's local-engine worker, Job Object and runtime-use lock; Edge's concurrency.
+- The shared containment, download and synthesis-assembly code (section 5.8), under neutral names.
+
+### 7.3 Mixed production files to edit (P01-C/D/E)
+
+`tts/engines/registry.py` (QWEN3/CHATTERBOX definitions; nested/sibling fields), `shared/engine_policy.py`,
+`tts/voice_registry.py` (rows, presets, group labels, `REFERENCE_FOLDERS`/`REFERENCE_RECORDINGS`/`VOICE_REFERENCES`),
+`tts/voice_install.py`, `tts/local_engine_host.py` (`WORKER_EVERYWHERE`, `isolation_enabled`), `tts/local_engine_worker.py`,
+`tts/model_assets.py`, `tts/optional_setup*.py`, `shared/optional_setup_protocol.py` (5 → 2 components: Kokoro,
+OmniVoice), `shared/optional_setup_client.py`, `shared/bootstrap.py` (Chatterbox suite ~l.1522-1686, Qwen3 lease wording
+~l.2059-2129, first-run notes, `_check_chatterbox_engine`), `shared/venv_layout.py`, `shared/engine_lease.py`,
+`shared/maintenance.py`/`cleanup_worker.py`/`preferences_ui.py` (wording and lease), `shared/long_paths.py`,
+`shared/release.py` (18 → 6 WAVs; `_refuse_developer_mode`), `shared/config.py` and `config.toml` (`developer_mode`),
+`tts/epub2tts_gui.py` (Qwen3 setup row and disclosure, Chatterbox status, `convert_with_qwen3`/`convert_with_chatterbox`,
+`ITEM_STOP_S`, `voice_readiness`; the layout is measured against the Qwen3 disclosure — ACT72-058 — so layout tests need
+care), `tts/generate_voice_samples.py`, `tts/worker_limits.py`, `tts/speech/profiles.py`, `speech/glossary.py`,
+`speech/data/modes.json`, `tts/quality_corpus.py`, `scripts/launcher.py` (`WINDOWS_TTS_DESCRIPTION` names only Kokoro,
+Chatterbox and Qwen3 — after removal one description, "Edge TTS or the local Kokoro and OmniVoice voices", serves both
+platforms), READMEs, `.gitignore` (reference-WAV allowlist, `.venv-qwen3` lines), `.gitattributes` (the
+`scripts/tts/data/*.json` LF rule follows the move).
+
+The base `pyproject.toml`/`uv.lock` contain **no** retired-engine-only dependencies (Phase 5C/5D already moved them out);
+only a comment changes. Engine locks for Qwen3/Chatterbox go with their projects.
+
+### 7.4 Tests, developer tools, gate
+
+- **Delete (exclusive)**: `test_chatterbox_*` (17), `chatterbox_wheel.py`, `test_qwen3_{calm_harness,clone_setup,gui,
+  install_ui,nested_adoption,packaging,transcript_review,uv_project,worker}.py`, `test_qwen_evaluation.py`,
+  `test_bundled_clone_transcripts.py`, `test_clone_transcript_{bundle,extract}.py`, goldens `golden/speech/{chatterbox,
+  qwen3}.json` (plus their `MANIFEST.json`/`g1-verdicts.json` entries).
+- **Split and keep**: `test_qwen3_process.py`, `test_qwen3_lifecycle_locks.py`, `test_qwen3_runtime.py`,
+  `test_qwen3_setup.py`, `test_qwen3_synth.py`, `test_qwen3_environment_layout.py` (renamed with the shared modules).
+- **Edit (mixed)**: about 100 modules mention the retired engines (largest: `test_engine_policy`, `test_voice_labels`,
+  `test_voice_previews`, `test_optional_tts_setup`, `test_optional_setup_acquisition`, `test_omnivoice_layout`,
+  `test_tts_voice_states_layout`, `test_tts_final_tail`, `test_clone_references`, `test_reference_directory`,
+  `test_cleanup_engine_lease`, `test_suite_isolation`, `test_release_packaging`, `test_release_installer`,
+  `test_long_paths`, `test_layout_canary`, `test_dependency_locks`, `test_developer_mode` (mostly retired)); `conftest.py`
+  (`_no_real_qwen3_install`, `chatterbox_in_process_worker`, Qwen3 guarded paths); `routine_effects.MODEL_LIBRARIES`.
+- **Dev tools to delete**: `chatterbox_colon_matrix.py`, `clone_transcript_{bundle,extract}.py`,
+  `qwen3_calm_{experiment,venv_tools,worker}.py`, `qwen3_transcript_review.py`, `qwen_eval_*` (8 files).
+  **Edit**: `voice_previews.py`, `speech_ab.py`, `speech_characterization.py`, `omnivoice_p4_acceptance.py`,
+  `engine_python.py`, `macos_p4a_omnivoice*.py`.
+- **Gate**: 10 retired `coverage.json` features; `qualification/optional_engines.py` (half of it), `journeys/setup.py`
+  `CHOICES`, `journeys/inventory.py` engine families, `helpers/scenario_semantics.py`, `verification.json` skip rules.
+  Most of this is retired outright in P01-A rather than edited (section 10).
+
+### 7.5 Invalid and retired voice identifiers
+
+The selected voice is **not persisted** across sessions (`epub2tts_gui.py` initialises it from `default_voice_label()`;
+`settings.json` holds directory memory only; `config.toml` has no voice key). Voice identities appear in a run's frozen
+snapshot, output names, `batch_convert.py --speaker` (Edge only) and developer files. Today
+`epub2tts_gui._on_voice_selected` (~l.1968) **substitutes the default voice**, with a log line, for a voice whose engine
+is not offered (the macOS stale-selection case); `get_voice()` returns `None` for an unknown label and Start refuses an
+unavailable voice (`test_tts_preparation::test_a_voice_made_unavailable_while_preparing_stops_the_run_before_synthesis`).
+
+P01 rule: an unknown or retired voice identity (label or `(backend, voice_id)`) is **refused with a clear message at
+Start and at any entry point that accepts one; never substituted**. After removal every registered engine is offered on
+both platforms, so the substitution branch becomes unreachable and is removed rather than kept as a silent fallback.
+`engine_policy.is_offered`/`not_offered_message` must tolerate an unregistered key (P01-E checks it). A regression test
+covers a retired identity (for example `("qwen3", "qwen3-aiden")`) being refused. P01 does **not** add cleanup of
+retired engines in earlier installs (owner policy, section 2).
+
+---
+
+## 8. Environment and installation architecture
+
+### 8.1 Target layout and ownership
+
+| Path | Holds | Owned by | Tracked |
+|---|---|---|---|
+| `env/pyproject.toml`, `env/uv.lock` | Base environment project (29 Windows / 28 macOS packages; `package = false`; pytest in the `dev` group) | Developers | yes |
+| `env/projects/kokoro/`, `env/projects/omnivoice/` | Engine projects and locks (Kokoro 99/97 packages; OmniVoice 88 Windows with torch 2.8.0+cu128, 86 macOS) | Developers | yes |
+| `env/.venv/` | Base environment, built by `uv sync --locked` of `env/` | bootstrap | no |
+| `env/.venv-engines/<engine>/` | Kokoro and OmniVoice environments (`UV_PROJECT_ENVIRONMENT` pointed here); never inside the base environment | engine installers | no |
+| `env/python/` | uv-managed CPython 3.12.15 (`UV_PYTHON_INSTALL_DIR`) | stage 0 | no |
+| `env/uv/` | pinned `uv(.exe)`, its confined home (`home/`), scratch (`t/`) | stage 0 / `uv_runner` | no |
+| `env/cache/` | uv package cache (`UV_CACHE_DIR`) and the verified Python archive mirror (today `uv/mirror`) | `uv_runner` | no |
+| `files/runtime-data/` | settings, logs, models (Kokoro, OmniVoice, spaCy, NLTK, HF hub), locks, maintenance state | app | no |
+| `files/bin/` | portable FFmpeg | app | no |
+
+Rules carried forward: no system Python; explicit download consent; pinned identities and hashes; independent base,
+Kokoro and OmniVoice environments with independent install and targeted repair; receipts only after the RECORD check and
+the import/engine proof; current-version interruption recovery (`VenvReplacement`: `.venv.replaced`/`.venv.discarded`
+under `env/`); engine runtime-use locks; healthy installs launch offline; installed environments are **not** assumed
+portable when their location or interpreter home changes (the existing foreign-base-Python check and repair route stay).
+
+### 8.2 What P02 retires and what stays
+
+| Retire (P02) | Keep |
+|---|---|
+| Legacy interpreter `files/runtime-data/python` (`app_python.LEGACY_*`, `bootstrap.LEGACY_APP_PYTHON`, `optional_setup_protocol.APP_PYTHON_PARTS`, `venv_integrity.APP_PYTHON_PARTS`, `cleanup_state.app_base_python` legacy branch) | Managed-interpreter resolver and `owner_of_home` (copied-folder detection, `venv_integrity.foreign_base_python`) |
+| pip-era recognition (`assess_venv_health` "legacy-environment", `in_place_sync_problem` legacy parts, requirements-state migration) | `uv_runner.built_by_uv` as a "built by this app" check |
+| Move Kokoro/Chatterbox out of an earlier base (`migrate_kokoro_out_of_base`, `_move_engines_out_of_base`, `kokoro_env.base_carries_kokoro`) | Kokoro's current build, repair, kept spaCy wheel install and runtime lock |
+| Nested `.venv/engines/*`, sibling `.venv-omnivoice`/`.venv-qwen3`, set-aside retirement (`venv_layout` engines concept, `registry` `nested_environment`/`sibling_environment`/`legacy_environments`, `omnivoice_runtime` nested/legacy receipts and `assess_legacy`, `omnivoice_setup.retire_nested`/`retire_legacy`, `engine_env.retire`, `bootstrap._carry_held_environments`) | `omnivoice_runtime.venv_dir()` returning the canonical path; OmniVoice adopt/repair of its own environment; a foreign folder at the engine path handled safely (I: retire to set-aside vs. refuse — P02-C decides, never delete unknown data) |
+| `legacy_cleanup.py` and Preferences' "Remove Earlier-Version Files…" (D-90-2) | Clear Downloaded Data (closed four-id catalog, post-exit helper) |
+| Mandatory offline-first gating: offline sync before consent, `OFFLINE_MISSING_MARKERS` as a gate, kept-wheel-only paths, "repair needs the cache" logic | The package cache as an efficiency (online sync uses it), consent before every download, offline launch of a healthy install |
+| `scripts/Universal` stale-layout notice | — |
+
+### 8.3 Unresolved technical questions (P03 resolves them by experiment, not assumption)
+
+1. **uv project discovery with nested projects.** `env/projects/kokoro/pyproject.toml` sits below `env/pyproject.toml`.
+   uv treats a parent as a workspace root only when it declares `[tool.uv.workspace]`, which the base project does not;
+   P03-A confirms with `uv lock --check` on all three projects (offline) and `uv sync --locked --dry-run` that each
+   project resolves independently and the locks are unchanged after the move.
+2. **Lock identity.** Moving a `pyproject.toml`/`uv.lock` pair changes `uv_runner.lock_identity`/receipt identity inputs
+   if they include paths; receipts must change only where intended (fresh installs rebuild anyway).
+3. **Path depth.** `env\` adds 4 characters to every environment path; managed Python moves from
+   `files\runtime-data\uv\python` to `env\python` (shorter). The empirical constants (`bootstrap.DEEPEST_FILE_CHARS` 172,
+   `DEEPEST_NATIVE_LIBRARY_CHARS` 136, OmniVoice 176/140, duplicated in `long_paths.py` and `omnivoice_runtime.py`) are
+   re-measured on real installs, and README's path-length section updated.
+4. **Stage-0 result file.** Windows writes a root-relative interpreter path, macOS an absolute one; both move to
+   `env/python/…`. Keep `files/temp/bootstrap/selected-python.txt` (ignored scratch) unless P03 finds a reason to move it.
+5. **macOS optional-setup interpreter-chain check** (`optional_setup_protocol._venv_link_problem`) hardcodes `.venv/bin`
+   and the managed path; it must follow, or the setup worker refuses to run on a Mac.
+6. **The owner's canonical checkout transition.** It holds a 14 GB v0.8.1-era `.venv` (with nested Qwen3/OmniVoice),
+   `.venv-engines/{chatterbox,kokoro}` (4.1 GB), `files/runtime-data/uv` (229 MB), `uvc` (2.2 GB) and 11 GB of models
+   (including `qwen3-tts`). v0.9.0 builds fresh environments in `env/`; the old folders are no longer used. Deleting them,
+   and the Qwen3 models, is the owner's decision (D-90-3); check free space before building `env/` (Kokoro about 2 GB,
+   OmniVoice about 3.7 GB download on Windows).
+
+---
+
+## 9. Protected application behaviour and regression inventory
+
+### 9.1 Protected behaviour (must not regress)
+
+Everything in the Feature Map except the retired engines, in particular: the 3,282-track / 13-book MP3 workload and MP3
+preparation responsiveness; large M4B Maker workloads; background preparation with a responsive Tk loop; every
+metadata, artwork and chapter-boundary behaviour; existing narration voices, timing presets and speech preparation;
+Pause, Resume, Cancel and Retry Failed; process containment and shutdown; source preservation; safe output reservation
+and publication; M4B metadata editing without re-encoding; Cover Image; Windows and macOS UI behaviour (920x600 /
+1024x800 fit, Aqua roles, Dark mode); the accepted v0.8.2 corrections A–D, APP-1 and APP-2.
+
+### 9.2 Key protective tests (keep, relocate with their subject, never weaken)
+
+| Area | Tests (module::test) |
+|---|---|
+| 13-book MP3 workload | `test_mp3_preparation.py::test_the_owners_13_book_workload_stays_responsive_and_freezes_exactly_what_was_entered[write_id3_tags/combine_mp3s]`, `::test_cancel_while_the_owners_13_book_workload_is_prepared_starts_nothing[...]` (press < 0.5 s, Tk gap < 1.0 s, 3,282 tracks frozen, one run reserved, sources unchanged) |
+| Preparation responsiveness | `test_mp3_preparation.py` (heartbeat, cancel/close during preparation, repeated presses, failed/unstartable workers); `test_mp3_adoption_lifecycle.py`; `test_mp3_cp1_remediation.py`; `test_import_readback.py` (20,000 Books, 6,000-row Select All); `test_m4b_preparation.py` (records `press_ms`, `max_gap_ms`, `p95_gap_ms`); `test_cover_preparation.py` |
+| Tk discipline | `test_tk_teardown_on_main_thread.py`, `test_tk_finalisation.py`, `test_root_lifetime.py`, the main-thread checks in `test_cover_browser.py`, `test_cover_jobs.py` |
+| Jobs | `test_job_control.py`, `test_job_controller.py`, `test_cancel_semantics.py`, `test_book_retry.py`, `test_m4b_retry.py`, `test_mp3_hardening.py`, `test_book_numbering.py`, `test_ffmpeg_cancel.py`, `test_metadata_remux_cancel.py`, `test_edge_cli_m4b_interrupt.py`, `test_cover_cancel_publication.py` |
+| Containment and shutdown | `test_child_ownership.py` (kx4, kx7, kx9 spawn allowlist, orderly shutdown, guardian loss), `test_normal_exit_group_retirement.py`, `test_synthesis_worker_group_retirement.py`, `test_close_stops_media_children.py`, `test_first_run_setup_close.py`, `test_first_run_setup_ownership.py`, `test_dialog_containment.py`, `test_no_window_guard.py`, `test_qwen3_process.py` (shared, renamed), `test_local_engine_worker.py` |
+| Source preservation | `test_import_coordination.py::test_an_import_never_modifies_a_source_file`, `test_book_run_snapshot.py`, `test_m4b_execution.py::test_a_source_is_never_modified`, `test_cover_source_side.py`, `test_book_workspace.py` |
+| Output safety | `test_output_paths.py`, `test_m4b_destinations.py`, `test_edge_publication.py`, `test_cover_jobs.py`, `test_m4b_publication_order.py`, `test_*_staging_release.py`, `test_tool_output_integration.py`, `test_destination_planner_scaling.py`, `output_guard.py` |
+| Metadata, artwork, chapters | `test_m4b_chapter_boundaries.py`, `_chapter_validation`, `_chapter_probe`, `_chapter_remux_timescale`, `test_m4b_artwork*.py`, `test_mp3_artwork.py`, `test_mp3_metadata_precedence.py`, `test_mp3_write_id3.py`, `test_shared_metadata.py`, `test_m4b_metadata.py`, `test_m4b_nero_*` |
+| Edit without re-encode | `test_m4b_metadata_processing.py` (unchanged chapters never remux; stream copy; artwork only when frozen; failures publish nothing) |
+| Narration | `test_speech_*` (pipeline, characterization goldens for Edge/Kokoro/OmniVoice, g1, normalize, document, glossary), `test_tts_preparation.py`, `test_tts_importing.py` (timing presets), `test_tts_jobs.py`, `test_tts_final_tail.py`, `test_kokoro_*`, `test_omnivoice_*`, `test_edge_*`, `test_worker_limits.py`, `test_low_memory.py`, `test_voice_labels.py`, `test_voice_previews.py` |
+| Install and launch | `test_bootstrap_*`, `test_uv_provisioning.py`, `test_dependency_locks.py`, `test_venv_integrity.py`, `test_venv_recovery.py`, `test_launch_self_heal.py`, `test_launch_crash_detection.py`, `test_first_run_*`, `test_engine_env.py`, `test_kokoro_env.py`, `test_omnivoice_setup.py`, `test_ffmpeg_health.py`, `test_ffmpeg_portable.py`, `test_long_paths.py`, `test_optional_tts_setup.py` (rewritten for two components) |
+| Packaging | `test_release_packaging.py`, `test_release_installer.py` |
+| Structure guards (rewritten for the new layout, kept) | `test_application_source_boundary.py`, `test_layout_canary.py`, `test_repository_contract.py`, `test_dev_work_isolation.py`, `test_plan3_boundaries.py`, `test_plan6_boundaries.py`, `test_epub_retirement.py` (the "no EPUB, no bare ffmpeg" scans), `test_ffmpeg_runtime_trust.py`, `test_suite_isolation.py`, `test_routine_guard.py` |
+
+Known gap (recorded, not a P00 action): there is no pytest equivalent of the MP3 13-book workload for a 1,000-file M4B
+Maker run; the M4B scaling evidence lives in the gate's `scaling/` scenario. P08 uses a representative real Maker run.
+
+### 9.3 Representative application checks per phase
+
+| After | Agent-run application checks (HOME-PC unless noted) |
+|---|---|
+| P01 | Launch from the `.bat`; TTS voice list shows exactly 20 voices in Edge/Kokoro/OmniVoice groups; Edge and Kokoro short narrations (decode, duration, speech); setup panel offers Kokoro and OmniVoice only; a retired voice identity refused; all six tools open; Quit clean |
+| P02 | Targeted repair of the base and of Kokoro; interrupted repair recovered; healthy install launches with the network unavailable; consent prompt before a download |
+| P03 | Fresh first run from a bounded ignored extracted copy (consented downloads; owner approves the size), Kokoro install, OmniVoice install where the GPU allows, independent engine repair, offline launch; same on HOME-MacOS |
+| P04 | Both launchers start the app from `src/act`; all six tools; Edge/Kokoro narration; a deterministic candidate ZIP builds in `files/releases/candidates/` and its member list matches the new allowlist; HOME-MacOS launch and a narration |
+| P05/P06 | Per refactored area: the module's tests, then the tool exercised in the app with representative inputs (13-book MP3 import and Write ID3 cancel; a Maker build; a Converter split; an Editor save; a Cover batch; a narration with Pause/Resume/Cancel/Retry) |
+| P08 | Full native acceptance on Windows and macOS from the candidate; performance comparison (section 13.3) |
+| P09 | Fresh install from the final extracted ZIPs on both platforms |
+
+### 9.4 Obsolete verification requirements to retire
+
+Heavyweight admission (`helpers/admission.py`, `posix_stage.py`, `posix_hold.py`, `--admission-*`,
+`routine_effects.admitted/require`, `test_heavyweight_admission.py`); qualification scenarios and their semantics
+(`qualification/*`, `helpers/scenario_semantics.py`, `derive_expectation.py`, `candidate_source.py`,
+`runstore.exact_scenario_problems`, `test_windows_qualification_adapters.py`, `test_scenario_semantics.py`); offline
+repair qualification (`fresh_copy --offline`, `fresh_windows`); retired-engine gate content; the evidence ledger
+(`helpers/evidence_ledger.py`, `--evidence`, `LEGACY_EVIDENCE_ROOT`); the guarded runner (`guarded_pytest.py`,
+`guarded_groups.json`, `test_p05b_isolation.py`); `coverage.json`'s per-source-file review stamps; gate self-test
+campaigns (`test_verification_gate_contract.py` 4,202 lines, `test_execution_plan.py`, `test_verify_evidence.py`,
+`test_verify_guarded.py`, `test_verification_coverage.py`, `test_surface_discovery.py`, `test_gate_scratch_exception.py`,
+`test_native_acceptance.py`, `test_real_media_acceptance.py`, `test_hardening_matrix.py`, `test_final_acceptance_harness.py`,
+`test_macos_p1b_gate.py`, `test_macos_p1b_closeout_gate.py`). Native GUI journeys, adapters and the `m4b-scaling`
+scenario: retire recommended (D-90-1).
+
+---
+
+## 10. Verification infrastructure retirement boundaries
+
+Principle (`AGENTS.md`): the gate serves the product; do not port tooling that is destined for removal.
+
+| Keep (routine, agent-run) | Retire |
+|---|---|
+| pytest with explicit config, plugin autoload disabled, collection protection (historical workspaces, runtime data, archived source copies, `env/`) | Everything in section 9.4 |
+| A small routine guard in `conftest.py`: no non-loopback network, no real model loads, no desktop hand-offs, no writes to real runtime state, no real provisioning (today `routine_effects.py` + the production-state guard) — inlined into `tests/support/`, no dependency on the gate folder | `coverage.json` (35,536 lines) as an authority; `verification.json` beyond the quick checks |
+| `quick` static checks: five permanent documents, doc links, JSON validity, `uv lock --check` on every project, config/version agreement, import smoke | `qualification`, `full`, `regression --component`, `--plan` scheduling, admission |
+| Focused runs (`pytest -c tests/pytest.ini tests/<path>`) and a changed-files selection by the source-to-test correspondence (`src/act/x/y.py` ↔ `tests/x/test_y*.py`) | Reverse-import routing machinery if the correspondence makes it unnecessary |
+| Ruff (developer-only, pinned in the `dev` group, conservative rules, no mass reformat) | |
+| Supervised execution with a deadline and child cleanup, if kept small (`winproc.run_supervised`) | Session probes and JUnit reconciliation beyond what pytest already reports (I: keep only if cheap) |
+
+Timing: P01-A retires the admission/qualification/scenario/evidence/guarded-runner/coverage-stamp machinery **before**
+engine removal so none of it is edited for retired engines; P04 relocates only what is kept; P07 finishes the minimal gate
+(`files/dev-tools/verify.py` or plain documented commands, whichever is simpler) and Ruff.
+
+---
+
+## 11. Refinements to the supplied architecture (with reasons)
+
+1. **Shared code inside `qwen3_*` modules is split out first (P01-B).** Without it engine removal breaks OmniVoice,
+   Kokoro's host and the setup pipeline (section 5.8).
+2. **Verification retirement starts in P01-A, not P07.** `coverage.json` review stamps, qualification adapters and
+   admission would otherwise need edits for every engine-removal and relocation change; owner direction is to retire
+   tooling as early as safely practical. P07 still completes the developer-experience work.
+3. **The engine registry moves to `act/runtime/engines.py`.** It is provisioning data that `shared` (future `core`/
+   `runtime`) already imports; placing it under `features/tts` would keep the inversion.
+4. **M4B shared processing lives in `act/media/m4b/`.** Converter, Maker and Editor share eleven modules; a separate
+   `features/m4b_common` would be a feature that is not a tool.
+5. **Reference recordings move into `act/resources/voices/omnivoice/`;** other data stays beside its reading module.
+   The release then ships `src/act` whole, and the separate WAV allowlist disappears; module-owned JSON does not need a
+   resources package.
+6. **`env/cache/` also holds uv's verified Python archive mirror** (today `files/runtime-data/uv/mirror`), keeping
+   `env/uv/` for the uv binary and its confined home.
+7. **`tests/support/`** holds the 25 non-test helpers so `tests/` mirrors `src/act` cleanly.
+8. **Process entry contract (P04-A).** Every process entry (GUI, bootstrap, cleanup coordinator, setup worker, Kokoro
+   worker, OmniVoice worker, guardian/launch gate, long-path probe) runs as a script file with one small standard-library
+   prologue that puts `src/` on `sys.path`, then imports `act.*` absolutely. This keeps today's proven `-I` worker
+   semantics inside engine environments that do not contain `act`, works before the base environment exists, and needs
+   no installed package, `.pth` file or `PYTHONPATH`. `python -m act` from `src/` remains available to developers.
+   String-embedded `-c` probes become small script entries.
+9. **The Feature Map becomes the navigation authority** (feature → source → tests) once `coverage.json` is retired; the
+   detailed maps under `files/dev-work/feature-map/` fold into it in P07 (shorter, current only).
+10. **Phase order kept** (P01 → P09) with two dependency refinements: P01-A (verification diet) and P01-B (shared
+    infrastructure extraction) open P01.
+
+No material architectural decision has been changed silently; the items needing the owner are in section 15.
+
+---
+
+## 12. Bounded implementation checkpoints
+
+Each checkpoint is a commit (or a short series) on `0.9.0` that leaves the app runnable and its retained tests passing.
+Production code changes only from P01 on. One mechanical concern per commit (moves are not mixed with logic changes;
+formatting is never mixed with behaviour).
+
+### P00 — Architecture preparation (DONE 2026-12-02)
+
+A orientation (master fast-forwarded to `bcd9061`; branch `0.9.0`), B inventory, C relocation map, D regression
+inventory, E this plan and the permanent documents.
+
+### P01 — Retired-engine removal
+
+- **P01-A Verification diet (tooling only).** Retire the section 9.4 machinery except native journeys/scaling (pending
+  D-90-1): admission, qualification scenarios, evidence ledger, guarded runner, `coverage.json` review stamps and
+  inventory check, gate self-test modules, their `verify.py` modes and `verification.json` blocks. Make
+  `tests`'s routine guard independent of the gate folder. Keep `quick`, focused and changed runs working.
+- **Baseline capture (cheap, before any production change).** On `bcd9061`-equivalent code record: warm launch time;
+  `test_mp3_preparation` 13-book and `test_m4b_preparation` measurements (log the existing dicts); one Edge and one Kokoro
+  narration duration and RTF on a fixed short text; process memory at idle with the TTS panel open. Store in
+  `files/dev-work/v0.9.0-baseline/` (ignored) and summarize in Handoff. Existing v0.8.2 Phase 8 figures (warm launch
+  1.3 s, Kokoro warm RTF 0.084, base setup about 7 s) are the reference where a fresh capture is not needed.
+- **P01-B Extract shared infrastructure (no behaviour change).** `qwen3_process` → neutral containment module;
+  `qwen3_runtime`/`qwen3_setup` shared helpers → neutral support/download modules; `qwen3_synth` engine-neutral planner/
+  assembly → `local_synthesis`; repoint OmniVoice, Kokoro host, setup pipeline, gate leftovers; split the tests. Names
+  are final-ish (they land in `runtime/` and `features/tts/engines/` in P04).
+- **P01-C Remove Qwen3** (CustomVoice and clones): registry entry, voices, presets, GUI setup row/disclosure and
+  `convert_with_qwen3`, setup components and acquisition, clone transcript bundle and developer workflow,
+  `developer_mode` (config key, `config.py`, release check, tests), models manifest, engine project, tests, dev tools,
+  previews, reference WAVs, docs.
+- **P01-D Remove Chatterbox Turbo**: `chatterbox_env`, `chatterbox_synth`, worker adapter, bootstrap suite and migration,
+  depth rule, model assets, setup component, engine project, tests, dev tools, previews, reference WAVs, docs.
+- **P01-E Simplify what remains**: registry/policy/voice registry (20 voices, both platforms), setup choices (Kokoro,
+  OmniVoice), engine lease re-homed (`files/runtime-data/locks/`), maintenance/cleanup/preferences wording, launcher TTS
+  description, `local_engine_host` dead branches, `clone_references` 18 → 6, release allowlist 18 → 6 WAVs,
+  `.gitignore`/`.gitattributes`, the invalid-voice rule (section 7.5) with its regression test, Feature Map/README text.
+
+### P02 — Installation simplification
+
+- **P02-A Retire cross-version migration** (section 8.2 left column), the Earlier-Version control (D-90-2) and the
+  `scripts/Universal` notice.
+- **P02-B Retire mandatory offline-first gating**; downloads with consent; cache kept as an efficiency.
+- **P02-C Simplify current-version setup and targeted repair**: base repair, Kokoro repair, OmniVoice repair, interrupted
+  repair recovery; foreign/unknown folder handling at an environment path (never delete unknown data).
+- **P02-D Retire obsolete tests and requirements** for the removed paths; amend `AGENTS.md` §10 wording if approved
+  (D-90-5).
+
+### P03 — Environment consolidation
+
+- **P03-A One environment path authority** (stdlib-only, importable before any venv) used by bootstrap, `uv_runner`,
+  `engine_env`, `app_python`, `kokoro_env`, OmniVoice runtime, maintenance, optional setup; move the manifests and locks
+  to `env/` and `env/projects/<engine>/` with `git mv`, locks unchanged (`uv lock --check`); answer 8.3 questions 1-2.
+- **P03-B Stage 0 and launchers**: `env/uv`, `env/python`, `env/cache` in `.ps1`, `.cmd`, `.sh`, `.bat`, `.command`;
+  pins still held equal by their tests.
+- **P03-C Environments**: `env/.venv`, `env/.venv-engines/{kokoro,omnivoice}`, `check_target`, repair transaction folders
+  under `env/`, the macOS interpreter-chain check, long-path constants re-measured, per-component `.gitignore`.
+- **P03-D Acceptance**: fresh first run, independent installs and repairs, offline launch (section 9.3), Windows then
+  HOME-MacOS. Owner consents to the download sizes; the extracted copy goes in one bounded ignored location and is removed
+  afterwards. The canonical checkout is rebuilt in `env/`; old folders left for D-90-3.
+
+### P04 — Repository and package restructuring
+
+- **P04-A Entry contract and skeleton**: `src/act/` packages with `__init__.py`; the script-entry prologue (refinement
+  8); `act/__main__.py`; prove under `-I` that a worker entry inside an engine environment imports what it needs.
+- **P04-B Mechanical relocation** of production modules per section 6 with `git mv` (history kept), one scripted import
+  rewrite (`shared.`/`tts.`/`mp3.`/`m4b.`/`artwork.` → `act.…`), string module names (`TOOLS`, `WORKER_MODULE`,
+  `ENVIRONMENT_MODULES`, registry installer/worker strings, `launcher` string compares), `parents[N]` depths, marker
+  walk-ups replaced by the path authority. No logic change.
+- **P04-C Workers, resources and data**: worker scripts, stage-0 files, `python-downloads.json`, JSON data,
+  `act/resources/voices/omnivoice/`, `.gitattributes` path rules.
+- **P04-D Tests**: `git mv files/tests tests` into the mirrored layout; `tests/pytest.ini` (`testpaths`, `norecursedirs`
+  incl. `env`, plugin autoload disabled, `cache_dir`), `conftest.py` path set-up, root derivations in about 170 modules
+  (`parents[2]`), structure guards rewritten.
+- **P04-E Configuration and tools**: `config.toml` → `files/config/` (`config.py`, `entry_point` value and validation);
+  `release.py` and `generate_voice_samples.py` → `files/dev-tools/`; packager rewritten for `src/act` + `env/`
+  manifests + `files/config/config.toml`; `dist/` → `files/releases/` (`git`-untracked; moved with byte checks, historical
+  archives untouched); local-only `Map-Repo-Structure.bat` → `files/dev-tools/`, `REPO-STRUCTURE.md` → `files/dev-work/`;
+  `files/Dockerfile` removed.
+- **P04-F Cleanup and acceptance**: delete `scripts/`, transitional shims and compatibility re-exports; HOME-PC and
+  HOME-MacOS launch and narration; candidate ZIP build check.
+
+### P05 — Shared service refactoring (one area per checkpoint; behaviour unchanged)
+
+A paths, settings, configuration (one authority; remove the duplicates of section 5.2); B bootstrap and runtime
+provisioning (decompose `runtime/bootstrap`); C jobs, cancellation and process ownership; D importing, Book workspace and
+output services; E media, metadata, artwork, FFmpeg; F reusable GUI and appearance.
+
+### P06 — Feature-by-feature refactoring
+
+A Cover Image (pilot: establishes the feature package pattern and its tests' layout); B MP3 Tool; C M4B Maker; D M4B
+Converter; E M4B Metadata Editor; F TTS Audiobook (panel vs. queue/dispatch; engines). Each: remove proven dead code and
+unjustified abstractions inside the feature, keep algorithms that work, run the feature's tests and exercise it in the app.
+
+### P07 — Developer experience consolidation
+
+A finish the minimal gate and retire the rest; B Ruff (pinned, conservative config, developer command, no mass
+reformat); C source/test correspondence and collection protections final; D documentation consolidation (Briefing
+current architecture, Handoff concise, Feature Map as navigation, Decisions active-only index with history links,
+Changelog user-visible); E historical resources and evidence organized (`files/documentation-history/`,
+`files/release-history/`, archived plans incl. `Developer-Experience-Upgrade.md`); F repository cleanliness and an
+agent-navigation review.
+
+### P08 — Compatibility and regression closeout
+
+A bounded OmniVoice Windows Smart App Control investigation (section 14, R3); B native Windows application acceptance;
+C native Apple Silicon macOS acceptance; D performance comparison against the P01 baseline; E correct confirmed
+regressions, document remaining limits.
+
+### P09 — Release preparation
+
+A VERSION 0.9.0 (code, `env/pyproject.toml`, config); B deterministic Windows/macOS ZIPs from one commit with a closed
+allowlist (`src/act`, `env` manifests and locks, `files/config/config.toml`, the platform launcher, README, LICENSE) and
+archive integrity; C fresh-install acceptance from the final extracted ZIPs on both platforms; D README, Changelog,
+release notes, final review; E integration into `master`, tag and publication only with separate owner authorization.
+
+### 12.1 Checkpoint dependencies
+
+```
+P00 → P01-A → P01-B → P01-C ─┐
+                     P01-D ──┴→ P01-E → P02-A → P02-B → P02-C → P02-D
+P02 → P03-A → P03-B → P03-C → P03-D (Windows, then Mac)
+P03 → P04-A → P04-B → P04-C → P04-D → P04-E → P04-F (Mac launch)
+P04 → P05-A → P05-B ; P05-A → P05-C, P05-D, P05-E, P05-F (any order after A)
+P05 → P06-A (pilot) → P06-B … P06-F
+P06 → P07 ; P08-A may run any time after P03 (it touches only OmniVoice's lock/environment)
+P07 → P08-B..E → P09
+```
+
+Why this order: unwanted functionality is gone before retained code is moved (P01 before P03/P04); installation is
+simplified before its paths move (P02 before P03); environments move while code still has its known layout (P03 before
+P04), so each step has one kind of risk; shared services are refactored before the features that use them.
+
+---
+
+## 13. Acceptance criteria
+
+### 13.1 Every checkpoint
+
+- The app launches from the platform launcher on HOME-PC; the checkpoint's representative application checks
+  (section 9.3) pass and are reported with what ran, where and the result (PASS/FAIL/BLOCKED/NOT RUN).
+- The tests of every touched area pass, plus the structure guards; a full run of the retained suite once per phase on a
+  committed candidate (not per commit).
+- No retained protective test weakened, skipped or deleted to get a pass; tests of removed functionality are removed
+  with it.
+- Feature Map, Handoff and (where a decision was made) Decisions updated in the same checkpoint.
+- No owner-local file, runtime data or protected path touched; own scratch removed.
+
+### 13.2 Phase-specific
+
+| Phase | Done when |
+|---|---|
+| P01 | No `qwen`/`chatterbox` reference remains in `scripts/` except deliberate history notes; voice list 20; setup offers 2 components; retired identity refused; OmniVoice and Kokoro tests (incl. the split shared-infra tests) pass; Edge and Kokoro narrate |
+| P02 | No legacy-interpreter, nested, sibling, set-aside or pip-era code path remains; base/Kokoro/OmniVoice repair and interrupted-repair recovery pass; offline launch of a healthy install passes |
+| P03 | All Python infrastructure under `env/`; manifests and locks tracked and unchanged in content; fresh install and independent repairs pass on Windows and macOS; long-path limits re-measured and documented |
+| P04 | Root holds only the approved entries; `scripts/` gone; all imports `act.*`; tests in `tests/`; candidate ZIP builds deterministically with the new allowlist; both platforms launch |
+| P05/P06 | Each area's tests pass and the tool behaves as in v0.8.2 in the app; no duplicate path authority remains; measurable responsiveness unchanged |
+| P07 | Minimal gate documented in a few commands; Ruff runs clean on its conservative rule set; Briefing/Handoff readable in minutes; history archived with provenance |
+| P08 | Windows and macOS native acceptance pass; performance within tolerance (13.3); SAC outcome documented |
+
+### 13.3 Performance tolerance (lightweight)
+
+Compared with the P01 baseline on the same machine: warm launch within +10%; the 13-book MP3 test's press time and Tk
+gap budgets still met with the measured max gap no worse than +20%; M4B preparation `p95_gap_ms` no worse than +20%;
+Kokoro RTF within +5%; idle memory within +10%; Cancel acknowledgement unchanged (about 1 s on macOS). A larger
+difference is investigated and either corrected or reported to the owner with its cause. No new benchmarking framework.
+
+### 13.4 Final release acceptance
+
+- Both ZIPs built deterministically from one commit, members exactly the closed allowlist, no environments, caches,
+  models, settings, agent configuration, tests or historical material; archive hashes recorded in a manifest.
+- From the final extracted ZIPs, on HOME-PC and HOME-MacOS: first run with consent, Edge narration, Kokoro install and
+  narration, OmniVoice install and narration where the hardware and Smart App Control allow (else the documented
+  limitation), all six tools with representative inputs, Pause/Resume/Cancel/Retry Failed, Quit and relaunch, offline
+  relaunch.
+- No Git and no system Python needed to run after extraction.
+- Owner listening/visual acceptance where subjective; separate owner authorization for merge, tag and publication.
+
+---
+
+## 14. Risks and mitigations
+
+| # | Risk | Mitigation |
+|---|---|---|
+| R1 | Deleting Qwen3 modules breaks OmniVoice/Kokoro (shared code) | P01-B extraction first, with the split tests green before any deletion |
+| R2 | Import-root changes break workers that run under `-I` in engine environments, or bootstrap before the venv exists | P04-A contract proved first on a real Kokoro worker and a pre-venv bootstrap; string module names changed in the same commit as the moves |
+| R3 | OmniVoice cannot start under Windows Smart App Control (torch 2.8.0's unsigned `torch\lib\shm.dll`, WinError 4551, HOME-PC 2026-12-02) | P08-A bounded investigation. Lead: on the same machine and day Qwen3's torch 2.10.0+cu128 and Kokoro's torch 2.6.0 environments ran under SAC enforce, so a different torch build may pass SAC's reputation check. Any torch change needs OmniVoice compatibility evidence and a justified relock; never disable SAC or weaken security; if no trusted solution exists, keep and document the limitation |
+| R4 | Path depth grows by 4 characters under `env\` and breaks deep installs | Re-measure constants (P03-C); README limits updated; the long-path offer unchanged |
+| R5 | The running owner app is disturbed by file moves | Running-application rule (section 3) |
+| R6 | Layout tests calibrated against the Qwen3 disclosure (ACT72-058) fail after removal | P01-E re-measures the TTS panel at 920x600 and 1024x800 on both themes; a UI that fits is the criterion, not the old numbers |
+| R7 | Mass import rewrite hides a behaviour change | Mechanical commits only, scripted, reviewed by diff statistics; tests unchanged in that commit except paths |
+| R8 | Retiring gate machinery loses a real safety check | Section 10 keeps the routine guard and production-state protection; each retired module is checked for a production-safety assertion before removal |
+| R9 | Fresh-install policy surprises existing users | README and release notes say "install fresh; keep or delete your old folder after saving your files" |
+| R10 | Storage: fresh `env/` beside the old environments in the canonical checkout | Check free space first; old folders removed only with owner approval (D-90-3) |
+| R11 | Line-ending churn in documents (mixed CRLF blobs) | Check each blob's bytes; Decisions/Changelog edited by byte splice and staged unfiltered |
+| R12 | macOS divergence noticed late | Mac launch checks at P03-D and P04-F, not only at P08 |
+
+---
+
+## 15. Owner decisions and open items
+
+| Id | Question | Recommendation | Needed by |
+|---|---|---|---|
+| D-90-1 | Native GUI journeys (`journeys/`, `adapters/`, `acceptance_runner.py`), the `m4b-scaling` scenario and their baselines: port to the new layout or retire? | Retire. Acceptance is agent-driven actual application use plus the retained pytest suite; archive `scaling/reference.json` digests for P08's representative Converter comparison | P01-A (they are otherwise kept untouched until P04) |
+| D-90-2 | Preferences & Data "Remove Earlier-Version Files…" exists only for migration. Remove the control with migration? | Remove (consistent with fresh install; a visible but retired-feature change) | P02-A |
+| D-90-3 | The canonical checkout's old `.venv` (14 GB), `.venv-engines/{chatterbox,kokoro}` (4.1 GB), `files/runtime-data/uv`, `uvc` (2.2 GB) and Qwen3 models: delete after `env/` works? | Yes, after P03-D passes, listed with sizes, only with explicit approval | P03-D |
+| D-90-4 | The owner's untracked `scripts/project-status.py`: where should it live when `scripts/` disappears? | `files/dev-tools/project-status.py` (left untracked unless the owner says otherwise) | P04-E |
+| D-90-5 | Amend `AGENTS.md` §10 ("…install, repair and migration mechanisms and its offline repair cache") to the v0.9.0 policy | Approve a one-line amendment | P02-D |
+
+Still pending from v0.8.2 (unchanged by P00): D-2 external scratch, D-3 ACL-locked folders, D-4 the owner's
+uncommitted plan/release-history archiving (the current owner-local deletions and `files/plans/archived-plans/` are D-4's
+work and are never absorbed into an agent commit).
+
+---
+
+## 16. Next action — P01-A (exact scope)
+
+On branch `0.9.0`, HOME-PC, Claude Code:
+
+1. Check no ACT process runs from the checkout. Confirm D-90-1 with the owner (journeys/scaling) if not yet answered;
+   proceed with the rest regardless.
+2. Retire from `files/dev-work/verification-gate/`: `helpers/admission.py`, `posix_stage.py`, `posix_hold.py`,
+   `scenario_semantics.py`, `derive_expectation.py`, `candidate_source.py`, `evidence_ledger.py`; `qualification/`;
+   the `admission*`, `qualification`, `full`, `--evidence` paths in `verify.py`; the matching `verification.json` blocks;
+   `coverage.json`'s `source_review` stamps and the inventory check that enforces them (keep feature ids only if a kept
+   check reads them; otherwise retire the file and point the Feature Map at the detailed maps).
+3. Retire `files/tests/guarded_pytest.py`, `guarded_groups.json`, `test_p05b_isolation.py`,
+   `test_heavyweight_admission.py`, `test_windows_qualification_adapters.py`, `test_scenario_semantics.py`,
+   `qualification_evidence.py` and the gate self-test modules listed in section 9.4 that only test retired machinery;
+   keep `test_routine_guard.py`, `test_suite_isolation.py`, `test_repository_contract.py`,
+   `test_application_source_boundary.py`, `test_layout_canary.py` (adjusted).
+4. Make the routine guard self-contained (`files/tests/routine_effects.py` no longer loads the gate's `routine_context.py`
+   by path; drop `admitted/require`).
+5. Verify: `verify.py --mode quick`; a focused run of the kept guard/structure tests; a full run of the retained suite
+   once on the committed P01-A candidate (agent-run, supervised, never on the owner). Record the P01 baseline (section 12,
+   "Baseline capture").
+6. Update Handoff, Feature Map (if a map changed) and Decisions (what was retired and why); commit; push `0.9.0`.
+
+Then P01-B (shared-infrastructure extraction) as its own checkpoint.

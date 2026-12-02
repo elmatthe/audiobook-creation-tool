@@ -6,6 +6,25 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P00 (architecture preparation) DONE — 2026-12-02, Claude Code on HOME-PC, branch `0.9.0`.** The canonical
+  checkout's `master` was fast-forwarded to `bcd9061` (documents only; the owner's uncommitted changes kept) and
+  `0.9.0` was created from it. P00 was planning only: **no production code changed, nothing implemented or verified.**
+  - **Active plan:** [ACT v0.9.0 Architecture and Codebase Simplification](../files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md)
+    (requirements, superseded decisions, target tree, relocation map, engine-removal boundaries, environment design,
+    regression inventory, checkpoints P01-P09 with acceptance, risks). Decisions: 2026-12-02 "v0.9.0 approved direction".
+    It replaces `files/plans/Developer-Experience-Upgrade.md` as the active plan.
+  - **Key finding:** `scripts/tts/qwen3_process.py` (Job Object containment) and parts of `qwen3_runtime.py`,
+    `qwen3_setup.py` and `qwen3_synth.py` are shared infrastructure used by OmniVoice, the Kokoro host and the setup
+    pipeline; they are extracted before Qwen3 is removed (P01-B).
+  - **Owner decisions open (plan §15):** D-90-1 retire native GUI journeys and the `m4b-scaling` scenario (recommended);
+    D-90-2 remove Preferences' "Remove Earlier-Version Files…" with migration (recommended); D-90-3 delete the canonical
+    checkout's old environments and Qwen3 models after P03 (later); D-90-4 where `scripts/project-status.py` goes (P04);
+    D-90-5 amend `AGENTS.md` §10's offline-repair/migration wording (P02).
+  - **Next action (only when the owner assigns P01; P00 authorized no implementation): P01-A, verification diet**
+    (plan §16): retire admission, qualification scenarios, the evidence
+    ledger, the guarded runner, `coverage.json` review stamps and the gate self-tests of that machinery; make the
+    routine test guard independent of the gate folder; capture the lightweight performance baseline; then P01-B. Check
+    first that no ACT process runs from this checkout (the owner runs the app from it).
 - **v0.8.2 IS PUBLISHED (2026-12-02, owner-authorized; Claude Code on HOME-MacOS).** https://github.com/elmatthe/audiobook-creation-tool/releases/tag/v0.8.2 (stable, latest).
   Tag `v0.8.2` points at `7f7ffc900ab5af6f8543accb2aee06228e97c5f6` (the accepted integration commit; tree `25a99758`). The archives were
   built earlier from `2aadeaa07caba78f4a58a7c5c20559354e48762b`; commits after it change documents only. The release carries exactly the two ZIPs;
@@ -80,7 +99,7 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 - **Next action**
   1. Done 2026-12-02: tag `v0.8.2`, the GitHub release with the two promoted ZIPs, the README status.
   2. Synchronize the Linux laptop and the Work PC (CSPW-PC) with `master` and `AGENTS.md` when they are available.
-  3. v0.9.0 is planning only (owner requirements in Decisions, 2026-12-02 "v0.9.0 scope"); no implementation is authorized.
+  3. Superseded 2026-12-02: v0.9.0 P00 is done; P01-A follows on the owner's assignment (top of this snapshot).
   The earlier sequence (owner-admitted macOS full run, readback, three admitted scenarios) is withdrawn.
 
   [Revision 51 disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#complete-macos-partition-remediation-revision-51-claude-code-2026-12-01)
