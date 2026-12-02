@@ -29,13 +29,17 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 - **Developer-tooling limitation (not an application defect; not corrected).** The admission console reader
   (`files/dev-work/verification-gate/helpers/admission.py` `_console_answer`) imports Windows-only `msvcrt` on macOS, so
   an admitted macOS full run cannot be authorized. The proposed Revision 52 correction is withdrawn by the owner.
-- **Next action (application-focused release closeout)**
-  1. macOS application acceptance through the normal launcher: the six tools and the installed engines (Kokoro, Edge;
-     OmniVoice by reused evidence), outputs and sources checked by the agent, owner assisting only with real GUI use.
-  2. The application functionality matrix (verified / unverified / defects / tooling limitations).
-  3. HOME-PC handoff: Windows launcher, engines, tools, the release ZIP setup and the 3,282-track, 13-book MP3 workload
-     acceptance (`files/tests/test_mp3_preparation.py`).
-  4. Merge readiness, the owner's merge, then the post-merge canonical repository update and storage cleanup.
+- **macOS application acceptance DONE (2026-12-01, agent-driven through the normal launcher).** All six tools, Edge and
+  Kokoro, Pause/Resume/Cancel, resizing, Dark mode, Quit, a targeted repair and source preservation pass. One application
+  defect found and fixed: **APP-1**, Edge failed on macOS once the launcher's Terminal closed (the window kept the revoked
+  tty as stdin; `bootstrap.launch_gui` now gives it `/dev/null`). Matrix, observations and limits:
+  [Application closeout](../files/plans/ACT-v0.8.2-Application-Closeout.md). Not run on the Mac: OmniVoice (not installed
+  in the candidate copy; Phase 5B evidence) and a fresh-download first run (needs owner approval; Phase 9C).
+- **Next action**
+  1. HOME-PC (Claude Code, agent-run): the Windows section of the closeout file (launcher, engines, tools, the 3,282-track
+     13-book MP3 workload, the distributable ZIP setup).
+  2. The owner decides the six minor observations, then merges `0.8.2` into `master`.
+  3. After merge, separately authorized: the canonical HOME-PC repository update and storage cleanup.
   The earlier sequence (owner-admitted macOS full run, readback, three admitted scenarios) is withdrawn.
 
   [Revision 51 disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#complete-macos-partition-remediation-revision-51-claude-code-2026-12-01)

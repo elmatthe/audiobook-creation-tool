@@ -3523,6 +3523,9 @@ def launch_gui(log: SetupLog) -> bool:
             kwargs["close_fds"] = True
         else:
             kwargs["start_new_session"] = True
+            # v0.8.2 application closeout: never the launcher Terminal's tty. The .command closes its window, which revokes
+            # that tty, and every Python child inheriting it (FFmpeg's launch gate) then died at start with EBADF.
+            kwargs["stdin"] = subprocess.DEVNULL
         proc = subprocess.Popen([str(py), str(target)], **kwargs)
     except Exception as exc:
         log.line(f"  ERROR launching GUI: {exc}")

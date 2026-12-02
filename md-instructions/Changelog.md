@@ -31,6 +31,14 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Application-focused closeout (2026-12-01; Application-First rule)**
+- Fixed: on macOS, Edge narration failed with "the launch gate of ffprobe did not identify itself" once the launcher's
+  Terminal window had closed (the app window kept the revoked tty as stdin, and FFmpeg's launch gate died at start).
+  The window now starts with standard input from the null device; Windows is unchanged.
+- The six tools, Edge and Kokoro, Pause/Resume/Cancel, resizing, Dark mode, Quit and a targeted repair were verified
+  natively through the normal launcher by the agent. [Closeout](../files/plans/ACT-v0.8.2-Application-Closeout.md)
+- Added: the committed root `AGENTS.md` with the permanent Application-First rule (D-5 amended for that file only).
+
 **Phase 9 accelerated release closeout (Revision 46, 2026-12-01)**
 - The owner deferred strict Windows offline qualification, AppContainer feasibility and the desktop-route boundary
   integration to v0.9.0. Both scenarios remain blocked. Independent review accepted the exact Darwin skip rule and closed

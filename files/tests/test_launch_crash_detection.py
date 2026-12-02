@@ -255,7 +255,11 @@ def test_on_windows_a_venv_with_only_pythonw_is_a_failed_launch_not_a_fallback_t
 
 
 def test_the_mac_launch_is_unchanged(monkeypatch, tmp_path):
-    """macOS: ``.venv/bin/python``, its own session, no Windows creation flags."""
+    """macOS: ``.venv/bin/python``, its own session, no Windows creation flags, and standard input from the null device.
+
+    v0.8.2 application closeout: the window must never hold the launcher Terminal's tty. The .command closes its Terminal
+    window, which revokes that tty; every Python child that inherited it (FFmpeg's launch gate) then died in
+    ``init_sys_streams`` with EBADF, so Edge narration failed with "the launch gate of ffprobe did not identify itself"."""
     (tmp_path / ".venv" / "bin").mkdir(parents=True)
     (tmp_path / ".venv" / "bin" / "python").write_bytes(b"")
     target = tmp_path / "launcher.py"
@@ -274,6 +278,7 @@ def test_the_mac_launch_is_unchanged(monkeypatch, tmp_path):
     (argv, kwargs), = spawned
     assert argv[0] == str(tmp_path / ".venv" / "bin" / "python")
     assert kwargs["start_new_session"] is True and "creationflags" not in kwargs
+    assert kwargs["stdin"] is subprocess.DEVNULL
 
 
 # ---- the hand-off that keeps the .bat's console from lingering -------------- #
