@@ -3326,3 +3326,92 @@ Expected results:
 4. One admitted full run, `--status --require-current`, the native force-quit node and real Kokoro evidence.
 5. The three scenarios (`macos-native-dialogs`, `macos-visual`, `macos-kx10`), each previewed and separately admitted.
 6. `fresh-macos` stays pending: no clean Apple Silicon environment exists.
+
+### Native finding 1: `--admission-init` could never succeed on macOS (corrected; independently accepted)
+
+**What happened.** The owner, at the console in a fresh Terminal.app (Screen Recording and Accessibility both granted,
+checked without prompting), ran `verify.py --admission-init` on the candidate at `36e7369`. It was refused with
+`(control-unverified): /Users/Shared/ACT-Dev does not exist: the admission authority is not initialized`. Nothing was
+created.
+
+**Cause.**
+- The CLI took `admission.Lock` before `ControlStore.initialize()`. On Windows the lock is a named kernel mutex, so that
+  order works.
+- On POSIX (A5-M, Revision 47) the lock is a `flock` on the control directory itself. `_acquire_posix` requires the
+  directory, and `authority.json`'s recorded identity, to exist already.
+- Every test initialized through `ControlStore.initialize()` directly, so the CLI path was never exercised on POSIX.
+
+**Correction** (`verify.py`, the POSIX branch only; Windows keeps its exact statements and order):
+- `initialize()` runs first. Its existence check and exclusive `mkdir` are the serialization.
+- A racing initializer's `FileExistsError` becomes the refusal `control-exists`, never a traceback, and nothing is
+  replaced.
+- Then the new directory is locked, verified under the lock, and released.
+
+**Controls.**
+- **Test:** `test_admission_init_itself_creates_a_verified_authority_once_and_never_replaces_it` drives the real CLI with a
+  synthetic authority. It checks four things:
+  - init succeeds;
+  - `--admission-status` says verified;
+  - a second init is refused `control-exists` and the directory is byte-identical;
+  - a qualification attempt is then admitted and closed under it.
+- **RED** on the old code: the owner's exact refusal. **GREEN** after the correction.
+- **Mutations:** I50-M1 (lock first on POSIX) and I50-M2 (the Windows order everywhere), both killed and restored.
+
+**Independent review** (fresh Claude reviewer, given the diff and code only): **ACCEPT WITH NOTES, nothing blocking.**
+- **Diagnosis:** confirmed for both production and synthetic authorities.
+- **Race:** 8 concurrent initializers produced exactly one creator. Four were refused by the existence check and three
+  through the new `FileExistsError` mapping, which is therefore load-bearing.
+- **Partial failure and links:** half-built and truncated directories are refused by the lock, by `verify` and by
+  re-init, and a planted symlink is refused.
+- **Permissions:** 0700, owned by the current user.
+- **Order of checks:** the console and routine checks still run before creation.
+- **Windows:** unchanged in effect.
+
+The misleading refusal wording ("verified") was corrected after the review.
+
+Gaps the reviewer recorded, accepted as non-blocking:
+- No test covers the production-only creation branch (`/Users/Shared/ACT-Dev`, 0700 owner checks). The reviewer's scratch
+  experiment exercised it, and the owner's real init does too.
+- The `FileExistsError` mapping is covered only by that race experiment.
+- If an attempt takes the lock between creation and verification, init reports `busy` for a valid authority.
+- A half-built directory has no recovery path but manual removal.
+- Opening the control directory in Finder (`.DS_Store`) would fail its exact-entries verification.
+
+### Native finding 2: the whole-module gate-contract selection exposed a pre-existing fixture defect (corrected)
+
+`test_quick_runs_its_static_checks_and_regression_resolves_a_bounded_plan` fails on `23ff296` and `36e7369` alike. Its
+synthetic tree copies GATE.md, which has linked to the Phase 9A review since Revision 48, but not the linked file, so the
+tree's `doc-links` check fails. The tree now writes a stub of that file, beside its existing stub `md-instructions`
+documents. The whole gate-contract module, run directly on the clone, gives 353 passed, 96 Darwin skips and 0 failed.
+
+### Native finding 3: the macOS full run cannot PASS under the current Darwin skip policy (owner decision; NOT RUN)
+
+The whole-module selection also gave 108 skips under `windows-gate-harness` (`max` 95): 96 from the gate-contract
+module, 8 from native acceptance and 4 from admission. A collection-only census of the whole `files/tests` partition
+(17,855 items, marker skips only, judged with the gate's own `skip_policy_problems`; `ev50/partition-skip-census.txt`) found:
+- `windows-process-and-job-mechanics` at 112 against `max` 111;
+- 13 marker skips that no Darwin rule matches:
+  - the Jack Ryan (3) and AAC-LC (1) owner-fixture opt-ins;
+  - `cmd.exe is needed` (2);
+  - the worker-to-Tk profiler (2);
+  - the Windows shell styles (1);
+  - the Windows owner-only DACL (1);
+  - the macOS adapter on the app's base Python (1);
+  - the xHE-AAC CAF opt-in (1);
+  - one real-engine model test (1).
+
+Runtime `pytest.skip()` calls only add to these counts: `windows-gate-harness` reads 52 by markers but at least 108 at
+runtime.
+
+The admitted full run selects the whole partition, so its `skips` check would FAIL whatever the application does. The
+Darwin ceilings were measured before the Phase 9B-2 and A5-M tests were added, and the full macOS partition has never
+been run through the gate. Skip policy is the owner's, and this assignment forbids new skip exceptions, so nothing was
+changed and **the admitted full run was not started.**
+
+**Owner decision needed:** a census-exact Darwin reconciliation of these rules (exact node lists where possible), or
+another disposition. The separately admitted scenarios (`macos-native-dialogs`, `macos-visual`, `macos-kx10`) do not
+run the partition and are not affected.
+
+| Check (after the corrections) | Result |
+|---|---|
+| Focused `2026-12-01_192816_focused_3b3c` (the Revision 50 selection plus 4 gate-contract nodes) | PASS: 449 passed, 12 policy skips |

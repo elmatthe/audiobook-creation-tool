@@ -146,6 +146,8 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 - **The deadline.** Independently reproduced: RED 6.84 s on the Revision 48 helpers, GREEN on Revision 49's, mutations
   killed, prototype unchanged.
 
+- **POSIX admission init order (native finding, owner-approved correction).** On POSIX `--admission-init` creates the control directory first (an exclusive `mkdir` serializes initializers; a race is refused `control-exists`), then takes its `flock` and verifies it. The lock lives on that directory, so it cannot be taken first. Windows keeps lock-then-create, because its lock is a named mutex. This was independently reviewed: ACCEPT WITH NOTES.
+
 **Not changed.** Production code, `QUALIFIED_BUILDS`, the Darwin M4B rule, every other skip rule and marker, and the
 deferred Windows boundary work. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-admission-closeout-and-native-macos-acceptance-revision-50-claude-code-2026-12-01)
 

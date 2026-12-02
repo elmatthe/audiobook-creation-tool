@@ -13,16 +13,19 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
   - **Cleanup budget accepted.** Revision 49's shared POSIX cleanup deadline is independently accepted. The section H RED on the Revision 48 helpers, the GREEN, R49-M1..M3 and the unchanged prototype all reproduced. The A5-M implementation-review obligation is closed.
   - **Kokoro probe (decision A).** `tts.kokoro-local` is applicable only when the candidate's own managed `.venv-engines/kokoro`, pinned model, Heart voice and spaCy English model are ready (production checks, isolated child). It has 17 tests, a RED (16 of 17) and 4 killed mutations. `judge_darwin` is unchanged.
   - **Windows A5-M skips (decision B).** The exact win32 rule `a5m-posix-stage-darwin-only` (29 IDs). It has 2 policy tests and 4 killed mutations. The Windows manifest runs the admission module whole (48 selectors).
+  - **`--admission-init` on macOS (native finding, corrected).** The CLI took the flock before creating the directory it locks, so the owner's real init was refused. On POSIX it now creates first, then locks and verifies; Windows is unchanged. There is a CLI regression (RED reproduced the owner's refusal) and 2 killed mutations, and a fresh independent review gave ACCEPT WITH NOTES. A pre-existing gate-contract fixture defect (`doc-links`, since Revision 48) is fixed.
+  - **Full macOS run blocked by Darwin skip policy (owner decision).** A census of the whole partition finds `windows-process-and-job-mechanics` at 112 against 111 and 13 marker skips with no Darwin rule; `windows-gate-harness` is at least 108 against 95 at runtime. The admitted full run would FAIL `skips` regardless of the application, so it was not started.
   - **M4B (owner, Revision 49).** The macOS continuous route stays deferred under `m4b-continuous-darwin-build-deferred` (17). Production and Windows are unchanged.
-- **Admission** Production admission is uninitialized at this checkpoint. Native macOS results are recorded against this exact commit after it.
-- **Verification** Focused iteration `2026-12-01_184918_focused_e888` PASS (445 passed, 12 policy skips). The final focused and quick runs use the records commit; their IDs are reported outside it.
-- **Next action** The owner-supervised macOS sequence on the candidate at this commit:
-  1. Supply Kokoro (owner approval: the offline engine build and the APFS clone of the verified model);
-  2. `--admission-init` and `--admission-status` at the owner's console;
-  3. the full `--plan`, then one admitted full run;
-  4. the three scenarios.
+- **Admission** Production macOS admission: the first owner init was refused by the defect above. It is to be rerun on the corrected commit; the result is reported outside this commit.
+- **Verification** Focused `2026-12-01_192816_focused_3b3c` PASS (449 passed, 12 policy skips). The whole gate-contract module run directly gives 353 passed, 0 failed. The final focused and quick runs use the records commit; their IDs are reported outside it.
+- **Next action**
+  1. The owner reruns `--admission-init` and `--admission-status` on the candidate at this commit.
+  2. The owner decides the Darwin skip-policy reconciliation that the full run needs.
+  3. Optionally, the three separately admitted macOS scenarios meanwhile.
+  4. The full run, after the policy decision.
+  5. Then HOME-PC (Revision 50 manifest).
 
-  Then HOME-PC (Revision 50 manifest). [Revision 50 disposition and manifest](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-admission-closeout-and-native-macos-acceptance-revision-50-claude-code-2026-12-01)
+  [Revision 50 findings](../files/plans/ACT-v0.8.2-Phase9A-Review.md#native-finding-3-the-macos-full-run-cannot-pass-under-the-current-darwin-skip-policy-owner-decision-not-run)
 - **After merge (separate authorization; nothing done now)** One canonical HOME-PC repository, `%USERPROFILE%\Desktop\Apps\Coding\Repository_Workspaces\MyProjects\Home-PC\Audiobook-Creation-Tool` (permanent rules in Briefing §9). A separate assignment first verifies that the canonical repository is on the merged `master` and works. It then inventories every HOME-PC drive by contents, ownership, Git metadata and history, never by name alone (`C:\ACT-Dev`, `C:\t` and other short paths, clones, worktrees, environments, caches, media and FFmpeg copies, extracted candidates, ACT OS temp), and removes only what is demonstrably redundant. Owner data, models, audiobooks, recordings, archives and important evidence are kept. [Scope](../files/plans/ACT-v0.8.2-Phase9A-Review.md#mandatory-post-merge-cleanup-separate-assignment-nothing-authorized-now)
 
 ## In Progress
@@ -638,6 +641,7 @@ The Phase 9A decisions above and in Decisions.md supersede the earlier requests 
 147th control, migration, output wording, the two provisional limitations, long paths, standard users and D-2 through D-4.
 The ten-node skip rule is implemented. Native download-consent placement (9A-04) was not reproduced in Revision 45; closure awaits planning review. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-darwin-confirmation-and-native-9a-04-consent-investigation-revision-45)
 
+- **NEW (Revision 50): Darwin skip-policy reconciliation for the full macOS partition.** Either a census-exact update of the over-ceiling rules (`windows-process-and-job-mechanics`, `windows-gate-harness`) and rules or exact node lists for the 13 unmatched marker skips, or another disposition. Until then the admitted macOS full run cannot PASS. [Finding](../files/plans/ACT-v0.8.2-Phase9A-Review.md#native-finding-3-the-macos-full-run-cannot-pass-under-the-current-darwin-skip-policy-owner-decision-not-run)
 - **DECIDED (Revision 50, decision A): `tts.kokoro-local`.** Option (b): its probe asks the candidate's managed Kokoro
   environment and pinned model, and real Kokoro synthesis is required in the admitted macOS run; `judge_darwin` is
   unchanged. [Decision](Decisions.md)

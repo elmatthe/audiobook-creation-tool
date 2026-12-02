@@ -85,6 +85,9 @@ class Tree:
         for name in ("Briefing.md", "Decisions.md", "Feature-Map.md", "Handoff.md"):
             self.write(f"md-instructions/{name}", f"# {name}\n\nA real document.\n")
         self.write("md-instructions/Changelog.md", "# Changelog\n\n## [0.0.1] - 2026-01-01\n\nA real entry.\n")
+        # Revision 50: the copied GATE.md links to the Phase 9A review (since Revision 48), so the tree's doc-links check
+        # needs the target to exist, exactly as the stub documents above stand in for the real ones.
+        self.write("files/plans/ACT-v0.8.2-Phase9A-Review.md", "# Phase 9A review\n\nA real document.\n")
         policy = json.loads((self.gate / "verification.json").read_text(encoding="utf-8"))
         policy["inventory"] = {"minimum_ordinary": 1, "minimum_guarded": {"only": 1},
                                "guarded_membership": {"only": ["test_guarded.py"]}}
@@ -4098,6 +4101,27 @@ def test_9b2_an_uninitialized_control_directory_refuses_admission_and_is_never_c
     outcome = _qualification(tree, _verdict("PASS"), 0)
     assert outcome.code == 2 and _admission_check(outcome)["refusal"] == "control-unverified", outcome
     assert "not initialized" in _admission_check(outcome)["detail"] and not missing.exists(), "no implicit creation"
+
+
+def test_admission_init_itself_creates_a_verified_authority_once_and_never_replaces_it(tree, tmp_path_factory):
+    """v0.8.2 Revision 50: the owner's own ``--admission-init`` (not only ``ControlStore.initialize``, which every other test
+    calls) makes an authority an attempt can then be admitted under. Before, on POSIX it took the admission lock -- a flock on
+    the control directory itself -- before creating that directory, so it was refused on every Mac ("does not exist"). A
+    second initialization is refused and replaces nothing."""
+    control = tmp_path_factory.mktemp("initadm") / "adm"
+    tree.admission(control=str(control))
+    created = tree.run("--admission-init")
+    assert created.code == 0 and "admission: initialized" in created.stdout, created
+    status = tree.run("--admission-status")
+    assert status.code == 0 and json.loads(status.stdout)["verified"] is True, status
+    authority = (control / "authority.json").read_bytes()
+    again = tree.run("--admission-init")
+    assert again.code == 2 and "(control-exists)" in again.stderr, again
+    assert (control / "authority.json").read_bytes() == authority and sorted(p.name for p in control.iterdir()) == [
+        "attempts", "authority.json"], "nothing replaced or added"
+    admitted = _qualification(tree, _verdict("PASS"), 0)
+    assert admitted.code == 0 and _admission_check(admitted)["attempt"], admitted
+    assert [record["state"] for record in tree.admission_records()] == ["closed"], "one attempt admitted and closed under it"
 
 
 def test_9b2_a_heavyweight_pass_without_admission_evidence_is_historical_and_never_current(qualified_run):

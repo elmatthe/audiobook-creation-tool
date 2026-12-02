@@ -2649,12 +2649,27 @@ def _admission_command(args) -> int:
                 raise admission.Refused("noninteractive", "--admission-init requires an interactive input and output console")
             store = admission.ControlStore(authority)
             lock = admission.Lock(authority)
-            lock.acquire()
-            try:
-                created = store.initialize()
-                store.verify()
-            finally:
-                release = lock.release()
+            if admission.IS_WINDOWS:
+                lock.acquire()  # the named machine-wide mutex exists apart from the directory it serializes
+                try:
+                    created = store.initialize()
+                    store.verify()
+                finally:
+                    release = lock.release()
+            else:
+                # Revision 50: on POSIX the lock is a flock on the control directory itself, so it cannot exist before the
+                # directory does. The directory's creation is its own serialization (an exclusive mkdir; a second initializer
+                # is refused, nothing is replaced); then the new directory is locked and verified under that lock.
+                try:
+                    created = store.initialize()
+                except FileExistsError as exc:
+                    raise admission.Refused("control-exists", f"{exc.filename} already exists (another initialization "
+                                                              "created it); nothing was replaced") from None
+                lock.acquire()
+                try:
+                    store.verify()
+                finally:
+                    release = lock.release()
             if release.get("released") is not True or release.get("closed") is not True:
                 raise admission.Refused("lock-release", f"initialization mutex release is unresolved: {release}")
             print(f"admission: initialized {authority.control} for {created['mutex']}")
