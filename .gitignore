@@ -113,12 +113,12 @@ files/Chatterbox-Voice-Uploads/
 .codex/
 
 # AI Workspace files — local-only on every checkout (owner decision D-5, v0.8.2 Phase 0A; the
-# repository is public). AI-WORKSPACE.md (private since 2026-07-08), the root agent entrypoints
-# AGENTS.md and CLAUDE.md, and the .ai/ guidance (.claude/ and .codex/ are above) are never
-# staged, committed or pushed, not even temporarily. Neither the application nor its tests
-# may need them: a fresh clone, source ZIP or release ZIP has none of them.
+# repository is public). AI-WORKSPACE.md (private since 2026-07-08), the root CLAUDE.md and the
+# .ai/ guidance (.claude/ and .codex/ are above) are never staged, committed or pushed, not even
+# temporarily. Neither the application nor its tests may need them. Exception (owner decision
+# 2026-12-01, Application-First rule): the root AGENTS.md is committed so every device shares it;
+# the release ZIPs still never carry it (shared/release.py packages an explicit file list).
 AI-WORKSPACE.md
-AGENTS.md
 CLAUDE.md
 .ai/
 REPO-STRUCTURE.md

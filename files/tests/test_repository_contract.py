@@ -44,9 +44,10 @@ FORBIDDEN_ALIASES = (
 )
 # D-5 (v0.8.2 Phase 0A): the AI Workspace files are local-only on every checkout. The repository is public, so they are
 # ignored and never tracked; a fresh clone, source ZIP or release ZIP has none of them and must not need them.
-LOCAL_ONLY_WORKSPACE_PROBES = ("AI-WORKSPACE.md", "AGENTS.md", "CLAUDE.md", ".ai/VERIFICATION.md",
+# The root AGENTS.md is the one exception (owner decision 2026-12-01): it is committed and shared by every device.
+LOCAL_ONLY_WORKSPACE_PROBES = ("AI-WORKSPACE.md", "CLAUDE.md", ".ai/VERIFICATION.md",
                                ".ai/ENVIRONMENT.local.md", ".claude/CLAUDE.md", ".claude/settings.local.json")
-LOCAL_ONLY_WORKSPACE_ROOTS = ("AI-WORKSPACE.md", "AGENTS.md", "CLAUDE.md", ".ai", ".claude")
+LOCAL_ONLY_WORKSPACE_ROOTS = ("AI-WORKSPACE.md", "CLAUDE.md", ".ai", ".claude")
 FEATURE_MAP_DIR = REPO_ROOT / "files" / "dev-work" / "feature-map"
 
 

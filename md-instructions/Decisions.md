@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-01 — Application-First development and verification (permanent owner directive, root `AGENTS.md`): the gate serves the product; agents, not the owner, run verification; no verification-infrastructure scope creep without explicit approval; D-5 amended so the root `AGENTS.md` is committed; the Revision 52 console-reader correction is not implemented.
 - 2026-12-01 — v0.8.2 Revision 51: on macOS a larger window never shrinks a list (TTS keeps split); the TTS outline roles restored on Aqua; every Darwin skip rule exact from the whole-partition inventory.
 - 2026-12-01 — v0.8.2 Revision 50: the Kokoro journey's applicability asks the candidate's managed engine; exact win32 A5-M skip rule; the shared POSIX cleanup deadline independently accepted.
 - 2026-12-01 — v0.8.2 Revision 49: macOS continuous-route build qualification deferred to v0.9.0 (exact 17-node Darwin rule); one shared POSIX cleanup deadline; one canonical HOME-PC repository after merge.
@@ -122,6 +123,34 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-01 — Application-First development and verification: a permanent owner directive in the committed root `AGENTS.md` (owner; recorded by Claude Code)
+
+**Decision.**
+- **Permanent rule.** The root `AGENTS.md` section "APPLICATION-FIRST DEVELOPMENT AND VERIFICATION — NON-NEGOTIABLE" is
+  a permanent owner directive for all ACT development, not only v0.8.2. The verification gate is a developer utility that
+  exists to help agents establish that the application works. Agents select, run, monitor and interpret verification;
+  the owner is not routinely asked to run gate commands, initialize or manage admission authorities, type authorization
+  challenges, monitor runs, diagnose gate failures or carry logs between agents. Owner time goes to real application
+  use, product decisions, audio and visual acceptance and approval of consequential actions. Verification-infrastructure
+  development (orchestration, admission, evidence contracts, gate self-testing campaigns and the like) needs the owner's
+  explicit approval of the specific scope. It supersedes every conflicting earlier verification plan, workflow and
+  handoff instruction, including the owner-operated `--admission-init` and admitted-full-run sequences in
+  `files/plans/ACT-v0.8.2-Phase9A-Review.md` (Revisions 46 to 51).
+- **D-5 amended (owner choice).** The root `AGENTS.md` is committed and pushed so every checkout on every device has the
+  same rule; it reaches `master` with the 0.8.2 merge. `AI-WORKSPACE.md`, the root `CLAUDE.md`, `.ai/`, `.claude/` and
+  `.codex/` stay local-only as D-5 decided. The release ZIPs still never carry `AGENTS.md` (`shared/release.py` packages
+  an explicit file list). `.gitignore`, the repository contract test's local-only probes and the gate policy's
+  `changed.local_only` drop `AGENTS.md`; the policy's `no_selection` names it, so a change to it never invalidates code
+  evidence. Each device's local `.claude/CLAUDE.md` and `.codex/CODEX.md` must tell its agent to read `AGENTS.md` first
+  (they are untracked, so each checkout is updated by hand; Handoff lists which are done).
+- **Revision 52 not implemented.** The macOS admission console reader (`helpers/admission.py` `_console_answer`) imports
+  the Windows-only `msvcrt` on every platform, so an admitted macOS full run cannot be authorized at the console. It is
+  recorded as an outstanding developer-tooling limitation, not an application defect, and is not corrected now.
+  v0.8.2 proceeds with application-focused acceptance through supported existing methods.
+
+**Why.** The owner judged that far too much time and token budget went to admission, orchestration, evidence-contract and
+gate self-test work instead of the product. Success is that users can download, launch and use the application.
 
 ## 2026-12-01 — v0.8.2 Revision 51: macOS lists never shrink when a window grows, the TTS outline roles on Aqua, and an exact Darwin skip policy from the whole partition (owner decisions; Claude Code)
 

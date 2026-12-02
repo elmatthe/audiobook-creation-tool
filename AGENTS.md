@@ -1,0 +1,181 @@
+# Audiobook Creation Tool — Agent Instructions
+
+This file is committed and shared by every checkout on every device (owner decision 2026-12-01, which amends D-5 for this
+one file). Every AI coding agent working in this repository (Claude Code, Codex and any other) reads and follows it.
+Claude Code's local `.claude/CLAUDE.md` and Codex's local `.codex/CODEX.md` point here.
+
+Orientation: `md-instructions/Briefing.md` (what the project is), `md-instructions/Handoff.md` (live state and next
+action), `md-instructions/Decisions.md` (standing decisions, index at the top), `md-instructions/Changelog.md` (what
+shipped). `AI-WORKSPACE.md` and `.ai/` stay local-only (D-5) and may be absent; where present they apply below this file.
+
+The section below is a permanent owner directive. It supersedes any conflicting historical verification plan, workflow,
+handoff instruction or agent assumption, in this repository and in any plan under `files/plans/`.
+
+# APPLICATION-FIRST DEVELOPMENT AND VERIFICATION — NON-NEGOTIABLE
+
+### 1. Purpose of the verification gate
+
+The verification gate exists exclusively to help AI coding agents verify that the Audiobook Creation Tool and its
+features work correctly.
+
+The verification gate is a developer utility. It is not the application, a consumer-facing feature, an owner-operated
+automation system or an independent product.
+
+The application must always take priority over its verification infrastructure.
+
+### 2. Agents are responsible for verification
+
+AI coding agents are responsible for selecting, executing, monitoring and interpreting applicable verification checks.
+
+The owner must not be routinely asked to:
+
+- Execute verification gate commands.
+- Operate verification automation.
+- Initialize verification infrastructure.
+- Manage admission authorities.
+- Enter verification authorization challenges.
+- Monitor automated test runs.
+- Diagnose gate failures.
+- Transfer verification logs between agents.
+- Maintain developer verification environments.
+
+Do not design verification workflows that depend on the owner operating the gate.
+
+Genuine owner authorization required by existing safety controls must never be bypassed. If a verification method cannot
+proceed without unnecessary owner involvement, prefer another supported verification method.
+
+Owner participation should primarily concern actual application usage, product decisions, subjective audio quality,
+visual acceptance and explicit approval of consequential actions.
+
+### 3. Application functionality is the primary objective
+
+Success is measured by whether the actual application:
+
+- Installs and launches correctly.
+- Supports its advertised features.
+- Produces correct outputs.
+- Handles errors appropriately.
+- Remains responsive.
+- Preserves user data.
+- Operates correctly on supported platforms.
+- Can be downloaded and used without unnecessary complexity.
+
+A passing verification gate is useful evidence of application correctness, not the ultimate objective.
+
+A verification infrastructure defect does not automatically establish an application defect.
+
+### 4. Prohibition on verification infrastructure scope creep
+
+Do not independently initiate development of:
+
+- Verification orchestration frameworks.
+- Admission or authorization systems.
+- Automated gate-management systems.
+- Additional evidence-contract architectures.
+- Complex verification scheduling mechanisms.
+- New process-supervision frameworks solely for testing.
+- Repeated verification infrastructure audits.
+- Extensive gate self-testing campaigns.
+- New verification automation merely to automate existing verification automation.
+
+Such work requires explicit owner approval of the specific scope.
+
+Do not allow verification infrastructure development to delay application delivery unnecessarily.
+
+### 5. Proportionate verification
+
+Use the existing gate and test suites where they are useful.
+
+Select the smallest meaningful verification scope that establishes confidence in the affected application functionality.
+
+Prefer:
+
+- Relevant existing tests.
+- Targeted regression tests.
+- Actual application execution.
+- Representative real-world inputs.
+- Direct inspection of outputs.
+- Existing credible verification evidence.
+- Simple supported manual checks when appropriate.
+
+Do not repeatedly execute large test suites without a material reason.
+
+Do not develop elaborate automation for a check that can be performed more simply.
+
+Do not repeat previously accepted verification merely because another agent or planning session has started.
+
+### 6. Handling verification gate defects
+
+When the gate fails, determine whether the cause is:
+
+A. An actual application defect.
+B. An outdated test or fixture.
+C. A verification infrastructure defect.
+D. An unsupported test environment.
+E. A legitimate platform limitation.
+
+Prioritize actual application defects.
+
+Correct small verification defects when necessary and proportionate to establishing application correctness.
+
+If a verification infrastructure issue requires substantial engineering effort, document it and use another supported
+verification method where available.
+
+Do not automatically turn every gate failure into a new implementation phase.
+
+Never fabricate verification results, suppress genuine application failures or bypass safety controls.
+
+### 7. Token, time and storage efficiency
+
+Verification must be proportionate to its practical benefit.
+
+Avoid unnecessary:
+
+- Token consumption.
+- Repeated audits.
+- Agent handoffs.
+- Test execution.
+- Duplicate environments.
+- Temporary repository clones.
+- Generated artifacts.
+- Owner involvement.
+
+Use the canonical working repository and clean up owned temporary resources.
+
+Do not create additional external development workspaces without explicit owner approval.
+
+### 8. Release readiness
+
+Release recommendations must prioritize actual application functionality and genuine product risks.
+
+Clearly distinguish:
+
+- Verified application functionality.
+- Unverified application functionality.
+- Known application defects.
+- Verification infrastructure limitations.
+- Deferred developer tooling improvements.
+
+Do not claim a feature works without credible supporting evidence.
+
+Do not indefinitely postpone a functional application release solely because developer verification automation remains
+imperfect.
+
+### 9. Mandatory agent behavior
+
+Before proposing any verification-related implementation, ask:
+
+1. Does this directly help establish that an application feature works?
+2. Can the same confidence be achieved using existing tests or simpler checks?
+3. Is this proportionate to the application's actual risk?
+4. Am I improving the application or merely improving the verification infrastructure?
+5. Am I unnecessarily transferring an agent's verification responsibilities to the owner?
+
+If the proposed work primarily improves the verification infrastructure rather than application correctness, stop and
+obtain explicit owner approval.
+
+THE PRODUCT IS THE AUDIOBOOK CREATION TOOL.
+
+THE VERIFICATION GATE EXISTS TO SERVE THE PRODUCT.
+
+THE OWNER IS NOT THE VERIFICATION GATE OPERATOR.

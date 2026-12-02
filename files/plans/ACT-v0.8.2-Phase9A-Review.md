@@ -1,5 +1,11 @@
 # ACT v0.8.2 Phase 9A independent review
 
+> **Superseded workflow (owner directive, 2026-12-01).** The permanent Application-First rule in the root `AGENTS.md` overrides every
+> owner-operated gate step in this plan (`--admission-init`, the admitted full runs, the admitted scenarios and their console
+> challenges) and every proposed verification-infrastructure revision, including Revision 52. Agents run verification;
+> v0.8.2 closes on application acceptance. The sections below are kept as history. See `md-instructions/Decisions.md`,
+> "Application-First".
+
 **Checkpoint disposition:** Ready for planning review. Release qualification is **BLOCKED** pending the remedies and required evidence below. This is the initial Phase 9A record. The final independent verdict and release evidence manifest are pending.
 
 **Identity and scope:** Codex reviewed the Phase 8 closeout at `b4944c8b732aa297428cb15a9c56a16f28921767` on Windows in the D-1 checkout. The published v0.8.1 tag served as the comparison baseline for the changed-area inventory. This checkpoint reviewed specific release and verification paths, the carried Windows worker finding, and the issues covered by the owner's Phase 9 decisions. Native Phase 8 results were evidence inputs. The macOS run records cited by Handoff are on the Mac and were unavailable to inspect directly here. No full acceptance, exhaustive diff approval or candidate qualification is claimed.

@@ -1350,7 +1350,6 @@
     "local_only": [
       ".ai/",
       "AI-WORKSPACE.md",
-      "AGENTS.md",
       "CLAUDE.md",
       ".claude/",
       ".codex/",
@@ -1358,6 +1357,7 @@
       "files/run-temp/"
     ],
     "no_selection": [
+      "AGENTS.md",
       "files/codex-summary-for-remote-access/",
       "files/plans/",
       "files/release-history/",

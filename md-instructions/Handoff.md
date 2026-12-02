@@ -19,11 +19,24 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
   - **M4B (owner, Revision 49).** The macOS continuous route stays deferred under `m4b-continuous-darwin-build-deferred` (17). Production and Windows are unchanged.
 - **Admission** Production macOS admission was initialized and verified on `38842a9` (verified, nothing blocking, no attempts). It is not initialized again.
 - **Verification** Partition inventory: 0 failures, 550 skips, all policy-matched. The final focused and quick runs use the records commit; their IDs are reported outside it.
-- **Next action**
-  1. The owner runs the one admitted macOS full run in Terminal.app on the candidate at this commit.
-  2. Exact-current readback of that run.
-  3. The three separately admitted scenarios (`macos-native-dialogs`, `macos-visual`, `macos-kx10`), each separately authorized.
-  4. Application and engine acceptance, then HOME-PC (the Revision 50 manifest plus the Windows-side items of Revision 51).
+- **Application-First rule (permanent owner directive, 2026-12-01).** Root `AGENTS.md` (now committed; D-5 amended for that
+  file only) governs every agent: the gate serves the product, agents run verification, the owner never operates the gate.
+  It supersedes the owner-operated admission sequence below and in the Phase 9A review. Decisions: "Application-First".
+  - **Checkouts updated:** HOME-MacOS primary checkout (AGENTS.md committed and pushed; local `.claude/CLAUDE.md` and
+    `.codex/CODEX.md` point to it). **Still to synchronize** (pull `0.8.2`, then point the local `.claude/CLAUDE.md` /
+    `.codex/CODEX.md` at `AGENTS.md` by hand): HOME-PC (`C:\ACT-Dev` and the canonical repository), the Linux laptop,
+    the Work PC (CSPW-PC), any new device.
+- **Developer-tooling limitation (not an application defect; not corrected).** The admission console reader
+  (`files/dev-work/verification-gate/helpers/admission.py` `_console_answer`) imports Windows-only `msvcrt` on macOS, so
+  an admitted macOS full run cannot be authorized. The proposed Revision 52 correction is withdrawn by the owner.
+- **Next action (application-focused release closeout)**
+  1. macOS application acceptance through the normal launcher: the six tools and the installed engines (Kokoro, Edge;
+     OmniVoice by reused evidence), outputs and sources checked by the agent, owner assisting only with real GUI use.
+  2. The application functionality matrix (verified / unverified / defects / tooling limitations).
+  3. HOME-PC handoff: Windows launcher, engines, tools, the release ZIP setup and the 3,282-track, 13-book MP3 workload
+     acceptance (`files/tests/test_mp3_preparation.py`).
+  4. Merge readiness, the owner's merge, then the post-merge canonical repository update and storage cleanup.
+  The earlier sequence (owner-admitted macOS full run, readback, three admitted scenarios) is withdrawn.
 
   [Revision 51 disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#complete-macos-partition-remediation-revision-51-claude-code-2026-12-01)
 - **After merge (separate authorization; nothing done now)** One canonical HOME-PC repository, `%USERPROFILE%\Desktop\Apps\Coding\Repository_Workspaces\MyProjects\Home-PC\Audiobook-Creation-Tool` (permanent rules in Briefing §9). A separate assignment first verifies that the canonical repository is on the merged `master` and works. It then inventories every HOME-PC drive by contents, ownership, Git metadata and history, never by name alone (`C:\ACT-Dev`, `C:\t` and other short paths, clones, worktrees, environments, caches, media and FFmpeg copies, extracted candidates, ACT OS temp), and removes only what is demonstrably redundant. Owner data, models, audiobooks, recordings, archives and important evidence are kept. [Scope](../files/plans/ACT-v0.8.2-Phase9A-Review.md#mandatory-post-merge-cleanup-separate-assignment-nothing-authorized-now)
