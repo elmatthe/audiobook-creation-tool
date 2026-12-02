@@ -719,3 +719,41 @@ def test_building_the_whole_job_vocabulary_starts_no_thread_and_writes_nothing(t
 
     assert threading.active_count() == threads_before
     assert sorted(tmp_path.iterdir()) == entries_before
+
+
+# --------------------------------------------------------------------------- #
+# v0.8.2 application closeout (D): a failed file's Summary line says why
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("detail, expected", [
+    ("ContainmentUnavailable: the launch gate of ffprobe did not identify itself; nothing ran",
+     "the launch gate of ffprobe did not identify itself; nothing ran"),
+    ("OSError: [Errno 28] No space left on device: 'C:\\Users\\someone\\Downloads\\Out\\a.mp3'",
+     "[Errno 28] No space left on device: 'a.mp3'"),
+    ("RuntimeError: Failed to open /Users/someone/Library/act/model.bin.", "Failed to open model.bin."),
+    ("edge_tts.exceptions.NoAudioReceived: No audio was received.", "No audio was received."),
+    ("Qwen3Failed: The Qwen3 voice engine ended unexpectedly (exit code 3221225477).",
+     "The Qwen3 voice engine ended unexpectedly (exit code 3221225477)."),
+    ("Traceback (most recent call last):\n  File \"x.py\", line 1\nValueError: bad chapter marker",
+     "bad chapter marker"),
+    ("Book 1: the chapter titles do not match", "Book 1: the chapter titles do not match"),
+    ("the conversion failed", "the conversion failed"),
+    ("", ""),
+])
+def test_a_concise_reason_is_one_short_line_without_class_names_or_folders(detail, expected):
+    assert job_control.concise_reason(detail) == expected
+
+
+def test_a_concise_reason_is_bounded():
+    reason = job_control.concise_reason("x" * 500)
+    assert len(reason) == job_control.REASON_LIMIT and reason.endswith("\u2026")
+
+
+def test_the_tracker_keeps_the_current_items_own_words_and_forgets_them_with_a_new_stage():
+    tracker = job_control.ProgressTracker()
+    reporter = job_control.JobReporter("run-1", clock=lambda: 0.0, publish=tracker.apply, item_ids=("occ-1",))
+    reporter.current_item("occ-1", "Converting a.txt")
+    assert tracker.current_item_label == "Converting a.txt" and tracker.current_item_id == "occ-1"
+    reporter.stage_changed("publishing")
+    assert tracker.current_item_label == "" and tracker.current_item_id is None

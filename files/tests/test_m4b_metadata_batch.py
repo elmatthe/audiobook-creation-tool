@@ -503,7 +503,8 @@ def test_cancel_mid_book_publishes_no_partial_work(container, sources, reserve):
     assert dispositions(result) == [BookDisposition.NOT_ATTEMPTED] * 3
     assert not made.books[0].published.exists()
     assert not made.books[0].staging_dir.exists()
-    assert not any(made.run_directory.iterdir())
+    # v0.8.2 application closeout (C): nothing published and nothing to retry, so the empty run folder is given back.
+    assert not made.run_directory.exists() and made.run_directory.parent.is_dir()
     assert source_hashes(made) == before
 
 

@@ -2194,6 +2194,9 @@ class CoverResizerUI(ttk.Frame):
         # ``_preparing`` is the current press, and a message from any other preparation is stale. The same thread
         # factory seam the importer uses starts it (and the release workers); production makes daemon threads.
         self._thread_factory = _daemon_thread if thread_factory is None else thread_factory
+        # v0.8.2 application closeout (C): a failed or cancelled run's empty run folder is given back (kept while
+        # Retry Failed can use it).
+        self._run_folders = output_paths.SettledRunFolder(TOOL_KEY, thread_factory=self._thread_factory)
         self._preparing: _Preparation | None = None
         self._preparations = 0
         self._releases = 0
@@ -2218,6 +2221,7 @@ class CoverResizerUI(ttk.Frame):
         # shared registry re-points this display the moment that happens.
         output_paths.register_destination_hint(TOOL_KEY, self.var_outdir)
         self._last_run_dir = None
+        self._run_folder: Path | None = None  # this run's own numbered folder (closeout C)
 
         # --- the shared importing foundation ------------------------------ #
         # One pump owns this panel's whole scheduled-callback chain: the import
@@ -3164,6 +3168,9 @@ class CoverResizerUI(ttk.Frame):
         # From here the attempt owns the run.
         if destinations is not None:
             self._destinations = dict(destinations)
+            # A fresh run (a retry brings no destinations): the previous run can no longer be retried.
+            self._run_folder = None if reservation is None else reservation.run_directory
+            self._run_folders.superseded(self._run_folder)
         if reservation is not None:
             self._last_run_dir = reservation.run_directory
             self.var_outdir.set(str(reservation.run_directory))
@@ -3386,6 +3393,7 @@ class CoverResizerUI(ttk.Frame):
         jobs = getattr(self, "jobs", None)
         if jobs is not None and not jobs.closed:
             jobs.set_result(result)
+        self._run_folders.settled(self._run_folder, keep_for_retry=bool(getattr(result, "has_retryable", False)))
 
     def _finish_idle(self):
         self._busy.clear()
@@ -3758,6 +3766,7 @@ class CoverResizerUI(ttk.Frame):
         if worker is not None and hasattr(worker, "join"):
             worker.join(sp.close_budget(WORKER_JOIN_TIMEOUT))  # v0.8.x P5-I-R3: the orderly end's one deadline
         self._worker = None
+        self._run_folders.close()
         jobs = getattr(self, "jobs", None)
         if jobs is not None:
             jobs.close()

@@ -843,7 +843,10 @@ def release_if_empty(reservation: RunReservation) -> bool:
     content in it is never removed, and a failure is reported as ``False``
     rather than raised.
     """
-    directory = Path(reservation.run_directory)
+    return _rmdir_if_empty(Path(reservation.run_directory))
+
+
+def _rmdir_if_empty(directory: Path) -> bool:
     try:
         if not directory.is_dir() or _is_link(directory):
             return False
@@ -853,6 +856,104 @@ def release_if_empty(reservation: RunReservation) -> bool:
         return True
     except OSError:
         return False
+
+
+def is_tool_run_directory(directory: Path | None, tool_key: str) -> bool:
+    """``True`` only for a path shaped ``<...>/<Tool>-Outputs/<Tool>-N`` for *tool_key* (what
+    :func:`reserve_run_directory` makes). A shape check; it touches nothing."""
+    if directory is None:
+        return False
+    directory = Path(directory)
+    prefix = f"{tool_run_prefix(tool_key)}-"
+    return (directory.parent.name == tool_parent_name(tool_key) and directory.name.startswith(prefix)
+            and directory.name[len(prefix):].isdigit())
+
+
+def release_run_directory_if_empty(run_directory: Path | None, tool_key: str) -> bool:
+    """v0.8.2 application closeout (C): remove a settled run's own folder when nothing was written into it.
+
+    Only *tool_key*'s ``<Tool>-Outputs/<Tool>-N`` shape (:func:`is_tool_run_directory`), never a link, only while
+    empty (:func:`release_if_empty`'s rules). The caller decides that no Retry Failed can use the folder any more.
+    Never raises; ``True`` when the folder was removed."""
+    try:
+        if not is_tool_run_directory(run_directory, tool_key):
+            return False
+    except OutputPathError:
+        return False
+    return _rmdir_if_empty(Path(run_directory))
+
+
+def reveal_target(run_directory: Path | None, tool_key: str, effective=None) -> Path:
+    """What Open Output Folder shows: the run's own folder while it exists, else this tool's parent folder (a failed
+    or cancelled run's empty folder may have been released, see :class:`SettledRunFolder`)."""
+    if run_directory is not None and Path(run_directory).is_dir():
+        return Path(run_directory)
+    return ensure_tool_parent(tool_key, effective)
+
+
+def _start_daemon(target, name: str):
+    import threading
+    return threading.Thread(target=target, name=name, daemon=True)
+
+
+class SettledRunFolder:
+    """v0.8.2 application closeout (C): a failed or cancelled run's **empty** run folder is given back.
+
+    A tool panel tells this object when a run settles. A run with nothing Retry Failed could still use has its folder
+    released at once if it is empty; a run that keeps a retryable failure keeps its folder (Retry Failed writes its
+    planned outputs there) until a fresh run replaces it or the panel closes, and is released then if still empty.
+    Only this tool's own ``<Tool>-Outputs/<Tool>-N`` folder, never a link, never one with anything in it
+    (:func:`release_if_empty`'s rules): partial outputs, prior runs and user files are never touched. The removal runs
+    on a short-lived thread from *thread_factory* (``factory(target, name)`` returning something with ``start()``), so
+    slow storage never holds the Tk thread.
+    """
+
+    __slots__ = ("_tool_key", "_kept", "_factory", "_count")
+
+    def __init__(self, tool_key: str, *, thread_factory=None) -> None:
+        tool_run_prefix(tool_key)  # validates
+        self._tool_key = tool_key
+        self._kept: Path | None = None
+        self._factory = thread_factory or _start_daemon
+        self._count = 0
+
+    @property
+    def kept(self) -> Path | None:
+        """The folder kept for Retry Failed, if any."""
+        return self._kept
+
+    def settled(self, run_directory: Path | None, *, keep_for_retry: bool) -> None:
+        """A run in *run_directory* settled. Keep it for Retry Failed, or release it now if empty."""
+        if run_directory is None:
+            return
+        run_directory = Path(run_directory)
+        if keep_for_retry:
+            if self._kept is not None and self._kept != run_directory:
+                self._release(self._kept)
+            self._kept = run_directory
+            return
+        if self._kept == run_directory:
+            self._kept = None
+        self._release(run_directory)
+
+    def superseded(self, next_run_directory: Path | None = None) -> None:
+        """A fresh run (not a retry) is starting, or the panel is closing: Retry Failed can no longer use the kept
+        folder, so it is released if it is still empty."""
+        kept, self._kept = self._kept, None
+        if kept is not None and (next_run_directory is None or Path(next_run_directory) != kept):
+            self._release(kept)
+
+    close = superseded
+
+    def _release(self, directory: Path) -> None:
+        if not is_tool_run_directory(directory, self._tool_key):
+            return
+        self._count += 1
+        try:
+            self._factory(lambda: release_run_directory_if_empty(directory, self._tool_key),
+                          f"{self._tool_key}-release-run-{self._count}").start()
+        except Exception:  # noqa: BLE001 - an empty folder left behind is harmless; a failed ending is not
+            pass
 
 
 # --------------------------------------------------------------------------- #

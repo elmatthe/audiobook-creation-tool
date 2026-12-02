@@ -1,4 +1,4 @@
-# ACT v0.8.2 — Application-focused release closeout
+# ACT v0.8.2 — Application-focused release closeout (macOS and Windows)
 
 Owner directive 2026-12-01 (root `AGENTS.md`, Decisions "Application-First"). Claude Code on HOME-MacOS, 2026-12-01.
 Candidate: `0.8.2` at `c5bdef8` plus the Application-First commit and the one application fix below. Everything on the Mac
@@ -52,15 +52,17 @@ with cover, a 1051×1500 JPG, a 4000×3000 HEIC). No clone, environment or model
   coverage: 167 passed, 10 skipped (Windows-only rule). One heavyweight test was refused by the routine guard because it
   was run outside the gate (the known open 9A-03 force-quit test; not an application result).
 
-### Minor observations (not fixed; owner may decide)
+### Minor observations (owner decision 2026-12-02: 1–4 fixed in v0.8.2 on HOME-PC, 5–6 deferred to v0.9.0)
 
 1. At the minimum window width the Activity **Summary** lines are cut at the right edge (no wrap, no horizontal scroll).
-   The full text is in Detailed and shows at wider windows.
-2. A cancelled TTS run shows "2/2 100%" and an internal id ("occ-000004") under the bar.
-3. A failed or cancelled TTS run leaves its empty numbered folder (e.g. `TTS-Audiobook-2`).
-4. A failed file's Summary line gives no reason; the reason is only in Detailed and the session log.
+   The full text is in Detailed and shows at wider windows. **Fixed (A), see the Windows section.**
+2. A cancelled TTS run shows "2/2 100%" and an internal id ("occ-000004") under the bar. **Fixed (B).**
+3. A failed or cancelled TTS run leaves its empty numbered folder (e.g. `TTS-Audiobook-2`). **Fixed (C), all six tools.**
+4. A failed file's Summary line gives no reason; the reason is only in Detailed and the session log. **Fixed (D).**
 5. M4B Maker does not prefill Artist/Album from the MP3 tags and names chapters by file name; the MP3 Tool uses the tags.
-6. The Metadata Editor embeds a HEIC cover at full size (a 4000×3000 PNG), not downscaled.
+   **Deferred to v0.9.0** (enhancement; current semantics unchanged).
+6. The Metadata Editor embeds a HEIC cover at full size (a 4000×3000 PNG), not downscaled. **Deferred to v0.9.0**
+   (optional artwork resizing/optimisation; current semantics unchanged; reproduced on Windows).
 
 ## Verification-infrastructure limitations (not application defects)
 
@@ -73,30 +75,106 @@ with cover, a 1051×1500 JPG, a 4000×3000 HEIC). No clone, environment or model
 
 ## Remaining owner checks (product decisions only)
 
-- Optional: listen to the Edge and Kokoro samples in `~/Downloads/Audiobook-Creation-Tool-Outputs/TTS-Audiobook-Outputs/`.
-- Decide whether any minor observation above should be fixed in v0.8.2 or later.
+- Optional: listen to the Edge and Kokoro samples in `~/Downloads/Audiobook-Creation-Tool-Outputs/TTS-Audiobook-Outputs/` (Mac).
 - Approve the final-candidate ZIP first run on the Mac (new copy plus downloads) in Phase 9C.
+- Merge authorization (see "Merge and cleanup").
 
-## HOME-PC handoff (Windows; Claude Code on HOME-PC; the agent runs everything)
+## Windows application acceptance (HOME-PC, Claude Code, 2026-12-02)
 
-Work in the canonical HOME-PC repository after `git pull` of `0.8.2` (or `C:\ACT-Dev` until the merge). Point the
-local `.claude/CLAUDE.md` at the committed `AGENTS.md` first.
+Windows 11 Pro 26300 (Insider), RTX 5070 12 GB, Smart App Control **on (enforce)**. Development checkout `C:\ACT-Dev` on
+`0.8.2` from `49e0b65` plus the corrections below. Everything ran through the **normal launcher**
+(`Setup_and_Run-audiobook-creation-tool.bat`, started in its own console as a double-click does); the agent drove the
+real window itself (SendInput clicks and typing, the native file dialogs) and checked every result from the output files
+(`ffprobe`/`ffmpeg` decode, volume and silence detection, tags, chapters, artwork, SHA-256) and the app's logs. Inputs were
+small synthetic files (two short TXTs, two ~840-word TXTs, three images incl. a 4000×3000 HEIC) and MP3s/M4Bs the app
+itself produced; a one-hour six-chapter M4B fixture for the Converter's long-book routes. No personal audiobook content
+was opened. Outputs went to an untracked evidence folder (ACT-Dev's own setting), never the owner's Downloads.
 
-1. **Launcher.** Start the app with the `.bat` (double-click route) and confirm it reaches "ready". Close the console
-   window if it stays, then run an **Edge** narration (APP-1's Windows counterpart: confirm a child started after the
-   console is gone still works; Windows' launch path was not changed).
-2. **Engines.** Small TXT through Edge, Kokoro, Chatterbox Turbo, Qwen3 (CustomVoice and a cloned voice) and OmniVoice,
-   each installed already; check each MP3 decodes and has speech. Pause, Resume and Cancel once on a local engine.
-3. **Tools.** The six tools with the same small inputs as here (MP3 Tool combine + ID3, M4B Maker, M4B Converter split,
-   Metadata Editor, Cover Image letterbox/crop); verify outputs by probing, and source hashes unchanged.
-4. **The owner's 3,282-track, 13-book MP3 workload.** Run
-   `files/tests/test_mp3_preparation.py -k "owners_13_book_workload"` (both parametrizations and the Cancel case). Then,
-   if the owner's library is on the PC, load it in the MP3 Tool and confirm the window stays responsive while
-   preparation runs and that Cancel is offered throughout; do not write outputs unless the owner asks.
-5. **Distributable ZIP.** Build the candidate pair with `scripts/shared/release.py` from the final commit, extract the
-   Windows ZIP to a short path, run the launcher (consented downloads), Begin Setup with Kokoro, one Edge and one Kokoro
-   narration, then remove the extracted copy.
-6. Record results in this file's matrix as a Windows column; fix genuine application defects with directly relevant tests.
+**Engine assets (owner-approved 2026-12-02).** ACT-Dev had the Kokoro and Chatterbox environments but no models and no
+Qwen3/OmniVoice environments. The four local models were **copied** (not linked; Qwen3 refuses links) from the canonical
+repository's store, the Qwen3 environment was built **offline** by the production installer from the existing Phase 3A uv
+cache, and the OmniVoice environment was downloaded through the app's own Install & Continue (3.7 GB, consented). Docker
+Desktop and WSL were stopped (owner-approved) for memory headroom. All of it is temporary and removed after acceptance.
+
+| Feature | Result on Windows | Application defect |
+|---|---|---|
+| Normal launcher, startup | PASS: `.bat` → health checks → window "TTS Audiobook — ready."; the launcher console closed itself after the hand-off; the window runs `.venv\Scripts\python.exe` → the app's managed CPython 3.12.15. Two launches. | — |
+| Launch after the console closed (APP-1's Windows counterpart) | PASS: Edge narration (FFmpeg children started long after the console was gone) succeeded; Windows' launch path is unchanged by `49e0b65` (the `stdin=DEVNULL` line is in the POSIX branch only). | — |
+| Safe Quit | PASS: closing the window ended the app, its launcher process and every engine worker (no ACT-Dev Python left). | — |
+| Targeted repair | PASS: `.venv\Lib\site-packages\mutagen\__init__.py` deleted; the next launch found it, reinstalled only `mutagen` offline (1 package, 82 ms), RECORD and imports verified, restored file byte-identical (SHA-256), app started. | — |
+| TTS — Edge | PASS: 27.4 s and 10.3 s MP3s, clean decode, speech throughout (mean −20 dB), 160 kbps as the app announces for 24 kHz speech. | — |
+| TTS — Kokoro | PASS: 25.5 s / 10.3 s; two 840-word files 276.6 s / 280.5 s; clean, speech throughout. | — |
+| TTS — Chatterbox Turbo | PASS: 29.5 s (Female 1), clean, speech throughout. | — |
+| TTS — Qwen3 CustomVoice | PASS on Retry: the first attempt's engine process crashed (0xC0000005) while system commit stood at 41.6 of 44.0 GB with another engine just retired; Retry Failed then produced 28.6 s (Aiden), clean, speech throughout. Not reproduced; treated as memory pressure on this machine, not proven. | — (see limitations) |
+| TTS — Qwen3 cloned voice | PASS first time: 25.9 s (Female 1, Base model + the bundled reference), clean, speech throughout. | — |
+| TTS — OmniVoice | **NOT VERIFIED (platform limitation).** Install & Continue downloaded and installed the 88 locked packages, then the start check failed: Smart App Control (enforce) blocked torch 2.8.0's unsigned `torch\lib\shm.dll` (WinError 4551; Code Integrity events 3077/3118). The app retried, then said so plainly; Skip → "The voice was not installed… nothing was created." Every other voice unaffected. Phase 8 (2026-11-29) installed and synthesised OmniVoice natively on this PC. | — |
+| TTS Pause / Resume | PASS (Kokoro): Pause during file 1 let it finish and publish, file 2 not started ("Paused.", 1/2); Resume finished file 2. | — |
+| TTS Cancel | PASS (Kokoro, mid-inference): "Cancelled.", **0/2 0%** (before B: "2/2 100%"), no internal id, worker gone, the empty run folder released (C). | — |
+| TTS Retry Failed (outstanding) | PASS: an exclusive Windows lock was held on one source; that file failed with "[Errno 13] Permission denied: 'second-sample.txt'." (D) while the other published; lock released, Retry Failed re-ran only that file into the same run folder; output decodes with speech. | — |
+| MP3 Tool — Combine | PASS: Book A 69.15 s (= 27.37+10.27+25.51+3×2 s), Book B 43.73 s (= 10.26+29.47+2×2 s); Shared Artist/Album Artist, per-Book Album and artwork (JPEG / PNG). | — |
+| MP3 Tool — Write ID3 Tags | PASS: five tracks each +2.00 s; edited chapter title "Opening Revisited"; track numbers 1–3 / 1–2; tags and per-Book art. | — |
+| M4B Maker | PASS: two AAC M4Bs 63.15 s / 39.73 s (= summed inputs), chapters exactly at the track boundaries, Title/Artist/Album/Series/Series-Part, per-Book cover. | — |
+| M4B Converter — whole book | PASS: 63.15 s MP3, chapters carried at the same boundaries, tags, cover. | — |
+| M4B Converter — split by chapter | PASS: 27.37 / 10.27 / 25.51 s, titled and numbered; one-hour book: six 599.95 s MP3s. The **continuous route** ("decoded once") was chosen for the clean one-hour fixture; seek-per-chapter where it gains nothing or a packet is irregular, as designed. | — |
+| M4B Converter — Cancel | PASS after APP-2: cancelled at 1/6 17%; "Cancelled. Nothing was kept, so no output folder remains."; no file-manager window, no empty folder. | APP-2 (fixed) |
+| M4B Metadata Editor | PASS: Year, Genre, chapter 2 renamed, HEIC artwork (embedded full size, item 6), existing tags/series kept; audio stream **bit-identical** (MD5). | — |
+| Cover Image | PASS: JPEG, PNG, HEIC → 1024×1024 in their own formats; letterbox keeps the whole image (portrait: side bars; 16:9: 224 px bars; 4:3: 128 px bars); centre-crop fills the square. | — |
+| Source preservation | PASS: all 15 inputs byte-identical after every run (SHA-256). | — |
+| Shared UI | PASS: a 500×300 request clamps to the 936×639 minimum; at that width the Summary wraps (A); maximized layout reflows; Dark/Light switch in place; button roles (green Start, red Cancel/Clear, amber Retry when offered); progress and completion states accurate. | — |
+
+### Large MP3 workload (owner's 13-book, 3,282-track shape; mandatory)
+
+`files/tests/test_mp3_preparation.py -k owners_13_book_workload`: **4 passed, 0 skipped** (JUnit), both Write ID3 Tags and
+Combine MP3s, plus Cancel during preparation for each. The tests drive the real panel through a real Tk event loop:
+press returns < 0.5 s, heartbeat gap < 1 s, Cancel offered throughout, 3,282 tracks assigned to their own 13 Books with
+the Shared, per-Book, artwork, Chapter Titles and +3 s values frozen exactly, one run reserved, no source modified,
+nothing published on Cancel and the reserved empty run released. Placeholder fixtures only; the owner's library was not
+accessed (not needed).
+
+### Approved corrections (owner 2026-12-02) and the defect found during acceptance
+
+- **A — Summary clipping.** The shared Summary pane (all six tools) wraps at word boundaries; Detailed keeps one line per
+  entry (`shared/job_ui.py`).
+- **B — Misleading cancellation progress.** The line under the bar shows the tool's own words for the current item
+  ("Converting chapter.txt"), never an occurrence id, and is empty once a run has ended (`job_control` keeps the
+  current item's label; `job_ui` renders it). TTS no longer counts a file Cancel stopped or skipped as progress (the
+  Converter already did not).
+- **C — Empty output folders.** `output_paths.SettledRunFolder` / `release_run_directory_if_empty`: only the tool's own
+  `<Tool>-Outputs/<Tool>-N`, never a link, only while empty. Released at once when nothing can be retried; kept while
+  Retry Failed can use it and released when a fresh run replaces it or the tool closes. TTS, Converter and Cover use the
+  object; MP3 Tool, M4B Maker and Metadata Editor release in their existing "no Retry can reach this staging" step. Open
+  Output Folder falls back to the tool folder. Retry semantics and reservation safety are unchanged.
+- **D — Failed-file summary.** `job_control.concise_reason`: first meaningful line, no exception class, absolute paths
+  reduced to the file name, at most 160 characters; TTS appends it to the failed file's Summary line. Detailed and the
+  session log keep everything.
+- **APP-2 (found natively, fixed before commit).** With C, a cancelled Converter run's folder was released while the
+  Converter's own ending still named it ("Output so far") and asked Explorer to show it, logging FileNotFoundError. The
+  ending now names and shows the folder only if it holds something.
+
+### Targeted regression evidence (HOME-PC, Windows)
+
+- Directly affected modules: 3,026 tests across 36 modules before the test updates (3,021 passed; 5 failures were
+  pins of the old behaviour or the module-wide `join` AST guard, all corrected; 2 teardown errors were the
+  production-state guard seeing the agent's own concurrent Qwen3 build — environment), then on the final code:
+  1,099 / 1,204 / 872 passed, 0 failed (JUnit).
+- New regression tests: `test_output_paths` (8), `test_job_control` (11), `test_job_ui` (2), `test_tts_jobs` (3),
+  `test_mp3_plan` (2), `test_m4b_converter_jobs` (1); four pinned expectations updated to the approved behaviour.
+- Mutation check: each correction (A wrap, B caption, B progress, C release, C keep-for-retry, D reason, APP-2) removed
+  in turn makes its test fail; all 7 killed, controls pass.
+- Coverage inventory: the ten changed files reviewed and restamped; `inventory.py check` 0 problems.
+- Final combined run on the committed code (the 36 modules above, the launch tests and the repository, coverage,
+  surface and dev-work contract tests): **3,450 passed, 0 failed**, 4 skipped (Windows symlink privilege, one empty
+  parameter set; pre-existing environment skips).
+
+### Windows limitations (not application defects)
+
+- **OmniVoice under Smart App Control (enforce).** A fresh OmniVoice environment cannot start while SAC blocks torch
+  2.8.0's unsigned `shm.dll`. The app reports it clearly and changes nothing else. A real product risk for SAC users; the
+  only remedies are outside the app (SAC off, or the file gaining reputation). Not re-downloaded (another 3.7 GB).
+- **Qwen3 first-attempt crash under memory pressure.** One 0xC0000005 at commit 41.6/44.0 GB; Retry succeeded; the
+  cloned voice succeeded first time. HOME-PC idles near its commit limit (VS Code, browsers, the owner's own open ACT
+  window).
+- Observation (cosmetic, not fixed): a Cancel shows "Cancelling…" two or three times in the Summary before "Cancelled.".
 
 ## Merge and cleanup
 

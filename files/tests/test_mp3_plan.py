@@ -1145,3 +1145,43 @@ def test_long_source_paths_plan_like_short_ones(source_root, reserve):
     assert len(str(books[0].files.files[0].path)) > 200
     assert [t.source for t in made.books[0].tracks] == [f.path for f in books[0].files.files]
     assert made.books[0].folder_name == "Very Long Folder Name For A Series"
+
+
+# --------------------------------------------------------------------------- #
+# v0.8.2 application closeout (C): a run that published nothing gives its empty folder back
+# --------------------------------------------------------------------------- #
+
+
+def _shaped_reserve(tmp_path: Path):
+    """A reservation in the real ``<Tool>-Outputs/<Tool>-N`` shape, which is the only shape ever released."""
+    def make(tool_key="mp3_tool", **_kw):
+        directory = tmp_path / "Base" / "MP3-Tool-Outputs" / "MP3-Tool-1"
+        directory.mkdir(parents=True)
+        return output_paths.RunReservation(
+            tool_key=tool_key, base_directory=tmp_path / "Base", tool_directory=directory.parent,
+            run_directory=directory, run_number=1)
+    return make
+
+
+def test_a_run_that_published_nothing_keeps_its_folder_for_retry_then_gives_it_back(source_root, tmp_path):
+    a = book(source_root, "F", ["1.mp3"], album="Dune")
+    made = plan(workspace(a), observe(a), _shaped_reserve(tmp_path))
+    entry = made.books[0]
+    _stage_all(entry)
+    assert mp.release_staging(made, keep={entry.book_id}) == ()
+    assert made.run_directory.is_dir(), "Retry Failed can still re-run this Book there"
+    assert mp.release_staging(made) == ()
+    assert not made.run_directory.exists(), "nothing was published and nothing can retry: the empty run goes"
+    assert made.run_directory.parent.is_dir(), "the tool folder stays"
+    for path in entry.source_paths:
+        assert path.is_file(), "sources are never touched"
+
+
+def test_a_run_that_published_something_keeps_its_folder(source_root, tmp_path):
+    a = book(source_root, "F", ["1.mp3"], album="Dune")
+    made = plan(workspace(a), observe(a), _shaped_reserve(tmp_path))
+    entry = made.books[0]
+    _stage_all(entry)
+    mp.publish_book(entry)
+    assert mp.release_staging(made) == ()
+    assert made.run_directory.is_dir() and entry.published_dir.is_dir()

@@ -138,6 +138,16 @@ PLAN_MESSAGE = "plan"
 REVEAL_FAILED_MESSAGE = "reveal-failed"
 
 
+def _holds_anything(folder) -> bool:
+    """Whether *folder* exists and has anything in it (v0.8.2 application closeout C). Never raises."""
+    if folder is None:
+        return False
+    try:
+        return any(Path(folder).iterdir())
+    except OSError:
+        return False
+
+
 def _reveal_failure_reporter(log_q, folder: str):
     """What the shared helper calls, on its own thread, when ``folder`` could not be shown.
 
@@ -477,6 +487,8 @@ class M4BConverterUI(ttk.Frame):
         # shared registry re-points this display the moment that happens.
         output_paths.register_destination_hint(TOOL_KEY, self.var_outdir)
         self._last_run_dir: Path | None = None
+        # v0.8.2 application closeout (C): a failed or cancelled run's empty run folder is given back (kept while Retry Failed can use it).
+        self._run_folders = output_paths.SettledRunFolder(TOOL_KEY)
 
         # --- the shared importing foundation --------------------------- #
         # This panel used to own a second input system: a `list[Path]`, its
@@ -883,8 +895,7 @@ class M4BConverterUI(ttk.Frame):
     def open_outdir(self):
         """Reveal the actual reserved run, or the tool folder before any run."""
         try:
-            target = (self._last_run_dir if self._last_run_dir is not None
-                      else output_paths.ensure_tool_parent(TOOL_KEY))
+            target = output_paths.reveal_target(self._last_run_dir, TOOL_KEY)
         except output_paths.OutputPathError as exc:
             messagebox.showerror("Output folder", exc.message)
             return
@@ -1484,6 +1495,7 @@ class M4BConverterUI(ttk.Frame):
         outdir = getattr(plan, "run_directory", None)
         if outdir is None:
             return
+        self._run_folders.superseded(outdir)  # a different run folder: the previous one can no longer be retried
         self._last_run_dir = outdir
         try:
             self.var_outdir.set(str(outdir))
@@ -1526,6 +1538,7 @@ class M4BConverterUI(ttk.Frame):
         jobs = getattr(self, "jobs", None)
         if jobs is not None and not self._closed:
             jobs.set_result(result)
+        self._run_folders.settled(self._last_run_dir, keep_for_retry=bool(getattr(result, "has_retryable", False)))
 
     def _finish_idle(self):
         self._busy.clear()
@@ -2221,6 +2234,10 @@ class M4BConverterUI(ttk.Frame):
 
         if containment_failed:
             self._log_q.put(("done", (f"\n{sp.CONTAINMENT_FAILED_MESSAGE}\n", outdir)))
+        elif cancelled and not _holds_anything(outdir):
+            # v0.8.2 application closeout (C): a cancelled run that kept nothing gives its empty run folder back, so
+            # there is no folder to name or to show.
+            self._log_q.put(("done", ("\nCancelled. Nothing was kept, so no output folder remains.\n", None)))
         elif cancelled:
             self._log_q.put(("done", (f"\nCancelled. Output so far: {outdir}\n", outdir)))
         elif outdir is None:
@@ -2642,6 +2659,7 @@ class M4BConverterUI(ttk.Frame):
         if worker is not None and hasattr(worker, "join"):
             worker.join(sp.close_budget(WORKER_JOIN_TIMEOUT))  # v0.8.x P5-I-R3: the orderly end's one deadline
         self._worker = None
+        self._run_folders.close()
         jobs = getattr(self, "jobs", None)
         if jobs is not None:
             jobs.close()

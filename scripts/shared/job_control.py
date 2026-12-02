@@ -2495,11 +2495,12 @@ class ProgressTracker:
     the next one would be the first lie a progress bar tells.
     """
 
-    __slots__ = ("_mode", "_completed", "_total", "_label", "_stage", "_item_id")
+    __slots__ = ("_mode", "_completed", "_total", "_label", "_stage", "_item_id", "_item_label")
 
     def __init__(self, *, stage: "str | None" = None) -> None:
         self._stage = None if stage is None else _require_identifier("stage", stage)
         self._item_id: "str | None" = None
+        self._item_label = ""
         self._reset()
 
     def _reset(self) -> None:
@@ -2522,6 +2523,11 @@ class ProgressTracker:
     def current_item_id(self) -> "str | None":
         return self._item_id
 
+    @property
+    def current_item_label(self) -> str:
+        """The current item's own words ("Converting chapter.txt"), as its tool reported them; never its id."""
+        return self._item_label
+
     def apply(self, entry: "JobEvent") -> ProgressView:
         """Fold one accepted event in, and return the view it produces."""
         if not isinstance(entry, JobEvent):
@@ -2531,9 +2537,11 @@ class ProgressTracker:
         if kind is JobEventKind.STAGE_CHANGED:
             self._stage = entry.stage
             self._item_id = None
+            self._item_label = ""
             self._reset()
         elif kind is JobEventKind.CURRENT_ITEM:
             self._item_id = entry.item_id
+            self._item_label = entry.message
         elif kind is JobEventKind.PROGRESS:
             self._apply_progress(entry)
         return self.view
@@ -2567,6 +2575,8 @@ class SummaryView:
     state: "JobState | None" = None
     stage: "str | None" = None
     current_item_id: "str | None" = None
+    #: v0.8.2 application closeout (B): what the tool said about the current item, for the line under the bar.
+    current_item_label: str = ""
     progress: ProgressView = IDLE_PROGRESS
     eta: str = CALCULATING
     warnings: tuple[str, ...] = ()
@@ -2618,6 +2628,7 @@ def project_summary(
         state=state,
         stage=tracker.stage,
         current_item_id=tracker.current_item_id,
+        current_item_label=tracker.current_item_label,
         progress=tracker.view,
         eta=eta,
         warnings=tuple(warnings),
@@ -2626,6 +2637,49 @@ def project_summary(
         final=final,
         lines=summary_lines(entries),
     )
+
+
+#: v0.8.2 application closeout (D): the longest reason a failed file's Summary line carries.
+REASON_LIMIT = 160
+
+_WINDOWS_PATH = r"(?:[A-Za-z]:[\\/]|\\\\)[^\s'\"<>|]*"
+_POSIX_PATH = r"(?<![\w.])/(?:[^\s/'\"<>|]+/)+[^\s'\"<>|]*"
+#: A leading exception class (``OSError``, ``ContainmentUnavailable``) or dotted one (``edge_tts.exceptions.X``).
+_EXCEPTION_HEAD = (r"(?:[A-Za-z_]\w*\.)*[A-Z]\w*"
+                   r"(?:Error|Exception|Unavailable|Refused|Failure|Failed|Fault|Timeout|Received|Exit)")
+
+
+def concise_reason(detail: str, *, limit: int = REASON_LIMIT) -> str:
+    """One short, display-safe reason from a technical *detail* (``"OSError: [Errno 28] ..."``) for a Summary line.
+
+    v0.8.2 application closeout (D). The first non-empty line only, without a leading exception class name, with any
+    absolute path reduced to its last part (a user's folder names stay out of the Summary), at most *limit*
+    characters. The whole detail stays in Detailed and the session log; this never replaces it. ``""`` when there is
+    nothing readable to say.
+    """
+    import re
+
+    lines = [part.strip() for part in str(detail or "").splitlines() if part.strip()]
+    if not lines:
+        return ""
+    # A traceback says what happened on its last line.
+    line = lines[-1] if lines[0].startswith("Traceback (most recent call last)") else lines[0]
+    head, sep, rest = line.partition(": ")
+    if sep and rest.strip() and re.fullmatch(_EXCEPTION_HEAD, head):
+        line = rest.strip()
+
+    def last_part(match: "re.Match[str]") -> str:
+        text = match.group(0).rstrip(".,;:)")
+        tail = match.group(0)[len(text):]
+        name = re.split(r"[\\/]", text.rstrip("\\/"))[-1]
+        return (name or text) + tail
+
+    line = re.sub(_WINDOWS_PATH, last_part, line)
+    line = re.sub(_POSIX_PATH, last_part, line)
+    line = re.sub(r"\s+", " ", line).strip()
+    if len(line) > limit:
+        line = line[:limit - 1].rstrip() + "…"
+    return line
 
 
 # --------------------------------------------------------------------------- #

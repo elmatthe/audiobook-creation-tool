@@ -1299,3 +1299,98 @@ def test_the_input_index_runs_its_checkpoint_before_every_input_and_stops_when_i
     assert len(seen) == 3
     op.InputIndex([tmp_path / f"{n}.mp3" for n in range(4)], checkpoint=lambda: seen.append(2))
     assert seen.count(2) == 4
+
+
+# --------------------------------------------------------------------------- #
+# v0.8.2 application closeout (C): a failed or cancelled run's empty folder is given back
+# --------------------------------------------------------------------------- #
+
+
+def _inline(target, name):
+    """A thread factory that runs the release at once, so the result can be read straight after."""
+    class Ran:
+        def start(self):
+            target()
+    return Ran()
+
+
+def test_a_settled_run_with_nothing_to_retry_gives_its_empty_folder_back(tmp_path):
+    snapshot = snapshot_with_base(tmp_path, (tmp_path / "Base").as_posix())
+    res = op.reserve_run_directory("tts", effective=snapshot)
+    folders = op.SettledRunFolder("tts", thread_factory=_inline)
+    folders.settled(res.run_directory, keep_for_retry=False)
+    assert not res.run_directory.exists()
+    assert res.tool_directory.is_dir(), "only the run's own folder goes, never the tool folder"
+
+
+def test_a_settled_run_folder_with_anything_in_it_is_never_removed(tmp_path):
+    snapshot = snapshot_with_base(tmp_path, (tmp_path / "Base").as_posix())
+    res = op.reserve_run_directory("tts", effective=snapshot)
+    partial = touch(res.run_directory / "chapter-1.mp3")
+    folders = op.SettledRunFolder("tts", thread_factory=_inline)
+    folders.settled(res.run_directory, keep_for_retry=False)
+    folders.close()
+    assert res.run_directory.is_dir() and partial.read_bytes() == b"x"
+
+
+def test_a_retryable_run_keeps_its_folder_until_a_fresh_run_replaces_it(tmp_path):
+    snapshot = snapshot_with_base(tmp_path, (tmp_path / "Base").as_posix())
+    first = op.reserve_run_directory("mp3_tool", effective=snapshot)
+    folders = op.SettledRunFolder("mp3_tool", thread_factory=_inline)
+    folders.settled(first.run_directory, keep_for_retry=True)
+    assert first.run_directory.is_dir() and folders.kept == first.run_directory, "Retry Failed writes there"
+    folders.superseded(first.run_directory)  # a retry of the same run is not a fresh run
+    assert first.run_directory.is_dir()
+    folders.settled(first.run_directory, keep_for_retry=True)
+    second = op.reserve_run_directory("mp3_tool", effective=snapshot)
+    folders.superseded(second.run_directory)
+    assert not first.run_directory.exists() and second.run_directory.is_dir()
+    assert folders.kept is None
+
+
+def test_a_retryable_run_folder_goes_when_the_panel_closes(tmp_path):
+    snapshot = snapshot_with_base(tmp_path, (tmp_path / "Base").as_posix())
+    res = op.reserve_run_directory("cover", effective=snapshot)
+    folders = op.SettledRunFolder("cover", thread_factory=_inline)
+    folders.settled(res.run_directory, keep_for_retry=True)
+    folders.close()
+    assert not res.run_directory.exists()
+
+
+def test_only_this_tools_own_run_folder_shape_is_ever_released(tmp_path):
+    snapshot = snapshot_with_base(tmp_path, (tmp_path / "Base").as_posix())
+    other = op.reserve_run_directory("m4b_maker", effective=snapshot)
+    user = tmp_path / "My Audiobooks" / "TTS-Audiobook-1"
+    user.mkdir(parents=True)
+    named = tmp_path / "Base" / op.tool_parent_name("tts") / "TTS-Audiobook-final"
+    named.mkdir(parents=True)
+    folders = op.SettledRunFolder("tts", thread_factory=_inline)
+    for folder in (other.run_directory, user, named):
+        folders.settled(folder, keep_for_retry=False)
+        assert folder.is_dir(), folder
+        assert op.release_run_directory_if_empty(folder, "tts") is False
+    assert op.is_tool_run_directory(other.run_directory, "m4b_maker") is True
+    assert op.release_run_directory_if_empty(None, "tts") is False
+
+
+def test_open_output_folder_falls_back_to_the_tool_folder_once_the_run_folder_was_released(tmp_path):
+    snapshot = snapshot_with_base(tmp_path, (tmp_path / "Base").as_posix())
+    res = op.reserve_run_directory("m4b_converter", effective=snapshot)
+    assert op.reveal_target(res.run_directory, "m4b_converter", snapshot) == res.run_directory
+    assert op.release_if_empty(res) is True
+    assert op.reveal_target(res.run_directory, "m4b_converter", snapshot) == res.tool_directory
+    assert op.reveal_target(None, "m4b_converter", snapshot) == res.tool_directory
+
+
+def test_a_linked_run_folder_is_never_followed_or_removed(tmp_path):
+    snapshot = snapshot_with_base(tmp_path, (tmp_path / "Base").as_posix())
+    parent = op.ensure_tool_parent("tts", snapshot)
+    target = tmp_path / "elsewhere"
+    target.mkdir()
+    link = parent / "TTS-Audiobook-7"
+    reason = make_dir_link(link, target)
+    if reason:
+        pytest.skip(f"no directory link could be made here: {reason}")
+    folders = op.SettledRunFolder("tts", thread_factory=_inline)
+    folders.settled(link, keep_for_retry=False)
+    assert os.path.lexists(link) and target.is_dir()

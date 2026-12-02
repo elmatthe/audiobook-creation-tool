@@ -75,6 +75,7 @@ from pathlib import Path
 from typing import Any, ContextManager
 
 from shared import metadata
+from shared import output_paths
 from shared import subprocess_utils as sp
 from shared.book_workspace import WorkspaceRunResult, retry_failed_books
 from shared.cancellation import ConversionCancelled
@@ -596,4 +597,8 @@ class MakerRun:
                 self._on_staging_released()
             except Exception as exc:  # noqa: BLE001 - reported, never raised
                 problems.append(f"{self.plan.work_root}: {type(exc).__name__}: {exc}")
+        if not keep:
+            # v0.8.2 application closeout (C): a standard run that published nothing gives its empty numbered folder
+            # back once no Retry Failed can use it (a custom output folder is never this shape, so never touched).
+            output_paths.release_run_directory_if_empty(self.plan.root, "m4b_maker")
         return tuple(problems)

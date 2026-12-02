@@ -2194,8 +2194,10 @@ class SummaryDetailsView:
         # those same themes 4 px worse.
         self.frame = ttk.Notebook(parent, style=style_name(theme, "notebook"),
                                   padding=0)
+        # v0.8.2 application closeout (A): Summary lines wrap at word boundaries, so a narrow (minimum-size) window
+        # still shows every milestone whole; Detailed keeps one line per entry (tracebacks keep their shape).
         self.summary_frame, self.summary_text = self._page(
-            theme, height, width, self._summary_pane)
+            theme, height, width, self._summary_pane, wrap="word")
         self.details_frame, self.details_text = self._page(
             theme, height, width, self._details_pane)
         self.frame.add(self.summary_frame, text="Summary")
@@ -2400,11 +2402,11 @@ class SummaryDetailsView:
 
     def _page(
         self, theme: Mapping[str, object] | None, height: int, width: int,
-        pane: _LogPane,
+        pane: _LogPane, *, wrap: str = "none",
     ) -> tuple[ttk.Frame, tk.Text]:
         page = ttk.Frame(self.frame, style=style_name(theme, "surface"))
         text = tk.Text(page, height=max(1, int(height)), width=max(1, int(width)),
-                       wrap="none", state="disabled")
+                       wrap=wrap, state="disabled")
         style_tk_widget(text, theme, "log")
         # Read-only is not unselectable: a person sends the log by selecting it.
         # Tk binds Select-All to Control-a on Windows only, so it is bound here
@@ -2780,8 +2782,9 @@ class JobAdapter:
             return view
         state = view.state or JobState.IDLE
         if self._context is None:
-            self.status.apply(view.progress, stage=view.stage,
-                              item_id=view.current_item_id)
+            # v0.8.2 application closeout (B): the line under the bar is the tool's own words for the current item
+            # ("Converting chapter.txt"), never an internal occurrence id, and an ended run claims no current item.
+            self.status.apply(view.progress, stage=_item_caption(view, state))
         else:
             self.status.apply(view.progress,
                               stage=self._context(view.stage, view.current_item_id))
@@ -2886,6 +2889,12 @@ _ENDED_STATES = frozenset({
     JobState.SUCCEEDED, JobState.COMPLETED_WITH_FAILURES, JobState.FAILED,
     JobState.CANCELLED,
 })
+
+
+def _item_caption(view: SummaryView, state: JobState) -> str:
+    if state in _ENDED_STATES:
+        return ""
+    return view.current_item_label or view.stage or ""
 
 
 def _summary_status(view: SummaryView) -> str:

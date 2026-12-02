@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-02 — v0.8.2 Windows application closeout: minor corrections A–D in, Maker tag prefill and Editor artwork resizing deferred to v0.9.0; temporary engine assets; OmniVoice under Smart App Control is a platform limitation.
 - 2026-12-01 — Application-First development and verification (permanent owner directive, root `AGENTS.md`): the gate serves the product; agents, not the owner, run verification; no verification-infrastructure scope creep without explicit approval; D-5 amended so the root `AGENTS.md` is committed; the Revision 52 console-reader correction is not implemented.
 - 2026-12-01 — v0.8.2 Revision 51: on macOS a larger window never shrinks a list (TTS keeps split); the TTS outline roles restored on Aqua; every Darwin skip rule exact from the whole-partition inventory.
 - 2026-12-01 — v0.8.2 Revision 50: the Kokoro journey's applicability asks the candidate's managed engine; exact win32 A5-M skip rule; the shared POSIX cleanup deadline independently accepted.
@@ -123,6 +124,33 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-02 — v0.8.2 Windows application closeout: four minor corrections in, two deferred; temporary engine assets; OmniVoice under Smart App Control recorded as a platform limitation (owner; recorded by Claude Code)
+
+**Decision (owner, HOME-PC closeout brief and in-session answers, 2026-12-02).**
+- Of the six Mac closeout observations, fix four in v0.8.2 with small shared corrections: A Summary readable at the
+  minimum width (word wrap; Detailed unchanged), B no misleading 100% and no internal occurrence id after a Cancel,
+  C release a failed or cancelled run's demonstrably owned, confirmed-empty numbered folder (never partial outputs,
+  links, other folders or prior runs; Retry Failed and reservation safety unchanged), D a concise failure reason in
+  the Summary (full detail stays in Detailed and the logs).
+- Defer to v0.9.0, with today's semantics unchanged: M4B Maker prefilling metadata from MP3 tags; optional artwork
+  resizing or optimisation in the Metadata Editor.
+- For the Windows five-engine test, the four local models are copied temporarily into `C:\ACT-Dev` from the canonical
+  repository's store (Qwen3 refuses linked model folders), the Qwen3 environment is built offline from the existing
+  Phase 3A uv cache, and OmniVoice's environment is downloaded once through the app's own consented install; Docker
+  Desktop and WSL are stopped for memory headroom. All of it is removed after acceptance.
+
+**Found during acceptance (agent).** APP-2: with C, a cancelled M4B Converter run's ending still named and revealed the
+folder C had just released; the ending now does so only when the folder holds something. OmniVoice cannot start on
+HOME-PC while Smart App Control (enforce) blocks torch 2.8.0's unsigned `shm.dll`; the app reports it and changes
+nothing else. This is recorded as a Windows platform limitation and a product risk for SAC users, not an application
+defect; no workaround inside the app is attempted.
+
+**Why.** The owner's directive: a working distributable application first, small focused corrections, no new
+verification infrastructure. Copies and downloads were approved explicitly because the development checkout had no
+models; cleanup follows acceptance.
+
+Signed: owner (decisions), Claude Code (record), 2026-12-02.
 
 ## 2026-12-01 — Application-First development and verification: a permanent owner directive in the committed root `AGENTS.md` (owner; recorded by Claude Code)
 

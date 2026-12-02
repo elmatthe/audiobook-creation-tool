@@ -108,7 +108,7 @@ The launcher (`scripts/launcher.py`) is the one window of the Audiobook Creation
 `ACT.SHARED.PROGRESS`
 
 - Shows "done/total N%", animates when the total is unknown, and never rounds an unfinished, cancelled or failed run up to 100%. It never goes backwards within one stage.
-- The stage line names the stage and current item (tools may add context such as "Book 2 of 10 — Track 14 of 32").
+- The stage line names the stage and current item (tools may add context such as "Book 2 of 10 — Track 14 of 32"). It shows the tool's own words for the item ("Converting chapter.txt"), never an internal occurrence id, and is empty once a run has ended. A file Cancel stopped or skipped is not progress, so a cancelled TTS run never reads "2/2 100%" (v0.8.2 application closeout B).
 - Time remaining reads "Calculating…" only while a run is working and its estimate is not yet trustworthy; it is empty before a run has reported anything, while paused or cancelling, and after the run ends (v0.8.x P1B remediation, ACT72-079).
 
 ### Summary and Details log panes
@@ -116,7 +116,8 @@ The launcher (`scripts/launcher.py`) is the one window of the Audiobook Creation
 
 - Two read-only tabs in every tool: Summary (progress, warnings, failures, output location; never technical detail) and Details (every event, timestamped, with technical detail). Some tools rename the second tab.
 - Earlier runs and the panel's own lines stay above the live run; clearing empties the visible text without the same run refilling it.
-- Ctrl+A selects all in either pane and copying works. Each pane keeps at least one readable line at the smallest window.
+- Ctrl+A selects all in either pane and copying works. Each pane keeps at least one readable line at the smallest window. Summary lines wrap at word boundaries, so nothing is cut at the minimum width; Details keeps one line per entry (v0.8.2 application closeout A).
+- A failed file's Summary line says why in one short line (no exception class, folders reduced to the file name); the whole detail stays in Details and the session log (v0.8.2 application closeout D).
 - The panes are emptied when the app closes; the session log keeps the technical record.
 - Following (v0.7.2 Phase 5, ACT72-005): each pane on its own follows new lines while its newest line is on screen, holds a reader who scrolled up on the same line through new lines, trimmed history, resizes and tab or tool switches, and follows again at the bottom. A render changes only the lines that changed.
 - A run that ended says so once: when the stream holds the run's own ending event, the controller's terminal state change adds no line; a panel's own closing line comes after the run's lines (ACT72-018, fixed in v0.7.2 Phase 6).
@@ -202,7 +203,7 @@ The launcher (`scripts/launcher.py`) is the one window of the Audiobook Creation
 ### Output folders, run folders and safe file names
 `ACT.SHARED.OUTPUT-PATHS`
 
-- Each run writes to `‹output base›/‹Tool›-Outputs/‹Tool›-N`; the base defaults to `~/Downloads/Audiobook-Creation-Tool-Outputs`; N is the lowest free number, claimed atomically when a validated run starts. An empty unused run folder is released.
+- Each run writes to `‹output base›/‹Tool›-Outputs/‹Tool›-N`; the base defaults to `~/Downloads/Audiobook-Creation-Tool-Outputs`; N is the lowest free number, claimed atomically when a validated run starts. An empty unused run folder is released. A failed or cancelled run that wrote nothing gives its empty folder back once no Retry Failed can use it (at once when nothing is retryable; otherwise when a fresh run replaces it or the tool closes). Only that tool's own `‹Tool›-Outputs/‹Tool›-N` folder, never a link, never one with anything in it; Open Output Folder then shows the tool folder (v0.8.2 application closeout C).
 - Starting the app, building or switching panels and opening or saving Preferences create nothing.
 - Existing or already-planned names get "-1", "-2"… (case-insensitive). Names are cleaned of characters and device names Windows forbids. A destination equal to an input, inside a source tree, or through a link or junction is refused.
 - The "-N" search resumes where the same name's previous search in the same planning operation stopped (v0.8.2 Checkpoint 3), so k outputs with one name cost about 2k candidate checks instead of k(k+1)/2; every tool's names are unchanged. A name freed on disk during planning is not offered again; every number not yet tried is still checked on disk. Pre-existing and unchanged: a dangling Windows junction on a numbered name is not seen as taken, so it is planned and then refused at publication (`DestinationOccupied`; nothing is replaced or written outside).

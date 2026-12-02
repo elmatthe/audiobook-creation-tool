@@ -812,7 +812,8 @@ def test_pause_resume_and_cancel_reach_the_shared_controller(make_panel, contain
     assert result.state is JobState.CANCELLED
     assert [d for _i, d in result.dispositions] == [BookDisposition.NOT_ATTEMPTED] * 3
     assert panel.book_status_for(panel.workspace.books[0].book_id) == editor.STATUS_NOT_ATTEMPTED
-    assert not any(panel.last_plan.run_directory.iterdir()), "nothing published"
+    # v0.8.2 application closeout (C): nothing published and nothing to retry, so the empty run folder is given back.
+    assert not panel.last_plan.run_directory.exists(), "nothing published"
 
 
 def test_the_ui_locks_through_the_shared_matrix_while_running(make_panel, container, tmp_path,

@@ -2711,13 +2711,13 @@ class M4BMetadataEditorUI(ttk.Frame):
     def open_outdir(self) -> None:
         """Reveal the last run, or the tool folder before any run."""
         self._guard.require("open_outdir")
-        if self.last_plan is None:
-            try:
-                sp.reveal_in_file_manager(output_paths.ensure_tool_parent(TOOL_KEY))
-            except output_paths.OutputPathError as exc:
-                messagebox.showerror(APP_TITLE, exc.message, parent=self)
-            return
-        sp.reveal_in_file_manager(self.output_dir())
+        # v0.8.2 application closeout (C): a run that published nothing may have given its empty folder back, so the
+        # tool folder is shown then, as before any run.
+        last = None if self.last_plan is None else self.output_dir()
+        try:
+            sp.reveal_in_file_manager(output_paths.reveal_target(last, TOOL_KEY))
+        except output_paths.OutputPathError as exc:
+            messagebox.showerror(APP_TITLE, exc.message, parent=self)
 
     # ------------------------------------------------------------------ #
     # Teardown

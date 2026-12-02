@@ -1719,3 +1719,31 @@ def test_a_retry_reserves_nothing_and_stays_in_the_original_run(
     again = [s.destination for i in panel.run_plan.items for s in i.segments]
     assert again == frozen, "the retry re-planned its destinations"
     assert base_b not in first_run.parents
+
+
+def test_a_cancelled_run_that_kept_nothing_names_and_shows_no_folder(make_panel, tmp_path, run_env, monkeypatch):
+    """v0.8.2 application closeout (C): a cancelled run that kept nothing gives its empty run folder back, so its
+    ending neither names that folder ("Output so far") nor asks the file manager to show it (found natively on
+    HOME-PC: the reveal raced the release and logged FileNotFoundError)."""
+    revealed: list = []
+    monkeypatch.setattr(m4b_converter.sp, "reveal_in_file_manager", revealed.append)
+    panel = make_panel()
+    add_files(panel, *books(tmp_path / "src", "A.m4b", "B.m4b", "C.m4b"))
+    params = start(panel)
+    real = m4b_execution.run_argv
+
+    def cancel_midway(argv, **kwargs):
+        panel.cancel()
+        return real(argv, **kwargs)
+
+    run_env["outcome"] = lambda joined: None
+    with mock.patch.object(m4b_execution, "run_argv", cancel_midway), \
+            mock.patch.object(output_paths, "reserve_run_directory", side_effect=_reservation(tmp_path)):
+        panel.convert_worker(params)
+    panel._pump.tick()
+
+    assert panel.job_controller.state is jc.JobState.CANCELLED
+    assert revealed == [], "nothing to show"
+    summary = "\n".join(panel.log.summary)
+    assert "Cancelled. Nothing was kept, so no output folder remains." in summary
+    assert "Output so far" not in summary

@@ -1934,7 +1934,8 @@ def test_progress_current_item_and_stage_are_rendered_from_the_projection(parent
     publisher.reporter.progress(1, 2)
     pump.tick()
 
-    assert adapter.status.stage_text == "Converting — occ-2"
+    # v0.8.2 application closeout (B): no words for the item, so the stage alone -- never the raw occurrence id.
+    assert adapter.status.stage_text == "Converting"
     assert adapter.status.view.completed == 1 and adapter.status.view.total == 2
     assert adapter.summary_view.stage == "Converting"
 
@@ -2713,3 +2714,39 @@ def test_set_result_accepts_a_composed_result_that_answers_has_retryable(parent,
         adapter.set_result(Wrong())
     with pytest.raises(job_ui.JobUiError):
         adapter.set_result("finished")
+
+
+# --------------------------------------------------------------------------- #
+# v0.8.2 application closeout (A, B)
+# --------------------------------------------------------------------------- #
+
+
+def test_the_line_under_the_bar_names_the_file_never_its_occurrence_id(parent, pump):
+    """(B) The tool's own words for the current item, not ``occ-2``; nothing at all once the run has ended."""
+    publisher = Publisher(item_ids=("occ-1", "occ-2"))
+    adapter = job_adapter(parent, pump, publisher, item_ids=("occ-1", "occ-2"))
+    publisher.reporter.stage_changed("converting")
+    publisher.reporter.current_item("occ-2", "Converting chapter-two.txt")
+    publisher.reporter.progress(1, 2)
+    pump.tick()
+    assert adapter.status.stage_text == "Converting chapter-two.txt"
+    assert adapter.summary_view.current_item_id == "occ-2", "the id is still known, just never shown"
+    publisher.reporter.cancelled(snapshot_for(JobState.CANCELLED))
+    pump.tick()
+    assert adapter.status.stage_text == "", "an ended run claims no current item"
+    assert "occ-" not in adapter.status.stage_text + adapter.status.status_text
+    assert adapter.status.view.completed == 1 and adapter.status.view.total == 2, "the count it really reached"
+
+
+def test_the_summary_wraps_at_the_minimum_width_and_detailed_keeps_one_line_per_entry(parent):
+    """(A) A narrow window still shows every Summary milestone whole; Detailed output is unchanged."""
+    views = job_ui.SummaryDetailsView(parent, width=24, height=6)
+    views.frame.grid(row=0, column=0)
+    line = "chapter-two.txt could not be converted. The launch gate of ffprobe did not identify itself."
+    views.set_summary((line,))
+    views.set_details((line,))
+    parent.update()
+    assert str(views.summary_text.cget("wrap")) == "word"
+    assert str(views.details_text.cget("wrap")) == "none"
+    assert views.summary_text.count("1.0", "end-1c", "displaylines")[0] > 1, "wrapped, not cut at the edge"
+    assert views.rendered(views.summary_text) == line, "the text itself is unchanged"

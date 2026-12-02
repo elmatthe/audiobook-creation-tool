@@ -31,6 +31,23 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
 
+**Windows application closeout (2026-12-02, HOME-PC; Application-First rule)**
+- Changed: the Activity Summary wraps at word boundaries in every tool, so nothing is cut at the minimum window width;
+  Detailed keeps one line per entry.
+- Changed: the line under the progress bar shows the file being worked on ("Converting chapter.txt"), never an internal
+  id, and is empty once a run has ended; a TTS file stopped or skipped by Cancel no longer counts, so a cancelled run
+  never reads "100%".
+- Changed: a failed or cancelled run that wrote nothing gives its empty numbered output folder back (at once when nothing
+  can be retried; otherwise when a fresh run replaces it or the tool closes). Only the tool's own empty run folder;
+  partial outputs, links and other folders are never touched. Open Output Folder then shows the tool's folder.
+- Changed: a failed TTS file's Summary line says why, in one short line without folder paths; Detailed keeps everything.
+- Fixed: a cancelled M4B Converter run that kept nothing no longer names or opens a folder that no longer exists.
+- Verified natively on Windows by the agent through the normal launcher: Edge, Kokoro, Chatterbox Turbo, Qwen3
+  (CustomVoice and a cloned voice), Pause/Resume/Cancel, Retry Failed, all six tools, the 13-book 3,282-track MP3
+  workload tests. OmniVoice could not start under Smart App Control (a Windows platform limitation, reported by the app).
+  [Closeout](../files/plans/ACT-v0.8.2-Application-Closeout.md)
+- Deferred to v0.9.0: M4B Maker prefilling metadata from MP3 tags; optional artwork resizing in the Metadata Editor.
+
 **Application-focused closeout (2026-12-01; Application-First rule)**
 - Fixed: on macOS, Edge narration failed with "the launch gate of ffprobe did not identify itself" once the launcher's
   Terminal window had closed (the app window kept the revoked tty as stdin, and FFmpeg's launch gate died at start).

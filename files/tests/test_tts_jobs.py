@@ -1200,7 +1200,9 @@ def test_an_ordinary_failure_keeps_its_plain_display_message(
 ):
     panel, _chosen = direct_panel(make_panel, tmp_path, "bad.txt")
     run_attempt(panel)
-    assert panel._result.failures.records[0].display_message == "bad.txt could not be converted."
+    # v0.8.2 application closeout (D): the Summary line now carries the reason, briefly.
+    assert panel._result.failures.records[0].display_message == (
+        "bad.txt could not be converted. engine refused this book.")
 
 
 def test_an_orchestration_failure_is_fatal_and_not_retryable(
@@ -2040,3 +2042,66 @@ def test_clear_log_clears_both_panes_but_not_the_frozen_result(
     assert panel.log.details == ()
     assert panel._result is result_before
     assert panel._result.has_retryable is True, "clearing the log does not clear retry"
+
+
+# --------------------------------------------------------------------------- #
+# v0.8.2 application closeout (B, C, D)
+# --------------------------------------------------------------------------- #
+
+
+def test_a_cancelled_run_never_reads_as_complete_and_gives_its_empty_folder_back(
+    make_panel, output_base, tmp_path, gated_stubs
+):
+    """(B) A file Cancel stopped or skipped is not progress: no "2/2 100%", no ``occ-`` id under the bar.
+    (C) Nothing was written, nothing can be retried, so the empty numbered run folder is released."""
+    panel, _chosen = direct_panel(make_panel, tmp_path, "gate.txt", "second.txt")
+    panel.workers_var.set("1")
+    panel.run_job()
+    adopt_preparation(panel)
+    worker = panel._worker
+    controller = panel._controller
+    run_directory = panel._run_directory
+    try:
+        assert gated_stubs.entered.wait(WAIT)
+        assert run_directory.is_dir()
+        panel.cancel_job()
+        gated_stubs.release.set()
+        wait_for(lambda: controller.state is JobState.CANCELLED, "the run never settled as cancelled", panel=panel)
+    finally:
+        worker.join(WAIT)
+    wait_for(lambda: panel._result is not None, "the settled result never reached the panel", panel=panel)
+
+    view = panel.jobs.status.view
+    assert (view.completed, view.total) == (0, 2), "neither file finished"
+    assert "occ-" not in panel.jobs.status.stage_text + panel.jobs.status.status_text
+    assert panel._result.has_retryable is False
+    wait_for(lambda: not run_directory.exists(), "the empty run folder was never given back", panel=panel)
+    assert run_directory.parent.is_dir(), "the tool folder stays"
+
+
+def test_a_failed_files_summary_line_says_why_and_detailed_keeps_everything(
+    make_panel, output_base, tmp_path, failing_stubs
+):
+    """(D) The reason, briefly, in the Summary; the whole technical detail stays in the record and Detailed."""
+    panel, _chosen = direct_panel(make_panel, tmp_path, "bad.txt")
+    run_attempt(panel)
+    record = panel._result.failures.records[0]
+    assert record.display_message == "bad.txt could not be converted. engine refused this book."
+    assert record.technical_detail == "RuntimeError: engine refused this book"
+    assert record.display_message in panel.log.summary
+    assert any("RuntimeError: engine refused this book" in line for line in panel.log.details)
+
+
+def test_a_failed_runs_empty_folder_is_kept_for_retry_failed_and_released_when_the_panel_closes(
+    make_panel, output_base, tmp_path, failing_stubs
+):
+    """(C) Retry Failed writes its planned outputs into the same run folder, so it stays while Retry is possible."""
+    panel, _chosen = direct_panel(make_panel, tmp_path, "bad.txt")
+    run_attempt(panel)
+    run_directory = panel._run_directory
+    assert panel._result.has_retryable is True
+    assert run_directory.is_dir() and not any(run_directory.iterdir())
+    run_attempt(panel, panel.retry_failed)  # the retry uses the kept folder
+    assert run_directory.is_dir()
+    panel.close()
+    wait_for(lambda: not run_directory.exists(), "the empty run folder was never given back at close")

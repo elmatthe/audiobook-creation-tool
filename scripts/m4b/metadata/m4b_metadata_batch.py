@@ -77,6 +77,7 @@ from pathlib import Path
 from typing import Any, ContextManager
 
 from shared import metadata
+from shared import output_paths
 from shared import subprocess_utils as sp
 from shared.book_workspace import WorkspaceRunResult, retry_failed_books
 from shared.cancellation import ConversionCancelled
@@ -577,4 +578,8 @@ class EditorRun:
             except Exception as exc:  # noqa: BLE001 - one Book's problem never stops the rest
                 problems.append(f"{book.staging_dir}: {exc}")
         self._prune_work_root()
+        if not keep:
+            # v0.8.2 application closeout (C): a run that published nothing gives its empty numbered folder back once
+            # no Retry Failed can use it. Only while empty; never a link.
+            output_paths.release_run_directory_if_empty(self.plan.run_directory, "m4b_metadata")
         return tuple(problems)

@@ -726,6 +726,10 @@ def release_staging(plan: RunPlan, *, keep: Collection[str] = ()) -> tuple[str, 
         discard_run_staging(plan)
     except PlanError as exc:  # pragma: no cover - plan_run always builds the work area under the run
         problems.append(str(exc))
+    if not keep:
+        # v0.8.2 application closeout (C): no Retry Failed can use this run any more; a run that published nothing
+        # (failed or cancelled) gives its empty numbered folder back. Only while empty; never a link.
+        output_paths.release_run_directory_if_empty(plan.run_directory, "mp3_tool")
     return tuple(problems)
 
 

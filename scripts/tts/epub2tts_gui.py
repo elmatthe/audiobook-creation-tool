@@ -1377,6 +1377,9 @@ class TtsPanel(ttk.Frame):
         self._preparations = 0
         self._releases = 0
         self._paint_after = None
+        # v0.8.2 application closeout (C): a failed or cancelled run's empty run folder is given back (kept while
+        # Retry Failed can still use it).
+        self._run_folders = output_paths.SettledRunFolder(TOOL_KEY, thread_factory=self._thread_factory)
 
         self._clock = time.monotonic if clock is None else clock
         self._effective_config = (shared_config.get_effective()
@@ -2217,8 +2220,7 @@ class TtsPanel(ttk.Frame):
         folder before any run has reserved one -- matching the sibling MP3/M4B
         tools' own Open Output Folder behavior."""
         try:
-            target = (self._run_directory if self._run_directory is not None
-                      else output_paths.ensure_tool_parent(TOOL_KEY))
+            target = output_paths.reveal_target(self._run_directory, TOOL_KEY)
         except output_paths.OutputPathError as exc:
             messagebox.showerror("Output folder", exc.message)
             return
@@ -2281,6 +2283,7 @@ class TtsPanel(ttk.Frame):
         jobs = getattr(self, "jobs", None)
         if jobs is not None and not jobs.closed:
             jobs.set_result(result)
+        self._run_folders.settled(self._run_directory, keep_for_retry=bool(getattr(result, "has_retryable", False)))
 
     def _finish_idle(self) -> None:
         self._busy.clear()
@@ -3624,6 +3627,8 @@ class TtsPanel(ttk.Frame):
         # BUILD (raises _AttemptNotStarted with nothing changed), SWAP, RETIRE.
         self._install_jobs(snapshot.snapshot_id, snapshot.item_ids)
         # From here the attempt owns the run.
+        if run_directory is not None:
+            self._run_folders.superseded(run_directory)  # a fresh run: the previous one can no longer be retried
         self._destinations = planned_outputs
         self._run_directory = run_directory_now
         self._snapshot = snapshot
@@ -3794,6 +3799,7 @@ class TtsPanel(ttk.Frame):
         if worker is not None and hasattr(worker, "join"):
             worker.join(sp.close_budget(WORKER_JOIN_TIMEOUT))  # v0.8.x P5-I-R3: the orderly end's one deadline
         self._worker = None
+        self._run_folders.close()
         importer = getattr(self, "importer", None)
         if importer is not None:
             importer.close()
@@ -3902,6 +3908,12 @@ class _RunContext:
         """One source that would not convert. An item failure, never a job failure."""
         trouble = f"{item['source'].name} could not be converted."
         advice = edge_failures.split_failure_text(detail)  # an Edge service failure carries its own one-line advice
+        if not advice:
+            # v0.8.2 application closeout (D): every failed file's Summary line says why, briefly and without paths;
+            # the whole detail stays in Detailed and the session log.
+            advice = job_control.concise_reason(detail)
+            if advice and not advice.endswith((".", "!", "?", "…")):
+                advice = f"{advice}."
         if advice:
             trouble = f"{trouble} {advice}"
         self.failures.append(FailureRecord(
@@ -4092,7 +4104,10 @@ class _RunContext:
                 self.log(f"[{stamp}] {item['source'].name} — {what}")
             else:
                 self.record_failure(item, message or "the conversion failed")
-            self.advance(item)
+            if status != "cancelled":
+                # v0.8.2 application closeout (B): a file Cancel stopped or skipped is not progress, so a cancelled
+                # run never reads "2/2 100%" (the Converter already counts this way).
+                self.advance(item)
             if self.cancel_check():
                 self.cancelled = True
 

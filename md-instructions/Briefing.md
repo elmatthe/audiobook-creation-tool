@@ -270,6 +270,8 @@ pending. See Handoff and the active plan.
 - **Security software.** Smart App Control blocks unsigned natives (sklearn `.pyd`, FFmpeg, `pythonw.exe`); a fresh venv can pull unsigned
   transitive wheels. With it enforcing, a launcher extracted from a browser-marked ZIP is refused outright until the ZIP is unblocked
   (Phase 8; the README says so since the macOS part). WinError 206 appears on over-deep paths.
+  On HOME-PC (2026-12-02) a freshly downloaded OmniVoice environment could not start: SAC blocked torch 2.8.0's unsigned
+  `torch\lib\shm.dll` (WinError 4551); the app reports it and changes nothing else (closeout, Windows limitations).
 - **Performance and native readiness (Phase 8, HOME-PC and HOME-MacOS).** Windows, against released v0.8.1 on the same machine: base setup about 7 s
   (plus stage 0, 3 s) against 90-98 s, `.venv` 0.2 GB against 2.5 GB, warm launch 1.3 s against 2.0 s, Kokoro warm RTF 0.084 on both
   (worker against in-process). Long paths off and a standard user are BLOCKED (owner). The app's own FFmpeg download works when the

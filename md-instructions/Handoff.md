@@ -6,7 +6,7 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
-- **Date and machine** 2026-12-01, Claude Code on HOME-MacOS. Evidence in ignored `files/dev-work/p9r48/ev51/` (Revision 50's in `ev50/`, 49's in `ev49/`, 48's in `ev/`). One reusable candidate, the offline APFS clone `files/dev-work/p9r48/c` (its Kokoro environment and model kept), rebuilt with `p9r48/tools/mkclone.sh`.
+- **Date and machine** 2026-12-02, Claude Code on HOME-PC (`C:\ACT-Dev`; Windows acceptance evidence in the untracked `files/run-temp/w82/`). Before that 2026-12-01, Claude Code on HOME-MacOS. Evidence in ignored `files/dev-work/p9r48/ev51/` (Revision 50's in `ev50/`, 49's in `ev49/`, 48's in `ev/`). One reusable candidate, the offline APFS clone `files/dev-work/p9r48/c` (its Kokoro environment and model kept), rebuilt with `p9r48/tools/mkclone.sh`.
 - **Workflow** The rest of v0.8.2 runs on Claude Code only (owner direction). No Codex checkpoint.
 - **Branch and reviewed base** `0.8.2` from `38842a9cff7bc275120dc811fb7c7b554a446840` (Revision 50 and the POSIX init correction). Revision 51: the complete macOS partition remediation.
 - **Status**
@@ -23,9 +23,10 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
   file only) governs every agent: the gate serves the product, agents run verification, the owner never operates the gate.
   It supersedes the owner-operated admission sequence below and in the Phase 9A review. Decisions: "Application-First".
   - **Checkouts updated:** HOME-MacOS primary checkout (AGENTS.md committed and pushed; local `.claude/CLAUDE.md` and
-    `.codex/CODEX.md` point to it). **Still to synchronize** (pull `0.8.2`, then point the local `.claude/CLAUDE.md` /
-    `.codex/CODEX.md` at `AGENTS.md` by hand): HOME-PC (`C:\ACT-Dev` and the canonical repository), the Linux laptop,
-    the Work PC (CSPW-PC), any new device.
+    `.codex/CODEX.md` point to it). HOME-PC (2026-12-02): `C:\ACT-Dev` has `AGENTS.md` and its local root `CLAUDE.md`
+    imports it; the canonical repository's local `.claude/CLAUDE.md` and `.codex/CODEX.md` now require it (read with
+    `git show origin/0.8.2:AGENTS.md` until that checkout is updated after the merge; stale `verify.py`/`qwen_worker.py`
+    lines marked or removed). **Still to synchronize:** the Linux laptop, the Work PC (CSPW-PC), any new device.
 - **Developer-tooling limitation (not an application defect; not corrected).** The admission console reader
   (`files/dev-work/verification-gate/helpers/admission.py` `_console_answer`) imports Windows-only `msvcrt` on macOS, so
   an admitted macOS full run cannot be authorized. The proposed Revision 52 correction is withdrawn by the owner.
@@ -35,10 +36,17 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
   tty as stdin; `bootstrap.launch_gui` now gives it `/dev/null`). Matrix, observations and limits:
   [Application closeout](../files/plans/ACT-v0.8.2-Application-Closeout.md). Not run on the Mac: OmniVoice (not installed
   in the candidate copy; Phase 5B evidence) and a fresh-download first run (needs owner approval; Phase 9C).
+- **Windows application acceptance DONE (2026-12-02, HOME-PC, agent-driven through the normal `.bat`).** Launcher,
+  launch after the console closed, Quit, targeted repair, Edge, Kokoro, Chatterbox Turbo, Qwen3 CustomVoice and a
+  cloned voice, Pause/Resume/Cancel, Retry Failed (a controlled temporary lock), all six tools, the continuous Converter
+  route, source preservation and the shared UI pass; the 13-book 3,282-track MP3 workload tests pass (4/4). The four
+  approved minor corrections A–D are in (owner decision 2026-12-02; items 5–6 deferred to v0.9.0), and **APP-2** (a
+  cancelled Converter run named and revealed its released folder) was found natively and fixed. Limits: OmniVoice could
+  not start under Smart App Control (enforce: torch 2.8.0's unsigned `shm.dll` blocked; the app says so); one Qwen3
+  first-attempt crash under memory pressure, Retry succeeded. Matrix and evidence: the closeout file's Windows section.
 - **Next action**
-  1. HOME-PC (Claude Code, agent-run): the Windows section of the closeout file (launcher, engines, tools, the 3,282-track
-     13-book MP3 workload, the distributable ZIP setup).
-  2. The owner decides the six minor observations, then merges `0.8.2` into `master`.
+  1. The owner reviews the release and authorizes the merge of `0.8.2` into `master` (nothing merged, tagged or published).
+  2. Still owed on the Mac: the final-candidate ZIP first run (Phase 9C).
   3. After merge, separately authorized: the canonical HOME-PC repository update and storage cleanup.
   The earlier sequence (owner-admitted macOS full run, readback, three admitted scenarios) is withdrawn.
 
