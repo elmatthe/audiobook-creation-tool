@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-02 — v0.9.0 P01-A verification diet: heavyweight admission, the installation qualifications, the evidence ledger, the guarded runner and the per-file review stamps retired; native journeys and scaling kept; a full run's pytest stage granted only its declared nodes' effects; section 13.3 becomes preserve-or-improve.
 - 2026-12-02 — v0.9.0 approved direction and master plan (P00): fresh installation only; online setup and repair allowed; `src/act/`, root `tests/`, all Python infrastructure under `env/`; supersedes the migration, offline-repair, root `.venv`/manifest and `developer_mode` requirements for v0.9.0 (plan: `files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md`).
 - 2026-12-02 — v0.8.2 published (owner authorization): tag `v0.8.2` at `7f7ffc9`, stable latest release, the two accepted ZIPs only; the tag stays put when records follow.
 - 2026-12-02 — v0.9.0 scope (planning only): remove Chatterbox Turbo and Qwen3-TTS; keep Edge, Kokoro and OmniVoice with independent install, repair and migration; simplify the repository, environments under one folder (provisionally `env/`), base `pyproject.toml`/`uv.lock` out of the root; no automatic return to deferred verification work.
@@ -129,6 +130,73 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-02 — v0.9.0 P01-A verification diet: heavyweight admission, the evidence ledger, the guarded runner, the installation qualifications and the per-file review stamps retired; native journeys and scaling kept; plan corrections (owner assignment; recorded by Claude Code)
+
+**Decision (owner's P01-A assignment, 2026-12-02).** Retire confirmed-obsolete developer-only verification machinery
+before any production change, capture a performance baseline on unchanged v0.8.2 code, and correct the v0.9.0 plan.
+Production code, launchers, `config.toml`, `pyproject.toml` and every `uv.lock` are unchanged.
+
+**Retired (tooling and documents only; Git history keeps every file):**
+- **Heavyweight admission** (`helpers/admission.py`, `posix_stage.py`, `posix_hold.py`, `verify.py --admission-*`,
+  `test_heavyweight_admission.py`, `coverage.json` `ACT.GATE.ADMISSION`). Why: an owner-operated console authorization
+  contradicts `AGENTS.md` (the owner is not the gate operator) and the control directory was never initialized. What it
+  guarded stays: every heavyweight root and operation still refuses itself under routine verification
+  (`routine_context.refuse_under_routine`, `check_operation`); outside it a full or qualification run is a deliberate
+  agent run. A full run's pytest stage is granted only its declared nodes' effects (`ACT_VERIFY_GRANTED_EFFECTS`, scrubbed
+  from every other stage), and `routine_effects.admitted` is true only inside a test whose own module declares that
+  effect for it, so the node-by-node scope survives without the authority.
+- **The fresh-windows, optional-engines and fresh-macos qualifications** with their exact and semantic contracts,
+  offline-repair arms and derived expectations (`qualification/fresh_windows.py`, `fresh_copy.py`,
+  `optional_engines.py`, `fresh_macos_procedure.md`, `helpers/scenario_semantics.py`, `derive_expectation.py`,
+  `candidate_source.py`, `runstore`'s exact-contract and expectation checks, the unapproved per-run offline-boundary
+  contract in `qualification/common.py`, `test_scenario_semantics.py`, `test_windows_qualification_adapters.py`,
+  `qualification_evidence.py`). Why: mandatory offline repair is withdrawn (2026-12-02 direction), two of the engines
+  they qualify are being removed, and both Windows scenarios were BLOCKED and never qualified anything. The real
+  installation, repair and local-engine synthesis they were meant to prove are owed by a native Application-First check
+  of an extracted copy (plan P03-D, P08, P09; open issue ACT72-082 lists the 22 features whose 23 qualification entries
+  were removed). The darwin map's installation label is now `macos-installation` (was `fresh-macos`).
+- **The incremental evidence ledger** (`helpers/evidence_ledger.py` minus its import-closure class, now
+  `helpers/import_closure.py`; `verify.py --evidence`, `LEGACY_EVIDENCE_ROOT`, `evidence-files.json`, the `darwin_p1b`
+  block). Why: bookkeeping over retained runs, not verification.
+- **The guarded runner** (`files/tests/guarded_pytest.py`, `guarded_groups.json`, `test_verify_guarded.py`,
+  `test_p05b_isolation.py`, the `guarded` stage, `inventory.minimum_guarded`). Why: one group of one module was left. Its
+  tests of production code moved verbatim: `test_record_access.py` (`shared.record_access`, `shared.engine_env`) and
+  `test_write_tripwire.py` (the write tripwire and Numba cache containment the routine guard uses). The execution plan's
+  guarded-group split stays in `helpers/execution_plan.py` and `pytest_reports.partition_problems`, inert and always
+  empty, for P07 to excise.
+- **`coverage.json`'s per-file review stamps** (`source_review`, `inventory.py restamp`). Why: a stamp recorded a digest,
+  not a review, and forced a bookkeeping restamp on every production edit. Kept: `inventory.py check` still requires every
+  application source file to be named by a feature, every named source and symbol to exist and every test id to resolve.
+
+**Preserved (D-90-1 is not authorized for unrestricted retirement):** the native journeys, adapters and acceptance
+runner, `m4b-scaling` with its reference digests and `edge-low-memory`, the three macOS scenarios, the `qualification`
+and `full` modes, the routine guard and its network, model, provisioning and production-state protections, explicit
+pytest collection boundaries, plugin-autoload restriction, supervised execution and child cleanup, privacy and candidate
+identity, release-integrity tests, and quick, focused, changed and regression runs. `routine_effects.py` still loads the
+gate's active `helpers/routine_context.py` by path; it is not obsolete, and it moves with the tests in P04-D/P07.
+
+**Plan corrections** (`files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md`): Claude Code is the primary
+agent and Codex is used only where it offers a meaningful advantage, with no percentages, quotas, tracking or automatic
+reviews (section 3); every checkpoint leaves ACT runnable, and inseparable moves (manifests, imports, workers, resources,
+launchers) land in one atomic checkpoint, P04-B with P04-C (section 12); a retired engine's voice identities are refused
+in the checkpoint that removes it, P01-C and P01-D, not in P01-E; section 13.3's numeric tolerances are replaced by a
+preserve-or-improve policy in which a threshold only triggers investigation, a reproducible regression is corrected or
+disclosed with its measured impact, and the absolute 13-book MP3 requirements stay (press under 0.5 s, no Tk gap of
+1 s). The plan's status and stale active-state statements are corrected; documentation consolidation stays in P07.
+
+**Baseline** (plan section 16.1; `files/dev-work/v0.9.0-baseline/`, ignored): captured on unchanged v0.8.2 code on
+HOME-PC (Windows) while the owner's ACT was running jobs. The 13-book / 3,282-track MP3 press was 1.2-1.5 ms (median;
+worst 2.1 ms) with a largest Tk gap of 33-35 ms (worst 40.5 ms), with correct assignment and prompt cancellation. Warm
+launch, Edge and Kokoro short-text narration and idle memory are captured before P01-B's first production commit; large
+M4B scaling is compared against the preserved `scaling/reference.json` digests in P08; macOS evidence is required on
+HOME-MacOS before refactored macOS performance is qualified (P04-F, before P08-C).
+
+**Supersedes**, as far as they concern the retired machinery only: the admission, A5-M and `act-admission-posix/*`
+parts of Revisions 46-50 (2026-12-01) and the strict Windows offline-qualification decisions of Phase 9A and 9B-1F
+(2026-11-29). Their history stays below, unchanged.
+
+**Signed:** owner (assignment and corrections); recorded by Claude Code on HOME-PC.
 
 ## 2026-12-02 — v0.9.0 approved direction and master plan (P00): fresh installation only, online setup and repair allowed, everything Python under `env/`, `src/act/` and root `tests/`; earlier migration, offline-repair and root-layout requirements superseded (owner; recorded by Claude Code)
 

@@ -25,9 +25,9 @@ import pytest
 import routine_effects
 
 #: v0.8.2 Phase 1A-1: the one real clone is a real-engine test, never routine. The ambient ACT_OMNIVOICE_P1_REAL opt-in is scrubbed and
-#: grants nothing; the test runs only under a Phase 1A-2 admission (routine_effects.admitted), and routine plans list it as an obligation.
+#: grants nothing; it is granted only to a gate full run (routine_effects.admitted, v0.9.0 P01-A), and routine plans list it as an obligation.
 ACT_EFFECTS = {"test_real_clone_proof": ("real-engine",)}
-REAL_CLONE_REASON = ("loads the multi-gigabyte model: a real-engine test, never routine; it runs only under a Phase 1A-2 admission "
+REAL_CLONE_REASON = ("loads the multi-gigabyte model: a real-engine test, never routine; it runs only in a gate full run "
                      "(ACT_OMNIVOICE_P1_REAL alone grants nothing)")
 
 REPO_ROOT = Path(__file__).resolve().parents[2]

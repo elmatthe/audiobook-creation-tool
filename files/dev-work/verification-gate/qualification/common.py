@@ -241,8 +241,8 @@ class Scenario:
         """One contained case in a process of its own. Its ``result.json`` is the answer; its output is kept beside it.
 
         ``env`` is laid over this process's environment, or with ``exact_env`` is the child's whole environment, so a variable the
-        caller left out on purpose is really absent. ``wrap(argv, env)`` (an :class:`OfflineBoundary`'s) starts it inside a
-        per-run boundary. With ``job`` (v0.8.2 Phase 9B-1F) the child starts suspended in a Job Object of its own and runs only
+        caller left out on purpose is really absent. ``wrap(argv, env)``, when given, returns the command and
+        environment to start it with. With ``job`` (v0.8.2 Phase 9B-1F) the child starts suspended in a Job Object of its own and runs only
         once it is a member, so everything it and its descendants start is a member whatever happens to a parent between them;
         after it ends, the job's own accounting says whether anything is still running (``tree``, :func:`owned_tree`), and
         whatever is left is ended and its end proved."""
@@ -380,7 +380,8 @@ def offline_refusal(event: str, arguments, *, loopback: str = "any", own_ports=f
 def no_network(log: list | None = None, *, loopback: str = "any") -> None:
     """Refuse, for the life of this process, every connection and name lookup :func:`offline_refusal` refuses, and record each
     attempt. An audit hook cannot be removed. It binds this Python process only: a native program it starts, an interpreter
-    and their descendants are outside it (that is :func:`offline_boundary`'s per-run egress denial)."""
+    and their descendants are outside it (v0.9.0 P01-A retired the unapproved per-run egress-denial contract with the
+    offline-repair qualification)."""
     import weakref
 
     listening: "weakref.WeakSet" = weakref.WeakSet()
@@ -412,62 +413,6 @@ def no_network(log: list | None = None, *, loopback: str = "any") -> None:
         raise PermissionError(f"this qualification run is offline: {why}")
 
     sys.addaudithook(hook)
-
-
-# --------------------------------------------------------------------------- #
-# The per-run offline boundary (v0.8.2 Phase 9B-1F, the independent Phase 9B-1 re-verification)
-# --------------------------------------------------------------------------- #
-#: What an offline arm must be proved unable to reach before it runs: from the parent's own process, from a native child
-#: started under the boundary, and through a loopback listener of the parent standing in for a forwarding proxy. Each control
-#: aims only at a non-routable documentation address (TEST-NET-1, RFC 5737) or the parent's own loopback listener: proving
-#: the boundary never sends anything to a real host.
-BOUNDARY_CONTROLS = ("parent", "native-child", "loopback-forwarder")
-#: Why no offline arm can run here yet. No mechanism is approved: the candidates (a per-run Windows AppContainer with no
-#: network capability, a Windows Filtering Platform filter, a firewall rule) each change this account's or this computer's
-#: security configuration or need elevation, which the owner has not authorized; the request is recorded in the Phase 9A
-#: review (Phase 9B-1F dispositions). The Python audit hook, refused consent, uv's offline flag and proxy settings bind only
-#: this Python process or a cooperating program, never a native descendant.
-NO_BOUNDARY = ("no per-run network-egress denial is approved on this computer: the audit hook, refused download consent, uv's "
-               "--offline and proxy settings bind cooperating code only, never a native process or its descendants, and the "
-               "mechanism that would (a per-run AppContainer without network capabilities, or a firewall or filtering-platform "
-               "rule) needs the owner's authorization first")
-
-
-class OfflineBoundary:
-    """The contract a per-run egress denial meets before an offline arm runs under it. ``name`` says what it is; ``prove(folder)``
-    runs the :data:`BOUNDARY_CONTROLS` and returns ``{"name", "proved", "controls": {control: "denied" | why not}}`` (judged by
-    :func:`boundary_proof_problems`); ``wrap(argv, env)`` returns the command and environment that start *argv* inside the
-    boundary, so the child and every descendant are in it from their first instruction. Nothing here grants a network: the
-    online arms are started without it, and the gate's admission (Phase 9B-2) decides whether a run happens at all."""
-
-    name = ""
-
-    def prove(self, folder: Path) -> dict:  # pragma: no cover - the contract; no mechanism is approved yet
-        raise NotImplementedError
-
-    def wrap(self, argv: list, env: dict) -> tuple[list, dict]:  # pragma: no cover - likewise
-        raise NotImplementedError
-
-
-def offline_boundary() -> tuple[OfflineBoundary | None, str]:
-    """The approved per-run offline boundary, or ``(None, why not)``. The one place a mechanism is registered once the owner
-    approves it; until then every scenario with an offline arm is BLOCKED before it starts anything."""
-    return None, NO_BOUNDARY
-
-
-def boundary_proof_problems(proof) -> list[str]:
-    """Why a boundary's proof does not establish an egress denial: it must name itself, say proved, and show every control
-    of :data:`BOUNDARY_CONTROLS` denied -- the parent, a native child and the loopback forwarder."""
-    if not isinstance(proof, dict):
-        return ["no proof of the offline boundary"]
-    controls = proof.get("controls") if isinstance(proof.get("controls"), dict) else {}
-    problems = [f"control {name!r} was not denied: {controls.get(name, 'not run')}" for name in BOUNDARY_CONTROLS
-                if controls.get(name) != "denied"]
-    if not isinstance(proof.get("name"), str) or not proof.get("name"):
-        problems.append("the boundary does not say what it is")
-    if proof.get("proved") is not True:
-        problems.append("the boundary does not say it was proved")
-    return problems
 
 
 def contain_application(out: Path) -> dict:

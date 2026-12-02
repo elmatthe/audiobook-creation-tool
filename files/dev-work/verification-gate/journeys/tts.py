@@ -2,8 +2,8 @@
 
 Labelled honestly: the speech here is replayed, so these journeys are real-media evidence for everything after the service boundary and
 say nothing about Microsoft's engine. Real Edge belongs to the ``edge-low-memory`` qualification, because the routine gate has no network.
-``tts.kokoro-local`` is the one real engine in this set, where it is installed, and even that is one bounded sample rather than the
-``optional-engines`` qualification.
+``tts.kokoro-local`` is the one real engine in this set, where it is installed, and even that is one bounded sample, not a
+qualification of the local engines (the ``optional-engines`` scenario was retired in v0.9.0 P01-A; issue ACT72-082).
 """
 
 from __future__ import annotations
@@ -359,7 +359,7 @@ def kokoro_applicable(root: Path = REPO_ROOT, *, facts_of=kokoro_facts) -> tuple
 
 
 @scenario("tts.kokoro-local", tool="tts-audiobook", layers=("native", "media"), tier="journey", budget=420, applicable=kokoro_applicable,
-          summary="Real speech from the real local engine, from a real click on Start: one bounded sample where Kokoro is installed, and not the optional-engines qualification")
+          summary="Real speech from the real local engine, from a real click on Start: one bounded sample where Kokoro is installed, and not a local-engine qualification")
 def kokoro(context: Context) -> None:
     report = context.report
     source = context.fixtures.path("story-text-b")
@@ -370,7 +370,7 @@ def kokoro(context: Context) -> None:
     session.select_combo(TOOL, "voice_combo", KOKORO_VOICE)
     wait_until(lambda: "Kokoro" in session.widget(TOOL, "backend_lbl").get("text", ""), 10, "the engine line to say Kokoro")
     session.screenshot("ready")
-    context.notes["speech"] = "real Kokoro synthesis on this machine's CPU or GPU; one sample, not the optional-engines qualification"
+    context.notes["speech"] = "real Kokoro synthesis on this machine's CPU or GPU; one sample, not a local-engine qualification"
     session.click(TOOL, START)
     report.equal("the run ended", wait_for_job(session, TOOL, timeout=360), "SUCCEEDED")
     session.screenshot("finished")

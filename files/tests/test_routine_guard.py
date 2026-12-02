@@ -120,9 +120,9 @@ def test_check_operation_refuses_under_the_marker_and_the_synthetic_exception_ne
 
 def test_only_a_declared_synthetic_fixture_routes_only_the_frozen_windows_scenarios_on_this_host(tmp_path):
     """Revision 47's ``host_scenarios`` (checked independently in Revision 48): a valid synthetic declaration inside
-    routine verification may name only the four frozen Windows scenarios; any other name, a malformed value, a tree that is
+    routine verification may name only the frozen Windows scenarios; any other name, a malformed value, a tree that is
     not a valid fixture, the marked checkout and anything outside routine verification route nothing on this host."""
-    known = ("m4b-scaling", "edge-low-memory", "optional-engines", "fresh-windows")
+    known = ("m4b-scaling", "edge-low-memory")
     tree = tmp_path / "tree"
     tree.mkdir()
 
@@ -134,7 +134,7 @@ def test_only_a_declared_synthetic_fixture_routes_only_the_frozen_windows_scenar
     assert context.synthetic_host_scenarios(tree, known) == frozenset(), "undeclared"
     assert declare(list(known)) == frozenset(known)
     assert declare(["m4b-scaling"]) == {"m4b-scaling"}
-    for invalid in (["m4b-scaling", "fresh-macos"], ["bogus"], "m4b-scaling", [1], {"m4b-scaling": True}):
+    for invalid in (["m4b-scaling", "fresh-windows"], ["bogus"], "m4b-scaling", [1], {"m4b-scaling": True}):
         assert declare(invalid) == frozenset(), invalid
     declare(list(known))
     assert context.synthetic_host_scenarios(tree, known, environ={}) == frozenset(), "outside routine verification"

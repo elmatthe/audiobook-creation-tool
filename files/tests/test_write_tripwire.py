@@ -1,10 +1,12 @@
-"""Stage 4C controls: disposable failures must be visible at the write boundary."""
+"""The write tripwire and the Numba cache containment the routine test guard relies on.
+
+Moved verbatim in v0.9.0 P01-A from ``test_p05b_isolation.py`` and ``test_verify_guarded.py`` when the guarded runner they
+also tested (``guarded_pytest.py``) was retired: ``write_tripwire`` and ``cache_sandbox`` stay in use by ``conftest.py``.
+The two calm-redirect cases are Qwen3 developer-harness checks and leave with Qwen3 (v0.9.0 P01-C).
+"""
 
 import importlib.util
-import hashlib
-import json
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -14,6 +16,8 @@ import pytest
 import conftest
 import write_tripwire as tripwire
 from tts import qwen3_runtime as rt
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_a_numba_cache_disguised_as_python_bytecode_is_reported_and_refused(tmp_path):
@@ -129,89 +133,53 @@ def test_numba_cache_failure_cannot_fall_back_to_the_installed_library(tmp_path,
     assert attempts and not unavailable.exists() and not (tmp_path / "__pycache__").exists()
 
 
-def test_process_lifetime_guard_catches_collection_setup_body_teardown_import_and_atexit(tmp_path):
-    """A fresh copied runner protects a synthetic production tree through shutdown."""
-    app = tmp_path / "guard-app"
-    tests = app / "files/tests"
-    tests.mkdir(parents=True)
-    for name in ("guarded_pytest.py", "write_tripwire.py"):
-        shutil.copyfile(Path(__file__).with_name(name), tests / name)
-    output = app / "files/dev-work/p05b-stage4c"
-    output.mkdir(parents=True)
-    protected = app / "files/runtime-data"
+_REFUSED_TEMPORARY = """\
+import sys, tempfile
+sys.path[:0] = [sys.argv[1]]
+import write_tripwire
+from pathlib import Path
+protected = Path(sys.argv[2])
+with write_tripwire.armed([protected]):
+    try:
+        getattr(tempfile, sys.argv[3])(dir=protected)
+        print("created")
+    except PermissionError:
+        print("refused", len(write_tripwire.refusals))
+"""
+_REFUSED_SETTINGS = """\
+import sys
+sys.path[:0] = [sys.argv[1], sys.argv[3]]
+import write_tripwire
+from pathlib import Path
+from shared import settings
+protected = Path(sys.argv[2])
+settings.use_path(protected / "settings.json")
+with write_tripwire.armed([protected]):
+    print("saved" if settings.set("key", "value") else "reported failure", len(write_tripwire.refusals) > 0)
+"""
+
+
+@pytest.mark.parametrize("call", ["mkstemp", "mkdtemp"])
+def test_a_refused_temporary_name_ends_the_call_instead_of_being_retried(tmp_path, call):
+    """On Windows tempfile takes a PermissionError from the OS call to mean a folder holds that name and tries the next one, up
+    to TMP_MAX, which is 2**31 - 1. So a refusal at the OS call never returned: measured on HOME-PC, a refused mkstemp was still
+    going after 300 s, and each attempt kept a stack, 2.8 GB in about 7 minutes. A regression that wrote a protected path through a
+    temporary file stalled the whole group instead of failing the test that did it. The child is bounded, so this test cannot."""
+    protected = tmp_path / "protected"
     protected.mkdir()
-    helper = tests / "side_effect.py"
-    helper.write_text("from pathlib import Path\n"
-                      f"try: Path({str(protected / 'import')!r}).mkdir()\nexcept PermissionError: pass\n")
-    probe = tests / "test_phases.py"
-    probe.write_text("import atexit, sys\nfrom pathlib import Path\nimport pytest\n"
-                     f"sys.path.insert(0, {str(tests)!r})\nimport side_effect\n"
-                     f"ROOT = Path({str(protected)!r})\n"
-                     "def write(phase):\n"
-                     "    try: (ROOT / phase).mkdir()\n"
-                     "    except PermissionError: pass\n"
-                     "write('collection')\natexit.register(write, 'atexit')\n"
-                     "@pytest.fixture\ndef phases():\n    write('setup')\n    yield\n    write('teardown')\n"
-                     "def test_body(phases):\n    write('call')\n")
-    config, report = output / "config.json", output / "audit.json"
-    config.write_text(json.dumps({"version": 1, "process_sites": {}, "tools": {}}))
-    result = subprocess.run([sys.executable, "-I", "-B", str(tests / "guarded_pytest.py"), str(config), str(report),
-                             str(probe), "-q", "-p", "no:cacheprovider", f"--basetemp={output / 'tmp'}"],
-                            capture_output=True, text=True, timeout=60)
-    audit = json.loads(report.read_text())
-    assert result.returncode == 1 and audit["pytest_exit"] == 0, result.stdout + result.stderr
-    assert audit["counts"]["passed"] == 1 and audit["outer_exit"] == 1
-    assert {Path(item["path"]).name for item in audit["raw_refusals"]} == \
-        {"import", "collection", "setup", "call", "teardown", "atexit"}
-    assert len(audit["unintended_production_refusals"]) == 6
-    assert all(item["stack"] for item in audit["raw_refusals"])
-    assert any(item["test"].endswith("(setup)") for item in audit["raw_refusals"])
-    assert any(item["test"].endswith("(teardown)") for item in audit["raw_refusals"])
+    done = subprocess.run([sys.executable, "-I", "-B", "-c", _REFUSED_TEMPORARY, str(Path(__file__).parent), str(protected), call],
+                          capture_output=True, text=True, timeout=45)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == ["refused", "1"]
     assert list(protected.iterdir()) == []
 
 
-def test_process_policy_requires_pinned_sources_and_contained_destinations(tmp_path):
-    from guarded_pytest import ProcessPolicy, ROOT
-
-    source = Path(__file__)
-    rel = source.relative_to(ROOT).as_posix()
-    entry = {"sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
-             "functions": ["test_process_policy_requires_pinned_sources_and_contained_destinations"]}
-    config = {"version": 1, "process_sites": {rel: entry}, "tools": {}}
-    policy = ProcessPolicy(config, tmp_path)
-    good = [sys.executable, "-c", f"open({str(tmp_path / 'allowed')!r}, 'w').close()"]
-    assert policy.approve(good, None)
-    bad = [sys.executable, "-c", f"open({str(ROOT / '.venv' / 'forbidden')!r}, 'w').close()"]
-    with pytest.raises(PermissionError, match="unqualified child"):
-        policy.audit("subprocess.Popen", (sys.executable, bad, None, {}))
-    assert len(policy.refused) == 1
-    entry["sha256"] = "0" * 64
-    with pytest.raises(ValueError, match="changed reviewed process source"):
-        ProcessPolicy(config, tmp_path)
-
-
-def test_process_policy_refuses_a_junction_crossing_its_disposable_boundary(tmp_path):
-    from guarded_pytest import ProcessPolicy
-    from test_optional_tts_setup import _junction
-
-    sandbox, elsewhere = tmp_path / "sandbox", tmp_path / "elsewhere"
-    sandbox.mkdir()
-    elsewhere.mkdir()
-    assert _junction(sandbox / "escape", elsewhere), "this qualification requires the existing junction capability"
-    policy = ProcessPolicy({"version": 1, "process_sites": {}, "tools": {}}, sandbox)
-    assert policy.disposable(sandbox / "safe")
-    assert not policy.disposable(sandbox / "escape" / "native-output")
-
-
-def test_packaging_git_permission_cannot_write_the_production_repo_or_redirected_gitdir(tmp_path):
-    from guarded_pytest import ProcessPolicy, ROOT
-
-    policy = ProcessPolicy({"version": 1, "process_sites": {}, "tools": {}}, tmp_path)
-    options = ["-c", "user.name=packager-test", "-c", "user.email=packager-test@example.invalid",
-               "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false"]
-    assert policy.git_profile(["git", "-C", str(ROOT), "ls-files", "-z", "--", "scripts"], None)
-    assert policy.git_profile(["git", "-C", str(ROOT), *options, "add", "-A", "-f"], None) is None
-    assert policy.git_profile(["git", "-C", str(tmp_path), *options, "init", "-q"], None)
-    assert policy.git_profile(["git", "-C", str(tmp_path), *options, "push"], None) is None
-    (tmp_path / ".git").write_text("gitdir: outside-this-fixture\n")
-    assert policy.git_profile(["git", "-C", str(tmp_path), *options, "add", "-A", "-f"], None) is None
+def test_a_refused_settings_write_comes_back_as_a_failed_save(tmp_path):
+    """The application's own atomic writer goes through mkstemp, so this is the shape the hang took in practice."""
+    protected = tmp_path / "protected"
+    protected.mkdir()
+    done = subprocess.run([sys.executable, "-I", "-B", "-c", _REFUSED_SETTINGS, str(Path(__file__).parent), str(protected),
+                           str(REPO_ROOT / "scripts")], capture_output=True, text=True, timeout=45)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == ["reported", "failure", "True"]
+    assert list(protected.iterdir()) == []

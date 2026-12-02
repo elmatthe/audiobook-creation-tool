@@ -32,11 +32,9 @@ import pytest
 import routine_effects
 from gate_locator import GATE_DIR, GATE_PATH, load_gate
 
-GATE_ORDER = ["pytest", "guarded", "deps", "docs", "docnames", "config"]
+GATE_ORDER = ["pytest", "deps", "docs", "docnames", "config"]  # v0.9.0 P01-A: the guarded stage is retired
 EVIDENCE_FILES = {"logs/verify.log", "logs/pytest.log", "reports/pytest.xml", "reports/pytest-probe.jsonl", "start.json",
-                  "results.json", "selection.json", "summary.md", "coverage-report.md",
-                  # v0.8.x P1B closeout: every file the run saw, as a git blob, for incremental evidence (helpers/evidence_ledger.py)
-                  "evidence-files.json"}
+                  "results.json", "selection.json", "summary.md", "coverage-report.md"}
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="the tree fingerprint needs git")
 
@@ -45,15 +43,15 @@ FAKE_PYTEST = (GATE_DIR.parents[2] / "files" / "tests" / "routine_recipes" / "fa
 
 POLICY = {
     "schema_version": 1, "stages": {"preflight": {"timeout_seconds": 60}, "collect": {"timeout_seconds": 60},
-                                    "pytest": {"timeout_seconds": 90}, "guarded": {"timeout_seconds": 60}},
+                                    "pytest": {"timeout_seconds": 90}},
     "process": {"drain_seconds": 2, "kill_wait_seconds": 10},
     "scenarios": {name: {"phase": 8, "network": [], "detail": "synthetic"}
-                  for name in ("m4b-scaling", "edge-low-memory", "optional-engines", "fresh-windows")},
+                  for name in ("m4b-scaling", "edge-low-memory")},
     # v0.8.x P1B: the macOS gate's own frozen qualification set; Windows never reads it.
     "darwin_scenarios": {name: {"phase": "P1B", "network": [], "procedure": "synthetic", "detail": "synthetic"}
-                         for name in ("fresh-macos", "macos-native-dialogs", "macos-visual", "macos-kx10")},
+                         for name in ("macos-native-dialogs", "macos-visual", "macos-kx10")},
     "later_phase_requirements": [{"id": "native-journeys", "phase": 3, "required": False, "detail": "synthetic"}],
-    "inventory": {"minimum_ordinary": 1, "minimum_guarded": {}, "guarded_membership": {}},
+    "inventory": {"minimum_ordinary": 1},
     "required_self_tests": [],
     "skip_policy": {platform: [{"id": "synthetic", "pattern": "^synthetic skip reason$", "max": 1}]
                     for platform in ("win32", "darwin", "linux")},
@@ -75,7 +73,6 @@ v.OUTPUTS_ROOT = root / "files" / "dev-work" / "verification-gate" / "outputs"
 v.SCRATCH_ROOT = root.parent / "scratch"
 v.TESTS_DIR = root / "files" / "tests"
 v.POLICY_FILE, v.COVERAGE_FILE = Path(sys.argv[3]), Path(sys.argv[4])
-v.check_guarded_specification = lambda membership=None: ("guarded", True, "synthetic")
 v.GateRun.preflight_children = lambda self: True
 v.GateRun.collect = lambda self, selection: True
 fake = sys.argv[5]
@@ -111,14 +108,8 @@ def fake_repo(tmp_path) -> Path:
     orchestrator = root / routine_effects.context.ORCHESTRATOR
     orchestrator.parent.mkdir(parents=True)
     shutil.copyfile(GATE_PATH, orchestrator)
-    # v0.8.2 Phase 9B-2: its own synthetic admission authority beside it (helpers/admission.py), so the full runs below are
-    # admitted by the same code an owner's run uses, never by the real authority.
     (root / routine_effects.context.SYNTHETIC_DECLARATION).write_text(json.dumps(
-        {"format": routine_effects.context.SYNTHETIC_FORMAT, "root": str(root), "recipes": {},
-         "admission": {"namespace": os.urandom(6).hex(), "control": str(tmp_path / "adm"), "interaction": "accept"}}),
-        encoding="utf-8")
-    admission = routine_effects.context.admission_module()
-    admission.ControlStore(admission.synthetic_authority(root)).initialize()
+        {"format": routine_effects.context.SYNTHETIC_FORMAT, "root": str(root), "recipes": {}}), encoding="utf-8")
     git(root, "init", "-q")
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "fixture")
@@ -158,11 +149,8 @@ def _verify_module(monkeypatch, fake_repo, policy_files):
     for function, gate in (("check_requirements", "deps"), ("check_docs", "docs"),
                            ("check_doc_names", "docnames"), ("check_config", "config")):
         monkeypatch.setattr(module, function, lambda gate=gate: (gate, True, f"synthetic {gate} ok"))
-    monkeypatch.setattr(module, "check_guarded_specification", lambda membership=None: ("guarded", True, "synthetic"))
     monkeypatch.setattr(module.GateRun, "preflight_children", lambda self: True)
     monkeypatch.setattr(module.GateRun, "collect", lambda self, selection: True)
-    monkeypatch.setattr(module.GateRun, "run_guarded",
-                        lambda self, selection: self.check("guarded", "PASS", "synthetic guarded ok"))
     return module
 
 
@@ -255,7 +243,7 @@ def test_a_full_run_runs_exactly_the_six_gates_in_the_established_order(verify, 
         monkeypatch.setattr(verify, function, lambda gate=gate: calls.append(gate) or (gate, True, f"{gate} ok"))
     code, target = run(verify)
     assert code == 0
-    assert calls == GATE_ORDER[2:]
+    assert calls == GATE_ORDER[1:]
     names = [item["name"] for item in load(target, "results.json")["checks"]]
     assert [name for name in names if name in GATE_ORDER] == GATE_ORDER
 
@@ -295,8 +283,7 @@ def test_the_evidence_pytest_command_adds_only_reporting_to_the_ordinary_scope(t
     command = module._pytest_command(junit, token="run-pytest", basetemp=tmp_path / "b", cache=tmp_path / "c",
                                      targets=[partition])
     assert command[:6] == [sys.executable, "-u", "-s", "-m", "pytest", str(module.TESTS_DIR)]
-    assert command[6:6 + len(module._ignore_arguments())] == module._ignore_arguments()
-    rest = command[6 + len(module._ignore_arguments()):]
+    rest = command[6:]  # v0.9.0 P01-A: no guarded module is left to --ignore
     assert rest == ["-q", "-ra", f"--junitxml={junit}", "-o", "junit_suite_name=run-pytest", f"--basetemp={tmp_path / 'b'}",
                     "-o", f"cache_dir={tmp_path / 'c'}", "-o", f"faulthandler_timeout={module.FAULTHANDLER_SECONDS}"]
     pytest_arguments = command[5:]
@@ -377,7 +364,7 @@ def test_an_unsafe_label_is_refused_before_anything_exists(verify, monkeypatch, 
     ["--mode", "full", "--platform", "macos", "--platform", "windows"],
     ["--mode", "full", "--label", "a", "--label", "b"],
     ["--mode", "changed", "--base", "a", "--base", "b"],
-    ["--mode", "qualification", "--scenario", "m4b-scaling", "--scenario", "fresh-windows"],
+    ["--mode", "qualification", "--scenario", "m4b-scaling", "--scenario", "edge-low-memory"],
     ["--mode", "qualification", "--scenario", "edge-low-memory", "--network", "online-edge", "--network", "online-edge"],
 ], ids=["mode", "status", "platform", "label", "base", "scenario", "network"])
 def test_a_repeated_option_exits_64_without_running_a_gate(verify, monkeypatch, capsys, argv):
@@ -662,7 +649,7 @@ def test_a_failing_static_gate_stops_nothing_and_the_report_says_so(verify, fake
         monkeypatch.setattr(verify, function, lambda gate=gate: calls.append(gate) or (gate, gate != "docs", f"{gate} detail"))
     code, _ = run(verify)
     out = capsys.readouterr().out
-    assert code == 1 and calls == GATE_ORDER[2:]
+    assert code == 1 and calls == GATE_ORDER[1:]
     assert "  [FAIL] docs     - docs detail" in out and "  RESULT: FAIL" in out
 
 
@@ -678,8 +665,7 @@ def test_a_failing_non_pytest_gate_is_recorded_as_such(verify, fake_pytest, monk
 
 
 def test_the_real_non_pytest_gates_are_recorded_exactly_as_they_report(monkeypatch, fake_pytest, policy_files, tmp_path):
-    """No stand-ins for deps/docs/docnames/config: the run records the checkout's real answers unchanged.
-    The guarded gate runs suites, like pytest, so it is the one stand-in besides pytest (test_verify_guarded.py)."""
+    """No stand-ins for deps/docs/docnames/config: the run records the checkout's real answers unchanged."""
     module = load_gate("act_verify_evidence_real")
     # v0.8.2 Phase 1A-1 R1: this run reads the real checkout, so its candidate identity must exclude the real local-only paths
     # (files/run-temp holds this very test's scratch in a direct run): the synthetic policy carries the real list.
@@ -694,15 +680,10 @@ def test_the_real_non_pytest_gates_are_recorded_exactly_as_they_report(monkeypat
     monkeypatch.setattr(module, "POLICY_FILE", policy_files[0])
     monkeypatch.setattr(module, "COVERAGE_FILE", policy_files[1])
     use_child(monkeypatch, module, fake_pytest, "pass")
-    monkeypatch.setattr(module, "check_guarded_specification", lambda membership=None: ("guarded", True, "synthetic"))
     monkeypatch.setattr(module.GateRun, "preflight_children", lambda self: True)
     monkeypatch.setattr(module.GateRun, "collect", lambda self, selection: True)
-    monkeypatch.setattr(module.GateRun, "run_guarded", lambda self, selection: self.check("guarded", "PASS", "synthetic"))
-    # v0.8.2 Phase 9B-2: this run reads the real checkout, whose authority is the production one, which routine verification
-    # never uses; with every heavyweight stage a stand-in, the admission point is one too (test_heavyweight_admission.py).
-    monkeypatch.setattr(module.GateRun, "admit_attempt", lambda self, plan: True)
     # v0.8.2 Phase 1A-1: the real gate refuses to execute a run against this checkout inside routine verification. Every
-    # heavyweight stage of this run is a stand-in (fake pytest child, collection and guarded stubbed, a synthetic policy
+    # heavyweight stage of this run is a stand-in (fake pytest child, collection stubbed, a synthetic policy
     # with no journey), so this fresh module instance stands the guard in as well; the audit hook still refuses any real
     # heavyweight launch from this process.
     real = module.routine_context
@@ -850,27 +831,6 @@ def test_a_run_killed_outright_reads_incomplete(fake_repo, fake_pytest, policy_f
     from helpers import runstore
 
     assert runstore.read_run_status(target)["status"] == "INCOMPLETE"
-
-
-@pytest.mark.parametrize("files, expected", [
-    ({}, "INCOMPLETE"),
-    ({"INCOMPLETE.json": "{}"}, "INCOMPLETE"),
-    ({"INCOMPLETE.json": "{}", "result.json": '{"status": "COMPLETE", "result": "PASS"}'}, "INCOMPLETE"),
-    ({"result.json": '{"status": "COMPLETE", "result": "PA'}, "INVALID"),
-    ({"result.json": '{"status": "STARTED", "result": "PASS"}'}, "INVALID"),
-    ({"result.json": '{"status": "COMPLETE", "result": "MAYBE"}'}, "INVALID"),
-    ({"result.json": '["PASS"]'}, "INVALID"),
-    ({"result.json": '{"status": "COMPLETE", "result": "FAIL"}'}, "FAIL"),
-    ({"result.json": '{"status": "COMPLETE", "result": "PASS"}'}, "PASS"),
-])
-def test_only_a_finalized_result_without_a_marker_can_read_pass(tmp_path, files, expected):
-    """Earlier runs stay where they are, under their old schema. This reader is the only thing that still understands them."""
-    load_gate("act_verify_evidence_legacy")
-    from helpers import runstore
-
-    for name, text in files.items():
-        (tmp_path / name).write_text(text, encoding="utf-8")
-    assert runstore.read_legacy_evidence_status(tmp_path) == expected
 
 
 # --------------------------------------------------------------------------- #

@@ -1,4 +1,4 @@
-"""One contained run of the REAL TTS panel for a qualification scenario (a child of edge_low_memory.py / optional_engines.py).
+"""One contained run of the REAL TTS panel for a qualification scenario (a child of edge_low_memory.py).
 
 The panel, its importer, its worker pool, its engines, its assembly, its encoder and its publication are production's. This file
 only chooses what a person would choose (files, voice, workers, when to press Pause or Cancel), watches from the side, and

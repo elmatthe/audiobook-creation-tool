@@ -221,11 +221,11 @@ def _journey_mapping_problems(features: list[dict], scenarios: dict[str, dict]) 
             if facts.get("required", True) and scenario not in mapped]
 
 
-def discovery_problems(coverage: dict, *, static_found: dict | None, source_digests: dict[str, str] | None,
+def discovery_problems(coverage: dict, *, static_found: dict | None, source_paths: list[str] | None,
                        documents: dict[str, str | None] | None, readme: str | None = None) -> list[str]:
-    """The inventory held against what is really there: discovered surfaces, reviewed source, and the documents that describe it.
+    """The inventory held against what is really there: discovered surfaces, unmapped source, and the documents that describe it.
 
-    ``static_found`` is static discovery's result (key -> Surface); ``source_digests`` the current digest of every application source
+    ``static_found`` is static discovery's result (key -> Surface); ``source_paths`` every application source
     file; ``documents`` the text of each feature-map document by path (None when the file is missing); ``readme`` the map's README.
     """
     problems: list[str] = []
@@ -233,8 +233,8 @@ def discovery_problems(coverage: dict, *, static_found: dict | None, source_dige
     ids = {feature.get("id") for feature in features}
     if static_found is not None:
         problems += surface_discovery.compare_static(coverage.get("surfaces", {}).get("static", {}), static_found)
-    if source_digests is not None:
-        problems += review_problems(coverage, source_digests)
+    if source_paths is not None:
+        problems += unmapped_source_problems(coverage, source_paths)
     if documents is not None:
         tools = coverage.get("tools", {})
         for tool, facts in sorted(tools.items()):
@@ -260,28 +260,15 @@ def discovery_problems(coverage: dict, *, static_found: dict | None, source_dige
     return problems
 
 
-def review_problems(coverage: dict, digests: dict[str, str]) -> list[str]:
-    """Each application source file reviewed against the mapping as it is now, and each named by a feature.
+def unmapped_source_problems(coverage: dict, paths) -> list[str]:
+    """Each application source file named by at least one feature, so nothing the application does is outside the inventory.
 
-    A stamp is the digest the file had when its features' entries were last reviewed. A file that changed since then, a new file, or a
-    file no feature names cannot pass until someone has looked at the mapping again and restamped it (``inventory.py restamp``)."""
-    problems = []
-    stamps = coverage.get("source_review", {})
-    named: dict[str, list[str]] = {}
-    for feature in coverage.get("features", []):
-        for source in feature.get("source", []):
-            named.setdefault(source.get("path"), []).append(feature.get("id"))
-    for path in sorted(set(digests) | set(stamps)):
-        if path not in stamps:
-            problems.append(f"{path}: a source file nobody has reviewed against the inventory; map it to its features, then stamp it")
-        elif path not in digests:
-            problems.append(f"{path}: reviewed, but it no longer exists; remove its stamp and its features' source entries")
-        elif stamps[path] != digests[path]:
-            problems.append(f"{path} changed since its mapping was reviewed (features {named.get(path, [])}); review those entries and the "
-                            "feature map, then restamp it")
-        if path in digests and path not in named:
-            problems.append(f"{path}: no feature names this source file, so what it does is outside the inventory")
-    return problems
+    v0.9.0 P01-A retired the per-file review stamps (``source_review`` and ``inventory.py restamp``): a stamp recorded a digest,
+    not a review, and every production edit forced a restamp. What the stamps also guarded stays checked: a source or symbol a
+    feature names must exist (``problems_in_inventory``), and every application source file must be named by a feature (here)."""
+    named = {source.get("path") for feature in coverage.get("features", []) for source in feature.get("source", [])}
+    return [f"{path}: no feature names this source file, so what it does is outside the inventory"
+            for path in sorted(paths) if path not in named]
 
 
 def evaluate(coverage: dict, *, scenarios: dict[str, dict], passed_tests: set[str] | None, passed_scenarios: set[str],

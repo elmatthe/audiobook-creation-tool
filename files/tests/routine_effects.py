@@ -9,8 +9,9 @@ same environment already applied. The guard is deliberately small:
 * **In-process refusals** through one audit hook: a non-loopback network connection or lookup, a model library reading a
   weight file outside the session's disposable roots, resolving a native input function outside the gate's input adapter,
   and ``os.startfile``.
-* **Declared boundaries.** :func:`require` is called by a test immediately before real heavyweight work; only the pytest
-  stage of an owner-admitted full run grants it, node by node (:func:`admitted`, v0.8.2 Phase 9B-2).
+* **Declared boundaries.** :func:`require` is called by a test immediately before real heavyweight work. Only the pytest
+  stage of a gate ``full`` run grants it, for the effects its plan declares (:data:`GRANTED_ENV`, set by ``verify.py`` on
+  that stage alone). The owner-operated admission that granted it before v0.9.0 P01-A is retired.
 
 A refusal raises :class:`EffectRefused` and is recorded in this process; ``conftest.py`` fails the test that caused one even
 if the test caught it, unless the test declared it with :func:`expected_refusals`. Child processes are not intercepted or
@@ -48,6 +49,8 @@ context = _load_context()
 EFFECTS = context.EFFECTS
 CONTEXT_ENV, ROOT_ENV, DISPOSABLE_ENV = context.CONTEXT_ENV, context.ROOT_ENV, context.DISPOSABLE_ENV
 ROUTINE, REFUSED_EXIT = context.ROUTINE, context.REFUSED_EXIT
+#: Set only by the gate on the pytest stage of a ``full`` run: the comma-separated effects its plan's declared nodes need.
+GRANTED_ENV = "ACT_VERIFY_GRANTED_EFFECTS"
 OPT_IN = re.compile(r"^ACT_[A-Z0-9_]*_REAL(_[A-Z0-9_]+)?$")
 #: Ambient destination and executable overrides a test must never inherit (v0.8.x P2 and P1A tools).
 OVERRIDES = frozenset({"ACT_P2_EVIDENCE", "ACT_XHE_PROOF_APPLE_CAF", "ACT_MAC_FFMPEG"})
@@ -88,15 +91,36 @@ def _check(effect: str) -> None:
         raise ValueError(f"unknown effect {effect!r}; the vocabulary is {sorted(EFFECTS)}")
 
 
+def _declared_here(effect: str, node: str) -> bool:
+    """Whether the running test's own module declares ``effect`` for this very node in its ``ACT_EFFECTS`` literal (keys
+    ``"*"``, the test function's name or its class's name; ``helpers/effects.py``)."""
+    path, _, rest = node.partition("::")
+    if not path or not rest:
+        return False
+    names = {"*", *(part.split("[", 1)[0] for part in rest.split("::"))}
+    suffix = os.path.normcase("/" + path.replace("\\", "/").lstrip("./")).replace("\\", "/")
+    for module in list(sys.modules.values()):
+        file = getattr(module, "__file__", None)
+        if not file or not _norm(file).replace("\\", "/").endswith(suffix):
+            continue
+        declared = getattr(module, "ACT_EFFECTS", None)
+        if isinstance(declared, dict):
+            return any(effect in ((value,) if isinstance(value, str) else tuple(value))
+                       for key, value in declared.items() if key in names)
+    return False
+
+
 def admitted(effect: str) -> bool:
-    """Whether the current test may perform ``effect`` for real: only inside the pytest stage of an owner-admitted full run
-    whose binding names this very node id with this effect, and only from inside that stage's job (v0.8.2 Phase 9B-2,
-    ``helpers/admission.py``). Everywhere else False; nothing in a routine session can make it True."""
+    """Whether the current test may perform ``effect`` for real: only inside the pytest stage of a gate ``full`` run whose
+    plan declared it (:data:`GRANTED_ENV`), and only for a test whose own module declares that effect for it in
+    ``ACT_EFFECTS``, node by node. Everywhere else False: a routine run never sets the grant, and collection and imports run
+    outside any test."""
     _check(effect)
     node = os.environ.get("PYTEST_CURRENT_TEST", "").rsplit(" (", 1)[0]
-    if not node or not os.environ.get("ACT_ADMISSION_STAGE"):
+    if not node:
         return False
-    return not context.admission_module().stage_problems(effect, node=node)
+    granted = {item.strip() for item in os.environ.get(GRANTED_ENV, "").split(",") if item.strip()}
+    return effect in granted and _declared_here(effect, node)
 
 
 def require(effect: str, detail: str) -> None:
@@ -120,7 +144,7 @@ def refuse(effect: str, detail: str, *, origin: str):
            "expected": bool(scopes) and (not scopes[-1] or effect in scopes[-1])}
     with _lock:
         _refusals.append(row)
-    raise EffectRefused(f"refused in routine verification: {effect}: {detail} (needs owner authorization; GATE.md)")
+    raise EffectRefused(f"refused in routine verification: {effect}: {detail} (runs only in a gate full run; GATE.md)")
 
 
 def refusals() -> list[dict]:

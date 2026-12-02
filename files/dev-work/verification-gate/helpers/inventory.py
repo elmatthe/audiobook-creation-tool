@@ -1,26 +1,23 @@
 #!/usr/bin/env python3
 """The facts the coverage inventory is judged against, gathered from disk, and the small tool that keeps it up to date (plan section 7.1).
 
-``coverage_model`` judges; this reads. It finds the application's source by the suite's own registry, digests each file, runs static
+``coverage_model`` judges; this reads. It finds the application's source by the suite's own registry, runs static
 discovery, reads the feature-map documents, lists the registered journeys and resolves test ids and symbols from source with ``ast``,
 without collecting or importing the application. The gate, the coverage tests and the command line below all ask the same function,
 ``problems``, so they cannot disagree about what is wrong.
 
-Usage (from anywhere; nothing here edits anything but coverage.json, and only ``restamp`` does that):
+Usage (from anywhere; read-only):
 
     python files/dev-work/verification-gate/helpers/inventory.py check
     python files/dev-work/verification-gate/helpers/inventory.py discover
-    python files/dev-work/verification-gate/helpers/inventory.py restamp scripts/mp3/mp3_tool.py [more paths]
 
-``restamp`` records that a person has reviewed the named files' features against the source as it is now. It refuses a path it is not
-given, so nothing is ever restamped wholesale.
+v0.9.0 P01-A retired the per-file review stamps and ``restamp``; every application source file must still be named by a feature.
 """
 
 from __future__ import annotations
 
 import ast
 import functools
-import hashlib
 import json
 import sys
 from pathlib import Path
@@ -35,10 +32,10 @@ from helpers import coverage_model, surface_discovery  # noqa: E402
 COVERAGE_FILE = GATE_DIR / "coverage.json"
 POLICY_FILE = GATE_DIR / "verification.json"
 FEATURE_MAP_DIR = "files/dev-work/feature-map"
-#: The root launch-and-repair scripts are source a user runs, so they are reviewed like application code.
+#: The root launch-and-repair scripts are source a user runs, so they are mapped like application code.
 SETUP_LAUNCHER_GLOB = "Setup_and_Run-*"
 RUNTIME_SCRIPT_SUFFIXES = (".ps1", ".sh", ".bat", ".cmd", ".command")
-QUALIFICATION_SCENARIOS = ("m4b-scaling", "edge-low-memory", "optional-engines", "fresh-windows")
+QUALIFICATION_SCENARIOS = ("m4b-scaling", "edge-low-memory")
 
 
 def source_files(repo_root: Path = REPO_ROOT) -> list[Path]:
@@ -53,13 +50,8 @@ def source_files(repo_root: Path = REPO_ROOT) -> list[Path]:
     return sorted(files)
 
 
-def digest(path: Path) -> str:
-    """Of the text as Git stores it: a checkout's line endings are not a change to review."""
-    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
-
-
-def source_digests(repo_root: Path = REPO_ROOT) -> dict[str, str]:
-    return {path.relative_to(repo_root).as_posix(): digest(path) for path in source_files(repo_root)}
+def source_paths(repo_root: Path = REPO_ROOT) -> list[str]:
+    return [path.relative_to(repo_root).as_posix() for path in source_files(repo_root)]
 
 
 def documents(coverage: dict, repo_root: Path = REPO_ROOT) -> dict[str, str | None]:
@@ -194,7 +186,7 @@ def problems(coverage: dict, policy: dict, *, repo_root: Path = REPO_ROOT, colle
         test_check=test_resolver(repo_root), symbol_check=symbol_resolver(repo_root))
     if coverage.get("schema_version", 1) >= 2:
         static = surface_discovery.discover(repo_root, surface_discovery.application_files(repo_root))
-        found += coverage_model.discovery_problems(coverage, static_found=static, source_digests=source_digests(repo_root),
+        found += coverage_model.discovery_problems(coverage, static_found=static, source_paths=source_paths(repo_root),
                                                    documents=documents(coverage, repo_root), readme=readme(repo_root))
         if not coverage.get("inventory_reviewed"):
             found.append("inventory_reviewed is false: the inventory has not been reviewed")
@@ -208,45 +200,9 @@ def _load(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def write_coverage(coverage: dict, path: Path = COVERAGE_FILE) -> None:
-    text = json.dumps(coverage, indent=2, ensure_ascii=False) + "\n"
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(text, encoding="utf-8", newline="\n")
-    temporary.replace(path)
-
-
-def restamp(paths: list[str], *, repo_root: Path = REPO_ROOT, coverage_file: Path = COVERAGE_FILE) -> list[str]:
-    """Record the named files as reviewed as they are now. Returns what was done; refuses anything it was not given by name."""
-    if not paths:
-        raise SystemExit("restamp needs the paths you reviewed; nothing is restamped wholesale")
-    coverage = _load(coverage_file)
-    current = source_digests(repo_root)
-    stamps = coverage.setdefault("source_review", {})
-    done = []
-    for raw in paths:
-        path = raw.replace("\\", "/")
-        if path not in current and path not in stamps:
-            raise SystemExit(f"{path} is not application source (see files/tests/source_probe.py) or a setup launcher")
-        features = sorted({feature["id"] for feature in coverage.get("features", []) for source in feature.get("source", [])
-                           if source.get("path") == path})
-        if path in current:
-            stamps[path] = current[path]
-            done.append(f"stamped {path}; its features: {features or 'NONE: map it to a feature before this passes'}")
-        else:
-            del stamps[path]
-            done.append(f"removed the stamp of {path}, which no longer exists; its features still naming it: {features}")
-    coverage["source_review"] = dict(sorted(stamps.items()))
-    write_coverage(coverage, coverage_file)
-    return done
-
-
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     command = argv[0] if argv else "check"
-    if command == "restamp":
-        for line in restamp(argv[1:]):
-            print(line)
-        return 0
     coverage, policy = _load(COVERAGE_FILE), _load(POLICY_FILE)
     if command == "discover":
         static = surface_discovery.discover(REPO_ROOT, surface_discovery.application_files(REPO_ROOT))
@@ -254,7 +210,7 @@ def main(argv: list[str] | None = None) -> int:
             print(line)
         return 0
     if command != "check":
-        raise SystemExit(f"unknown command {command!r}: check, discover or restamp")
+        raise SystemExit(f"unknown command {command!r}: check or discover")
     found = problems(coverage, policy)
     for line in found:
         print(line)

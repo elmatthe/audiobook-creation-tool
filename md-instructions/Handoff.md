@@ -6,6 +6,40 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P01-A (verification diet and performance baseline) DONE — 2026-12-02, Claude Code on HOME-PC, branch
+  `0.9.0`.** Tooling and documents only: production code, launchers, `config.toml`, `pyproject.toml` and every `uv.lock`
+  are unchanged. Decisions: 2026-12-02 "v0.9.0 P01-A verification diet"; plan §16.1 (outcome) and §16.2 (P01-B scope).
+  - **Retired:** heavyweight admission, the `fresh-windows`/`optional-engines`/`fresh-macos` qualifications with their
+    contracts and offline-repair arms, the evidence ledger, the guarded runner (its production tests moved verbatim to
+    `test_record_access.py` and `test_write_tripwire.py`), `coverage.json`'s per-file review stamps and `restamp`, and
+    the self-tests, flags and policy blocks of only those. A full run's pytest stage is now granted only its declared
+    nodes' effects (`ACT_VERIFY_GRANTED_EFFECTS`), and `routine_effects.admitted` holds only inside the declaring node.
+  - **Kept (D-90-1 not authorized):** native journeys, adapters, acceptance runner, `m4b-scaling` with
+    `scaling/reference.json`, `edge-low-memory`, the macOS scenarios, the `qualification`/`full` modes, the routine
+    guard and all production-safety, release-integrity and real-media tests. New open coverage issue **ACT72-082**: the
+    real installation, repair and local-engine synthesis are owed by native checks in P03-D, P08, P09.
+  - **Plan corrections:** §3 Claude Code primary, Codex only where meaningfully better (no quotas, no automatic reviews);
+    §12 every checkpoint runnable, inseparable moves atomic; P01-C/P01-D refuse their engine's voice identities in the
+    same checkpoint; §13.3 preserve-or-improve performance policy (13-book MP3: press < 0.5 s, no 1 s Tk gap).
+  - **Baseline (Windows, unchanged v0.8.2 code, owner's ACT running jobs, 17-28 % CPU):**
+    `files/dev-work/v0.9.0-baseline/README.md` (ignored; method, environment, raw output). Medians over 3 runs:
+
+    | Workload | Press ms (worst) | Max Tk gap ms (worst) | Other |
+    |---|---|---|---|
+    | 13-book / 3,282-track MP3, Write ID3 tags (9 samples) | 1.45 (2.12) | 34.5 (40.5) | adoption 3.96 s; assignment correct; cancel ack 0.020 s after adoption, 0.012 s during preparation |
+    | 13-book MP3, Combine MP3s (9) | 1.19 (1.80) | 33.3 (35.5) | adoption 3.84 s; same checks pass |
+    | M4B Maker, 5,000 entries | 1.81 (2.21) | 29.4 (29.6) | adoption 0.89 s |
+    | M4B Editor save, 5,000 entries | 2.07 (2.13) | 65.9 (82.7) | p95 22.5 ms; adoption 4.81 s |
+    | Cover, 5,000 entries | 37.42 (38.59) | 109.1 (109.3) | p95 32.4 ms; adoption 5.38 s |
+    | TTS preparation, 2,341 entries + cancel | 14.54 (20.00) | 32.2 (35.0) | cancel to idle 0.13 s |
+
+    Not measured (named in the README with their checkpoint): warm launch, Edge/Kokoro short-text narration and idle
+    memory (the owner's app was running; capture before P01-B's first production commit), large M4B scaling (digests
+    preserved, P08), OmniVoice, real FFmpeg throughput, and all macOS figures (HOME-MacOS by P04-F, before P08-C).
+  - **Verification:** see "Verification and Evidence" → P01-A; no gate full run (its native journeys would drive the
+    owner's desktop while their ACT was running), no macOS run.
+  - **Next action:** STOP for the planning/review agent's review of P01-A; then **P01-B** exactly as plan §16.2 (extract
+    the shared infrastructure out of the four `qwen3_*` modules, no behaviour change). D-90-3 stays unresolved.
 - **v0.9.0 P00 (architecture preparation) DONE — 2026-12-02, Claude Code on HOME-PC, branch `0.9.0`.** The canonical
   checkout's `master` was fast-forwarded to `bcd9061` (documents only; the owner's uncommitted changes kept) and
   `0.9.0` was created from it. P00 was planning only: **no production code changed, nothing implemented or verified.**
@@ -16,15 +50,11 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
   - **Key finding:** `scripts/tts/qwen3_process.py` (Job Object containment) and parts of `qwen3_runtime.py`,
     `qwen3_setup.py` and `qwen3_synth.py` are shared infrastructure used by OmniVoice, the Kokoro host and the setup
     pipeline; they are extracted before Qwen3 is removed (P01-B).
-  - **Owner decisions open (plan §15):** D-90-1 retire native GUI journeys and the `m4b-scaling` scenario (recommended);
-    D-90-2 remove Preferences' "Remove Earlier-Version Files…" with migration (recommended); D-90-3 delete the canonical
-    checkout's old environments and Qwen3 models after P03 (later); D-90-4 where `scripts/project-status.py` goes (P04);
-    D-90-5 amend `AGENTS.md` §10's offline-repair/migration wording (P02).
-  - **Next action (only when the owner assigns P01; P00 authorized no implementation): P01-A, verification diet**
-    (plan §16): retire admission, qualification scenarios, the evidence
-    ledger, the guarded runner, `coverage.json` review stamps and the gate self-tests of that machinery; make the
-    routine test guard independent of the gate folder; capture the lightweight performance baseline; then P01-B. Check
-    first that no ACT process runs from this checkout (the owner runs the app from it).
+  - **Owner decisions open (plan §15):** D-90-1 native GUI journeys and the `m4b-scaling` scenario (P01-A: not
+    authorized for unrestricted retirement; all preserved); D-90-2 remove Preferences' "Remove Earlier-Version Files…"
+    with migration (recommended); D-90-3 delete the canonical checkout's old environments and Qwen3 models after P03
+    (later, unresolved); D-90-4 where `scripts/project-status.py` goes (P04); D-90-5 amend `AGENTS.md` §10's
+    offline-repair/migration wording (P02).
 - **v0.8.2 IS PUBLISHED (2026-12-02, owner-authorized; Claude Code on HOME-MacOS).** https://github.com/elmatthe/audiobook-creation-tool/releases/tag/v0.8.2 (stable, latest).
   Tag `v0.8.2` points at `7f7ffc900ab5af6f8543accb2aee06228e97c5f6` (the accepted integration commit; tree `25a99758`). The archives were
   built earlier from `2aadeaa07caba78f4a58a7c5c20559354e48762b`; commits after it change documents only. The release carries exactly the two ZIPs;
@@ -99,7 +129,7 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 - **Next action**
   1. Done 2026-12-02: tag `v0.8.2`, the GitHub release with the two promoted ZIPs, the README status.
   2. Synchronize the Linux laptop and the Work PC (CSPW-PC) with `master` and `AGENTS.md` when they are available.
-  3. Superseded 2026-12-02: v0.9.0 P00 is done; P01-A follows on the owner's assignment (top of this snapshot).
+  3. Superseded 2026-12-02: v0.9.0 P00 and P01-A are done; P01-B follows after review (top of this snapshot).
   The earlier sequence (owner-admitted macOS full run, readback, three admitted scenarios) is withdrawn.
 
   [Revision 51 disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#complete-macos-partition-remediation-revision-51-claude-code-2026-12-01)
@@ -1040,6 +1070,23 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Verification and Evidence
 
+- **v0.9.0 P01-A (HOME-PC, Windows only, agent-run, not independent; the owner's ACT was running OmniVoice and FFmpeg
+  jobs from the checkout throughout and was never touched).** Production unchanged: `git diff bcd9061` is empty for
+  `scripts/`, the launchers, `config.toml`, `pyproject.toml` and `uv.lock`. `inventory.py check`: 0 problems, 280
+  features. Collection of `files/tests`: 17,026 tests, no collection error. **Focused** (direct pytest, 28 modules: every
+  edited or new test module, the guard and structure tests `test_routine_guard`, `test_suite_isolation`,
+  `test_repository_contract`, `test_application_source_boundary`, `test_layout_canary`, `test_dev_work_isolation`,
+  `test_gate_scratch_exception`, `test_plan3_boundaries`, and the document readers `test_cross_tool_consistency`,
+  `test_release_packaging`, `test_epub_retirement`): **1,788 passed, 37 skipped, 0 failed, 4 errors**. Two errors are the
+  designed refusal of `test_root_lifetime`'s real-app-launch nodes outside a full run (as at HEAD). Two are the
+  production-state teardown guards seeing the owner's app write `files/runtime-data` (its OmniVoice job folder and
+  `settings.json`); the affected test passes alone. Mutation check: with the node scope removed from
+  `routine_effects.admitted`, the new grant test fails. **Quick mode:** PASS except `doc-links`, which FAILS in the working
+  tree only because of the owner's unstaged deletions under `files/plans/` and `files/release-history/` (D-4). The same
+  link rule against the Git index (the committed candidate) finds 0 broken links. **NOT RUN:** a gate full run (its 56
+  native journeys drive the desktop while the owner's ACT was running), qualification scenarios, and every macOS check.
+  Baseline: the Execution Snapshot and `files/dev-work/v0.9.0-baseline/README.md`.
+
 - **Phase 8 final macOS regression (HOME-MacOS, from `6c6d0a5`; commit `2c46e45`; agent-run, owner at the Mac, not independent).** Full
   record: the plan's Phase 8 section (Revision 23). **Gate**, in a disposable clone with its own offline dev environment: focused `df8a`
   FAIL (the exact selection; 10 historical Windows-only skips, identical on `42a9859`), `8571` PASS, quick `72bc` PASS on `6c6d0a5`; on
@@ -1491,6 +1538,7 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- v0.9.0 P01-A verification diet and performance baseline (Claude Code, 2026-12-02): admission, the installation qualifications, the evidence ledger, the guarded runner and the review stamps retired; journeys and scaling kept; baseline captured; production unchanged.
 - Phase 9 admission closeout (Revision 50, Claude Code): cleanup deadline independently accepted; Kokoro probe asks the candidate's managed engine (decision A); exact win32 A5-M rule (decision B); Windows manifest runs the admission module whole.
 - Phase 9 final admission review and release-scope closeout (Revision 49, Claude Code): R48 accepted; one shared POSIX cleanup deadline; exact M4B Darwin deferral; owner-shape MP3 acceptance; canonical HOME-PC rules.
 - Phase 9 macOS A5-M independent review (Revision 48, Claude Code): R47 reviewed and reproduced; P48-1/2/3 corrected (`act-admission-posix/2`); guarded-report and OmniVoice fixtures; Windows manifest committed.

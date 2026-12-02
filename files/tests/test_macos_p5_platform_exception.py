@@ -5,7 +5,8 @@ limit: production ``bootstrap.install_path_problem`` returns no problem on any s
 and must not fabricate one. These tests hold the exception to exactly that:
 
   * the production basis is real (no problem off Windows, the refusal on Windows unchanged), and the Windows journey is untouched;
-  * the reason id ``windows-only-installation-path-limit`` covers that one scenario id, keeps ``fresh-macos``, and must say why;
+  * the reason id ``windows-only-installation-path-limit`` covers that one scenario id, keeps the ``macos-installation`` check
+    (formerly the ``fresh-macos`` procedure, retired in v0.9.0 P01-A), and must say why;
   * any other scenario under it, any other reason on it, an unreviewed reason, or the harness reason on a non-``control.*`` scenario
     is refused, by the map validator and by the darwin judge itself;
   * every automated counterpart completed before P5-G is still automated, nothing is pending, and the map is complete.
@@ -96,14 +97,13 @@ def test_the_windows_journey_is_still_registered_and_unchanged_in_substance():
 # --------------------------------------------------------------------------------------------------------------------- #
 #  The entry itself
 # --------------------------------------------------------------------------------------------------------------------- #
-def test_the_entry_is_the_reviewed_exception_and_keeps_fresh_macos():
+def test_the_entry_is_the_reviewed_exception_and_keeps_the_macos_installation_check():
     entry = DARWIN[SCENARIO]
     assert entry["class"] == "not-applicable" and entry["reason_id"] == REASON
-    assert entry["qualification"] == "fresh-macos" and "P5-G" in entry["decided"] and "install_path_problem" in entry["why"]
+    assert entry["qualification"] == "macos-installation" and "P5-G" in entry["decided"] and "install_path_problem" in entry["why"]
     assert "pending_phase" not in entry and "evidence" not in entry
     assert ar.darwin_na_problem(SCENARIO, entry) is None
-    assert ar.DARWIN_NA_SCOPE[REASON] == {"exact": (SCENARIO,), "qualification": "fresh-macos"}
-    assert "fresh-macos" in POLICY["darwin_scenarios"] and "REAL CLEAN" in POLICY["darwin_scenarios"]["fresh-macos"]["evidence_classes"]
+    assert ar.DARWIN_NA_SCOPE[REASON] == {"exact": (SCENARIO,), "qualification": "macos-installation"}
 
 
 def test_the_map_is_complete_with_nothing_pending_and_every_earlier_counterpart_still_automated():
@@ -138,13 +138,13 @@ def test_any_other_reason_on_the_scenario_is_refused(reason):
     assert any(SCENARIO in p for p in problems_with(darwin)), reason
 
 
-def test_the_exception_without_its_fresh_macos_qualification_is_refused():
+def test_the_exception_without_its_macos_installation_check_is_refused():
     for qualification in (None, "fresh-windows", ""):
         darwin = copy.deepcopy(DARWIN)
         darwin[SCENARIO] = {**DARWIN[SCENARIO], "qualification": qualification}
         if qualification is None:
             del darwin[SCENARIO]["qualification"]
-        assert any(SCENARIO in p and "fresh-macos" in p for p in problems_with(darwin)), qualification
+        assert any(SCENARIO in p and "macos-installation" in p for p in problems_with(darwin)), qualification
 
 
 def test_the_harness_reason_still_covers_only_control_scenarios():
@@ -160,7 +160,7 @@ def test_no_other_setup_scenario_can_be_made_not_applicable_by_any_reviewed_reas
     for sid in ("setup.first-run-choices-and-cancel", "setup.clear-downloaded-data"):
         for reason in ar.DARWIN_NA_REASONS:
             darwin = copy.deepcopy(DARWIN)
-            darwin[sid] = {"class": "not-applicable", "reason_id": reason, "qualification": "fresh-macos", "why": "x"}
+            darwin[sid] = {"class": "not-applicable", "reason_id": reason, "qualification": "macos-installation", "why": "x"}
             assert any(sid in p for p in problems_with(darwin)), (sid, reason)
 
 

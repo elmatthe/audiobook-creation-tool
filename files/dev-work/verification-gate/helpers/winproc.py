@@ -255,9 +255,8 @@ class ChildResult:
     start_error: str | None = None
     #: v0.8.2 Phase 9B-2: CloseHandle's answer for the stage's job (None: no job, or it was never opened).
     job_closed: bool | None = None
-    #: v0.8.2 Revision 47 (A5-M): an admitted POSIX stage's ownership facts and doubts (helpers/posix_stage.py). None for
-    #: every other child, so those records keep their earlier shape.
-    posix: dict | None = None
+    #: Ownership doubts. Always empty since v0.9.0 P01-A retired the admitted POSIX stage observer; kept so callers that
+    #: judge ``doubts`` read one shape.
     doubts: list[str] = field(default_factory=list)
 
     @property
@@ -270,8 +269,6 @@ class ChildResult:
                   "error_mode_at_launch": self.error_mode_at_launch, "owned_remaining": self.remaining,
                   "owned_survivors": self.survivors, "peak_memory_bytes": self.peak_memory_bytes,
                   "start_error": self.start_error, "job_closed": self.job_closed}
-        if self.posix is not None:
-            record.update(posix=self.posix, doubts=self.doubts)
         return record
 
 
@@ -314,67 +311,6 @@ def _start(argv, sink, cwd, env, job_name=None, *, before_resume=None, kill_wait
         return proc, job, "job"
     proc = subprocess.Popen(argv, start_new_session=True, **kwargs)
     return proc, None, "process-group"
-
-
-def _posix_stage():
-    """helpers/posix_stage.py beside this file, loaded by path (this module is itself loaded by path in places)."""
-    import hashlib
-    import importlib.util
-
-    path = Path(__file__).with_name("posix_stage.py").resolve()
-    name = f"act_gate_posix_stage_{hashlib.sha256(os.path.normcase(str(path)).encode()).hexdigest()[:12]}"
-    module = sys.modules.get(name)
-    if module is None:
-        spec = importlib.util.spec_from_file_location(name, path)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        spec.loader.exec_module(module)
-    return module
-
-
-def _start_held(argv, sink, cwd, env, observer, *, before_resume, kill_wait):
-    """v0.8.2 Revision 47 (A5-M): an admitted POSIX stage. The child starts held at its barrier in a session of its own;
-    its identity is read and handed to ``before_resume`` (which records it durably) and to the observer; only then is it
-    released to exec the program. Any failure before release ends it unrun and raises JobUnavailable."""
-    posix_stage = _posix_stage()
-    kwargs = {"cwd": str(cwd), "env": env, "stdin": subprocess.DEVNULL, "stdout": sink, "stderr": subprocess.STDOUT}
-    try:
-        observer.open()
-    except OSError as exc:
-        raise JobUnavailable(f"the stage's POSIX observer could not start: {exc}", clean=True) from exc
-    read, write = os.pipe()
-    try:
-        proc = subprocess.Popen(posix_stage.hold_argv(read, observer.token, argv), pass_fds=(read,),
-                                start_new_session=True, **kwargs)
-    except OSError as exc:
-        os.close(write)
-        raise JobUnavailable(f"the held stage could not start: {exc}", clean=True) from exc
-    finally:
-        os.close(read)
-    released = False
-    try:
-        identity = posix_stage.identify(proc.pid)
-        if identity is None or identity["sid"] != proc.pid or identity["ppid"] != os.getpid():
-            raise JobUnavailable(f"the held stage's identity could not be established: {identity}")
-        if posix_stage.coalition(proc.pid) != observer.coalition:  # Revision 48: recovery's census depends on it
-            raise JobUnavailable("the held stage is not in this gate's resource coalition")
-        before_resume(proc, identity)
-        observer.set_leader(identity)
-        os.write(write, b"g")
-        released = True
-    finally:
-        os.close(write)
-        if not released:
-            try:
-                proc.wait(timeout=kill_wait)  # end of file at its barrier: it ends without running anything
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait(timeout=kill_wait)
-            exc = sys.exc_info()[1]
-            if isinstance(exc, JobUnavailable):
-                exc.clean = proc.returncode == posix_stage.HELD_EXIT  # proved ended at its barrier, unrun
-    return proc, None, "posix-session"
-
 
 
 def _group_alive(pgid: int) -> bool:
@@ -424,19 +360,14 @@ def _stop_tree(proc, job, *, kill_wait: float) -> None:
 
 def run_supervised(argv, *, log_path: Path, cwd, env, timeout: float, stall: float | None = None, progress_paths=(),
                    drain: float = 10.0, kill_wait: float = 10.0, on_start=None, poll: float = 0.25,
-                   job_name: str | None = None, execution_end: float | None = None, observer=None) -> ChildResult:
+                   job_name: str | None = None, execution_end: float | None = None) -> ChildResult:
     """Run one child to its end under a whole-tree budget, with its output in ``log_path``, and report what is left over.
 
     ``stall`` ends the tree when neither the log nor any of ``progress_paths`` has grown for that long, which is what a
     modal dialog or a deadlock looks like from outside. A KeyboardInterrupt (or any other exception) stops the tree first
     and is then re-raised, so an interrupted run never leaves its children behind. Raises JobUnavailable when ownership
     cannot be established: the caller reports that as BLOCKED rather than running the child unowned.
-
-    ``observer`` (POSIX only, an admitted stage; helpers/posix_stage.StageObserver): the child starts held, its session
-    and registered detachments are its owned set, and the end of the stage is accounted by identity with doubts.
     """
-    if observer is not None and IS_WINDOWS:
-        raise ValueError("a POSIX stage observer is not used on Windows")
     result = ChildResult(argv=[str(arg) for arg in argv])
     mode = error_mode()
     result.error_mode_at_launch = None if mode is None else hex(mode)
@@ -457,21 +388,9 @@ def run_supervised(argv, *, log_path: Path, cwd, env, timeout: float, stall: flo
         try:
             if execution_end is not None and time.monotonic() >= deadline:
                 raise JobUnavailable("the stage execution budget expired before launch", clean=True)
-            if observer is not None:
-                def held(proc, identity) -> None:
-                    result.pid, result.ownership = proc.pid, "posix-session"
-                    result.posix = {"leader": identity, "coalition": observer.coalition, "boot": observer.boot}
-                    if on_start is not None:
-                        on_start(result)
-                    if time.monotonic() >= deadline:
-                        raise JobUnavailable("the stage execution budget expired before releasing the child")
-
-                proc, job, result.ownership = _start_held(argv, sink, cwd, env, observer, before_resume=held,
-                                                          kill_wait=kill_wait)
-            else:
-                proc, job, result.ownership = _start(argv, sink, cwd, env, job_name,
-                                                    before_resume=before_resume if job_name is not None else None,
-                                                    kill_wait=kill_wait)
+            proc, job, result.ownership = _start(argv, sink, cwd, env, job_name,
+                                                before_resume=before_resume if job_name is not None else None,
+                                                kill_wait=kill_wait)
         except JobUnavailable:
             raise
         except OSError as exc:
@@ -483,7 +402,7 @@ def run_supervised(argv, *, log_path: Path, cwd, env, timeout: float, stall: flo
             result.pid = proc.pid
             watched = [log_path, *progress_paths]
             last_marker, last_change = _progress_marker(watched), time.monotonic()
-            if on_start is not None and (job is None or job_name is None) and observer is None:
+            if on_start is not None and (job is None or job_name is None):
                 on_start(result)
             while True:
                 now = time.monotonic()
@@ -508,20 +427,10 @@ def run_supervised(argv, *, log_path: Path, cwd, env, timeout: float, stall: flo
                     last_marker, last_change = marker, now
         except BaseException:
             result.ended = "interrupted"
-            if observer is not None:
-                try:
-                    _account(result, observer, proc, drain=0.0, kill_wait=kill_wait, poll=poll,
-                             end=_cleanup_end(deadline, drain, kill_wait))
-                except Exception as exc:  # the interruption still propagates; the accounting failure is a doubt
-                    result.doubts = [*result.doubts, f"the interrupted stage could not be accounted for: {exc}"[:300]]
-            else:
-                _stop_tree(proc, job, kill_wait=kill_wait)
+            _stop_tree(proc, job, kill_wait=kill_wait)
             result.returncode = proc.returncode
             raise
-        if observer is not None:
-            _account(result, observer, proc, drain=drain, kill_wait=kill_wait, poll=poll,
-                     end=_cleanup_end(deadline, drain, kill_wait))
-        elif result.ended != "exited":
+        if result.ended != "exited":
             _stop_tree(proc, job, kill_wait=kill_wait)
             result.returncode = proc.returncode
         else:
@@ -541,8 +450,6 @@ def run_supervised(argv, *, log_path: Path, cwd, env, timeout: float, stall: flo
                 survivors = _alive_owned(proc, job)
             result.survivors = survivors
             result.peak_memory_bytes = job.peak_memory()
-        elif observer is not None:
-            pass  # Revision 47: _account above has already confirmed what the admitted POSIX stage owned
         elif proc.pid:
             # POSIX: a group just killed can still answer for a few tens of milliseconds while its members exit, so wait
             # for it within the same bound as the job branch; one still alive after that is a real survivor (D1).
@@ -555,39 +462,3 @@ def run_supervised(argv, *, log_path: Path, cwd, env, timeout: float, stall: flo
         if job is not None:
             result.job_closed = job.close()  # kill-on-close: nothing owned can outlive this, even if a step above raised
     return result
-
-
-def _cleanup_end(deadline: float, drain: float, kill_wait: float) -> float:
-    """Revision 49: the one monotonic deadline every POSIX cleanup wait shares. It starts when execution ends (never later
-    than the stage's execution deadline) and lasts exactly the reserve admission keeps for it (drain + 3 x kill-wait), so
-    cleanup cannot run past the attempt's budget."""
-    return min(time.monotonic(), deadline) + drain + 3 * kill_wait
-
-
-def _account(result: ChildResult, observer, proc, *, drain: float, kill_wait: float, poll: float, end: float) -> None:
-    """Revision 47: the admitted POSIX stage's end. The leader is reaped first (its session id stays reserved while any
-    member lives), then the observer stops serving and accounts for everything the stage owned. Revision 49: every wait
-    here and in the accounting is bounded by the shared cleanup deadline ``end``; a leader still unconfirmed then is the
-    accounting's doubt, never a raise."""
-    def left() -> float:
-        return max(0.0, end - time.monotonic())
-
-    if result.ended != "exited" and proc.poll() is None:
-        observer.track()
-        try:
-            os.kill(proc.pid, signal.SIGTERM)  # our own unreaped child: its pid cannot have been reused
-            proc.wait(timeout=min(kill_wait, left()))
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-        if proc.poll() is None:
-            proc.kill()
-            try:
-                proc.wait(timeout=min(kill_wait, left()))
-            except subprocess.TimeoutExpired:
-                pass
-    observer.close(timeout=min(5.0, left()))
-    facts = observer.account(ended=result.ended, drain=drain, kill_wait=kill_wait, poll=min(poll, 0.05), end=end)
-    result.remaining, result.survivors, result.doubts = facts["remaining"], facts["survivors"], facts["doubts"]
-    result.posix = facts["posix"]
-    if result.returncode is None:
-        result.returncode = proc.returncode

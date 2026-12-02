@@ -6,17 +6,17 @@ read is the sealed status of an existing gate run, read back unchanged.
 
 What is pinned:
 
-* an unavailable, malformed or incomplete local-only policy stops the fingerprint, the evidence map, the change set, the
-  evidence command and the argv record before Git is asked anything or any byte is read -- a controlled, nameless outcome;
+* an unavailable, malformed or incomplete local-only policy stops the fingerprint, the change set and the argv record
+  before Git is asked anything or any byte is read -- a controlled, nameless outcome;
 * a tracked local-only path stops capture before Git compares any working file;
 * a public-looking path below a junction (into private storage, or out of the checkout) is never read: the fingerprint
-  withholds itself, the evidence map and the change set refuse, and nothing beneath a link is named;
-* historical maps (a commit's tree, a recorded ``evidence-files.json``) are consumed with private and linked names
-  suppressed, the saved record untouched;
+  withholds itself, the change set refuses, and nothing beneath a link is named;
 * rename similarity never runs over a private side; Git's stderr never escapes into an error; a private argument is never
   logged; equal digests never make an identity current over a privacy problem;
-* public look-alike names stay eligible, a sealed historical run still reads back, and blob identities stay Git's own
-  (text=auto, CRLF already in the index, binary), with an external clean filter refused rather than run.
+* public look-alike names stay eligible and a sealed historical run still reads back.
+
+v0.9.0 P01-A retired the incremental evidence ledger (``verify.py --evidence``, ``helpers/evidence_ledger.py``); its blob map,
+historical maps and clean-filter controls left with it. The fingerprint, change-set and argv controls stay.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ import pytest
 from gate_locator import GATE_DIR, GATE_PATH, REPO_ROOT, load_gate
 
 sys.path.insert(0, str(GATE_DIR))
-from helpers import evidence_ledger, git_changes, repo_files, runstore  # noqa: E402
+from helpers import git_changes, repo_files, runstore  # noqa: E402
 
 SENTINEL = "INERT_PRIVATE_SENTINEL"
 #: The shape of the real policy's ``changed.local_only`` (entries only; nothing here reads the real paths).
@@ -86,14 +86,8 @@ def track_without_reading(root: Path, name: str, data: bytes = b"public-looking 
     git(root, "update-index", "--add", "--cacheinfo", f"100644,{blob},{name}")
 
 
-def plain_hash(root: Path, name: str) -> str:
-    """Git's own blob id for the working file, under the same configuration the evidence map runs with."""
-    return subprocess.run(["git", "hash-object", "--", name], cwd=root, check=True, capture_output=True,
-                          text=True).stdout.strip()
-
-
 def record_reads(monkeypatch) -> list[str]:
-    """Every content read the fingerprint and the evidence map can make: the no-follow inventory and the old direct hash."""
+    """Every content read the fingerprint can make: the no-follow inventory and the old direct hash."""
     reads: list[str] = []
     real_inventory, real_hash = repo_files.Inventory.read_bytes, runstore.sha256_file
     monkeypatch.setattr(repo_files.Inventory, "read_bytes",
@@ -134,23 +128,19 @@ def test_r3_an_unavailable_policy_stops_before_git_or_any_read_with_a_controlled
         found = module.tree_fingerprint(root, local_only=malformed)
         assert (found["available"], found["privacy"], found["sha256"]) == (False, "unavailable", None), malformed
     assert calls == [] and reads == []
-    # The other readers refuse the same way, before Git.
-    ledger_calls, change_calls = record_git(monkeypatch, evidence_ledger), record_git(monkeypatch, git_changes)
-    for read in (lambda: evidence_ledger.blob_map(root, local_only=None),
-                 lambda: git_changes.collect(root, local_only=None),
-                 lambda: evidence_ledger.load_runs(root, [tmp_path], local_only=None)):
-        with pytest.raises(git_changes.PrivacyViolation) as stopped:
-            read()
-        assert SENTINEL not in str(stopped.value)
-    assert ledger_calls == [] and change_calls == [] and reads == []
+    # The change set refuses the same way, before Git.
+    change_calls = record_git(monkeypatch, git_changes)
+    with pytest.raises(git_changes.PrivacyViolation) as stopped:
+        git_changes.collect(root, local_only=None)
+    assert SENTINEL not in str(stopped.value)
+    assert change_calls == [] and reads == []
     # Nothing can be told apart, so every argument is withheld from the record; only the count stays.
     monkeypatch.setattr(module, "_local_only", lambda: None)
     shown = module.redact_argv(["--mode", "focused", "--test", f".ai/{SENTINEL}.py"])
     assert SENTINEL not in json.dumps(shown) and len(shown) == 1 and "4 argument(s) withheld" in shown[0]
 
 
-def test_r3_an_incomplete_policy_file_is_unusable_and_the_evidence_command_blocks_without_a_traceback(tmp_path, monkeypatch,
-                                                                                                    capsys):
+def test_r3_an_incomplete_policy_file_is_unusable(tmp_path, monkeypatch):
     module = gate()
     policy = json.loads((GATE_DIR / "verification.json").read_text(encoding="utf-8"))
     del policy["changed"]["local_only"]
@@ -164,10 +154,6 @@ def test_r3_an_incomplete_policy_file_is_unusable_and_the_evidence_command_block
         module.load_policy(incomplete)
     monkeypatch.setattr(module, "POLICY_FILE", incomplete)
     assert module._local_only() is None
-    ledger_calls = record_git(monkeypatch, evidence_ledger)
-    code = module._evidence_command(types.SimpleNamespace(evidence_root=None, test=None, journey=None, scenario=None))
-    assert code == runstore.EXIT_BLOCKED and "EVIDENCE: BLOCKED" in capsys.readouterr().out
-    assert ledger_calls == []
 
 
 # --------------------------------------------------------------------------- #
@@ -206,11 +192,9 @@ def test_r3_a_public_looking_junction_into_private_storage_is_never_read(tmp_pat
     linked = 1 if sys.platform == "win32" else 2
     assert first == second and (first["privacy"], first["sha256"], first["linked_paths"]) == ("linked", None, linked), first
     assert SENTINEL not in json.dumps(first)
-    for read in (lambda: evidence_ledger.blob_map(root, local_only=LOCAL_ONLY),
-                 lambda: git_changes.collect(root, local_only=LOCAL_ONLY)):
-        with pytest.raises(git_changes.LinkedPath) as stopped:
-            read()
-        assert SENTINEL not in str(stopped.value)
+    with pytest.raises(git_changes.LinkedPath) as stopped:
+        git_changes.collect(root, local_only=LOCAL_ONLY)
+    assert SENTINEL not in str(stopped.value)
     assert not any(SENTINEL in path for path in reads), reads
     assert runstore.compare_identity(first, first, ENV, ENV)[0] != "exact"
 
@@ -231,59 +215,19 @@ def test_r3_a_public_looking_junction_out_of_the_repository_is_never_read(tmp_pa
     second = module.tree_fingerprint(root, local_only=LOCAL_ONLY)
     assert first == second and (first["privacy"], first["sha256"]) == ("linked", None), first
     assert SENTINEL not in json.dumps(first)
-    with pytest.raises(git_changes.LinkedPath) as stopped:
-        evidence_ledger.blob_map(root, local_only=LOCAL_ONLY)
-    assert SENTINEL not in str(stopped.value)
     assert not any(SENTINEL in path for path in reads), reads
 
 
-def test_r3_the_evidence_map_rejects_linked_ancestors_and_the_change_set_names_only_the_link(tmp_path, monkeypatch):
+def test_r3_the_change_set_names_only_a_linked_ancestor(tmp_path, monkeypatch):
     root = make_repo(tmp_path)
     private_file(root)
-    link_dir(root / ".ai", root / "scripts" / "pub")  # untracked, in the evidence scopes
+    link_dir(root / ".ai", root / "scripts" / "pub")  # untracked, in the change scopes
     reads = record_reads(monkeypatch)
-    with pytest.raises(git_changes.LinkedPath) as stopped:
-        evidence_ledger.blob_map(root, local_only=LOCAL_ONLY)
-    assert SENTINEL not in str(stopped.value)
     changes = git_changes.collect(root, local_only=LOCAL_ONLY)
     git_changes.candidate_identity(root, changes, "policy")
     assert "scripts/pub" in changes.paths() and SENTINEL not in json.dumps(changes.record()), changes.record()
     assert any("link or reparse point" in problem for problem in changes.problems), changes.problems
     assert not any(SENTINEL in path for path in reads), reads
-
-
-# --------------------------------------------------------------------------- #
-#  8.4 Historical maps are filtered as they are consumed
-# --------------------------------------------------------------------------- #
-def test_r3_historical_private_and_linked_names_are_never_exported_and_the_record_is_untouched(tmp_path, monkeypatch):
-    root = make_repo(tmp_path)
-    private_file(root)
-    git(root, "add", "-f", "--", f".ai/{SENTINEL}.txt")
-    git(root, "commit", "-q", "-m", "a mistake")
-    then = git(root, "rev-parse", "HEAD").strip()
-    git(root, "rm", "-q", "--cached", "--", f".ai/{SENTINEL}.txt")
-    git(root, "commit", "-q", "-m", "untracked again")
-    history = evidence_ledger.blob_map_at(root, then, local_only=LOCAL_ONLY)
-    assert "scripts/app.py" in history and SENTINEL not in json.dumps(history), history
-    # A tree path that today lies through a junction into private storage is suppressed as well.
-    link_dir(root / ".ai", root / "scripts" / "public")
-    track_without_reading(root, f"scripts/public/{SENTINEL}.txt")
-    tree = git(root, "write-tree").strip()
-    assert SENTINEL not in json.dumps(evidence_ledger.blob_map_at(root, tree, local_only=LOCAL_ONLY))
-    git(root, "update-index", "--force-remove", "--", f"scripts/public/{SENTINEL}.txt")  # metadata only
-    # A recorded run's file map: read, filtered, never rewritten.
-    folder = tmp_path / "outputs" / "2026-01-01_000000_focused_aaaa"
-    folder.mkdir(parents=True)
-    (folder / "results.json").write_text(json.dumps({"run_id": folder.name, "status": "PASS", "started_at": "2026-01-01",
-                                                     "environment": ENV}), encoding="utf-8")
-    (folder / "start.json").write_text(json.dumps({"identity": {"head": then}}), encoding="utf-8")
-    saved = json.dumps({"scripts/app.py": "a" * 40, f".ai/{SENTINEL}.txt": "b" * 40}).encode("utf-8")
-    (folder / evidence_ledger.FILES_NAME).write_bytes(saved)
-    monkeypatch.setattr(evidence_ledger, "admissible", lambda path: (True, ""))
-    runs, _skipped = evidence_ledger.load_runs(root, [tmp_path / "outputs"], local_only=LOCAL_ONLY)
-    assert [run.run_id for run in runs] == [folder.name] and runs[0].files == {"scripts/app.py": "a" * 40}
-    assert (folder / evidence_ledger.FILES_NAME).read_bytes() == saved
-    assert evidence_ledger.changed_between(runs[0].files, {"scripts/app.py": "c" * 40}) == ["scripts/app.py"]
 
 
 # --------------------------------------------------------------------------- #
@@ -338,10 +282,7 @@ def test_r3_injected_private_git_stderr_never_escapes_an_error(tmp_path, monkeyp
         patched.setattr(git_changes.subprocess, "run", fake_run)
         with pytest.raises(git_changes.ChangeError) as changes_error:
             git_changes._git(tmp_path, "ls-files", "-z")
-        with pytest.raises(RuntimeError) as ledger_error:
-            evidence_ledger._git(tmp_path, "ls-files", "-z")
-    for raised in (changes_error, ledger_error):
-        assert SENTINEL not in str(raised.value) and "bad object" in str(raised.value), raised.value
+    assert SENTINEL not in str(changes_error.value) and "bad object" in str(changes_error.value), changes_error.value
 
     def failing(root, *args):
         raise subprocess.CalledProcessError(128, ["git", *args, f".ai/{SENTINEL}.txt"], stderr=said.encode())
@@ -361,7 +302,6 @@ def test_r3_a_raw_private_argument_is_never_logged_or_recorded(tmp_path, monkeyp
 
     class Run:
         started_at, current_gate, lifecycle = "2026-01-01", "preflight", "started"
-        attempt = None  # GateRun's own default since Phase 9B-2: an unadmitted run holds no admission attempt
 
         def __init__(self, args, argv, record, established, plan, plan_error):
             seen["argv"] = list(argv)
@@ -413,8 +353,6 @@ def test_r3_public_prefix_lookalikes_of_local_only_entries_stay_eligible(tmp_pat
     found = module.tree_fingerprint(root, local_only=LOCAL_ONLY)
     assert (found["privacy"], found["private_tracked"], found["tracked_files"]) == ("ok", 0, 3 + len(lookalikes))
     assert found["sha256"] and all(any(line.endswith(name) for line in found["dirty_tracked"]) for name in lookalikes)
-    mapped = evidence_ledger.blob_map(root, local_only=LOCAL_ONLY)
-    assert all(mapped[name] == plain_hash(root, name) for name in lookalikes)
     assert set(lookalikes) <= set(git_changes.collect(root, local_only=LOCAL_ONLY).paths())
     assert module.redact_argv(["--test", *lookalikes], LOCAL_ONLY) == ["--test", *lookalikes]
 
@@ -434,46 +372,3 @@ def test_r3_a_sealed_historical_run_still_reads_back_and_its_own_identity_is_cur
     assert violated["valid"] and violated["current"] == "stale" and violated["status"] == outcome["status"]
     assert sorted((path.relative_to(folder).as_posix(), path.stat().st_size, path.stat().st_mtime_ns)
                   for path in folder.rglob("*") if path.is_file()) == before
-
-
-def test_r3_blob_identities_stay_gits_own_and_raw_bytes_stay_distinct(tmp_path):
-    module = gate()
-    root = (tmp_path / "blobs").resolve()
-    (root / "files" / "tests").mkdir(parents=True)
-    (root / "crlf-in-index.txt").write_bytes(b"x\r\ny\r\n")  # committed before any attribute: CRLF stays in the index
-    git(root, "init", "-q", "-b", "main")
-    git(root, "add", "-A")
-    git(root, "commit", "-q", "-m", "crlf in the index")
-    (root / ".gitattributes").write_bytes(b"* text=auto\n*.bin binary\n")
-    (root / "lf.txt").write_bytes(b"a\nb\n")
-    (root / "crlf.txt").write_bytes(b"a\r\nb\r\n")
-    (root / "data.bin").write_bytes(b"\x00\x01\r\n\xff")
-    git(root, "add", "--", ".gitattributes", "lf.txt", "crlf.txt", "data.bin")
-    git(root, "commit", "-q", "-m", "attributes")
-    (root / "lf.txt").write_bytes(b"a\r\nb\r\nc\r\n")
-    (root / "crlf-in-index.txt").write_bytes(b"x\r\ny\r\nz\r\n")
-    (root / "data.bin").write_bytes(b"\x00\x02\r\n\xfe")
-    (root / "files" / "tests" / "test_new.py").write_bytes(b"def test_n():\r\n    pass\r\n")
-    mapped = evidence_ledger.blob_map(root, local_only=LOCAL_ONLY)
-    for name in ("lf.txt", "crlf.txt", "crlf-in-index.txt", "data.bin", "files/tests/test_new.py", ".gitattributes"):
-        assert mapped[name] == plain_hash(root, name), name
-    # The raw fingerprint sees bytes; the Git identity sees the clean-converted blob.
-    first = module.tree_fingerprint(root, local_only=LOCAL_ONLY)
-    (root / "crlf.txt").write_bytes(b"a\nb\n")
-    second = module.tree_fingerprint(root, local_only=LOCAL_ONLY)
-    assert first["sha256"] != second["sha256"]
-    assert evidence_ledger.blob_map(root, local_only=LOCAL_ONLY)["crlf.txt"] == mapped["crlf.txt"]
-
-
-def test_r3_an_external_clean_filter_is_refused_rather_than_run(tmp_path, monkeypatch):
-    root = make_repo(tmp_path)
-    (root / ".gitattributes").write_text("*.flt filter=inert\n", encoding="utf-8")
-    (root / "files" / "tests" / f"{SENTINEL}.flt").write_text("filtered\n", encoding="utf-8")
-    started: list[list[str]] = []
-    real = evidence_ledger.subprocess.run
-    monkeypatch.setattr(evidence_ledger.subprocess, "run",
-                        lambda argv, *args, **kwargs: (started.append(list(argv)), real(argv, *args, **kwargs))[1])
-    with pytest.raises(RuntimeError, match="clean filter") as stopped:
-        evidence_ledger.blob_map(root, local_only=LOCAL_ONLY)
-    assert SENTINEL not in str(stopped.value)
-    assert not any("hash-object" in argv for argv in started), started

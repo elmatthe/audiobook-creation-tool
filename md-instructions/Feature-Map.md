@@ -29,7 +29,9 @@ In v0.9.0 P07 this document becomes the feature → source → test navigation m
 | `files/dev-work/feature-map/consistency-matrix.md` | The six tools side by side where a person expects them to behave alike |
 | `files/dev-work/feature-map/shared-workflows.md` | Launcher, shared job/log/import/Book/output machinery, settings, appearance, Preferences, installation, launch, repair and optional assets |
 
-Heavyweight verification admission is mapped under `ACT.GATE.ADMISSION` in the detailed verification map. Revision 37 closes the Windows source and inert scope. Routine scenario verdict routing and copied-runner refusal have separate checks.
+The verification gate's own features (`ACT.GATE.*`) are mapped in the detailed maps' README. v0.9.0 P01-A retired heavyweight
+admission (`ACT.GATE.ADMISSION`), the guarded runner (`ACT.GATE.GUARDED`), the installation qualifications and the per-file
+review stamps; routine scenario verdict routing and copied-runner refusal keep their checks.
 
 ## Keeping it current
 

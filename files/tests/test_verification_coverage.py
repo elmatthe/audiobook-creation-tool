@@ -130,7 +130,7 @@ def _v2(*features, issues=(OPEN,), surfaces=None) -> dict:
 
 
 def _v2_problems(coverage) -> list[str]:
-    return model.problems_in_inventory(coverage, scenarios=V2_SCENARIOS, collected={TEST_ID}, qualification_scenarios=("optional-engines",))
+    return model.problems_in_inventory(coverage, scenarios=V2_SCENARIOS, collected={TEST_ID}, qualification_scenarios=("edge-low-memory",))
 
 
 def test_v2_the_no_change_control_has_no_problems():
@@ -202,27 +202,21 @@ def test_v2_release_pending_evidence_is_counted_apart_and_never_satisfied_by_a_r
 
 
 # --------------------------------------------------------------------------- #
-# Source review, documents and the resolvers
+# Unmapped source, documents and the resolvers (v0.9.0 P01-A retired the per-file review stamps and restamp)
 # --------------------------------------------------------------------------- #
-def _reviewed(**digests) -> dict:
+def _mapped(*paths) -> dict:
     coverage = _v2()
-    coverage["features"][0]["source"] = [{"path": path, "symbols": []} for path in digests]
-    coverage["source_review"] = dict(digests)
+    coverage["features"][0]["source"] = [{"path": path, "symbols": []} for path in paths]
     return coverage
 
 
-def test_review_the_no_change_control():
-    assert model.review_problems(_reviewed(**{"scripts/a.py": "1", "scripts/b.py": "2"}), {"scripts/a.py": "1", "scripts/b.py": "2"}) == []
+def test_unmapped_source_the_no_change_control():
+    assert model.unmapped_source_problems(_mapped("scripts/a.py", "scripts/b.py"), ["scripts/a.py", "scripts/b.py"]) == []
 
 
-def test_review_a_changed_new_removed_or_unnamed_source_file_is_named():
-    coverage = _reviewed(**{"scripts/a.py": "1", "scripts/gone.py": "3"})
-    problems = model.review_problems(coverage, {"scripts/a.py": "CHANGED", "scripts/new.py": "9"})
-    assert any(item.startswith("scripts/a.py changed since its mapping was reviewed (features ['ACT.TTS.BASE'])") for item in problems)
-    assert any(item.startswith("scripts/new.py: a source file nobody has reviewed") for item in problems)
-    assert any(item.startswith("scripts/new.py: no feature names this source file") for item in problems)
-    assert any(item.startswith("scripts/gone.py: reviewed, but it no longer exists") for item in problems)
-    assert len(problems) == 4, problems
+def test_a_source_file_no_feature_names_is_named_and_nothing_else_is():
+    problems = model.unmapped_source_problems(_mapped("scripts/a.py", "scripts/gone.py"), ["scripts/a.py", "scripts/new.py"])
+    assert problems == ["scripts/new.py: no feature names this source file, so what it does is outside the inventory"]
 
 
 def test_documents_must_describe_every_feature_and_name_only_real_ones(tmp_path):
@@ -230,13 +224,13 @@ def test_documents_must_describe_every_feature_and_name_only_real_ones(tmp_path)
     text = "\n".join(f"`{feature['id']}`" for feature in coverage["features"])
     documents = {f"maps/{tool}.md": text for tool in FAMILY}
     readme = " ".join(f"{tool}.md" for tool in FAMILY)
-    assert model.discovery_problems(coverage, static_found=None, source_digests=None, documents=documents, readme=readme) == [], "the control"
+    assert model.discovery_problems(coverage, static_found=None, source_paths=None, documents=documents, readme=readme) == [], "the control"
     damaged = {**documents, "maps/mp3-tool.md": text.replace("`ACT.MP3.BASE`", "") + "\nSee ACT.MP3.NOTHING and files/tests/test_a.py::test_b"}
-    problems = model.discovery_problems(coverage, static_found=None, source_digests=None, documents=damaged, readme=readme)
+    problems = model.discovery_problems(coverage, static_found=None, source_paths=None, documents=damaged, readme=readme)
     assert "ACT.MP3.BASE is not described in maps/mp3-tool.md" in problems
     assert "maps/mp3-tool.md mentions ACT.MP3.NOTHING, which is no feature (a dangling id)" in problems
     assert "maps/mp3-tool.md names an exact test id; the mapping lives only in coverage.json" in problems
-    missing = model.discovery_problems(coverage, static_found=None, source_digests=None, documents={**documents, "maps/shared.md": None},
+    missing = model.discovery_problems(coverage, static_found=None, source_paths=None, documents={**documents, "maps/shared.md": None},
                                        readme=readme.replace("shared.md", ""))
     assert "tool shared: its feature-map document maps/shared.md does not exist" in missing
     assert "the feature-map README does not list maps/shared.md" in missing
@@ -276,30 +270,13 @@ def test_a_symbol_that_does_not_exist_is_refused(tmp_path):
     assert not exists("m.py", "A.gone") and not exists("Setup_and_Run-x.bat", "anything")
 
 
-def test_a_real_source_change_without_a_restamp_is_caught_and_names_its_features(tmp_path):
+def test_every_real_application_source_file_is_named_and_a_new_one_is_caught():
     coverage = _real()[0]
-    digests = inventory.source_digests()
-    assert model.review_problems(coverage, digests) == [], "the no-change control: the real source against the real stamps"
-    path = "scripts/mp3/mp3_tool.py"
-    copy = tmp_path / "mp3_tool.py"
-    copy.write_bytes((REPO_ROOT / path).read_bytes() + b"\n# a change nobody reviewed\n")
-    problems = model.review_problems(coverage, {**digests, path: inventory.digest(copy)})
-    assert len(problems) == 1 and problems[0].startswith(f"{path} changed since its mapping was reviewed") and "ACT.MP3." in problems[0]
-
-
-def test_restamp_stamps_only_what_it_is_given(tmp_path):
-    target = tmp_path / "coverage.json"
-    shutil.copyfile(GATE_DIR / "coverage.json", target)
-    with pytest.raises(SystemExit, match="needs the paths you reviewed"):
-        inventory.restamp([], coverage_file=target)
-    with pytest.raises(SystemExit, match="is not application source"):
-        inventory.restamp(["README.md"], coverage_file=target)
-    before = json.loads(target.read_text(encoding="utf-8"))
-    tampered = {**before, "source_review": {**before["source_review"], "scripts/mp3/mp3_tool.py": "0" * 64}}
-    target.write_text(json.dumps(tampered), encoding="utf-8")
-    done = inventory.restamp(["scripts/mp3/mp3_tool.py"], coverage_file=target)
-    after = json.loads(target.read_text(encoding="utf-8"))
-    assert after["source_review"] == before["source_review"] and "ACT.MP3." in done[0], "only the named stamp moved, back to the real digest"
+    paths = inventory.source_paths()
+    assert "scripts/mp3/mp3_tool.py" in paths and "coverage.json" not in paths
+    assert model.unmapped_source_problems(coverage, paths) == [], "the no-change control: the real source against the real map"
+    problems = model.unmapped_source_problems(coverage, [*paths, "scripts/mp3/a_new_module.py"])
+    assert problems == ["scripts/mp3/a_new_module.py: no feature names this source file, so what it does is outside the inventory"]
 
 
 # --------------------------------------------------------------------------- #
@@ -310,7 +287,7 @@ def _real() -> tuple[dict, dict]:
 
 
 def test_the_real_inventory_is_reviewed_and_has_no_problems():
-    """The maintenance check itself, on the real inventory: discovered surfaces, review stamps, documents, ids, tests, scenarios, symbols.
+    """The maintenance check itself, on the real inventory: discovered surfaces, unmapped source, documents, ids, tests, scenarios, symbols.
     A full run also checks every test id against the exact collection; the live index is checked by inventory.live-surfaces."""
     coverage, policy = _real()
     assert coverage["schema_version"] == 2 and coverage["inventory_reviewed"] is True

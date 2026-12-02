@@ -2,11 +2,14 @@
 
 Each test copies the real gate into a throwaway repository beside a tiny real test suite, then runs it as a separate process
 from a directory outside that repository, exactly as a person would, and reads back its exit code and its evidence. Real
-pytest, real guarded runner, real JUnit, real git, real Job Object. Nothing here patches the gate.
+pytest, real JUnit, real git, real Job Object. Nothing here patches the gate.
 
 Every negative control has the same shape: the good tree passes (``test_the_known_good_tree_passes``, the no-change control),
 one thing is damaged, and the test asserts the check that names that damage, not merely a non-zero exit. A control that is
 stopped by something else, or that skipped its target, would otherwise look like a catch.
+
+v0.9.0 P01-A retired heavyweight admission, the guarded runner, the exact fresh-windows and optional-engines contracts and
+the incremental evidence ledger; the tests whose only subject they were left with them.
 """
 
 from __future__ import annotations
@@ -34,12 +37,10 @@ from gate_locator import GATE_DIR, REPO_ROOT, load_gate
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="the gate needs git")
 TESTS_SOURCE = REPO_ROOT / "files" / "tests"
 PASSING = "def test_one():\n    pass\n\n\ndef test_two():\n    pass\n"
-GUARDED = "def test_guarded_one():\n    pass\n\n\ndef test_guarded_two():\n    pass\n"
+SECOND = "def test_second_one():\n    pass\n\n\ndef test_second_two():\n    pass\n"
 WINDOWS_ONLY = pytest.mark.skipif(sys.platform != "win32", reason="Windows behaviour")
-#: Revision 47: each platform's own admission contract (helpers/admission.py).
-ADMISSION_CONTRACT = "act-admission/2" if sys.platform == "win32" else "act-admission-posix/2"
 #: The frozen Windows scenarios a synthetic tree declares applicable to a non-Windows host (Revision 47).
-HOST_SCENARIOS = ("m4b-scaling", "edge-low-memory", "optional-engines", "fresh-windows")
+HOST_SCENARIOS = ("m4b-scaling", "edge-low-memory")
 
 
 def git(root: Path, *args: str) -> str:
@@ -49,7 +50,7 @@ def git(root: Path, *args: str) -> str:
 
 
 class Tree:
-    """A throwaway repository holding a copy of the gate and a small suite: two ordinary tests, two guarded."""
+    """A throwaway repository holding a copy of the gate and a small suite: two modules of two ordinary tests each."""
 
     def __init__(self, root: Path, outside: Path) -> None:
         self.root = root
@@ -59,15 +60,12 @@ class Tree:
         self.outputs = self.gate / "outputs"
         self.tests.mkdir(parents=True)
         shutil.copytree(GATE_DIR, self.gate, ignore=shutil.ignore_patterns("outputs", "__pycache__"))
-        for name in ("gate_session_probe.py", "guarded_pytest.py", "write_tripwire.py", "routine_effects.py"):
+        for name in ("gate_session_probe.py", "write_tripwire.py", "routine_effects.py"):
             shutil.copyfile(TESTS_SOURCE / name, self.tests / name)
         self.write("files/tests/conftest.py", "import gate_session_probe\n\n\ndef pytest_configure(config):\n"
                                               "    gate_session_probe.register(config)\n")
         self.write("files/tests/test_ordinary.py", PASSING)
-        self.write("files/tests/test_guarded.py", GUARDED)
-        self.write("files/tests/guarded_groups.json", json.dumps(
-            {"version": 1, "groups": [{"name": "only", "basetemp_prefix": "stage-only-", "modules": ["test_guarded.py"]}],
-             "process_sites": {}, "tools": []}))
+        self.write("files/tests/test_second.py", SECOND)
         self.write("pytest.ini", "[pytest]\ntestpaths = files/tests\nnorecursedirs = dev-work\n")
         self.write(".gitignore", "__pycache__/\n*.pyc\nfiles/dev-work/*\n!files/dev-work/verification-gate/\n"
                                  "files/dev-work/verification-gate/outputs/\n" + routine_effects.context.SYNTHETIC_DECLARATION + "\n")
@@ -89,8 +87,7 @@ class Tree:
         # needs the target to exist, exactly as the stub documents above stand in for the real ones.
         self.write("files/plans/ACT-v0.8.2-Phase9A-Review.md", "# Phase 9A review\n\nA real document.\n")
         policy = json.loads((self.gate / "verification.json").read_text(encoding="utf-8"))
-        policy["inventory"] = {"minimum_ordinary": 1, "minimum_guarded": {"only": 1},
-                               "guarded_membership": {"only": ["test_guarded.py"]}}
+        policy["inventory"] = {"minimum_ordinary": 1}
         policy["required_self_tests"] = ["files/tests/test_ordinary.py"]
         policy["acceptance"] = {"required_tools": [], "required_scenarios": [], "optional_scenarios": [], "journey_routes": {}}
         policy["focused"]["required_guards"] = []
@@ -103,8 +100,7 @@ class Tree:
         # policy setting turns it off (v0.8.2 Phase 6; test_dependency_locks.py pins that).
         policy["process"] = {"drain_seconds": 3, "kill_wait_seconds": 10}
         policy["stages"] = {"preflight": {"timeout_seconds": 60}, "collect": {"timeout_seconds": 90, "stall_seconds": 60},
-                            "pytest": {"timeout_seconds": 120, "stall_seconds": 60},
-                            "guarded": {"timeout_seconds": 120, "stall_seconds": 60}}
+                            "pytest": {"timeout_seconds": 120, "stall_seconds": 60}}
         self.write_policy(policy)
         self.write("files/dev-work/verification-gate/coverage.json", json.dumps(
             {"schema_version": 1, "inventory_reviewed": False, "features": [
@@ -129,19 +125,7 @@ class Tree:
         it is a stand-in only while its bytes are exactly that recipe's source and its data file validates)."""
         declaration = json.loads((self.root / routine_effects.context.SYNTHETIC_DECLARATION).read_text(encoding="utf-8"))
         declaration["recipes"][relative] = recipe
-        declare_fixture(self.root, declaration["recipes"], declaration.get("admission"))
-
-    def admission(self, **changes) -> dict:
-        """This tree's declared synthetic admission authority (v0.8.2 Phase 9B-2), changed as asked: ``interaction`` (accept,
-        decline, no-console, late), ``namespace`` or ``control``. Returns the section now declared."""
-        declaration = json.loads((self.root / routine_effects.context.SYNTHETIC_DECLARATION).read_text(encoding="utf-8"))
-        section = {**declaration["admission"], **changes}
-        declare_fixture(self.root, declaration["recipes"], section)
-        return section
-
-    def admission_records(self) -> list[dict]:
-        control = Path(self.admission()["control"]) / "attempts"
-        return [json.loads(path.read_text(encoding="utf-8")) for path in sorted(control.glob("*.json"))]
+        declare_fixture(self.root, declaration["recipes"])
 
     def stand_in(self, relative: str, recipe: str, data=None) -> Path:
         """Put the reviewed recipe's exact source at ``relative``, its data beside it, and declare it."""
@@ -199,34 +183,16 @@ class Tree:
         return outcome
 
 
-def declare_fixture(root: Path, recipes: dict, admission: dict | None = None) -> None:
-    """Write the synthetic-fixture declaration of a disposable gate tree (helpers/routine_context.py synthetic_fixture).
-    v0.8.2 Phase 9B-2: with ``admission``, the tree's synthetic admission authority (helpers/admission.py)."""
+def declare_fixture(root: Path, recipes: dict) -> None:
+    """Write the synthetic-fixture declaration of a disposable gate tree (helpers/routine_context.py synthetic_fixture)."""
     declaration = {"format": routine_effects.context.SYNTHETIC_FORMAT, "root": str(root.resolve()), "recipes": recipes,
                    "purpose": "test_verification_gate_contract.py synthetic gate tree"}
     if sys.platform != "win32":
-        # Revision 47: this disposable tree's scenario runners are inert recipes, so its inner gate routes the four Windows
+        # Revision 47: this disposable tree's scenario runners are inert recipes, so its inner gate routes the Windows
         # scenarios on this host as the tests intend (helpers/routine_context.synthetic_host_scenarios). Real trees, real
         # runners and the production policy keep their platform (test_a_real_tree_never_routes_a_windows_scenario_here).
         declaration["host_scenarios"] = sorted(HOST_SCENARIOS)
-    if admission is not None:
-        declaration["admission"] = admission
     (root / routine_effects.context.SYNTHETIC_DECLARATION).write_text(json.dumps(declaration), encoding="utf-8")
-
-
-def synthetic_admission(root: Path, control: Path, *, interaction: str = "accept", initialize: bool = True) -> dict:
-    """Give the tree at ``root`` its own synthetic admission authority (v0.8.2 Phase 9B-2): a fresh namespace of the one
-    production lock name and a control directory beside the tree, initialized by the same code an owner's
-    ``--admission-init`` runs. Every test gets its own, so an unresolved attempt of one never blocks another."""
-    declaration = json.loads((root / routine_effects.context.SYNTHETIC_DECLARATION).read_text(encoding="utf-8"))
-    section = {"namespace": os.urandom(6).hex(), "control": str(control), "interaction": interaction}
-    declare_fixture(root, declaration["recipes"], section)
-    if initialize:
-        admission = routine_effects.context.admission_module()
-        authority = admission.synthetic_authority(root)
-        assert authority is not None, "the tree's synthetic admission authority must validate"
-        admission.ControlStore(authority).initialize()
-    return section
 
 
 class Outcome:
@@ -284,7 +250,6 @@ def tree(template_tree, tmp_path_factory) -> Tree:
     instance.outputs = instance.gate / "outputs"
     declared = json.loads((root / routine_effects.context.SYNTHETIC_DECLARATION).read_text(encoding="utf-8"))["recipes"]
     declare_fixture(root, declared)  # the copy is its own tree: the declaration names this one, never the template
-    synthetic_admission(root, base / "adm")  # v0.8.2 Phase 9B-2: its own synthetic authority, beside the tree
     return instance
 
 
@@ -298,18 +263,16 @@ def test_the_known_good_tree_passes(tree):
     assert results["status"] == "PASS" and results["lifecycle"] == "completed"
     assert results["counts"]["expected"] == 4 and results["counts"]["executed"] == 4 and results["counts"]["passed"] == 4
     assert outcome.check("partition")["status"] == "PASS" and outcome.check("inventory")["status"] == "PASS"
-    assert outcome.check("guarded")["status"] == "PASS" and outcome.check("self-tests")["status"] == "PASS"
+    assert outcome.check("self-tests")["status"] == "PASS"
     assert (outcome.directory / "collection" / "pytest.txt").read_text(encoding="utf-8").splitlines() == [
-        "files/tests/test_ordinary.py::test_one", "files/tests/test_ordinary.py::test_two"]
-    assert (outcome.directory / "collection" / "guarded-only.txt").read_text(encoding="utf-8").splitlines() == [
-        "files/tests/test_guarded.py::test_guarded_one", "files/tests/test_guarded.py::test_guarded_two"]
+        "files/tests/test_ordinary.py::test_one", "files/tests/test_ordinary.py::test_two",
+        "files/tests/test_second.py::test_second_one", "files/tests/test_second.py::test_second_two"]
     assert "RESULT: PASS" in outcome.stdout
     assert results["scope"]["full_acceptance"] is False and results["release_ready"] is False
     cleanup = results["cleanup"]
-    assert cleanup["scratch_removal"] == "after terminal publication" and cleanup["temp_not_removed"] == []
-    assert not Path(cleanup["scratch"]).exists(), "the sealed scratch path was removed after terminal publication"
+    # v0.9.0 P01-A: without an admission attempt to close, a passing run removes its scratch before it seals the result.
+    assert cleanup["temp_not_removed"] == [] and cleanup["scratch"] is None, cleanup
     assert not list(tree.system_temp.iterdir()), "disposable scratch should go on PASS"
-    assert not list((tree.root / "files/dev-work/p05b-stage4c").iterdir()), "a passing run leaves its guarded scratch"
     status = tree.status(str(outcome.directory), "--require-current")
     assert status.returncode == 0 and "status: PASS" in status.stdout and "current: exact" in status.stdout, status.stdout
 
@@ -326,7 +289,7 @@ def _with_later_requirement(tree, **overrides) -> None:
 
 def test_later_phase_requirements_are_reported_as_not_run_and_never_as_satisfied(tree):
     _with_later_requirement(tree)
-    tree.commit("a later requirement")  # v0.8.2 Phase 9B-2: a full attempt binds a clean candidate
+    tree.commit("a later requirement")
     outcome = tree.full()
     assert outcome.code == 0, outcome
     later = outcome.check("requirement:later-thing")
@@ -360,7 +323,7 @@ def test_a_full_run_that_did_not_execute_the_gates_own_negative_controls_cannot_
     policy = tree.policy()
     policy["required_self_tests"] = ["files/tests/test_ordinary.py", "files/tests/test_missing_controls.py"]
     tree.write_policy(policy)
-    tree.commit("a self-test that is not there")  # v0.8.2 Phase 9B-2: a full attempt binds a clean candidate
+    tree.commit("a self-test that is not there")
     outcome = tree.full()
     assert outcome.code == 1, outcome
     gate = outcome.check("self-tests")
@@ -371,7 +334,7 @@ def test_a_full_run_that_did_not_execute_the_gates_own_negative_controls_cannot_
 def test_a_later_requirement_made_required_stops_the_pass_until_it_exists(tree):
     """How a phase turns a requirement on: the same list, one flag. Until the check exists the run is NOT RUN."""
     _with_later_requirement(tree, required=True)
-    tree.commit("a required later requirement")  # v0.8.2 Phase 9B-2: a full attempt binds a clean candidate
+    tree.commit("a required later requirement")
     outcome = tree.full()
     assert outcome.code == 3 and outcome.results["status"] == "NOT RUN", outcome
 
@@ -395,16 +358,6 @@ def test_a_failing_assertion_setup_or_teardown_fails_and_names_the_stage(tree, s
     assert needle in junit and f"<{junit_tag}" in junit, "the target of this control never executed"
     assert needle in (outcome.directory / "logs" / "pytest.log").read_text(encoding="utf-8")
     assert outcome.results["counts"]["executed"] == 3
-
-
-def test_a_failure_in_a_guarded_group_fails_the_guarded_gate(tree):
-    tree.write("files/tests/test_guarded.py", "def test_guarded_bad():\n    assert False, 'GUARDED-RAN'\n")
-    tree.commit("a failing guarded test")  # v0.8.2 Phase 9B-2: a full attempt binds a clean candidate
-    outcome = tree.full()
-    assert outcome.code == 1, outcome
-    assert outcome.check("guarded")["status"] == "FAIL" and "pytest exit 1" in outcome.check("guarded")["detail"]
-    assert outcome.check("pytest")["status"] == "PASS"
-    assert "GUARDED-RAN" in (outcome.directory / "logs" / "guarded-only.log").read_text(encoding="utf-8")
 
 
 def test_a_real_fail_leaves_its_scratch_and_evidence_behind(tree):
@@ -504,7 +457,7 @@ def test_a_plan_of_an_executable_focused_request_runs_nothing(tree):
 def test_only_the_full_plan_names_the_release_partition(tree):
     full = tree.plan("--mode", "full").plan
     assert full["ordinary"] == ["files/tests"] and full["release_partition"] is True
-    assert full["guarded"] == {"only": ["test_guarded.py"]}
+    assert full["guarded"] == {}, "the guarded runner is retired (v0.9.0 P01-A)"
     focused = tree.plan("--mode", "focused", "--test", "files/tests/test_ordinary.py").plan
     assert focused["release_partition"] is False and "files/tests" not in focused["ordinary"]
 
@@ -518,7 +471,7 @@ def test_preflight_and_collect_only_leave_evidence_and_never_establish_acceptanc
     assert (outcome.directory / "collection" / "pytest.txt").exists() == (flag == "--collect-only")
 
 
-@pytest.mark.parametrize("scenario", ["edge-low-memory", "optional-engines", "fresh-windows"])
+@pytest.mark.parametrize("scenario", ["edge-low-memory", "m4b-scaling"])
 def test_a_scenario_the_policy_lists_with_no_runner_says_so_and_who_owns_it(tree, scenario):
     """Every scenario has a runner since v0.7.2 Phase 8. The rule itself stays: a policy entry without one is NOT RUN, never a pass."""
     policy = tree.policy()
@@ -533,8 +486,6 @@ def test_a_scenario_the_policy_lists_with_no_runner_says_so_and_who_owns_it(tree
 
 SCENARIO_RUNNERS = {
     "edge-low-memory": "qualification/edge_low_memory.py",
-    "optional-engines": "qualification/optional_engines.py",
-    "fresh-windows": "qualification/fresh_windows.py",
     "m4b-scaling": "scaling/qualify.py",
 }
 
@@ -542,22 +493,17 @@ SCENARIO_RUNNERS = {
 @pytest.mark.parametrize("scenario, grant, reason", [
     ("edge-low-memory", None, "was not given --network online-edge"),
     ("edge-low-memory", "online-edge", "TTS code is not here"),
-    ("optional-engines", None, "TTS code is not here"),
-    ("fresh-windows", None, "was not given --network online-setup"),
-    ("fresh-windows", "online-setup", "not complete here"),
-], ids=["edge-without-its-grant", "edge-without-the-application", "engines-without-the-application",
-        "fresh-windows-without-its-grant", "fresh-windows-without-the-application"])
+], ids=["edge-without-its-grant", "edge-without-the-application"])
 def test_phase_8_gate_routes_an_inert_runners_blocked_verdict(tree, scenario, grant, reason):
     """Exercise real gate routing and supervision. The recipe supplies the reason as test data."""
     verdict = {"scenario": scenario, "status": "BLOCKED", "reason": reason, "checks": [], "runs": 0}
-    # A fixture-only counts contract isolates verdict routing. The real optional-engines expectation is tested separately.
-    before = [_blocked_stage_probe(scenario)]
-    outcome = _qualification(tree, verdict, 2, scenario=scenario, network=grant, requires=SMALL_PASS, before=before)
+    # A fixture-only counts contract isolates verdict routing.
+    outcome = _qualification(tree, verdict, 2, scenario=scenario, network=grant, requires=SMALL_PASS)
     _assert_owned_blocked_scenario(tree, outcome, scenario, grant, verdict)
 
 
 def test_a_network_policy_another_scenario_declares_is_refused_before_anything_exists(tree):
-    for scenario, policy in (("optional-engines", "online-edge"), ("edge-low-memory", "online-setup"), ("fresh-windows", "online-edge")):
+    for scenario, policy in (("m4b-scaling", "online-edge"), ("edge-low-memory", "online-setup")):
         outcome = tree.run("--mode", "qualification", "--scenario", scenario, "--network", policy)
         assert outcome.code == 64 and outcome.directory is None, (scenario, policy, outcome)
 
@@ -565,13 +511,8 @@ def test_a_network_policy_another_scenario_declares_is_refused_before_anything_e
 def test_m4b_scaling_gate_routes_an_inert_runners_blocked_verdict(tree):
     verdict = _verdict("BLOCKED", checks=[], runs=0)
     verdict["reason"] = "the application is unavailable"
-    outcome = _qualification(tree, verdict, 2, before=[_blocked_stage_probe("m4b-scaling")])
+    outcome = _qualification(tree, verdict, 2)
     _assert_owned_blocked_scenario(tree, outcome, "m4b-scaling", None, verdict)
-
-
-def _blocked_stage_probe(scenario):
-    effect = "scaling" if scenario == "m4b-scaling" else "real-app-launch"
-    return ["admission-probe", effect, routine_effects.context.GATE + SCENARIO_RUNNERS[scenario]]
 
 
 def _assert_owned_blocked_scenario(tree, outcome, scenario, network, verdict):
@@ -588,20 +529,13 @@ def _assert_owned_blocked_scenario(tree, outcome, scenario, network, verdict):
     [child] = [stage for stage in result["stages"] if stage["name"].startswith("qualification:")]
     expected_argv = ["--out", str(output), *(["--network", network] if network else [])]
     assert read("invocation.json") == {"runner": runner, "argv": expected_argv}
-    [probe] = read("admission-probe.json")
-    _, effect, entry = _blocked_stage_probe(scenario)
-    assert probe["effect"] == effect and probe["entry"] == entry
-    # A venv launcher can have its own PID on Windows. The interpreter proves actual membership of the same Job Object;
-    # on macOS (Revision 47) membership of the stage's own held, observed session.
-    assert probe["problems"] == []
     assert child["name"] == f"qualification:{scenario}"
     assert child["argv"] == [sys.executable, "-u", str(tree.gate / runner), *expected_argv]
     assert child["pid"] > 0 and child["ended"] == "exited" and child["returncode"] == 2
-    assert child["ownership"] == ("job" if sys.platform == "win32" else "posix-session")
+    assert child["ownership"] == ("job" if sys.platform == "win32" else "process-group")
     assert child["job_closed"] is (True if sys.platform == "win32" else None)
     if sys.platform != "win32":
-        assert child["doubts"] == [] and child["posix"]["census"] == "complete", child
-        assert child["posix"]["leader"]["pid"] == child["pid"] == child["posix"]["leader"]["sid"]
+        assert child["doubts"] == [], child
     assert child["owned_remaining"] == child["owned_survivors"] == []
     assert outcome.check("cleanup")["status"] == "PASS" and result["cleanup"]["owned_children_remaining"] == 0
     plan = json.loads((outcome.directory / "selection.json").read_text(encoding="utf-8"))
@@ -612,33 +546,12 @@ def _assert_owned_blocked_scenario(tree, outcome, scenario, network, verdict):
     assert result["qualification"]["satisfied"] == [] and result["qualification"]["ran"] == {scenario: "BLOCKED"}
     pending = result["qualification"]["pending"]
     if sys.platform == "darwin":
-        assert pending == ["fresh-macos", "macos-native-dialogs", "macos-visual", "macos-kx10"]
+        assert pending == ["macos-native-dialogs", "macos-visual", "macos-kx10"]
     else:
         assert scenario in pending
-    admission = result["admission"]
-    assert admission["format"] == ADMISSION_CONTRACT
-    assert admission["kind"] == admission["authority"]["kind"] == "synthetic"
-    assert admission["identity"]["scope"] == scenario and admission["identity"]["network"] == network
-    [attempt] = tree.admission_records()
-    assert attempt["attempt"] == admission["attempt"] and attempt["state"] == "closed"
-    assert attempt["terminal"]["status"] == "BLOCKED" and attempt["terminal"]["cleanup"] == "verified"
+    assert "admission" not in result, "admission was retired in v0.9.0 P01-A"
     retained = tree.status(str(outcome.directory))
     assert retained.returncode == 2 and "status: BLOCKED" in retained.stdout, retained.stdout
-
-
-@pytest.mark.parametrize("arguments", [[], ["--network", "online-setup"]], ids=["omitted", "substituted"])
-def test_an_inert_scenario_cannot_launch_when_the_gate_misroutes_its_network_argument(tree, arguments):
-    script = tree.gate / "verify.py"
-    source = script.read_text(encoding="utf-8")
-    route = 'granted = ["--network", self.args.network] if self.args.network else []'
-    assert source.count(route) == 1
-    script.write_text(source.replace(route, f"granted = {arguments!r}"), encoding="utf-8")
-    verdict = {"scenario": "edge-low-memory", "status": "BLOCKED", "reason": "fixture reason", "checks": [], "runs": 0}
-    outcome = _qualification(tree, verdict, 2, scenario="edge-low-memory", network="online-edge")
-    assert outcome.code == 2 and outcome.results["qualification"]["ran"] == {}, outcome
-    assert any("scenario arguments or network policy differ" in check["detail"]
-               for check in outcome.results["checks"]), outcome
-    assert not (outcome.directory / "qualification").exists()
 
 
 def test_inert_blocked_evidence_exposes_a_fault_in_gate_verdict_propagation(tree):
@@ -666,7 +579,7 @@ def test_a_real_runner_copied_into_a_synthetic_tree_never_starts_inside_routine_
     """An undeclared copied runner cannot pass the gate or its own direct-entry guard."""
     outcome = tree.run("--mode", "qualification", "--scenario", scenario)
     _assert_scenario_recipe_refused(tree, outcome, scenario)
-    # The direct control reaches the runner's own guard even when optional-engines has no candidate expectation.
+    # The direct control reaches the runner's own guard.
     output = tree.outputs / "refusal-control" / "qualification"
     script = tree.gate / SCENARIO_RUNNERS[scenario]
     refused = subprocess.run([sys.executable, "-B", str(script), "--out", str(output)], cwd=tree.root,
@@ -681,7 +594,7 @@ def _assert_scenario_recipe_refused(tree, outcome, scenario):
     assert check["status"] == "BLOCKED" and "not a reviewed synthetic recipe" in check["detail"], check
     assert not _stage_log(outcome, f"qualification-{scenario}.log")
     assert not (outcome.directory / "qualification").exists()
-    assert outcome.results["qualification"]["satisfied"] == [] and tree.admission_records() == []
+    assert outcome.results["qualification"]["satisfied"] == []
 
 
 @pytest.mark.parametrize("substitution", ["changed-recipe", "real-runner", "other-target"])
@@ -811,7 +724,7 @@ def test_a_conftest_that_silently_drops_a_test_is_caught_by_the_full_inventory(t
             if not config.getoption("collectonly"):
                 items[:] = [item for item in items if item.name != "test_two"]
         """))
-    tree.commit("a conftest that drops a test")  # v0.8.2 Phase 9B-2: a full attempt binds a clean candidate
+    tree.commit("a conftest that drops a test")
     outcome = tree.full()
     assert outcome.code == 1, outcome
     assert outcome.check("inventory")["status"] == "FAIL" and "test_two" in outcome.check("inventory")["detail"]
@@ -879,7 +792,6 @@ def _patched_gate(tree, source: str) -> Path:
         sys.modules["gate"] = gate
         spec.loader.exec_module(gate)
         real_pytest_command = gate._pytest_command
-        real_guarded_command = gate._guarded_command
 {textwrap.indent(textwrap.dedent(source), " " * 8)}
         sys.exit(gate.main())
         """)
@@ -950,89 +862,10 @@ def test_a_junit_report_that_does_not_hold_together_is_rejected(tree, action, ne
     assert gate["status"] == "FAIL" and gate["exit_status"] == 0 and needle in gate["detail"], gate["detail"]
 
 
-#: Revision 48: a stand-in for the tree's guarded runner. Collection goes to the real runner (kept beside it), so the
-#: partition is real; the group's run itself records that it ran, then leaves no report or somebody else's, and exits 0.
-FAKE_GUARD = """\
-    import json, pathlib, subprocess, sys
-    here = pathlib.Path(__file__)
-    if "--collect-only" in sys.argv:  # waited for, not exec'd: Windows emulates exec by starting another process
-        real = str(here.with_name("guarded_pytest_real.py"))
-        sys.exit(subprocess.call([sys.executable, "-I", "-B", real, *sys.argv[1:]]))
-    damage, report = here.with_name("fake-guard-damage.txt").read_text().strip(), pathlib.Path(sys.argv[2])
-    pathlib.Path(here.read_text().split("MARKER=")[-1].strip()).write_text(damage)
-    if damage == "foreign-report":
-        report.write_text(json.dumps({"outer_exit": 0, "pytest_exit": 0, "counts": {"passed": 2},
-            "unintended_production_refusals": [], "unexpected_processes": [], "network_model_refusals": [],
-            "runner_sha256": "0" * 64, "config_sha256": "0" * 64}), encoding="utf-8")
-    sys.exit(0)
-    """
-
-
-@pytest.mark.parametrize("damage, code, needle", [
-    ("no-report", 1, "guard report"),
-    ("foreign-report", 1, "does not belong to this run"),
-    ("substituted-program", 2, "differs from its admitted program"),
-])
-def test_a_guarded_group_without_its_own_report_fails(tree, damage, code, needle):
-    """The group's runner reports success and leaves no report, or somebody else's: the group fails on its report. Revision
-    48: the stand-in is the tree's own runner at the admitted path (files/tests/guarded_pytest.py, committed), so admission
-    admits exactly the program that runs and the report contract is what is tested; collection still goes through the real
-    runner. Substituting a different program instead (a patched launcher) is refused by admission before the stage starts,
-    and that program never runs. A valid own report passing is every full-mode run of this module (e.g.
-    test_9b2_a_full_run_admits_its_stages_and_nothing_starts_without_it)."""
-    marker = tree.root.parent / f"fake-guard-ran-{damage}"
-    fake = FAKE_GUARD + f"    # MARKER={marker}\n"
-    script = None
-    if damage == "substituted-program":
-        substitute = tree.write("files/dev-work/verification-gate/fake_guard.py", fake)
-        tree.write("files/dev-work/verification-gate/fake-guard-damage.txt", damage)
-        script = _patched_gate(tree, f"""\
-            def fake_command(config, report, basetemp, targets, *, extra=()):
-                if "--collect-only" in extra:
-                    return real_guarded_command(config, report, basetemp, targets, extra=extra)
-                return [sys.executable, {str(substitute)!r}, str(config), str(report)]
-            gate._guarded_command = fake_command
-            """)
-    else:
-        (tree.tests / "guarded_pytest.py").rename(tree.tests / "guarded_pytest_real.py")
-        tree.write("files/tests/guarded_pytest.py", fake)
-        tree.write("files/tests/fake-guard-damage.txt", damage)
-    tree.commit("a guarded runner that reports wrongly")  # v0.8.2 Phase 9B-2: a full attempt binds a clean candidate
-    outcome = tree.run("--mode", "full", script=script)
-    assert outcome.code == code, outcome
-    if damage == "substituted-program":
-        refusals = [check for check in outcome.results["checks"] if check["name"] == "admission"
-                    and check["status"] == "BLOCKED" and needle in check["detail"]]
-        assert refusals and "guarded" not in [check["name"] for check in outcome.results["checks"]], outcome.results
-        assert not marker.exists(), "the substituted program never ran"
-        return
-    assert marker.read_text() == damage, "the admitted stand-in really ran as the guarded stage"
-    gate = outcome.check("guarded")
-    assert gate["status"] == "FAIL" and needle in gate["detail"], gate["detail"]
-
-
 # --------------------------------------------------------------------------- #
-# The partition between ordinary and guarded
+# The partition: every test module on disk is collected (the guarded half retired in v0.9.0 P01-A; pytest_reports still
+# takes the group arguments, inert, until P07)
 # --------------------------------------------------------------------------- #
-def test_a_module_moved_out_of_its_guard_is_caught(tree):
-    """Dropping a suite from guarded_groups.json would run it unguarded. The policy still names it, so the run stops."""
-    spec = json.loads((tree.tests / "guarded_groups.json").read_text(encoding="utf-8"))
-    tree.write("files/tests/test_second.py", "def test_x():\n    pass\n")
-    spec["groups"][0]["modules"] = ["test_second.py"]
-    (tree.tests / "guarded_groups.json").write_text(json.dumps(spec), encoding="utf-8")
-    outcome = tree.full()
-    assert outcome.code == 1, outcome
-    assert "differs from the policy" in outcome.check("guarded-specification")["detail"]
-    assert outcome.results["counts"]["executed"] == 0
-
-
-def test_a_module_duplicated_in_two_groups_is_refused(tree):
-    spec = json.loads((tree.tests / "guarded_groups.json").read_text(encoding="utf-8"))
-    spec["groups"].append({"name": "again", "basetemp_prefix": "stage-again-", "modules": ["test_guarded.py"]})
-    (tree.tests / "guarded_groups.json").write_text(json.dumps(spec), encoding="utf-8")
-    outcome = tree.full()
-    assert outcome.code == 1, outcome
-    assert "more than one group" in outcome.check("guarded-specification")["detail"]
 
 
 def test_a_test_module_with_nothing_collected_breaks_the_partition(tree):
@@ -1048,7 +881,7 @@ def test_a_module_the_policy_says_is_empty_is_allowed_only_while_that_stays_true
     policy = tree.policy()
     policy["inventory"]["modules_without_tests"] = {"test_harness.py": "a script, not a suite"}
     tree.write_policy(policy)
-    tree.commit("a declared module without tests")  # v0.8.2 Phase 9B-2: a full attempt binds a clean candidate
+    tree.commit("a declared module without tests")
     outcome = tree.full()
     assert outcome.code == 0, outcome
     tree.write("files/tests/test_harness.py", "def test_now_a_suite():\n    pass\n")
@@ -1060,11 +893,11 @@ def test_a_module_the_policy_says_is_empty_is_allowed_only_while_that_stays_true
 
 def test_fewer_tests_than_the_floor_breaks_the_partition(tree):
     policy = tree.policy()
-    policy["inventory"]["minimum_ordinary"] = 3
+    policy["inventory"]["minimum_ordinary"] = 5  # the tree holds four ordinary tests
     tree.write_policy(policy)
     outcome = tree.full()
     assert outcome.code == 1, outcome
-    assert "fewer than the required 3" in outcome.check("partition")["detail"]
+    assert "fewer than the required 5" in outcome.check("partition")["detail"]
 
 
 def test_the_partition_logic_on_each_way_it_can_break():
@@ -1312,15 +1145,6 @@ def test_a_run_with_a_marker_left_behind_is_incomplete_whatever_its_result_says(
     assert status.returncode == 3 and "status: INCOMPLETE" in status.stdout
 
 
-def test_legacy_evidence_reads_as_legacy_and_never_as_current(tree):
-    legacy = tree.root / "files" / "dev-work" / "act070-remediation" / "verify" / "old-run"
-    legacy.mkdir(parents=True)
-    (legacy / "result.json").write_text('{"status": "COMPLETE", "result": "PASS"}', encoding="utf-8")
-    status = tree.status(str(legacy))
-    assert status.returncode == 3 and "legacy evidence: PASS" in status.stdout and "never current" in status.stdout
-    assert list(legacy.iterdir()) == [legacy / "result.json"], "the reader wrote something"
-
-
 def test_status_takes_a_relative_path_from_the_repository_root_not_the_current_directory(passing_run):
     tree, directory = passing_run
     status = tree.status(directory.relative_to(tree.root).as_posix())
@@ -1501,15 +1325,14 @@ def _junction_or_skip(target: Path, link: Path) -> None:
         pytest.skip(f"cannot create a link here: {exc}")
 
 
-@pytest.mark.parametrize("linked", ["scratch", "guarded"])
-def test_a_scratch_or_guarded_root_that_is_a_junction_stops_the_run_and_its_target_is_untouched(tree, linked):
+def test_a_scratch_root_that_is_a_junction_stops_the_run_and_its_target_is_untouched(tree):
     """Scratch and pytest basetemps get deleted. A junction here would aim that at whatever it points to."""
     outside = tree.root.parent / "outside"
     outside.mkdir()
     sentinel = outside / "keep.txt"
     sentinel.write_text("keep", encoding="utf-8")
     tree.system_temp.mkdir(exist_ok=True)
-    link = tree.system_temp / "act-gate" if linked == "scratch" else tree.root / "files/dev-work/p05b-stage4c"
+    link = tree.system_temp / "act-gate"
     link.parent.mkdir(parents=True, exist_ok=True)
     _junction_or_skip(outside, link)
     outcome = tree.full()
@@ -1919,7 +1742,7 @@ def test_a_full_run_requires_every_registered_journey_and_it_runs_first(tree):
     outcome = tree.full()
     assert outcome.code == 0, outcome
     names = [item["name"] for item in outcome.results["checks"]]
-    assert names.index("acceptance") < names.index("pytest") < names.index("guarded")
+    assert names.index("acceptance") < names.index("pytest")
     assert outcome.check("coverage")["status"] == "PASS"
 
 
@@ -2164,7 +1987,6 @@ def test_a_sealed_qualification_pass_reads_pass(qualified_run):
     # v0.8.2 Phase 9B-1F: the contract the PASS was judged by is sealed with it, with what the gate measured.
     contract = results["qualification"]["contract"]
     assert contract["scenario"] == "m4b-scaling" and contract["pass_requires"] == SMALL_PASS
-    assert contract["context"]["head"] == results["identity"]["start"]["head"] and contract["context"]["platform"] == sys.platform
     assert "not eligible" not in current.stdout, "a scenario judged by counts keeps its semantics"
 
 
@@ -2270,7 +2092,7 @@ def _replant_verdict(directory: Path, verdict) -> None:
     (_verdict("PASS", [*TWO_CHECKS, {"name": "T4:x", "status": "FAIL"}]), "checks not passed in its verdict: ['T4:x']"),
     (_verdict("PASS", []), "passed with no checks"),
     (_verdict("PASS", runs=0), "having made no run"),
-    ({**_verdict("PASS"), "scenario": "fresh-windows"}, "is not the verdict of scenario m4b-scaling"),
+    ({**_verdict("PASS"), "scenario": "edge-low-memory"}, "is not the verdict of scenario m4b-scaling"),
     ("{ not json", "missing or unreadable"),
     ("[]", "is not the verdict of scenario m4b-scaling"),
 ], ids=["says-fail", "says-blocked", "a-failed-check", "no-checks", "no-runs", "another-scenario", "not-json", "not-an-object"])
@@ -2292,7 +2114,7 @@ def _drop_verdict_from_manifest(results: dict) -> None:
     (lambda r: r["qualification"].update(ran={}), "a qualification PASS whose scenarios ended {}"),
     (lambda r: r["qualification"].update(ran={"m4b-scaling": "FAIL"}), "a qualification PASS whose scenarios ended"),
     (lambda r: r["qualification"].update(satisfied=[]), "does not name ['m4b-scaling'] as satisfied"),
-    (lambda r: r["qualification"]["ran"].update({"fresh-windows": "PASS"}), "recorded 2 scenarios"),
+    (lambda r: r["qualification"]["ran"].update({"edge-low-memory": "PASS"}), "recorded 2 scenarios"),
     (lambda r: r.update(stages=[s for s in r["stages"] if not s["name"].startswith("qualification:")]), "0 recorded runs of its runner"),
     (_drop_verdict_from_manifest, "not part of the sealed evidence"),
     (lambda r: r.update(exit_code=1), "PASS with exit code"),
@@ -2401,7 +2223,7 @@ def test_a_pass_verdict_that_does_not_bear_itself_out_is_sealed_fail_by_the_gate
 
 
 @pytest.mark.parametrize("verdict, needle", [
-    ({**_verdict("PASS"), "scenario": "fresh-windows"}, "the verdict is about scenario 'fresh-windows', not m4b-scaling"),
+    ({**_verdict("PASS"), "scenario": "edge-low-memory"}, "the verdict is about scenario 'edge-low-memory', not m4b-scaling"),
     ({key: value for key, value in _verdict("PASS").items() if key != "scenario"}, "the verdict is about scenario None"),
     ("[]", "the verdict is list, not an object"),
     ('"PASS"', "the verdict is str, not an object"),
@@ -2557,25 +2379,13 @@ def test_the_gates_rule_and_the_readers_rule_for_a_scenario_verdict_agree_on_eve
 def test_the_real_policy_states_the_whole_of_every_scenarios_pass():
     """Every frozen scenario says what its PASS contains, and the named checks and the families account for every check of it:
     a scenario cannot lose a budget's check and still be accepted. The numbers are those of each scenario's own PASS on the
-    v0.7.2 Phase 8 candidate (79, 61, 76 and 43 checks; 207, 6, 6 and 11 runs), raised by v0.8.2 Phase 9B-1 for the two
-    adapted Windows runners (independent findings 9A-01 and 9A-06): optional-engines watches each engine's own selected
-    environment (78 checks) and fresh-windows proves the uv-era archive, stop and recovery; neither has a native PASS at these
-    numbers yet. Phase 9B-1F: fresh-windows requires 63 checks always, and C-tools (its run and its one check) only when
-    Scenario C's route is the launcher's launch path (11 runs with it); optional-engines adds one full-content check per engine
-    (81)."""
+    v0.7.2 Phase 8 candidate (79 and 61 checks; 207 and 6 runs). v0.9.0 P01-A retired optional-engines and fresh-windows."""
     policy = json.loads((GATE_DIR / "verification.json").read_text(encoding="utf-8"))
-    whole = {"m4b-scaling": (79, 207), "edge-low-memory": (61, 6), "optional-engines": (81, 6), "fresh-windows": (63, 11)}
+    whole = {"m4b-scaling": (79, 207), "edge-low-memory": (61, 6)}
     assert set(policy["scenarios"]) == set(whole)
-    from_gate = _gate_module().runstore
     for name, (checks, runs) in whole.items():
         requires = policy["scenarios"][name]["pass_requires"]
-        exact = from_gate.exact_contract(requires)
-        if exact is not None:
-            # v0.8.2 Phase 9B-1F: these two are named check by check and child by child, never counted.
-            assert set(requires) == {"exact"}, f"{name}: an exact contract carries no count rule beside it"
-            assert (len(from_gate.contract_checks(exact)), len(exact["runs"])) == (checks, runs), name
-            continue
-        assert name not in EXACT_SCENARIOS, f"{name} must be judged by its exact contract"
+        assert set(requires) - {"about"} == {"checks", "runs", "names", "families"}, f"{name}: counted, never an exact contract"
         assert (requires["checks"], requires["runs"]) == (checks, runs), name
         assert len(requires["names"]) + sum(requires["families"].values()) == checks, f"{name}: a check no rule requires"
         prefixes = list(requires["families"])
@@ -2608,438 +2418,6 @@ def test_a_whole_scenario_verdict_meets_the_real_policy_and_one_missing_budget_c
     # A check of another name does not stand in for a missing one, even when the count is made up.
     padded = [n for n in names if not n.startswith("T5:")] + [f"run:extra-{n}" for n in range(9)]
     assert len(padded) == 79 and any("'T5:'" in text for text in problems(padded))
-
-
-# --------------------------------------------------------------------------- #
-# Exact scenario contracts (v0.8.2 Phase 9B-1F, the independent Phase 9B-1 re-verification): fresh-windows and
-# optional-engines are accepted only on exactly their named checks and child runs, each child's actual outcome and an
-# identity that names this scenario, platform, HEAD, tree, policy and (fresh-windows) the Windows archive. The gate and the
-# retained-evidence reader apply the one validator, runstore.exact_scenario_problems. Inert folders only: no scenario runs.
-# --------------------------------------------------------------------------- #
-EXACT_SCENARIOS = ("fresh-windows", "optional-engines")
-_EXACT_HEAD, _EXACT_TREE, _EXACT_POLICY = "a" * 40, "b" * 40, "c" * 64
-
-
-def _exact_requires(name: str) -> dict:
-    return json.loads((GATE_DIR / "verification.json").read_text(encoding="utf-8"))["scenarios"][name]["pass_requires"]
-
-
-def _put(record: dict, dotted: str, value) -> None:
-    keys = dotted.split(".")
-    for key in keys[:-1]:
-        record = record.setdefault(key, {})
-    record[keys[-1]] = value
-
-
-def _ExactEvidence(root: Path, name: str, **options):
-    """A complete, internally consistent evidence folder of one exact scenario, in the schema its runner writes, built from
-    the real policy's contract (``qualification_evidence``: v0.8.2 Phase 9B-1S replaced the placeholder identity sections and
-    contract-field-only child results the independent review found accepted). Each test changes one thing and asks the gate's
-    own validator (``verify.scenario_evidence_problems``) what it makes of it."""
-    import qualification_evidence  # noqa: PLC0415 - files/tests support module
-
-    evidence = qualification_evidence.build(root, name, _exact_requires(name), **options)
-
-    def problems(verify=None, verdict=None) -> list[str]:
-        verify = verify or _gate_module()
-        written = evidence.write()
-        return verify.scenario_evidence_problems(name, written if verdict is None else verdict, evidence.folder, _EXACT_HEAD,
-                                                 evidence.requires, context=evidence.context,
-                                                 expectation=evidence.expectation)
-
-    evidence.problems = problems
-    return evidence
-
-
-@pytest.mark.parametrize("name", EXACT_SCENARIOS)
-def test_a_complete_exact_scenario_evidence_is_accepted(tmp_path, name):
-    evidence = _ExactEvidence(tmp_path, name)
-    assert evidence.problems() == []
-
-
-# v0.8.2 Phase 9B-1S, finding 9B-1F-A1: the independent reproductions. Every required check name and child label is present
-# and PASS, each child ended cleanly with its contract's listed fields; the records contradict themselves. Structure alone
-# accepted both; the semantic contract refuses each for its actual defect, at the gate and from sealed evidence.
-def _codex_fresh_windows(evidence) -> None:
-    stop = evidence.results["B-stop"]["stop"]
-    stop.update(outcome="exited-independently")
-    stop["production"].update(running=False)
-    evidence.results["B-stop"]["readiness"].update(receipt=True, import_proof=True)
-    tree = next(run for run in evidence.runs if run["label"] == "B-stop")["tree"]
-    tree.update(confirmed=False, left_running=1, ended_by_runner=False, problem="")
-
-
-def _codex_optional_engines(evidence) -> None:
-    voices = evidence.identity["prerequisites"]["voices"]
-    voices["Qwen3 - Ryan"].update(readiness="the model is not installed", registered_for="kokoro")
-    evidence.identity["prerequisites"]["receipts"]["qwen3-engine"]["receipt_problem"] = (
-        "it was installed for a different version of its package lock")
-    evidence.identity["prerequisites"]["receipts_after"] = json.loads(json.dumps(evidence.identity["prerequisites"]["receipts"]))
-    entry = next(iter(evidence.identity["protected"]["pinned"].values()))
-    entry["after"] = {"size": entry["before"]["size"], "sha256": "not-a-digest"}
-    first = evidence.results["kokoro-kokoro-female-default-heart-en-us"]
-    first.update(finished=True, state="SUCCEEDED", succeeded=1, failed=1, outputs=[],
-                 network_attempts=[{"event": "socket.connect", "address": "('192.0.2.1', 443)"}])
-
-
-_CODEX = {
-    "fresh-windows": (_codex_fresh_windows, ("B-stop", "exited-independently", "readiness was published",
-                                             "still running when it ended")),
-    "optional-engines": (_codex_optional_engines, ("Qwen3 - Ryan", "would not run it", "different version of its package lock",
-                                                   "not-a-digest", "failed 1", "0 outputs", "network")),
-}
-
-
-@pytest.mark.parametrize("name", EXACT_SCENARIOS)
-def test_the_independent_contradictory_records_are_refused_for_their_actual_defects(tmp_path, name):
-    evidence = _ExactEvidence(tmp_path, name)
-    damage, fragments = _CODEX[name]
-    damage(evidence)
-    found = "\n".join(evidence.problems())
-    for fragment in fragments:
-        assert fragment in found, (fragment, found)
-    assert not any(word in found for word in ("duplicate", "required checks are missing", "contract does not name")), \
-        "refused for what the records say, not for their structure"
-
-
-def _sealed_run(tmp_path: Path, name: str, *, damage=None, requires=None, **options):
-    """A run directory sealed exactly as the gate seals one (``runstore.RunRecord``: start, log, marker, artifact manifest
-    with every hash, result seal), holding one qualification of *name* that the gate recorded PASS under *requires* (default:
-    the current policy's contract) with a clean outer stage and its named PASS checks. Returns ``(directory, evidence)``."""
-    import qualification_evidence  # noqa: PLC0415 - files/tests support module
-
-    evidence = _ExactEvidence(tmp_path, name, **options)
-    if damage is not None:
-        damage(evidence)
-    return qualification_evidence.seal(_gate_module().runstore, evidence, requires=requires), evidence
-
-
-@pytest.mark.parametrize("name", EXACT_SCENARIOS)
-def test_a_complete_sealed_exact_scenario_reads_pass_through_the_public_reader(tmp_path, name):
-    runstore = _gate_module().runstore
-
-    directory, _evidence = _sealed_run(tmp_path, name)
-    status = runstore.read_run_status(directory)
-    assert status["status"] == "PASS" and status["problems"] == [], status["problems"]
-
-
-@pytest.mark.parametrize("name", EXACT_SCENARIOS)
-def test_the_independent_contradictory_records_read_back_sealed_are_invalid(tmp_path, name):
-    """The same records sealed as the gate seals them (normal artifact hashes, the result seal, clean outer stage, named PASS
-    checks), read through the public retained reader (``runstore.read_run_status``, what ``verify.py --status`` prints):
-    INVALID, for the same defects."""
-    runstore = _gate_module().runstore
-
-    damage, fragments = _CODEX[name]
-    directory, _evidence = _sealed_run(tmp_path, name, damage=damage)
-    status = runstore.read_run_status(directory)
-    found = "\n".join(status["problems"])
-    assert status["status"] == "INVALID", status
-    for fragment in fragments:
-        assert fragment in found, (fragment, found)
-
-
-@pytest.mark.parametrize("name", EXACT_SCENARIOS)
-def test_the_fabricated_pass_of_repeated_checks_duplicate_labels_and_timed_out_children_is_refused(tmp_path, name):
-    """The independent reproduction: names that repeat to make up the count, one child label used for every run, children
-    that timed out with exit 7 and an identity that names no scenario. The gate's own validator refuses each part."""
-    evidence = _ExactEvidence(tmp_path, name)
-    required = [check["name"] for check in evidence.checks]
-    evidence.checks = [{"name": required[0], "status": "PASS"}] * 2 + [{"name": n, "status": "PASS"} for n in required[2:]]
-    evidence.runs = [{"label": "same-run", "exit": 7, "ended": "timeout", "folder": "same-run"}] * len(evidence.runs)
-    evidence.results = {"same-run": {"finished": True}}
-    evidence.identity = {"head": _EXACT_HEAD}
-    found = "\n".join(evidence.problems())
-    for fragment in ("duplicate check names", f"required checks are missing: [{required[1]!r}]", "duplicate child labels",
-                     "required child runs are missing", "timeout", "exit 7", "names no scenario"):
-        assert fragment in found, (fragment, found)
-
-
-_EXACT_DAMAGE = {
-    "missing-check": (lambda e: e.checks.pop(5), "required checks are missing"),
-    "duplicate-check": (lambda e: e.checks.append(dict(e.checks[0])), "duplicate check names"),
-    "foreign-check": (lambda e: e.checks.append({"name": "A: something the contract does not name", "status": "PASS"}),
-                      "checks the contract does not name"),
-    "failed-check": (lambda e: e.checks[3].update(status="FAIL"), "did not pass"),
-    "missing-run": (lambda e: (e.runs.pop(0), e.results.pop(next(iter(e.results)))), "required child runs are missing"),
-    "duplicate-run": (lambda e: e.runs.append(dict(e.runs[0])), "duplicate child labels"),
-    "foreign-run": (lambda e: (e.runs.append({"label": "X-extra", "exit": 0, "ended": "exited", "folder": "X-extra"}),
-                               e.results.update({"X-extra": {"finished": True}})), "child runs the contract does not name"),
-    "timed-out-child": (lambda e: e.runs[1].update(ended="timeout", exit=None), "timeout"),
-    "nonzero-child": (lambda e: e.runs[2].update(exit=1), "exit 1"),
-    "boolean-exit": (lambda e: e.runs[2].update(exit=False), "exit False"),
-    "no-result-recorded": (lambda e: e.runs[0].update(no_result="FileNotFoundError"), "recorded no result"),
-    "missing-result": (lambda e: e.raw.update({e.runs[0]["label"]: None}), "result.json"),
-    "malformed-result": (lambda e: e.raw.update({e.runs[0]["label"]: b"{not json"}), "result.json"),
-    "result-not-an-object": (lambda e: e.raw.update({e.runs[0]["label"]: b"[1, 2]"}), "not an object"),
-    "unfinished-result": (lambda e: e.results[e.runs[0]["label"]].update(finished=False), "finished"),
-    "run-count": (lambda e: e.runs.append(dict(e.runs[0], label="Z-extra", folder="Z-extra")), "child runs the contract does not name"),
-    "escaping-folder": (lambda e: e.runs[0].update(folder="../../elsewhere"), "outside"),
-    "unsafe-label": (lambda e: e.runs[0].update(label="..", folder=".."), "not a safe"),
-    "no-scenario": (lambda e: e.identity.pop("scenario"), "names no scenario"),
-    "wrong-scenario": (lambda e: e.identity.update(scenario="m4b-scaling"), "is of scenario"),
-    "wrong-platform": (lambda e: e.identity.update(platform="darwin"), "platform"),
-    "wrong-head": (lambda e: e.identity.update(head="d" * 40), "HEAD"),
-    "no-tree": (lambda e: e.identity.pop("tree"), "tree"),
-    "wrong-tree": (lambda e: e.identity.update(tree="e" * 40), "tree"),
-    "wrong-policy": (lambda e: e.identity.update(policy_sha256="f" * 64), "policy"),
-}
-_FRESH_WINDOWS_DAMAGE = {
-    "no-archive": (lambda e: e.identity.pop("archive"), "archive"),
-    "archive-hash": (lambda e: e.identity["archive"].update(sha256="0" * 64), "archive"),
-    "archive-commit": (lambda e: e.identity["archive"].update(commit="d" * 40), "archive"),
-    "archive-tree": (lambda e: e.identity["archive"].update(tree="e" * 40), "archive"),
-    "archive-escape": (lambda e: e.identity["archive"].update(archive="../outside.zip"), "archive"),
-    # The builder writes the archive with every write (qualification_evidence): it is withdrawn there and on disk.
-    "archive-missing-file": (lambda e: (e.files.pop(f"package/{e.identity['archive']['archive']}"),
-                                        (e.folder / "package" / e.identity["archive"]["archive"]).unlink()), "archive"),
-    "archive-unbound-candidate": (lambda e: e.identity["archive"]["candidate_binding"].update(matched=False), "candidate"),
-    "contradicted-install": (lambda e: e.results["A-install"].update(ok=False), "A-install"),
-    "contradicted-mode": (lambda e: e.results["B-install"].update(mode="repair"), "B-install"),
-    "online-offline-arm": (lambda e: e.results["C-offline"].update(offline=False), "C-offline"),
-    "candidate-check-without-candidate": (
-        lambda e: e.checks.append({"name": "package: the archive is byte-identical to this commit's release candidate",
-                                   "status": "PASS"}), "candidate"),
-    "candidate-without-its-check": (lambda e: e.identity["archive"]["candidate_binding"].update(matched=True), "candidate"),
-    # v0.8.2 Phase 9B-1F (Group B): the offline arms ran inside a proved per-run boundary, and Scenario C's launch-path child
-    # is evidence exactly when the launcher's route for the state setup left was the launch path.
-    "no-offline-boundary": (lambda e: e.identity.pop("offline_boundary"), "offline boundary"),
-    "unproved-offline-boundary": (lambda e: e.identity["offline_boundary"].update(proved=False), "offline boundary"),
-    "native-child-reached-out": (lambda e: e.identity["offline_boundary"]["controls"].update({"native-child": "reached"}),
-                                 "native-child"),
-    "tools-off-the-launch-path": (lambda e: e.results["C-offline"]["environment"].update(route="repair"), "C-tools"),
-    "tools-missing-on-the-launch-path": (lambda e: e.drop_run("C-tools"), "C-tools"),
-    "tools-check-without-its-child": (lambda e: (e.results["C-offline"]["environment"].update(route="first-run"),
-                                                 e.drop_run("C-tools")), "C: as its message says"),
-    "route-unreadable": (lambda e: e.results["C-offline"].pop("environment"), "could not be judged"),
-}
-
-
-@pytest.mark.parametrize("name", EXACT_SCENARIOS)
-@pytest.mark.parametrize("damage", sorted(_EXACT_DAMAGE))
-def test_any_missing_duplicate_foreign_failed_or_contradictory_exact_evidence_is_refused(tmp_path, name, damage):
-    evidence = _ExactEvidence(tmp_path, name)
-    change, fragment = _EXACT_DAMAGE[damage]
-    change(evidence)
-    raw = {label: data for label, data in evidence.raw.items()}
-    if any(data is None for data in raw.values()):  # a missing result: written, then removed
-        evidence.raw = {label: data for label, data in raw.items() if data is not None}
-        verify = _gate_module()
-        verdict = evidence.write()
-        for label in [label for label, data in raw.items() if data is None]:
-            (evidence.folder / "runs" / label / "result.json").unlink()
-        found = verify.scenario_evidence_problems(name, verdict, evidence.folder, _EXACT_HEAD, evidence.requires,
-                                                  context=evidence.context, expectation=evidence.expectation)
-    else:
-        found = evidence.problems()
-    assert any(fragment in problem for problem in found), (damage, found)
-
-
-@pytest.mark.parametrize("damage", sorted(_FRESH_WINDOWS_DAMAGE))
-def test_fresh_windows_evidence_must_name_its_own_archive_and_each_childs_actual_outcome(tmp_path, damage):
-    evidence = _ExactEvidence(tmp_path, "fresh-windows")
-    change, fragment = _FRESH_WINDOWS_DAMAGE[damage]
-    if damage == "archive-missing-file":
-        evidence.write()
-    change(evidence)
-    found = evidence.problems()
-    assert any(fragment in problem for problem in found), (damage, found)
-
-
-def test_an_expected_product_refusal_in_a_child_that_ran_cleanly_is_valid_evidence_and_a_failed_child_is_not(tmp_path):
-    """Scenario C's setup is meant to fail offline: a child that ran to its end (exit 0) and recorded that refusal is the
-    evidence. The same refusal from a child that itself failed (exit 1) is not."""
-    evidence = _ExactEvidence(tmp_path, "fresh-windows")
-    assert evidence.results["C-offline"]["ok"] is False and evidence.results["B-stop"]["ok"] is False
-    assert evidence.problems() == []
-    failed = next(run for run in evidence.runs if run["label"] == "C-offline")
-    failed["exit"] = 1
-    assert any("C-offline" in problem and "exit 1" in problem for problem in evidence.problems())
-
-
-def test_an_approved_conditional_check_is_accepted_only_with_its_condition(tmp_path):
-    evidence = _ExactEvidence(tmp_path, "fresh-windows")
-    evidence.identity["archive"]["candidate_binding"] = {"matched": True, "detail": "byte-identical"}
-    # v0.8.2 Phase 9B-1S: the runner writes the binding to package/package.json as well; the two copies must agree.
-    evidence.files["package/package.json"] = json.dumps(evidence.identity["archive"]).encode()
-    evidence.checks.append({"name": "package: the archive is byte-identical to this commit's release candidate", "status": "PASS"})
-    assert evidence.problems() == []
-
-
-_LAUNCH_PATH_CHECK = "C: as its message says, the application still opens: the launcher builds all six tools with no error"
-
-
-@pytest.mark.parametrize("route, state", [("repair", "nonrunnable"), ("first-run", "absent")], ids=["repair", "first-run"])
-def test_scenario_c_off_the_launch_path_is_complete_without_its_tools_child_and_check(tmp_path, route, state):
-    """v0.8.2 Phase 9B-1F: the launcher opens the application on an unfinished installation only on its launch path. When the
-    state setup left routes the next start to a first run or a repair, C-tools never runs and its check is never recorded:
-    that evidence is complete. On the launch path both are required (the complete record above). v0.8.2 Phase 9B-1S: the
-    route is the one the state's own facts give, so the off-path record is built from such a state, not by renaming the
-    route; a launch-path child recorded there anyway is refused."""
-    assert _ExactEvidence(tmp_path / "launch", "fresh-windows").problems() == []
-    evidence = _ExactEvidence(tmp_path / "off", "fresh-windows", c_state=state)
-    assert evidence.results["C-offline"]["environment"]["route"] == route and "C-tools" not in evidence.results
-    assert _LAUNCH_PATH_CHECK not in [check["name"] for check in evidence.checks]
-    assert evidence.problems() == []
-    evidence.checks.append({"name": _LAUNCH_PATH_CHECK, "status": "PASS"})
-    assert any(_LAUNCH_PATH_CHECK in problem for problem in evidence.problems())
-
-
-def test_a_contract_never_lists_a_check_or_a_child_twice_and_names_its_conditions():
-    runstore = _gate_module().runstore
-
-    for name in EXACT_SCENARIOS:
-        exact = _exact_requires(name)["exact"]
-        names = runstore.contract_checks(exact)
-        assert len(names) == len(set(names)), name
-        assert not set(names) & set(exact.get("conditional_checks", {})), name
-        assert set(exact.get("conditional_runs", {})) <= set(exact["runs"]), name
-        for condition in [*exact.get("conditional_checks", {}).values(), *exact.get("conditional_runs", {}).values()]:
-            assert runstore.condition_problem(condition, exact) == "", (name, condition)
-        assert all(runstore.safe_label(label) for label in exact["runs"]), name
-
-
-@pytest.mark.parametrize("section", ["prerequisites", "protected"])
-def test_optional_engines_evidence_must_record_its_prerequisites_and_its_protected_files_readings(tmp_path, section):
-    """v0.8.2 Phase 9B-1F (Group C): an identity section the contract lists is part of the evidence: the voices' exact
-    prerequisites (engine, interpreter, readiness, files, receipts) and the full reading of every protected file."""
-    evidence = _ExactEvidence(tmp_path, "optional-engines")
-    assert section in evidence.exact["identity"] and evidence.problems() == []
-    evidence.identity.pop(section)
-    assert any(f"no {section} record" in problem for problem in evidence.problems())
-    evidence.identity[section] = {}
-    assert any(f"no {section} record" in problem for problem in evidence.problems())
-
-
-def test_a_condition_names_a_known_rule_or_reads_one_field_of_a_child_the_contract_always_requires():
-    runstore = _gate_module().runstore
-    exact = {"runs": {"first": {}, "later": {}}, "conditional_runs": {"later": {"run": "first", "field": "a.b", "equals": 1}}}
-    assert runstore.condition_problem("candidate-bound", exact) == ""
-    assert runstore.condition_problem({"run": "first", "field": "a.b", "equals": "x"}, exact) == ""
-    for condition in ("anything", None, {"run": "first", "field": "a"}, {"run": "first", "field": "a", "equals": 1, "or": 2},
-                      {"run": "elsewhere", "field": "a", "equals": 1}, {"run": "later", "field": "a", "equals": 1},
-                      {"run": "first", "field": "", "equals": 1}):
-        assert runstore.condition_problem(condition, exact), condition
-
-
-@pytest.mark.parametrize("name", EXACT_SCENARIOS)
-@pytest.mark.parametrize("field", ("check", "child", "status"))
-def test_exact_scenario_malformed_fields_fail_with_a_diagnostic(tmp_path, name, field):
-    gate = _gate_module()
-    evidence = _ExactEvidence(tmp_path, name)
-    if field == "check":
-        evidence.checks[0]["name"] = []
-        assert any("check without a name" in problem for problem in evidence.problems())
-    elif field == "child":
-        evidence.runs[0]["label"] = {}
-        assert any("not a safe folder name" in problem for problem in evidence.problems())
-    else:
-        verdict = evidence.write()
-        verdict["status"] = {}
-        status, problems = gate.judge_scenario(name, verdict, "exited", 0)
-        assert status == "FAIL" and "status" in problems[0]
-
-
-def test_exact_scenario_archive_binding_is_a_boolean_or_null(tmp_path):
-    evidence = _ExactEvidence(tmp_path, "fresh-windows")
-    evidence.identity["archive"]["candidate_binding"]["matched"] = 1
-    assert any("candidate" in problem for problem in evidence.problems())
-
-
-def test_exact_scenario_cannot_read_through_a_junction_at_its_evidence_root(tmp_path):
-    evidence = _ExactEvidence(tmp_path / "source", "fresh-windows")
-    verdict = evidence.write()
-    link = tmp_path / "linked"
-    _junction_or_skip(evidence.folder, link)
-    try:
-        problems = _gate_module().scenario_evidence_problems(evidence.name, verdict, link, _EXACT_HEAD,
-                                                             evidence.requires, context=evidence.context)
-        assert any("link" in problem for problem in problems)
-    finally:
-        if link.is_symlink():
-            link.unlink()
-        else:
-            link.rmdir()
-
-
-def _sealed_exact(tmp_path: Path, name: str, *, contract: bool = True, artifacts=None, damage=None):
-    """A sealed qualification record as the gate writes it, beside the evidence of *name* (results only: what the reader
-    of retained evidence, ``runstore._scenario_problems``, is given). *damage* changes the evidence before it is sealed."""
-    evidence = _ExactEvidence(tmp_path, name)
-    if damage is not None:
-        damage(evidence)
-    verdict = evidence.write()
-    (evidence.folder / "verdict.json").write_text(json.dumps(verdict), encoding="utf-8")
-    directory = evidence.folder.parent
-    listed = sorted(path.relative_to(directory).as_posix() for path in directory.rglob("*") if path.is_file())
-    results = {"qualification": {"ran": {name: "PASS"}, "satisfied": [name]},
-               "checks": [{"name": f"scenario:{name}", "status": "PASS", "required": True},
-                          {"name": f"scenario-evidence:{name}", "status": "PASS", "required": True}],
-               "stages": [{"name": f"qualification:{name}", "ended": "exited", "returncode": 0}],
-               "identity": {"start": {"head": _EXACT_HEAD}},
-               "artifacts": [{"path": path} for path in (listed if artifacts is None else artifacts(listed))]}
-    if contract:
-        results["qualification"]["contract"] = {"scenario": name, "pass_requires": evidence.requires, "context": evidence.context,
-                                                **({"expectation": evidence.expectation} if evidence.expectation else {})}
-    return evidence, directory, results
-
-
-@pytest.mark.parametrize("name", EXACT_SCENARIOS)
-def test_the_retained_evidence_reader_applies_the_same_exact_contract(tmp_path, name):
-    runstore = _gate_module().runstore
-
-    evidence, directory, results = _sealed_exact(tmp_path, name)
-    assert runstore._scenario_problems(directory, results) == []
-    evidence.runs.append(dict(evidence.runs[0]))  # a duplicate child label, written after the gate accepted the run
-    (evidence.folder / "runs.json").write_text(json.dumps(evidence.runs), encoding="utf-8")
-    assert any("duplicate child labels" in problem for problem in runstore._scenario_problems(directory, results))
-
-
-def test_the_retained_reader_refuses_exact_evidence_the_seal_does_not_cover_or_a_missing_evidence_check(tmp_path):
-    runstore = _gate_module().runstore
-
-    _evidence, directory, results = _sealed_exact(
-        tmp_path, "fresh-windows", artifacts=lambda listed: [p for p in listed if not p.endswith("A-install/result.json")])
-    assert any("not part of the sealed evidence" in problem for problem in runstore._scenario_problems(directory, results))
-    _evidence, directory, results = _sealed_exact(tmp_path / "second", "fresh-windows")
-    results["checks"] = [check for check in results["checks"] if not check["name"].startswith("scenario-evidence:")]
-    assert any("scenario-evidence:fresh-windows" in problem for problem in runstore._scenario_problems(directory, results))
-
-
-def test_a_historical_pass_stays_authentic_but_cannot_qualify_the_current_candidate(tmp_path):
-    """Older sealed evidence without the exact contract is read as it was sealed (its own record still holds), and it is not
-    eligible to qualify the current candidate; nor is a PASS recorded under a contract other than the current policy's."""
-    runstore = _gate_module().runstore
-
-    policy = json.loads((GATE_DIR / "verification.json").read_text(encoding="utf-8"))
-    _evidence, directory, results = _sealed_exact(tmp_path, "fresh-windows", contract=False)
-    assert runstore._scenario_problems(directory, results) == [], "historical authenticity is unchanged"
-    assert any("historical" in problem for problem in runstore.qualification_eligibility(results, policy))
-    _evidence, directory, results = _sealed_exact(tmp_path / "current", "fresh-windows")
-    assert runstore.qualification_eligibility(results, policy) == []
-    results["qualification"]["contract"]["pass_requires"] = {"checks": 1, "runs": 1, "names": [], "families": {}}
-    assert any("not the current policy's" in problem for problem in runstore.qualification_eligibility(results, policy))
-    unrelated = {"qualification": {"ran": {"m4b-scaling": "PASS"}}}
-    assert runstore.qualification_eligibility(unrelated, policy) == [], "a scenario with no exact contract keeps its semantics"
-
-
-def test_the_evidence_ledger_never_counts_an_ineligible_scenario_pass(tmp_path):
-    evidence_ledger = _gate_module().evidence_ledger
-
-    policy = json.loads((GATE_DIR / "verification.json").read_text(encoding="utf-8"))
-    _evidence, directory, results = _sealed_exact(tmp_path, "fresh-windows", contract=False)
-    run = evidence_ledger.Run(directory, "r", "2026-11-29", "PASS", _EXACT_HEAD, {}, {}, "recorded", results)
-    item = evidence_ledger.Item("scenario", "fresh-windows")
-    entry = evidence_ledger.assess(item, [run], {}, _EXACT_HEAD, {}, policy)
-    assert entry["status"] == evidence_ledger.RERUN and "historical" in entry["why"], entry
-
-
-def test_the_gate_gives_the_exact_validator_this_runs_head_tree_policy_and_platform():
-    verify = _gate_module()
-    context = verify.scenario_context(verify.REPO_ROOT, _EXACT_HEAD)
-    assert context["head"] == _EXACT_HEAD and context["platform"] == sys.platform
-    assert context["policy_sha256"] == hashlib.sha256((GATE_DIR / "verification.json").read_bytes()).hexdigest()
-    assert "tree" in context
 
 
 # --------------------------------------------------------------------------- #
@@ -3848,15 +3226,6 @@ def test_the_decoders_console_host_is_found_among_the_jobs_processes():
 # --------------------------------------------------------------------------- #
 # Phase 1A-1 R1: canonical identity and requested-scope integrity at the gate (helpers/execution_plan.py, M1/H4)
 # --------------------------------------------------------------------------- #
-def test_r1_a_case_variant_of_a_guarded_module_plans_into_its_group_never_into_ordinary_pytest(tree):
-    """The confirmed Windows bypass, in this small tree: a selector spelled with another case names the guarded module."""
-    if not (tree.tests / "test_Guarded.py").is_file():
-        pytest.skip("a case-sensitive filesystem: the variant is another, missing file (native macOS verification pending)")
-    outcome = tree.plan("--mode", "focused", "--test=files/tests/test_Guarded.py")
-    assert outcome.code == 3, outcome
-    plan = outcome.plan
-    assert plan["guarded"] == {"only": ["test_guarded.py"]} and plan["ordinary"] == [], plan
-    assert plan["requested"] == ["test:files/tests/test_guarded.py"], "the plan records the canonical identity"
 
 
 def test_r1_a_module_requested_with_a_nonexistent_node_runs_nothing_and_names_the_node(tree):
@@ -3877,296 +3246,11 @@ def test_r1_a_passing_focused_run_reconciles_its_requested_scope(tree):
 
 
 # --------------------------------------------------------------------------- #
-# v0.8.2 Phase 9B-2: reduced heavyweight admission at the gate (helpers/admission.py), with synthetic authorities only
+# v0.9.0 P01-A: a full run's pytest stage is granted its plan's declared effects, node by node (admission retired)
 # --------------------------------------------------------------------------- #
-QUALIFY = "files/dev-work/verification-gate/scaling/qualify.py"
-
-
-def _admission_check(outcome) -> dict:
-    return outcome.check("admission")
-
-
-def _qualification_again(tree):
-    return tree.run("--mode", "qualification", "--scenario", "m4b-scaling")
-
-
-def _posix_stage_module():
-    """The real checkout's helpers/posix_stage.py, the one module object admission shares (Revision 47)."""
-    return routine_effects.context.admission_module()._posix_stage_module()
-
-
-def _gate_runstore():
-    sys.path.insert(0, str(GATE_DIR))
-    try:
-        from helpers import runstore  # noqa: PLC0415
-    finally:
-        sys.path.remove(str(GATE_DIR))
-    return runstore
-
-
-def test_9b2_a_scenario_starts_only_inside_one_consumed_admitted_attempt_and_closes_it(tree):
-    """The positive control: one synthetic authorization, one attempt, one admitted stage in its own job, its terminal record
-    naming this very sealed run, the lock released, and the run read back current."""
-    outcome = _qualification(tree, _verdict("PASS"), 0, before=[["admission-probe", "scaling", QUALIFY]])
-    assert outcome.code == 0, outcome
-    check = _admission_check(outcome)
-    assert check["status"] == "PASS" and check["kind"] == "synthetic", check
-    results = outcome.results
-    evidence = results["admission"]
-    assert evidence["format"] == ADMISSION_CONTRACT and evidence["attempt"] == check["attempt"]
-    assert evidence["identity"]["scope"] == "m4b-scaling" and evidence["identity"]["mode"] == "qualification"
-    assert evidence["identity"]["head"] == results["identity"]["head"] and evidence["identity"]["clean"] is True
-    assert [stage["name"] for stage in evidence["stages"]] == ["qualification"]
-    assert not evidence["stages"][0]["outcome"]["survivors"]
-    [record] = tree.admission_records()
-    assert record["state"] == "closed" and record["terminal"]["cleanup"] == "verified", record
-    assert record["terminal"]["run"] == outcome.directory.name and record["terminal"]["seal"] == results["seal"]
-    assert record["kind"] == "synthetic" and record["authorization"]["interaction"] == "accept"
-    probes = json.loads((outcome.directory / "qualification" / "admission-probe.json").read_text(encoding="utf-8"))
-    if sys.platform == "win32":
-        assert evidence["stages"][0]["outcome"]["job_closed"] is True
-        assert record["lock"]["kernel_name"].startswith("\\BaseNamedObjects\\"), record["lock"]
-    else:  # Revision 47: the POSIX lock and the stage's held leader, recorded before it was released
-        assert record["lock"]["flock"] is True and "kernel_name" not in record["lock"], record["lock"]
-        stage = evidence["stages"][0]
-        assert "job" not in stage and stage["posix"]["leader"]["pid"] == stage["pid"], stage
-        assert stage["outcome"]["doubts"] == [] and stage["outcome"]["job_closed"] is None
-    assert probes == [{"effect": "scaling", "entry": QUALIFY, "problems": []}], "the stand-in is inside its admitted stage"
-    status = tree.status(str(outcome.directory), "--require-current")
-    assert status.returncode == 0 and "current: exact" in status.stdout, status.stdout
-
-
-@pytest.mark.parametrize("effect, entry, needle", [
-    ("install", QUALIFY, "does not permit install"),
-    ("scaling", "files/dev-work/verification-gate/qualification/fresh_windows.py", "does not permit the entrypoint"),
-], ids=["another-effect", "another-entrypoint"])
-def test_9b2_a_stage_child_gains_only_its_own_entrypoints_and_effects(tree, effect, entry, needle):
-    outcome = _qualification(tree, _verdict("PASS"), 0, before=[["admission-probe", effect, entry]])
-    assert outcome.code == 0, outcome
-    [probe] = json.loads((outcome.directory / "qualification" / "admission-probe.json").read_text(encoding="utf-8"))
-    assert any(needle in problem for problem in probe["problems"]), probe
-
-
-@pytest.mark.parametrize("interaction, refusal", [("decline", "declined"), ("no-console", "noninteractive"),
-                                                  ("late", "expired")])
-def test_9b2_a_missing_declined_or_expired_authorization_consumes_nothing_and_starts_nothing(tree, interaction, refusal):
-    tree.admission(interaction=interaction)
-    outcome = _qualification(tree, _verdict("PASS"), 0)
-    assert outcome.code == 2, outcome
-    check = _admission_check(outcome)
-    assert check["status"] == "BLOCKED" and check["refusal"] == refusal, check
-    assert not (outcome.directory / "qualification").exists(), "the runner never started"
-    assert tree.admission_records() == [], "nothing was consumed"
-    assert "admission" not in outcome.results
-
-
-def test_9b2_a_full_run_admits_its_stages_and_nothing_starts_without_it(tree):
-    outcome = tree.full()
-    assert outcome.code == 0, outcome
-    stages = [stage["name"] for stage in outcome.results["admission"]["stages"]]
-    assert stages == ["pytest", "guarded"], stages
-    assert [record["state"] for record in tree.admission_records()] == ["closed"]
-    tree.admission(interaction="decline")
-    refused = tree.full()
-    assert refused.code == 2 and _admission_check(refused)["refusal"] == "declined", refused
-    assert "pytest" not in [check["name"] for check in refused.results["checks"]], "no test stage started"
-
-
-def test_9b2_a_dirty_tree_is_never_admitted(tree):
-    """An attempt binds an exact clean candidate: an uncommitted change refuses before anything is displayed or consumed."""
-    tree.write("files/tests/test_ordinary.py", PASSING + "\n# an uncommitted edit\n")
-    outcome = tree.full()
-    assert outcome.code == 2 and _admission_check(outcome)["refusal"] == "identity", outcome
-    assert "not clean" in _admission_check(outcome)["detail"] and tree.admission_records() == []
-
-
-def test_9b2_a_focused_run_needs_and_takes_no_admission(tree):
-    tree.admission(interaction="decline")
-    outcome = tree.focused("files/tests/test_ordinary.py::test_one")
-    assert outcome.code == 0, outcome
-    assert "admission" not in [check["name"] for check in outcome.results["checks"]]
-    assert "admission" not in outcome.results and tree.admission_records() == []
-
-
-#: An inert contender: takes the synthetic lock of a tree's declared authority, says so, waits for stdin to close.
-HOLD_LOCK = """
-import importlib.util, sys
-from pathlib import Path
-spec = importlib.util.spec_from_file_location("hold_admission", Path(sys.argv[1]) / "helpers" / "admission.py")
-admission = importlib.util.module_from_spec(spec)
-sys.modules["hold_admission"] = admission
-spec.loader.exec_module(admission)
-authority = admission.synthetic_authority(sys.argv[3])
-assert authority is not None and authority.mutex.endswith(sys.argv[2]), authority
-lock = admission.Lock(authority)
-lock.acquire()
-print("held", flush=True)
-sys.stdin.read()
-lock.release()
-"""
-
-
-def test_9b2_a_held_lock_refuses_admission_before_anything_is_consumed(tree):
-    """Another process (an owned inert contender, from this tree's own copy) holds the lock: busy, BLOCKED, nothing consumed
-    or started; with the lock free the same request is admitted."""
-    section = tree.admission()
-    contender = subprocess.Popen([sys.executable, "-c", HOLD_LOCK, str(tree.gate), section["namespace"], str(tree.root)],
-                                 stdout=subprocess.PIPE, stdin=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    try:
-        said = contender.stdout.readline().strip()
-        assert said == "held", f"the contender never took the lock: {said} {contender.stdout.read() if contender.poll() is not None else ''}"
-        outcome = _qualification(tree, _verdict("PASS"), 0)
-        assert outcome.code == 2 and _admission_check(outcome)["refusal"] == "busy", outcome
-        assert tree.admission_records() == [] and not (outcome.directory / "qualification").exists()
-    finally:
-        contender.stdin.close()
-        contender.wait(timeout=30)
-    assert _qualification_again(tree).code == 0, "the control: with the lock free the same request is admitted"
-
-
-def test_9b2_a_killed_gate_leaves_its_attempt_blocking_until_verified_manual_recovery_and_a_new_authorization(tree):
-    """A crash after admission: the gate is killed while its admitted stage works. Its job's kill-on-close ends the stage,
-    the mutex is abandoned, the record stays running and blocks every later start; manual recovery verifies the recorded
-    job is gone, keeps the original record and resolves it; the next start is a new attempt with a new authorization."""
-    started = tree.root / "runner-started"
-    tree.stand_in(QUALIFY, "scenario-runner",
-                  {"runs": 3, "verdict": _verdict("PASS"), "code": 0, "before": [["touch", str(started)], ["sleep", 120]]})
-    policy = tree.policy()
-    policy["scenarios"]["m4b-scaling"]["pass_requires"] = SMALL_PASS
-    tree.write_policy(policy)
-    tree.commit("a runner that is still working")
-    proc = subprocess.Popen([sys.executable, str(tree.gate / "verify.py"), "--mode", "qualification", "--scenario",
-                             "m4b-scaling"], cwd=tree.outside, env=tree.environment(), stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL)
-    try:
-        deadline = time.monotonic() + 90
-        while not started.exists() and time.monotonic() < deadline:
-            time.sleep(0.05)
-        assert started.exists(), "the runner never started"
-    finally:
-        proc.kill()
-        proc.wait(timeout=30)
-    [crashed] = tree.admission_records()
-    assert crashed["state"] == "running" and crashed["stages"][0]["state"] == "running", crashed
-    blocked = _qualification_again(tree)
-    assert blocked.code == 2 and _admission_check(blocked)["refusal"] == "unresolved", blocked
-    assert crashed["attempt"] in _admission_check(blocked)["detail"]
-    # The killed gate held the mutex's only handle, so the object went with it: the next gate found no lock at all, free and
-    # not abandoned. Only the durable record knew an attempt had not ended (abandonment proper: test_heavyweight_admission).
-    assert _admission_check(blocked)["lock_abandoned"] is False, _admission_check(blocked)
-    assert len(tree.admission_records()) == 1, "a refused start consumed nothing"
-    recovered = tree.run("--admission-recover", crashed["attempt"])
-    if sys.platform != "win32":
-        # Revision 47: no kill-on-close container outlives the gate here, so its held stage still runs. Recovery judges the
-        # recorded leader by identity and refuses while it lives; nothing changes. An independent observer (this test, as
-        # an owner would after inspection) ends exactly that recorded process; then recovery resolves the attempt.
-        assert recovered.code == 2 and "cannot be recovered safely" in recovered.stderr, recovered
-        assert "is active with" in recovered.stderr and tree.admission_records() == [crashed]
-        stages = _posix_stage_module()
-        leader = crashed["stages"][0]["posix"]["leader"]
-        assert stages.alive(leader) and stages.signal_identity(leader, signal.SIGKILL)
-        deadline = time.monotonic() + 30
-        while stages.alive(leader) and time.monotonic() < deadline:
-            time.sleep(0.05)
-        assert not stages.alive(leader)
-        recovered = tree.run("--admission-recover", crashed["attempt"])
-    assert recovered.code == 0, recovered
-    [record] = tree.admission_records()
-    assert record["state"] == "recovered" and record["recovery"]["previous_state"] == "running", record
-    assert record["recovery"]["stages"][0]["job_state"] == "gone", record["recovery"]
-    assert record["identity"] == crashed["identity"] and record["stages"] == crashed["stages"], "the original evidence stays"
-    again = tree.run("--admission-recover", crashed["attempt"])
-    assert again.code == 2 and "already recovered" in again.stderr, again
-    after = _qualification(tree, _verdict("PASS"), 0)
-    assert after.code == 0 and _admission_check(after)["attempt"] != crashed["attempt"], after
-
-
-def test_9b2_a_timeout_after_admission_is_a_closed_fail_and_the_next_start_needs_a_new_authorization(tree):
-    """No refund: the admitted stage times out within its budget; the attempt closes FAIL with verified cleanup, and the
-    next start consumes a different attempt."""
-    first = _qualification(tree, _verdict("PASS"), 0, before=[["sleep", 60]],
-                           stage={"timeout_seconds": 3, "stall_seconds": 60})
-    assert first.code == 1, first
-    [record] = tree.admission_records()
-    assert record["state"] == "closed" and record["terminal"]["status"] == "FAIL", record
-    assert record["stages"][0]["outcome"]["ended"] == "timeout", record["stages"]
-    second = _qualification(tree, _verdict("PASS"), 0)
-    assert second.code == 0, second
-    assert _admission_check(second)["attempt"] != record["attempt"] and len(tree.admission_records()) == 2
-
-
-def test_9b2_an_uninitialized_control_directory_refuses_admission_and_is_never_created(tree, tmp_path_factory):
-    missing = tmp_path_factory.mktemp("noadm") / "never-made"
-    tree.admission(control=str(missing))
-    outcome = _qualification(tree, _verdict("PASS"), 0)
-    assert outcome.code == 2 and _admission_check(outcome)["refusal"] == "control-unverified", outcome
-    assert "not initialized" in _admission_check(outcome)["detail"] and not missing.exists(), "no implicit creation"
-
-
-def test_admission_init_itself_creates_a_verified_authority_once_and_never_replaces_it(tree, tmp_path_factory):
-    """v0.8.2 Revision 50: the owner's own ``--admission-init`` (not only ``ControlStore.initialize``, which every other test
-    calls) makes an authority an attempt can then be admitted under. Before, on POSIX it took the admission lock -- a flock on
-    the control directory itself -- before creating that directory, so it was refused on every Mac ("does not exist"). A
-    second initialization is refused and replaces nothing."""
-    control = tmp_path_factory.mktemp("initadm") / "adm"
-    tree.admission(control=str(control))
-    created = tree.run("--admission-init")
-    assert created.code == 0 and "admission: initialized" in created.stdout, created
-    status = tree.run("--admission-status")
-    assert status.code == 0 and json.loads(status.stdout)["verified"] is True, status
-    authority = (control / "authority.json").read_bytes()
-    again = tree.run("--admission-init")
-    assert again.code == 2 and "(control-exists)" in again.stderr, again
-    assert (control / "authority.json").read_bytes() == authority and sorted(p.name for p in control.iterdir()) == [
-        "attempts", "authority.json"], "nothing replaced or added"
-    admitted = _qualification(tree, _verdict("PASS"), 0)
-    assert admitted.code == 0 and _admission_check(admitted)["attempt"], admitted
-    assert [record["state"] for record in tree.admission_records()] == ["closed"], "one attempt admitted and closed under it"
-
-
-def test_9b2_a_heavyweight_pass_without_admission_evidence_is_historical_and_never_current(qualified_run):
-    """A sealed PASS without an admission section (re-sealed, as a PASS sealed before act-admission/1 would be) stays an
-    authentic record of its own run and is not current qualification."""
-    tree, directory = qualified_run
-    results = json.loads((directory / "results.json").read_text(encoding="utf-8"))
-    del results["admission"]
-    results["seal"] = _gate_runstore().seal_of(results)
-    (directory / "results.json").write_text(json.dumps(results), encoding="utf-8")
-    plain = tree.status(str(directory))
-    assert plain.returncode == 0 and "status: PASS" in plain.stdout, plain.stdout
-    current = tree.status(str(directory), "--require-current")
-    assert current.returncode == 3 and "sealed before act-admission/1" in current.stdout, current.stdout
-
-
-def test_9b2_a_heavyweight_pass_whose_attempt_record_disagrees_is_not_current(qualified_run):
-    tree, directory = qualified_run
-    results = json.loads((directory / "results.json").read_text(encoding="utf-8"))
-    control = Path(tree.admission()["control"]) / "attempts" / f"{results['admission']['attempt']}.json"
-    record = json.loads(control.read_text(encoding="utf-8"))
-    record["terminal"]["run"] = "another-run"
-    record["seal"] = routine_effects.context.admission_module().seal_of(record)
-    control.write_text(json.dumps(record), encoding="utf-8")
-    current = tree.status(str(directory), "--require-current")
-    assert current.returncode == 3 and "names another run" in current.stdout, current.stdout
-
-def test_9b2_terminal_publication_failure_keeps_run_incomplete_and_scratch(tree):
-    helper = tree.gate / "helpers" / "admission.py"
-    source = helper.read_text(encoding="utf-8")
-    marker = '        self.store.update(record)\n        self.record = record\n        release = self.finish()'
-    assert source.count(marker) == 1
-    helper.write_text(source.replace(marker, '        raise OSError("inert terminal write fault")'),
-                      encoding="utf-8", newline="\n")
-    outcome = _qualification(tree, _verdict("PASS"), 0)
-    assert outcome.code != 0 and "inert terminal write fault" in outcome.stderr, outcome
-    assert (outcome.directory / "results.json").is_file(), "the original sealed bytes are retained"
-    assert (outcome.directory / "INCOMPLETE.json").is_file()
-    current = tree.status(str(outcome.directory), "--require-current")
-    assert current.returncode != 0 and "INCOMPLETE" in current.stdout, current
-    [record] = tree.admission_records()
-    assert record["state"] == "interrupted" and Path(record["gate"]["scratch"]).is_dir(), record
-
-
-def test_9b2_full_admits_only_a_declared_node_after_collection(tree):
+def test_a_full_run_grants_a_declared_effect_only_to_its_declared_node(tree):
+    """``routine_effects.admitted`` is true only inside a test of a full run's pytest stage whose own module declares that
+    effect for it (``ACT_EFFECTS``); never at collection or import, never for an undeclared node, never for another effect."""
     tree.write("files/tests/test_ordinary.py", """
         import sys
         import routine_effects
@@ -4181,22 +3265,7 @@ def test_9b2_full_admits_only_a_declared_node_after_collection(tree):
         def test_ordinary():
             assert not routine_effects.admitted("scaling")
     """)
-    tree.commit("inert ordinary nodes exercising scoped admission")
+    tree.commit("inert ordinary nodes exercising the full run's grant")
     outcome = tree.full()
     assert outcome.code == 0, outcome
-    recorded, _guarded = outcome.results["admission"]["stages"]
-    assert recorded["nodes"] == {"files/tests/test_ordinary.py::test_declared": ["scaling"]}
-
-def test_9b2_incremental_evidence_refuses_a_contradictory_terminal_status(tree):
-    outcome = _qualification(tree, _verdict("PASS"), 0)
-    assert outcome.code == 0, outcome
-    current = tree.run("--evidence", "--scenario", "m4b-scaling")
-    assert "PASS (current)" in current.stdout, current
-    attempt = outcome.results["admission"]["attempt"]
-    control = Path(tree.admission()["control"]) / "attempts" / f"{attempt}.json"
-    record = json.loads(control.read_text(encoding="utf-8"))
-    record["terminal"]["status"] = "FAIL"
-    record["seal"] = routine_effects.context.admission_module().seal_of(record)
-    control.write_text(json.dumps(record), encoding="utf-8")
-    changed = tree.run("--evidence", "--scenario", "m4b-scaling")
-    assert "PASS (current)" not in changed.stdout and "another run or status" in changed.stdout, changed
+    assert outcome.results["counts"]["passed"] == 4 and "admission" not in outcome.results

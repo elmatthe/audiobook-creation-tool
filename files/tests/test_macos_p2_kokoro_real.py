@@ -36,7 +36,7 @@ import pytest
 import routine_effects
 
 NATIVE_P2 = "native macOS only (P2): the local-engine worker, POSIX containment and real Kokoro"
-OPT_IN = ("loads the Kokoro model: a real-engine test, never routine; it runs only under a Phase 1A-2 admission "
+OPT_IN = ("loads the Kokoro model: a real-engine test, never routine; it runs only in a gate full run "
           "(ACT_KOKORO_P2_REAL alone grants nothing)")
 pytestmark = [pytest.mark.skipif(sys.platform != "darwin", reason=NATIVE_P2),
               pytest.mark.skipif(not routine_effects.admitted("real-engine"), reason=OPT_IN)]

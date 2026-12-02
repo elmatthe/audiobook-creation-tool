@@ -1,6 +1,7 @@
 # ACT v0.9.0 — Architecture and Codebase Simplification (master implementation plan)
 
-Status: **P00 complete (planning only). Nothing in this plan is implemented or verified.** Next: P01-A (section 12).
+Status: **P00 (planning) and P01-A (verification diet and performance baseline, tooling and documents only) complete. No
+production behaviour has changed yet.** Next: P01-B (section 16), after the planning/review agent has reviewed P01-A.
 
 | | |
 |---|---|
@@ -80,10 +81,11 @@ does not edit it; the owner should approve a one-line amendment at P02 (section 
   and P09. An approved, bounded **Mac storage inventory/consolidation** happens on the Mac before substantial Mac work.
   HOME-PC never cleans the Mac remotely.
 - Linux and Intel macOS are not release targets. Windows evidence is never macOS evidence.
-- **Claude Code does about 90% or more of the work.** Codex only where it is clearly better; no automatic independent
-  reviews. Routine work on efficient models; frontier models for short, difficult, high-leverage investigations
-  (examples: the import-root contract in P04-A, bootstrap decomposition in P05-B, the OmniVoice Smart App Control
-  investigation in P08-A).
+- **Claude Code is the primary implementation agent** (corrected in P01-A, owner instruction 2026-12-02). Codex is used
+  only where it offers a meaningful advantage for a specific task. There are no percentages, quotas or tracking of agent
+  share, and no automatic Codex reviews. Routine work on efficient models; frontier models for short, difficult,
+  high-leverage investigations (examples: the import-root contract in P04-A, bootstrap decomposition in P05-B, the
+  OmniVoice Smart App Control investigation in P08-A).
 - Read-only fan-out agents are fine for inventories. No parallel agents edit the same files.
 - The owner is **not** the verification operator. The owner is asked only for product decisions, subjective audio
   quality, visual acceptance and consent to consequential actions (downloads, deleting data, merge, publication).
@@ -602,6 +604,11 @@ Timing: P01-A retires the admission/qualification/scenario/evidence/guarded-runn
 engine removal so none of it is edited for retired engines; P04 relocates only what is kept; P07 finishes the minimal gate
 (`files/dev-tools/verify.py` or plain documented commands, whichever is simpler) and Ruff.
 
+P01-A outcome (2026-12-02): admission, the evidence ledger, the guarded runner, the review stamps and the three
+installation qualifications (fresh-windows, optional-engines, fresh-macos) with their contracts were retired. The
+`qualification` and `full` modes, `coverage.json` (feature ids still route focused and changed runs) and the native
+journeys/scaling stayed, because D-90-1 is not authorized; this table's right column is otherwise still the P07 target.
+
 ---
 
 ## 11. Refinements to the supplied architecture (with reasons)
@@ -639,8 +646,16 @@ No material architectural decision has been changed silently; the items needing 
 ## 12. Bounded implementation checkpoints
 
 Each checkpoint is a commit (or a short series) on `0.9.0` that leaves the app runnable and its retained tests passing.
-Production code changes only from P01 on. One mechanical concern per commit (moves are not mixed with logic changes;
+Production code changes only from P01-B on. One mechanical concern per commit (moves are not mixed with logic changes;
 formatting is never mixed with behaviour).
+
+**Every checkpoint leaves ACT runnable (P01-A correction).** A knowingly broken intermediate state is never committed.
+Changes that cannot be separated without breaking the app (environment manifests and the code that finds them, imports
+and the modules they name, worker scripts and the string module names that start them, resources and the code that
+loads them, launchers and the stage-0 files they run) land together in one atomic checkpoint, even when that makes it
+larger. In particular P03-A to P03-C may land as one checkpoint if a manifest move and its consumers cannot be split, and
+P04-B and P04-C (module moves, workers, resources and data) land as one atomic checkpoint. Where a split is used, each
+part is proved to launch before it is committed.
 
 ### P00 — Architecture preparation (DONE 2026-12-02)
 
@@ -649,15 +664,18 @@ inventory, E this plan and the permanent documents.
 
 ### P01 — Retired-engine removal
 
-- **P01-A Verification diet (tooling only).** Retire the section 9.4 machinery except native journeys/scaling (pending
-  D-90-1): admission, qualification scenarios, evidence ledger, guarded runner, `coverage.json` review stamps and
-  inventory check, gate self-test modules, their `verify.py` modes and `verification.json` blocks. Make
-  `tests`'s routine guard independent of the gate folder. Keep `quick`, focused and changed runs working.
-- **Baseline capture (cheap, before any production change).** On `bcd9061`-equivalent code record: warm launch time;
-  `test_mp3_preparation` 13-book and `test_m4b_preparation` measurements (log the existing dicts); one Edge and one Kokoro
-  narration duration and RTF on a fixed short text; process memory at idle with the TTS panel open. Store in
-  `files/dev-work/v0.9.0-baseline/` (ignored) and summarize in Handoff. Existing v0.8.2 Phase 8 figures (warm launch
-  1.3 s, Kokoro warm RTF 0.084, base setup about 7 s) are the reference where a fresh capture is not needed.
+- **P01-A Verification diet (tooling only) — DONE 2026-12-02** (section 16 records what was retired, kept and measured).
+  Retired: heavyweight admission, the fresh-windows/optional-engines/fresh-macos qualifications with their exact and
+  semantic contracts and offline-repair arms, the evidence ledger, the guarded runner, `coverage.json`'s review stamps,
+  their self-tests, flags and policy blocks. Kept (D-90-1 not authorized): native journeys, adapters, the acceptance
+  runner, `m4b-scaling` and `edge-low-memory`, the macOS scenarios and the scaling reference digests; `qualification` and
+  `full` modes stay for them. The routine guard still loads the gate's active `helpers/routine_context.py` (not obsolete;
+  P04-D/P07 move it with the tests). `helpers/execution_plan.py` and `pytest_reports.partition_problems` still carry the
+  now-empty guarded-group split, inert, for P07 to excise.
+- **Baseline capture — DONE 2026-12-02 with P01-A** on unchanged v0.8.2 application code (`files/dev-work/v0.9.0-baseline/`,
+  ignored; summary in section 16 and Handoff). What could not be measured economically is listed there with the
+  checkpoint that resolves it. macOS baseline evidence is required on HOME-MacOS before refactored macOS performance is
+  qualified (P04-F at the latest, before P08-C).
 - **P01-B Extract shared infrastructure (no behaviour change).** `qwen3_process` → neutral containment module;
   `qwen3_runtime`/`qwen3_setup` shared helpers → neutral support/download modules; `qwen3_synth` engine-neutral planner/
   assembly → `local_synthesis`; repoint OmniVoice, Kokoro host, setup pipeline, gate leftovers; split the tests. Names
@@ -665,13 +683,18 @@ inventory, E this plan and the permanent documents.
 - **P01-C Remove Qwen3** (CustomVoice and clones): registry entry, voices, presets, GUI setup row/disclosure and
   `convert_with_qwen3`, setup components and acquisition, clone transcript bundle and developer workflow,
   `developer_mode` (config key, `config.py`, release check, tests), models manifest, engine project, tests, dev tools,
-  previews, reference WAVs, docs.
+  previews, reference WAVs, docs. **In the same checkpoint** every Qwen3 voice identity (label or `(backend, voice_id)`)
+  is refused with a clear message at Start and at every entry point that accepts one, never substituted, with its
+  regression test (section 7.5) — the refusal is not deferred to P01-E.
 - **P01-D Remove Chatterbox Turbo**: `chatterbox_env`, `chatterbox_synth`, worker adapter, bootstrap suite and migration,
-  depth rule, model assets, setup component, engine project, tests, dev tools, previews, reference WAVs, docs.
+  depth rule, model assets, setup component, engine project, tests, dev tools, previews, reference WAVs, docs. **In the
+  same checkpoint** every Chatterbox voice identity is refused the same way, with its regression test (section 7.5).
 - **P01-E Simplify what remains**: registry/policy/voice registry (20 voices, both platforms), setup choices (Kokoro,
   OmniVoice), engine lease re-homed (`files/runtime-data/locks/`), maintenance/cleanup/preferences wording, launcher TTS
   description, `local_engine_host` dead branches, `clone_references` 18 → 6, release allowlist 18 → 6 WAVs,
-  `.gitignore`/`.gitattributes`, the invalid-voice rule (section 7.5) with its regression test, Feature Map/README text.
+  `.gitignore`/`.gitattributes`, the unknown-voice rule of section 7.5 made general (any unregistered identity, and the
+  now-unreachable substitution branch removed; the retired engines' identities are already refused since P01-C/P01-D),
+  Feature Map/README text.
 
 ### P02 — Installation simplification
 
@@ -793,14 +816,23 @@ P04), so each step has one kind of risk; shared services are refactored before t
 | P04 | Root holds only the approved entries; `scripts/` gone; all imports `act.*`; tests in `tests/`; candidate ZIP builds deterministically with the new allowlist; both platforms launch |
 | P05/P06 | Each area's tests pass and the tool behaves as in v0.8.2 in the app; no duplicate path authority remains; measurable responsiveness unchanged |
 | P07 | Minimal gate documented in a few commands; Ruff runs clean on its conservative rule set; Briefing/Handoff readable in minutes; history archived with provenance |
-| P08 | Windows and macOS native acceptance pass; performance within tolerance (13.3); SAC outcome documented |
+| P08 | Windows and macOS native acceptance pass; performance preserved or improved against the P01 baseline, any regression corrected or disclosed (13.3); SAC outcome documented |
 
-### 13.3 Performance tolerance (lightweight)
+### 13.3 Performance policy (corrected in P01-A, owner instruction 2026-12-02)
 
-Compared with the P01 baseline on the same machine: warm launch within +10%; the 13-book MP3 test's press time and Tk
-gap budgets still met with the measured max gap no worse than +20%; M4B preparation `p95_gap_ms` no worse than +20%;
-Kokoro RTF within +5%; idle memory within +10%; Cancel acknowledgement unchanged (about 1 s on macOS). A larger
-difference is investigated and either corrected or reported to the owner with its cause. No new benchmarking framework.
+**v0.9.0 preserves or improves performance.** It never trades performance away for structure. Compared with the P01
+baseline (`files/dev-work/v0.9.0-baseline/`) on the same machine and the same workload:
+
+- **Absolute requirements stay absolute**: the 13-book / 3,282-track MP3 test returns from the preparation button in
+  under 0.5 s and no Tk gap reaches 1 s; Cancel is acknowledged promptly and leaves nothing running; narration speed
+  (RTF), media throughput, warm launch, idle memory, storage use and stability are no worse.
+- **Any threshold is a trigger for investigation, never an allowance.** A measured difference beyond normal run-to-run
+  variability is investigated. Variability is told apart from a regression by repeating the measurement (cheap
+  measurements at least three times, the same conditions, a quiet machine); a difference that reproduces is a regression.
+- **A reproducible regression is corrected.** One that cannot be corrected within its checkpoint is disclosed to the
+  owner with its measured impact and cause, and stays open; it is never accepted silently or re-labelled as tolerance.
+- No invented allowances and no benchmarking framework: the existing measurements (section 16's baseline table) are
+  repeated the same way.
 
 ### 13.4 Final release acceptance
 
@@ -838,7 +870,7 @@ difference is investigated and either corrected or reported to the owner with it
 
 | Id | Question | Recommendation | Needed by |
 |---|---|---|---|
-| D-90-1 | Native GUI journeys (`journeys/`, `adapters/`, `acceptance_runner.py`), the `m4b-scaling` scenario and their baselines: port to the new layout or retire? | Retire. Acceptance is agent-driven actual application use plus the retained pytest suite; archive `scaling/reference.json` digests for P08's representative Converter comparison | P01-A (they are otherwise kept untouched until P04) |
+| D-90-1 | Native GUI journeys (`journeys/`, `adapters/`, `acceptance_runner.py`), the `m4b-scaling` scenario and their baselines: port to the new layout or retire? | Retire. Acceptance is agent-driven actual application use plus the retained pytest suite; archive `scaling/reference.json` digests for P08's representative Converter comparison. **P01-A (2026-12-02): not authorized for unrestricted retirement; all of it was preserved unchanged** (journeys, adapters, runner, large-workload coverage, `m4b-scaling` and its reference digests); separating their valuable assertions from orchestration waits for an owner decision | Before P04 (they are kept untouched until then) |
 | D-90-2 | Preferences & Data "Remove Earlier-Version Files…" exists only for migration. Remove the control with migration? | Remove (consistent with fresh install; a visible but retired-feature change) | P02-A |
 | D-90-3 | The canonical checkout's old `.venv` (14 GB), `.venv-engines/{chatterbox,kokoro}` (4.1 GB), `files/runtime-data/uv`, `uvc` (2.2 GB) and Qwen3 models: delete after `env/` works? | Yes, after P03-D passes, listed with sizes, only with explicit approval | P03-D |
 | D-90-4 | The owner's untracked `scripts/project-status.py`: where should it live when `scripts/` disappears? | `files/dev-tools/project-status.py` (left untracked unless the owner says otherwise) | P04-E |
@@ -850,27 +882,87 @@ work and are never absorbed into an agent commit).
 
 ---
 
-## 16. Next action — P01-A (exact scope)
+## 16. P01-A outcome and next action — P01-B (exact scope)
 
-On branch `0.9.0`, HOME-PC, Claude Code:
+### 16.1 P01-A outcome (DONE 2026-12-02, HOME-PC, Claude Code)
 
-1. Check no ACT process runs from the checkout. Confirm D-90-1 with the owner (journeys/scaling) if not yet answered;
-   proceed with the rest regardless.
-2. Retire from `files/dev-work/verification-gate/`: `helpers/admission.py`, `posix_stage.py`, `posix_hold.py`,
-   `scenario_semantics.py`, `derive_expectation.py`, `candidate_source.py`, `evidence_ledger.py`; `qualification/`;
-   the `admission*`, `qualification`, `full`, `--evidence` paths in `verify.py`; the matching `verification.json` blocks;
-   `coverage.json`'s `source_review` stamps and the inventory check that enforces them (keep feature ids only if a kept
-   check reads them; otherwise retire the file and point the Feature Map at the detailed maps).
-3. Retire `files/tests/guarded_pytest.py`, `guarded_groups.json`, `test_p05b_isolation.py`,
-   `test_heavyweight_admission.py`, `test_windows_qualification_adapters.py`, `test_scenario_semantics.py`,
-   `qualification_evidence.py` and the gate self-test modules listed in section 9.4 that only test retired machinery;
-   keep `test_routine_guard.py`, `test_suite_isolation.py`, `test_repository_contract.py`,
-   `test_application_source_boundary.py`, `test_layout_canary.py` (adjusted).
-4. Make the routine guard self-contained (`files/tests/routine_effects.py` no longer loads the gate's `routine_context.py`
-   by path; drop `admitted/require`).
-5. Verify: `verify.py --mode quick`; a focused run of the kept guard/structure tests; a full run of the retained suite
-   once on the committed P01-A candidate (agent-run, supervised, never on the owner). Record the P01 baseline (section 12,
-   "Baseline capture").
-6. Update Handoff, Feature Map (if a map changed) and Decisions (what was retired and why); commit; push `0.9.0`.
+Production code, launchers, `config.toml`, `pyproject.toml` and every `uv.lock` are unchanged (zero diff against
+`bcd9061`). The Decisions entry of 2026-12-02 ("v0.9.0 P01-A verification diet") records each retirement and its reason.
 
-Then P01-B (shared-infrastructure extraction) as its own checkpoint.
+- **Retired:** heavyweight admission (`helpers/admission.py`, `posix_stage.py`, `posix_hold.py`, `--admission-*`);
+  the fresh-windows, optional-engines and fresh-macos qualifications with their exact and semantic contracts,
+  offline-repair arms and derived expectations (`qualification/fresh_windows.py`, `fresh_copy.py`, `optional_engines.py`,
+  `fresh_macos_procedure.md`, `helpers/scenario_semantics.py`, `derive_expectation.py`, `candidate_source.py`, the
+  offline-boundary block of `qualification/common.py`); the evidence ledger (`--evidence`; its import-closure class
+  survives as `helpers/import_closure.py`); the guarded runner (`guarded_pytest.py`, `guarded_groups.json`, the
+  `guarded` stage; its production tests moved verbatim to `test_record_access.py` and `test_write_tripwire.py`);
+  `coverage.json`'s per-file review stamps and `inventory.py restamp`; the self-tests of only those
+  (`test_heavyweight_admission.py`, `test_p05b_isolation.py`, `test_verify_guarded.py`, `test_scenario_semantics.py`,
+  `test_windows_qualification_adapters.py`, `qualification_evidence.py`) and their policy blocks, flags and skip rules.
+- **Deviations from the scope this section first set out (owner's P01-A assignment overrides it):** `qualification/`,
+  the `qualification` and `full` modes, the journeys and the scaling scenario were **kept** (D-90-1 not authorized);
+  `routine_effects.py` still loads the gate's active `routine_context.py` and keeps `admitted()`, now node-scoped to a
+  full run's declared effects instead of an admission (making it self-contained moves with the tests in P04-D/P07);
+  `coverage.json` and `inventory.py check` stay (they still prove every application source file is mapped).
+- **Kept:** the routine guard and its protections, collection boundaries, plugin-autoload restriction, supervised
+  execution and child cleanup, real-media correctness, privacy and candidate identity, release-integrity and publication
+  checks, cancellation and process safety, quick/focused/changed/regression runs, the native journeys, adapters and
+  acceptance runner, `m4b-scaling` with `scaling/reference.json`, `edge-low-memory` and the three macOS scenarios.
+- **New open coverage issue ACT72-082:** the 23 retired qualification entries of 22 features (real installation,
+  repair, local-engine synthesis) are owed by native Application-First checks of an extracted copy in P03-D, P08 and P09.
+- **Baseline:** `files/dev-work/v0.9.0-baseline/README.md` (ignored) holds the method, environment, load condition and
+  raw output. Windows, unchanged v0.8.2 code, the owner's ACT running jobs (17-28 % CPU before each run), medians over
+  three runs (worst in brackets):
+
+  | Workload | Press ms | Max Tk gap ms | Other |
+  |---|---|---|---|
+  | 13-book / 3,282-track MP3, Write ID3 tags (9 samples) | 1.45 (2.12) | 34.5 (40.5) | adoption 3.96 s; assignment correct; cancel ack 0.020 s after adoption, 0.012 s during preparation |
+  | 13-book MP3, Combine MP3s (9) | 1.19 (1.80) | 33.3 (35.5) | adoption 3.84 s; same checks pass |
+  | M4B Maker, 5,000 entries | 1.81 (2.21) | 29.4 (29.6) | adoption 0.89 s |
+  | M4B Editor save, 5,000 entries | 2.07 (2.13) | 65.9 (82.7) | p95 22.5 ms; adoption 4.81 s |
+  | Cover, 5,000 entries | 37.42 (38.59) | 109.1 (109.3) | p95 32.4 ms; adoption 5.38 s |
+  | TTS preparation, 2,341 entries + cancel | 14.54 (20.00) | 32.2 (35.0) | cancel to idle 0.13 s |
+
+  The 13-book MP3 meets the absolute requirements by a wide margin. Not measured in P01-A, with the checkpoint that
+  resolves each: warm launch, Edge and Kokoro short-text narration and idle memory (the owner's ACT was running jobs
+  from the checkout; capture before P01-B's first production commit, which is equally valid because production is
+  unchanged; Phase 8 HOME-PC figures are the interim reference: warm launch 1.3 s, Kokoro warm RTF 0.084); large M4B
+  scaling (no large media run; `scaling/reference.json` digests preserved for P08's comparison); OmniVoice (not
+  measured, unsupported runs avoided); macOS (required on HOME-MacOS by P04-F, before P08-C).
+
+### 16.2 Next action — P01-B: extract shared infrastructure (no behaviour change)
+
+On branch `0.9.0`, HOME-PC, Claude Code, after the planning/review agent has reviewed P01-A:
+
+1. Check no ACT process runs from the checkout (never terminate the owner's). If the owner's app is idle, capture the
+   outstanding Windows baseline items of 16.1 (warm launch, Edge/Kokoro short-text narration, idle memory, GUI and
+   workers stated) **before** the first production edit, into `files/dev-work/v0.9.0-baseline/`.
+2. Move the shared content listed in section 5.8 out of the four `qwen3_*` modules into engine-neutral modules under
+   `scripts/` (final homes come in P04): `qwen3_process` containment (`ProcessJob`, `spawn`, `end_group`,
+   `leader_exited`, `hand_over`, `release`, `kill_tree`, `end_unadmitted`, `JobEnd`, `ContainmentUnavailable`);
+   `qwen3_runtime` support (`repo_root`, `FileLock`, `MachineGuard`, `GpuInfo`/`detect_gpu`, `format_bytes`,
+   `sha256_file`, `scrubbed_path`, `shown_path`, `is_link`, `remove_entry`, `check_relative_name`, `setup_lock_path`);
+   `qwen3_setup` download/setup support (`download_file`, `run_command`, `InstallLock`, `SetupCancelled`, `SetupError`,
+   `free_bytes`, `hub_url`, `DISK_MARGIN_BYTES`, `Progress`, `_check_cancel`); `qwen3_synth`'s engine-neutral planner,
+   assembly, encode and publication → `local_synthesis` (`plan_chunks`, `assemble`, `encode_mp3`, `publish_mp3`,
+   `validate_chunk_audio`, `parse_event`, `Chunk`, `AssemblyError`, `chunk_source_spans`). Code moves verbatim; the
+   `qwen3_*` modules keep only Qwen3-specific code and import the neutral modules (they are deleted in P01-C).
+3. Repoint every retained consumer: OmniVoice (`omnivoice_runtime`, `omnivoice_setup`, `omnivoice_synth`,
+   `omnivoice_worker`), the Kokoro host (`local_engine_host`), the setup pipeline (`optional_setup*`,
+   `optional_setup_protocol`, `voice_install`, `model_assets`), `epub2tts_gui`, `generate_voice_samples`, `registry`,
+   `voice_registry`, `shared/bootstrap`, `shared/engine_lease`, `shared/record_access`, `shared/venv_layout`; the gate
+   leftovers (`qualification/common.py` `run_owned`, `journeys/tts.py`); test support (`conftest.py`,
+   `job_kernel_standin.py`, `macos_gui_driver.py`, `test_write_tripwire.py`); and the retained developer tools that
+   import the shared parts (`omnivoice_*`, `macos_p4a_omnivoice*`, `speech_*`, `voice_previews.py`).
+4. Split the tests of section 7.4 "Split and keep" so the shared code's tests follow it under neutral names and the
+   Qwen3-only remainder stays with Qwen3 (deleted in P01-C). Repoint test monkeypatch targets to the new module where the
+   code now lives; never weaken an assertion. Update `coverage.json` sources and test ids, `verification.json` routes,
+   and the Feature Map.
+5. Verify: quick mode; focused runs of every moved and repointed area (process containment, locks, setup and download,
+   synthesis planner/assembly/publication, OmniVoice, Kokoro host, setup pipeline); a real Kokoro short-text narration
+   and a real MP3 publication in the application (Application-First); compare against the P01-A baseline under the
+   section 13.3 policy. No macOS claims from Windows runs.
+6. Update Handoff, Decisions (if a decision was made), Feature Map; commit; push `0.9.0`; stop for review.
+
+Not in P01-B: removing Qwen3 or Chatterbox (P01-C, P01-D), refusing their voice identities, dependency changes,
+renaming into `src/act/` (P04), any behaviour change.

@@ -20,7 +20,7 @@ import pytest
 from gate_locator import GATE_DIR, REPO_ROOT
 
 sys.path.insert(0, str(GATE_DIR))
-from helpers import effects, evidence_ledger, git_changes, selection  # noqa: E402
+from helpers import effects, git_changes, import_closure, selection  # noqa: E402
 from helpers import execution_plan as ep  # noqa: E402
 
 GUARD = "files/tests/test_guard.py"
@@ -423,7 +423,7 @@ def test_the_name_status_parser_reads_nul_records_and_refuses_truncation():
 #  Routing through the reverse import closure
 # --------------------------------------------------------------------------- #
 def _index(root: Path) -> selection.ReverseIndex:
-    return selection.ReverseIndex(root, evidence_ledger.Closures(root))
+    return selection.ReverseIndex(root, import_closure.Closures(root))
 
 
 def write(root: Path, relative: str, text: str) -> None:
@@ -471,7 +471,7 @@ def test_a_changed_module_selects_the_tests_that_reach_it_directly_and_through_r
 
 
 def test_the_reverse_index_is_built_once_per_snapshot(code_tree, monkeypatch):
-    closures = evidence_ledger.Closures(code_tree)
+    closures = import_closure.Closures(code_tree)
     calls = []
     original = closures.closure
     monkeypatch.setattr(closures, "closure", lambda entries, **kw: calls.append(entries) or original(entries, **kw))
@@ -572,7 +572,7 @@ def effect_tree(tmp_path) -> Path:
 
 def classify(root, selectors, explicit=()):
     classifier = effects.Classifier(root, {"effects": {"reviewed_bounded": {"files/tests/test_reviewed.py": "reviewed"}}},
-                                    evidence_ledger.Closures(root))
+                                    import_closure.Closures(root))
     return classifier(list(selectors), set(explicit))
 
 
@@ -642,7 +642,7 @@ def _policy() -> dict:
 
 
 def test_the_real_suite_has_no_unclassified_live_boundary():
-    found = effects.unclassified_boundaries(REPO_ROOT, _policy(), evidence_ledger.Closures(REPO_ROOT))
+    found = effects.unclassified_boundaries(REPO_ROOT, _policy(), import_closure.Closures(REPO_ROOT))
     assert found == {}, found
 
 
@@ -691,9 +691,8 @@ def test_the_real_policy_resolves_every_mode_without_importing_a_test():
     before = set(sys.modules)
     policy = _policy()
     coverage = json.loads((GATE_DIR / "coverage.json").read_text(encoding="utf-8"))
-    groups = {group["name"]: list(group["modules"]) for group in
-              json.loads((REPO_ROOT / "files" / "tests" / "guarded_groups.json").read_text(encoding="utf-8"))["groups"]}
-    closures = evidence_ledger.Closures(REPO_ROOT)
+    groups = {}  # v0.9.0 P01-A: the guarded runner is retired, so the real policy has no guarded group
+    closures = import_closure.Closures(REPO_ROOT)
     ctx = ep.Context(policy=policy, coverage=coverage, groups=groups, native_platform="windows",
                      effects_for=effects.Classifier(REPO_ROOT, policy, closures), scenarios=policy.get("scenarios", {}),
                      scenario_platform={name: "windows" for name in policy.get("scenarios", {})})
@@ -718,7 +717,6 @@ def test_the_real_policy_resolves_every_mode_without_importing_a_test():
 # =========================================================================== #
 from helpers import repo_files  # noqa: E402
 
-GUARDED_V3 = "files/tests/test_p05b_isolation.py"
 CASE_INSENSITIVE_CHECKOUT = not repo_files.probe_case_sensitive(REPO_ROOT)
 
 
@@ -746,23 +744,6 @@ def _real_plan(*selectors: str) -> dict:
 
 
 # ------------------------------------------------------------------ H4: canonical identity and guarded routing
-@pytest.mark.skipif(not CASE_INSENSITIVE_CHECKOUT, reason="needs a case-insensitive checkout (native Windows; APFS default "
-                    "is pending native macOS verification); the portable simulation below covers case-sensitive behaviour")
-def test_r1_h4_a_windows_case_variant_of_a_guarded_module_never_reaches_ordinary_pytest():
-    variant = "files/tests/test_P05b_isolation.py"
-    assert (REPO_ROOT / variant).is_file(), "the variant names the same file on this filesystem"
-    plan = _real_plan(variant)
-    assert "refused" in plan or variant not in plan["ordinary"], plan
-    if "refused" not in plan:
-        assert GUARDED_V3 not in plan["ordinary"], plan
-        assert plan["guarded"].get("v3-planning") == [GUARDED_V3.rsplit("/", 1)[-1]], plan
-        assert plan["requested"] == [f"test:{GUARDED_V3}"], "the plan records the canonical identity"
-
-
-def test_r1_h4_the_canonical_selector_routes_to_its_guarded_group():
-    plan = _real_plan(GUARDED_V3)
-    assert plan["guarded"].get("v3-planning") == ["test_p05b_isolation.py"], plan
-    assert all("test_p05b_isolation" not in item for item in plan["ordinary"])
 
 
 def test_r1_h4_a_guarded_basename_in_another_directory_is_not_a_test_identity_nor_a_member():
@@ -783,16 +764,6 @@ def test_r1_h4_a_guarded_module_placed_in_the_ordinary_list_is_refused(ordinary)
     mutated = dataclasses.replace(plan, ordinary=ordinary, scope=tuple(s for s in ordinary if s != GUARD))
     with pytest.raises(ep.PlanError, match="guarded"):
         ep.validate(mutated, GROUPS)
-
-
-def test_r1_h4_the_gate_refuses_a_guarded_member_in_its_ordinary_pytest_command():
-    from gate_locator import load_gate
-
-    gate = load_gate("act_verify_r1_ordinary_scope")
-    assert gate._ordinary_scope(["files/tests/test_cancel_semantics.py"]) == ["files/tests/test_cancel_semantics.py"]
-    for target in (GUARDED_V3, GUARDED_V3 + "::test_x", "files/tests/test_P05b_isolation.py"):
-        with pytest.raises(ValueError, match="guarded"):
-            gate._ordinary_scope([target])
 
 
 @pytest.mark.parametrize("raw", [".\\files\\tests\\test_a.py", "./files/tests/test_a.py", "files//tests/./test_a.py",
@@ -843,7 +814,7 @@ def test_r1_h4_case_semantics_are_the_filesystems_simulated_portably(tmp_path):
 
 # ------------------------------------------------------------------ M1: requested-scope reconciliation
 def _effects_ctx(root, **extra):
-    classifier = effects.Classifier(root, {"effects": {"reviewed_bounded": {}}}, evidence_ledger.Closures(root))
+    classifier = effects.Classifier(root, {"effects": {"reviewed_bounded": {}}}, import_closure.Closures(root))
     return context(effects_for=classifier, **extra)  # resolution uses the classifier's own inventory
 
 
@@ -1003,7 +974,7 @@ def test_r1_c1_the_import_closure_never_reads_through_a_link(tmp_path):
     write(root, "scripts/real.py", "X = 1\n")
     write(root, "files/tests/test_l.py", "from linked import mod\nimport real\n\ndef test_a():\n    pass\n")
     _link_dir(outside, root / "scripts" / "linked")
-    closures = evidence_ledger.Closures(root)
+    closures = import_closure.Closures(root)
     reach = closures.closure(["files/tests/test_l.py"])
     assert "scripts/linked/mod.py" not in reach and "scripts/real.py" in reach, reach
     assert "secret_thing" not in str(closures.names)
@@ -1104,14 +1075,11 @@ def test_r1_c4_the_plan_candidate_binds_working_bytes_not_porcelain_status(repo)
 # --------------------------------------------------------------------------- #
 #  Phase 1A-1 R2: privacy before reads (C2) and ambiguous imports as gaps (C4)
 # --------------------------------------------------------------------------- #
-def test_r2_c2_a_tracked_private_path_stops_the_evidence_map_without_naming_it(repo):
+def test_r2_c2_a_tracked_private_path_is_counted_without_naming_it(repo):
     (repo / ".ai").mkdir()
     (repo / ".ai" / "secret-notes.md").write_text("private\n", encoding="utf-8")
-    assert "secret-notes" not in json.dumps(evidence_ledger.blob_map(repo, local_only=LOCAL_ONLY)), "untracked: never read"
+    assert git_changes.tracked_private_count(repo, LOCAL_ONLY) == 0, "untracked: not counted"
     git(repo, "add", "-f", ".ai/secret-notes.md")
-    with pytest.raises(git_changes.PrivacyViolation) as stopped:
-        evidence_ledger.blob_map(repo, local_only=LOCAL_ONLY)
-    assert "secret-notes" not in str(stopped.value) and "1 tracked path" in str(stopped.value)
     assert git_changes.tracked_private_count(repo, LOCAL_ONLY) == 1
 
 

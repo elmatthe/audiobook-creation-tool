@@ -28,7 +28,7 @@ import routine_effects
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="the measured crash and its exit status are Windows'")
 #: v0.8.2 Phase 1A-1: the two arms start the REAL application window (``launcher.main()``) in a child, so they are never part of
-#: routine verification: a qualification obligation until a Phase 1A-2 admission can run them (helpers/effects.py).
+#: routine verification: only a gate full run is granted their effects (routine_effects.admitted; helpers/effects.py).
 ACT_EFFECTS = {"test_with_the_accidental_holders_emptied_the_application_still_holds_its_root": ("native-desktop", "real-app-launch"),
                "test_the_negative_control_crashes_once_the_application_holder_is_gone_too": ("native-desktop", "real-app-launch")}
 

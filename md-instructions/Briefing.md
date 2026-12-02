@@ -18,7 +18,7 @@ A desktop application for Windows and Apple Silicon Macs that turns PDF and TXT 
 files: combining, converting, tagging and building M4B. Its users are **non-technical**: they download a ZIP, extract it, double-click one
 setup/launch file and use one window. No terminal, no console flashes, no manual installs, nothing silently overwritten. The current release is
 **v0.8.2** (published 2026-12-02, Windows and macOS ZIPs; tag `v0.8.2` at `7f7ffc9`, archives built from `2aadeaa`; merged into `master`).
-**v0.9.0 is in progress on branch `0.9.0`** (P00 planning done 2026-12-02; see §11): this Briefing still describes the v0.8.2 code,
+**v0.9.0 is in progress on branch `0.9.0`** (P00 planning and P01-A verification diet done 2026-12-02, no production change yet; see §11): this Briefing still describes the v0.8.2 code,
 which is the v0.9.0 baseline, until each checkpoint lands. The source is GPL-3.0; it credits epub2tts-edge, edge-tts and Kokoro-82M.
 
 Owner ground rules: every dependency exactly pinned; the repository root stays minimal; Tkinter/ttk is the only GUI toolkit; commits carry no AI
@@ -189,17 +189,20 @@ A process killed from outside can leave `.work` residue (documented boundary).
 is gone). Exit code 0 alone never passes: a pytest stage passes only when its exit, JUnit, the session probe and the requested scope agree, cleanup
 is clean and the tree did not change; skipped, blocked or interrupted work never counts as passing. Routine modes execute: `quick` (static checks
 and an import smoke), `focused --test`/`--feature`, `changed` (Git plus reverse-import routing; an unresolved path is a gap and nothing runs) and
-`regression --component`. `--mode full`, `qualification --scenario`, native journeys, real engines, installs, downloads and release builds run
-only with the owner's explicit authorization for that named run; `qualification --journey` is plan only. Every pytest process installs a small
+`regression --component`. `--mode full` and `qualification --scenario` (native journeys, `m4b-scaling`, `edge-low-memory`, the macOS
+scenarios) are deliberate, supervised agent runs, refused under routine verification (since v0.9.0 P01-A; there is no admission); real
+engines, installs, downloads and release builds follow `AGENTS.md`; `qualification --journey` is plan only. Every pytest process installs a small
 routine guard from `conftest.py` (`files/tests/routine_effects.py`): a routine marker every child inherits (the heavyweight entrypoints refuse
 under it), real-engine opt-ins scrubbed, non-loopback network, real model loads and desktop hand-offs refused in-process. Since the v0.8.2
 simplification there is no launch interception or per-child accounting; each gate stage is supervised (deadline, kill-on-close Job or process
-group, survivors reported). A direct `python -m pytest <module>` from the repository root is a developer check; the gate run is the evidence. The
-guarded groups run only through the gate. The 56 native journeys take over mouse and keyboard; a locked desktop is BLOCKED. Scratch is
+group, survivors reported). A direct `python -m pytest <module>` from the repository root is a developer check; the gate run is the evidence. Since
+v0.9.0 P01-A there are no guarded groups, and a full run's pytest stage is granted only its declared nodes' effects. The 56 native journeys take over mouse and keyboard; a locked desktop is BLOCKED. Scratch is
 repository-contained (`files/run-temp/`) except the approved `%TEMP%\act-gate`. Feature changes are recorded in `files/dev-work/feature-map/` and
 `coverage.json`. Test rules that bite: AST guards, not substring guards; Windows tests must skip, never fail, on macOS. Since v0.8.2 Phase 9 a Windows-only import sits behind its platform check, never behind a module mark alone, so the module still collects on macOS, and POSIX fixtures place a fresh copy's own base Python where `shared.app_python` resolves it (the uv-managed folder). Revision 39 independently accepted these routine corrections and the macOS stderr/protocol stand-in evidence. Revision 40 accepted the Windows routine follow-up. Since Revision 41 a sandbox that answers `win32` meets Windows-only native seams with host-backed stand-ins off Windows (`msvcrt.locking` over `flock`; the machine guard's host answer unless its `_kernel32` seam is steered), imports native-library modules under the real platform, and applies a Windows policy only where it acts (Revision 42 independently accepted the 98 fixture corrections). The two original spaCy cases pass with the owner-approved unit guard. Revision 43 independently accepted the spaCy correction at macOS routine scope. Revision 44 confirmed Windows routine compatibility and independently accepted the final 24 fixture corrections. Revision 45 confirmed the exact Darwin work-area exception natively. Revision 46 independently accepts that result and closes 9A-04 at the tested desktop scope. In the observed full-screen VS Code context, switch to the desktop Space or leave full screen to answer the consent dialog. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-darwin-confirmation-and-native-9a-04-consent-investigation-revision-45)
 
-Since v0.8.2
+**History (retired in v0.9.0 P01-A; Decisions 2026-12-02 "v0.9.0 P01-A verification diet").** The qualifications, contracts and
+admission described in this and the next paragraph no longer exist; the real installation, repair and local-engine synthesis they were
+meant to prove are owed by native checks (open issue ACT72-082). Since v0.8.2
 Phase 9B-1F the `fresh-windows` and `optional-engines` gates check exact names, child outcomes and candidate identity; since Phase
 9B-1S both acceptance paths judge the retained facts under versioned semantic contracts. The Phase 9B-1U independent closeout accepted the operation job's checked release and cleanup, optional-engines' bounded held records and readiness, and the complete expectation from the candidate's source and consumed metadata. Current identities are fresh-windows/4 and optional-engines/4. Both Windows scenarios remain BLOCKED and native qualification is NOT RUN. The owner moved the Windows OS-enforced offline boundary, 9B-1F-B2, lifecycle, AppContainer feasibility and dependent proof to v0.9.0. This preserves application verification and the current scenario refusals. [Independent disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1u-independent-closeout) Phase 9B-2 adds single-use Windows verification admission with an interactive confirmation, machine-wide mutex, protected recovery records and owned Job Objects. Current evidence requires act-admission/2. Revision 37 closes the Windows source and inert scope after routine verdict-routing tests and separate real-runner refusal checks. Revision 46 verified the approved APFS authority primitives but found incomplete ownership evidence for separate-session work. Revision 47 implements A5-M (held POSIX stage sessions, a pre-effect detachment handoff, identity-only cleanup with a coalition census). Revision 48 independently reviews it and corrects three integrity gaps (`act-admission-posix/2`); the corrections await a fresh review, and production macOS admission is not initialized. [Independent disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-2-independent-disposition)
 
@@ -240,7 +243,7 @@ unknown paths and ACL-locked folders. Retention rules for agents' scratch and ga
 
 ## 11. Direction (Approved future; none of it is built)
 
-**v0.9.0 (approved by the owner 2026-12-02; P00 planning done, nothing implemented).** The active plan is
+**v0.9.0 (approved by the owner 2026-12-02; P00 planning and P01-A verification diet done, no production change yet).** The active plan is
 `files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md` (Decisions, 2026-12-02 "v0.9.0 approved direction"). A
 structural refactor and simplification, not a feature release: Chatterbox Turbo and Qwen3-TTS removed (both platforms then offer Edge,
 Kokoro and OmniVoice, 20 voices); the six tools and the v0.8.2 user experience kept; **fresh installation only** (no migration from

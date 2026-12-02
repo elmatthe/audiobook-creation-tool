@@ -5,7 +5,7 @@ it, and nothing else gets through.
 
 Changed routing (:func:`route_changes`) never widens to the whole suite and never quietly selects less. Each changed path
 is routed by its kind -- a changed test, a test helper or suite-wide infrastructure, Python source through the reverse
-import closure (``helpers/evidence_ledger.py`` ``Closures``, built once per snapshot) and the reviewed feature-to-source
+import closure (``helpers/import_closure.py`` ``Closures``, built once per snapshot) and the reviewed feature-to-source
 mapping, documents and configuration through the policy's static checks and routes -- and every path that cannot be
 routed completely becomes a selection gap that keeps the changed scope from being complete: no route, a reverse closure
 over the policy budget, a parse failure, a deleted test, a dynamic or platform obligation. Gaps keep the safe checks that

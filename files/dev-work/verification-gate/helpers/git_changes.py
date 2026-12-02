@@ -15,7 +15,8 @@ The contract:
 * Unresolved index conflicts, an unknown, ambiguous or unrelated base, and several best merge bases are refused
   (:class:`ChangeError`, exit 64): no reliable selection exists.
 
-The candidate identity (:func:`candidate_identity`) is what the future admission contract (Phase 1A-2) binds a grant to: a
+The candidate identity (:func:`candidate_identity`) is what a plan records as its candidate (the admission contract that also
+bound a grant to it was retired in v0.9.0 P01-A): a
 digest of the physical checkout, HEAD, the index entries with their modes, the working bytes or deletion marker of every
 relevant changed and untracked path, and the policy digest. Links and reparse points are never followed; a file that changes
 while it is read is read once more and then refused. This is selection identity, not the Phase 1B evidence fingerprint.

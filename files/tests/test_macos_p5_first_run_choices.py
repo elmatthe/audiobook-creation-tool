@@ -624,7 +624,7 @@ def test_the_scenario_is_an_automated_counterpart_now_with_exactly_the_evidence_
     assert "pending_phase" not in entry and not entry.get("manual")
     assert entry["evidence"] == ["journey-checks", "real-screenshots"], "no dialog-contract: Cancel before Begin Setup answers no file dialog"
     assert {"files/tests/test_macos_p5_first_run_choices.py", "files/tests/test_first_run_wrap_margin.py"} <= set(entry["tests"])
-    assert "fresh-macos" == entry["qualification"], "a real base installation stays with the qualification"
+    assert "macos-installation" == entry["qualification"], "a real base installation stays with the installation check"
     assert ar.darwin_map_problems(DARWIN, REQUIRED, OPTIONAL) == []
     from types import SimpleNamespace
 

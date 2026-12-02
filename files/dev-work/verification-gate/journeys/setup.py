@@ -13,7 +13,7 @@ runner's own before-and-after digest of the real ``files/runtime-data`` holds ev
   * ``setup.clear-downloaded-data``: Preferences, the real dialog and its confirmation by real clicks; the application closes itself;
     the real helper process deletes exactly what was ticked, in the copy; the next launch shows the result once.
 
-What these do not show: a real base installation (downloads; the ``fresh-windows`` qualification), display scaling other than this
+What these do not show: a real base installation (downloads; owed by a native check of an extracted copy, issue ACT72-082), display scaling other than this
 desktop's, or macOS -- except ``setup.clear-downloaded-data``, which has a macOS counterpart (v0.8.0 P5): the same journey through the
 in-process macOS driver on a disposable copy in a Mac's layout, held first to an isolation preflight computed by the copy's own code
 (``helpers/cleanup_journey.py``; nothing is launched unless it passes) and judged on byte-level digests afterwards. So has

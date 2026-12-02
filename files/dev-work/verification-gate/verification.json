@@ -13,10 +13,6 @@
       "timeout_seconds": 14400,
       "stall_seconds": 1500
     },
-    "guarded": {
-      "timeout_seconds": 5400,
-      "stall_seconds": 1500
-    },
     "acceptance": {
       "timeout_seconds": 2400,
       "stall_seconds": 420
@@ -89,292 +85,6 @@
         "external-network",
         "real-app-launch"
       ]
-    },
-    "optional-engines": {
-      "phase": 8,
-      "network": [],
-      "runner": "qualification/optional_engines.py",
-      "children": ["qualification/panel_run.py"],
-      "detail": "bounded real synthesis, offline, on the Kokoro, Chatterbox Turbo and Qwen3-TTS already installed on this computer: two voices each, multi-chunk text, eight workers asked for and one used, the published MP3 decoded and measured (qualification/optional_engines.py); each engine is the environment the application itself selects, this version's .venv-engines/<engine>, ready by the application's own check, and that environment is what is fingerprinted (v0.8.2 Phase 9B-1); never downloads or repairs: a missing, unready or earlier-version engine or a missing model is BLOCKED",
-      "pass_requires": {
-        "exact": {
-          "platform": "win32",
-          "semantics": "optional-engines/4",
-          "expectation": "optional-engines-assets/1",
-          "identity": [
-            "offline_boundary",
-            "prerequisites",
-            "protected"
-          ],
-          "offline_boundary_controls": [
-            "parent",
-            "native-child",
-            "loopback-forwarder"
-          ],
-          "check_matrix": [
-            {
-              "prefixes": [
-                "kokoro / Kokoro Female (Default) - Heart (en-US)",
-                "kokoro / Kokoro Male - George (en-UK)",
-                "chatterbox / Chatterbox - Female 1",
-                "chatterbox / Chatterbox - Male 3",
-                "qwen3 / Qwen3 - Ryan",
-                "qwen3 / Qwen3 - Male 2"
-              ],
-              "suffixes": [
-                ": the run produced a record",
-                ": narrated to the end",
-                ": exactly one MP3 was published",
-                ": it is a real MP3 that decodes without error",
-                ": its length is what its text takes to read",
-                ": there is speech throughout, with no hole where a chunk went missing",
-                ": it starts promptly and ends as a narration ends (quiet, not cut off, no long tail)",
-                ": the text was narrated in more than one piece",
-                ": eight workers were asked for and one was used",
-                ": nothing was downloaded, asked for or installed",
-                ": the source text is untouched and nothing but the MP3 was left in the output folder"
-              ]
-            }
-          ],
-          "checks": [
-            "installed models: inventoried file names and sizes unchanged",
-            "installed kokoro-engine: inventoried file names and sizes unchanged",
-            "installed chatterbox-engine: inventoried file names and sizes unchanged",
-            "installed qwen3-engine: inventoried file names and sizes unchanged",
-            "installed chatterbox-conditionals: inventoried file names and sizes unchanged",
-            "installed reference-voices: inventoried file names and sizes unchanged",
-            "every engine produced a measured sample",
-            "Qwen3 ran in its own engine process",
-            "memory was measured for every sample",
-            "containment: the owner's default output tree is unchanged",
-            "containment: this checkout's settings and logs are unchanged",
-            "containment: no file-manager window was opened",
-            "protected kokoro files: full SHA-256 content unchanged and still as pinned",
-            "protected chatterbox files: full SHA-256 content unchanged and still as pinned",
-            "protected qwen3 files: full SHA-256 content unchanged and still as pinned"
-          ],
-          "runs": {
-            "kokoro-kokoro-female-default-heart-en-us": {
-              "finished": true,
-              "state": "SUCCEEDED",
-              "succeeded": 1
-            },
-            "kokoro-kokoro-male-george-en-uk": {
-              "finished": true,
-              "state": "SUCCEEDED",
-              "succeeded": 1
-            },
-            "chatterbox-chatterbox-female-1": {
-              "finished": true,
-              "state": "SUCCEEDED",
-              "succeeded": 1
-            },
-            "chatterbox-chatterbox-male-3": {
-              "finished": true,
-              "state": "SUCCEEDED",
-              "succeeded": 1
-            },
-            "qwen3-qwen3-ryan": {
-              "finished": true,
-              "state": "SUCCEEDED",
-              "succeeded": 1
-            },
-            "qwen3-qwen3-male-2": {
-              "finished": true,
-              "state": "SUCCEEDED",
-              "succeeded": 1
-            }
-          }
-        }
-      },
-      "effects": [
-        "real-engine",
-        "real-app-launch"
-      ]
-    },
-    "fresh-windows": {
-      "phase": 8,
-      "network": [
-        "online-setup"
-      ],
-      "runner": "qualification/fresh_windows.py",
-      "children": ["qualification/fresh_copy.py"],
-      "detail": "the committed application packaged by the real packager and audited, extracted fresh, set up by the real first-run base setup, launched, repaired offline after controlled damage, stopped through the production stop while its own base uv sync ran and completed offline from kept files, failed cleanly offline with nothing to reuse and then finished by the next start once the network was back (qualification/fresh_windows.py); downloads about 1.6 GB into the gate's scratch, so it runs only with --network online-setup and is BLOCKED without it; a fresh extraction on this Windows 11 account, not a new Windows installation",
-      "pass_requires": {
-        "exact": {
-          "platform": "win32",
-          "semantics": "fresh-windows/4",
-          "identity": [
-            "archive",
-            "offline_boundary"
-          ],
-          "offline_boundary_controls": [
-            "parent",
-            "native-child",
-            "loopback-forwarder"
-          ],
-          "checks": [
-            "this run is not elevated: setup needs no administrator rights",
-            "package: the release packager built and validated the Windows archive of this commit",
-            "package: every member is the commit's own file, nothing else is inside and nothing that ships is missing",
-            "package: the version is one version, and it is the commit's",
-            "package: developer mode ships off",
-            "package: exactly the sanctioned reference recordings, 6 per cloned engine, byte for byte",
-            "package: the Windows launcher is the commit's, in its CRLF checkout form, executable, and the macOS one is absent",
-            "package: the root project and every engine's own project and lock ship",
-            "A: a fresh extraction holds the application and nothing set up",
-            "A: stage 0 gave the app its own Python, inside its folder",
-            "A: the real first-run base setup completed",
-            "A: it went through its five steps in order",
-            "A: the environment check now says it can launch",
-            "A: the environment's receipt is current for this copy's lock, interpreter and user profile, and its imports are proved",
-            "A: FFmpeg is the app's own, inside its folder",
-            "A: the installed environment imports what the app needs",
-            "A: FFmpeg is proved and the sentence data is in place",
-            "A: the uv package cache is the app's own, inside its folder (its sufficiency is what the offline repair proves)",
-            "A: every engine's voices are listed, and the Edge voices need nothing installed",
-            "A: every optional voice says it is not installed, with a reason, and asking made no connection",
-            "A: no optional engine is installed by the base setup: no engine environment, earlier engine or model",
-            "A: the app would offer Install & Continue for each of them, and installs none by itself",
-            "A: the copy's settings are its own, its output base is inside this run, and no folder window was asked for",
-            "A: the real launcher builds all six tools with no error and writes no output",
-            "A: the application's window opened",
-            "A: it closed and exited cleanly",
-            "A: nothing the window started is left running",
-            "A: nothing was installed outside the app's folder",
-            "repair: the package to damage is installed",
-            "repair: the real repair restored the environment from the copy's own uv cache",
-            "repair: the copy-side offline controls held",
-            "repair: the receipt is current again and the imports are proved",
-            "repair: the environment check says it can launch again",
-            "B: seeded only with what A verified -- stage 0's outputs, the uv cache, FFmpeg, sentence data -- and nothing set up",
-            "B: setup was stopped while its own base uv sync was running, through the production stop",
-            "B: the stop ended that sync, and setup ended as stopped and said so, promptly",
-            "B: nothing the stopped setup started was left running",
-            "B: the stopped setup published no readiness (no receipt, no import proof)",
-            "B: the copy-side offline controls held while setup was stopped",
-            "B: run again, setup completed offline from the reused files",
-            "B: its receipt is current and its imports are proved",
-            "B: the copy-side offline controls held on retry",
-            "B: the environment check says it can launch",
-            "C: seeded with stage 0's outputs only: no package cache, FFmpeg or sentence data",
-            "C: offline and with no package cache, setup fails and says so",
-            "C: the failed setup published no readiness",
-            "C: the copy-side offline controls held (download consent was refused)",
-            "C: the setup log is there to read",
-            "C: setup reached its base package sync and failed there for want of the package cache (the intended failure)",
-            "C: the state the failed setup left is recorded, and it is not a finished installation",
-            "C: the next start takes the launcher's own route for that state",
-            "C: (headless) the next start does not take the failed setup for a finished installation",
-            "C: (headless) still offline it cannot finish, says so, and records nothing as installed",
-            "C: (headless) FFmpeg is said to be unavailable, with the reason",
-            "C: (headless) the copy-side offline controls held on the next start",
-            "C: (headless) with the network back and the download agreed to, the next start finishes the installation by itself",
-            "C: and FFmpeg is the app's own again, proved",
-            "C: the recovered environment imports what the app needs and its FFmpeg is inside its folder",
-            "C: after recovery the environment is ready by every proof: the copy's managed interpreter, the current lock, its receipt and import proof, the user profile, and the launcher's own check",
-            "C: the sentence data is in place or its deferral is said",
-            "containment: the owner's default output tree is unchanged",
-            "containment: this checkout's settings and logs are unchanged",
-            "containment: no file-manager window was opened"
-          ],
-          "conditional_checks": {
-            "package: the archive is byte-identical to this commit's release candidate": "candidate-bound",
-            "C: as its message says, the application still opens: the launcher builds all six tools with no error": {
-              "run": "C-offline",
-              "field": "environment.route",
-              "equals": "launch-only"
-            }
-          },
-          "runs": {
-            "A-install": {
-              "finished": true,
-              "mode": "install",
-              "offline": false,
-              "ok": true
-            },
-            "A-status": {
-              "finished": true,
-              "mode": "status",
-              "offline": true
-            },
-            "A-tools": {
-              "finished": true,
-              "mode": "tools",
-              "offline": true
-            },
-            "A-repair": {
-              "finished": true,
-              "mode": "repair",
-              "offline": true,
-              "ok": true
-            },
-            "B-stop": {
-              "finished": true,
-              "mode": "install",
-              "offline": true,
-              "ok": false
-            },
-            "B-install": {
-              "finished": true,
-              "mode": "install",
-              "offline": true,
-              "ok": true
-            },
-            "C-offline": {
-              "finished": true,
-              "mode": "install",
-              "offline": true,
-              "ok": false,
-              "environment.route": [
-                "first-run",
-                "repair",
-                "launch-only"
-              ],
-              "environment.state": [
-                "missing-packages",
-                "unproved-files",
-                "absent",
-                "nonrunnable"
-              ]
-            },
-            "C-next-start-offline": {
-              "finished": true,
-              "mode": "next-start",
-              "offline": true,
-              "reconciled": false
-            },
-            "C-tools": {
-              "finished": true,
-              "mode": "tools",
-              "offline": true
-            },
-            "C-next-start-online": {
-              "finished": true,
-              "mode": "next-start",
-              "offline": false,
-              "reconciled": true
-            },
-            "C-status": {
-              "finished": true,
-              "mode": "status",
-              "offline": true
-            }
-          },
-          "conditional_runs": {
-            "C-tools": {
-              "run": "C-offline",
-              "field": "environment.route",
-              "equals": "launch-only"
-            }
-          }
-        }
-      },
-      "effects": [
-        "install",
-        "external-network",
-        "real-app-launch"
-      ]
     }
   },
   "later_phase_requirements": [],
@@ -386,14 +96,6 @@
     "minimum_ordinary": 13000,
     "modules_without_tests": {
       "test_kokoro_voices.py": "a manual five-voice harness run as a script; it is named test_ but defines no pytest test"
-    },
-    "minimum_guarded": {
-      "v3-planning": 10
-    },
-    "guarded_membership": {
-      "v3-planning": [
-        "test_p05b_isolation.py"
-      ]
     }
   },
   "required_self_tests": [
@@ -406,8 +108,7 @@
     "files/tests/test_surface_discovery.py",
     "files/tests/test_verification_coverage.py",
     "files/tests/test_verification_gate_contract.py",
-    "files/tests/test_verify_evidence.py",
-    "files/tests/test_verify_guarded.py"
+    "files/tests/test_verify_evidence.py"
   ],
   "skip_policy": {
     "win32": [
@@ -456,9 +157,9 @@
       },
       {
         "id": "omnivoice-real-clone-opt-in",
-        "pattern": "^loads\\ the\\ multi\\-gigabyte\\ model:\\ a\\ real\\-engine\\ test,\\ never\\ routine;\\ it\\ runs\\ only\\ under\\ a\\ Phase\\ 1A\\-2\\ admission\\ \\(ACT_OMNIVOICE_P1_REAL\\ alone\\ grants\\ nothing\\)$",
+        "pattern": "^loads\\ the\\ multi\\-gigabyte\\ model:\\ a\\ real\\-engine\\ test,\\ never\\ routine;\\ it\\ runs\\ only\\ in\\ a\\ gate\\ full\\ run\\ \\(ACT_OMNIVOICE_P1_REAL\\ alone\\ grants\\ nothing\\)$",
         "max": 1,
-        "why": "v0.8.0, reason renamed in v0.8.2 Phase 1A-1: the one routine skip of files/tests/test_omnivoice_phase1.py::test_real_clone_proof, the only test with this reason. It loads the multi-gigabyte OmniVoice model; it is declared real-engine (ACT_EFFECTS), never part of a routine plan, and runs only under a Phase 1A-2 admission: the ambient ACT_OMNIVOICE_P1_REAL opt-in is scrubbed and grants nothing. This skip is evidence of nothing: the real clone is proven only by an admitted run and by the release qualification and owner listening that coverage.json lists as release-pending for OmniVoice."
+        "why": "v0.8.0, reason renamed in v0.8.2 Phase 1A-1: the one routine skip of files/tests/test_omnivoice_phase1.py::test_real_clone_proof, the only test with this reason. It loads the multi-gigabyte OmniVoice model; it is declared real-engine (ACT_EFFECTS), never part of a routine plan, and runs only under a Phase 1A-2 admission: the ambient ACT_OMNIVOICE_P1_REAL opt-in is scrubbed and grants nothing. This skip is evidence of nothing: the real clone is proven only by an admitted run and by the release qualification and owner listening that coverage.json lists as release-pending for OmniVoice. v0.9.0 P01-A: the reason now says the test runs only in a gate full run (admission retired; routine_effects.admitted grants a full run's declared effects)."
       },
       {
         "id": "native-macos-p1a",
@@ -567,64 +268,9 @@
         "pattern": "^this macOS simulation imports fcntl, which only POSIX has$",
         "max": 8,
         "why": "v0.8.1 Checkpoint F1: 8 tests in test_omnivoice_synth.py (7) and test_omnivoice_reference.py (1) that simulate a Mac by setting the platform to darwin; the code under test then takes a real fcntl lock, and Windows has no fcntl module. Faking one would hide the lock these tests are about (Checkpoint D), so they are skipped here and run for real on the Mac (135 passed there in Checkpoint E, Handoff)."
-      },
-      {
-        "id": "a5m-posix-stage-darwin-only",
-        "max": 29,
-        "pattern": "\\A(the POSIX stage (handoff|accounting|recovery) is macOS's \\(A5\\-M\\)|POSIX accounting \\(Revision 47\\))\\Z",
-        "nodeids": [
-          "files/tests/test_heavyweight_admission.py::test_a_registered_detachment_is_inside_its_stage_and_an_unregistered_one_is_not[registered]",
-          "files/tests/test_heavyweight_admission.py::test_a_registered_detachment_is_inside_its_stage_and_an_unregistered_one_is_not[unregistered]",
-          "files/tests/test_heavyweight_admission.py::test_posix_recovery_refuses_while_a_recorded_stage_still_holds_a_process_and_never_touches_a_bystander",
-          "files/tests/test_heavyweight_admission.py::test_posix_cleanup_is_verified_only_with_complete_confirmed_accounting[None-None]",
-          "files/tests/test_heavyweight_admission.py::test_posix_cleanup_is_verified_only_with_complete_confirmed_accounting[doubt-ownership doubts]",
-          "files/tests/test_heavyweight_admission.py::test_posix_cleanup_is_verified_only_with_complete_confirmed_accounting[census-census was not complete]",
-          "files/tests/test_heavyweight_admission.py::test_posix_cleanup_is_verified_only_with_complete_confirmed_accounting[unretired-was not confirmed ended]",
-          "files/tests/test_heavyweight_admission.py::test_posix_cleanup_is_verified_only_with_complete_confirmed_accounting[unregistered-never reached a registration]",
-          "files/tests/test_heavyweight_admission.py::test_posix_cleanup_is_verified_only_with_complete_confirmed_accounting[job-Job Object fact]",
-          "files/tests/test_heavyweight_admission.py::test_posix_cleanup_is_verified_only_with_complete_confirmed_accounting[foreign-not a POSIX stage]",
-          "files/tests/test_heavyweight_admission.py::test_posix_cleanup_is_verified_only_with_complete_confirmed_accounting[revision-47-not a POSIX stage]",
-          "files/tests/test_heavyweight_admission.py::test_posix_cleanup_is_verified_only_with_complete_confirmed_accounting[other-coalition-coalition and boot]",
-          "files/tests/test_heavyweight_admission.py::test_posix_cleanup_is_verified_only_with_complete_confirmed_accounting[other-boot-coalition and boot]",
-          "files/tests/test_heavyweight_admission.py::test_the_pre_effect_handoff_releases_only_an_acknowledged_registered_identity",
-          "files/tests/test_heavyweight_admission.py::test_a_refused_or_unanswered_handoff_never_runs_the_child_and_never_reads_clean[substituted-identity]",
-          "files/tests/test_heavyweight_admission.py::test_a_refused_or_unanswered_handoff_never_runs_the_child_and_never_reads_clean[record-fails]",
-          "files/tests/test_heavyweight_admission.py::test_a_refused_or_unanswered_handoff_never_runs_the_child_and_never_reads_clean[no-observer]",
-          "files/tests/test_heavyweight_admission.py::test_a_refused_or_unanswered_handoff_never_runs_the_child_and_never_reads_clean[child-dies]",
-          "files/tests/test_heavyweight_admission.py::test_a_kill_request_is_never_counted_as_an_end",
-          "files/tests/test_heavyweight_admission.py::test_an_unreadable_owned_or_uncertain_process_is_never_accounted_as_ended_or_absent[kinfo]",
-          "files/tests/test_heavyweight_admission.py::test_an_unreadable_owned_or_uncertain_process_is_never_accounted_as_ended_or_absent[bsdinfo]",
-          "files/tests/test_heavyweight_admission.py::test_an_unreadable_owned_or_uncertain_process_is_never_accounted_as_ended_or_absent[coalition]",
-          "files/tests/test_heavyweight_admission.py::test_posix_recovery_never_reads_an_unreadable_recorded_leader_as_gone",
-          "files/tests/test_heavyweight_admission.py::test_interrupted_recovery_refuses_while_an_unregistered_descendant_of_the_stage_survives",
-          "files/tests/test_heavyweight_admission.py::test_posix_recovery_findings_keep_this_boots_doubts_and_resolve_only_an_earlier_boots",
-          "files/tests/test_heavyweight_admission.py::test_an_observation_tells_running_exited_reused_and_unknown_apart",
-          "files/tests/test_heavyweight_admission.py::test_a_recycled_session_number_is_never_owned_or_signalled",
-          "files/tests/test_heavyweight_admission.py::test_posix_cleanup_never_outlasts_the_admitted_reserve_and_an_exhausted_budget_is_never_clean",
-          "files/tests/test_heavyweight_admission.py::test_a_failed_census_still_ends_known_identities_only_within_the_shared_cleanup_deadline"
-        ],
-        "why": "v0.8.2 Revision 50, owner-approved exact scope (Revision 49 Decision B). These 29 events are the macOS A5-M POSIX stage tests of test_heavyweight_admission.py: 13 Darwin-only functions (19 events) whose reasons say the POSIX stage handoff, accounting or recovery is macOS's (A5-M), and the one skipif(WINDOWS) function with 10 parameters, reason POSIX accounting (Revision 47). They exercise the POSIX session observer, launchd adoption, coalitions, kernel start times and the shared POSIX cleanup deadline, none of which exist on Windows; Windows owns a stage with a Job Object, and every Windows admission, Job Object, lifecycle and recovery test of the module still runs. Exact node IDs and reasons, at most 29 events, win32 only; they run natively on macOS."
       }
     ],
     "darwin": [
-      {
-        "id": "fresh-windows-qualification-contract",
-        "max": 10,
-        "pattern": "\\Athe fresh-windows qualification is Windows-only\\Z",
-        "nodeids": [
-          "files/tests/test_launch_crash_detection.py::test_a_process_that_cannot_be_ended_is_skipped_not_fatal",
-          "files/tests/test_launch_crash_detection.py::test_an_image_is_inside_the_copy_only_when_it_is_really_inside_it",
-          "files/tests/test_launch_crash_detection.py::test_descendants_include_the_real_interpreter_behind_the_venv_launcher_and_nothing_else",
-          "files/tests/test_launch_crash_detection.py::test_no_other_window_is_ever_a_candidate_for_close[descendant-outside-the-copy]",
-          "files/tests/test_launch_crash_detection.py::test_no_other_window_is_ever_a_candidate_for_close[not-a-tk-window]",
-          "files/tests/test_launch_crash_detection.py::test_no_other_window_is_ever_a_candidate_for_close[only-the-production-window]",
-          "files/tests/test_launch_crash_detection.py::test_no_other_window_is_ever_a_candidate_for_close[owned-popup]",
-          "files/tests/test_launch_crash_detection.py::test_stopping_the_launch_ends_only_its_own_processes_deepest_first",
-          "files/tests/test_launch_crash_detection.py::test_the_qualification_runner_starts_no_pythonw_and_uses_the_launchers_creation_flag",
-          "files/tests/test_launch_crash_detection.py::test_the_window_is_the_one_of_the_interpreter_inside_this_copy_below_the_started_process"
-        ],
-        "why": "Phase 9A owner-approved scope. These ten tests cover the fresh-windows runner's creation flag and ownership of Windows interpreter descendants, Tk HWNDs, and process termination. Their common fixture skips before loading that runner off Windows. The rule leaves the Windows checks and the separate native macOS qualification required."
-      },
       {
         "id": "windows-dialog-containment",
         "max": 9,
@@ -964,14 +610,10 @@
       },
       {
         "id": "windows-gate-harness",
-        "max": 108,
+        "max": 104,
         "pattern": "^(the\\ benchmark\\ harness\\ accounts\\ through\\ Windows\\ Job\\ Objects|Windows\\ behaviour|a\\ Windows\\ desktop|a\\ Windows\\ named\\ mutex|console\\ hosts\\ and\\ Job\\ Objects\\ are\\ Windows)$",
-        "why": "The Windows verification gate's own adapters (Job Objects, the native desktop, the named-mutex lease, console hosts). The macOS gate's counterparts are its darwin preflight and the in-process journey driver (adapters/macos).",
+        "why": "The Windows verification gate's own adapters (Job Objects, the native desktop, the named-mutex lease, console hosts). The macOS gate's counterparts are its darwin preflight and the in-process journey driver (adapters/macos). v0.9.0 P01-A: 4 node IDs of the retired heavyweight-admission self-tests (test_heavyweight_admission.py) left with that module; max lowered by the same number.",
         "nodeids": [
-          "files/tests/test_heavyweight_admission.py::test_a_junction_on_the_control_path_refuses",
-          "files/tests/test_heavyweight_admission.py::test_a_squatted_lock_name_is_refused_never_used",
-          "files/tests/test_heavyweight_admission.py::test_an_abandoned_lock_is_seen_as_abandoned_by_a_later_holder_and_still_refused_while_an_attempt_is_unresolved",
-          "files/tests/test_heavyweight_admission.py::test_recovery_refuses_while_a_recorded_stage_job_still_holds_a_process_and_never_touches_a_bystander",
           "files/tests/test_native_acceptance.py::test_a_pictures_rectangle_is_tested_closely_and_to_its_far_edges[rectangle0]",
           "files/tests/test_native_acceptance.py::test_a_pictures_rectangle_is_tested_closely_and_to_its_far_edges[rectangle1]",
           "files/tests/test_native_acceptance.py::test_a_pictures_rectangle_is_tested_closely_and_to_its_far_edges[rectangle2]",
@@ -1207,9 +849,9 @@
       },
       {
         "id": "kokoro-p2-real-opt-in",
-        "pattern": "^loads\\ the\\ Kokoro\\ model:\\ a\\ real\\-engine\\ test,\\ never\\ routine;\\ it\\ runs\\ only\\ under\\ a\\ Phase\\ 1A\\-2\\ admission\\ \\(ACT_KOKORO_P2_REAL\\ alone\\ grants\\ nothing\\)$",
+        "pattern": "^loads\\ the\\ Kokoro\\ model:\\ a\\ real\\-engine\\ test,\\ never\\ routine;\\ it\\ runs\\ only\\ in\\ a\\ gate\\ full\\ run\\ \\(ACT_KOKORO_P2_REAL\\ alone\\ grants\\ nothing\\)$",
         "max": 12,
-        "why": "v0.8.x P2, reason renamed in v0.8.2 Phase 1A-1: the routine skip of every test in files/tests/test_macos_p2_kokoro_real.py, the only file with this reason. They load the Kokoro model and interrupt real inference; the module is declared real-engine (ACT_EFFECTS), never part of a routine plan, and runs only under a Phase 1A-2 admission: the ambient ACT_KOKORO_P2_REAL opt-in is scrubbed and grants nothing. This skip is evidence of nothing: their results are the opted-in P2 runs recorded in the Handoff.",
+        "why": "v0.8.x P2, reason renamed in v0.8.2 Phase 1A-1: the routine skip of every test in files/tests/test_macos_p2_kokoro_real.py, the only file with this reason. They load the Kokoro model and interrupt real inference; the module is declared real-engine (ACT_EFFECTS), never part of a routine plan, and runs only under a Phase 1A-2 admission: the ambient ACT_KOKORO_P2_REAL opt-in is scrubbed and grants nothing. This skip is evidence of nothing: their results are the opted-in P2 runs recorded in the Handoff. v0.9.0 P01-A: the reason now says the test runs only in a gate full run (admission retired; routine_effects.admitted grants a full run's declared effects).",
         "nodeids": [
           "files/tests/test_macos_p2_kokoro_real.py::test_cx1_cancel_mid_inference_of_a_3000_character_chunk_stops_within_2s_and_cx7_the_next_run_cold_loads",
           "files/tests/test_macos_p2_kokoro_real.py::test_cx6_pause_at_the_file_boundary_then_cancel_while_paused",
@@ -1326,8 +968,8 @@
       },
       {
         "id": "omnivoice-real-clone-opt-in",
-        "pattern": "^(loads\\ the\\ multi\\-gigabyte\\ model:\\ a\\ real\\-engine\\ test,\\ never\\ routine;\\ it\\ runs\\ only\\ under\\ a\\ Phase\\ 1A\\-2\\ admission\\ \\(ACT_OMNIVOICE_P1_REAL\\ alone\\ grants\\ nothing\\))$",
-        "why": "v0.8.2 Revision 51: test_omnivoice_phase1.py's real clone proof; its marker is decided at collection, where no node is admitted, so it reports skipped in every run including the full one. Mirrors win32's rule.",
+        "pattern": "^(loads\\ the\\ multi\\-gigabyte\\ model:\\ a\\ real\\-engine\\ test,\\ never\\ routine;\\ it\\ runs\\ only\\ in\\ a\\ gate\\ full\\ run\\ \\(ACT_OMNIVOICE_P1_REAL\\ alone\\ grants\\ nothing\\))$",
+        "why": "v0.8.2 Revision 51: test_omnivoice_phase1.py's real clone proof; its marker is decided at collection, where no node is admitted, so it reports skipped in every run including the full one. Mirrors win32's rule. v0.9.0 P01-A: the reason now says the test runs only in a gate full run (admission retired; routine_effects.admitted grants a full run's declared effects).",
         "max": 1,
         "nodeids": [
           "files/tests/test_omnivoice_phase1.py::test_real_clone_proof"
@@ -1396,8 +1038,7 @@
         "files/tests/test_surface_discovery.py",
         "files/tests/test_verification_coverage.py",
         "files/tests/test_verification_gate_contract.py",
-        "files/tests/test_verify_evidence.py",
-        "files/tests/test_verify_guarded.py"
+        "files/tests/test_verify_evidence.py"
       ],
       "files/dev-work/feature-map/": [
         "files/tests/test_repository_contract.py",
@@ -1484,9 +1125,6 @@
       "files/dev-work/verification-gate/coverage.json": [
         "json-validity"
       ],
-      "files/tests/guarded_groups.json": [
-        "json-validity"
-      ],
       "config.toml": [
         "config"
       ],
@@ -1516,7 +1154,7 @@
       },
       "Setup_and_Run-audiobook-creation-tool.bat": {
         "kind": "qualification",
-        "why": "the Windows launcher: a fresh-windows qualification is owed"
+        "why": "the Windows launcher: a native Windows setup-and-launch check of an extracted copy is owed (Application-First)"
       },
       "Setup_and_Run-audiobook-creation-tool.command": {
         "kind": "platform",
@@ -1551,13 +1189,11 @@
       "files/tests/conftest.py": [
         "files/tests/test_suite_isolation.py",
         "files/tests/test_routine_guard.py",
-        "files/tests/test_verify_guarded.py",
         "files/tests/test_application_source_boundary.py"
       ],
       "files/tests/routine_effects.py": [
         "files/tests/test_suite_isolation.py",
         "files/tests/test_routine_guard.py",
-        "files/tests/test_verify_guarded.py",
         "files/tests/test_application_source_boundary.py"
       ],
       "files/tests/routine_recipes/scripted_acceptance_runner.py": [
@@ -1573,46 +1209,29 @@
         "files/tests/test_routine_guard.py",
         "files/tests/test_verify_evidence.py"
       ],
-      "files/tests/guarded_pytest.py": [
-        "files/tests/test_suite_isolation.py",
-        "files/tests/test_routine_guard.py",
-        "files/tests/test_verify_guarded.py",
-        "files/tests/test_application_source_boundary.py"
-      ],
       "files/tests/write_tripwire.py": [
         "files/tests/test_suite_isolation.py",
         "files/tests/test_routine_guard.py",
-        "files/tests/test_verify_guarded.py",
         "files/tests/test_application_source_boundary.py"
       ],
       "files/tests/gate_session_probe.py": [
         "files/tests/test_suite_isolation.py",
         "files/tests/test_routine_guard.py",
-        "files/tests/test_verify_guarded.py",
         "files/tests/test_application_source_boundary.py"
       ],
       "files/tests/cache_sandbox.py": [
         "files/tests/test_suite_isolation.py",
         "files/tests/test_routine_guard.py",
-        "files/tests/test_verify_guarded.py",
         "files/tests/test_application_source_boundary.py"
       ],
       "files/tests/tk_gate.py": [
         "files/tests/test_suite_isolation.py",
         "files/tests/test_routine_guard.py",
-        "files/tests/test_verify_guarded.py",
         "files/tests/test_application_source_boundary.py"
       ],
       "files/tests/source_probe.py": [
         "files/tests/test_suite_isolation.py",
         "files/tests/test_routine_guard.py",
-        "files/tests/test_verify_guarded.py",
-        "files/tests/test_application_source_boundary.py"
-      ],
-      "files/tests/guarded_groups.json": [
-        "files/tests/test_suite_isolation.py",
-        "files/tests/test_routine_guard.py",
-        "files/tests/test_verify_guarded.py",
         "files/tests/test_application_source_boundary.py"
       ]
     },
@@ -1635,7 +1254,7 @@
       },
       {
         "id": "json-validity",
-        "what": "verification.json, coverage.json and guarded_groups.json parse; config.toml parses"
+        "what": "verification.json and coverage.json parse; config.toml parses"
       },
       {
         "id": "deps",
@@ -1746,10 +1365,9 @@
         "real-app-launch"
       ],
       "routine": "data-only",
-      "why": "the gate: focused --test is routine; full, qualification and journeys need the owner's authorization (Phase 1A-2 admission). A routine test may start only its readers",
+      "why": "the gate: focused --test is routine; full, qualification and journeys are deliberate agent runs, refused under routine verification. A routine test may start only its readers",
       "data_only": [
         "--status",
-        "--evidence",
         "--audit-scratch",
         "--plan"
       ]
@@ -1761,7 +1379,7 @@
         "real-app-launch"
       ],
       "routine": "data-only",
-      "why": "the native acceptance runner: real input into real application windows; --list is data-only (Phase 1A-2 admission)",
+      "why": "the native acceptance runner: real input into real application windows; --list is data-only",
       "data_only": [
         "--list"
       ]
@@ -1773,7 +1391,7 @@
         "real-app-launch"
       ],
       "routine": "refused",
-      "why": "a child of the acceptance runner: starts the real application (Phase 1A-2 admission)"
+      "why": "a child of the acceptance runner: starts the real application"
     },
     "files/dev-work/verification-gate/adapters/macos/setup_launcher.py": {
       "class": "active",
@@ -1782,7 +1400,7 @@
         "real-app-launch"
       ],
       "routine": "refused",
-      "why": "a child of the acceptance runner: starts the real first-run setup window (Phase 1A-2 admission)"
+      "why": "a child of the acceptance runner: starts the real first-run setup window"
     },
     "files/dev-work/verification-gate/adapters/macos/control_target.py": {
       "class": "active",
@@ -1791,7 +1409,7 @@
         "real-app-launch"
       ],
       "routine": "refused",
-      "why": "a child of the acceptance runner: the control target that real native input drives (Phase 1A-2 admission)"
+      "why": "a child of the acceptance runner: the control target that real native input drives"
     },
     "files/dev-work/verification-gate/adapters/windows/app_launcher.py": {
       "class": "active",
@@ -1800,7 +1418,7 @@
         "real-app-launch"
       ],
       "routine": "refused",
-      "why": "a child of the acceptance runner: starts the real application (Phase 1A-2 admission)"
+      "why": "a child of the acceptance runner: starts the real application"
     },
     "files/dev-work/verification-gate/adapters/windows/setup_launcher.py": {
       "class": "active",
@@ -1809,7 +1427,7 @@
         "real-app-launch"
       ],
       "routine": "refused",
-      "why": "a child of the acceptance runner: starts the real first-run setup window (Phase 1A-2 admission)"
+      "why": "a child of the acceptance runner: starts the real first-run setup window"
     },
     "files/dev-work/verification-gate/adapters/windows/control_target.py": {
       "class": "active",
@@ -1818,7 +1436,7 @@
         "real-app-launch"
       ],
       "routine": "refused",
-      "why": "a child of the acceptance runner: the control target that real native input drives (Phase 1A-2 admission)"
+      "why": "a child of the acceptance runner: the control target that real native input drives"
     },
     "files/dev-work/verification-gate/adapters/windows/containment.py": {
       "class": "active",
@@ -1831,23 +1449,11 @@
         "--probe"
       ]
     },
-    "files/dev-work/verification-gate/helpers/derive_expectation.py": {
-      "class": "support",
-      "effects": [],
-      "routine": "bounded",
-      "why": "v0.8.2 Phase 9B-1U: the isolated expectation driver; the gate runs it from blob-verified bytes on extracted candidate metadata (starts nothing, writes nothing). Classified in Phase 9B-2, where test_every_executable_verification_entrypoint_is_classified found it unclassified"
-    },
-    "files/dev-work/verification-gate/helpers/posix_hold.py": {
-      "class": "support",
-      "effects": [],
-      "routine": "bounded",
-      "why": "v0.8.2 Revision 47 (A5-M): the pre-effect barrier of an admitted POSIX stage or registered detachment. It only reads one byte from its supervisor's pipe and then execs the program it was given; end of file ends it unrun. It adds no effect of its own: whatever it execs is judged as itself"
-    },
     "files/dev-work/verification-gate/helpers/inventory.py": {
       "class": "maintained",
       "effects": [],
       "routine": "bounded",
-      "why": "the inventory reader; its restamp rewrites coverage.json and is the owner's reviewed act, never part of a verification run (Phase 1B retires it)"
+      "why": "the inventory reader (read-only; the per-file review stamps and restamp were retired in v0.9.0 P01-A)"
     },
     "files/dev-work/verification-gate/qualification/edge_low_memory.py": {
       "class": "active",
@@ -1857,34 +1463,6 @@
       ],
       "routine": "refused",
       "why": "qualification edge-low-memory: real Edge speech through the real TTS panel"
-    },
-    "files/dev-work/verification-gate/qualification/optional_engines.py": {
-      "class": "active",
-      "effects": [
-        "real-engine",
-        "real-app-launch"
-      ],
-      "routine": "refused",
-      "why": "qualification optional-engines: real local-engine synthesis"
-    },
-    "files/dev-work/verification-gate/qualification/fresh_windows.py": {
-      "class": "active",
-      "effects": [
-        "install",
-        "external-network",
-        "real-app-launch"
-      ],
-      "routine": "refused",
-      "why": "qualification fresh-windows: a real first-run install of an extracted copy"
-    },
-    "files/dev-work/verification-gate/qualification/fresh_copy.py": {
-      "class": "active",
-      "effects": [
-        "install",
-        "real-app-launch"
-      ],
-      "routine": "refused",
-      "why": "a child of fresh_windows.py: one real setup action in the copy"
     },
     "files/dev-work/verification-gate/qualification/panel_run.py": {
       "class": "active",
@@ -1992,7 +1570,7 @@
         "external-network"
       ],
       "routine": "refused",
-      "why": "P2 Edge and Kokoro qualification on macOS (Phase 1A-2 admission)"
+      "why": "P2 Edge and Kokoro qualification on macOS"
     },
     "files/dev-tools/macos_p4a_omnivoice.py": {
       "class": "obsolete",
@@ -2026,7 +1604,7 @@
         "real-engine"
       ],
       "routine": "refused",
-      "why": "P4B qualification of the installed OmniVoice engine on macOS (Phase 1A-2 admission)"
+      "why": "P4B qualification of the installed OmniVoice engine on macOS"
     },
     "files/dev-tools/omnivoice_p1.py": {
       "class": "obsolete",
@@ -2049,7 +1627,7 @@
         "real-engine"
       ],
       "routine": "refused",
-      "why": "v0.8.0 Phase 4 owner listening pack and real-engine checks (Phase 1A-2 admission)"
+      "why": "v0.8.0 Phase 4 owner listening pack and real-engine checks"
     },
     "files/dev-tools/qwen3_calm_experiment.py": {
       "class": "maintained",
@@ -2057,13 +1635,13 @@
         "real-engine"
       ],
       "routine": "refused",
-      "why": "the owner-gated Qwen3 calm-narration experiment (Phase 1A-2 admission)"
+      "why": "the owner-gated Qwen3 calm-narration experiment"
     },
     "files/dev-tools/qwen3_calm_venv_tools.py": {
       "class": "maintained",
       "effects": [],
       "routine": "bounded",
-      "why": "its selfcheck inspects fixed library configuration in the Qwen3 environment without loading a model (the guarded runner's reviewed profile). v0.8.2 simplification: the R3-05 routine selfcheck exception is retired; the installed-library proof (test_qwen3_calm_harness) is a named environment obligation run only where the pinned Qwen3 environment exists, offline, with every cache and config destination (HF_HUB_CACHE, XDG_CONFIG_HOME included) disposable"
+      "why": "its selfcheck inspects fixed library configuration in the Qwen3 environment without loading a model. v0.8.2 simplification: the R3-05 routine selfcheck exception is retired; the installed-library proof (test_qwen3_calm_harness) is a named environment obligation run only where the pinned Qwen3 environment exists, offline, with every cache and config destination (HF_HUB_CACHE, XDG_CONFIG_HOME included) disposable"
     },
     "files/dev-tools/qwen3_calm_worker.py": {
       "class": "maintained",
@@ -2123,7 +1701,7 @@
         "real-engine"
       ],
       "routine": "refused",
-      "why": "the permanent voice previews (owner-gated publication; Phase 1A-2 admission)"
+      "why": "the permanent voice previews (owner-gated publication)"
     },
     "files/dev-tools/xhe_proof.py": {
       "class": "maintained",
@@ -2136,12 +1714,6 @@
       "effects": [],
       "routine": "bounded",
       "why": "the Edge CLI m4b run in its own console inside a kill-on-close job; Edge's network voice is replaced by the test's FLAC parts"
-    },
-    "files/tests/guarded_pytest.py": {
-      "class": "support",
-      "effects": [],
-      "routine": "bounded",
-      "why": "the guarded runner: stricter process, write, network and model guards"
     },
     "files/tests/local_engine_stub.py": {
       "class": "bounded",
@@ -2162,7 +1734,7 @@
         "real-app-launch"
       ],
       "routine": "refused",
-      "why": "the real launcher window for the macOS P1B containment tests (Phase 1A-2 admission)"
+      "why": "the real launcher window for the macOS P1B containment tests"
     },
     "files/tests/manual_plan3_harness.py": {
       "class": "maintained",
@@ -2845,8 +2417,8 @@
           "files/tests/test_child_ownership.py",
           "files/tests/test_macos_foundation.py"
         ],
-        "qualification": "fresh-macos",
-        "why": "v0.8.0 P5-G (owner-approved exception): the journey's subject is Windows' own installation-path limit. Production bootstrap.install_path_problem returns no problem on any system but Windows, so a Mac has no refusal to show, and the journey must not fabricate one. The Windows journey and its behaviour are unchanged and still required on Windows. This exception covers this one scenario only (helpers/acceptance_report.DARWIN_NA_SCOPE); every other setup scenario is an automated counterpart. macOS installation, repair and recovery stay with the mandatory fresh-macos qualification (D9b, REAL CLEAN at P7c), which this entry keeps."
+        "qualification": "macos-installation",
+        "why": "v0.8.0 P5-G (owner-approved exception): the journey's subject is Windows' own installation-path limit. Production bootstrap.install_path_problem returns no problem on any system but Windows, so a Mac has no refusal to show, and the journey must not fabricate one. The Windows journey and its behaviour are unchanged and still required on Windows. This exception covers this one scenario only (helpers/acceptance_report.DARWIN_NA_SCOPE); every other setup scenario is an automated counterpart. macOS installation, repair and recovery stay with the mandatory macos-installation check, which this entry keeps: a real installation of the packaged archive verified natively on a Mac (v0.9.0 P01-A replaced the retired fresh-macos procedure with it; D9b)."
       },
       "setup.first-run-choices-and-cancel": {
         "class": "automated",
@@ -2864,8 +2436,8 @@
           "files/tests/test_child_ownership.py",
           "files/tests/test_macos_foundation.py"
         ],
-        "qualification": "fresh-macos",
-        "why": "v0.8.0 P5-F/P5-F-R1: the macOS counterpart runs the real first-run window (bootstrap.run_with_gui, journeys/setup.py first_run_cancel_macos, adapters/macos/setup_launcher.py) on a disposable copy and the app's own base Python, held first to an isolation preflight computed by the copy's own code (helpers/first_run_journey.py: nothing is launched unless the copy's root, every folder setup writes and its interpreter are right and the copy holds no link) and judged on: exactly Kokoro (ticked, up to 344.7 MB) then OmniVoice (unticked, up to 3.5 GB) with the licensing text and no other engine; all four checkbox states exercised and restored by Tk press and release events; every label given the room its text asks for at 660x600, 700x640, 760x680 and 900x700; Cancel before Begin Setup with exit status 2; no child, folder, launch, connection or install; nothing left running; the copy byte-identical; a bystander installation and the real checkout unchanged. Its evidence is journey checks and real pictures; dialog-contract is not named because Cancel before Begin Setup answers no file or folder dialog. The first native run FAILED on a real clipped licence line (bootstrap wrap margin 48), which was corrected in production (62) before this entry passed. A real base installation stays with fresh-macos."
+        "qualification": "macos-installation",
+        "why": "v0.8.0 P5-F/P5-F-R1: the macOS counterpart runs the real first-run window (bootstrap.run_with_gui, journeys/setup.py first_run_cancel_macos, adapters/macos/setup_launcher.py) on a disposable copy and the app's own base Python, held first to an isolation preflight computed by the copy's own code (helpers/first_run_journey.py: nothing is launched unless the copy's root, every folder setup writes and its interpreter are right and the copy holds no link) and judged on: exactly Kokoro (ticked, up to 344.7 MB) then OmniVoice (unticked, up to 3.5 GB) with the licensing text and no other engine; all four checkbox states exercised and restored by Tk press and release events; every label given the room its text asks for at 660x600, 700x640, 760x680 and 900x700; Cancel before Begin Setup with exit status 2; no child, folder, launch, connection or install; nothing left running; the copy byte-identical; a bystander installation and the real checkout unchanged. Its evidence is journey checks and real pictures; dialog-contract is not named because Cancel before Begin Setup answers no file or folder dialog. The first native run FAILED on a real clipped licence line (bootstrap wrap margin 48), which was corrected in production (62) before this entry passed. A real base installation stays with the macos-installation check (formerly fresh-macos)."
       },
       "setup.clear-downloaded-data": {
         "class": "automated",
@@ -2882,8 +2454,8 @@
           "files/tests/test_child_ownership.py",
           "files/tests/test_macos_foundation.py"
         ],
-        "qualification": "fresh-macos",
-        "why": "v0.8.0 P5-E: the macOS counterpart runs the real application on a disposable copy in a Mac's layout (journeys/setup.py, clear_downloaded_data_macos), held first to an isolation preflight computed by the copy's own code (helpers/cleanup_journey.py: nothing is launched unless every target, the state folder and the helper are the copy's, the helper's interpreter outside the copy and every cleanup target, and no link but the two seeded) and judged on byte-level digests: only the ticked items removed, the engine lease's empty locks the only new files, a bystander installation, the links' sentinel and the real checkout unchanged, the real helper identified by its acknowledgement, spawn record and command line. Its evidence is journey checks and real pictures; dialog-contract is not named because the journey answers no file or folder dialog (its confirmation is the application's own window, checked by the journey). The real downloaded-data cleanup of an installation stays with fresh-macos."
+        "qualification": "macos-installation",
+        "why": "v0.8.0 P5-E: the macOS counterpart runs the real application on a disposable copy in a Mac's layout (journeys/setup.py, clear_downloaded_data_macos), held first to an isolation preflight computed by the copy's own code (helpers/cleanup_journey.py: nothing is launched unless every target, the state folder and the helper are the copy's, the helper's interpreter outside the copy and every cleanup target, and no link but the two seeded) and judged on byte-level digests: only the ticked items removed, the engine lease's empty locks the only new files, a bystander installation, the links' sentinel and the real checkout unchanged, the real helper identified by its acknowledgement, spawn record and command line. Its evidence is journey checks and real pictures; dialog-contract is not named because the journey answers no file or folder dialog (its confirmation is the application's own window, checked by the journey). The real downloaded-data cleanup of an installation stays with the macos-installation check (formerly fresh-macos)."
       },
       "tts.kokoro-local": {
         "class": "automated",
@@ -2897,28 +2469,9 @@
         ]
       }
     },
-    "darwin_about": "v0.8.x P1B (plan 14.3, MAC-045, D9), revised by the owner's P1B closeout instruction of 2026-11-15: every required scenario and the optional one, exactly one class each. automated: the same journey run by the in-process macOS driver (adapters/macos: real panels, real media, real FFmpeg, acts through Tk, file and message dialogs answered by in-process stand-ins that record the options the application gave them), judged on the evidence its 'evidence' list names (helpers/acceptance_report.DARWIN_EVIDENCE: journey-checks, real-screenshots -- the window server's picture of the application's own window at this run's SHA, PASS on helpers/visual_review.py -- and dialog-contract). No owner signature stands in for an automated check. The real NSOpenPanel and NSAlert are the darwin scenario macos-native-dialogs; what no automation can reach without a privacy grant is listed in darwin_p1b as BLOCKED with the grant it needs. pending_phase: mapped but not yet runnable on macOS, reported NOT RUN until that phase. not-applicable: only a test of the Windows input harness itself (reason windows-input-harness, control.* only), or the one journey whose subject is Windows' own installation-path limit (reason windows-only-installation-path-limit, setup.first-run-refuses-a-folder-too-deep only, keeping fresh-macos; owner P5-G exception 2026-11-18), each with an owner-reviewed reason id (helpers/acceptance_report.DARWIN_NA_SCOPE). A darwin acceptance stage fails on an unmapped scenario, a failed automated counterpart, missing or failed evidence, or a NOT RUN required scenario; it is never a blanket NOT APPLICABLE."
+    "darwin_about": "v0.8.x P1B (plan 14.3, MAC-045, D9), revised by the owner's P1B closeout instruction of 2026-11-15: every required scenario and the optional one, exactly one class each. automated: the same journey run by the in-process macOS driver (adapters/macos: real panels, real media, real FFmpeg, acts through Tk, file and message dialogs answered by in-process stand-ins that record the options the application gave them), judged on the evidence its 'evidence' list names (helpers/acceptance_report.DARWIN_EVIDENCE: journey-checks, real-screenshots -- the window server's picture of the application's own window at this run's SHA, PASS on helpers/visual_review.py -- and dialog-contract). No owner signature stands in for an automated check. The real NSOpenPanel and NSAlert are the darwin scenario macos-native-dialogs; what no automation can reach without a privacy grant is listed in darwin_p1b as BLOCKED with the grant it needs. pending_phase: mapped but not yet runnable on macOS, reported NOT RUN until that phase. not-applicable: only a test of the Windows input harness itself (reason windows-input-harness, control.* only), or the one journey whose subject is Windows' own installation-path limit (reason windows-only-installation-path-limit, setup.first-run-refuses-a-folder-too-deep only, keeping the macos-installation check; owner P5-G exception 2026-11-18), each with an owner-reviewed reason id (helpers/acceptance_report.DARWIN_NA_SCOPE). A darwin acceptance stage fails on an unmapped scenario, a failed automated counterpart, missing or failed evidence, or a NOT RUN required scenario; it is never a blanket NOT APPLICABLE."
   },
   "darwin_scenarios": {
-    "fresh-macos": {
-      "phase": "P1B (contract and procedure); P6a rehearsal; P7c REAL CLEAN",
-      "network": [
-        "online-setup"
-      ],
-      "procedure": "files/dev-work/verification-gate/qualification/fresh_macos_procedure.md",
-      "detail": "The packaged archive extracted fresh (quarantined, as a download is), stage 0, the first run, all six tools opened, the .venv damaged and repaired, the app relaunched, an install interrupted and recovered. Mandatory (D9b); its automation is optional. Without a runner it is satisfied only by the owner's run of the written procedure with signed evidence naming the candidate SHA, and its verdict carries its evidence class: SIMULATED, P6a rehearsal or REAL CLEAN (P7c needs REAL CLEAN). A missing run is NOT RUN and blocks publication.",
-      "evidence_classes": [
-        "SIMULATED",
-        "P6a-rehearsal",
-        "REAL CLEAN"
-      ],
-      "effects": [
-        "install",
-        "external-network",
-        "real-app-launch",
-        "native-desktop"
-      ]
-    },
     "macos-native-dialogs": {
       "phase": "P1B",
       "network": [],
@@ -2998,117 +2551,6 @@
         "native-desktop",
         "real-app-launch"
       ]
-    }
-  },
-  "darwin_p1b": {
-    "about": "The P1B acceptance ledger after the owner's revised instruction of 2026-11-15: every requirement of the former owner checklist (files/dev-work/macos-acceptance/P1B-owner-checklist.md, kept as history) and of the closeout, with the evidence that decides it. verify.py --evidence reads it. Statuses: AUTOMATED PASS, AUTOMATED FAIL, BLOCKED, OWNER VISUAL ACCEPTANCE, APPROVED P1B EXCEPTION (an owner-approved exception: the behaviour stays UNVERIFIED, is never a pass, and relaxes no other requirement), NOT RUN -- LATER PHASE, NOT APPLICABLE -- JUSTIFIED, plus NEEDS RERUN and NOT RUN for evidence a change invalidated or that never ran, and NEEDS RE-REVIEW when application code changed after the owner's visual look. A requirement with no evidence is never a pass.",
-    "owner_visual_record": "files/dev-work/macos-acceptance/evidence/{sha}/owner-visual-acceptance.json",
-    "requirements": [
-      {
-        "id": "five-tools-journeys",
-        "kind": "journeys",
-        "what": "The 38 runnable darwin journeys: real panels, real media, outputs, metadata, chapters, errors, cancel, shutdown, real pictures",
-        "journeys": "automated-now"
-      },
-      {
-        "id": "p1b-suites",
-        "kind": "tests",
-        "what": "The P1B native suites: platform, containment (KX-1..KX-9, KX-3 signals), GUI containment, filesystem (UTF-8/NFC/NFD, exFAT, read-only, full volume), publication cancel (CX-8), main thread (MAC-032), the darwin gate and its negative controls",
-        "tests": [
-          "files/tests/test_macos_p1b_platform.py",
-          "files/tests/test_macos_p1b_containment.py",
-          "files/tests/test_macos_p1b_gui_containment.py",
-          "files/tests/test_macos_p1b_filesystem.py",
-          "files/tests/test_macos_p1b_publication_cancel.py",
-          "files/tests/test_macos_p1b_mainthread.py",
-          "files/tests/test_macos_p1b_gate.py",
-          "files/tests/test_macos_p1b_closeout_gate.py",
-          "files/tests/test_ffmpeg_cancel.py",
-          "files/tests/test_metadata_remux_cancel.py"
-        ]
-      },
-      {
-        "id": "downloads-regression",
-        "kind": "tests",
-        "what": "The 2026-11-15 Downloads incident cannot recur: a stale or different cached configuration, or a process-shared one, is refused before anything is created",
-        "tests": [
-          "files/tests/test_macos_p1b_output_guard.py",
-          "files/tests/test_macos_p1b_mainthread.py"
-        ]
-      },
-      {
-        "id": "native-dialogs",
-        "kind": "scenario",
-        "scenario": "macos-native-dialogs",
-        "what": "The real NSOpenPanel and NSAlert of the five tools: configuration, Cancel, Return, Escape"
-      },
-      {
-        "id": "visual-pictures",
-        "kind": "scenario",
-        "scenario": "macos-visual",
-        "what": "Real pictures of every panel, Light and Dark, sizes, states, dialogs; machine-reviewed and indexed"
-      },
-      {
-        "id": "kx10",
-        "kind": "scenario",
-        "scenario": "macos-kx10",
-        "what": "Force-Quit-equivalent SIGKILL during a real M4B Maker encode: nothing survives, nothing half-made published, relaunch clean"
-      },
-      {
-        "id": "owner-visual-dark",
-        "kind": "owner-visual",
-        "what": "The owner's own look at the six panels in Dark mode (reported 2026-11-15: accepted, no significant clipping, overlap or layout problem)"
-      },
-      {
-        "id": "native-panel-selection",
-        "kind": "approved-exception",
-        "issue": "ACT72-080",
-        "decided": "2026-11-15 (Decisions.md: P1B final visual remediation and the approved native-picker exception)",
-        "scope": "P1B may close without granting Accessibility or Screen Recording solely to automate a selection inside the native file picker. The selection itself stays UNVERIFIED, never PASS; opening, configuring and cancelling the real NSOpenPanel (native-dialogs) and the in-process returned paths, NFC/NFD names and downstream processing (p1b-suites, five-tools-journeys) keep their own evidence within their tested scope and are not proof of a real selection. No other requirement is relaxed by it.",
-        "revisit": "P5/P7 release qualification (not blanket release approval)",
-        "permission": "Accessibility (to drive) and Screen Recording (to see) for the application hosting the run",
-        "what": "Choosing files or folders inside Apple's NSOpenPanel with a real keyboard or pointer and receiving them through Tk. The panel's browser is drawn by another process (openAndSavePanelService): key events posted to the application do not reach it and its picture comes back without content (measured). Opening, configuring and cancelling the real panel are proved (native-dialogs); the paths a selection yields are proved through the stand-ins with NFC/NFD names (p1b-suites, journeys)."
-      },
-      {
-        "id": "dock-menu-name",
-        "kind": "later-phase",
-        "phase": "P6 packaging",
-        "what": "MAC-042: the Dock and menu bar call the app 'python' with a generic icon (measured); naming is the packaging phase's"
-      },
-      {
-        "id": "terminal-autoclose",
-        "kind": "later-phase",
-        "phase": "P5",
-        "what": "MAC-039: the launching Terminal window closing itself and any Automation prompt belong to the macOS first run (P5)"
-      },
-      {
-        "id": "tts-journeys",
-        "kind": "later-phase",
-        "phase": "P2",
-        "what": "The TTS journeys and both TTS shutdown arms"
-      },
-      {
-        "id": "fresh-macos",
-        "kind": "later-phase",
-        "phase": "P7c",
-        "what": "REAL CLEAN qualification on a clean Mac (D9b); never satisfied by this machine"
-      },
-      {
-        "id": "windows-input-harness",
-        "kind": "not-applicable",
-        "what": "Six control.* scenarios that test the Windows native-input harness itself (windows-input-harness)"
-      }
-    ],
-    "checklist_map": {
-      "macos-checklist:native-dialogs": "native-dialogs (real panels: configuration, Cancel adds nothing, alert Return/Escape) + five-tools-journeys (dialog-contract, results processed, NFC/NFD names through p1b-suites); remainder native-panel-selection: APPROVED P1B EXCEPTION (ACT72-080, unverified)",
-      "macos-checklist:appearance": "visual-pictures (every panel, Light and Dark, reviewed) + owner-visual-dark",
-      "macos-checklist:retina-geometry": "visual-pictures (backing scale 2 recorded per picture, 1120 x 800 minimum and the largest visible size) + five-tools-journeys (launcher.six-tools-at-three-sizes); zoom/full screen/second display not automated (geometry at the sizes above only)",
-      "macos-checklist:scrolling": "five-tools-journeys (maker.wheel-over-a-long-book, the wheel and <TouchpadScroll> paths through Tk) + p1b-suites; a physical trackpad is not exercised (HID: needs Accessibility)",
-      "macos-checklist:finder-reveal": "five-tools-journeys (the reveal request recorded with the run's own output folder; Finder itself is never opened by the gate)",
-      "macos-checklist:focus-dock-menu": "p1b-suites (Cmd+Q and Settings through ::tk::mac::Quit/ShowPreferences, KX-3 signals, the process check) + five-tools-journeys (shutdown arms, Quit during work); dock-menu-name later phase",
-      "macos-checklist:terminal-autoclose": "terminal-autoclose (later phase P5)",
-      "macos-checklist:five-tools": "five-tools-journeys (real outputs, tags, chapters, artwork, decoded audio) + visual-pictures; listening by ear stays the owner's choice and is not a P1B gate",
-      "kx10:force-quit-maker": "kx10 (SIGKILL of the exact process during a real Maker encode; the Force Quit window itself is not exercised)"
     }
   }
 }

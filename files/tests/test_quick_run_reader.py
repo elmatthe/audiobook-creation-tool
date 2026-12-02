@@ -4,7 +4,7 @@ A quick run executes no test by design: its evidence is the fixed static checks 
 (``runstore.read_run_status``, what ``verify.py --status`` prints) required executed tests of every non-qualification PASS, so
 every genuine quick PASS read back INVALID ("PASS with no executed tests"). A quick PASS now reads PASS only on its own
 legitimate evidence: the sealed plan (``selection.json``, covered by the seal) is a quick plan of known static checks that
-selects no test, journey or scenario; each of those checks passed and was required; pytest, guarded and acceptance are NOT
+selects no test, journey or scenario; each of those checks passed and was required; pytest and acceptance are NOT
 APPLICABLE; nothing was collected or executed; and the source identity and tree checks passed. There is no blanket allowance:
 every other mode still needs executed tests, and anything else about the quick record reads INVALID.
 
@@ -38,9 +38,9 @@ def _plan(mode: str = "quick") -> dict:
 
 def _checks(static) -> list[dict]:
     """The checks of a quick PASS, as the gate records them (2026-11-29_212707_quick_df1f, read back)."""
-    names = ["policy", "source-identity", "guarded-specification", "interpreter", "process-ownership", "error-mode"]
+    names = ["policy", "source-identity", "interpreter", "process-ownership", "error-mode"]
     checks = [{"name": name, "status": "PASS", "required": True} for name in names]
-    checks += [{"name": name, "status": "NOT APPLICABLE", "required": False} for name in ("acceptance", "pytest", "guarded")]
+    checks += [{"name": name, "status": "NOT APPLICABLE", "required": False} for name in ("acceptance", "pytest")]
     checks += [{"name": name, "status": "PASS", "required": True} for name in static]
     checks += [{"name": "cleanup", "status": "PASS", "required": True}, {"name": "coverage-inventory", "status": "PASS", "required": False},
                {"name": "coverage", "status": "NOT APPLICABLE", "required": False}, {"name": "tree", "status": "PASS", "required": True}]
@@ -97,7 +97,7 @@ def _status_of(name, status):
     (lambda kw: kw.update(plan=dict(_plan(), static_checks=["docs", "unknown-check"])), "names no known static checks"),
     (lambda kw: kw.update(plan=dict(_plan(), ordinary=["files/tests/test_x.py::test_y"])), "selects tests"),
     (lambda kw: kw.update(plan=dict(_plan(), journeys=["a-journey"])), "selects tests"),
-    (lambda kw: kw.update(plan=dict(_plan(), scenario="fresh-windows")), "selects tests"),
+    (lambda kw: kw.update(plan=dict(_plan(), scenario="edge-low-memory")), "selects tests"),
     (lambda kw: kw.update(checks=_without("docs")(_checks(_plan()["static_checks"]))), "docs"),
     (lambda kw: kw.update(checks=_status_of("doc-links", "NOT APPLICABLE")(_checks(_plan()["static_checks"]))), "doc-links"),
     (lambda kw: kw.update(checks=_status_of("pytest", "PASS")(_checks(_plan()["static_checks"]))), "pytest"),

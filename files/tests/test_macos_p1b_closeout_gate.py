@@ -1,17 +1,16 @@
-"""v0.8.x P1B closeout -- real pictures, the dialog contract, the revised darwin policy and incremental evidence cannot pass falsely.
+"""v0.8.x P1B closeout -- real pictures, the dialog contract and the revised darwin policy cannot pass falsely.
 
 The owner's instruction of 2026-11-15 replaced the P1B manual checklist with automated evidence and asked for negative tests
 showing that missing screenshots, invalid captures, failed visual inspection, missing functional artifacts, unexpected
-outputs and incomplete process cleanup cannot result in PASS; and for incremental verification that keeps earlier evidence
-with its SHA and invalidates only what a change can reach. Pure tests, on every platform (synthetic PNGs drawn with Pillow,
-a throwaway git repository for the ledger); nothing here starts the application.
+outputs and incomplete process cleanup cannot result in PASS. Pure tests, on every platform (synthetic PNGs drawn with
+Pillow); nothing here starts the application. v0.9.0 P01-A retired the incremental evidence ledger (``verify.py --evidence``)
+and its P1B acceptance block (``darwin_p1b``) with their tests.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -21,7 +20,6 @@ from gate_locator import GATE_DIR, REPO_ROOT, load_gate
 
 sys.path.insert(0, str(GATE_DIR))
 from helpers import acceptance_report as ar  # noqa: E402
-from helpers import evidence_ledger as ledger  # noqa: E402
 from helpers import visual_review as vr  # noqa: E402
 
 sys.path.remove(str(GATE_DIR))
@@ -433,7 +431,7 @@ def test_no_automated_journey_waits_on_an_owner_signature_and_each_names_its_evi
     # Every scenario of those later-phase families that is NOT pending has completed: it must carry full automated evidence.
     for sid, reason in PLATFORM_EXCEPTIONS.items():
         assert darwin[sid]["class"] == "not-applicable" and darwin[sid]["reason_id"] == reason, sid
-        assert darwin[sid]["qualification"] == "fresh-macos", sid
+        assert darwin[sid]["qualification"] == "macos-installation", sid
     for sid in (s for s in darwin if s.startswith(later_phase_prefixes) and s not in pending and s not in PLATFORM_EXCEPTIONS):
         entry = darwin[sid]
         assert entry["class"] == "automated" and not entry.get("manual"), sid
@@ -452,7 +450,6 @@ def test_the_darwin_scenarios_have_runners_and_whole_pass_requirements():
         assert (GATE_DIR / entry["runner"]).is_file() and entry["network"] == [], name
         requires = entry["pass_requires"]
         assert requires["checks"] >= 12 and requires["runs"] >= 1 and requires["names"] and requires["families"], name
-    assert "REAL CLEAN" in scenarios["fresh-macos"]["evidence_classes"] and "runner" not in scenarios["fresh-macos"]
 
 
 def test_a_darwin_scenario_verdict_short_of_its_requirements_is_not_accepted(tmp_path):
@@ -467,240 +464,3 @@ def test_a_darwin_scenario_verdict_short_of_its_requirements_is_not_accepted(tmp
     problems = verify.scenario_evidence_problems("macos-kx10", verdict, folder, SHA, requires)
     assert any("required checks are missing" in p for p in problems) and any("checks named 'kx10 / '" in p for p in problems)
     assert verify.scenario_evidence_problems("macos-kx10", verdict, folder, "d" * 40, requires), "another HEAD is refused"
-
-
-def test_the_p1b_ledger_covers_every_former_checklist_item_and_names_its_evidence():
-    block = POLICY["darwin_p1b"]
-    kinds = {"journeys", "tests", "scenario", "owner-visual", "blocked-permission", "approved-exception", "later-phase",
-             "not-applicable"}
-    ids = {item["id"] for item in block["requirements"]}
-    for item in block["requirements"]:
-        assert item["kind"] in kinds and item["what"], item
-        if item["kind"] == "tests":
-            assert all((REPO_ROOT / test).is_file() for test in item["tests"]), item["id"]
-        if item["kind"] == "scenario":
-            assert item["scenario"] in POLICY["darwin_scenarios"], item["id"]
-        if item["kind"] in ("blocked-permission", "approved-exception"):
-            assert "Accessibility" in item["permission"], item["id"]
-        if item["kind"] == "approved-exception":
-            assert item["issue"] and item["decided"] and item["revisit"] and item["scope"], item["id"]
-        if item["kind"] == "later-phase":
-            assert item["phase"], item["id"]
-    assert set(block["checklist_map"]) == {
-        "macos-checklist:native-dialogs", "macos-checklist:appearance", "macos-checklist:retina-geometry", "macos-checklist:scrolling",
-        "macos-checklist:finder-reveal", "macos-checklist:focus-dock-menu", "macos-checklist:terminal-autoclose",
-        "macos-checklist:five-tools", "kx10:force-quit-maker"}
-    for text in block["checklist_map"].values():
-        named = {word.strip(" ,;:()") for word in text.split()}
-        assert named & ids, text
-    assert {"fresh-macos", "native-panel-selection", "owner-visual-dark", "kx10"} <= ids
-
-
-def test_act72_080_is_an_approved_exception_that_stays_unverified():
-    """The owner's decision of 2026-11-15: P1B may close without the privacy grants needed to automate a selection inside the
-    native file picker. The selection stays UNVERIFIED and the record says who decided, the issue and when it is revisited."""
-    entry = next(item for item in POLICY["darwin_p1b"]["requirements"] if item["id"] == "native-panel-selection")
-    assert entry["kind"] == "approved-exception" and entry["issue"] == "ACT72-080"
-    assert entry["decided"].startswith("2026-11-15") and "Decisions.md" in entry["decided"]
-    assert "P5" in entry["revisit"] and "P7" in entry["revisit"] and "not blanket" in entry["revisit"]
-    assert "UNVERIFIED" in entry["scope"] and "never PASS" in entry["scope"]
-    assert "APPROVED P1B EXCEPTION (ACT72-080, unverified)" in POLICY["darwin_p1b"]["checklist_map"]["macos-checklist:native-dialogs"]
-    verify = load_gate("act_verify_exception_label")
-    label = verify.approved_exception_label(entry)
-    assert label.startswith("APPROVED P1B EXCEPTION - ACT72-080 UNVERIFIED (owner decision 2026-11-15")
-    assert "PASS" not in label.replace("P1B", "")
-    assert verify.approved_exception_label({**entry, "decided": ""}).startswith("BLOCKED"), (
-        "an exception nobody is recorded as deciding is not accepted")
-
-
-PASSING = ["AUTOMATED PASS", "AUTOMATED PASS (carried)", "OWNER VISUAL ACCEPTANCE (reported at 455bf833e681; application unchanged "
-           "since)", "NOT RUN - LATER PHASE (P2)", "NOT APPLICABLE - JUSTIFIED"]
-EXCEPTION = "APPROVED P1B EXCEPTION - ACT72-080 UNVERIFIED (owner decision 2026-11-15; revisit P5/P7)"
-
-
-@pytest.mark.parametrize("other, outcome", [
-    ("AUTOMATED FAIL", "FAIL"),
-    ("BLOCKED - needs Accessibility", "BLOCKED"),
-    ("NEEDS RERUN", "INCOMPLETE"),
-    ("NOT RUN", "INCOMPLETE"),
-    ("NEEDS RE-REVIEW - 9 application file(s) changed since the owner looked at 455bf833e681",
-     "AWAITING THE OWNER'S VISUAL RE-REVIEW"),
-])
-def test_an_approved_exception_never_makes_another_requirement_pass(other, outcome):
-    verify = load_gate("act_verify_outcome")
-    assert verify.evidence_outcome(PASSING + [EXCEPTION, other])[0] == outcome
-    assert verify.evidence_outcome(PASSING + [other])[0] == outcome, "the same verdict without the exception"
-
-
-def test_the_outcome_names_an_approved_exception_and_is_never_plain_complete():
-    verify = load_gate("act_verify_outcome_names")
-    outcome, code = verify.evidence_outcome(PASSING + [EXCEPTION])
-    assert outcome == "COMPLETE WITH 1 APPROVED P1B EXCEPTION(S) (ACT72-080: UNVERIFIED)"
-    assert verify.evidence_outcome(PASSING) == ("COMPLETE", code)
-
-
-def test_an_owner_visual_record_reopened_by_a_code_change_is_not_complete():
-    """Regression: the outcome checked NEEDS RERUN and NOT RUN only, so NEEDS RE-REVIEW (the owner's visual acceptance
-    re-opened by an application change) read as COMPLETE."""
-    verify = load_gate("act_verify_outcome_rereview")
-    outcome, code = verify.evidence_outcome(PASSING[:2] + ["NEEDS RE-REVIEW - 1 application file(s) changed"])
-    assert outcome != "COMPLETE" and code != 0
-
-
-# --------------------------------------------------------------------------- #
-#  Incremental evidence (helpers/evidence_ledger.py)
-# --------------------------------------------------------------------------- #
-def _git(root: Path, *args: str) -> str:
-    return subprocess.run(["git", "-c", "user.email=t@example.invalid", "-c", "user.name=t", "-c", "core.autocrlf=false", *args],
-                          cwd=root, capture_output=True, text=True, check=True).stdout.strip()
-
-
-@pytest.fixture()
-def repo(tmp_path):
-    root = tmp_path / "r"
-    files = {"scripts/a.py": "VALUE = 1\n", "scripts/b.py": "import a\n", "scripts/c.py": "X = 3\n",
-             "files/tests/conftest.py": "\n", "files/tests/test_a.py": "import a\n", "files/tests/test_b.py": "import b\n",
-             "files/tests/test_c.py": "import c\n", "files/test-files/data.txt": "fixture\n", "md-instructions/Notes.md": "doc\n",
-             "files/dev-work/verification-gate/verification.json": "{}\n"}
-    for name, text in files.items():
-        (root / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / name).write_text(text, encoding="utf-8")
-    _git(root, "init", "-q")
-    _git(root, "add", "-A")
-    _git(root, "commit", "-q", "-m", "one")
-    return root
-
-
-POLICY_SMALL = {"changed": {"always": [], "no_selection": ["md-instructions/"],
-                            "routes": {"files/dev-work/verification-gate/": ["files/tests/test_c.py"]}}}
-TESTS = ["files/tests/test_a.py", "files/tests/test_b.py", "files/tests/test_c.py"]
-ENV = {"python": "3.12.15", "tk": "9.0.4", "ffmpeg": "9.0.1"}
-
-
-def test_the_owner_visual_record_carries_until_application_code_changes_and_owner_files_are_not_code(repo, monkeypatch):
-    """Regression (b8e0c92): the owner's own untracked ``scripts/project-status.py``, which the policy names in
-    ``changed.no_selection``, was read as an application change, so the owner's reported visual acceptance showed NEEDS
-    RE-REVIEW with no application file changed. A real application change must still invalidate it."""
-    verify = load_gate("act_verify_owner_visual")
-    monkeypatch.setattr(verify, "REPO_ROOT", repo)
-    sha = _git(repo, "rev-parse", "HEAD")
-    folder = repo / "files" / "dev-work" / "macos-acceptance" / "evidence" / sha
-    folder.mkdir(parents=True)
-    (folder / "owner-visual-acceptance.json").write_text(json.dumps({"sha": sha, "code_sha": sha}), encoding="utf-8")
-    policy = {"changed": {"no_selection": ["md-instructions/", "scripts/project-status.py"]}, "darwin_p1b": {}}
-    assert verify._owner_visual_status(policy, ledger.blob_map(repo)).startswith("OWNER VISUAL ACCEPTANCE (reported at")
-    (repo / "scripts" / "project-status.py").write_text("print('the owner')\n", encoding="utf-8")
-    (repo / "md-instructions" / "Notes.md").write_text("changed\n", encoding="utf-8")
-    assert verify._owner_visual_status(policy, ledger.blob_map(repo)).startswith("OWNER VISUAL ACCEPTANCE (reported at")
-    (repo / "scripts" / "a.py").write_text("VALUE = 2\n", encoding="utf-8")
-    assert verify._owner_visual_status(policy, ledger.blob_map(repo)).startswith("NEEDS RE-REVIEW - 1 application file(s)")
-    (folder / "owner-visual-acceptance.json").unlink()
-    assert verify._owner_visual_status(policy, ledger.blob_map(repo)).startswith("NOT RUN - no owner visual record")
-
-
-@pytest.fixture(autouse=True)
-def _synthetic_runs_are_admissible(monkeypatch):
-    """These runs are hand-made, not sealed by the gate; the admission rule itself is tested on its own below."""
-    monkeypatch.setattr(ledger, "admissible", lambda folder: (json.loads((folder / "results.json").read_text())["lifecycle"] == "completed", ""))
-
-
-def test_a_run_the_gate_would_not_read_back_is_not_evidence(tmp_path, monkeypatch):
-    monkeypatch.undo()
-    folder = tmp_path / "2026-01-01_000000_focused_aaaa"
-    folder.mkdir()
-    (folder / "results.json").write_text(json.dumps({"run_id": folder.name, "lifecycle": "completed", "status": "PASS", "seal": "forged"}))
-    valid, why = ledger.admissible(folder)
-    assert not valid and why
-    runs, skipped = ledger.load_runs(tmp_path, [tmp_path])
-    assert runs == [] and skipped and "not admissible" in skipped[0]
-
-
-def _run(root: Path, outputs: Path, name: str, outcomes: dict, *, record=True, environment=ENV, dirty=False) -> Path:
-    folder = outputs / name
-    (folder / "reports").mkdir(parents=True)
-    head = _git(root, "rev-parse", "HEAD")
-    (folder / "results.json").write_text(json.dumps({"run_id": name, "lifecycle": "completed", "status": "PASS", "started_at": name,
-                                                     "environment": environment, "checks": []}))
-    (folder / "start.json").write_text(json.dumps({"identity": {"head": head, "dirty_tracked": [" M x"] if dirty else [],
-                                                                "untracked_in_scope": []}, "environment": environment}))
-    if record:
-        (folder / ledger.FILES_NAME).write_text(json.dumps(ledger.blob_map(root)))
-    cases = "".join(
-        f'<testcase classname="files.tests.{Path(test).stem}" name="t">' + ("<failure/>" if outcome == "FAIL" else "") + "</testcase>"
-        for test, outcome in outcomes.items())
-    (folder / "reports" / "pytest.xml").write_text(f"<testsuites><testsuite>{cases}</testsuite></testsuites>")
-    return folder
-
-
-def _assess(root: Path, outputs: Path, *, environment=ENV, tests=TESTS) -> dict:
-    runs, _ = ledger.load_runs(root, [outputs])
-    items = ledger.build_items(root, POLICY_SMALL, tests=tests)
-    head = _git(root, "rev-parse", "HEAD")
-    current = ledger.blob_map(root)
-    return {item.id.rsplit("/", 1)[-1]: ledger.assess(item, runs, current, head, environment, POLICY_SMALL) for item in items}
-
-
-def test_unchanged_evidence_is_current_and_a_change_invalidates_only_what_imports_it(repo, tmp_path):
-    outputs = tmp_path / "outputs"
-    _run(repo, outputs, "2026-01-01_000000_focused_aaaa", {test: "PASS" for test in TESTS})
-    assert {name: entry["status"] for name, entry in _assess(repo, outputs).items()} == {
-        "test_a.py": ledger.CURRENT, "test_b.py": ledger.CURRENT, "test_c.py": ledger.CURRENT}
-    (repo / "scripts" / "a.py").write_text("VALUE = 2\n", encoding="utf-8")
-    found = _assess(repo, outputs)
-    assert found["test_a.py"]["status"] == ledger.RERUN and found["test_a.py"]["changed"] == ["scripts/a.py"]
-    assert found["test_b.py"]["status"] == ledger.RERUN, "b imports a: the change reaches it through the closure"
-    assert found["test_c.py"]["status"] == ledger.CARRIED, "c does not import a: its evidence carries, with its SHA"
-    assert found["test_c.py"]["run_sha"] == _git(repo, "rev-parse", "HEAD")
-
-
-def test_a_change_to_a_leaf_module_reaches_only_its_importers(repo, tmp_path):
-    outputs = tmp_path / "outputs"
-    _run(repo, outputs, "2026-01-01_000000_focused_aaaa", {test: "PASS" for test in TESTS})
-    (repo / "scripts" / "b.py").write_text("import a\nY = 1\n", encoding="utf-8")
-    found = _assess(repo, outputs)
-    assert [found[name]["status"] for name in ("test_a.py", "test_b.py", "test_c.py")] == [ledger.CARRIED, ledger.RERUN, ledger.CARRIED]
-
-
-@pytest.mark.parametrize("path, text, expected", [
-    ("md-instructions/Notes.md", "edited doc\n", {"test_a.py": "carried", "test_b.py": "carried", "test_c.py": "carried"}),
-    ("files/test-files/data.txt", "other fixture\n", {"test_a.py": "rerun", "test_b.py": "rerun", "test_c.py": "rerun"}),
-    ("files/tests/conftest.py", "# changed\n", {"test_a.py": "rerun", "test_b.py": "rerun", "test_c.py": "rerun"}),
-    ("files/dev-work/verification-gate/verification.json", '{"x": 1}\n', {"test_a.py": "carried", "test_b.py": "carried", "test_c.py": "rerun"}),
-], ids=["a document reaches nothing", "an unbounded data change reaches everything", "shared test infrastructure reaches everything",
-        "a routed gate file reaches its self-tests"])
-def test_non_python_changes_follow_the_policy_and_widen_when_unbounded(repo, tmp_path, path, text, expected):
-    outputs = tmp_path / "outputs"
-    _run(repo, outputs, "2026-01-01_000000_focused_aaaa", {test: "PASS" for test in TESTS})
-    (repo / path).write_text(text, encoding="utf-8")
-    found = _assess(repo, outputs)
-    names = {ledger.CARRIED: "carried", ledger.CURRENT: "carried", ledger.RERUN: "rerun"}
-    assert {name: names[entry["status"]] for name, entry in found.items()} == expected, found
-
-
-def test_failures_missing_runs_environment_and_unreconstructable_trees_never_count_as_passed(repo, tmp_path):
-    outputs = tmp_path / "outputs"
-    _run(repo, outputs, "2026-01-01_000000_focused_aaaa", {"files/tests/test_a.py": "FAIL", "files/tests/test_b.py": "PASS"})
-    found = _assess(repo, outputs)
-    assert found["test_a.py"]["status"] == ledger.FAIL and found["test_c.py"]["status"] == ledger.NOT_RUN
-    assert _assess(repo, outputs, environment={**ENV, "ffmpeg": "9.1"})["test_b.py"]["status"] == ledger.RERUN
-    dirty = tmp_path / "dirty-outputs"
-    _run(repo, dirty, "2026-01-02_000000_focused_bbbb", {"files/tests/test_b.py": "PASS"}, record=False, dirty=True)
-    assert _assess(repo, dirty)["test_b.py"]["status"] == ledger.RERUN
-    clean = tmp_path / "clean-outputs"
-    _run(repo, clean, "2026-01-03_000000_focused_cccc", {"files/tests/test_b.py": "PASS"}, record=False)
-    assert _assess(repo, clean)["test_b.py"]["status"] == ledger.CURRENT, "a clean legacy run is rebuilt from its commit"
-    assert ledger.worst([ledger.CURRENT, ledger.NOT_RUN]) == ledger.NOT_RUN
-    assert ledger.worst([ledger.CARRIED, ledger.RERUN, ledger.CURRENT]) == ledger.RERUN
-
-
-def test_the_latest_run_decides_and_the_rerun_plan_names_exactly_what_is_not_current(repo, tmp_path):
-    outputs = tmp_path / "outputs"
-    _run(repo, outputs, "2026-01-01_000000_focused_aaaa", {test: "FAIL" for test in TESTS})
-    _run(repo, outputs, "2026-01-02_000000_focused_bbbb", {"files/tests/test_a.py": "PASS"})
-    (repo / "scripts" / "c.py").write_text("X = 4\n", encoding="utf-8")
-    found = _assess(repo, outputs)
-    assert found["test_a.py"]["status"] == ledger.CARRIED and found["test_a.py"]["run"] == "2026-01-02_000000_focused_bbbb"
-    assert found["test_b.py"]["status"] == ledger.FAIL
-    plan = ledger.rerun_plan(list(found.values()), "macos")
-    assert plan == ["files/dev-work/verification-gate/verify.py --mode focused --platform macos "
-                    "--test files/tests/test_b.py --test files/tests/test_c.py"]
