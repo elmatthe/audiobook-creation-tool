@@ -18,8 +18,7 @@ Nothing is rewritten. Since DOC-1 (v0.8.2 Phase 2, 2026-11-27) this file keeps t
 down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentation-history/changelog/Changelog-v0.6.7-to-v0.7.3.md) and
 [v0.1.0 to v0.6.6](../files/documentation-history/changelog/Changelog-v0.1.0-to-v0.6.6.md). Find a section with its heading text.
 
-- `[0.8.2]` — merged into `master` 2026-12-02 (`e5433d0`; documents since); not tagged or published. The macOS ZIP first run
-  passed and the exact accepted pair is promoted locally (HOME-MacOS, 2026-12-02); publication waits for the owner.
+- `[0.8.2]` — published 2026-12-02 (UTC), Windows and macOS; tag `v0.8.2` at `7f7ffc9` (archives built from `2aadeaa`).
 - `[0.8.1]` — published 2026-11-21 (UTC), Windows and macOS; shipped on a maintainer exception.
 - `[0.8.0+macos.1]` — macOS-only revision; never tagged separately, it shipped inside 0.8.1 (its heading still reads as a candidate, as written then).
 - `[0.8.0]` — 2026-11-14, OmniVoice; Windows release on maintainer-accepted evidence.
@@ -29,7 +28,14 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 - `[0.5.0]` 2026-07-06, `[0.4.0]` 2026-06-05, `[0.3.2]` and `[0.3.1]` 2026-06-04, `v0.2.0 — Installer Hardening (macOS)`, `[0.1.3]` to `[0.1.0]` 2026-05-29/30.
 - The file ends with early planning residue (`Decisions (Phase 0)`, `Open Questions`, `Session Log`); treat it as history.
 
-## [0.8.2] - unreleased (merged into `master` on 2026-12-02; nothing is tagged or published)
+## [0.8.2] - 2026-12-02
+
+**Published (2026-12-02, owner-authorized).** GitHub release https://github.com/elmatthe/audiobook-creation-tool/releases/tag/v0.8.2 (stable, latest), tag `v0.8.2` at
+`7f7ffc900ab5af6f8543accb2aee06228e97c5f6`. Attached: `AudiobookTool-Windows-v0.8.2.zip` (12,794,761 bytes, SHA-256
+`bd9683db50faa6c13f2478c566ae8dbb858b624fe3b259cb8af7e442df3ce113`) and `AudiobookTool-MacOS-v0.8.2.zip` (12,795,581 bytes,
+`a0882ab3b3eba8c61e6d6b816cdae73f09210cfdc0ada5a83714c6376cd6609d`), exactly the accepted pair built from `2aadeaa`; GitHub's
+asset digests match. The ZIPs' own README predates publication and was not rebuilt. The sections below keep their
+pre-publication wording as history.
 
 **HOME-MacOS final acceptance and local promotion (2026-12-02; documents only, no application change)**
 - The macOS ZIP (`a0882ab3…`) passed its first run on HOME-MacOS. The launcher asked consent, then came setup, the Kokoro

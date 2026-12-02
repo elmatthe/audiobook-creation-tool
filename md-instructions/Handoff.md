@@ -6,13 +6,17 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
-- **READY FOR OWNER-AUTHORIZED v0.8.2 PUBLICATION (2026-12-02, Claude Code on HOME-MacOS).** The final macOS acceptance
-  passed. The exact Windows-accepted pair is promoted locally on the Mac in the ignored
+- **v0.8.2 IS PUBLISHED (2026-12-02, owner-authorized; Claude Code on HOME-MacOS).** https://github.com/elmatthe/audiobook-creation-tool/releases/tag/v0.8.2 (stable, latest).
+  Tag `v0.8.2` points at `7f7ffc900ab5af6f8543accb2aee06228e97c5f6` (the accepted integration commit; tree `25a99758`). The archives were
+  built earlier from `2aadeaa07caba78f4a58a7c5c20559354e48762b`; commits after it change documents only. The release carries exactly the two ZIPs;
+  GitHub's digests equal the SHA-256s below and both download URLs answer 200 with the right sizes. The publication
+  records are a later `master` commit and the tag was not moved. Next: v0.9.0 planning only (Decisions, 2026-12-02 "v0.9.0
+  scope"). Before publication: the final macOS acceptance passed. The exact Windows-accepted pair is promoted locally on the Mac in the ignored
   `dist/AudiobookTool-v0.8.2/`: `AudiobookTool-Windows-v0.8.2.zip` (SHA-256
   `bd9683db50faa6c13f2478c566ae8dbb858b624fe3b259cb8af7e442df3ce113`, 12,794,761 bytes), `AudiobookTool-MacOS-v0.8.2.zip`
   (`a0882ab3b3eba8c61e6d6b816cdae73f09210cfdc0ada5a83714c6376cd6609d`, 12,795,581 bytes), and `manifest.json` (the original
   HOME-PC manifest, `9528579a62f7baca237c71363f737b248047a74956632031b5eca8aa9dcf27fa`). Source is `2aadeaa` (tree `3a2ae1a`),
-  whose package source equals current `master`. Nothing is tagged, published or uploaded.
+  whose package source equals the tagged `master`. The local copies are kept.
   [Mac acceptance record](../files/plans/ACT-v0.8.2-Application-Closeout.md#home-macos-final-acceptance-and-local-release-archives-claude-code-2026-12-02)
 - **`master`** is the commit that records this, on top of `f9e11ad99079c791580cdcb9ce522056a6668f8a` (tree `b9141963`;
   documents only since `e5433d0`; application code `2aadeaa`). The HOME-MacOS primary checkout
@@ -21,7 +25,7 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
   APFS clone), and it launches, narrates (OmniVoice too) and quits cleanly.
 - **Merged (2026-12-02, owner-authorized; Claude Code on HOME-PC).** `master` was fast-forwarded to the accepted candidate
   `e5433d081b2887d82f6f92d7ca781b3d7b80cee0` (tree `b0f1ad1ad99a8100626d65b1106a146637a02a74`; application code `2aadeaa`)
-  by a normal push; remote verified. No tag, no GitHub release; `0.8.2` is kept.
+  by a normal push; remote verified. The tag and release followed on 2026-12-02 (above); `0.8.2` is kept.
 - **Canonical HOME-PC repository** `%USERPROFILE%\Desktop\Apps\Coding\Repository_Workspaces\MyProjects\Home-PC\Audiobook-Creation-Tool`
   is on `master` and is now the only ACT working checkout on HOME-PC (`C:\ACT-Dev` and the nested worktree
   `files/dev-work/wt082` are gone; see "HOME-PC consolidation" below). The owner's uncommitted changes (the
@@ -74,8 +78,7 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
   `dist/candidates/v0.8.2-2aadeaa07cab/` on HOME-PC, not promoted. Its extracted first run (consented downloads, Kokoro)
   reached the window, and Edge and Kokoro narrated. Engine copies, environments and the extracted copy were removed.
 - **Next action**
-  1. The owner decides publication: tag `v0.8.2`, the GitHub release with the two promoted ZIPs from
-     `dist/AudiobookTool-v0.8.2/`, and only then the download links. This is a separate owner-authorized action.
+  1. Done 2026-12-02: tag `v0.8.2`, the GitHub release with the two promoted ZIPs, the README status.
   2. Synchronize the Linux laptop and the Work PC (CSPW-PC) with `master` and `AGENTS.md` when they are available.
   3. v0.9.0 is planning only (owner requirements in Decisions, 2026-12-02 "v0.9.0 scope"); no implementation is authorized.
   The earlier sequence (owner-admitted macOS full run, readback, three admitted scenarios) is withdrawn.

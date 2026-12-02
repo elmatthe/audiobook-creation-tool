@@ -2,7 +2,7 @@
 
 A free desktop app for Windows and Apple Silicon Macs that turns PDF and TXT books into narrated MP3 audiobooks, and builds, converts, tags and finishes audiobook files and their cover images. Everything it installs stays inside its own folder.
 
-This README describes **v0.8.2**, which is still in development and not published yet: until it is, the newest download on the [Releases page](https://github.com/elmatthe/audiobook-creation-tool/releases) is v0.8.1, which carries its own README. Release notes and every published download are on that page.
+This README describes **v0.8.2**, the current published release (2026-12-02). Its downloads and release notes are on the [v0.8.2 release page](https://github.com/elmatthe/audiobook-creation-tool/releases/tag/v0.8.2); earlier versions are on the [Releases page](https://github.com/elmatthe/audiobook-creation-tool/releases). The README inside the v0.8.2 ZIPs was frozen before publication and still calls the version unpublished; this one is current.
 
 ## What it does
 
