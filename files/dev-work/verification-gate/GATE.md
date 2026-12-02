@@ -216,7 +216,10 @@ source changed. Count results from pytest's own summary or JUnit XML, never from
 ## Known limitations
 
 - The gate needs the checkout's own real `.venv` (`guarded-specification` resolves a pinned numpy source inside it); a
-  junction is refused by design. Real-environment work runs in `C:\ACT-Dev` (D-1).
+  junction is refused by design. Real-environment work ran in `C:\ACT-Dev` (D-1) until 2026-12-02; it now runs in the
+  canonical HOME-PC checkout (`AGENTS.md` §10), which has the dev profile. The Windows admission control directory above
+  still names `C:\ACT-Dev\...`; it was never initialized on HOME-PC, so no attempt record or control state existed or was
+  removed. Moving it is verification-infrastructure work and needs explicit owner approval (`AGENTS.md` §4).
 - **Development environment (v0.8.2 Phase 4).** The checkout's `.venv` is uv's, built on the managed CPython 3.12.15 in
   `files/runtime-data/uv/python` with the **dev** profile: `python scripts/shared/bootstrap.py --profile dev` records the
   choice (it is never inferred from pytest) and every later sync keeps it. The gate's one pytest pin is the `dev` dependency

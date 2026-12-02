@@ -217,3 +217,13 @@ When the Windows checks pass or their limits are written down here: the owner me
 `AGENTS.md` goes with it). Then, separately authorized: update the canonical HOME-PC repository
 `C:\Users\ematthew\Desktop\Apps\Coding\Repository_Workspaces\MyProjects\Home-PC\Audiobook-Creation-Tool` to the merged
 `master`, verify it launches, and do the storage cleanup under the existing preservation rules (Handoff, "After merge").
+
+**Done 2026-12-02 (owner-authorized; Claude Code on HOME-PC).**
+- `master` is now `e5433d0` (tree `b0f1ad1`, fast-forward, remote verified). Nothing is tagged or published.
+- The canonical repository is on `master`. Its normal `.bat` migrated the v0.8.1 environment offline. From that root
+  the app reached ready, narrated with Kokoro, showed the MP3 Tool and the corrections, quit cleanly, and launched again
+  after the cleanup.
+- Storage was consolidated, with about 170 GB recovered (Handoff, "HOME-PC consolidation").
+- The candidate pair stays unpublished in the canonical repository's ignored `dist/candidates/v0.8.2-2aadeaa07cab/`.
+- Remaining before publication: the macOS ZIP first run and the Mac UI check (Handoff, "HOME-MacOS remaining release
+  acceptance").

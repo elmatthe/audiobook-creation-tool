@@ -12,14 +12,13 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 - Categories: **Added** / **Changed** / **Fixed** / **Deprecated** / **Removed** / **Security**.
 
 ---
-
-### Release-history index (navigation only; added by Phase 0B on 2026-11-25)
+### Release-history index (navigation only; added by Phase 0B on 2026-11-25)
 
 Nothing is rewritten. Since DOC-1 (v0.8.2 Phase 2, 2026-11-27) this file keeps the 0.8.x sections; the sections from `[0.7.3]`
 down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentation-history/changelog/Changelog-v0.6.7-to-v0.7.3.md) and
 [v0.1.0 to v0.6.6](../files/documentation-history/changelog/Changelog-v0.1.0-to-v0.6.6.md). Find a section with its heading text.
 
-- `[0.8.2]` — development branch `0.8.2` (long-running; nothing tagged, merged or published).
+- `[0.8.2]` — merged into `master` 2026-12-02 (`e5433d0`); not tagged or published (the macOS ZIP first run is still owed).
 - `[0.8.1]` — published 2026-11-21 (UTC), Windows and macOS; shipped on a maintainer exception.
 - `[0.8.0+macos.1]` — macOS-only revision; never tagged separately, it shipped inside 0.8.1 (its heading still reads as a candidate, as written then).
 - `[0.8.0]` — 2026-11-14, OmniVoice; Windows release on maintainer-accepted evidence.
@@ -29,7 +28,17 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 - `[0.5.0]` 2026-07-06, `[0.4.0]` 2026-06-05, `[0.3.2]` and `[0.3.1]` 2026-06-04, `v0.2.0 — Installer Hardening (macOS)`, `[0.1.3]` to `[0.1.0]` 2026-05-29/30.
 - The file ends with early planning residue (`Decisions (Phase 0)`, `Open Questions`, `Session Log`); treat it as history.
 
-## [0.8.2] - unreleased (development branch `0.8.2`; nothing is tagged, merged or published)
+## [0.8.2] - unreleased (merged into `master` on 2026-12-02; nothing is tagged or published)
+
+**Merge and HOME-PC consolidation (2026-12-02; documents only, no application change)**
+- `master` fast-forwarded to `e5433d0` (application code `2aadeaa`). The candidate archives built from `2aadeaa` are
+  kept unpublished with their original manifest; their contents equal `e5433d0`.
+- The canonical HOME-PC checkout runs v0.8.2 after the app's own offline environment migration. `AGENTS.md` gained
+  the workspace and storage rules (§10). The development clone `C:\ACT-Dev`, other ACT scratch and redundant copies
+  were removed after their records were consolidated.
+- Still owed before publication: the macOS ZIP first run and a short check of the four UI corrections on a Mac.
+  Known limits are unchanged: Windows OmniVoice under Smart App Control, and one Qwen3 first-attempt crash under memory
+  pressure (Retry succeeded). Deferred to v0.9.0: Maker tag prefill and Editor artwork resizing.
 
 **Windows application closeout (2026-12-02, HOME-PC; Application-First rule)**
 - Changed: the Activity Summary wraps at word boundaries in every tool, so nothing is cut at the minimum window width;

@@ -6,7 +6,21 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
-- **Date and machine** 2026-12-02, Claude Code on HOME-PC (`C:\ACT-Dev`; Windows acceptance evidence in the untracked `files/run-temp/w82/`). Before that 2026-12-01, Claude Code on HOME-MacOS. Evidence in ignored `files/dev-work/p9r48/ev51/` (Revision 50's in `ev50/`, 49's in `ev49/`, 48's in `ev/`). One reusable candidate, the offline APFS clone `files/dev-work/p9r48/c` (its Kokoro environment and model kept), rebuilt with `p9r48/tools/mkclone.sh`.
+- **Merged (2026-12-02, owner-authorized; Claude Code on HOME-PC).** `master` was fast-forwarded to the accepted candidate
+  `e5433d081b2887d82f6f92d7ca781b3d7b80cee0` (tree `b0f1ad1ad99a8100626d65b1106a146637a02a74`; application code `2aadeaa`)
+  by a normal push; remote verified. No tag, no GitHub release, no promoted archive; `0.8.2` is kept. **Public release
+  still pending** the HOME-MacOS ZIP first run below.
+- **Canonical HOME-PC repository** `%USERPROFILE%\Desktop\Apps\Coding\Repository_Workspaces\MyProjects\Home-PC\Audiobook-Creation-Tool`
+  is on `master` and is now the only ACT working checkout on HOME-PC (`C:\ACT-Dev` and the nested worktree
+  `files/dev-work/wt082` are gone; see "HOME-PC consolidation" below). The owner's uncommitted changes (the
+  `livid-lady` ignore rule removed, archived/removed plans and release-history files, `files/plans/archived-plans/`,
+  `scripts/project-status.py`, `.ai/`, `files/run-temp/`) were kept as they were. Its v0.8.1 environment was migrated by
+  the normal `.bat` (`--repair-venv`, offline from the seeded repair cache): Kokoro and Chatterbox Turbo moved to
+  `.venv-engines`, the v0.8.1 Qwen3 and OmniVoice environments carried nested in `.venv`, models and settings untouched;
+  the checkout has the **dev** profile (pytest). Verified from that root: ready, a Kokoro narration (15.97 s, clean
+  decode, speech throughout), the MP3 Tool's background import controls, wrapped Summary, clean Quit, relaunch after
+  the cleanup. Qwen3 and OmniVoice were not exercised here (listed by the app; Windows limits below unchanged).
+- **Before that** 2026-12-02, Claude Code on HOME-PC (`C:\ACT-Dev`; Windows acceptance evidence then in its untracked `files/run-temp/w82/`, now `files/dev-work/v0.8.2-evidence/act-dev/run-temp/w82/`). Before that 2026-12-01, Claude Code on HOME-MacOS. Evidence in ignored `files/dev-work/p9r48/ev51/` (Revision 50's in `ev50/`, 49's in `ev49/`, 48's in `ev/`). One reusable candidate, the offline APFS clone `files/dev-work/p9r48/c` (its Kokoro environment and model kept), rebuilt with `p9r48/tools/mkclone.sh`.
 - **Workflow** The rest of v0.8.2 runs on Claude Code only (owner direction). No Codex checkpoint.
 - **Branch and reviewed base** `0.8.2` from `38842a9cff7bc275120dc811fb7c7b554a446840` (Revision 50 and the POSIX init correction). Revision 51: the complete macOS partition remediation.
 - **Status**
@@ -48,13 +62,53 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
   `dist/candidates/v0.8.2-2aadeaa07cab/` on HOME-PC, not promoted. Its extracted first run (consented downloads, Kokoro)
   reached the window, and Edge and Kokoro narrated. Engine copies, environments and the extracted copy were removed.
 - **Next action**
-  1. The owner reviews the release and authorizes the merge of `0.8.2` into `master` (nothing merged, tagged or published).
-  2. Still owed on the Mac: the final-candidate ZIP first run (Phase 9C).
-  3. After merge, separately authorized: the canonical HOME-PC repository update and storage cleanup.
+  1. HOME-MacOS: the final application-focused release acceptance below (Claude Code operates the app itself).
+  2. Then the owner decides publication (tag `v0.8.2`, GitHub release, promoted archives). Nothing is published yet.
+  3. Synchronize the Linux laptop and the Work PC (CSPW-PC) with `master` and `AGENTS.md` when they are available.
   The earlier sequence (owner-admitted macOS full run, readback, three admitted scenarios) is withdrawn.
 
   [Revision 51 disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#complete-macos-partition-remediation-revision-51-claude-code-2026-12-01)
-- **After merge (separate authorization; nothing done now)** One canonical HOME-PC repository, `%USERPROFILE%\Desktop\Apps\Coding\Repository_Workspaces\MyProjects\Home-PC\Audiobook-Creation-Tool` (permanent rules in Briefing §9). A separate assignment first verifies that the canonical repository is on the merged `master` and works. It then inventories every HOME-PC drive by contents, ownership, Git metadata and history, never by name alone (`C:\ACT-Dev`, `C:\t` and other short paths, clones, worktrees, environments, caches, media and FFmpeg copies, extracted candidates, ACT OS temp), and removes only what is demonstrably redundant. Owner data, models, audiobooks, recordings, archives and important evidence are kept. [Scope](../files/plans/ACT-v0.8.2-Phase9A-Review.md#mandatory-post-merge-cleanup-separate-assignment-nothing-authorized-now)
+- **HOME-MacOS remaining release acceptance (the only checks left before publication).**
+  1. Update the Mac's primary checkout to `master` (`e5433d0`) the same way: keep owner changes, no reset or clean.
+  2. Candidate: `AudiobookTool-MacOS-v0.8.2.zip` built from `2aadeaa` (tree `3a2ae1a`), 198 members, 12,795,581 bytes,
+     SHA-256 `a0882ab3b3eba8c61e6d6b816cdae73f09210cfdc0ada5a83714c6376cd6609d`; its `manifest.json` SHA-256
+     `9528579a62f7baca237c71363f737b248047a74956632031b5eca8aa9dcf27fa`. The pair is kept on HOME-PC in the ignored
+     `dist/candidates/v0.8.2-2aadeaa07cab/`. On the Mac, rebuild it with `scripts/shared/release.py build` from
+     `2aadeaa` and compare the SHA-256; if it differs, compare the 198 members with the manifest and report it. Never
+     relabel a manifest as built from another commit. Every member equals the `e5433d0` blobs (`.bat`/`.cmd` as CRLF).
+  3. Extract once into one bounded, ignored location inside the checkout (for example `dist/zx-mac/`). Start the
+     `.command` the way a double-click does. Ask the owner once to consent to about 0.75 GB of downloads (uv and its
+     Python about 62 MB, base packages 53.5 MB, Kokoro up to 678 MB), then let the first run finish to the main window.
+  4. Narrate a short TXT with Edge and with Kokoro from that copy. Check decode, duration and speech, and that the
+     source file is unchanged.
+  5. Check the four shared UI corrections on Aqua. A: the Summary wraps at the minimum width. B: a cancelled run shows
+     neither "100%" nor an internal id. C: a failed or cancelled run's empty numbered folder is released. D: a failed
+     file's Summary line gives a short reason.
+  6. OmniVoice (Mac): the current candidate's synthesis was not rerun; earlier native evidence is Phase 5B. Run one
+     short narration only if an OmniVoice environment is already installed on the Mac. Downloading it (about 3.7 GB)
+     needs the owner's consent.
+  7. Quit the app. Remove the extracted copy, its downloads and the run folders this check created. Keep the owner's
+     earlier outputs. Then report to the owner. No new verification framework, and the owner does not operate the
+     gate.
+- **HOME-PC consolidation (2026-12-02, done).** Inventory by contents, Git metadata and ACT identifiers, never by name.
+  Removed after checks: `C:\ACT-Dev` (its contents), `C:\t` (an `a82` clone whose only uncommitted work is `56c83cf`
+  in `master`, plus gate and pytest basetemps), `%TEMP%\act-gate` and ACT basetemps (`q082-bt`, `cp5-bt`, `cp6-bt`,
+  `sp-bt`, sixteen `t1*`), eleven Kokoro `%TEMP%\tmp*\espeak-ng.dll` leftovers, the v0.8.0 Fresh-Install-Acceptance
+  set (`Desktop\Apps\Coding`, 91 GB of rebuildable installs), and the nested worktree `wt082` plus the `cp1-review`
+  bundles. The C: drive gained 170,447,261,696 bytes. Records, logs, JUnit, drivers, screenshots and doc drafts were
+  consolidated first and hash-verified into the ignored `files/dev-work/v0.8.2-evidence/` (325 MB, with
+  `CONSOLIDATION-MANIFEST.csv` and `CLEANUP-DELETION-MANIFEST.csv`); bulky text sets are zipped there. Generated
+  fixtures, environments and Git-reproducible snapshots were not kept. The candidate pair and its original manifest
+  moved to `dist/candidates/v0.8.2-2aadeaa07cab/` (hashes re-verified). Seeded into the canonical runtime: the pinned
+  uv, the verified Python archive (`uv/mirror`) and the repair cache `uvc` (2.0 GB, copied from `C:\ACT-Dev`).
+  **Left for the owner:** empty `C:\t` and `C:\ACT-Dev` folders (the agent's shell refuses deletions at a drive root);
+  Codex-sandbox ACL-locked empty folders (`%TEMP%\act71-fresh`, `files/dev-work/pytest-numba-*`, six
+  `files/dev-work/v0.8.1-independent-codex*-pytest*`, plus the known ones under `files/run-temp` and
+  `files/dev-work/p05b-stage4*`). Removing them needs an elevated `takeown`. **Kept on purpose:** the owner's
+  `files/run-temp/` (ownership undecided), `v0.8.1-c1/c2-evidence` (listening audio), the owner's Downloads outputs
+  and inputs, `D:\Audiobook-Backups`, the empty `C:\p4s` and `C:\Temp` (no ACT evidence), `%TEMP%\act-tts` (the app's
+  own temp folder) and the empty `%TEMP%\pytest-of-ematthew`.
+- **Superseded: after merge (separate authorization; done 2026-12-02 above)** One canonical HOME-PC repository, `%USERPROFILE%\Desktop\Apps\Coding\Repository_Workspaces\MyProjects\Home-PC\Audiobook-Creation-Tool` (permanent rules in Briefing §9). A separate assignment first verifies that the canonical repository is on the merged `master` and works. It then inventories every HOME-PC drive by contents, ownership, Git metadata and history, never by name alone (`C:\ACT-Dev`, `C:\t` and other short paths, clones, worktrees, environments, caches, media and FFmpeg copies, extracted candidates, ACT OS temp), and removes only what is demonstrably redundant. Owner data, models, audiobooks, recordings, archives and important evidence are kept. [Scope](../files/plans/ACT-v0.8.2-Phase9A-Review.md#mandatory-post-merge-cleanup-separate-assignment-nothing-authorized-now)
 
 ## In Progress
 
@@ -783,6 +837,11 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 - Also awaiting the owner: controlled testing versus independent review of Checkpoints 1–6; supplying the canonical `AI-WORKSPACE.md`; the macOS permissions correction; ACT72-030 and ACT72-064; M4B scan-refusal and junction handling.
 
 ## Development Checkout and Evidence Locations
+
+- **Since 2026-12-02 (HOME-PC):** `C:\ACT-Dev`, `C:\t` and `files/dev-work/wt082` no longer exist. Their kept records are
+  under the canonical repository's ignored `files/dev-work/v0.8.2-evidence/` (`act-dev/run-temp/<name>`,
+  `act-dev/gate-outputs.zip`, `wt082/...`, `c-t-q82bt/`), listed with original path and SHA-256 in
+  `CONSOLIDATION-MANIFEST.csv`. The entries below cite the original locations.
 
 - **HOME-MacOS (Phase 8 final macOS regression, 2026-11-29):** kept, ignored: `files/dev-work/p8f/ev/` (about 50 MB: `drivers/`, the
   gate runs `gate/`, `cancel/`, `ro/`, `ro2/`, `probe/`, the plans, logs and the gzipped protected snapshots). Removed after checking

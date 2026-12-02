@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-02 — v0.8.2 merged into `master` (fast-forward, not published); the canonical HOME-PC repository is the only ACT working checkout; `C:\ACT-Dev` (D-1) retired; workspace and storage rules in `AGENTS.md` §10.
 - 2026-12-02 — v0.8.2 Windows application closeout: minor corrections A–D in, Maker tag prefill and Editor artwork resizing deferred to v0.9.0; temporary engine assets; OmniVoice under Smart App Control is a platform limitation.
 - 2026-12-01 — Application-First development and verification (permanent owner directive, root `AGENTS.md`): the gate serves the product; agents, not the owner, run verification; no verification-infrastructure scope creep without explicit approval; D-5 amended so the root `AGENTS.md` is committed; the Revision 52 console-reader correction is not implemented.
 - 2026-12-01 — v0.8.2 Revision 51: on macOS a larger window never shrinks a list (TTS keeps split); the TTS outline roles restored on Aqua; every Darwin skip rule exact from the whole-partition inventory.
@@ -124,6 +125,26 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-02 — v0.8.2 merged into master; one canonical HOME-PC checkout; HOME-PC ACT storage consolidated (owner; recorded by Claude Code)
+
+**Decision (owner, merge and cleanup brief, 2026-12-02).**
+- Merge the accepted `0.8.2` candidate into `master` by the normal fast-forward (`6a7be75` → `e5433d0`, tree
+  `b0f1ad1`). No tag, no GitHub release and no promoted archive until the HOME-MacOS ZIP first run (Handoff). `0.8.2`
+  is kept.
+- The canonical repository is updated to `master`, keeping the owner's uncommitted changes, settings and installed
+  models. It migrates through the app's own `--repair-venv`, offline from a repair cache. It is the only permanent ACT
+  working checkout on HOME-PC. `C:\ACT-Dev` (D-1) and the nested worktree `wt082` are retired. This supersedes D-1 and
+  the Briefing rule that kept the owner's checkout on `0.8.1`.
+- Positively identified, redundant ACT resources anywhere on HOME-PC are removed after their unique records are
+  consolidated. Ambiguous resources and owner data stay. The accepted candidate pair keeps its original `2aadeaa`
+  manifest; its package source equals `e5433d0` (only documents changed).
+- The permanent workspace and storage rules go into `AGENTS.md` §10.
+
+**Why.** The application is the product. One working copy, with no scattered clones, basetemps or duplicate
+environments, keeps HOME-PC usable and stops storage creep (about 170 GB recovered).
+
+Signed: owner (decisions), Claude Code (record), 2026-12-02.
 
 ## 2026-12-02 — v0.8.2 Windows application closeout: four minor corrections in, two deferred; temporary engine assets; OmniVoice under Smart App Control recorded as a platform limitation (owner; recorded by Claude Code)
 

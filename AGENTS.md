@@ -179,3 +179,22 @@ THE PRODUCT IS THE AUDIOBOOK CREATION TOOL.
 THE VERIFICATION GATE EXISTS TO SERVE THE PRODUCT.
 
 THE OWNER IS NOT THE VERIFICATION GATE OPERATOR.
+
+# WORKSPACE AND STORAGE RULES (owner, 2026-12-02)
+
+### 10. One working checkout per device, bounded scratch
+
+- On HOME-PC the only permanent ACT working checkout is
+  `%USERPROFILE%\Desktop\Apps\Coding\Repository_Workspaces\MyProjects\Home-PC\Audiobook-Creation-Tool`. All
+  development, application runs and bounded testing happen there. Each other device keeps one primary checkout.
+- Do not create additional external clones, worktrees, extracted copies or arbitrary short-path directories (such as
+  `C:\t` or `C:\ACT-Dev`) without explicit owner approval.
+- Put test scratch in bounded, ignored, repository-local locations (for example `files/dev-work/<short-name>/`; pytest
+  basetemps outside the repository tree only where a test needs it). After each assignment, remove the temporary
+  artifacts you own and report what you kept.
+- Do not duplicate environments, engine environments or models. Use the application's own supported install, repair and
+  migration mechanisms and its offline repair cache.
+- Never touch the owner's files or normal application outputs (audiobooks, chapter audio, manuscripts, recordings, the
+  owner's output folders and settings) except through the application as the owner would.
+- Check free storage before any substantial download, installation or copy, and ask before acquiring large
+  dependencies.

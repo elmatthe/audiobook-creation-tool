@@ -212,19 +212,19 @@ Independent Phase 9B-1T re-verification withheld acceptance pending checked oper
   archived unchanged in `files/documentation-history/decisions/` and `files/documentation-history/changelog/` (DOC-1, Phase 2).
 - Plans: `files/plans/`. Release qualification records: `files/release-history/`. Protected archives: `files/Archives/`, `dist/`.
 - **Two kinds of checkout (D-5).** The repository is public. A fresh public checkout (clone, source ZIP, release ZIP) has no AI Workspace
-  files and works fully. A development checkout adds local-only `AGENTS.md`, root `CLAUDE.md`, `AI-WORKSPACE.md`, `.ai/` and `.claude/`
-  (gitignored, never staged or pushed); the application and its tests never need them. The owner's canonical `AI-WORKSPACE.md` is not yet
-  installed (Handoff); an older stale `.claude/CLAUDE.md` in the owner's primary checkout still loads as a parent-directory file there (not in the development clone `C:\ACT-Dev`).
-- Branches: `master` integrates; `0.8.2` is long-running. The owner's primary checkout (`0.8.1`, daily use, uncommitted owner work) is never
-  switched, reset or edited by an agent; `0.8.2` is developed in the permanent short-path clone `C:\ACT-Dev` (owner decision D-1, approved 2026-11-25; its own real root `.venv/`, a development
-  location only, never referenced by application code). The old nested worktree `files/dev-work/wt082` is preserved, documentation-only, and holds protected local evidence.
-- **One canonical HOME-PC repository after the v0.8.2 merge (owner, Revision 49; supersedes D-1's `C:\ACT-Dev` from then on).**
+  files and works fully. A development checkout adds local-only root `CLAUDE.md`, `AI-WORKSPACE.md`, `.ai/`, `.claude/` and `.codex/`
+  (gitignored, never staged or pushed); the application and its tests never need them. The root `AGENTS.md` is the one committed exception
+  (owner, 2026-12-01). The canonical HOME-PC checkout's local `.claude/CLAUDE.md` and `.codex/CODEX.md` point to it (refreshed 2026-12-02).
+- Branches: `master` integrates and, since 2026-12-02, holds v0.8.2 (fast-forward to `e5433d0`; not tagged or published). `0.8.2` is kept.
+  The owner's uncommitted work in the canonical checkout is never reset, cleaned or overwritten by an agent. `C:\ACT-Dev` (D-1) and the
+  nested worktree `files/dev-work/wt082` were retired on 2026-12-02; their records are in `files/dev-work/v0.8.2-evidence/`.
+- **One canonical HOME-PC repository (owner, Revision 49; in force since the v0.8.2 merge, 2026-12-02; rules also in `AGENTS.md` §10).**
   All HOME-PC ACT development happens in, and the application is launched only from,
   `%USERPROFILE%\Desktop\Apps\Coding\Repository_Workspaces\MyProjects\Home-PC\Audiobook-Creation-Tool`. No new external development
   checkouts and no abandoned clones or worktrees; ZIP extraction checks use one bounded ignored repository-local location, cleaned
   afterwards; evidence and scratch retention are bounded; large environments or models are never duplicated without explicit
   authorization; free space is checked before creating a large resource; each assignment cleans the disposable artifacts it
-  demonstrably owns. A separate post-merge assignment consolidates the other HOME-PC ACT resources (Handoff).
+  demonstrably owns. The post-merge consolidation was done on 2026-12-02 (Handoff, "HOME-PC consolidation").
 - The main application environment is always `.venv/` directly inside the application root, in development checkouts, source ZIPs and release ZIPs on both platforms (fixed requirement).
 
 ## 10. Protected paths
