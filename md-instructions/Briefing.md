@@ -215,7 +215,9 @@ Independent Phase 9B-1T re-verification withheld acceptance pending checked oper
   files and works fully. A development checkout adds local-only root `CLAUDE.md`, `AI-WORKSPACE.md`, `.ai/`, `.claude/` and `.codex/`
   (gitignored, never staged or pushed); the application and its tests never need them. The root `AGENTS.md` is the one committed exception
   (owner, 2026-12-01). The canonical HOME-PC checkout's local `.claude/CLAUDE.md` and `.codex/CODEX.md` point to it (refreshed 2026-12-02).
-- Branches: `master` integrates and, since 2026-12-02, holds v0.8.2 (fast-forward to `e5433d0`; not tagged or published). `0.8.2` is kept.
+- Branches: `master` integrates and, since 2026-12-02, holds v0.8.2 (fast-forward to `e5433d0`, then document-only records
+  through the HOME-MacOS final acceptance; application code `2aadeaa`). It is not tagged or published, and the accepted
+  release pair waits, promoted locally, in the Mac checkout's ignored `dist/AudiobookTool-v0.8.2/`. `0.8.2` is kept.
   The owner's uncommitted work in the canonical checkout is never reset, cleaned or overwritten by an agent. `C:\ACT-Dev` (D-1) and the
   nested worktree `files/dev-work/wt082` were retired on 2026-12-02; their records are in `files/dev-work/v0.8.2-evidence/`.
 - **One canonical HOME-PC repository (owner, Revision 49; in force since the v0.8.2 merge, 2026-12-02; rules also in `AGENTS.md` §10).**
