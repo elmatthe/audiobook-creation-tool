@@ -19,8 +19,8 @@ files: combining, converting, tagging and building M4B. Its users are **non-tech
 setup/launch file and use one window. No terminal, no console flashes, no manual installs, nothing silently overwritten. The current release is
 **v0.8.2** (published 2026-12-02, Windows and macOS ZIPs; tag `v0.8.2` at `7f7ffc9`, archives built from `2aadeaa`; merged into `master`).
 **v0.9.0 is in progress on branch `0.9.0`** (P00 planning and P01-A verification diet done 2026-12-02; P01-B moved Qwen3's shared infrastructure into engine-neutral
-modules 2026-12-03, no behaviour change; **P01-C removed Qwen3-TTS completely 2026-12-03 and P01-D Chatterbox Turbo 2026-12-04**;
-see §11): this Briefing describes the branch's code
+modules 2026-12-03, no behaviour change; **P01-C removed Qwen3-TTS completely 2026-12-03 and P01-D Chatterbox Turbo 2026-12-04;
+P01-E, 2026-12-04, consolidated the three remaining engines, completing P01 (awaiting review)**; see §11): this Briefing describes the branch's code
 where a checkpoint has landed (the engine roster, §§3-6) and otherwise the v0.8.2 code, which is the v0.9.0 baseline. The source is GPL-3.0; it credits epub2tts-edge, edge-tts and Kokoro-82M.
 
 Owner ground rules: every dependency exactly pinned; the repository root stays minimal; Tkinter/ttk is the only GUI toolkit; commits carry no AI
@@ -48,7 +48,11 @@ distributed. The voice roster is decided only by `scripts/shared/engine_policy.p
 engines and the same **20 voices** (Edge 5, Kokoro 9, OmniVoice 6), Steffan the default. Qwen3-TTS (v0.8.2's 8 voices: CustomVoice Aiden and
 Ryan, six clones) was removed in v0.9.0 P01-C and Chatterbox Turbo (6 cloned voices, Windows only) in P01-D: their 14 labels and (backend,
 voice_id) identities, both engines and their three setup components are refused at every entry point with a clear message, never run as
-another voice (Decisions 2026-12-03, 2026-12-04). The per-platform policy remains (dormant) until P01-E simplifies it.
+another voice (Decisions 2026-12-03, 2026-12-04). **Since P01-E there is one roster on every platform** (the per-platform machinery of
+macOS P4C is gone; the platform chooses only wording that really differs, such as OmniVoice's Apple Silicon line), and every identity that
+is not a registered voice -- an unknown engine, or an unknown voice id of a registered engine -- is refused the same way at selection,
+Start, Retry Failed, the worker, model status, Install & Continue and the sample helper (`voice_registry.voice_refusal`/`require_voice`).
+Setup components are strict: only Kokoro and OmniVoice are components (Edge needs none).
 
 | Engine | Where it runs | Notes |
 |---|---|---|
@@ -138,8 +142,9 @@ files/
   last, after a RECORD check and the worker's proof. An earlier engine keeps working until then; a nested one is then moved whole to
   `files/runtime-data/<engine>/set-aside/` (never deleted); `.venv-omnivoice` is never used, and an earlier version's Qwen3 environments
   (`.venv-engines/qwen3`, `.venv/engines/qwen3`, `.venv-qwen3`) are never used, moved or deleted. A base repair never
-  touches `.venv-engines`; an install and a repair still refuse each other through the common setup lock, which stays in
-  `files/runtime-data/qwen3/setup.lock` until P01-E moves it.
+  touches `.venv-engines`; an install and a repair still refuse each other through the common setup lock,
+  `files/runtime-data/locks/setup.lock` since v0.9.0 P01-E (one definition, `engine_lease.setup_lock_dir`, every holder resolves it;
+  `files/runtime-data/qwen3/setup.lock` until then, an earlier version's file left untouched and no longer taken).
 - **Nested layout (earlier versions).** A `.venv` made by v0.8.0-v0.8.1 may hold `.venv/engines/omnivoice` and `.venv/engines/qwen3`;
   repair, replace and rollback keep them (Qwen3's is no longer used); the environment lease refuses a repair while an install or an
   OmniVoice worker runs; set-aside folders (`.venv.replaced*`, `.venv.discarded*`) are ignored and never packaged. The older `.venv-qwen3`
@@ -250,7 +255,9 @@ unknown paths and ACL-locked folders. Retention rules for agents' scratch and ga
 **v0.9.0 (approved by the owner 2026-12-02; P00 planning and P01-A verification diet done; P01-B, 2026-12-03, moved the
 shared infrastructure out of the four `qwen3_*` modules into `shared/process_containment.py`, `tts/runtime_support.py`,
 `tts/setup_support.py` and `tts/local_synthesis.py`, no behaviour change; P01-C, 2026-12-03, removed Qwen3-TTS completely; P01-D,
-2026-12-04, removed Chatterbox Turbo completely: both platforms now offer the same 20 voices on three engines).** The active plan is
+2026-12-04, removed Chatterbox Turbo completely: both platforms now offer the same 20 voices on three engines; P01-E, 2026-12-04, made
+that one engine policy, refused every identity that is not a registered voice and moved the common setup lock to
+`files/runtime-data/locks/` -- P01 is implementation-complete and awaits review; next P02-A).** The active plan is
 `files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md` (Decisions, 2026-12-02 "v0.9.0 approved direction"). A
 structural refactor and simplification, not a feature release: Chatterbox Turbo and Qwen3-TTS removed (both platforms then offer Edge,
 Kokoro and OmniVoice, 20 voices); the six tools and the v0.8.2 user experience kept; **fresh installation only** (no migration from

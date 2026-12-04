@@ -18,7 +18,7 @@ Nothing is rewritten. Since DOC-1 (v0.8.2 Phase 2, 2026-11-27) this file keeps t
 down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentation-history/changelog/Changelog-v0.6.7-to-v0.7.3.md) and
 [v0.1.0 to v0.6.6](../files/documentation-history/changelog/Changelog-v0.1.0-to-v0.6.6.md). Find a section with its heading text.
 
-- `[Unreleased]` — v0.9.0 work in progress on branch `0.9.0` (from P01-C, 2026-12-03; P01-D 2026-12-04; not released).
+- `[Unreleased]` — v0.9.0 work in progress on branch `0.9.0` (from P01-C, 2026-12-03; P01-D and P01-E 2026-12-04; not released).
 - `[0.8.2]` — published 2026-12-02 (UTC), Windows and macOS; tag `v0.8.2` at `7f7ffc9` (archives built from `2aadeaa`).
 - `[0.8.1]` — published 2026-11-21 (UTC), Windows and macOS; shipped on a maintainer exception.
 - `[0.8.0+macos.1]` — macOS-only revision; never tagged separately, it shipped inside 0.8.1 (its heading still reads as a candidate, as written then).
@@ -30,6 +30,37 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 - The file ends with early planning residue (`Decisions (Phase 0)`, `Open Questions`, `Session Log`); treat it as history.
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
+
+**P01-E — the three remaining engines consolidated; P01 complete (2026-12-04).** Decisions: 2026-12-04 "v0.9.0
+P01-E retained-engine consolidation".
+
+**Changed**
+- One engine policy on every platform: Windows and macOS offer the same 3 engines and 20 voices; the per-platform
+  roster, its substitution of the default voice for a voice a platform did not offer, and the sample helper's
+  "NOT OFFERED" path are gone. Real platform differences (OmniVoice's NVIDIA/Apple Silicon requirements and wording,
+  Windows Job Objects and POSIX process groups) are unchanged.
+- A voice identity that is not a registered voice is refused everywhere it can arrive, never substituted: besides the
+  14 removed voices, an unknown engine and an unknown voice id of a registered engine (a known engine no longer makes any
+  voice id valid). Retry Failed and the conversion worker now check the voice, not only its engine; model status and
+  Install & Continue never call such an identity installed or installable; the sample helper refuses it before any
+  engine is imported.
+- Optional-setup components are accepted only when registered; an engine that needs no install (Edge) is "not an
+  optional component".
+- The common setup lock every install, repair and cleanup takes moved to `files/runtime-data/locks/setup.lock` for every
+  holder at once (it was `files/runtime-data/qwen3/setup.lock`). An earlier version's file there is left untouched.
+- Wording: Windows' Clear Downloaded Data line for the voice models now says Kokoro's models are installed again through
+  Install & Continue (not "downloads again when needed"); a Mac's repair confirmation and environment line name "the
+  installed voice engines" (not OmniVoice alone). The launcher's TTS line and the setup plan's package note are one text
+  each (they were already identical).
+- `batch_convert` (developer command line): an unregistered `--speaker` is refused even with `--label`.
+
+**Fixed (verification only; no application change)**
+- Two tests still expected an empty run folder to stay after a run that wrote nothing; since v0.8.2 such a folder is
+  given back, and the tests now say so. The base lock test reads the lock as committed, so a CRLF checkout no longer
+  fails it.
+- Fifty-two verification-map entries named a parametrized test by its bare name (a full run held to the exact
+  collection called them dead); they now list each exact test. A worker test of the sentence data now freezes a
+  registered voice.
 
 **P01-D — Chatterbox Turbo removed (2026-12-04).** Decisions: 2026-12-04 "v0.9.0 P01-D Chatterbox Turbo removed
 completely".

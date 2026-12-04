@@ -2,8 +2,9 @@
 
 Status: **P00 (planning), P01-A (verification diet and performance baseline, tooling and documents only), P01-B
 (shared infrastructure extracted from the four `qwen3_*` modules, no behaviour change), P01-C (Qwen3-TTS removed) and
-P01-D (Chatterbox Turbo removed: Windows and macOS both 20 voices on three engines) complete.** Next: P01-E (section
-16.8), after the planning/review agent has reviewed P01-D.
+P01-D (Chatterbox Turbo removed: Windows and macOS both 20 voices on three engines) and P01-E (one engine policy, every
+unregistered identity refused, the setup lock re-homed) complete: P01 is implementation-complete and awaits the planning/
+review agent's review (not independently accepted).** Next: P02-A (section 16.10), after that review.
 
 | | |
 |---|---|
@@ -697,7 +698,7 @@ inventory, E this plan and the permanent documents.
 - **P01-D Remove Chatterbox Turbo — DONE 2026-12-04** (section 16.7): `chatterbox_env`, `chatterbox_synth`, worker adapter, bootstrap suite and migration,
   depth rule, model assets, setup component, engine project, tests, dev tools, previews, reference WAVs, docs. **In the
   same checkpoint** every Chatterbox voice identity is refused the same way, with its regression test (section 7.5).
-- **P01-E Simplify what remains**: registry/policy/voice registry (20 voices, both platforms), setup choices (Kokoro,
+- **P01-E Simplify what remains — DONE 2026-12-04** (section 16.9): registry/policy/voice registry (20 voices, both platforms), setup choices (Kokoro,
   OmniVoice), engine lease re-homed (`files/runtime-data/locks/`), maintenance/cleanup/preferences wording, launcher TTS
   description, `local_engine_host` dead branches, `clone_references` 18 → 6, release allowlist 18 → 6 WAVs,
   `.gitignore`/`.gitattributes`, the unknown-voice rule of section 7.5 made general (any unregistered identity, and the
@@ -890,7 +891,7 @@ work and are never absorbed into an agent commit).
 
 ---
 
-## 16. P01-A to P01-D outcomes and next action — P01-E
+## 16. P01-A to P01-E outcomes and next action — P02-A
 
 ### 16.1 P01-A outcome (DONE 2026-12-02, HOME-PC, Claude Code)
 
@@ -1233,7 +1234,7 @@ Decisions: 2026-12-04 "v0.9.0 P01-D Chatterbox Turbo removed completely" (every 
   slow response from the online service (same bytes). No regression attributable to P01-D. Representative narration:
   12 Kokoro files and 3 Edge files published through the production `kokoro_file_to_mp3` and `convert_single_pdf`.
 
-### 16.8 Next action — P01-E: simplify what remains
+### 16.8 P01-E: simplify what remains — DONE 2026-12-04 (outcome: 16.9)
 
 On branch `0.9.0`, HOME-PC, Claude Code, after the planning/review agent has reviewed P01-D. Scope as P01-E in section 12,
 updated by P01-C and P01-D (the clone-reference list and the release allowlist are already 6; the retired identities are
@@ -1265,3 +1266,83 @@ already refused):
    gate run.
 7. **Not in P01-E:** P02's migration/owner-data retirement (`legacy_cleanup` keys, conftest guards), GUI redesign (the
    OmniVoice 920x600 message overflow stays with P06), dependency upgrades or relocks.
+
+### 16.9 P01-E outcome (DONE 2026-12-04, HOME-PC, Claude Code)
+
+Code commits `83b0df2` (production, tests, gate data, developer tools; 46 files, +860/−884; `scripts/` 19 files,
++287/−364) and `49ee829` (one test and the gate's coverage map, found by the full gate run), plus a documents commit.
+Decisions: 2026-12-04 "v0.9.0 P01-E retained-engine consolidation" (every changed wording, old → new).
+
+- **Result:** Windows and macOS offer exactly 3 engines and 20 voices (Edge 5, Kokoro 9, OmniVoice 6) from one roster;
+  Steffan the default for a new session; first-run choices Kokoro (checked) and OmniVoice (unchecked); all six tools,
+  GUI, voice identities, labels, order, presets, narration, references and transcripts unchanged.
+- **1. One engine policy.** `engine_policy` keeps the registry's roster only: `MACOS_ENGINES`, `offered_engines`,
+  `platform_name`, every `platform=` argument, the registry's per-engine `platforms` and `Tables.macos_engines` are gone
+  (`registry.PLATFORMS` names the two supported platforms). Removed with them: the panel's default-voice substitution,
+  Start's unreachable engine check, the setup plan's `_not_offered` state and component filter, the sample helper's
+  `_refused`/NOT OFFERED path, `offered_voices`/`offered_labels`, and the `omnivoice_not_on_mac` and
+  `windows_engine_policy` fixtures. Platform wording that was one text twice is one text (launcher line, setup note); the
+  maintenance and repair texts became the one true on both platforms (Decisions lists the three visible changes).
+  Kept: OmniVoice's NVIDIA/Apple Silicon checks and wording (asked of `current_platform()`), Job Objects versus process
+  groups, each engine's environment, install, repair and states.
+- **2. Section 7.5 made general.** `voice_registry.voice_refusal`/`require_voice`/`UnregisteredVoice` on the existing
+  identity authority (no second registry) distinguish a registered voice, a retired voice, an unknown voice id of a
+  registered engine and an unknown engine; `engine_policy.component_refusal_message` and a strict
+  `require_component_offered` distinguish a registered component, a retired or unknown one and an engine that is not a
+  component (Edge). Applied at Retry Failed and the worker's `execute` (both asked only the engine), model status (no
+  longer `(True, "")` for every non-Kokoro backend), Install & Continue, the sample dispatch, `canonical_selection`, the
+  acquirer and `batch_convert` (a label no longer lets any speaker through). Table-driven tests on win32 and darwin
+  inputs prove that no reservation, install, download, synthesis or selection change happens; six mutants (Retry and
+  the worker asking only the engine, model status answering `(True, "")`, the component fallback, the install locks on
+  the old folder, a label letting any speaker through) each fail a test, with passing controls.
+- **3. The setup lock** is `files/runtime-data/locks/setup.lock` for every holder at once (`engine_lease.setup_lock_dir`
+  the one definition; `runtime_support.setup_lock_path` derives from it): no fallback, no migration; contention across
+  processes (install against lease, both ways), path agreement, unsafe-link refusal and partial cleanup tested. The
+  owner's `files/runtime-data/qwen3/` lock files are untouched (dated 2026-11-18); `files/runtime-data/locks/` does not
+  exist in the owner's checkout yet (created on first use).
+- **4./5. Dead branches and repository text.** `local_engine_host.isolation_enabled`/`WORKER_EVERYWHERE` (no caller)
+  removed; `.gitignore`'s remaining Qwen3/Chatterbox entries are all owner-data protection (kept for P02);
+  `.gitattributes` needed no change; Feature Map, both detailed maps, Briefing and the README notice updated.
+- **6. Findings.** The two stale `2aadeaa` tests expect the released empty-folder release (v0.8.2 closeout C) and keep
+  their other assertions; the base `uv.lock` test reads the committed blob (LF) and compares the working copy apart from
+  line endings (nothing relocked); `tts.kokoro-local` stays a recorded FAIL (Low integrity cannot check the owner's
+  Medium-labelled Kokoro `engine.lock`; the app refuses, nothing changed) with a separate normal-integrity Kokoro check
+  through the real launcher and panel PASS; concurrency: every heavyweight run was serial; layout: the current OmniVoice
+  states, including the longest (243 characters), fit at 920x600 (three states added to the layout test); only the two
+  historical-migration messages overflow (P02/P06); doc-links: the committed trees are checked separately, the owner's
+  unstaged deletions left as they are.
+- **Acceptance (Windows, HOME-PC, agent-run, not independent).** Full gate on `83b0df2` (`2026-12-04_114332_full_2849`):
+  FAIL — 4 pytest failures (`test_sentence_data`: a worker test without a voice id) and 52 dead coverage ids
+  (parametrized tests named bare; 29 of them from earlier phases); both fixed in `49ee829`. Full gate on `49ee829`
+  (`2026-12-04_130937_full_6a8e`): pytest **PASS** 14,895 passed, 626 skipped, 0 failed (15,521 collected, all 312
+  modules); coverage-inventory **PASS**; coverage **PASS** 267 of 267; deps, docs, docnames, config, cleanup, tree,
+  self-tests **PASS**; acceptance 55 PASS, 1 FAIL (`tts.kokoro-local`, above); skips FAIL (two environmental:
+  `num2words` not installed; the sealed `e12e` run no longer in outputs); visual baselines and the qualifications
+  `m4b-scaling` and `edge-low-memory` **NOT RUN** (no M4B or Edge code changed). OmniVoice synthesis **NOT RUN**. Native
+  macOS acceptance **NOT RUN** (darwin inputs are tests on Windows only).
+- **Performance (section 13.3), Windows, ACT idle** (P01-B's bench, label `p01e-49ee829`, 3 rounds; the production code
+  is `83b0df2`'s; `files/dev-work/v0.9.0-baseline/p01b/p01e-49ee829/`, ignored). Median (worst):
+
+  | Measure | P01 baseline `pre-dc774c9` | P01-D `p01d-wt` | P01-E `p01e-49ee829` |
+  |---|---|---|---|
+  | Warm launch to window | 1.127 (4.332) s | 1.106 (1.107) s | 1.120 (1.145) s |
+  | GUI idle working set / private | 47.0 / 28.8 MB | 47.0 / 29.0 MB | 46.9 / 28.8 MB |
+  | Edge narration RTF | 0.0262 (0.1963) | 0.0279 (0.1137) | 0.0263 (0.1468) |
+  | Kokoro cold file | 23.7 (28.3) s | 24.1 (24.2) s | 23.7 (23.7) s |
+  | Kokoro warm RTF | 0.0847 | 0.0827 | 0.0830 |
+  | Kokoro worker idle private | 3,486 MB | 3,486 MB | 3,486 MB |
+  | MP3 13 books / 3,282 tracks: press, largest Tk gap | 1.46 (2.09) ms, 43.2 ms | — | 1.41 (1.76) ms, 35.3 ms |
+
+  Every measure is within the machine's session drift of the baseline; the MP3 absolute requirements (press < 0.5 s, no
+  Tk gap of 1 s or more) hold with a wide margin, and every preparation probe (editor, maker, folder imports) matches or
+  beats P01-A's. Edge's worst round is one slow response from the online service (same bytes). No regression.
+
+### 16.10 Next action — P02-A: retire cross-version migration
+
+STOP for the planning/review agent's review of P01-E and of P01 as a whole. Then, on branch `0.9.0`, P02-A as section 12:
+retire cross-version migration (section 8.2 left column) and the `scripts/Universal` notice. **D-90-2** (remove
+Preferences & Data's "Remove Earlier-Version Files…" with migration) is the owner's decision P02-A needs first; D-90-1,
+D-90-3 to D-90-5 stay as listed in section 15. Carry into P02: `legacy_cleanup.ENGINE_KEYS`, conftest's write guards on
+leftover owner data, `.gitignore`'s protective Qwen3/Chatterbox entries and the two historical-migration messages that
+overflow at 920x600 (with P06). Owed outside P01: native macOS acceptance of P01-C to P01-E, OmniVoice synthesis, the
+`tts.kokoro-local` journey at a containment that can check the owner's lock, the two environmental skips.

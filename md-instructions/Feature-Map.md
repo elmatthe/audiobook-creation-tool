@@ -39,6 +39,15 @@ v0.9.0 removed. Shared assertions that only the deleted Chatterbox suites held m
 (`test_voice_roster`, `test_voice_samples`, `test_bootstrap_base_setup`, `test_omnivoice_gui`). The detailed maps
 (`tts-audiobook.md`, `shared-workflows.md`) follow.
 
+**v0.9.0 P01-E (2026-12-04): one engine policy; every invalid identity refused; the setup lock re-homed.** No feature
+was added or removed (270). `ACT.TTS.ENGINE-POLICY` now describes one roster on every platform and the general
+identity rule (a retired voice, an unknown engine or an unknown voice id of a registered engine is refused at every
+entry point; setup components are strict), with its sources (`voice_refusal`, `require_voice`, `UnregisteredVoice`,
+`component_refusal_message`) and tests re-mapped; `ACT.SETUP.ENGINE-LEASE` names `files/runtime-data/locks/setup.lock`
+(`setup_lock_dir`, `setup_lock_path`); `ACT.TTS.ENGINE.KOKORO` lost the dead `isolation_enabled`; the Start dialog
+surface of the removed engine-offered refusal went (its remaining "Voice unavailable" is `ACT.TTS.VOICE`'s). The detailed
+maps' engine-policy section, Kokoro route, lease path and retired-qualification notes were corrected.
+
 ## Detailed maps
 
 | Map | Covers |

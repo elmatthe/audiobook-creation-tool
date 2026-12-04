@@ -521,9 +521,10 @@ OmniVoice voices use the same run, queue and output rules, with their own synthe
 - Real online Edge synthesis, service behaviour and real low-memory runs: only the edge-low-memory qualification talks
   to the real service; routine journeys replay recorded MP3 frames.
 - Narration quality (pauses, chapter titles, endings, spoken numbers and glossary words): owner listening.
-- Real local-engine synthesis and real component installs through Install & Continue: the optional-engines
-  qualification and the tts-engines features.
-- The real sentence-data download over the network (the suite closes the network door): fresh-Windows qualification.
+- Real local-engine synthesis and real component installs through Install & Continue: owed by a native check of an
+  extracted copy before the v0.9.0 release (ACT72-082; the optional-engines qualification was retired in v0.9.0 P01-A).
+- The real sentence-data download over the network (the suite closes the network door): the same native check (the
+  fresh-windows qualification was retired in P01-A).
 - Visual approval of the panel at each size, and Windows display scaling above 100%: owner checks.
 - Whether a 24 kHz Edge narration asked for 192k or 320k really comes out at 160 kbps: not measured.
 - macOS behaviour of this panel.
@@ -549,7 +550,7 @@ The engines live in `scripts/tts/kokoro_synth.py` and `omnivoice_synth.py`; sinc
 - **Persistence:** the loaded pipeline is cached per language for the life of the worker; the worker stays warm across chunks and files and is released when another engine is chosen.
 - **Differences:** the only engine with a speed control.
 - A speed typed outside 0.5 to 2.0, or not a finite number, is refused at Start with "Kokoro speed" before anything is frozen or reserved (ACT72-047, fixed in v0.7.2 Phase 6). The bitrate ceiling is described under the bitrate (ACT72-021).
-- **macOS (v0.8.x P2):** inference runs in one preemptible worker process (`local_engine_host.py`, `local_engine_worker.py`) started under the app's containment owner. The app sends each prepared chunk and keeps speech preparation, chunking, assembly, the one encode and publication; the PCM the worker hands back is checked (24 kHz, mono, finite, non-empty) before use. A worker that dies fails the file with an accurate message and the next file starts a fresh one. **Since v0.8.2 Phase 5C this is the only Kokoro route on every platform** (superseding D17 for Kokoro): the worker is started from the Kokoro engine's own environment (`.venv-engines\kokoro`, `ACT.TTS.SETUP.KOKORO-ENVIRONMENT`) and holds its runtime-use lock; on Windows it runs in a Job Object of its own, and Cancel terminates that job -- the worker and everything it started, nothing else -- instead of waiting for the chunk (measured on HOME-PC: 0.06 s after the latch, against 14.1 s in process). Runs on the CPU in fp32. Long books (P5, measured on a Mac): the app holds the whole narration as 32-bit samples until the one encode, about 0.33 GiB per hour of audio (2.3 GiB in all for a 6.3-hour book), as Windows does in its own process; the worker's own footprint does not grow over a book (139 chunks: fitted trend -8.7 %), but its lifetime peak reached 7.29 GiB on that book, above any one chunk's 4.2-5.3 GiB in a fresh worker (cause not established).
+- **Where it runs (every platform since v0.8.2 Phase 5C; first on macOS in v0.8.x P2):** inference runs in one preemptible worker process (`local_engine_host.py`, `local_engine_worker.py`) started under the app's containment owner; the app never imports Kokoro (D17's in-process Windows route was superseded for Kokoro in 5C). The app sends each prepared chunk and keeps speech preparation, chunking, assembly, the one encode and publication; the PCM the worker hands back is checked (24 kHz, mono, finite, non-empty) before use. A worker that dies fails the file with an accurate message and the next file starts a fresh one. **This is the only Kokoro route:** the worker is started from the Kokoro engine's own environment (`.venv-engines\kokoro`, `ACT.TTS.SETUP.KOKORO-ENVIRONMENT`) and holds its runtime-use lock; on Windows it runs in a Job Object of its own, and Cancel terminates that job -- the worker and everything it started, nothing else -- instead of waiting for the chunk (measured on HOME-PC: 0.06 s after the latch, against 14.1 s in process). Runs on the CPU in fp32. Long books (P5, measured on a Mac): the app holds the whole narration as 32-bit samples until the one encode, about 0.33 GiB per hour of audio (2.3 GiB in all for a 6.3-hour book), as Windows does in its own process; the worker's own footprint does not grow over a book (139 chunks: fitted trend -8.7 %), but its lifetime peak reached 7.29 GiB on that book, above any one chunk's 4.2-5.3 GiB in a fresh worker (cause not established).
 
 - **Phase 9 verification:** The native macOS stand-in worker returned valid PCM while its stderr reader was held. The reader was released, the append was observed and stderr was absent from the protocol parser. Finding 9A-05 is closed at routine scope. Real engine qualification is still due. [Independent review](../../plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-independent-review-revision-39)
 
@@ -581,27 +582,57 @@ The engines live in `scripts/tts/kokoro_synth.py` and `omnivoice_synth.py`; sinc
 - **macOS Kokoro worker (v0.8.x P2):** it loads through the same verified-files pipeline, so it reads only the pinned local files and never fetches a model, a voice or spaCy's English model.
 - **Recovery:** Install & Continue or the first-run setup.
 
-### Which voice engines a platform offers (macOS P4C)
+### Which voice engines and voices the app offers: one roster, every platform (plan section 7.5)
 `ACT.TTS.ENGINE-POLICY`
 
-- **Purpose:** one answer, asked by every TTS surface, to "which voice engines does this computer's platform offer?" (`scripts/shared/engine_policy.py`; owner decisions Q2=A and the P4A acceptance, 2026-11-16).
+- **Purpose:** one answer, asked by every TTS surface, to "which voice engines and voices does this app offer, and is
+  this identity one of them?" (`scripts/shared/engine_policy.py`, `scripts/tts/voice_registry.py`).
 - **Behaviour:**
-  - Windows (and any platform other than macOS) and macOS offer the same three engines, Edge, Kokoro and OmniVoice: 20 voices (Edge 5, Kokoro 9, OmniVoice 6), in registry order, Steffan first and the default. Each engine's own gates (platform, GPU, installed files) still decide whether a voice can run on a given computer.
-  - Until v0.9.0 P01-D Windows also offered Chatterbox Turbo (26 voices), which was SKIPPED BY OWNER DECISION on macOS. The per-platform answer is kept, now uniform, until P01-E simplifies it.
-  - The platform is the real one (`sys.platform`), read when asked. There is no setting, toggle or compatibility mode.
-- **Where it is asked:** the voice list and its engine headings; a restored or imported selection; Start; Retry Failed; the conversion worker before any engine is imported; Install & Continue (`voice_install.component_for`); the first-run choices; optional-setup plans and estimates; the acquirer; the engine health probes; the sample helper's patterns (ordinary samples, `--quality-suite`, `--final-acceptance`); the launcher's TTS line; Clear Downloaded Data and Repair App Environment wording; the wording of an incompatible environment Python.
-- **Engines this version removed (v0.9.0 P01-C, P01-D):** the policy also names Qwen3-TTS (P01-C) and Chatterbox Turbo (P01-D) as removed, on every platform (`RETIRED_ENGINE_NAMES`, with their setup components in `RETIRED_COMPONENT_ENGINES`). A frozen run naming one is refused by Retry Failed and by the worker before any file is touched; a request for one of their setup components is refused before anything is downloaded. The message says those voices are no longer part of this app (removed in v0.9.0), so nothing was started, installed or downloaded, and asks for another voice. Nothing is ever swapped for them.
-- **A voice of a registered engine a platform does not offer** (none since v0.9.0 P01-D removed Chatterbox Turbo, the one engine a Mac did not offer; the rule stands until P01-E):
-  - never appears in the voice list, the first-run window, Install & Continue or a setup plan;
-  - as a restored or imported selection, becomes the default voice and the log says so;
-  - at Start or Retry, is refused with "<Engine> voices are not available in this app on <platform>, so nothing was started, installed or downloaded. Choose a Microsoft Edge TTS, Kokoro or OmniVoice voice instead.";
-  - reaching the worker or an engine entry point anyway, is refused the same way (`EngineNotOffered`) before the engine is imported, a model is loaded or anything is written; nothing is published and no other voice is used;
-  - in a setup plan, is unsupported (never checked, consented, acquired, repaired or probed);
-  - named by a pattern of the sample helper (ordinary samples, `--quality-suite` or `--final-acceptance`), alone, beside offered voices, or through a shared word such as "Female 1": each such voice is reported "NOT OFFERED" and the whole request is refused with exit status 2 before anything is synthesised, published or written (no folder, input or manifest). On every platform, patterns that select no voice exit 1: never a "0/0" success.
-- **The engine registry (v0.8.2 Phase 5A):** the engines (three since v0.9.0 P01-D: Edge, Kokoro and OmniVoice) are one explicit list, `scripts/tts/engines/registry.py`. The policy's engine lists and names, the voice registry's backends, the setup components and first-run choices, the local engine host's names, the environment places and the packager's excluded folders are derived from it, unchanged. Adding or removing an engine is one definition there plus its own modules (`scripts/tts/README.md`).
-- **The same set on every platform:** the registry keeps the same 20 `(backend, voice_id)` identities, the 6 recordings, their transcripts, the 14 previews, the manifests and every pin on every platform. (Until v0.9.0 P01-D the Mac policy left Chatterbox Turbo's six voices, recordings and previews in place on a Mac without offering them.)
-- **Differences:** first-run setup shows the same two choices on both platforms (Kokoro, checked; OmniVoice, unchecked); only OmniVoice's line differs (an NVIDIA GPU on Windows, Apple Silicon on a Mac). The Mac's wording names the OmniVoice voice engine where Windows names the separately installed voice engines (Repair App Environment, Clear Downloaded Data). An environment on an incompatible Python names only the local Kokoro voices on every platform (Windows said "Kokoro and Chatterbox" until v0.9.0 P01-D). Since v0.9.0 P01-C the repair's and cleanup's engine-lock refusals, their "held still" log line and the shared install lock's "already being installed" refusals use the same words on every platform.
-- **Tests:** `files/tests/test_engine_policy.py` (both platforms through the policy's seam); Windows-behaviour suites run on a Mac through the `windows_engine_policy` fixture, never as Windows-native evidence.
+  - Windows and macOS offer the same three engines, Edge, Kokoro and OmniVoice: 20 voices (Edge 5, Kokoro 9,
+    OmniVoice 6), in registry order, Steffan first and the default for a new session. Each engine's own gates
+    (OmniVoice: an NVIDIA GPU on Windows, Apple Silicon on a Mac; installed files) still decide whether a voice can run on
+    a given computer.
+  - **One roster since v0.9.0 P01-E.** macOS P4C (owner decisions Q2=A and the P4A acceptance, 2026-11-16) gave a Mac a
+    smaller roster than Windows (no Chatterbox Turbo, SKIPPED BY OWNER DECISION); with that engine removed in P01-D the
+    per-platform machinery was retired: no per-platform engine table, no platform argument, no substitution of the
+    default voice for a voice a platform did not offer, no sample-helper "NOT OFFERED" path. The platform
+    (`sys.platform`, read when asked) now chooses only wording that really differs (OmniVoice's first-run line and the
+    setup plan's limits).
+- **An identity is a registered voice, a removed one, or refused** (`voice_registry.voice_refusal` / `require_voice`,
+  v0.9.0 P01-E; the stable-identity authority, no second registry):
+  - a removed voice (Qwen3-TTS's eight, P01-C; Chatterbox Turbo's six, P01-D; `RETIRED_VOICES`, `RETIRED_ENGINE_NAMES`)
+    is named as removed: "<Engine> voices are no longer part of this app (they were removed in v0.9.0), so nothing was
+    started, installed or downloaded. Choose a Microsoft Edge TTS, Kokoro or OmniVoice voice instead.";
+  - an unknown engine: "The voice engine '<key>' is not part of this app, …";
+  - an unknown voice id of a registered engine (a known engine alone never makes a voice id valid): "The voice '<id>' is
+    not one of this app's <Engine> voices, so nothing was started, installed or downloaded. Choose a voice from the list
+    instead."
+- **Where it is asked:** the voice list (`display_labels`); a selection naming no voice selects nothing and substitutes
+  nothing; Start ("Voice not recognised"); Retry Failed (the frozen backend *and* voice id, since P01-E); the conversion
+  worker before any engine module is imported (`require_voice`, since P01-E; a job failure, nothing converted or
+  published); the per-item dispatch (never an Edge fall-through); model status (`voice_install.models_status`: never
+  "installed" for an identity that is not a registered voice, since P01-E) and Install & Continue
+  (`voice_install.component_for`); the first-run choices; optional-setup plans and estimates; the acquirer; the engine
+  health probes; the sample helper's dispatch; `batch_convert --speaker` (a registered Edge voice only, label or not,
+  since P01-E). Kokoro (`model_assets.kokoro_voice_path`) and OmniVoice (`omnivoice_runtime.get_voice`) also refuse an
+  unknown voice id at the engine.
+- **Setup components are strict** (`engine_policy.component_refusal_message` / `require_component_offered`, P01-E): only
+  a registered component (Kokoro, OmniVoice) is accepted; a removed engine's (`qwen3-base`, `qwen3-customvoice`,
+  `chatterbox`) is refused in that engine's words, anything else -- an engine that needs no install, Edge, included -- as
+  "not an optional component", before anything is downloaded.
+- **The engine registry (v0.8.2 Phase 5A):** the engines (three since v0.9.0 P01-D) are one explicit list,
+  `scripts/tts/engines/registry.py`, offered on every supported platform (`registry.PLATFORMS`; the per-engine platform
+  list went in P01-E). The policy's engine list and names, the voice registry's backends, the setup components and
+  first-run choices, the local engine host's names, the environment places and the packager's excluded folders are
+  derived from it. Adding or removing an engine is one definition there plus its own modules (`scripts/tts/README.md`).
+- **The same set on every platform:** the same 20 `(backend, voice_id)` identities, the 6 recordings, their transcripts,
+  the 14 previews, the manifests and every pin.
+- **Differences:** first-run setup shows the same two choices on both platforms (Kokoro, checked; OmniVoice,
+  unchecked); only OmniVoice's line differs (an NVIDIA GPU on Windows, Apple Silicon on a Mac), and the setup plan lists
+  each platform's own limits. Since P01-E the repair confirmation and Clear Downloaded Data use one text on every
+  platform (Decisions 2026-12-04 "v0.9.0 P01-E" lists the old and new words).
+- **Tests:** `files/tests/test_engine_policy.py` (each policy input as win32 and as darwin; never native evidence for
+  either platform).
 
 ### Installed or missing: local voice availability
 `ACT.TTS.VOICE-STATE`
@@ -715,7 +746,7 @@ A command-line tool that is never imported by the app. It makes one sample per v
 
 ### Not verified here
 
-- Real synthesis with installed Kokoro and OmniVoice models, and real downloads from the pinned sources. These need the optional-engines qualification; routine tests use stand-ins. The `tts.kokoro-local` journey runs only where Kokoro is installed.
-- Windows Application Control on a fresh machine blocking the first load of new native files (fresh-windows qualification).
+- Real synthesis with installed Kokoro and OmniVoice models, and real downloads from the pinned sources: owed by a native check of an extracted copy before the v0.9.0 release (ACT72-082; the optional-engines qualification was retired in v0.9.0 P01-A); routine tests use stand-ins. The `tts.kokoro-local` journey runs only where Kokoro is installed (on HOME-PC it fails environmentally since 2026-12-02: the app it starts is born Low integrity and the owner's Medium-labelled Kokoro `engine.lock` refuses it; Handoff Open Issues).
+- Windows Application Control on a fresh machine blocking the first load of new native files (owed by the same native check; the fresh-windows qualification was retired in P01-A).
 - Listening quality of every local voice (owner), including the six OmniVoice voices (the v0.8.0 Phase 4 listening pack, pending the owner).
 - Real GPU memory pressure and GPU contention between two Windows users.

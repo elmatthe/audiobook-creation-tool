@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-04 — v0.9.0 P01-E retained-engine consolidation: one engine policy (the same 3 engines and 20 voices on Windows and macOS, no per-platform roster or substitution); every identity that is not a registered voice refused at every entry point; setup components strict; the common setup lock moved to `files/runtime-data/locks/setup.lock` for every holder (the old file left untouched).
 - 2026-12-04 — v0.9.0 P01-D Chatterbox Turbo removed completely: both platforms offer the same 20 voices on three engines; fourteen retired voice identities, both retired engines and their three components refused at every entry point, never substituted; the plan's wording asks the platform itself; earlier-version Chatterbox data never touched.
 - 2026-12-03 — v0.9.0 P01-C Qwen3-TTS removed completely: Windows 26 voices on four engines, macOS 20 on three; every retired voice, engine and component identity refused at every entry point, never substituted; the environment lease and installs keep only the common setup lock and OmniVoice's locks; User-Agent `ACT-Setup`; `developer_mode` removed (unknown-key rule, no migration).
 - 2026-12-03 — v0.9.0 P01-B shared infrastructure out of the `qwen3_*` modules: `shared/process_containment.py`, `tts/runtime_support.py`, `tts/setup_support.py`, `tts/local_synthesis.py` (temporary homes, P04 moves them); exception aliases, one patch authority, identities unchanged; a pytest session's effect grant is no longer inherited by its children.
@@ -133,6 +134,94 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-04 — v0.9.0 P01-E retained-engine consolidation: one engine policy for every platform; every identity that is not a registered voice refused; the common setup lock moved to files/runtime-data/locks (owner assignment; recorded by Claude Code)
+
+**Decision (owner's P01-E assignment, 2026-12-04).** With Qwen3-TTS (P01-C) and Chatterbox Turbo (P01-D) gone, the
+three remaining engines are simplified to what they are: offered on every platform, one roster. Windows and macOS offer
+exactly 3 engines and 20 voices (Edge 5, Kokoro 9, OmniVoice 6), Steffan the default for a new session; first-run setup
+offers Kokoro (checked) and OmniVoice (unchecked). The six tools, the voices' identities, labels, order, presets,
+narration, references and transcripts are unchanged.
+
+- **One engine policy (plan §16.8 item 1).** `engine_policy` keeps one roster, the registry's: `MACOS_ENGINES`,
+  `offered_engines`, `platform_name` and the `platform=` argument of every policy question are gone, as are the
+  registry's per-engine `platforms` field and `Tables.macos_engines` (`registry.PLATFORMS` names the two supported
+  platforms, for which every engine project is locked). Removed with them: the panel's substitution of the default voice
+  for a restored selection of an engine a Mac did not offer (and its log line), Start's engine-offered refusal
+  (unreachable), the setup plan's `_not_offered` state and offered-component filter, the sample helper's `_refused` /
+  "NOT OFFERED" path, `voice_registry.offered_voices`/`offered_labels` (the dropdown is `display_labels()`), the default
+  voice's per-platform check, `local_engine_host.isolation_enabled`/`WORKER_EVERYWHERE` (no caller), and the tests'
+  `omnivoice_not_on_mac` and `windows_engine_policy` fixtures. **Kept, because they are real platform differences:**
+  OmniVoice's Windows NVIDIA and Mac Apple Silicon checks and wording (the first-run Mac line, the setup plan's limits,
+  asked of `current_platform()` -- never of engine lists), Windows Job Objects versus POSIX process groups, each engine's
+  own environment, install, repair and missing-model states.
+- **Every identity that is not a registered voice is refused (plan §7.5, made general).** `voice_registry.voice_refusal`
+  / `require_voice` (and `UnregisteredVoice`) are the one check, on the existing stable-identity authority, no second
+  registry: a retired identity (the 14, words unchanged), an unknown engine, or an unknown voice id of a registered engine
+  (a known engine alone no longer makes a voice id valid). Applied at Retry Failed (it asked only the engine before),
+  the worker's `execute` before any engine module is imported (it asked only the engine), model status, Install &
+  Continue, the sample helper's dispatch and `batch_convert.run_batch_convert` (below). Start, selection and the per-item
+  dispatch already refused; Kokoro (`model_assets.kokoro_voice_path`) and OmniVoice (`omnivoice_runtime.get_voice`)
+  refuse an unknown voice id at the engine as before. `voice_install.models_status` no longer answers `(True, "")` for
+  every backend but Kokoro: an identity that is not a registered voice gets the registry's refusal, Edge `(True, "")`,
+  OmniVoice its runtime's own `voice_availability`, Kokoro as before; no probe was added to selection.
+- **Setup components are strict.** `engine_policy.component_refusal_message` / `require_component_offered` accept only
+  a registered component: a retired one is refused in its engine's words; anything else -- an engine that needs no
+  install (Edge) included -- is "not an optional component". The old fallback read an unrecognised component as an
+  engine name, so `require_component_offered("edge")` passed. `canonical_selection` and the acquirer use the same words.
+- **The common setup lock moved** from `files/runtime-data/qwen3/setup.lock` to `files/runtime-data/locks/setup.lock`,
+  for every holder at once and in the same commit: `engine_lease.setup_lock_dir`/`setup_lock_path` is the one definition
+  (standard library only); `runtime_support.setup_lock_path` derives from it, so `setup_support.InstallLock`,
+  `omnivoice_setup.InstallLock`, the setup health's busy check and `EnvironmentLease` (setup recovery, repair, cleanup)
+  resolve one file. No fallback to the old path; no migration. Before the change no process held or could take the old
+  lock (only VS Code's isort server ran from the checkout; the old files were checked free). The owner's
+  `files/runtime-data/qwen3/` files (`setup.lock`, the old Qwen3 locks, state) are left exactly as they are.
+- **Wording that changed (disclosed; old → new).**
+  - Launcher TTS line: Windows' and a Mac's were already identical; now one constant (no visible change).
+  - Setup plan base-packages note: the two identical texts are one (no visible change).
+  - Repair confirmation, **macOS**: "… voice models and the OmniVoice voice engine are kept." → "… voice models and the
+    installed voice engines are kept." (Windows' text, true on both: a repair keeps Kokoro's environment too.)
+  - Clear Downloaded Data, Private Python environment, **macOS**: "… The OmniVoice voice engine is not part of this item
+    (and is never removed with it)." → "… The separately installed voice engines are not part of this item (and are
+    never removed with it)." (Windows' text.)
+  - Clear Downloaded Data, Downloaded voice models, **Windows**: "Kokoro/Hugging Face data downloads again when needed."
+    → "Kokoro's voice models must be installed again before a Kokoro voice can be used: the TTS panel offers Install &
+    Continue. OmniVoice's model is not part of this item." (a Mac's text; Windows' older sentence has been untrue since
+    v0.7.0, when Kokoro stopped downloading on first use).
+  - An unknown engine's refusal: "… is not available in this app on <platform> …" → "… is not part of this app …".
+  - `batch_convert` (developer command line): an unregistered `--speaker` is refused even with `--label` (until now a
+    label let any Edge voice name through); the message names the registered Edge voices as the choice.
+  - A frozen run, Retry Failed or the sample helper naming an unknown voice id of a registered engine is refused with
+    "The voice '<id>' is not one of this app's <engine> voices, so nothing was started, installed or downloaded."
+- **Verification-test dispositions (P01 findings).** The two tests stale since `2aadeaa`
+  (`test_mp3_hardening::test_a_failed_run_keeps_its_directory_and_a_later_run_never_reuses_it`,
+  `test_prototype_regression::test_cancel_before_the_first_book_writes_nothing`) now expect the released behaviour --
+  v0.8.2 application closeout (C), introduced in `2aadeaa` itself and stated in its Changelog ("a failed or cancelled
+  run that wrote nothing gives its empty numbered output folder back") -- and keep their other assertions (retry
+  reachability, next-number allocation, nothing published, no source change, the retained piece's removal).
+  `test_macos_foundation::test_the_macos_lock_is_complete_hashed_native_and_freezes_the_windows_versions` reads the lock
+  as committed (git's index blob, or the file outside a git checkout) and requires the working copy to equal it apart
+  from line endings: the committed lock is LF (`i/lf`), a `core.autocrlf=true` checkout shows CRLF (`w/crlf`), which uv
+  and the receipt fingerprint read alike. Every version, hash and platform assertion is unchanged; nothing was relocked.
+- **The gate data found by the full run.** The first full gate run (on `83b0df2`) found 4 failures in
+  `test_sentence_data` (a worker test froze a run with an engine but no voice id, now refused by `require_voice`; each
+  row now freezes one of its engine's registered voices) and 52 coverage entries naming a parametrized test by its bare
+  function name, a dead id in a full run held to the exact collection (23 from this phase's new tests, 29 already dead
+  from earlier phases; each now lists its exact collected ids, 412). Fixed in `49ee829`, tests and gate data only.
+- **Acceptance (Windows, HOME-PC, agent-run; not independent review).** Full gate on the committed candidate `49ee829`
+  (`2026-12-04_130937_full_6a8e`): pytest **PASS** (14,895 passed, 626 skipped, 0 failed, 15,521 collected over all 312
+  modules), coverage-inventory and coverage **PASS** (267 of 267 satisfied), deps, docs, cleanup, tree, self-tests
+  **PASS**; acceptance 55 PASS, 1 FAIL (`tts.kokoro-local`: at Low integrity the app cannot check the owner's
+  Medium-labelled Kokoro `engine.lock`, "Permission denied", and refuses with nothing changed -- the P01-B finding, not
+  a P01-E change); skips FAIL on two environmental skips (`num2words`, a developer-only oracle, is not installed; the
+  sealed `e12e` run folder is no longer in this checkout's outputs) -- recorded, the skip policy not widened. Separately,
+  an agent-driven Kokoro check through the real launcher and TTS panel at normal integrity (Add Files dialog answered
+  with the fixture, to keep the owner's dialog history untouched): **PASS** (run succeeded, one 5.29 s MP3, clean close,
+  no worker left). The qualifications `m4b-scaling` and `edge-low-memory`, OmniVoice synthesis and every native macOS
+  check: **NOT RUN**.
+
+**Why.** The owner's v0.9.0 direction (Decisions 2026-12-02) and the plan's P01-E: the per-platform machinery existed
+only for an engine a Mac did not offer, and a voice identity is valid only if the registry has it.
 
 ## 2026-12-04 — v0.9.0 P01-D Chatterbox Turbo removed completely: both platforms offer the same 20 voices on three engines; every retired identity refused, never substituted; platform wording asked of the platform itself (owner assignment; recorded by Claude Code)
 

@@ -511,7 +511,7 @@ Everything that gets the Audiobook Creation Tool onto a computer, starts it, kee
 `ACT.SETUP.ENGINE-LEASE`
 
 - **Purpose:** an environment repair or cleanup never moves or deletes a voice engine while it is being installed or used.
-- **Behaviour:** before changing `.venv`, setup recovery and repair take the environment lease, in one order, or none: the common install lock `setup.lock` that every voice install and repair of this copy takes first (still in `files/runtime-data/qwen3/`, where it has been since v0.6.7), then OmniVoice's `inference.lock` and `engine.lock` in `files/runtime-data/omnivoice/`. It is the same on every platform. (Until v0.9.0 P01-C the lease also took the removed Qwen3-TTS engine's own two locks.) A busy lock is an immediate refusal that says what is running and changes nothing. The lease is held through the whole replacement, including a rollback, and released even if the work fails. Locks held by a process that dies are released by the operating system. Another copy's GPU guard does not block this copy.
+- **Behaviour:** before changing `.venv`, setup recovery and repair take the environment lease, in one order, or none: the common install lock `setup.lock` that every voice install and repair of this copy takes first (in `files/runtime-data/locks/` since v0.9.0 P01-E, one definition of its place that every holder resolves; `files/runtime-data/qwen3/` from v0.6.7 until then, where an earlier version's file is left untouched and no longer taken), then OmniVoice's `inference.lock` and `engine.lock` in `files/runtime-data/omnivoice/`. It is the same on every platform. (Until v0.9.0 P01-C the lease also took the removed Qwen3-TTS engine's own two locks.) A busy lock is an immediate refusal that says what is running and changes nothing. The lease is held through the whole replacement, including a rollback, and released even if the work fails. Locks held by a process that dies are released by the operating system. Another copy's GPU guard does not block this copy.
 
 ### Preferences: Repair App Environment
 `ACT.SETUP.REPAIR`
@@ -597,8 +597,8 @@ The groundwork for a v3 optional-setup protocol (consent and wire codecs, the ex
 
 ### Not verified here
 
-- A genuinely fresh Windows install and repair: first run with no assets, offline reuse, and recovery after controlled damage to a disposable copy. This is the `fresh-windows` qualification (`qualification/fresh_windows.py` since v0.7.2 Phase 8, adapted to the uv-era setup and the deterministic packager in v0.8.2 Phase 9B-1, and judged by an exact contract with its offline steps BLOCKED until an approved per-run offline boundary exists since Phase 9B-1F), which the routine gate does not run. It is a fresh extraction under this Windows 11 account, not a new Windows installation, and Windows 11 evidence does not cover Windows 10. The adapted runner has not yet run natively.
-- Real local-engine health and installs (Kokoro, OmniVoice) through the optional-voices panel: the `optional-engines` qualification.
+- A genuinely fresh Windows install and repair: first run with no assets, offline reuse, and recovery after controlled damage to a disposable copy. The `fresh-windows` qualification that held it was retired in v0.9.0 P01-A; a native check of an extracted copy owes it before the v0.9.0 release (plan P03-D, P08, P09; ACT72-082). Windows 11 evidence does not cover Windows 10.
+- Real local-engine health and installs (Kokoro, OmniVoice) through the optional-voices panel: owed by the same native check (the `optional-engines` qualification was retired in P01-A).
 - The real first-run window and the launch progress and warning windows, driven by real input: no native journey covers them.
 - Display scaling other than 100% for the first-run window and the review panel: an owner check.
 - Native macOS (the `.command`, Homebrew routes, Terminal auto-close): not run.
