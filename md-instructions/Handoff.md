@@ -21,7 +21,9 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
   - **Locks:** installs take the process lock and `setup.lock`; the environment lease takes `setup.lock` then
     OmniVoice's two (all or none, fail-closed, links refused). Qwen3's own two locks are no longer taken or checked.
     `setup.lock` stays at `files/runtime-data/qwen3/setup.lock` until P01-E. User-Agent `ACT-Setup`.
-  - **Verification:** "Verification and Evidence" → P01-C. **Performance:** plan §16.5.
+  - **Verification:** "Verification and Evidence" → P01-C. **Performance:** plan §16.5 (no regression). On the committed
+    code `3c3afc4`: `inventory.py check` 0 problems; packaging, voice, policy and every gate-data reader module (direct
+    pytest, 2,323 tests): 0 failed, 0 errors, 71 skipped; `test_the_real_archives_carry_no_untracked_file` PASS.
   - **Next action:** STOP for the planning/review agent's review of P01-C; then **P01-D** (remove Chatterbox Turbo) as
     plan §16.6. D-90-1 and D-90-3 stay unresolved. The full gate run is owed at the P01 phase closeout.
 - **v0.9.0 P01-B (shared infrastructure extracted from the four `qwen3_*` modules) DONE — 2026-12-03, Claude Code on
@@ -1169,8 +1171,8 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
   `files/dev-tools`, the gate); collection succeeds; `inventory.py check`: 0 problems, 273 features. **Full retained
   suite** (direct pytest on the working tree, 1 h 00 min, counted from JUnit): 15,392 passed, 626 skipped, 6 failed, 2
   errors. Fixed and re-run: the two stale 34-voice pins (`test_tts_importing`, `test_tts_jobs`). Not P01-C's (Open
-  Issues): `test_release_packaging::test_the_real_archives_carry_no_untracked_file` (needs the commit; re-run after
-  it: recorded in the follow-up documents commit), the base `uv.lock` CRLF working copy, two tests stale since `2aadeaa`. The 2 errors: the designed refusal
+  Issues): `test_release_packaging::test_the_real_archives_carry_no_untracked_file` (needs the commit; re-run on
+  `3c3afc4`: PASS), the base `uv.lock` CRLF working copy, two tests stale since `2aadeaa`. The 2 errors: the designed refusal
   of `test_root_lifetime`'s real-app nodes outside a full run. **Regression evidence for retired identities:** Start
   with each of the eight labels on win32 and darwin is refused naming the voice (no run folder, snapshot or engine
   call, selection unchanged); selection substitutes nothing; Retry Failed and a frozen run of the engine fail before

@@ -1116,7 +1116,7 @@ P01-C Qwen3-TTS removed completely" (every changed wording, old → new). Chatte
 - **Verification (Windows, HOME-PC, agent-run, not independent; ACT idle):** see Handoff "Verification and Evidence" →
   P01-C. Full retained suite: 15,392 passed, 626 skipped, 6 failed, 2 errors. Two failures were P01-C misses (stale
   34-voice pins) and were fixed and re-run. Four are not P01-C's: the release-packaging untracked-file check (passes only
-  once committed; re-run after commit), the base `uv.lock` working copy carrying CRLF (owner checkout state since
+  once committed; PASS on `3c3afc4`), the base `uv.lock` working copy carrying CRLF (owner checkout state since
   2026-12-02), and two tests left stale by `2aadeaa` (empty run folders released). The 2 errors are the designed
   refusal of the real-app root-lifetime nodes outside a full run. Native journeys found two gate-data misses (the live
   index still listed `qwen3_details_btn`; the first-run journey's selection vector had five entries); both fixed and
