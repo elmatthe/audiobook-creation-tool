@@ -1,7 +1,8 @@
 # ACT v0.9.0 — Architecture and Codebase Simplification (master implementation plan)
 
-Status: **P00 (planning) and P01-A (verification diet and performance baseline, tooling and documents only) complete. No
-production behaviour has changed yet.** Next: P01-B (section 16), after the planning/review agent has reviewed P01-A.
+Status: **P00 (planning), P01-A (verification diet and performance baseline, tooling and documents only) and P01-B
+(shared infrastructure extracted from the four `qwen3_*` modules, no behaviour change) complete.** Next: P01-C (section
+16.4), after the planning/review agent has reviewed P01-B.
 
 | | |
 |---|---|
@@ -202,7 +203,7 @@ Independent duplicates that P03/P05 must fold into one authority:
 
 - Eight `shared/` modules import `tts`: `bootstrap`, `engine_env`, `engine_policy`, `optional_setup_protocol`,
   `release`, `venv_layout` (`tts.engines.registry`), `optional_setup_client` (`tts.optional_setup`) and
-  `optional_setup_protocol` (`tts.qwen3_process`). The engine registry is stdlib-only provisioning data; it belongs to
+  `optional_setup_protocol` (`tts.qwen3_process`, until P01-B moved it to `shared/process_containment.py`). The engine registry is stdlib-only provisioning data; it belongs to
   `act.runtime`, which removes the inversion.
 - Tool packages never import `tts` (a test pins it): `mp3`, `m4b`, `artwork` import only `shared` and `artwork`.
   M4B tools share `m4b/*.py`; Maker and Editor share `artwork/m4b_artwork*.py`; MP3 shares `artwork/mp3_artwork.py`.
@@ -260,6 +261,10 @@ pyproject.toml, uv.lock)`; `PACKAGED_TREE = "scripts"`; `VERSION_FILE = scripts/
 
 These four modules carry code OmniVoice, Kokoro's host and the setup pipeline need. **Deleting them wholesale breaks
 retained features.** They are split first (P01-B).
+
+**Done in P01-B (2026-12-03):** the shared content now lives in `shared/process_containment.py` (all of
+`qwen3_process.py`), `tts/runtime_support.py`, `tts/setup_support.py` and `tts/local_synthesis.py`, with its tests
+(section 16.3). The table below is the record of where it was.
 
 | Module | Shared content | Retained consumers |
 |---|---|---|
@@ -321,14 +326,14 @@ target under `src/act/`. Phase = when it happens.
 | `shared/legacy_cleanup.py` (406) | X | — (with the "Remove Earlier-Version Files…" control; D-90-2) | P02 |
 | `shared/engine_lease.py` (303) | D (P01-E: Qwen3-centred lock folder → engine-neutral `files/runtime-data/locks/`) then M | `runtime/env/leases.py` | P01, P04 |
 | `shared/record_access.py` | M | `runtime/env/records.py` | P04 |
-| `tts/qwen3_process.py` (shared part) | C (P01-B) then M | `runtime/process/job.py` (Job Object, spawn, end/kill) | P01, P04 |
+| `shared/process_containment.py` (was `tts/qwen3_process.py`; C done in P01-B) | M | `runtime/process/job.py` (Job Object, spawn, end/kill) | P01, P04 |
 | `shared/child_ownership.py`, `child_entry.py`, `child_guardian.py`, `child_launch.py`, `subprocess_utils.py` | M | `runtime/process/` (`ownership.py`, `entry.py`, `guardian.py`, `launch_gate.py`, `subprocess_utils.py`) | P04 |
 | `shared/close_terminal.py` | M | `runtime/macos/close_terminal.py` (the `.command` names it) | P04 |
 | `shared/long_paths.py`, `espeak_data.py`, `nltk_store.py`, `spacy_store.py` | M; long-path limits re-measured | `runtime/long_paths.py`, `runtime/assets/{espeak_data,nltk_store,spacy_store}.py` | P03, P04 |
 | `shared/maintenance.py`, `cleanup_state.py`, `cleanup_worker.py` (Clear Downloaded Data) | M; catalog, protected list and marker change together | `runtime/maintenance/` | P04 |
 | `shared/optional_setup_protocol.py`, `optional_setup_client.py`; `tts/optional_setup.py`, `optional_setup_acquire.py`, `optional_setup_health.py`, `optional_setup_lifecycle.py`, `optional_setup_worker.py` | X Qwen3/Chatterbox parts (P01); M | `runtime/setup/` (`protocol.py`, `client.py`, `planner.py`, `acquire.py`, `health.py`, `lifecycle.py`, `worker.py`) | P01, P04 |
 | `tts/model_assets.py` | X Chatterbox parts; M | `runtime/setup/model_assets.py` | P01, P04 |
-| `tts/qwen3_runtime.py`, `qwen3_setup.py` (shared parts) | C (P01-B) | `runtime/support.py` (FileLock, MachineGuard base, GPU probe, hashing, PATH scrub, display/link helpers), `runtime/setup/downloads.py` (download_file, run_command, SetupCancelled/SetupError, free_bytes, Progress) | P01 |
+| `tts/runtime_support.py`, `tts/setup_support.py` (the shared parts of `qwen3_runtime.py`, `qwen3_setup.py`; C done in P01-B) | M (P04) | `runtime/support.py` (FileLock, MachineGuard base, GPU probe, hashing, PATH scrub, display/link helpers), `runtime/setup/downloads.py` (download_file, run_command, SetupCancelled/SetupError, free_bytes, Progress) | P01, P04 |
 | `shared/engine_policy.py` | M (becomes trivial; I: fold into `runtime/engines.py` if nothing platform-specific remains) | `runtime/engines.py` | P01, P04 |
 | `shared/release.py` | M to developer tools | `files/dev-tools/release.py` (imports `act` via an explicit `src` path) | P04 |
 
@@ -356,7 +361,7 @@ final names in the Feature Map.
 | `m4b_metadata/` | `m4b/metadata/{m4b_metadata_editor,_workflow,_plan,_batch,_processing}.py` | `features/m4b_metadata/{panel,workflow,plan,batch,processing}.py` |
 | `tts/` | `tts/epub2tts_gui.py` (4,615, D in P06-F: panel vs queue/dispatch), `voice_registry.py`, `voice_install.py`, `output_names.py`, `publication.py`, `worker_limits.py`, `pdf_extractor.py`, `speech/` (+`data/`) | `features/tts/` (`panel.py` keeps the GPL provenance notice of `epub2tts_gui`), `voices.py`, `voice_install.py`, `output_names.py`, `publication.py`, `worker_limits.py`, `pdf_extractor.py`, `speech/` |
 | `tts/` Edge | `batch_convert.py`, `edge_failures.py`, `edge_requests.py`, `epub2tts_edge/` | `features/tts/edge/` |
-| `tts/` local engines | `kokoro_synth.py`, `local_engine_host.py`, `local_engine_worker.py`, `omnivoice_runtime.py`, `omnivoice_synth.py`, `omnivoice_setup.py`, `omnivoice_worker.py`, `omnivoice_manifest.json`, `clone_references.py`, `data/clone_references.json`; shared part of `qwen3_synth.py` (P01-B) | `features/tts/engines/` (`kokoro.py`, `local_host.py`, `local_worker.py`, `omnivoice/{runtime,synth,setup,worker}.py` + `manifest.json`, `clone_references.py` + `clone_references.json`, `local_synthesis.py`) |
+| `tts/` local engines | `kokoro_synth.py`, `local_engine_host.py`, `local_engine_worker.py`, `omnivoice_runtime.py`, `omnivoice_synth.py`, `omnivoice_setup.py`, `omnivoice_worker.py`, `omnivoice_manifest.json`, `clone_references.py`, `data/clone_references.json`; `local_synthesis.py` (the shared part of `qwen3_synth.py`, P01-B) | `features/tts/engines/` (`kokoro.py`, `local_host.py`, `local_worker.py`, `omnivoice/{runtime,synth,setup,worker}.py` + `manifest.json`, `clone_references.py` + `clone_references.json`, `local_synthesis.py`) |
 | Reference recordings | `files/Cloned-Voice-Uploads/OmniVoice/*.wav` (6, tracked by exact name) | `act/resources/voices/omnivoice/` (shipped inside `src/`; the release allowlist then needs no separate asset list) |
 | Developer-only TTS | `tts/generate_voice_samples.py`, `tts/quality_corpus.py` (I: also used by tests and dev tools) | `files/dev-tools/` (P04-E); `quality_corpus` moves with whichever side still needs it |
 
@@ -676,7 +681,9 @@ inventory, E this plan and the permanent documents.
   ignored; summary in section 16 and Handoff). What could not be measured economically is listed there with the
   checkpoint that resolves it. macOS baseline evidence is required on HOME-MacOS before refactored macOS performance is
   qualified (P04-F at the latest, before P08-C).
-- **P01-B Extract shared infrastructure (no behaviour change).** `qwen3_process` → neutral containment module;
+- **P01-B Extract shared infrastructure (no behaviour change) — DONE 2026-12-03** (section 16.3; homes
+  `shared/process_containment.py`, `tts/runtime_support.py`, `tts/setup_support.py`, `tts/local_synthesis.py`).
+  `qwen3_process` → neutral containment module;
   `qwen3_runtime`/`qwen3_setup` shared helpers → neutral support/download modules; `qwen3_synth` engine-neutral planner/
   assembly → `local_synthesis`; repoint OmniVoice, Kokoro host, setup pipeline, gate leftovers; split the tests. Names
   are final-ish (they land in `runtime/` and `features/tts/engines/` in P04).
@@ -882,7 +889,7 @@ work and are never absorbed into an agent commit).
 
 ---
 
-## 16. P01-A outcome and next action — P01-B (exact scope)
+## 16. P01-A and P01-B outcomes and next action — P01-C
 
 ### 16.1 P01-A outcome (DONE 2026-12-02, HOME-PC, Claude Code)
 
@@ -930,7 +937,7 @@ Production code, launchers, `config.toml`, `pyproject.toml` and every `uv.lock` 
   scaling (no large media run; `scaling/reference.json` digests preserved for P08's comparison); OmniVoice (not
   measured, unsupported runs avoided); macOS (required on HOME-MacOS by P04-F, before P08-C).
 
-### 16.2 Next action — P01-B: extract shared infrastructure (no behaviour change)
+### 16.2 P01-B: extract shared infrastructure (no behaviour change) — DONE 2026-12-03 (outcome: 16.3)
 
 On branch `0.9.0`, HOME-PC, Claude Code, after the planning/review agent has reviewed P01-A:
 
@@ -966,3 +973,108 @@ On branch `0.9.0`, HOME-PC, Claude Code, after the planning/review agent has rev
 
 Not in P01-B: removing Qwen3 or Chatterbox (P01-C, P01-D), refusing their voice identities, dependency changes,
 renaming into `src/act/` (P04), any behaviour change.
+
+### 16.3 P01-B outcome (DONE 2026-12-03, HOME-PC, Claude Code)
+
+Code commit `724a209` (production, tests and gate data) plus a documents commit. **No behaviour change**: no dependency,
+lock, launcher, `config.toml`, environment, voice, GUI or engine-dispatch change. Decisions: 2026-12-03 "v0.9.0 P01-B
+shared infrastructure extracted".
+
+| Was | Now (temporary home; P04 moves it into `src/act/`) | Responsibilities |
+|---|---|---|
+| `tts/qwen3_process.py` (whole module, `git mv`) | `shared/process_containment.py` | Job Object / process-group containment: `ProcessJob`, `spawn`, `end_group`, `leader_exited`, `hand_over`, `release`, `kill_tree`, `end_unadmitted`, `JobEnd`, `ContainmentUnavailable` |
+| neutral half of `tts/qwen3_runtime.py` | `tts/runtime_support.py` | `repo_root`, `FileLock`, the `MachineGuard` mechanism (base class; Qwen3 and OmniVoice subclass it under their unchanged names), `GpuInfo`/`detect_gpu`, `format_bytes`, `sha256_file`, `scrubbed_path`, `shown_path`, `is_link`, `remove_entry`, `check_relative_name`, `setup_lock_path`, `EngineUnavailable` |
+| neutral half of `tts/qwen3_setup.py` | `tts/setup_support.py` | `download_file` (consent, hash, resume, cancel), `run_command`, `InstallLock`, `SetupError`, `SetupCancelled`, `free_bytes`, `hub_url`, `DISK_MARGIN_BYTES`, `_check_cancel` (`Progress`, listed in 16.2, stayed in `qwen3_setup`: only Qwen3's installer and `optional_setup_acquire._acquire_qwen` use it) |
+| neutral half of `tts/qwen3_synth.py` | `tts/local_synthesis.py` | `plan_chunks`, `chunk_source_spans`, `Chunk`, `assemble`, `AssemblyError`, `validate_chunk_audio`, `encode_mp3`, `publish_mp3`, `parse_event`, `SynthesisFailed` |
+
+- **Independence:** none of the four imports `tts.qwen3*` or `chatterbox*`, directly or transitively (static import
+  graph, and a live import of each with those modules blocked; negative control confirmed); no circular import; each
+  imports alone. `Qwen3Unavailable is runtime_support.EngineUnavailable` and `Qwen3Failed is
+  local_synthesis.SynthesisFailed`; no function is re-exported from a Qwen3 module, so a stale monkeypatch fails loudly.
+- **Identities kept:** `files/runtime-data/qwen3/setup.lock`, `inference.lock`, `engine.lock`; guard names
+  `AudiobookCreationTool-Qwen3-ModelGuard-v1` and `AudiobookCreationTool-OmniVoice-ModelGuard-v1`; download consent,
+  hash, resume and cancel; publication. Disclosed wording changes (log-only or chained cause): Decisions 2026-12-03.
+- **Consumers repointed:** OmniVoice (`omnivoice_runtime`, `omnivoice_setup`, `omnivoice_synth`, `omnivoice_worker`),
+  the Kokoro host (`local_engine_host`), the setup pipeline (`optional_setup`, `optional_setup_acquire`,
+  `optional_setup_health`, `optional_setup_worker`, `shared/optional_setup_protocol`), `voice_install`, `model_assets`,
+  `epub2tts_gui`, `shared/bootstrap`, `shared/engine_lease`, the Qwen3 modules themselves, the gate's
+  `qualification/common.py` and `journeys/tts.py`, `conftest.py` and the retained developer tools. `generate_voice_samples`,
+  `registry`, `voice_registry`, `shared/record_access` and `shared/venv_layout` needed no change (they import none of the
+  moved names).
+- **Tests:** the shared tests of the six "split and keep" files moved verbatim under neutral names
+  (`test_process_containment`, `test_runtime_support`, `test_setup_support`, `test_local_synthesis`,
+  `test_engine_lease_locks`, `test_venv_layout_nested`); every monkeypatch target follows the code; conftest gained
+  `_no_real_setup_command` (refuses a real install command at `tts.setup_support.run_command`). Qwen3-identity assertions
+  keep their Qwen3 originals until P01-C, with base-class twins; no assertion was weakened. `coverage.json`,
+  `verification.json` and the Feature Map follow.
+- **P01-A obligations:** the effect-grant inheritance defect was confirmed (a granted session's children, a nested pytest
+  included, inherited `ACT_VERIFY_GRANTED_EFFECTS`) and fixed (`routine_effects.install` pops it; mutation-checked test).
+  The two runtime-data teardown errors did not recur with ACT idle (P01-A's 28 modules: 0 such errors), so they were the
+  owner's app writing. The two real-app root-lifetime checks passed through an agent-run direct pytest with
+  `ACT_VERIFY_GRANTED_EFFECTS=native-desktop,real-app-launch` (3 passed). Committed-tree doc links: 0 broken. **Carried
+  forward:** bounded cleanup of `test_first_run_setup_ownership.py`'s `start_new_session=True` processes (including an
+  interrupted or abruptly ended run) is owed before the next native macOS full run; it is not verified on Windows.
+- **Verification (Windows, HOME-PC, agent-run, ACT idle):** focused 84 modules plus `test_qwen_evaluation` and
+  `test_omnivoice_phase1` on `724a209`: 5,257 passed, 275 skipped, 0 failed, 0 errors (Qwen3's modules included);
+  Chatterbox and engine dispatch (the 17 `test_chatterbox_*` modules, `test_engine_registry`, `test_tts_preparation`):
+  684 passed, 0 failed, 0 skipped; a lock-watch plugin saw no test take a real `files/runtime-data` lock.
+  Quick mode: FAIL on `doc-links` only (the owner's unstaged deletions); all other checks PASS. `inventory.py check`: 0
+  problems, 280 features. **Application-First** (acceptance runner, token `p01b-724a209`):
+  `launcher.six-tools-at-three-sizes` PASS, `mp3.write-id3-then-combine` PASS, `tts.kokoro-local` **FAIL
+  (environmental)**: the journey's app is born Low integrity and cannot open the medium-labelled
+  `files/runtime-data/kokoro/engine.lock` that an earlier medium-integrity run created on 2026-12-02 (inert probe: Low
+  `PermissionError`, medium control acquires; the code path is unchanged by P01-B). Real Kokoro narration through the
+  production `kokoro_file_to_mp3` and real worker succeeded in the bench (4 files in each of 9 rounds on `724a209`). NOT RUN: a gate full run
+  (required at P01 phase closeout), macOS.
+- **Performance (section 13.3), Windows, ACT idle** (`files/dev-work/v0.9.0-baseline/README.md`, P01-B section):
+
+  | Measure | Before (`dc774c9`, 17:13) | After (`724a209`, two runs) |
+  |---|---|---|
+  | Warm launch to window | 1.127 s (rounds 2-3: 1.10) | 1.105 s; 1.095 s |
+  | GUI idle working set / private | 47.0 / 28.8 MB | 44.9 / 28.9 MB; 44.9 / 28.8 MB |
+  | Edge narration RTF | 0.0262 | 0.0249; 0.0247 |
+  | Kokoro cold file | 23.7 s | 25.4 s; 25.1 s |
+  | Kokoro warm RTF | 0.0847 | 0.0928; 0.0921 |
+  | Kokoro worker idle private | 3,486 MB | 3,488 MB; 3,481 MB |
+
+  The Kokoro step reproduced, so it was investigated: every module on Kokoro's path is byte-identical to `dc774c9`, and
+  an in-place interleaved A/B (worktree `scripts/` switched between `dc774c9` and `724a209`, 3 pairs, then restored and
+  checked) measured warm RTF 0.0939 (0.0938-0.0944) for the code before P01-B and 0.0950 (0.0943-0.0951) after, cold
+  files 26.2 s and 26.1 s. The old code is as slow now as the new: the step was the machine's state, not the extraction;
+  the ≈1 % residual is within single-file spread and one pair reversed it. Re-measured at the P01 phase closeout.
+  The preparation probes were compared the same way (worktree `scripts/` and `files/tests/` switched; 3 pairs): the
+  13-book MP3 press 1.36 → 1.05 ms (Write ID3) and 1.37 → 1.41 ms (Combine), max Tk gap 29.2 → 25.7 and 29.4 → 26.4 ms;
+  M4B, Cover and TTS preparation differ in both directions inside each arm's spread (largest: Cover n=5000 26.56 → 27.23
+  ms); assignment, reservation and Cancel identical; every run 20 passed, 0 errors. No regression attributable to P01-B.
+
+### 16.4 Next action — P01-C: remove Qwen3
+
+On branch `0.9.0`, HOME-PC, Claude Code, after the planning/review agent has reviewed P01-B. Scope as P01-C in section
+12 and 7.3/7.4, with these boundaries learned in P01-B:
+
+1. **Delete** `tts/qwen3_runtime.py`, `qwen3_setup.py`, `qwen3_synth.py`, `qwen3_worker.py`, `qwen3_wheels.py`,
+   `qwen3_clone_setup.py`, `qwen3_clone_setup_ui.py`, `qwen3_install_ui.py`, the Qwen3 engine project and models
+   manifest, and the Qwen3-only tests and dev tools of 7.4. Nothing retained may import them; the neutral modules of 16.3
+   already do not.
+2. **Move first, then delete:** 13 retained test modules import helpers from `test_qwen3_*` files:
+   `test_cleanup_engine_lease`, `test_developer_mode`, `test_engine_env`, `test_engine_policy`, `test_omnivoice_gui`,
+   `test_omnivoice_layout`, `test_omnivoice_reference`, `test_omnivoice_setup`, `test_optional_setup_acquisition`,
+   `test_optional_tts_setup`, `test_tts_output_names`, `test_venv_recovery`, `test_write_tripwire`
+   (`test_bundled_clone_transcripts` goes with Qwen3). Where the helper already lives in a neutral module and the Qwen3
+   file only re-imports it (`make_junction`, `Hub`, `opener`, `no_sleep`, `ALL_FREE`, `wait_free`), repoint the
+   import; move every other still-needed helper (for example `sandbox`, `make_uv_engine`, `make_managed_python`,
+   `make_engine_project`, `held_by_another_process`, `FakeRunner`, `Qwen3Stub`, `panel_kwargs`, `select`) into a neutral
+   test module, or drop the test with a reason, before the Qwen3 test files go. The macOS GUI driver's setup stand-in
+   (`files/tests/macos_gui_driver.py`) still imports `tts.qwen3_setup`, unused since P01-B: drop it with Qwen3.
+3. **Trim, with a disclosed wording change:** `setup_support.InstallLock` still checks Qwen3's `inference.lock` and
+   `engine.lock` and keeps the released Windows Qwen3 wording; the download User-Agent is `ACT-Qwen3-Setup`. Both lose
+   Qwen3 in P01-C (record the new words in Decisions).
+4. **Tests that need a non-Qwen3 subject:** `test_qwen3_lifecycle_locks`'s repair-around-engine tests (keep them against
+   OmniVoice or drop them with a reason), `test_venv_layout_nested` (built on `venv_layout.NESTED_QWEN3`/`LEGACY_QWEN3`),
+   the Qwen3-worded busy/denied guard tests (the base-class twins in `test_runtime_support` stay).
+5. **conftest:** remove `_no_real_qwen3_install` (only the Qwen3 guard rename is left in it); keep
+   `_no_real_setup_command`.
+6. **Leave for later checkpoints:** the setup lock's place `files/runtime-data/qwen3/setup.lock` (re-homed in P01-E with
+   the engine lease); `test_local_synthesis`'s assembly test that uses the preset `chatterbox-female-1` (P01-D).
+7. **Refuse every Qwen3 voice identity** at Start and at every entry point that accepts one, with its regression test
+   (section 7.5), in the same checkpoint.

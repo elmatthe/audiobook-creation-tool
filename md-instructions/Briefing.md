@@ -18,7 +18,8 @@ A desktop application for Windows and Apple Silicon Macs that turns PDF and TXT 
 files: combining, converting, tagging and building M4B. Its users are **non-technical**: they download a ZIP, extract it, double-click one
 setup/launch file and use one window. No terminal, no console flashes, no manual installs, nothing silently overwritten. The current release is
 **v0.8.2** (published 2026-12-02, Windows and macOS ZIPs; tag `v0.8.2` at `7f7ffc9`, archives built from `2aadeaa`; merged into `master`).
-**v0.9.0 is in progress on branch `0.9.0`** (P00 planning and P01-A verification diet done 2026-12-02, no production change yet; see §11): this Briefing still describes the v0.8.2 code,
+**v0.9.0 is in progress on branch `0.9.0`** (P00 planning and P01-A verification diet done 2026-12-02; P01-B moved Qwen3's shared infrastructure into engine-neutral
+modules 2026-12-03, no behaviour change; see §11): this Briefing still describes the v0.8.2 code,
 which is the v0.9.0 baseline, until each checkpoint lands. The source is GPL-3.0; it credits epub2tts-edge, edge-tts and Kokoro-82M.
 
 Owner ground rules: every dependency exactly pinned; the repository root stays minimal; Tkinter/ttk is the only GUI toolkit; commits carry no AI
@@ -243,7 +244,9 @@ unknown paths and ACL-locked folders. Retention rules for agents' scratch and ga
 
 ## 11. Direction (Approved future; none of it is built)
 
-**v0.9.0 (approved by the owner 2026-12-02; P00 planning and P01-A verification diet done, no production change yet).** The active plan is
+**v0.9.0 (approved by the owner 2026-12-02; P00 planning and P01-A verification diet done; P01-B, 2026-12-03, moved the
+shared infrastructure out of the four `qwen3_*` modules into `shared/process_containment.py`, `tts/runtime_support.py`,
+`tts/setup_support.py` and `tts/local_synthesis.py`, no behaviour change).** The active plan is
 `files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md` (Decisions, 2026-12-02 "v0.9.0 approved direction"). A
 structural refactor and simplification, not a feature release: Chatterbox Turbo and Qwen3-TTS removed (both platforms then offer Edge,
 Kokoro and OmniVoice, 20 voices); the six tools and the v0.8.2 user experience kept; **fresh installation only** (no migration from

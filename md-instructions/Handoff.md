@@ -6,6 +6,38 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P01-B (shared infrastructure extracted from the four `qwen3_*` modules) DONE — 2026-12-03, Claude Code on
+  HOME-PC, branch `0.9.0`.** Code commit `724a209` (production, tests, gate data) plus a documents commit. **No behaviour
+  change:** no dependency, lock, launcher, `config.toml`, environment, voice, GUI or engine-dispatch change. Decisions:
+  2026-12-03 "v0.9.0 P01-B shared infrastructure extracted"; plan §16.3 (outcome, module table) and §16.4 (P01-C).
+  - **Neutral modules (temporary homes; P04 moves them into `src/act/`):** `shared/process_containment.py` (was
+    `tts/qwen3_process.py`, `git mv`: Job Object/process-group containment), `tts/runtime_support.py` (app folder,
+    `FileLock`, the `MachineGuard` base, GPU detection, hashing, links, the setup lock's place), `tts/setup_support.py`
+    (verified resumable download, `InstallLock`, the contained command runner), `tts/local_synthesis.py` (planner,
+    assembly, chunk validation, the contained FFmpeg encode, atomic publication, event parsing). None imports Qwen3 or
+    Chatterbox (static graph and a live import with those modules blocked). Lock files and places, guard names, download
+    consent/hash/resume/cancel and publication are unchanged; three log-only wording changes are disclosed in Decisions.
+  - **Repointed:** OmniVoice, the Kokoro host, the setup pipeline, `voice_install`, `model_assets`, `epub2tts_gui`,
+    `shared/bootstrap`, `shared/engine_lease`, `shared/optional_setup_protocol`, the Qwen3 modules, the gate's
+    `qualification/common.py` and `journeys/tts.py`, test support (`conftest.py`: new autouse `_no_real_setup_command`
+    at `tts.setup_support.run_command`) and the retained developer tools. Shared tests moved under neutral names
+    (`test_process_containment`, `test_runtime_support`, `test_setup_support`, `test_local_synthesis`,
+    `test_engine_lease_locks`, `test_venv_layout_nested`); `coverage.json`, `verification.json` and the Feature Map follow.
+  - **P01-A obligations:** effect-grant inheritance was a real defect (a granted session's children, a nested pytest
+    included, inherited the grant) and is fixed in `routine_effects.install`, with a mutation-checked test. The two
+    runtime-data teardown errors did not recur with ACT idle (the owner's app writing). The two real-app root-lifetime
+    checks passed (agent-run direct pytest with their effects granted). Committed-tree doc links: 0 broken.
+    **Carried forward:** bounded cleanup of `test_first_run_setup_ownership.py`'s `start_new_session=True` processes
+    (including an interrupted or abruptly ended run) before the next native macOS full run; **not verified on Windows**.
+  - **Verification:** "Verification and Evidence" → P01-B. New gate finding: the `tts.kokoro-local` journey FAILS on
+    HOME-PC for an environmental reason (Open Issues).
+  - **Performance (§13.3, ACT idle):** warm launch, GUI idle memory and Edge RTF preserved or improved; the preparation
+    probes, A/B'd in place under the same conditions, show no difference beyond run-to-run spread. Kokoro's warm RTF was
+    9 % higher after the extraction (0.092-0.093 against 0.085 at 17:13); an in-place interleaved A/B then measured the
+    pre-P01-B code at 0.0939 and P01-B at 0.0950, so the step was the machine's state, not the code (Kokoro's path is
+    byte-identical). Re-measured at the P01 closeout (plan §16.3).
+  - **Next action:** STOP for the planning/review agent's review of P01-B; then **P01-C** (remove Qwen3) with the
+    boundaries of plan §16.4. D-90-3 stays unresolved. The full retained-suite run is owed at P01 phase closeout.
 - **v0.9.0 P01-A (verification diet and performance baseline) DONE — 2026-12-02, Claude Code on HOME-PC, branch
   `0.9.0`.** Tooling and documents only: production code, launchers, `config.toml`, `pyproject.toml` and every `uv.lock`
   are unchanged. Decisions: 2026-12-02 "v0.9.0 P01-A verification diet"; plan §16.1 (outcome) and §16.2 (P01-B scope).
@@ -129,7 +161,8 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 - **Next action**
   1. Done 2026-12-02: tag `v0.8.2`, the GitHub release with the two promoted ZIPs, the README status.
   2. Synchronize the Linux laptop and the Work PC (CSPW-PC) with `master` and `AGENTS.md` when they are available.
-  3. Superseded 2026-12-02: v0.9.0 P00 and P01-A are done; P01-B follows after review (top of this snapshot).
+  3. Superseded: v0.9.0 P00 and P01-A (2026-12-02) and P01-B (2026-12-03) are done; P01-C follows after review (top
+     of this snapshot).
   The earlier sequence (owner-admitted macOS full run, readback, three admitted scenarios) is withdrawn.
 
   [Revision 51 disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#complete-macos-partition-remediation-revision-51-claude-code-2026-12-01)
@@ -312,6 +345,22 @@ layouts (neither engine's production installer uses it any more: Qwen3 since 5A,
 
 Status words: **FAIL**, **BLOCKED** (could not run), **NOT RUN**, **PENDING** (owner), **UNVERIFIED**. Agent-reported verification is not independent
 review. Items marked (?) could not be proven closed from the record and are kept on purpose.
+
+**v0.9.0 P01-B (HOME-PC, agent-run, not independently reviewed)**
+- **FAIL (environmental, new gate finding): `tts.kokoro-local` native journey** (acceptance runner, token `p01b-724a209`,
+  5.8 s): the run ends in `EngineBusy` ("Permission denied") on `files/runtime-data/kokoro/engine.lock`. The journey
+  starts ACT born Low integrity; that lock file was created on 2026-12-02 08:53 by a medium-integrity process and has
+  no Low label, so Windows' no-write-up rule refuses the Low app (inert probe: a Low process gets `PermissionError`
+  opening it, the medium control acquires it). The Kokoro lock code is unchanged by P01-B. Not fixed (owner-local
+  runtime state, and a gate change is out of P01-B's scope): the journey needs the Kokoro runtime folder usable at Low
+  integrity, or the full run must start from a state where the lock is absent. Decide before the P01 closeout full run.
+- **Observation (not a regression): Kokoro warm RTF** drifted from 0.0847 (17:13) to 0.092-0.093 (18:40) on this machine;
+  the in-place A/B measured the code from before P01-B at 0.0939 and P01-B at 0.0950 in the same window. Re-measure at
+  the P01 closeout under quiet conditions (plan §16.3).
+- **Carried forward (P01-A):** bounded cleanup of `test_first_run_setup_ownership.py`'s `start_new_session=True`
+  processes, including an interrupted or abruptly ended run, before the next native macOS full run (not verified on
+  Windows); ACT72-082 (real installation, repair and local-engine synthesis owed in P03-D, P08, P09); the full
+  retained-suite run at the P01 phase closeout.
 
 **Phase 8 (performance and native qualification readiness; development done on both platforms, agent-run, not independently
 reviewed)**
@@ -1070,6 +1119,31 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Verification and Evidence
 
+- **v0.9.0 P01-B (HOME-PC, Windows only, agent-run, not independent; ACT idle — only VS Code's isort server ran from the
+  checkout — and never touched).** Code `724a209`. **Mechanical:** `process_containment` is AST-identical to the old
+  `qwen3_process` apart from docstrings; each moved block compared against its pre-move source; no new dead coverage
+  ids. **Independence:** the four neutral modules import no `tts.qwen3*` or `chatterbox*` module (static graph; a live
+  import of each with those modules blocked, negative control confirmed); each imports alone; no circular import;
+  `Qwen3Unavailable`/`Qwen3Failed` are the shared classes; guard names unchanged. **Focused** (direct pytest on the
+  committed tree, 84 modules — every moved, split, repointed and edited test module, OmniVoice, Kokoro host, setup
+  pipeline, Qwen3, the guard and structure tests and the document readers — plus `test_qwen_evaluation` and
+  `test_omnivoice_phase1`): **5,257 passed, 275 skipped, 0 failed, 0 errors**; a lock-watch plugin saw no test take a
+  real `files/runtime-data` lock. Chatterbox and engine dispatch (the 17 `test_chatterbox_*` modules,
+  `test_engine_registry`, `test_tts_preparation`): 684 passed, 0 failed, 0 skipped. P01-A's 28 modules with ACT idle:
+  1,477 passed, 0 failed, 2 errors (the designed refusal of `test_root_lifetime`'s real-app nodes outside a full run;
+  P01-A's two runtime-data teardown errors did not recur). Those two real-app nodes with their effects granted
+  (`ACT_VERIFY_GRANTED_EFFECTS=native-desktop,real-app-launch`, direct pytest): 3 passed. Effect-grant fix: control
+  passed, mutant (`get` for `pop`) failed. **Quick mode** `2026-12-03_183311_quick_460a`: **FAIL** on `doc-links` only
+  (the owner's unstaged deletions under `files/plans/` and `files/release-history/`), all else PASS; the same rule
+  against the committed tree: 0 broken. `inventory.py check`: 0 problems, 280 features. **Application-First**
+  (acceptance runner, token `p01b-724a209`, ACT born Low as in a full run): `launcher.six-tools-at-three-sizes` **PASS**
+  21.9 s (ACT launches, all six tools open); `mp3.write-id3-then-combine` **PASS** 7.8 s (real MP3 tagging and
+  publication); `tts.kokoro-local` **FAIL** 5.8 s, environmental (Open Issues). Real Kokoro narration through the
+  production `kokoro_file_to_mp3` and the real Kokoro worker at normal integrity: 4 files in each of 9 rounds on
+  `724a209`, all published. **Performance:** plan §16.3; raw output `files/dev-work/v0.9.0-baseline/p01b/` (ignored).
+  **NOT RUN:** a gate full run (owed at the P01 phase closeout), OmniVoice synthesis (unsupported runs avoided), every
+  macOS check. **NOT APPLICABLE:** downloads and installations (none made).
+
 - **v0.9.0 P01-A (HOME-PC, Windows only, agent-run, not independent; the owner's ACT was running OmniVoice and FFmpeg
   jobs from the checkout throughout and was never touched).** Production unchanged: `git diff bcd9061` is empty for
   `scripts/`, the launchers, `config.toml`, `pyproject.toml` and `uv.lock`. `inventory.py check`: 0 problems, 280
@@ -1538,6 +1612,7 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- v0.9.0 P01-B shared infrastructure extracted from the four `qwen3_*` modules (Claude Code, 2026-12-03): `process_containment`, `runtime_support`, `setup_support`, `local_synthesis`; tests split under neutral names; effect-grant inheritance fixed; no behaviour change.
 - v0.9.0 P01-A verification diet and performance baseline (Claude Code, 2026-12-02): admission, the installation qualifications, the evidence ledger, the guarded runner and the review stamps retired; journeys and scaling kept; baseline captured; production unchanged.
 - Phase 9 admission closeout (Revision 50, Claude Code): cleanup deadline independently accepted; Kokoro probe asks the candidate's managed engine (decision A); exact win32 A5-M rule (decision B); Windows manifest runs the admission module whole.
 - Phase 9 final admission review and release-scope closeout (Revision 49, Claude Code): R48 accepted; one shared POSIX cleanup deadline; exact M4B Darwin deferral; owner-shape MP3 acceptance; canonical HOME-PC rules.

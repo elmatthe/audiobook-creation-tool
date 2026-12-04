@@ -15,6 +15,13 @@ v0.9.0 checkpoint removes, moves or changes a feature, its map changes in the sa
 regression inventory: [the v0.9.0 plan](../files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md) (sections 6 and 9).
 In v0.9.0 P07 this document becomes the feature → source → test navigation map and the detailed maps fold into it.
 
+**v0.9.0 P01-B (2026-12-03): no feature changed; shared code moved.** The engine-neutral parts of the four `qwen3_*`
+modules now live in `scripts/shared/process_containment.py` (it was `tts/qwen3_process.py`), `scripts/tts/runtime_support.py`,
+`scripts/tts/setup_support.py` and `scripts/tts/local_synthesis.py`; OmniVoice, the Kokoro host, the optional setup and Qwen3
+itself call them. Their tests moved with them (`test_process_containment`, `test_runtime_support`, `test_setup_support`,
+`test_local_synthesis`, `test_engine_lease_locks`, `test_venv_layout_nested`), and `coverage.json` maps each moved symbol to
+its new module. The TTS map's engine paragraph names them.
+
 ## Detailed maps
 
 | Map | Covers |

@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-03 — v0.9.0 P01-B shared infrastructure out of the `qwen3_*` modules: `shared/process_containment.py`, `tts/runtime_support.py`, `tts/setup_support.py`, `tts/local_synthesis.py` (temporary homes, P04 moves them); exception aliases, one patch authority, identities unchanged; a pytest session's effect grant is no longer inherited by its children.
 - 2026-12-02 — v0.9.0 P01-A verification diet: heavyweight admission, the installation qualifications, the evidence ledger, the guarded runner and the per-file review stamps retired; native journeys and scaling kept; a full run's pytest stage granted only its declared nodes' effects; section 13.3 becomes preserve-or-improve.
 - 2026-12-02 — v0.9.0 approved direction and master plan (P00): fresh installation only; online setup and repair allowed; `src/act/`, root `tests/`, all Python infrastructure under `env/`; supersedes the migration, offline-repair, root `.venv`/manifest and `developer_mode` requirements for v0.9.0 (plan: `files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md`).
 - 2026-12-02 — v0.8.2 published (owner authorization): tag `v0.8.2` at `7f7ffc9`, stable latest release, the two accepted ZIPs only; the tag stays put when records follow.
@@ -130,6 +131,46 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-03 — v0.9.0 P01-B shared infrastructure extracted from the four `qwen3_*` modules: temporary engine-neutral homes, alias exceptions, one patch authority, and a session's effect grant no longer inherited (owner assignment; recorded by Claude Code)
+
+**Decision.** The engine-neutral code inside `tts/qwen3_process.py`, `qwen3_runtime.py`, `qwen3_setup.py` and
+`qwen3_synth.py` moved, behaviour unchanged, to four modules that import nothing of Qwen3, directly or transitively:
+`shared/process_containment.py` (the whole of `qwen3_process.py`, renamed with `git mv`), `tts/runtime_support.py` (app
+folder, `FileLock`, the `MachineGuard` mechanism, GPU detection, hashing, links and scratch checks, the setup lock's
+place), `tts/setup_support.py` (verified resumable download, `InstallLock`, the contained command runner,
+`SetupError`/`SetupCancelled`) and `tts/local_synthesis.py` (planner, spans, assembly, chunk validation, the one contained
+FFmpeg encode, atomic publication, event parsing). These homes are temporary; P04 moves them into `src/act/`. The Qwen3
+modules keep only Qwen3 code and call the neutral modules by qualified name at call time.
+
+- **Exceptions are aliases, not copies.** `Qwen3Unavailable` *is* `runtime_support.EngineUnavailable`, `Qwen3Failed` *is*
+  `local_synthesis.SynthesisFailed`; `SetupError`, `SetupCancelled`, `CancelCheck` and `Opener` on `qwen3_setup` are the
+  shared objects. No function is re-exported, so a stale monkeypatch on a Qwen3 module fails loudly (AttributeError)
+  instead of silently patching nothing.
+- **One patch authority.** The suite's install-command door is `tts.setup_support.run_command` (conftest
+  `_no_real_setup_command`, split from `_no_real_qwen3_install`, which now only renames the Qwen3 guard for tests).
+- **Identities kept.** Lock files and places are unchanged (`files/runtime-data/qwen3/setup.lock`, `inference.lock`,
+  `engine.lock`); the guards keep their names (`AudiobookCreationTool-Qwen3-ModelGuard-v1`,
+  `AudiobookCreationTool-OmniVoice-ModelGuard-v1`) and their words (Qwen3's subclass carries Qwen3's; the base carries
+  engine-neutral words). `InstallLock` still checks Qwen3's `inference.lock`/`engine.lock` and keeps its released Windows
+  wording; P01-C trims that with Qwen3.
+- **Wording that changed (disclosed).** A link refusal raised inside `FileLock` names "the data folder" instead of "the
+  Qwen3 data folder"; the chained cause of OmniVoice's guard failure (never shown in the Summary) no longer names Qwen3;
+  Detailed logs and session logs of a Qwen3 failure show the shared exception class name. Summary text is unchanged
+  (`job_control.concise_reason`).
+- **Tests follow the code.** The shared tests of the six "split and keep" files moved verbatim under neutral names
+  (`test_process_containment`, `test_runtime_support`, `test_setup_support`, `test_local_synthesis`,
+  `test_engine_lease_locks`, `test_venv_layout_nested`). Where a test asserted a Qwen3 identity (the guard's busy and
+  denied words), the Qwen3 original stays until P01-C and a base-class twin was added; no assertion was weakened.
+  Tests that redirect Qwen3's `runtime_dir` now redirect the shared setup lock to the same folder, as before the move.
+- **Effect grants (P01-A obligation).** An inert probe showed that `ACT_VERIFY_GRANTED_EFFECTS` in a pytest session's
+  environment was inherited by every child it started, a nested pytest session included, whose declared nodes were then
+  admitted. `routine_effects.install` now takes the grant out of the environment at the start of the session: the
+  session keeps it for itself (a full run's pytest stage works as before) and no child inherits it. The gate's focused
+  and quick modes already scrubbed it.
+
+**Why.** Qwen3's removal (P01-C) must not take OmniVoice's, the Kokoro host's or the setup pipeline's infrastructure with
+it, and must not leave a mocked installer able to become real.
 
 ## 2026-12-02 — v0.9.0 P01-A verification diet: heavyweight admission, the evidence ledger, the guarded runner, the installation qualifications and the per-file review stamps retired; native journeys and scaling kept; plan corrections (owner assignment; recorded by Claude Code)
 
