@@ -108,7 +108,6 @@ from tts.engines import registry as _engine_registry  # noqa: E402
 # v0.8.2 Phase 5C: the Kokoro engine's own environment (standard library only): the launch moves, proves and heals it.
 from shared import engine_env  # noqa: E402
 from shared import kokoro_env  # noqa: E402
-from shared import chatterbox_env  # noqa: E402
 
 IS_WINDOWS = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
@@ -132,7 +131,7 @@ APP_PYTHON = uv_runner.managed_python(REPO_ROOT)
 LEGACY_APP_PYTHON = app_python.legacy(REPO_ROOT)
 
 # The project's full-feature range, in one place. 3.11 is the floor the project
-# supports; 3.13 is excluded because the pinned Kokoro/Chatterbox wheels require
+# supports; 3.13 is excluded because the pinned Kokoro wheels require
 # <3.13. Every "is this interpreter a fully supported target?" question goes
 # through ``is_full_feature_python`` so a future 3.13 unlock is one edit here.
 FULL_FEATURE_MIN = (3, 11)
@@ -1137,8 +1136,7 @@ def assess_venv_health(*, require_tk: bool = True,
 
     if not is_full_feature_python(version):
         shown = f"{version[0]}.{version[1]}"
-        # macOS P4C: a Mac offers no Chatterbox voice (``shared.engine_policy``), so only Kokoro is named there.
-        local = "Kokoro and Chatterbox" if engine_policy.is_offered(engine_policy.CHATTERBOX) else "Kokoro"
+        local = "Kokoro"  # the one local engine a too-new base Python affects (Chatterbox, too, until v0.9.0 P01-D)
         if compatible_base_available is None or compatible_base_available:
             return VenvHealth(
                 VENV_REPAIRABLE, "incompatible-python",
@@ -1518,152 +1516,6 @@ def migrate_kokoro_out_of_base(log: Callable[[str], None]) -> Optional["kokoro_e
     return rebuild_kokoro_engine(log)
 
 
-# ===========================================================================
-#  Chatterbox self-heal (probe + offline repair of the Chatterbox engine's own environment)
-# ===========================================================================
-# v0.8.2 Phase 5D: Chatterbox Turbo's packages live only in ``.venv-engines/chatterbox`` (``shared.chatterbox_env``),
-# built by uv from ``scripts/tts/engines/chatterbox`` through the app's shared package cache, exactly as Kokoro's are;
-# the app's own ``.venv`` no longer holds them. The launcher moves them out of an earlier version's ``.venv`` before
-# the base sync removes them, and makes a not-ready environment whole again offline; a launch never downloads for
-# Chatterbox (the voice setup does, with consent) and never runs the torch-importing proof on a healthy launch.
-#: The distributions a Chatterbox self-heal reinstalls (with whatever else fails its RECORD check): the engine, its
-#: watermarker and the setuptools whose ``pkg_resources`` that watermarker imports (setuptools 82 removed it; see the
-#: note in the Chatterbox engine's pyproject.toml). Their versions are its own lock's.
-CHATTERBOX_DISTS = chatterbox_env.REPAIR_DISTS
-
-# The exact symbol the published 0.1.7 wheel ships. The package root exports only
-# ChatterboxTTS / ChatterboxVC / ChatterboxMultilingualTTS, so the import shown in
-# the upstream docs (`from chatterbox import ChatterboxTurboTTS`) does not work.
-_CHATTERBOX_PROBE = (
-    "import importlib.util as u, sys\n"
-    "mods = ['chatterbox', 'torch', 'torchaudio', 'librosa']\n"
-    "missing = [m for m in mods if u.find_spec(m) is None]\n"
-    "if missing:\n"
-    "    print('MISSING:' + ','.join(missing))\n"
-    "    sys.exit(1)\n"
-    "try:\n"
-    "    import chatterbox.tts_turbo as turbo\n"
-    "except Exception as exc:\n"
-    "    print('BROKEN:chatterbox.tts_turbo %r' % (exc,))\n"
-    "    sys.exit(1)\n"
-    "if not hasattr(turbo, 'ChatterboxTurboTTS'):\n"
-    "    print('BROKEN:ChatterboxTurboTTS is not exported by this release')\n"
-    "    sys.exit(1)\n"
-    "print('OK')\n"
-)
-
-
-#: The proof imports torch; a first import in a brand-new environment is slow.
-CHATTERBOX_PROOF_TIMEOUT_S = 300
-
-
-def chatterbox_is_healthy(venv_py: Path) -> tuple[bool, str]:
-    """Probe *venv_py* (the Chatterbox engine's own interpreter since v0.8.2 Phase 5D) for the engine. Returns
-    ``(ok, reason)``.
-
-    Unlike ``kokoro_is_healthy`` this genuinely imports ``chatterbox.tts_turbo``
-    and checks the class, because a resolvable-but-unusable install is the exact
-    failure mode this engine has (see the setuptools note above). That costs a few
-    seconds and pulls in torch, so it is deliberately **not** on the every-launch
-    fast path — it runs from setup and repair only. No weights are downloaded and
-    no model is constructed.
-    """
-    try:
-        r = _child_run(
-            [str(venv_py), "-c", _CHATTERBOX_PROBE],
-            capture_output=True, text=True, timeout=CHATTERBOX_PROOF_TIMEOUT_S, **_hidden(),
-        )
-        out = (r.stdout or "").strip()
-        if r.returncode == 0 and out == "OK":
-            return True, "ok"
-        return False, out or (r.stderr or "").strip() or "unknown"
-    except Exception as exc:
-        return False, f"probe failed: {exc!r}"
-
-
-def prove_chatterbox_dependencies(venv_py: Path) -> tuple[Optional[bool], str, dict]:
-    """``shared.chatterbox_env``'s proof: the Chatterbox import probe in the engine's own interpreter, with the Hugging
-    Face hub offline. Tri-state like ``prove_kokoro_dependencies``: ``None`` when the probe could not run or finish."""
-    env = os.environ.copy()
-    env["HF_HUB_OFFLINE"] = "1"
-    try:
-        r = _child_run([str(venv_py), "-c", _CHATTERBOX_PROBE], capture_output=True, text=True,
-                       timeout=CHATTERBOX_PROOF_TIMEOUT_S, env=env, **_hidden())
-    except subprocess.TimeoutExpired:
-        return None, f"the Chatterbox proof did not finish within {CHATTERBOX_PROOF_TIMEOUT_S} s", {}
-    except OSError as exc:
-        return None, f"the Chatterbox proof could not run: {exc!r}", {}
-    out = (r.stdout or "").strip().splitlines()
-    last = out[-1] if out else ""
-    if r.returncode == 0 and last == "OK":
-        return True, "ok", {}
-    tail = (r.stderr or "").strip().splitlines()[-3:]
-    return False, last or (f"exit {r.returncode}: " + (" | ".join(tail) or "no output")), {}
-
-
-def _chatterbox_runner(log: Callable[[str], None]):
-    """``shared.chatterbox_env``'s uv runner for the launcher: :func:`_uv` (contained, stoppable) on its environment."""
-    folder = chatterbox_env.env_dir(REPO_ROOT)
-
-    def run(command: list, offline: bool) -> tuple[int, list[str]]:
-        return _uv(list(command), offline=offline, log=log, env_dir=folder)
-
-    return run
-
-
-def rebuild_chatterbox_engine(log: Callable[[str], None], *, reinstall: tuple = ()) -> "chatterbox_env.Result":
-    """Make the Chatterbox engine's own environment whole again from the files kept on this computer: offline only (a
-    launch never downloads for Chatterbox; Install & Continue does, with consent)."""
-    return chatterbox_env.build(REPO_ROOT, _chatterbox_runner(log), prove=prove_chatterbox_dependencies,
-                                ask_download=lambda why: False, log=log, reinstall=reinstall)
-
-
-def chatterbox_offline_hint(result: "chatterbox_env.Result") -> str:
-    """What a person reads when the Chatterbox engine could not be made whole at launch."""
-    if result.needs_download:
-        return ("The Chatterbox Turbo voices need files that are not kept on this computer. Choose a Chatterbox voice "
-                "and Install & Continue to reinstall them (it shows the download first). Edge TTS and the other "
-                "voices still work.")
-    return (f"The Chatterbox Turbo voices are unavailable: {result.message}. Choose a Chatterbox voice and Install & "
-            "Continue to reinstall them. Edge TTS and the other voices still work.")
-
-
-def ensure_chatterbox_installed(venv_py: Path, log: Callable[[str], None]) -> bool:
-    """Repair the Chatterbox engine's own environment (v0.8.2 Phase 5D: ``.venv-engines/chatterbox``) offline from the
-    app's package cache, reinstalling :data:`CHATTERBOX_DISTS` and anything whose files fail their RECORD, then proving
-    it in its own interpreter. *venv_py* is that interpreter (the proof's; the build knows its own place)."""
-    log(f"Repairing the Chatterbox voice components ({', '.join(CHATTERBOX_DISTS)} and anything damaged, from the "
-        "files kept on this computer)…")
-    try:
-        result = rebuild_chatterbox_engine(log, reinstall=CHATTERBOX_DISTS)
-        log(f"  Chatterbox repair: {result.message}")
-        return bool(result.ok)
-    except Exception as exc:
-        log(f"ensure_chatterbox_installed failed: {exc!r}")
-        return False
-
-
-def migrate_chatterbox_out_of_base(log: Callable[[str], None]) -> Optional["chatterbox_env.Result"]:
-    """v0.8.2 Phase 5D, before an update's base sync removes the Chatterbox packages an earlier version kept in
-    ``.venv``: build the Chatterbox engine's own environment first, offline from the app's package cache (which holds
-    exactly those packages, so nothing is downloaded) -- but only where Chatterbox was set up (its model is installed,
-    ``chatterbox_env.model_present``) on a platform that offers it. ``None`` when there is nothing to move. A failure
-    leaves the package cache, the model and the reference recordings as they are; the base sync then goes ahead (the
-    app must stay current and launchable), the Chatterbox voices say they need installing, and Install & Continue
-    builds the environment from the cache (downloading, with consent, only what it lacks)."""
-    if not chatterbox_migration_due():
-        return None
-    log(venv_layout.shown("Moving the Chatterbox Turbo voice engine into its own environment "
-                          "(.venv-engines\\chatterbox), from the files kept on this computer…"))
-    return rebuild_chatterbox_engine(log)
-
-
-def chatterbox_migration_due() -> bool:
-    """Whether :func:`migrate_chatterbox_out_of_base` would move anything (cheap: no process is started)."""
-    return (engine_policy.is_offered(engine_policy.CHATTERBOX)
-            and chatterbox_env.base_carries_chatterbox(REPO_ROOT)
-            and chatterbox_env.model_present(REPO_ROOT)
-            and chatterbox_env.assess(REPO_ROOT).state != chatterbox_env.READY)
 
 
 
@@ -1753,8 +1605,7 @@ def prove_long_paths(root: Optional[Path] = None) -> "long_paths.ProbeResult":
     """Prove, in a fresh process of the interpreter running setup, that this folder's depth really works."""
     return long_paths.verify_runtime(
         Path(REPO_ROOT if root is None else root),
-        deepest_file=max(DEEPEST_FILE_CHARS, long_paths.OMNIVOICE_DEEPEST_FILE_CHARS,
-                         long_paths.CHATTERBOX_DEEPEST_FILE_CHARS),
+        deepest_file=max(DEEPEST_FILE_CHARS, long_paths.OMNIVOICE_DEEPEST_FILE_CHARS),
         deepest_native=DEEPEST_NATIVE_LIBRARY_CHARS)
 
 
@@ -1938,7 +1789,7 @@ def find_suitable_python(log: SetupLog, prefer_tk: bool = True) -> Optional[list
     if not is_full_feature_python(ver):
         log.line(f"  No fully compatible Python ({FULL_FEATURE_MIN[0]}.{FULL_FEATURE_MIN[1]}–{FULL_FEATURE_BELOW[0]}."
                  f"{FULL_FEATURE_BELOW[1] - 1}) found; Python {ver_str} is a degraded fallback — local "
-                 "Kokoro/Chatterbox voices are unavailable on it.")
+                 "Kokoro voices are unavailable on it.")
         return argv
     if prefer_tk and not _tcl_tk_ok(argv):
         log.line(f"  Using {_shown(argv)} (GUI may be unavailable; the command line still works).")
@@ -2560,10 +2411,9 @@ _PIP_NAME = {
     "edge_tts": "edge-tts",
 }
 # Required (non-optional) imports to verify after install. Kokoro is not among them: since v0.8.2 Phase 5C its
-# packages are not in this environment at all (``.venv-engines/kokoro``, proved by ``_check_kokoro_engine``); nor,
-# since Phase 5D, is Chatterbox (``.venv-engines/chatterbox``, ``_check_chatterbox_engine``). numpy and soundfile are:
-# the app itself assembles every local engine's audio with them (``tts.audio_tail``, ``tts.local_engine_host``), and
-# Chatterbox's import used to prove numpy along the way.
+# packages are not in this environment at all (``.venv-engines/kokoro``, proved by ``_check_kokoro_engine``). numpy
+# and soundfile are: the app itself assembles every local engine's audio with them (``tts.audio_tail``,
+# ``tts.local_engine_host``).
 REQUIRED_IMPORTS = ["edge_tts", "pydub", "fitz", "mutagen", "PIL", "nltk", "numpy", "soundfile"]
 
 # Imports that the lock gates to Python <3.13. On a newer interpreter the
@@ -2743,8 +2593,9 @@ def _repair_damaged_packages_in_place(log: SetupLog, headless: bool) -> Optional
 
 
 def _move_engines_out_of_base(log: SetupLog) -> None:
-    """Before an environment an earlier version built is replaced, move Kokoro and Chatterbox Turbo out of it into their
-    own environments, from the files kept on this computer, as the launch path does before a sync.
+    """Before an environment an earlier version built is replaced, move Kokoro out of it into its own environment,
+    from the files kept on this computer, as the launch path does before a sync. (Chatterbox Turbo was moved the same
+    way until v0.9.0 P01-D removed the engine; its packages in an earlier base are then simply replaced.)
 
     v0.8.2 Phase 6, found by the migration rehearsal from a genuine v0.8.1 copy: an environment pip built is judged
     repairable, so the launcher repairs it before the launch path ever runs, and the rebuilt base no longer carries
@@ -2752,8 +2603,7 @@ def _move_engines_out_of_base(log: SetupLog) -> None:
     before the repair takes the environment lease (each build takes its own locks). A move that cannot be made now (a
     file the cache lacks and no consent) changes nothing and the repair goes ahead, as on the launch path: those voices
     then offer Install & Continue."""
-    for name, due, move in (("Kokoro", lambda: kokoro_env.base_carries_kokoro(REPO_ROOT), migrate_kokoro_out_of_base),
-                            ("Chatterbox", chatterbox_migration_due, migrate_chatterbox_out_of_base)):
+    for name, due, move in (("Kokoro", lambda: kokoro_env.base_carries_kokoro(REPO_ROOT), migrate_kokoro_out_of_base),):
         try:
             if not due():
                 continue
@@ -2777,8 +2627,8 @@ def repair_venv(log: SetupLog, *, headless: bool = False) -> tuple[bool, str]:
     *not* ``run_setup``, which owns general first-run installation: this
     function locates a base interpreter, replaces the venv, reconciles the
     Python packages, and stops. It never looks at FFmpeg. (v0.8.2 Phase 6: first,
-    a Kokoro or Chatterbox Turbo an earlier version installed in that environment
-    is moved to its own, :func:`_move_engines_out_of_base`.)
+    a Kokoro an earlier version installed in that environment is moved to its
+    own, :func:`_move_engines_out_of_base`.)
 
     FFmpeg is not left unrepaired by a repair run, though. ``--repair-venv``
     (:func:`_repair_and_launch`) goes on to the normal launch path,
@@ -3587,7 +3437,7 @@ def run_setup(progress: Callable[[int, str], None], log: SetupLog,
     """Build the app's base installation. ``progress(step_index, message)`` updates the UI.
 
     The base is always the same: a private environment with every package of the dependency lock (no voice engine's
-    packages since v0.8.2 Phases 5C/5D: Kokoro and Chatterbox Turbo have environments of their own, installed only
+    packages since v0.8.2 Phases 5C/5D: Kokoro and OmniVoice have environments of their own, installed only
     when chosen), FFmpeg and the Edge voices' English sentence data (a few MB; a failed
     fetch is not fatal). v0.7.0: no voice model is downloaded here. The optional voices
     are chosen in the wizard and installed afterwards, only through the consented setup worker
@@ -3699,16 +3549,16 @@ def run_setup(progress: Callable[[int, str], None], log: SetupLog,
 
     progress(total, "Base setup complete.")
     # An out-of-range base builds a working venv but cannot install the pinned
-    # Kokoro/Chatterbox wheels, so reporting a plain success would overstate what
+    # Kokoro wheels, so reporting a plain success would overstate what
     # this machine got. Setup already tried to obtain 3.12 above and could not;
     # say so rather than let "Setup complete." stand for a degraded install.
     if not is_full_feature_python(_interp_version_argv(py_argv)):
         return True, ("Setup finished with limits: no fully compatible Python "
                       f"({FULL_FEATURE_MIN[0]}.{FULL_FEATURE_MIN[1]}–"
                       f"{FULL_FEATURE_BELOW[0]}.{FULL_FEATURE_BELOW[1] - 1}) "
-                      "could be installed, so the local Kokoro and Chatterbox "
-                      "voices are unavailable. Edge TTS and the audio tools "
-                      "work normally.")
+                      "could be installed, so the local Kokoro voices are "
+                      "unavailable. Edge TTS and the audio tools work "
+                      "normally.")
     return True, "Setup complete."
 
 
@@ -3740,8 +3590,9 @@ def fetch_sentence_data(log: SetupLog) -> bool:
     log.line("  Installed and checked.")
     return True
 
-#: The five optional voice choices of the first-run wizard, in the approved order, with the approved defaults
-#: (Kokoro checked, the other four unchecked) and what each one is. v0.8.0 Phase 3 appends OmniVoice, unchecked.
+#: The two optional voice choices of the first-run wizard, in the approved order, with the approved defaults
+#: (Kokoro checked, OmniVoice unchecked) and what each one is. v0.8.0 Phase 3 appended OmniVoice, unchecked; the
+#: Qwen3 choices went in v0.9.0 P01-C and Chatterbox Turbo's in P01-D.
 #: These are Windows' words, as released; :func:`optional_choices_for` gives a Mac its own OmniVoice line.
 #: v0.8.2 Phase 5A: read from the engine registry (``tts.engines.registry``, standard library only), never a copy.
 WINDOWS_OPTIONAL_CHOICES = _engine_registry.TABLES.optional_choices
@@ -3752,9 +3603,9 @@ OMNIVOICE_MAC_NOTE = ("Six more cloned voices from a separate engine, on this Ma
 
 
 def optional_choices_for(platform: str) -> tuple:
-    """The wizard's optional voice choices on *platform*: Windows' exactly as released. On a Mac (macOS P4C) only the
-    choices ``shared.engine_policy`` offers there -- Kokoro (checked, as released) and OmniVoice (unchecked), in that
-    order -- with OmniVoice's own Mac line; Chatterbox Turbo is not offered at all."""
+    """The wizard's optional voice choices on *platform*: Windows' exactly as released. On a Mac (macOS P4C) the
+    choices ``shared.engine_policy`` offers there -- since v0.9.0 P01-D the same two, Kokoro (checked, as released) and
+    OmniVoice (unchecked), in that order -- with OmniVoice's own Mac line."""
     if platform != engine_policy.MACOS:
         return WINDOWS_OPTIONAL_CHOICES
     return tuple((c, label, default, OMNIVOICE_MAC_NOTE if c == "omnivoice" else note)
@@ -3932,9 +3783,9 @@ def run_with_gui(skip_kokoro_default: bool = False) -> int:
 
     container.bind("<Configure>", _wrap_to_width)
 
-    # The three approved choices: Kokoro checked, Chatterbox and OmniVoice unchecked (their downloads are several GB
-    # each; the two Qwen3 choices were removed in v0.9.0 P01-C); a Mac's two (P4C): Kokoro checked, OmniVoice
-    # unchecked. Choosing is not consent: nothing optional is downloaded until the review screen's Install.
+    # The two approved choices on both platforms: Kokoro checked, OmniVoice unchecked (its download is several GB;
+    # the two Qwen3 choices were removed in v0.9.0 P01-C and Chatterbox Turbo's in P01-D). Choosing is not consent:
+    # nothing optional is downloaded until the review screen's Install.
     choices = {component: tk.BooleanVar(value=(default and not (component == "kokoro" and skip_kokoro_default)))
                for component, _label, default, _note in OPTIONAL_CHOICES}
     state = {"started": False, "done": False, "ok": False, "stopping": False}
@@ -4492,24 +4343,6 @@ def _launch_with_kokoro_healthcheck(*, allow_repair_handoff: bool = True,
             LOG.line(f"  The Kokoro voices could not be moved now: {result.message}")
             notices.append(kokoro_offline_hint(result))
 
-    if not requirements_are_current() and chatterbox_migration_due():
-        # v0.8.2 Phase 5D: the same move for Chatterbox Turbo, where it was set up (its model is installed): its own
-        # environment first, offline from the kept files, then the base sync removes the old packages.
-        moved_cb: dict = {}
-
-        def _move_chatterbox() -> bool:
-            moved_cb["result"] = migrate_chatterbox_out_of_base(LOG.line)
-            return moved_cb["result"] is None or moved_cb["result"].ok
-
-        show_repair_dialog(_move_chatterbox, title="Moving the Chatterbox voices…",
-                           detail="The Chatterbox Turbo voices now have an environment of their own. It is being "
-                                  "built from the files already on this computer; nothing is deleted and your "
-                                  "settings are untouched.")
-        result = moved_cb.get("result")
-        if result is not None and not result.ok:
-            LOG.line(f"  The Chatterbox voices could not be moved now: {result.message}")
-            notices.append(chatterbox_offline_hint(result))
-
     if not requirements_are_current():
         LOG.line("Requirements changed since this environment was set up.")
         outcome: dict = {}
@@ -4593,7 +4426,6 @@ def _launch_with_kokoro_healthcheck(*, allow_repair_handoff: bool = True,
         notices.append(ffmpeg.notice())
 
     _check_kokoro_engine(notices)
-    _check_chatterbox_engine(notices)
 
     launched = launch_gui(LOG)
     if launched and notices:
@@ -4664,35 +4496,6 @@ def _check_kokoro_engine(notices: list[str]) -> None:
         notices.append(
             f"The local Kokoro AI voices are unavailable: {kokoro_failure_message(reason)}. Edge TTS and "
             f"the other voices still work.{fix}")
-
-
-def _check_chatterbox_engine(notices: list[str]) -> None:
-    """The launch's Chatterbox Turbo check (v0.8.2 Phase 5D: of its own environment, ``shared.chatterbox_env``). Not
-    offered here or not installed is no finding. A ready environment is trusted by its receipt -- the torch-importing
-    proof is never on a healthy launch. One its receipt does not vouch for (the app folder moved, an update changed
-    Chatterbox's lock, an unfinished install) is made whole again offline from the kept files, which proves it. Never
-    blocks the launch."""
-    if not engine_policy.is_offered(engine_policy.CHATTERBOX):
-        return
-    state = chatterbox_env.assess(REPO_ROOT)
-    if state.state == chatterbox_env.ABSENT:
-        LOG.line("Chatterbox Turbo voices: not installed (the voice setup offers them; Edge TTS works without them).")
-        return
-    if state.state == chatterbox_env.READY:
-        return
-    LOG.line(f"Chatterbox environment: {state.reason} — making it whole again from the files kept on this computer…")
-    rebuilt: dict = {}
-
-    def _rebuild() -> bool:
-        rebuilt["result"] = rebuild_chatterbox_engine(LOG.line)
-        return rebuilt["result"].ok
-
-    show_repair_dialog(_rebuild)
-    result = rebuilt.get("result")
-    if result is None or not result.ok:
-        message = result.message if result is not None else "the repair could not run"
-        LOG.line(f"  Chatterbox environment not repaired: {message}")
-        notices.append(chatterbox_offline_hint(result or chatterbox_env.Result(False, message)))
 
 
 # ===========================================================================

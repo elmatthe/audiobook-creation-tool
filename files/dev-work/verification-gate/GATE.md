@@ -175,9 +175,8 @@ source changed. Count results from pytest's own summary or JUnit XML, never from
   a real checkout always runs it. The frozen v0.8.1 requirement files are retired; `files/tests/test_dependency_locks.py`
   pins each project's qualified set (count and digest per platform) and the app's own lock reader against an independent
   walk. The workflow for changing a package is in `scripts/README.md`. Since 5C this checkout's `.venv` carries no Kokoro and since 5D
-  no Chatterbox Turbo (re-sync with `--profile dev` after a lock change): `C:\ACT-Dev` has a Kokoro environment (5D) but no
-  Chatterbox environment, so the real-wheel Chatterbox contract tests (`files/tests/chatterbox_wheel.py`) skip here (owner
-  decision, Handoff). `C:\ACT-Dev` was migrated through the repair transaction on
+  no Chatterbox Turbo (re-sync with `--profile dev` after a lock change). (Chatterbox Turbo, its engine project and its real-wheel
+  contract tests were removed in v0.9.0 P01-D.) `C:\ACT-Dev` was migrated through the repair transaction on
   2026-11-27 (Handoff, Phase 4). macOS (Phase 4 macOS acceptance): a new uv dev environment
   (`cpython-3.12.15-macos-aarch64-none`) runs quick and focused gate runs; `conftest.py` excuses that interpreter's own first-import
   standard-library bytecode (`lib/python3.12`, tag from `lib/libpython3.12.dylib`) as it does on Windows. The macOS real-uv stage 0 test

@@ -51,8 +51,7 @@
   "extraction",
   "edge_direct",
   "edge_folder",
-  "kokoro",
-  "chatterbox"
+  "kokoro"
  ],
  "schema": 1
 }

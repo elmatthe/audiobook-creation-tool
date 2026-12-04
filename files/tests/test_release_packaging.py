@@ -53,10 +53,10 @@ RETIRED_PACKAGE_LISTS = ("scripts/requirements.txt", "scripts/requirements-lock-
 #: project (aedocw/epub2tts-edge) carries the identical file. Pinned so a paraphrase, an edit or a line-ending change fails.
 GPL3_SHA256 = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
 #: v0.8.0 (owner decision 2026-11-13): each cloned engine's own six recordings, in its own folder, one copy each -- 12
-#: since v0.9.0 P01-C removed Qwen3-TTS and its six.
+#: once v0.9.0 P01-C removed Qwen3-TTS and its six, and 6 (OmniVoice's) since P01-D removed Chatterbox Turbo and its six.
 REFERENCE_MEMBERS = {
     f"files/Cloned-Voice-Uploads/{engine}/{engine} - {voice}.wav"
-    for engine in ("Chatterbox", "OmniVoice")
+    for engine in ("OmniVoice",)
     for voice in ("Female 1", "Female 2", "Male 1", "Male 2", "Male 3", "Male 4")
 }
 LEGACY_REFERENCE_DIR = "files/Chatterbox-Voice-Uploads"
@@ -176,9 +176,11 @@ def fake_repo(root: Path, config_text: str = SHIPPABLE_CONFIG) -> Path:
     for name in REFERENCE_MEMBERS:
         (legacy / Path(name).name).write_bytes(stand_in_wav(name))
     references = root / "files/Cloned-Voice-Uploads"
-    # The Qwen3 folder is a leftover of the engine v0.9.0 P01-C removed: nothing in it may ship either.
+    # The Qwen3 and Chatterbox folders are leftovers of the engines v0.9.0 P01-C and P01-D removed: nothing in them may
+    # ship either.
     engine_folders = [references / engine for engine in ("Chatterbox", "OmniVoice", "Qwen3")]
     (references / "Qwen3").mkdir(parents=True, exist_ok=True)
+    (references / "Chatterbox").mkdir(parents=True, exist_ok=True)
     for folder in (references, legacy, *engine_folders):
         for name in ["Female-1.mp3", "Male-4.mp3", "Extra.wav", "Another.WAV",
                      "derivative.wav", "conditional.pt", "manifest.json"]:
@@ -187,6 +189,9 @@ def fake_repo(root: Path, config_text: str = SHIPPABLE_CONFIG) -> Path:
         (references / Path(name).name).write_bytes(stand_in_wav(name))
     (references / "OmniVoice" / "Qwen3 - Female 1.wav").write_bytes(b"another engine's recording")
     (references / "Qwen3" / "Qwen3 - Female 1.wav").write_bytes(b"a removed engine's recording")
+    for voice in ("Female 1", "Male 4"):  # a removed engine's recordings, at the names its earlier releases shipped
+        name = f"files/Cloned-Voice-Uploads/Chatterbox/Chatterbox - {voice}.wav"
+        (root / name).write_bytes(stand_in_wav(name))
     (references / "Cloned-Voice-Uploads.zip").write_bytes(b"PK")
     (references / "Cloned-Voice-Transcripts-Personally-written-and-owner-approved.md").write_text("t", encoding="utf-8")
     (root / "files/arbitrary.txt").write_text("excluded", encoding="utf-8")
@@ -353,39 +358,36 @@ def test_the_packaged_members_are_chosen_from_the_commit_by_name_and_one_tree():
 
 
 def test_reference_assets_are_a_closed_allowlist_matching_production():
-    from tts import chatterbox_synth as cbx
     from tts import clone_references as cr
     from tts import omnivoice_runtime as ov
     from tts import voice_registry as vr
 
-    assert len(release.REFERENCE_ASSETS) == len(set(release.REFERENCE_ASSETS)) == 12
+    assert len(release.REFERENCE_ASSETS) == len(set(release.REFERENCE_ASSETS)) == 6
     assert set(release.REFERENCE_ASSETS) == REFERENCE_MEMBERS
-    assert not any("Qwen3" in name for name in release.REFERENCE_ASSETS), "v0.9.0 P01-C: no removed recording ships"
-    # One authority: the packaged paths are exactly where the two engines look, six each, none shared.
+    assert not any("Qwen3" in name or "Chatterbox" in name for name in release.REFERENCE_ASSETS), \
+        "v0.9.0 P01-C/P01-D: no removed recording ships"
+    # One authority: the packaged paths are exactly where the cloned engine looks, its six. (Until v0.9.0 P01-D two
+    # engines looked there, six each, none shared.)
     assert "/".join(vr.REFERENCE_DIRECTORY) == "files/Cloned-Voice-Uploads"
-    chatterbox = {cbx.reference_source_path(v).relative_to(REPO_ROOT).as_posix() for v in cbx.REFERENCE_VOICES}
     omnivoice = {ov.reference_path(v).relative_to(REPO_ROOT).as_posix() for v in ov.OMNIVOICE_VOICES}
-    assert len(chatterbox) == len(omnivoice) == 6 and chatterbox | omnivoice == REFERENCE_MEMBERS
+    assert len(omnivoice) == 6 and omnivoice == REFERENCE_MEMBERS
     assert {"/".join(a.parts) for a in cr.load().values()} == REFERENCE_MEMBERS
     assert not any(LEGACY_REFERENCE_DIR in name for name in release.REFERENCE_ASSETS)
 
 
 @pytest.mark.parametrize("os_name", OS_NAMES)
 def test_bundled_wav_bytes_and_hashes_match_production(archives, os_name):
-    from tts import chatterbox_synth as cbx
     from tts import clone_references as cr
 
     with zipfile.ZipFile(archives[os_name]) as zf:
         assert zf.testzip() is None
         assert {m for m in zf.namelist() if m.startswith("files/")} == REFERENCE_MEMBERS
-        for asset in cr.load().values():  # all 12, each against the hash its engine is bound to
+        for asset in cr.load().values():  # all 6, each against the hash its engine is bound to
             member = "/".join(asset.parts)
             data = zf.read(member)
             assert data == blob(REPO_ROOT, member)
             assert hashlib.sha256(data).hexdigest() == asset.wav_sha256
-        for voice in cbx.REFERENCE_VOICES.values():
-            data = zf.read(cbx.reference_source_path(voice.voice_id).relative_to(REPO_ROOT).as_posix())
-            assert hashlib.sha256(data).hexdigest() == voice.source_sha256
+        # (until v0.9.0 P01-D Chatterbox Turbo's six were checked here a second time, against its own source hashes)
 
 
 @pytest.mark.parametrize("required", ["pyproject.toml", "uv.lock", "LICENSE", "config.toml", "README.md",
@@ -1752,7 +1754,7 @@ def test_the_readme_engine_table_follows_the_registry_and_its_platform_policy():
     voices = README_TEXT[README_TEXT.index("## Voices"):README_TEXT.index("### Model licences")]
     rows = {line.split("|")[1].strip().strip("*"): line for line in voices.splitlines()
             if line.startswith("| **")}
-    names = {"edge": "Edge TTS", "kokoro": "Kokoro", "chatterbox": "Chatterbox Turbo", "omnivoice": "OmniVoice"}
+    names = {"edge": "Edge TTS", "kokoro": "Kokoro", "omnivoice": "OmniVoice"}  # (Chatterbox Turbo until P01-D)
     assert set(names) == {d.key for d in registry.DEFINITIONS}
     for definition in registry.DEFINITIONS:
         row = rows[names[definition.key]]
@@ -1761,9 +1763,10 @@ def test_the_readme_engine_table_follows_the_registry_and_its_platform_policy():
         assert ("Windows only" in platforms) == (definition.platforms == (registry.WINDOWS,)), definition.key
         count = sum(1 for v in vr.offered_voices("win32") if v.backend == definition.key)
         assert row.split("|")[3].strip() == str(count), definition.key
-    # v0.9.0 P01-C: four engines on Windows (the README's banner states it until the rest is updated at release).
-    assert f"{len(vr.offered_voices('win32'))} voices from four engines" in README_TEXT
-    assert f"{len(vr.offered_voices('darwin'))} voices from three engines" in README_TEXT
+    # v0.9.0 P01-D: three engines on Windows and on a Mac alike (four on Windows after P01-C); the README's banner
+    # states it until the rest is updated at release.
+    assert len(vr.offered_voices("win32")) == len(vr.offered_voices("darwin")) == 20
+    assert f"same {len(vr.offered_voices('win32'))} voices from three engines" in README_TEXT
     assert "**Non-commercial model weights**" in rows["OmniVoice"] and "CC-BY-NC" in README_TEXT
     assert "Checked by default" in rows["Kokoro"]
 

@@ -63,8 +63,8 @@ OVERRIDES = frozenset({"ACT_P2_EVIDENCE", "ACT_XHE_PROOF_APPLE_CAF", "ACT_MAC_FF
 RUNNER_SUPPORT = ("files/tests/routine_effects" + _PY, "files/dev-work/verification-gate/helpers/routine_context" + _PY)
 WEIGHTS = (".pt", ".pth", ".safetensors", ".onnx", ".ckpt", ".gguf")
 #: Libraries whose reading of a weight file is model initialization.
-MODEL_LIBRARIES = ("torch", "transformers", "huggingface_hub", "safetensors", "onnxruntime", "kokoro", "chatterbox",
-                   "diffusers", "accelerate", "omnivoice", "spacy", "thinc", "librosa")
+MODEL_LIBRARIES = ("torch", "transformers", "huggingface_hub", "safetensors", "onnxruntime", "kokoro",
+                   "diffusers", "accelerate", "omnivoice", "spacy", "thinc", "librosa")  # "chatterbox" left in v0.9.0 P01-D
 NATIVE_INPUT = frozenset({"SendInput", "keybd_event", "mouse_event", "SetCursorPos", "CGEventPost", "CGEventPostToPid",
                           "CGWarpMouseCursorPosition"})
 NATIVE_INPUT_OWNER = "files/dev-work/verification-gate/adapters/windows/native_input" + _PY

@@ -433,7 +433,7 @@ def _identity(case: dict) -> dict:
             facts["torch_error"] = f"{type(exc).__name__}: {exc}"[:200]
         from importlib import metadata
 
-        for package in ("kokoro", "chatterbox-tts", "numpy", "transformers"):
+        for package in ("kokoro", "numpy", "transformers"):
             try:
                 facts[package] = metadata.version(package)
             except metadata.PackageNotFoundError:

@@ -5,7 +5,8 @@ and ``qwen3_synth.prepare_text`` before A1. Equivalence is proven against them o
 cases and on a seeded randomized generator of headers, headings, blank lines and Unicode. The engine-specific differences
 (the heading-as-paragraph structure, first Qwen3-TTS's and OmniVoice's since v0.8.0; Edge folder's untouched text) are
 pinned as differences, not unified. Qwen3-TTS itself went in v0.9.0 P01-C; its reference loop stays as the pin of the
-structure the OmniVoice route still uses.
+structure the OmniVoice route still uses. Chatterbox Turbo went in P01-D; the local-engine loop stays as the pin of the
+structure the Kokoro route still uses.
 """
 
 from __future__ import annotations
@@ -197,7 +198,7 @@ def test_blank_lines_and_paragraph_spacing_are_preserved_inside_the_text():
 # --------------------------------------------------------------------------- #
 def test_the_engines_no_longer_carry_a_private_copy_of_the_marker_loop():
     tts_dir = SPEECH_DIR.parent
-    for name in ("kokoro_synth.py", "chatterbox_synth.py", "omnivoice_synth.py", "local_synthesis.py"):
+    for name in ("kokoro_synth.py", "omnivoice_synth.py", "local_synthesis.py"):
         tree = ast.parse((tts_dir / name).read_text(encoding="utf-8"))
         offenders = [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
                      and n.func.attr == "startswith" and n.args and isinstance(n.args[0], ast.Constant)

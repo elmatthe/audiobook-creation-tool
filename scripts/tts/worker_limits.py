@@ -7,7 +7,7 @@ for a number (1-100 in the panel); the run uses
 
 and the run log says ``Requested workers: N | Effective workers: M`` plus, when M < N, which limit applied.
 
-* **Engine.** Kokoro, Chatterbox Turbo and OmniVoice convert one file at a time (shared, non-reentrant model state;
+* **Engine.** Kokoro and OmniVoice convert one file at a time (shared, non-reentrant model state;
   see ``epub2tts_gui``). Only Edge, a network service, runs files side by side.
 * **Edge service.** Microsoft's Edge read-aloud service is unofficial and documents no limit. Hardware capacity is
   not service capacity, so Edge is capped at :data:`EDGE_SERVICE_CEILING` simultaneous files whatever the machine.
@@ -120,8 +120,8 @@ EDGE = "edge"
 #: Simultaneous Edge files, whatever the machine (see the module docstring).
 EDGE_SERVICE_CEILING = 32
 #: The local engines: one file at a time, always.
-LOCAL_ENGINE_CEILINGS = {"kokoro": 1, "chatterbox": 1, "omnivoice": 1}
-ENGINE_NAMES = {EDGE: "Edge", "kokoro": "Kokoro", "chatterbox": "Chatterbox Turbo", "omnivoice": "OmniVoice"}
+LOCAL_ENGINE_CEILINGS = {"kokoro": 1, "omnivoice": 1}
+ENGINE_NAMES = {EDGE: "Edge", "kokoro": "Kokoro", "omnivoice": "OmniVoice"}
 #: Used when the processor count cannot be read.
 FALLBACK_CPUS = 4
 

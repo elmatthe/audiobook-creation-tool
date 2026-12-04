@@ -59,10 +59,10 @@ def test_removed_calm_redirect_is_refused_by_the_outer_guard(tmp_path):
     assert attempts and not (production / "files/runtime-data").exists()
 
 
-#: v0.8.2 Phase 5D: numba reached the base only with Chatterbox's librosa and left with it (it is in the Chatterbox
-#: engine's environment, where no test process runs). Where it is absent nothing can JIT-compile into site-packages, and
-#: the two controls below prove what still holds: the containment is in place before any import, and numba is not
-#: importable. Where it is present they prove the containment itself, as before.
+#: v0.8.2 Phase 5D: numba reached the base only with Chatterbox's librosa and left with it (to the Chatterbox engine's
+#: environment, where no test process ran; that engine was removed in v0.9.0 P01-D). Where it is absent nothing can
+#: JIT-compile into site-packages, and the two controls below prove what still holds: the containment is in place
+#: before any import, and numba is not importable. Where it is present they prove the containment itself, as before.
 NUMBA_PRESENT = importlib.util.find_spec("numba") is not None
 
 

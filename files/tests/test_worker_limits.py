@@ -230,8 +230,8 @@ def test_a_reason_is_never_repeated_when_two_limits_are_equal():
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize("backend,name", [("kokoro", "Kokoro"), ("chatterbox", "Chatterbox Turbo"),
-                                          ("omnivoice", "OmniVoice")])  # v0.8.0: OmniVoice; v0.9.0 P01-C: no Qwen3
+@pytest.mark.parametrize("backend,name", [("kokoro", "Kokoro"),
+                                          ("omnivoice", "OmniVoice")])  # v0.8.0: OmniVoice; v0.9.0 P01-C/D: no Qwen3/Chatterbox
 @pytest.mark.parametrize("requested", [1, 2, 8, 100])
 def test_local_engines_stay_at_one_file_on_any_machine(backend, name, requested):
     result = plan(requested, [SHORT] * 10, backend=backend, cpus=64, available_gb=500, total_gb=512)
@@ -240,7 +240,7 @@ def test_local_engines_stay_at_one_file_on_any_machine(backend, name, requested)
         assert result.log_lines()[1] == f"Worker limit: {name} converts one file at a time."
 
 
-@pytest.mark.parametrize("backend", ["kokoro", "chatterbox", "omnivoice"])
+@pytest.mark.parametrize("backend", ["kokoro", "omnivoice"])
 def test_a_local_engine_reads_nothing_to_plan(backend, tmp_path, monkeypatch):
     monkeypatch.setattr(wl, "estimate_text_seconds", lambda *a, **k: pytest.fail("no reason to read a local run's text"))
     monkeypatch.setattr(wl, "memory_info", lambda: pytest.fail("no reason to read memory"))
@@ -249,10 +249,15 @@ def test_a_local_engine_reads_nothing_to_plan(backend, tmp_path, monkeypatch):
     assert wl.plan_for_sources(8, backend, [source]).effective == 1
 
 
-@pytest.mark.parametrize("backend", ["somethingelse", "qwen3"])  # v0.9.0 P01-C: a removed engine is unknown now
+@pytest.mark.parametrize("backend", ["somethingelse", "qwen3", "chatterbox"])  # v0.9.0 P01-C/D: a removed engine is unknown now
 def test_an_unknown_engine_runs_one_file(backend):
     assert plan(8, [SHORT] * 8, backend=backend).effective == 1
     assert backend not in wl.LOCAL_ENGINE_CEILINGS and backend not in wl.ENGINE_NAMES
+
+
+def test_only_the_retained_local_engines_have_a_ceiling():
+    """Kokoro and OmniVoice (Chatterbox Turbo's ceiling went with it in v0.9.0 P01-D)."""
+    assert wl.LOCAL_ENGINE_CEILINGS == {"kokoro": 1, "omnivoice": 1}
 
 
 # --------------------------------------------------------------------------- #

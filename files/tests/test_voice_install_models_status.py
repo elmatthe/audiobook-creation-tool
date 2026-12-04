@@ -1,6 +1,7 @@
 """``voice_install.models_status`` on real files -- v0.7.2 Phase 5, ACT72-057 (its models_status half).
 
-The TTS panel asks this one function whether a Kokoro or Chatterbox voice's model files are installed, and every
+The TTS panel asks this one function whether a Kokoro voice's model files are installed (a Chatterbox Turbo voice's
+too until v0.9.0 P01-D removed that engine), and every
 panel test replaces it with a stand-in, so its own branches had no test. Here it runs unreplaced, through the real
 ``model_assets.assess``, against real files: the pinned identities are swapped for tiny stand-in files carrying their
 own sizes and SHA-256 under a temporary hub folder (the real models are hundreds of megabytes and are never needed to
@@ -46,12 +47,8 @@ def hub(tmp_path, monkeypatch):
     monkeypatch.setattr(assets, "record_dir", lambda: tmp_path / "verified")
     kokoro_names = assets.KOKORO_MODEL_NAMES + (assets.kokoro_voice_name(KOKORO_VOICE),)
     kokoro = assets.AssetSet(assets.KOKORO_REPO, assets.KOKORO_REVISION, {})
-    chatterbox = assets.AssetSet(assets.CHATTERBOX_REPO, assets.CHATTERBOX_REVISION, {})
     kokoro = assets.AssetSet(kokoro.repo, kokoro.revision, _files(assets.snapshot_dir(kokoro), kokoro_names))
-    chatterbox = assets.AssetSet(chatterbox.repo, chatterbox.revision,
-                                 _files(assets.snapshot_dir(chatterbox), tuple(assets.CHATTERBOX_FILES)))
     monkeypatch.setattr(assets, "kokoro_set", lambda: kokoro)
-    monkeypatch.setattr(assets, "chatterbox_set", lambda: chatterbox)
     versions = {"spacy": "3.8.7", assets.SPACY_ENGLISH: assets.SPACY_ENGLISH_VERSION}
     # v0.8.2 Phase 5C: the Kokoro engine's own environment, installed, whose package versions are these (the real state
     # function reads them through it rather than this machine's).
@@ -60,7 +57,7 @@ def hub(tmp_path, monkeypatch):
     monkeypatch.setattr(kokoro_env, "assess", lambda root: kokoro_env.State(kokoro_env.READY, ""))
     monkeypatch.setattr(kokoro_env, "package_version", lambda root, name: versions.get(name))
     monkeypatch.setattr(socket, "socket", lambda *a, **k: pytest.fail("models_status reached for the network"))
-    return {"root": root, "kokoro": kokoro, "chatterbox": chatterbox, "versions": versions, "tmp": tmp_path}
+    return {"root": root, "kokoro": kokoro, "versions": versions, "tmp": tmp_path}
 
 
 def _tree(root: Path) -> dict[str, bytes]:
@@ -73,22 +70,25 @@ def _status(backend: str, voice_id: str) -> tuple[bool, str]:
 
 def test_installed_voices_are_ready_and_asking_writes_nothing(hub):
     before = _tree(hub["tmp"])
-    assert _status("kokoro", KOKORO_VOICE) == (True, "")
-    assert _status("chatterbox", "chatterbox-female-1") == (True, "")
+    assert _status("kokoro", KOKORO_VOICE) == (True, "")  # (a Chatterbox Turbo voice too, until v0.9.0 P01-D)
     assert _status("edge", "en-US-AriaNeural") == (True, "")
     assert _tree(hub["tmp"]) == before, "a status check is read-only"
 
 
-@pytest.mark.parametrize("voice_id", ("qwen3-aiden", "qwen3-ryan", "qwen3-female-1", "qwen3-male-4"))
-def test_a_retired_qwen3_voice_has_no_component_and_install_and_continue_never_offers_one(voice_id):
-    """v0.9.0 P01-C: the Qwen3 voices and their two components were removed; such an identity (from old settings) has
-    no optional component, so Install & Continue never offers to install anything for it, whatever the reason says."""
-    assert voice_install.component_for("qwen3", voice_id) is None
-    assert voice_install.installable("qwen3", voice_id, voice_install.NOT_INSTALLED + " (Install & Continue)") is None
+@pytest.mark.parametrize("backend, voice_id", (("qwen3", "qwen3-aiden"), ("qwen3", "qwen3-ryan"),
+                                               ("qwen3", "qwen3-female-1"), ("qwen3", "qwen3-male-4"),
+                                               ("chatterbox", "chatterbox-female-1"),
+                                               ("chatterbox", "chatterbox-male-4")))
+def test_a_retired_voice_has_no_component_and_install_and_continue_never_offers_one(backend, voice_id):
+    """v0.9.0 P01-C (the Qwen3 voices and their two components) and P01-D (Chatterbox Turbo's six and its component):
+    such an identity (from old settings) has no optional component, so Install & Continue never offers to install
+    anything for it, whatever the reason says."""
+    assert voice_install.component_for(backend, voice_id) is None
+    assert voice_install.installable(backend, voice_id, voice_install.NOT_INSTALLED + " (Install & Continue)") is None
 
 
 @pytest.mark.parametrize("damage", ("missing", "wrong-size", "wrong-content"))
-@pytest.mark.parametrize("backend", ("kokoro", "chatterbox"))
+@pytest.mark.parametrize("backend", ("kokoro",))  # (and "chatterbox" until v0.9.0 P01-D)
 def test_a_missing_or_damaged_model_file_is_not_installed_and_offers_install_and_continue(hub, damage, backend):
     pinned = hub[backend]
     name = next(iter(pinned.files))
@@ -100,7 +100,7 @@ def test_a_missing_or_damaged_model_file_is_not_installed_and_offers_install_and
     else:
         data = path.read_bytes()
         path.write_bytes(bytes([data[0] ^ 1]) + data[1:])  # same size, other bytes
-    voice = KOKORO_VOICE if backend == "kokoro" else "chatterbox-female-1"
+    voice = KOKORO_VOICE
     ok, reason = _status(backend, voice)
     assert ok is False and voice_install.NOT_INSTALLED in reason and "Install & Continue" in reason
     assert voice_install.installable(backend, voice, reason) == voice_install.component_for(backend, voice)
@@ -151,6 +151,6 @@ def test_a_check_that_cannot_run_is_an_answer_not_a_crash(hub, monkeypatch):
         raise PermissionError("access is denied")
 
     monkeypatch.setattr(assets, "assess", broken)
-    ok, reason = _status("chatterbox", "chatterbox-female-1")
+    ok, reason = _status("kokoro", KOKORO_VOICE)  # (until v0.9.0 P01-D: a Chatterbox Turbo voice's check)
     assert ok is False and "could not be checked" in reason and "access is denied" in reason
-    assert voice_install.installable("chatterbox", "chatterbox-female-1", reason) is None
+    assert voice_install.installable("kokoro", KOKORO_VOICE, reason) is None

@@ -230,7 +230,9 @@ def test_the_default_matches_the_panels_own_default_choice():
 # --------------------------------------------------------------------------- #
 # B. Every TTS finalization goes through it
 # --------------------------------------------------------------------------- #
-ENGINE_SOURCES = ("tts/kokoro_synth.py", "tts/chatterbox_synth.py",
+#: Chatterbox Turbo's module (tts/chatterbox_synth.py) was on this list until v0.9.0 P01-D removed that engine; the
+#: retained cloned engine, OmniVoice, makes its one encode in the shared local path (tts/local_synthesis.py).
+ENGINE_SOURCES = ("tts/kokoro_synth.py", "tts/local_synthesis.py",
                   "tts/batch_convert.py")
 
 
@@ -269,7 +271,7 @@ def test_every_engine_reaches_the_shared_contract(name):
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("name,function", [
     ("tts/kokoro_synth.py", "kokoro_file_to_mp3"),
-    ("tts/chatterbox_synth.py", "chatterbox_file_to_mp3"),
+    ("tts/omnivoice_synth.py", "omnivoice_file_to_mp3"),  # Chatterbox Turbo's until v0.9.0 P01-D
 ])
 def test_the_local_engines_never_encode_an_intermediate_mp3(name, function):
     """Local engines hold PCM, so a per-chunk MP3 is a pure quality loss.
@@ -290,7 +292,8 @@ def test_the_local_engines_never_encode_an_intermediate_mp3(name, function):
         "_to_mp3", ""), f"{function} still names a per-chunk .mp3 artifact"
 
 
-@pytest.mark.parametrize("name", ["tts/kokoro_synth.py", "tts/chatterbox_synth.py"])
+@pytest.mark.parametrize("name", ["tts/kokoro_synth.py", "tts/omnivoice_synth.py",  # Chatterbox's until P01-D
+                                  "tts/local_synthesis.py"])
 def test_the_local_engines_assemble_before_they_encode(name):
     """Exactly one export call survives in each local engine module."""
     tree = ast.parse((SCRIPTS / name).read_text(encoding="utf-8"))
@@ -390,32 +393,31 @@ def test_the_defaulted_export_this_phase_replaced_would_fail_the_invariant(tmp_p
 # --------------------------------------------------------------------------- #
 # E. The engines end to end, with the model stubbed
 # --------------------------------------------------------------------------- #
+# v0.9.0 P01-D: these ran through Chatterbox Turbo's stand-in model until that engine was removed. Its parent-side flow
+# (one PCM assembly, the pause between chunks only, progress per chunk, Cancel before the one encode, the same
+# _export_mp3) is Kokoro's too, so the same invariants are held through Kokoro's stand-in pipeline here. The plain
+# "output is internally consistent" case is test_kokoro_output_is_internally_consistent below.
 @pytest.fixture
-def chatterbox_ready(monkeypatch, tmp_path, chatterbox_in_process_worker):
-    """The stand-in model (v0.8.2 Phase 5D: in the worker's own adapter, run in this process by
-    ``chatterbox_in_process_worker``)."""
-    import tts.chatterbox_synth as cbx
+def kokoro_ready(monkeypatch):
+    """The stand-in Kokoro pipeline, rendered in this process (v0.8.2 Phase 5C: the worker's half is the same pipeline
+    call). Returns the texts it was asked to render, one per chunk."""
+    import tts.kokoro_synth as ks
 
-    class _Model:
-        sr = 24000
-        device = "cpu"
+    generated: list[str] = []
 
-        def __init__(self):
-            self.generated: list[str] = []
+    class _Pipeline:
+        def __call__(self, text, voice=None, speed=1.0, split_pattern=None):
+            generated.append(text)
+            yield ("g", "p", _pcm(1.0))
 
-        def generate(self, text, **kwargs):
-            self.generated.append(text)
-            return _pcm(1.0).reshape(1, -1)
-
-    model = _Model()
-    monkeypatch.setattr(cbx, "_runtime_root", lambda: tmp_path / "runtime-data")
-    monkeypatch.setattr(cbx, "_get_model", lambda device=None: model)
-    monkeypatch.setattr(cbx, "load_conditionals",
-                        lambda m, v, log=print, device=None: None)
-    return model
+    monkeypatch.setattr(ks, "_get_pipeline", lambda lang_code: _Pipeline())
+    monkeypatch.setattr(ks, "_worker_renderer", lambda lang_code, voice_id, speed, log, cancel_check: (
+        lambda chunk: ks.render_with_pipeline(ks._get_pipeline(lang_code), chunk, voice_id, speed)))
+    return generated
 
 
-def _text(tmp_path: Path, sentences: int = 40) -> Path:
+def _text(tmp_path: Path, sentences: int = 200) -> Path:
+    """About 9,800 characters of body: several of Kokoro's 3,000-character chunks."""
     body = " ".join(f"This is sentence number {i} of the sample text."
                     for i in range(sentences))
     path = tmp_path / "source.txt"
@@ -424,72 +426,56 @@ def _text(tmp_path: Path, sentences: int = 40) -> Path:
 
 
 @needs_ffmpeg
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
-def test_chatterbox_output_is_internally_consistent(chatterbox_ready, tmp_path):
-    import tts.chatterbox_synth as cbx
+def test_a_local_engine_honours_the_runs_chosen_bitrate(kokoro_ready, tmp_path):
+    import tts.kokoro_synth as ks
 
-    out = tmp_path / "cbx.mp3"
-    cbx.chatterbox_file_to_mp3(str(_text(tmp_path)), str(out), "chatterbox-male-1",
-                               log=lambda _m: None)
-    report = assert_header_matches_audio(out)
-    assert report["rate"] == 24000 and report["mono"], "engine rate/channels changed"
-    assert_durations_agree(out)
-    assert_decodes_cleanly(out)
-
-
-@needs_ffmpeg
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
-def test_chatterbox_honours_the_runs_chosen_bitrate(chatterbox_ready, tmp_path):
-    import tts.chatterbox_synth as cbx
-
-    out = tmp_path / "cbx128.mp3"
-    cbx.chatterbox_file_to_mp3(str(_text(tmp_path)), str(out), "chatterbox-male-1",
-                               log=lambda _m: None, bitrate="128k")
+    out = tmp_path / "k128.mp3"
+    ks.kokoro_file_to_mp3(str(_text(tmp_path)), str(out), "af_heart",
+                          log=lambda _m: None, bitrate="128k")
     assert next(iter(assert_header_matches_audio(out)["audio_bitrates"])) == 128
 
 
 @needs_ffmpeg
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
-def test_chatterbox_still_honours_its_pause_contract(chatterbox_ready, tmp_path):
+def test_a_local_engine_still_honours_its_pause_contract(kokoro_ready, tmp_path):
     """Assembly moved to PCM; the configured between-chunk pause must land unchanged.
 
     v0.7.0 P01B (Q1) replaced the old expectation (3.0 s closing pause + a pause after every chunk): the pause now
     separates chunks only, and an explicit end_silence_ms adds nothing.
     """
-    import tts.chatterbox_synth as cbx
+    import tts.kokoro_synth as ks
 
     source = _text(tmp_path)
     short, long = tmp_path / "s.mp3", tmp_path / "l.mp3"
-    cbx.chatterbox_file_to_mp3(str(source), str(short), "chatterbox-male-1",
-                               end_silence_ms=0, chunk_pause_ms=0,
-                               log=lambda _m: None)
-    cbx.chatterbox_file_to_mp3(str(source), str(long), "chatterbox-male-1",
-                               end_silence_ms=3000, chunk_pause_ms=50,
-                               log=lambda _m: None)
+    ks.kokoro_file_to_mp3(str(source), str(short), "af_heart",
+                          end_silence_ms=0, chunk_pause_ms=0,
+                          log=lambda _m: None)
+    ks.kokoro_file_to_mp3(str(source), str(long), "af_heart",
+                          end_silence_ms=3000, chunk_pause_ms=50,
+                          log=lambda _m: None)
     added = decoded_duration(long) - decoded_duration(short)
-    chunks = len(cbx.split_for_chatterbox(
+    chunks = len(ks.split_into_chunks(
         source.read_text(encoding="utf-8").split("Author: Nobody\n")[1].strip()))
     assert chunks > 2
     assert added == pytest.approx((chunks - 1) * 0.05, abs=0.02)  # v0.6.6: 3.0 + chunks * 0.05
 
 
 @needs_ffmpeg
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
-def test_chatterbox_progress_and_cancellation_are_unchanged(chatterbox_ready, tmp_path):
-    import tts.chatterbox_synth as cbx
+def test_a_local_engines_progress_and_cancellation_are_unchanged(kokoro_ready, tmp_path):
+    import tts.kokoro_synth as ks
     from shared.cancellation import ConversionCancelled
 
     seen: list[tuple[int, int]] = []
     out = tmp_path / "p.mp3"
-    cbx.chatterbox_file_to_mp3(str(_text(tmp_path)), str(out), "chatterbox-male-1",
-                               log=lambda _m: None,
-                               progress_callback=lambda d, t: seen.append((d, t)))
-    assert seen and seen[-1][0] == seen[-1][1] == len(chatterbox_ready.generated)
+    ks.kokoro_file_to_mp3(str(_text(tmp_path)), str(out), "af_heart",
+                          log=lambda _m: None,
+                          progress_callback=lambda d, t: seen.append((d, t)))
+    assert len(kokoro_ready) > 2
+    assert seen and seen[-1][0] == seen[-1][1] == len(kokoro_ready)
 
     with pytest.raises(ConversionCancelled):
-        cbx.chatterbox_file_to_mp3(str(_text(tmp_path)), str(tmp_path / "c.mp3"),
-                                   "chatterbox-male-1", log=lambda _m: None,
-                                   cancel_check=lambda: True)
+        ks.kokoro_file_to_mp3(str(_text(tmp_path)), str(tmp_path / "c.mp3"),
+                              "af_heart", log=lambda _m: None,
+                              cancel_check=lambda: True)
     assert not (tmp_path / "c.mp3").exists()
 
 
@@ -550,19 +536,7 @@ def test_the_edge_direct_path_is_left_alone():
     assert 'combined.export(outputmp3, format="mp3", bitrate=bitrate)' in source
 
 
-def test_the_settled_chatterbox_values_are_untouched():
-    import tts.chatterbox_synth as cbx
-
-    assert cbx.CHATTERBOX_MAX_CHUNK_CHARS == 300
-    assert cbx.GENERATION_TEMPERATURE == 0.72
-    assert cbx.PHASE9_EVALUATION_TEMPERATURE == 0.8
-    assert cbx.COLON_PAUSE_MS == 75
-    # Four at Phase 10; v0.6.5 Phase 2 approved the original Male 3 candidate
-    # and Male 4 (Male 3's bounded pitch-retry variant was rejected and
-    # removed), bringing the production reference set to six.
-    assert len(cbx.REFERENCE_VOICES) == 6
-
-
+# The settled Chatterbox Turbo values were pinned here until v0.9.0 P01-D removed that engine.
 def test_the_version_and_tool_count_are_unchanged():
     import launcher
     from shared import version

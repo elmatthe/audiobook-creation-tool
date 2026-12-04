@@ -128,13 +128,13 @@ def test_the_app_and_qwen3_locks_are_not_where_omnivoice_lives(manifest):
     """Why the sibling environment: each existing environment pins a transformers OmniVoice cannot use.
 
     v0.8.2 Phase 6: the app's own environment and the other engines' are their uv projects (the base no longer carries
-    transformers at all since 5D; Kokoro and Chatterbox Turbo each lock their own). (The name is historical: Qwen3's
-    project and lock were removed with that engine in v0.9.0 P01-C.)"""
+    transformers at all since 5D; Kokoro locks its own). (The name is historical: Qwen3's project and lock were removed
+    with that engine in v0.9.0 P01-C, and Chatterbox Turbo's, which locked its own too, in P01-D.)"""
     import lock_pins
 
     engines = REPO_ROOT / "scripts" / "tts" / "engines"
-    others = ("kokoro", "chatterbox")
-    assert not (engines / "qwen3").exists()
+    others = ("kokoro",)
+    assert not (engines / "qwen3").exists() and not (engines / "chatterbox").exists()
     for project in (REPO_ROOT / "pyproject.toml", REPO_ROOT / "uv.lock",
                     *(engines / key / name for key in others for name in ("pyproject.toml", "uv.lock"))):
         assert "omnivoice" not in project.read_text(encoding="utf-8").lower(), project

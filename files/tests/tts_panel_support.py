@@ -58,12 +58,9 @@ class OmniVoiceStub:
         return self
 
 
-def panel_kwargs(omnivoice: OmniVoiceStub, chatterbox=None) -> dict:
+def panel_kwargs(omnivoice: OmniVoiceStub) -> dict:
     """The panel's availability seams answered by the stubs (and nothing installable: no Install & Continue offer)."""
-    kwargs = {"omnivoice_status": omnivoice.status, "installable": lambda backend, voice_id, reason: None}
-    if chatterbox is not None:
-        kwargs["chatterbox_status"] = chatterbox.status
-    return kwargs
+    return {"omnivoice_status": omnivoice.status, "installable": lambda backend, voice_id, reason: None}
 
 
 def select(panel, label: str) -> None:

@@ -27,9 +27,10 @@ def _clean(**overrides) -> dict:
 def test_every_voice_gets_short_and_sustained_and_one_per_backend_gets_stress():
     stress = {v.voice_id for v in VOICES
               if qc.LONGER_STRESS in gvs.final_items_for(v.voice_id)}
-    assert stress == {"en-US-SteffanNeural", "af_heart", "chatterbox-male-1"}
+    # (the cloned engine's representative was Chatterbox Turbo's male-1 until v0.9.0 P01-D; OmniVoice's now)
+    assert stress == {"en-US-SteffanNeural", "af_heart", "omnivoice-male-1"}
     assert {next(v.backend for v in VOICES if v.voice_id == s) for s in stress} == {
-        "edge", "kokoro", "chatterbox"}
+        "edge", "kokoro", "omnivoice"}
     for v in VOICES:
         items = gvs.final_items_for(v.voice_id)
         assert items[:2] == (qc.DIFFICULT_SHORT, qc.SUSTAINED_NARRATION)

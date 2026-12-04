@@ -37,8 +37,8 @@ confirmed ended is reported: a Cancel then fails the file instead of claiming a 
 
 **Where.** :func:`isolation_enabled`: Kokoro runs in the worker on every platform since v0.8.2 Phase 5C -- its packages
 live only in its own environment ``.venv-engines/kokoro`` (``shared.kokoro_env``), whose interpreter runs the worker, so
-the app never imports Kokoro. Chatterbox Turbo does the same since Phase 5D, from ``.venv-engines/chatterbox``
-(``shared.chatterbox_env``), on Windows, the one platform that offers it: D17 is superseded for both. A worker that
+the app never imports Kokoro: D17 is superseded for it. (Chatterbox Turbo ran the same way from Phase 5D until v0.9.0
+P01-D removed it.) A worker that
 cannot have its engine's runtime-use lock refuses before it loads anything (:class:`EngineBusy`).
 
 **Windows (v0.8.2 Phase 5C).** There is no process group to signal: the worker is started the way every OmniVoice
@@ -131,13 +131,13 @@ class WorkerError(RuntimeError):
 
 
 #: The engines whose inference runs in the worker on every platform, each from its own environment (v0.8.2 Phase 5C:
-#: Kokoro; Phase 5D: Chatterbox Turbo, which only Windows offers).
-WORKER_EVERYWHERE = frozenset({"kokoro", "chatterbox"})
+#: Kokoro; Chatterbox Turbo too from Phase 5D until v0.9.0 P01-D removed it).
+WORKER_EVERYWHERE = frozenset({"kokoro"})
 
 
 def isolation_enabled(platform: Optional[str] = None, engine: Optional[str] = None) -> bool:
-    """True where local-engine inference runs in the preemptible worker: Kokoro (v0.8.2 Phase 5C) and Chatterbox Turbo
-    (5D) on every platform that offers them, which supersedes D17 for both; any other local engine on macOS only."""
+    """True where local-engine inference runs in the preemptible worker: Kokoro (v0.8.2 Phase 5C) on every platform,
+    which supersedes D17 for it; any other local engine on macOS only (P01-E removes the now-dead branch)."""
     if engine in WORKER_EVERYWHERE:
         return True
     return (sys.platform if platform is None else platform) == "darwin"
@@ -546,7 +546,7 @@ class WorkerHost:
                 self.kill("malformed")
                 raise LocalEngineFailed(f"The {engine_name(self.engine)} voice engine sent an unreadable message "
                                         "and was stopped.")
-            if event["event"] == "log":  # v0.8.2 Phase 5D: what the engine says along the way, in the run's log
+            if event["event"] == "log":  # v0.8.2 Phase 5D: an optional protocol line for the run's log
                 with contextlib.suppress(Exception):
                     self.log(str(event.get("message", "")))
                 continue

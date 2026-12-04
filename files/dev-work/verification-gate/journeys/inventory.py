@@ -20,12 +20,11 @@ from journeys.common import TOOLS, Context, expect_clean_close, native, open_too
 
 GATE_DIR = Path(__file__).resolve().parents[1]
 #: One voice family per speech engine, in the order the list shows them. Choosing one is a state of the TTS panel; nothing is synthesised.
-#: Per platform, as ``shared.engine_policy`` offers them (P4C): a Mac offers Edge, Kokoro and OmniVoice, never Chatterbox (checked
-#: absent, and Qwen3, removed everywhere in v0.9.0 P01-C); Windows' families are as before less Qwen3.
-WINDOWS_ENGINE_FAMILIES = ("Edge", "Kokoro", "Chatterbox")
-MACOS_ENGINE_FAMILIES = ("Edge", "Kokoro", "OmniVoice")
-MACOS_NOT_OFFERED = ("Chatterbox", "Qwen3")
-ENGINE_FAMILIES = MACOS_ENGINE_FAMILIES if sys.platform == "darwin" else WINDOWS_ENGINE_FAMILIES
+#: Since v0.9.0 P01-D both platforms offer the same three engines (``shared.engine_policy``): Edge, Kokoro and OmniVoice. (Until then
+#: Windows' families were Edge, Kokoro and Chatterbox Turbo, and a Mac's these three.) The removed engines' voices are checked absent
+#: on every platform: Qwen3-TTS (P01-C) and Chatterbox Turbo (P01-D).
+ENGINE_FAMILIES = ("Edge", "Kokoro", "OmniVoice")
+RETIRED_FAMILIES = ("Chatterbox", "Qwen3")
 SHELL = "launcher"
 PROBE_TEXT = "Unmapped probe"
 
@@ -104,10 +103,9 @@ def _engine_states(scan: Scan) -> None:
         report.equal(f"{family}: no dialog appears from choosing a voice", scan.dialogs(), [])
         scan.take("tts", f"voice-{family.lower()}")
         session.screenshot(f"tts-{family.lower()}")
-    if sys.platform == "darwin":
-        for family in MACOS_NOT_OFFERED:
-            report.check(f"the voice list offers no {family} voice on a Mac",
-                         not any(value.startswith(family) for value in values), [v for v in values if v.startswith(family)])
+    for family in RETIRED_FAMILIES:
+        report.check(f"the voice list offers no {family} voice (removed in v0.9.0)",
+                     not any(value.startswith(family) for value in values), [v for v in values if v.startswith(family)])
 
 
 def run_scan(context: Context, *, inject: dict | None = None) -> Scan:

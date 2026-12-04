@@ -2,8 +2,10 @@
 
 Nothing here reaches the internet, runs pip or loads a model: Hugging Face is a loopback server holding tiny stand-ins
 of the pinned files (``test_setup_support.Hub``), pip is a fake that records its command line, and the upstream engine
-libraries are fake modules. (Until v0.9.0 P01-C the Qwen3 installer's commands were a fake runner here too; that engine
-was removed, and the shared acquisition rules its tests exercised are held with Kokoro and Chatterbox Turbo.) Every test is refused,
+libraries are fake modules. (Until v0.9.0 P01-C the Qwen3 installer's commands were a fake runner here too, and until
+P01-D half the shared acquisition rules were held with Chatterbox Turbo; both engines were removed, and the rules they
+exercised are held with Kokoro. Where a rule needs a second component -- one failing while another stays verified --
+it is held with OmniVoice in test_omnivoice_setup.py.) Every test is refused,
 at the write itself, any write to the real installation (``production_writes_refused``).
 """
 
@@ -36,7 +38,7 @@ from tts import optional_setup_health as osh
 from tts import optional_setup_lifecycle as osl
 from tts import runtime_support
 from tts import setup_support
-from test_optional_tts_setup import (ALL, C, K, SESSION, WHEEL, as_json, component, facts, install_chatterbox,  # noqa: F401
+from test_optional_tts_setup import (ALL, K, SESSION, WHEEL, as_json, component, facts,  # noqa: F401
                                      install_kokoro, install_request, make_venv, own_base_python, probes_are_explicit,
                                      kokoro_engine, relink, run_main, sandbox, tiny_assets, tripwire, unit, world)
 from engine_test_support import make_uv_engine
@@ -58,9 +60,9 @@ def hub_path(files: assets.AssetSet, name: str) -> str:
 @pytest.fixture
 def server(world, monkeypatch):
     """Every pinned stand-in at its pinned commit (b"k" * size) and the stand-in spaCy wheel (and, until v0.9.0 P01-C,
-    both Qwen3 models)."""
+    both Qwen3 models; until P01-D, Chatterbox Turbo's)."""
     files = {}
-    for pinned in (assets.kokoro_set(), assets.chatterbox_set()):
+    for pinned in (assets.kokoro_set(),):
         for name, (size, _) in pinned.files.items():
             files[hub_path(pinned, name)] = b"k" * size
     files[WHEEL_PATH] = WHEEL
@@ -414,32 +416,16 @@ def test_a_kept_wheel_that_is_not_exactly_the_approved_file_is_never_used(world,
     assert pip.wheels and pip.wheels[0] != kept
 
 
-def test_chatterbox_alone_fetches_exactly_the_files_turbo_loads(world, server):
-    code, result, _ = install(world, [C], FakePip(installed="3.8.0"), health={C: True})
-    assert result["state"] == proto.SUCCEEDED and result["verified"] == [C]
-    cbx = assets.chatterbox_set()
-    assert sorted(fetched(server)) == sorted(hub_path(cbx, n) for n in cbx.files)
-    assert not any("s3gen.safetensors" in p and "meanflow" not in p for p in fetched(server))
-
-
 def test_nothing_selected_acquires_nothing(world, server):
     request = proto.new_request(proto.ACTION_PLAN, [], session=SESSION)
     code, result = run_main(world, request, facts=facts(), acquirer=acquirer())
     assert code == 0 and result["plan"]["acquire_units"] == [] and server.paths() == []
 
 
-def test_both_components_together_install_once_each_and_fetch_no_file_twice(world, server):
-    # (v0.9.0 P01-C: was all four components, the two Qwen3 ones through one call of their shared installer; those
-    # Qwen3-only cases -- both models in one call, a second model later, its model repair, the shared tokenizer fetched
-    # once -- went with the engine.)
-    pip = FakePip()
-    health = {K: True, C: True}
-    code, result, acq = install(world, list(ALL), pip, health=health)
-    assert result["state"] == proto.SUCCEEDED and result["verified"] == list(ALL), result
-    assert sorted(set(fetched(server))) == sorted(fetched(server))  # no file fetched twice
-    kokoro, cbx = assets.kokoro_set(), assets.chatterbox_set()
-    assert {hub_path(cbx, n) for n in cbx.files} <= set(fetched(server))
-    assert hub_path(kokoro, "kokoro-v1_0.pth") in fetched(server)
+# (v0.9.0 P01-C: test_both_components_together_install_once_each_and_fetch_no_file_twice was all four components, the
+# two Qwen3 ones through one call of their shared installer; until P01-D it was Kokoro and Chatterbox Turbo, and
+# test_chatterbox_alone_fetches_exactly_the_files_turbo_loads pinned Turbo's own files. Two components installed together,
+# each once and no file twice, is test_omnivoice_setup.py's test_omnivoice_and_kokoro_install_together_each_once.)
 
 
 def test_everything_already_ready_downloads_nothing_and_runs_no_pip(world, server):
@@ -484,17 +470,19 @@ def test_a_plan_unit_naming_any_other_source_is_refused_before_any_network(world
     with pytest.raises(osa.AcquisitionRefused, match="source"):
         acquirer(pip).acquire(drifted, consent, progress=lambda e: None, cancel_check=lambda: False)
     outside = json.loads(json.dumps(plan))
-    outside["acquire_units"].append("chatterbox-model")  # not in the consent
+    outside["acquire_units"].append(osu.OMNIVOICE_MODEL_UNIT)  # not in the consent
     with pytest.raises(osa.AcquisitionRefused, match="does not cover"):
         acquirer(pip).acquire(outside, consent, progress=lambda e: None, cancel_check=lambda: False)
     assert server.paths() == []
 
 
-@pytest.mark.parametrize("retired", ["qwen3-customvoice", "qwen3-base"])
-def test_a_plan_unit_serving_a_retired_component_is_refused_before_the_disk_network_or_a_process(world, server, retired):
-    """v0.9.0 P01-C: whatever a plan or consent names, a unit that serves a removed Qwen3 component -- even beside a
-    current one, even with a unit id and source the consent covers -- is refused in the engine policy's retired words
-    before free space is measured, anything is fetched or a process starts."""
+@pytest.mark.parametrize("retired, engine", [("qwen3-customvoice", "qwen3"), ("qwen3-base", "qwen3"),
+                                             ("chatterbox", "chatterbox")])
+def test_a_plan_unit_serving_a_retired_component_is_refused_before_the_disk_network_or_a_process(world, server, retired,
+                                                                                                engine):
+    """v0.9.0 P01-C (Qwen3) and P01-D (Chatterbox Turbo): whatever a plan or consent names, a unit that serves a removed
+    component -- even beside a current one, even with a unit id and source the consent covers -- is refused in the
+    engine policy's retired words before free space is measured, anything is fetched or a process starts."""
     from shared import engine_policy
 
     pip = FakePip(installed="3.8.0")
@@ -506,7 +494,7 @@ def test_a_plan_unit_serving_a_retired_component_is_refused_before_the_disk_netw
     acq = acquirer(pip, disk_free=lambda path: measured.append(path) or 10**12)
     with pytest.raises(osa.AcquisitionRefused) as caught:
         acq.acquire(forged, consent, progress=lambda e: None, cancel_check=lambda: False)
-    assert str(caught.value) == engine_policy.not_offered_message("qwen3")
+    assert str(caught.value) == engine_policy.not_offered_message(engine)
     assert "no longer part of this app" in str(caught.value)
     assert server.paths() == [] and pip.commands == [] and measured == []
     assert not assets.snapshot_dir(assets.kokoro_set()).exists()
@@ -727,12 +715,13 @@ def test_the_real_pins_are_the_approved_ones():
     assert real.SPACY_WHEEL_SHA256 == "1932429db727d4bff3deed6b34cfc05df17794f4a52eeb26cf8928f7c1a0fb85"
     assert real.SPACY_COMPATIBLE == ((3, 8, 0), (3, 9, 0)) and real.SPACY_ENGLISH_VERSION == "3.8.0"
     assert real.KOKORO_REVISION == "f3ff3571791e39611d31c381e3a41a3af07b4987"
-    assert real.CHATTERBOX_REVISION == "749d1c1a46eb10492095d68fbcf55691ccf137cd"
     assert real.KOKORO_FILES["kokoro-v1_0.pth"] == (
         327_212_226, "496dba118d1a58f5f3db2efc88dbdc216e0483fc89fe6e47ee1f2c53f18ad1e4")
-    assert len(real.KOKORO_FILES) == 11 and len(real.CHATTERBOX_FILES) == 9
-    assert "s3gen.safetensors" not in real.CHATTERBOX_FILES
-    assert all(len(sha) == 64 and size > 0 for size, sha in [*real.KOKORO_FILES.values(), *real.CHATTERBOX_FILES.values()])
+    assert len(real.KOKORO_FILES) == 11
+    assert all(len(sha) == 64 and size > 0 for size, sha in real.KOKORO_FILES.values())
+    # v0.9.0 P01-D: Chatterbox Turbo's pinned model (ResembleAI/chatterbox-turbo, nine files) went with the engine.
+    for gone in ("CHATTERBOX_REPO", "CHATTERBOX_REVISION", "CHATTERBOX_FILES", "chatterbox_set", "chatterbox_model_dir"):
+        assert not hasattr(real, gone), gone
     # never unconditional: no uv project the app installs from depends on or locks the English model (it is the kept,
     # consented wheel, installed into the Kokoro environment after each sync)
     import tomllib
@@ -800,7 +789,7 @@ def imported_as_on_this_host(name: str) -> types.ModuleType:
 
     The sandbox answers Windows for product policy, but a native library a module loads at import is found by the
     real platform, as in the app, whose ``sys.platform`` never changes. Imported inside the simulation, ``soundfile``
-    (``kokoro_synth``/``chatterbox_synth`` load it at import) looked for libsndfile the Windows way and, failing,
+    (``kokoro_synth`` loads it at import, as ``chatterbox_synth`` did until v0.9.0 P01-D) looked for libsndfile the Windows way and, failing,
     reached ``shutil.which``'s Windows branch, which needs ``_winapi``: these tests passed only after another module had
     imported it first. The policy answer resumes as soon as the import is done; on Windows nothing differs."""
     with pytest.MonkeyPatch.context() as host:
@@ -875,40 +864,16 @@ def test_a_refusal_is_not_mistaken_for_a_broken_engine(world, fake_kokoro, monke
         kokoro_synth.synthesize_text_to_mp3("Hello.", str(world / "out.mp3"), voice_id="af_heart")
 
 
-def test_chatterbox_loads_from_the_verified_pinned_folder_never_from_pretrained(world, monkeypatch):
-    chatterbox_synth = imported_as_on_this_host("tts.chatterbox_synth")
-
-    calls: list = []
-
-    class Turbo:
-        @classmethod
-        def from_pretrained(cls, device):
-            raise AssertionError("from_pretrained (snapshot_download at main) was reached")
-
-        @classmethod
-        def from_local(cls, folder, device):
-            calls.append((Path(folder), device))
-            return "model"
-
-    turbo = types.ModuleType("chatterbox.tts_turbo")
-    turbo.ChatterboxTurboTTS = Turbo
-    package = types.ModuleType("chatterbox")
-    package.tts_turbo = turbo
-    monkeypatch.setitem(sys.modules, "chatterbox", package)
-    monkeypatch.setitem(sys.modules, "chatterbox.tts_turbo", turbo)
-    monkeypatch.setattr(chatterbox_synth, "_ensure_structural_colon_patch", lambda module: None)
-    with pytest.raises(assets.AssetsUnavailable):
-        chatterbox_synth._instantiate_model("cpu")
-    assert calls == []
-    install_chatterbox(world)
-    assert chatterbox_synth._instantiate_model("cpu") == "model"
-    assert calls == [(assets.snapshot_dir(assets.chatterbox_set()), "cpu")]
+# (Until v0.9.0 P01-D test_chatterbox_loads_from_the_verified_pinned_folder_never_from_pretrained pinned Chatterbox
+# Turbo's local load; Kokoro's is test_a_kokoro_pipeline_is_built_from_the_verified_local_files_only above.)
 
 
 def test_no_production_module_reaches_a_lazy_download_entry_point():
-    """AST guard: only the consented acquirer may name a downloader; inference names none of the lazy entry points."""
+    """AST guard: only the consented acquirer may name a downloader; inference names none of the lazy entry points.
+    (v0.9.0 P01-D: chatterbox_synth.py, guarded here too, was removed with the engine.)"""
     banned = {"from_pretrained", "hf_hub_download", "snapshot_download", "download"}
-    for name in ("kokoro_synth.py", "chatterbox_synth.py", "model_assets.py"):
+    assert not (REPO / "scripts" / "tts" / "chatterbox_synth.py").exists()
+    for name in ("kokoro_synth.py", "model_assets.py"):
         tree = ast.parse((REPO / "scripts" / "tts" / name).read_text(encoding="utf-8"))
         called = {node.func.attr for node in ast.walk(tree)
                   if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)}
@@ -947,7 +912,7 @@ def test_a_busy_component_is_refused_and_nothing_is_fetched(world, server):
     lock = runtime_support.FileLock(runtime_support.setup_lock_path())
     assert lock.acquire()
     try:
-        request = install_request([C], health={C: True})
+        request = install_request([K], health=KOKORO_HEALTHY)  # (until v0.9.0 P01-D: Chatterbox Turbo)
         code, result = run_main(world, request, acquirer=acquirer())  # the worker's own facts: real locks
     finally:
         lock.release()
@@ -957,7 +922,7 @@ def test_a_busy_component_is_refused_and_nothing_is_fetched(world, server):
 
 def test_a_concurrent_installer_is_refused_by_the_install_lock(world, server):
     pip = FakePip(installed="3.8.0")
-    plan = osu.plan_to_json(osu.plan([C], facts=local_facts(pip, {C: True})))
+    plan = osu.plan_to_json(osu.plan([K], facts=local_facts(pip, KOKORO_HEALTHY)))
     with setup_support.InstallLock():
         report = acquirer(pip).acquire(plan, osu.consent_for(plan), progress=lambda e: None,
                                        cancel_check=lambda: False)
@@ -984,22 +949,21 @@ def test_the_engine_probes_are_offline_bounded_and_tri_state(world):
     (call,) = ok.calls
     from shared import kokoro_env
 
-    # v0.8.2 Phase 5C: Kokoro's probe runs in the Kokoro engine's own interpreter; Chatterbox's in the app's.
+    # v0.8.2 Phase 5C: Kokoro's probe runs in the Kokoro engine's own interpreter. (Until v0.9.0 P01-D Chatterbox
+    # Turbo's probe was pinned here too, its cancel among them; the cancel is Kokoro's now.)
     assert call["cmd"][:4] == [str(kokoro_env.python(world)), "-E", "-s", "-c"]
     assert call["env"]["HF_HUB_OFFLINE"] == "1" and call["env"]["TRANSFORMERS_OFFLINE"] == "1"
     assert not any(k.upper().startswith(("PYTHON", "PIP_")) for k in call["env"])
     broken = runner_lines(['BROKEN:{"stage": "import"}'], code=1)
     assert osh.kokoro_health(world, cancel_check=lambda: False, runner=broken)[0] is False
-    assert osh.chatterbox_health(world, cancel_check=lambda: False, runner=runner_lines(["OK"]))[0] is True
-    assert osh.chatterbox_health(world, cancel_check=lambda: False,
-                                 runner=runner_lines(["MISSING:chatterbox"], code=1))[0] is False
+    assert not hasattr(osh, "chatterbox_health")
     started = time.monotonic()
     proved, why = osh.kokoro_health(world, cancel_check=lambda: False, runner=runner_lines([], hang=True),
                                     timeout_s=0.3)
     assert proved is None and "did not finish" in why and time.monotonic() - started < 5  # unverified, never broken
     flag = threading.Event()
     threading.Timer(0.2, flag.set).start()
-    proved, why = osh.chatterbox_health(world, cancel_check=flag.is_set, runner=runner_lines([], hang=True))
+    proved, why = osh.kokoro_health(world, cancel_check=flag.is_set, runner=runner_lines([], hang=True))
     assert (proved, why) == (None, "cancelled")
 
     def explodes(cmd, **kwargs):
@@ -1010,55 +974,55 @@ def test_the_engine_probes_are_offline_bounded_and_tri_state(world):
 
 
 def test_the_worker_probes_exactly_the_chosen_local_engines(world, probes_are_explicit):
-    request = proto.new_request(proto.ACTION_PLAN, [K, C], session=SESSION)
+    request = proto.new_request(proto.ACTION_PLAN, [K], session=SESSION)
     code, result = run_main(world, request, acquirer=acquirer())
-    assert code == 0 and probes_are_explicit == [(K, C)]  # asked once, after "started"
+    assert code == 0 and probes_are_explicit == [(K,)]  # asked once, after "started" (until v0.9.0 P01-D: with Turbo)
 
 
 def test_a_proved_broken_local_engine_gets_no_download(world, server):
-    """v0.8.2 Phases 5C/5D: Kokoro's and Chatterbox's packages are their own environments', so a proved failure is a
-    damaged engine the consented install rebuilds (``shared.kokoro_env.build`` / ``shared.chatterbox_env.build``, from
-    the kept files) -- no model file is downloaded for it. Chatterbox still proves broken afterwards here, so it fails
-    and only Kokoro is verified. (Before 5D Chatterbox's packages were the app's: nothing was rebuilt for it.)"""
-    from shared import chatterbox_env, kokoro_env
+    """v0.8.2 Phase 5C: Kokoro's packages are its own environment's, so a proved failure is a damaged engine the
+    consented install rebuilds (``shared.kokoro_env.build``, from the kept files) -- no model file is downloaded for it.
+    Proved working afterwards it is verified; still proved broken, the install fails and verifies nothing. (Until
+    v0.9.0 P01-D the still-broken engine was Chatterbox Turbo's, rebuilt beside a repaired Kokoro.)"""
+    from shared import kokoro_env
 
     install_kokoro(world)
-    install_chatterbox(world)
     built: list = []
 
     def kokoro_build(root, run, **kwargs):
         built.append(("kokoro", root))
         return kokoro_env.Result(True, "rebuilt", installed=True, proved=True)
 
-    def chatterbox_build(root, run, **kwargs):
-        built.append(("chatterbox", root))
-        return chatterbox_env.Result(True, "rebuilt", installed=True, proved=True)
-
     pip = FakePip(installed="3.8.0")
-    shown = osu.plan_to_json(osu.plan([K, C], facts=local_facts(pip, {K: False, C: False})))
+    shown = osu.plan_to_json(osu.plan([K], facts=local_facts(pip, {K: False})))
     assert unit(shown, osu.KOKORO_ENGINE_UNIT)["state"] == proto.DAMAGED  # what the consent covers
-    assert unit(shown, osu.CHATTERBOX_ENGINE_UNIT)["state"] == proto.DAMAGED
-    assert unit(shown, "chatterbox-model")["state"] == proto.READY  # its files are not part of the repair
-    code, result, _ = install(world, [K, C], pip, health={K: False, C: False}, proof=lambda c: {K: True, C: False},
-                              acq=acquirer(pip, kokoro_build=kokoro_build, chatterbox_build=chatterbox_build))
-    assert sorted(built) == [("chatterbox", world), ("kokoro", world)]
-    assert component(result["plan"], C)["engine"] is None
-    assert result["state"] == proto.FAILED and result["verified"] == [K]  # Kokoro was repaired and works
-    assert not any("Kokoro-82M" in p or "chatterbox" in p.lower() for p in fetched(server))
-    assert "Chatterbox" in result["error"]["message"]
+    assert unit(shown, "kokoro-model")["state"] == proto.READY  # its files are not part of the repair
+    code, result, _ = install(world, [K], pip, health={K: False}, proof=lambda c: {K: True},
+                              acq=acquirer(pip, kokoro_build=kokoro_build))
+    assert built == [("kokoro", world)]
+    assert result["state"] == proto.SUCCEEDED and result["verified"] == [K]  # Kokoro was repaired and works
+    code, result, _ = install(world, [K], pip, health={K: False}, proof=lambda c: {K: False},
+                              acq=acquirer(pip, kokoro_build=kokoro_build))
+    assert built == [("kokoro", world)] * 2
+    assert result["state"] == proto.FAILED and result["verified"] == []  # still broken: never a success
+    assert component(result["plan"], K)["engine"] is None
+    assert "Kokoro" in result["error"]["message"]
+    assert not any("Kokoro-82M" in p for p in fetched(server))
 
 
 def test_progress_travels_through_the_worker_events(world, server, capsys):
     from test_optional_tts_setup import events
 
     pip = FakePip(installed="3.8.0")
-    plan = osu.plan_to_json(osu.plan([C], facts=local_facts(pip, {C: True})))
-    request = proto.new_request(proto.ACTION_INSTALL, [C], session=SESSION, consent=osu.consent_for(plan))
-    run_main(world, request, facts=local_facts(pip, {C: True}), acquirer=acquirer(pip), health=lambda c: {C: True})
+    plan = osu.plan_to_json(osu.plan([K], facts=local_facts(pip, KOKORO_HEALTHY)))
+    request = proto.new_request(proto.ACTION_INSTALL, [K], session=SESSION, consent=osu.consent_for(plan))
+    run_main(world, request, facts=local_facts(pip, KOKORO_HEALTHY), acquirer=acquirer(pip),
+             health=lambda c: KOKORO_HEALTHY)
     progress = [e["payload"] for e in events(capsys, request.request_id) if e["kind"] == "progress"]
-    assert progress and progress[-1]["unit"] == "chatterbox-model"
-    downloads = [p for p in progress if p["step"] == "download"]
-    assert downloads[-1]["done"] == downloads[-1]["total"] == 407
+    assert progress and progress[-1]["unit"] == plan["acquire_units"][-1]
+    # (until v0.9.0 P01-D the unit was Chatterbox Turbo's model; Kokoro's model is its two files, 4 + 40 bytes)
+    downloads = [p for p in progress if p["step"] == "download" and p["unit"] == "kokoro-model"]
+    assert downloads[-1]["done"] == downloads[-1]["total"] == 44
 
 
 def cancel_after(root: Path, request: proto.Request, when):
@@ -1073,8 +1037,8 @@ def cancel_after(root: Path, request: proto.Request, when):
 
 def test_cancel_during_a_transfer_keeps_the_partial_file_for_a_later_consented_resume(world, server):
     pip = FakePip(installed="3.8.0")
-    plan = osu.plan_to_json(osu.plan([C], facts=local_facts(pip, {C: True})))
-    request = proto.new_request(proto.ACTION_INSTALL, [C], session=SESSION, consent=osu.consent_for(plan))
+    plan = osu.plan_to_json(osu.plan([K], facts=local_facts(pip, KOKORO_HEALTHY)))
+    request = proto.new_request(proto.ACTION_INSTALL, [K], session=SESSION, consent=osu.consent_for(plan))
     acq = acquirer(pip)
     trigger = cancel_after(world, request, lambda e: e.get("step") == "download" and e["done"] >= 8)
     original = osa._Meter.add
@@ -1086,14 +1050,14 @@ def test_cancel_during_a_transfer_keeps_the_partial_file_for_a_later_consented_r
     # load asyncio's Windows event loop, which needs ``_overlapped``).
     with pytest.MonkeyPatch.context() as meter:
         meter.setattr(osa._Meter, "add", add)
-        code, result = run_main(world, request, facts=local_facts(pip, {C: True}), acquirer=acq,
-                                health=lambda c: {C: True})
+        code, result = run_main(world, request, facts=local_facts(pip, KOKORO_HEALTHY), acquirer=acq,
+                                health=lambda c: KOKORO_HEALTHY)
     assert result["state"] == proto.CANCELLED_STATE and code == proto.EXIT_CODES[proto.CANCELLED_STATE]
-    parts = list(assets.snapshot_dir(assets.chatterbox_set()).rglob("*.part"))
-    assert parts and not assets.record_path(assets.chatterbox_set()).exists()  # nothing claimed verified
+    parts = list(assets.snapshot_dir(assets.kokoro_set()).rglob("*.part"))
+    assert parts and not assets.record_path(assets.kokoro_set()).exists()  # nothing claimed verified
     # Resuming needs a fresh plan and a fresh confirmation; the partial file is resumed with a Range request.
     server.requests.clear()
-    code, result, _ = install(world, [C], pip, health={C: True})
+    code, result, _ = install(world, [K], pip, health=KOKORO_HEALTHY)
     assert result["state"] == proto.SUCCEEDED
     assert any(r["range"] for r in server.requests)
 
@@ -1125,36 +1089,40 @@ def test_cancel_during_pip_ends_cancelled_and_installs_nothing(world, server):
 
 def test_cancel_during_the_health_proof_is_one_cancelled_outcome(world, server):
     pip = FakePip(installed="3.8.0")
-    plan = osu.plan_to_json(osu.plan([C], facts=local_facts(pip, {C: True})))
-    request = proto.new_request(proto.ACTION_INSTALL, [C], session=SESSION, consent=osu.consent_for(plan))
+    plan = osu.plan_to_json(osu.plan([K], facts=local_facts(pip, KOKORO_HEALTHY)))
+    request = proto.new_request(proto.ACTION_INSTALL, [K], session=SESSION, consent=osu.consent_for(plan))
     flag = proto.exchange_dir(world, request.request_id) / proto.CANCEL_NAME
 
     def proof(components):
         proto.publish_once(flag, b"cancel\n")
         return {}  # the probe, stopped by the cancel, proved nothing
-    code, result = run_main(world, request, facts=local_facts(pip, {C: True}), acquirer=acquirer(pip), health=proof)
+    code, result = run_main(world, request, facts=local_facts(pip, KOKORO_HEALTHY), acquirer=acquirer(pip),
+                            health=proof)
     assert result["state"] == proto.CANCELLED_STATE and result["verified"] == []
-    assert assets.file_state(assets.chatterbox_set(), "vocab.json")[0] == assets.READY  # what was fetched is kept
+    assert assets.file_state(assets.kokoro_set(), "config.json")[0] == assets.READY  # what was fetched is kept
 
 
 def test_too_little_disk_space_is_refused_before_anything_is_fetched(world, server):
     pip = FakePip(installed="3.8.0")
-    code, result, _ = install(world, [C], pip, health={C: True}, acq=acquirer(pip, disk_free=lambda p: 100))
+    # 10 bytes free, less than Kokoro's 89 stand-in bytes alone (until v0.9.0 P01-D: 100, below Chatterbox's 407)
+    code, result, _ = install(world, [K], pip, health=KOKORO_HEALTHY, acq=acquirer(pip, disk_free=lambda p: 10))
     assert result["state"] == proto.FAILED and "free disk space" in result["error"]["message"]
     assert server.paths() == []
 
 
-def test_a_disk_full_error_mid_download_fails_that_component_and_keeps_the_others_working(world, server):
-    install_kokoro(world)
+def test_a_disk_full_error_mid_download_fails_that_component_and_keeps_its_installed_files(world, server):
+    # (Until v0.9.0 P01-D a ready Kokoro stayed verified beside a Chatterbox Turbo download that failed; that is held with
+    # OmniVoice in test_omnivoice_setup.py. Here the failing download is Kokoro's own last missing voice.)
+    install_kokoro(world, without={"voices/af_heart.pt"})
     pip = FakePip(installed="3.8.0")
     before = {p: p.stat().st_mtime_ns for p in assets.snapshot_dir(assets.kokoro_set()).rglob("*") if p.is_file()}
 
     def full(request):
         raise OSError(errno.ENOSPC, "No space left on device")
-    code, result, _ = install(world, [K, C], pip, health={K: True, C: True}, acq=acquirer(pip, opener=full))
-    assert result["state"] == proto.FAILED and result["verified"] == [K]  # Kokoro still works
+    code, result, _ = install(world, [K], pip, health=KOKORO_HEALTHY, acq=acquirer(pip, opener=full))
+    assert result["state"] == proto.FAILED and result["verified"] == []
     after = {p: p.stat().st_mtime_ns for p in assets.snapshot_dir(assets.kokoro_set()).rglob("*") if p.is_file()}
-    assert after == before
+    assert after == before  # every file already there is exactly as it was
 
 
 def test_a_permission_denied_write_is_a_failure_that_changes_nothing_verified(world, server, monkeypatch):
@@ -1162,27 +1130,28 @@ def test_a_permission_denied_write_is_a_failure_that_changes_nothing_verified(wo
     real_replace = os.replace
 
     def denied(src, dst, *args, **kwargs):
-        if str(dst).endswith(".safetensors"):
+        if str(dst).endswith(".pth"):  # (until v0.9.0 P01-D: Chatterbox Turbo's .safetensors)
             raise PermissionError(errno.EACCES, "Access is denied")
         return real_replace(src, dst, *args, **kwargs)
     monkeypatch.setattr(os, "replace", denied)
-    code, result, _ = install(world, [C], pip, health={C: True})
-    assert result["state"] == proto.FAILED and not assets.record_path(assets.chatterbox_set()).exists()
+    code, result, _ = install(world, [K], pip, health=KOKORO_HEALTHY)
+    assert result["state"] == proto.FAILED and not assets.record_path(assets.kokoro_set()).exists()
 
 
 def test_a_changed_file_behind_a_valid_record_is_hashed_again_and_found_damaged(world, server):
-    code, result, _ = install(world, [C], FakePip(installed="3.8.0"), health={C: True})
+    # (until v0.9.0 P01-D: Chatterbox Turbo's vocab.json; Kokoro's config.json is the same rule)
+    code, result, _ = install(world, [K], FakePip(installed="3.8.0"), health=KOKORO_HEALTHY)
     assert result["state"] == proto.SUCCEEDED
-    path = assets.snapshot_dir(assets.chatterbox_set()) / "vocab.json"
-    path.write_bytes(b"x" * 7)  # same size, new content, new timestamp
+    kokoro = assets.kokoro_set()
+    path = assets.snapshot_dir(kokoro) / "config.json"
+    path.write_bytes(b"x" * 4)  # same size, new content, new timestamp
     assets._HASHED.clear()
-    assert assets.file_state(assets.chatterbox_set(), "vocab.json", record=assets._record(assets.chatterbox_set()))[0] \
-        == assets.DAMAGED
-    forged = json.loads(assets.record_path(assets.chatterbox_set()).read_text(encoding="utf-8"))
-    forged["files"]["vocab.json"]["mtime_ns"] = path.stat().st_mtime_ns
-    forged["files"]["vocab.json"]["sha256"] = "0" * 64  # a record can never vouch for bytes other than the pin
-    assets.record_path(assets.chatterbox_set()).write_text(json.dumps(forged), encoding="utf-8")
-    assert assets.assess(assets.chatterbox_set(), ["vocab.json"])["vocab.json"][0] == assets.DAMAGED
+    assert assets.file_state(kokoro, "config.json", record=assets._record(kokoro))[0] == assets.DAMAGED
+    forged = json.loads(assets.record_path(kokoro).read_text(encoding="utf-8"))
+    forged["files"]["config.json"]["mtime_ns"] = path.stat().st_mtime_ns
+    forged["files"]["config.json"]["sha256"] = "0" * 64  # a record can never vouch for bytes other than the pin
+    assets.record_path(kokoro).write_text(json.dumps(forged), encoding="utf-8")
+    assert assets.assess(kokoro, ["config.json"])["config.json"][0] == assets.DAMAGED
 
 
 def test_a_linked_cache_is_unverified_and_never_acquired_over(world, tmp_path):
@@ -1201,35 +1170,39 @@ def test_a_linked_cache_is_unverified_and_never_acquired_over(world, tmp_path):
 
 
 def test_a_failed_optional_install_leaves_healthy_voices_and_their_files_exactly_as_they_were(world, server):
-    install_kokoro(world)
+    # (Until v0.9.0 P01-D the failing download was Chatterbox Turbo's, beside a ready Kokoro that stayed verified; that
+    # is held with OmniVoice in test_omnivoice_setup.py. Here Kokoro's own missing voice fails to download, and the
+    # voices already installed keep every file exactly as it was.)
+    install_kokoro(world, without={"voices/af_heart.pt"})
     pip = FakePip(installed="3.8.0")
     snapshot = assets.snapshot_dir(assets.kokoro_set())
     before = {p.name: (p.stat().st_size, p.stat().st_mtime_ns) for p in snapshot.rglob("*") if p.is_file()}
-    server.status[hub_path(assets.chatterbox_set(), "vocab.json")] = 404
-    code, result, _ = install(world, [K, C], pip, health={K: True, C: True})
-    assert result["state"] == proto.FAILED and result["verified"] == [K] and "Kokoro" in result["error"]["message"]
+    server.status[hub_path(assets.kokoro_set(), "voices/af_heart.pt")] = 404
+    code, result, _ = install(world, [K], pip, health=KOKORO_HEALTHY)
+    assert result["state"] == proto.FAILED and result["verified"] == [] and "Kokoro" in result["error"]["message"]
     assert {p.name: (p.stat().st_size, p.stat().st_mtime_ns) for p in snapshot.rglob("*") if p.is_file()} == before
 
 
 def test_forged_stale_or_replayed_consent_acquires_nothing(world, server):
+    # (until v0.9.0 P01-D: Chatterbox Turbo's model, its vocab.json the one file missing; Kokoro's config.json now)
     pip = FakePip(installed="3.8.0")
-    plan = osu.plan_to_json(osu.plan([C], facts=local_facts(pip, {C: True})))
+    plan = osu.plan_to_json(osu.plan([K], facts=local_facts(pip, KOKORO_HEALTHY)))
     consent = osu.consent_for(plan)
     forged = dataclasses.replace(consent, acquisition_fingerprint="0" * 64)
-    request = proto.new_request(proto.ACTION_INSTALL, [C], session=SESSION, consent=forged)
-    code, result = run_main(world, request, facts=local_facts(pip, {C: True}), acquirer=acquirer(pip))
+    request = proto.new_request(proto.ACTION_INSTALL, [K], session=SESSION, consent=forged)
+    code, result = run_main(world, request, facts=local_facts(pip, KOKORO_HEALTHY), acquirer=acquirer(pip))
     assert result["state"] == proto.REFUSED and server.paths() == []
-    install_chatterbox(world, without={"vocab.json"})  # the world changed after confirming: a different plan
-    request = proto.new_request(proto.ACTION_INSTALL, [C], session=SESSION, consent=consent)
-    code, result = run_main(world, request, facts=local_facts(pip, {C: True}), acquirer=acquirer(pip))
+    install_kokoro(world, without={"config.json"})  # the world changed after confirming: a different plan
+    request = proto.new_request(proto.ACTION_INSTALL, [K], session=SESSION, consent=consent)
+    code, result = run_main(world, request, facts=local_facts(pip, KOKORO_HEALTHY), acquirer=acquirer(pip))
     assert result["error"]["code"] == proto.CONSENT_STALE and server.paths() == []
-    fresh = osu.consent_for(osu.plan_to_json(osu.plan([C], facts=local_facts(pip, {C: True}))))
-    first = proto.new_request(proto.ACTION_INSTALL, [C], session=SESSION, consent=fresh)
-    _, result = run_main(world, first, facts=local_facts(pip, {C: True}), acquirer=acquirer(pip),
-                         health=lambda c: {C: True})
+    fresh = osu.consent_for(osu.plan_to_json(osu.plan([K], facts=local_facts(pip, KOKORO_HEALTHY))))
+    first = proto.new_request(proto.ACTION_INSTALL, [K], session=SESSION, consent=fresh)
+    _, result = run_main(world, first, facts=local_facts(pip, KOKORO_HEALTHY), acquirer=acquirer(pip),
+                         health=lambda c: KOKORO_HEALTHY)
     assert result["state"] == proto.SUCCEEDED and len(server.paths()) == 1
-    replay = proto.new_request(proto.ACTION_INSTALL, [C], session=SESSION, consent=fresh)
-    _, result = run_main(world, replay, facts=local_facts(pip, {C: True}), acquirer=acquirer(pip))
+    replay = proto.new_request(proto.ACTION_INSTALL, [K], session=SESSION, consent=fresh)
+    _, result = run_main(world, replay, facts=local_facts(pip, KOKORO_HEALTHY), acquirer=acquirer(pip))
     assert result["error"]["code"] in (proto.CONSENT_USED, proto.CONSENT_STALE) and len(server.paths()) == 1
 
 
@@ -1237,12 +1210,12 @@ def test_exactly_one_terminal_result_whatever_the_acquirer_does(world, server):
     pip = FakePip(installed="3.8.0")
     for acq in (acquirer(pip, disk_free=lambda p: 1), acquirer(pip, opener=lambda r: (_ for _ in ()).throw(OSError())),
                 acquirer(pip)):
-        request = install_request([C], health={C: True})
+        request = install_request([K], health=KOKORO_HEALTHY)
         path = proto.write_request(world, request)
         import tts.optional_setup_worker as worker
         worker.main(["--request", str(path), "--result", str(path.with_name("result.json")), "--session", SESSION],
-                    repo_root=world, home_check=lambda r: "", facts=local_facts(pip, {C: True}), acquirer=acq,
-                    health=lambda c: {C: True})
+                    repo_root=world, home_check=lambda r: "", facts=local_facts(pip, KOKORO_HEALTHY), acquirer=acq,
+                    health=lambda c: KOKORO_HEALTHY)
         result = proto.decode_result(proto.read_message_file(path.with_name("result.json")),
                                      request_id=request.request_id, request=request)
         assert result["state"] in proto.TERMINAL_STATES
@@ -1252,8 +1225,9 @@ def test_exactly_one_terminal_result_whatever_the_acquirer_does(world, server):
 def test_no_unit_has_a_stated_ceiling_so_an_unknown_size_adds_nothing_to_the_budget():
     """v0.9.0 P01-C: ``unit_ceiling`` bounded the damaged Qwen3 model and engine (read from the Qwen3 wheel manifest,
     whose unreadable lock once aborted an install here, v0.8.2 Phase 6); with them gone, no unit -- current or retired
-    -- states one, so an unknown size never widens what a consent lets an acquisition download."""
-    for unit_id in ("kokoro-model", "kokoro-voice:af_heart", "spacy-english", "chatterbox-model",
-                    osu.KOKORO_ENGINE_UNIT, osu.CHATTERBOX_ENGINE_UNIT, osu.OMNIVOICE_ENGINE_UNIT,
-                    osu.OMNIVOICE_MODEL_UNIT, "qwen3-engine", "qwen3-model:base", "qwen3-model:customvoice"):
+    -- states one, so an unknown size never widens what a consent lets an acquisition download. (v0.9.0 P01-D: the
+    Chatterbox Turbo units are retired ones now.)"""
+    for unit_id in ("kokoro-model", "kokoro-voice:af_heart", "spacy-english", osu.KOKORO_ENGINE_UNIT,
+                    osu.OMNIVOICE_ENGINE_UNIT, osu.OMNIVOICE_MODEL_UNIT, "chatterbox-model", "chatterbox-engine",
+                    "qwen3-engine", "qwen3-model:base", "qwen3-model:customvoice"):
         assert osa.unit_ceiling(unit_id) == 0, unit_id

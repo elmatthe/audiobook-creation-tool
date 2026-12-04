@@ -11,9 +11,9 @@ a structural property of the corpus text quality_corpus.py already carries,
 never modified to make an example pass.
 
 Two backends already had a runtime content-preservation guard before this
-file existed: ``chatterbox_synth.split_for_chatterbox`` raises
+file existed: ``chatterbox_synth.split_for_chatterbox`` raised
 ``ChunkPlanError`` internally, and its own dedicated
-``test_chatterbox_chunking.py`` already covers it with synthetic fixtures.
+``test_chatterbox_chunking.py`` covered it with synthetic fixtures.
 This file adds the same proof, against the real QA corpus text (not just
 synthetic fixtures), for the two paths that previously had **no such guard
 at all**: ``batch_convert.split_into_chunks`` (Edge folder/batch) and
@@ -21,6 +21,12 @@ at all**: ``batch_convert.split_into_chunks`` (Edge folder/batch) and
 path's own pipeline (NLTK ``sent_tokenize`` + ``intra_sentence_chunks``),
 which is not a single function but the composition ``read_book`` actually
 calls.
+
+Until v0.9.0 P01-D sections A and B ran the Chatterbox Turbo splitter; with
+that engine removed they run OmniVoice's planner instead (the shared local
+planner at the same 300-character ceiling, which verifies its own plan as the
+Chatterbox splitter did), and the Chatterbox-only prose-colon checks went with
+the engine.
 
 The NLTK/Punkt false-split section originally documented a **found, not
 fixed** defect in the same spirit as the existing Ascended/Tamar Chatterbox
@@ -42,8 +48,8 @@ import pytest
 from nltk.tokenize import sent_tokenize
 
 from tts import batch_convert
-from tts import chatterbox_synth as cbx
 from tts import kokoro_synth
+from tts import omnivoice_synth as ovs
 from tts import quality_corpus as qc
 from tts.epub2tts_edge.epub2tts_edge import intra_sentence_chunks
 
@@ -86,11 +92,16 @@ def edge_direct_units(text: str) -> list[str]:
 # --------------------------------------------------------------------------- #
 
 
+def omnivoice_chunks(text: str) -> list[str]:
+    return [chunk.text for chunk in ovs.plan_chunks(text)]
+
+
 @pytest.mark.parametrize("item", qc.ALL_ITEMS, ids=lambda i: i.name)
-def test_chatterbox_preserves_every_corpus_item(item):
-    """Belt-and-suspenders on the real QA corpus; the engine's own assertion
-    already enforces this in production (``ChunkPlanError``)."""
-    chunks = cbx.split_for_chatterbox(item.text)
+def test_omnivoice_preserves_every_corpus_item(item):
+    """Belt-and-suspenders on the real QA corpus; the planner's own check
+    already enforces this in production (was Chatterbox Turbo's until
+    v0.9.0 P01-D)."""
+    chunks = omnivoice_chunks(item.text)
     assert squeeze("".join(chunks)) == squeeze(item.text)
 
 
@@ -121,15 +132,16 @@ def test_edge_direct_rich_preserves_every_corpus_item(item):
 
 
 # --------------------------------------------------------------------------- #
-# B. False-boundary survival — Chatterbox's final chunks (plan Section 7).
+# B. False-boundary survival — OmniVoice's final chunks (plan Section 7;
+#    Chatterbox Turbo's until v0.9.0 P01-D).
 # --------------------------------------------------------------------------- #
 
 #: Every false-boundary case quality_corpus.DIFFICULT_SHORT was built to pack
 #: into one paragraph (module docstring there). Each must land inside exactly
-#: one final Chatterbox chunk — sentence-level over-splitting is harmless by
+#: one final OmniVoice chunk — sentence-level over-splitting is harmless by
 #: itself (packing rejoins consecutive units with a plain space, no pause),
 #: but a marker split *across* two final chunks would insert an unwanted
-#: chunk_pause_ms boundary in the middle of it.
+#: chunk pause in the middle of it.
 FALSE_BOUNDARY_MARKERS = [
     pytest.param("Dr. Elena", id="title-abbreviation"),
     pytest.param("J. R. Alvarez", id="initials"),
@@ -148,33 +160,11 @@ FALSE_BOUNDARY_MARKERS = [
 
 
 @pytest.mark.parametrize("marker", FALSE_BOUNDARY_MARKERS)
-def test_chatterbox_final_chunks_never_split_a_false_boundary_marker(marker):
-    chunks = cbx.split_for_chatterbox(qc.DIFFICULT_SHORT.text)
+def test_omnivoice_final_chunks_never_split_a_false_boundary_marker(marker):
+    chunks = omnivoice_chunks(qc.DIFFICULT_SHORT.text)
     assert any(marker in chunk for chunk in chunks), (
-        f"{marker!r} was split across a Chatterbox chunk boundary "
-        f"(chunk_pause_ms would land inside it): {chunks!r}")
-
-
-def test_chatterbox_prose_colon_does_not_split_a_time_or_ratio():
-    """Times/ratios reach the model as one literal string — confirms the
-    Phase 4 conclusion that any cross-voice reading inconsistency for them is
-    model-native sampling, not a segmentation split (plan Section 7's colon
-    rule: no whitespace after the colon in "6:45"/"3:1", so
-    ``split_at_prose_colon`` never touches them)."""
-    for marker in ("6:45", "7:15", "3:1"):
-        segments = cbx.split_at_prose_colon(marker)
-        assert segments == [marker], (
-            f"{marker!r} was split by the prose-colon rule: {segments!r}")
-
-
-def test_chatterbox_prose_colon_does_not_split_a_url():
-    """The URL reaches the model as one literal string too — confirms the
-    Phase 4 conclusion that any HTTPS-reading inconsistency is model-native,
-    not a segmentation split (the colon in "https:" is followed by "//", not
-    whitespace, so the prose-colon rule never touches it)."""
-    url = "https://example.com/lighthouse-log"
-    segments = cbx.split_at_prose_colon(url)
-    assert segments == [url], f"the URL was split by the prose-colon rule: {segments!r}"
+        f"{marker!r} was split across an OmniVoice chunk boundary "
+        f"(a chunk pause would land inside it): {chunks!r}")
 
 
 def test_edge_folder_batch_never_splits_at_a_false_boundary_marker():

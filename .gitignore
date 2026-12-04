@@ -15,7 +15,7 @@
 # .venv-* folder). Its wheels, model, receipts and set-aside folder live in files/runtime-data/.
 .venv-omnivoice/
 # v0.8.2 Phase 4 (owner decision A1): independent engine environments beside the base, .venv-engines/<engine>/
-# (Kokoro, Chatterbox Turbo and OmniVoice; Qwen3-TTS from Phase 5A until v0.9.0 P01-C).
+# (Kokoro and OmniVoice; Qwen3-TTS from Phase 5A until v0.9.0 P01-C, Chatterbox Turbo from 5D until P01-D).
 /.venv-engines/
 # The bootstrap's own set-aside environments during a repair (.venv.replaced, .venv.replaced-<n>, .venv.discarded…).
 # They can hold the Qwen3 engine while it is carried across; never committed or packaged.
@@ -72,21 +72,14 @@ test-files/
 files/livid-lady-test-files/
 
 # Bundled clone references (v0.8.0, owner decision 2026-11-13): each cloned engine has
-# its own folder and its own six WAVs, and only those 12, by exact name, are tracked (Qwen3-TTS's six were removed
-# with that engine in v0.9.0 P01-C; a Qwen3/ folder an earlier checkout left behind is ignored whole).
+# its own folder and its own six WAVs, and only those, by exact name, are tracked: OmniVoice's 6 (Qwen3-TTS's six were
+# removed with that engine in v0.9.0 P01-C and Chatterbox Turbo's six in P01-D; a Qwen3/ or Chatterbox/ folder an
+# earlier checkout left behind is ignored whole).
 # Git cannot re-include a file inside an ignored folder, so each engine folder is
 # re-included first and then everything in it is ignored again except its six WAVs.
 # Anything else placed anywhere under Cloned-Voice-Uploads/ (loose files at its root,
 # other folders, copies, notes, MP3s) stays local. Derivatives/caches use runtime-data/.
 files/Cloned-Voice-Uploads/*
-!files/Cloned-Voice-Uploads/Chatterbox/
-files/Cloned-Voice-Uploads/Chatterbox/*
-!files/Cloned-Voice-Uploads/Chatterbox/Chatterbox - Female 1.wav
-!files/Cloned-Voice-Uploads/Chatterbox/Chatterbox - Female 2.wav
-!files/Cloned-Voice-Uploads/Chatterbox/Chatterbox - Male 1.wav
-!files/Cloned-Voice-Uploads/Chatterbox/Chatterbox - Male 2.wav
-!files/Cloned-Voice-Uploads/Chatterbox/Chatterbox - Male 3.wav
-!files/Cloned-Voice-Uploads/Chatterbox/Chatterbox - Male 4.wav
 !files/Cloned-Voice-Uploads/OmniVoice/
 files/Cloned-Voice-Uploads/OmniVoice/*
 !files/Cloned-Voice-Uploads/OmniVoice/OmniVoice - Female 1.wav

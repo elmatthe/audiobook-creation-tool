@@ -32,7 +32,7 @@ class StructureOptions:
     honour_header_markers: bool = True
 
 
-#: Kokoro and Chatterbox: markers handled, heading text left in line.
+#: Kokoro (and Chatterbox Turbo until v0.9.0 P01-D): markers handled, heading text left in line.
 LOCAL_ENGINE_STRUCTURE = StructureOptions()
 #: OmniVoice (first Qwen3-TTS's): a heading is a paragraph of its own, so a title is never fused with the first sentence
 #: after it.

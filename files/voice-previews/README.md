@@ -2,7 +2,7 @@
 
 Short (about 10 second) samples of the voices in the Audiobook Creation Tool, all reading the same sentence so they can be compared.
 
-> **20 of 20 previews are available.** 
+> **14 of 14 previews are available.** 
 
 The sentence: *Welcome. This is a short sample of my voice, reading a calm passage at an even pace, so that you can decide whether it suits the story you want to hear, today or tomorrow.*
 
@@ -24,12 +24,6 @@ Each link below is the raw WAV. GitHub serves raw files as downloads, so a click
 | Kokoro Female - Emma (en-UK) | kokoro | [bf_emma.wav](https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/bf_emma.wav) | MacOS + Windows |
 | Kokoro Male - George (en-UK) | kokoro | [bm_george.wav](https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/bm_george.wav) | MacOS + Windows |
 | Kokoro Male - Daniel (en-UK) | kokoro | [bm_daniel.wav](https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/bm_daniel.wav) | MacOS + Windows |
-| Chatterbox - Female 1 | chatterbox | [chatterbox-female-1.wav](https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/chatterbox-female-1.wav) | Windows Only |
-| Chatterbox - Female 2 | chatterbox | [chatterbox-female-2.wav](https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/chatterbox-female-2.wav) | Windows Only |
-| Chatterbox - Male 1 | chatterbox | [chatterbox-male-1.wav](https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/chatterbox-male-1.wav) | Windows Only |
-| Chatterbox - Male 2 | chatterbox | [chatterbox-male-2.wav](https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/chatterbox-male-2.wav) | Windows Only |
-| Chatterbox - Male 3 | chatterbox | [chatterbox-male-3.wav](https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/chatterbox-male-3.wav) | Windows Only |
-| Chatterbox - Male 4 | chatterbox | [chatterbox-male-4.wav](https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/chatterbox-male-4.wav) | Windows Only |
 | Omnivoice - Female 1 | Omnivoice | To Be Added | MacOS + Windows |
 | Omnivoice - Female 2 | Omnivoice | To Be Added | MacOS + Windows |
 | Omnivoice - Male 1 | Omnivoice | To Be Added | MacOS + Windows |
@@ -47,7 +41,7 @@ On 2026-10-20 the owner decided: Short generated preview audio for all 28 regist
 - **Separate gate:** A Qwen3 clone preview is only generated from an owner-approved transcript bound to its reference recording's SHA-256.
 - **Separate gate:** Qwen3 production-clone qualification (S5) is unchanged by this decision.
 
-The eight Qwen3-TTS previews (the two preset voices and the six clones) were removed with that engine in v0.9.0; the owner's decision above and their listening review are kept as they were made.
+The eight Qwen3-TTS previews (the two preset voices and the six clones) and the six Chatterbox Turbo previews were removed with those engines in v0.9.0; the owner's decision above and their listening review are kept as they were made.
 
 ## Owner listening review
 

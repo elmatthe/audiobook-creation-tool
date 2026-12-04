@@ -8,12 +8,13 @@ concurrency behavior (Phases 1-6) are unchanged. What changed is the surface:
   pause, end-silence, trim threshold, trim-edge-chunks. The maintainer-
   approved per-voice policy behind them (``voice_registry.VoiceEntry.
   timing_preset``) is unchanged and is still applied — just no longer through
-  a widget a user could change (proven in ``test_tts_importing.py`` and
-  ``test_chatterbox_integration.py``, updated alongside this drop).
+  a widget a user could change (proven in ``test_tts_importing.py``, updated
+  alongside this drop).
 * **Retained**: the unified queue/importer, voice dropdown and backend/setup-
   required status, MP3 bitrate, the requested file-worker control (P14),
   truthful backend-supported rate control (Edge %, Kokoro speed, no fake
-  Chatterbox Turbo control), and every shared run control (Start/Pause/
+  control for the cloned voices -- Chatterbox Turbo's until v0.9.0 P01-D,
+  OmniVoice's now), and every shared run control (Start/Pause/
   Resume/Cancel/Retry Failed, progress/ETA, Summary/Details).
 * **Added**: Clear Log and Open Output Folder, bringing this panel to parity
   with the sibling MP3/M4B tools that already have both (mp3_tool.py,
@@ -127,24 +128,23 @@ def test_the_workers_caption_points_to_the_truthful_effective_cap_report():
 @pytest.mark.parametrize("label,backend,edge_shown,kokoro_shown", [
     (vr.DEFAULT_VOICE_LABEL, "edge", True, False),
     ("Kokoro Female (Default) - Heart (en-US)", "kokoro", False, True),
-    ("Chatterbox - Female 1", "chatterbox", False, False),
+    # The cloned voice (Chatterbox Turbo's until v0.9.0 P01-D, OmniVoice's now) shows neither.
+    ("OmniVoice - Female 1", "omnivoice", False, False),
 ])
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
 def test_exactly_the_backend_supported_rate_control_is_shown(
     make_panel, label, backend, edge_shown, kokoro_shown
 ):
-    panel = make_panel()
+    panel = make_panel(omnivoice_status=lambda voice_id: (True, ""))
     panel.selected_voice_label.set(label)
     panel._on_voice_selected()
     assert bool(panel.edge_rate_frm.winfo_manager()) is edge_shown, backend
     assert bool(panel.kokoro_speed_frm.winfo_manager()) is kokoro_shown, backend
 
 
-def test_no_rate_control_is_shown_for_chatterbox_confirming_no_fake_control():
-    """§10 Band 3: 'Chatterbox Turbo: none — no fake control'."""
+def test_no_rate_control_is_shown_for_a_cloned_voice_confirming_no_fake_control():
+    """§10 Band 3: 'Chatterbox Turbo: none — no fake control' (OmniVoice's since v0.9.0 P01-D)."""
     text = source()
-    assert "no fake control" in text.lower() or "no such parameter" in text.lower() \
-        or "exposes no such" in text.lower() or "no speed/rate control at all" in text.lower()
+    assert "never a fake" in text.lower() and "no speed/rate control" in text.lower()
 
 
 # --------------------------------------------------------------------------- #
@@ -633,7 +633,8 @@ LONG_SETUP_REASON = (
     *[(g, None) for g in GEOMETRIES],
     pytest.param("920x600", "Kokoro Female (Default) - Heart (en-US)",
                 marks=windows_only),
-    pytest.param("920x600", "Chatterbox - Female 1", marks=windows_only),
+    # A cloned voice with its setup-required line (Chatterbox Turbo's until v0.9.0 P01-D, OmniVoice's now).
+    pytest.param("920x600", "OmniVoice - Female 1", marks=windows_only),
 ])
 def test_the_log_and_the_list_keep_their_floors(make_panel, geometry, voice):
     """Neither scrolling region collapses: the log keeps LOG_FLOOR_LINES lines
@@ -642,7 +643,7 @@ def test_the_log_and_the_list_keep_their_floors(make_panel, geometry, voice):
     the floors actually bind."""
     import tkinter.font as tkfont
 
-    panel = make_panel(chatterbox_status=lambda voice_id: (False, LONG_SETUP_REASON))
+    panel = make_panel(omnivoice_status=lambda voice_id: (False, LONG_SETUP_REASON))
     with _Shown(panel, geometry) as shown:
         if voice is not None:
             panel.selected_voice_label.set(voice)
@@ -745,14 +746,14 @@ def test_resizing_is_deterministic_and_never_ratchets_a_column(make_panel):
 
 @pytest.mark.parametrize("geometry", (
     pytest.param("920x600", marks=windows_only), "1920x1009"))
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
 def test_backend_switching_leaves_no_ghost_controls(make_panel, geometry):
-    """Each backend shows exactly its own rate control (Chatterbox: none) and
-    its own notices, and the layout stays whole after every switch."""
-    panel = make_panel()
+    """Each backend shows exactly its own rate control (the cloned voice --
+    Chatterbox Turbo's until v0.9.0 P01-D, OmniVoice's now: none) and its own
+    notices, and the layout stays whole after every switch."""
+    panel = make_panel(omnivoice_status=lambda voice_id: (True, ""))
     expected = [
         ("Kokoro Female (Default) - Heart (en-US)", False, True, True),
-        ("Chatterbox - Female 1", False, False, False),
+        ("OmniVoice - Female 1", False, False, False),
         (vr.DEFAULT_VOICE_LABEL, True, False, False),
         ("Kokoro Female (Default) - Heart (en-US)", False, True, True),
         (vr.DEFAULT_VOICE_LABEL, True, False, False),
@@ -770,16 +771,16 @@ def test_backend_switching_leaves_no_ghost_controls(make_panel, geometry):
 
 @pytest.mark.parametrize("geometry", (
     pytest.param("920x600", marks=windows_only), "1024x720"))
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
 def test_a_setup_required_message_expands_without_corrupting_the_layout(
     make_panel, geometry
 ):
     reason = ("Setup required: this voice's reference recording is missing on "
               "this computer. Edge and Kokoro voices are still available; "
               "re-run setup to restore the local cloning voices.")
-    panel = make_panel(chatterbox_status=lambda voice_id: (False, reason))
+    # A cloned voice (Chatterbox Turbo's until v0.9.0 P01-D, OmniVoice's now).
+    panel = make_panel(omnivoice_status=lambda voice_id: (False, reason))
     with _Shown(panel, geometry) as shown:
-        panel.selected_voice_label.set("Chatterbox - Female 1")
+        panel.selected_voice_label.set("OmniVoice - Female 1")
         panel._on_voice_selected()
         shown.resize(geometry)
         assert panel.voice_status_lbl.winfo_manager()

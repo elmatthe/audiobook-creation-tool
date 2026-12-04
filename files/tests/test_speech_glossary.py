@@ -105,7 +105,7 @@ def test_overlapping_entries_in_one_file_reject_the_later_one():
 
 
 def test_entries_scoped_to_disjoint_engines_may_overlap():
-    loaded = parsed(entry(id="a", engines=["kokoro"]), entry(id="b", engines=["chatterbox"], spoken="tah mar"))
+    loaded = parsed(entry(id="a", engines=["kokoro"]), entry(id="b", engines=["omnivoice"], spoken="tah mar"))
     assert [e.id for e in loaded.entries] == ["a", "b"]
 
 
@@ -129,10 +129,10 @@ def test_word_and_exact_matching_case_and_preserved_case():
 
 
 def test_engine_scope_and_phoneme_markup():
-    entries = parsed(entry(engines=["chatterbox"]), entry(id="k", written="Ascended", spoken="uh sended",
+    entries = parsed(entry(engines=["omnivoice"]), entry(id="k", written="Ascended", spoken="uh sended",
                                                           engines=["kokoro"], phonemes="ɐsˈɛndᵻd")).entries
     text = "Tamar Ascended."
-    assert normalize(text, glossary=entries, engine="chatterbox").spoken == "tay mar Ascended."
+    assert normalize(text, glossary=entries, engine="omnivoice").spoken == "tay mar Ascended."
     assert normalize(text, glossary=entries, engine="kokoro").spoken == "Tamar uh sended."
     assert normalize(text, glossary=entries, engine="kokoro", phoneme_markup=True).spoken == \
         "Tamar [Ascended](/ɐsˈɛndᵻd/)."
@@ -165,27 +165,30 @@ def test_glossary_edits_are_traceable_and_hashed():
     assert g.EMPTY.content_hash == parsed().content_hash
 
 
-def test_engine_ids_match_the_four_engines():
-    # v0.8.0 added OmniVoice; v0.9.0 P01-C removed Qwen3-TTS, whose id an older glossary may still name.
-    assert g.ENGINE_IDS == ("edge", "kokoro", "chatterbox", "omnivoice")
-    assert g.RETIRED_ENGINE_IDS == ("qwen3",) and not set(g.RETIRED_ENGINE_IDS) & set(g.ENGINE_IDS)
+def test_engine_ids_match_the_three_engines():
+    # v0.8.0 added OmniVoice; v0.9.0 removed Qwen3-TTS (P01-C) and Chatterbox Turbo (P01-D), whose ids an older glossary
+    # may still name.
+    assert g.ENGINE_IDS == ("edge", "kokoro", "omnivoice")
+    assert g.RETIRED_ENGINE_IDS == ("qwen3", "chatterbox") and not set(g.RETIRED_ENGINE_IDS) & set(g.ENGINE_IDS)
 
 
-def test_an_entry_that_also_names_the_removed_qwen3_engine_still_applies_to_the_engines_that_remain():
-    """v0.9.0 P01-C: a glossary written for an older version is read, never refused; the removed engine is dropped."""
-    loaded = parsed(entry(engines=["edge", "qwen3"]))
+@pytest.mark.parametrize("retired", ["qwen3", "chatterbox"])  # removed in v0.9.0 P01-C and P01-D
+def test_an_entry_that_also_names_a_removed_engine_still_applies_to_the_engines_that_remain(retired):
+    """v0.9.0: a glossary written for an older version is read, never refused; the removed engine is dropped."""
+    loaded = parsed(entry(engines=["edge", retired]))
     assert loaded.notes == ()
     (only,) = loaded.entries
-    assert only.engines == ("edge",) and only.applies_to("edge") and not only.applies_to("qwen3")
+    assert only.engines == ("edge",) and only.applies_to("edge") and not only.applies_to(retired)
     assert normalize("Tamar wept.", glossary=loaded.entries, engine="edge").spoken == "tay mar wept."
     assert normalize("Tamar wept.", glossary=loaded.entries, engine="kokoro").spoken == "Tamar wept."
 
 
-def test_an_entry_naming_only_the_removed_qwen3_engine_is_skipped_with_a_note_and_the_rest_still_load():
-    loaded = parsed(entry(id="old", engines=["qwen3"]), entry(id="ok", written="Ascended", spoken="uh sended"))
+@pytest.mark.parametrize("retired", [["qwen3"], ["chatterbox"], ["qwen3", "chatterbox"]])
+def test_an_entry_naming_only_removed_engines_is_skipped_with_a_note_and_the_rest_still_load(retired):
+    loaded = parsed(entry(id="old", engines=retired), entry(id="ok", written="Ascended", spoken="uh sended"))
     assert [e.id for e in loaded.entries] == ["ok"]
     (note,) = loaded.notes
     assert "entry old skipped" in note and note.endswith("it names only voice engines this version no longer has")
-    # The tolerance covers exactly the removed engine: an engine that never existed is still a broken entry.
+    # The tolerance covers exactly the removed engines: an engine that never existed is still a broken entry.
     unknown = parsed(entry(id="typo", engines=["edge", "qwen4"]))
     assert unknown.entries == () and "engines must be" in unknown.notes[0]

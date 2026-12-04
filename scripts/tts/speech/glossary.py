@@ -20,11 +20,11 @@ from .integrity import content_hash
 
 BUNDLED_GLOSSARY = Path(__file__).with_name("data") / "glossary.default.json"
 SCHEMA_VERSION = 1
-ENGINE_IDS = ("edge", "kokoro", "chatterbox", "omnivoice")
-#: Engines an earlier version had and v0.9.0 P01-C removed. An entry written for one of them is still read: the removed
-#: engine is dropped from its list, and an entry that named only removed engines is skipped with a note. A user's
+ENGINE_IDS = ("edge", "kokoro", "omnivoice")
+#: Engines an earlier version had and v0.9.0 removed (Qwen3-TTS in P01-C, Chatterbox Turbo in P01-D). An entry written
+#: for one of them is still read: the removed engine is dropped from its list, and an entry that named only removed engines is skipped with a note. A user's
 #: glossary is never refused, nor an entry lost for the engines that remain, because it was written for an older version.
-RETIRED_ENGINE_IDS = ("qwen3",)
+RETIRED_ENGINE_IDS = ("qwen3", "chatterbox")
 ALL_ENGINES = "*"
 MAX_FILE_BYTES = 1_000_000
 MAX_ENTRIES = 2000

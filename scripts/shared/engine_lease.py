@@ -6,8 +6,8 @@ inside it are mapped into memory. Nothing the file system does can be relied on 
 locks the engines' own users hold. All of them use ``tts.runtime_support.FileLock``'s protocol -- a non-blocking
 exclusive lock on the first byte -- so this module and the app's engine code see one lock, not two:
 
-* ``setup.lock`` -- the one lock EVERY optional install or repair of this copy takes first (Kokoro, Chatterbox,
-  OmniVoice and the spaCy model: ``tts.setup_support.InstallLock`` and ``tts.omnivoice_setup.InstallLock``). It still
+* ``setup.lock`` -- the one lock EVERY optional install or repair of this copy takes first (Kokoro, OmniVoice and
+  the spaCy model: ``tts.setup_support.InstallLock`` and ``tts.omnivoice_setup.InstallLock``). It still
   lives in ``files/runtime-data/qwen3/`` (:func:`runtime_dir`), where it has been since v0.6.7; v0.9.0 P01-E re-homes it
   for every holder at once. The folder's name is historical: no Qwen3 code is left (P01-C).
 * OmniVoice's ``inference.lock`` -- held by every OmniVoice conversion or engine check of this copy for its whole run;
@@ -22,8 +22,9 @@ drops every one of them when its process ends, however it ends, so there is no s
 ``MachineGuard`` is deliberately not one of them: it keeps every copy of the app to one model on the GPU at a time and
 protects no file of this copy.
 
-The Kokoro and Chatterbox environments live outside ``.venv`` (``.venv-engines/<engine>``); their workers and every
-change of them hold their own runtime-use lock (:func:`take_runtime_lock`), not this lease.
+The Kokoro environment lives outside ``.venv`` (``.venv-engines/kokoro``); its worker and every change of it hold its
+own runtime-use lock (:func:`take_runtime_lock`), not this lease. (Chatterbox Turbo's did the same until v0.9.0 P01-D;
+its ``files/runtime-data/chatterbox/engine.lock``, where an earlier version created it, is left where it is.)
 
 **v0.9.0 P01-C.** Until then the lease also took the Qwen3 engine's own ``inference.lock`` and ``engine.lock`` (beside
 ``setup.lock``). Nothing that could hold them is left in the app, so they are no longer taken; the files an earlier

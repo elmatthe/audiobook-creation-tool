@@ -10,8 +10,8 @@ from __future__ import annotations
 import json
 
 from tts import quality_corpus as qc
-from tts.chatterbox_synth import CHATTERBOX_MAX_CHUNK_CHARS
 from tts.batch_convert import CHUNK_TARGET
+from tts.omnivoice_synth import OMNIVOICE_MAX_CHUNK_CHARS
 
 
 def test_difficult_short_covers_every_false_boundary_case():
@@ -37,8 +37,12 @@ def test_difficult_short_covers_every_false_boundary_case():
 
 def test_structural_stress_items_cross_their_backends_chunk_ceilings():
     # Deliberately no convenient paragraph break near the ceiling, so a
-    # chunker is forced into a mid-paragraph continuation split.
-    assert qc.STRUCTURAL_STRESS_CHATTERBOX.char_count > CHATTERBOX_MAX_CHUNK_CHARS
+    # chunker is forced into a mid-paragraph continuation split. The
+    # Chatterbox-named item (its name kept: it keys the retained speech
+    # goldens) crossed Chatterbox Turbo's 300-character ceiling until that
+    # engine went in v0.9.0 P01-D; it crosses OmniVoice's, the same 300.
+    assert OMNIVOICE_MAX_CHUNK_CHARS == 300
+    assert qc.STRUCTURAL_STRESS_CHATTERBOX.char_count > OMNIVOICE_MAX_CHUNK_CHARS
     assert qc.STRUCTURAL_STRESS_KOKORO_EDGE.char_count > CHUNK_TARGET
 
 
@@ -97,7 +101,7 @@ def test_manifest_writer_produces_valid_jsonl_and_markdown(tmp_path):
             leading_silence_ms=100, trailing_silence_ms=200, ok=True, detail="OK",
         ),
         gvs.QualitySample(
-            voice_id="chatterbox-female-1", backend="chatterbox",
+            voice_id="omnivoice-female-1", backend="omnivoice",  # Chatterbox Turbo's until v0.9.0 P01-D
             corpus_item="difficult_short", assembly_path="standard",
             output_path=str(tmp_path / "fail.mp3"), commit_sha="deadbeef",
             corpus_identity=qc.corpus_identity(), effective_settings="engine defaults",

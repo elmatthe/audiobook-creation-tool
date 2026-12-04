@@ -59,12 +59,12 @@ PRODUCTION_TTS_SOURCES = (
     "tts/kokoro_synth.py",
     "tts/voice_registry.py",
     "tts/generate_voice_samples.py",
-    # Added by v0.6.1 Plan 4 Phase 8. Listing it here puts the new engine module
-    # in scope for every EPUB-retirement guard below, which is the point: a new
-    # production TTS module must not be a place EPUB can quietly come back.
-    "tts/chatterbox_synth.py",
+    # v0.6.1 Plan 4 Phase 8 added tts/chatterbox_synth.py here: listing a new engine
+    # module puts it in scope for every EPUB-retirement guard below, which is the
+    # point -- a new production TTS module must not be a place EPUB can quietly
+    # come back. v0.9.0 P01-D removed that engine, so it left this list with its file.
     # Added by v0.6.5 Phase 1. The QA corpus text consumed by --quality-suite;
-    # same reasoning as chatterbox_synth.py above.
+    # same reasoning as above.
     "tts/quality_corpus.py",
     # v0.6.7 CP6 added the Qwen3-TTS engine's modules here (qwen3_runtime, qwen3_synth, qwen3_worker); v0.9.0 P01-C
     # removed that engine, so they left this list with their files.
@@ -74,9 +74,9 @@ PRODUCTION_TTS_SOURCES = (
     "tts/omnivoice_worker.py",
     # Added by the v0.8.0 Phase 2 correction: the 18 engine-specific clone references' authority. Same reasoning as above.
     "tts/clone_references.py",
-    # Added by the v0.7.1 R2 remediation: what supervises every FFmpeg on the Edge routes. Same reasoning as chatterbox_synth.py above.
+    # Added by the v0.7.1 R2 remediation: what supervises every FFmpeg on the Edge routes. Same reasoning as above.
     "tts/ffmpeg_watch.py",
-    # Added by v0.7.2 Phase 1: how one Edge request answers to Cancel. Same reasoning as chatterbox_synth.py above.
+    # Added by v0.7.2 Phase 1: how one Edge request answers to Cancel. Same reasoning as above.
     "tts/edge_requests.py",
     # tts/work_area.py (v0.7.2 Phase 6B, ACT72-009) moved to shared/ in v0.7.2 Phase 6: the M4B Maker stages in it too, and a tool
     # package may not import tts. This list is exactly the modules in tts/, so it left with the file.
@@ -155,8 +155,9 @@ RETAINED_PINS = {
     "scipy": "1.17.1",
     # Stepped back from 82.0.1 by v0.6.1 Plan 4 Phase 8 (maintainer-authorized):
     # 82 removed `pkg_resources`, which Chatterbox's watermark dependency still
-    # imports. Unrelated to the EPUB retirement — the pin is tracked here only so
-    # it cannot drift silently. See the note in scripts/tts/engines/chatterbox/pyproject.toml.
+    # imported. Unrelated to the EPUB retirement — the pin is tracked here only so
+    # it cannot drift silently. (Chatterbox Turbo and its engine project were removed
+    # in v0.9.0 P01-D; no dependency was relocked, so the base and Kokoro locks keep it.)
     "setuptools": "80.9.0",
     "soundfile": "0.13.1",
     "tqdm": "4.67.3",
@@ -220,7 +221,7 @@ def requirement_names() -> dict[str, str]:
         for platform in ("win32", "darwin"):
             try:
                 found = lock_pins.engine_versions(engine, platform)
-            except ValueError:  # an engine its lock does not offer on this platform (Chatterbox on a Mac)
+            except ValueError:  # an engine its lock does not offer on this platform (Chatterbox on a Mac until v0.9.0 P01-D)
                 continue
             for name, version in found.items():
                 pins.setdefault(name, version)
@@ -618,17 +619,17 @@ def test_every_batch_retry_constant_keeps_its_approved_value():
 def test_the_edge_and_kokoro_voices_and_the_default_label_are_unchanged():
     """EPUB retirement did not touch the registry, and neither did adding a backend.
 
-    The Edge and Kokoro counts are what this test is about; the four approved
-    Chatterbox rows Phase 10 appended are counted here only to prove nothing else
-    appeared beside them.
+    The Edge and Kokoro counts are what this test is about; the other engines'
+    rows are counted here only to prove nothing else appeared beside them (the
+    Chatterbox rows Phase 10 appended were removed in v0.9.0 P01-D).
     """
     from tts import voice_registry as vr
 
-    assert len(vr.VOICES) == 26  # v0.8.0 appended six OmniVoice rows; v0.9.0 P01-C removed the eight Qwen3 rows
+    assert len(vr.VOICES) == 20  # v0.8.0 appended six OmniVoice rows; v0.9.0 P01-C/P01-D removed the Qwen3/Chatterbox rows
     assert vr.DEFAULT_VOICE_LABEL == vr.display_labels()[0]
     assert len([v for v in vr.VOICES if v.backend == "edge"]) == 5
     assert len([v for v in vr.VOICES if v.backend == "kokoro"]) == 9
-    assert len([v for v in vr.VOICES if v.backend == "chatterbox"]) == 6
+    assert len([v for v in vr.VOICES if v.backend == "chatterbox"]) == 0  # removed in v0.9.0 P01-D
     assert len([v for v in vr.VOICES if v.backend == "qwen3"]) == 0  # removed in v0.9.0 P01-C
     assert len([v for v in vr.VOICES if v.backend == "omnivoice"]) == 6
     for voice in vr.VOICES:
@@ -857,7 +858,8 @@ def test_bootstrap_still_requires_every_surviving_package():
     from shared import bootstrap
 
     # "chatterbox" joined the list in v0.6.1 Plan 4 Phase 8 and left it in v0.8.2 Phase 5D (its packages moved to
-    # .venv-engines/chatterbox), replaced by the two it used to prove that the app itself imports (numpy, soundfile);
+    # .venv-engines/chatterbox until v0.9.0 P01-D removed the engine), replaced by the two it used to prove that the
+    # app itself imports (numpy, soundfile);
     # the six EPUB-era survivors are unchanged and still in their original order.
     assert bootstrap.REQUIRED_IMPORTS == [
         "edge_tts", "pydub", "fitz", "mutagen", "PIL", "nltk", "numpy", "soundfile"

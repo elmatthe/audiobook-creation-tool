@@ -1,4 +1,4 @@
-"""Permanent 10-second voice previews (v0.6.7; 20 voices since v0.9.0). Dev-only: never shipped, never imported by the app.
+"""Permanent 10-second voice previews (v0.6.7; 14 voices since v0.9.0). Dev-only: never shipped, never imported by the app.
 
 Publication. Owner ruling Q8 (``md-instructions/Decisions.md``, 2026-10-19) made a preview publishable only for a voice
 whose output rights were confirmed. The **owner's decision of 2026-10-20 supersedes that for preview audio**: short
@@ -16,14 +16,18 @@ preview it finds, regenerates the folder's README from the manifest, and states 
     python files/dev-tools/voice_previews.py generate [VOICE_ID ...]   # make previews for authorized voices that lack one
     python files/dev-tools/voice_previews.py readme              # rewrite the folder README from the manifest
 
-Previews are made through the PRODUCTION engine entry points (Kokoro and Chatterbox file-to-MP3, and the Edge folder
-route's own request), with the pauses set to zero and the encode replaced by a lossless 16-bit WAV, so a preview is what
+Previews are made through the PRODUCTION engine entry points (Kokoro file-to-MP3 and the Edge folder route's own
+request), with the pauses set to zero and the encode replaced by a lossless 16-bit WAV, so a preview is what
 the app would say, not a different path. A voice's engine is never substituted.
 
 v0.9.0 P01-C: the eight Qwen3-TTS previews (two preset voices, six clones) left the collection with that engine, and with
 them everything only a Qwen3-TTS clone preview had: the provisional-transcript mode, seed takes, the speech read-back, the
 removal of a leftover of the reference recording, and the clone generation profile. The owner's decisions are kept as they
 were made.
+
+v0.9.0 P01-D: the six Chatterbox Turbo previews left the collection with that engine (14 voices now: Edge and Kokoro), and
+with them its clone publication basis and the per-voice availability check only it answered (a missing model or reference
+recording kept a voice pending).
 """
 from __future__ import annotations
 
@@ -73,12 +77,10 @@ PREVIEW_GENERATED, PREVIEW_BLOCKED, PREVIEW_PENDING = "generated", "blocked", "p
 
 OWNER_DECISION_DATE = "2026-10-20"
 #: The voices the owner's decision named that are still registered (the registered roster then, minus the 11 already cleared by
-#: license review; it also named the six Qwen3-TTS clones, removed in v0.9.0 P01-C). A voice added to the registry later is
-#: NOT in this set, so it starts blocked until someone decides.
+#: license review; it also named the six Qwen3-TTS clones, removed in v0.9.0 P01-C, and the six Chatterbox Turbo voices,
+#: removed in P01-D). A voice added to the registry later is NOT in this set, so it starts blocked until someone decides.
 OWNER_AUTHORIZED_VOICES = frozenset({
-    "en-US-SteffanNeural", "en-US-AndrewNeural", "en-US-AriaNeural", "en-US-AvaNeural", "en-US-JennyNeural",
-    "chatterbox-female-1", "chatterbox-female-2", "chatterbox-male-1", "chatterbox-male-2", "chatterbox-male-3",
-    "chatterbox-male-4"})
+    "en-US-SteffanNeural", "en-US-AndrewNeural", "en-US-AriaNeural", "en-US-AvaNeural", "en-US-JennyNeural"})
 #: The owner's decision as it was made (it is recorded verbatim in ``previews.json``; it named 28 voices then).
 OWNER_DECISION = {
     "date": OWNER_DECISION_DATE,
@@ -101,8 +103,9 @@ OWNER_LISTENING = {
               "passed at temperature 0.70 and sub-talker temperature 0.80; no further experiments are planned.",
     "not_covered": "It does not approve any reference transcript for production use."}
 #: Stated in the README after the decision, so the dated records above are not read as describing today's collection.
-RETIRED_NOTE = ("The eight Qwen3-TTS previews (the two preset voices and the six clones) were removed with that engine in "
-                "v0.9.0; the owner's decision above and their listening review are kept as they were made.")
+RETIRED_NOTE = ("The eight Qwen3-TTS previews (the two preset voices and the six clones) and the six Chatterbox Turbo "
+                "previews were removed with those engines in v0.9.0; the owner's decision above and their listening review "
+                "are kept as they were made.")
 
 KOKORO_REVISION = "f3ff3571791e39611d31c381e3a41a3af07b4987"
 KOKORO_BASIS = (
@@ -118,10 +121,6 @@ KOKORO_EVIDENCE = [{
 EDGE_BASIS = ("Microsoft's online Edge Read Aloud service, reached over the network. Publishing the short generated "
               "preview is authorized by the owner's decision of 2026-10-20. Microsoft's service terms have not been "
               "independently reviewed by this project, and this record makes no claim about them.")
-CLONE_BASIS = ("A synthetic voice derived from a bundled reference recording of another person. Publishing the short "
-               "generated preview is authorized by the owner's decision of 2026-10-20. The rights to that recording have "
-               "not been independently audited by this project, and this record makes no claim about them. The decision "
-               "covers the generated preview only, never the reference recording or its transcript.")
 GENERIC_PENDING = "Publication is authorized; the preview has not been generated yet."
 
 
@@ -133,12 +132,13 @@ class PreviewError(RuntimeError):
 # Manifest
 # --------------------------------------------------------------------------- #
 #: v0.8.0 Phase 4: the preview gallery is the HISTORICAL collection of the voices of the engines the owner's 2026-10-20
-#: decision covered (28 then; 20 since v0.9.0 P01-C removed Qwen3-TTS's eight). The six OmniVoice voices (v0.8.0) are
+#: decision covered (28 then; 20 since v0.9.0 P01-C removed Qwen3-TTS's eight, 14 since P01-D removed Chatterbox Turbo's
+#: six). The six OmniVoice voices (v0.8.0) are
 #: registered and selectable but are not part of it: six new tracked previews need a separate owner authorization (plan
 #: section 5, Session 4), so an OmniVoice voice is neither listed, pending nor blocked here.
-PREVIEW_BACKENDS = ("edge", "kokoro", "chatterbox")
+PREVIEW_BACKENDS = ("edge", "kokoro")
 #: Display-only README rows for the six OmniVoice voices (the owner's 2026-11-16 presentation). They are NOT manifest records:
-#: no OmniVoice preview is authorized, generated, counted in "N of 20" or checked as a file. The README shows them as "To Be Added"
+#: no OmniVoice preview is authorized, generated, counted in "N of 14" or checked as a file. The README shows them as "To Be Added"
 #: and nothing here grants a publication right; adding a real preview needs its own owner authorization and manifest records.
 OMNIVOICE_PLACEHOLDER_ENGINE = "omnivoice"
 OMNIVOICE_PLACEHOLDER_ROWS = tuple(f"Omnivoice - {name}" for name in ("Female 1", "Female 2", "Male 1", "Male 2", "Male 3", "Male 4"))
@@ -146,7 +146,7 @@ PLACEHOLDER_TEXT = "To Be Added"
 
 
 def registry_voices() -> list:
-    """The registry's voices that the preview collection covers (Edge, Kokoro and Chatterbox), in registry order."""
+    """The registry's voices that the preview collection covers (Edge and Kokoro), in registry order."""
     sys.path.insert(0, str(SCRIPTS))
     from tts import voice_registry
 
@@ -170,9 +170,8 @@ def rights_for(entry) -> dict:
     reviewed = {"confirmed_on": "2026-10-19", "confirmed_by": "license review (Claude Code); the owner may withdraw it"}
     if entry.backend == "kokoro":
         return {"status": RIGHTS_CONFIRMED, "basis": KOKORO_BASIS, "evidence": KOKORO_EVIDENCE, **reviewed}
-    if entry.voice_id in OWNER_AUTHORIZED_VOICES:
-        basis = EDGE_BASIS if entry.backend == "edge" else CLONE_BASIS
-        return {"status": RIGHTS_OWNER, "basis": basis, "evidence": [], "authorized_on": OWNER_DECISION_DATE,
+    if entry.voice_id in OWNER_AUTHORIZED_VOICES:  # Edge only (and Chatterbox Turbo until v0.9.0 P01-D)
+        return {"status": RIGHTS_OWNER, "basis": EDGE_BASIS, "evidence": [], "authorized_on": OWNER_DECISION_DATE,
                 "authorized_by": "owner (md-instructions/Decisions.md, 2026-10-20)"}
     return {"status": RIGHTS_UNRESOLVED, "basis": "No publication decision is recorded for this voice, so no preview is "
             "generated or published until the owner decides.", "evidence": []}
@@ -530,17 +529,6 @@ def synthesize(entry, text_path: Path, out_wav: Path) -> None:
                                             end_silence_ms=0, chunk_pause_ms=0)
         finally:
             kokoro_synth._export_mp3 = original
-    elif entry.backend == "chatterbox":
-        from tts import chatterbox_synth
-
-        original = chatterbox_synth._export_mp3
-        chatterbox_synth._export_mp3 = lambda arr, rate, output, bitrate=None: sf.write(
-            output, np.asarray(arr, dtype="float32"), rate, subtype="PCM_16")
-        try:
-            chatterbox_synth.chatterbox_file_to_mp3(str(text_path), str(out_wav), entry.voice_id,
-                                                    end_silence_ms=0, chunk_pause_ms=0)
-        finally:
-            chatterbox_synth._export_mp3 = original
     elif entry.backend == "edge":
         _synthesize_edge(entry, text_path, out_wav)
     else:
@@ -569,18 +557,6 @@ def _synthesize_edge(entry, text_path: Path, out_wav: Path) -> None:
         raise final from exc
     audio, rate = sf.read(str(mp3), dtype="float32")
     sf.write(str(out_wav), audio, rate, subtype="PCM_16")
-
-
-def unavailable_reason(entry) -> str | None:
-    """Why this machine cannot make this voice right now, or ``None``. Uses the app's own availability answer."""
-    sys.path.insert(0, str(SCRIPTS))
-    if entry.backend == "chatterbox":
-        from tts import chatterbox_synth
-
-        ok, reason = chatterbox_synth.voice_availability(entry.voice_id)
-    else:
-        return None
-    return None if ok else reason
 
 
 class RollbackError(PreviewError):
@@ -671,10 +647,6 @@ def generate(voice_ids: list[str] | None = None, log=print) -> dict:
                 log(f"BLOCKED  {vid}: publication is not authorized; no preview is made")
                 continue
             if is_available(record) and not voice_ids:
-                continue
-            reason = unavailable_reason(registry[vid])  # the app's own answer: a missing model or reference
-            if reason:
-                log(f"PENDING  {vid}: {reason}" + ("; the existing preview is kept" if is_available(record) else ""))
                 continue
             target = PREVIEW_DIR / f"{vid}.wav"
             candidate = scratch / f"{vid}.candidate.wav"

@@ -90,7 +90,8 @@ def test_startup_arms_the_fatal_handler(session_log):
 
 
 def test_every_thread_is_dumped_not_just_the_one_that_faulted(session_log):
-    """The Chatterbox engine runs on a worker; a main-thread-only dump is useless."""
+    """Conversions run on worker threads (the fault this was added for was in a Chatterbox Turbo run, an engine removed
+    in v0.9.0 P01-D); a main-thread-only dump is useless."""
     fake = FakeFaulthandler()
     logging_setup.enable_fatal_diagnostics(faulthandler_module=fake)
     assert fake.calls[0]["all_threads"] is True
@@ -281,7 +282,8 @@ def test_requirements_are_untouched_by_this_diagnostic():
     projects = [REPO_ROOT / "pyproject.toml", REPO_ROOT / "uv.lock",
                 *(REPO_ROOT / "scripts" / "tts" / "engines").glob("*/pyproject.toml"),
                 *(REPO_ROOT / "scripts" / "tts" / "engines").glob("*/uv.lock")]
-    assert len(projects) == 8  # the base project and three engines' (v0.9.0 P01-C: Qwen3's left with it), each with a lock
+    # the base project and two engines' (v0.9.0 P01-C: Qwen3's left with it; P01-D: Chatterbox Turbo's), each with a lock
+    assert len(projects) == 6
     for path in projects:
         assert "faulthandler" not in path.read_text(encoding="utf-8"), path
 
@@ -300,28 +302,22 @@ def test_the_version_did_not_move():
 
 
 # --------------------------------------------------------------------------- #
-# The settled Chatterbox values this diagnostic must not have disturbed
+# The settled values this diagnostic must not have disturbed (until v0.9.0 P01-D also Chatterbox Turbo's chunk size,
+# temperatures and colon pause, removed with that engine)
 # --------------------------------------------------------------------------- #
-def test_no_settled_chatterbox_value_moved():
-    cbx = importlib.import_module("tts.chatterbox_synth")
-    assert cbx.CHATTERBOX_MAX_CHUNK_CHARS == 300
-    assert cbx.GENERATION_TEMPERATURE == 0.72
-    assert cbx.PHASE9_EVALUATION_TEMPERATURE == 0.8
-    assert cbx.COLON_PAUSE_MS == 75
-
-
-def test_the_four_approved_voices_are_still_registered():
+def test_the_approved_voices_are_still_registered():
     registry = importlib.import_module("tts.voice_registry")
-    chatterbox = [v for v in registry.VOICES if v.backend == "chatterbox"]
-    assert len(chatterbox) == 6
-    # the six OmniVoice rows (v0.8.0) sit after these; the eight Qwen3 rows (v0.6.7 CP6) left in v0.9.0 P01-C
-    assert len(registry.VOICES) == 26
+    # the six Chatterbox rows (v0.6.1) left in v0.9.0 P01-D, as the eight Qwen3 rows (v0.6.7 CP6) did in P01-C; the
+    # six OmniVoice rows (v0.8.0) are last
+    assert not [v for v in registry.VOICES if v.backend == "chatterbox"]
+    assert [v.backend for v in registry.VOICES[-6:]] == ["omnivoice"] * 6
+    assert len(registry.VOICES) == 20
 
 
 def test_the_diagnostic_touched_no_engine_module():
     """The whole change is logging plus one launcher line — prove the engine
     modules contain no faulthandler wiring that could have crept in."""
-    for name in ("tts/chatterbox_synth.py", "tts/kokoro_synth.py",
+    for name in ("tts/kokoro_synth.py",
                  "tts/epub2tts_gui.py"):
         source = (REPO_ROOT / "scripts" / name).read_text(
             encoding="utf-8")

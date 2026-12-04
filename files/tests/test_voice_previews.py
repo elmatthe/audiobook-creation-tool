@@ -10,7 +10,12 @@ is committed is valid and distinct per voice.
 v0.9.0 P01-C removed Qwen3-TTS: its eight previews (two presets, six clones) left the collection (20 voices now), and the
 tests of what only a Qwen3-TTS clone preview had (approved/provisional transcripts, seed takes, speech read-back, removal of
 a reference leftover, the clone generation profile) went with it. Where a test used a Qwen3 voice as the subject of a shared
-rule (withdrawal, pending, the checker, sync), it now uses an Edge, Kokoro or Chatterbox voice.
+rule (withdrawal, pending, the checker, sync), it now uses an Edge or Kokoro voice.
+
+v0.9.0 P01-D removed Chatterbox Turbo the same way: its six previews left the collection (14 voices now: Edge and Kokoro),
+and with them the tests of what only it had (its encoder swap, now pinned on Kokoro's; its clone publication basis; the
+per-voice availability answer that kept an unavailable voice pending). Where a test used a Chatterbox voice as the subject
+of a shared rule, it now uses an Edge or Kokoro voice.
 """
 
 from __future__ import annotations
@@ -56,26 +61,27 @@ def test_the_committed_folder_is_consistent_with_the_registry_the_files_and_the_
     assert vp.check() == []
 
 
-def test_the_manifest_lists_exactly_the_20_roster_voices_in_registry_order():
+def test_the_manifest_lists_exactly_the_14_roster_voices_in_registry_order():
     from tts import voice_registry
 
     ids = [v["voice_id"] for v in manifest()["voices"]]
-    assert ids == [e.voice_id for e in vp.registry_voices()] and len(ids) == 20
-    # v0.9.0: the runtime roster is 26; the six OmniVoice voices are not in the historical preview collection, which is
-    # exactly the first 20 registry rows (Edge, Kokoro, Chatterbox), unchanged.
-    assert len(voice_registry.VOICES) == 26 and ids == [e.voice_id for e in voice_registry.VOICES[:20]]
-    assert {e.backend for e in voice_registry.VOICES[20:]} == {"omnivoice"} and not any(i.startswith("omnivoice") for i in ids)
+    assert ids == [e.voice_id for e in vp.registry_voices()] and len(ids) == 14
+    # v0.9.0 P01-D: the runtime roster is 20; the six OmniVoice voices are not in the historical preview collection, which
+    # is exactly the first 14 registry rows (Edge, Kokoro), unchanged.
+    assert len(voice_registry.VOICES) == 20 and ids == [e.voice_id for e in voice_registry.VOICES[:14]]
+    assert {e.backend for e in voice_registry.VOICES[14:]} == {"omnivoice"} and not any(i.startswith("omnivoice") for i in ids)
     excluded = ("dylan", "eric", "ono", "serena", "sohee", "uncle", "vivian")
     assert not any(any(name in voice_id for name in excluded) for voice_id in ids)  # rejected presets never appear
 
 
 EDGE_IDS = ["en-US-SteffanNeural", "en-US-AndrewNeural", "en-US-AriaNeural", "en-US-AvaNeural", "en-US-JennyNeural"]
-CHATTERBOX_IDS = [f"chatterbox-{g}-{n}" for g, n in (("female", 1), ("female", 2), ("male", 1), ("male", 2), ("male", 3),
-                                                      ("male", 4))]
 KOKORO_IDS = ["af_heart", "af_bella", "am_michael", "am_fenrir", "am_puck", "am_onyx", "bf_emma", "bm_george", "bm_daniel"]
 #: The eight Qwen3-TTS voices whose previews were published until v0.9.0 P01-C removed that engine.
 RETIRED_IDS = ["qwen3-aiden", "qwen3-ryan", *(f"qwen3-{g}-{n}" for g, n in (("female", 1), ("female", 2), ("male", 1),
                                                                             ("male", 2), ("male", 3), ("male", 4)))]
+#: The six Chatterbox Turbo voices whose previews were published until v0.9.0 P01-D removed that engine.
+RETIRED_CHATTERBOX_IDS = [f"chatterbox-{g}-{n}" for g, n in (("female", 1), ("female", 2), ("male", 1), ("male", 2),
+                                                              ("male", 3), ("male", 4))]
 
 
 def test_the_eight_qwen3_previews_are_gone_from_the_manifest_the_folder_the_readme_and_the_tool():
@@ -84,13 +90,25 @@ def test_the_eight_qwen3_previews_are_gone_from_the_manifest_the_folder_the_read
     assert not [p.name for p in vp.PREVIEW_DIR.iterdir() if p.name.startswith("qwen3")]
     readme = vp.README.read_text("utf-8")
     assert "qwen3-" not in readme and "| qwen3 |" not in readme and "clone narration profile" not in readme
-    assert vp.RETIRED_NOTE in readme and "removed with that engine in v0.9.0" in vp.RETIRED_NOTE
-    assert vp.PREVIEW_BACKENDS == ("edge", "kokoro", "chatterbox")
+    assert vp.RETIRED_NOTE in readme and "removed with those engines in v0.9.0" in vp.RETIRED_NOTE
+    assert vp.PREVIEW_BACKENDS == ("edge", "kokoro")
     assert not set(RETIRED_IDS) & vp.OWNER_AUTHORIZED_VOICES
     for gone in ("QWEN3_PRESETS", "QWEN3_PRESET_BASIS", "CLONE_PENDING", "is_clone", "current_clone_profile",
                  "provisional_transcripts", "seed_take", "read_back_problems", "strip_leading_fragment", "MAX_TAKES"):
         assert not hasattr(vp, gone), gone
     assert not any(field in record["preview"] for record in data["voices"] for field in vp.CLONE_ONLY_FIELDS)
+
+
+def test_the_six_chatterbox_previews_are_gone_from_the_manifest_the_folder_the_readme_and_the_tool():
+    data = manifest()
+    assert not [v for v in data["voices"] if v["voice_id"] in RETIRED_CHATTERBOX_IDS or v["backend"] == "chatterbox"]
+    assert not [p.name for p in vp.PREVIEW_DIR.iterdir() if p.name.startswith("chatterbox")]
+    readme = vp.README.read_text("utf-8")
+    assert "chatterbox-" not in readme and "| chatterbox |" not in readme
+    assert vp.RETIRED_NOTE in readme and "the six Chatterbox Turbo previews" in vp.RETIRED_NOTE
+    assert "chatterbox" not in vp.PREVIEW_BACKENDS and not set(RETIRED_CHATTERBOX_IDS) & vp.OWNER_AUTHORIZED_VOICES
+    for gone in ("CLONE_BASIS", "unavailable_reason"):
+        assert not hasattr(vp, gone), gone
 
 
 def record_of(voice_id, data=None):
@@ -121,7 +139,7 @@ def test_the_owner_decision_is_recorded_as_a_publication_decision_not_a_legal_fi
     assert any("reference recordings" in item for item in decision["not_covered"])
     assert any("transcript" in item for item in decision["not_covered"])
     owner = sorted(v["voice_id"] for v in data["voices"] if v["rights"]["status"] == vp.RIGHTS_OWNER)
-    assert owner == sorted(EDGE_IDS + CHATTERBOX_IDS) == sorted(vp.OWNER_AUTHORIZED_VOICES)
+    assert owner == sorted(EDGE_IDS) == sorted(vp.OWNER_AUTHORIZED_VOICES)
     for voice_id in owner:
         basis = record_of(voice_id)["rights"]["basis"]
         assert "owner" in basis and "makes no claim" in basis and "independently" in basis, voice_id
@@ -131,7 +149,7 @@ def test_the_owner_decision_is_recorded_as_a_publication_decision_not_a_legal_fi
 
 
 def test_every_preview_of_the_collection_is_generated_and_none_is_pending():
-    for voice_id in EDGE_IDS + CHATTERBOX_IDS + KOKORO_IDS:
+    for voice_id in EDGE_IDS + KOKORO_IDS:
         record = record_of(voice_id)
         assert record["preview"]["status"] == vp.PREVIEW_GENERATED, voice_id
         assert (vp.PREVIEW_DIR / record["preview"]["file"]).is_file(), voice_id
@@ -151,8 +169,8 @@ def test_no_two_previews_are_the_same_recording_so_none_is_a_copy_under_another_
 def test_the_counts_add_up_and_nothing_is_blocked():
     c = vp.counts(manifest())
     generated = [v for v in manifest()["voices"] if v["preview"]["status"] == vp.PREVIEW_GENERATED]
-    assert c == {"total": 20, "generated": len(generated), "pending": 20 - len(generated), "blocked": 0}
-    assert c["generated"] == 20  # nine Kokoro, five Edge, six Chatterbox
+    assert c == {"total": 14, "generated": len(generated), "pending": 14 - len(generated), "blocked": 0}
+    assert c["generated"] == 14  # nine Kokoro, five Edge
 
 
 def test_the_confirmed_voices_carry_evidence_a_reader_can_check():
@@ -173,8 +191,9 @@ def complete_set(data):
     return data
 
 
-#: The voices the tests below put back to pending (until v0.9.0 P01-C these were the six Qwen3-TTS clones).
-PENDING_IDS = ["chatterbox-female-2", "chatterbox-male-4"]
+#: The voices the tests below put back to pending (until v0.9.0 P01-C these were the six Qwen3-TTS clones, until P01-D two
+#: Chatterbox Turbo voices).
+PENDING_IDS = ["am_fenrir", "bm_george"]
 
 
 def make_pending(folder, voice_ids=PENDING_IDS):
@@ -200,30 +219,30 @@ def test_the_readme_never_calls_an_incomplete_set_complete(folder):
     text = vp.README.read_text("utf-8")
     c = vp.counts(manifest())
     assert text == vp.render_readme(manifest())
-    assert f"**{c['generated']} of 20 previews are available.**" in text
+    assert f"**{c['generated']} of 14 previews are available.**" in text
     complete = vp.render_readme(complete_set(manifest()))  # only when every row has authorization AND a preview
-    assert "**20 of 20 previews are available.**" in complete and "not a complete set" not in complete
+    assert "**14 of 14 previews are available.**" in complete and "not a complete set" not in complete
     assert "Pending previews" not in complete
     make_pending(folder)
     incomplete = vp.README.read_text("utf-8")
-    assert "**18 of 20 previews are available.**" in incomplete
+    assert "**12 of 14 previews are available.**" in incomplete
     assert "not a complete set until every row is available" in incomplete and "pending generation" in incomplete
-    assert "## Pending previews" in incomplete and f"- **Chatterbox - Male 4**: {vp.GENERIC_PENDING}" in incomplete
+    assert "## Pending previews" in incomplete and f"- **Kokoro Male - George (en-UK)**: {vp.GENERIC_PENDING}" in incomplete
 
 
 def test_the_six_omnivoice_rows_are_display_only_placeholders_and_claim_no_preview_or_right():
-    """The owner's README lists six OmniVoice rows as "To Be Added"; the manifest stays the 20 authorized previews."""
+    """The owner's README lists six OmniVoice rows as "To Be Added"; the manifest stays the 14 authorized previews."""
     data = manifest()
     text = vp.render_readme(data)
     rows = [line for line in text.splitlines() if line.startswith("| Omnivoice - ")]
     assert [r.split(" | ")[0][2:] for r in rows] == list(vp.OMNIVOICE_PLACEHOLDER_ROWS) and len(rows) == 6
     assert all(r.endswith("| To Be Added | MacOS + Windows |") and ".wav" not in r for r in rows)
     assert "| Voice | Engine | Preview (raw WAV) | Availability |" in text and "| Publication |" not in text
-    assert len(data["voices"]) == 20 and vp.counts(data)["total"] == 20 and vp.counts(data)["generated"] == 20
-    assert "**20 of 20 previews are available.**" in text and "26 previews" not in text and "of 26" not in text
+    assert len(data["voices"]) == 14 and vp.counts(data)["total"] == 14 and vp.counts(data)["generated"] == 14
+    assert "**14 of 14 previews are available.**" in text and "20 previews" not in text and "of 20" not in text
     assert not any("omnivoice" in json.dumps(v).lower() for v in data["voices"])  # no manifest record, so no rights record
     assert [v["voice_id"] for v in data["voices"]] == [e.voice_id for e in vp.registry_voices()]
-    assert len(re.findall(r"\]\(https://[^)]+\.wav\)", text)) == 20  # exactly the 20 published links
+    assert len(re.findall(r"\]\(https://[^)]+\.wav\)", text)) == 14  # exactly the 14 published links
 
 
 def test_each_availability_cell_follows_the_applications_engine_policy():
@@ -267,22 +286,22 @@ def test_a_preview_for_a_withdrawn_voice_is_never_published_counted_or_claimed()
     with pytest.raises(vp.PreviewError, match="inconsistent"):
         vp.render_readme(data)
     complete = complete_set(manifest())
-    withdraw(complete["voices"][0])  # one withdrawn voice out of 20
-    assert vp.counts(complete)["generated"] == 19 and vp.counts(complete)["blocked"] == 1
+    withdraw(complete["voices"][0])  # one withdrawn voice out of 14
+    assert vp.counts(complete)["generated"] == 13 and vp.counts(complete)["blocked"] == 1
     assert any("not authorized" in p for p in vp.manifest_problems(data))
 
 
 def test_the_old_blanket_block_is_gone_but_a_withdrawal_still_blocks():
     data = manifest()
     assert vp.counts(data)["blocked"] == 0
-    withdraw(record_of("chatterbox-male-2", data))
+    withdraw(record_of("am_onyx", data))
     assert vp.counts(data)["blocked"] == 1 and vp.manifest_problems(data) == []
     assert "withdrawn" in vp.render_readme(data)
     authorized_but_blocked = manifest()
     authorized_but_blocked["voices"][0]["preview"] = {"status": vp.PREVIEW_BLOCKED, "file": None}
     assert any("never blocked" in p for p in vp.manifest_problems(authorized_but_blocked))
     no_reason = manifest()
-    record_of("chatterbox-male-1", no_reason)["preview"] = {"status": vp.PREVIEW_PENDING, "file": None}
+    record_of("am_puck", no_reason)["preview"] = {"status": vp.PREVIEW_PENDING, "file": None}
     assert any("exactly why" in p for p in vp.manifest_problems(no_reason))
 
 
@@ -405,7 +424,7 @@ def test_the_folder_holds_only_audio_the_manifest_lists_plus_its_two_documents_a
     assert names == sorted(listed + ["previews.json", "README.md"])
     sizes = [p.stat().st_size for p in vp.PREVIEW_DIR.iterdir()]
     assert max(sizes) < 10**6  # a ten-second 24 kHz mono clip is about 0.5 MB; far below any hosting limit
-    assert sum(sizes) < 16 * 10**6  # about 10 MB for all 20: a public repo is not a media store
+    assert sum(sizes) < 16 * 10**6  # about 7 MB for all 14: a public repo is not a media store
 
 
 def test_no_private_path_or_account_name_is_in_the_published_record():
@@ -481,58 +500,19 @@ def test_generate_refuses_a_voice_the_owner_has_withdrawn(folder, monkeypatch):
         pytest.fail(f"an engine was run for {entry.voice_id}, whose publication is withdrawn")
 
     data = manifest()
-    for voice_id in ("en-US-SteffanNeural", "am_michael", "chatterbox-female-1"):
+    for voice_id in ("en-US-SteffanNeural", "am_michael", "bf_emma"):
         withdraw(record_of(voice_id, data))
         (folder / f"{voice_id}.wav").unlink(missing_ok=True)
     vp.MANIFEST.write_text(json.dumps(data), encoding="utf-8")
     monkeypatch.setattr(vp, "synthesize", forbidden)
     logs = []
     before = vp.counts(manifest())
-    result = vp.generate(["en-US-SteffanNeural", "am_michael", "chatterbox-female-1"], log=logs.append)
+    result = vp.generate(["en-US-SteffanNeural", "am_michael", "bf_emma"], log=logs.append)
     assert [l for l in logs if l.startswith("BLOCKED")] == [
         "BLOCKED  en-US-SteffanNeural: publication is not authorized; no preview is made",
         "BLOCKED  am_michael: publication is not authorized; no preview is made",
-        "BLOCKED  chatterbox-female-1: publication is not authorized; no preview is made"]
+        "BLOCKED  bf_emma: publication is not authorized; no preview is made"]
     assert vp.counts(result) == before and not (folder / "en-US-SteffanNeural.wav").exists()
-
-
-def test_an_authorized_voice_the_machine_cannot_make_stays_pending_with_the_apps_own_reason(folder, monkeypatch):
-    """No model or reference: reported, never faked, never counted as a failure, nothing written."""
-    make_pending(folder)
-    monkeypatch.setattr(vp, "synthesize", lambda *a: pytest.fail("an engine ran for a voice that is unavailable"))
-    monkeypatch.setattr(vp, "unavailable_reason", lambda entry: f"{entry.voice_id} needs its model")
-    before = folder_state(folder)
-    logs = []
-    data = vp.generate(["chatterbox-female-2", "chatterbox-male-4"], log=logs.append)
-    assert logs == ["PENDING  chatterbox-female-2: chatterbox-female-2 needs its model",
-                    "PENDING  chatterbox-male-4: chatterbox-male-4 needs its model"]
-    assert data["_failures"] == [] and folder_state(folder) == before
-    assert not (folder / "chatterbox-female-2.wav").exists() and not (folder / ".scratch").exists()
-    assert record_of("chatterbox-female-2", data)["preview"]["status"] == vp.PREVIEW_PENDING
-
-
-def test_an_unavailable_voice_that_already_has_a_good_preview_keeps_it(folder, monkeypatch):
-    monkeypatch.setattr(vp, "synthesize", lambda *a: pytest.fail("an engine ran for a voice that is unavailable"))
-    monkeypatch.setattr(vp, "unavailable_reason", lambda entry: "the model is not installed here")
-    before = folder_state(folder)
-    logs = []
-    vp.generate(["chatterbox-male-1"], log=logs.append)
-    assert logs == ["PENDING  chatterbox-male-1: the model is not installed here; the existing preview is kept"]
-    assert folder_state(folder) == before
-
-
-def test_unavailable_reason_asks_the_apps_own_availability_and_never_substitutes(monkeypatch):
-    from tts import chatterbox_synth, voice_registry
-
-    by_id = {e.voice_id: e for e in voice_registry.VOICES}
-    asked = []
-    answers = {"chatterbox-male-2": (False, "the model is not installed"), "chatterbox-male-3": (True, "ok")}
-    monkeypatch.setattr(chatterbox_synth, "voice_availability", lambda vid: (asked.append(("cbx", vid)), answers[vid])[1])
-    assert vp.unavailable_reason(by_id["chatterbox-male-2"]) == "the model is not installed"
-    assert vp.unavailable_reason(by_id["chatterbox-male-3"]) is None
-    assert vp.unavailable_reason(by_id["en-US-AriaNeural"]) is None and vp.unavailable_reason(by_id["af_heart"]) is None
-    # each asks only its own engine, for its own voice
-    assert asked == [("cbx", "chatterbox-male-2"), ("cbx", "chatterbox-male-3")]
 
 
 def test_a_voice_that_fails_is_reported_and_does_not_lose_the_others(folder, monkeypatch):
@@ -586,14 +566,14 @@ def test_the_checker_catches_each_kind_of_inconsistency(folder):
     assert any("unresolved but the preview" in p for p in problems(
         lambda d: (withdraw(d["voices"][0]), d["voices"][0]["preview"].update(status="pending"))))
     assert any("must name its file and SHA-256" in p or "preview file is missing" in p for p in problems(
-        lambda d: record_of("chatterbox-female-2", d)["preview"].update(status="generated", file="chatterbox-female-2.wav")))
+        lambda d: record_of("am_fenrir", d)["preview"].update(status="generated", file="am_fenrir.wav")))
     assert any("not named" in p or "does not name this voice" in p for p in problems(
         lambda d: record_of("af_heart", d)["rights"].update(status=vp.RIGHTS_OWNER, authorized_on="2026-10-20",
                                                             authorized_by="owner")))
     assert any("date and who gave it" in p for p in problems(
         lambda d: record_of("en-US-AriaNeural", d)["rights"].update(authorized_on="2020-01-01")))
     assert any("pending voice must have no preview file" in p for p in manifest_problems_of(
-        lambda d: record_of("chatterbox-male-4", d)["preview"].update(file="chatterbox-male-4.wav", sha256="0" * 64)))
+        lambda d: record_of("bm_george", d)["preview"].update(file="bm_george.wav", sha256="0" * 64)))
     assert any("schema 1" in p for p in problems(lambda d: d.update(schema=1)))
     assert any("owner's publication decision" in p for p in problems(lambda d: d.update(owner_decision={})))
     assert any("no evidence" in p for p in problems(lambda d: d["voices"][5]["rights"].update(evidence=[])))
@@ -625,24 +605,25 @@ def test_sync_adds_a_new_registry_voice_as_blocked_or_pending_never_as_available
     from tts import voice_registry
 
     collection = vp.registry_voices()
-    template = next(e for e in collection if e.voice_id == "chatterbox-male-4")
-    extra = replace(template, voice_id="chatterbox-new-one", display_label="Chatterbox - New One")
+    # The template was a Chatterbox Turbo voice until v0.9.0 P01-D.
+    template = next(e for e in collection if e.voice_id == "en-US-JennyNeural")
+    extra = replace(template, voice_id="en-US-NewOneNeural", display_label="Edge Female - New One (en-US)")
     assert extra.group_label == template.group_label and extra not in voice_registry.VOICES
     monkeypatch.setattr(vp, "registry_voices", lambda: [*collection, extra])
     data = vp.sync(manifest())
     new = data["voices"][-1]
-    assert new["voice_id"] == "chatterbox-new-one" and new["preview"]["status"] == vp.PREVIEW_BLOCKED
+    assert new["voice_id"] == "en-US-NewOneNeural" and new["preview"]["status"] == vp.PREVIEW_BLOCKED
     # the owner's decision named the voices registered then; a voice added later is blocked until someone decides about it
     assert new["rights"]["status"] == vp.RIGHTS_UNRESOLVED
 
 
 def old_schema_manifest():
-    """The committed manifest as the 2026-10-19 rule left it: its 11 Edge and Chatterbox voices unresolved and blocked,
-    schema 1 (17 with the six Qwen3-TTS clones, which left the collection in v0.9.0)."""
+    """The committed manifest as the 2026-10-19 rule left it: its five Edge voices unresolved and blocked, schema 1 (17
+    with the six Chatterbox Turbo voices and the six Qwen3-TTS clones, which left the collection in v0.9.0)."""
     data = manifest()
     data["schema"] = 1
     data.pop("owner_decision")
-    for voice_id in EDGE_IDS + CHATTERBOX_IDS:
+    for voice_id in EDGE_IDS:
         record = record_of(voice_id, data)
         record["rights"] = {"status": vp.RIGHTS_UNRESOLVED, "basis": "old blanket block", "evidence": []}
         record["preview"] = {"status": vp.PREVIEW_BLOCKED, "file": None}
@@ -651,11 +632,11 @@ def old_schema_manifest():
 
 def test_sync_migrates_the_old_blanket_block_once_into_authorized_and_pending():
     old = old_schema_manifest()
-    assert vp.counts(old)["blocked"] == 11
+    assert vp.counts(old)["blocked"] == 5
     migrated = vp.sync(old)
     assert migrated["schema"] == 2 and migrated["owner_decision"] == vp.OWNER_DECISION
-    assert vp.counts(migrated) == {"total": 20, "generated": 9, "pending": 11, "blocked": 0}
-    for voice_id in EDGE_IDS + CHATTERBOX_IDS:
+    assert vp.counts(migrated) == {"total": 14, "generated": 9, "pending": 5, "blocked": 0}
+    for voice_id in EDGE_IDS:
         record = record_of(voice_id, migrated)
         assert record["rights"]["status"] == vp.RIGHTS_OWNER and record["preview"]["status"] == vp.PREVIEW_PENDING
         assert record["preview"]["pending_reason"] and record["preview"]["file"] is None
@@ -670,15 +651,15 @@ def test_after_the_migration_an_unresolved_voice_means_withdrawn_and_a_sync_keep
     assert record_of("en-US-AndrewNeural", synced)["preview"]["status"] == vp.PREVIEW_BLOCKED
 
 
-def test_status_reports_what_is_missing_and_why_and_exits_nonzero_until_all_20_exist(folder, capsys):
+def test_status_reports_what_is_missing_and_why_and_exits_nonzero_until_all_14_exist(folder, capsys):
     c = vp.counts(manifest())
-    assert c["generated"] == 20 and vp.main(["status"]) == 0
-    assert "20 of 20 previews available; 0 pending generation, 0 withdrawn." in capsys.readouterr().out
+    assert c["generated"] == 14 and vp.main(["status"]) == 0
+    assert "14 of 14 previews available; 0 pending generation, 0 withdrawn." in capsys.readouterr().out
     make_pending(folder)
     assert vp.main(["status"]) == 2
     out = capsys.readouterr().out
-    assert "18 of 20 previews available; 2 pending generation, 0 withdrawn." in out
-    assert "chatterbox-female-2" in out and vp.GENERIC_PENDING in out
+    assert "12 of 14 previews available; 2 pending generation, 0 withdrawn." in out
+    assert "am_fenrir" in out and vp.GENERIC_PENDING in out
 
 
 def test_a_failed_publish_gives_back_the_record_and_a_readme_that_was_already_rewritten(folder, monkeypatch):
@@ -784,7 +765,7 @@ def test_ordinary_leftovers_in_the_scratch_folder_are_cleaned_up_by_the_next_run
 
 
 # --------------------------------------------------------------------------- #
-# Edge and Chatterbox previews go through the production routes, with no substitution
+# Edge and Kokoro previews go through the production routes, with no substitution
 # --------------------------------------------------------------------------- #
 class FakeCommunicate:
     """Replaces ``edge_tts.Communicate`` (the one network boundary). Arguments are bound against the real signature."""
@@ -846,10 +827,9 @@ def test_an_edge_preview_is_the_folder_routes_own_request_for_exactly_that_voice
 
 
 def test_an_edge_refusal_leaves_the_voice_pending_with_advice_and_substitutes_nothing(folder, fake_edge, monkeypatch):
-    from tts import chatterbox_synth, kokoro_synth, omnivoice_synth
+    from tts import kokoro_synth, omnivoice_synth
 
-    for module, name in ((kokoro_synth, "kokoro_file_to_mp3"), (chatterbox_synth, "chatterbox_file_to_mp3"),
-                         (omnivoice_synth, "omnivoice_file_to_mp3")):
+    for module, name in ((kokoro_synth, "kokoro_file_to_mp3"), (omnivoice_synth, "omnivoice_file_to_mp3")):
         monkeypatch.setattr(module, name, lambda *a, **k: pytest.fail("another engine was used in place of Edge"))
     data = manifest()
     record = record_of("en-US-AriaNeural", data)
@@ -877,45 +857,46 @@ async def _write_stereo(path):
     write_content_as(path, seconds=10.5, channels=2)
 
 
-def test_a_chatterbox_preview_runs_the_production_entry_with_zero_pauses_and_writes_a_pcm16_wav(tmp_path, monkeypatch):
-    from tts import chatterbox_synth, voice_registry
+def test_a_kokoro_preview_runs_the_production_entry_with_zero_pauses_and_writes_a_pcm16_wav(tmp_path, monkeypatch):
+    """(Pinned on Chatterbox Turbo's entry point until v0.9.0 P01-D; Kokoro's follows the same rule.)"""
+    from tts import kokoro_synth, voice_registry
 
-    entry = next(e for e in voice_registry.VOICES if e.voice_id == "chatterbox-male-3")
-    original = chatterbox_synth._export_mp3
+    entry = next(e for e in voice_registry.VOICES if e.voice_id == "am_michael")
+    original = kokoro_synth._export_mp3
     seen = {}
 
-    def fake_entry(source, output, voice_id, **kwargs):
-        seen.update(source=Path(source).read_text("utf-8"), voice_id=voice_id, kwargs=kwargs)
-        chatterbox_synth._export_mp3(np.full(24000 * 10, 0.1, dtype="float32"), 24000, output)
+    def fake_entry(source, output, **kwargs):
+        seen.update(source=Path(source).read_text("utf-8"), kwargs=kwargs)
+        kokoro_synth._export_mp3(np.full(24000 * 10, 0.1, dtype="float32"), 24000, output)
 
-    monkeypatch.setattr(chatterbox_synth, "chatterbox_file_to_mp3", fake_entry)
+    monkeypatch.setattr(kokoro_synth, "kokoro_file_to_mp3", fake_entry)
     text_path = tmp_path / "sample.txt"
     text_path.write_text(vp.SAMPLE_TEXT, encoding="utf-8")
     vp.synthesize(entry, text_path, tmp_path / "out.wav")
-    assert seen == {"source": vp.SAMPLE_TEXT, "voice_id": "chatterbox-male-3",
-                    "kwargs": {"end_silence_ms": 0, "chunk_pause_ms": 0}}  # the registered voice, the shared text, no pauses
+    assert seen == {"source": vp.SAMPLE_TEXT, "kwargs": {"voice_id": "am_michael", "end_silence_ms": 0,
+                                                         "chunk_pause_ms": 0}}  # the registered voice, the shared text, no pauses
     assert sf.info(str(tmp_path / "out.wav")).subtype == "PCM_16" and sf.info(str(tmp_path / "out.wav")).samplerate == 24000
-    assert chatterbox_synth._export_mp3 is original  # the production encoder is put back
+    assert kokoro_synth._export_mp3 is original  # the production encoder is put back
 
 
-def test_the_chatterbox_encoder_swap_is_undone_even_when_the_engine_fails(tmp_path, monkeypatch):
-    from tts import chatterbox_synth, voice_registry
+def test_the_kokoro_encoder_swap_is_undone_even_when_the_engine_fails(tmp_path, monkeypatch):
+    from tts import kokoro_synth, voice_registry
 
-    entry = next(e for e in voice_registry.VOICES if e.voice_id == "chatterbox-female-1")
-    original = chatterbox_synth._export_mp3
+    entry = next(e for e in voice_registry.VOICES if e.voice_id == "af_bella")
+    original = kokoro_synth._export_mp3
 
     def explode(*args, **kwargs):
         raise RuntimeError("the model fell over")
 
-    monkeypatch.setattr(chatterbox_synth, "chatterbox_file_to_mp3", explode)
+    monkeypatch.setattr(kokoro_synth, "kokoro_file_to_mp3", explode)
     text_path = tmp_path / "sample.txt"
     text_path.write_text(vp.SAMPLE_TEXT, encoding="utf-8")
     with pytest.raises(RuntimeError, match="fell over"):
         vp.synthesize(entry, text_path, tmp_path / "out.wav")
-    assert chatterbox_synth._export_mp3 is original  # a failed take must not leave the app's encoder replaced
+    assert kokoro_synth._export_mp3 is original  # a failed take must not leave the app's encoder replaced
 
 
-@pytest.mark.parametrize("backend", ["mystery", "qwen3", "omnivoice"])
+@pytest.mark.parametrize("backend", ["mystery", "qwen3", "chatterbox", "omnivoice"])
 def test_a_backend_with_no_preview_path_is_refused_not_guessed(tmp_path, backend):
     entry = type("Entry", (), {"backend": backend, "voice_id": "x"})()
     with pytest.raises(vp.PreviewError, match="no preview path"):
@@ -952,9 +933,9 @@ def test_no_preview_may_record_a_clone_generation_field_any_more(field):
 
 def test_a_generated_preview_records_its_file_and_audio_facts_and_nothing_of_a_clone(folder, monkeypatch):
     monkeypatch.setattr(vp, "synthesize", succeed)
-    data = vp.generate(["chatterbox-female-1", "af_heart"], log=lambda m: None)
+    data = vp.generate(["en-US-AvaNeural", "af_heart"], log=lambda m: None)
     assert not data["_failures"]
-    for voice_id in ("chatterbox-female-1", "af_heart"):
+    for voice_id in ("en-US-AvaNeural", "af_heart"):
         preview = record_of(voice_id, data)["preview"]
         assert set(preview) == {"status", "file", "sha256", "duration_s", "sample_rate", "generated_on"}, voice_id
     assert vp.check({k: v for k, v in data.items() if k != "_failures"}, folder) == []
@@ -964,8 +945,8 @@ def test_the_command_line_hands_generate_the_voice_ids_and_refuses_the_removed_c
     seen = {}
     monkeypatch.setattr(vp, "generate", lambda ids, **k: seen.update(ids=ids, kwargs=k) or {"voices": [], "_failures": []})
     monkeypatch.setattr(vp, "counts", lambda d: {})
-    assert vp.main(["generate", "af_heart", "chatterbox-male-1"]) == 0
-    assert seen == {"ids": ["af_heart", "chatterbox-male-1"], "kwargs": {}}
+    assert vp.main(["generate", "af_heart", "bm_george"]) == 0
+    assert seen == {"ids": ["af_heart", "bm_george"], "kwargs": {}}
     assert vp.main(["generate"]) == 0 and seen["ids"] is None
     seen.clear()
     for argv in (["generate", "--provisional-transcripts", "af_heart"], ["generate", "--takes", "3", "af_heart"]):
@@ -1006,7 +987,7 @@ def silence(seconds):
     return np.zeros(int(RATE * seconds), dtype="float32")
 
 
-@pytest.mark.parametrize("voice_id", ["af_heart", "chatterbox-male-2"])
+@pytest.mark.parametrize("voice_id", ["af_heart", "en-US-AndrewNeural"])
 def test_an_abrupt_start_fails_for_every_voice_and_nothing_trims_it_away(folder, monkeypatch, voice_id):
     """A short opening sound before a pause (what a clone's reference leftover looked like) is never cut: it fails, once."""
     calls = []
@@ -1030,11 +1011,11 @@ def _audio_hashes(folder_path: Path) -> dict:
 
 
 def _stress_registry(monkeypatch, name="interleaved"):
-    """The 20 collection rows relabelled "1".."20" and reordered, in memory only.
+    """The 14 collection rows relabelled "1".."14" and reordered, in memory only.
 
-    "interleaved" deals the engines out in turn (Edge, Kokoro, Chatterbox, Edge, ...) until each row is placed once. (The
-    orders were borrowed from ``test_voice_labels`` while they covered exactly the collection; v0.9.0 P01-C made the
-    collection 20 rows, so they are built here from it.)"""
+    "interleaved" deals the engines out in turn (Edge, Kokoro, Edge, ...) until each row is placed once. (The orders were
+    borrowed from ``test_voice_labels`` while they covered exactly the collection; v0.9.0 made the collection 20 rows in
+    P01-C and 14 in P01-D, so they are built here from it.)"""
     from tts import voice_registry
 
     rows = vp.registry_voices()
@@ -1054,8 +1035,7 @@ def _no_audio_path(monkeypatch):
     def refuse(*_a, **_k):
         raise AssertionError("a metadata-only sync touched an audio path")
 
-    for name in ("synthesize", "_synthesize_edge", "generate", "publish", "audio_problems", "unavailable_reason",
-                 "trim_edges"):
+    for name in ("synthesize", "_synthesize_edge", "generate", "publish", "audio_problems", "trim_edges"):
         monkeypatch.setattr(vp, name, refuse)
 
 
@@ -1075,7 +1055,7 @@ def test_a_label_sync_changes_only_labels_and_order_and_never_the_audio(folder, 
     old = {v["voice_id"]: v for v in before["voices"]}
     for record in after["voices"]:
         assert {**record, "label": None} == {**old[record["voice_id"]], "label": None}
-    assert _audio_hashes(folder) == audio  # all 20 WAVs byte-identical
+    assert _audio_hashes(folder) == audio  # all 14 WAVs byte-identical
     readme = vp.README.read_text("utf-8")
     assert readme == vp.render_readme(after) and "| 1 |" in readme and "Edge Male - Steffan" not in readme
     # the live, tracked folder was never written
@@ -1097,7 +1077,7 @@ def test_the_committed_manifest_already_carries_the_registrys_labels():
     from tts import voice_registry
 
     assert [v["label"] for v in manifest()["voices"]] == [e.display_label for e in vp.registry_voices()]
-    assert [e.display_label for e in vp.registry_voices()] == [e.display_label for e in voice_registry.VOICES[:20]]
+    assert [e.display_label for e in vp.registry_voices()] == [e.display_label for e in voice_registry.VOICES[:14]]
     assert vp.sync_labels(manifest()) == manifest()  # a label sync of an up-to-date manifest is a no-op
 
 
@@ -1108,11 +1088,11 @@ def test_a_label_sync_refuses_a_roster_or_engine_change_and_leaves_the_data_alon
 
     data = manifest()
     snapshot = json.dumps(data, sort_keys=True)
-    shipped = vp.registry_voices()  # the 20-voice collection (the six OmniVoice voices are not in it)
-    assert len(shipped) == 20 and len(voice_registry.VOICES) == 26
+    shipped = vp.registry_voices()  # the 14-voice collection (the six OmniVoice voices are not in it)
+    assert len(shipped) == 14 and len(voice_registry.VOICES) == 20
     extra = replace(shipped[0], voice_id="en-US-NewNeural", display_label="Edge - New")
     for voices, expected in ((shipped[:-1], "list different voices"), (shipped + [extra], "list different voices"),
-                             ([replace(shipped[5], backend="chatterbox")] + shipped[:5] + shipped[6:], "identity change")):
+                             ([replace(shipped[5], backend="edge")] + shipped[:5] + shipped[6:], "identity change")):
         with pytest.raises(vp.PreviewError, match=expected):
             vp.sync_labels(data, voices)
         assert json.dumps(data, sort_keys=True) == snapshot

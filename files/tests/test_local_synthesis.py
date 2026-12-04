@@ -120,7 +120,8 @@ def test_assembly_takes_its_pauses_from_the_voice_preset_the_gui_freezes():
     """The GUI passes the voice's paragraph pause as the chunk pause; its end pause is 0 since v0.7.0 Q1."""
     from tts import voice_registry
 
-    entry = next(v for v in voice_registry.VOICES if v.voice_id == "chatterbox-female-1")
+    # A cloned voice's preset (Chatterbox Turbo's chatterbox-female-1, the same 700/0 preset, until v0.9.0 P01-D).
+    entry = next(v for v in voice_registry.VOICES if v.voice_id == "omnivoice-female-1")
     preset = entry.timing_preset
     pcm, report = local_synthesis.assemble([tone(0.2), tone(0.2)], RATE, chunk_pause_ms=int(preset["paragraphpause"]),
                               end_silence_ms=int(preset["end_pause"]))

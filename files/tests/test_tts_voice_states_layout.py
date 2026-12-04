@@ -9,7 +9,7 @@ At the 920x600 Windows minimum the two together pushed Start out of the window
 machine with Kokoro installed only because the status line never appeared).
 
 Every state here is set explicitly through the panel's own seams -- installed
-and absent, for Kokoro, Chatterbox and OmniVoice -- so the result never depends on
+and absent, for Kokoro and OmniVoice -- so the result never depends on
 what this machine happens to have installed. These fake only asset *health*:
 nothing here loads an engine, synthesises audio or qualifies one, and nothing
 is downloaded. The window is the real launcher shell at real sizes.
@@ -22,13 +22,20 @@ arrangement at the minimum, the queue and log floors, Start and Cancel and every
 voice message inside the window, resizing and the appearance toggle, a voice
 becoming installed or missing) are kept below, now measured with the retained
 voice state whose Voice & Audio section is the tallest.
+
+v0.9.0 P01-D removed the Chatterbox Turbo voices and their seam. Their one state
+here, a cloned voice whose model is absent (a status line and no notice), is the
+shape every OmniVoice state below already has, so each retained state is still
+checked at both sizes; the voice-change sequence now leaves an absent OmniVoice
+voice for an installed Kokoro one where it left the absent Chatterbox voice.
 """
 
 from __future__ import annotations
 
 import pytest
 
-#: macOS P4C: this suite tests every voice state, Chatterbox's included, as Windows offers it; on a Mac it runs through the engine policy's
+#: macOS P4C: this suite tests every voice state as Windows offers it (Chatterbox Turbo's included until v0.9.0 P01-D; both
+#: platforms now offer the same engines and P01-E simplifies this seam); on a Mac it runs through the engine policy's
 #: platform seam (conftest ``windows_engine_policy``), never as Windows-native evidence. A Mac's own roster
 #: and refusals are pinned in test_engine_policy.py.
 pytestmark = pytest.mark.usefixtures("windows_engine_policy")
@@ -39,7 +46,6 @@ from tts import epub2tts_gui as panel_module
 from tts import omnivoice_runtime as ov
 
 from test_tts_appearance import (  # noqa: F401 - fixtures are used by name
-    CHATTERBOX,
     KOKORO,
     MINIMUM,
     _assert_on_screen,
@@ -58,13 +64,10 @@ KOKORO_ABSENT = ("The Kokoro voices are not installed on this computer yet. Choo
                  "download and install them; Edge voices work meanwhile.")
 KOKORO_SPACY_ABSENT = ("Kokoro's English pronunciation model is not installed yet. Choose Install & Continue to "
                        "review the download and install it.")
-CHATTERBOX_ABSENT = ("The Chatterbox Turbo model is not installed on this computer yet. Choose Install & Continue "
-                     "to review the download and install it.")
 STATES = {
     "kokoro-installed": (KOKORO, (True, "")),
     "kokoro-absent": (KOKORO, (False, KOKORO_ABSENT)),
     "kokoro-pronunciation-absent": (KOKORO, (False, KOKORO_SPACY_ABSENT)),
-    "chatterbox-absent": (CHATTERBOX, (False, CHATTERBOX_ABSENT)),
     "omnivoice-installed": (OMNIVOICE, (True, "ok")),
     "omnivoice-absent": (OMNIVOICE, (False, ov.NOT_INSTALLED_MESSAGE)),
     "omnivoice-no-gpu": (OMNIVOICE, (False, ov.NO_GPU_MESSAGE)),
@@ -76,6 +79,8 @@ STATES = {
 TALLEST = "kokoro-absent"
 #: Panel attributes that belonged only to the removed Qwen3 voices.
 REMOVED_QWEN3_WIDGETS = ("qwen3_actions", "qwen3_setup_btn", "qwen3_details_btn")
+#: ... and the removed Chatterbox Turbo voices' availability seam (v0.9.0 P01-D).
+REMOVED_CHATTERBOX_SEAMS = ("_chatterbox_status",)
 
 
 def _edge_label() -> str:
@@ -87,7 +92,6 @@ def _edge_label() -> str:
 def _set_state(panel, voice: str, status: tuple[bool, str]) -> None:
     """The panel's own seams, answering for asset health and nothing else."""
     panel._local_assets = lambda backend, voice_id: status
-    panel._chatterbox_status = lambda voice_id: (True, "")
     panel._omnivoice_status = lambda voice_id: status
     panel.selected_voice_label.set(voice)
     panel._on_voice_selected()
@@ -177,7 +181,7 @@ def test_changing_voice_while_idle_leaves_no_stale_message_and_start_reachable(
     try:
         app = _fresh_shell(tk_root, geometry)
         panel = app.containers["tts"].winfo_children()[0]
-        sequence = ("kokoro-absent", "omnivoice-absent", "chatterbox-absent", "kokoro-installed", "omnivoice-installed",
+        sequence = ("kokoro-absent", "omnivoice-absent", "omnivoice-no-gpu", "kokoro-installed", "omnivoice-installed",
                     "omnivoice-unchecked", "kokoro-absent", "omnivoice-installed")
         for state in sequence:
             _set_state(panel, *STATES[state])
@@ -190,6 +194,7 @@ def test_changing_voice_while_idle_leaves_no_stale_message_and_start_reachable(
         _settled(tk_root)
         assert _visible_messages(panel) == [], "an Edge voice needs no notice and no setup line"
         assert not any(hasattr(panel, name) for name in REMOVED_QWEN3_WIDGETS), "v0.9.0 P01-C: no Qwen3 control is left"
+        assert not any(hasattr(panel, name) for name in REMOVED_CHATTERBOX_SEAMS), "v0.9.0 P01-D: no Chatterbox seam"
         _assert_on_screen(app, panel, "back on an Edge voice")
     finally:
         _tear_down_shell(tk_root, existing)

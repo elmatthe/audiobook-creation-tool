@@ -79,17 +79,18 @@ def tamar(spoken="tay mar") -> list[dict]:
 
 # --------------------------------------------------------------------------- profiles and the mode table
 
-def test_five_routes_four_engines_and_no_rules_in_profiles():
-    # v0.9.0 P01-C: the qwen3 route and engine went with Qwen3-TTS.
-    assert profiles.ROUTES == ("edge_direct", "edge_folder", "kokoro", "chatterbox", "omnivoice")
-    assert ENGINE_IDS == ("edge", "kokoro", "chatterbox", "omnivoice")
+def test_four_routes_three_engines_and_no_rules_in_profiles():
+    # v0.9.0: the qwen3 route and engine went with Qwen3-TTS (P01-C), the chatterbox ones with Chatterbox Turbo (P01-D).
+    assert profiles.ROUTES == ("edge_direct", "edge_folder", "kokoro", "omnivoice")
+    assert ENGINE_IDS == ("edge", "kokoro", "omnivoice")
     assert {p.engine for p in profiles.PROFILES.values()} == set(ENGINE_IDS)
-    assert set(profiles.PROFILES) == set(profiles.ROUTES) and not hasattr(profiles, "QWEN3")
+    assert set(profiles.PROFILES) == set(profiles.ROUTES)
+    assert not hasattr(profiles, "QWEN3") and not hasattr(profiles, "CHATTERBOX")
     assert profiles.PROFILES["edge_direct"].structure is None
     assert profiles.PROFILES["edge_folder"].structure == RAW_STRUCTURE
-    assert profiles.PROFILES["kokoro"].structure == profiles.PROFILES["chatterbox"].structure == LOCAL_ENGINE_STRUCTURE
+    assert profiles.PROFILES["kokoro"].structure == LOCAL_ENGINE_STRUCTURE
     assert profiles.PROFILES["omnivoice"].structure == HEADING_PARAGRAPH_STRUCTURE
-    assert set(profiles.load_mode_table()) == set(ENGINE_IDS)  # the bundled table has no qwen3 row
+    assert set(profiles.load_mode_table()) == set(ENGINE_IDS)  # the bundled table has no qwen3 or chatterbox row
     assert [r for r, p in profiles.PROFILES.items() if p.phoneme_markup] == ["kokoro"]
     source = Path(profiles.__file__).read_text(encoding="utf-8")
     assert "re.compile" not in source and "finditer" not in source, "profiles select classes; rules live in classes.py"
@@ -103,7 +104,7 @@ def test_the_rollout_baseline_table_is_valid_and_all_native():
 
 @pytest.mark.parametrize("broken", [
     {}, {"version": 2, "modes": {}}, {"version": 1, "modes": {"edge": {}}},
-    {"version": 1, "modes": {e: {c: "native" for c in classes.RULE_CLASSES} for e in ("edge", "kokoro", "chatterbox")}},
+    {"version": 1, "modes": {e: {c: "native" for c in classes.RULE_CLASSES} for e in ("edge", "kokoro")}},
     {"version": 1, "modes": {e: {**{c: "native" for c in classes.RULE_CLASSES}, "CARD": "loud"} for e in ENGINE_IDS}},
     {"version": 1, "modes": {e: {**{c: "native" for c in classes.RULE_CLASSES}, "NOPE": "native"} for e in ENGINE_IDS}},
 ])
@@ -124,23 +125,24 @@ def test_user_mode_overrides_validate_per_engine():
     assert len(effective) == len(ENGINE_IDS) * len(classes.RULE_CLASSES)
 
 
-def test_a_user_file_still_written_for_qwen3_is_read_and_never_fails_a_run(tmp_path):
-    """v0.9.0 P01-C: a user's mode row for the removed qwen3 engine is ignored with a note; a glossary entry that also
-    names it still applies to the engines it names that remain; one naming only qwen3 is skipped with a note."""
-    cells, notes = profiles.parse_user_modes({"version": 1, "modes": {"qwen3": {"CUR": "native"},
+@pytest.mark.parametrize("retired", ["qwen3", "chatterbox"])  # removed in v0.9.0 P01-C and P01-D
+def test_a_user_file_still_written_for_a_removed_engine_is_read_and_never_fails_a_run(retired, tmp_path):
+    """v0.9.0: a user's mode row for a removed engine is ignored with a note; a glossary entry that also names it still
+    applies to the engines it names that remain; one naming only removed engines is skipped with a note."""
+    cells, notes = profiles.parse_user_modes({"version": 1, "modes": {retired: {"CUR": "native"},
                                                                       "kokoro": {"CARD": "expand"}}})
     assert cells == (("kokoro", "CARD", "expand"),)
-    assert notes == ("user mode overrides: qwen3 ignored: unknown engine 'qwen3'",)
-    user = write_user(tmp_path / "u", modes={"version": 1, "modes": {"qwen3": {"CUR": "native"}}},
-                      glossary=[{"id": "t", "written": "Tamar", "spoken": "tay mar", "engines": ["edge", "qwen3"]},
-                                {"id": "old", "written": "Roshar", "spoken": "row shar", "engines": ["qwen3"]}])
+    assert notes == (f"user mode overrides: {retired} ignored: unknown engine '{retired}'",)
+    user = write_user(tmp_path / "u", modes={"version": 1, "modes": {retired: {"CUR": "native"}}},
+                      glossary=[{"id": "t", "written": "Tamar", "spoken": "tay mar", "engines": ["edge", retired]},
+                                {"id": "old", "written": "Roshar", "spoken": "row shar", "engines": [retired]}])
     run = rollout_snapshot(user_dir=user)
     assert run.enabled and len(run.notes) == 2
-    assert any("qwen3 ignored: unknown engine 'qwen3'" in note for note in run.notes)
+    assert any(f"{retired} ignored: unknown engine '{retired}'" in note for note in run.notes)
     assert any("entry old skipped: it names only voice engines this version no longer has" in note for note in run.notes)
     text = "Tamar crossed Roshar."
     assert prepare(text, run, "edge_folder").text == "tay mar crossed Roshar."
-    for route in ("kokoro", "chatterbox", "omnivoice"):
+    for route in ("kokoro", "omnivoice"):
         assert prepare(text, run, route).text == text, route
 
 
@@ -156,7 +158,7 @@ def test_off_reads_nothing_and_unknown_settings_fall_back_to_off(tmp_path):
 def test_v1_reads_validates_and_reports_but_never_raises(tmp_path):
     clean = rollout_snapshot(user_dir=tmp_path / "absent")
     assert clean.enabled and clean.notes == () and clean.glossary == () and clean.user_overrides == ()
-    assert len(clean.cells) == 64 and len(clean.exceptions()) == 64  # 4 engines x 16 classes since v0.9.0 (80 in v0.8.x)
+    assert len(clean.cells) == 48 and len(clean.exceptions()) == 48  # 3 engines x 16 classes (P01-D; 80 in v0.8.x)
     broken = rollout_snapshot(user_dir=write_user(tmp_path / "b", glossary="{broken", modes="[1, 2]"))
     assert broken.enabled and broken.glossary == () and len(broken.notes) == 2
     unreadable_table = build_snapshot(SETTING_V1, user_dir=None, mode_table=tmp_path / "missing.json")
@@ -217,12 +219,11 @@ def test_off_and_v1_native_are_identical_to_the_structure_stage_alone(route, tmp
 
 def test_v1_applies_only_cells_set_to_expand_and_engine_scope(tmp_path):
     user = write_user(tmp_path / "u", glossary=[{"id": "t", "written": "Tamar", "spoken": "tay mar", "engines": ["omnivoice"]}],
-                      modes={"version": 1, "modes": {"chatterbox": {"CUR": "expand"}}})
+                      modes={"version": 1, "modes": {"kokoro": {"CUR": "expand"}}})  # was chatterbox's row until P01-D
     run = rollout_snapshot(user_dir=user)
     text = "Tamar paid $5 in 1999."
-    assert prepare(text, run, "chatterbox").text == "Tamar paid five dollars in 1999."
+    assert prepare(text, run, "kokoro").text == "Tamar paid five dollars in 1999."
     assert prepare(text, run, "omnivoice").text == "tay mar paid $5 in 1999."
-    assert prepare(text, run, "kokoro").text == text
     assert prepare(text, run, "edge_folder").text == text and prepare(text, run, "edge_direct").spoken_source == text
 
 
@@ -230,7 +231,7 @@ def test_kokoro_alone_receives_phoneme_markup(tmp_path):
     entry = [{"id": "a", "written": "Ascended", "spoken": "uh sended", "phonemes": "ɐsˈɛndᵻd"}]
     run = rollout_snapshot(user_dir=write_user(tmp_path / "u", glossary=entry))
     assert prepare("Ascended.", run, "kokoro").text == "[Ascended](/ɐsˈɛndᵻd/)."
-    assert prepare("Ascended.", run, "chatterbox").text == "uh sended."
+    assert prepare("Ascended.", run, "omnivoice").text == "uh sended."  # Chatterbox Turbo's route until v0.9.0 P01-D
 
 
 def test_an_integrity_failure_falls_back_to_the_unchanged_text_with_a_note(tmp_path, monkeypatch):
@@ -338,7 +339,6 @@ def characterization():
 
 
 @pytest.mark.filterwarnings("ignore::DeprecationWarning")
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
 def test_a0_goldens_are_unchanged_with_v1_and_every_cell_native(characterization, monkeypatch, tmp_path):
     """Every route's real entry point now runs the full v1 path (normalize, modes, structure) and still matches A0."""
     native = rollout_snapshot(user_dir=tmp_path / "none")
@@ -353,7 +353,7 @@ def test_mutation_a0_detects_v1_with_cells_expanded(characterization, monkeypatc
     expanded = rollout_snapshot(user_dir=write_user(tmp_path / "u", modes=ALL_EXPAND))
     monkeypatch.setattr(pipeline, "OFF", expanded)
     problems = characterization.check_all()
-    assert {p.split(":")[0] for p in problems} >= {"edge_direct", "edge_folder", "kokoro", "chatterbox"}
+    assert {p.split(":")[0] for p in problems} >= {"edge_direct", "edge_folder", "kokoro"}
 
 
 # --------------------------------------------------------------------------- configuration and the panel
@@ -391,21 +391,19 @@ def test_the_panel_freezes_the_snapshot_and_hands_it_on_only_when_on(tmp_path):
     assert gui.speech_prep_kwargs({"speech_prep": run}) == {"speech_prep": run}
     assert gui.speech_prep_run_lines(OFF) == [] and gui.speech_prep_run_lines(None) == []
     lines = gui.speech_prep_run_lines(run)
-    assert lines[0].startswith("Speech preparation v1 (ruleset 1") and "64 of 64 cells not expanded" in lines[0]
+    assert lines[0].startswith("Speech preparation v1 (ruleset 1") and "48 of 48 cells not expanded" in lines[0]
     assert "glossary ignored" in lines[1]
     assert gui.SPEECH_USER_DIR.parts[-2:] == ("runtime-data", "speech")
 
 
 @pytest.mark.parametrize("helper, engine_name", [("convert_with_kokoro", "kokoro_file_to_mp3"),
-                                                 ("convert_with_chatterbox", "chatterbox_file_to_mp3"),
                                                  ("convert_with_omnivoice", "omnivoice_file_to_mp3")])
 def test_local_engine_helpers_pass_the_snapshot_only_when_on(helper, engine_name, tmp_path, monkeypatch):
     import importlib
 
     from tts import epub2tts_gui as gui
 
-    module = {"kokoro_file_to_mp3": "tts.kokoro_synth", "chatterbox_file_to_mp3": "tts.chatterbox_synth",
-              "omnivoice_file_to_mp3": "tts.omnivoice_synth"}[engine_name]
+    module = {"kokoro_file_to_mp3": "tts.kokoro_synth", "omnivoice_file_to_mp3": "tts.omnivoice_synth"}[engine_name]
     seen: list[dict] = []
 
     def engine(text_path, output_path, **kwargs):
@@ -502,7 +500,7 @@ def test_engine_modules_hold_no_normalization_rules():
     import ast
 
     tts_dir = Path(local_synthesis.__file__).parent
-    for name in ("kokoro_synth.py", "chatterbox_synth.py", "omnivoice_synth.py", "local_synthesis.py",
+    for name in ("kokoro_synth.py", "omnivoice_synth.py", "local_synthesis.py",
                  "batch_convert.py",
                  "epub2tts_edge/epub2tts_edge.py", "epub2tts_gui.py"):
         tree = ast.parse((tts_dir / name).read_text(encoding="utf-8"))

@@ -24,6 +24,11 @@ still hold their places in the shuffle and the seed sequence (``A4_ROUTES``), an
 the owner's G1 verdicts carry (31-45 were Qwen3-TTS's), so every retained pair keeps its clip names, seed and number. The
 ``asr`` command went too: it ran the Qwen3 evaluation harness's Whisper, which was removed with it (``report`` still reads
 an ``asr.json`` an earlier run left).
+
+v0.9.0 P01-D: the third route, Chatterbox Turbo (``chatterbox``, voice ``chatterbox-female-1``), went the same way with
+that engine: its pairs keep their places in the shuffle and the seed sequence, and its comparisons (1-15) their
+numbers, so the retained Edge and Kokoro pairs are unchanged. Its structural-colon impact label, the per-pair seeding
+only it needed and its G2 recording went with it.
 """
 
 from __future__ import annotations
@@ -59,10 +64,11 @@ END_SILENCE_MS = 400
 SAMPLE_RATE_CHECK = (8000, 48000)
 
 #: One representative voice per engine (decision D13): each engine's default/first approved row.
-VOICES = {"edge_direct": "en-US-SteffanNeural", "kokoro": "af_heart", "chatterbox": "chatterbox-female-1"}
+VOICES = {"edge_direct": "en-US-SteffanNeural", "kokoro": "af_heart"}
 ROUTE_ENGINE = {route: profiles.PROFILES[route].engine for route in VOICES}
-#: The routes of the A4 plan as issued, in plan order. ``qwen3`` (Qwen3-TTS) is no longer a route, but every class made a
-#: pair for it, so it keeps its places in the shuffle and the seed sequence; no pair is planned for it.
+#: The routes of the A4 plan as issued, in plan order. ``chatterbox`` (Chatterbox Turbo) and ``qwen3`` (Qwen3-TTS) are
+#: no longer routes, but every class made a pair for each, so they keep their places in the shuffle and the seed
+#: sequence; no pair is planned for them.
 A4_ROUTES = ("edge_direct", "kokoro", "chatterbox", "qwen3")
 RETIRED_A4_ROUTES = tuple(route for route in A4_ROUTES if route not in VOICES)
 
@@ -95,22 +101,18 @@ IMPACT = {
     "TIME": (["pronunciation"], APPROVED_DS + ": 'before 7:15' was read natively"),
     "DEC": (["pronunciation"], APPROVED_DS + ": '2.5 degrees' was read natively"),
 }
-CHATTERBOX_COLON = ("Chatterbox structural-colon patch, Decisions 2026-09-21 iterations 5/6: times and ratios judged "
-                    "'B PASS natively with the patch'")
 
 
-def impact(route: str, cls: str) -> dict:
+def impact(cls: str) -> dict:
+    # Chatterbox Turbo's TIME and RATIO pairs also carried its structural-colon patch evidence until v0.9.0 P01-D.
     labels, evidence = IMPACT.get(cls, ([], ""))
     labels = list(labels)
-    if route == "chatterbox" and cls in ("TIME", "RATIO"):
-        labels = sorted(set(labels) | {"pronunciation", "pacing"})
-        evidence = "; ".join(e for e in (evidence, CHATTERBOX_COLON) if e)
     return {"affects_previously_approved": labels or ["none"], "evidence": evidence or "no approved recording contains it"}
 
 
 #: The A4 baseline: every cell native (the rollout table A4 was planned against), whatever production ships today. A
 #: snapshot's cells name every engine the mode table knows, so the table covers them all (v0.8.0 added OmniVoice, for
-#: which A4 plans no pair); only the A4 routes above are ever paired, so the retained 45 pairs are unchanged.
+#: which A4 plans no pair); only the A4 routes above are ever paired, so the retained 30 pairs are unchanged.
 A4_BASE_TABLE = {engine: {c: "native" for c in classes.RULE_CLASSES} for engine in profiles.ENGINE_IDS}
 
 
@@ -152,7 +154,7 @@ def build_plan() -> dict:
                 "edits": [{"source_start": e.source_start, "source_end": e.source_end, "original": e.original,
                            "spoken": e.spoken, "rule": e.rule_id} for e in edits],
                 "ambiguous_left_unchanged": [{"text": t.text, "reason": t.reason} for t in b.normalized.ambiguities],
-                "integrity_proof": proof, **impact(route, cls)})
+                "integrity_proof": proof, **impact(cls)})
     clips = [(key, side) for key in keys for side in ("A", "B")]
     order = list(range(len(clips)))
     random.Random(SHUFFLE_SEED).shuffle(order)
@@ -224,20 +226,8 @@ def _local_preset(voice_id: str) -> dict:
     return next(v for v in REGISTRY if v.voice_id == voice_id).timing_preset
 
 
-def _seed_everything(seed: int) -> None:
-    import numpy as np
-
-    random.seed(seed)
-    np.random.seed(seed)
-    with contextlib.suppress(ImportError):
-        import torch
-
-        torch.manual_seed(seed)
-        if torch.cuda.is_available():
-            torch.cuda.manual_seed_all(seed)
-
-
-def synthesize(route: str, voice: str, source_text: str, snapshot, out_wav: Path, seed: int, log) -> None:
+def synthesize(route: str, voice: str, source_text: str, snapshot, out_wav: Path, log) -> None:
+    # Until v0.9.0 P01-D this also took the pair's seed, which only Chatterbox Turbo's sampling used.
     import numpy as np
     import soundfile as sf
 
@@ -270,13 +260,6 @@ def synthesize(route: str, voice: str, source_text: str, snapshot, out_wav: Path
                 ks.kokoro_file_to_mp3(str(src), str(out_wav), voice, speed=float(preset["kokoro_speed"]),
                                       end_silence_ms=END_SILENCE_MS, chunk_pause_ms=int(preset["paragraphpause"]), log=log,
                                       **kwargs)
-        elif route == "chatterbox":
-            from tts import chatterbox_synth as cb
-
-            _seed_everything(seed)  # A and B of one pair share a seed; production stays unseeded
-            with _patched(cb, "_export_mp3", to_wav):
-                cb.chatterbox_file_to_mp3(str(src), str(out_wav), voice, end_silence_ms=END_SILENCE_MS,
-                                          chunk_pause_ms=int(preset["paragraphpause"]), log=log, **kwargs)
         else:
             raise ValueError(route)
 
@@ -322,7 +305,7 @@ def generate(routes: list[str] | None = None) -> int:
             partial = target.with_suffix(".partial.wav")
             try:
                 with contextlib.redirect_stdout(log_file):
-                    synthesize(pair["route"], pair["voice"], pair["source"], snapshot, partial, pair["seed"], log)
+                    synthesize(pair["route"], pair["voice"], pair["source"], snapshot, partial, log)
                 partial.replace(target)
                 state[name] = identity
                 write_json(state_path, state)
@@ -425,7 +408,7 @@ def report() -> int:
     return 1 if failing else 0
 
 
-ENGINE_NAMES = {"edge_direct": "Edge (Steffan)", "kokoro": "Kokoro (Heart)", "chatterbox": "Chatterbox (Female 1)"}
+ENGINE_NAMES = {"edge_direct": "Edge (Steffan)", "kokoro": "Kokoro (Heart)"}
 
 
 def review_sheet(manifest: dict) -> str:
@@ -487,12 +470,13 @@ def verdict_table(manifest: dict) -> str:
 
 ORDERED = OUT / "listen-ordered"
 ORDERED_MAPPING = "ordered-mapping.json"
-ENGINE_ORDER = ("chatterbox", "kokoro", "edge_direct")
-ENGINE_SHORT = {"chatterbox": "Chatterbox", "kokoro": "Kokoro", "edge_direct": "Edge"}
+ENGINE_ORDER = ("kokoro", "edge_direct")
+ENGINE_SHORT = {"kokoro": "Kokoro", "edge_direct": "Edge"}
 CLASS_ORDER = tuple(sorted(SNIPPETS))
 #: The number of each engine block's first comparison, as the owner listened and as the G1 verdicts record them. The
-#: block 31-45 was Qwen3-TTS's (removed in v0.9.0 P01-C); the numbers are kept so a retained comparison never changes.
-BLOCK_START = {"chatterbox": 1, "kokoro": 16, "edge_direct": 46}
+#: block 1-15 was Chatterbox Turbo's (removed in v0.9.0 P01-D) and 31-45 Qwen3-TTS's (removed in P01-C); the numbers are
+#: kept so a retained comparison never changes.
+BLOCK_START = {"kokoro": 16, "edge_direct": 46}
 
 
 def listening_order(pair: dict) -> tuple[str, str]:
@@ -655,7 +639,8 @@ def ordered_review_sheet(plan: dict, rows: list[dict]) -> str:
 
 G2 = OUT.parent / "g2"
 G2_BITRATE = "192k"  # the panel's default
-G2_FILES = {"edge_direct": "1-Edge-Steffan.mp3", "kokoro": "2-Kokoro-Heart.mp3", "chatterbox": "3-Chatterbox-Female-1.mp3"}
+#: "3-Chatterbox-Female-1.mp3" was Chatterbox Turbo's until v0.9.0 P01-D ("4-Qwen3-Aiden.mp3" Qwen3-TTS's until P01-C).
+G2_FILES = {"edge_direct": "1-Edge-Steffan.mp3", "kokoro": "2-Kokoro-Heart.mp3"}
 G2_PASSAGE = """Title: The Harbor Light
 Author: A. Keeper
 
@@ -726,10 +711,6 @@ def g2() -> int:
                         from tts import kokoro_synth as ks
 
                         ks.kokoro_file_to_mp3(str(src), str(target), voice, speed=float(preset["kokoro_speed"]), **common)
-                    elif route == "chatterbox":
-                        from tts import chatterbox_synth as cb
-
-                        cb.chatterbox_file_to_mp3(str(src), str(target), voice, **common)
                     else:
                         raise ValueError(route)
             audio = AudioSegment.from_file(str(target))
@@ -755,14 +736,13 @@ def g2() -> int:
 
 def g2_review_sheet(results: dict) -> str:
     lines = ["# G2 listening: the A5 speech preparation in real narration", "",
-             "Three recordings of the same ~3-minute passage (`passage.txt`), one per engine, made exactly as the app makes an "
+             "Two recordings of the same ~3-minute passage (`passage.txt`), one per engine, made exactly as the app makes an "
              "audiobook today with speech preparation on (the settings are in `settings.json`; what each engine was given is in "
              "`prepared/`). The silence at the very end is the app's normal end-of-book pause.", "",
              "Please listen to each one through and note anything about:", "",
              "* pronunciation of numbers, money, dates, times, titles and units",
              "* pacing and pauses: sentences, paragraphs, the two chapter headings",
              "* missing, repeated or invented words",
-             "* Chatterbox: the colons (`She had one rule: never...`, `a brass plate: it listed...`, the times and `3:1`)",
              "* anything that sounds worse than before speech preparation", "",
              "Items deliberately left as written (no rule can be sure of them): `1999 was a quiet year`, `24/7`, `John 3:16`, "
              "`Section 3.5`, `an alarm for 1:30`, `1 1/2 sacks` (\"sacks\" is not in the unit/count list), the web address. "
@@ -791,7 +771,7 @@ def edge_smoke() -> int:
     for entry in (v for v in REGISTRY if v.backend == "edge"):
         target = EDGE_SMOKE_DIR / f"{entry.voice_id}.wav"
         try:
-            synthesize("edge_direct", entry.voice_id, EDGE_SMOKE_SENTENCE, None, target, 0, print)
+            synthesize("edge_direct", entry.voice_id, EDGE_SMOKE_SENTENCE, None, target, print)
             check = audio_check(target, EDGE_SMOKE_SENTENCE)
         except Exception as exc:  # noqa: BLE001 - every voice is reported
             check = {"pass": False, "problems": [f"{type(exc).__name__}: {exc}"]}

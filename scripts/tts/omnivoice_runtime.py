@@ -25,7 +25,7 @@ OmniVoice - <Voice>.wav``, used whole -- never cropped again -- with the owner-w
 (owner decision 2026-11-13; it replaced the Phase 2 derived excerpts). Each recording is pinned here by SHA-256 and
 listed, with its format, exact frame count and transcript, in ``tts/data/clone_references.json``
 (``tts/clone_references``). A reference is at most 10.000 s, except the one owner-approved, hash-bound Male 1 recording
-(:data:`DURATION_EXCEPTIONS`). The recordings are only ever read; the Chatterbox clones have their own.
+(:data:`DURATION_EXCEPTIONS`). The recordings are only ever read.
 
 Nothing here installs anything. The optional installer (``tts.omnivoice_setup``, plan Phase 3) places the environment
 and the model, calls :func:`verify_model_files`, proves the engine loads, and only then writes the install receipt
@@ -105,7 +105,7 @@ class OmniVoiceVoice:
 
 #: Plan section 3: six new, distinct stable ids. Owner decision 2026-11-13: each is cloned from its own owner-curated
 #: recording (44.1 kHz mono 16-bit) with its owner-written transcript, both pinned here by SHA-256 (so neither can change
-#: by editing the reference list alone); the Chatterbox recordings are other files.
+#: by editing the reference list alone).
 OMNIVOICE_VOICES: tuple[OmniVoiceVoice, ...] = (
     OmniVoiceVoice("omnivoice-female-1", "Female-1",
                    reference_sha256="438329e6c39917b55a6833b0a1244c7375bf17a61580c3dc07b6098743d13249",

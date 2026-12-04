@@ -2,16 +2,14 @@
 
 Writes to files/test-for-manual-listen-elmatthe/<backend>_<voice_id>.mp3.
 Dev/QA helper — never imported by the app. Edge samples need network; Kokoro
-samples need the local model (~300 MB); Chatterbox samples need the local
-package, the local model and the maintainer's reference recordings, which exist
-on one machine only. A missing dependency fails that voice's row and the run
+samples need the local model (~300 MB); OmniVoice samples need its installed
+engine and model. A missing dependency fails that voice's row and the run
 continues — the application itself is unaffected either way.
 
 Usage:
     python generate_voice_samples.py                 # every registered voice
     python generate_voice_samples.py Jenny           # only voices matching "Jenny"
     python generate_voice_samples.py Jenny Michelle  # any voice matching either
-    python generate_voice_samples.py --chatterbox-eval   # the four eval WAVs
     python generate_voice_samples.py --final-acceptance  # v0.6.5 Phase 8 evidence
 
 Filters are case-insensitive substrings matched against the voice_id and the
@@ -19,16 +17,9 @@ display label — handy after adding a voice, so one new sample can be produced
 without re-synthesizing (and overwriting) the existing set.
 
 Filters, here and with ``--quality-suite`` or ``--final-acceptance``, are checked before anything runs (macOS P4C): a
-filter that names a voice this platform does not offer -- on a Mac any Chatterbox voice, also through a shared
-word such as "Female 1" -- refuses the whole request with exit status 2, and filters that select no voice exit 1. In
-neither case is anything synthesised or written.
-
-``--chatterbox-eval`` is a separate, deliberately opt-in mode (v0.6.1 Plan 4
-Phase 9). It ignores the registry — no Chatterbox voice is registered until a
-human has listened — and instead renders one WAV per maintainer-supplied
-reference recording, for exactly that listening decision. It is gated behind its
-own flag because it is expensive: it loads a ~3.9 GiB local model and clones four
-voices, which an ordinary sample refresh must never trigger by accident.
+filter that names a voice this platform does not offer refuses the whole request with exit status 2, and filters that
+select no voice exit 1. In neither case is anything synthesised or written. (The Chatterbox Turbo listening-evaluation
+modes, ``--chatterbox-eval`` and ``--chatterbox-candidates``, went with that engine in v0.9.0 P01-D.)
 """
 from __future__ import annotations
 
@@ -36,7 +27,6 @@ import argparse
 import json
 import sys
 import time
-import wave
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -53,41 +43,9 @@ SAMPLE_TEXT = (
     "This is a short sample of this voice reading two sentences aloud."
 )
 
-# --------------------------------------------------------------------------- #
-# Chatterbox listening evaluation (v0.6.1 Plan 4 Phase 9)
-# --------------------------------------------------------------------------- #
-#: The maintainer-approved evaluation sentence, identical for all four outputs.
-#: Every voice reads the same words so the comparison is about the voice.
-CHATTERBOX_EVAL_TEXT = (
-    "Welcome to the audiobook creation tool. This is a sample test evaluating "
-    "Chatterbox for clarity, pacing, and emotional depth."
-)
-
-#: The closed set, in reporting order. Four references in, four outputs out —
-#: no fifth speaker, no variants, no parameter sweep.
-CHATTERBOX_EVAL_VOICE_IDS: tuple[str, ...] = (
-    "chatterbox-female-1",
-    "chatterbox-female-2",
-    "chatterbox-male-1",
-    "chatterbox-male-2",
-)
-
-#: A subfolder of the existing manual-listen folder, which .gitignore already
-#: covers — so the audio cannot reach the repository.
-CHATTERBOX_EVAL_SUBDIR = "chatterbox-eval"
-
-
 def _out_dir() -> Path:
     d = paths.REPO_ROOT / "files" / "test-for-manual-listen-elmatthe"
     d.mkdir(parents=True, exist_ok=True)
-    return d
-
-
-def _chatterbox_eval_dir(create: bool = True) -> Path:
-    """Where the four evaluation WAVs go — inside the already-ignored parent."""
-    d = _out_dir() / CHATTERBOX_EVAL_SUBDIR
-    if create:
-        d.mkdir(parents=True, exist_ok=True)
     return d
 
 
@@ -125,8 +83,8 @@ def _explicit_selection(patterns: list[str], log: Callable[[str], None] = print)
     ``--quality-suite`` and ``--final-acceptance`` (P4C independent-review remediation).
 
     * No patterns: every voice this platform offers, as before.
-    * A pattern that names a voice this platform does not offer (on a Mac, any Chatterbox voice): each such
-      voice is reported and the whole request is refused, status 2 -- also when other patterns, or the same pattern,
+    * A pattern that names a voice this platform does not offer (on a Mac, a Chatterbox voice until v0.9.0 P01-D): each
+      such voice is reported and the whole request is refused, status 2 -- also when other patterns, or the same pattern,
       name offered voices. A request is never narrowed to its offered part and reported as a success.
     * Patterns that select no voice: status 1, never an empty "0/0" success.
     """
@@ -160,39 +118,6 @@ def _synthesize_for_voice(v, text: str, dest: Path, log: Callable[[str], None] =
         from tts.kokoro_synth import synthesize_text_to_mp3
 
         synthesize_text_to_mp3(text, str(dest), voice_id=v.voice_id)
-    elif v.backend == "chatterbox":
-        from tts.chatterbox_synth import CHATTERBOX_MAX_CHUNK_CHARS
-
-        if len(text) > CHATTERBOX_MAX_CHUNK_CHARS:
-            # synthesize_text_to_mp3 below is a single model.generate() call
-            # with no chunking — correct only for a short one-shot sample
-            # (its one caller before this harness was the fixed, short
-            # SAMPLE_TEXT). Text past the chunk ceiling must go through the
-            # real chunked production path instead, or the model silently
-            # returns a few hundred milliseconds of near-silent audio with
-            # no error (discovered running this harness's own sustained/
-            # longer corpus items — a harness bug, not a production one:
-            # nothing production-side ever called the single-shot function
-            # with long text).
-            import tempfile
-
-            from tts.chatterbox_synth import chatterbox_file_to_mp3
-
-            with tempfile.NamedTemporaryFile(
-                mode="w", suffix=".txt", delete=False, encoding="utf-8",
-            ) as tmp:
-                tmp.write(text)
-                tmp_path = tmp.name
-            try:
-                chatterbox_file_to_mp3(tmp_path, str(dest), voice_id=v.voice_id, log=log)
-            finally:
-                Path(tmp_path).unlink(missing_ok=True)
-        else:
-            from tts.chatterbox_synth import (
-                synthesize_text_to_mp3 as chatterbox_text_to_mp3,
-            )
-
-            chatterbox_text_to_mp3(text, str(dest), voice_id=v.voice_id, log=log)
     elif v.backend == "omnivoice":
         _synthesize_omnivoice(v, text, dest, log)
     elif v.backend == "edge":
@@ -245,324 +170,6 @@ def _synthesize_omnivoice(v, text: str, dest: Path, log: Callable[[str], None] =
         source.unlink(missing_ok=True)
 
 
-@dataclass
-class ChatterboxEvalResult:
-    """One row of the Phase 9 listening table — success or failure, never dropped."""
-
-    voice_id: str
-    label: str
-    source_path: str = ""
-    source_sha256: str = ""
-    derivative_path: str = ""
-    conditional_path: str = ""
-    conditional_state: str = "not reached"
-    output_path: str = ""
-    device: str = ""
-    parameters: dict = field(default_factory=dict)
-    audio_seconds: float | None = None
-    wall_seconds: float | None = None
-    rtf: float | None = None
-    ok: bool = False
-    detail: str = ""
-
-
-def _wav_seconds(path: Path) -> float:
-    """Read the duration back off the written file rather than trusting the model."""
-    with wave.open(str(path), "rb") as handle:
-        frames = handle.getnframes()
-        if frames == 0:
-            raise ValueError(f"{path.name} contains no audio frames")
-        return frames / float(handle.getframerate())
-
-
-def _format_parameters(parameters: dict) -> str:
-    """One cell's worth of what was actually used. No pipes — it lives in a table."""
-    reference = parameters.get("reference", {})
-    generation = parameters.get("generation") or {}
-    rendered = ", ".join(f"{k}={v}" for k, v in generation.items()) or "engine defaults"
-    return (
-        f"{parameters.get('model', '?')}; "
-        f"ref {reference.get('window_seconds', '?')}s "
-        f"{reference.get('window_position', '?')} mono "
-        f"{reference.get('sample_rate', '?')} Hz; {rendered}"
-    )
-
-
-def run_chatterbox_evaluation(
-    log: Callable[[str], None] = print,
-    device: str | None = None,
-) -> list[ChatterboxEvalResult]:
-    """Render exactly one evaluation WAV per approved reference recording.
-
-    Two stages, deliberately separate. **First** every source is proved — hash
-    verified and its conditioning derivative prepared — and a single failure there
-    is a hard stop that generates nothing at all, because a mismatched or missing
-    recording invalidates the comparison the maintainer is about to make. **Then**
-    the four voices are synthesized; a failure at that point is recorded as a FAIL
-    row and the remaining voices continue, so the table always has four rows.
-
-    Nothing here decides anything. It produces evidence and stops.
-    """
-    from tts import chatterbox_synth as cbx
-
-    resolved_device = device or cbx.select_device()
-    # The HISTORICAL Phase 9 contract, not current production. The four approved
-    # listening WAVs were rendered before the Phase 12 tuning existed, so this
-    # command must keep reproducing them at that temperature; ordinary samples
-    # (``generate`` below) follow current production instead. Reporting the values
-    # actually used beats reporting the wheel's defaults, which production no
-    # longer matches.
-    try:
-        generation = cbx.phase9_evaluation_params()
-    except Exception as exc:  # engine absent, or the seam moved
-        log(f"Could not read the evaluation generation parameters: {exc!r}")
-        generation = {}
-    parameters = {
-        "package": cbx.PACKAGE_REQUIREMENT,
-        "model": cbx.MODEL_REPO_ID,
-        "device": resolved_device,
-        "reference": cbx.derivative_spec(),
-        "generation": generation,
-    }
-
-    results = [
-        ChatterboxEvalResult(
-            voice_id=voice_id,
-            label=cbx.REFERENCE_VOICES[voice_id].label,
-            source_sha256=cbx.REFERENCE_VOICES[voice_id].source_sha256,
-            device=resolved_device,
-            parameters=parameters,
-        )
-        for voice_id in CHATTERBOX_EVAL_VOICE_IDS
-    ]
-
-    # --- stage one: prove all four sources before generating any audio ------- #
-    stopped = ""
-    for result in results:
-        if stopped:
-            result.detail = f"Not attempted — evaluation stopped at {stopped}."
-            continue
-        try:
-            source = cbx.resolve_reference(result.voice_id)
-            derivative = cbx.prepare_reference_clip(result.voice_id, log=log)
-        except Exception as exc:
-            result.detail = str(exc)
-            stopped = result.voice_id
-            log(f"HARD STOP {result.label}: {exc}")
-            continue
-        cached = cbx.conditionals_path(result.voice_id, result.source_sha256)
-        result.source_path = str(source)
-        result.derivative_path = str(derivative)
-        result.conditional_path = str(cached)
-        result.conditional_state = "reused" if cached.is_file() else "computed"
-
-    if stopped:
-        log("Reference verification failed — no audio was generated. "
-            "Every row below is reported.")
-        return results
-
-    # --- stage two: exactly one generation per voice ------------------------ #
-    out_dir = _chatterbox_eval_dir()
-    for result in results:
-        dest = out_dir / f"{result.voice_id}.wav"
-        result.output_path = str(dest)
-        log(f"Chatterbox evaluation: {result.label} -> {dest.name}")
-        started = time.perf_counter()
-        try:
-            cbx.synthesize_text_to_wav(
-                CHATTERBOX_EVAL_TEXT, str(dest), result.voice_id,
-                log=log, device=resolved_device,
-                generation=generation or None,
-            )
-            result.wall_seconds = time.perf_counter() - started
-            result.audio_seconds = _wav_seconds(dest)
-            result.rtf = result.wall_seconds / result.audio_seconds
-            result.ok = True
-            result.detail = "OK"
-        except Exception as exc:
-            # Reported, never retried: a second attempt with different settings
-            # would make the listening comparison meaningless.
-            result.wall_seconds = time.perf_counter() - started
-            result.detail = str(exc) or repr(exc)
-            log(f"FAIL {result.label}: {exc!r}")
-
-    return results
-
-
-def format_chatterbox_table(results: list[ChatterboxEvalResult]) -> str:
-    """The four-row Markdown summary the maintainer listens against."""
-    lines = [
-        "| Voice | Reference source | Output path | Duration | Parameters | Result |",
-        "|---|---|---|---|---|---|",
-    ]
-    for r in results:
-        source = Path(r.source_path).name if r.source_path else "—"
-        output = r.output_path or "—"
-        duration = f"{r.audio_seconds:.2f} s" if r.audio_seconds is not None else "—"
-        verdict = "OK" if r.ok else f"FAIL — {r.detail}"
-        lines.append(
-            f"| {r.voice_id} | {source} | {output} | {duration} | "
-            f"{_format_parameters(r.parameters)} | {verdict} |"
-        )
-    return "\n".join(lines)
-
-
-def _report_chatterbox_evaluation(results: list[ChatterboxEvalResult],
-                                  log: Callable[[str], None] = print) -> int:
-    log("")
-    log(format_chatterbox_table(results))
-    log("")
-    for r in results:
-        wall = f"{r.wall_seconds:.2f} s" if r.wall_seconds is not None else "—"
-        audio = f"{r.audio_seconds:.2f} s" if r.audio_seconds is not None else "—"
-        rtf = f"{r.rtf:.3f}" if r.rtf is not None else "—"
-        log(f"{r.voice_id}: wall {wall}, audio {audio}, RTF {rtf}, "
-            f"conditional {r.conditional_state}")
-    ok = sum(1 for r in results if r.ok)
-    log("")
-    log(f"Successes: {ok}   Failures: {len(results) - ok}   "
-        f"Device: {results[0].device if results else 'unknown'}")
-    log("Listening decision belongs to the maintainer. Nothing was registered.")
-    return 0 if ok == len(results) else 1
-
-
-# --------------------------------------------------------------------------- #
-# Chatterbox candidate evaluation (v0.6.5 Phase 2 — plan Sections 4/5)
-# --------------------------------------------------------------------------- #
-#: Same evaluation sentence as the historical four-voice command, so the
-#: maintainer compares candidates against the same reference recording used
-#: for the four already-approved voices, not a different one.
-CHATTERBOX_CANDIDATE_TEXT = CHATTERBOX_EVAL_TEXT
-
-#: Still-pending candidates only (plan Section 3), not merged with
-#: CHATTERBOX_EVAL_VOICE_IDS. A `NO` from the maintainer leaves a voice_id
-#: here forever; there is no automatic substitute (plan Section 5). Empty:
-#: both Male-3 and Male-4 were approved 2026-09-20 and removed from this
-#: tuple — both are now registered production voices (voice_registry.VOICES,
-#: chatterbox_synth.REFERENCE_VOICES), not candidates. Left in place, empty,
-#: for whatever future candidate a later phase introduces.
-CHATTERBOX_CANDIDATE_VOICE_IDS: tuple[str, ...] = ()
-
-#: A separate subfolder from CHATTERBOX_EVAL_SUBDIR — candidates are not the
-#: historical evaluation and must not be mistaken for it or overwrite it.
-CHATTERBOX_CANDIDATE_SUBDIR = "chatterbox-candidates"
-
-
-def _chatterbox_candidate_dir(create: bool = True) -> Path:
-    d = _out_dir() / CHATTERBOX_CANDIDATE_SUBDIR
-    if create:
-        d.mkdir(parents=True, exist_ok=True)
-    return d
-
-
-def run_chatterbox_candidate_evaluation(
-    log: Callable[[str], None] = print,
-    device: str | None = None,
-) -> list[ChatterboxEvalResult]:
-    """Render one evaluation WAV per Male-3/Male-4 candidate (plan Sections 4/5).
-
-    Deliberately **not** a variant of ``run_chatterbox_evaluation`` — that
-    function's four-voice, Phase-9-temperature contract must stay exactly
-    reproducible, untouched by anything this function does. The two
-    differences from it, both required by the plan: **current production**
-    generation settings (``generation_params()``, not the historical Phase 9
-    temperature — Section 5), and a separate closed pair of candidate voice
-    ids that never appear in ``voice_registry.VOICES`` unless and until the
-    maintainer approves one (Section 5's manual gate; no GUI registry change
-    before that).
-
-    Same two-stage shape as the historical evaluation: sources are proved
-    (hash-verified, derivative prepared) before anything is generated, and a
-    generation failure is recorded as a FAIL row rather than stopping the
-    other candidate.
-    """
-    from tts import chatterbox_synth as cbx
-
-    resolved_device = device or cbx.select_device()
-    generation = cbx.generation_params()
-    parameters = {
-        "package": cbx.PACKAGE_REQUIREMENT,
-        "model": cbx.MODEL_REPO_ID,
-        "device": resolved_device,
-        "reference": cbx.derivative_spec(),
-        "generation": generation,
-    }
-
-    results = [
-        ChatterboxEvalResult(
-            voice_id=voice_id,
-            label=cbx.get_reference_voice(voice_id).label,
-            source_sha256=cbx.get_reference_voice(voice_id).source_sha256,
-            device=resolved_device,
-            parameters=parameters,
-        )
-        for voice_id in CHATTERBOX_CANDIDATE_VOICE_IDS
-    ]
-
-    # --- stage one: prove both sources before generating any audio ---------- #
-    for result in results:
-        try:
-            source = cbx.resolve_reference(result.voice_id)
-            derivative = cbx.prepare_reference_clip(result.voice_id, log=log)
-        except Exception as exc:
-            result.detail = str(exc)
-            log(f"Setup required for {result.label}: {exc}")
-            continue
-        cached = cbx.conditionals_path(result.voice_id, result.source_sha256)
-        result.source_path = str(source)
-        result.derivative_path = str(derivative)
-        result.conditional_path = str(cached)
-        result.conditional_state = "reused" if cached.is_file() else "computed"
-
-    # --- stage two: one generation per candidate whose source proved out ---- #
-    out_dir = _chatterbox_candidate_dir()
-    for result in results:
-        if not result.source_path:
-            result.detail = result.detail or "Setup required — see above."
-            continue
-        dest = out_dir / f"{result.voice_id}.wav"
-        result.output_path = str(dest)
-        log(f"Chatterbox candidate: {result.label} -> {dest.name}")
-        started = time.perf_counter()
-        try:
-            cbx.synthesize_text_to_wav(
-                CHATTERBOX_CANDIDATE_TEXT, str(dest), result.voice_id,
-                log=log, device=resolved_device, generation=generation,
-            )
-            result.wall_seconds = time.perf_counter() - started
-            result.audio_seconds = _wav_seconds(dest)
-            result.rtf = result.wall_seconds / result.audio_seconds
-            result.ok = True
-            result.detail = "OK"
-        except Exception as exc:
-            result.wall_seconds = time.perf_counter() - started
-            result.detail = str(exc) or repr(exc)
-            log(f"FAIL {result.label}: {exc!r}")
-
-    return results
-
-
-def _report_chatterbox_candidate_evaluation(
-    results: list[ChatterboxEvalResult], log: Callable[[str], None] = print,
-) -> int:
-    log("")
-    log(format_chatterbox_table(results))
-    log("")
-    for r in results:
-        wall = f"{r.wall_seconds:.2f} s" if r.wall_seconds is not None else "—"
-        audio = f"{r.audio_seconds:.2f} s" if r.audio_seconds is not None else "—"
-        rtf = f"{r.rtf:.3f}" if r.rtf is not None else "—"
-        log(f"{r.voice_id}: wall {wall}, audio {audio}, RTF {rtf}, "
-            f"conditional {r.conditional_state}")
-    ok = sum(1 for r in results if r.ok)
-    log("")
-    log(f"Successes: {ok}   Failures: {len(results) - ok}   "
-        f"Device: {results[0].device if results else 'unknown'}")
-    log("Approval decision belongs to the maintainer, per voice, by listening "
-        "(plan Section 5). Nothing was registered in voice_registry.VOICES.")
-    return 0 if ok == len(results) else 1
-
-
 # --------------------------------------------------------------------------- #
 # Quality suite (v0.6.5 Phase 1 — plan Section 8)
 # --------------------------------------------------------------------------- #
@@ -574,8 +181,9 @@ REPRESENTATIVE_VOICE_IDS: frozenset[str] = frozenset({
     "en-US-JennyNeural",
     "af_heart",
     "am_michael",
-    "chatterbox-female-1",
-    "chatterbox-male-1",
+    # The cloned engine's two (Chatterbox Turbo's female-1/male-1 until v0.9.0 P01-D removed that engine).
+    "omnivoice-female-1",
+    "omnivoice-male-1",
 })
 
 
@@ -659,10 +267,10 @@ def _run_quality_sample(
     log: Callable[[str], None], rows: list[QualitySample], out_root: Path,
 ) -> QualitySample:
     """Run one synthesis call, measure it, and record the row — success or
-    failure, never dropped (mirrors ``ChatterboxEvalResult``'s contract).
+    failure, never dropped.
 
     Appends to ``rows`` and rewrites the manifest immediately, so a long
-    run interrupted partway (Chatterbox's sustained/longer samples can take
+    run interrupted partway (a local engine's sustained/longer samples can take
     tens of minutes) still leaves every sample completed so far as evidence
     instead of losing it to a manifest written only at the very end."""
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -769,7 +377,7 @@ def run_quality_suite(patterns: list[str], log: Callable[[str], None] = print) -
     from tts import batch_convert
     from tts import quality_corpus as qc
 
-    # chatterbox_file_to_mp3's default logging prints a unicode arrow; a
+    # A local engine's default logging may print a unicode arrow; a
     # non-UTF-8 Windows console (cp1252) raises UnicodeEncodeError on it
     # otherwise. Harness-side only — production callers supply their own
     # log sink (a GUI queue), so this never touches production code.
@@ -881,7 +489,7 @@ def _report_quality_suite(rows: list[QualitySample], out_root: Path,
 FINAL_STRESS_VOICE_IDS: tuple[str, ...] = (
     "en-US-SteffanNeural",
     "af_heart",
-    "chatterbox-male-1",
+    "omnivoice-male-1",  # the cloned engine's (Chatterbox Turbo's male-1 until v0.9.0 P01-D)
 )
 
 #: Local-only evidence; files/dev-work/ is repository-wide gitignored.
@@ -930,20 +538,17 @@ def _file_sha256(path: Path) -> str:
 
 
 def protected_reference_state() -> dict[str, dict]:
-    """Every production Chatterbox voice's protected reference recording:
-    where it is, its registered hash, and its hash and mtime right now."""
-    from tts import chatterbox_synth as cs
+    """Every bundled clone reference recording (``tts.clone_references``: OmniVoice's six since v0.9.0 P01-D, which
+    removed Chatterbox Turbo's): where it is, its approved hash, and its hash and mtime right now."""
+    from tts import clone_references
 
     state: dict[str, dict] = {}
-    for v in VOICES:
-        if v.backend != "chatterbox":
-            continue
-        ref = cs.get_reference_voice(v.voice_id)
-        path = cs.reference_source_path(v.voice_id)
+    for (_backend, voice_id), asset in sorted(clone_references.load().items()):
+        path = paths.REPO_ROOT.joinpath(*asset.parts)
         exists = path.is_file()
-        state[v.voice_id] = {
+        state[voice_id] = {
             "path": str(path),
-            "registered_sha256": ref.source_sha256,
+            "registered_sha256": asset.wav_sha256,
             "sha256": _file_sha256(path) if exists else None,
             "mtime_ns": path.stat().st_mtime_ns if exists else None,
         }
@@ -1299,7 +904,7 @@ def _write_final_manifest(out_root: Path, rows: list[FinalArtifact],
         status = "intact (registered hash, unchanged during the run)"
     else:
         status = "PROBLEMS — " + "; ".join(reference_problems)
-    lines += ["", "Protected Chatterbox references: " + status]
+    lines += ["", "Protected clone references: " + status]
     (out_root / "manifest.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -1327,25 +932,6 @@ def _build_parser() -> argparse.ArgumentParser:
         help="optional voice filters (substring of voice_id or display label)",
     )
     ap.add_argument(
-        "--chatterbox-eval",
-        dest="chatterbox_eval",
-        action="store_true",
-        help="render the four Chatterbox listening-evaluation WAVs and stop "
-             "(expensive: loads the local model and clones four voices)",
-    )
-    ap.add_argument(
-        "--chatterbox-candidates",
-        dest="chatterbox_candidates",
-        action="store_true",
-        help="v0.6.5 Phase 2: render a listening WAV for each still-pending "
-             "Chatterbox candidate (none currently — Male-3 and Male-4 were "
-             "both approved 2026-09-20 and are now registered production "
-             "voices; this stays in place for whatever future candidate a "
-             "later phase introduces) and stop (current production "
-             "settings, not the historical Phase 9 temperature; separate "
-             "from --chatterbox-eval and never touches voice_registry.VOICES).",
-    )
-    ap.add_argument(
         "--quality-suite",
         dest="quality_suite",
         action="store_true",
@@ -1368,28 +954,8 @@ def _build_parser() -> argparse.ArgumentParser:
     return ap
 
 
-def _refuse_mode(engine: str) -> int:
-    """macOS P4C: an evaluation mode of an engine this platform does not offer; says so and synthesises nothing."""
-    print(engine_policy.not_offered_message(engine))
-    return 2
-
-
 def main() -> int:
     args = _build_parser().parse_args()
-
-    # macOS P4C: the Chatterbox evaluation mode is refused where its engine is not offered. (The Qwen3 evaluation mode,
-    # --qwen-eval, went with that engine in v0.9.0 P01-C.)
-    if args.chatterbox_eval:
-        if not engine_policy.is_offered(engine_policy.CHATTERBOX):
-            return _refuse_mode(engine_policy.CHATTERBOX)
-        ffmpeg_utils.configure_pydub()
-        return _report_chatterbox_evaluation(run_chatterbox_evaluation())
-
-    if args.chatterbox_candidates:
-        if not engine_policy.is_offered(engine_policy.CHATTERBOX):
-            return _refuse_mode(engine_policy.CHATTERBOX)
-        ffmpeg_utils.configure_pydub()
-        return _report_chatterbox_candidate_evaluation(run_chatterbox_candidate_evaluation())
 
     # P4C independent-review remediation: the explicit patterns of all three pattern-taking modes are checked here,
     # before any runner, folder or manifest is touched. A pattern naming a voice this platform does not offer refuses
@@ -1415,10 +981,8 @@ def main() -> int:
     for v in selected:
         dest = out / f"{v.backend}_{v.voice_id}.mp3"
         try:
-            # The ordinary sample, not the Phase 9 listening evaluation: the
-            # same SAMPLE_TEXT and the same <backend>_<voice_id>.mp3 name for
-            # every voice. The four Chatterbox evaluation WAVs stay behind
-            # their own flag.
+            # The ordinary sample: the same SAMPLE_TEXT and the same
+            # <backend>_<voice_id>.mp3 name for every voice.
             _synthesize_for_voice(v, SAMPLE_TEXT, dest)
             print(f"OK   {v.display_label} -> {dest.name}")
             ok += 1

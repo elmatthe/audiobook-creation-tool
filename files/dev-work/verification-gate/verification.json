@@ -579,13 +579,13 @@
           "files/tests/test_mp3_tool_appearance.py::test_the_output_hint_shows_where_the_run_lands",
           "files/tests/test_tts_appearance.py::test_a_live_toggle_in_the_real_shell_keeps_the_layout_and_state",
           "files/tests/test_tts_appearance.py::test_every_required_control_is_on_screen_with_activity_right_in_the_real_shell[920x600]",
-          "files/tests/test_tts_appearance.py::test_the_tallest_voice_notices_still_fit_at_the_real_minimum[Chatterbox - Female 1]",
           "files/tests/test_tts_appearance.py::test_the_tallest_voice_notices_still_fit_at_the_real_minimum[Kokoro Female (Default) - Heart (en-US)]",
+          "files/tests/test_tts_appearance.py::test_the_tallest_voice_notices_still_fit_at_the_real_minimum[OmniVoice - Female 1]",
           "files/tests/test_tts_compact_ui.py::test_a_setup_required_message_expands_without_corrupting_the_layout[920x600]",
           "files/tests/test_tts_compact_ui.py::test_backend_switching_leaves_no_ghost_controls[920x600]",
           "files/tests/test_tts_compact_ui.py::test_every_region_fits_and_nothing_overlaps[920x600]",
-          "files/tests/test_tts_compact_ui.py::test_the_log_and_the_list_keep_their_floors[920x600-Chatterbox - Female 1]",
           "files/tests/test_tts_compact_ui.py::test_the_log_and_the_list_keep_their_floors[920x600-Kokoro Female (Default) - Heart (en-US)]",
+          "files/tests/test_tts_compact_ui.py::test_the_log_and_the_list_keep_their_floors[920x600-OmniVoice - Female 1]",
           "files/tests/test_tts_compact_ui.py::test_the_minimum_splits_only_because_the_vertical_workflow_cannot_fit"
         ]
       },
@@ -776,11 +776,10 @@
       },
       {
         "id": "local-engine-windows-only",
-        "max": 5,
-        "pattern": "^(the\\ Windows\\ worker\\ route:\\ a\\ Job\\ Object\\ of\\ its\\ own|Chatterbox\\ Turbo\\ is\\ offered\\ on\\ Windows\\ only)$",
-        "why": "Owner-approved 2026-11-28 (v0.8.2 Phase 6, from the combined 5C/5D macOS acceptance): exactly five Windows-only test bodies -- the four test_local_engine_worker.py test_windows_* cases (the worker in a Job Object of its own) and test_chatterbox_env.py's own depth rule (Chatterbox Turbo is offered on Windows only). Their macOS counterparts ran natively: the POSIX worker cases, Cancel of the real worker's process group, the Chatterbox refusal.",
+        "max": 4,
+        "pattern": "^(the\\ Windows\\ worker\\ route:\\ a\\ Job\\ Object\\ of\\ its\\ own)$",
+        "why": "Owner-approved 2026-11-28 (v0.8.2 Phase 6, from the combined 5C/5D macOS acceptance): exactly four Windows-only test bodies -- the four test_local_engine_worker.py test_windows_* cases (the worker in a Job Object of its own). Their macOS counterparts ran natively: the POSIX worker cases and Cancel of the real worker's process group. (A fifth, test_chatterbox_env.py's own depth rule, went with Chatterbox Turbo in v0.9.0 P01-D.)",
         "nodeids": [
-          "files/tests/test_chatterbox_env.py::test_its_own_depth_rule_is_stricter_than_the_app_s_and_spares_a_ready_environment",
           "files/tests/test_local_engine_worker.py::test_windows_a_cancelled_file_publishes_no_audio",
           "files/tests/test_local_engine_worker.py::test_windows_after_a_cancel_the_lock_is_released_and_the_next_request_starts_a_new_worker",
           "files/tests/test_local_engine_worker.py::test_windows_cancel_mid_chunk_ends_the_workers_whole_job_within_the_bound_and_nothing_else",
@@ -872,74 +871,6 @@
         ]
       },
       {
-        "id": "chatterbox-not-offered-on-macos",
-        "pattern": "^(Chatterbox\\ Turbo\\ is\\ not\\ offered\\ on\\ this\\ platform\\ \\(owner\\ decision,\\ macOS\\ P4C\\),\\ so\\ there\\ is\\ no\\ engine\\ environment\\ whose\\ pinned\\ wheel\\ could\\ be\\ consulted)$",
-        "why": "v0.8.2 Revision 51: the four modules that compare this repository's Chatterbox code with the pinned wheel's own (test_chatterbox_colon_a6, _colon_integration, _punc_norm_evidence, _tuning) ask the Chatterbox engine environment's interpreter (files/tests/chatterbox_wheel.py). macOS does not offer Chatterbox Turbo (owner decision P4C), so it has no such environment; these comparisons are Windows' (where an absent environment is still never excused).",
-        "max": 60,
-        "nodeids": [
-          "files/tests/test_chatterbox_colon_a6.py::test_colon_free_text_is_byte_identical_under_the_patch_and_the_wheel[colon-free-numbers-off]",
-          "files/tests/test_chatterbox_colon_a6.py::test_colon_free_text_is_byte_identical_under_the_patch_and_the_wheel[colon-free-numbers-v1]",
-          "files/tests/test_chatterbox_colon_a6.py::test_colon_free_text_is_byte_identical_under_the_patch_and_the_wheel[colon-free-off]",
-          "files/tests/test_chatterbox_colon_a6.py::test_colon_free_text_is_byte_identical_under_the_patch_and_the_wheel[colon-free-v1]",
-          "files/tests/test_chatterbox_colon_a6.py::test_cued_times_and_ratios_are_expanded_in_v1_and_need_no_patch_there[ratio-cued-three to one]",
-          "files/tests/test_chatterbox_colon_a6.py::test_cued_times_and_ratios_are_expanded_in_v1_and_need_no_patch_there[time-cued-1:30-one thirty]",
-          "files/tests/test_chatterbox_colon_a6.py::test_cued_times_and_ratios_are_expanded_in_v1_and_need_no_patch_there[time-cued-six forty five P M]",
-          "files/tests/test_chatterbox_colon_a6.py::test_difficult_short_still_depends_on_the_patch_with_preparation_on",
-          "files/tests/test_chatterbox_colon_a6.py::test_prose_colons_never_reach_the_tokenizer_and_their_pause_comes_from_assembly[metadata-1-off]",
-          "files/tests/test_chatterbox_colon_a6.py::test_prose_colons_never_reach_the_tokenizer_and_their_pause_comes_from_assembly[metadata-1-v1]",
-          "files/tests/test_chatterbox_colon_a6.py::test_prose_colons_never_reach_the_tokenizer_and_their_pause_comes_from_assembly[prose-dialogue-2-off]",
-          "files/tests/test_chatterbox_colon_a6.py::test_prose_colons_never_reach_the_tokenizer_and_their_pause_comes_from_assembly[prose-dialogue-2-v1]",
-          "files/tests/test_chatterbox_colon_a6.py::test_prose_colons_never_reach_the_tokenizer_and_their_pause_comes_from_assembly[prose-end-of-string-0-off]",
-          "files/tests/test_chatterbox_colon_a6.py::test_prose_colons_never_reach_the_tokenizer_and_their_pause_comes_from_assembly[prose-end-of-string-0-v1]",
-          "files/tests/test_chatterbox_colon_a6.py::test_prose_colons_never_reach_the_tokenizer_and_their_pause_comes_from_assembly[prose-heading-1-off]",
-          "files/tests/test_chatterbox_colon_a6.py::test_prose_colons_never_reach_the_tokenizer_and_their_pause_comes_from_assembly[prose-heading-1-v1]",
-          "files/tests/test_chatterbox_colon_a6.py::test_prose_colons_never_reach_the_tokenizer_and_their_pause_comes_from_assembly[prose-list-1-off]",
-          "files/tests/test_chatterbox_colon_a6.py::test_prose_colons_never_reach_the_tokenizer_and_their_pause_comes_from_assembly[prose-list-1-v1]",
-          "files/tests/test_chatterbox_colon_a6.py::test_prose_colons_never_reach_the_tokenizer_and_their_pause_comes_from_assembly[prose-sentence-1-off]",
-          "files/tests/test_chatterbox_colon_a6.py::test_prose_colons_never_reach_the_tokenizer_and_their_pause_comes_from_assembly[prose-sentence-1-v1]",
-          "files/tests/test_chatterbox_colon_a6.py::test_unexpanded_structured_colons_reach_generate_and_only_the_patch_keeps_them[path-windows-C:\\\\Users-C,\\\\Users-off]",
-          "files/tests/test_chatterbox_colon_a6.py::test_unexpanded_structured_colons_reach_generate_and_only_the_patch_keeps_them[path-windows-C:\\\\Users-C,\\\\Users-v1]",
-          "files/tests/test_chatterbox_colon_a6.py::test_unexpanded_structured_colons_reach_generate_and_only_the_patch_keeps_them[ratio-bare-2:1-2,1-off]",
-          "files/tests/test_chatterbox_colon_a6.py::test_unexpanded_structured_colons_reach_generate_and_only_the_patch_keeps_them[ratio-bare-2:1-2,1-v1]",
-          "files/tests/test_chatterbox_colon_a6.py::test_unexpanded_structured_colons_reach_generate_and_only_the_patch_keeps_them[scripture-3:16-3,16-off]",
-          "files/tests/test_chatterbox_colon_a6.py::test_unexpanded_structured_colons_reach_generate_and_only_the_patch_keeps_them[scripture-3:16-3,16-v1]",
-          "files/tests/test_chatterbox_colon_a6.py::test_unexpanded_structured_colons_reach_generate_and_only_the_patch_keeps_them[section-ref-4:2-4,2-off]",
-          "files/tests/test_chatterbox_colon_a6.py::test_unexpanded_structured_colons_reach_generate_and_only_the_patch_keeps_them[section-ref-4:2-4,2-v1]",
-          "files/tests/test_chatterbox_colon_a6.py::test_unexpanded_structured_colons_reach_generate_and_only_the_patch_keeps_them[time-ambiguous-1:30-1:30-1,30-off]",
-          "files/tests/test_chatterbox_colon_a6.py::test_unexpanded_structured_colons_reach_generate_and_only_the_patch_keeps_them[time-ambiguous-1:30-1:30-1,30-v1]",
-          "files/tests/test_chatterbox_colon_a6.py::test_unexpanded_structured_colons_reach_generate_and_only_the_patch_keeps_them[time-ambiguous-3:15-3:15-3,15-off]",
-          "files/tests/test_chatterbox_colon_a6.py::test_unexpanded_structured_colons_reach_generate_and_only_the_patch_keeps_them[time-ambiguous-3:15-3:15-3,15-v1]",
-          "files/tests/test_chatterbox_colon_a6.py::test_unexpanded_structured_colons_reach_generate_and_only_the_patch_keeps_them[time-cue-word-6:45-6,45-off]",
-          "files/tests/test_chatterbox_colon_a6.py::test_unexpanded_structured_colons_reach_generate_and_only_the_patch_keeps_them[time-cue-word-6:45-6,45-v1]",
-          "files/tests/test_chatterbox_colon_a6.py::test_unexpanded_structured_colons_reach_generate_and_only_the_patch_keeps_them[time-hms-01:02:03-01,02,03-off]",
-          "files/tests/test_chatterbox_colon_a6.py::test_unexpanded_structured_colons_reach_generate_and_only_the_patch_keeps_them[time-hms-01:02:03-01,02,03-v1]",
-          "files/tests/test_chatterbox_colon_a6.py::test_unexpanded_structured_colons_reach_generate_and_only_the_patch_keeps_them[url-ftp-ftp://-ftp,//-off]",
-          "files/tests/test_chatterbox_colon_a6.py::test_unexpanded_structured_colons_reach_generate_and_only_the_patch_keeps_them[url-ftp-ftp://-ftp,//-v1]",
-          "files/tests/test_chatterbox_colon_a6.py::test_unexpanded_structured_colons_reach_generate_and_only_the_patch_keeps_them[url-https-https://-https,//-off]",
-          "files/tests/test_chatterbox_colon_a6.py::test_unexpanded_structured_colons_reach_generate_and_only_the_patch_keeps_them[url-https-https://-https,//-v1]",
-          "files/tests/test_chatterbox_colon_a6.py::test_unexpanded_structured_colons_reach_generate_and_only_the_patch_keeps_them[url-mailto-mailto:keeper-mailto,keeper-off]",
-          "files/tests/test_chatterbox_colon_a6.py::test_unexpanded_structured_colons_reach_generate_and_only_the_patch_keeps_them[url-mailto-mailto:keeper-mailto,keeper-v1]",
-          "files/tests/test_chatterbox_colon_integration.py::test_the_candidate_matches_the_real_wheel_when_there_is_no_colon[curly-quotes]",
-          "files/tests/test_chatterbox_colon_integration.py::test_the_candidate_matches_the_real_wheel_when_there_is_no_colon[dashes]",
-          "files/tests/test_chatterbox_colon_integration.py::test_the_candidate_matches_the_real_wheel_when_there_is_no_colon[ellipsis]",
-          "files/tests/test_chatterbox_colon_integration.py::test_the_candidate_matches_the_real_wheel_when_there_is_no_colon[empty-string]",
-          "files/tests/test_chatterbox_colon_integration.py::test_the_candidate_matches_the_real_wheel_when_there_is_no_colon[lowercase-start-no-terminator]",
-          "files/tests/test_chatterbox_colon_integration.py::test_the_candidate_matches_the_real_wheel_when_there_is_no_colon[whitespace-collapse]",
-          "files/tests/test_chatterbox_punc_norm_evidence.py::test_the_call_site_normalizes_immediately_before_tokenization",
-          "files/tests/test_chatterbox_punc_norm_evidence.py::test_the_pinned_wheel_currently_corrupts_structural_colons[ratio]",
-          "files/tests/test_chatterbox_punc_norm_evidence.py::test_the_pinned_wheel_currently_corrupts_structural_colons[time-1]",
-          "files/tests/test_chatterbox_punc_norm_evidence.py::test_the_pinned_wheel_currently_corrupts_structural_colons[time-2]",
-          "files/tests/test_chatterbox_punc_norm_evidence.py::test_the_pinned_wheel_currently_corrupts_structural_colons[url-scheme]",
-          "files/tests/test_chatterbox_punc_norm_evidence.py::test_the_pinned_wheel_still_converts_an_ordinary_prose_colon_to_a_comma",
-          "files/tests/test_chatterbox_tuning.py::test_every_untuned_value_still_equals_the_pinned_wheels_own_default[repetition_penalty]",
-          "files/tests/test_chatterbox_tuning.py::test_every_untuned_value_still_equals_the_pinned_wheels_own_default[top_k]",
-          "files/tests/test_chatterbox_tuning.py::test_every_untuned_value_still_equals_the_pinned_wheels_own_default[top_p]",
-          "files/tests/test_chatterbox_tuning.py::test_temperature_is_the_one_deliberate_divergence_from_the_wheel",
-          "files/tests/test_chatterbox_tuning.py::test_the_reference_exaggeration_matches_the_wheels_own_default",
-          "files/tests/test_chatterbox_tuning.py::test_turbo_really_disables_emotion_adv_in_the_pinned_wheel"
-        ]
-      },
-      {
         "id": "omnivoice-real-clone-opt-in",
         "pattern": "^(loads\\ the\\ multi\\-gigabyte\\ model:\\ a\\ real\\-engine\\ test,\\ never\\ routine;\\ it\\ runs\\ only\\ in\\ a\\ gate\\ full\\ run\\ \\(ACT_OMNIVOICE_P1_REAL\\ alone\\ grants\\ nothing\\))$",
         "why": "v0.8.2 Revision 51: test_omnivoice_phase1.py's real clone proof; its marker is decided at collection, where no node is admitted, so it reports skipped in every run including the full one. Mirrors win32's rule. v0.9.0 P01-A: the reason now says the test runs only in a gate full run (admission retired; routine_effects.admitted grants a full run's declared effects).",
@@ -985,7 +916,6 @@
     ],
     "routes": {
       "md-instructions/Decisions.md": [
-        "files/tests/test_chatterbox_selected_tuning.py",
         "files/tests/test_speech_g1.py",
         "files/tests/test_epub_retirement.py",
         "files/tests/test_repository_contract.py"
@@ -1050,10 +980,6 @@
         "files/tests/test_dependency_locks.py",
         "files/tests/test_uv_provisioning.py"
       ],
-      "scripts/tts/engines/chatterbox/": [
-        "files/tests/test_dependency_locks.py",
-        "files/tests/test_chatterbox_uv_project.py"
-      ],
       "scripts/tts/engines/kokoro/": [
         "files/tests/test_dependency_locks.py",
         "files/tests/test_kokoro_uv_project.py"
@@ -1102,9 +1028,6 @@
       "uv.lock": [
         "deps"
       ],
-      "scripts/tts/engines/chatterbox/": [
-        "deps"
-      ],
       "scripts/tts/engines/kokoro/": [
         "deps"
       ],
@@ -1132,10 +1055,6 @@
       "uv.lock": {
         "kind": "qualification",
         "why": "a base dependency lock change: setup and repair qualification is owed (both platforms)"
-      },
-      "scripts/tts/engines/chatterbox/": {
-        "kind": "qualification",
-        "why": "a chatterbox engine dependency change: its install, repair and synthesis qualification is owed"
       },
       "scripts/tts/engines/kokoro/": {
         "kind": "qualification",
@@ -1493,12 +1412,6 @@
       ],
       "routine": "refused",
       "why": "scaling: fixture generation through real FFmpeg"
-    },
-    "files/dev-tools/chatterbox_colon_matrix.py": {
-      "class": "obsolete",
-      "effects": [],
-      "routine": "refused",
-      "why": "Plan 01B checkpoint A6 text matrix (historical; Phase 2 retirement review)"
     },
     "files/dev-tools/macos_act_process_check.py": {
       "class": "maintained",

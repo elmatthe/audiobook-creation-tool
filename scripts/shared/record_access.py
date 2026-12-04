@@ -1,8 +1,8 @@
 """record_access.py — the one read of the small records that vouch for what is installed (v0.8.2 Phase 9B-1U).
 
-The engine environments' receipts (``shared.engine_env``) and the Kokoro and Chatterbox Turbo model verification records
-(``tts.model_assets``) are small JSON records the readiness checks read (the Qwen3 models' markers were too, until v0.9.0
-P01-C removed that engine). :func:`read_bytes` is that read. By default it is exactly the ordinary read by path it always was,
+The engine environments' receipts (``shared.engine_env``) and the Kokoro model verification records
+(``tts.model_assets``) are small JSON records the readiness checks read (the Qwen3 models' markers and Chatterbox Turbo's
+model records were too, until v0.9.0 P01-C and P01-D removed those engines). :func:`read_bytes` is that read. By default it is exactly the ordinary read by path it always was,
 so the application's behaviour is unchanged.
 
 A caller that must not read them by path supplies its own reader for the duration of a block (:func:`reading_through`).

@@ -45,9 +45,9 @@ real home directory, an output base or real media.
 
 Scope
 -----
-Phase 7 is job control and the output/retry contract. Phase 8 (Chatterbox) is
-asserted *absent* below, and the conversion engines themselves are asserted
-unchanged.
+Phase 7 is job control and the output/retry contract. Phase 8 (Chatterbox, removed
+again in v0.9.0 P01-D) was asserted *absent* below, and the conversion engines
+themselves are asserted unchanged.
 """
 
 from __future__ import annotations
@@ -1808,7 +1808,7 @@ def test_no_engine_module_changed_and_no_timing_default_moved():
 
     assert vr.DEFAULT_VOICE_LABEL == "Edge Male - Steffan (en-US)"
     assert vr.DEFAULT_VOICE_LABEL == vr.VOICES[0].display_label
-    assert len(vr.VOICES) == 26  # 34 less the eight Qwen3-TTS rows removed in v0.9.0 P01-C
+    assert len(vr.VOICES) == 20  # 26 less the six Chatterbox Turbo rows removed in v0.9.0 P01-D
 
 
 def test_the_panel_reimplements_no_engine():
@@ -1860,17 +1860,16 @@ def test_the_panel_composes_the_shared_job_foundation():
 
 
 def test_no_chatterbox_or_later_phase_vocabulary_arrived():
-    """Retargeted at Phase 10, which was authorized to add exactly the Chatterbox seam.
+    """Retargeted at Phase 10, which was authorized to add exactly the Chatterbox seam (removed again in v0.9.0 P01-D).
 
-    The panel may now name the local cloning engine — that is the whole of what
-    Phase 10 did, and the shape of it is asserted in detail by
-    ``test_chatterbox_integration.py``. What must still be absent is everything the
-    panel has no business importing: the model stack itself, a device pivot, or
-    another tool's image dependency. The GUI asks one status question and calls one
-    engine entry point; it never touches torch.
+    The panel names its local engines only through their status seams and entry points.
+    What must be absent is everything the panel has no business importing: the model
+    stack itself, a device pivot, or another tool's image dependency. The GUI asks one
+    status question and calls one engine entry point; it never touches torch. Since
+    P01-D it no longer names the removed Chatterbox engine module either.
     """
     source = PANEL_SOURCE.read_text(encoding="utf-8")
-    for later in ("torch", "pillow_heif", "resemble_perth", "librosa"):
+    for later in ("torch", "pillow_heif", "resemble_perth", "librosa", "chatterbox_synth"):
         assert later not in source, later
     # The panel may import this project's engine wrapper; it may never import the
     # third-party model package, which is what would drag torch into a GUI build.
@@ -1884,32 +1883,24 @@ def test_no_chatterbox_or_later_phase_vocabulary_arrived():
         assert "chatterbox" not in roots, ast.dump(node)
 
 
-def test_the_only_engine_dependency_added_since_is_the_authorized_one():
-    """Phase 7 itself added no dependency; Phase 8 added exactly one engine stack.
+def test_no_engine_dependency_grew_sideways():
+    """Phase 7 itself added no dependency; Phase 8 added exactly one engine stack (Chatterbox Turbo).
 
-    This test previously asserted that ``chatterbox``/``resemble-perth``/
-    ``torchaudio`` were absent, which was Phase 7's boundary. v0.6.1 Plan 4 Phase 8
-    is the maintainer-authorized phase that adds precisely those, so the guard is
-    retargeted rather than dropped: the three are now required to be present, and
-    the checks that stop the stack growing sideways stay in force. The GUI-side
-    boundary is unchanged and still asserted by
-    ``test_no_chatterbox_or_later_phase_vocabulary_arrived`` above.
+    Until v0.9.0 P01-D this test also required that stack (``chatterbox-tts``, ``resemble-perth``, ``torchaudio``) in
+    the Chatterbox engine's own uv project; that project was removed with the engine, so what is left is the guard
+    that stops the base and Kokoro projects growing sideways, and that the removed stack does not reappear in them.
+    The GUI-side boundary is still asserted by ``test_no_chatterbox_or_later_phase_vocabulary_arrived`` above.
     """
-    # v0.8.2 Phase 6: the stack lives in the Chatterbox engine's own uv project (Phase 5D); the base project and the
-    # Kokoro project are the rest of what scripts/requirements.txt used to pin.
+    # v0.8.2 Phase 6: the base project and the Kokoro project are what scripts/requirements.txt used to pin.
     root = Path(__file__).resolve().parent.parent.parent
     engines = root / "scripts" / "tts" / "engines"
-    chatterbox = (engines / "chatterbox" / "pyproject.toml").read_text(encoding="utf-8").lower()
-    for authorized in ("chatterbox-tts==0.1.7", "resemble-perth==1.0.1",
-                       "torchaudio==2.6.0"):
-        assert authorized in chatterbox, authorized
-    # No second engine, no CUDA pivot, no unpinned source — none of which is
-    # authorized by any phase up to and including 8.
+    assert not (engines / "chatterbox").exists(), "v0.9.0 P01-D: the Chatterbox engine project was removed"
+    # No second engine, no CUDA pivot, no unpinned source.
     for path in (root / "pyproject.toml", root / "uv.lock", engines / "kokoro" / "pyproject.toml",
-                 engines / "kokoro" / "uv.lock", engines / "chatterbox" / "pyproject.toml", engines / "chatterbox" / "uv.lock"):
+                 engines / "kokoro" / "uv.lock"):
         text = path.read_text(encoding="utf-8").lower()
         for unauthorized in ("+cu", "download.pytorch.org", "--extra-index-url",
-                             "git+", "chatterbox-vc", "chatterbox-nano"):
+                             "git+", "chatterbox-tts", "resemble-perth", "chatterbox-vc", "chatterbox-nano"):
             assert unauthorized not in text, (path.name, unauthorized)
 
 

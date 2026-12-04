@@ -5,10 +5,10 @@ text-processing behaviour of the ORIGINAL implementation to be recorded before a
 mechanical relocation (B1) and every later pure-refactor checkpoint can prove they changed no text path.
 
 What is recorded, per route, for a fixed set of inputs: the decoded and structured text, paragraphs, sentence and
-sub-chunk splits, chunks and their boundaries, the exact strings handed to the engine entry point, the text the pinned
-Chatterbox wheel would receive after ACT's structural-colon ``punc_norm``, the pause arithmetic that surrounds each
-chunk. (Qwen3-TTS's route, with its ordered source spans and per-chunk seeds, went with that engine in v0.9.0 P01-C,
-together with its golden; the other routes' goldens are unchanged.)
+sub-chunk splits, chunks and their boundaries, the exact strings handed to the engine entry point, the pause arithmetic
+that surrounds each chunk. (Qwen3-TTS's route, with its ordered source spans and per-chunk seeds, went with that engine
+in v0.9.0 P01-C, and Chatterbox Turbo's, with the text its pinned wheel received after ACT's structural-colon
+``punc_norm``, in P01-D, each together with its golden; the other routes' goldens are unchanged.)
 
 These are text/chunk/seed baselines, **not audio**. Every engine call is replaced by a recording fake: nothing is
 synthesised, no model is loaded and no network connection is opened (the tool refuses to run if one is attempted).
@@ -29,13 +29,12 @@ import os
 import socket
 import sys
 import tempfile
-import types
 from pathlib import Path
 from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GOLDEN_DIR = REPO_ROOT / "files" / "tests" / "golden" / "speech"
-ROUTES = ("extraction", "edge_direct", "edge_folder", "kokoro", "chatterbox")
+ROUTES = ("extraction", "edge_direct", "edge_folder", "kokoro")
 SCHEMA = 1
 
 #: A list of strings longer than this (total characters) is stored as per-item length + SHA-256 instead of verbatim.
@@ -405,75 +404,11 @@ def collect_kokoro() -> dict:
 
 
 # --------------------------------------------------------------------------- #
-# Route: Chatterbox Turbo
-# --------------------------------------------------------------------------- #
-def collect_chatterbox() -> dict:
-    import numpy as np
-
-    _ensure_importable()
-    from tts import chatterbox_synth as cb
-    from tts import local_engine_worker as worker
-
-    out: dict = {"constants": {"max_chunk_chars": cb.CHATTERBOX_MAX_CHUNK_CHARS, "colon_pause_ms": cb.COLON_PAUSE_MS},
-                 "inputs": {}}
-    with tempfile.TemporaryDirectory(prefix="speech_char_in_") as tmp:
-        for name, text in sorted(corpus().items()):
-            source = write_input(Path(tmp), name, text)
-            generated: list[str] = []
-            exported: list[dict] = []
-
-            class FakeModel:
-                sr = 24000
-
-                def generate(self, chunk, **kwargs):
-                    generated.append(chunk)
-                    return np.full(2400, 0.02, dtype="float32")  # 100 ms
-
-            def fake_export(arr, sample_rate, output_path, bitrate=None, log=None, _exported=exported):
-                _exported.append({"samples": int(len(arr)), "sample_rate": sample_rate})
-
-            model = FakeModel()
-
-            # Chatterbox is worker-only since v0.8.2 Phase 5D. Only the process boundary (``_worker_renderer``) is stood in
-            # for, as conftest's ``chatterbox_in_process_worker`` does: the worker's own ``ChatterboxAdapter`` loads the fake
-            # model and renders each chunk in this process; the reference recording is not checked (``resolve_reference``).
-            def renderer(voice_id, log, cancel_check=None, device=None, generation=None):
-                adapter = worker.ChatterboxAdapter()
-                adapter.load({"voice": voice_id, "device": device, "id": 0})
-
-                def render(text):
-                    pcm, _details = adapter.synthesize({"text": text, "voice": voice_id, "device": device, "id": 1})
-                    return np.asarray(pcm, dtype="float32")
-                return render
-
-            with quiet(), mock.patch.object(cb, "get_reference_voice", lambda voice_id: types.SimpleNamespace(label="Test voice")), \
-                    mock.patch.object(cb, "_get_model", lambda device=None: model), \
-                    mock.patch.object(cb, "load_conditionals", lambda *a, **k: None), \
-                    mock.patch.object(cb, "resolve_reference", lambda voice_id: None), \
-                    mock.patch.object(worker, "emit", lambda event, **fields: None), \
-                    mock.patch.object(cb, "_worker_renderer", renderer), \
-                    mock.patch.object(cb, "_export_mp3", fake_export):
-                result = attempt(cb.chatterbox_file_to_mp3, str(source), str(Path(tmp) / f"{name}.mp3"),
-                                 "chatterbox-female-1", 3000, 50)
-            planned = attempt(cb.split_for_chatterbox, text)
-            out["inputs"][name] = {
-                "split_default": pack(planned) if isinstance(planned, list) else planned,
-                "split_120": (lambda r: pack(r) if isinstance(r, list) else r)(attempt(cb.split_for_chatterbox, text, 120)),
-                "prose_colon_segments": pack([seg for chunk in (planned if isinstance(planned, list) else [])
-                                              for seg in cb.split_at_prose_colon(chunk)]),
-                "generate_calls": pack(generated),
-                "after_structural_colon_punc_norm": pack([cb._structural_colon_punc_norm(g) for g in generated]),
-                "assembled": exported, "result": result,
-            }
-    return out
-
-
-# --------------------------------------------------------------------------- #
 # Whole collection
 # --------------------------------------------------------------------------- #
 COLLECTORS = {
     "extraction": collect_extraction, "edge_direct": collect_edge_direct, "edge_folder": collect_edge_folder,
-    "kokoro": collect_kokoro, "chatterbox": collect_chatterbox,
+    "kokoro": collect_kokoro,
 }
 
 

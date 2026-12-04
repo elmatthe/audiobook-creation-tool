@@ -62,6 +62,8 @@ DIFFICULT_SHORT = CorpusItem(
 #    with no convenient paragraph break near the boundary, forcing a
 #    mid-paragraph continuation split rather than a natural sentence pause.
 # --------------------------------------------------------------------------- #
+#: Named for Chatterbox Turbo (removed in v0.9.0 P01-D); kept, name unchanged, because the retained routes' speech
+#: goldens are keyed by it and the text still crosses OmniVoice's own 300-character ceiling.
 STRUCTURAL_STRESS_CHATTERBOX = CorpusItem(
     name="structural_stress_chatterbox",
     purpose="Crosses Chatterbox's 300-char chunk ceiling with no paragraph break.",

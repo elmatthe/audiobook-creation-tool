@@ -66,19 +66,21 @@ def real_reference(voice_id: str) -> Path:
 # --------------------------------------------------------------------------- #
 # Six stable identities and their recordings
 # --------------------------------------------------------------------------- #
-def test_six_distinct_stable_voices_are_appended_after_the_unchanged_20():
+def test_six_distinct_stable_voices_are_appended_after_the_unchanged_14():
     import test_voice_labels as shipped  # the shipped identities, in order (v0.7.0 P02A)
 
-    # v0.9.0 P01-C: the eight Qwen3 identities that stood between the 20 and OmniVoice were removed with the engine.
-    kept = [key for key in shipped.SHIPPED_KEYS if key[0] not in ("qwen3", "omnivoice")]
-    assert len(kept) == 20 and [v.key for v in vr.VOICES[:20]] == kept
-    added = vr.VOICES[20:]
+    # v0.9.0 P01-C removed the eight Qwen3 identities that stood between the original rows and OmniVoice; P01-D removed
+    # the six Chatterbox rows: the 14 Edge and Kokoro rows remain before OmniVoice's six.
+    kept = [key for key in shipped.SHIPPED_KEYS if key[0] != "omnivoice"]
+    assert len(kept) == 14 and [v.key for v in vr.VOICES[:14]] == kept
+    added = vr.VOICES[14:]
     assert [(v.backend, v.voice_id, v.display_label) for v in added] == [
         ("omnivoice", f"omnivoice-{n.lower().replace(' ', '-')}", f"OmniVoice - {n}")
         for n in ("Female 1", "Female 2", "Male 1", "Male 2", "Male 3", "Male 4")]
-    assert {v.group_label for v in added} == {vr.OMNIVOICE_GROUP_LABEL} != {vr.CHATTERBOX_GROUP_LABEL}
-    # The normal local-engine policy, no new tuning (Qwen3's preset was this same one, the Chatterbox/Kokoro 1.0 policy).
-    assert all(v.timing_preset == vr._omnivoice_preset() == vr._chatterbox_preset() for v in added)
+    assert {v.group_label for v in added} == {vr.OMNIVOICE_GROUP_LABEL}
+    # The normal local-engine policy, no new tuning (the preset Qwen3 and Chatterbox Turbo had until v0.9.0): exactly
+    # Kokoro's 1.0 defaults.
+    assert all(v.timing_preset == vr._omnivoice_preset() == vr._kokoro_preset() for v in added)
     assert [v.voice_id for v in added] == [v.voice_id for v in ov.OMNIVOICE_VOICES]
     assert vr.DEFAULT_VOICE_KEY == ("edge", "en-US-SteffanNeural") and "omnivoice" in vr.BACKENDS
 
@@ -89,10 +91,11 @@ def test_each_voice_is_cloned_from_its_own_omnivoice_recording(voice):
     name = f"OmniVoice - {suffix.replace('-', ' ').title()}.wav"
     assert vr.reference_recording_filename("omnivoice", voice.voice_id) == name
     assert ov.reference_path(voice) == REPO / "files" / "Cloned-Voice-Uploads" / "OmniVoice" / name
-    others = {REPO.joinpath(*vr.reference_recording_parts(b, f"{b}-{suffix}")) for b in ("chatterbox",)}
+    others = {REPO.joinpath(*vr.reference_recording_parts("omnivoice", v.voice_id))
+              for v in ov.OMNIVOICE_VOICES if v is not voice}
     assert ov.reference_path(voice) not in others
     assert runtime_support.sha256_file(ov.reference_path(voice)) == voice.reference_sha256
-    assert voice.reference_sha256 not in {runtime_support.sha256_file(p) for p in others}, "never another engine's recording"
+    assert voice.reference_sha256 not in {runtime_support.sha256_file(p) for p in others}, "never another voice's recording"
     assert vr.reference_id("omnivoice", voice.voice_id) == voice.reference_id
 
 

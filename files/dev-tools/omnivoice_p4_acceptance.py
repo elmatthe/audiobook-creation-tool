@@ -5,7 +5,7 @@ only, never shipped, never imported by the app).
     .venv\\Scripts\\python.exe -I files\\dev-tools\\omnivoice_p4_acceptance.py pack [--voice ID]  # the 12 primary MP3s
     .venv\\Scripts\\python.exe -I files\\dev-tools\\omnivoice_p4_acceptance.py book            # multi-chunk book + VRAM trend
     .venv\\Scripts\\python.exe -I files\\dev-tools\\omnivoice_p4_acceptance.py cancel          # Cancel in inference / encode
-    .venv\\Scripts\\python.exe -I files\\dev-tools\\omnivoice_p4_acceptance.py smoke ENGINE    # edge|kokoro|chatterbox
+    .venv\\Scripts\\python.exe -I files\\dev-tools\\omnivoice_p4_acceptance.py smoke ENGINE    # edge|kokoro
     .venv\\Scripts\\python.exe -I files\\dev-tools\\omnivoice_p4_acceptance.py installer       # readiness after relaunch
     .venv\\Scripts\\python.exe -I files\\dev-tools\\omnivoice_p4_acceptance.py index [FOLDER]  # owner index from a pack
 
@@ -670,8 +670,8 @@ def cmd_cancel(_args) -> int:
     return 0 if ok else 1
 
 
-#: v0.9.0 P01-C: Qwen3-TTS ("qwen3-aiden") went with that engine.
-SMOKE_VOICE = {"edge": "en-US-SteffanNeural", "kokoro": "af_heart", "chatterbox": "chatterbox-female-1"}
+#: v0.9.0 P01-C: Qwen3-TTS ("qwen3-aiden") went with that engine; P01-D: Chatterbox Turbo ("chatterbox-female-1") too.
+SMOKE_VOICE = {"edge": "en-US-SteffanNeural", "kokoro": "af_heart"}
 SMOKE_TEXT = "Dr. Elena Marsh checked the logbook in 1905. The ferry would not arrive before 7:15."
 
 
@@ -700,12 +700,6 @@ def cmd_smoke(args) -> int:
                                end_silence_ms=int(preset["end_pause"]), chunk_pause_ms=int(preset["paragraphpause"]),
                                log=lines.append, bitrate="192k", speech_prep=snapshot)
             result = "PASS"
-        elif engine == "chatterbox":
-            from tts.chatterbox_synth import chatterbox_file_to_mp3
-            chatterbox_file_to_mp3(str(src), str(mp3), voice_id=voice.voice_id, end_silence_ms=int(preset["end_pause"]),
-                                   chunk_pause_ms=int(preset["paragraphpause"]), log=lines.append, bitrate="192k",
-                                   speech_prep=snapshot)
-            result = "PASS"
         else:
             raise ValueError(f"no smoke path for {engine!r}")
     except BaseException as exc:  # noqa: BLE001
@@ -731,9 +725,10 @@ def cmd_installer(_args) -> int:
     check = subprocess.run([str(REPO / ".venv" / "Scripts" / "python.exe"), str(REPO / "scripts" / "shared" / "bootstrap.py"),
                             "--venv-check"], capture_output=True, text=True, timeout=120, cwd=str(REPO))
     report["launch_venv_check_exit"] = check.returncode
-    # v0.9.0 P01-C: "all-five" also asked for the two Qwen3-TTS components, which the setup now refuses as retired.
+    # v0.9.0 P01-C: "all-five" also asked for the two Qwen3-TTS components, which the setup now refuses as retired;
+    # P01-D: "all-engines" asked for Chatterbox Turbo too, retired the same way.
     for name, components in (("omnivoice", ["omnivoice"]),
-                             ("all-engines", ["kokoro", "chatterbox", "omnivoice"])):
+                             ("all-engines", ["kokoro", "omnivoice"])):
         started = time.perf_counter()
         result = client.plan(REPO, components)
         plan = result.get("plan") or {}

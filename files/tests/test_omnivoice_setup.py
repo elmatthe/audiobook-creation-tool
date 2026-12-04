@@ -46,8 +46,8 @@ from tts import optional_setup_health as osh
 from tts import runtime_support
 from tts import setup_support
 from tts import voice_install
-from test_optional_tts_setup import (SESSION, K, component, fig, probes_are_explicit, run_main, sandbox,  # noqa: F401
-                                     tiny_assets, tripwire, unit, world)
+from test_optional_tts_setup import (SESSION, K, component, fig, install_kokoro, probes_are_explicit,  # noqa: F401
+                                     run_main, sandbox, tiny_assets, tripwire, unit, world)
 from engine_test_support import make_uv_engine
 from test_setup_support import Hub, no_sleep, opener
 
@@ -373,12 +373,13 @@ def omni(world, tmp_path_factory, monkeypatch):
 # A. Component registration
 # =========================================================================== #
 def test_exactly_five_components_the_four_earlier_unchanged_and_omnivoice_last_and_unchecked():
-    # (The name is historical: v0.9.0 P01-C removed the two Qwen3 components, leaving three, OmniVoice still last.)
-    assert proto.COMPONENTS == ("kokoro", "chatterbox", "omnivoice")
-    assert proto.COMPONENTS[:2] == (proto.KOKORO, proto.CHATTERBOX)
+    # (The name is historical: v0.9.0 P01-C removed the two Qwen3 components and P01-D Chatterbox Turbo's, leaving two,
+    # OmniVoice still last.)
+    assert proto.COMPONENTS == ("kokoro", "omnivoice")
+    assert proto.COMPONENTS[:1] == (proto.KOKORO,)
     assert proto.OMNIVOICE == ov.COMPONENT == voice_install.component_for("omnivoice", "omnivoice-male-1")
     assert proto.LABELS[OV] == "OmniVoice — Six Cloned Voices"
-    assert proto.WIZARD_DEFAULTS == {"kokoro": True, "chatterbox": False, "omnivoice": False}
+    assert proto.WIZARD_DEFAULTS == {"kokoro": True, "omnivoice": False}
     from shared import bootstrap
 
     assert bootstrap.OPTIONAL_CHOICES == bootstrap.optional_choices_for(sys.platform)
@@ -388,8 +389,8 @@ def test_exactly_five_components_the_four_earlier_unchanged_and_omnivoice_last_a
     choice = windows[-1]
     assert choice[:3] == ("omnivoice", "OmniVoice — Six Cloned Voices", False)
     assert "NVIDIA GPU" in choice[3] and "NON-COMMERCIAL" in choice[3] and "CC-BY-NC" in choice[3]
-    # macOS P4C: a Mac offers Kokoro (Windows' own line, checked) and OmniVoice (unchecked, its own Mac line) only;
-    # the Chatterbox choice is not offered there (test_engine_policy.py pins the Mac wizard)
+    # macOS P4C: a Mac offers Kokoro (Windows' own line, checked) and OmniVoice (unchecked, its own Mac line), the same
+    # two choices as Windows since v0.9.0 P01-D removed Chatterbox Turbo (test_engine_policy.py pins the Mac wizard)
     mac = bootstrap.optional_choices_for("darwin")
     assert [row[:3] for row in mac] == [windows[0][:3], windows[-1][:3]] and mac[0] == windows[0]
     assert "Apple Silicon" in mac[-1][3] and "NVIDIA" not in mac[-1][3] and "Windows" not in mac[-1][3]
@@ -408,8 +409,8 @@ def test_unknown_or_repeated_names_are_refused(components, code):
 
 def test_selections_with_omnivoice_are_canonical_and_round_trip_through_the_existing_protocol():
     assert proto.canonical_selection([OV, proto.KOKORO]) == (proto.KOKORO, OV)
-    request = proto.new_request(proto.ACTION_PLAN, [OV, proto.CHATTERBOX], session=SESSION)
-    assert request.components == (proto.CHATTERBOX, OV)
+    request = proto.new_request(proto.ACTION_PLAN, [OV, proto.KOKORO], session=SESSION)  # (was Chatterbox, P01-D)
+    assert request.components == (proto.KOKORO, OV)
     assert proto.decode_request(proto.encode(request.to_json()), session=SESSION) == request
     assert proto.PROTOCOL_VERSION == 2, "no second protocol: the existing v2 bridge carries the fifth component"
 
@@ -816,17 +817,16 @@ def test_a_wrong_model_download_is_never_installed_or_recorded(omni):
 
 
 def test_an_omnivoice_only_consent_changes_nothing_of_any_other_component(omni):
-    from shared import chatterbox_env, kokoro_env
+    from shared import kokoro_env
 
-    others = {kokoro_env.python(omni.root): kokoro_env.python(omni.root).read_bytes(),
-              chatterbox_env.python(omni.root): chatterbox_env.python(omni.root).read_bytes()}
+    # (until v0.9.0 P01-D Chatterbox Turbo's environment and model were checked untouched here too)
+    others = {kokoro_env.python(omni.root): kokoro_env.python(omni.root).read_bytes()}
     code, result = omni.install()
     assert result["state"] == proto.SUCCEEDED, result
     paths = omni.fetched()
     assert paths and all(p.startswith(("/wheels/", "/k2-fsa/OmniVoice/")) for p in paths)
     assert not assets.snapshot_dir(assets.kokoro_set()).exists()
-    assert not assets.snapshot_dir(assets.chatterbox_set()).exists()
-    assert {path: path.read_bytes() for path in others} == others, "the other engines' environments are untouched"
+    assert {path: path.read_bytes() for path in others} == others, "the other engine's environment is untouched"
     # (until v0.9.0 P01-C: nor the Qwen3 engine's state, nested environment or early sibling, none of which exist now)
     assert not (omni.root / ".venv" / "engines").exists() and not (omni.root / ".venv-qwen3").exists()
 
@@ -874,6 +874,20 @@ def test_omnivoice_and_kokoro_install_together_each_once(omni):
     paths = omni.fetched()
     assert len(paths) == len(set(paths)), "no file fetched twice"
     assert ov.environment_status()[0] and assets.snapshot_dir(assets.kokoro_set()).is_dir()
+
+
+def test_a_failed_omnivoice_download_keeps_a_ready_kokoro_verified_and_its_files_untouched(omni):
+    """One component's failed acquisition fails the install, never another component: a ready Kokoro stays verified and
+    every file of it is exactly as it was. (Until v0.9.0 P01-D test_optional_setup_acquisition.py held this with a
+    Chatterbox Turbo download failing beside Kokoro -- a 404, and a full disk.)"""
+    snapshot = install_kokoro(omni.root)
+    before = {p.name: (p.stat().st_size, p.stat().st_mtime_ns) for p in snapshot.rglob("*") if p.is_file()}
+    omni.hub.status[f"/k2-fsa/OmniVoice/resolve/{'c' * 40}/config.json"] = 404
+    code, result = omni.install((K, OV), health={K: True})
+    assert result["state"] == proto.FAILED and result["verified"] == [K], result  # Kokoro still works
+    assert {p.name: (p.stat().st_size, p.stat().st_mtime_ns) for p in snapshot.rglob("*") if p.is_file()} == before
+    assert not any(p.startswith(f"/{assets.kokoro_set().repo}/") for p in omni.fetched()), "nothing of Kokoro fetched"
+    assert ov.read_receipt().get("stage") != ov.STAGE_INSTALLED, "OmniVoice is never recorded as installed"
 
 
 def test_offline_the_install_fails_cleanly_keeps_nothing_half_done_and_claims_nothing(omni, monkeypatch):
@@ -1294,10 +1308,11 @@ def test_the_first_run_window_shows_five_choices_omnivoice_last_unchecked_and_fi
     run_as_toplevel(monkeypatch, tk_root, script)
     monkeypatch.setattr(bootstrap, "optional_estimates", lambda: {"omnivoice": "6.9 GB"})
     monkeypatch.setattr(bootstrap, "run_setup", lambda *a, **k: pytest.fail("Cancel started setup"))
-    # Windows' window (three choices since v0.9.0 P01-C; macOS P4C: a Mac's two are pinned in test_engine_policy.py)
+    # Windows' window (three choices from v0.9.0 P01-C, two since P01-D; macOS P4C: a Mac's two are pinned in
+    # test_engine_policy.py)
     monkeypatch.setattr(bootstrap, "OPTIONAL_CHOICES", bootstrap.optional_choices_for("win32"))
     bootstrap.run_with_gui()
-    assert seen["labels"][:2] == ["Kokoro voices", "Chatterbox Turbo voices"]
-    assert seen["labels"][2] == "OmniVoice — Six Cloned Voices (up to 6.9 GB)" and len(seen["labels"]) == 3
-    assert seen["values"] == [True, False, False]
+    assert seen["labels"][:1] == ["Kokoro voices"]
+    assert seen["labels"][1] == "OmniVoice — Six Cloned Voices (up to 6.9 GB)" and len(seen["labels"]) == 2
+    assert seen["values"] == [True, False]
     assert seen["fits"] and seen["note_inside"], "the last choice and Begin Setup fit inside the window"

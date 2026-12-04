@@ -762,7 +762,7 @@ def _no_real_provisioning(monkeypatch):
 def _no_real_setup_command(monkeypatch):
     """No test may run a real optional-install command (venv creation, pip, an engine probe).
 
-    Every optional installer (Kokoro, Chatterbox, OmniVoice, spaCy, the health probes) resolves
+    Every optional installer (Kokoro, OmniVoice, spaCy, the health probes) resolves
     ``tts.setup_support.run_command`` at
     call time, so replacing it here closes the door for every caller that does not inject its own. A test that exercises
     an installer passes a fake ``runner=``; one that reaches the real one gets a clear failure naming the command instead
@@ -810,68 +810,13 @@ def _no_real_long_path_change(monkeypatch):
 
 @pytest.fixture
 def windows_engine_policy(monkeypatch):
-    """macOS P4C: ``shared.engine_policy`` answers as on Windows (every engine offered), for a test of Windows'
-    Chatterbox behaviour through the panel or the setup. On a Mac such a test then exercises the shared code
-    through the policy's platform seam -- never Windows-native evidence. The macOS roster and its refusals are pinned in
-    test_engine_policy.py."""
+    """macOS P4C: ``shared.engine_policy`` answers as on Windows, for a test of Windows' behaviour through the panel or
+    the setup (Chatterbox Turbo's, until v0.9.0 P01-D removed it; since then both platforms offer the same engines and
+    P01-E simplifies this seam). On a Mac such a test then exercises the shared code through the policy's platform seam
+    -- never Windows-native evidence. The macOS roster and its refusals are pinned in test_engine_policy.py."""
     from shared import engine_policy
 
     monkeypatch.setattr(engine_policy, "current_platform", lambda: "win32")
-
-
-@pytest.fixture
-def chatterbox_in_process_worker(monkeypatch):
-    """v0.8.2 Phase 5D: Chatterbox Turbo's model runs in its worker process. For a test that stubs the model
-    (``chatterbox_synth._get_model``), this stands in for the process boundary alone, at the module's one seam
-    (``chatterbox_synth._worker_renderer``): the worker's own ``ChatterboxAdapter`` runs in this process, so both
-    halves of a conversion are the shipped code. Cancel is modelled the way the host applies it -- latched before a
-    chunk, nothing is sent; latched while a chunk renders, the worker ends before its next draw and the chunk's audio
-    never comes back -- and audio at any rate but ``SAMPLE_RATE`` is refused as ``validate_pcm`` refuses it. The real
-    process (its lock, Job Object, Cancel and reuse) is test_local_engine_worker.py's and the native 5D evidence's.
-    Returns the voices the stand-in loaded, in order."""
-    import numpy as np
-
-    from shared.cancellation import ConversionCancelled
-    from tts import chatterbox_synth as cbx
-    from tts import local_engine_host as hosts
-    from tts import local_engine_worker as worker
-
-    loaded: list[str] = []
-
-    def renderer(voice_id, log, cancel_check=None, device=None, generation=None):
-        def cancelled() -> None:
-            if cancel_check is not None and cancel_check():
-                raise ConversionCancelled("Conversion cancelled by user.")
-
-        monkeypatch.setattr(worker, "emit", lambda event, **fields: log(fields["message"]) if event == "log" else None)
-        adapter = worker.ChatterboxAdapter()
-        adapter.load({"voice": voice_id, "device": device, "id": 0})
-        loaded.append(voice_id)
-
-        def render(text: str):
-            cancelled()
-            request = {"text": text, "voice": voice_id, "device": device, "id": 1}
-            if generation is not None:
-                request["generation"] = dict(generation)
-            draw = cbx._generate_checked
-
-            def checked(model, segment, log_=print):
-                cancelled()
-                return draw(model, segment, log_)
-
-            with monkeypatch.context() as patch:
-                patch.setattr(cbx, "_generate_checked", checked)
-                pcm, _details = adapter.synthesize(request)
-            cancelled()
-            if adapter.sample_rate != cbx.SAMPLE_RATE:
-                raise hosts.LocalEngineFailed(f"the voice engine returned audio at {adapter.sample_rate} Hz, "
-                                              f"not {cbx.SAMPLE_RATE} Hz")
-            return np.asarray(pcm, dtype="float32")
-
-        return render
-
-    monkeypatch.setattr(cbx, "_worker_renderer", renderer)
-    return loaded
 
 
 @pytest.fixture(scope="session")

@@ -1,7 +1,7 @@
 """One TTS output filename policy, collision safety and the registry-error diagnostic — v0.7.0 P02B.
 
 Every narration route names its file ``<source-stem>-<frozen display label>.mp3``: Edge direct and folder, Kokoro,
-Chatterbox and OmniVoice clones, and the standalone ``batch_convert`` helper (its own tests live in
+OmniVoice clones, and the standalone ``batch_convert`` helper (its own tests live in
 ``test_batch_convert_folders.py``). The label is frozen by value when a run is accepted, so a renamed or reordered
 registry never moves a run, its retry or its engine. Collisions are resolved by the shared planner's ``stem-1.mp3``
 numbering — never by a backend or voice-id suffix — and a name that cannot fit is refused before any synthesis.
@@ -9,7 +9,8 @@ numbering — never by a backend or voice-id suffix — and a name that cannot f
 The panel tests drive the real :class:`TtsPanel` and real destination planning; only the engine entry points are
 stubbed, so nothing synthesises, downloads or loads a model. Every registry edit is a disposable in-memory copy (or a
 disposable file for the import-time refusal); the tracked roster, the reference WAVs and the preview WAVs are never
-touched. (v0.9.0 P01-C: the Qwen3 subjects of these tests were moved to the retained OmniVoice clones.)
+touched. (v0.9.0 P01-C: the Qwen3 subjects of these tests were moved to the retained OmniVoice clones; v0.9.0 P01-D
+removed the Chatterbox Turbo route and its stub.)
 """
 
 from __future__ import annotations
@@ -40,7 +41,6 @@ from test_tts_jobs import (  # noqa: E402,F401
     relative,
     run_attempt,
 )
-from test_chatterbox_integration import ChatterboxStub  # noqa: E402
 from tts_panel_support import OmniVoiceStub, panel_kwargs, select  # noqa: E402
 from test_voice_labels import PERMUTATIONS, REVERSED, SHIPPED_KEYS, relabelled  # noqa: E402
 
@@ -58,12 +58,10 @@ HEADROOM = len("-10000") + len(".0123abcd.part")
 
 def engines(stubs, monkeypatch):
     """Every engine entry point stubbed; returns the per-backend call logs and the panel's status seams."""
-    chatterbox = ChatterboxStub().install(monkeypatch)
     omnivoice = OmniVoiceStub().install(monkeypatch)
     stubs.install_kokoro(monkeypatch)
-    calls = {"edge": stubs.conversion_jobs, "kokoro": stubs.kokoro_calls,
-             "chatterbox": chatterbox.calls, "omnivoice": omnivoice.calls}
-    return calls, chatterbox, omnivoice, panel_kwargs(omnivoice, chatterbox)
+    calls = {"edge": stubs.conversion_jobs, "kokoro": stubs.kokoro_calls, "omnivoice": omnivoice.calls}
+    return calls, omnivoice, panel_kwargs(omnivoice)
 
 
 def published(run: Path) -> list[str]:
@@ -233,12 +231,13 @@ def test_long_names_in_a_deep_mirrored_tree_leave_room_for_the_suffix(tmp_path):
 
 
 @pytest.mark.parametrize("name", ["shipped", "reversed", "interleaved"])
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
-def test_all_26_voices_name_their_file_by_the_selected_label_through_the_panel(
+def test_all_20_voices_name_their_file_by_the_selected_label_through_the_panel(
         make_panel, output_base, tmp_path, stubs, monkeypatch, name):
-    """Shipped labels, then "1".."26" in reversed and interleaved order: each voice's file carries its own label."""
+    """Shipped labels, then "1".."20" in reversed and interleaved order: each voice's file carries its own label.
+
+    (26 voices until v0.9.0 P01-D removed the six Chatterbox Turbo rows.)"""
     order = PERMUTATIONS[name]
-    calls, _cbx, _ov, kwargs = engines(stubs, monkeypatch)
+    calls, _ov, kwargs = engines(stubs, monkeypatch)
     voices = [vr.VOICES[i] for i in order] if name == "shipped" else relabelled(order)
     monkeypatch.setattr(vr, "VOICES", voices)
     panel, _chosen = direct_panel(make_panel, tmp_path, "one.txt", **kwargs)
@@ -328,10 +327,9 @@ def test_case_only_and_unicode_spelling_collisions_get_separate_files(
     assert len(published(params["run_directory"])) == 4
 
 
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
 def test_a_duplicate_occurrence_on_a_local_engine_gets_its_own_file(
         make_panel, output_base, tmp_path, stubs, monkeypatch):
-    calls, _cbx, _ov, kwargs = engines(stubs, monkeypatch)
+    calls, _ov, kwargs = engines(stubs, monkeypatch)
     chosen = sources(tmp_path / "Loose", "twice.txt")
     panel = make_panel(choose_files=lambda: chosen, confirm_large_result=lambda outcome: True, **kwargs)
     panel.importer.add_files()
@@ -425,11 +423,10 @@ def test_a_retry_after_relabelling_and_reordering_keeps_its_label_engine_and_des
     assert published(run) == [f"bad-{STEFFAN}.mp3", f"good-{STEFFAN}.mp3"], "no name from the new labels"
 
 
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
 def test_a_cloned_voice_retry_keeps_its_frozen_label_after_a_rename(
         make_panel, output_base, tmp_path, stubs, monkeypatch):
     """Ported from the Qwen3 clone (removed in v0.9.0 P01-C) to an OmniVoice clone: the invariant is the same."""
-    calls, _cbx, omnivoice, kwargs = engines(stubs, monkeypatch)
+    calls, omnivoice, kwargs = engines(stubs, monkeypatch)
     omnivoice.failing = "bad"
     panel, _chosen = direct_panel(make_panel, tmp_path, "good.txt", "bad.txt", **kwargs)
     select(panel, "OmniVoice - Female 1")

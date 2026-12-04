@@ -1,6 +1,6 @@
 """The one TTS output filename policy: ``<source-stem>-<frozen display label>.mp3`` (v0.7.0 P02B).
 
-Every narration route names its file the same way: Edge direct and folder, Kokoro, Chatterbox, OmniVoice, and the
+Every narration route names its file the same way: Edge direct and folder, Kokoro, OmniVoice, and the
 standalone ``batch_convert`` helper. The label is the one the run froze when it was accepted, so a
 renamed or reordered registry cannot move an existing run or its retry. Nothing here chooses an engine, model,
 reference recording or transcript; a label only ever becomes text in a file name. No backend or voice-id suffix is
@@ -35,7 +35,7 @@ SEPARATOR = "-"
 #: Room for the shared planner's longest collision suffix (``-10000``).
 COLLISION_HEADROOM = len(f"-{output_paths.MAX_COLLISION_ATTEMPTS}")
 #: Room for the longest temporary sibling an engine publishes through: ``local_synthesis.publish_mp3``'s ``.<8 hex>.part``
-#: (OmniVoice's; Qwen3-TTS's until v0.9.0 P01-C; Chatterbox uses
+#: (OmniVoice's; Qwen3-TTS's until v0.9.0 P01-C; Chatterbox Turbo, until P01-D, used
 #: ``.partial``). The finished file is renamed onto the planned name, so its temporary name must fit too.
 PUBLISH_HEADROOM = len(".0123abcd.part")
 #: The longest single name NTFS, APFS and ext4 accept.

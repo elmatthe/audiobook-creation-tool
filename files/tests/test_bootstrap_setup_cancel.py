@@ -288,7 +288,7 @@ def test_the_daily_fast_path_launches_on_the_console_interpreter_never_pythonw()
 
 def test_first_run_defaults_are_unchanged():
     # v0.8.0 Phase 3 appends OmniVoice, unchecked; the earlier defaults are unchanged (Windows). macOS P4C: a Mac
-    # offers Kokoro (checked) and OmniVoice (unchecked) only. v0.9.0 P01-C: the two Qwen3 choices were removed.
-    assert {c: d for c, _l, d, _n in bootstrap.optional_choices_for("win32")} == {
-        "kokoro": True, "chatterbox": False, "omnivoice": False}
+    # offers Kokoro (checked) and OmniVoice (unchecked) only. v0.9.0 P01-C: the two Qwen3 choices were removed; P01-D:
+    # Chatterbox Turbo's too, so Windows offers the same two.
+    assert {c: d for c, _l, d, _n in bootstrap.optional_choices_for("win32")} == {"kokoro": True, "omnivoice": False}
     assert {c: d for c, _l, d, _n in bootstrap.optional_choices_for("darwin")} == {"kokoro": True, "omnivoice": False}

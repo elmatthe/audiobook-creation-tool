@@ -197,8 +197,9 @@ MAC_WORDING: Mapping[str, tuple[str, str]] = MappingProxyType({
 
 def catalog_for(platform: str) -> tuple[AssetDefinition, ...]:
     """The catalog *platform* shows: Windows' exactly as released; on a Mac (macOS P4C) the same four items, targets
-    and rules, worded for the engines a Mac offers (``shared.engine_policy``)."""
-    if engine_policy.offered_engines(platform) != engine_policy.MACOS_ENGINES:
+    and rules, worded for the engines a Mac offers (``shared.engine_policy``). Decided by the platform itself since
+    v0.9.0 P01-D, when the two engine lists became the same."""
+    if platform != engine_policy.MACOS:
         return WINDOWS_CATALOG
     worded = []
     for asset in WINDOWS_CATALOG:

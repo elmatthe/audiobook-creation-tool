@@ -29,7 +29,6 @@ from test_tts_importing import (  # noqa: E402,F401
     tk_root,
 )
 from test_tts_jobs import accept, direct_panel, landed, run_attempt  # noqa: E402,F401
-from test_chatterbox_integration import ChatterboxStub  # noqa: E402
 # v0.9.0 P01-C: the stub moved to the shared, engine-neutral support module (with the deleted Qwen3 suite's helpers).
 from tts_panel_support import OmniVoiceStub, select  # noqa: E402,F401
 
@@ -51,9 +50,10 @@ def offers(log: list):
     return installable
 
 
-@pytest.mark.parametrize("platform, count", [("win32", 26), ("darwin", 20)])
+@pytest.mark.parametrize("platform, count", [("win32", 20), ("darwin", 20)])
 def test_the_six_voices_are_in_the_dropdown_after_every_earlier_voice(make_panel, omni, monkeypatch, platform, count):
-    """Windows lists all 26 voices; a Mac (P4C) the 20 it offers. The six OmniVoice voices come last on both."""
+    """Both platforms list the same 20 voices (Windows listed 26 until v0.9.0 P01-D removed the six Chatterbox Turbo
+    voices; a Mac, P4C, already offered 20). The six OmniVoice voices come last on both."""
     from shared import engine_policy
 
     monkeypatch.setattr(engine_policy, "current_platform", lambda: platform)
@@ -76,20 +76,9 @@ def test_each_voice_routes_to_the_omnivoice_engine_by_voice_id(make_panel, outpu
     assert stubs.conversion_jobs == [] and stubs.kokoro_calls == []
 
 
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
-def test_an_omnivoice_clone_never_reaches_its_chatterbox_twin(make_panel, output_base, tmp_path, stubs, omni,
-                                                              monkeypatch):
-    """Same-named clones of two engines ("Male 1") each reach only their own engine. Until v0.9.0 P01-C the twin was the
-    Qwen3 clone of the same recording; the invariant is kept with the retained Chatterbox twin."""
-    chatterbox = ChatterboxStub().install(monkeypatch)
-    panel, _chosen = direct_panel(make_panel, tmp_path, "one.txt", omnivoice_status=omni.status,
-                                  chatterbox_status=chatterbox.status)
-    select(panel, "OmniVoice - Male 1")
-    run_attempt(panel)
-    select(panel, "Chatterbox - Male 1")
-    run_attempt(panel)
-    assert [c["voice_id"] for c in omni.calls] == ["omnivoice-male-1"]
-    assert [c["voice_id"] for c in chatterbox.calls] == ["chatterbox-male-1"]
+# (test_an_omnivoice_clone_never_reaches_its_chatterbox_twin went in v0.9.0 P01-D: OmniVoice is the only cloned engine
+# left, so no same-named twin of another engine exists; each voice reaching only OmniVoice, never Edge or Kokoro, is
+# asserted by test_each_voice_routes_to_the_omnivoice_engine_by_voice_id above.)
 
 
 def test_the_engine_line_names_omnivoice_and_no_speed_control_or_notice_is_shown(make_panel, omni):
@@ -132,6 +121,28 @@ def test_an_unavailable_voice_installing_cannot_help_is_refused_at_start_without
     assert accept(panel) == {}, "no worker was started"
     assert warnings == [("Voice unavailable", ov.NO_GPU_MESSAGE)]
     assert asked == [("omnivoice", None)] and omni.calls == []
+
+
+def test_a_selection_that_goes_stale_after_selection_is_refused_at_start(
+        make_panel, output_base, tmp_path, stubs, omni, monkeypatch):
+    """Available when picked, gone when Start is pressed: availability is asked again at Start and the run never begins;
+    no other voice or engine is used. (Proved on a Chatterbox Turbo voice until v0.9.0 P01-D removed that engine.)"""
+    from tkinter import messagebox
+
+    monkeypatch.setattr(messagebox, "showwarning", lambda *a, **k: None)
+    monkeypatch.setattr(panel_module.output_paths, "reserve_run_directory",
+                        lambda *a, **k: pytest.fail("a refused run reserved a directory"))
+    panel, _chosen = direct_panel(make_panel, tmp_path, "one.txt", omnivoice_status=omni.status,
+                                  installable=lambda backend, voice_id, reason: None)
+    select(panel, "OmniVoice - Female 1")
+    assert panel._voice_available is True
+
+    omni.available["omnivoice-female-1"] = (False, "the recording was removed")
+    assert accept(panel) == {}, "the stale selection started a run"
+    assert omni.calls == [] and stubs.conversion_jobs == [] and stubs.kokoro_calls == []
+    assert panel.selected_voice_label.get() == "OmniVoice - Female 1", "no silent swap"
+    assert panel._voice_available is False
+    assert "removed" in panel.voice_status_var.get()
 
 
 def _install_offer(monkeypatch, *, outcome: dict, make_available: bool):
@@ -232,3 +243,160 @@ def test_dispatch_reads_the_backend_never_the_label():
     omni_tests = [text for text in compares if "'omnivoice'" in text]
     assert omni_tests and all("backend" in t and "display_label" not in t for t in omni_tests)
     assert "convert_with_omnivoice" in ast.unparse(panel_tree())
+
+
+# --------------------------------------------------------------------------- #
+# Moved here in v0.9.0 P01-D from the Chatterbox integration and engine suites, which were removed with that engine:
+# shared panel behaviour and structure they proved with a Chatterbox voice, now proved with OmniVoice, the cloned
+# engine left. (An audit of the 17 deleted modules listed them.)
+# --------------------------------------------------------------------------- #
+def test_startup_imports_load_no_local_engine_module_or_torch():
+    """The lazy engine imports are not reachable from startup: the launcher, this panel and Kokoro's host module open
+    on a machine with no local engine installed (formerly proved for Chatterbox Turbo)."""
+    import subprocess
+    import sys
+
+    scripts = Path(panel_module.__file__).resolve().parents[1]
+    probe = ("import sys; sys.path.insert(0, %r); import launcher, tts.epub2tts_gui, tts.kokoro_synth; "
+             "print(sorted(m for m in sys.modules if m.split('.')[0] in ('torch', 'omnivoice', 'kokoro') "
+             "or m in ('tts.omnivoice_synth', 'tts.omnivoice_runtime', 'tts.omnivoice_worker')))" % str(scripts))
+    result = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, timeout=120)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "[]"
+
+
+def test_an_unimportable_engine_is_reported_rather_than_raised(make_panel, monkeypatch):
+    """The real seam, with no ``tts.omnivoice_runtime`` importable at all: a status with a reason, never a crash."""
+    panel = make_panel(omnivoice_status=panel_module.omnivoice_status,
+                       installable=lambda backend, voice_id, reason: None)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setitem(__import__("sys").modules, "tts.omnivoice_runtime", None)
+        select(panel, "OmniVoice - Female 1")
+    assert panel._voice_available is False
+    assert "not available on this computer" in panel.voice_status_var.get()
+    assert "Every other voice is unaffected." in panel.voice_status_var.get()
+
+
+def test_a_run_is_refused_when_the_engine_itself_cannot_be_checked(make_panel, output_base, tmp_path, stubs,
+                                                                   monkeypatch):
+    """The real seam, whose engine raises when asked: Start is refused and nothing else is used instead."""
+    import sys
+    import types
+    from tkinter import messagebox
+
+    module = types.ModuleType("tts.omnivoice_runtime")
+    module.voice_availability = lambda _v: (_ for _ in ()).throw(ModuleNotFoundError("No module named 'torch'"))
+    monkeypatch.setitem(sys.modules, "tts.omnivoice_runtime", module)
+    monkeypatch.setattr(messagebox, "showwarning", lambda *a, **k: None)
+    monkeypatch.setattr(panel_module.output_paths, "reserve_run_directory",
+                        lambda *a, **k: pytest.fail("a refused run reserved a directory"))
+    panel, _chosen = direct_panel(make_panel, tmp_path, "one.txt", omnivoice_status=panel_module.omnivoice_status,
+                                  installable=lambda backend, voice_id, reason: None)
+    select(panel, "OmniVoice - Female 1")
+    assert "could not be checked" in panel.voice_status_var.get()
+    assert accept(panel) == {}, "an unusable engine started a run"
+    assert stubs.conversion_jobs == [] and stubs.kokoro_calls == [], "and did not quietly use another engine"
+    assert panel.selected_voice_label.get() == "OmniVoice - Female 1", "no silent swap"
+
+
+def test_a_direct_txt_is_handed_to_the_engine_as_it_stands_and_lands_flat(make_panel, output_base, tmp_path, stubs,
+                                                                          omni):
+    panel, chosen = direct_panel(make_panel, tmp_path, "solo.txt", omnivoice_status=omni.status)
+    select(panel, "OmniVoice - Female 1")
+    params = run_attempt(panel)
+    (call,) = omni.calls
+    assert call["source"] == str(chosen[0]), "a TXT is handed over as it stands"
+    assert call["voice_id"] == "omnivoice-female-1"
+    assert landed(params) == ["solo-OmniVoice - Female 1.mp3"]
+    assert stubs.conversion_jobs == [] and stubs.batch_items == []
+
+
+def _panel_code() -> str:
+    """The panel's executable source with every docstring removed, so prose may name what it retired."""
+    import ast
+
+    tree = panel_tree()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
+            first = node.body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
+                node.body = node.body[1:] or [ast.Pass()]
+    return ast.unparse(ast.fix_missing_locations(tree))
+
+
+def _panel_class(name: str) -> str:
+    import ast
+
+    return ast.unparse(next(n for n in panel_tree().body if isinstance(n, ast.ClassDef) and n.name == name))
+
+
+def test_the_panel_imports_only_its_seams_from_the_local_engines():
+    import ast
+
+    names = {(node.module, alias.name) for node in ast.walk(panel_tree()) if isinstance(node, ast.ImportFrom)
+             and any(engine in (node.module or "") for engine in ("omnivoice", "kokoro"))
+             for alias in node.names}
+    assert names == {("tts.omnivoice_runtime", "voice_availability"), ("tts.omnivoice_synth", "omnivoice_file_to_mp3"),
+                     ("tts.kokoro_synth", "kokoro_file_to_mp3")}, names
+
+
+def test_the_panel_asks_the_engine_and_reimplements_none_of_its_checks():
+    """No hashing, manifest reading, reference paths or derivative naming in the GUI; no voice table of its own."""
+    code = _panel_code()
+    for forbidden in ("sha256", "hashlib", "manifest", "conditionals", "reference_clips_dir", "Chatterbox-Voice-Uploads",
+                      "Cloned-Voice-Uploads", "protected_uploads_dir", "derivative_path"):
+        assert forbidden not in code, forbidden
+    for entry in (v for v in vr.VOICES if v.backend in ("kokoro", "omnivoice")):
+        assert entry.voice_id not in code and entry.display_label not in code, entry.key
+
+
+def test_one_backend_value_no_boolean_per_engine():
+    code = _panel_code()
+    for forbidden in ("is_kokoro", "is_omnivoice", "is_edge", "is_chatterbox"):
+        assert forbidden not in code, forbidden
+
+
+def test_no_second_queue_controller_publisher_or_planner_was_added():
+    import ast
+
+    classes = {n.name for n in panel_tree().body if isinstance(n, ast.ClassDef)}
+    assert classes == {"TimingSample", "PlannedOutput", "RunPublisher", "TtsPanel", "_RunContext", "QueueWriter",
+                       "_Preparation", "_PreparationMessage", "PreparedRun", "_AttemptNotStarted"}, classes
+    preparation = _panel_class("_Preparation")
+    assert "JobController" not in preparation and "RunPublisher" not in preparation
+    body = ast.unparse(panel_tree())
+    assert body.count("capture_run(") == 1
+    assert "plan_multi_root" in body and body.count("def plan_destinations") == 1
+
+
+def test_no_engine_has_a_cancellation_event_of_its_own_and_the_worker_never_rescans_a_folder():
+    """The busy and retirement flags and a preparation's two are the panel's only Events; the run's controller is the
+    one cancellation authority, and a frozen occurrence already carries its provenance."""
+    import ast
+
+    body = ast.unparse(panel_tree())
+    assert body.count("threading.Event()") == 4
+    assert _panel_class("_Preparation").count("threading.Event()") == 2
+    for forbidden in ("cancel_event", "_cancel_flag", "cancel_requested_event"):
+        assert forbidden not in body, forbidden
+    run_context = _panel_class("_RunContext")
+    assert "threading.Event" not in run_context and "controller.cancel_check" in run_context
+    for forbidden in ("rglob", "iterdir", "walk", "scan_roots", "planning_groups"):
+        assert forbidden not in run_context, forbidden
+
+
+def test_a_local_engines_progress_reaches_the_ui_only_as_the_runs_current_item():
+    """One progress model per run (completed source files): Kokoro is given no fine-grained callback, and OmniVoice's
+    chunk progress only refreshes the current-item message through the run's publisher, never a second bar."""
+    import ast
+
+    def converter(name):
+        return next(n for n in panel_tree().body if isinstance(n, ast.FunctionDef) and n.name == name)
+
+    kokoro = converter("convert_with_kokoro")
+    assert "progress = None" in ast.unparse(kokoro)
+    assert not any(isinstance(n, ast.FunctionDef) and n.name == "progress" for n in ast.walk(kokoro))
+    omnivoice = converter("convert_with_omnivoice")
+    progress = next(n for n in ast.walk(omnivoice) if isinstance(n, ast.FunctionDef) and n.name == "progress")
+    calls = {ast.unparse(c.func) for c in ast.walk(progress) if isinstance(c, ast.Call)}
+    assert calls == {"publisher.current_item"}, calls

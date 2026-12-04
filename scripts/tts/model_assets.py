@@ -1,10 +1,10 @@
-"""model_assets.py — the exact upstream files the Kokoro and Chatterbox Turbo voices may use, and their verified copies.
+"""model_assets.py — the exact upstream files the Kokoro voices may use, and their verified copies.
 
 v0.7.0 P05B Stage 2 (plan Revision 2 §5.4). One table of pinned identities, read by three callers that must agree:
 
 * the optional-setup planner (what is ready, missing or damaged on this computer),
 * the consented acquirer (what it may fetch, from where, and what a fetched file must be), and
-* inference (``kokoro_synth`` / ``chatterbox_synth``), which loads **only** these verified local files and refuses
+* inference (``kokoro_synth``), which loads **only** these verified local files and refuses
   -- rather than letting an upstream library download something nobody agreed to -- when one is missing or wrong.
 
 Each Hugging Face file is pinned by repository, **commit** (never a moving branch such as ``main``), size and SHA-256.
@@ -82,22 +82,8 @@ KOKORO_FILES: dict[str, tuple[int, str]] = {
     "voices/bm_george.pt": (523_430, "f1bc812213dc59774769e5c80004b13eeb79bd78130b11b2d7f934542dab811b"),
 }
 
-#: ResembleAI/chatterbox-turbo at the commit measured in P05B Stage 1. Exactly the nine files
-#: ``ChatterboxTurboTTS.from_local`` reads. ``s3gen.safetensors`` (1,056,484,620 B, SHA-256 2b78103c…1d4e) is in the
-#: repository and ``from_pretrained``'s patterns would fetch it, but Turbo never loads it, so it is not acquired.
-CHATTERBOX_REPO = "ResembleAI/chatterbox-turbo"
-CHATTERBOX_REVISION = "749d1c1a46eb10492095d68fbcf55691ccf137cd"
-CHATTERBOX_FILES: dict[str, tuple[int, str]] = {
-    "added_tokens.json": (418, "72e4ab6acb0d9309ac3df4b526ae5fd80a2da5bc5ab7bb02d85096a374f69193"),
-    "conds.pt": (169_454, "b1852099306fd6a7814eb9d0bd10186caba7249596cc23868f78a0eefbfa5033"),
-    "merges.txt": (456_318, "1ce1664773c50f3e0cc8842619a93edc4624525b728b188a9e0be33b7726adc5"),
-    "s3gen_meanflow.safetensors": (1_064_875_036, "d65cb687a2ed581ee6cc297e919ffefa63386944f42364ae13b78a594945514f"),
-    "special_tokens_map.json": (470, "92ba8063bf40aa163eadebbfe0de07c2aebe44cf0d4a9e8726580b0781fd2640"),
-    "t3_turbo_v1.safetensors": (1_915_480_052, "fcf1f8c1d651bb7e3acd69ee5be269b4ac10c02980b7708213d598bc9f7cdf87"),
-    "tokenizer_config.json": (3_878, "bca16a2ac1ddbd78b8d6228f0031884cc74b6ea54b967d6f6d2ebae9ccde23e6"),
-    "ve.safetensors": (5_695_784, "f0921cab452fa278bc25cd23ffd59d36f816d7dc5181dd1bef9751a7fb61f63c"),
-    "vocab.json": (999_186, "f6bd25a65e4e63ca31360e9fb11c7e4f9a391a78385d640acd814092dd6eee4f"),
-}
+#: (Chatterbox Turbo's nine pinned model files left with the engine in v0.9.0 P01-D; files an earlier version
+#: verified stay where they are, untouched, until the owner decides otherwise.)
 
 #: The owner-approved spaCy English model (ruling 2026-10-25), pinned once in ``shared.spacy_store`` (which bootstrap
 #: may import) and named here as before.
@@ -114,10 +100,6 @@ def kokoro_set() -> AssetSet:
     return AssetSet(KOKORO_REPO, KOKORO_REVISION, KOKORO_FILES)
 
 
-def chatterbox_set() -> AssetSet:
-    return AssetSet(CHATTERBOX_REPO, CHATTERBOX_REVISION, CHATTERBOX_FILES)
-
-
 def kokoro_voice_name(voice_id: str) -> str:
     return f"voices/{voice_id}.pt"
 
@@ -132,7 +114,7 @@ def spacy_source() -> str:
 # Where the copies live
 # --------------------------------------------------------------------------- #
 def hf_hub_root() -> Path:
-    """The in-tree Hugging Face cache the app always points Kokoro and Chatterbox at (``bootstrap._configure_hf_cache``)."""
+    """The in-tree Hugging Face cache the app always points Kokoro at (``bootstrap._configure_hf_cache``)."""
     return runtime_support.repo_root() / "files" / "runtime-data" / "models" / "huggingface" / "hub"
 
 
@@ -304,12 +286,6 @@ def kokoro_voice_path(voice_id: str) -> Path:
         raise AssetsUnavailable(f"The Kokoro voice {voice_id!r} is not one of the app's approved voices, so it is not "
                                 "downloaded or used. Nothing was downloaded.")
     return require(kokoro_set(), (name,), f"The Kokoro voice {voice_id}")[name]
-
-
-def chatterbox_model_dir() -> Path:
-    """The verified Chatterbox Turbo folder (every file ``from_local`` reads)."""
-    require(chatterbox_set(), CHATTERBOX_FILES, "The Chatterbox Turbo model")
-    return snapshot_dir(chatterbox_set())
 
 
 # --------------------------------------------------------------------------- #

@@ -12,23 +12,23 @@ def test_voice_registry_shape_and_lookup():
     from tts import voice_registry as vr
 
     labels = vr.display_labels()
-    assert len(vr.VOICES) == 26, "5 Edge + 9 Kokoro + 6 Chatterbox + 6 OmniVoice voices"
-    assert len(labels) == len(set(labels)) == 26
+    assert len(vr.VOICES) == 20, "5 Edge + 9 Kokoro + 6 OmniVoice voices"
+    assert len(labels) == len(set(labels)) == 20
 
     edge = [v for v in vr.VOICES if v.backend == "edge"]
     kokoro = [v for v in vr.VOICES if v.backend == "kokoro"]
-    chatterbox = [v for v in vr.VOICES if v.backend == "chatterbox"]
-    assert len(edge) == 5 and len(kokoro) == 9 and len(chatterbox) == 6
+    omnivoice = [v for v in vr.VOICES if v.backend == "omnivoice"]
+    assert len(edge) == 5 and len(kokoro) == 9 and len(omnivoice) == 6
     assert len([v for v in vr.VOICES if v.backend == "qwen3"]) == 0  # v0.9.0 P01-C removed the eight Qwen3 voices
-    assert len([v for v in vr.VOICES if v.backend == "omnivoice"]) == 6
+    assert len([v for v in vr.VOICES if v.backend == "chatterbox"]) == 0  # v0.9.0 P01-D removed the six Chatterbox voices
     assert {v.voice_id for v in edge} == {
         "en-US-SteffanNeural", "en-US-AndrewNeural", "en-US-AriaNeural",
         "en-US-AvaNeural", "en-US-JennyNeural",
     }
-    assert {v.voice_id for v in chatterbox} == {
-        "chatterbox-female-1", "chatterbox-female-2",
-        "chatterbox-male-1", "chatterbox-male-2",
-        "chatterbox-male-3", "chatterbox-male-4",
+    assert {v.voice_id for v in omnivoice} == {
+        "omnivoice-female-1", "omnivoice-female-2",
+        "omnivoice-male-1", "omnivoice-male-2",
+        "omnivoice-male-3", "omnivoice-male-4",
     }
     assert {v.voice_id for v in kokoro} == {
         "af_heart", "af_bella", "am_michael", "bf_emma", "bm_george",

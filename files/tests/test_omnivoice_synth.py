@@ -197,7 +197,7 @@ def test_the_worker_is_conditioned_on_the_voices_own_whole_recording_and_its_own
     assert job["reference"] == {"wav": str(ov.reference_path(voice)), "wav_sha256": voice.reference_sha256,
                                 "frames": 320414, "sample_rate": 44100, "max_frames": 10 * 44100}
     assert job["_reference_sha256"] == voice.reference_sha256, "the worker read exactly the approved bytes"
-    assert Path(job["reference"]["wav"]).parent.name == "OmniVoice", "never another engine's (Chatterbox) recording"
+    assert Path(job["reference"]["wav"]).parent.name == "OmniVoice", "never another engine's recording"
     assert "excerpt" not in job and not any("excerpt" in line for line in fake.logs), "no second crop, no copy"
     assert job["ref_text"] == spec.text == ("Vice Chancellor Cloud Legan Barth, his direct superior, the Lord "
                                             "Chancellor Marquess Joric Reclentos")

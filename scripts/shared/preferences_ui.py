@@ -84,8 +84,9 @@ MAC_REPAIR_CONFIRM_TEXT = (
 
 
 def repair_confirm_text(platform: str) -> str:
-    """The repair confirmation on *platform* (``shared.engine_policy``): Windows' as released, or a Mac's."""
-    if engine_policy.offered_engines(platform) == engine_policy.MACOS_ENGINES:
+    """The repair confirmation on *platform*: Windows' as released, or a Mac's (decided by the platform itself since
+    v0.9.0 P01-D, when the two engine lists became the same)."""
+    if platform == engine_policy.MACOS:
         return MAC_REPAIR_CONFIRM_TEXT
     return WINDOWS_REPAIR_CONFIRM_TEXT
 

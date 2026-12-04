@@ -418,35 +418,40 @@ def test_the_m4b_deferral_rule_and_module_agree_on_the_tests_that_need_the_quali
                    for node in tree.body), "a module-wide mark would skip the portable checks too"
 
 
-#: The two reasons of the five Windows-only local-engine test bodies (owner-approved darwin rule, v0.8.2 Phase 6).
+#: The reason of the four Windows-only local-engine test bodies (owner-approved darwin rule, v0.8.2 Phase 6). Its second
+#: reason, "Chatterbox Turbo is offered on Windows only" (test_chatterbox_env.py's depth test), left with that engine and
+#: its tests in v0.9.0 P01-D.
 JOB_OBJECT_REASON = "the Windows worker route: a Job Object of its own"
-CHATTERBOX_WINDOWS_REASON = "Chatterbox Turbo is offered on Windows only"
+RETIRED_CHATTERBOX_REASON = "Chatterbox Turbo is offered on Windows only"
 
 
-def test_the_local_engine_windows_only_rule_excuses_exactly_its_two_reasons_up_to_five_on_darwin_only():
+def test_the_local_engine_windows_only_rule_excuses_exactly_its_one_reason_up_to_four_on_darwin_only():
     windows, darwin = POLICY["skip_policy"]["win32"], POLICY["skip_policy"]["darwin"]
     rule = {r["id"]: r for r in darwin}["local-engine-windows-only"]
-    assert rule["max"] == 5 and rule["pattern"].startswith("^") and rule["pattern"].endswith("$")
-    # The reasons are the tests' own words, not a paraphrase.
+    assert rule["max"] == 4 and rule["pattern"].startswith("^") and rule["pattern"].endswith("$")
+    # The reason is the tests' own words, not a paraphrase.
     worker = (REPO_ROOT / "files" / "tests" / "test_local_engine_worker.py").read_text(encoding="utf-8")
-    depth = (REPO_ROOT / "files" / "tests" / "test_chatterbox_env.py").read_text(encoding="utf-8")
-    assert f'reason="{JOB_OBJECT_REASON}"' in worker and f'reason="{CHATTERBOX_WINDOWS_REASON}"' in depth
-    # Revision 51: the rule names its five node ids (four worker tests, one depth test); each is excused with its own reason.
-    five = [{"id": node, "reason": CHATTERBOX_WINDOWS_REASON if "test_chatterbox_env.py" in node else JOB_OBJECT_REASON}
-            for node in rule["nodeids"]]
-    assert sorted(item["reason"] for item in five) == sorted([JOB_OBJECT_REASON] * 4 + [CHATTERBOX_WINDOWS_REASON])
-    problems, tally = pytest_reports.skip_policy_problems(five, [], darwin)
-    assert problems == [] and tally == {"local-engine-windows-only": 5}
-    problems, _ = pytest_reports.skip_policy_problems(five + five[:1], [], darwin)
-    assert any("more than" in p and "local-engine-windows-only" in p for p in problems), "a sixth is over the ceiling"
-    problems, _ = pytest_reports.skip_policy_problems([{"id": "t::six", "reason": JOB_OBJECT_REASON}], [], darwin)
+    assert f'reason="{JOB_OBJECT_REASON}"' in worker
+    # Revision 51: the rule names its node ids -- since v0.9.0 P01-D the four worker tests only (the depth test went).
+    assert len(rule["nodeids"]) == 4
+    assert all(node.startswith("files/tests/test_local_engine_worker.py::") for node in rule["nodeids"])
+    four = [{"id": node, "reason": JOB_OBJECT_REASON} for node in rule["nodeids"]]
+    problems, tally = pytest_reports.skip_policy_problems(four, [], darwin)
+    assert problems == [] and tally == {"local-engine-windows-only": 4}
+    problems, _ = pytest_reports.skip_policy_problems(four + four[:1], [], darwin)
+    assert any("more than" in p and "local-engine-windows-only" in p for p in problems), "a fifth is over the ceiling"
+    problems, _ = pytest_reports.skip_policy_problems([{"id": "t::five", "reason": JOB_OBJECT_REASON}], [], darwin)
     assert problems and problems[0].startswith("unexpected skip"), "its reason on another node is not excused"
-    for other in (JOB_OBJECT_REASON + ".", "x " + CHATTERBOX_WINDOWS_REASON, "the Windows worker route",
+    for other in (JOB_OBJECT_REASON + ".", RETIRED_CHATTERBOX_REASON, "the Windows worker route",
                   "Chatterbox Turbo is offered on Windows", "Kokoro is offered on Windows only", ""):
         problems, _ = pytest_reports.skip_policy_problems([{"id": "t::x", "reason": other}], [], darwin)
         assert problems and problems[0].startswith("unexpected skip"), other
+    # the retired reason is excused nowhere any more, on its old node included
+    problems, _ = pytest_reports.skip_policy_problems(
+        [{"id": "files/tests/test_chatterbox_env.py::test_x", "reason": RETIRED_CHATTERBOX_REASON}], [], darwin)
+    assert problems and problems[0].startswith("unexpected skip")
     # Windows runs these bodies; it excuses neither reason.
-    for reason in (JOB_OBJECT_REASON, CHATTERBOX_WINDOWS_REASON):
+    for reason in (JOB_OBJECT_REASON, RETIRED_CHATTERBOX_REASON):
         assert not any(re.search(r["pattern"], reason) for r in windows), reason
 
 
@@ -632,9 +637,10 @@ def test_an_unknown_darwin_skip_and_one_over_its_limit_fail():
 
 
 #: v0.8.2 Revision 51: the five rules the whole-partition inventory added, each with its verified count.
-#: (optional-analysis-library-absent was 3: the Qwen3 calm harness's two librosa checks went with that engine in P01-C.)
+#: (optional-analysis-library-absent was 3: the Qwen3 calm harness's two librosa checks went with that engine in P01-C.
+#: chatterbox-not-offered-on-macos, 60 nodes, went with Chatterbox Turbo and its tests in P01-D.)
 R51_NEW_RULES = {"windows-cmd-shell": 2, "optional-analysis-library-absent": 1, "macos-xhe-owner-fixture": 2,
-                 "chatterbox-not-offered-on-macos": 60, "omnivoice-real-clone-opt-in": 1}
+                 "omnivoice-real-clone-opt-in": 1}
 
 
 def test_every_darwin_rule_is_exact_from_the_revision_51_whole_partition_inventory():
@@ -663,6 +669,7 @@ def test_every_darwin_rule_is_exact_from_the_revision_51_whole_partition_invento
     assert not any("Toolbutton" in rule["pattern"] for rule in darwin)
     windows = {rule["id"] for rule in POLICY["skip_policy"]["win32"]}
     assert not windows & {"windows-cmd-shell", "optional-analysis-library-absent", "chatterbox-not-offered-on-macos"}
+    assert "chatterbox-not-offered-on-macos" not in ids, "v0.9.0 P01-D: nothing of the removed engine is excused"
 
 
 def test_the_revision_51_rules_excuse_their_own_nodes_and_reasons_only():

@@ -16,7 +16,8 @@ installed from its lock; the parity they proved is in the history (the parity te
 * **No off-switch for the gate's lock check** (``deps.uv_lock_check`` retired in Phase 6).
 
 v0.9.0 P01-C: the Qwen3 engine project and its lock were removed with the engine, so its qualified set and download
-figure are gone from here; every remaining engine's pins are unchanged.
+figure are gone from here; P01-D did the same for Chatterbox Turbo's (its Windows set, 113 packages). Nothing was
+re-locked: the remaining sets -- the base, Kokoro and OmniVoice -- are pinned unchanged.
 """
 
 from __future__ import annotations
@@ -50,10 +51,19 @@ QUALIFIED_SETS = {
     ("base", "darwin"): (28, "2589033d02e5daa43ea614218ed87b20787b6705ceab2df8e27a2f887d7a8d26"),
     ("kokoro", "win32"): (99, "a1f5969f88bb24bea677e3cfec5df5d753d4f78494ed922b47e81cd2f5681ccb"),
     ("kokoro", "darwin"): (97, "4c0f786f9951abd28c3186b4c14271cea90562b10f7fe52a2faff9bf89eee469"),
-    ("chatterbox", "win32"): (113, "e9bf5ae90f7f75357b7af7a6c9126fd38653e19292b0c70bfbf2045e5bcb3a86"),
     ("omnivoice", "win32"): (88, "417d4e5835c2d953002a0b2ff1a8b7cc06624f281d98052f82ffb99610a75a18"),
     ("omnivoice", "darwin"): (86, "7bf7a3033a7f0c128c4b3c01305a25464a8da723e38d79d5430273fc4d8c2088"),
 }
+
+
+def test_the_qualified_sets_are_exactly_the_remaining_projects_on_their_platforms():
+    """v0.9.0 P01-D: every uv project the app installs from is pinned above on every platform it supports -- the base on
+    both, each engine on its registry platforms -- and no removed engine's set is left (Chatterbox Turbo's went)."""
+    expected = {("base", platform) for platform in PLATFORMS} | {
+        (d.key, platform) for d in registry.DEFINITIONS if d.placement == registry.PLACEMENT_ENGINE
+        for platform in d.platforms}
+    assert set(QUALIFIED_SETS) == expected
+    assert {key for key, _platform in QUALIFIED_SETS} == {"base", "kokoro", "omnivoice"}
 
 
 def norm(name: str) -> str:
@@ -237,7 +247,17 @@ def test_an_unreadable_base_lock_leaves_the_download_out_never_guessed(monkeypat
     assert "these package figures" not in bootstrap.welcome_text(""), "no figures shown, none referred to"
 
 
-def test_a_marker_or_lock_the_reader_does_not_understand_is_refused_never_guessed():
+#: A lock whose one dependency has only a Windows wheel and no source archive: nothing installable for a Mac. (Until
+#: v0.9.0 P01-D the real Chatterbox Turbo lock, Windows only, was the case.)
+WINDOWS_ONLY_LOCK = (b'version = 1\nrequires-python = "==3.12.*"\n\n'
+                     b'[[package]]\nname = "act-kokoro-engine"\nversion = "0.0.0"\nsource = { virtual = "." }\n'
+                     b'dependencies = [{ name = "winonly" }]\n\n'
+                     b'[[package]]\nname = "winonly"\nversion = "1.0"\nsource = { registry = "https://pypi.org/simple" }\n'
+                     b'wheels = [{ url = "https://files.example/winonly-1.0-cp312-cp312-win_amd64.whl", hash = "sha256:'
+                     + b"0" * 64 + b'", size = 7 }]\n')
+
+
+def test_a_marker_or_lock_the_reader_does_not_understand_is_refused_never_guessed(tmp_path):
     values = engine_env.LOCK_PLATFORMS["win32"]
     assert engine_env._marker_holds("sys_platform == 'win32' and platform_machine == 'AMD64'", values) is True
     assert engine_env._marker_holds("sys_platform != 'win32'", values) is False
@@ -245,8 +265,12 @@ def test_a_marker_or_lock_the_reader_does_not_understand_is_refused_never_guesse
                    "extra == 'en'", "sys_platform == win32"):
         with pytest.raises(engine_env.LockUnreadable):
             engine_env._marker_holds(marker, values)
-    with pytest.raises(engine_env.LockUnreadable):
-        engine_env.locked_artifacts(REPO, "chatterbox", "darwin")  # Windows only: nothing installable for a Mac
+    lock = engine_env.project_dir(tmp_path, "kokoro") / "uv.lock"
+    lock.parent.mkdir(parents=True)
+    lock.write_bytes(WINDOWS_ONLY_LOCK)
+    assert list(engine_env.locked_artifacts(tmp_path, "kokoro", "win32")) == ["winonly"]
+    with pytest.raises(engine_env.LockUnreadable, match="nothing installable"):
+        engine_env.locked_artifacts(tmp_path, "kokoro", "darwin")  # Windows only: nothing installable for a Mac
     with pytest.raises(engine_env.LockUnreadable, match="no size"):
         engine_env.lock_download_bytes(REPO, "omnivoice", "win32", {})  # the PyTorch index states no size
 
@@ -287,5 +311,7 @@ def test_the_retired_frozen_lists_and_their_tools_are_gone():
                      "scripts/qwen3-artifacts.json", "scripts/tts/omnivoice_packages.json",
                      "scripts/tts/qwen3_package_manifest.py", "scripts/tts/qwen3_packages.py",
                      # v0.9.0 P01-C: the Qwen3 engine's own project, lock and package figures left with it
-                     "scripts/tts/engines/qwen3", "scripts/tts/qwen3_wheels.py"):
+                     "scripts/tts/engines/qwen3", "scripts/tts/qwen3_wheels.py",
+                     # v0.9.0 P01-D: Chatterbox Turbo's own project and lock, and its environment module
+                     "scripts/tts/engines/chatterbox", "scripts/shared/chatterbox_env.py"):
         assert not (REPO / relative).exists(), relative

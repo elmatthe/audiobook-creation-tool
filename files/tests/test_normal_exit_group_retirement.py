@@ -502,7 +502,7 @@ def test_the_base_installs_pip_reaped_behind_its_back_fails_and_says_why(monkeyp
 
 
 # --------------------------------------------------------------------------- #
-#  The setup worker's pip and engine probes: ``setup_support.run_command`` (Kokoro, Chatterbox, OmniVoice, spaCy)
+#  The setup worker's pip and engine probes: ``setup_support.run_command`` (Kokoro, OmniVoice, spaCy; Chatterbox until P01-D)
 # --------------------------------------------------------------------------- #
 def run_command(scene: Scene, output: str = "devnull", code: int = 0, *extra: str, cancel=None, on_line=None):
     lines: list = []

@@ -55,11 +55,13 @@ def test_the_registry_names_its_place_and_its_project(root):
     assert engine_env.env_python(root, KEY, "win32") == root / ".venv-engines" / "omnivoice" / "Scripts" / "python.exe"
     assert engine_env.env_dir(root, "kokoro") == root / ".venv-engines" / "kokoro"  # v0.8.2 Phase 5C
     assert engine_env.project_dir(root, "kokoro") == root / "scripts" / "tts" / "engines" / "kokoro"
-    assert engine_env.env_dir(root, "chatterbox") == root / ".venv-engines" / "chatterbox"  # v0.8.2 Phase 5D
     with pytest.raises(ValueError, match="no environment of its own"):  # Edge stays in the app's own environment
         engine_env.env_dir(root, "edge")
-    with pytest.raises(KeyError):  # v0.9.0 P01-C: Qwen3 is no engine of the registry any more
-        engine_env.env_dir(root, "qwen3")
+    # v0.9.0 P01-C / P01-D: Qwen3 and Chatterbox Turbo (its own place since v0.8.2 Phase 5D) are no engines of the
+    # registry any more
+    for retired in ("qwen3", "chatterbox"):
+        with pytest.raises(KeyError):
+            engine_env.env_dir(root, retired)
     engine_env.check(root, KEY)  # this copy's own place and project
     (engine_env.project_dir(root, KEY) / "uv.lock").unlink()
     with pytest.raises(uv_runner.TargetRefused):

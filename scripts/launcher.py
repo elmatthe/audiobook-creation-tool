@@ -124,15 +124,16 @@ class ToolSpec:
 
 
 #: The TTS tool's line on Windows and on a Mac (macOS P4C): each names only the engines its platform offers. (Windows'
-#: named Kokoro, Chatterbox and Qwen3 until v0.9.0 P01-C.)
+#: named Kokoro, Chatterbox and Qwen3 until v0.9.0 P01-C, and Chatterbox until P01-D; the two lines are now the same and
+#: P01-E makes them one.)
 WINDOWS_TTS_DESCRIPTION = (
-    "Convert PDF / TXT into a narrated MP3 using Edge TTS or the local Kokoro, Chatterbox and OmniVoice voices.")
+    "Convert PDF / TXT into a narrated MP3 using Edge TTS or the local Kokoro and OmniVoice voices.")
 MAC_TTS_DESCRIPTION = "Convert PDF / TXT into a narrated MP3 using Edge TTS or the local Kokoro and OmniVoice voices."
 
 
 def tts_description(platform: str) -> str:
-    """The TTS tool's description on *platform* (``shared.engine_policy``)."""
-    if engine_policy.offered_engines(platform) == engine_policy.MACOS_ENGINES:
+    """The TTS tool's description on *platform* (a Mac's, or Windows')."""
+    if platform == engine_policy.MACOS:
         return MAC_TTS_DESCRIPTION
     return WINDOWS_TTS_DESCRIPTION
 
@@ -1086,7 +1087,7 @@ OPEN_FILE_TARGET = 4096
 
 
 def _end_local_engine_worker() -> None:
-    """Give a warm local-engine worker (Kokoro, Chatterbox) its own orderly end as the app closes (v0.8.2 Phase 8): an
+    """Give a warm local-engine worker (Kokoro) its own orderly end as the app closes (v0.8.2 Phase 8): an
     exit request, then its end, and the temporary folder its host made for it goes with it -- the containment's
     shutdown and a Windows Job Object only ever kill it, and a killed worker's engine libraries leave their temporary
     copies behind. Bounded by the host's own close; nothing when no local engine was used. Never raises."""

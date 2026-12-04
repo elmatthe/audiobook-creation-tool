@@ -5,16 +5,17 @@ pacing *between* rendered content unchanged, and no final phoneme, breath, decay
 
 Every route is driven through its real production boundary with synthetic PCM, offline and deterministically:
 
-* the GUI's own engine converters (``convert_with_kokoro`` / ``_chatterbox`` / ``_omnivoice`` / ``_edge_engine``) with
+* the GUI's own engine converters (``convert_with_kokoro`` / ``_omnivoice`` / ``_edge_engine``) with
   the timing values the panel freezes from the voice registry;
 * the Edge folder worker exactly as the panel calls it (``batch_convert.convert_single_pdf``);
 * the shipped voice-sample helper (``generate_voice_samples._synthesize_for_voice``), the engines' own defaults
   and the Edge command line.
 
 Only the model or network call is replaced. The PCM is captured at the last in-process hand-off to the one final
-MP3 encode (pydub's ``export`` for Kokoro, Chatterbox and both Edge routes; the documented ``encoder`` seam for
+MP3 encode (pydub's ``export`` for Kokoro and both Edge routes; the documented ``encoder`` seam for
 OmniVoice), so prefixes and internal gaps are compared sample for sample. (Until v0.9.0 P01-C the worker-process engine
-driven here was Qwen3-TTS; OmniVoice shares its worker contract and its one publication, ``local_synthesis``.) Two
+driven here was Qwen3-TTS; OmniVoice shares its worker contract and its one publication, ``local_synthesis``. Until
+v0.9.0 P01-D Chatterbox Turbo was driven here too, through ``convert_with_chatterbox``; its engine was removed.) Two
 tests also decode a real encode with the pinned FFmpeg.
 
 The trailing-silence measurement is this module's own oracle, not production code: 10 ms windows, every channel
@@ -38,7 +39,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-#: macOS P4C: this suite tests every local engine, Chatterbox included, as Windows offers it; on a Mac it runs through the engine policy's
+#: macOS P4C: this suite tests every local engine as Windows offers it (Chatterbox Turbo included until v0.9.0 P01-D; both
+#: platforms now offer the same engines and P01-E simplifies this seam); on a Mac it runs through the engine policy's
 #: platform seam (conftest ``windows_engine_policy``), never as Windows-native evidence. A Mac's own roster
 #: and refusals are pinned in test_engine_policy.py.
 pytestmark = pytest.mark.usefixtures("windows_engine_policy")
@@ -302,12 +304,11 @@ def _frozen_params(voice_id: str, run_directory: Path | None = None) -> dict:
 # --------------------------------------------------------------------------- #
 # Local-engine harness (the model call is the only thing replaced)
 # --------------------------------------------------------------------------- #
-LOCAL_VOICES = {"kokoro": "af_heart", "chatterbox": "chatterbox-male-1", "omnivoice": "omnivoice-female-1"}
+LOCAL_VOICES = {"kokoro": "af_heart", "omnivoice": "omnivoice-female-1"}  # Chatterbox's went in v0.9.0 P01-D
 
 
 @pytest.fixture
-def local_engine(monkeypatch, tmp_path, mp3_encodes, chatterbox_in_process_worker):
-    import tts.chatterbox_synth as cbx
+def local_engine(monkeypatch, tmp_path, mp3_encodes):
     import tts.kokoro_synth as ks
     from tts import epub2tts_gui as gui
     from tts import omnivoice_runtime as ov
@@ -335,13 +336,6 @@ def local_engine(monkeypatch, tmp_path, mp3_encodes, chatterbox_in_process_worke
     # same pipeline call in this process, so only the parent's flow is under test.
     monkeypatch.setattr(ks, "_worker_renderer", lambda lang_code, voice_id, speed, log, cancel_check: (
         lambda chunk: ks.render_with_pipeline(ks._get_pipeline(lang_code), chunk, voice_id, speed)))
-
-    # Chatterbox: the model and its conditioning; one rendered chunk per call. v0.8.2 Phase 5D: Chatterbox always renders
-    # in its worker; ``chatterbox_in_process_worker`` runs the worker's own adapter in this process.
-    monkeypatch.setattr(cbx, "_runtime_root", lambda: tmp_path / "runtime-data")
-    monkeypatch.setattr(cbx, "_get_model", lambda device=None: SimpleNamespace(sr=RATE))
-    monkeypatch.setattr(cbx, "load_conditionals", lambda model, voice_id, log=print, device=None: None)
-    monkeypatch.setattr(cbx, "_synthesize_chunk", lambda model, chunk, cancel_check=None, log=print: take())
 
     # OmniVoice: the worker process writes chunk WAVs where the real one does; the real collector reads them back. The
     # voice's own recording and the engine manifest are the shipped ones (read, never written); runtime state is here.
@@ -382,9 +376,8 @@ def local_engine(monkeypatch, tmp_path, mp3_encodes, chatterbox_in_process_worke
     monkeypatch.setitem(defaults, "env", {})
     monkeypatch.setitem(defaults, "encoder", encoder)
 
-    splitters = {"kokoro": ks.split_into_chunks, "chatterbox": cbx.split_for_chatterbox, "omnivoice": osy.plan_chunks}
-    converters = {"kokoro": gui.convert_with_kokoro, "chatterbox": gui.convert_with_chatterbox,
-                  "omnivoice": gui.convert_with_omnivoice}
+    splitters = {"kokoro": ks.split_into_chunks, "omnivoice": osy.plan_chunks}
+    converters = {"kokoro": gui.convert_with_kokoro, "omnivoice": gui.convert_with_omnivoice}
 
     class Harness:
         encodes = mp3_encodes
@@ -499,8 +492,7 @@ def test_the_final_encode_is_gapless_so_codec_padding_cannot_spend_the_budget(tm
 @pytest.mark.parametrize("backend", [
     "edge",  # P01C fixed the Edge routes; with P01B's local engines no ACT070 marker is left
     "kokoro",
-    "chatterbox",
-    "omnivoice",
+    "omnivoice",  # (and "chatterbox" until v0.9.0 P01-D removed its voices)
 ])
 def test_no_registry_voice_carries_a_closing_pause(backend):
     from tts import voice_registry as vr
@@ -540,8 +532,7 @@ _LOCAL_TAIL_CASES = (
     [pytest.param("kokoro", c, id=f"kokoro-{c}")
      for c in ("single", "multiple", "skipped_final", "natural_tail",
                "quiet_fricative", "breath", "transient", "reverb")]
-    + [pytest.param("chatterbox", c, id=f"chatterbox-{c}")
-       for c in ("single", "multiple", "skipped_final", "natural_tail")]
+    # (Chatterbox's single/multiple/skipped_final/natural_tail cases went with its engine in v0.9.0 P01-D.)
     + [pytest.param("omnivoice", c, id=f"omnivoice-{c}")
        for c in ("single", "multiple", "clone", "natural_tail")]
 )
@@ -559,7 +550,7 @@ def test_a_local_engine_ends_without_a_closing_pause(local_engine, engine, case)
     _assert_bounded_tail(out, rate, f"{engine}-{case}")
 
 
-@pytest.mark.parametrize("engine", ["kokoro", "chatterbox", "omnivoice"])
+@pytest.mark.parametrize("engine", ["kokoro", "omnivoice"])
 @pytest.mark.parametrize("sound", SOUNDS)
 def test_a_local_engine_keeps_every_final_sound_and_internal_pause(local_engine, engine, sound):
     """Passes today; a trimmer that cuts a quiet ending or an internal pause must fail here."""
@@ -571,7 +562,7 @@ def test_a_local_engine_keeps_every_final_sound_and_internal_pause(local_engine,
     assert capture.kwargs.get("bitrate") == params["bitrate"]  # the run's own bitrate reaches the one encode
 
 
-@pytest.mark.parametrize("engine", ["kokoro", "chatterbox", "omnivoice"])
+@pytest.mark.parametrize("engine", ["kokoro", "omnivoice"])
 def test_a_local_engine_keeps_the_exact_pause_between_rendered_chunks(local_engine, engine):
     params = _frozen_params(LOCAL_VOICES[engine])
     renders, expected, _exact = _local_case(engine, "multiple", int(params["paragraph_pause"]))
@@ -579,13 +570,11 @@ def test_a_local_engine_keeps_the_exact_pause_between_rendered_chunks(local_engi
     _assert_keeps(out, expected)  # chunk 1, the exact gap, chunk 2, the exact gap, chunk 3
 
 
-@pytest.mark.parametrize("engine, exc", [("kokoro", RuntimeError), ("chatterbox", "ChatterboxUnavailable")])
-def test_a_local_engine_with_no_rendered_audio_publishes_nothing(local_engine, engine, exc):
-    import tts.chatterbox_synth as cbx
-
-    expected_exc = getattr(cbx, exc) if isinstance(exc, str) else exc
-    with pytest.raises(expected_exc):
-        local_engine.run(engine, [np.zeros(0, dtype=np.float32)])
+def test_a_local_engine_with_no_rendered_audio_publishes_nothing(local_engine):
+    # (Chatterbox Turbo's ChatterboxUnavailable case went with its engine in v0.9.0 P01-D; the worker engine's failure
+    # is the test below.)
+    with pytest.raises(RuntimeError):
+        local_engine.run("kokoro", [np.zeros(0, dtype=np.float32)])
     assert not local_engine.any_encode() and not local_engine.destination().exists()
 
 
@@ -598,10 +587,11 @@ def test_a_failed_worker_engine_publishes_nothing(local_engine):
     assert not local_engine.any_encode() and not local_engine.destination().exists()
 
 
-@pytest.mark.parametrize("engine", ["kokoro", "chatterbox"])
-def test_cancelling_before_the_final_chunk_publishes_nothing(local_engine, engine):
+def test_cancelling_before_the_final_chunk_publishes_nothing(local_engine):
+    # The in-process local engine (Chatterbox Turbo was the other until v0.9.0 P01-D); the worker engine's Cancel is the
+    # test below.
     with pytest.raises(ConversionCancelled):
-        local_engine.run(engine, [_tone(0.5), _tone(0.5, 330.0)],
+        local_engine.run("kokoro", [_tone(0.5), _tone(0.5, 330.0)],
                          cancel_check=lambda: local_engine.state_["rendered"] >= 1)
     assert not local_engine.any_encode() and not local_engine.destination().exists()
 
@@ -653,7 +643,8 @@ def test_the_sample_helpers_kokoro_route_adds_nothing(local_engine):
 
 
 @pytest.mark.parametrize("voice_id, chunks", [
-    pytest.param("chatterbox-female-1", 2, id="chatterbox_long_text"),
+    # A long text of two chunks (Chatterbox Turbo's, at its 50 ms default gap, until v0.9.0 P01-D; OmniVoice's now).
+    pytest.param("omnivoice-female-2", 2, id="omnivoice_long_text"),
     pytest.param("omnivoice-female-2", 1, id="omnivoice"),
 ])
 def test_the_sample_helpers_local_routes_add_no_closing_pause(local_engine, voice_id, chunks):
@@ -662,17 +653,12 @@ def test_the_sample_helpers_local_routes_add_no_closing_pause(local_engine, voic
 
     engine = _sample_voice(voice_id).backend
     text = local_engine.text(engine, chunks)
-    if engine == "chatterbox":
-        from tts.chatterbox_synth import CHATTERBOX_MAX_CHUNK_CHARS
-
-        if len(text) <= CHATTERBOX_MAX_CHUNK_CHARS:
-            raise RuntimeError("the long-text sample route needs text past the one-shot ceiling")
     renders = [_tone(0.8), _tone(0.6, 330.0)][:chunks]
     local_engine.queue(renders)
     gvs._synthesize_for_voice(_sample_voice(voice_id), text, local_engine.destination(), log=lambda _m: None)
     local_engine.drained()
     out = local_engine.encode_for(engine).pcm
-    gap = _zeros(0.05 if engine == "chatterbox" else 0.7)  # each converter's own default between-chunk pause
+    gap = _zeros(0.7)  # the OmniVoice converter's own default between-chunk pause
     expected = renders[0] if chunks == 1 else np.concatenate([renders[0], gap, renders[1]])
     _assert_keeps(out, expected)
     _assert_nothing_added(out, _q16(expected), f"sample-helper-{engine}")
@@ -1172,7 +1158,7 @@ def test_every_route_logs_the_tail_summary_so_an_abrupt_ending_reaches_the_run_l
     """The flag is only useful where the person sees it: each engine's final encode logs ``summary()``."""
     tts_dir = Path(__file__).resolve().parents[2] / "scripts" / "tts"
     # v0.9.0 P01-B: the OmniVoice final encode is the shared local_synthesis.publish_mp3 (was qwen3_synth's).
-    for module in ("kokoro_synth", "chatterbox_synth", "local_synthesis", "batch_convert"):
+    for module in ("kokoro_synth", "local_synthesis", "batch_convert"):  # chatterbox_synth until v0.9.0 P01-D
         source = (tts_dir / f"{module}.py").read_text(encoding="utf-8")
         assert "apply_final_tail_policy" in source and "tail.summary()" in source, module
     edge = (tts_dir / "epub2tts_edge" / "epub2tts_edge.py").read_text(encoding="utf-8")
@@ -1281,13 +1267,12 @@ def test_a_pydub_segment_of_an_unknown_sample_width_is_refused():
                                                                       frame_rate=RATE))
 
 
-@pytest.mark.parametrize("engine", ["kokoro", "chatterbox", "omnivoice"])
+@pytest.mark.parametrize("engine", ["kokoro", "omnivoice"])
 def test_the_run_log_reports_the_final_tail(local_engine, engine):
     """The owner can see in the run log what the policy did (and when an ending needs listening)."""
     from tts import epub2tts_gui as gui
 
-    converter = {"kokoro": gui.convert_with_kokoro, "chatterbox": gui.convert_with_chatterbox,
-                 "omnivoice": gui.convert_with_omnivoice}[engine]
+    converter = {"kokoro": gui.convert_with_kokoro, "omnivoice": gui.convert_with_omnivoice}[engine]
     source = local_engine.root / "logged.txt"
     source.write_text(local_engine.text(engine, 2), encoding="utf-8")
     local_engine.queue([_tone(0.9), np.concatenate([_tone(0.7, 330.0), _zeros(2.0)])])

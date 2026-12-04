@@ -28,10 +28,9 @@ nothing a library prints (Python or native) can reach the protocol channel. Even
 the parent named (inside the parent's own work area); it is written whole and renamed into place before the event, so
 the parent never reads a partial file. End of standard input ends the worker.
 
-Engines: ``kokoro`` (P2; every platform since v0.8.2 Phase 5C) and ``chatterbox`` (v0.8.2 Phase 5D, Windows: Chatterbox
-Turbo in its own environment ``.venv-engines/chatterbox``, ``shared.chatterbox_env``, with its runtime-use lock
-``files/runtime-data/chatterbox/engine.lock``). Chatterbox adds one event, ``log`` (a line for the run's log: the
-voice's one-time conditioning, a pathological-silence retry), which the host passes on and otherwise ignores.
+Engines: ``kokoro`` (P2; every platform since v0.8.2 Phase 5C). Chatterbox Turbo was served here too from v0.8.2
+Phase 5D until v0.9.0 P01-D removed the engine. The protocol keeps one optional event, ``log`` (a line for the run's
+log), which the host passes on and otherwise ignores; Kokoro does not send it.
 
 **The runtime-use lock** (v0.8.2 Phase 5D, correcting 5C): taken before anything is loaded and held for the whole
 life of the process. A worker that cannot have it says so in an ``error`` event (kind ``lock``) and exits
@@ -171,88 +170,14 @@ class KokoroAdapter:
         return pcm, {"segments": len(arrays), "phonemes": phonemes}
 
 
-class ChatterboxAdapter:
-    """Chatterbox Turbo (v0.8.2 Phase 5D, Windows) through the same functions the released in-process route used:
-    ``chatterbox_synth._get_model`` (the verified local files only, ``from_local``; the device ``select_device``
-    chooses; the first-load retry), ``load_conditionals`` (the voice's verified reference recording, its derived clip
-    and cached conditionals) and ``_synthesize_chunk`` (the prose-colon split, the production generation parameters
-    and the bounded pathological-silence retry). One model stays loaded across chunks and files; the voice's
-    conditioning is attached whenever a request names another voice, so it always matches the request."""
-
-    def __init__(self) -> None:
-        from tts import chatterbox_synth
-
-        self.cbx = chatterbox_synth
-        self.sample_rate = chatterbox_synth.SAMPLE_RATE
-        self.model = None
-        self.voice: str | None = None
-
-    def versions(self) -> dict:
-        from importlib import metadata
-
-        found = {}
-        for name in ("chatterbox-tts", "torch", "torchaudio", "transformers", "numpy", "resemble-perth",
-                     "setuptools"):
-            try:
-                found[name] = metadata.version(name)
-            except metadata.PackageNotFoundError:
-                found[name] = None
-        return found
-
-    def _ensure(self, voice: str, device: str | None, rid) -> dict:
-        info: dict = {}
-        if self.model is None:
-            began = time.monotonic()
-            self.model = self.cbx._get_model(device)
-            info["load_s"] = round(time.monotonic() - began, 3)
-            self.sample_rate = int(getattr(self.model, "sr", self.cbx.SAMPLE_RATE))
-        if voice != self.voice:
-            began = time.monotonic()
-            self.cbx.load_conditionals(self.model, voice, log=lambda line: emit("log", id=rid, message=str(line)),
-                                       device=device)
-            self.voice = voice
-            info["conditionals_s"] = round(time.monotonic() - began, 3)
-        return info
-
-    def load(self, request: dict) -> dict:
-        cached = self.model is not None and self.voice == request.get("voice")
-        info = self._ensure(str(request["voice"]), request.get("device"), request.get("id"))
-        info.update(voice=self.voice, cached=cached, sample_rate=self.sample_rate,
-                    device=str(getattr(self.model, "device", "")) or None)
-        try:
-            import torch
-
-            info["threads"] = torch.get_num_threads()
-        except Exception:  # noqa: BLE001 - informational only
-            pass
-        return info
-
-    def synthesize(self, request: dict):
-        """``(pcm, details)``: one prepared chunk exactly as the released in-process route rendered it -- or, with
-        ``generation`` (the evaluation's own parameters), one plain ``generate()`` call as ``synthesize_text_to_wav``
-        made it."""
-        rid = request.get("id")
-        self._ensure(str(request["voice"]), request.get("device"), rid)
-        log = lambda line: emit("log", id=rid, message=str(line))  # noqa: E731 - the retry notes reach the parent
-        generation = request.get("generation")
-        if generation is None:
-            pcm = self.cbx._synthesize_chunk(self.model, str(request["text"]), None, log=log)
-        else:
-            pcm = self.cbx._audio_array(self.model.generate(str(request["text"]), **dict(generation)))
-        return pcm, {"segments": len(self.cbx.split_at_prose_colon(str(request["text"]))), "phonemes": []}
-
-
-ADAPTERS = {"kokoro": KokoroAdapter, "chatterbox": ChatterboxAdapter}
+ADAPTERS = {"kokoro": KokoroAdapter}
 
 
 def _classify(exc: BaseException) -> str:
-    """``assets`` (an approved model file is missing or wrong: nothing downloaded), ``reference`` (Chatterbox: a
-    reference recording is missing or not the approved one -- the voice needs setup), ``pipeline`` (the engine's
+    """``assets`` (an approved model file is missing or wrong: nothing downloaded), ``pipeline`` (the engine's
     packages or model would not load) or ``synthesis`` (the model call itself failed)."""
     if type(exc).__name__ == "AssetsUnavailable":
         return "assets"
-    if type(exc).__name__ == "ChatterboxUnavailable":
-        return "reference"
     return "pipeline"
 
 
@@ -268,8 +193,8 @@ def _write_pcm(pcm, out: str) -> None:
 
 
 #: The module that owns each engine's own environment and its runtime-use lock (``hold_runtime_lock``,
-#: ``WORKER_REFUSED_MESSAGE``): Kokoro since v0.8.2 Phase 5C, Chatterbox since 5D.
-ENVIRONMENT_MODULES = {"kokoro": "shared.kokoro_env", "chatterbox": "shared.chatterbox_env"}
+#: ``WORKER_REFUSED_MESSAGE``): Kokoro since v0.8.2 Phase 5C.
+ENVIRONMENT_MODULES = {"kokoro": "shared.kokoro_env"}
 #: The exit code of a worker that refused to run without its engine's runtime-use lock (after its ``error`` event).
 EXIT_LOCK_REFUSED = 3
 
@@ -339,8 +264,7 @@ def serve(engine: str) -> int:
             try:
                 pcm, details = adapter.synthesize(request)
             except Exception as exc:  # noqa: BLE001
-                kind = _classify(exc) if type(exc).__name__ in ("AssetsUnavailable", "ChatterboxUnavailable") \
-                    else "synthesis"
+                kind = _classify(exc) if type(exc).__name__ == "AssetsUnavailable" else "synthesis"
                 emit("error", id=rid, kind=kind, message=str(exc) or type(exc).__name__, type=type(exc).__name__)
                 continue
             gen_s = time.monotonic() - began

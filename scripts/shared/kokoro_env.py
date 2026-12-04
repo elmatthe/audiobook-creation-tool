@@ -48,7 +48,8 @@ NOT_READY = "not-ready"  # there, but not vouched for: unfinished, built for ano
 NAME = "Kokoro"
 #: The distributions a targeted Kokoro repair always reinstalls (with whatever else fails its RECORD check).
 REPAIR_DISTS = ("kokoro", "misaki", "soundfile", "scipy")
-#: v0.8.2 Phase 5D: the build steps Kokoro shares with Chatterbox Turbo live in ``shared.engine_env`` (unchanged).
+#: v0.8.2 Phase 5D: the build steps Kokoro shared with Chatterbox Turbo (until v0.9.0 P01-D) live in
+#: ``shared.engine_env`` (unchanged).
 APPLICATION_CONTROL_MARKS = engine_env.APPLICATION_CONTROL_MARKS
 PROOF_ATTEMPTS = engine_env.PROOF_ATTEMPTS
 Runner = engine_env.Runner

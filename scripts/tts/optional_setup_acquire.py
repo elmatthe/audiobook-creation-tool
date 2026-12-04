@@ -22,10 +22,10 @@ acquirer still trusts nothing it is handed:
 * the network is reached only through an opener that refuses any URL outside the confirmed files -- never a moving
   ``main``; every Hugging Face URL names the pinned commit;
 * free space for the plan's new disk and temporary figures is checked first;
-* Kokoro, Chatterbox and spaCy work runs under the common setup ``InstallLock`` (``setup_support.InstallLock``:
+* Kokoro and spaCy work runs under the common setup ``InstallLock`` (``setup_support.InstallLock``:
   ``setup.lock``), the lock every install and repair of this copy, and every repair of the app's own environment,
-  takes. Each change of the Kokoro or Chatterbox environment also holds that engine's runtime-use lock (v0.8.2 Phase
-  5D), so it is refused while one of its workers runs and no worker starts meanwhile;
+  takes. Each change of the Kokoro environment also holds that engine's runtime-use lock (v0.8.2 Phase 5D), so it is
+  refused while one of its workers runs and no worker starts meanwhile;
 * each destination is proved, at the moment of writing, to lie inside its own folder with no link on the way;
 * every downloaded file must be the approved bytes (size and SHA-256: ``setup_support.download_file``, which resumes a
   ``.part`` and hashes the whole file before it is accepted); afterwards each unit is hashed again from disk, by
@@ -66,7 +66,7 @@ from tts import runtime_support
 from tts import setup_support
 from tts.optional_setup_lifecycle import AcquisitionReport
 
-#: Free space kept in reserve beyond a Kokoro/Chatterbox/spaCy acquisition's own figures (OmniVoice's own, larger
+#: Free space kept in reserve beyond a Kokoro/spaCy acquisition's own figures (OmniVoice's own, larger
 #: margin is already in the plan's temporary figure).
 LOCAL_DISK_MARGIN_BYTES = 256 * 10**6
 #: A download reports progress at most every 8 MiB (and when each file ends).
@@ -87,14 +87,12 @@ class AcquisitionError(Exception):
 # What each unit is, and where it may come from
 # --------------------------------------------------------------------------- #
 def unit_files(unit_id: str) -> Optional[tuple[assets.AssetSet, tuple[str, ...]]]:
-    """The pinned files of a Kokoro or Chatterbox unit, or ``None``."""
+    """The pinned files of a Kokoro unit, or ``None``."""
     if unit_id == "kokoro-model":
         return assets.kokoro_set(), assets.KOKORO_MODEL_NAMES
     if unit_id.startswith("kokoro-voice:"):
         name = assets.kokoro_voice_name(unit_id.split(":", 1)[1])
         return (assets.kokoro_set(), (name,)) if name in assets.KOKORO_FILES else None
-    if unit_id == "chatterbox-model":
-        return assets.chatterbox_set(), tuple(assets.CHATTERBOX_FILES)
     return None
 
 
@@ -107,8 +105,6 @@ def expected_source(unit_id: str) -> Optional[str]:
         return assets.spacy_source()
     if unit_id == optional_setup.KOKORO_ENGINE_UNIT:
         return optional_setup.kokoro_engine_source()
-    if unit_id == optional_setup.CHATTERBOX_ENGINE_UNIT:
-        return optional_setup.chatterbox_engine_source()
     if unit_id == optional_setup.OMNIVOICE_ENGINE_UNIT:
         return optional_setup.omnivoice_engine_source()
     if unit_id == optional_setup.OMNIVOICE_MODEL_UNIT:
@@ -252,12 +248,10 @@ class RealAcquirer:
     def __init__(self, *, opener: Optional[Callable] = None, runner: Optional[Callable] = None,
                  disk_free: Callable[[Path], int] = setup_support.free_bytes, sleep: Callable[[float], None] = time.sleep,
                  version_of: Callable[[str], Optional[str]] = _kokoro_version_of,
-                 python: Optional[Path] = None, kokoro_build: Optional[Callable] = None,
-                 chatterbox_build: Optional[Callable] = None):
+                 python: Optional[Path] = None, kokoro_build: Optional[Callable] = None):
         self.opener, self.runner, self.disk_free, self.sleep = opener, runner, disk_free, sleep
         self.version_of, self.python = version_of, python
         self.kokoro_build = kokoro_build  # tests: a stand-in for shared.kokoro_env.build
-        self.chatterbox_build = chatterbox_build  # tests: a stand-in for shared.chatterbox_env.build
         self.openers: list[ScopedOpener] = []  # every network door opened, with what it fetched (for the record)
         self.budget: Optional[Budget] = None
 
@@ -308,10 +302,7 @@ class RealAcquirer:
         kokoro_order = [optional_setup.KOKORO_ENGINE_UNIT, "spacy-english"]  # the environment first, then its model
         kokoro = sorted((u for u in wanted if u.startswith("kokoro-") or u == "spacy-english"),
                         key=lambda u: kokoro_order.index(u) if u in kokoro_order else len(kokoro_order))
-        # v0.8.2 Phase 5D: Chatterbox's environment (its own unit, repaired by reinstalling it), then its model.
-        chatterbox = [u for u in (optional_setup.CHATTERBOX_ENGINE_UNIT, "chatterbox-model") if u in wanted]
-        for members in (kokoro, chatterbox):
-            groups.append(members)
+        groups.append(kokoro)
         try:
             if any(groups):
                 self._acquire_local(root, groups, units, done, failures, progress, cancel_check)
@@ -322,7 +313,7 @@ class RealAcquirer:
         complete = not failures and set(done) == set(wanted)
         return AcquisitionReport(complete, tuple(done), "; ".join(failures))
 
-    # -- Kokoro, Chatterbox, spaCy --------------------------------------------------------------------------------
+    # -- Kokoro, spaCy ---------------------------------------------------------------------------------------------
     def _acquire_local(self, root, groups, units, done, failures, progress, cancel_check) -> None:
         try:
             lock = setup_support.InstallLock()
@@ -337,8 +328,6 @@ class RealAcquirer:
                     try:
                         if unit_id == optional_setup.KOKORO_ENGINE_UNIT:
                             self._acquire_kokoro_engine(root, progress, cancel_check)
-                        elif unit_id == optional_setup.CHATTERBOX_ENGINE_UNIT:
-                            self._acquire_chatterbox_engine(root, progress, cancel_check)
                         elif unit_id == "spacy-english":
                             self._acquire_spacy(root, progress, cancel_check)
                         else:
@@ -379,7 +368,7 @@ class RealAcquirer:
             raise AcquisitionError(f"not the approved files after downloading ({wrong[0]})")
 
     def _uv_runner(self, root: Path, progress, cancel_check, unit: str, env_dir: Optional[Path] = None):
-        """The cache-built engines' runner here (``shared.kokoro_env``, ``shared.chatterbox_env``): each uv command
+        """The cache-built engine's runner here (``shared.kokoro_env``): each uv command
         contained (Job Object / class-A child), stoppable by the person's Cancel, with uv's own environment
         (``shared.uv_runner``) aimed at the environment being built (*env_dir*; Kokoro's by default)."""
         from shared import kokoro_env, uv_runner
@@ -402,31 +391,6 @@ class RealAcquirer:
             return code, lines
 
         return run
-
-    def _acquire_chatterbox_engine(self, root: Path, progress, cancel_check) -> None:
-        """v0.8.2 Phase 5D: ``.venv-engines/chatterbox`` built (or repaired) by ``shared.chatterbox_env`` from the
-        app's package cache -- online only for what the cache lacks, which this consent covers -- then proved in its
-        own interpreter (bounded, cancellable) before its receipt is written. Its model is the next unit."""
-        from shared import chatterbox_env
-        from tts import optional_setup_health as health
-
-        unit = optional_setup.CHATTERBOX_ENGINE_UNIT
-        progress({"unit": unit, "step": "install", "done": 0, "total": 0,
-                  "message": "Installing the Chatterbox Turbo voice engine (from the app's package cache when it holds "
-                             "it)..."})
-
-        def prove(python: Path) -> tuple:
-            ok, why = health.chatterbox_health(root, cancel_check=cancel_check, runner=self.runner, python=python)
-            return ok, why, {}
-
-        build = self.chatterbox_build or chatterbox_env.build
-        result = build(root, self._uv_runner(root, progress, cancel_check, unit, chatterbox_env.env_dir(root)),
-                       prove=prove, ask_download=lambda why: True,  # the confirmed plan named this unit and its download
-                       log=lambda message: progress({"unit": unit, "step": "install", "done": 0, "total": 0,
-                                                     "message": message}),
-                       check_cancel=lambda: setup_support._check_cancel(cancel_check))
-        if not result.ok:
-            raise AcquisitionError(result.message)
 
     def _acquire_kokoro_engine(self, root: Path, progress, cancel_check) -> None:
         """v0.8.2 Phase 5C: ``.venv-engines/kokoro`` built (or repaired) by ``shared.kokoro_env`` from the app's

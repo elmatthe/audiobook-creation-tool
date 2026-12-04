@@ -41,8 +41,9 @@ def test_the_corpus_is_complete_and_well_formed():
     for case in CORPUS:
         assert set(case) <= {"id", "input", "expected", "classes", "engines", "note", "ambiguous", "file"}, case["id"]
         assert set(case["classes"]) <= set(classes.RULE_CLASSES), case["id"]
-        # v0.9.0 P01-C: "qwen3" left every case's list with Qwen3-TTS; nothing else in a case changed.
-        assert case["engines"] == ["edge", "kokoro", "chatterbox"], case["id"]
+        # v0.9.0: "qwen3" (P01-C) and "chatterbox" (P01-D) left every case's list with their engines; nothing else in a
+        # case changed.
+        assert case["engines"] == ["edge", "kokoro"], case["id"]
     covered = {cls for case in CORPUS for cls in case["classes"]}
     assert covered == set(classes.RULE_CLASSES), "every class needs at least one corpus case"
 
@@ -74,8 +75,8 @@ def test_approved_passages_are_identical_except_the_difficult_short_text():
             assert {a.text for a in result.ambiguities} == {"6:45", "3:1"}
         else:
             assert result.spoken == item.text and not result.ambiguities, item.name
-    for text in (gvs.SAMPLE_TEXT, gvs.CHATTERBOX_EVAL_TEXT, gvs.CHATTERBOX_CANDIDATE_TEXT):
-        assert normalize(text).spoken == text
+    # The Chatterbox Turbo evaluation and candidate texts went with that engine's tooling in v0.9.0 P01-D.
+    assert normalize(gvs.SAMPLE_TEXT).spoken == gvs.SAMPLE_TEXT
 
 
 # --------------------------------------------------------------------------- verbalizer

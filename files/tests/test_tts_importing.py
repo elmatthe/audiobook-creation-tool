@@ -125,7 +125,7 @@ def make_panel(tk_root):
         kwargs.setdefault("home", None)
         kwargs.setdefault("thread_factory", RecordingThreads())
         kwargs.setdefault("choose_files", lambda: ())
-        # v0.7.0: Kokoro/Chatterbox model files count as installed; the real cache is never read here.
+        # v0.7.0: Kokoro model files count as installed; the real cache is never read here.
         kwargs.setdefault("local_assets", lambda backend, voice_id: (True, ""))
         kwargs.setdefault("choose_folder", lambda: ())
         kwargs.setdefault("confirm_broad_root", lambda roots: False)
@@ -1455,7 +1455,7 @@ def test_the_panel_reimplements_no_engine_and_changes_no_timing_default():
     assert batch_convert.PDF_MAX_RETRIES == 2
     assert batch_convert.CHUNK_MAX_RETRIES == 5
     assert batch_convert.INTER_CHUNK_DELAY_SEC == 0.8
-    assert len(vr.VOICES) == 26  # 34 less the eight Qwen3-TTS rows removed in v0.9.0 P01-C
+    assert len(vr.VOICES) == 20  # 26 less the six Chatterbox Turbo rows removed in v0.9.0 P01-D
     assert vr.DEFAULT_VOICE_LABEL == vr.display_labels()[0]
 
 
@@ -1552,10 +1552,10 @@ def test_the_job_control_vocabulary_is_consumed_and_never_reimplemented():
 
 def test_no_chatterbox_or_later_phase_vocabulary_arrived():
     source = PANEL_SOURCE.read_text(encoding="utf-8")
-    # Retargeted at Phase 10: the panel may name the local cloning engine, which
-    # is what Phase 10 was authorized to integrate. The model stack itself must
-    # still never be imported here — see test_chatterbox_integration.py.
-    for later in ("torch", "pillow_heif", "resemble_perth", "librosa"):
+    # Retargeted at Phase 10, which integrated the Chatterbox cloning engine (removed again in v0.9.0 P01-D, and
+    # with it the panel's last reference to its engine module). The model stack itself must still never be
+    # imported here.
+    for later in ("torch", "pillow_heif", "resemble_perth", "librosa", "chatterbox_synth"):
         assert later not in source, later
     # The panel may import this project's engine wrapper; it may never import the
     # third-party model package, which is what would drag torch into a GUI build.

@@ -67,6 +67,18 @@ def test_text_splits_into_two_chunks():
     assert len(ks.split_into_chunks(_TWO_CHUNK_TEXT)) == 2
 
 
+def test_kokoro_still_splits_at_three_thousand_characters():
+    """Kokoro's chunk ceiling is unchanged and deterministic (moved here in v0.9.0 P01-D from the removed Chatterbox
+    long-form suite, which pinned it beside Chatterbox's own 300-character ceiling)."""
+    import inspect
+
+    assert inspect.signature(ks.split_into_chunks).parameters["max_chars"].default == 3000
+    prose = " ".join(f"Sentence number {i} runs on for a little while before it stops." for i in range(400))
+    chunks = ks.split_into_chunks(prose)
+    assert len(chunks) > 1 and max(len(c) for c in chunks) <= 3000 and max(len(c) for c in chunks) > 300
+    assert chunks == ks.split_into_chunks(prose)
+
+
 def test_an_explicit_end_silence_adds_no_closing_pause(tmp_path, fake_pipeline):
     """v0.6.6 lengthened this file by the 2000 ms asked for; Q1 forbids any closing pause, whoever asks."""
     base = _duration_ms(tmp_path, "end0", end_silence_ms=0, chunk_pause_ms=50)

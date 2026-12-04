@@ -1,11 +1,12 @@
 """voice_install.py — which optional component a voice needs, and whether that component's models are installed.
 
-v0.7.0 release (Install & Continue). Since P05B Stage 2, Kokoro and Chatterbox never download on first use: they load
-only verified local files (``tts.model_assets``). So the TTS panel must know, before it starts a run, whether the
-selected voice's models are on this computer, and if not, which of the three optional components installs them. This
-module answers both, cheaply and without importing an engine. OmniVoice voices keep their own complete answer
+v0.7.0 release (Install & Continue). Since P05B Stage 2, Kokoro never downloads on first use: it loads only verified
+local files (``tts.model_assets``). So the TTS panel must know, before it starts a run, whether the selected voice's
+models are on this computer, and if not, which of the two optional components installs them. This module answers both,
+cheaply and without importing an engine. OmniVoice voices keep their own complete answer
 (``omnivoice_runtime.voice_availability``); this module only names their component. (The Qwen3 voices and their two
-components were removed in v0.9.0 P01-C: such a voice has no component here, so Install & Continue never offers one.)
+components were removed in v0.9.0 P01-C, and the Chatterbox Turbo voices and component in P01-D: such a voice has no
+component here, so Install & Continue never offers one.)
 """
 
 from __future__ import annotations
@@ -26,8 +27,6 @@ def component_for(backend: str, voice_id: str) -> Optional[str]:
         return None
     if backend == "kokoro":
         return proto.KOKORO
-    if backend == "chatterbox":
-        return proto.CHATTERBOX
     if backend == "omnivoice":
         from tts import omnivoice_runtime as ov
         return ov.COMPONENT if voice_id in {v.voice_id for v in ov.OMNIVOICE_VOICES} else None
@@ -35,7 +34,7 @@ def component_for(backend: str, voice_id: str) -> Optional[str]:
 
 
 def models_status(backend: str, voice_id: str) -> tuple[bool, str]:
-    """``(ok, reason)`` for the local model files a Kokoro or Chatterbox voice loads (other backends: ``(True, "")``).
+    """``(ok, reason)`` for the local model files a Kokoro voice loads (other backends: ``(True, "")``).
 
     Reads the pinned identities only (size, then SHA-256 unless a verification record vouches for the unchanged file);
     never downloads, imports an engine or writes anything.
@@ -66,12 +65,6 @@ def models_status(backend: str, voice_id: str) -> tuple[bool, str]:
             if state != assets.READY:
                 return False, f"Kokoro cannot run here: {detail}."
             return True, ""
-        if backend == "chatterbox":
-            states = assets.assess(assets.chatterbox_set(), tuple(assets.CHATTERBOX_FILES))
-            if any(state != assets.READY for state, _detail in states.values()):
-                return False, ("The Chatterbox Turbo model is " + NOT_INSTALLED + " on this computer yet. Choose "
-                               "Install & Continue to review the download and install it.")
-            return True, ""
     except Exception as exc:  # noqa: BLE001 - reported, never a crash of the panel
         return False, f"The voice's model files could not be checked ({exc})."
     return True, ""
@@ -83,7 +76,7 @@ def installable(backend: str, voice_id: str, reason: str) -> Optional[str]:
     component = component_for(backend, voice_id)
     if component is None:
         return None
-    if backend in ("kokoro", "chatterbox"):
+    if backend == "kokoro":
         return component if NOT_INSTALLED in reason else None
     if backend == "omnivoice":
         # Offered through the existing optional setup (v0.8.0 Phase 3 added the component), and only when installing

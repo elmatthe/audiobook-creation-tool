@@ -4,9 +4,9 @@ OmniVoice gets its own route, engine scope and mode-table row -- provisionally `
 nothing else: no rule, data table, unit, lexicon or historical verdict changes. Every one of the 160 golden cases is
 run through the OmniVoice route with the production ``v1`` snapshot and must come out exactly as the corpus expects;
 ``off`` must leave the decoded text to the structure stage alone; glossary scope and user mode overrides must reach
-OmniVoice and only OmniVoice; the older engines must read exactly as before. (v0.9.0 P01-C removed Qwen3-TTS; where a
-test compared OmniVoice with it, the same reading is now pinned literally or against Chatterbox, whose row is also
-all-expand.)
+OmniVoice and only OmniVoice; the older engines must read exactly as before. (v0.9.0 removed Qwen3-TTS in P01-C and
+Chatterbox Turbo in P01-D; where a test compared OmniVoice with one of them, the same reading is now pinned literally or
+against Kokoro.)
 """
 
 from __future__ import annotations
@@ -48,12 +48,14 @@ def user_dir(tmp_path: Path, *, glossary=None, modes=None) -> Path:
 # --------------------------------------------------------------------------- #
 # Registration in the existing system
 # --------------------------------------------------------------------------- #
-def test_omnivoice_is_the_fourth_engine_with_its_own_route_and_a_complete_all_expand_row():
-    assert ENGINE_IDS == ("edge", "kokoro", "chatterbox", ROUTE)  # v0.8.0 added it; v0.9.0 removed Qwen3-TTS before it
-    assert profiles.ROUTES[-1] == ROUTE and "qwen3" not in profiles.ROUTES and "qwen3" not in profiles.PROFILES
+def test_omnivoice_is_the_third_engine_with_its_own_route_and_a_complete_all_expand_row():
+    # v0.8.0 added it last; v0.9.0 removed Qwen3-TTS (P01-C) and Chatterbox Turbo (P01-D), both listed before it.
+    assert ENGINE_IDS == ("edge", "kokoro", ROUTE)
+    assert profiles.ROUTES[-1] == ROUTE
+    assert not {"qwen3", "chatterbox"} & (set(profiles.ROUTES) | set(profiles.PROFILES))
     profile = profiles.PROFILES[ROUTE]
     assert (profile.engine, profile.structure, profile.phoneme_markup) == (ROUTE, HEADING_PARAGRAPH_STRUCTURE, False)
-    assert profile.avoid_punctuation == ",:;-—–" == profiles.PROFILES["chatterbox"].avoid_punctuation
+    assert profile.avoid_punctuation == ",:;-—–"  # the set Chatterbox Turbo's route also had until P01-D
     table = profiles.load_mode_table()
     assert table[ROUTE] == {cls: "expand" for cls in classes.RULE_CLASSES} and len(table[ROUTE]) == 16
 
@@ -64,7 +66,7 @@ def test_the_production_default_is_v1_and_omnivoice_has_no_exception(production)
     assert config.DEFAULT_SPEECH_PREP == "v1"
     assert production.modes_for(ROUTE) == {cls: "expand" for cls in classes.RULE_CLASSES}
     assert not [cell for cell in production.exceptions() if cell[0] == ROUTE]
-    assert len(production.cells) == len(ENGINE_IDS) * len(classes.RULE_CLASSES) == 64
+    assert len(production.cells) == len(ENGINE_IDS) * len(classes.RULE_CLASSES) == 48
 
 
 # --------------------------------------------------------------------------- #
@@ -131,7 +133,6 @@ def test_the_older_engines_read_exactly_as_before(production):
     assert prepare(text, production, "kokoro").text == "Mister Smith paid $5 for one half cup and a three to one ratio in nineteen ninety nine."
     assert prepare(text, production, "edge_folder").text == "Mister Smith paid $5 for 1/2 cup & a three to one ratio in nineteen ninety nine."
     expanded = "Mister Smith paid five dollars for one half cup and a three to one ratio in nineteen ninety nine."
-    assert prepare(text, production, "chatterbox").text == expanded
     assert prepare(text, production, ROUTE).text == expanded
 
 
@@ -144,13 +145,13 @@ def entry(id_, written, spoken, engines):
 
 def test_an_omnivoice_scoped_glossary_entry_reaches_omnivoice_alone(tmp_path):
     folder = user_dir(tmp_path, glossary=[entry("ov", "Szeth", "Seth", ["omnivoice"]),
-                                          entry("cb", "Roshar", "Row shar", ["chatterbox"]),
+                                          entry("ko", "Roshar", "Row shar", ["kokoro"]),
                                           entry("all", "Shinovar", "Shin oh var", ["*"])])
     snapshot = build_snapshot(SETTING_V1, user_dir=folder)
     assert not snapshot.notes
     text = "Szeth of Shinovar crossed Roshar."
     assert prepare(text, snapshot, ROUTE).text == "Seth of Shin oh var crossed Roshar."
-    assert prepare(text, snapshot, "chatterbox").text == "Szeth of Shin oh var crossed Row shar."
+    assert prepare(text, snapshot, "kokoro").text == "Szeth of Shin oh var crossed Row shar."
 
 
 def test_a_user_mode_override_for_omnivoice_changes_omnivoice_only_and_native_suppresses_the_glossary(tmp_path):
@@ -159,10 +160,15 @@ def test_a_user_mode_override_for_omnivoice_changes_omnivoice_only_and_native_su
                                 entry("year", "1905", "nineteen oh five", ["omnivoice"])])
     snapshot = build_snapshot(SETTING_V1, user_dir=folder)
     assert not snapshot.notes and snapshot.modes_for(ROUTE)["CUR"] == "native"
-    assert snapshot.modes_for("chatterbox")["CUR"] == "expand"
+    # Compared with Kokoro since v0.9.0 P01-D (with Chatterbox Turbo, whose row was all-expand, before): Kokoro keeps
+    # its bundled cells, and the OmniVoice-scoped entries never reach it.
+    assert snapshot.modes_for("kokoro") == profiles.load_mode_table()["kokoro"]
+    assert snapshot.modes_for("kokoro")["YEAR"] == "expand"
     text = "It cost $5 in 1905."
     assert prepare(text, snapshot, ROUTE).text == "It cost $5 in nineteen oh five."
-    assert prepare(text, snapshot, "chatterbox").text == "It cost five dollars in nineteen oh five."
+    assert prepare(text, snapshot, "kokoro").text == "It cost $5 in nineteen oh five."  # its own CUR exception
+    assert prepare("Built in 1999.", snapshot, ROUTE).text == "Built in 1999."  # glossary_only: no rule applies
+    assert prepare("Built in 1999.", snapshot, "kokoro").text == "Built in nineteen ninety nine."
 
 
 def test_a_user_override_naming_an_unknown_engine_is_ignored_with_a_note(tmp_path):

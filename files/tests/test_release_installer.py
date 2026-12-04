@@ -1,7 +1,8 @@
 """v0.7.0 release installer: the consent byte budget, the client, the review panel and Install & Continue.
 
 (v0.9.0 P01-C: the Qwen3 engine's exact wheel list, its earlier wheel store, its model-only/engine-unit installer wiring,
-its unit ceilings and its engine probe went with that engine; the shared rules they sat beside stay here.)
+its unit ceilings and its engine probe went with that engine; the shared rules they sat beside stay here. P01-D: the
+rules held with Chatterbox Turbo -- a model file lost after the plan, its engine unit's group -- are held with Kokoro.)
 
 Nothing here reaches the network, a real pip or a real engine: downloads come from in-memory responses or the local
 test hub, pip and the Tk dialogs are seams, and every write is inside ``tmp_path``.
@@ -23,7 +24,7 @@ from tts import runtime_support
 from tts import voice_install
 
 from test_optional_setup_acquisition import (FakePip, acquirer, hub_path, install, no_sleep, server)  # noqa: F401
-from test_optional_tts_setup import (C, K, SESSION, facts, run_main, sandbox, tiny_assets, world)  # noqa: F401
+from test_optional_tts_setup import (K, OV, SESSION, facts, run_main, sandbox, tiny_assets, world)  # noqa: F401
 
 pytestmark = pytest.mark.usefixtures('production_writes_refused')
 
@@ -84,27 +85,29 @@ def test_bodies_are_charged_as_they_are_read_and_an_exhausted_budget_sends_no_re
     assert served.requests == ["u://a", "u://b"]  # the third request was never sent
 
 
-def test_a_chatterbox_file_lost_after_the_plan_cannot_expand_the_confirmed_download(world, server):
-    """P05B Stage 3 reproduction 3: 7 confirmed bytes, a 300-byte file disappears at the lock."""
-    install(world, [C], FakePip(installed="3.8.0"), health={C: True})
-    folder = assets.snapshot_dir(assets.chatterbox_set())
-    (folder / "vocab.json").unlink()
+def test_a_model_file_lost_after_the_plan_cannot_expand_the_confirmed_download(world, server):
+    """P05B Stage 3 reproduction 3: 4 confirmed bytes, a 40-byte file disappears at the lock. (Until v0.9.0 P01-D:
+    test_a_chatterbox_file_lost_after_the_plan_cannot_expand_the_confirmed_download, 7 bytes and a 300-byte Chatterbox
+    Turbo file; Kokoro's model is the same rule.)"""
+    install(world, [K], FakePip(installed="3.8.0"), health={K: True})
+    folder = assets.snapshot_dir(assets.kokoro_set())
+    (folder / "config.json").unlink()
     pip = FakePip(installed="3.8.0")
-    plan = osu.plan_to_json(osu.plan([C], facts=osu.Facts(health={C: True}, python=(3, 12), is_64bit=True,
+    plan = osu.plan_to_json(osu.plan([K], facts=osu.Facts(health={K: True}, python=(3, 12), is_64bit=True,
                                                           package_version=pip.version_of)))
-    assert plan["totals"]["download"]["bytes"] == 7
+    assert plan["totals"]["download"]["bytes"] == 4
 
     class Racing(osa.RealAcquirer):
         def acquire(self, plan, consent, **kwargs):
-            (folder / "t3_turbo_v1.safetensors").unlink()  # gone between the worker's plan and the lock
+            (folder / "kokoro-v1_0.pth").unlink()  # gone between the worker's plan and the lock
             return super().acquire(plan, consent, **kwargs)
 
     acq = acquirer(pip)
     racing = Racing(opener=acq.opener, runner=pip, disk_free=lambda p: 10**12, sleep=no_sleep,
                     version_of=pip.version_of)
-    _code, result, used = install(world, [C], pip, health={C: True}, acq=racing)
+    _code, result, used = install(world, [K], pip, health={K: True}, acq=racing)
     assert result["state"] == proto.FAILED and "more than" in result["error"]["message"]
-    assert used.budget.used <= 7 and not (folder / "t3_turbo_v1.safetensors").exists()
+    assert used.budget.used <= 4 and not (folder / "kokoro-v1_0.pth").exists()
 
 
 # --------------------------------------------------------------------------- #
@@ -124,23 +127,23 @@ def test_the_acquirer_has_no_qwen3_installer_wiring_left():
 
 
 def test_each_engine_unit_is_acquired_only_with_its_own_unit_and_in_its_own_group(world, monkeypatch):
-    """The installer/unit wiring of the remaining engines: Kokoro's and Chatterbox Turbo's environments are acquired by
-    their own engine units, each ahead of its model, and OmniVoice's units go to OmniVoice's own installer."""
+    """The installer/unit wiring of the remaining engines: Kokoro's environment is acquired by its own engine unit, ahead
+    of its model, in its own group, and OmniVoice's units go to OmniVoice's own installer. (Until v0.9.0 P01-D Chatterbox
+    Turbo's engine and model were the second local group.)"""
     calls = []
     acq = osa.RealAcquirer(disk_free=lambda p: 10**13)
     monkeypatch.setattr(acq, "_acquire_local", lambda root, groups, *a, **k: calls.append(("local", groups)))
     monkeypatch.setattr(acq, "_acquire_omnivoice", lambda plan, wanted, *a, **k: calls.append(("omnivoice", wanted)))
-    from test_optional_tts_setup import chatterbox_engine, kokoro_engine
+    from test_optional_tts_setup import kokoro_engine
 
     kokoro_engine(world, monkeypatch, state="absent")
-    chatterbox_engine(world, monkeypatch, state="absent")
-    plan = osu.plan_to_json(osu.plan([K, C], facts=facts(health={K: True, C: True}, spacy=True)))
+    plan = osu.plan_to_json(osu.plan([K], facts=facts(health={K: True}, spacy=True)))
     acq.acquire(plan, osu.consent_for(plan), progress=lambda p: None, cancel_check=lambda: False)
     (kind, groups), = [c for c in calls if c[0] == "local"]
-    kokoro, chatterbox = groups
+    (kokoro,) = groups  # one local engine, one group
     assert kokoro[0] == osu.KOKORO_ENGINE_UNIT and "spacy-english" in kokoro and "kokoro-model" in kokoro
     assert kokoro.index(osu.KOKORO_ENGINE_UNIT) < kokoro.index("spacy-english")  # the environment, then its model
-    assert chatterbox == [osu.CHATTERBOX_ENGINE_UNIT, "chatterbox-model"]
+    assert sorted(kokoro) == sorted(plan["acquire_units"])  # every unit of it, and only its own
     assert not [c for c in calls if c[0] == "omnivoice"]
 
 
@@ -157,18 +160,21 @@ def test_the_clients_consent_has_exactly_the_terms_the_worker_derives(world):
 
 
 def test_the_disclosure_names_what_cannot_be_installed_and_a_ready_component(world):
-    shown = osu.plan_to_json(osu.plan([K, C], facts=facts(health={K: True}, busy=[C])))
-    assert client.blocked(shown) and C not in client.acquirable(shown)
+    # (until v0.9.0 P01-D the blocked one was a busy Chatterbox Turbo; OmniVoice with no NVIDIA GPU found is now)
+    shown = osu.plan_to_json(osu.plan([K, OV], facts=facts(health={K: True}, gpu=False)))
+    assert client.blocked(shown) and OV not in client.acquirable(shown) and K in client.acquirable(shown)
     assert "cannot be installed now" in client.disclosure(shown)
 
 
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
 def test_voice_components_map_by_stable_identity():
     assert voice_install.component_for("kokoro", "af_heart") == proto.KOKORO
-    assert voice_install.component_for("chatterbox", "anything") == proto.CHATTERBOX
-    # v0.9.0 P01-C: the retired Qwen3 identities have no component (they mapped to its two removed components)
+    assert voice_install.component_for("omnivoice", "omnivoice-female-1") == proto.OMNIVOICE
+    # v0.9.0 P01-C / P01-D: the retired Qwen3 and Chatterbox Turbo identities have no component (they mapped to the
+    # removed components)
     assert voice_install.component_for("qwen3", "qwen3-aiden") is None
     assert voice_install.component_for("qwen3", "qwen3-male-4") is None
+    assert voice_install.component_for("chatterbox", "chatterbox-female-1") is None
+    assert voice_install.component_for("chatterbox", "anything") is None
     assert voice_install.component_for("edge", "en-US-SteffanNeural") is None
     assert voice_install.installable("kokoro", "af_heart", "a reference recording is missing") is None
     assert voice_install.installable("kokoro", "af_heart", "The Kokoro voices are not installed") == proto.KOKORO
@@ -288,13 +294,13 @@ def test_a_skipped_install_abandons_the_run_and_creates_nothing(make_panel, outp
 def test_every_installer_location_is_inside_the_approved_environment_folders_or_files():
     """The owner's 2026-10-30 layout, with the approved A1 sibling folder for independent engine environments
     (2026-11-27, v0.8.2 Phase 5A): ``.venv-engines/<engine>``, never another new top-level folder."""
-    from shared import chatterbox_env, kokoro_env
+    from shared import kokoro_env
     from tts import omnivoice_runtime as ov
 
     root = runtime_support.repo_root()
-    # (v0.9.0 P01-C: pinned with the Qwen3 engine's places until it was removed; every remaining engine's now)
+    # (v0.9.0 P01-C: pinned with the Qwen3 engine's places until it was removed, and with Chatterbox Turbo's until
+    # P01-D; every remaining engine's now)
     assert kokoro_env.env_dir(root) == root / ".venv-engines" / "kokoro"
-    assert chatterbox_env.env_dir(root) == root / ".venv-engines" / "chatterbox"
     assert ov.engine_venv_dir() == root / ".venv-engines" / "omnivoice"  # never engines/ or a new top-level folder
     for folder in (assets.hf_hub_root(), assets.record_dir(), ov.runtime_dir(), ov.cache_root(), ov.tmp_root(),
                    ov.set_aside_root(), ov.model_dir(), runtime_support.setup_lock_path().parent,

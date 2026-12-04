@@ -87,7 +87,7 @@ def tk_root():
 
 from test_setup_log_follow import descendants, native_theme, run_as_toplevel, settle, setup_log  # noqa: E402,F401
 
-ESTIMATES = {"kokoro": "344.7 MB", "chatterbox": "4.9 GB", "omnivoice": "3.5 GB"}
+ESTIMATES = {"kokoro": "344.7 MB", "omnivoice": "3.5 GB"}  # (and Chatterbox Turbo's 4.9 GB until v0.9.0 P01-D)
 #: The four sizes the native journey shows, and a sweep every 10 px from the minimum to 1000 px (the margin was short at 34 of the
 #: widths from 660 to 1400 before the correction).
 WIDTHS = ((660, 600), (700, 640), (760, 680), (900, 700)) + tuple((w, 700) for w in range(660, 1001, 10))
@@ -151,6 +151,6 @@ def test_no_description_loses_text_or_overlaps_at_any_supported_width(monkeypatc
     if platform == "darwin":
         assert [c[0] for c in choices] == ["kokoro", "omnivoice"] and "NON-COMMERCIAL" in seen["texts"] and "CC-BY-NC" in seen["texts"]
     else:
-        # v0.9.0 P01-C: the two Qwen3 choices were removed with the engine.
-        assert [c[0] for c in choices] == ["kokoro", "chatterbox", "omnivoice"]
-        assert seen["values"] == [True, False, False]
+        # v0.9.0 P01-C: the two Qwen3 choices were removed with the engine; P01-D: Chatterbox Turbo's too.
+        assert [c[0] for c in choices] == ["kokoro", "omnivoice"]
+        assert seen["values"] == [True, False]

@@ -26,7 +26,7 @@ from typing import Callable, Iterable, Optional
 
 from shared import optional_setup_protocol as proto
 
-#: A plan run probes Kokoro/Chatterbox (bounded at 300 s each by the health module) and reads the disk.
+#: A plan run probes Kokoro (bounded at 300 s by the health module) and reads the disk.
 PLAN_TIMEOUT_S = 15 * 60
 #: An install can fetch about 14 GB; a slow connection gets most of a day. Cancel is always available.
 INSTALL_TIMEOUT_S = 20 * 3600

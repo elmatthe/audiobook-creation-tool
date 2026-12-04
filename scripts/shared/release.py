@@ -22,7 +22,7 @@ Two archives per candidate:
 (``vX.Y.Z`` is :func:`release_tag` of the **committed** ``scripts/shared/version.py``: a version with build metadata,
 ``0.8.0+macos.1``, is named after its tag, ``v0.8.0-macos.1``, because GitHub rewrites ``+`` in release asset names.)
 Both carry the same ``scripts/`` tree; they differ only in which double-click launcher sits at the archive root
-(``.bat`` vs ``.command``). Exactly 18 named clone reference WAVs ship from ``files/Cloned-Voice-Uploads/<Engine>/``;
+(``.bat`` vs ``.command``). Exactly 6 named clone reference WAVs (OmniVoice's) ship from ``files/Cloned-Voice-Uploads/<Engine>/``;
 no other ``files/`` content ships.
 
 **Deterministic archives.** Members are written in a fixed order (the root files as named, the launcher, the
@@ -117,14 +117,9 @@ ENGINE_PROJECT_FILES = tuple(f"{project}/{name}" for project in _engines.TABLES.
                              for name in ("pyproject.toml", "uv.lock"))
 
 # CLOSED ALLOWLIST: never walk files/ or the reference directory. v0.8.0 (owner decision 2026-11-13): each cloned
-# engine's own six recordings, by exact name, in its own folder (Qwen3-TTS's six were removed in v0.9.0 P01-C).
+# engine's own six recordings, by exact name, in its own folder (Qwen3-TTS's six were removed in v0.9.0 P01-C and
+# Chatterbox Turbo's six in P01-D: OmniVoice's are the six left).
 REFERENCE_ASSETS = (
-    "files/Cloned-Voice-Uploads/Chatterbox/Chatterbox - Female 1.wav",
-    "files/Cloned-Voice-Uploads/Chatterbox/Chatterbox - Female 2.wav",
-    "files/Cloned-Voice-Uploads/Chatterbox/Chatterbox - Male 1.wav",
-    "files/Cloned-Voice-Uploads/Chatterbox/Chatterbox - Male 2.wav",
-    "files/Cloned-Voice-Uploads/Chatterbox/Chatterbox - Male 3.wav",
-    "files/Cloned-Voice-Uploads/Chatterbox/Chatterbox - Male 4.wav",
     "files/Cloned-Voice-Uploads/OmniVoice/OmniVoice - Female 1.wav",
     "files/Cloned-Voice-Uploads/OmniVoice/OmniVoice - Female 2.wav",
     "files/Cloned-Voice-Uploads/OmniVoice/OmniVoice - Male 1.wav",

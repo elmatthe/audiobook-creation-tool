@@ -366,12 +366,12 @@ def test_needs_sentence_data_follows_the_route():
 
 
 @pytest.mark.parametrize("backend, direct, required", [
-    ("edge", True, True), ("edge", False, False), ("kokoro", True, False), ("chatterbox", True, False),
-    ("omnivoice", True, False),
+    ("edge", True, True), ("edge", False, False), ("kokoro", True, False), ("omnivoice", True, False),
 ])
 def test_the_worker_requires_the_data_only_where_nltk_is_used(monkeypatch, backend, direct, required):
-    """Kokoro, Chatterbox and OmniVoice never depend on the sentence data, so its absence cannot stop them. (The Qwen3
-    row went with that engine in v0.9.0 P01-C: its run is now refused before this question, so it proved nothing.)"""
+    """Kokoro and OmniVoice never depend on the sentence data, so its absence cannot stop them. (The Qwen3 row went with
+    that engine in v0.9.0 P01-C, the Chatterbox row in P01-D: such a run is now refused before this question, so it
+    proved nothing.)"""
     asked = []
     monkeypatch.setattr(panel_module, "ensure_punkt", lambda: asked.append(1))
     context = object.__new__(panel_module._RunContext)

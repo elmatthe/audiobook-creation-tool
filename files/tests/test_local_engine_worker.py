@@ -102,15 +102,15 @@ def _latch_after(seconds: float):
 
 
 # --------------------------------------------------------------------------- where the route runs
-def test_kokoro_and_chatterbox_run_in_their_worker_everywhere_and_other_engines_on_macos_only():
-    """D17 kept Windows in-process; v0.8.2 Phase 5C supersedes it for Kokoro and 5D for Chatterbox Turbo, whose packages
-    live in environments of their own."""
+def test_kokoro_runs_in_its_worker_everywhere_and_other_engines_on_macos_only():
+    """D17 kept Windows in-process; v0.8.2 Phase 5C supersedes it for Kokoro, whose packages live in an environment of
+    its own. (5D did the same for Chatterbox Turbo, removed in v0.9.0 P01-D: no longer a worker engine anywhere.)"""
     assert hosts.isolation_enabled("darwin") is True
-    assert hosts.WORKER_EVERYWHERE == frozenset({"kokoro", "chatterbox"})
+    assert hosts.WORKER_EVERYWHERE == frozenset({"kokoro"})
     for platform in ("win32", "linux", "cygwin"):
         assert hosts.isolation_enabled(platform) is False, platform
         assert hosts.isolation_enabled(platform, engine="kokoro") is True, platform
-        assert hosts.isolation_enabled(platform, engine="chatterbox") is True, platform
+        assert hosts.isolation_enabled(platform, engine="chatterbox") is False, platform
 
 
 def test_kokoro_never_loads_in_the_apps_process_and_asks_for_its_environments_interpreter(monkeypatch, tmp_path):
@@ -366,7 +366,7 @@ def test_host_for_another_engine_closes_the_previous_worker(stub, monkeypatch):
     host.load({"lang_code": "a"})
     pid, start = host.pid, child_ownership.process_start_time(host.pid)
     monkeypatch.setattr(hosts, "_HOST", host)
-    other = hosts.host_for("chatterbox", sample_rate=24000, log=lambda s: None)
+    other = hosts.host_for("another-engine", sample_rate=24000, log=lambda s: None)  # (Chatterbox until v0.9.0 P01-D)
     assert other is not host and _gone(pid, start)
     monkeypatch.setattr(hosts, "_HOST", None)
 

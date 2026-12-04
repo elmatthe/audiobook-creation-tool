@@ -8,7 +8,9 @@ prefix checks on that line all missed:
 
 - **Edge** (``get_book``) spoke the ``Title:`` and ``Author:`` lines aloud as a
   paragraph, under an extra ``blank`` chapter, and lost the book's title and author.
-- **Kokoro** and **Chatterbox** spoke the ``Title:`` line aloud.
+- **Kokoro** and **Chatterbox** spoke the ``Title:`` line aloud. (Chatterbox Turbo was removed in v0.9.0 P01-D;
+  its cases here now run with OmniVoice, the retained cloned engine, which reads through the shared
+  ``speech.document.read_source_text``.)
 
 A file without a BOM decodes byte-for-byte as before; ``utf-8-sig`` only drops a
 leading BOM.
@@ -16,10 +18,13 @@ leading BOM.
 
 from __future__ import annotations
 
+import contextlib
+
 import pytest
 
-import tts.chatterbox_synth as cbx
 import tts.kokoro_synth as ks
+import tts.omnivoice_runtime as ov
+import tts.omnivoice_synth as osy
 from tts.epub2tts_edge import epub2tts_edge as edge
 
 BODY = "Title: My Book\nAuthor: Jane Doe\n\n# Chapter One\n\nIt was a dark night.\n"
@@ -73,14 +78,20 @@ def test_kokoro_skips_the_header_with_or_without_a_bom(source, tmp_path, monkeyp
     assert text == "Chapter One\n\nIt was a dark night."
 
 
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
-def test_chatterbox_skips_the_header_with_or_without_a_bom(source, tmp_path, monkeypatch):
+def _omnivoice_to_mp3(monkeypatch, source, output):
+    """OmniVoice's own entry point, offline: the voice counts as available and its model lease (a machine-wide lock
+    taken before the source is read) is not taken, since nothing here loads a model."""
+    monkeypatch.setattr(ov, "inference_lease", contextlib.nullcontext)
+    return osy.omnivoice_file_to_mp3(str(source), str(output), voice_id="omnivoice-female-1",
+                                     log=lambda _m: None, availability=lambda _v: (True, "ok"))
+
+
+def test_omnivoice_skips_the_header_with_or_without_a_bom(source, tmp_path, monkeypatch):
+    """Chatterbox Turbo's case until v0.9.0 P01-D, on the retained cloned engine (its heading-paragraph structure)."""
     text = _captured_text(
-        monkeypatch, cbx, "split_for_chatterbox",
-        lambda: cbx.chatterbox_file_to_mp3(str(source), str(tmp_path / "out.mp3"),
-                                           voice_id=next(iter(cbx.REFERENCE_VOICES)),
-                                           log=lambda _m: None))
-    assert text == "Chapter One\n\nIt was a dark night."
+        monkeypatch, osy, "plan_chunks",
+        lambda: _omnivoice_to_mp3(monkeypatch, source, tmp_path / "out.mp3"))
+    assert text == "Chapter One\n\n\nIt was a dark night."
 
 
 # --------------------------------------------------------------------------- #
@@ -138,7 +149,6 @@ def test_a_bom_only_file_on_the_edge_folder_path_is_no_text(tmp_path, monkeypatc
 CP1252 = "Title: Caf\u00e9\n\n# Chapter One\n\nNa\u00efve r\u00e9sum\u00e9.\n".encode("cp1252")
 
 
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
 def test_a_non_utf8_txt_is_refused_on_every_read_path_never_misread(tmp_path, monkeypatch):
     """The documented limitation, pinned: an "ANSI"/cp1252 file with non-ASCII
     bytes fails its item; no path guesses an encoding and speaks mojibake."""
@@ -149,10 +159,8 @@ def test_a_non_utf8_txt_is_refused_on_every_read_path_never_misread(tmp_path, mo
     with pytest.raises(UnicodeDecodeError):
         ks.kokoro_file_to_mp3(str(source), str(tmp_path / "k.mp3"),
                               voice_id="af_heart", log=lambda _m: None)
-    with pytest.raises(UnicodeDecodeError):
-        cbx.chatterbox_file_to_mp3(str(source), str(tmp_path / "c.mp3"),
-                                   voice_id=next(iter(cbx.REFERENCE_VOICES)),
-                                   log=lambda _m: None)
+    with pytest.raises(UnicodeDecodeError):  # OmniVoice (Chatterbox Turbo until v0.9.0 P01-D)
+        _omnivoice_to_mp3(monkeypatch, source, tmp_path / "o.mp3")
     status, message, spoken = _run_folder_path(monkeypatch, tmp_path, source)
     assert (status, spoken) == ("failed", [])
     assert "UnicodeDecodeError" in message

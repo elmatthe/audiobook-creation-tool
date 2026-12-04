@@ -4,8 +4,9 @@ v0.6.6 Phase 10 defect. With nothing speakable in it, Edge's direct path
 (``runner.run_conversion_job``, which Add Files items take) published a
 0-second MP3 and reported success. That covers an empty ``.txt``, one with only
 ``Title:``/``Author:`` lines or only a ``#`` heading, and one with only
-punctuation. Empty parsed text also fails on Kokoro and Chatterbox ("No text
-content found after parsing source file."). Their heading/body parsing differs:
+punctuation. Empty parsed text also fails on Kokoro and OmniVoice ("No text
+content found after parsing source file."; Chatterbox Turbo was the other local
+engine pinned here until v0.9.0 P01-D). Their heading/body parsing differs:
 the local-engine test below proves the empty/header-only case, not rejection of
 all four Edge inputs. Edge's direct path now fails before any synthesis or
 network call, and writes nothing.
@@ -13,10 +14,13 @@ network call, and writes nothing.
 
 from __future__ import annotations
 
+import contextlib
+
 import pytest
 
-import tts.chatterbox_synth as cbx
 import tts.kokoro_synth as ks
+import tts.omnivoice_runtime as ov
+import tts.omnivoice_synth as osy
 from tts.epub2tts_edge import epub2tts_edge as edge
 from tts.epub2tts_edge import runner
 
@@ -68,15 +72,16 @@ def test_edge_direct_still_converts_a_one_sentence_book(tmp_path, monkeypatch):
     assert reached and reached[0][0]["paragraphs"] == ["Hello there."]
 
 
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
-def test_kokoro_and_chatterbox_already_fail_an_empty_source(tmp_path):
-    """The parity the Edge fix restores, pinned so the three stay aligned."""
+def test_kokoro_and_omnivoice_already_fail_an_empty_source(tmp_path, monkeypatch):
+    """The parity the Edge fix restores, pinned so the three stay aligned (OmniVoice: Chatterbox Turbo's case until
+    v0.9.0 P01-D, offline -- the voice counts as available and the machine-wide model lease is not taken)."""
     source = tmp_path / "empty.txt"
     source.write_text("Title: X\nAuthor: Y\n", encoding="utf-8")
     with pytest.raises(ValueError, match=NO_CONTENT):
         ks.kokoro_file_to_mp3(str(source), str(tmp_path / "k.mp3"), voice_id="af_heart",
                               log=lambda _m: None)
+    monkeypatch.setattr(ov, "inference_lease", contextlib.nullcontext)
     with pytest.raises(ValueError, match=NO_CONTENT):
-        cbx.chatterbox_file_to_mp3(str(source), str(tmp_path / "c.mp3"),
-                                   voice_id=next(iter(cbx.REFERENCE_VOICES)),
-                                   log=lambda _m: None)
+        osy.omnivoice_file_to_mp3(str(source), str(tmp_path / "o.mp3"), voice_id="omnivoice-female-1",
+                                  log=lambda _m: None, availability=lambda _v: (True, "ok"))
+    assert not (tmp_path / "o.mp3").exists()

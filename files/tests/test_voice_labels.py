@@ -27,9 +27,10 @@ v0.7.0 P02A (sections 8-10) makes labels and order cosmetic: identity is ``(back
 recordings are fixed by an explicit table, and disposable in-memory registries relabelled "1".."26" and reordered
 prove that nothing else moves. The shipped labels above remain the initial values and are still pinned verbatim.
 
-v0.9.0 P01-C removed the eight Qwen3-TTS rows (and their six recordings); the twenty-six that remain are pinned verbatim
-in their unchanged order. The removed labels and identities are kept only as :data:`voice_registry.RETIRED_VOICES`:
-section 11 proves none of them resolves, is offered, or may be reused by a registered voice.
+v0.9.0 P01-C removed the eight Qwen3-TTS rows (and their six recordings) and P01-D the six Chatterbox Turbo rows (and
+their six recordings); the twenty that remain are pinned verbatim in their unchanged order. The removed labels and
+identities are kept only as :data:`voice_registry.RETIRED_VOICES` (14): section 11 proves none of them resolves, is
+offered, or may be reused by a registered voice.
 """
 
 from __future__ import annotations
@@ -59,6 +60,12 @@ MAINTAINER_LABELS = [
     "Kokoro Female - Emma (en-UK)",
     "Kokoro Male - George (en-UK)",
     "Kokoro Male - Daniel (en-UK)",
+]
+
+#: The six Chatterbox rows that followed the fourteen above (v0.6.1 Plan 4, v0.6.5 Phase 2) until v0.9.0 P01-D removed
+#: them. Their labels -- already right at the Phase 13A.3 rename, Male 3 and Male 4 assigned correctly when approved --
+#: are kept here only as the record of what may never be offered, resolved or reused again (section 11).
+RETIRED_CHATTERBOX_LABELS = [
     "Chatterbox - Female 1",
     "Chatterbox - Female 2",
     "Chatterbox - Male 1",
@@ -67,7 +74,7 @@ MAINTAINER_LABELS = [
     "Chatterbox - Male 4",
 ]
 
-#: v0.6.7 CP6 appended eight Qwen3-TTS rows after the twenty above; v0.9.0 P01-C removed them. Their labels are kept
+#: v0.6.7 CP6 appended eight Qwen3-TTS rows after the Chatterbox ones; v0.9.0 P01-C removed them. Their labels are kept
 #: here only as the record of what may never be offered, resolved or reused again (section 11).
 RETIRED_QWEN3_LABELS = [
     "Qwen3 - Aiden",
@@ -80,7 +87,7 @@ RETIRED_QWEN3_LABELS = [
     "Qwen3 - Male 4",
 ]
 #: v0.8.0 Phase 2: the six OmniVoice rows, appended after every earlier row (plan section 3), in their own group. Since
-#: v0.9.0 P01-C they follow the twenty above directly; the runtime roster is 26.
+#: v0.9.0 P01-D they follow the fourteen Edge and Kokoro rows directly; the runtime roster is 20.
 OMNIVOICE_LABELS = [
     "OmniVoice - Female 1",
     "OmniVoice - Female 2",
@@ -119,18 +126,15 @@ VOICE_IDS = [
     "en-US-AriaNeural", "en-US-AvaNeural",
     "en-US-JennyNeural",
     "af_heart", "af_bella", "am_michael", "am_fenrir", "am_puck", "am_onyx", "bf_emma", "bm_george", "bm_daniel",
-    "chatterbox-female-1", "chatterbox-female-2",
-    "chatterbox-male-1", "chatterbox-male-2",
-    "chatterbox-male-3", "chatterbox-male-4",
 ]
+RETIRED_CHATTERBOX_IDS = ["chatterbox-female-1", "chatterbox-female-2", "chatterbox-male-1", "chatterbox-male-2",
+                          "chatterbox-male-3", "chatterbox-male-4"]
 RETIRED_QWEN3_IDS = ["qwen3-aiden", "qwen3-ryan", "qwen3-female-1", "qwen3-female-2",
                      "qwen3-male-1", "qwen3-male-2", "qwen3-male-3", "qwen3-male-4"]
 OMNIVOICE_IDS = ["omnivoice-female-1", "omnivoice-female-2", "omnivoice-male-1", "omnivoice-male-2",
                  "omnivoice-male-3", "omnivoice-male-4"]
 
-BACKENDS = ["edge"] * 5 + ["kokoro"] * 9 + ["chatterbox"] * 6
-
-CHATTERBOX_LABELS = MAINTAINER_LABELS[14:]
+BACKENDS = ["edge"] * 5 + ["kokoro"] * 9
 
 
 # --------------------------------------------------------------------------- #
@@ -138,10 +142,10 @@ CHATTERBOX_LABELS = MAINTAINER_LABELS[14:]
 # --------------------------------------------------------------------------- #
 
 
-def test_the_dropdown_offers_the_maintainers_twenty_strings_in_order_then_the_six_omnivoice_strings():
-    assert vr.display_labels()[:20] == MAINTAINER_LABELS  # nothing earlier moved, was renamed or was reordered
-    assert vr.display_labels()[20:] == OMNIVOICE_LABELS  # v0.8.0: appended after every earlier row
-    assert vr.display_labels() == ALL_LABELS and len(ALL_LABELS) == 26
+def test_the_dropdown_offers_the_maintainers_fourteen_strings_in_order_then_the_six_omnivoice_strings():
+    assert vr.display_labels()[:14] == MAINTAINER_LABELS  # nothing earlier moved, was renamed or was reordered
+    assert vr.display_labels()[14:] == OMNIVOICE_LABELS  # v0.8.0: appended after every earlier row
+    assert vr.display_labels() == ALL_LABELS and len(ALL_LABELS) == 20
 
 
 def test_every_label_uses_the_ascii_hyphen_and_no_em_dash():
@@ -152,7 +156,7 @@ def test_every_label_uses_the_ascii_hyphen_and_no_em_dash():
 
 def test_the_labels_are_unique_so_one_never_shadows_another():
     labels = vr.display_labels()
-    assert len(labels) == len(set(labels)) == 26
+    assert len(labels) == len(set(labels)) == 20
 
 
 @pytest.mark.parametrize("label", ALL_LABELS)
@@ -174,16 +178,16 @@ def test_no_former_label_is_offered_any_more(former):
 
 
 def test_the_backends_are_unchanged():
-    assert [entry.backend for entry in vr.VOICES[:20]] == BACKENDS
-    assert [entry.backend for entry in vr.VOICES[20:]] == ["omnivoice"] * 6
-    assert vr.BACKENDS == ("edge", "kokoro", "chatterbox", "omnivoice")  # four engine families since v0.9.0 P01-C
+    assert [entry.backend for entry in vr.VOICES[:14]] == BACKENDS
+    assert [entry.backend for entry in vr.VOICES[14:]] == ["omnivoice"] * 6
+    assert vr.BACKENDS == ("edge", "kokoro", "omnivoice")  # three engine families since v0.9.0 P01-D
 
 
 def test_the_voice_ids_are_unchanged_and_still_in_the_same_order():
-    assert [entry.voice_id for entry in vr.VOICES[:20]] == VOICE_IDS
-    assert [entry.voice_id for entry in vr.VOICES[20:]] == OMNIVOICE_IDS
+    assert [entry.voice_id for entry in vr.VOICES[:14]] == VOICE_IDS
+    assert [entry.voice_id for entry in vr.VOICES[14:]] == OMNIVOICE_IDS
     assert not set(OMNIVOICE_IDS) & set(VOICE_IDS)  # an OmniVoice id never collides with an earlier one
-    assert not set(RETIRED_QWEN3_IDS) & {v.voice_id for v in vr.VOICES}  # nor does any id reuse a removed voice's
+    assert not set(RETIRED_QWEN3_IDS + RETIRED_CHATTERBOX_IDS) & {v.voice_id for v in vr.VOICES}  # nor reuses a removed one
 
 
 def test_the_timing_presets_are_still_the_approved_values():
@@ -193,18 +197,18 @@ def test_the_timing_presets_are_still_the_approved_values():
     were edited, because both sides would move together. ``EXPECTED_VOICES`` spells
     every millisecond out, so a changed default fails here.
     """
-    from test_chatterbox_boundaries import EXPECTED_VOICES
+    from test_voice_roster import EXPECTED_VOICES
 
     by_id = {entry.voice_id: entry for entry in vr.VOICES}
     assert [by_id[expected[1]].timing_preset for expected in EXPECTED_VOICES] == [
         preset for *_head, preset in EXPECTED_VOICES]
-    # The four Decision B Kokoro rows and all six Chatterbox rows take their shared preset unmodified.
+    # The four Decision B Kokoro rows take their shared preset unmodified.
     for voice_id in ("am_fenrir", "am_puck", "am_onyx", "bm_daniel"):
         assert by_id[voice_id].timing_preset == vr._kokoro_preset(speed=1.0)
-    assert [entry.timing_preset for entry in vr.VOICES[14:20]] == [vr._chatterbox_preset()] * 6
     # v0.8.0: the six OmniVoice rows take the same local-engine policy, unmodified (plan section 3: no new tuning).
-    assert [entry.timing_preset for entry in vr.VOICES[20:]] == [vr._omnivoice_preset()] * 6
-    assert vr._omnivoice_preset() == vr._chatterbox_preset() == vr._kokoro_preset(speed=1.0)
+    assert [entry.timing_preset for entry in vr.VOICES[14:]] == [vr._omnivoice_preset()] * 6
+    assert vr._omnivoice_preset() == vr._kokoro_preset(speed=1.0)
+    assert not hasattr(vr, "_chatterbox_preset"), "v0.9.0 P01-D: no preset of a removed engine is left"
     # v0.7.0 P01B (Q1): the local engines' closing pause is 0; the between-chunk pause is unchanged.
     assert vr._omnivoice_preset()["paragraphpause"] == "700" and vr._omnivoice_preset()["end_pause"] == "0"
     # v0.7.0 P01C (Q1): the Edge rows too; every voice of every engine freezes no closing pause.
@@ -217,10 +221,9 @@ def test_the_group_labels_are_unchanged_and_are_never_the_voice_name():
     assert groups[:5] == ["Microsoft Edge TTS — English (US)"] * 5
     assert groups[5:11] == ["Kokoro Local AI — American English"] * 6
     assert groups[11:14] == ["Kokoro Local AI — British English"] * 3
-    assert groups[14:20] == [vr.CHATTERBOX_GROUP_LABEL] * 6
-    assert groups[20:] == [vr.OMNIVOICE_GROUP_LABEL] * 6
-    assert vr.CHATTERBOX_GROUP_LABEL != vr.OMNIVOICE_GROUP_LABEL
-    assert not any("Qwen" in g for g in groups) and not hasattr(vr, "QWEN3_GROUP_LABEL")  # v0.9.0 P01-C
+    assert groups[14:] == [vr.OMNIVOICE_GROUP_LABEL] * 6
+    assert not any("Qwen" in g or "Chatterbox" in g for g in groups)  # v0.9.0 P01-C and P01-D
+    assert not hasattr(vr, "QWEN3_GROUP_LABEL") and not hasattr(vr, "CHATTERBOX_GROUP_LABEL")
     assert not set(groups) & set(vr.display_labels())
 
 
@@ -236,16 +239,12 @@ def test_steffan_is_still_the_default_voice_under_the_new_wording():
     assert vr.get_voice(vr.DEFAULT_VOICE_LABEL).backend == "edge"
 
 
-def test_the_six_chatterbox_labels_were_already_right_and_did_not_change():
-    """Four pre-existing (Phase 13A.3, untouched) plus Male 3 and Male 4
-    (both new, Phase 2 — Male 3 is the original candidate, not the rejected
-    pitch-retry variant)."""
-    assert [entry.display_label for entry in vr.VOICES[14:20]] == CHATTERBOX_LABELS
-    assert CHATTERBOX_LABELS == [
-        "Chatterbox - Female 1", "Chatterbox - Female 2",
-        "Chatterbox - Male 1", "Chatterbox - Male 2",
-        "Chatterbox - Male 3", "Chatterbox - Male 4",
-    ]
+def test_the_six_removed_chatterbox_labels_are_recorded_exactly_as_people_saw_them():
+    """Four pre-existing (Phase 13A.3, untouched) plus Male 3 and Male 4 (Phase 2). Since v0.9.0 P01-D the rows are gone;
+    their exact labels survive only in the retired table, so a stale request naming one is refused by name."""
+    assert [vr.RETIRED_VOICES[("chatterbox", voice_id)] for voice_id in RETIRED_CHATTERBOX_IDS] == \
+        RETIRED_CHATTERBOX_LABELS
+    assert not set(RETIRED_CHATTERBOX_LABELS) & set(vr.display_labels())
 
 
 # --------------------------------------------------------------------------- #
@@ -296,87 +295,69 @@ def test_the_panel_starts_on_the_default_voice_rather_than_a_stored_one():
 # --------------------------------------------------------------------------- #
 UPLOADS = Path(__file__).resolve().parents[2] / "files" / "Cloned-Voice-Uploads"
 
-#: Plan Revision 2, Appendix A, written out literally, as changed by the owner's 2026-11-13 decision: stable reference
-#: id; the Chatterbox voice, its OWN recording and that recording's SHA-256; the OmniVoice voice of the same reference id
-#: (its own recording and SHA-256 are pinned in test_clone_references.py). Nothing here may follow a display label.
-#: (v0.9.0 P01-C: the Qwen3 clone of each reference, its recording and hash went with that engine.)
+#: Plan Revision 2, Appendix A, as changed by the owner's 2026-11-13 decision: stable reference id and the OmniVoice voice
+#: of that reference id (its own recording and SHA-256 are pinned in test_clone_references.py). Nothing here may follow a
+#: display label. (v0.9.0 P01-C: the Qwen3 clone of each reference, and P01-D: the Chatterbox clone, each with its own
+#: recording and hash, went with those engines.)
 REFERENCES = [
-    ("Female-1", "chatterbox-female-1", "Chatterbox - Female 1.wav",
-     "994b700eb4fa65fff22da7af6c69517afa637921a79e356b43ef414f2b096374", "omnivoice-female-1"),
-    ("Female-2", "chatterbox-female-2", "Chatterbox - Female 2.wav",
-     "a1a6530fb06d8199a25e18224218c2d893b3c9a17f6c20738058a4da7947466e", "omnivoice-female-2"),
-    ("Male-1", "chatterbox-male-1", "Chatterbox - Male 1.wav",
-     "8f1999ded53fefd80a5659cd75ac6d016a0cfbd6031e79dcface454c7b1d875c", "omnivoice-male-1"),
-    ("Male-2", "chatterbox-male-2", "Chatterbox - Male 2.wav",
-     "d8939ad19dc90718efb2fb27251a5aa665c3cc76efa2ed161e6cac739400f69c", "omnivoice-male-2"),
-    ("Male-3", "chatterbox-male-3", "Chatterbox - Male 3.wav",
-     "152b8aa13fbf23d5ce73beee1ba348009f9b7b01b6fc838b0ea94ea834f22b8b", "omnivoice-male-3"),
-    ("Male-4", "chatterbox-male-4", "Chatterbox - Male 4.wav",
-     "9eb5722dee8fc186bcccdfef5b837160a8658374ac3d74106bb969184a96ca42", "omnivoice-male-4"),
+    ("Female-1", "omnivoice-female-1"),
+    ("Female-2", "omnivoice-female-2"),
+    ("Male-1", "omnivoice-male-1"),
+    ("Male-2", "omnivoice-male-2"),
+    ("Male-3", "omnivoice-male-3"),
+    ("Male-4", "omnivoice-male-4"),
 ]
 
-#: The 26 durable identities in shipped order (5 Edge, 9 Kokoro, 6 Chatterbox, 6 OmniVoice) that the v0.7.0 P02A
-#: relabel/reorder stress registries below are built from. (Until v0.9.0 P01-C: 28 with eight Qwen3 rows, and the
-#: OmniVoice six kept apart; the stress registries now cover every shipped row.)
+#: The 20 durable identities in shipped order (5 Edge, 9 Kokoro, 6 OmniVoice) that the v0.7.0 P02A relabel/reorder
+#: stress registries below are built from. (Until v0.9.0 P01-C: 28 with eight Qwen3 rows; until P01-D: 26 with six
+#: Chatterbox rows. The stress registries cover every shipped row.)
 OMNIVOICE_KEYS = [("omnivoice", v) for v in OMNIVOICE_IDS]
 SHIPPED_KEYS = [(b, v) for b, v in zip(BACKENDS, VOICE_IDS)] + OMNIVOICE_KEYS
 
 
-def _sha(path: Path) -> str:
-    import hashlib
-
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 def reference_bindings() -> list[tuple]:
-    """Everything that binds a cloned voice to its recording, as the engines themselves resolve it today."""
-    from tts import chatterbox_synth as cbx, omnivoice_runtime as ov
+    """Everything that binds a cloned voice to its recording, as the engine itself resolves it today."""
+    from tts import omnivoice_runtime as ov
 
     rows = []
-    for _ref, chatterbox_id, _cname, _csha, omni_id in REFERENCES:
+    for _ref, omni_id in REFERENCES:
         clone = ov.get_voice(omni_id)
-        twin = cbx.REFERENCE_VOICES[chatterbox_id]
-        rows.append((vr.reference_id("chatterbox", chatterbox_id), vr.reference_id("omnivoice", omni_id),
-                     clone.reference_id, cbx.reference_source_path(chatterbox_id).name, ov.reference_path(clone).name,
-                     twin.source_sha256))
+        rows.append((vr.reference_id("omnivoice", omni_id), clone.reference_id, ov.reference_path(clone).name,
+                     vr.reference_recording_filename("omnivoice", omni_id)))
     return rows
 
 
-EXPECTED_BINDINGS = [(ref, ref, ref, cname, f"OmniVoice - {ref.replace('-', ' ')}.wav", csha)
-                     for ref, _c, cname, csha, _o in REFERENCES]
+EXPECTED_BINDINGS = [(ref, ref, f"OmniVoice - {ref.replace('-', ' ')}.wav", f"OmniVoice - {ref.replace('-', ' ')}.wav")
+                     for ref, _o in REFERENCES]
 
 
-def test_the_26_stable_identities_are_exactly_the_shipped_roster():
+def test_the_20_stable_identities_are_exactly_the_shipped_roster():
     roster = SHIPPED_KEYS
-    assert [v.key for v in vr.VOICES] == roster and len(set(roster)) == 26
+    assert [v.key for v in vr.VOICES] == roster and len(set(roster)) == 20
     assert [b for b, _v in roster].count("edge") == 5 and [b for b, _v in roster].count("kokoro") == 9
-    assert [b for b, _v in roster].count("chatterbox") == 6 and [b for b, _v in roster].count("qwen3") == 0
-    assert [b for b, _v in roster].count("omnivoice") == 6 and len({b for b, _v in roster}) == 4
+    assert [b for b, _v in roster].count("chatterbox") == 0 and [b for b, _v in roster].count("qwen3") == 0
+    assert [b for b, _v in roster].count("omnivoice") == 6 and len({b for b, _v in roster}) == 3
     assert vr.registry_problems(vr.VOICES) == [] and vr.reference_table_problems() == []
 
 
 def test_the_recordings_are_fixed_by_explicit_tables_not_by_labels():
-    from tts import chatterbox_synth as cbx, omnivoice_runtime as ov
+    from tts import omnivoice_runtime as ov
 
-    omni = {ref: f"OmniVoice - {ref.replace('-', ' ')}.wav" for ref, *_ in REFERENCES}
-    assert vr.REFERENCE_RECORDINGS == {**{("chatterbox", ref): cname for ref, _c, cname, *_ in REFERENCES},
-                                       **{("omnivoice", ref): name for ref, name in omni.items()}}
-    assert vr.VOICE_REFERENCES == {**{("chatterbox", c): ref for ref, c, *_ in REFERENCES},
-                                   **{("omnivoice", v.voice_id): v.reference_id for v in ov.OMNIVOICE_VOICES}}
-    assert len(vr.REFERENCE_RECORDINGS) == len(vr.VOICE_REFERENCES) == 12
+    omni = {ref: f"OmniVoice - {ref.replace('-', ' ')}.wav" for ref, _o in REFERENCES}
+    assert vr.REFERENCE_FOLDERS == {"omnivoice": "OmniVoice"}
+    assert vr.REFERENCE_RECORDINGS == {("omnivoice", ref): name for ref, name in omni.items()}
+    assert vr.VOICE_REFERENCES == {("omnivoice", v.voice_id): v.reference_id for v in ov.OMNIVOICE_VOICES}
+    assert len(vr.REFERENCE_RECORDINGS) == len(vr.VOICE_REFERENCES) == 6
     assert reference_bindings() == EXPECTED_BINDINGS
-    # each engine's tracked files are exactly these bytes (recomputed, not copied from the code under test)
-    assert sorted(p.name for p in (UPLOADS / "Chatterbox").glob("*.wav")) == sorted(r[2] for r in REFERENCES)
-    assert not list((UPLOADS / "Qwen3").glob("*.wav")), "v0.9.0 P01-C: the removed engine's recordings are gone"
+    # the tracked files are exactly these (their bytes are pinned in test_clone_references.py)
+    for removed in ("Qwen3", "Chatterbox"):  # v0.9.0 P01-C and P01-D: the removed engines' recordings are gone
+        assert not list((UPLOADS / removed).glob("*.wav")), removed
     assert sorted(p.name for p in (UPLOADS / "OmniVoice").glob("*.wav")) == sorted(omni.values())
     assert not list(UPLOADS.glob("*.wav")), "nothing loose at the folder's root"
-    for _ref, chatterbox_id, cname, csha, _omni_id in REFERENCES:
-        assert _sha(UPLOADS / "Chatterbox" / cname) == csha
-        assert cbx.reference_source_path(chatterbox_id) == UPLOADS / "Chatterbox" / cname
     for backend, voice_id in (("qwen3", "qwen3-aiden"), ("qwen3", "qwen3-female-1"), ("kokoro", "af_heart"),
                               ("edge", "en-US-AriaNeural"), ("qwen3", "chatterbox-female-1"),
-                              ("chatterbox", "qwen3-female-1"), ("omnivoice", "chatterbox-female-1"),
-                              ("qwen3", "nobody")):
+                              ("chatterbox", "chatterbox-female-1"), ("chatterbox", "qwen3-female-1"),
+                              ("omnivoice", "chatterbox-female-1"), ("qwen3", "nobody")):
         with pytest.raises(KeyError):
             vr.reference_recording_filename(backend, voice_id)
 
@@ -400,32 +381,32 @@ def test_no_production_module_derives_a_file_name_or_engine_from_a_label():
 # 9. v0.7.0 P02A — arbitrary labels and order are cosmetic (disposable in-memory registries only)
 # --------------------------------------------------------------------------- #
 def relabelled(order: list[int], labels: list[str] | None = None) -> list:
-    """The shipped rows in ``order`` (indexes into VOICES), relabelled ``labels`` (default "1".."26" by new position)."""
+    """The shipped rows in ``order`` (indexes into VOICES), relabelled ``labels`` (default "1".."20" by new position)."""
     from dataclasses import replace
 
     labels = labels or [str(n) for n in range(1, len(order) + 1)]
     return [replace(vr.VOICES[i], display_label=labels[n]) for n, i in enumerate(order)]
 
 
-SHIPPED_COUNT = 26
+SHIPPED_COUNT = 20
 REVERSED = list(range(SHIPPED_COUNT - 1, -1, -1))
-#: Engines interleaved (shipped row indexes): OmniVoice, Edge, Chatterbox, Kokoro, OmniVoice, Edge, ... until each row is
-#: placed once. (Until v0.9.0 P01-C the Qwen3 rows led; the OmniVoice rows now take their places.)
-INTERLEAVED = [20, 0, 14, 5, 21, 1, 15, 6, 22, 2, 16, 7, 23, 3, 17, 8, 24, 4, 18, 9, 25, 19, 10, 11, 12, 13]
+#: Engines interleaved (shipped row indexes): OmniVoice, Edge, Kokoro, OmniVoice, Edge, ... until each row is placed once.
+#: (Until v0.9.0 P01-C the Qwen3 rows led; until P01-D a Chatterbox row sat in each round.)
+INTERLEAVED = [14, 0, 5, 15, 1, 6, 16, 2, 7, 17, 3, 8, 18, 4, 9, 19, 10, 11, 12, 13]
 PERMUTATIONS = {"shipped": list(range(SHIPPED_COUNT)), "reversed": REVERSED, "interleaved": INTERLEAVED}
 
 
 def test_the_interleaved_order_really_interleaves_every_engine():
     assert len(vr.VOICES) == SHIPPED_COUNT and sorted(INTERLEAVED) == list(range(SHIPPED_COUNT))
     backends = [vr.VOICES[i].backend for i in INTERLEAVED]
-    assert backends[:4] == ["omnivoice", "edge", "chatterbox", "kokoro"]
+    assert backends[:3] == ["omnivoice", "edge", "kokoro"]
     runs = sum(1 for a, b in zip(backends, backends[1:]) if a != b)
-    assert runs >= 16  # not merely four contiguous engine blocks in a new order
+    assert runs >= 12  # not merely three contiguous engine blocks in a new order
 
 
 @pytest.mark.parametrize("name", PERMUTATIONS)
 def test_numbered_labels_in_any_order_keep_every_identity_reference_and_engine_label(monkeypatch, name):
-    from tts import chatterbox_synth as cbx, omnivoice_runtime as ov
+    from tts import omnivoice_runtime as ov
 
     order = PERMUTATIONS[name]
     shipped = list(vr.VOICES)
@@ -436,7 +417,7 @@ def test_numbered_labels_in_any_order_keep_every_identity_reference_and_engine_l
     def numbered(key) -> str:  # the label the stress registry gives a stable key: its new position
         return str(order.index(SHIPPED_KEYS.index(key)) + 1)
 
-    # the dropdown is exactly the edited order, labels "1".."26", never regrouped or sorted
+    # the dropdown is exactly the edited order, labels "1".."20", never regrouped or sorted
     assert vr.display_labels() == [str(n) for n in range(1, SHIPPED_COUNT + 1)]
     for n, index in enumerate(order, start=1):
         entry = vr.get_voice(str(n))
@@ -449,8 +430,6 @@ def test_numbered_labels_in_any_order_keep_every_identity_reference_and_engine_l
     # every visible engine label follows the registry
     for clone in ov.OMNIVOICE_VOICES:
         assert clone.label == numbered(("omnivoice", clone.voice_id))
-    for voice in cbx.REFERENCE_VOICES.values():
-        assert voice.label == numbered(("chatterbox", voice.voice_id))
 
 
 def test_the_shipped_tables_are_not_edited_by_a_disposable_registry(monkeypatch):
@@ -514,7 +493,7 @@ def test_a_duplicate_or_malformed_identity_is_refused():
     voices = list(vr.VOICES)
     twice = voices + [replace(voices[3], display_label="Ava again")]
     assert any("listed twice" in p and "edge/en-US-AvaNeural" in p for p in vr.registry_problems(twice))
-    shared_id = voices + [replace(voices[5], backend="chatterbox", display_label="Heart elsewhere")]
+    shared_id = voices + [replace(voices[5], backend="omnivoice", display_label="Heart elsewhere")]
     assert any("also used by the kokoro backend" in p for p in vr.registry_problems(shared_id))
     bad_id = [replace(voices[6], voice_id="af bella")] + voices[7:] + voices[:6]
     assert any("not a plain token" in p for p in vr.registry_problems(bad_id))
@@ -522,8 +501,8 @@ def test_a_duplicate_or_malformed_identity_is_refused():
     assert any("unknown backend 'piper'" in p for p in vr.registry_problems(bad_backend))
     no_default = voices[1:]
     assert any("default voice edge/en-US-SteffanNeural is not registered" in p for p in vr.registry_problems(no_default))
-    unmapped = voices + [replace(voices[14], voice_id="chatterbox-female-9", display_label="New clone")]
-    assert any("chatterbox/chatterbox-female-9: no reference recording is mapped" in p for p in vr.registry_problems(unmapped))
+    unmapped = voices + [replace(voices[14], voice_id="omnivoice-female-9", display_label="New clone")]
+    assert any("omnivoice/omnivoice-female-9: no reference recording is mapped" in p for p in vr.registry_problems(unmapped))
     assert vr.registry_problems([]) == ["no voices are registered"]
 
 
@@ -553,16 +532,21 @@ def test_the_module_refuses_to_load_an_invalid_registry(tmp_path, monkeypatch):
 
 
 # --------------------------------------------------------------------------- #
-# 11. v0.9.0 P01-C -- the removed Qwen3-TTS voices: never resolved, offered or reused (plan §7.5)
+# 11. v0.9.0 P01-C and P01-D -- the removed Qwen3-TTS and Chatterbox Turbo voices: never resolved, offered or reused
+#     (plan §7.5). Table-driven: one table, both removed engines, 14 identities.
 # --------------------------------------------------------------------------- #
-RETIRED_KEYS = [("qwen3", voice_id) for voice_id in RETIRED_QWEN3_IDS]
+RETIRED_KEYS = [("qwen3", voice_id) for voice_id in RETIRED_QWEN3_IDS] + [
+    ("chatterbox", voice_id) for voice_id in RETIRED_CHATTERBOX_IDS]
+RETIRED_LABELS = RETIRED_QWEN3_LABELS + RETIRED_CHATTERBOX_LABELS
+RETIRED_IDS = RETIRED_QWEN3_IDS + RETIRED_CHATTERBOX_IDS
 
 
-def test_the_retired_table_is_exactly_the_eight_removed_voices():
-    assert vr.RETIRED_VOICES == dict(zip(RETIRED_KEYS, RETIRED_QWEN3_LABELS))
+def test_the_retired_table_is_exactly_the_fourteen_removed_voices():
+    assert vr.RETIRED_VOICES == dict(zip(RETIRED_KEYS, RETIRED_LABELS))
+    assert len(vr.RETIRED_VOICES) == 14 and list(vr.RETIRED_VOICES) == RETIRED_KEYS
 
 
-@pytest.mark.parametrize("key,label", list(zip(RETIRED_KEYS, RETIRED_QWEN3_LABELS)), ids=RETIRED_QWEN3_IDS)
+@pytest.mark.parametrize("key,label", list(zip(RETIRED_KEYS, RETIRED_LABELS)), ids=RETIRED_IDS)
 def test_a_removed_voice_resolves_to_nothing_and_is_named_as_removed(key, label):
     from shared import engine_policy
 
@@ -581,27 +565,32 @@ def test_a_removed_voice_resolves_to_nothing_and_is_named_as_removed(key, label)
 
 def test_retired_lookups_name_only_removed_voices():
     assert vr.retired_voice_label(backend="qwen3", voice_id="qwen3-someone") == "Qwen3-TTS - qwen3-someone"
-    for label in (vr.DEFAULT_VOICE_LABEL, "OmniVoice - Female 1", "Chatterbox - Male 1", "Qwen3 - Female 9", ""):
+    assert vr.retired_voice_label(backend="chatterbox", voice_id="chatterbox-someone") == (
+        "Chatterbox Turbo - chatterbox-someone")
+    for label in (vr.DEFAULT_VOICE_LABEL, "OmniVoice - Female 1", "Chatterbox - Male 9", "Qwen3 - Female 9", ""):
         assert vr.retired_voice_label(label=label) is None
-    for key in (("omnivoice", "omnivoice-female-1"), ("chatterbox", "chatterbox-female-1"), ("edge", "qwen3-aiden")):
+    for key in (("omnivoice", "omnivoice-female-1"), ("edge", "chatterbox-female-1"), ("edge", "qwen3-aiden")):
         assert vr.retired_voice_label(backend=key[0], voice_id=key[1]) is None
     assert vr.retired_voice_label() is None
     assert vr.unavailable_voice_message("No such voice") == (
         "The selected voice is not in the voice list. Choose a voice, then start again.")
 
 
-def test_a_registered_voice_may_not_reuse_a_removed_identity_or_label():
+@pytest.mark.parametrize("backend, voice_id, label", [("qwen3", "qwen3-female-1", "Qwen3 - Female 1"),
+                                                       ("chatterbox", "chatterbox-male-3", "Chatterbox - Male 3")])
+def test_a_registered_voice_may_not_reuse_a_removed_identity_or_label(backend, voice_id, label):
     from dataclasses import replace
 
     voices = list(vr.VOICES)
     omni = vr.voice_by_key("omnivoice", "omnivoice-female-1")
-    by_identity = voices + [replace(omni, backend="qwen3", voice_id="qwen3-female-1", display_label="New voice")]
-    assert any("qwen3/qwen3-female-1: this identity belongs to a removed voice" in p
+    by_identity = voices + [replace(omni, backend=backend, voice_id=voice_id, display_label="New voice")]
+    assert any(f"{backend}/{voice_id}: this identity belongs to a removed voice" in p
                for p in vr.registry_problems(by_identity)), vr.registry_problems(by_identity)
-    by_engine = voices + [replace(omni, backend="qwen3", voice_id="qwen3-new", display_label="New voice")]
-    assert any("qwen3/qwen3-new: this identity belongs to a removed voice" in p for p in vr.registry_problems(by_engine))
-    by_label = [replace(v, display_label="Qwen3 - Female 1") if v.key == omni.key else v for v in voices]
-    assert any("omnivoice/omnivoice-female-1: the display label 'Qwen3 - Female 1' was a removed voice's" in p
+    by_engine = voices + [replace(omni, backend=backend, voice_id=f"{backend}-new", display_label="New voice")]
+    assert any(f"{backend}/{backend}-new: this identity belongs to a removed voice" in p
+               for p in vr.registry_problems(by_engine))
+    by_label = [replace(v, display_label=label) if v.key == omni.key else v for v in voices]
+    assert any(f"omnivoice/omnivoice-female-1: the display label '{label}' was a removed voice's" in p
                for p in vr.registry_problems(by_label)), vr.registry_problems(by_label)
     with pytest.raises(vr.VoiceRegistryError, match="removed voice"):
         vr.check_registry(by_label)

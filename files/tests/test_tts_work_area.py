@@ -843,7 +843,7 @@ def _calls(path: Path) -> list[tuple[str, int, set[str]]]:
 def test_no_tts_conversion_route_makes_a_temporary_outside_the_work_area():
     for name in ("tts/epub2tts_gui.py", "tts/epub2tts_edge/runner.py"):
         assert _calls(SCRIPTS / name) == [], f"{name} makes its own temporaries again"
-    for name in ("tts/kokoro_synth.py", "tts/chatterbox_synth.py"):
+    for name in ("tts/kokoro_synth.py",):  # (and tts/chatterbox_synth.py until v0.9.0 P01-D removed it)
         made = [call for call in _calls(SCRIPTS / name) if call[0] in ("NamedTemporaryFile", "mkstemp", "mkdtemp",
                                                                          "TemporaryDirectory")]
         assert made and all("dir" in keywords for _attr, _line, keywords in made), f"{name}: {made}"

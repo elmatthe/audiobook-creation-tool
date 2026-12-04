@@ -25,10 +25,11 @@ BUNDLED_MODE_TABLE = Path(__file__).with_name("data") / "modes.json"
 MODE_TABLE_VERSION = 1
 MAX_MODE_FILE_BYTES = 100_000
 
-EDGE_DIRECT, EDGE_FOLDER, KOKORO, CHATTERBOX = "edge_direct", "edge_folder", "kokoro", "chatterbox"
+EDGE_DIRECT, EDGE_FOLDER, KOKORO = "edge_direct", "edge_folder", "kokoro"
 OMNIVOICE = "omnivoice"  # v0.8.0: its own route, engine scope and mode-table row (plan section 4)
-#: The Qwen3-TTS route (``qwen3``) went with that engine in v0.9.0 P01-C.
-ROUTES = (EDGE_DIRECT, EDGE_FOLDER, KOKORO, CHATTERBOX, OMNIVOICE)
+#: The Qwen3-TTS route (``qwen3``) went with that engine in v0.9.0 P01-C, and Chatterbox Turbo's (``chatterbox``: the
+#: local-engine structure, a 300-character ceiling, ``,:;-—–`` avoided) in P01-D.
+ROUTES = (EDGE_DIRECT, EDGE_FOLDER, KOKORO, OMNIVOICE)
 
 
 @dataclass(frozen=True)
@@ -49,8 +50,6 @@ PROFILES: dict[str, EngineProfile] = {
                                "server-side normalization is undocumented; treated as a black box"),
     KOKORO: EngineProfile(KOKORO, "kokoro", LOCAL_ENGINE_STRUCTURE, 3000, ",:", True,
                           "misaki reads any cue-less four-digit integer as a year"),
-    CHATTERBOX: EngineProfile(CHATTERBOX, "chatterbox", LOCAL_ENGINE_STRUCTURE, 300, ",:;-—–", False,
-                              "unknown for years and currency; wheel punc_norm rewrites colons and dashes"),
     # The heading-as-paragraph structure (first Qwen3-TTS's), its own 300-character ceiling (tts.omnivoice_synth), no
     # phoneme markup.
     OMNIVOICE: EngineProfile(OMNIVOICE, "omnivoice", HEADING_PARAGRAPH_STRUCTURE, 300, ",:;-—–", False, "unknown"),

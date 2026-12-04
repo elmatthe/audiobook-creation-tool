@@ -30,9 +30,9 @@ from dataclasses import dataclass, field
 from typing import Iterable, Optional
 
 #: Where an engine's Python packages live.
-PLACEMENT_BASE = "base"  # in the app's own environment ``.venv`` (Edge; Chatterbox until 5D, Kokoro until 5C)
-#: Its own uv project and environment at ``.venv-engines/<key>`` (OmniVoice 5B, Kokoro 5C, Chatterbox 5D; Qwen3-TTS
-#: from 5A until v0.9.0 P01-C removed it).
+PLACEMENT_BASE = "base"  # in the app's own environment ``.venv`` (Edge; Kokoro until 5C)
+#: Its own uv project and environment at ``.venv-engines/<key>`` (OmniVoice 5B, Kokoro 5C; Qwen3-TTS from 5A until
+#: v0.9.0 P01-C and Chatterbox Turbo from 5D until v0.9.0 P01-D removed them).
 #: (v0.7.0-v0.8.1 also had a "nested" placement, ``.venv/engines/<key>``; nothing is installed there since 5B, so v0.8.2
 #: Phase 6 retired it. An engine of an earlier version may still be found there: ``nested_environment`` names that place.)
 PLACEMENT_ENGINE = "engine"
@@ -73,7 +73,7 @@ class EngineDefinition:
     model_manifest: str = ""  # repo-relative model integrity manifest, when it has one of its own
     installer: str = ""  # the module that provisions it
     worker: str = ""  # the module its worker process runs
-    local_host: bool = False  # served by ``tts.local_engine_host`` (a worker: Kokoro since 5C, Chatterbox since 5D)
+    local_host: bool = False  # served by ``tts.local_engine_host`` (a worker: Kokoro since 5C)
 
     def __post_init__(self) -> None:
         if self.placement not in PLACEMENTS:
@@ -108,13 +108,6 @@ KOKORO = EngineDefinition(
     components=(Component("kokoro", "Kokoro", "Kokoro voices",
                           "Natural English voices that run on this computer (CPU or GPU).", default=True),),
 )
-CHATTERBOX = EngineDefinition(
-    key="chatterbox", name="Chatterbox Turbo", short_name="Chatterbox", platforms=(WINDOWS,),
-    placement=PLACEMENT_ENGINE, local_host=True, project="scripts/tts/engines/chatterbox",
-    installer="shared.chatterbox_env", worker="tts.local_engine_worker",
-    components=(Component("chatterbox", "Chatterbox Turbo", "Chatterbox Turbo voices",
-                          "Expressive local voices; a large model, best with an NVIDIA GPU."),),
-)
 OMNIVOICE = EngineDefinition(
     key="omnivoice", name="OmniVoice", platforms=(WINDOWS, MACOS), placement=PLACEMENT_ENGINE,
     project="scripts/tts/engines/omnivoice", nested_environment=".venv/engines/omnivoice",
@@ -127,7 +120,9 @@ OMNIVOICE = EngineDefinition(
                           "licence; the full terms are shown before anything is downloaded."),),
 )
 
-DEFINITIONS: tuple[EngineDefinition, ...] = (EDGE, KOKORO, CHATTERBOX, OMNIVOICE)
+#: Chatterbox Turbo (v0.6.1-v0.8.2) was removed in v0.9.0 P01-D and Qwen3-TTS in P01-C: their keys survive only in
+#: ``shared.engine_policy.RETIRED_ENGINE_NAMES``, so a request naming one is refused, never substituted.
+DEFINITIONS: tuple[EngineDefinition, ...] = (EDGE, KOKORO, OMNIVOICE)
 
 
 # --------------------------------------------------------------------------------------------------------------------

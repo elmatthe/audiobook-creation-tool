@@ -122,12 +122,11 @@ def test_the_tested_limits_are_the_ones_the_installer_enforces_and_one_set_of_nu
     # this module may not import tts, so the OmniVoice depths are held equal here
     assert lp.OMNIVOICE_DEEPEST_NATIVE_LIBRARY_CHARS == ov.DEEPEST_NATIVE_LIBRARY_CHARS
     assert lp.OMNIVOICE_DEEPEST_FILE_CHARS == ov.DEEPEST_FILE_CHARS
-    # and Chatterbox Turbo's (v0.8.2 Phase 6: the reporting named OmniVoice's limits only)
-    from shared import chatterbox_env
-
-    assert lp.CHATTERBOX_DEEPEST_NATIVE_LIBRARY_CHARS == chatterbox_env.DEEPEST_NATIVE_LIBRARY_CHARS
-    assert lp.CHATTERBOX_DEEPEST_FILE_CHARS == chatterbox_env.DEEPEST_FILE_CHARS
-    assert (lp.CHATTERBOX_LIMITS.default, lp.CHATTERBOX_LIMITS.long_paths) == (81, 116)
+    # (Chatterbox Turbo's own depths and 81/116 limits, held here since v0.8.2 Phase 6, left with the engine in v0.9.0
+    # P01-D: OmniVoice is the one engine deeper than the app now)
+    assert lp.DEEPER_ENGINES == (("OmniVoice", "omnivoice"),)
+    for gone in ("CHATTERBOX_DEEPEST_NATIVE_LIBRARY_CHARS", "CHATTERBOX_DEEPEST_FILE_CHARS", "CHATTERBOX_LIMITS"):
+        assert not hasattr(lp, gone), gone
     # measured 2026-11-13 on HOME-PC and on a cold install: the deepest native library the app-wide rule must cover
     # is Qwen3's (132 below the app's folder), OmniVoice's own is 136, and the deepest files are 165 and 169
     assert bootstrap.DEEPEST_NATIVE_LIBRARY_CHARS >= 132 and bootstrap.DEEPEST_FILE_CHARS >= 165
@@ -282,7 +281,7 @@ def test_the_fresh_process_proof_is_asked_at_depths_counted_in_the_same_unit(as_
     assert len(wide) == APP.default, "within the ordinary limit by Python's count: the proof used to be skipped"
     assert bootstrap.long_path_runtime_problem(Lines(), wide) == ""
     (base, file_chars, native_chars), = asked
-    deepest = max(bootstrap.DEEPEST_FILE_CHARS, ov.DEEPEST_FILE_CHARS, lp.CHATTERBOX_DEEPEST_FILE_CHARS)
+    deepest = max(bootstrap.DEEPEST_FILE_CHARS, ov.DEEPEST_FILE_CHARS)  # (and Chatterbox Turbo's until v0.9.0 P01-D)
     units = APP.default + 2
     assert (file_chars, native_chars) == (units + deepest, units + bootstrap.DEEPEST_NATIVE_LIBRARY_CHARS)
     assert base.startswith(wide) and not os.path.lexists(base)
@@ -724,9 +723,8 @@ def test_a_folder_that_needs_long_paths_is_proved_at_the_installation_s_depth_be
     log = Lines()
     deep = synthetic_folder(APP.default + 1)
     assert bootstrap.long_path_runtime_problem(log, deep) == ""
-    assert asked == [(sys.executable, utf16(deep) + max(bootstrap.DEEPEST_FILE_CHARS, ov.DEEPEST_FILE_CHARS,
-                                                      lp.CHATTERBOX_DEEPEST_FILE_CHARS),
-                      utf16(deep) + bootstrap.DEEPEST_NATIVE_LIBRARY_CHARS)]
+    assert asked == [(sys.executable, utf16(deep) + max(bootstrap.DEEPEST_FILE_CHARS, ov.DEEPEST_FILE_CHARS),
+                      utf16(deep) + bootstrap.DEEPEST_NATIVE_LIBRARY_CHARS)]  # (Chatterbox's file too until P01-D)
     assert any("checked in a new process and working" in line for line in log.lines)
 
 
@@ -1016,11 +1014,12 @@ def test_the_readme_has_the_path_length_section_in_the_windows_instructions_befo
 
 def test_the_readme_states_the_limits_the_installer_enforces_for_both_windows_configurations():
     text = section()
-    cbx = lp.CHATTERBOX_LIMITS
+    # (v0.9.0 P01-D: the README's last column, Chatterbox Turbo's 81/116, still describes v0.8.2 until the README is
+    # brought up to date at release; the installer no longer has that rule, so only the app's and OmniVoice's are held)
     assert (f"| Default Windows (long paths off) | {APP.default} characters or fewer | {OMNI.default} characters or fewer"
-            f" | {cbx.default} characters or fewer |") in text
+            " |") in text
     assert (f"| \"Enable Win32 long paths\" switched on | {APP.long_paths} characters or fewer | "
-            f"{OMNI.long_paths} characters or fewer | {cbx.long_paths} characters or fewer |") in text
+            f"{OMNI.long_paths} characters or fewer |") in text
     # v0.8.2 Phase 7: a column for every engine the first-run page names as deeper than the app (Chatterbox Turbo's
     # own rule since 5D; the v0.8.1 README still put Chatterbox under the app's limits)
     header = text[text.index("| Windows setting |"):].splitlines()[0]
@@ -1077,11 +1076,13 @@ def test_the_readme_gives_no_command_or_script_that_changes_the_setting_and_the_
 
 @pytest.mark.parametrize("length, named", [
     (116, []),                                  # every engine fits with long paths on
-    (117, ["Chatterbox Turbo"]),                # Chatterbox Turbo's limit is 116, OmniVoice's 119
-    (120, ["OmniVoice", "Chatterbox Turbo"]),
+    (117, []),                                  # (Chatterbox Turbo's limit was 116 until v0.9.0 P01-D)
+    (120, ["OmniVoice"]),                       # OmniVoice's limit is 119
+    (119, []),
 ])
 def test_the_first_run_page_names_every_engine_that_cannot_fit_even_with_long_paths(length, named):
-    """v0.8.2 Phase 6: the note said "Every other voice can" while Chatterbox Turbo could not either."""
+    """v0.8.2 Phase 6: the note said "Every other voice can" while Chatterbox Turbo could not either. (Since v0.9.0
+    P01-D OmniVoice is the one engine deeper than the app.)"""
     assessment = lp.assess(Path("C:/" + "x" * (length - 3)), APP, enabled=False)
     assert assessment.length == length
     notes = lp.offer_text(assessment)["notes"]
@@ -1094,7 +1095,7 @@ def test_the_long_path_proof_goes_as_deep_as_the_deepest_engine_file(monkeypatch
     seen = {}
     monkeypatch.setattr(lp, "verify_runtime", lambda root, **kw: seen.update(kw) or "ok")
     bootstrap.prove_long_paths(tmp_path)
-    assert seen["deepest_file"] == max(bootstrap.DEEPEST_FILE_CHARS, lp.OMNIVOICE_DEEPEST_FILE_CHARS,
-                                       lp.CHATTERBOX_DEEPEST_FILE_CHARS) == 178
+    # (178, Chatterbox Turbo's deepest file, until v0.9.0 P01-D; OmniVoice's 176 is the deepest now)
+    assert seen["deepest_file"] == max(bootstrap.DEEPEST_FILE_CHARS, lp.OMNIVOICE_DEEPEST_FILE_CHARS) == 176
     assert seen["deepest_native"] == bootstrap.DEEPEST_NATIVE_LIBRARY_CHARS
 

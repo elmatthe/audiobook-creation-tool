@@ -8,7 +8,7 @@ Everything a fresh copy of the Audiobook Creation Tool needs in order to run liv
 |---|---|
 | `launcher.py` | The one window that opens every tool (the entry point named in `../config.toml`) |
 | `shared/` | Code every tool uses: paths, configuration, settings, first-run setup and repair, FFmpeg handling, job control, importing, shared Tk widgets, output folders, cleanup, release packaging |
-| `tts/` | The TTS Audiobook tool and its four voice engines (Edge, Kokoro, Chatterbox Turbo, OmniVoice; Qwen3-TTS was removed in v0.9.0 P01-C) |
+| `tts/` | The TTS Audiobook tool and its three voice engines (Edge, Kokoro, OmniVoice; Qwen3-TTS was removed in v0.9.0 P01-C and Chatterbox Turbo in P01-D) |
 | `mp3/` | The MP3 Tool |
 | `m4b/` | The M4B Converter (`m4b/converter/`), M4B Maker (`m4b/maker/`) and M4B Metadata Editor (`m4b/metadata/`), plus the M4B code they share |
 | `artwork/` | The Cover Image tool, plus the artwork code the MP3 Tool, M4B Maker and M4B Metadata Editor share |

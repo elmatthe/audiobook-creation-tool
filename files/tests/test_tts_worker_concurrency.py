@@ -9,8 +9,9 @@ source file. The run resolves an effective count through ``tts.worker_limits`` (
   takes an explicit working folder (``test_edge_direct_concurrency.py`` proves the runner itself). Section E here
   proves it end to end through the real panel, with the **real runner, engine and folder worker** and only the
   network request replaced: a ``threading.Barrier`` that every file must reach from inside synthesis.
-* Kokoro, Chatterbox and OmniVoice never run more than one file, however many workers are requested (section C).
-  (Until v0.9.0 P01-C the third local engine here was Qwen3-TTS; its cases now run with OmniVoice.)
+* Kokoro and OmniVoice never run more than one file, however many workers are requested (section C).
+  (Until v0.9.0 P01-C the third local engine here was Qwen3-TTS; its cases now run with OmniVoice. Until v0.9.0 P01-D
+  Chatterbox Turbo was a local engine here too; its one-file-at-a-time case now runs with OmniVoice.)
 * Pause/Cancel/Retry Failed and "no partial/corrupt publication" stay correct with several files in flight.
 
 Determinism follows ``test_tts_jobs.py``: bounded waits, every fixture under ``tmp_path``, and the machine injected
@@ -175,7 +176,7 @@ def test_a_mixed_queue_still_converts_every_item_through_its_own_engine(make_pan
 
 
 # --------------------------------------------------------------------------- #
-# C. Dispatch overlap for Edge; Kokoro, Chatterbox and OmniVoice never overlap
+# C. Dispatch overlap for Edge; Kokoro and OmniVoice never overlap
 # --------------------------------------------------------------------------- #
 
 
@@ -274,8 +275,9 @@ def test_kokoro_never_exceeds_one_concurrent_file_even_when_more_are_requested(m
              "the run log never said why Kokoro ran one file", panel=panel)
 
 
-class _GatedChatterboxStub:
-    """Stands in for ``tts.chatterbox_synth`` at ``sys.modules``; every call gates."""
+class _GatedOmniVoiceStub:
+    """Stands in for ``tts.omnivoice_synth`` at ``sys.modules``; every call gates. (The gated cloned-engine stub was
+    Chatterbox Turbo's until v0.9.0 P01-D removed that engine.)"""
 
     def __init__(self):
         self.order: list[str] = []
@@ -283,7 +285,7 @@ class _GatedChatterboxStub:
         self.entered = threading.Event()
         self.release = threading.Event()
 
-    def chatterbox_file_to_mp3(self, source_path, output_mp3_path, voice_id, **kwargs):
+    def omnivoice_file_to_mp3(self, source_path, output_mp3_path, voice_id, **kwargs):
         self.order.append(Path(source_path).name)
         self.voice_ids.append(voice_id)
         self.entered.set()
@@ -291,32 +293,27 @@ class _GatedChatterboxStub:
         Path(output_mp3_path).parent.mkdir(parents=True, exist_ok=True)
         Path(output_mp3_path).write_bytes(b"audio")
 
-    def voice_availability(self, voice_id):
-        return True, "ok"
-
     def install(self, monkeypatch):
-        module = types.ModuleType("tts.chatterbox_synth")
-        module.chatterbox_file_to_mp3 = self.chatterbox_file_to_mp3
-        module.voice_availability = self.voice_availability
-        module.ChatterboxUnavailable = RuntimeError
-        monkeypatch.setitem(sys.modules, "tts.chatterbox_synth", module)
+        module = types.ModuleType("tts.omnivoice_synth")
+        module.omnivoice_file_to_mp3 = self.omnivoice_file_to_mp3
+        monkeypatch.setitem(sys.modules, "tts.omnivoice_synth", module)
         return self
 
 
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
-def test_chatterbox_never_exceeds_one_concurrent_file_even_when_more_are_requested(make_panel, output_base,
-                                                                                    tmp_path, monkeypatch):
+def test_omnivoice_never_exceeds_one_concurrent_file_even_when_more_are_requested(make_panel, output_base,
+                                                                                   tmp_path, monkeypatch):
     from tts import voice_registry as vr
 
-    stub = _GatedChatterboxStub().install(monkeypatch)
+    stub = _GatedOmniVoiceStub().install(monkeypatch)
     from tts.epub2tts_edge import epub2tts_edge as engine
     monkeypatch.setattr(engine, "ensure_punkt", lambda: None)
     monkeypatch.setattr(panel_module, "ensure_punkt", lambda: None)
     machine(monkeypatch, cpus=64, available_gb=500, total_gb=512)
 
-    chatterbox_voices = [v for v in vr.VOICES if v.backend == "chatterbox"]
-    voice_a = chatterbox_voices[0]
-    panel, _chosen = direct_panel(make_panel, tmp_path, "one.txt", "two.txt")
+    omnivoice_voices = [v for v in vr.VOICES if v.backend == "omnivoice"]
+    voice_a = omnivoice_voices[0]
+    panel, _chosen = direct_panel(make_panel, tmp_path, "one.txt", "two.txt",
+                                  omnivoice_status=lambda voice_id: (True, "ok"))
     panel.selected_voice_label.set(voice_a.display_label)
     panel._on_voice_selected()
     panel.workers_var.set("8")
@@ -326,12 +323,14 @@ def test_chatterbox_never_exceeds_one_concurrent_file_even_when_more_are_request
     try:
         assert stub.entered.wait(WAIT), "the engine never started"
         time.sleep(SETTLE)
-        assert stub.order == ["one.txt"], f"a second Chatterbox file started concurrently: {stub.order!r}"
+        assert stub.order == ["one.txt"], f"a second OmniVoice file started concurrently: {stub.order!r}"
     finally:
         stub.release.set()
         worker.join(WAIT)
     assert sorted(stub.order) == ["one.txt", "two.txt"], "both files should still complete once serialized"
     assert set(stub.voice_ids) == {voice_a.voice_id}
+    wait_for(lambda: "Worker limit: OmniVoice converts one file at a time." in log_text(panel),
+             "the run log never said why OmniVoice ran one file", panel=panel)
 
 
 # --------------------------------------------------------------------------- #
@@ -705,8 +704,7 @@ def test_both_edge_routes_order_every_commit_against_the_runs_own_controller(mak
     assert owners == [params["controller"]] * 3
 
 
-@pytest.mark.parametrize("backend", ["kokoro", "chatterbox", "omnivoice"])
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
+@pytest.mark.parametrize("backend", ["kokoro", "omnivoice"])  # (and "chatterbox" until v0.9.0 P01-D)
 def test_each_local_engine_orders_its_commit_against_the_runs_own_controller(make_panel, output_base, tmp_path, monkeypatch, backend):
     from tts import voice_registry as vr
     from tts.epub2tts_edge import epub2tts_edge as engine
@@ -1113,13 +1111,14 @@ def test_a_ticked_box_replaces_on_retry_whole_and_only_for_that_run(make_panel, 
 
 
 class _LocalEngineStubs:
-    """All three local engines at ``sys.modules``. Each writes to the path it is given, as the real ones do."""
+    """Both local engines at ``sys.modules`` (three until v0.9.0 P01-D removed Chatterbox Turbo's). Each writes to the
+    path it is given, as the real ones do."""
 
     def __init__(self, monkeypatch, *, during=None, failing=None):
         self.calls: list[str] = []
         self.during = during
         self.failing = failing
-        for module_name, entry in (("tts.kokoro_synth", "kokoro_file_to_mp3"), ("tts.chatterbox_synth", "chatterbox_file_to_mp3"),
+        for module_name, entry in (("tts.kokoro_synth", "kokoro_file_to_mp3"),
                                    ("tts.omnivoice_synth", "omnivoice_file_to_mp3")):
             module = types.ModuleType(module_name)
             setattr(module, entry, self.engine)
@@ -1135,8 +1134,7 @@ class _LocalEngineStubs:
         Path(output_mp3_path).write_bytes(b"new audio")
 
 
-LOCAL_ENGINES = [panel_module.convert_with_kokoro, panel_module.convert_with_chatterbox,
-                 panel_module.convert_with_omnivoice]
+LOCAL_ENGINES = [panel_module.convert_with_kokoro, panel_module.convert_with_omnivoice]
 
 
 def _local_params(overwrite=None):

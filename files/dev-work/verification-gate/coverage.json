@@ -1034,7 +1034,7 @@
       "contracts": [
         "Every FFmpeg a TTS conversion starts through pydub runs under the conversion's cancel check and is killed within one 0.25 s look once Cancel is latched, however well it is progressing.",
         "The panel's Cancel wakes the watchdog so the kill does not wait for its next look.",
-        "Kokoro and Chatterbox encodes run under the same control; nothing unfinished reaches a destination."
+        "Kokoro encodes run under the same control; nothing unfinished reaches a destination."
       ],
       "selection": [
         "files/tests/test_cancel_semantics.py",
@@ -1388,7 +1388,7 @@
         "PDF text comes from PyMuPDF with only the page's furniture taken out: a printed page number and a running head of one to four capitals, each recognised by where the line stands (on the top or bottom line of its page, clear of the page's other text, set no larger than it) and by what repeats (page numbers that differ by the distance between their pages; the same head at the same height on another page). Every other line is narrated, a bare number or a line of capitals included (v0.7.2 Phase 9, ACT72-070).",
         "Only one PyMuPDF call runs at a time in the process, so files converting side by side each get their own text.",
         "A directly added PDF with no '#' heading gets its first text line as the spoken chapter title (never the file name), removed once from the body.",
-        "Every route that reads a PDF (Edge direct, Edge folder, Kokoro, Chatterbox, OmniVoice) uses this one extractor.",
+        "Every route that reads a PDF (Edge direct, Edge folder, Kokoro, OmniVoice) uses this one extractor.",
         "Known limits of the cleaning, none of which loses a word (ACT72-064, open, for the owner): a running head longer than four capitals is narrated at each page; furniture that nothing repeats is narrated; a compound word broken at its own hyphen before a small letter loses the hyphen; capitals that end or begin a page inside a sentence keep a line break; a drop capital set as a line of its own is read as a letter by itself.",
         "Words hyphenated across lines and across pages are joined when the word carries on in a small letter; a hyphen before a capital or beside a digit is kept. Soft-wrapped lines are rejoined, a line of capitals that a sentence runs through with them, and paragraphs are merged across page breaks. Worker sizing cleans a PDF the same way."
       ],
@@ -1916,7 +1916,7 @@
       "contracts": [
         "The Workers box accepts 1 to 100 whole-file workers; one worker owns one file and a file's own chapters and chunks stay in order.",
         "The run uses min(requested, queued files, engine ceiling, Edge service ceiling of 32, logical processors, what memory fits) and the Details log always states 'Requested workers: N | Effective workers: M' and, when lower, which limit applied.",
-        "Kokoro, Chatterbox and OmniVoice always convert one file at a time; only Edge runs files side by side.",
+        "Kokoro and OmniVoice always convert one file at a time; only Edge runs files side by side.",
         "Direct and folder Edge files share one pool and each converts in its own private working folder."
       ],
       "selection": [
@@ -2099,7 +2099,6 @@
             "TtsPanel._freeze_run",
             "convert_with_edge_engine",
             "convert_with_kokoro",
-            "convert_with_chatterbox",
             "mp3_bitrate_note",
             "mp3_bitrate_ceiling_kbps",
             "SPEECH_SAMPLE_RATE"
@@ -2295,8 +2294,7 @@
             "TtsPanel._on_voice_selected",
             "TtsPanel._refresh_voice_status",
             "TtsPanel._voice_status",
-            "TtsPanel.run_job",
-            "chatterbox_status"
+            "TtsPanel.run_job"
           ]
         },
         {
@@ -2315,22 +2313,20 @@
             "reference_recording_filename",
             "_edge_preset",
             "_kokoro_preset",
-            "_chatterbox_preset",
             "_omnivoice_preset",
             "OMNIVOICE_GROUP_LABEL"
           ]
         }
       ],
       "contracts": [
-        "The dropdown lists the 26 registered voices in registry order (5 Edge, 9 Kokoro, 6 Chatterbox, then the 6 OmniVoice voices appended in their own group in v0.8.0; the 8 Qwen3 voices were removed in v0.9.0 P01-C) and starts on Edge Male - Steffan; no voice choice is saved.",
+        "The dropdown lists the 20 registered voices in registry order (5 Edge, 9 Kokoro, then the 6 OmniVoice voices appended in their own group in v0.8.0; the 8 Qwen3 voices were removed in v0.9.0 P01-C and the 6 Chatterbox Turbo voices in P01-D), the same on Windows and macOS, and starts on Edge Male - Steffan; no voice choice is saved.",
         "A voice's identity is (backend, voice id); its label only names files and selects nothing; an invalid registry (duplicate, empty or padded labels, unknown backend, missing default) refuses to load.",
         "Selecting a voice shows its engine line, its rate or speed control (or none), its notices, and a status line when it cannot run on this computer.",
         "Availability is asked again at Start: a label that names no registered voice is refused ('Voice not recognised') and a voice that cannot run and cannot be installed is refused ('Voice unavailable'); no other voice or engine is substituted.",
-        "A voice v0.9.0 removed (the eight Qwen3-TTS voices, by label or by (backend, voice_id)) is in no list; a selection naming one selects nothing, Start refuses it with a message naming the removed voice before anything is reserved, installed, downloaded or synthesised, a frozen run of its engine fails before any item converts, the conversion dispatch refuses an unregistered backend instead of taking the Edge route, and no registered voice may reuse a removed identity or label (v0.9.0 P01-C)"
+        "A voice v0.9.0 removed (the fourteen voices of the removed engines: Qwen3-TTS's eight in P01-C and Chatterbox Turbo's six in P01-D, by label or by (backend, voice_id)) is in no list; a selection naming one selects nothing, Start refuses it with a message naming the removed voice before anything is reserved, installed, downloaded or synthesised, a frozen run of its engine fails before any item converts, the conversion dispatch refuses an unregistered backend instead of taking the Edge route, and no registered voice may reuse a removed identity or label (v0.9.0 P01-C, P01-D)"
       ],
       "selection": [
         "files/tests/test_voice_labels.py",
-        "files/tests/test_chatterbox_integration.py",
         "files/tests/test_tts_importing.py",
         "files/tests/test_tts_compact_ui.py",
         "files/tests/test_omnivoice_gui.py",
@@ -2387,7 +2383,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_voice_labels.py::test_the_retired_table_is_exactly_the_eight_removed_voices"
+            "test": "files/tests/test_voice_labels.py::test_the_retired_table_is_exactly_the_fourteen_removed_voices"
           },
           {
             "kind": "behavior",
@@ -2395,7 +2391,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_chatterbox_integration.py::test_a_selection_that_goes_stale_after_selection_is_refused_at_start"
+            "test": "files/tests/test_omnivoice_gui.py::test_a_selection_that_goes_stale_after_selection_is_refused_at_start"
           },
           {
             "kind": "behavior",
@@ -2407,7 +2403,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_gui.py::test_the_six_voices_are_in_the_dropdown_after_every_earlier_voice[win32-26]"
+            "test": "files/tests/test_omnivoice_gui.py::test_the_six_voices_are_in_the_dropdown_after_every_earlier_voice[win32-20]"
           },
           {
             "kind": "behavior",
@@ -2415,7 +2411,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_voice_labels.py::test_the_26_stable_identities_are_exactly_the_shipped_roster"
+            "test": "files/tests/test_voice_labels.py::test_the_20_stable_identities_are_exactly_the_shipped_roster"
           }
         ]
       },
@@ -2725,7 +2721,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_speech.py::test_omnivoice_is_the_fourth_engine_with_its_own_route_and_a_complete_all_expand_row"
+            "test": "files/tests/test_omnivoice_speech.py::test_omnivoice_is_the_third_engine_with_its_own_route_and_a_complete_all_expand_row"
           }
         ]
       },
@@ -2845,7 +2841,7 @@
         "Wide windows put the workflow (Sources over Voice & Audio over Output & Run) left and Activity right; 920x600 and 1024x720 use the split arrangement with Activity still on the right; only a smaller panel stacks Activity beneath.",
         "Every required control stays wholly on screen at 920x600, 1024x720 and larger; only the queue list and the log scroll, each with a measured floor; no whole-panel scrollbar.",
         "A voice notice appearing or disappearing re-measures the layout; switching Light/Dark recolours everything without moving any state or a running job.",
-        "Every Kokoro, Chatterbox and OmniVoice voice state, installed or not, keeps Start and Cancel on screen at 920x600 and larger.",
+        "Every Kokoro and OmniVoice voice state, installed or not, keeps Start and Cancel on screen at 920x600 and larger.",
         "On macOS at the 1120x800 minimum the panel uses the split arrangement (Activity beside the workflow, the Sources list filling its column): the Voice list asks for 30 characters and File workers folds under MP3 bitrate there (v0.8.x P1B remediation, ACT72-078)."
       ],
       "selection": [
@@ -2903,7 +2899,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_tts_voice_states_layout.py::test_every_optional_voice_state_keeps_start_and_cancel_on_screen[chatterbox-absent-920x600]"
+            "test": "files/tests/test_tts_voice_states_layout.py::test_every_optional_voice_state_keeps_start_and_cancel_on_screen[omnivoice-absent-920x600]"
           },
           {
             "kind": "behavior",
@@ -2916,10 +2912,6 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_tts_voice_states_layout.py::test_resizing_and_the_appearance_toggle_keep_an_absent_kokoro_usable"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_tts_voice_states_layout.py::test_every_optional_voice_state_keeps_start_and_cancel_on_screen[omnivoice-absent-920x600]"
           },
           {
             "kind": "behavior",
@@ -3073,12 +3065,6 @@
         },
         {
           "path": "scripts/tts/kokoro_synth.py",
-          "symbols": [
-            "_export_mp3"
-          ]
-        },
-        {
-          "path": "scripts/tts/chatterbox_synth.py",
           "symbols": [
             "_export_mp3"
           ]
@@ -3483,23 +3469,22 @@
           "path": "scripts/tts/epub2tts_gui.py",
           "symbols": [
             "convert_with_kokoro",
-            "convert_with_chatterbox",
             "_convert_with_local_engine",
             "_RunContext.run_all_items"
           ]
         }
       ],
       "contracts": [
-        "A Kokoro, Chatterbox or OmniVoice run is the same run: same queue, controller, progress, planner and publication; only the synthesis call differs, chosen by the frozen backend.",
+        "A Kokoro or OmniVoice run is the same run: same queue, controller, progress, planner and publication; only the synthesis call differs, chosen by the frozen backend.",
         "A PDF goes through the one PDF extractor first; a TXT is handed over as it stands.",
         "A destination that could not be published is refused before the model is loaded; the engine writes to a private scratch path and the MP3 reaches its destination through the publication contract.",
-        "One file at a time; Cancel reaches the engine through the run's cancel check (Kokoro and Chatterbox encodes also under the FFmpeg watch)."
+        "One file at a time; Cancel reaches the engine through the run's cancel check (Kokoro encodes also under the FFmpeg watch)."
       ],
       "selection": [
         "files/tests/test_tts_worker_concurrency.py",
         "files/tests/test_tts_importing.py",
         "files/tests/test_cancel_semantics.py",
-        "files/tests/test_chatterbox_integration.py"
+        "files/tests/test_omnivoice_gui.py"
       ],
       "journeys": [],
       "verification": {
@@ -3608,7 +3593,6 @@
         "files/tests/test_cancel_semantics.py",
         "files/tests/test_mp3_finalization.py",
         "files/tests/test_tts_final_tail.py",
-        "files/tests/test_chatterbox_longform.py",
         "files/tests/test_tts_start_values.py",
         "files/tests/test_local_engine_worker.py",
         "files/tests/test_kokoro_journey_applicability.py"
@@ -3718,101 +3702,6 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_tts_start_values.py::test_the_speed_check_is_kokoros_alone"
-          }
-        ]
-      },
-      "exceptions": []
-    },
-    {
-      "id": "ACT.TTS.ENGINE.CHATTERBOX",
-      "tool": "tts-audiobook",
-      "title": "Chatterbox Turbo cloned-voice narration",
-      "release_required": true,
-      "applicability": {
-        "platforms": [
-          "windows"
-        ]
-      },
-      "source": [
-        {
-          "path": "scripts/tts/chatterbox_synth.py",
-          "symbols": [
-            "chatterbox_file_to_mp3",
-            "synthesize_text_to_mp3",
-            "synthesize_text_to_wav",
-            "split_for_chatterbox",
-            "_assert_content_preserved",
-            "_generate_checked",
-            "_has_pathological_silence",
-            "_synthesize_chunk",
-            "select_device",
-            "_get_model",
-            "_export_mp3",
-            "_worker_renderer",
-            "_worker_host",
-            "_worker_render",
-            "_chatterbox_chunks_to_mp3",
-            "package_status"
-          ]
-        },
-        {
-          "path": "scripts/tts/local_engine_worker.py",
-          "symbols": [
-            "ChatterboxAdapter.load",
-            "ChatterboxAdapter.synthesize",
-            "_hold_engine_lock"
-          ]
-        }
-      ],
-      "contracts": [
-        "Text is split by Chatterbox's own splitter into pieces under its ceiling; a plan that loses, duplicates or reorders any non-whitespace character is refused.",
-        "A generated chunk with an internal near-silent run is re-drawn a bounded number of times, then the file fails rather than publish a defective draw.",
-        "Cancel is checked between chunks; a cancelled file leaves no output.",
-        "The chunk pause separates chunks only; no closing pause is added.",
-        "The device is chosen at runtime: CUDA, then MPS, then CPU.",
-        "v0.8.2 Phase 5D: the model runs only in the local-engine worker, started from .venv-engines/chatterbox's own interpreter (Windows: a Job Object of its own); the app never imports chatterbox, torch or their dependencies. Cancel ends the worker at once, a chunk in flight included (D17 superseded for Chatterbox), and nothing of the file is published; the next run starts a new worker. One model stays loaded across chunks, files and voices."
-      ],
-      "selection": [
-        "files/tests/test_chatterbox_engine.py",
-        "files/tests/test_chatterbox_chunking.py",
-        "files/tests/test_chatterbox_silence_retry.py",
-        "files/tests/test_chatterbox_colon_a6.py",
-        "files/tests/test_chatterbox_longform.py",
-        "files/tests/test_chatterbox_integration.py",
-        "files/tests/test_local_engine_worker.py",
-        "files/tests/test_chatterbox_tuning.py"
-      ],
-      "journeys": [],
-      "verification": {
-        "all_of": [
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_chatterbox_engine.py::test_file_synthesis_writes_the_requested_mp3"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_chatterbox_chunking.py::test_the_splitter_refuses_to_return_a_plan_that_lost_text"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_chatterbox_silence_retry.py::test_retries_are_bounded_then_fail_closed_rather_than_publish_a_bad_draw"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_chatterbox_engine.py::test_cancellation_between_chunks_raises_conversion_cancelled"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_chatterbox_engine.py::test_no_closing_pause_is_added_and_the_chunk_pause_only_separates_chunks"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_chatterbox_engine.py::test_cancel_latched_while_a_chunk_renders_ends_the_file_before_the_next_chunk"
-          },
-          {
-            "kind": "owner",
-            "check": "listen-chatterbox",
-            "detail": "Listen to real Chatterbox Turbo narration in each of the six cloned voices."
           }
         ]
       },
@@ -4261,12 +4150,6 @@
           ]
         },
         {
-          "path": "scripts/tts/chatterbox_synth.py",
-          "symbols": [
-            "_get_model"
-          ]
-        },
-        {
           "path": "scripts/tts/local_engine_host.py",
           "symbols": [
             "current_host",
@@ -4302,9 +4185,9 @@
         }
       ],
       "contracts": [
-        "Whatever the Workers box asks (up to 100), a Kokoro, Chatterbox or OmniVoice run converts exactly one file at a time on any machine.",
+        "Whatever the Workers box asks (up to 100), a Kokoro or OmniVoice run converts exactly one file at a time on any machine.",
         "The run log says why: 'Worker limit: <engine> converts one file at a time.'",
-        "No concurrency expansion: the per-process Kokoro pipeline and Chatterbox model caches are not reentrant and are never shared by two files at once.",
+        "No concurrency expansion: the per-process Kokoro pipeline cache is not reentrant and is never shared by two files at once.",
         "On macOS (v0.8.x P2) there is at most one local-engine worker process; it stays loaded between the files of a run and while paused, choosing a voice of another engine releases it unless it is serving a run, and closing the app ends it with the app's other owned children.",
         "On macOS (v0.8.x P5-D) an engine switch's close asks the worker to exit, waits for that exit without reaping it, then ends its process group and only then reaps it: nothing the worker started outlives it, and output held open by a leftover cannot hang the close.",
         "On macOS (v0.8.x P5-D-R1) choosing a voice of another engine also retires a worker that has already exited on its own -- its process group is ended, then it is reaped, off the panel's thread -- instead of leaving what it started to the next run of its engine or the app's end; and a worker whose identity could not be recorded when it started is never admitted: its group is never signalled, its leader alone is ended through Popen's guarded kill before it runs and reaped, and the file fails saying the voice engine could not be started under the app's control.",
@@ -4327,15 +4210,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_tts_worker_concurrency.py::test_chatterbox_never_exceeds_one_concurrent_file_even_when_more_are_requested"
+            "test": "files/tests/test_tts_worker_concurrency.py::test_omnivoice_never_exceeds_one_concurrent_file_even_when_more_are_requested"
           },
           {
             "kind": "behavior",
             "test": "files/tests/test_worker_limits.py::test_an_unknown_engine_runs_one_file"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_worker_limits.py::test_local_engines_stay_at_one_file_on_any_machine[100-chatterbox-Chatterbox Turbo]"
           },
           {
             "kind": "behavior",
@@ -4546,7 +4425,6 @@
             "require",
             "kokoro_model_paths",
             "kokoro_voice_path",
-            "chatterbox_model_dir",
             "require_spacy_english",
             "AssetsUnavailable"
           ]
@@ -4557,12 +4435,6 @@
             "_local_model",
             "_contain_voice_loading",
             "_instantiate_pipeline"
-          ]
-        },
-        {
-          "path": "scripts/tts/chatterbox_synth.py",
-          "symbols": [
-            "_instantiate_model"
           ]
         },
         {
@@ -4579,16 +4451,14 @@
         }
       ],
       "contracts": [
-        "Kokoro and Chatterbox load only the pinned, verified local files; a missing, wrong-size or wrong-hash file is refused with AssetsUnavailable ('Nothing was downloaded') instead of letting the library fetch it.",
+        "Kokoro loads only the pinned, verified local files; a missing, wrong-size or wrong-hash file is refused with AssetsUnavailable ('Nothing was downloaded') instead of letting the library fetch it.",
         "A Kokoro voice with no pinned file is refused, not fetched; a missing spaCy English model is refused before misaki could pip-install it.",
-        "Chatterbox loads from the pinned commit's folder (from_local), never from_pretrained at a moving branch.",
         "The OmniVoice worker runs with the Hugging Face hub and transformers offline and every cache inside the app folder (the Qwen3 worker did too, until v0.9.0 P01-C).",
         "The OmniVoice worker runs offline: an audit hook refuses any non-loopback network access before anything heavy loads, the hub and transformers are offline with every cache inside the app folder, and no speech recognizer is loaded.",
         "The macOS Kokoro worker (v0.8.x P2) loads through kokoro_synth's own pipeline, so it reads only the pinned, verified local files and never fetches a model, a voice or spaCy's English model."
       ],
       "selection": [
         "files/tests/test_optional_setup_acquisition.py",
-        "files/tests/test_chatterbox_engine.py",
         "files/tests/test_omnivoice_reference.py",
         "files/tests/test_omnivoice_phase1.py"
       ],
@@ -4602,10 +4472,6 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_optional_setup_acquisition.py::test_a_missing_english_model_is_refused_before_misaki_could_pip_install_it"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_acquisition.py::test_chatterbox_loads_from_the_verified_pinned_folder_never_from_pretrained"
           },
           {
             "kind": "behavior",
@@ -4675,14 +4541,14 @@
         }
       ],
       "contracts": [
-        "One module answers which voice engines the running platform offers, from sys.platform read when asked; there is no setting or toggle. Windows (and any other platform) offers all four registered engines and 26 voices (Qwen3-TTS was removed in v0.9.0 P01-C); macOS offers Edge, Kokoro and OmniVoice, 20 voices in registry order, Steffan the default.",
-        "On macOS no surface offers Chatterbox Turbo: the voice list and its headings, the first-run choices (Kokoro and OmniVoice only), Install & Continue, setup plans and estimates, the acquirer, health probes, the sample helper, the launcher line and the maintenance and repair wording.",
+        "One module answers which voice engines the running platform offers, from sys.platform read when asked; there is no setting or toggle. Since v0.9.0 P01-D every platform offers the same three registered engines, Edge, Kokoro and OmniVoice, and the same 20 voices in registry order, Steffan the default (Qwen3-TTS was removed in P01-C and Chatterbox Turbo, until then Windows only, in P01-D). The per-platform mechanism stays: an engine a platform did not offer would be refused by name, never substituted.",
+        "No surface offers a removed engine on any platform: the voice list and its headings, the first-run choices (Kokoro and OmniVoice only), Install & Continue, setup plans and estimates, the acquirer, health probes, the sample helper, the launcher line and the maintenance and repair wording. Each surface's wording is chosen by the platform itself (a Mac's words on macOS, Windows' on Windows), not by comparing engine lists, which are now the same.",
         "A voice of an engine not offered is refused at Start, at Retry, on the conversion worker before its engine is imported and at the engine's own entry points, with one plain message; nothing is started, installed, downloaded or published, and no other voice is used. A restored or imported selection becomes the default voice and is logged.",
-        "Nothing is removed: every (backend, voice_id) identity, recording, transcript, preview, manifest and pin stays; Windows behaviour is unchanged.",
-        "The sample helper checks its explicit voice patterns once, before anything runs, in ordinary samples, --quality-suite and --final-acceptance alike: on macOS a pattern naming a Chatterbox voice (alone, beside offered voices, or through a shared word such as \"Female 1\") reports each such voice NOT OFFERED and refuses the whole request with exit status 2; nothing is synthesised, published or written (no folder, input or manifest). On every platform patterns that select no voice exit 1, and an empty quality or acceptance report is never a success. No patterns still means every offered voice; Windows runs every voice a pattern names, as released.",
+        "Every retained (backend, voice_id) identity, recording, transcript, preview, manifest and pin stays; only the removed engines' own (Qwen3-TTS in P01-C, Chatterbox Turbo in P01-D) left, and their identities are kept as refusals.",
+        "The sample helper checks its explicit voice patterns once, before anything runs, in ordinary samples, --quality-suite and --final-acceptance alike: a pattern naming a voice the platform does not offer reports each such voice NOT OFFERED and refuses the whole request with exit status 2 (since v0.9.0 P01-D no registered voice is unoffered, so this is proved on a hypothetical roster); nothing is synthesised, published or written (no folder, input or manifest). On every platform patterns that select no voice -- a removed engine's included -- exit 1, and an empty quality or acceptance report is never a success. No patterns still means every offered voice; each platform runs every voice a pattern names.",
         "On macOS the wording of an environment on an incompatible Python names only Kokoro, the repair's and cleanup's engine-lock refusals and the repair's \"held still\" line name only OmniVoice (the shared install lock is named as such), and the shared install lock's \"already being installed\" refusals name no engine; the choice is engine_policy's. Windows' words are byte-identical.",
         "v0.8.2 Phase 5A: the engines are one explicit list (scripts/tts/engines/registry.py, standard library only). engine_policy, voice_registry.BACKENDS, the optional-setup components, labels and defaults, the first-run choices, the local engine host's names, venv_layout's engine places and the packager's environment folders and engine projects are derived from it, exactly as released; adding or removing an engine is one definition (proved on a disposable list). No discovery, no service container, no worker server.",
-        "The removed Qwen3-TTS engine and its two setup components (qwen3-customvoice, qwen3-base) are offered on no platform; a request naming either is refused with words that say it was removed and that nothing was started, installed or downloaded (v0.9.0 P01-C)"
+        "The removed Qwen3-TTS engine and its two setup components (qwen3-customvoice, qwen3-base; v0.9.0 P01-C) and the removed Chatterbox Turbo engine and its setup component (chatterbox; P01-D) are offered on no platform; a request naming any of them is refused with words that say it was removed and that nothing was started, installed or downloaded"
       ],
       "selection": [
         "files/tests/test_engine_policy.py",
@@ -4697,7 +4563,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_macos_offers_edge_kokoro_and_omnivoice_and_windows_every_engine"
+            "test": "files/tests/test_engine_policy.py::test_both_platforms_offer_edge_kokoro_and_omnivoice_and_nothing_else"
           },
           {
             "kind": "behavior",
@@ -4705,7 +4571,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_refusal_says_what_is_not_offered_that_nothing_happened_and_what_to_choose[chatterbox]"
+            "test": "files/tests/test_engine_policy.py::test_a_refusal_says_what_is_not_offered_that_nothing_happened_and_what_to_choose"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_registered_engine_a_platform_does_not_offer_is_refused_by_name"
           },
           {
             "kind": "behavior",
@@ -4713,15 +4583,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_the_macos_roster_is_exactly_the_twenty_voices_in_registry_order"
+            "test": "files/tests/test_engine_policy.py::test_each_platform_offers_exactly_the_twenty_voices_in_registry_order"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_the_macos_engine_headings_are_only_the_offered_engines"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_windows_keeps_all_26_identities_labels_and_order"
+            "test": "files/tests/test_engine_policy.py::test_the_engine_headings_are_only_the_offered_engines"
           },
           {
             "kind": "behavior",
@@ -4733,11 +4599,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_nothing_is_removed_every_identity_and_recording_stays_registered"
+            "test": "files/tests/test_engine_policy.py::test_the_retired_engine_table_covers_every_removed_voice_and_component"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_all_six_omnivoice_voices_are_offered_on_a_mac_with_their_own_recordings"
+            "test": "files/tests/test_engine_policy.py::test_all_six_omnivoice_voices_are_offered_with_their_own_recordings"
           },
           {
             "kind": "behavior",
@@ -4745,7 +4611,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_windows_first_run_offers_its_three_choices"
+            "test": "files/tests/test_engine_policy.py::test_windows_first_run_offers_its_two_choices"
           },
           {
             "kind": "behavior",
@@ -4757,43 +4623,35 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_plan_refuses_chatterbox_and_acquires_nothing_for_it"
+            "test": "files/tests/test_engine_policy.py::test_a_mac_plan_names_no_removed_engine_and_keeps_the_mac_wording"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_the_mac_first_run_estimate_refuses_them_too"
+            "test": "files/tests/test_engine_policy.py::test_a_setup_request_naming_a_removed_component_is_refused_as_removed"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_on_windows_the_same_plan_still_offers_chatterbox"
+            "test": "files/tests/test_engine_policy.py::test_a_windows_plan_keeps_windows_own_wording_though_the_engines_are_now_the_same"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_the_acquirer_refuses_an_unoffered_component_before_any_download"
+            "test": "files/tests/test_engine_policy.py::test_the_acquirer_refuses_a_removed_component_before_any_download"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_health_check_never_probes_chatterbox"
+            "test": "files/tests/test_engine_policy.py::test_a_health_check_never_probes_a_removed_engine"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_install_and_continue_never_offers_chatterbox_on_a_mac"
+            "test": "files/tests/test_engine_policy.py::test_install_and_continue_never_offers_a_removed_voice"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_the_mac_dropdown_lists_exactly_the_twenty_voices"
+            "test": "files/tests/test_engine_policy.py::test_the_dropdown_lists_exactly_the_twenty_voices"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_the_windows_dropdown_keeps_all_34"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_restored_selection_naming_an_unoffered_engine_becomes_the_default_and_is_logged[chatterbox-female-1]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_restored_selection_naming_an_unoffered_engine_becomes_the_default_and_is_logged[chatterbox-male-4]"
+            "test": "files/tests/test_engine_policy.py::test_a_restored_selection_naming_an_unoffered_engine_becomes_the_default_and_is_logged"
           },
           {
             "kind": "behavior",
@@ -4801,11 +4659,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_start_refuses_an_unoffered_voice_before_anything_is_frozen_or_reserved[chatterbox-female-1]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_start_refuses_an_unoffered_voice_before_anything_is_frozen_or_reserved[chatterbox-male-4]"
+            "test": "files/tests/test_engine_policy.py::test_start_refuses_an_unoffered_voice_before_anything_is_frozen_or_reserved"
           },
           {
             "kind": "behavior",
@@ -4817,15 +4671,15 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_the_chatterbox_entry_points_refuse_on_a_mac_before_reading_or_loading"
+            "test": "files/tests/test_engine_policy.py::test_the_worker_dispatch_refuses_a_backend_that_is_not_registered_rather_than_taking_the_edge_route"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_setup_request_naming_a_removed_component_is_refused_as_removed"
+            "test": "files/tests/test_engine_policy.py::test_samples_cover_the_twenty_voices_and_no_removed_one"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_samples_on_a_mac_cover_the_twenty_voices_and_refuse_the_rest"
+            "test": "files/tests/test_engine_policy.py::test_samples_refuse_an_engine_a_platform_does_not_offer"
           },
           {
             "kind": "behavior",
@@ -4841,35 +4695,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_fails_before_anything_runs_or_is_written[--quality-suite+chatterbox]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_fails_before_anything_runs_or_is_written[--final-acceptance+chatterbox]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_fails_before_anything_runs_or_is_written[chatterbox]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_fails_before_anything_runs_or_is_written[--quality-suite+chatterbox+kokoro]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_fails_before_anything_runs_or_is_written[--final-acceptance+Steffan+chatterbox-male-1]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_fails_before_anything_runs_or_is_written[chatterbox+Steffan]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_fails_before_anything_runs_or_is_written[Female_1]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_fails_before_anything_runs_or_is_written[--quality-suite+Female_1]"
+            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_an_unoffered_voice_fails_before_anything_runs_or_is_written"
           },
           {
             "kind": "behavior",
@@ -4909,23 +4735,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_on_windows_the_same_requests_run_every_voice_they_name[--quality-suite+chatterbox]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_on_windows_the_same_requests_run_every_voice_they_name[--final-acceptance+chatterbox]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_on_windows_the_same_requests_run_every_voice_they_name[--quality-suite+chatterbox+kokoro]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_on_windows_the_same_requests_run_every_voice_they_name[--final-acceptance+chatterbox+omnivoice]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_on_windows_the_same_requests_run_every_voice_they_name[chatterbox+Steffan]"
+            "test": "files/tests/test_engine_policy.py::test_on_windows_the_same_requests_run_every_voice_they_name"
           },
           {
             "kind": "behavior",
@@ -4973,7 +4783,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_environment_on_an_incompatible_python_names_only_kokoro"
+            "test": "files/tests/test_engine_policy.py::test_an_environment_on_an_incompatible_python_names_only_kokoro"
           },
           {
             "kind": "behavior",
@@ -5031,14 +4841,6 @@
           ]
         },
         {
-          "path": "scripts/tts/chatterbox_synth.py",
-          "symbols": [
-            "voice_availability",
-            "engine_status",
-            "package_status"
-          ]
-        },
-        {
           "path": "scripts/tts/omnivoice_runtime.py",
           "symbols": [
             "voice_availability",
@@ -5055,7 +4857,6 @@
       ],
       "selection": [
         "files/tests/test_release_installer.py",
-        "files/tests/test_chatterbox_integration.py",
         "files/tests/test_voice_install_models_status.py",
         "files/tests/test_omnivoice_reference.py",
         "files/tests/test_omnivoice_gui.py",
@@ -5070,7 +4871,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_chatterbox_integration.py::test_availability_never_loads_a_model_downloads_or_writes_anything"
+            "test": "files/tests/test_omnivoice_gui.py::test_an_unimportable_engine_is_reported_rather_than_raised"
           },
           {
             "kind": "behavior",
@@ -5082,7 +4883,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_voice_install_models_status.py::test_a_missing_or_damaged_model_file_is_not_installed_and_offers_install_and_continue[chatterbox-missing]"
+            "test": "files/tests/test_voice_install_models_status.py::test_a_missing_or_damaged_model_file_is_not_installed_and_offers_install_and_continue[kokoro-missing]"
           },
           {
             "kind": "behavior",
@@ -5110,7 +4911,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_chatterbox_integration.py::test_a_selection_that_goes_stale_after_selection_is_refused_at_start"
+            "test": "files/tests/test_omnivoice_gui.py::test_a_selection_that_goes_stale_after_selection_is_refused_at_start"
           },
           {
             "kind": "behavior",
@@ -5139,21 +4940,6 @@
         ]
       },
       "source": [
-        {
-          "path": "scripts/tts/chatterbox_synth.py",
-          "symbols": [
-            "ReferenceVoice",
-            "get_reference_voice",
-            "resolve_reference",
-            "reference_status",
-            "protected_uploads_dir",
-            "_assert_writable_destination",
-            "build_reference_clip",
-            "prepare_reference_clip",
-            "load_conditionals",
-            "identity_digest"
-          ]
-        },
         {
           "path": "scripts/tts/clone_references.py",
           "symbols": [
@@ -5192,13 +4978,12 @@
         }
       ],
       "contracts": [
-        "Each cloned engine has its own six reference recordings, exactly 12 tracked WAVs (Chatterbox and OmniVoice; Qwen3-TTS's six went with that engine in v0.9.0 P01-C) in files/Cloned-Voice-Uploads/<Engine>/<Engine> - <Voice>.wav; tts/data/clone_references.json binds each to its SHA-256, format and frame count and the owner-written transcript, and nothing loose sits at the folder's root.",
+        "Each cloned engine has its own six reference recordings, exactly 6 tracked WAVs (OmniVoice's; Qwen3-TTS's six went with that engine in v0.9.0 P01-C and Chatterbox Turbo's in P01-D) in files/Cloned-Voice-Uploads/<Engine>/<Engine> - <Voice>.wav; tts/data/clone_references.json binds each to its SHA-256, format and frame count and the owner-written transcript, and nothing loose sits at the folder's root.",
         "A clone is used only when its bundled reference recording matches its registered SHA-256; a missing or changed recording blocks only that voice and is never replaced by download or by another voice.",
         "OmniVoice conditions on its own whole recording (at most 10 s; one hash-bound Male 1 exception of 451,022 frames at 44.1 kHz) with the owner-written transcript; a recording or transcript that is not the approved pair fails closed, and the cached clone prompt is keyed by every input that shapes it.",
         "The protected recordings are never written; derived clips and cached conditionals live only under files/runtime-data and are recomputed when their source, engine or spec changes."
       ],
       "selection": [
-        "files/tests/test_chatterbox_engine.py",
         "files/tests/test_clone_references.py",
         "files/tests/test_omnivoice_reference.py"
       ],
@@ -5207,23 +4992,15 @@
         "all_of": [
           {
             "kind": "behavior",
-            "test": "files/tests/test_chatterbox_engine.py::test_a_wrong_hash_is_rejected_and_the_expected_hash_is_named"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_chatterbox_engine.py::test_a_destination_inside_the_protected_uploads_folder_is_refused"
-          },
-          {
-            "kind": "behavior",
             "test": "files/tests/test_clone_references.py::test_a_damaged_list_is_refused_whole"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_clone_references.py::test_the_list_covers_exactly_the_12_registered_clones_each_in_its_own_engine_folder"
+            "test": "files/tests/test_clone_references.py::test_the_list_covers_exactly_the_6_registered_clones_each_in_its_own_engine_folder"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_clone_references.py::test_chatterbox_is_never_given_a_transcript"
+            "test": "files/tests/test_clone_references.py::test_omnivoice_carries_the_owner_written_transcript_of_its_own_recording"
           },
           {
             "kind": "behavior",
@@ -5360,74 +5137,6 @@
       "exceptions": []
     },
     {
-      "id": "ACT.TTS.SETUP.CHATTERBOX",
-      "tool": "tts-audiobook",
-      "title": "Install the Chatterbox Turbo model",
-      "release_required": true,
-      "applicability": {
-        "platforms": [
-          "windows"
-        ]
-      },
-      "source": [
-        {
-          "path": "scripts/tts/optional_setup.py",
-          "symbols": [
-            "_chatterbox_units"
-          ]
-        },
-        {
-          "path": "scripts/tts/optional_setup_acquire.py",
-          "symbols": [
-            "RealAcquirer._acquire_local",
-            "RealAcquirer._acquire_files"
-          ]
-        },
-        {
-          "path": "scripts/tts/model_assets.py",
-          "symbols": [
-            "chatterbox_set"
-          ]
-        },
-        {
-          "path": "scripts/tts/optional_setup_health.py",
-          "symbols": [
-            "chatterbox_health"
-          ]
-        }
-      ],
-      "contracts": [
-        "Installing Chatterbox acquires exactly the Turbo files the engine loads (not s3gen.safetensors), at the pinned commit.",
-        "The download can never exceed what was confirmed: a file lost or changed after the plan was shown fails the install and asks for a new plan.",
-        "Success is claimed only after the files are verified and the Chatterbox package is proved to import.",
-        "Missing reference recordings are not installable; they block only their own voice."
-      ],
-      "selection": [
-        "files/tests/test_optional_setup_acquisition.py",
-        "files/tests/test_optional_tts_setup.py",
-        "files/tests/test_release_installer.py",
-        "files/tests/test_chatterbox_bootstrap.py"
-      ],
-      "journeys": [],
-      "verification": {
-        "all_of": [
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_tts_setup.py::test_chatterbox_alone_counts_only_the_files_turbo_loads"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_optional_setup_acquisition.py::test_chatterbox_alone_fetches_exactly_the_files_turbo_loads"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_release_installer.py::test_a_chatterbox_file_lost_after_the_plan_cannot_expand_the_confirmed_download"
-          }
-        ]
-      },
-      "exceptions": []
-    },
-    {
       "id": "ACT.TTS.SETUP.KOKORO-ENVIRONMENT",
       "tool": "tts-audiobook",
       "title": "Kokoro engine environment",
@@ -5529,104 +5238,6 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_launch_self_heal.py::test_a_failed_move_still_lets_the_base_update_and_says_so_once"
-          }
-        ]
-      },
-      "exceptions": []
-    },
-    {
-      "id": "ACT.TTS.SETUP.CHATTERBOX-ENVIRONMENT",
-      "tool": "tts-audiobook",
-      "title": "Chatterbox Turbo engine environment",
-      "release_required": true,
-      "applicability": {
-        "platforms": [
-          "windows"
-        ]
-      },
-      "source": [
-        {
-          "path": "scripts/shared/chatterbox_env.py",
-          "symbols": [
-            "assess",
-            "build",
-            "base_carries_chatterbox",
-            "model_present",
-            "uv_problem",
-            "install_depth_problem",
-            "engine_lock_path",
-            "hold_runtime_lock",
-            "download_bytes",
-            "environment_bytes",
-            "installed"
-          ]
-        },
-        {
-          "path": "scripts/shared/bootstrap.py",
-          "symbols": [
-            "migrate_chatterbox_out_of_base",
-            "chatterbox_migration_due",
-            "rebuild_chatterbox_engine",
-            "ensure_chatterbox_installed",
-            "_check_chatterbox_engine",
-            "_chatterbox_runner",
-            "prove_chatterbox_dependencies",
-            "chatterbox_offline_hint"
-          ]
-        },
-        {
-          "path": "scripts/tts/optional_setup_acquire.py",
-          "symbols": [
-            "RealAcquirer._acquire_chatterbox_engine"
-          ]
-        },
-        {
-          "path": "scripts/tts/optional_setup.py",
-          "symbols": [
-            "_engine_env_unit",
-            "chatterbox_engine_source"
-          ]
-        }
-      ],
-      "contracts": [
-        "v0.8.2 Phase 5D: Chatterbox Turbo's packages live in their own environment, .venv-engines/chatterbox, built by uv on this copy's managed CPython 3.12.15 from scripts/tts/engines/chatterbox/pyproject.toml + uv.lock: exactly the 113 Windows releases, files and SHA-256s the frozen v0.8.1 Windows base lock pinned for it; the app's .venv no longer carries them. Windows only.",
-        "Every build syncs from the app's shared package cache offline first; a file the cache lacks is downloaded only with the caller's consent (Install & Continue; never at launch); the RECORD check and the offline proof in the environment's own interpreter come before its receipt.",
-        "An update moves Chatterbox out of the base before the base sync removes it, only where it was set up (its model present); a failed move never stops the base update, and the voice then offers Install & Continue.",
-        "An environment in use by a Chatterbox worker is never changed; a cancelled or failed install leaves no receipt and is retried; a receipt that no longer applies is made whole offline by the next launch; a copy too deep for the environment's own path rule is told so before anything is installed."
-      ],
-      "selection": [
-        "files/tests/test_chatterbox_env.py",
-        "files/tests/test_chatterbox_uv_project.py",
-        "files/tests/test_chatterbox_bootstrap.py",
-        "files/tests/test_optional_setup_acquisition.py",
-        "files/tests/test_optional_tts_setup.py"
-      ],
-      "journeys": [],
-      "verification": {
-        "all_of": [
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_chatterbox_uv_project.py::test_on_windows_the_lock_installs_the_qualified_chatterbox_set"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_chatterbox_env.py::test_a_first_build_is_offline_from_the_cache_then_proved_and_only_then_receipted"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_chatterbox_env.py::test_a_cache_miss_downloads_only_with_consent_and_a_refusal_downloads_nothing"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_chatterbox_env.py::test_an_environment_in_use_is_never_changed"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_chatterbox_env.py::test_the_move_is_due_only_where_chatterbox_was_set_up_and_is_not_yet_in_its_own_environment"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_chatterbox_env.py::test_its_own_depth_rule_is_stricter_than_the_app_s_and_spares_a_ready_environment"
           }
         ]
       },
@@ -6081,7 +5692,7 @@
         }
       ],
       "contracts": [
-        "For each of the three components (Kokoro, Chatterbox Turbo and, since v0.8.0, OmniVoice; the two Qwen3 components were removed in v0.9.0 P01-C) the plan states one readiness: ready, missing, damaged, unsupported, busy, bad bundle or unverified; only missing (install) and damaged (repair) plan any acquisition, and an OmniVoice environment found without a receipt is planned as a check-and-adopt that downloads nothing.",
+        "For each of the two components (Kokoro and, since v0.8.0, OmniVoice; the two Qwen3 components were removed in v0.9.0 P01-C and Chatterbox Turbo's in P01-D) the plan states one readiness: ready, missing, damaged, unsupported, busy, bad bundle or unverified; only missing (install) and damaged (repair) plan any acquisition, and an OmniVoice environment found without a receipt is planned as a check-and-adopt that downloads nothing.",
         "It lists what would be downloaded, reused, copied, occupied and needed as temporary space, counting a unit two components share once, and says how each figure is known (manifest, approximate, at least, unknown).",
         "Planning is read-only: it writes nothing into the installation and starts no process (except an optional bounded nvidia-smi query).",
         "The pre-venv estimate used by the first-run wizard is a manifest upper bound that proves nothing (every component unverified)."
@@ -6278,7 +5889,6 @@
           "path": "scripts/tts/optional_setup_health.py",
           "symbols": [
             "kokoro_health",
-            "chatterbox_health",
             "run_probe",
             "probe_environment",
             "retry_application_control",
@@ -6291,7 +5901,7 @@
         }
       ],
       "contracts": [
-        "Kokoro and Chatterbox health is proved in a fresh interpreter with the Hugging Face hub offline, bounded in time and cancellable; the answer is tri-state (proved, proved broken, unproved), and a probe that cannot finish is never 'broken'.",
+        "Kokoro health is proved in a fresh interpreter with the Hugging Face hub offline, bounded in time and cancellable; the answer is tri-state (proved, proved broken, unproved), and a probe that cannot finish is never 'broken'.",
         "A probe is repeated only while Windows Application Control is still evaluating new files, a bounded number of times; any other failure is reported at once.",
         "A component someone else is changing or using (a held lock) is reported busy and nothing is fetched; locks are read without being created.",
         "A local engine proved broken gets no download; model files cannot repair packages.",
@@ -6378,12 +5988,12 @@
         }
       ],
       "contracts": [
-        "Every Kokoro, Chatterbox and OmniVoice model file has a pinned identity (repository, commit, size, SHA-256); a file of another size or content is damaged, never 'maybe newer'.",
+        "Every Kokoro and OmniVoice model file has a pinned identity (repository, commit, size, SHA-256); a file of another size or content is damaged, never 'maybe newer'.",
         "A verification record never vouches for bytes other than the pin: a changed file behind a valid record is hashed again and found damaged.",
         "Only the pinned commit's folder is looked at, so a moved upstream main cannot change what is reported; a linked cache is unverified and never acquired over.",
         "Files already verified are reused offline: a second install of an intact component downloads nothing and runs no pip.",
         "A served file that is not the pinned one is never installed and leaves nothing to resume.",
-        "The small records that vouch for what is installed -- engine receipts (engine_env.read_receipt), the Kokoro and Chatterbox model verification records (model_assets._record) -- are read through one read, shared.record_access.read_bytes (v0.8.2 Phase 9B-1U, Codex's 9B-1T finding C1): the ordinary read by path unless a caller supplies its own reader for a block (reading_through, a context variable restored when the block ends); inside the block only that reader is used and its refusal is the record's own unreadability (not ready), never followed by a path read. Production callers supply none, so the application reads them exactly as before."
+        "The small records that vouch for what is installed -- engine receipts (engine_env.read_receipt), the Kokoro model verification records (Chatterbox Turbo's too until v0.9.0 P01-D) (model_assets._record) -- are read through one read, shared.record_access.read_bytes (v0.8.2 Phase 9B-1U, Codex's 9B-1T finding C1): the ordinary read by path unless a caller supplies its own reader for a block (reading_through, a context variable restored when the block ends); inside the block only that reader is used and its refusal is the record's own unreadability (not ready), never followed by a path read. Production callers supply none, so the application reads them exactly as before."
       ],
       "selection": [
         "files/tests/test_optional_setup_acquisition.py",
@@ -6439,7 +6049,6 @@
           "symbols": [
             "main",
             "_synthesize_for_voice",
-            "run_chatterbox_evaluation",
             "run_quality_suite",
             "run_final_acceptance",
             "judge_final_artifact",
@@ -6460,29 +6069,28 @@
         }
       ],
       "contracts": [
-        "An ordinary run writes one sample per registered voice (34), each through its own backend; one failing voice is reported and the others continue; an OmniVoice sample goes through the production source-to-MP3 path with the v1 speech-preparation snapshot (v0.8.0).",
+        "An ordinary run writes one sample per registered voice (20), each through its own backend; one failing voice is reported and the others continue; an OmniVoice sample goes through the production source-to-MP3 path with the v1 speech-preparation snapshot (v0.8.0).",
         "The final-acceptance judge reports each mechanical failure (incomplete decode, duration mismatch, implausible duration, clipping, pathological silence).",
         "The QA corpus is original text whose identity hash changes whenever any item's wording changes.",
         "Explicit voice patterns are checked once, before anything runs, by ordinary samples, --quality-suite and --final-acceptance alike (P4C independent-review remediation): patterns that select no voice exit 1 and write nothing, and an empty quality or acceptance report is never a success, on every platform; a pattern naming a voice the platform does not offer refuses the whole request with exit 2 (ACT.TTS.ENGINE-POLICY)."
       ],
       "selection": [
-        "files/tests/test_chatterbox_evaluation.py",
         "files/tests/test_final_acceptance_harness.py",
         "files/tests/test_quality_corpus.py",
-        "files/tests/test_chatterbox_candidates.py",
         "files/tests/test_omnivoice_synth.py",
-        "files/tests/test_engine_policy.py"
+        "files/tests/test_engine_policy.py",
+        "files/tests/test_voice_samples.py"
       ],
       "journeys": [],
       "verification": {
         "all_of": [
           {
             "kind": "behavior",
-            "test": "files/tests/test_chatterbox_evaluation.py::test_an_ordinary_run_covers_all_twenty_six_rows_split_by_backend"
+            "test": "files/tests/test_voice_samples.py::test_an_ordinary_run_covers_all_twenty_rows_split_by_backend"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_chatterbox_evaluation.py::test_a_failing_chatterbox_sample_does_not_stop_the_remaining_voices"
+            "test": "files/tests/test_voice_samples.py::test_a_failing_sample_does_not_stop_the_remaining_voices"
           },
           {
             "kind": "behavior",
@@ -6510,7 +6118,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_on_windows_the_same_requests_run_every_voice_they_name[--quality-suite+chatterbox]"
+            "test": "files/tests/test_engine_policy.py::test_on_windows_the_same_requests_run_every_voice_they_name"
           }
         ]
       },
@@ -23239,7 +22847,7 @@
         }
       ],
       "contracts": [
-        "The wizard offers three optional voice choices in a fixed order, Kokoro checked and Chatterbox and OmniVoice (v0.8.0, last) unchecked (the two Qwen3 choices were removed in v0.9.0 P01-C); choosing is not consent and downloads nothing",
+        "The wizard offers two optional voice choices in a fixed order, Kokoro checked and OmniVoice (v0.8.0, last) unchecked, the same on Windows and macOS (the two Qwen3 choices were removed in v0.9.0 P01-C and Chatterbox Turbo's in P01-D); choosing is not consent and downloads nothing",
         "Nothing is installed until Begin Setup is pressed; the base install then runs on one worker thread with a live log",
         "The base install is five steps (Python, environment, packages, FFmpeg, English sentence data) and starts no other process of its own; no voice model is downloaded",
         "A folder too deep for Windows is refused before anything is touched",
@@ -23251,14 +22859,14 @@
       "selection": [
         "files/tests/test_bootstrap_setup_dialog_fit.py",
         "files/tests/test_bootstrap_setup_cancel.py",
-        "files/tests/test_chatterbox_bootstrap.py",
         "files/tests/test_release_installer.py",
         "files/tests/test_first_run_contract.py",
         "files/tests/test_sentence_data.py",
         "files/tests/test_setup_log_follow.py",
         "files/tests/test_omnivoice_setup.py",
         "files/tests/test_first_run_wrap_margin.py",
-        "files/tests/test_dependency_locks.py"
+        "files/tests/test_dependency_locks.py",
+        "files/tests/test_bootstrap_base_setup.py"
       ],
       "journeys": [
         "setup.first-run-refuses-a-folder-too-deep",
@@ -23276,7 +22884,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_chatterbox_bootstrap.py::test_run_setup_builds_the_base_and_starts_nothing_else"
+            "test": "files/tests/test_bootstrap_base_setup.py::test_run_setup_builds_the_base_and_starts_nothing_else"
           },
           {
             "kind": "behavior",
@@ -23935,8 +23543,8 @@
         "A .venv folder that is present but holds no Python interpreter is replaced like any environment that cannot run -- set aside, rebuilt, its engines carried home byte for byte -- by first-run setup and by the repair alike; it is never kept as it is, and it comes back whole when the rebuild fails",
         "Package damage in a uv environment on the exact managed Python is first repaired in place (the damaged distributions reinstalled from the repair cache, then RECORD and import proof); only if that does not make it whole is the environment rebuilt",
         "uv never syncs an environment it could recreate (and so delete a voice engine held in it): anything else is rebuilt through the set-aside transaction, which carries .venv/engines across byte for byte",
-        "v0.8.2 Phase 5A: the independent engine environments beside .venv (.venv-engines: Kokoro, Chatterbox Turbo, OmniVoice) are outside every repair and are never touched by it; an optional install and a repair of the app's environment still refuse each other, whichever starts first (the install holds setup.lock, which the repair's lease takes first).",
-        "Before a repair replaces an environment an earlier version built, a Kokoro or Chatterbox Turbo it still carries is moved to its own environment from the files kept on this computer, before the environment lease is taken (v0.8.2 Phase 6: a v0.8.1 pip-built .venv is repaired before the launch path runs); a move that cannot be made now never stops the repair"
+        "v0.8.2 Phase 5A: the independent engine environments beside .venv (.venv-engines: Kokoro, OmniVoice; an earlier version's Chatterbox Turbo environment is never used or touched since v0.9.0 P01-D) are outside every repair and are never touched by it; an optional install and a repair of the app's environment still refuse each other, whichever starts first (the install holds setup.lock, which the repair's lease takes first).",
+        "Before a repair replaces an environment an earlier version built, a Kokoro it still carries is moved to its own environment from the files kept on this computer, before the environment lease is taken (v0.8.2 Phase 6: a v0.8.1 pip-built .venv is repaired before the launch path runs; Chatterbox Turbo was moved the same way until v0.9.0 P01-D removed it); a move that cannot be made now never stops the repair"
       ],
       "selection": [
         "files/tests/test_omnivoice_layout.py",
@@ -24746,7 +24354,7 @@
     {
       "id": "ACT.SETUP.ENGINE-SELF-HEAL",
       "tool": "setup",
-      "title": "Launch-time Kokoro check and package self-heal; Chatterbox probe",
+      "title": "Launch-time Kokoro check and package self-heal",
       "release_required": true,
       "applicability": {
         "platforms": [
@@ -24766,9 +24374,7 @@
             "kokoro_repair_is_worthwhile",
             "ensure_kokoro_installed",
             "kokoro_failure_message",
-            "kokoro_unverified_message",
-            "chatterbox_is_healthy",
-            "ensure_chatterbox_installed"
+            "kokoro_unverified_message"
           ]
         }
       ],
@@ -24776,13 +24382,12 @@
         "The Kokoro proof imports the synthesis chain offline and builds no model; it never downloads weights or spaCy's model",
         "A broken Kokoro install gets one in-environment repair through the one package installer; a repair whose proof still fails is recorded and not rerun the same day",
         "A proof that cannot finish is 'unverified': no repair, an honest notice, nothing recorded as healthy",
-        "Missing Kokoro weights are reported, not downloaded, and are not a failure (read from the app's own verified model store since v0.8.2 Phase 6; the Hugging Face refs/ lookup before it called installed weights missing); an Application Control block is explained in plain words",
-        "The Chatterbox health probe runs in a subprocess against the venv, downloads no weights and builds no model"
+        "Missing Kokoro weights are reported, not downloaded, and are not a failure (read from the app's own verified model store since v0.8.2 Phase 6; the Hugging Face refs/ lookup before it called installed weights missing); an Application Control block is explained in plain words"
       ],
       "selection": [
         "files/tests/test_kokoro_health.py",
-        "files/tests/test_chatterbox_bootstrap.py",
-        "files/tests/test_launch_self_heal.py"
+        "files/tests/test_launch_self_heal.py",
+        "files/tests/test_bootstrap_base_setup.py"
       ],
       "journeys": [],
       "verification": {
@@ -24806,10 +24411,6 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_launch_self_heal.py::test_a_policy_blocked_kokoro_gets_one_repair_and_an_honest_notice"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_chatterbox_bootstrap.py::test_the_health_probe_downloads_no_weights_and_builds_no_model"
           },
           {
             "kind": "behavior",
@@ -25275,8 +24876,8 @@
       ],
       "contracts": [
         "The long-path setting is read with a read-only handle; on, off, absent and unreadable are told apart, and a setting that cannot be read is never changed",
-        "The app's real folder length, in Windows' UTF-16 units, is compared with the enforced limits for both Windows configurations (app 87/123, OmniVoice 83/119, Chatterbox Turbo 81/116 since v0.8.2 Phase 6), as are the fresh-process proof's depths (its deepest file is the deepest engine's); a change is offered only where the setting is off and switching it on would be enough -- a folder too long even then is told to move and is still refused afterwards",
-        "The first-run window shows the two ways forward (move the app, recommended; or switch long paths on) instead of the welcome page, says the change is system-wide, needs an administrator and may need a restart, and changes nothing unless the person presses the second; where only OmniVoice is too deep the question comes when OmniVoice is chosen and setup can go on without it; every engine too deep even with long paths on (OmniVoice, Chatterbox Turbo) is named, never 'every other voice' while one of them cannot",
+        "The app's real folder length, in Windows' UTF-16 units, is compared with the enforced limits for both Windows configurations (app 87/123, OmniVoice 83/119 since v0.8.2 Phase 6; Chatterbox Turbo's 81/116 left with that engine in v0.9.0 P01-D), as are the fresh-process proof's depths (its deepest file is the deepest engine's); a change is offered only where the setting is off and switching it on would be enough -- a folder too long even then is told to move and is still refused afterwards",
+        "The first-run window shows the two ways forward (move the app, recommended; or switch long paths on) instead of the welcome page, says the change is system-wide, needs an administrator and may need a restart, and changes nothing unless the person presses the second; where only OmniVoice is too deep the question comes when OmniVoice is chosen and setup can go on without it; an engine too deep even with long paths on (OmniVoice; Chatterbox Turbo too until v0.9.0 P01-D) is named, never 'every other voice' while one of them cannot",
         "The elevated helper is Windows' own reg.exe from the system directory Windows reports, started through Windows' consent prompt with one constant command line that sets only LongPathsEnabled to 1; nothing can be passed into it, setup itself stays unelevated, and it is started at most once per request",
         "A declined or cancelled prompt, a standard account with no administrator, elevation blocked by policy, a failed registry write and a value put back by a managed computer each come back as a sentence, with nothing retried, nothing else changed and both ways still open",
         "A registry value of 1 is not proof: a fresh process must have long paths, write and read a file, install a package with pip and load a native library at the installation's real depth; setup and repair refuse before touching anything when that fails, say 'restart Windows' when the value is on but not yet applied, and after a successful change setup starts again in a new process and passes the same rules",
@@ -29089,13 +28690,11 @@
         "ACT.SETUP.OPTIONAL-VOICES",
         "ACT.SETUP.REPAIR",
         "ACT.SETUP.VENV-REPAIR",
-        "ACT.TTS.ENGINE.CHATTERBOX",
         "ACT.TTS.ENGINE.KOKORO",
         "ACT.TTS.ENGINE.OFFLINE-USE",
         "ACT.TTS.INSTALL-AND-CONTINUE",
         "ACT.TTS.LOCAL-ROUTE",
         "ACT.TTS.SENTENCE-DATA",
-        "ACT.TTS.SETUP.CHATTERBOX",
         "ACT.TTS.SETUP.HEALTH",
         "ACT.TTS.SETUP.KOKORO",
         "ACT.TTS.SETUP.OMNIVOICE"
@@ -29555,16 +29154,6 @@
         "phase": "P2",
         "why": "TTS on macOS belongs to the engine phases; its pure tests run natively, the panel and engines do not yet"
       },
-      "ACT.TTS.ENGINE.CHATTERBOX": {
-        "tests": {
-          "pass": 4,
-          "outside the census": 1
-        },
-        "skipped_by": {},
-        "journeys": {},
-        "class": "not-applicable",
-        "why": "SKIPPED BY OWNER DECISION on macOS (Q2=A, 2026-11-16; P3A/P3B skipped): not offered there, and refused by the P4C engine policy (ACT.TTS.ENGINE-POLICY). Windows only; its pure tests still run"
-      },
       "ACT.TTS.ENGINE.OMNIVOICE": {
         "tests": {
           "pass": 30,
@@ -29642,20 +29231,6 @@
         "phase": "P7",
         "source": "the owner's Phase 5C prompt (section 16), not the census",
         "why": "Not in the census: added on Windows in v0.8.2 Phase 5C after the census SHA; no macOS test of it has run. Its native macOS acceptance is owed (Handoff, the Phase 5C macOS checklist, recommended together with 5D's) and the macOS release qualification (P7) owns it; its Windows standing is unaffected."
-      },
-      "ACT.TTS.SETUP.CHATTERBOX": {
-        "tests": {
-          "pass": 1,
-          "outside the census": 1,
-          "fail": 1
-        },
-        "skipped_by": {},
-        "failing": [
-          "files/tests/test_release_installer.py::test_a_chatterbox_file_lost_after_the_plan_cannot_expand_the_confirmed_download"
-        ],
-        "journeys": {},
-        "class": "not-applicable",
-        "why": "SKIPPED BY OWNER DECISION on macOS (Q2=A, 2026-11-16; P3A/P3B skipped): not offered there, and refused by the P4C engine policy (ACT.TTS.ENGINE-POLICY). Windows only; its pure tests still run"
       },
       "ACT.TTS.SETUP.OMNIVOICE": {
         "tests": {
@@ -32024,13 +31599,6 @@
         "phase": "P7",
         "source": "owner decision, not the census",
         "why": "Not in the census: added on Windows in v0.8.2 Checkpoint 6 after the census SHA; no macOS test of it has run. Native macOS qualification is PENDING by owner decision (2026-11-21), owned by the macOS release qualification (P7); its Windows standing is unaffected."
-      },
-      "ACT.TTS.SETUP.CHATTERBOX-ENVIRONMENT": {
-        "tests": {},
-        "skipped_by": {},
-        "journeys": {},
-        "class": "not-applicable",
-        "why": "SKIPPED BY OWNER DECISION on macOS (Q2=A, 2026-11-16): Chatterbox Turbo is not offered there and its environment is never built there (shared.chatterbox_env refuses before anything is touched). Added on Windows in v0.8.2 Phase 5D; its pure tests still run on a Mac."
       },
       "ACT.SETUP.EARLIER-VERSION-CLEANUP": {
         "tests": {},

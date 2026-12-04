@@ -198,8 +198,11 @@ def test_the_roster_agrees_with_the_copys_own_code_and_figures(world):
     assert frj.roster_problems(*shown(), facts=facts) == []
     assert any("estimate" in p for p in frj.roster_problems(*shown(), facts={**facts, "estimates": {"kokoro": "344.7 MB", "omnivoice": "6.9 GB"}}))
     assert any("engine policy offers" in p for p in frj.roster_problems(*shown(), facts={**facts, "offered": ["kokoro", "chatterbox", "omnivoice"]}))
-    windows = [[c, label, d, n] for c, label, d, n in bootstrap.optional_choices_for("win32")]
-    assert any("offers" in p for p in frj.roster_problems(*shown(), facts={**facts, "choices": windows}))
+    # (Until v0.9.0 P01-D Windows' own roster, which had Chatterbox Turbo, was the copy offering more than a Mac's. Both
+    # platforms offer the same two components now, so a copy whose code still offers the removed choice stands in.)
+    stale = [facts["choices"][0], ["chatterbox", "Chatterbox Turbo voices", False, "Expressive cloned voices."],
+             facts["choices"][1]]
+    assert any("offers" in p for p in frj.roster_problems(*shown(), facts={**facts, "choices": stale}))
 
 
 @pytest.mark.parametrize("extra", ["Chatterbox Turbo voices (up to 4.9 GB)", "Qwen3 CustomVoice voices (Aiden, Ryan) (up to 4 GB)",

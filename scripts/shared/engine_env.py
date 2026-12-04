@@ -1,8 +1,8 @@
 """engine_env.py — what every independent engine environment shares (v0.8.2 Phase 5A). Standard library only.
 
-An engine with its own uv project (``tts.engines.registry`` placement ``engine``: OmniVoice, Kokoro and Chatterbox
-since 5B-5D; Qwen3-TTS from 5A until v0.9.0 P01-C) lives in ``ACT_ROOT/.venv-engines/<key>/``, a sibling of the app's
-``.venv`` (approved A1), built by uv on this copy's managed CPython 3.12.15 from ``scripts/tts/engines/<key>/pyproject.toml`` + ``uv.lock``.
+An engine with its own uv project (``tts.engines.registry`` placement ``engine``: OmniVoice and Kokoro since 5B-5C;
+Qwen3-TTS from 5A until v0.9.0 P01-C, Chatterbox Turbo from 5D until P01-D) lives in ``ACT_ROOT/.venv-engines/<key>/``,
+a sibling of the app's ``.venv`` (approved A1), built by uv on this copy's managed CPython 3.12.15 from ``scripts/tts/engines/<key>/pyproject.toml`` + ``uv.lock``.
 This module holds only what such engines have in common, so each engine installer keeps its own model acquisition,
 health probe and synthesis:
 
@@ -24,10 +24,10 @@ health probe and synthesis:
   to ``files/runtime-data/<key>/set-aside/`` with a ``RETIRED-READ-ME.txt`` (the convention OmniVoice set in v0.8.0):
   kept for the owner to delete, never deleted here.
 * **Building from the shared package cache** (v0.8.2 Phase 5D: :func:`build_from_cache`, :func:`sync_from_cache`,
-  :func:`cache_download_bytes`). Kokoro (5C) and Chatterbox Turbo (5D) both start from packages the base environment
-  qualified, so unlike OmniVoice they sync through the app's repair cache (``uv_runner.cache_dir``): offline
+  :func:`cache_download_bytes`). Kokoro (5C; Chatterbox Turbo too, 5D until v0.9.0 P01-D) starts from packages the
+  base environment qualified, so unlike OmniVoice it syncs through the app's repair cache (``uv_runner.cache_dir``): offline
   first, a download only with the caller's consent, the RECORD-damage ladder, a bounded proof in the engine's own
-  interpreter, the receipt last. Kokoro's steps, moved here unchanged so Chatterbox reuses them instead of a copy; each
+  interpreter, the receipt last. Kokoro's steps, moved here unchanged (Chatterbox reused them until P01-D); the
   engine module keeps its own lock, words and extras (Kokoro's spaCy model).
 * **What a lock installs** (v0.8.2 Phase 6: :func:`locked_artifacts`, :func:`lock_download_bytes`). The engine's
   ``uv.lock`` is the one source of its packages: the dependency graph walked from the project under one platform's
@@ -277,7 +277,7 @@ def retire(root, key: str, folder, *, label: str, note: str) -> Path:
 
 
 # --------------------------------------------------------------------------------------------------------------------
-#  Engines that sync through the app's shared package cache (Kokoro since 5C, Chatterbox Turbo since 5D)
+#  Engines that sync through the app's shared package cache (Kokoro since 5C; Chatterbox Turbo 5D to v0.9.0 P01-D)
 # --------------------------------------------------------------------------------------------------------------------
 #: A first load of a new unsigned native file can be refused by Windows Smart App Control while it is evaluated;
 #: the proof is repeated a bounded number of times while that is the only failure (nothing is bypassed).

@@ -57,7 +57,8 @@ from test_tts_jobs import WAIT, gated_stubs, wait_for  # noqa: F401
 import button_role_inventory as roles
 
 KOKORO = "Kokoro Female (Default) - Heart (en-US)"
-CHATTERBOX = "Chatterbox - Female 1"
+#: The cloned voice whose setup-required line these tests show (Chatterbox Turbo's until v0.9.0 P01-D removed it).
+OMNIVOICE = "OmniVoice - Female 1"
 SETUP_REASON = (
     "Setup required: this voice's reference recording is missing on this "
     "computer. Edge and Kokoro voices are still available; re-run setup to "
@@ -127,7 +128,7 @@ def test_every_toned_caption_takes_a_palette_role(make_panel, tk_root):
     gray notes) follow the palette rather than fixed navy/orange/red/gray."""
     dark = _bundle(tk_root, appearance.DARK)
     panel = make_panel(appearance_bundle=dark,
-                       chatterbox_status=lambda voice_id: (False, SETUP_REASON))
+                       omnivoice_status=lambda voice_id: (False, SETUP_REASON))
     colors, style = dark["colors"], ttk.Style(panel)
 
     def fg(widget):
@@ -515,16 +516,17 @@ def test_every_required_control_is_on_screen_with_activity_right_in_the_real_she
         _tear_down_shell(tk_root, existing)
 
 
-@pytest.mark.parametrize("voice", (KOKORO, CHATTERBOX))
+@pytest.mark.parametrize("voice", (KOKORO, OMNIVOICE))
 def test_the_tallest_voice_notices_still_fit_at_the_real_minimum(
     fake_settings, output_base, tk_root, monkeypatch, voice
 ):
-    """Kokoro's download notice and a Chatterbox setup-required message are
-    the tallest Voice & Audio states; at the real 920x600 content area the list
-    gives way and every control stays on screen."""
+    """Kokoro's download notice and a cloned voice's setup-required message
+    (Chatterbox Turbo's until v0.9.0 P01-D, OmniVoice's now) are the tallest
+    Voice & Audio states; at the real 920x600 content area the list gives way
+    and every control stays on screen."""
     if _is_aqua(tk_root):
         pytest.skip("920x600 is below the aqua minimum")
-    monkeypatch.setattr(panel_module, "chatterbox_status",
+    monkeypatch.setattr(panel_module, "omnivoice_status",
                         lambda voice_id: (False, SETUP_REASON))
     existing = set(tk_root.winfo_children())
     try:

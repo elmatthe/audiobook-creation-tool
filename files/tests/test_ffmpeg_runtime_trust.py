@@ -431,7 +431,8 @@ def test_every_ffmpeg_execution_resolves_through_the_shared_helpers():
     expected = {
         "m4b/maker/m4b_maker_processing.py", "m4b/m4b_probe.py",
         "mp3/mp3_processing.py", "m4b/converter/m4b_converter.py",
-        "shared/metadata.py", "tts/chatterbox_synth.py",
+        # tts/chatterbox_synth.py until v0.9.0 P01-D removed it; the local engines' shared publication asks instead.
+        "shared/metadata.py", "tts/local_synthesis.py",
         "tts/epub2tts_edge/epub2tts_edge.py",
     }
     found = set()

@@ -88,7 +88,7 @@ class InstallLock:
     (``shared.engine_lease``, which takes ``setup.lock`` first) from setting aside the folder an engine is being created
     in. It lives in this installation's own runtime folder, so it protects its files, not the machine: a separate copy
     of the app has its own files and its own locks. What an install must not change under a running engine is guarded
-    by that engine's own lock, which the install takes as well: Kokoro's and Chatterbox's runtime-use ``engine.lock``
+    by that engine's own lock, which the install takes as well: Kokoro's runtime-use ``engine.lock``
     (``shared.engine_lease.take_runtime_lock``), OmniVoice's ``inference.lock`` and ``engine.lock``
     (``tts.omnivoice_setup.InstallLock``). The GPU/RAM side -- one model loaded at a time across every copy -- is each
     engine's ``MachineGuard`` (``runtime_support.MachineGuard``). The operating system drops all of them when a process

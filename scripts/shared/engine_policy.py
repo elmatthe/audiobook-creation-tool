@@ -2,17 +2,17 @@
 
 Plan §12.F and §19 P4C, Revision 3; owner decisions Q2=A (2026-11-16) and the P4A acceptance (2026-11-16).
 
-* **Windows** (and any platform other than macOS) offers every registered engine: Edge, Kokoro, Chatterbox Turbo and
-  OmniVoice, 26 voices. Each engine's own gates (platform, GPU, installed files) still decide whether a voice can run on
-  a given computer; this policy never adds or removes anything there.
-* **macOS** offers Edge, Kokoro and OmniVoice: 20 voices. Chatterbox Turbo is SKIPPED BY OWNER DECISION: it is absent
-  from every macOS surface (the voice list, first-run choices, Install & Continue, setup plans, repair, health probes,
-  samples and wording), and a request for it that reaches dispatch anyway is refused with a plain message. Nothing
-  switches to another voice, nothing is downloaded and the engine is never imported.
+* **Windows** (and any platform other than macOS) offers every registered engine: Edge, Kokoro and OmniVoice, 20
+  voices. Each engine's own gates (platform, GPU, installed files) still decide whether a voice can run on a given
+  computer; this policy never adds or removes anything there.
+* **macOS** offers the same three engines and 20 voices since v0.9.0 P01-D removed Chatterbox Turbo, the one engine a
+  Mac did not offer (SKIPPED BY OWNER DECISION, Q2=A). The per-platform answer is kept, now uniform, until P01-E
+  simplifies it.
 
-**Retired engines (v0.9.0 P01-C).** Qwen3-TTS was removed from the app. Its key is in no list here, so it is offered on
-no platform; :data:`RETIRED_ENGINE_NAMES` keeps only its name, so that a request naming it (a frozen run, a direct call,
-a setup component) is refused with words that say the voices were removed -- never substituted by another voice.
+**Retired engines (v0.9.0 P01-C, P01-D).** Qwen3-TTS and Chatterbox Turbo were removed from the app. Their keys are in
+no list here, so they are offered on no platform; :data:`RETIRED_ENGINE_NAMES` keeps only their names, so that a
+request naming one (a frozen run, a direct call, a setup component) is refused with words that say the voices were
+removed -- never substituted by another voice.
 
 **Decided from the real platform.** :func:`current_platform` is ``sys.platform``, read at call time. There is no user
 toggle and no compatibility mode. Every function takes an explicit ``platform=`` so tests (and the Windows suites run
@@ -33,7 +33,6 @@ from tts.engines import registry as _registry
 
 EDGE = "edge"
 KOKORO = "kokoro"
-CHATTERBOX = "chatterbox"
 OMNIVOICE = "omnivoice"
 
 #: Every engine a voice may name, in registry order (``tts.engines.registry``; ``tts.voice_registry.BACKENDS`` is the
@@ -50,11 +49,12 @@ MACOS_ENGINES: tuple[str, ...] = _registry.TABLES.macos_engines
 #: The names a person reads.
 ENGINE_NAMES: dict[str, str] = dict(_registry.TABLES.names)
 
-#: Engines earlier versions offered and v0.9.0 removed, with the name a person knew them by (P01-C). Never offered,
-#: never registered, never imported: only named in the refusal. Their setup components are listed so that a request for
-#: one is refused as retired rather than as unknown.
-RETIRED_ENGINE_NAMES: dict[str, str] = {"qwen3": "Qwen3-TTS"}
-RETIRED_COMPONENT_ENGINES: dict[str, str] = {"qwen3-customvoice": "qwen3", "qwen3-base": "qwen3"}
+#: Engines earlier versions offered and v0.9.0 removed, with the name a person knew them by (Qwen3-TTS in P01-C,
+#: Chatterbox Turbo in P01-D). Never offered, never registered, never imported: only named in the refusal. Their setup
+#: components are listed so that a request for one is refused as retired rather than as unknown.
+RETIRED_ENGINE_NAMES: dict[str, str] = {"qwen3": "Qwen3-TTS", "chatterbox": "Chatterbox Turbo"}
+RETIRED_COMPONENT_ENGINES: dict[str, str] = {"qwen3-customvoice": "qwen3", "qwen3-base": "qwen3",
+                                             "chatterbox": "chatterbox"}
 
 #: Each optional-setup component and the engine it installs (``shared.optional_setup_protocol.COMPONENTS``, from the
 #: same registry). Edge has no component: it needs no local model.

@@ -746,9 +746,9 @@ def test_the_panel_hands_every_route_a_check_the_latch_can_be_found_from():
     taken = [node for node in ast.walk(source_probe.module("tts/epub2tts_gui.py"))
              if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "self.cancel_check"]
     assert [ast.unparse(node.value) for node in taken] == ["self.controller.cancel_check"]
-    # The three local engines (OmniVoice since v0.8.0; Qwen3's route went in v0.9.0 P01-C), each publishing through
-    # _convert_with_local_engine, and Edge's two.
-    local = {"convert_with_kokoro", "convert_with_chatterbox", "convert_with_omnivoice"}
+    # The two local engines (OmniVoice since v0.8.0; Qwen3's route went in v0.9.0 P01-C, Chatterbox Turbo's in P01-D),
+    # each publishing through _convert_with_local_engine, and Edge's two.
+    local = {"convert_with_kokoro", "convert_with_omnivoice"}
     routes = local | {"convert_with_edge_engine", "batch_convert.convert_single_pdf"}
     panel = source_probe.module("tts/epub2tts_gui.py")
     dispatched = {ast.unparse(node.func): [ast.unparse(argument) for argument in node.args]
@@ -2202,7 +2202,8 @@ def test_kokoro_stops_before_its_one_encode_when_cancelled_after_the_last_chunk(
 
 
 def test_the_local_engine_routes_run_under_the_runs_cancel_control(monkeypatch):
-    """Kokoro and Chatterbox encode through pydub; inside the control block that encode answers to the run's Cancel."""
+    """Kokoro encodes through pydub (Chatterbox Turbo did too until v0.9.0 P01-D removed it); inside the control block
+    that encode answers to the run's Cancel."""
     from tts import epub2tts_gui as panel_module
 
     seen: dict = {}
@@ -2218,14 +2219,14 @@ def test_the_local_engine_routes_run_under_the_runs_cancel_control(monkeypatch):
 
     params = {"voice_id": "v", "kokoro_speed": 1.0, "end_pause": 0, "paragraph_pause": 50, "bitrate": "192k"}
     item = {"source": Path("x.txt"), "destination": Path("y.mp3")}
-    for convert in (panel_module.convert_with_kokoro, panel_module.convert_with_chatterbox):
+    for convert in (panel_module.convert_with_kokoro,):
         seen.clear()
         convert(item, params, None, lambda s: None, check)
         assert seen["control"] is check and seen["passed"] is check, convert.__name__
     assert ffmpeg_watch.current_cancel_check() is None, "the control is released with the block"
 
 
-@pytest.mark.parametrize("route", ["convert_with_omnivoice", "convert_with_chatterbox", "convert_with_kokoro"])
+@pytest.mark.parametrize("route", ["convert_with_omnivoice", "convert_with_kokoro"])  # (Chatterbox's until v0.9.0 P01-D)
 def test_a_worker_engine_route_hands_its_cancel_check_to_publication(monkeypatch, route):
     """A local engine stops its own worker and encoder; the shared publication step at the end still has to answer to
     Cancel. The review candidate called it without the check from the Qwen3 route (removed in v0.9.0 P01-C), so a Cancel

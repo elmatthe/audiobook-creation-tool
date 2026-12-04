@@ -1,13 +1,13 @@
-"""optional_setup_protocol.py — the three optional voice components, and the bridge to the setup worker that installs them.
+"""optional_setup_protocol.py — the two optional voice components, and the bridge to the setup worker that installs them.
 
 v0.7.0 P05A (plan Revision 2 §5.4; owner rulings Q14-Q20 and Q32). This is the vocabulary every optional-setup caller
 shares -- the first-run wizard, the in-app Install & Continue and the setup worker -- so none of them can disagree about
 what a component is called, what state it is in, what a person agreed to, or what a figure in bytes is worth.
 
-* **Three components, in this order:** Kokoro, Chatterbox Turbo and (v0.8.0 Phase 3, appended last) OmniVoice — Six
-  Cloned Voices. The approved wizard defaults are Kokoro checked and the others unchecked (Q15; plan v0.8.0 §3).
-  Nothing else may be named. The two Qwen3 components (``qwen3-customvoice``, ``qwen3-base``) were removed in v0.9.0
-  P01-C: a request naming one is refused as removed, and nothing is installed or downloaded for it.
+* **Two components, in this order:** Kokoro and (v0.8.0 Phase 3, appended last) OmniVoice — Six Cloned Voices. The
+  approved wizard defaults are Kokoro checked and OmniVoice unchecked (Q15; plan v0.8.0 §3). Nothing else may be named.
+  The two Qwen3 components (``qwen3-customvoice``, ``qwen3-base``) were removed in v0.9.0 P01-C and ``chatterbox`` in
+  P01-D: a request naming one is refused as removed, and nothing is installed or downloaded for it.
 * **Readiness is structured** (§5.4): ready, missing (installable), damaged (repair required), unsupported, busy, a bad
   reference/transcript bundle, or unverified. Only *missing* can lead to an install and only *damaged* to a repair, each
   under its own consent; unverified is never treated as healthy, broken, or as permission to download.
@@ -56,10 +56,9 @@ from shared import venv_layout
 from tts.engines import registry as _engines
 
 # --------------------------------------------------------------------------- #
-# The three components
+# The two components
 # --------------------------------------------------------------------------- #
 KOKORO = "kokoro"
-CHATTERBOX = "chatterbox"
 #: v0.8.0 Phase 3: the six OmniVoice cloned voices (``tts.omnivoice_runtime.COMPONENT``; a test pins that they agree).
 OMNIVOICE = "omnivoice"
 #: The order the wizard shows them in and every plan lists them in (Q14; v0.8.0 appends OmniVoice last). Nothing outside

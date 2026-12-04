@@ -1,18 +1,16 @@
-"""clone_references.py — the declarative authority for the 12 bundled clone reference recordings (v0.8.0).
+"""clone_references.py — the declarative authority for the 6 bundled clone reference recordings (v0.8.0).
 
 Owner decision 2026-11-13 (``md-instructions/Decisions.md``): every cloned engine has its own six recordings, in its own
 folder, named for it -- ``<reference folder>/<Engine>/<Engine> - <Voice>.wav`` (``voice_registry`` names the folder and
 every file):
 
-* **Chatterbox** uses six new owner-supplied recordings. Chatterbox Turbo conditions on audio alone, so their
-  owner-written transcripts are checked metadata here and are never given to the model.
 * **OmniVoice** uses six new owner-curated recordings whole (no further cropping), with their owner-written transcripts as
   the clone prompt's reference text.
 
-``data/clone_references.json`` lists all 12: the file, its SHA-256, its PCM format and exact frame count, and the approved
+``data/clone_references.json`` lists all 6: the file, its SHA-256, its PCM format and exact frame count, and the approved
 text with its SHA-256. (Qwen3-TTS's six recordings, whose texts lived in a bundle of their own, were removed with that
-engine in v0.9.0 P01-C.) :func:`load` checks the WHOLE list against the registry's reference
-tables and refuses all of it on any problem: a damaged list is never trusted in part. It reads no recording; each engine
+engine in v0.9.0 P01-C, and Chatterbox Turbo's six in P01-D.) :func:`load` checks the WHOLE list against the
+registry's reference tables and refuses all of it on any problem: a damaged list is never trusted in part. It reads no recording; each engine
 also pins its own recordings' hashes in its own module, and the tests prove they agree.
 """
 

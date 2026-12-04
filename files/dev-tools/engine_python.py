@@ -1,12 +1,12 @@
 """Dev tools: run a step under a voice engine's own interpreter (v0.8.2 Phase 6).
 
-Since v0.8.2 Phases 5C and 5D, Kokoro and Chatterbox are installed in their own environments (``.venv-engines/<key>``);
-the app's ``.venv`` no longer carries them. A developer-tool step that imports an engine's packages in-process calls
-:func:`run_under` first. Where the package is importable it returns ``None`` and the step runs in this process; under
-the root ``.venv`` it runs the same command line again with the engine's interpreter and returns that exit code; and
-when the engine is not installed it says so and returns 2 (where this platform does not offer the engine at all, as a
-Mac does not offer Chatterbox Turbo, it says that instead of asking for an install). Both engine environments import
-the app's own ``scripts`` modules (their workers run them), so a tool needs nothing else.
+Since v0.8.2 Phase 5C, Kokoro is installed in its own environment (``.venv-engines/<key>``; Chatterbox Turbo too, from
+Phase 5D until v0.9.0 P01-D); the app's ``.venv`` no longer carries it. A developer-tool step that imports an engine's
+packages in-process calls :func:`run_under` first. Where the package is importable it returns ``None`` and the step
+runs in this process; under the root ``.venv`` it runs the same command line again with the engine's interpreter and
+returns that exit code; and when the engine is not installed it says so and returns 2 (where this platform does not
+offer the engine at all, ``shared.engine_policy`` says that instead of asking for an install). Engine environments
+import the app's own ``scripts`` modules (their workers run them), so a tool needs nothing else.
 """
 
 from __future__ import annotations

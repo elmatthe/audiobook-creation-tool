@@ -3,9 +3,10 @@ execution home; consent bound to the plan shown, worker containment, fail-closed
 
 Plan Revision 2 §5.4 (Q14-Q20, Q32). Everything runs offline. The planner is driven against a sandbox (:func:`sandbox`:
 a fake repository root answering Windows, with this copy's managed CPython stand-in) plus a fake in-tree Hugging Face
-cache and tiny stand-ins for the measured Kokoro/Chatterbox tables. (Until v0.9.0 P01-C the sandbox was the Qwen3
-runtime's and half of these tests planned the two Qwen3 components; that engine was removed, and the shared planning,
-consent and worker rules they exercised are held here with Kokoro and Chatterbox Turbo.) Network and process creation are tripwired in
+cache and tiny stand-ins for the measured Kokoro tables. (Until v0.9.0 P01-C the sandbox was the Qwen3 runtime's and
+half of these tests planned the two Qwen3 components; until P01-D the shared rules were held with Kokoro and Chatterbox
+Turbo. Both engines were removed, and the shared planning, consent and worker rules they exercised are held here with
+Kokoro; OmniVoice's own are test_omnivoice_setup.py's.) Network and process creation are tripwired in
 process; the real worker is also run as a child process inside a disposable copy of the app, in a pip-less venv built
 from the base CPython 3.12, whose ``sitecustomize`` aborts on any socket or process event and records what was imported.
 No real model, cache, environment or state file is written.
@@ -89,11 +90,12 @@ def test_stage2_survivor_is_not_equivalent_when_the_lock_disappears(world, monke
     assert path.exists(), "M20 must be detected because its read-only probe creates a replacement lock"
 
 REPO = Path(__file__).resolve().parents[2]
-K, C = proto.KOKORO, proto.CHATTERBOX
-#: The components that predate v0.8.0 and remain (v0.9.0 P01-C removed the two Qwen3 ones). These tests pin their
-#: behaviour, which OmniVoice (v0.8.0 Phase 3) must not change; OmniVoice's own planning, consent and acquisition are
-#: proved in test_omnivoice_setup.py.
-ALL = (K, C)
+K, OV = proto.KOKORO, proto.OMNIVOICE
+#: The component that predates v0.8.0 and remains (v0.9.0 P01-C removed the two Qwen3 ones, P01-D Chatterbox Turbo).
+#: These tests pin its behaviour, which OmniVoice (v0.8.0 Phase 3) must not change; OmniVoice's own planning, consent
+#: and acquisition are proved in test_omnivoice_setup.py (the sandbox here plans it only where no GPU was found: it is
+#: unsupported before anything of it is read).
+ALL = (K,)
 
 
 @pytest.fixture()
@@ -154,8 +156,6 @@ def tiny_assets(monkeypatch):
     """Tiny stand-ins for the pinned upstream tables (``tts.model_assets``), so a 'model' is a few bytes of b"k"."""
     monkeypatch.setattr(assets, "KOKORO_FILES", {"config.json": pin(4), "kokoro-v1_0.pth": pin(40),
                                                  **{assets.kokoro_voice_name(v): pin(5) for v in osu.kokoro_roster()}})
-    monkeypatch.setattr(assets, "CHATTERBOX_FILES", {"t3_turbo_v1.safetensors": pin(300),
-                                                     "s3gen_meanflow.safetensors": pin(100), "vocab.json": pin(7)})
     monkeypatch.setattr(assets, "SPACY_WHEEL_SIZE", len(WHEEL))
     monkeypatch.setattr(assets, "SPACY_WHEEL_SHA256", hashlib.sha256(WHEEL).hexdigest())
     monkeypatch.setattr(osu, "SPACY_ENGLISH_INSTALLED_BYTES", 11)
@@ -165,7 +165,7 @@ def tiny_assets(monkeypatch):
 @pytest.fixture(autouse=True)
 def probes_are_explicit(monkeypatch):
     """No in-process test here runs a real engine probe: unless a test supplies its own facts or proof, the worker's
-    Kokoro/Chatterbox health is "not proved" (as in Stage 1), and every probe asked for is recorded."""
+    Kokoro health is "not proved" (as in Stage 1), and every probe asked for is recorded."""
     asked: list[tuple] = []
 
     def unproved(root, components, **kwargs):
@@ -178,15 +178,13 @@ def probes_are_explicit(monkeypatch):
 
 KOKORO_ALL = 44 + 5 * 9  # model + nine roster voices
 SPACY_WHEEL = len(WHEEL)
-CHATTERBOX_ALL = 407  # the three stand-in files Turbo loads (no s3gen.safetensors: never acquired)
 
 
 @pytest.fixture
 def world(sandbox, tiny_assets, monkeypatch):  # noqa: F811 - pytest fixture injection
-    """The sandbox with the Kokoro and Chatterbox Turbo engines' own environments installed and vouched for, and tiny
-    stand-ins for their pinned model tables."""
+    """The sandbox with the Kokoro engine's own environment installed and vouched for, and tiny stand-ins for its pinned
+    model tables. (Until v0.9.0 P01-D the Chatterbox Turbo engine's was installed beside it.)"""
     kokoro_engine(sandbox, monkeypatch)
-    chatterbox_engine(sandbox, monkeypatch)
     return sandbox
 
 
@@ -214,43 +212,20 @@ def kokoro_engine(root: Path, monkeypatch, state: str = "ready", reason: str = "
     return standin
 
 
-#: v0.8.2 Phase 5D: the Chatterbox engine's tiny stand-in project in the sandbox (its lock is the unit's pinned source).
-CHATTERBOX_LOCK = b'version = 1\nrequires-python = "==3.12.*"\n# chatterbox\n'
-
-
-def chatterbox_engine(root: Path, monkeypatch, state: str = "ready", reason: str = "") -> Path:
-    """v0.8.2 Phase 5D: Chatterbox Turbo's packages live in its own environment (``shared.chatterbox_env``), as
-    Kokoro's do. Unless a test says otherwise it is installed and vouched for, with a stand-in interpreter and a tiny
-    project in the sandbox. Returns the stand-in interpreter."""
-    from shared import chatterbox_env
-
-    project = root / "scripts" / "tts" / "engines" / "chatterbox"
-    project.mkdir(parents=True, exist_ok=True)
-    (project / "pyproject.toml").write_bytes(b'[project]\nname = "act-chatterbox-engine"\nversion = "0.0.0"\n')
-    (project / "uv.lock").write_bytes(CHATTERBOX_LOCK)
-    standin = chatterbox_env.python(root)
-    if state != chatterbox_env.ABSENT:
-        standin.parent.mkdir(parents=True, exist_ok=True)
-        standin.write_bytes(b"")
-    monkeypatch.setattr(chatterbox_env, "assess", lambda r: chatterbox_env.State(state, reason))
-    monkeypatch.setattr(chatterbox_env, "install_depth_problem", lambda r, **k: "")  # the sandbox's depth is not judged
-    monkeypatch.setattr(chatterbox_env, "download_bytes", lambda r, platform=None: 4321)
-    monkeypatch.setattr(chatterbox_env, "environment_bytes", lambda platform=None: 8765)
-    return standin
-
-
 def versions(*, spacy_model=None, spacy="3.8.16"):
     return lambda name: {assets.SPACY_ENGLISH: spacy_model, "spacy": spacy}.get(name)
 
 
 def facts(*, health=None, busy=(), spacy=False, python=(3, 12), is_64bit=True, probe=False,
-          spacy_version="3.8.16") -> osu.Facts:
+          spacy_version="3.8.16", gpu=None) -> osu.Facts:
+    """*gpu* ``False`` (no NVIDIA GPU found) makes OmniVoice unsupported before anything of it is read: how the sandbox
+    plans it beside Kokoro (v0.9.0 P01-D). Its own plans need test_omnivoice_setup.py's stand-ins."""
     return osu.Facts(health=health or {}, busy=frozenset(busy), python=python, is_64bit=is_64bit,
-                     probe_hardware=probe,
+                     probe_hardware=probe, gpu=gpu,
                      package_version=versions(spacy_model="3.8.0" if spacy else None, spacy=spacy_version))
 
 
-HEALTHY = {K: True, C: True}
+HEALTHY = {K: True}
 
 
 def hf_snapshot(root: Path, files: assets.AssetSet, *, without=()) -> Path:
@@ -268,10 +243,6 @@ def hf_snapshot(root: Path, files: assets.AssetSet, *, without=()) -> Path:
 
 def install_kokoro(root: Path, *, without=()) -> Path:
     return hf_snapshot(root, assets.kokoro_set(), without=without)
-
-
-def install_chatterbox(root: Path, *, without=()) -> Path:
-    return hf_snapshot(root, assets.chatterbox_set(), without=without)
 
 
 def as_json(components, **kwargs) -> dict:
@@ -293,21 +264,25 @@ def fig(nbytes, basis) -> dict:
 # --------------------------------------------------------------------------- #
 # Task A — the component contract
 # --------------------------------------------------------------------------- #
-def test_the_three_components_their_order_labels_and_approved_defaults():
+def test_the_two_components_their_order_labels_and_approved_defaults():
     # v0.8.0 Phase 3: the earlier components keep their order, labels and defaults; OmniVoice is appended last,
-    # unchecked by default. v0.9.0 P01-C: the two Qwen3 components (between Chatterbox and OmniVoice) were removed.
-    assert proto.COMPONENTS == ("kokoro", "chatterbox", "omnivoice")
-    assert [proto.LABELS[c] for c in proto.COMPONENTS] == ["Kokoro", "Chatterbox Turbo", "OmniVoice — Six Cloned Voices"]
-    assert proto.WIZARD_DEFAULTS == {K: True, C: False, proto.OMNIVOICE: False}
-    for retired in ("QWEN3_CUSTOMVOICE", "QWEN3_BASE", "QWEN3_MODEL_KEYS"):
+    # unchecked by default. v0.9.0 P01-C removed the two Qwen3 components (between Chatterbox and OmniVoice) and P01-D
+    # Chatterbox Turbo (between Kokoro and OmniVoice).
+    assert proto.COMPONENTS == ("kokoro", "omnivoice")
+    assert [proto.LABELS[c] for c in proto.COMPONENTS] == ["Kokoro", "OmniVoice — Six Cloned Voices"]
+    assert proto.WIZARD_DEFAULTS == {K: True, OV: False}
+    for retired in ("QWEN3_CUSTOMVOICE", "QWEN3_BASE", "QWEN3_MODEL_KEYS", "CHATTERBOX"):
         assert not hasattr(proto, retired), retired
 
 
-@pytest.mark.parametrize("retired", ["qwen3-customvoice", "qwen3-base"])
-def test_a_retired_qwen3_component_is_refused_with_the_retired_message_and_nothing_is_planned(world, tripwire, retired):
-    """v0.9.0 P01-C: a selection naming either removed Qwen3 component (old settings, an old wizard state) is refused as
-    an unknown component, in the engine policy's own retired words, and no plan, unit or figure is made for it."""
-    message = engine_policy.not_offered_message("qwen3")
+@pytest.mark.parametrize("retired, engine", [("qwen3-customvoice", "qwen3"), ("qwen3-base", "qwen3"),
+                                             ("chatterbox", "chatterbox")])
+def test_a_retired_component_is_refused_with_the_retired_message_and_nothing_is_planned(world, tripwire, monkeypatch,
+                                                                                        retired, engine):
+    """v0.9.0 P01-C (the two Qwen3 components) and P01-D (Chatterbox Turbo): a selection naming a removed component (old
+    settings, an old wizard state) is refused as an unknown component, in the engine policy's own retired words, and no
+    plan, unit or figure is made for it -- on Windows and on a Mac alike."""
+    message = engine_policy.not_offered_message(engine)
     assert "no longer part of this app" in message and "nothing was started, installed or downloaded" in message
     with pytest.raises(proto.ProtocolError) as caught:
         proto.canonical_selection([retired])
@@ -315,10 +290,12 @@ def test_a_retired_qwen3_component_is_refused_with_the_retired_message_and_nothi
     with pytest.raises(proto.ProtocolError) as caught:
         proto.canonical_selection([K, retired])  # alongside a current component too
     assert caught.value.code == proto.UNKNOWN_COMPONENT and str(caught.value) == message
-    for planner in (lambda: osu.plan([retired], facts=facts()), lambda: osu.estimate([retired])):
-        with pytest.raises(proto.ProtocolError) as caught:
-            planner()
-        assert caught.value.code == proto.UNKNOWN_COMPONENT
+    for platform in ("win32", "darwin"):
+        monkeypatch.setattr(sys, "platform", platform)
+        for planner in (lambda: osu.plan([retired], facts=facts()), lambda: osu.estimate([retired])):
+            with pytest.raises(proto.ProtocolError) as caught:
+                planner()
+            assert caught.value.code == proto.UNKNOWN_COMPONENT and str(caught.value) == message, platform
     refuse(request_json(components=[retired]), proto.UNKNOWN_COMPONENT)  # a worker request naming it is never decoded
     assert tripwire == []
 
@@ -388,8 +365,10 @@ def test_nothing_selected_costs_nothing_but_the_base_packages_are_still_disclose
     base = data["base_packages"]
     # The sandbox has no root uv.lock, so the download cannot be read from it: unknown, never guessed (v0.8.2 Phase 8).
     assert base["installed"] == fig(1000, proto.APPROXIMATE) and base["download"] == fig(None, proto.UNKNOWN)
-    # v0.8.2 Phase 5D: no engine's packages are in the base any more, so the note no longer says Chatterbox's are.
-    assert "Kokoro" in base["note"] and "Chatterbox Turbo" in base["note"] and "own environments" in base["note"]
+    # v0.8.2 Phase 5D: no engine's packages are in the base any more, so the note no longer says Chatterbox's are
+    # (v0.9.0 P01-D: and it names only the engines this version has).
+    assert "Kokoro" in base["note"] and "OmniVoice" in base["note"] and "own environments" in base["note"]
+    assert "Chatterbox" not in base["note"]
     assert "torch" not in base["note"] and "skipped" not in base["note"]
     text = json.dumps(data).lower()
     assert "edge-only" not in text and "slim" not in text
@@ -427,20 +406,11 @@ def test_kokoro_alone_lists_model_voices_and_the_pinned_spacy_wheel(world, tripw
     assert tripwire == []
 
 
-def test_chatterbox_alone_counts_only_the_files_turbo_loads(world):
-    data = as_json([C], health={C: True})
-    assert component(data, C)["readiness"] == proto.MISSING
-    assert data["totals"]["download"] == fig(CHATTERBOX_ALL, proto.MANIFEST)
-    assert "s3gen.safetensors" not in assets.CHATTERBOX_FILES  # in the repository, never loaded, never acquired
-    install_chatterbox(world)
-    data = as_json([C], health={C: True})
-    assert component(data, C)["readiness"] == proto.READY and data["acquire_units"] == []
-
-
 def test_a_unit_two_components_need_is_one_unit_counted_once(world):
     """The planner's merge (``optional_setup._assemble``): a unit two selected components need is one unit, listed once,
     serving both, and its bytes count once in the plan's totals though each component's own figure includes it. (Until
-    v0.9.0 P01-C the two Qwen3 components' shared engine was the real case; the rule is kept for any shared unit.)"""
+    v0.9.0 P01-C the two Qwen3 components' shared engine was the real case; the rule is kept for any shared unit, and
+    since P01-D it is held with Kokoro and OmniVoice.)"""
     def shared(component_name):
         return osu.Unit("shared-engine", "A shared engine", [component_name], proto.MISSING,
                         download=proto.Figure(1000, proto.MANIFEST), disk=proto.Figure(3000, proto.MANIFEST),
@@ -448,35 +418,36 @@ def test_a_unit_two_components_need_is_one_unit_counted_once(world):
 
     own = {K: osu.Unit("kokoro-only", "Kokoro's own", [K], proto.MISSING, download=proto.Figure(5, proto.MANIFEST),
                        source="hf:example/k@" + "2" * 40),
-           C: osu.Unit("chatterbox-only", "Chatterbox's own", [C], proto.MISSING,
-                       download=proto.Figure(7, proto.MANIFEST), source="hf:example/c@" + "3" * 40)}
-    states = {K: (proto.MISSING, ""), C: (proto.MISSING, "")}
-    plan = osu._assemble(osu.CONTEXT_MAIN, (K, C), states, [shared(K), own[K], shared(C), own[C]], facts(), False)
+           OV: osu.Unit("other-only", "OmniVoice's own", [OV], proto.MISSING,
+                        download=proto.Figure(7, proto.MANIFEST), source="hf:example/o@" + "3" * 40)}
+    states = {K: (proto.MISSING, ""), OV: (proto.MISSING, "")}
+    plan = osu._assemble(osu.CONTEXT_MAIN, (K, OV), states, [shared(K), own[K], shared(OV), own[OV]], facts(), False)
     data = osu.plan_to_json(plan)
     assert [u["id"] for u in data["units"]].count("shared-engine") == 1
-    assert unit(data, "shared-engine")["components"] == [K, C]
+    assert unit(data, "shared-engine")["components"] == [K, OV]
     assert data["acquire_units"].count("shared-engine") == 1
     assert data["totals"]["download"] == fig(1000 + 5 + 7, proto.MANIFEST)
     # Negative control: the per-component figures DO include the shared unit each time; only the plan total dedupes.
-    per_component = sum(component(data, c)["download"]["bytes"] for c in (K, C))
+    per_component = sum(component(data, c)["download"]["bytes"] for c in (K, OV))
     assert per_component == data["totals"]["download"]["bytes"] + 1000
 
 
 def test_all_four_together_is_the_deduplicated_union(world):
-    # (The name is pinned by the gate's coverage map; since v0.9.0 P01-C "all" is Kokoro and Chatterbox Turbo.)
+    # (The name is pinned by the gate's coverage map; since v0.9.0 P01-D "all" is Kokoro alone -- its engine, model,
+    # voices and spaCy unit, each once. The union across components is test_a_unit_two_components_need_is_one_unit_
+    # counted_once's and test_omnivoice_setup.py's test_omnivoice_with_another_component_counts_each_unit_once.)
     data = as_json(list(reversed(ALL)), health=HEALTHY)  # any input order; the plan is canonical
     assert data["selected"] == list(ALL)
-    expected = KOKORO_ALL + SPACY_WHEEL + CHATTERBOX_ALL  # both engines' environments are installed in the sandbox
+    expected = KOKORO_ALL + SPACY_WHEEL  # the engine's environment is installed in the sandbox
     assert data["totals"]["download"] == fig(expected, proto.MANIFEST)
-    # the Kokoro model, its nine roster voices, spaCy's English model and the Chatterbox model
-    assert len(data["acquire_units"]) == len(set(data["acquire_units"])) == 12
+    # the Kokoro model, its nine roster voices and spaCy's English model
+    assert len(data["acquire_units"]) == len(set(data["acquire_units"])) == 11
 
 
 def test_already_healthy_components_acquire_nothing(world, tripwire):
     install_kokoro(world)
-    install_chatterbox(world)
     data = as_json(ALL, health=HEALTHY, spacy=True)
-    assert [c["readiness"] for c in data["components"] if c["selected"]] == [proto.READY] * 2
+    assert [c["readiness"] for c in data["components"] if c["selected"]] == [proto.READY] * len(ALL)
     assert data["acquire_units"] == [] and data["totals"]["download"] == fig(0, proto.EXACT)
     assert unit(data, "kokoro-model")["reused"] == fig(44, proto.EXACT)
     assert tripwire == []
@@ -484,16 +455,15 @@ def test_already_healthy_components_acquire_nothing(world, tripwire):
 
 def test_present_files_are_ready_only_with_their_engine_environment_s_receipt(world, monkeypatch):
     install_kokoro(world)
-    install_chatterbox(world)
-    data = as_json([K, C], spacy=True)  # no health facts supplied
-    # v0.8.2 Phases 5C/5D: Kokoro's and Chatterbox's packages are their own environments', each vouched for by that
-    # environment's receipt (written only after its RECORD check and the proof in its own interpreter). Before 5D
-    # Chatterbox's were the app's, which only a probe could vouch for (it was "unverified" here).
-    assert [component(data, n)["readiness"] for n in (K, C)] == [proto.READY, proto.READY]
-    chatterbox_engine(world, monkeypatch, state="not-ready", reason="its receipt is missing")
-    data = as_json([K, C], spacy=True)
-    assert unit(data, osu.CHATTERBOX_ENGINE_UNIT)["state"] == proto.DAMAGED
-    assert component(data, C)["readiness"] != proto.READY and "receipt" in unit(data, osu.CHATTERBOX_ENGINE_UNIT)["note"]
+    data = as_json([K], spacy=True)  # no health facts supplied
+    # v0.8.2 Phase 5C: Kokoro's packages are its own environment's, vouched for by that environment's receipt (written
+    # only after its RECORD check and the proof in its own interpreter). (Until v0.9.0 P01-D Chatterbox Turbo's, since
+    # 5D, were pinned the same way here.)
+    assert component(data, K)["readiness"] == proto.READY
+    kokoro_engine(world, monkeypatch, state="not-ready", reason="its receipt is missing")
+    data = as_json([K], spacy=True)
+    assert unit(data, osu.KOKORO_ENGINE_UNIT)["state"] == proto.DAMAGED
+    assert component(data, K)["readiness"] != proto.READY and "receipt" in unit(data, osu.KOKORO_ENGINE_UNIT)["note"]
 
 
 @pytest.mark.parametrize("content", [b"x" * 41, b"x" * 40], ids=["another-size", "same-size-other-content"])
@@ -518,99 +488,101 @@ def test_a_moved_refs_main_never_changes_what_the_plan_reports(world):
 
 
 def test_mixed_states_each_get_their_own_answer_and_only_installable_or_repairable_work_is_planned(world, monkeypatch):
-    # (v0.9.0 P01-C: the damaged and bad-bundle answers were Qwen3's; here Chatterbox's model is the damaged one, and a
-    # bad bundle -- now only OmniVoice's own recordings -- is test_omnivoice_setup.py's.)
-    install_kokoro(world)
-    snapshot = install_chatterbox(world)
-    (snapshot / "vocab.json").write_bytes(b"x" * 7)  # the pinned size, other bytes: not the approved file
-    chatterbox_engine(world, monkeypatch, state="absent")
-    data = as_json(ALL, health={K: True, C: True}, spacy=True)
+    # (v0.9.0 P01-C: the damaged and bad-bundle answers were Qwen3's; until P01-D Chatterbox's model was the damaged one
+    # beside a ready Kokoro. Now Kokoro is the damaged one and OmniVoice, with no NVIDIA GPU found, the unsupported one;
+    # a bad bundle -- only OmniVoice's own recordings -- is test_omnivoice_setup.py's.)
+    snapshot = install_kokoro(world)
+    (snapshot / "kokoro-v1_0.pth").write_bytes(b"x" * 40)  # the pinned size, other bytes: not the approved file
+    kokoro_engine(world, monkeypatch, state="absent")
+    data = as_json([K, OV], health={K: True}, spacy=True, gpu=False)
     got = {c["id"]: (c["readiness"], c["consent_scope"]) for c in data["components"] if c["selected"]}
-    assert got == {K: (proto.READY, None), C: (proto.DAMAGED, "repair")}
-    assert unit(data, osu.CHATTERBOX_ENGINE_UNIT)["state"] == proto.MISSING
-    assert unit(data, "chatterbox-model")["state"] == proto.DAMAGED
-    assert data["acquire_units"] == [osu.CHATTERBOX_ENGINE_UNIT, "chatterbox-model"]
-    assert unit(data, "chatterbox-model")["download"] == fig(7, proto.MANIFEST)  # only the wrong file is fetched again
-    assert data["totals"]["download"] == fig(4321 + 7, proto.APPROXIMATE)  # the engine's figure is measured
+    assert got == {K: (proto.DAMAGED, "repair"), OV: (proto.UNSUPPORTED, None)}
+    assert unit(data, osu.KOKORO_ENGINE_UNIT)["state"] == proto.MISSING
+    assert unit(data, "kokoro-model")["state"] == proto.DAMAGED
+    assert not any(OV in u["components"] for u in data["units"])  # nothing is planned for the unsupported choice
+    # the engine (missing), the model (damaged) and spaCy (installed with the engine); every voice is already right
+    assert data["acquire_units"] == [osu.KOKORO_ENGINE_UNIT, "kokoro-model", "spacy-english"]
+    assert unit(data, "kokoro-model")["download"] == fig(40, proto.MANIFEST)  # only the wrong file is fetched again
+    assert data["totals"]["download"] == fig(1234 + 40 + SPACY_WHEEL, proto.APPROXIMATE)  # the engine's is measured
 
 
 def test_an_unverifiable_model_file_blocks_the_choice_without_permission_to_install(world, monkeypatch):
     """A unit nothing can vouch for makes its component unverified: nothing of it is acquired, and what it would need
-    is disclosed as pending. (v0.9.0 P01-C: was the Qwen3 engine with no recorded identity; Chatterbox's unreadable
-    model file is the same rule.)"""
-    install_chatterbox(world)
-    unreadable_chatterbox_file(monkeypatch)
-    chatterbox_engine(world, monkeypatch, state="absent")
-    data = as_json([C])
-    assert unit(data, "chatterbox-model")["state"] == proto.UNVERIFIED
-    assert component(data, C)["readiness"] == proto.UNVERIFIED and component(data, C)["consent_scope"] is None
+    is disclosed as pending. (v0.9.0 P01-C: was the Qwen3 engine with no recorded identity; until P01-D Chatterbox's
+    unreadable model file, now Kokoro's: the same rule.)"""
+    install_kokoro(world)
+    unreadable_kokoro_file(monkeypatch)
+    kokoro_engine(world, monkeypatch, state="absent")
+    data = as_json([K])
+    assert unit(data, "kokoro-model")["state"] == proto.UNVERIFIED
+    assert component(data, K)["readiness"] == proto.UNVERIFIED and component(data, K)["consent_scope"] is None
     assert data["acquire_units"] == []
-    assert data["pending_units"] == [osu.CHATTERBOX_ENGINE_UNIT]  # disclosed, not acquired
-    assert data["pending"]["download"] == fig(4321, proto.APPROXIMATE)
+    assert data["pending_units"] == [osu.KOKORO_ENGINE_UNIT, "spacy-english"]  # disclosed, not acquired
+    assert data["pending"]["download"] == fig(1234 + SPACY_WHEEL, proto.APPROXIMATE)
 
 
 def test_a_broken_engine_is_damaged_and_rebuilt_only_under_repair_consent(world, monkeypatch):
-    # (v0.9.0 P01-C: was the Qwen3 engine folder with no pyvenv.cfg; the Chatterbox engine's unvouched environment.)
-    install_chatterbox(world)
-    chatterbox_engine(world, monkeypatch, state="not-ready", reason="its receipt is missing")
-    data = as_json([C])
-    assert unit(data, osu.CHATTERBOX_ENGINE_UNIT)["state"] == proto.DAMAGED
-    assert component(data, C)["consent_scope"] == proto.SCOPE_REPAIR
+    # (v0.9.0 P01-C: was the Qwen3 engine folder with no pyvenv.cfg; until P01-D the Chatterbox engine's unvouched
+    # environment, now Kokoro's.)
+    install_kokoro(world)
+    kokoro_engine(world, monkeypatch, state="not-ready", reason="its receipt is missing")
+    data = as_json([K], spacy=True)
+    assert unit(data, osu.KOKORO_ENGINE_UNIT)["state"] == proto.DAMAGED
+    assert component(data, K)["consent_scope"] == proto.SCOPE_REPAIR
 
 
-def test_unsupported_platform_python_and_architecture(world, monkeypatch):
+def test_unsupported_platform_python_and_architecture(world):
     data = as_json(ALL, health=HEALTHY, python=(3, 13))
-    assert [component(data, n)["readiness"] for n in (K, C)] == [proto.UNSUPPORTED] * 2
-    assert not any(u["id"].startswith(("kokoro", "chatterbox", "spacy")) for u in data["units"])
+    assert [component(data, n)["readiness"] for n in ALL] == [proto.UNSUPPORTED] * len(ALL)
+    assert not any(u["id"].startswith(("kokoro", "spacy")) for u in data["units"])
     assert "3.13" in component(data, K)["reason"]
     assert component(as_json([K], health=HEALTHY, is_64bit=False), K)["readiness"] == proto.UNSUPPORTED
-    monkeypatch.setattr(sys, "platform", "darwin")
-    data = as_json([C])
-    assert component(data, C)["readiness"] == proto.UNSUPPORTED
-    # macOS P4C: Chatterbox Turbo is not offered on a Mac, so the plan says so in the policy's words, not "needs
-    # Windows" (v0.9.0 P01-C: this was pinned with the Qwen3 components, also never offered there)
-    assert data["units"] == [] and "qwen3" not in data["hardware"]
-    assert component(data, C)["reason"] == engine_policy.not_offered_message("chatterbox", "darwin")
+    # (Until v0.9.0 P01-D a Mac plan for Chatterbox Turbo, which a Mac did not offer, was pinned here as unsupported in
+    # the policy's words. Every remaining component is offered on both platforms, and a removed one is refused before
+    # any plan: test_a_retired_component_is_refused_with_the_retired_message_and_nothing_is_planned.)
 
 
 def test_busy_is_reported_and_never_acquires(world):
-    # (v0.9.0 P01-C: the bad-bundle half was Qwen3's recordings and transcripts; Chatterbox no longer has one.)
-    data = as_json([C, K], busy=[C], health={K: True})
-    assert component(data, C)["readiness"] == proto.BUSY
-    assert not any(u.startswith("chatterbox") for u in data["acquire_units"]) and "kokoro-model" in data["acquire_units"]
-    assert component(data, C)["reason"] == "another task is using it right now"
+    # (v0.9.0 P01-C: the bad-bundle half was Qwen3's recordings and transcripts; until P01-D the busy component was
+    # Chatterbox, beside a Kokoro still planned. OmniVoice's own busy answer is test_omnivoice_setup.py's.)
+    data = as_json([K], busy=[K], health={K: True})
+    assert component(data, K)["readiness"] == proto.BUSY and component(data, K)["consent_scope"] is None
+    assert data["acquire_units"] == [] and unit(data, "kokoro-model")["state"] == proto.MISSING  # listed, not acquired
+    assert component(data, K)["reason"] == "another task is using it right now"
 
 
 def test_unknown_and_changed_estimates_are_never_passed_off_as_known(world, monkeypatch):
+    # The engine download is what its lock installs; a changed figure is a new plan (v0.9.0 P01-C: was Qwen3's wheel
+    # set; until P01-D Chatterbox's engine, now Kokoro's).
+    from shared import kokoro_env
+
+    kokoro_engine(world, monkeypatch, state="absent")
+    before = as_json([K], health={K: True})
+    monkeypatch.setattr(kokoro_env, "download_bytes", lambda r, platform=None: 1234 + 1)  # one more byte to fetch
+    after = as_json([K], health={K: True})
+    assert after["fingerprint"] != before["fingerprint"]
+    assert after["acquisition_fingerprint"] != before["acquisition_fingerprint"]
+    ok, code, why = proto.consent_covers(osu.consent_for(before), after)
+    assert (ok, code) == (False, proto.CONSENT_STALE) and "not the one that was confirmed" in why
     roster = osu.kokoro_roster()
     monkeypatch.delitem(assets.KOKORO_FILES, assets.kokoro_voice_name(roster[0]))  # a voice with no pinned identity
     data = as_json([K], health={K: True}, spacy=True)
     assert unit(data, f"kokoro-voice:{roster[0]}")["download"] == fig(None, proto.UNKNOWN)
     assert unit(data, f"kokoro-voice:{roster[0]}")["source"] is None  # so no consent can acquire it
     assert data["totals"]["download"]["basis"] == proto.AT_LEAST
-    # The engine download is what its lock installs; a changed figure is a new plan (v0.9.0 P01-C: was Qwen3's wheel set).
-    from shared import chatterbox_env
-
-    chatterbox_engine(world, monkeypatch, state="absent")
-    before = as_json([C])
-    monkeypatch.setattr(chatterbox_env, "download_bytes", lambda r, platform=None: 4321 + 1)  # one more byte to fetch
-    after = as_json([C])
-    assert after["fingerprint"] != before["fingerprint"]
-    assert after["acquisition_fingerprint"] != before["acquisition_fingerprint"]
-    ok, code, why = proto.consent_covers(osu.consent_for(before), after)
-    assert (ok, code) == (False, proto.CONSENT_STALE) and "not the one that was confirmed" in why
 
 
 def test_hardware_is_described_without_probing_unless_asked(world, tripwire, monkeypatch):
     probes = []
     monkeypatch.setattr(runtime_support, "gpu_probe", lambda: probes.append(1) or runtime_support.GpuInfo("RTX Test", 12288))
     runtime_support._GPU_CACHE.clear()
-    data = as_json([C])
+    data = as_json([K])
     assert data["hardware"]["gpu"] == {"probed": False, "name": None, "memory_mb": None} and probes == []
     assert any("No speed is promised" in line for line in data["hardware"]["limits"])
-    # v0.9.0 P01-C: no Qwen3 hardware line, and the limits name only the engines this version has.
+    # v0.9.0 P01-C / P01-D: no Qwen3 hardware line, and the limits name only the engines this version has.
     assert "qwen3" not in data["hardware"] and "Qwen3" not in json.dumps(data["hardware"])
-    data = as_json([C], probe=True)
+    assert "Chatterbox" not in json.dumps(data["hardware"])
+    data = as_json([K], probe=True)
     assert data["hardware"]["gpu"] == {"probed": True, "name": "RTX Test", "memory_mb": 12288} and probes == [1]
 
 
@@ -627,29 +599,21 @@ def test_planning_never_writes_into_the_installation(world):
 # --------------------------------------------------------------------------- #
 def test_the_pre_venv_estimate_is_a_manifest_upper_bound_that_proves_nothing(world, tripwire):
     install_kokoro(world)  # even with things installed, the wizard's estimate does not look
-    install_chatterbox(world)
     data = osu.plan_to_json(osu.estimate(ALL))
     assert data["context"] == osu.CONTEXT_PRE_VENV and data["upper_bound"] is True
     assert all(c["readiness"] == proto.UNVERIFIED and c["consent_scope"] is None for c in data["components"])
     assert data["hardware"]["python"] is None and data["hardware"]["gpu"]["probed"] is False
-    expected = KOKORO_ALL + SPACY_WHEEL + CHATTERBOX_ALL
+    expected = KOKORO_ALL + SPACY_WHEEL
     expected += 1234  # v0.8.2 Phase 5C: the Kokoro engine's own packages beyond the app's cache (the sandbox's figure)
-    expected += 4321  # v0.8.2 Phase 5D: the Chatterbox engine's own packages beyond the app's cache (the same)
     assert data["totals"]["download"] == fig(expected, proto.APPROXIMATE)
-    assert len(data["acquire_units"]) == len(set(data["acquire_units"]))
-    assert {osu.KOKORO_ENGINE_UNIT, osu.CHATTERBOX_ENGINE_UNIT, "kokoro-model", "chatterbox-model"} <= set(
-        data["acquire_units"])
+    assert len(data["acquire_units"]) == len(set(data["acquire_units"])) == 12  # the engine and the 11 files
+    assert {osu.KOKORO_ENGINE_UNIT, "kokoro-model", "spacy-english"} <= set(data["acquire_units"])
     assert any("most each choice could cost" in n for n in data["notes"])
     assert tripwire == []
 
 
-def test_the_pre_venv_estimate_on_another_platform_offers_no_chatterbox(world, monkeypatch):
-    # (v0.9.0 P01-C: was the same rule for the Qwen3 components, also never offered on a Mac.)
-    monkeypatch.setattr(sys, "platform", "darwin")
-    data = osu.plan_to_json(osu.estimate([K, C]))
-    assert component(data, C)["readiness"] == proto.UNSUPPORTED
-    assert not any(u.startswith("chatterbox") for u in data["acquire_units"])
-    assert any(u.startswith("kokoro") for u in data["acquire_units"])
+# (Until v0.9.0 P01-D test_the_pre_venv_estimate_on_another_platform_offers_no_chatterbox pinned the Mac estimate
+# without Chatterbox Turbo; a removed component is now refused by every estimate: see the retired-component test.)
 
 
 def estimate_json(components) -> dict:
@@ -666,46 +630,36 @@ def test_consent_from_the_wizard_estimate_covers_the_exact_plan_and_nothing_more
     (snapshot / "kokoro-v1_0.pth").write_bytes(b"x" * 40)  # present but not the pinned file: a repair
     ok, code, why = proto.consent_covers(consent, as_json(ALL, health=HEALTHY, spacy=True), estimate=shown)
     assert (ok, code) == (False, proto.CONSENT_STALE) and "repair" in why  # a repair is a different agreement
-    narrower = osu.consent_for(estimate_json([K]))
-    ok, code, why = proto.consent_covers(narrower, as_json([K, C], health=HEALTHY, spacy=True),
+    narrower = osu.consent_for(estimate_json([K]))  # (the wider choice was Kokoro and Chatterbox until v0.9.0 P01-D)
+    ok, code, why = proto.consent_covers(narrower, as_json([K, OV], health=HEALTHY, spacy=True, gpu=False),
                                          estimate=estimate_json([K]))
     assert not ok and code == proto.CONSENT_STALE
 
 
-def unreadable_chatterbox_file(monkeypatch) -> None:
-    """One pinned Chatterbox model file cannot be read (``model_assets.file_state``'s unverified answer): the component
-    is unverified. v0.8.2 Phase 5D: an unproved engine no longer makes it so -- the engine's own environment is judged
-    by its receipt, as Kokoro's is."""
-    first = sorted(assets.chatterbox_set().files)[0]
+def unreadable_kokoro_file(monkeypatch) -> None:
+    """One pinned Kokoro model file cannot be read (``model_assets.file_state``'s unverified answer): the component is
+    unverified. (Until v0.9.0 P01-D this was a Chatterbox Turbo file; the rule is the same.)"""
+    first = sorted(assets.KOKORO_MODEL_NAMES)[0]
     real = assets.file_state
 
     def file_state(files, name, *, record=None):
-        if files.repo == assets.chatterbox_set().repo and name == first:
+        if files.repo == assets.kokoro_set().repo and name == first:
             return assets.UNVERIFIED, f"{name} cannot be read (permission denied)"
         return real(files, name, record=record)
 
     monkeypatch.setattr(assets, "file_state", file_state)
 
 
-def test_a_copy_too_deep_for_the_chatterbox_environment_is_told_before_anything_is_planned(world, monkeypatch):
-    """v0.8.2 Phase 5D: Chatterbox Turbo's environment sits deeper than the app's, so its own depth rule
-    (``chatterbox_env.install_depth_problem``) makes the component unsupported, with that reason, and nothing of it is
-    planned or consentable; Kokoro is unaffected."""
-    from shared import chatterbox_env
-
-    chatterbox_engine(world, monkeypatch, state="absent")
-    monkeypatch.setattr(chatterbox_env, "install_depth_problem",
-                        lambda r, **k: "The Chatterbox Turbo voice engine cannot be installed in this copy of the app.")
-    data = as_json([K, C], spacy=True)
-    assert component(data, C)["readiness"] == proto.UNSUPPORTED and "cannot be installed" in component(data, C)["reason"]
-    assert not any(C in u["components"] for u in data["units"]) and component(data, K)["readiness"] != proto.UNSUPPORTED
+# (Until v0.9.0 P01-D test_a_copy_too_deep_for_the_chatterbox_environment_is_told_before_anything_is_planned pinned
+# Chatterbox Turbo's own depth rule. OmniVoice's, the one engine with a deeper environment now, is test_long_paths.py's
+# and test_omnivoice_layout.py's.)
 
 
 def test_consent_never_covers_an_unverified_component(world, monkeypatch):
-    install_chatterbox(world)
-    unreadable_chatterbox_file(monkeypatch)
-    shown = estimate_json([C])
-    ok, code, why = proto.consent_covers(osu.consent_for(shown), as_json([C]), estimate=shown)  # a file not checkable
+    install_kokoro(world)
+    unreadable_kokoro_file(monkeypatch)
+    shown = estimate_json([K])
+    ok, code, why = proto.consent_covers(osu.consent_for(shown), as_json([K], spacy=True), estimate=shown)  # a file not checkable
     assert (ok, code) == (False, proto.NOT_ACQUIRABLE) and "unverified" in why
 
 
@@ -716,7 +670,7 @@ SESSION = "a" * 32
 
 
 def request_json(**changes) -> dict:
-    message = proto.new_request(proto.ACTION_PLAN, [K, C], session=SESSION).to_json()
+    message = proto.new_request(proto.ACTION_PLAN, [K, OV], session=SESSION).to_json()
     message.update(changes)
     return message
 
@@ -737,8 +691,8 @@ def refuse(message, code, *, session=SESSION, now=time.time, raw=None):
 
 
 def test_a_request_round_trips_exactly():
-    request = proto.new_request(proto.ACTION_PLAN, [C, K], session=SESSION, probe_hardware=True)
-    assert request.components == (K, C) and len(request.request_id) == 32
+    request = proto.new_request(proto.ACTION_PLAN, [OV, K], session=SESSION, probe_hardware=True)
+    assert request.components == (K, OV) and len(request.request_id) == 32
     assert proto.decode_request(proto.encode(request.to_json()), session=SESSION) == request
     assert proto.new_request(proto.ACTION_PLAN, [], session=SESSION).components == ()
 
@@ -753,7 +707,7 @@ def test_malformed_bytes_are_refused(raw):
 @pytest.mark.parametrize("change", [
     {"extra": 1}, {"options": {"probe_hardware": 1}}, {"options": {}}, {"request_id": "A" * 32},
     {"request_id": "a" * 31}, {"issued_utc": "2026-10-25 12:00:00"}, {"issued_utc": "2026-13-45T99:00:00Z"},
-    {"action": "download"}, {"action": "shell"}, {"components": "kokoro"}, {"components": [C, K]},
+    {"action": "download"}, {"action": "shell"}, {"components": "kokoro"}, {"components": [OV, K]},
     {"protocol": "other"}, {"version": "1"}, {"version": True},
 ])
 def test_any_unexpected_key_type_or_value_is_refused(change):
@@ -776,8 +730,10 @@ def test_other_protocol_versions_are_refused(version):
 @pytest.mark.parametrize("components, code", [
     (["edge"], proto.UNKNOWN_COMPONENT), (["Kokoro"], proto.UNKNOWN_COMPONENT), ([1], proto.UNKNOWN_COMPONENT),
     (["qwen3"], proto.UNKNOWN_COMPONENT), ([K, K], proto.DUPLICATE_COMPONENT),
-    # v0.9.0 P01-C: the two removed Qwen3 components are unknown now, alone or beside a current one
+    # v0.9.0 P01-C / P01-D: the removed Qwen3 and Chatterbox Turbo components are unknown now, alone or beside a
+    # current one
     (["qwen3-customvoice"], proto.UNKNOWN_COMPONENT), ([K, "qwen3-base"], proto.UNKNOWN_COMPONENT),
+    (["chatterbox"], proto.UNKNOWN_COMPONENT), ([K, "chatterbox"], proto.UNKNOWN_COMPONENT),
 ])
 def test_only_the_allowlisted_components_once_each(components, code):
     refuse(request_json(components=components), code)
@@ -790,7 +746,7 @@ def test_only_the_allowlisted_components_once_each(components, code):
     lambda: request_json(action="install", components=[K], consent=None),
     lambda: request_json(action="install", components=[], consent=None),
     lambda: install_json(scopes={K: "everything"}), lambda: install_json(scopes={}),
-    lambda: install_json(scopes={K: "install", C: "install"}), lambda: install_json(components=[K, C]),
+    lambda: install_json(scopes={K: "install", OV: "install"}), lambda: install_json(components=[K, OV]),
     lambda: install_json(plan_context="pre-venv", scopes={K: "repair"}),
     lambda: install_json(plan_context="pre-venv", scopes={K: None}), lambda: install_json(plan_context="later"),
     lambda: install_json(consent_id="C" * 32), lambda: install_json(consent_id=None),
@@ -1024,8 +980,8 @@ def test_the_worker_answers_a_plan_request_with_events_and_one_result(world, tri
 
 def test_an_install_request_is_checked_and_then_refused_without_acquiring_anything(world, tripwire, no_acquisition):
     """An ``Operation`` given the disabled acquirer (the default when it is given none) checks, then refuses."""
-    consent = osu.consent_for(osu.plan_to_json(osu.plan([K, C], facts=facts(health=HEALTHY, spacy=True))))
-    request = proto.new_request(proto.ACTION_INSTALL, [K, C], session=SESSION, consent=consent)
+    consent = osu.consent_for(osu.plan_to_json(osu.plan([K], facts=facts(health=HEALTHY, spacy=True))))
+    request = proto.new_request(proto.ACTION_INSTALL, [K], session=SESSION, consent=consent)
     exchange_root = proto.exchange_root(world)
     before = sorted(p for p in world.rglob("*") if not venv_layout.is_within(exchange_root, p))
     code, result = run_main(world, request, facts=facts(health=HEALTHY, spacy=True), acquirer=osl.DisabledAcquirer())
@@ -1039,9 +995,9 @@ def test_an_install_request_is_checked_and_then_refused_without_acquiring_anythi
 
 
 def test_an_install_request_whose_consent_was_altered_is_refused(world, no_acquisition):
-    consent = osu.consent_for(osu.plan_to_json(osu.plan([C], facts=facts())))
+    consent = osu.consent_for(osu.plan_to_json(osu.plan([K], facts=facts())))
     smaller = dataclasses.replace(consent, download_bytes=consent.download_bytes - 1)
-    request = proto.new_request(proto.ACTION_INSTALL, [C], session=SESSION, consent=smaller)
+    request = proto.new_request(proto.ACTION_INSTALL, [K], session=SESSION, consent=smaller)
     code, result = run_main(world, request, facts=facts(), acquirer=osl.DisabledAcquirer())
     assert result["state"] == proto.REFUSED and result["error"]["code"] == proto.BAD_CONSENT
 
@@ -1054,7 +1010,7 @@ def test_cancellation_at_every_checkpoint_gives_one_cancelled_result(world, stop
         calls.append(1)
         return len(calls) >= stop_at
 
-    request = proto.new_request(proto.ACTION_PLAN, [C], session=SESSION)
+    request = proto.new_request(proto.ACTION_PLAN, [K], session=SESSION)
     result = worker.run(request, emit=lambda kind, payload: seen.append(kind), cancel_check=cancel_check,
                         facts=facts())
     assert result["state"] == proto.CANCELLED_STATE and result["error"]["code"] == proto.CANCELLED
@@ -1088,13 +1044,13 @@ RETIRED_REQUESTS = {
 }
 
 
-@pytest.mark.parametrize("name", ["qwen3-customvoice", "qwen3-base"])
+@pytest.mark.parametrize("name", ["qwen3-customvoice", "qwen3-base", "chatterbox"])
 @pytest.mark.parametrize("kind", sorted(RETIRED_REQUESTS))
 def test_a_worker_request_naming_a_retired_component_is_refused_before_anything_runs(world, tripwire, no_acquisition,
                                                                                        name, kind):
-    """v0.9.0 P01-C: a plan or install request -- or a consent -- naming a removed Qwen3 component (an old caller, a
-    stale exchange) is refused by the request rules, and the worker publishes one refusal: nothing is planned, nothing
-    is downloaded and no process is started."""
+    """v0.9.0 P01-C (Qwen3) and P01-D (Chatterbox Turbo): a plan or install request -- or a consent -- naming a removed
+    component (an old caller, a stale exchange) is refused by the request rules, and the worker publishes one refusal:
+    nothing is planned, nothing is downloaded and no process is started."""
     message = RETIRED_REQUESTS[kind](name)
     if kind != "consent-only":  # the selection itself names it: refused as an unknown component
         refuse(message, proto.UNKNOWN_COMPONENT)
@@ -1261,18 +1217,12 @@ def test_the_worker_runs_in_the_apps_environment_and_acquires_nothing(app):
     assert plan["context"] == osu.CONTEXT_MAIN
     got = {c["id"]: c["readiness"] for c in plan["components"] if c["selected"]}
     # The copy has no references, no models and no engine environments: nothing is ready and nothing is assumed.
-    # v0.8.2 Phases 5C/5D: Kokoro and Chatterbox are simply missing (each engine is one of the things to install) and
-    # nothing probes the app's Python for engine packages that no longer live there. (Until v0.9.0 P01-C Chatterbox was
-    # a bad bundle here: the copy has none of the Qwen3 recordings that were checked for it.)
-    readiness = {K: proto.MISSING, C: proto.MISSING}
-    engines = {K: None, C: None}
-    # macOS P4C: the platform does not offer Chatterbox; the worker says so and never probes it (a probe-able
-    # engine that was not probed is "unproved", never "broken" or healthy).
-    offered = {c: engine_policy.component_offered(c) for c in ALL}
-    expected_readiness = {c: readiness[c] if offered[c] else proto.UNSUPPORTED for c in ALL}
-    expected_engines = {c: engines[c] if offered[c] or engines[c] is None else "unproved" for c in ALL}
-    assert got == expected_readiness
-    assert {c["id"]: c["engine"] for c in plan["components"] if c["selected"]} == expected_engines
+    # v0.8.2 Phase 5C: Kokoro is simply missing (its engine is one of the things to install) and nothing probes the
+    # app's Python for engine packages that no longer live there. (Until v0.9.0 P01-D Chatterbox Turbo was planned
+    # beside it the same way, on Windows; a Mac did not offer it.)
+    assert engine_policy.component_offered(K)
+    assert got == {K: proto.MISSING}
+    assert {c["id"]: c["engine"] for c in plan["components"] if c["selected"]} == {K: None}
     assert tripped(app) == ""  # no network
     probes = started_processes(app)  # the only processes: the bounded engine probes, in the app's own Python
     head = subprocess.list2cmdline([str(proto.main_console_python(app)), "-E", "-s", "-c"])
@@ -1381,10 +1331,11 @@ FORBIDDEN_PRE_VENV = ("subprocess", "socket", "ssl", "urllib.request", "http.cli
 # macOS P4C: shared.engine_policy (standard library only, process-free) answers which engines a platform offers.
 # v0.8.2 Phase 5A: the engine registry and the engines' uv lock identity (shared.engine_env -> shared.uv_runner,
 # whose only process-starting code imports subprocess where it runs) are standard library only and process-free too.
-# v0.9.0 P01-C: tts.qwen3_runtime (and its estimate) went with the engine; it is no longer imported here.
+# v0.9.0 P01-C: tts.qwen3_runtime (and its estimate) went with the engine; it is no longer imported here. P01-D:
+# shared.chatterbox_env went with Chatterbox Turbo.
 # v0.8.2 Phase 9B-1U: shared.record_access (the one read of the installed-state records, through engine_env and
 # model_assets) imports only contextlib, contextvars, pathlib and typing: standard library only and process-free.
-ALLOWED_PROJECT = {"shared", "shared.chatterbox_env", "shared.engine_env", "shared.engine_policy", "shared.kokoro_env",
+ALLOWED_PROJECT = {"shared", "shared.engine_env", "shared.engine_policy", "shared.kokoro_env",
                    "shared.optional_setup_protocol", "shared.record_access",
                    "shared.spacy_store", "shared.uv_runner", "shared.venv_integrity", "shared.venv_layout", "tts",
                    "tts.clone_references", "tts.engines", "tts.engines.registry", "tts.model_assets",
@@ -1428,7 +1379,8 @@ def test_negative_control_the_pre_venv_check_catches_the_installer_and_its_netwo
     modules = pre_venv_modules(tmp_path, extra="from tts import omnivoice_setup")
     violations = pre_venv_violations(modules)
     assert {"tts.omnivoice_setup", "subprocess", "socket"} <= set(violations)
-    assert not [m for m in modules if "qwen" in m], "no retired Qwen3 module is importable, let alone imported"
+    assert not [m for m in modules if "qwen" in m or "chatterbox" in m], \
+        "no retired Qwen3 or Chatterbox Turbo module is importable, let alone imported"
 
 
 def test_negative_control_the_pre_venv_check_catches_the_shared_setup_support_and_containment(tmp_path):
@@ -1455,8 +1407,8 @@ def _fingerprint(paths: list[Path]) -> dict:
 
 def test_planning_the_real_installation_is_read_only_offline_and_never_claims_unproved_health(tripwire):
     hub = REPO / "files" / "runtime-data" / "models" / "huggingface" / "hub"
-    # (v0.9.0 P01-C: the Qwen3 paths are an owner's leftovers now, and the common setup.lock's folder; planning must
-    # still never touch them.)
+    # (v0.9.0 P01-C/P01-D: the Qwen3 paths and Chatterbox Turbo's model are an owner's leftovers now, and the Qwen3
+    # folder holds the common setup.lock; planning must still never touch them.)
     watched = [REPO / "files" / "runtime-data" / "qwen3" / "state.json", REPO / "files" / "runtime-data" / "qwen3",
                REPO / ".venv" / "engines" / "qwen3" / "pyvenv.cfg", REPO / ".venv-qwen3" / "pyvenv.cfg",
                REPO / ".venv-engines" / "qwen3" / "pyvenv.cfg",
@@ -1467,12 +1419,11 @@ def test_planning_the_real_installation_is_read_only_offline_and_never_claims_un
     data = osu.plan_to_json(osu.plan(ALL))  # no health facts, no hardware probe
     assert _fingerprint(watched) == before and tripwire == []
     assert all(c["readiness"] in proto.READINESS for c in data["components"])
-    # Since 5C/5D an engine is ready only on its environment's receipt, written after that environment's proof; a
+    # Since 5C an engine is ready only on its environment's receipt, written after that environment's proof; a
     # checkout holding such an environment (and the verified model) is ready without any health fact here.
-    from shared import chatterbox_env, kokoro_env
+    from shared import kokoro_env
 
-    for key, env in ((K, kokoro_env), (C, chatterbox_env)):
-        assert component(data, key)["readiness"] != proto.READY or env.assess(REPO).state == env.READY, key
+    assert component(data, K)["readiness"] != proto.READY or kokoro_env.assess(REPO).state == kokoro_env.READY
     assert data["hardware"]["gpu"]["probed"] is False
 
 
@@ -1496,15 +1447,12 @@ def test_every_unit_names_its_exact_pinned_source(world):
     sources = {u["id"]: u["source"] for u in data["units"]}
     assert sources["kokoro-model"] == f"hf:{assets.KOKORO_REPO}@{assets.KOKORO_REVISION}"
     assert sources["kokoro-voice:af_heart"] == sources["kokoro-model"]
-    assert sources["chatterbox-model"] == f"hf:{assets.CHATTERBOX_REPO}@{assets.CHATTERBOX_REVISION}"
     assert sources["spacy-english"] == f"wheel:{assets.SPACY_WHEEL_URL}#sha256:{assets.SPACY_WHEEL_SHA256}"
     # v0.8.2 Phase 5A: an engine is what uv installs from its lock (every artifact by its SHA-256), named by that lock
-    # (v0.9.0 P01-C: pinned with the Qwen3 engine and its two models until they were removed; Kokoro's and Chatterbox
-    # Turbo's engines follow the same rule since 5C/5D)
-    for engine_unit, key, lock in ((osu.KOKORO_ENGINE_UNIT, "kokoro", KOKORO_LOCK),
-                                   (osu.CHATTERBOX_ENGINE_UNIT, "chatterbox", CHATTERBOX_LOCK)):
-        assert sources[engine_unit] == (f"uv-lock:scripts/tts/engines/{key}/uv.lock@sha256:"
-                                        + hashlib.sha256(lock).hexdigest())
+    # (v0.9.0 P01-C: pinned with the Qwen3 engine and its two models until they were removed; Kokoro's engine follows
+    # the same rule since 5C, as Chatterbox Turbo's and its model did from 5D until P01-D)
+    assert sources[osu.KOKORO_ENGINE_UNIT] == ("uv-lock:scripts/tts/engines/kokoro/uv.lock@sha256:"
+                                               + hashlib.sha256(KOKORO_LOCK).hexdigest())
     assert [u for u, s in sources.items() if s is None] == []  # spaCy's English model is pinned since Stage 2
     shown = {u["id"]: u["source"] for u in estimate_json(ALL)["units"]}
     assert shown == {u: sources[u] for u in shown}  # the estimate names exactly the same sources
@@ -1513,24 +1461,24 @@ def test_every_unit_names_its_exact_pinned_source(world):
 
 
 def test_a_forged_or_unrelated_fingerprint_authorises_nothing(world, tripwire):
-    data = as_json([C], health=HEALTHY)
+    data = as_json([K], health=HEALTHY)
     real = osu.consent_for(data)
     assert covers(real, data) == (True, "", "ok")
-    other = osu.consent_for(as_json([C, K], health=HEALTHY))  # a real fingerprint, of another plan
+    other = osu.consent_for(as_json([K], health=HEALTHY, spacy=True))  # a real fingerprint, of another plan
     for forged in ("0" * 64, "f" * 64, other.acquisition_fingerprint, data["fingerprint"]):
         ok, code, _ = covers(dataclasses.replace(real, acquisition_fingerprint=forged), data)
         assert (ok, code) == (False, proto.CONSENT_STALE), forged
     # The right fingerprint with terms that are not the plan's (more units, more bytes): refused too.
     inflated = dataclasses.replace(real, units=real.units + ("omnivoice-engine",), download_bytes=real.download_bytes * 9)
     assert covers(inflated, data)[:2] == (False, proto.BAD_CONSENT)
-    shown = estimate_json([C])
+    shown = estimate_json([K])
     pre = osu.consent_for(shown)
     for forged in ("0" * 64, real.acquisition_fingerprint):
         assert covers(dataclasses.replace(pre, acquisition_fingerprint=forged), data, shown)[:2] == (
             False, proto.BAD_CONSENT)
     assert covers(pre, data)[:2] == (False, proto.BAD_CONSENT)  # an estimate consent needs the reproduced estimate
-    assert covers(pre, data, estimate_json([C, K]))[:2] == (False, proto.BAD_CONSENT)  # ...for the same choices
-    assert covers(pre, estimate_json([C]), shown)[:2] == (False, proto.MALFORMED)  # checked only against a main plan
+    assert covers(pre, data, estimate_json([]))[:2] == (False, proto.BAD_CONSENT)  # ...for the same choices
+    assert covers(pre, estimate_json([K]), shown)[:2] == (False, proto.MALFORMED)  # checked only against a main plan
     assert tripwire == []
 
 
@@ -1546,23 +1494,25 @@ def test_same_units_and_bytes_but_a_changed_source_or_scope_is_a_different_plan(
         assert covers(exact, after)[:2] == (False, proto.CONSENT_STALE)
         assert covers(pre, after, estimate_json([K]))[:2] == (False, proto.BAD_CONSENT)  # not the estimate given to
     assert runtime_support.repo_root() == world  # still inside the sandbox
-    # The missing engine becomes a broken one: same units, same bytes, another agreement (v0.9.0 P01-C: was Qwen3's).
-    chatterbox_engine(world, monkeypatch, state="absent")
-    before = as_json([C])
-    chatterbox_engine(world, monkeypatch, state="not-ready", reason="its receipt is missing")
-    after = as_json([C])
+    # The missing engine becomes a broken one: same units, same bytes, another agreement (v0.9.0 P01-C: was Qwen3's;
+    # until P01-D Chatterbox Turbo's, now Kokoro's with its files in place).
+    install_kokoro(world)
+    kokoro_engine(world, monkeypatch, state="absent")
+    before = as_json([K])
+    kokoro_engine(world, monkeypatch, state="not-ready", reason="its receipt is missing")
+    after = as_json([K])
     assert after["acquire_units"] == before["acquire_units"]
     assert after["totals"]["download"] == before["totals"]["download"]
-    assert (component(before, C)["consent_scope"], component(after, C)["consent_scope"]) == ("install", "repair")
+    assert (component(before, K)["consent_scope"], component(after, K)["consent_scope"]) == ("install", "repair")
     assert covers(osu.consent_for(before), after)[:2] == (False, proto.CONSENT_STALE)
 
 
 def test_immaterial_changes_do_not_invalidate_an_exact_consent(world, monkeypatch):
-    before = as_json([C])
+    before = as_json([K])
     consent = osu.consent_for(before)
     monkeypatch.setattr(runtime_support, "gpu_probe", lambda: runtime_support.GpuInfo("RTX Test", 12288))
     runtime_support._GPU_CACHE.clear()
-    after = as_json([C], probe=True)  # different hardware facts and wording; nothing that would be fetched changed
+    after = as_json([K], probe=True)  # different hardware facts and wording; nothing that would be fetched changed
     assert after["fingerprint"] != before["fingerprint"]
     assert after["acquisition_fingerprint"] == before["acquisition_fingerprint"]
     assert covers(consent, after) == (True, "", "ok")
@@ -1571,12 +1521,11 @@ def test_immaterial_changes_do_not_invalidate_an_exact_consent(world, monkeypatc
 def test_a_legitimate_estimate_refines_into_a_smaller_main_plan(world, tripwire):
     shown = estimate_json(ALL)
     consent = osu.consent_for(shown)
-    install_chatterbox(world)
     install_kokoro(world, without={assets.kokoro_voice_name(v) for v in osu.kokoro_roster()})  # the model only
     data = as_json(ALL, health=HEALTHY, spacy=True)
-    assert component(data, C)["readiness"] == proto.READY
-    assert not {osu.KOKORO_ENGINE_UNIT, osu.CHATTERBOX_ENGINE_UNIT, "chatterbox-model", "kokoro-model",
-                "spacy-english"} & set(data["acquire_units"])
+    assert component(data, K)["readiness"] == proto.MISSING  # only its voices are still to fetch
+    assert set(data["acquire_units"]) == {f"kokoro-voice:{v}" for v in osu.kokoro_roster()}
+    assert not {osu.KOKORO_ENGINE_UNIT, "kokoro-model", "spacy-english"} & set(data["acquire_units"])
     assert data["totals"]["download"]["bytes"] < consent.download_bytes
     assert covers(consent, data, shown) == (True, "", "ok")
     assert tripwire == []
@@ -1588,10 +1537,11 @@ def test_an_estimate_consent_never_stretches_to_cover_more(world):
     data = as_json(ALL, health=HEALTHY, spacy=True)
     assert covers(consent, data, shown)[0]
     cases = {
-        "more than was confirmed": altered(data, "chatterbox-model", download=fig(CHATTERBOX_ALL + 1, proto.APPROXIMATE)),
+        # (until v0.9.0 P01-D the larger and the re-sourced unit was Chatterbox Turbo's model)
+        "more than was confirmed": altered(data, "kokoro-model", download=fig(44 + 1, proto.APPROXIMATE)),
         "is not known": altered(data, "kokoro-model", download=fig(None, proto.UNKNOWN)),
-        "different source": altered(data, "chatterbox-model", source="hf:someone/else@" + "1" * 40),
-        "serves a choice": altered(data, "kokoro-model", components=[K, C]),
+        "different source": altered(data, "kokoro-model", source="hf:someone/else@" + "1" * 40),
+        "serves a choice": altered(data, "kokoro-model", components=[K, OV]),
     }
     extra = json.loads(json.dumps(data))
     extra["units"].append({**unit(data, "kokoro-model"), "id": "kokoro-voice:zz_new", "label": "Kokoro voice zz_new"})
@@ -1630,54 +1580,58 @@ def test_an_unpinned_source_is_refused_whoever_confirmed_it(world, monkeypatch):
     for consent, estimate in ((osu.consent_for(data), None), (osu.consent_for(shown), shown)):
         ok, code, why = covers(consent, data, estimate)
         assert (ok, code) == (False, proto.SOURCE_UNPINNED) and roster[0] in why
-    chatterbox_engine(world, monkeypatch, state="absent")
-    (world / "scripts" / "tts" / "engines" / "chatterbox" / "uv.lock").unlink()  # no lock: no pinned engine source
-    data = as_json([C])
-    assert unit(data, osu.CHATTERBOX_ENGINE_UNIT)["source"] is None
+    kokoro_engine(world, monkeypatch, state="absent")  # (until v0.9.0 P01-D: Chatterbox Turbo's engine)
+    (world / "scripts" / "tts" / "engines" / "kokoro" / "uv.lock").unlink()  # no lock: no pinned engine source
+    monkeypatch.setitem(assets.KOKORO_FILES, assets.kokoro_voice_name(roster[0]), pin(5))  # the voice pinned again
+    data = as_json([K], health={K: True})
+    assert unit(data, osu.KOKORO_ENGINE_UNIT)["source"] is None
     assert covers(osu.consent_for(data), data)[:2] == (False, proto.SOURCE_UNPINNED)
 
 
 def test_install_and_repair_are_agreed_per_component_and_never_stretched(world):
-    # (v0.9.0 P01-C: the repaired component was Qwen3 CustomVoice; Kokoro's damaged model is the same rule.)
+    # (v0.9.0 P01-C: the repaired component was Qwen3 CustomVoice; Kokoro's damaged model is the same rule. Until P01-D
+    # Chatterbox Turbo was installed beside it; now the per-component scope is held on Kokoro's repair alone.)
     snapshot = install_kokoro(world)
     (snapshot / "kokoro-v1_0.pth").write_bytes(b"x" * 40)  # present, but not the pinned file: damaged
-    data = as_json([K, C], health=HEALTHY, spacy=True)
+    data = as_json([K], health=HEALTHY, spacy=True)
     consent = osu.consent_for(data)
-    assert consent.scopes == {K: proto.SCOPE_REPAIR, C: proto.SCOPE_INSTALL}
+    assert consent.scopes == {K: proto.SCOPE_REPAIR}
     assert covers(consent, data) == (True, "", "ok")
-    for scopes in ({C: "install", K: "install"}, {C: "repair", K: "repair"}, {C: "install", K: None}):
+    for scopes in ({K: "install"}, {K: None}, {K: "repair", OV: "install"}):
         assert covers(dataclasses.replace(consent, scopes=scopes), data)[:2] == (False, proto.BAD_CONSENT), scopes
-    shown = estimate_json([K, C])
+    shown = estimate_json([K])
     ok, code, why = covers(osu.consent_for(shown), data, shown)
     assert (ok, code) == (False, proto.CONSENT_STALE) and "repair" in why
 
 
 # (v0.9.0 P01-C: bad-bundle was reached here through the Qwen3 recordings Chatterbox was checked against; OmniVoice's own
-# recordings are the only bad bundle now, and test_omnivoice_setup.py proves that one cannot be consented.)
+# recordings are the only bad bundle now, and test_omnivoice_setup.py proves that one cannot be consented. Until P01-D
+# the three states below were Chatterbox Turbo's; they are Kokoro's now.)
 @pytest.mark.parametrize("state", [proto.UNVERIFIED, proto.BUSY, proto.UNSUPPORTED])
 def test_states_that_permit_no_acquisition_stay_distinct_and_cannot_be_consented(world, monkeypatch, state):
     kwargs = {"health": HEALTHY, "spacy": True}
-    if state == proto.UNVERIFIED:  # v0.8.2 Phase 5D: a model file that cannot be read (the engine has its receipt)
-        install_chatterbox(world)
-        unreadable_chatterbox_file(monkeypatch)
+    if state == proto.UNVERIFIED:  # a model file that cannot be read (the engine has its receipt)
+        install_kokoro(world)
+        unreadable_kokoro_file(monkeypatch)
     elif state == proto.BUSY:
-        kwargs["busy"] = [C]
+        kwargs["busy"] = [K]
     else:
         kwargs["python"] = (3, 13)
-    data = as_json([C], **kwargs)
-    assert component(data, C)["readiness"] == state and component(data, C)["consent_scope"] is None
+    data = as_json([K], **kwargs)
+    assert component(data, K)["readiness"] == state and component(data, K)["consent_scope"] is None
     with pytest.raises(proto.ProtocolError) as caught:
         osu.consent_for(data)
     assert caught.value.code == proto.NOT_ACQUIRABLE and f"is {state}" in str(caught.value)
-    shown = estimate_json([C])
+    shown = estimate_json([K])
     ok, code, why = covers(osu.consent_for(shown), data, shown)
     assert (ok, code) == (False, proto.NOT_ACQUIRABLE) and f"is {state}" in why
 
 
 def test_an_unsupported_choice_cannot_be_consented_even_from_the_estimate(world, monkeypatch):
-    monkeypatch.setattr(sys, "platform", "darwin")
+    # (v0.9.0 P01-C: was Qwen3, never offered on a Mac; until P01-D Chatterbox Turbo, the same. Every remaining
+    # component is offered on both platforms, so an estimate on a 32-bit Python is the unsupported one.)
     with pytest.raises(proto.ProtocolError) as caught:
-        osu.consent_for(estimate_json([K, C]))  # Chatterbox Turbo is not offered on a Mac (v0.9.0 P01-C: was Qwen3)
+        osu.consent_for(osu.plan_to_json(osu.estimate([K], facts=facts(is_64bit=False))))
     assert caught.value.code == proto.NOT_ACQUIRABLE
 
 
@@ -1732,7 +1686,7 @@ SUCCESS_WITHOUT_PROOF = "success-without-proof"
 @pytest.mark.parametrize("content", [b'{"protocol": "act-optional-setup", "vers', b"", b"[]", SUCCESS_WITHOUT_PROOF],
                          ids=["truncated", "empty", "not-an-object", "success-without-proof"])
 def test_a_partial_or_unproved_success_is_never_accepted(world, content):
-    request = install_request([C], health={C: True})
+    request = install_request([K], health={K: True})
     path = proto.write_request(world, request)
     if content == SUCCESS_WITHOUT_PROOF:
         content = proto.encode(proto.make_result(request.request_id, proto.SUCCEEDED, plan={}))
@@ -1742,18 +1696,21 @@ def test_a_partial_or_unproved_success_is_never_accepted(world, content):
 
 
 def test_results_vouch_only_for_what_was_requested(world):
-    plan_request = proto.new_request(proto.ACTION_PLAN, [C], session=SESSION)
+    plan_request = proto.new_request(proto.ACTION_PLAN, [K], session=SESSION)
     rid = plan_request.request_id
-    for bad in (proto.make_result(rid, proto.SUCCEEDED, plan={}, verified=[C]),
-                proto.make_result(rid, proto.FAILED, error=(proto.INTERNAL, "x"), verified=[K])):
+    for bad in (proto.make_result(rid, proto.SUCCEEDED, plan={}, verified=[K]),
+                proto.make_result(rid, proto.FAILED, error=(proto.INTERNAL, "x"), verified=[OV])):
         with pytest.raises(proto.ProtocolError):
             proto.decode_result(proto.encode(bad), request_id=rid, request=plan_request)
-    request = install_request([C], health={C: True})
+    request = install_request([K], health={K: True})
     rid = request.request_id
-    proto.decode_result(proto.encode(proto.make_result(rid, proto.SUCCEEDED, plan={}, verified=[C])), request_id=rid,
+    proto.decode_result(proto.encode(proto.make_result(rid, proto.SUCCEEDED, plan={}, verified=[K])), request_id=rid,
                         request=request)
-    partial = proto.make_result(rid, proto.FAILED, error=(proto.HEALTH_UNPROVED, "x"), verified=[C])
-    assert proto.decode_result(proto.encode(partial), request_id=rid, request=request)["verified"] == [C]
+    with pytest.raises(proto.ProtocolError):  # a component the install did not ask for is never vouched for
+        proto.decode_result(proto.encode(proto.make_result(rid, proto.FAILED, error=(proto.HEALTH_UNPROVED, "x"),
+                                                           verified=[OV])), request_id=rid, request=request)
+    partial = proto.make_result(rid, proto.FAILED, error=(proto.HEALTH_UNPROVED, "x"), verified=[K])
+    assert proto.decode_result(proto.encode(partial), request_id=rid, request=request)["verified"] == [K]
     with pytest.raises(ValueError):
         proto.make_result(rid, proto.SUCCEEDED, verified=["edge"])
 
@@ -1800,7 +1757,8 @@ def test_a_second_worker_on_the_same_request_never_runs_it(world, no_acquisition
 # P05B Stage 1 — Task D: the operation lifecycle (stand-in acquirers only; nothing is ever fetched)
 # =========================================================================== #
 class StandInAcquirer:
-    """Puts the planned Chatterbox files into the sandbox -- a few bytes, never a download."""
+    """Puts the planned Kokoro files into the sandbox -- a few bytes, never a download. (Until v0.9.0 P01-D: Chatterbox
+    Turbo's.)"""
 
     available = True
 
@@ -1819,20 +1777,20 @@ class StandInAcquirer:
                 time.sleep(0.01)
             return osl.AcquisitionReport(False, (), "stopped")
         if self.write:
-            install_chatterbox(self.root)
-        progress({"unit": "chatterbox-model", "done": 1, "total": 1})
+            install_kokoro(self.root)
+        progress({"unit": "kokoro-model", "done": 1, "total": 1})
         return osl.AcquisitionReport(self.complete, tuple(plan["acquire_units"]) if self.units is None else self.units)
 
 
-PROVED = {C: True}
+PROVED = {K: True}
 
 
 def test_a_consented_acquisition_succeeds_only_once_its_components_are_proved_working(world, tripwire, capsys):
-    request = install_request([C], health=PROVED)
+    request = install_request([K], health=PROVED, spacy=True)
     acquirer = StandInAcquirer(world)
-    code, result = run_main(world, request, facts=facts(health=PROVED), acquirer=acquirer, health=lambda c: PROVED)
-    assert code == 0 and result["state"] == proto.SUCCEEDED and result["verified"] == [C] and acquirer.calls == 1
-    assert component(result["plan"], C)["readiness"] == proto.READY
+    code, result = run_main(world, request, facts=facts(health=PROVED, spacy=True), acquirer=acquirer, health=lambda c: PROVED)
+    assert code == 0 and result["state"] == proto.SUCCEEDED and result["verified"] == [K] and acquirer.calls == 1
+    assert component(result["plan"], K)["readiness"] == proto.READY
     assert [e["kind"] for e in events(capsys, request.request_id)] == ["started", "readiness", "plan", "progress"]
     assert (proto.exchange_root(world) / proto.CONSENTS_DIR / request.consent.consent_id).is_file()  # spent
     assert tripwire == []
@@ -1840,27 +1798,28 @@ def test_a_consented_acquisition_succeeds_only_once_its_components_are_proved_wo
 
 @pytest.mark.parametrize("proof", ["none", "unproved", "broken"], ids=["none", "unproved", "broken"])
 def test_without_a_post_install_proof_there_is_no_success(world, monkeypatch, proof):
-    """v0.8.2 Phase 5D: Chatterbox's packages are its own environment's, so the proof after an install is that
+    """v0.8.2 Phases 5C/5D: an engine's packages are its own environment's, so the proof after an install is that
     environment's receipt -- written only once its build proved it in its own interpreter -- and a fresh probe that does
     not find it broken. No receipt ("none": the environment was never built; "unproved": its proof did not finish, so
     none was written) or a probe that fails ("broken") is never a success. (Before 5D: a probe of the app's own Python
-    that was missing, inconclusive or failed.)"""
+    that was missing, inconclusive or failed. Until v0.9.0 P01-D the engine here was Chatterbox Turbo's; Kokoro's
+    follows the same rule.)"""
     state = {"none": "absent", "unproved": "not-ready", "broken": "ready"}[proof]
-    chatterbox_engine(world, monkeypatch, state=state, reason="its proof did not finish, so it has no receipt")
-    request = install_request([C], health=PROVED)
-    code, result = run_main(world, request, facts=facts(health=PROVED), acquirer=StandInAcquirer(world),
-                            health=lambda c: {C: False} if proof == "broken" else {})
+    kokoro_engine(world, monkeypatch, state=state, reason="its proof did not finish, so it has no receipt")
+    request = install_request([K], health=PROVED, spacy=True)
+    code, result = run_main(world, request, facts=facts(health=PROVED, spacy=True), acquirer=StandInAcquirer(world),
+                            health=lambda c: {K: False} if proof == "broken" else {})
     assert code == proto.EXIT_CODES[proto.FAILED]
     assert result["error"]["code"] == proto.HEALTH_UNPROVED and result["verified"] == []
 
 
-@pytest.mark.parametrize("kwargs, working", [({"complete": False}, [C]),
-                                             ({"units": ("chatterbox-model", "omnivoice-engine")}, []), ({"units": ()}, []),
+@pytest.mark.parametrize("kwargs, working", [({"complete": False}, [K]),
+                                             ({"units": ("kokoro-model", "omnivoice-engine")}, []), ({"units": ()}, []),
                                              ({"error": OSError(28, "No space left on device")}, [])],
                          ids=["incomplete", "more-than-planned", "less-than-planned", "error"])
 def test_an_incomplete_failed_or_unexpected_acquisition_is_never_a_success(world, kwargs, working):
-    request = install_request([C], health=PROVED)
-    code, result = run_main(world, request, facts=facts(health=PROVED), acquirer=StandInAcquirer(world, **kwargs),
+    request = install_request([K], health=PROVED, spacy=True)
+    code, result = run_main(world, request, facts=facts(health=PROVED, spacy=True), acquirer=StandInAcquirer(world, **kwargs),
                             health=lambda c: PROVED)
     assert code == proto.EXIT_CODES[proto.FAILED] and result["state"] == proto.FAILED
     # An incomplete report is still a failure, but the components that do work are named (proved afresh, Stage 2);
@@ -1869,13 +1828,13 @@ def test_an_incomplete_failed_or_unexpected_acquisition_is_never_a_success(world
 
 
 def test_cancel_reaches_an_active_acquisition_and_ends_it_cancelled(world):
-    request = install_request([C], health=PROVED)
+    request = install_request([K], health=PROVED, spacy=True)
     path = proto.write_request(world, request)
     acquirer = StandInAcquirer(world, wait_for_cancel=True)
     timer = threading.Timer(0.3, lambda: proto.publish_once(path.with_name(proto.CANCEL_NAME), b"cancel\n"))
     timer.start()
     code = worker.main(["--request", str(path), "--result", str(path.with_name("result.json")), "--session", SESSION],
-                       repo_root=world, home_check=lambda r: "", facts=facts(health=PROVED), acquirer=acquirer,
+                       repo_root=world, home_check=lambda r: "", facts=facts(health=PROVED, spacy=True), acquirer=acquirer,
                        health=lambda c: PROVED)
     timer.join()
     result = proto.decode_result(proto.read_message_file(path.with_name("result.json")),
@@ -1885,34 +1844,34 @@ def test_cancel_reaches_an_active_acquisition_and_ends_it_cancelled(world):
 
 
 def test_a_consent_is_acted_on_once_and_never_replayed(world):
-    consent = osu.consent_for(as_json([C], health=PROVED))
+    consent = osu.consent_for(as_json([K], health=PROVED, spacy=True))
     acquirer = StandInAcquirer(world, write=False)  # reports done but leaves the plan unchanged
-    first = proto.new_request(proto.ACTION_INSTALL, [C], session=SESSION, consent=consent)
-    _, result = run_main(world, first, facts=facts(health=PROVED), acquirer=acquirer, health=lambda c: PROVED)
+    first = proto.new_request(proto.ACTION_INSTALL, [K], session=SESSION, consent=consent)
+    _, result = run_main(world, first, facts=facts(health=PROVED, spacy=True), acquirer=acquirer, health=lambda c: PROVED)
     assert result["error"]["code"] == proto.HEALTH_UNPROVED and acquirer.calls == 1
-    duplicate = proto.new_request(proto.ACTION_INSTALL, [C], session=SESSION, consent=consent)  # same confirmation
-    _, result = run_main(world, duplicate, facts=facts(health=PROVED), acquirer=acquirer, health=lambda c: PROVED)
+    duplicate = proto.new_request(proto.ACTION_INSTALL, [K], session=SESSION, consent=consent)  # same confirmation
+    _, result = run_main(world, duplicate, facts=facts(health=PROVED, spacy=True), acquirer=acquirer, health=lambda c: PROVED)
     assert result["error"]["code"] == proto.CONSENT_USED and acquirer.calls == 1  # never acquired twice
-    after_restart = proto.new_request(proto.ACTION_INSTALL, [C], session=SESSION, consent=consent)
-    _, result = run_main(world, after_restart, session="b" * 32, facts=facts(health=PROVED), acquirer=acquirer)
+    after_restart = proto.new_request(proto.ACTION_INSTALL, [K], session=SESSION, consent=consent)
+    _, result = run_main(world, after_restart, session="b" * 32, facts=facts(health=PROVED, spacy=True), acquirer=acquirer)
     assert result["error"]["code"] == proto.WRONG_SESSION and acquirer.calls == 1
 
 
 def test_an_install_with_nothing_to_acquire_is_proved_not_performed(world, no_acquisition):
-    install_chatterbox(world)
-    request = install_request([C], health=PROVED)
+    install_kokoro(world)
+    request = install_request([K], health=PROVED, spacy=True)
     assert request.consent.units == ()
-    code, result = run_main(world, request, facts=facts(health=PROVED), health=lambda c: PROVED,
+    code, result = run_main(world, request, facts=facts(health=PROVED, spacy=True), health=lambda c: PROVED,
                             acquirer=osl.DisabledAcquirer())  # explicit lifecycle test seam; production is gated
-    assert code == 0 and result["state"] == proto.SUCCEEDED and result["verified"] == [C]
+    assert code == 0 and result["state"] == proto.SUCCEEDED and result["verified"] == [K]
     assert not (proto.exchange_root(world) / proto.CONSENTS_DIR).exists()
 
 
 def test_an_operation_settles_exactly_one_terminal_outcome_and_never_goes_back(world):
-    request = proto.new_request(proto.ACTION_PLAN, [C], session=SESSION)
+    request = proto.new_request(proto.ACTION_PLAN, [K], session=SESSION)
 
     def operation():
-        return osl.Operation(request, planner=lambda health: as_json([C]), estimator=dict, emit=lambda k, p: None,
+        return osl.Operation(request, planner=lambda health: as_json([K]), estimator=dict, emit=lambda k, p: None,
                              cancel_check=lambda: False)
     op = operation()
     assert op.run()["state"] == proto.SUCCEEDED and op.history == ["planning", "validating", "succeeded"]

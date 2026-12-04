@@ -263,7 +263,8 @@ def test_a_link_at_or_above_the_engine_s_place_is_unverified_and_nothing_is_buil
     outside = tmp_path / "outside"
     outside.mkdir()
     if where == "engines folder":
-        # (the sandbox's Kokoro and Chatterbox stand-in interpreters live there since 5C/5D: the link replaces them)
+        # (the sandbox's Kokoro stand-in interpreter lives there since 5C, Chatterbox's from 5D until v0.9.0 P01-D: the
+        # link replaces it)
         shutil.rmtree(omni.root / ".venv-engines", ignore_errors=True)
         _winapi.CreateJunction(str(outside), str(omni.root / ".venv-engines"))
     else:
@@ -831,9 +832,11 @@ def test_deleting_the_app_s_environment_leaves_the_engine_ready_and_a_deleted_en
 def test_an_omnivoice_only_repair_changes_nothing_of_qwen3_or_of_the_app_s_own_packages(omni):
     """S. The broken OmniVoice engine is moved aside and built again; ``.venv``, every other engine's environment and
     an owner's leftover Qwen3 folders stay byte-identical. (The name is pinned by the gate's coverage map: until v0.9.0
-    P01-C the other engine was an installed Qwen3; now it is Kokoro's and Chatterbox Turbo's environments, and Qwen3's
-    leftovers -- its held child, its place beside .venv and its state -- which nothing may touch until P02.)"""
-    from shared import chatterbox_env, kokoro_env
+    P01-C the other engine was an installed Qwen3; now it is Kokoro's environment, and Qwen3's leftovers -- its held
+    child, its place beside .venv and its state -- which nothing may touch until P02. Until v0.9.0 P01-D Chatterbox
+    Turbo's environment was compared as an installed engine; it is now an owner's leftover in its old place, which a
+    repair must not touch either.)"""
+    from shared import kokoro_env
 
     plant(ov.parent_venv_dir(), QWEN3, "qwen3")  # the held child: part of the parent's tree compared below
     leftover_own = omni.root / ".venv-engines" / "qwen3"
@@ -843,7 +846,8 @@ def test_an_omnivoice_only_repair_changes_nothing_of_qwen3_or_of_the_app_s_own_p
     leftover_state = omni.root / "files" / "runtime-data" / "qwen3" / "state.json"
     leftover_state.parent.mkdir(parents=True, exist_ok=True)
     leftover_state.write_bytes(b"an owner's leftover\n")
-    for env_dir in (kokoro_env.env_dir(omni.root), chatterbox_env.env_dir(omni.root)):
+    leftover_chatterbox = omni.root / ".venv-engines" / "chatterbox"  # chatterbox_env.env_dir until v0.9.0 P01-D
+    for env_dir in (kokoro_env.env_dir(omni.root), leftover_chatterbox):
         (env_dir / "Lib" / "site-packages" / "marker").mkdir(parents=True, exist_ok=True)
         (env_dir / "Lib" / "site-packages" / "marker" / "__init__.py").write_text("# its own package\n")
     parent = ov.parent_venv_dir()
@@ -855,7 +859,7 @@ def test_an_omnivoice_only_repair_changes_nothing_of_qwen3_or_of_the_app_s_own_p
     def tree_bytes(folder: Path) -> dict:
         return {str(p.relative_to(folder)): p.read_bytes() for p in sorted(folder.rglob("*")) if p.is_file()}
 
-    others = (kokoro_env.env_dir(omni.root), chatterbox_env.env_dir(omni.root), leftover_own)
+    others = (kokoro_env.env_dir(omni.root), leftover_chatterbox, leftover_own)
     before, other_trees = tree_bytes(parent), [tree_bytes(folder) for folder in others]
     assert all(other_trees) and (parent / "engines" / "qwen3" / "pyvenv.cfg").is_file()
     data = omni.plan()
@@ -1512,8 +1516,8 @@ def test_a_ready_engine_whose_recheck_fails_is_recorded_broken_so_a_repair_is_of
 
 
 def test_the_setup_lock_sentence_names_no_engine_and_a_refused_repair_says_what_is_true(env, monkeypatch):
-    """``setup.lock`` is held by every optional install of this copy (Kokoro, Chatterbox, OmniVoice; Qwen3's too until
-    v0.9.0 P01-C): saying "Qwen3" while OmniVoice is being installed was false."""
+    """``setup.lock`` is held by every optional install of this copy (Kokoro, OmniVoice; Qwen3's too until v0.9.0 P01-C
+    and Chatterbox Turbo's until P01-D): saying "Qwen3" while OmniVoice is being installed was false."""
     sentence = el.SETUP_BUSY_MESSAGES[el.SETUP_LOCK]
     assert "Qwen3" not in sentence and "OmniVoice" not in sentence and "installed or repaired" in sentence
     _existing_venv(env)

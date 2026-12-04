@@ -48,15 +48,14 @@ The same file may sit in the queue twice, deliberately, as two occurrences with 
 collision-safe destinations; a retry reuses the destination its original run planned
 and therefore can never overwrite an earlier success.
 
-v0.6.1 Plan 4 Phase 10 added a third engine. The maintainer approved all four
-locally cloned Chatterbox voices on 2026-08-15, and they are registered in
-``voice_registry`` alongside the Edge and Kokoro rows. What changed here is
+v0.6.1 Plan 4 Phase 10 added a third engine (Chatterbox Turbo, removed again in
+v0.9.0 P01-D; OmniVoice, v0.8.0, is the cloned engine today). What changed here was
 deliberately small: the engine choice that used to be one ``is_kokoro`` boolean is
-now the run's frozen ``backend``, and the worker makes a **three-way** decision at
-the synthesis seam. There is no second queue, no second run, no second controller,
-no second progress model and no second output planner — a Chatterbox run is the
-same run, taking the same frozen snapshot down the same path, and only the call
-that actually produces audio is different.
+now the run's frozen ``backend``, and the worker decides by it at the synthesis
+seam. There is no second queue, no second run, no second controller, no second
+progress model and no second output planner — a local-engine run is the same run,
+taking the same frozen snapshot down the same path, and only the call that
+actually produces audio is different.
 
 Two things are genuinely new. **A registered voice is not necessarily an available
 one**: the cloning voices are backed by local reference recordings that exist only
@@ -179,10 +178,10 @@ WORKER_JOIN_TIMEOUT = 5.0
 #: click: each engine's T_stop (plan section 11.2.1, C2). An item still running then is never waited for again: the run
 #: fails, naming it, instead of staying "Cancelling" for ever (and is never reported CANCELLED). Windows waits as
 #: released (no Windows behaviour change).
-ITEM_STOP_S = {"edge": 2.5, "kokoro": 2.0, "chatterbox": 2.0, "omnivoice": 4.0}
+ITEM_STOP_S = {"edge": 2.5, "kokoro": 2.0, "omnivoice": 4.0}
 #: ... for an engine not in the table: the largest bound.
 ITEM_STOP_DEFAULT_S = 5.0
-#: A local-engine worker's stop bound (C2: Kokoro, Chatterbox -- immediate SIGKILL, 2 s).
+#: A local-engine worker's stop bound (C2: Kokoro -- immediate SIGKILL, 2 s).
 LOCAL_ENGINE_STOP_S = 2.0
 
 
@@ -316,8 +315,8 @@ TIMING_MESSAGE = "timing"
 # --------------------------------------------------------------------------- #
 
 #: Hard backend-safety ceilings (the values live in ``tts.worker_limits``). Edge's
-#: is the online service ceiling; Kokoro's and Chatterbox's are
-#: correctness/resource constraints, not tuning choices.
+#: is the online service ceiling; Kokoro's is a correctness/resource
+#: constraint, not a tuning choice.
 #:
 #: Kokoro (v0.6.5 Phase 9 fresh-review finding): ``kokoro_synth._get_pipeline``
 #: caches one ``KPipeline`` per lang_code and every voice of that language
@@ -339,63 +338,14 @@ TIMING_MESSAGE = "timing"
 #: same shared, non-reentrant C library. Capped to 1 until a Phase-6-style
 #: isolation proof is done for real (own pipeline per worker, or a lock
 #: around the G2P call) -- see Decisions.md, 2026-09-26.
-#: Chatterbox: see ``chatterbox_synth._get_model``/``load_conditionals``: one cached model
-#: instance per device holds mutable conditioning state
-#: (``model.conds``) that a second concurrent file would race.
 EDGE_BACKEND_SAFE_WORKERS = worker_limits.EDGE_SERVICE_CEILING
 KOKORO_BACKEND_SAFE_WORKERS = worker_limits.LOCAL_ENGINE_CEILINGS["kokoro"]
-CHATTERBOX_BACKEND_SAFE_WORKERS = worker_limits.LOCAL_ENGINE_CEILINGS["chatterbox"]
 
 #: The panel's own Workers box accepts 1 to this; the run then uses what the machine, the engine and the queue allow.
 MAX_REQUESTED_WORKERS = 100
 
 #: The queue message telling the main thread how many files the run converts at once (the ETA divides by it).
 PARALLELISM_MESSAGE = "parallelism"
-
-
-#: What the engine line says when a locally cloned voice is selected. Engine
-#: wording lives here and never in a voice's name: the four voice labels are the
-#: maintainer's own and are shown exactly as approved.
-CHATTERBOX_ENGINE_LABEL = "Chatterbox Turbo (Local AI)"
-
-
-def chatterbox_status(voice_id: str) -> tuple[bool, str]:
-    """The panel's one question to the local cloning engine: can this voice run?
-
-    Everything that makes the answer true or false — where the reference recording
-    lives, what it must hash to, what cached voice data is bound to, whether the
-    package is installed — belongs to ``tts/chatterbox_synth.py`` and stays there.
-    This panel gets a boolean and a sentence fit to show a non-technical user, and
-    knows nothing else about it.
-
-    The import is lazy and both failure modes are answered rather than raised, so a
-    machine with no local engine installed at all still builds this panel, still
-    lists every voice, and still converts with Edge and Kokoro.
-    """
-    try:
-        from tts.chatterbox_synth import voice_availability
-    except Exception as exc:  # noqa: BLE001 - a missing engine is a status, not a crash
-        return False, (
-            "The local voice-cloning engine is not available on this computer "
-            f"({exc}). Edge and Kokoro voices are unaffected."
-        )
-    try:
-        return voice_availability(voice_id)
-    except Exception as exc:  # noqa: BLE001 - likewise: report it, never crash a panel
-        return False, (
-            f"This voice could not be checked on this computer ({exc}). "
-            "Edge and Kokoro voices are unaffected."
-        )
-
-
-def _default_chatterbox_status(voice_id: str) -> tuple[bool, str]:
-    """The panel's default seam — one hop, so the module function stays patchable.
-
-    A constructor keyword of the same name shadows :func:`chatterbox_status` inside
-    ``__init__``, and binding the function object there would also freeze it. This
-    resolves the name at call time instead.
-    """
-    return chatterbox_status(voice_id)
 
 
 #: What the engine line says when an OmniVoice voice is selected (v0.8.0).
@@ -406,8 +356,8 @@ def omnivoice_status(voice_id: str) -> tuple[bool, str]:
     """The panel's one question to the OmniVoice engine: can this voice run right now?
 
     Everything that decides it -- the platform, the GPU, the isolated environment, the model files, the voice's own
-    approved recording and transcript -- belongs to ``tts/omnivoice_runtime.py``. Lazy and never raising, like :func:`chatterbox_status`, so a
-    machine with nothing installed still builds this panel and converts with every other engine.
+    approved recording and transcript -- belongs to ``tts/omnivoice_runtime.py``. Lazy and never raising, so a machine
+    with nothing installed still builds this panel and converts with every other engine.
     """
     try:
         from tts.omnivoice_runtime import voice_availability
@@ -421,7 +371,11 @@ def omnivoice_status(voice_id: str) -> tuple[bool, str]:
 
 
 def _default_omnivoice_status(voice_id: str) -> tuple[bool, str]:
-    """One hop, so the module function stays patchable (see _default_chatterbox_status)."""
+    """The panel's default seam -- one hop, so the module function stays patchable.
+
+    A constructor keyword of the same name shadows :func:`omnivoice_status` inside ``__init__``, and binding the
+    function object there would also freeze it. This resolves the name at call time instead.
+    """
     return omnivoice_status(voice_id)
 
 
@@ -462,7 +416,7 @@ def edge_rate_problem(rate: str, imported) -> str:
             "for example +10% or -5% (+0% is normal speed). Nothing was started.")
 
 
-#: Every voice family makes 24 kHz speech: Edge's service format, Kokoro's and Chatterbox's model rate (each measured on
+#: Every voice family makes 24 kHz speech: Edge's service format and the local engines' model rate (each measured on
 #: the app's real output, v0.7.2 Phase 6). Nothing here resamples it.
 SPEECH_SAMPLE_RATE = 24000
 
@@ -519,7 +473,7 @@ def kokoro_speed_problem(text: str) -> str:
 def needs_sentence_data(imported) -> bool:
     """Whether an Edge run of this queue (an ``ImportedFileSnapshot``) uses the sentence data: a directly added file
     takes the rich engine, which splits sentences with NLTK; a folder-derived file takes the batch route, which does
-    not. The Kokoro, Chatterbox and OmniVoice voices never use it."""
+    not. The Kokoro and OmniVoice voices never use it."""
     return any(entry.mirroring_root is None for entry in imported.files)
 
 
@@ -531,7 +485,7 @@ def sentence_data_question(detail: str) -> str:
 
 
 def _default_local_assets(backend: str, voice_id: str) -> tuple[bool, str]:
-    """Whether a Kokoro/Chatterbox voice's model files are installed (``tts.voice_install``); one hop, patchable."""
+    """Whether a Kokoro voice's model files are installed (``tts.voice_install``); one hop, patchable."""
     from tts import voice_install
     return voice_install.models_status(backend, voice_id)
 
@@ -707,7 +661,7 @@ def plan_destinations(snapshot, run_root: Path, *, label: str, planner=None,
                       budget=None, checkpoint=None) -> dict:
     """Where every occurrence of *snapshot* writes inside *run_root*.
 
-    v0.7.0 P02B: every route — Edge direct and folder, Kokoro, Chatterbox, OmniVoice —
+    v0.7.0 P02B: every route — Edge direct and folder, Kokoro, OmniVoice —
     names its file ``<source-stem>-<label>.mp3`` (:mod:`tts.output_names`), where
     *label* is the display label the run froze. The engine does not change the name.
 
@@ -854,21 +808,17 @@ PREPARATION_PROGRESS_INTERVAL = 0.25
 PREPARATION_PAINT_WAIT = 0.25
 
 
-def voice_readiness(entry, *, omnivoice, chatterbox, local_assets) -> tuple[bool, str]:
+def voice_readiness(entry, *, omnivoice, local_assets) -> tuple[bool, str]:
     """``(ok, reason)`` for *entry* from the engine seams alone, changing nothing on screen.
 
     Edge is never asked: nothing local has to be present for it. Pure: no Tk, no panel, so the preparation worker can
     ask it again just before it hands a plan over (a voice made unavailable while the job was being prepared stops the
     run there, not inside it).
     """
-    if entry is None or entry.backend not in ("kokoro", "chatterbox", "omnivoice"):
+    if entry is None or entry.backend not in ("kokoro", "omnivoice"):
         return True, ""
     if entry.backend == "omnivoice":
         return omnivoice(entry.voice_id)
-    if entry.backend == "chatterbox":
-        ok, reason = chatterbox(entry.voice_id)
-        if not ok:
-            return False, reason
     return local_assets(entry.backend, entry.voice_id)
 
 
@@ -1231,7 +1181,6 @@ class TtsPanel(ttk.Frame):
         choose_folder=None,
         confirm_broad_root=None,
         confirm_large_result=None,
-        chatterbox_status=None,
         omnivoice_status=None,
         local_assets=None,
         installable=None,
@@ -1298,16 +1247,12 @@ class TtsPanel(ttk.Frame):
         self._effective_config = (shared_config.get_effective()
                                   if effective_config is None else effective_config)
 
-        # The whole of this panel's knowledge about whether a locally cloned voice
-        # can run: one seam that answers, one boolean, one message. Not a second
-        # registry and not a second state machine — a registered voice stays
-        # registered whatever this says.
-        self._chatterbox_status = (chatterbox_status if chatterbox_status is not None
-                                   else _default_chatterbox_status)
-        # The same seam shape for the six OmniVoice voices (v0.8.0).
+        # The whole of this panel's knowledge about whether a locally cloned (OmniVoice, v0.8.0) voice can run: one
+        # seam that answers, one boolean, one message. Not a second registry and not a second state machine -- a
+        # registered voice stays registered whatever this says.
         self._omnivoice_status = (omnivoice_status if omnivoice_status is not None
                                   else _default_omnivoice_status)
-        # v0.7.0 Install & Continue: whether a Kokoro/Chatterbox voice's model files are installed (they are never
+        # v0.7.0 Install & Continue: whether a Kokoro voice's model files are installed (they are never
         # downloaded on first use), which optional component installs a missing voice, and the review-and-install
         # dialog. All seams, so the suite never reads the real model cache or opens a real installer.
         self._local_assets = local_assets if local_assets is not None else _default_local_assets
@@ -1523,7 +1468,7 @@ class TtsPanel(ttk.Frame):
 
         # Audio (§10): MP3 bitrate and requested file workers side by side,
         # then the one rate control the selected backend actually supports
-        # (Edge %, Kokoro speed, or neither for Chatterbox Turbo — never a fake
+        # (Edge %, Kokoro speed, or neither for OmniVoice — never a fake
         # control). Bitrate and workers apply to every queued item regardless
         # of provenance (Phase 6 unified direct/folder dispatch).
         self.audio_group = ttk.Frame(voice, style=st("surface"))
@@ -1561,8 +1506,8 @@ class TtsPanel(ttk.Frame):
         self._wrap(self.workers_note, voice)
 
         # Exactly one of these two is shown, chosen by the selected voice's
-        # backend in _on_voice_selected(); Chatterbox Turbo shows neither, since
-        # the pinned engine exposes no rate/speed parameter at all.
+        # backend in _on_voice_selected(); OmniVoice shows neither (its plan adds
+        # no rate/speed control).
         self.edge_rate_frm = ttk.Frame(audio, style=st("surface"))
         # Row 3, not 2: row 2 is where the workers note moves when the narrow
         # aqua arrangement folds File workers under MP3 bitrate (_arrange_audio).
@@ -1873,22 +1818,7 @@ class TtsPanel(ttk.Frame):
         self.rate_var.set(preset["rate"])
         self.kokoro_speed_var.set(preset["kokoro_speed"])
 
-        if entry.backend == "chatterbox":
-            # No speed/rate control at all: the pinned engine exposes no such
-            # parameter, so showing Kokoro's (or Edge's) would be a lie about
-            # what it does. No temperature, exaggeration or cfg_weight control
-            # either — the maintainer approved these voices at the engine's own
-            # defaults, and this phase integrates them rather than building a
-            # tuning console.
-            self.backend_label_var.set(
-                f"Engine: {CHATTERBOX_ENGINE_LABEL}  |  Voice: {entry.voice_id}  "
-                f"|  Group: {entry.group_label}"
-            )
-            self.kokoro_speed_frm.grid_remove()
-            self.edge_rate_frm.grid_remove()
-            self.kokoro_notice_lbl.grid_remove()
-            self._refresh_voice_status(entry)
-        elif entry.backend == "omnivoice":
+        if entry.backend == "omnivoice":
             # No speed/rate control (plan section 3 adds no tuning controls) and no notice line of its own: only the
             # status line, which appears when the voice cannot run here and says why.
             self.backend_label_var.set(
@@ -1945,8 +1875,7 @@ class TtsPanel(ttk.Frame):
         The callable holds the seam functions, not the panel, so the preparation worker can ask it again without
         reaching any widget, Tk variable or panel state.
         """
-        seams = {"omnivoice": self._omnivoice_status, "chatterbox": self._chatterbox_status,
-                 "local_assets": self._local_assets}
+        seams = {"omnivoice": self._omnivoice_status, "local_assets": self._local_assets}
         return lambda: voice_readiness(entry, **seams)
 
     def _voice_projection(self) -> tuple:
@@ -1970,10 +1899,10 @@ class TtsPanel(ttk.Frame):
         Edge is never asked: nothing local has to be present for it. Since v0.7.0 a
         Kokoro voice is asked whether its verified model files are installed (they
         are never downloaded on first use), without loading or importing the engine.
-        An OmniVoice voice asks the OmniVoice seam, never the Chatterbox one, and the reverse.
+        An OmniVoice voice asks the OmniVoice seam.
         """
         ok, reason = self._voice_status(entry)
-        if entry is None or entry.backend not in ("kokoro", "chatterbox", "omnivoice"):
+        if entry is None or entry.backend not in ("kokoro", "omnivoice"):
             self._voice_available = True
             self.voice_status_var.set("")
             self.voice_status_lbl.grid_remove()
@@ -3831,20 +3760,17 @@ class _RunContext:
                 # The one place the engines differ -- three calls deep in one
                 # shared dispatch, not three pipelines. A direct Edge file
                 # takes the rich chapter/pause engine; a folder-derived Edge
-                # file takes the chunked batch worker. Kokoro/Chatterbox take
+                # file takes the chunked batch worker. Kokoro and OmniVoice take
                 # the same engine call regardless of provenance (P10).
                 if backend == "kokoro":
                     convert_with_kokoro(item, params, self.log_q, self.log,
                                         self.cancel_check)
-                elif backend == "chatterbox":
-                    convert_with_chatterbox(item, params, self.log_q, self.log,
-                                            self.cancel_check)
                 elif backend == "omnivoice":
                     convert_with_omnivoice(item, params, self.log_q, self.log,
                                            self.cancel_check)
                 elif backend != "edge":
                     # Never a silent fall-through to Edge: a frozen backend that is not a registered engine (a removed
-                    # engine's, v0.9.0 P01-C) is refused here too, after execute()'s own refusal before any item.
+                    # engine's, v0.9.0 P01-C/P01-D) is refused here too, after execute()'s own refusal before any item.
                     raise engine_policy.EngineNotOffered(backend, engine_policy.not_offered_message(backend))
                 elif item["direct"]:
                     convert_with_edge_engine(item, params, self.log_q,
@@ -4190,55 +4116,10 @@ def convert_with_kokoro(item, params, log_q, log, cancel_check) -> None:
         _convert_with_local_engine(item, params, log, synthesize, cancel_check)
 
 
-def convert_with_chatterbox(item, params, log_q, log, cancel_check) -> None:
-    """One file through ``chatterbox_file_to_mp3``, the engine's own entry point.
-
-    Deliberately the same shape as :func:`convert_with_kokoro`, because the two are
-    the same *kind* of thing: a local model that wants plain text and writes one
-    MP3. A PDF therefore takes the **same** extractor the Kokoro path takes — there
-    is one PDF-to-text seam in this tool and this adds no second one — and a TXT is
-    handed over as it stands.
-
-    The import stays inside the function so a machine without the local engine
-    installed never loads the model stack to open this panel, and so nothing is
-    imported at all unless a run actually selected this backend.
-
-    ``progress_callback`` is deliberately not supplied, for exactly the reason the
-    Kokoro path gives: the run has one progress model — the shared job status view,
-    counting completed *source files* — and a second stream counting synthesis
-    chunks into the same bar would contradict it. Cancellation does reach the
-    engine, through the controller's own predicate, and is honoured between chunks.
-    """
-    from tts.chatterbox_synth import chatterbox_file_to_mp3
-
-    progress = None
-
-    def synthesize(text_path: str, output: str) -> None:
-        chatterbox_file_to_mp3(
-            text_path,
-            output,
-            voice_id=params["voice_id"],
-            end_silence_ms=params["end_pause"],
-            chunk_pause_ms=params["paragraph_pause"],
-            log=log,
-            cancel_check=cancel_check,
-            progress_callback=progress,
-            # The run's own "MP3 bitrate" choice. Until the Phase 12 audio audit
-            # only the Edge direct path read it, so the local engines silently
-            # produced whatever ffmpeg defaulted to.
-            bitrate=params["bitrate"],
-            **speech_prep_kwargs(params),
-        )
-
-    # The engine's one encode goes through pydub, so under this control a Cancel kills it within one look (v0.7.2).
-    with ffmpeg_watch.controlled(cancel_check):
-        _convert_with_local_engine(item, params, log, synthesize, cancel_check)
-
-
 def convert_with_omnivoice(item, params, log_q, log, cancel_check) -> None:
     """One file through ``omnivoice_file_to_mp3``, the OmniVoice engine's own entry point (v0.8.0).
 
-    The same shape as :func:`convert_with_chatterbox`: a PDF takes the one shared extractor, a TXT is handed over as it stands,
+    The same shape as :func:`convert_with_kokoro`: a PDF takes the one shared extractor, a TXT is handed over as it stands,
     pauses come from the run's frozen voice preset, the run's frozen speech-preparation snapshot is passed on (the engine
     prepares the text once), and each finished chunk refreshes the current-item message. The import stays inside the
     function so a machine without OmniVoice never loads it to open this panel.

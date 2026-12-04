@@ -901,9 +901,10 @@ def test_deletion_of_a_catalog_target_is_reachable_only_from_the_coordinator():
     another Python -- which uv itself would delete whole to recreate it; anything else found there is moved aside whole,
     never deleted. ``test_kokoro_env.py::test_only_its_own_uv_built_environment_is_removed_and_rebuilt`` pins it.
     (v0.8.2 Phase 5D) That step moved, unchanged, into ``engine_env.py``'s shared cache build (``build_from_cache``),
-    which Kokoro's and Chatterbox Turbo's environments both use: it holds the tenth place now, with the same single
-    target -- ``.venv-engines/<engine>``, only this copy's own uv-built environment of that engine -- pinned by the same
-    test through Kokoro; ``kokoro_env.py`` and ``chatterbox_env.py`` delete nothing themselves.
+    which Kokoro's environment uses (and Chatterbox Turbo's did until v0.9.0 P01-D removed it with
+    ``chatterbox_env.py``): it holds the tenth place now, with the same single target -- ``.venv-engines/<engine>``,
+    only this copy's own uv-built environment of that engine -- pinned by the same test through Kokoro;
+    ``kokoro_env.py`` deletes nothing itself.
 
     (v0.8.2 Phase 6) ``legacy_cleanup.py`` is the eleventh: after a person's Yes in Preferences & Data it removes what
     earlier versions left behind and nothing uses -- only fixed places under ``files/runtime-data`` (the v0.8.1 package

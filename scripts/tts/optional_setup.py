@@ -1,11 +1,11 @@
-"""optional_setup.py — what the three optional voice components need on this computer, and what acquiring them costs.
+"""optional_setup.py — what the two optional voice components need on this computer, and what acquiring them costs.
 
 v0.7.0 P05A (plan Revision 2 §5.4; owner rulings Q14-Q20, Q32). One planner for the first-run wizard and the in-app
-Install & Continue, GUI-independent and acquisition-free. It answers, before anything is downloaded: which of Kokoro,
-Chatterbox Turbo and (v0.8.0) OmniVoice are ready, missing, damaged, unsupported, busy, blocked by a bad bundled
-reference recording, or unproved; what each selection would download, reuse, copy, occupy and need as temporary
-headroom; what the always-installed base packages cost on top; and how each figure is known. (The two Qwen3
-components were removed in v0.9.0 P01-C.)
+Install & Continue, GUI-independent and acquisition-free. It answers, before anything is downloaded: which of Kokoro
+and (v0.8.0) OmniVoice are ready, missing, damaged, unsupported, busy, blocked by a bad bundled reference recording, or
+unproved; what each selection would download, reuse, copy, occupy and need as temporary headroom; what the
+always-installed base packages cost on top; and how each figure is known. (The two Qwen3 components were removed in
+v0.9.0 P01-C and Chatterbox Turbo's in P01-D.)
 
 Two contexts, matching the approved execution home:
 
@@ -15,8 +15,8 @@ Two contexts, matching the approved execution home:
   Imports nothing beyond the standard library, ``shared.optional_setup_protocol``, ``shared.venv_layout``,
   ``tts.model_assets`` and ``tts.voice_registry`` (a test proves this in a bare interpreter).
 * :func:`plan` -- **main** (the setup worker or the app, in the verified ``.venv``). Reads the real state through the
-  existing authorities. Kokoro and Chatterbox files are checked against their pinned identities (``tts.model_assets``:
-  repository, commit, size, SHA-256) in the in-tree Hugging Face cache without importing either library. Engine health
+  existing authorities. Kokoro's files are checked against their pinned identities (``tts.model_assets``:
+  repository, commit, size, SHA-256) in the in-tree Hugging Face cache without importing the library. Engine health
   that only a probe can prove is a fact the caller supplies; without it the component is ``unverified``, never assumed
   healthy.
 
@@ -27,10 +27,9 @@ P05B Stage 1: every unit names the exact *source* it would be acquired from (a H
 engine's uv lock, the approved spaCy wheel) or ``None`` when no exact source is pinned, and a plan carries the
 fingerprint of its acquisition terms, which a consent is bound to (``shared.optional_setup_protocol.consent_covers``).
 
-P05B Stage 2: the Kokoro, Chatterbox Turbo and spaCy sources are pinned (``tts.model_assets``), so their sizes are
-exact identities (``manifest``), a present file of another size or content is ``damaged`` (repairable), and the plan
-looks in the pinned commit's folder only -- a moved upstream ``main`` can never change what it reports. Chatterbox's
-``s3gen.safetensors``, which Turbo never loads, is no longer counted or acquired.
+P05B Stage 2: the Kokoro and spaCy sources are pinned (``tts.model_assets``), so their sizes are exact identities
+(``manifest``), a present file of another size or content is ``damaged`` (repairable), and the plan looks in the pinned
+commit's folder only -- a moved upstream ``main`` can never change what it reports.
 
 v0.8.0 Phase 3: the fifth component, OmniVoice, is two units -- ``omnivoice-engine`` (the engine's own environment)
 and ``omnivoice-model`` (the pinned snapshot, its audio tokenizer included). The engine's readiness is the installer's
@@ -62,7 +61,7 @@ from typing import Callable, Iterable, Mapping, Optional
 from shared import engine_policy
 from shared import optional_setup_protocol as proto
 from shared import venv_layout
-from shared.optional_setup_protocol import (APPROXIMATE, BAD_BUNDLE, CHATTERBOX, DAMAGED, EXACT, KOKORO, MANIFEST,
+from shared.optional_setup_protocol import (APPROXIMATE, BAD_BUNDLE, DAMAGED, EXACT, KOKORO, MANIFEST,
                                             MISSING, NOT_KNOWN, OMNIVOICE, READY, UNSUPPORTED, UNVERIFIED, ZERO,
                                             Figure)
 from tts import model_assets as assets
@@ -80,12 +79,11 @@ PLAN_SCHEMA = 3
 # What the libraries would fetch on first use -- now pinned (``tts.model_assets``)
 # --------------------------------------------------------------------------- #
 #: kokoro 0.9.4 would download ``config.json``, the weights and one ``voices/<id>.pt`` per voice from
-#: ``hexgrad/Kokoro-82M`` at whatever ``main`` names; chatterbox-tts 0.1.7 ``from_pretrained`` would snapshot
-#: ``ResembleAI/chatterbox-turbo`` at ``main``; misaki would pip-install ``en_core_web_sm`` from outside any pinned set.
+#: ``hexgrad/Kokoro-82M`` at whatever ``main`` names; misaki would pip-install ``en_core_web_sm`` from outside any
+#: pinned set.
 #: Since P05B Stage 2 every one of those is a pinned identity in ``tts.model_assets`` (repository, commit, size, SHA-256;
 #: the spaCy wheel by URL, size and SHA-256), acquired only under consent, and the only thing inference loads.
 KOKORO_REPO = assets.KOKORO_REPO
-CHATTERBOX_REPO = assets.CHATTERBOX_REPO
 SPACY_ENGLISH = assets.SPACY_ENGLISH
 #: The English model's installed size, measured on HOME-PC (3.8.0): the disk figure (pip unpacks the wheel).
 SPACY_ENGLISH_INSTALLED_BYTES = 15_248_495
@@ -115,18 +113,13 @@ def base_package_figures(platform: Optional[str] = None) -> tuple:
         download = NOT_KNOWN
     return download, Figure(BASE_PACKAGES_INSTALLED_BYTES, APPROXIMATE)
 
-#: Kokoro (v0.8.2 Phase 5C) and Chatterbox (5D) run in environments of their own, on the app's managed CPython; their
-#: pinned wheels need CPython 3.11 or 3.12 (64-bit).
+#: Kokoro (v0.8.2 Phase 5C) runs in an environment of its own, on the app's managed CPython; its pinned wheels need
+#: CPython 3.11 or 3.12 (64-bit).
 LOCAL_ENGINE_PYTHON = ((3, 11), (3, 12))
 
 #: v0.8.2 Phase 5C: the Kokoro engine's own environment (``.venv-engines/kokoro``, ``shared.kokoro_env``) as a unit.
 KOKORO_ENGINE_UNIT = "kokoro-engine"
 KOKORO_ENGINE_LABEL = "Kokoro voice engine"
-#: v0.8.2 Phase 5D: the Chatterbox Turbo engine's own environment (``.venv-engines/chatterbox``,
-#: ``shared.chatterbox_env``) as a unit; its model stays the ``chatterbox-model`` unit (dependency readiness and model
-#: readiness are separate).
-CHATTERBOX_ENGINE_UNIT = "chatterbox-engine"
-CHATTERBOX_ENGINE_LABEL = "Chatterbox Turbo voice engine"
 
 #: v0.8.0 Phase 3: the two OmniVoice units, and the free space kept in reserve beyond what installing them writes
 #: (counted once, and only when something is written).
@@ -136,7 +129,7 @@ OMNIVOICE_DISK_MARGIN_BYTES = 2 * 10**9
 
 
 def hf_hub_root() -> Path:
-    """The in-tree Hugging Face cache the app always points Kokoro and Chatterbox at (``bootstrap._configure_hf_cache``)."""
+    """The in-tree Hugging Face cache the app always points Kokoro at (``bootstrap._configure_hf_cache``)."""
     return assets.hf_hub_root()
 
 
@@ -178,10 +171,6 @@ def kokoro_source() -> str:
     return hf_source(assets.KOKORO_REPO, assets.KOKORO_REVISION)
 
 
-def chatterbox_source() -> str:
-    return hf_source(assets.CHATTERBOX_REPO, assets.CHATTERBOX_REVISION)
-
-
 def kokoro_engine_source() -> Optional[str]:
     """The Kokoro environment: the engine's uv lock (v0.8.2 Phase 5C: what uv installs, every artifact by its SHA-256,
     both platforms), by the hash of the lock itself (line endings normalised, ``shared.engine_env.lock_identity``)."""
@@ -191,18 +180,6 @@ def kokoro_engine_source() -> Optional[str]:
     if not identity:
         return None
     return f"uv-lock:scripts/tts/engines/kokoro/uv.lock@sha256:{identity['uv_lock_sha256']}"
-
-
-def chatterbox_engine_source() -> Optional[str]:
-    """The Chatterbox Turbo environment: the engine's uv lock (v0.8.2 Phase 5D: what uv installs, every Windows
-    artifact by its SHA-256), by the hash of the lock itself (line endings normalised,
-    ``shared.engine_env.lock_identity``)."""
-    from shared import chatterbox_env, engine_env
-
-    identity = engine_env.lock_identity(runtime_support.repo_root(), chatterbox_env.KEY)
-    if not identity:
-        return None
-    return f"uv-lock:scripts/tts/engines/chatterbox/uv.lock@sha256:{identity['uv_lock_sha256']}"
 
 
 def omnivoice_engine_source() -> Optional[str]:
@@ -229,9 +206,9 @@ class ComponentPlan:
     readiness: str
     reason: str
     units: list[str] = field(default_factory=list)
-    #: Kept for the plan's data shape; always None since v0.8.2 Phase 5D. It said how Chatterbox's packages in the app's
-    #: environment were ("proved"/"broken"/"unproved"); since then Kokoro's (5C) and Chatterbox's (5D) environments
-    #: are their own, and their ``kokoro-engine`` / ``chatterbox-engine`` units say how they are.
+    #: Kept for the plan's data shape; always None since v0.8.2 Phase 5D. It said how Chatterbox Turbo's packages in
+    #: the app's environment were ("proved"/"broken"/"unproved"); since then the local engines' environments are their
+    #: own (Kokoro's ``kokoro-engine`` unit says how it is), and Chatterbox Turbo was removed in v0.9.0 P01-D.
     engine: Optional[str] = None
 
     @property
@@ -322,9 +299,9 @@ def _kokoro_engine_unit(facts: Facts) -> Unit:
 def _engine_env_unit(facts: Facts, env, unit_id: str, label: str, component: str, name: str,
                      source: Optional[str]) -> Unit:
     """An engine environment built from the app's shared package cache (``env``: ``shared.kokoro_env`` since v0.8.2
-    Phase 5C, ``shared.chatterbox_env`` since 5D) as a unit: ready by its receipt unless a fresh proof (*facts*) says
-    its packages do not load; otherwise missing or damaged, with the most a copy whose cache holds the app's packages
-    would download."""
+    Phase 5C; ``shared.chatterbox_env`` too from 5D until v0.9.0 P01-D) as a unit: ready by its receipt unless a fresh
+    proof (*facts*) says its packages do not load; otherwise missing or damaged, with the most a copy whose cache holds
+    the app's packages would download."""
     root = runtime_support.repo_root()
     state = env.assess(root)
     environment = Figure(env.environment_bytes(), APPROXIMATE)
@@ -378,16 +355,6 @@ def _kokoro_units(facts: Facts) -> list[Unit]:
         units.append(_asset_unit(unit_id, f"Kokoro voice {voice}", KOKORO, files, (name,)))
     units.append(_spacy_unit(facts, engine))
     return units
-
-
-def _chatterbox_units(facts: Facts) -> list[Unit]:
-    """v0.8.2 Phase 5D: the engine's own environment, then its model (two readiness questions, two units)."""
-    from shared import chatterbox_env
-
-    engine = _engine_env_unit(facts, chatterbox_env, CHATTERBOX_ENGINE_UNIT, CHATTERBOX_ENGINE_LABEL, CHATTERBOX,
-                              "Chatterbox Turbo", chatterbox_engine_source())
-    return [engine, _asset_unit("chatterbox-model", "Chatterbox Turbo model", CHATTERBOX, assets.chatterbox_set(),
-                                assets.CHATTERBOX_FILES)]
 
 
 # --------------------------------------------------------------------------- #
@@ -568,17 +535,6 @@ def _estimated_units(selected: tuple[str, ...]) -> list[Unit]:
                           disk=Figure(SPACY_ENGLISH_INSTALLED_BYTES, APPROXIMATE),
                           temp=Figure(assets.SPACY_WHEEL_SIZE + SPACY_ENGLISH_INSTALLED_BYTES, APPROXIMATE),
                           source=assets.spacy_source()))
-    if CHATTERBOX in selected:
-        from shared import chatterbox_env
-
-        units.append(Unit(CHATTERBOX_ENGINE_UNIT, CHATTERBOX_ENGINE_LABEL, [CHATTERBOX], MISSING,
-                          download=Figure(chatterbox_env.download_bytes(runtime_support.repo_root()), APPROXIMATE),
-                          disk=Figure(chatterbox_env.environment_bytes(), APPROXIMATE),
-                          temp=Figure(chatterbox_env.install_temp_bytes(), APPROXIMATE),
-                          source=chatterbox_engine_source()))
-        total = assets.chatterbox_set().size(assets.CHATTERBOX_FILES)
-        units.append(Unit("chatterbox-model", "Chatterbox Turbo model", [CHATTERBOX], MISSING,
-                          download=Figure(total, MANIFEST), disk=Figure(total, MANIFEST), source=chatterbox_source()))
     if OMNIVOICE in selected and ov.platform_supported():
         wheels, model = ov.wheels_total_bytes(), ov.model_total_bytes()
         units.append(Unit(OMNIVOICE_ENGINE_UNIT, OMNIVOICE_ENGINE_LABEL, [OMNIVOICE], MISSING,
@@ -642,8 +598,9 @@ def _not_offered(component: str) -> tuple[str, str]:
 
 
 def _mac_roster() -> bool:
-    """Whether this platform offers the Mac's engines only (macOS P4C); the plan's wording then names no other."""
-    return engine_policy.offered_engines() == engine_policy.MACOS_ENGINES
+    """Whether the plan is worded for a Mac (macOS P4C). Asked of the platform itself since v0.9.0 P01-D: with Chatterbox
+    Turbo removed, Windows offers the same engines as a Mac, so comparing the two lists no longer tells them apart."""
+    return engine_policy.current_platform() == engine_policy.MACOS
 
 
 def _base_packages() -> dict:
@@ -653,8 +610,8 @@ def _base_packages() -> dict:
                 "own environments, installed only when chosen.")
     else:
         note = ("The app's Python packages are installed whatever is chosen here. The sizes above for each choice are "
-                "its voice engine and models on top of these packages: the Kokoro, Chatterbox Turbo and OmniVoice "
-                "engines have their own environments, installed only when chosen.")
+                "its voice engine and models on top of these packages: the Kokoro and OmniVoice engines have their "
+                "own environments, installed only when chosen.")
     download, installed = base_package_figures()
     return {
         "download": download.to_json(),
@@ -677,8 +634,8 @@ def _hardware(facts: Facts, context: str) -> dict:
         "gpu": gpu,
         "limits": MAC_LIMITS if _mac_roster() else [
             "Windows 10/11 x64 are qualification targets; other Windows builds and security policies are unproved.",
-            "Kokoro and Chatterbox need the app's CPython 3.12, 64-bit (Kokoro in its own environment).",
-            "No speed is promised: Kokoro and Chatterbox also run on the CPU, more slowly.",
+            "Kokoro needs the app's CPython 3.12, 64-bit (in its own environment).",
+            "No speed is promised: Kokoro also runs on the CPU, more slowly.",
             OMNIVOICE_MAC_LIMIT if ov._system() == "darwin" else
             "OmniVoice is Windows-only and needs an NVIDIA GPU; it does not run on the CPU alone.",
         ],
@@ -764,23 +721,15 @@ def plan(components: Iterable[str], *, facts: Optional[Facts] = None) -> Plan:
             states[name] = _not_offered(name)
     local_unsupported = _local_engine_unsupported(facts)
 
-    for name in (KOKORO, CHATTERBOX):
+    for name in (KOKORO,):
         if name not in offered:
             continue
         if local_unsupported:
             states[name] = (UNSUPPORTED, f"{proto.LABELS[name]} cannot run here: {local_unsupported}.")
             continue
-        if name == CHATTERBOX:
-            from shared import chatterbox_env
-
-            # v0.8.2 Phase 5D: its environment sits deeper than the app's; only an engine not yet ready is refused.
-            too_deep = chatterbox_env.install_depth_problem(runtime_support.repo_root())
-            if too_deep:
-                states[name] = (UNSUPPORTED, too_deep)
-                continue
-        own = _kokoro_units(facts) if name == KOKORO else _chatterbox_units(facts)
+        own = _kokoro_units(facts)
         units.extend(own)
-        # v0.8.2 Phases 5C/5D: each engine's packages are its own environment's, judged by its engine unit (above).
+        # v0.8.2 Phase 5C: the engine's packages are its own environment's, judged by its engine unit (above).
         parts = [u.state for u in own]
         if name in facts.busy:
             parts.append(proto.BUSY)

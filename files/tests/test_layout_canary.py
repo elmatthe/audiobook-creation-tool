@@ -56,7 +56,7 @@ def git_lines(*args: str) -> list[str]:
 # --------------------------------------------------------------------------- #
 def derived_roots() -> dict[str, Path]:
     from shared import bootstrap, cleanup_state, cleanup_worker, ffmpeg_health, ffmpeg_portable, paths, release
-    from tts import chatterbox_synth
+    from tts import kokoro_synth
     from tts import runtime_support
 
     verify = gate_locator.load_gate("act_verify_canary")
@@ -65,7 +65,8 @@ def derived_roots() -> dict[str, Path]:
         "shared.ffmpeg_health": ffmpeg_health.REPO_ROOT, "shared.ffmpeg_portable": ffmpeg_portable.REPO_ROOT,
         "shared.release": release.REPO_ROOT, "shared.cleanup_state": cleanup_state.default_repo_root(),
         "shared.cleanup_worker": cleanup_worker.repository_root(), "tts.runtime_support": runtime_support.repo_root(),
-        "tts.chatterbox_synth": chatterbox_synth._repo_root(), "verify": verify.REPO_ROOT,
+        # tts.chatterbox_synth's root search went with that module in v0.9.0 P01-D; Kokoro's own derivation is checked.
+        "tts.kokoro_synth": kokoro_synth._repo_root(), "verify": verify.REPO_ROOT,
     }
 
 
@@ -74,15 +75,14 @@ def test_every_module_that_derives_the_repository_root_lands_on_the_same_folder(
         assert Path(root).resolve() == REPO_ROOT.resolve(), f"{name} derives {root}, not {REPO_ROOT}"
 
 
-def test_the_fallback_root_of_the_two_engine_modules_is_the_same_folder(monkeypatch):
-    """Both search the parents for a folder holding ``scripts`` and ``files``; only the fallback is depth-dependent.
-    (``runtime_support`` holds what was ``qwen3_runtime``'s root search; that module was removed in v0.9.0 P01-C.)"""
-    from tts import chatterbox_synth
+def test_the_fallback_root_of_the_engine_root_search_is_the_same_folder(monkeypatch):
+    """It searches the parents for a folder holding ``scripts`` and ``files``; only the fallback is depth-dependent.
+    (``runtime_support`` holds what was ``qwen3_runtime``'s root search; that module was removed in v0.9.0 P01-C. The
+    second search, ``chatterbox_synth``'s, went with that module in v0.9.0 P01-D.)"""
     from tts import runtime_support
 
     monkeypatch.setattr(Path, "is_dir", lambda self: False)  # the search finds nothing, so the fallback answers
     assert Path(runtime_support.repo_root()).resolve() == REPO_ROOT.resolve()
-    assert Path(chatterbox_synth._repo_root()).resolve() == REPO_ROOT.resolve()
 
 
 def test_the_repository_root_agrees_with_git():
@@ -124,21 +124,19 @@ def test_the_data_locations_did_not_move():
 
 def test_the_bundled_reference_recordings_are_where_they_were_and_bit_identical():
     """v0.8.0 (owner decision 2026-11-13): each cloned engine's own six, in its own folder -- 12 since v0.9.0 P01-C removed
-    Qwen3's six, each bit-identical to the hash its engine pins."""
+    Qwen3's six, 6 since v0.9.0 P01-D removed Chatterbox Turbo's -- each bit-identical to the hash its engine pins."""
     import hashlib
 
     from shared import release
-    from tts import chatterbox_synth as cbx
     from tts import omnivoice_runtime as ov
 
-    expected = {v.source_sha256 for v in cbx.REFERENCE_VOICES.values()}
-    expected |= {v.reference_sha256 for v in ov.OMNIVOICE_VOICES}
+    expected = {v.reference_sha256 for v in ov.OMNIVOICE_VOICES}
     found = set()
     for relative in release.REFERENCE_ASSETS:
         path = REPO_ROOT / relative
         assert path.is_file(), relative
         found.add(hashlib.sha256(path.read_bytes()).hexdigest())
-    assert found == expected and len(found) == 12
+    assert found == expected and len(found) == 6
 
 
 def test_whole_tree_parametrizations_see_exactly_the_application_source():
