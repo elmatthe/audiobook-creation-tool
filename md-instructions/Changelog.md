@@ -18,7 +18,7 @@ Nothing is rewritten. Since DOC-1 (v0.8.2 Phase 2, 2026-11-27) this file keeps t
 down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentation-history/changelog/Changelog-v0.6.7-to-v0.7.3.md) and
 [v0.1.0 to v0.6.6](../files/documentation-history/changelog/Changelog-v0.1.0-to-v0.6.6.md). Find a section with its heading text.
 
-- `[Unreleased]` — v0.9.0 work in progress on branch `0.9.0` (from P01-C, 2026-12-03; not released).
+- `[Unreleased]` — v0.9.0 work in progress on branch `0.9.0` (from P01-C, 2026-12-03; P01-D 2026-12-04; not released).
 - `[0.8.2]` — published 2026-12-02 (UTC), Windows and macOS; tag `v0.8.2` at `7f7ffc9` (archives built from `2aadeaa`).
 - `[0.8.1]` — published 2026-11-21 (UTC), Windows and macOS; shipped on a maintainer exception.
 - `[0.8.0+macos.1]` — macOS-only revision; never tagged separately, it shipped inside 0.8.1 (its heading still reads as a candidate, as written then).
@@ -30,6 +30,27 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 - The file ends with early planning residue (`Decisions (Phase 0)`, `Open Questions`, `Session Log`); treat it as history.
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
+
+**P01-D — Chatterbox Turbo removed (2026-12-04).** Decisions: 2026-12-04 "v0.9.0 P01-D Chatterbox Turbo removed
+completely".
+
+**Removed**
+- Chatterbox Turbo: its six cloned voices (Chatterbox - Female 1, Female 2, Male 1 to Male 4), the `chatterbox` setup
+  component, the engine's environment module, synthesis module, worker adapter, launch probe, self-heal and move out of an
+  earlier environment, its install-depth rule, pinned model files and health probe, its uv project and lock, the six
+  Chatterbox clone recordings, the six Chatterbox voice previews, its speech route, the
+  `--chatterbox-eval`/`--chatterbox-candidates` sample modes, and the Chatterbox-only tests and developer tool.
+
+**Changed**
+- Windows and macOS offer the same 20 voices from three engines (Edge 5, Kokoro 9, OmniVoice 6). Steffan stays the
+  default; the retained voices, presets and narration are unchanged.
+- A Chatterbox voice, the engine and its setup component are refused like Qwen3's, never substituted: Start with one
+  names it and starts, installs and downloads nothing; selection, Retry Failed, a frozen run, setup requests and the
+  acquirer refuse it. Fourteen retired voices in all.
+- The first-run window offers two optional voice choices on both platforms (Kokoro checked, OmniVoice unchecked).
+- The Windows launcher's TTS line and the setup plan's Windows notes name Kokoro and OmniVoice only.
+- The release ships 6 clone reference recordings (OmniVoice's).
+- An earlier version's Chatterbox environment, models and data are never used, created, changed or deleted.
 
 **P01-C — Qwen3-TTS removed (2026-12-03).** Decisions: 2026-12-03 "v0.9.0 P01-C Qwen3-TTS removed completely".
 

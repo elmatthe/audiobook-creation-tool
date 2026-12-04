@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-04 — v0.9.0 P01-D Chatterbox Turbo removed completely: both platforms offer the same 20 voices on three engines; fourteen retired voice identities, both retired engines and their three components refused at every entry point, never substituted; the plan's wording asks the platform itself; earlier-version Chatterbox data never touched.
 - 2026-12-03 — v0.9.0 P01-C Qwen3-TTS removed completely: Windows 26 voices on four engines, macOS 20 on three; every retired voice, engine and component identity refused at every entry point, never substituted; the environment lease and installs keep only the common setup lock and OmniVoice's locks; User-Agent `ACT-Setup`; `developer_mode` removed (unknown-key rule, no migration).
 - 2026-12-03 — v0.9.0 P01-B shared infrastructure out of the `qwen3_*` modules: `shared/process_containment.py`, `tts/runtime_support.py`, `tts/setup_support.py`, `tts/local_synthesis.py` (temporary homes, P04 moves them); exception aliases, one patch authority, identities unchanged; a pytest session's effect grant is no longer inherited by its children.
 - 2026-12-02 — v0.9.0 P01-A verification diet: heavyweight admission, the installation qualifications, the evidence ledger, the guarded runner and the per-file review stamps retired; native journeys and scaling kept; a full run's pytest stage granted only its declared nodes' effects; section 13.3 becomes preserve-or-improve.
@@ -132,6 +133,57 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-04 — v0.9.0 P01-D Chatterbox Turbo removed completely: both platforms offer the same 20 voices on three engines; every retired identity refused, never substituted; platform wording asked of the platform itself (owner assignment; recorded by Claude Code)
+
+**Decision (owner's P01-D assignment, 2026-12-04).** Chatterbox Turbo is removed from the application: its six cloned
+voices, its `chatterbox` setup component, `shared/chatterbox_env.py` (the plan's section 16.6 named it
+`tts/chatterbox_env.py`; it was always in `scripts/shared/`), `tts/chatterbox_synth.py`, the local-engine worker's
+Chatterbox adapter, the launch's Chatterbox check, self-heal and move out of an earlier `.venv`, its install-depth rule
+(`long_paths.CHATTERBOX_*`), its pinned model files (`model_assets.CHATTERBOX_*`) and health probe, the engine's uv
+project and lock (`tts/engines/chatterbox/`), the six clone recordings, the six voice previews, the speech route and
+mode-table row, `golden/speech/chatterbox.json`, the `--chatterbox-eval`/`--chatterbox-candidates` sample modes, the
+developer tool `chatterbox_colon_matrix.py`, the 17 Chatterbox test modules and `chatterbox_wheel.py`. After P01-D
+**Windows and macOS offer exactly the same 20 voices** (Edge 5, Kokoro 9, OmniVoice 6) and the same two optional
+components (Kokoro, OmniVoice); all six tools stay; Steffan stays the default. The retained voices keep their labels,
+identities, order, presets and narration. No retained project was relocked or upgraded.
+
+- **Retired identities are refused, never substituted (section 7.5).** The P01-C mechanism, extended by table: the six
+  Chatterbox labels and `(backend, voice_id)` pairs join `voice_registry.RETIRED_VOICES` (fourteen in all),
+  `chatterbox` joins `engine_policy.RETIRED_ENGINE_NAMES` ("Chatterbox Turbo") and `RETIRED_COMPONENT_ENGINES`, and
+  `speech.glossary.RETIRED_ENGINE_IDS`. Start, selection, Retry Failed, a frozen run, the per-item dispatch, setup
+  requests, the acquirer and the registry's own check refuse them exactly as they refuse Qwen3's; nothing is reserved,
+  installed, downloaded or synthesised. A glossary entry written for `chatterbox` is still read with that engine dropped.
+- **Platform wording is asked of the platform itself.** Four places chose the Mac's wording by asking whether this
+  platform's engines equalled the Mac's (`optional_setup._mac_roster`, `launcher.tts_description`,
+  `maintenance.catalog_for`, `preferences_ui.repair_confirm_text`). With Chatterbox gone the lists are equal everywhere,
+  which would have given Windows the Mac's words; each now compares the platform with `engine_policy.MACOS`
+  (mutation-checked: the old comparison fails the new Windows-wording test). The per-platform policy itself stays for
+  P01-E to simplify; tests prove its refusals on a hypothetical roster (`omnivoice_not_on_mac`).
+- **Wording that changed (disclosed; old → new).** Launcher TTS line on Windows: "… using Edge TTS or the local Kokoro,
+  Chatterbox and OmniVoice voices." → "… using Edge TTS or the local Kokoro and OmniVoice voices." (the Mac's line). The
+  Windows setup plan: "Kokoro and Chatterbox need the app's CPython 3.12, 64-bit (Kokoro in its own environment)." →
+  "Kokoro needs the app's CPython 3.12, 64-bit (in its own environment)."; "No speed is promised: Kokoro and Chatterbox
+  also run on the CPU, more slowly." → "No speed is promised: Kokoro also runs on the CPU, more slowly."; its base note
+  now names "the Kokoro and OmniVoice engines". Setup's too-new-Python line names "local Kokoro voices". The first-run
+  window offers two choices on both platforms. The launch no longer logs or repairs anything about Chatterbox.
+- **Packaging and data.** The release allowlist ships the 6 OmniVoice clone references; `clone_references.json` lists 6;
+  `.gitignore` no longer re-includes the Chatterbox WAVs. The speech `MANIFEST.json` and the corpus `engines` lists drop
+  `chatterbox`; `g1-verdicts.json` is kept whole (its 15 Chatterbox verdicts are history; the tests read the 30 retained).
+- **Kept.** `setup.lock` at `files/runtime-data/qwen3/setup.lock` (P01-E), OmniVoice's locks and guard, Kokoro's worker
+  protocol and runtime-use lock, the P01-B neutral modules, `legacy_cleanup.ENGINE_KEYS` and conftest's write guards on
+  leftover owner data (P02), `quality_corpus.STRUCTURAL_STRESS_CHATTERBOX` (its name keys the retained goldens). An
+  earlier version's `.venv-engines/chatterbox`, Chatterbox models and `files/runtime-data/chatterbox/` are never used,
+  created, renamed, adopted, modified or deleted (D-90-3 unresolved); Chatterbox packages inside an earlier version's
+  base `.venv` are no longer moved out and go with that environment when it is rebuilt.
+- **Tests.** Shared assertions that used Chatterbox as their subject were kept and re-based on Edge, Kokoro or OmniVoice;
+  those that lived only in the deleted Chatterbox modules moved to `test_voice_roster.py`, `test_voice_samples.py` and
+  `test_bootstrap_base_setup.py`, and the Start-time availability recheck to `test_omnivoice_gui.py`. No assertion of
+  retained behaviour was weakened or skipped.
+
+**Why.** The owner's v0.9.0 direction (Decisions 2026-12-02) removes Chatterbox Turbo; a removed voice must never be
+narrated as another voice, and the removal must not take the shared infrastructure or the remaining engines'
+protections with it.
 
 ## 2026-12-03 — v0.9.0 P01-C Qwen3-TTS removed completely: Windows 26 voices on four engines, macOS 20 on three; every retired identity refused, never substituted; the environment lease keeps only the common setup lock and OmniVoice's; `developer_mode` removed (owner assignment; recorded by Claude Code)
 
