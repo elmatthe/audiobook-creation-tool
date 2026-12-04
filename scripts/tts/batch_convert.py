@@ -388,19 +388,21 @@ def run_batch_convert(
     any input subfolder structure. Returns (ok, fail, error_log_path).
 
     Each file is ``<stem>-<label>.mp3``. ``label`` defaults to the registered
-    display label of the Edge voice ``speaker``; an unregistered speaker needs an
-    explicit one. Every name is planned before anything is synthesised, and a name
+    display label of the Edge voice ``speaker``; an explicit one only renames the
+    files. ``speaker`` must be a registered Edge voice (plan section 7.5, v0.9.0
+    P01-E): any other is refused before anything is created or synthesised, label
+    or no label. Every name is planned before anything is synthesised, and a name
     that cannot fit is refused (:class:`shared.output_paths.OutputPathError`).
     ``resume`` skips a source whose planned file already exists; without it an
     existing file is never overwritten — the new one is numbered instead.
     """
-    if label is None:
-        from tts.voice_registry import voice_by_key
+    from tts.voice_registry import voice_by_key
 
-        entry = voice_by_key("edge", speaker)
-        if entry is None:
-            raise ValueError(f"{speaker} is not a registered Edge voice; give the output files a label "
-                             "(run_batch_convert(label=...), or --label on the command line)")
+    entry = voice_by_key("edge", speaker)
+    if entry is None:
+        raise ValueError(f"{speaker} is not a registered Edge voice of this app; choose one of its Edge voices "
+                         "(nothing was created or synthesised)")
+    if label is None:
         label = entry.display_label
     input_dir = Path(input_dir).resolve()
     output_dir = Path(output_dir).resolve()

@@ -249,7 +249,7 @@ def test_each_availability_cell_follows_the_applications_engine_policy():
     text = vp.render_readme(manifest())
     for v in manifest()["voices"]:
         row = next(line for line in text.splitlines() if line.startswith(f"| {v['label']} |"))
-        assert row.endswith("| " + ("MacOS + Windows" if v["backend"] in ("edge", "kokoro") else "Windows Only") + " |")
+        assert row.endswith("| MacOS + Windows |")  # every registered engine on both (one roster since v0.9.0 P01-E)
 
 
 def test_the_owner_listening_review_is_stated_only_for_a_complete_set_and_approves_no_transcript():

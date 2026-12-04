@@ -85,11 +85,28 @@ def _artifact_kind(name: str) -> str:
     return "foreign"
 
 
+def _committed_lock_bytes() -> bytes:
+    """The base lock as committed: git's blob of ``uv.lock`` (its index entry, which is what a commit or a release
+    archive takes), or -- outside a git checkout, as in an extracted archive -- the file itself, which the release writes
+    from that blob byte for byte. v0.9.0 P01-E: until then this test read only the checkout's file, so a CRLF checkout of
+    an LF lock (``core.autocrlf=true``) failed it though nothing in the lock differed."""
+    try:
+        done = subprocess.run(["git", "-C", str(REPO_ROOT), "cat-file", "blob", ":uv.lock"], capture_output=True,
+                              timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return BASE_LOCK.read_bytes()
+    return done.stdout if done.returncode == 0 else BASE_LOCK.read_bytes()
+
+
 def test_the_macos_lock_is_complete_hashed_native_and_freezes_the_windows_versions(monkeypatch):
     """What the one lock installs on a Mac: every package a native arm64, universal2 or pure-Python wheel (no source
     build, nothing foreign), each hash-pinned, at exactly the versions Windows gets; only the Windows-only colorama drops
     out. (Since v0.8.2 Phase 5C/5D the two source-only packages and torch left the base for the engines' own locks.)"""
-    assert "\r" not in BASE_LOCK.read_bytes().decode("utf-8")
+    canonical, checkout = _committed_lock_bytes(), BASE_LOCK.read_bytes()
+    assert b"\r" not in canonical, "the lock is committed (and shipped) with LF line endings"
+    # v0.9.0 P01-E: a checkout may show it with CRLF (``* text=auto`` with ``core.autocrlf=true``, as on HOME-PC); uv
+    # and the receipt fingerprint read either alike (below). Anything but line endings is a different lock.
+    assert checkout.replace(b"\r\n", b"\n") == canonical, "the working copy is the committed lock, line endings aside"
     mac, win = _base_artifacts(monkeypatch, "darwin"), _base_artifacts(monkeypatch, "win32")
     from urllib.parse import unquote
 

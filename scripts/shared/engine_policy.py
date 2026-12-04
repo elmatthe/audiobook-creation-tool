@@ -1,33 +1,30 @@
-"""engine_policy.py — which voice engines this platform offers: the one answer every TTS surface asks (macOS P4C).
+"""engine_policy.py — which voice engines and setup components this app offers: the one answer every TTS surface asks.
 
-Plan §12.F and §19 P4C, Revision 3; owner decisions Q2=A (2026-11-16) and the P4A acceptance (2026-11-16).
+**One roster, every platform (v0.9.0 P01-E).** The app offers every registered engine (``tts.engines.registry``):
+Microsoft Edge TTS, Kokoro and OmniVoice, 20 voices, on Windows and on macOS alike. Until v0.9.0 P01-D removed
+Chatterbox Turbo (SKIPPED BY OWNER DECISION on a Mac, Q2=A) a Mac offered fewer engines than Windows, and this module
+answered per platform; with no engine left that one platform lacks, that machinery is gone. Each engine's own gates
+(an NVIDIA GPU on Windows, Apple Silicon on a Mac, its installed files) still decide whether a voice can run on a given
+computer; this policy never adds or removes anything there. :data:`MACOS` and :func:`current_platform` remain for the
+wording that really differs between the platforms (a Mac's OmniVoice line, its setup limits).
 
-* **Windows** (and any platform other than macOS) offers every registered engine: Edge, Kokoro and OmniVoice, 20
-  voices. Each engine's own gates (platform, GPU, installed files) still decide whether a voice can run on a given
-  computer; this policy never adds or removes anything there.
-* **macOS** offers the same three engines and 20 voices since v0.9.0 P01-D removed Chatterbox Turbo, the one engine a
-  Mac did not offer (SKIPPED BY OWNER DECISION, Q2=A). The per-platform answer is kept, now uniform, until P01-E
-  simplifies it.
-
-**Retired engines (v0.9.0 P01-C, P01-D).** Qwen3-TTS and Chatterbox Turbo were removed from the app. Their keys are in
-no list here, so they are offered on no platform; :data:`RETIRED_ENGINE_NAMES` keeps only their names, so that a
-request naming one (a frozen run, a direct call, a setup component) is refused with words that say the voices were
-removed -- never substituted by another voice.
-
-**Decided from the real platform.** :func:`current_platform` is ``sys.platform``, read at call time. There is no user
-toggle and no compatibility mode. Every function takes an explicit ``platform=`` so tests (and the Windows suites run
-on a Mac) can ask about either platform without touching ``sys.platform``.
+**Registered, retired, unknown.** An engine key is registered (:data:`ENGINES`), retired (:data:`RETIRED_ENGINE_NAMES`:
+Qwen3-TTS removed in P01-C, Chatterbox Turbo in P01-D, named so a request for one is refused in words that say it was
+removed) or unknown (anything else, refused as given). The same three-way answer holds for optional-setup components:
+a component is registered only if the registry lists it as one (:data:`COMPONENT_ENGINES`); a registered *engine*
+name is not a component (Edge needs no install), and a retired component is refused as removed. Nothing here is ever
+substituted by another engine, voice or component.
 
 Standard library only and free of every app import but the engine registry (``tts.engines.registry``, standard library
 only too): the first-run setup imports it in the base interpreter before the app's environment exists, and
-``tts.voice_registry`` imports it. v0.8.2 Phase 5A: the engine list, the macOS list, the names and the component map are
-derived from that registry, never kept here as a second copy.
+``tts.voice_registry`` imports it. The engine list, the names and the component map are derived from that registry,
+never kept here as a second copy.
 """
 
 from __future__ import annotations
 
 import sys
-from typing import Iterable, Optional
+from typing import Iterable
 
 from tts.engines import registry as _registry
 
@@ -35,16 +32,11 @@ EDGE = "edge"
 KOKORO = "kokoro"
 OMNIVOICE = "omnivoice"
 
-#: Every engine a voice may name, in registry order (``tts.engines.registry``; ``tts.voice_registry.BACKENDS`` is the
-#: same list).
+#: Every engine the app offers, on every platform, in registry order (``tts.voice_registry.BACKENDS`` is the same list).
 ENGINES: tuple[str, ...] = _registry.TABLES.engines
 
-#: ``sys.platform`` on macOS.
+#: ``sys.platform`` on macOS: only for wording that differs between the platforms, never for which engines exist.
 MACOS = "darwin"
-
-#: What a Mac offers (owner decisions Q2=A and the P4A acceptance): Edge 5 + Kokoro 9 + OmniVoice 6 = 20 voices. The
-#: engines whose registry definition names macOS.
-MACOS_ENGINES: tuple[str, ...] = _registry.TABLES.macos_engines
 
 #: The names a person reads.
 ENGINE_NAMES: dict[str, str] = dict(_registry.TABLES.names)
@@ -62,7 +54,8 @@ COMPONENT_ENGINES: dict[str, str] = dict(_registry.TABLES.component_engines)
 
 
 class EngineNotOffered(RuntimeError):
-    """A voice engine this platform does not offer was asked to run, install, repair or be probed. Nothing happened."""
+    """An engine or setup component the app does not offer (retired or unknown) was asked to run, install, repair or be
+    probed. Nothing happened. ``engine`` is the key as given (a retired component names its former engine)."""
 
     def __init__(self, engine: str, message: str) -> None:
         super().__init__(message)
@@ -70,79 +63,69 @@ class EngineNotOffered(RuntimeError):
 
 
 def current_platform() -> str:
-    """The platform the policy answers for: ``sys.platform``, read now (never cached)."""
+    """``sys.platform``, read now (never cached): for wording that differs between the platforms."""
     return sys.platform
 
 
-def _platform(platform: Optional[str]) -> str:
-    return current_platform() if platform is None else platform
+def is_offered(engine: object) -> bool:
+    """Whether *engine* is a registered engine. Anything else -- a retired key, an unknown one, a non-string -- is not."""
+    return isinstance(engine, str) and engine in ENGINES
 
 
-def platform_name(platform: Optional[str] = None) -> str:
-    """How messages name *platform*."""
-    plat = _platform(platform)
-    if plat == MACOS:
-        return "macOS"
-    if plat == "win32":
-        return "Windows"
-    return "this platform"
+def component_offered(component: object) -> bool:
+    """Whether *component* is a registered optional-setup component. An engine name that is not also a component (Edge),
+    a retired component and an unknown one are not."""
+    return isinstance(component, str) and component in COMPONENT_ENGINES
 
 
-def offered_engines(platform: Optional[str] = None) -> tuple[str, ...]:
-    """The engines *platform* offers, in registry order."""
-    return MACOS_ENGINES if _platform(platform) == MACOS else ENGINES
+def offered_components(components: Iterable[str]) -> tuple[str, ...]:
+    """*components* without the ones that are not registered components, order kept."""
+    return tuple(c for c in components if component_offered(c))
 
 
-def is_offered(engine: str, platform: Optional[str] = None) -> bool:
-    """Whether *platform* offers *engine*. An unknown engine is never offered."""
-    return engine in offered_engines(platform)
-
-
-def component_offered(component: str, platform: Optional[str] = None) -> bool:
-    """Whether *platform* offers the engine an optional-setup *component* installs. An unknown component is not."""
-    engine = COMPONENT_ENGINES.get(component)
-    return engine is not None and is_offered(engine, platform)
-
-
-def offered_components(components: Iterable[str], platform: Optional[str] = None) -> tuple[str, ...]:
-    """*components* without the ones *platform* does not offer, order kept."""
-    return tuple(c for c in components if component_offered(c, platform))
-
-
-def offered_engine_list_text(platform: Optional[str] = None) -> str:
-    """``"Microsoft Edge TTS, Kokoro or OmniVoice"``: the engines *platform* offers, for a sentence."""
-    names = [ENGINE_NAMES[e] for e in offered_engines(platform)]
+def offered_engine_list_text() -> str:
+    """``"Microsoft Edge TTS, Kokoro or OmniVoice"``: the engines the app offers, for a sentence."""
+    names = [ENGINE_NAMES[e] for e in ENGINES]
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " or " + names[-1]
 
 
-def is_retired(engine: str) -> bool:
+def is_retired(engine: object) -> bool:
     """Whether *engine* is an engine an earlier version offered and this version removed (:data:`RETIRED_ENGINE_NAMES`)."""
-    return engine in RETIRED_ENGINE_NAMES
+    return isinstance(engine, str) and engine in RETIRED_ENGINE_NAMES
 
 
-def not_offered_message(engine: str, platform: Optional[str] = None) -> str:
-    """The plain, actionable refusal for *engine* on *platform*: what is not offered, that nothing happened, what to do.
+def not_offered_message(engine: object) -> str:
+    """The plain, actionable refusal for an engine key the app does not offer: what, that nothing happened, what to do.
 
-    Any key is accepted: a registered engine this platform does not offer, a retired one (named as removed) and an
-    unknown one (named as given) each get a sentence; none raises."""
-    where = platform_name(platform)
+    Any key is accepted and none raises: a retired engine is named as removed, anything else as given."""
     if is_retired(engine):
         return (f"{RETIRED_ENGINE_NAMES[engine]} voices are no longer part of this app (they were removed in v0.9.0), "
-                f"so nothing was started, installed or downloaded. Choose a {offered_engine_list_text(platform)} "
-                "voice instead.")
-    name = ENGINE_NAMES.get(engine)
-    what = f"{name} voices are" if name else f"The voice engine {engine!r} is"
-    return (f"{what} not available in this app on {where}, so nothing was started, installed or downloaded. "
-            f"Choose a {offered_engine_list_text(platform)} voice instead.")
+                f"so nothing was started, installed or downloaded. Choose a {offered_engine_list_text()} voice "
+                "instead.")
+    return (f"The voice engine {engine!r} is not part of this app, so nothing was started, installed or downloaded. "
+            f"Choose a {offered_engine_list_text()} voice instead.")
 
 
-def require_offered(engine: str, platform: Optional[str] = None) -> None:
-    """Return quietly when *platform* offers *engine*; otherwise raise :class:`EngineNotOffered` with the message."""
-    if not is_offered(engine, platform):
-        raise EngineNotOffered(engine, not_offered_message(engine, platform))
+def require_offered(engine: object) -> None:
+    """Return quietly for a registered engine; otherwise raise :class:`EngineNotOffered` with its message."""
+    if not is_offered(engine):
+        raise EngineNotOffered(str(engine), not_offered_message(engine))
 
 
-def require_component_offered(component: str, platform: Optional[str] = None) -> None:
-    """:func:`require_offered` for the engine an optional-setup *component* installs."""
-    engine = COMPONENT_ENGINES.get(component) or RETIRED_COMPONENT_ENGINES.get(component, component)
-    require_offered(engine, platform)
+def component_refusal_message(component: object) -> str:
+    """Why *component*, which is not a registered optional-setup component, cannot be installed: a retired engine's
+    component in that engine's own words, anything else (an engine that needs no install, such as Edge, included) as
+    not an optional component."""
+    if isinstance(component, str) and component in RETIRED_COMPONENT_ENGINES:
+        return not_offered_message(RETIRED_COMPONENT_ENGINES[component])
+    return f"{component!r} is not an optional component"
+
+
+def require_component_offered(component: object) -> None:
+    """Return quietly for a registered optional-setup component; otherwise raise :class:`EngineNotOffered` (``engine``:
+    the retired engine a retired component installed, else the component as given) with
+    :func:`component_refusal_message`. Membership is strict: a name is never read as an engine instead."""
+    if component_offered(component):
+        return
+    engine = RETIRED_COMPONENT_ENGINES.get(component, component) if isinstance(component, str) else component
+    raise EngineNotOffered(str(engine), component_refusal_message(component))

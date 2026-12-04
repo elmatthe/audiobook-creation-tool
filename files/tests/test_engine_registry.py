@@ -13,6 +13,7 @@ components, its model keys and its environment folder; everything else is exactl
 from __future__ import annotations
 
 import ast
+import dataclasses
 import json
 import subprocess
 import sys
@@ -30,7 +31,6 @@ SCRIPTS = REPO / "scripts"
 # The tables exactly as v0.8.1 released them (literals in their own modules until v0.8.2 Phase 5A), less the Qwen3-TTS
 # rows v0.9.0 P01-C removed and the Chatterbox Turbo rows P01-D removed (since then both platforms offer the same three).
 RELEASED_ENGINES = ("edge", "kokoro", "omnivoice")
-RELEASED_MACOS_ENGINES = ("edge", "kokoro", "omnivoice")
 RELEASED_NAMES = {"edge": "Microsoft Edge TTS", "kokoro": "Kokoro", "omnivoice": "OmniVoice"}
 RELEASED_COMPONENT_ENGINES = {"kokoro": "kokoro", "omnivoice": "omnivoice"}
 RELEASED_LABELS = {"kokoro": "Kokoro", "omnivoice": "OmniVoice — Six Cloned Voices"}
@@ -50,7 +50,10 @@ RELEASED_CHOICES = (
 # --------------------------------------------------------------------------- #
 def test_every_derived_table_is_exactly_what_v0_8_1_released():
     t = registry.TABLES
-    assert t.engines == RELEASED_ENGINES and t.macos_engines == RELEASED_MACOS_ENGINES
+    assert t.engines == RELEASED_ENGINES
+    # v0.9.0 P01-E: one roster on every supported platform; no per-engine platform list or macOS table is left.
+    assert registry.PLATFORMS == ("win32", "darwin") and not hasattr(t, "macos_engines")
+    assert "platforms" not in {f.name for f in dataclasses.fields(registry.EngineDefinition)}
     assert t.names == RELEASED_NAMES and t.component_engines == RELEASED_COMPONENT_ENGINES
     assert t.components == tuple(RELEASED_LABELS) and t.component_labels == RELEASED_LABELS
     assert t.wizard_defaults == RELEASED_DEFAULTS and t.optional_choices == RELEASED_CHOICES
@@ -63,7 +66,7 @@ def test_every_derived_table_is_exactly_what_v0_8_1_released():
 
 def test_every_consumer_holds_the_registry_s_table_not_a_copy_of_its_own():
     t = registry.TABLES
-    assert engine_policy.ENGINES == t.engines and engine_policy.MACOS_ENGINES == t.macos_engines
+    assert engine_policy.ENGINES == t.engines and not hasattr(engine_policy, "MACOS_ENGINES")
     assert engine_policy.ENGINE_NAMES == t.names and engine_policy.COMPONENT_ENGINES == t.component_engines
     assert voice_registry.BACKENDS == t.engines
     assert proto.COMPONENTS == t.components and proto.LABELS == t.component_labels
@@ -87,7 +90,7 @@ def test_every_consumer_holds_the_registry_s_table_not_a_copy_of_its_own():
 
 
 _TABLE_NAMES = {
-    "shared/engine_policy.py": {"ENGINES", "MACOS_ENGINES", "ENGINE_NAMES", "COMPONENT_ENGINES"},
+    "shared/engine_policy.py": {"ENGINES", "ENGINE_NAMES", "COMPONENT_ENGINES"},
     "tts/voice_registry.py": {"BACKENDS"},
     "shared/optional_setup_protocol.py": {"COMPONENTS", "LABELS", "WIZARD_DEFAULTS"},
     "shared/bootstrap.py": {"WINDOWS_OPTIONAL_CHOICES"},
@@ -123,7 +126,6 @@ def test_the_omnivoice_definition_names_files_that_exist():
     for module in (o.installer, o.worker):
         assert (SCRIPTS / (module.replace(".", "/") + ".py")).is_file(), module
     assert o.legacy_environments == (".venv/engines/omnivoice", ".venv-omnivoice")
-    assert o.platforms == ("win32", "darwin")
     assert not (SCRIPTS / "tts" / "engines" / "qwen3").exists(), "the removed engine's project went with it"
     for nothing in ("nothing", "qwen3"):
         assert registry.get(nothing) is None
@@ -147,7 +149,7 @@ def test_the_registry_is_standard_library_only_and_imports_no_app_module():
 # Adding or removing an engine, on a disposable list (the real registry is never changed)
 # --------------------------------------------------------------------------- #
 DEMO = registry.EngineDefinition(
-    key="demo", name="Demo Engine", platforms=(registry.WINDOWS, registry.MACOS), placement=registry.PLACEMENT_ENGINE,
+    key="demo", name="Demo Engine", placement=registry.PLACEMENT_ENGINE,
     project="scripts/tts/engines/demo", installer="tts.demo_setup", worker="tts.demo_worker",
     components=(registry.Component("demo-voices", "Demo voices", "Demo voices (two voices)", "A test engine.",
                                    model="small"),),
@@ -156,7 +158,7 @@ DEMO = registry.EngineDefinition(
 
 def test_adding_an_engine_is_one_definition_and_every_table_follows():
     t = registry.tables(registry.DEFINITIONS + (DEMO,))
-    assert t.engines == RELEASED_ENGINES + ("demo",) and t.macos_engines == RELEASED_MACOS_ENGINES + ("demo",)
+    assert t.engines == RELEASED_ENGINES + ("demo",)
     assert t.names["demo"] == "Demo Engine" and t.component_engines["demo-voices"] == "demo"
     assert t.components[-1] == "demo-voices" and t.component_labels["demo-voices"] == "Demo voices"
     assert t.wizard_defaults["demo-voices"] is False and t.component_models["demo-voices"] == "small"
@@ -191,7 +193,7 @@ def test_removing_an_engine_is_deleting_its_definition_and_nothing_refers_to_it_
     (dict(placement="nested", project="", nested_environment=".venv/engines/demo"), "unknown placement"),
 ])
 def test_a_definition_that_contradicts_itself_is_refused(change, words):
-    fields = dict(key="demo", name="Demo", platforms=(registry.WINDOWS,), placement=registry.PLACEMENT_ENGINE,
+    fields = dict(key="demo", name="Demo", placement=registry.PLACEMENT_ENGINE,
                   project="scripts/tts/engines/demo")
     fields.update(change)
     with pytest.raises(ValueError, match=words):
@@ -201,7 +203,7 @@ def test_a_definition_that_contradicts_itself_is_refused(change, words):
 def test_duplicate_engines_or_choices_are_refused():
     with pytest.raises(ValueError, match="engine keys"):
         registry.tables(registry.DEFINITIONS + (registry.OMNIVOICE,))
-    twin = registry.EngineDefinition(key="twin", name="Twin", platforms=(registry.WINDOWS,),
+    twin = registry.EngineDefinition(key="twin", name="Twin",
                                      placement=registry.PLACEMENT_BASE, components=registry.KOKORO.components)
     with pytest.raises(ValueError, match="component ids"):
         registry.tables(registry.DEFINITIONS + (twin,))

@@ -3603,13 +3603,13 @@ OMNIVOICE_MAC_NOTE = ("Six more cloned voices from a separate engine, on this Ma
 
 
 def optional_choices_for(platform: str) -> tuple:
-    """The wizard's optional voice choices on *platform*: Windows' exactly as released. On a Mac (macOS P4C) the
-    choices ``shared.engine_policy`` offers there -- since v0.9.0 P01-D the same two, Kokoro (checked, as released) and
-    OmniVoice (unchecked), in that order -- with OmniVoice's own Mac line."""
+    """The wizard's optional voice choices on *platform*: the same two everywhere, Kokoro (checked) and OmniVoice
+    (unchecked), in that order. Windows' exactly as released; a Mac's (macOS P4B) with OmniVoice's own Mac line, the one
+    real difference (Apple Silicon rather than an NVIDIA GPU)."""
     if platform != engine_policy.MACOS:
         return WINDOWS_OPTIONAL_CHOICES
     return tuple((c, label, default, OMNIVOICE_MAC_NOTE if c == "omnivoice" else note)
-                 for c, label, default, note in WINDOWS_OPTIONAL_CHOICES if engine_policy.component_offered(c, platform))
+                 for c, label, default, note in WINDOWS_OPTIONAL_CHOICES)
 
 
 OPTIONAL_CHOICES = optional_choices_for(sys.platform)

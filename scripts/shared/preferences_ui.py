@@ -42,13 +42,12 @@ and browse flows deterministically without a real message box.
 from __future__ import annotations
 
 import queue
-import sys
 import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import (appearance, cleanup_state, config, engine_policy, legacy_cleanup, maintenance, output_paths, paths,
+from . import (appearance, cleanup_state, config, legacy_cleanup, maintenance, output_paths, paths,
                settings, venv_integrity)
 
 DIALOG_TITLE = "Preferences & Data"
@@ -66,32 +65,15 @@ CLEANUP_BUTTON_LABEL = "Clear Downloaded Data"
 #: v0.7.0 D3: the repair route that removes nothing, so it stays available while an engine is held in ``.venv``.
 REPAIR_BUTTON_LABEL = "Repair App Environment…"
 REPAIR_CONFIRM_TITLE = "Repair the app's environment?"
-WINDOWS_REPAIR_CONFIRM_TEXT = (
+#: The same on every platform since v0.9.0 P01-E (Windows' words: a Mac's named only OmniVoice, but Kokoro's environment
+#: is kept by a repair too, on both).
+REPAIR_CONFIRM_TEXT = (
     "The app's own Python packages are reinstalled the next time the app starts, from the package files kept on "
     "this computer (nothing is downloaded when they are all here). This takes a few minutes.\n\n"
     "Your audiobooks, settings, voice models and the installed voice engines are kept.\n\n"
     "Nothing changes now: finish or cancel any conversion, close the app, then start it again with "
     "Setup_and_Run-audiobook-creation-tool.\n\nSchedule the repair?"
 )
-#: macOS P4C: the same confirmation naming the engine a Mac keeps in its environment.
-MAC_REPAIR_CONFIRM_TEXT = (
-    "The app's own Python packages are reinstalled the next time the app starts, from the package files kept on "
-    "this computer (nothing is downloaded when they are all here). This takes a few minutes.\n\n"
-    "Your audiobooks, settings, voice models and the OmniVoice voice engine are kept.\n\n"
-    "Nothing changes now: finish or cancel any conversion, close the app, then start it again with "
-    "Setup_and_Run-audiobook-creation-tool.\n\nSchedule the repair?"
-)
-
-
-def repair_confirm_text(platform: str) -> str:
-    """The repair confirmation on *platform*: Windows' as released, or a Mac's (decided by the platform itself since
-    v0.9.0 P01-D, when the two engine lists became the same)."""
-    if platform == engine_policy.MACOS:
-        return MAC_REPAIR_CONFIRM_TEXT
-    return WINDOWS_REPAIR_CONFIRM_TEXT
-
-
-REPAIR_CONFIRM_TEXT = repair_confirm_text(sys.platform)
 REPAIR_SCHEDULED_TEXT = ("Repair scheduled. Close the app and start it again with "
                          "Setup_and_Run-audiobook-creation-tool to repair the environment.")
 

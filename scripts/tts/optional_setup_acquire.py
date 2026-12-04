@@ -268,15 +268,13 @@ class RealAcquirer:
                 cancel_check: Callable[[], bool]) -> AcquisitionReport:
         wanted = list(plan["acquire_units"])
         units = {u["id"]: u for u in plan["units"]}
-        # macOS P4C: nothing of an engine this platform does not offer is acquired or repaired, whatever a plan or a
-        # consent names; refused before the disk, the network or a process is touched. A component of an engine v0.9.0
-        # removed (P01-C) is refused in that engine's own words.
+        # Nothing but a registered component is acquired or repaired, whatever a plan or a consent names; anything else
+        # is refused before the disk, the network or a process is touched. A component of an engine v0.9.0 removed is
+        # refused in that engine's own words (``engine_policy.component_refusal_message``).
         for unit_id in wanted:
             for component in units.get(unit_id, {}).get("components", ()):
                 if not engine_policy.component_offered(component):
-                    raise AcquisitionRefused(engine_policy.not_offered_message(
-                        engine_policy.COMPONENT_ENGINES.get(component)
-                        or engine_policy.RETIRED_COMPONENT_ENGINES.get(component, component)))
+                    raise AcquisitionRefused(engine_policy.component_refusal_message(component))
         root = runtime_support.repo_root()
         if not set(wanted) <= set(consent.units):
             raise AcquisitionRefused("the plan would acquire something the confirmation does not cover")

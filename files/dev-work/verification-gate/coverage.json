@@ -2347,15 +2347,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_voice_is_refused_naming_it_and_nothing_runs[Qwen3 - Aiden-win32]"
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_voice_is_refused_naming_it_and_nothing_runs[Qwen3 - Male 1-darwin]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_voice_substitutes_nothing"
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing"
           },
           {
             "kind": "behavior",
@@ -2363,11 +2359,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_removed_engines_frozen_run_is_a_job_failure_before_any_item_converts"
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_removed_engines_run_is_refused_as_removed_and_starts_nothing"
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing"
           },
           {
             "kind": "behavior",
@@ -3360,7 +3356,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_batch_convert_folders.py::test_an_unregistered_speaker_needs_a_label_and_nothing_is_synthesised"
+            "test": "files/tests/test_batch_convert_folders.py::test_an_unregistered_speaker_is_refused_label_or_not_and_nothing_is_created"
           },
           {
             "kind": "behavior",
@@ -3558,7 +3554,6 @@
         {
           "path": "scripts/tts/local_engine_host.py",
           "symbols": [
-            "isolation_enabled",
             "host_for",
             "WorkerHost.ensure_started",
             "WorkerHost.load",
@@ -4496,7 +4491,7 @@
     {
       "id": "ACT.TTS.ENGINE-POLICY",
       "tool": "tts-audiobook",
-      "title": "Which voice engines a platform offers (macOS P4C)",
+      "title": "Which voice engines and voices the app offers, one roster on every platform; every invalid identity refused (plan section 7.5)",
       "release_required": true,
       "applicability": {
         "platforms": [
@@ -4509,19 +4504,21 @@
           "path": "scripts/shared/engine_policy.py",
           "symbols": [
             "current_platform",
-            "offered_engines",
             "is_offered",
             "component_offered",
             "offered_components",
             "not_offered_message",
-            "require_offered"
+            "require_offered",
+            "component_refusal_message",
+            "require_component_offered"
           ]
         },
         {
           "path": "scripts/tts/voice_registry.py",
           "symbols": [
-            "offered_voices",
-            "offered_labels"
+            "voice_refusal",
+            "require_voice",
+            "UnregisteredVoice"
           ]
         },
         {
@@ -4541,14 +4538,9 @@
         }
       ],
       "contracts": [
-        "One module answers which voice engines the running platform offers, from sys.platform read when asked; there is no setting or toggle. Since v0.9.0 P01-D every platform offers the same three registered engines, Edge, Kokoro and OmniVoice, and the same 20 voices in registry order, Steffan the default (Qwen3-TTS was removed in P01-C and Chatterbox Turbo, until then Windows only, in P01-D). The per-platform mechanism stays: an engine a platform did not offer would be refused by name, never substituted.",
-        "No surface offers a removed engine on any platform: the voice list and its headings, the first-run choices (Kokoro and OmniVoice only), Install & Continue, setup plans and estimates, the acquirer, health probes, the sample helper, the launcher line and the maintenance and repair wording. Each surface's wording is chosen by the platform itself (a Mac's words on macOS, Windows' on Windows), not by comparing engine lists, which are now the same.",
-        "A voice of an engine not offered is refused at Start, at Retry, on the conversion worker before its engine is imported and at the engine's own entry points, with one plain message; nothing is started, installed, downloaded or published, and no other voice is used. A restored or imported selection becomes the default voice and is logged.",
-        "Every retained (backend, voice_id) identity, recording, transcript, preview, manifest and pin stays; only the removed engines' own (Qwen3-TTS in P01-C, Chatterbox Turbo in P01-D) left, and their identities are kept as refusals.",
-        "The sample helper checks its explicit voice patterns once, before anything runs, in ordinary samples, --quality-suite and --final-acceptance alike: a pattern naming a voice the platform does not offer reports each such voice NOT OFFERED and refuses the whole request with exit status 2 (since v0.9.0 P01-D no registered voice is unoffered, so this is proved on a hypothetical roster); nothing is synthesised, published or written (no folder, input or manifest). On every platform patterns that select no voice -- a removed engine's included -- exit 1, and an empty quality or acceptance report is never a success. No patterns still means every offered voice; each platform runs every voice a pattern names.",
-        "On macOS the wording of an environment on an incompatible Python names only Kokoro, the repair's and cleanup's engine-lock refusals and the repair's \"held still\" line name only OmniVoice (the shared install lock is named as such), and the shared install lock's \"already being installed\" refusals name no engine; the choice is engine_policy's. Windows' words are byte-identical.",
-        "v0.8.2 Phase 5A: the engines are one explicit list (scripts/tts/engines/registry.py, standard library only). engine_policy, voice_registry.BACKENDS, the optional-setup components, labels and defaults, the first-run choices, the local engine host's names, venv_layout's engine places and the packager's environment folders and engine projects are derived from it, exactly as released; adding or removing an engine is one definition (proved on a disposable list). No discovery, no service container, no worker server.",
-        "The removed Qwen3-TTS engine and its two setup components (qwen3-customvoice, qwen3-base; v0.9.0 P01-C) and the removed Chatterbox Turbo engine and its setup component (chatterbox; P01-D) are offered on no platform; a request naming any of them is refused with words that say it was removed and that nothing was started, installed or downloaded"
+        "One roster on every platform since v0.9.0 P01-E: the app offers exactly the registered engines, Edge, Kokoro and OmniVoice, and their 20 voices in registry order on Windows and macOS alike, Steffan the default (Qwen3-TTS was removed in P01-C and Chatterbox Turbo, until then Windows only, in P01-D). No per-platform roster, table or filter is left; the platform (sys.platform, read when asked) chooses only wording that really differs (a Mac's OmniVoice line and setup limits).",
+        "No surface offers a removed engine on any platform: the voice list and its headings, the first-run choices (Kokoro and OmniVoice only), Install & Continue, setup plans and estimates, the acquirer, health probes, the sample helper, the launcher line and the maintenance and repair wording (one text each on every platform).",
+        "An identity that is not a registered voice -- a retired one (the 14 Qwen3-TTS and Chatterbox Turbo voices, named as removed), an unknown engine, or an unknown voice id of a registered engine -- is refused at selection (nothing substituted), Start, Retry Failed, on the conversion worker before any engine module is imported, at the per-item dispatch, in model status and Install & Continue and in the sample helper, with one plain message; nothing is reserved, installed, downloaded, synthesised or published, and no other voice is used. A setup component is accepted only if registered: a retired one is refused in its engine's words, anything else (an engine that needs no install, Edge, included) as not an optional component."
       ],
       "selection": [
         "files/tests/test_engine_policy.py",
@@ -4563,19 +4555,19 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_both_platforms_offer_edge_kokoro_and_omnivoice_and_nothing_else"
+            "test": "files/tests/test_engine_policy.py::test_every_platform_offers_edge_kokoro_and_omnivoice_and_nothing_else"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_the_platform_is_the_real_one_read_at_call_time"
+            "test": "files/tests/test_engine_policy.py::test_the_platform_is_read_at_call_time_and_changes_only_wording"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_refusal_says_what_is_not_offered_that_nothing_happened_and_what_to_choose"
+            "test": "files/tests/test_engine_policy.py::test_an_unknown_engine_key_is_refused_as_given_and_never_raises_while_saying_so"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_registered_engine_a_platform_does_not_offer_is_refused_by_name"
+            "test": "files/tests/test_engine_policy.py::test_component_membership_is_strict_and_never_read_as_an_engine"
           },
           {
             "kind": "behavior",
@@ -4583,7 +4575,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_each_platform_offers_exactly_the_twenty_voices_in_registry_order"
+            "test": "files/tests/test_engine_policy.py::test_the_app_offers_exactly_the_twenty_voices_in_registry_order"
           },
           {
             "kind": "behavior",
@@ -4591,11 +4583,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_the_default_voice_is_steffan_and_offered_on_both_platforms"
+            "test": "files/tests/test_engine_policy.py::test_the_default_voice_is_steffan"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_default_voice_a_mac_would_not_offer_is_refused"
+            "test": "files/tests/test_engine_policy.py::test_a_default_voice_that_is_not_registered_is_refused"
           },
           {
             "kind": "behavior",
@@ -4651,23 +4643,19 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_restored_selection_naming_an_unoffered_engine_becomes_the_default_and_is_logged"
+            "test": "files/tests/test_engine_policy.py::test_a_selection_of_any_registered_voice_is_kept_on_every_platform"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_on_windows_the_same_selection_is_kept"
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_start_refuses_an_unoffered_voice_before_anything_is_frozen_or_reserved"
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_that_reaches_the_worker_is_refused_before_the_engine_is_called"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_retry_of_an_unoffered_engine_is_refused_and_starts_nothing"
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing"
           },
           {
             "kind": "behavior",
@@ -4679,7 +4667,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_samples_refuse_an_engine_a_platform_does_not_offer"
+            "test": "files/tests/test_engine_policy.py::test_the_sample_dispatch_refuses_an_identity_that_is_not_a_registered_voice"
           },
           {
             "kind": "behavior",
@@ -4687,7 +4675,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_maintenance_and_repair_wording_on_a_mac_names_no_unoffered_engine"
+            "test": "files/tests/test_engine_policy.py::test_maintenance_and_repair_wording_is_one_text_that_names_no_removed_engine"
           },
           {
             "kind": "behavior",
@@ -4695,59 +4683,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_an_unoffered_voice_fails_before_anything_runs_or_is_written"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_for_offered_voices_runs_exactly_them[--quality-suite+kokoro]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_for_offered_voices_runs_exactly_them[--quality-suite+omnivoice-female-1+Steffan]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_for_offered_voices_runs_exactly_them[--final-acceptance+omnivoice-male-1]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_for_offered_voices_runs_exactly_them[--final-acceptance+edge]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_for_offered_voices_runs_exactly_them[omnivoice+kokoro]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_for_offered_voices_runs_exactly_them[OmniVoice_-_Female_1]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_for_offered_voices_runs_exactly_them[--quality-suite]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_for_offered_voices_runs_exactly_them[--final-acceptance]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_for_offered_voices_runs_exactly_them[no-pattern]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_on_windows_the_same_requests_run_every_voice_they_name"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_on_windows_the_same_requests_run_every_voice_they_name[Female_1]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_on_windows_the_same_requests_run_every_voice_they_name[--quality-suite]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_on_windows_the_same_requests_run_every_voice_they_name[no-pattern]"
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform"
           },
           {
             "kind": "behavior",
@@ -4775,7 +4711,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_the_runners_themselves_refuse_an_unoffered_or_empty_selection_and_write_nothing"
+            "test": "files/tests/test_engine_policy.py::test_the_runners_themselves_refuse_an_empty_selection_and_write_nothing"
           },
           {
             "kind": "behavior",
@@ -4816,6 +4752,22 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_engine_registry.py::test_removing_an_engine_is_deleting_its_definition_and_nothing_refers_to_it_any_more"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_each_removed_identity_is_refused_by_the_registry_in_its_engine_s_words"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_an_identity_that_is_not_a_registered_voice_is_refused_and_says_what_it_is"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_model_status_and_install_and_continue_never_call_an_invalid_identity_installed_or_installable"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_model_status_of_registered_voices_is_unchanged"
           }
         ]
       },
@@ -6118,7 +6070,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_on_windows_the_same_requests_run_every_voice_they_name"
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform"
           }
         ]
       },
@@ -25189,7 +25141,8 @@
             "FileLock",
             "FileLock.acquire",
             "Refused",
-            "runtime_dir",
+            "setup_lock_dir",
+            "setup_lock_path",
             "EnvironmentLease",
             "EnvironmentLease.take",
             "EnvironmentLease.release",
@@ -25213,11 +25166,11 @@
         }
       ],
       "contracts": [
-        "Before setup recovery or an environment repair changes .venv, the common setup.lock every install takes (still in files/runtime-data/qwen3/ until P01-E) and then OmniVoice's inference and engine locks are taken in one order, or none (v0.9.0 P01-C dropped the removed Qwen3 engine's own inference and engine locks)",
+        "Before setup recovery or an environment repair changes .venv, the common setup.lock every install takes (files/runtime-data/locks/ since v0.9.0 P01-E, one definition of its place, engine_lease.setup_lock_dir, which every holder resolves; files/runtime-data/qwen3/ until then, where an earlier version's file is left untouched and no longer taken) and then OmniVoice's inference and engine locks are taken in one order, or none (v0.9.0 P01-C dropped the removed Qwen3 engine's own inference and engine locks)",
         "A busy lock is an immediate refusal that changes nothing and says what is running; setup.lock, which every optional install holds, names no engine; locks that cannot even be checked are a refusal too",
         "The lease is held through the whole replacement, including a rollback, and released in reverse order even when the work raises",
         "A holder that dies releases its locks; another copy's machine-wide GPU guard does not block this copy",
-        "An install (setup_support.InstallLock) takes the process lock and the common setup.lock only; the removed Qwen3 engine's own inference.lock and engine.lock, even held by another process, refuse neither the lease nor an install (v0.9.0 P01-C)"
+        "An install (setup_support.InstallLock) takes the process lock and the common setup.lock only; the removed Qwen3 engine's own inference.lock and engine.lock and, since P01-E, the old setup.lock beside them, even held by another process, refuse neither the lease nor an install (v0.9.0 P01-C, P01-E)"
       ],
       "selection": [
         "files/tests/test_cleanup_engine_lease.py",
@@ -25255,7 +25208,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_lease_locks.py::test_the_old_qwen3_engine_locks_no_longer_refuse_the_lease_or_an_install"
+            "test": "files/tests/test_engine_lease_locks.py::test_the_old_qwen3_folder_s_locks_no_longer_refuse_the_lease_or_an_install"
           },
           {
             "kind": "behavior",
@@ -25284,6 +25237,14 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_omnivoice_layout.py::test_locks_that_cannot_even_be_checked_refuse_a_repair_with_nothing_changed"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_lease_locks.py::test_every_holder_resolves_the_one_setup_lock_in_its_own_folder"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_lease_locks.py::test_each_holder_of_the_setup_lock_refuses_every_other_holder_in_another_process"
           }
         ]
       },
@@ -27289,8 +27250,7 @@
       "dialog:scripts/tts/epub2tts_gui.py::TtsPanel.run_job::messagebox.showwarning:Kokoro speed": "ACT.TTS.ENGINE.KOKORO",
       "dialog:scripts/tts/epub2tts_gui.py::TtsPanel.run_job::messagebox.showwarning:Missing input": "ACT.TTS.RUN",
       "dialog:scripts/tts/epub2tts_gui.py::TtsPanel.run_job::messagebox.showwarning:Voice not recognised": "ACT.TTS.VOICE",
-      "dialog:scripts/tts/epub2tts_gui.py::TtsPanel.run_job::messagebox.showwarning:Voice unavailable": "ACT.TTS.ENGINE-POLICY",
-      "dialog:scripts/tts/epub2tts_gui.py::TtsPanel.run_job::messagebox.showwarning:Voice unavailable#2": "ACT.TTS.VOICE",
+      "dialog:scripts/tts/epub2tts_gui.py::TtsPanel.run_job::messagebox.showwarning:Voice unavailable": "ACT.TTS.VOICE",
       "tool:cover": "ACT.LAUNCHER.OPEN-TOOLS",
       "tool:m4b_converter": "ACT.LAUNCHER.OPEN-TOOLS",
       "tool:m4b_maker": "ACT.LAUNCHER.OPEN-TOOLS",

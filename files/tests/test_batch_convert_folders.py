@@ -196,14 +196,20 @@ def test_the_label_follows_the_speaker_and_can_be_given(tmp_path, fake_synth):
     assert (tmp_path / "given" / "ch-My Narrator.mp3").is_file()
 
 
-def test_an_unregistered_speaker_needs_a_label_and_nothing_is_synthesised(tmp_path, fake_synth):
+@pytest.mark.parametrize("label", [None, "My Narrator"], ids=["no-label", "label"])
+@pytest.mark.parametrize("speaker", ["en-GB-RyanNeural", "qwen3-female-1", "chatterbox-female-1", "af_heart", ""])
+def test_an_unregistered_speaker_is_refused_label_or_not_and_nothing_is_created(tmp_path, fake_synth, speaker, label):
+    """Plan section 7.5 made general in v0.9.0 P01-E: only a registered Edge voice is narrated. An explicit label only
+    renames the files; until P01-E it let any Edge voice name through (another engine's voice id, a removed voice's,
+    an empty one). Refused before the output folder is made or anything is synthesised."""
     inp = tmp_path / "in"
     inp.mkdir()
     (inp / "ch.txt").write_text("Body.", encoding="utf-8")
 
     with pytest.raises(ValueError, match="not a registered Edge voice"):
-        _run(inp, tmp_path / "out", speaker="en-GB-RyanNeural")
+        _run(inp, tmp_path / "out", speaker=speaker, label=label)
     assert fake_synth == []
+    assert not (tmp_path / "out").exists(), "no output folder was made"
 
 
 def test_an_impossible_name_is_refused_before_any_synthesis(tmp_path, fake_synth):

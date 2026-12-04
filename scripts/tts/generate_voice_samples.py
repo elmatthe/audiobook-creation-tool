@@ -35,8 +35,8 @@ _SCRIPTS_ROOT = Path(__file__).resolve().parent.parent
 if str(_SCRIPTS_ROOT) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_ROOT))
 
-from shared import engine_policy, ffmpeg_utils, paths  # noqa: E402
-from tts.voice_registry import VOICES  # noqa: E402
+from shared import ffmpeg_utils, paths  # noqa: E402
+from tts.voice_registry import VOICES, require_voice  # noqa: E402
 
 SAMPLE_TEXT = (
     "The quick brown fox jumps over the lazy dog. "
@@ -61,43 +61,22 @@ def _select(patterns: list[str]) -> list:
     """Voices matching any pattern (case-insensitive). A pattern equal to a
     backend name selects that entire backend. No patterns means every voice.
 
-    macOS P4C: only the voices this platform offers (``shared.engine_policy``);
-    :func:`_refused` names the others a pattern matched."""
-    offered = [v for v in VOICES if engine_policy.is_offered(v.backend)]
+    Every registered voice is offered on every platform (v0.9.0 P01-E retired
+    the macOS P4C "NOT OFFERED" refusal of a voice a platform lacked), and a
+    pattern naming a removed voice names nothing."""
     if not patterns:
-        return offered
+        return list(VOICES)
     lowered = [p.lower() for p in patterns]
-    return [v for v in offered if any(_matches(v, p) for p in lowered)]
-
-
-def _refused(patterns: list[str]) -> list:
-    """Registered voices matching *patterns* whose engine this platform does not offer: reported, never synthesised."""
-    lowered = [p.lower() for p in patterns]
-    return [v for v in VOICES if not engine_policy.is_offered(v.backend) and any(_matches(v, p) for p in lowered)]
+    return [v for v in VOICES if any(_matches(v, p) for p in lowered)]
 
 
 def _explicit_selection(patterns: list[str], log: Callable[[str], None] = print) -> tuple[list, int]:
-    """``(voices, 0)`` for the voices *patterns* select, or ``([], status)`` after saying why nothing may run.
+    """``(voices, 0)`` for the voices *patterns* select, or ``([], 1)`` after saying why nothing may run.
 
     The one check every pattern-taking mode makes before anything is synthesised or written: ordinary samples,
-    ``--quality-suite`` and ``--final-acceptance`` (P4C independent-review remediation).
-
-    * No patterns: every voice this platform offers, as before.
-    * A pattern that names a voice this platform does not offer (on a Mac, a Chatterbox voice until v0.9.0 P01-D): each
-      such voice is reported and the whole request is refused, status 2 -- also when other patterns, or the same pattern,
-      name offered voices. A request is never narrowed to its offered part and reported as a success.
-    * Patterns that select no voice: status 1, never an empty "0/0" success.
+    ``--quality-suite`` and ``--final-acceptance`` (P4C independent-review remediation). No patterns: every voice.
+    Patterns that select no voice: status 1, never an empty "0/0" success.
     """
-    refused = _refused(patterns)
-    if refused:
-        for v in refused:
-            log(f"NOT OFFERED {v.display_label}: {engine_policy.not_offered_message(v.backend)}")
-        naming = [p for p in patterns if _refused([p])]
-        log(f"Refused: {' '.join(repr(p) for p in naming)} name{'s' if len(naming) == 1 else ''} voices that "
-            f"{engine_policy.platform_name()} does not offer. Nothing was synthesised or written. Name only "
-            f"{engine_policy.offered_engine_list_text()} voices (or give no pattern for every offered voice) and run "
-            "again.")
-        return [], 2
     selected = _select(patterns)
     if not selected:
         log(f"No voice matched: {' '.join(patterns)}")
@@ -111,9 +90,10 @@ def _explicit_selection(patterns: list[str], log: Callable[[str], None] = print)
 def _synthesize_for_voice(v, text: str, dest: Path, log: Callable[[str], None] = print) -> None:
     """Dispatch synthesis to voice ``v``'s backend. The one place backend
     dispatch lives, shared by the ordinary per-voice loop and the
-    ``--quality-suite`` harness so the two cannot drift apart. macOS P4C: an
-    engine this platform does not offer is refused before it is imported."""
-    engine_policy.require_offered(v.backend)
+    ``--quality-suite`` harness so the two cannot drift apart. Only a
+    registered voice reaches an engine (``voice_registry.require_voice``): an
+    unknown or retired identity is refused before anything is imported."""
+    require_voice(v.backend, v.voice_id)
     if v.backend == "kokoro":
         from tts.kokoro_synth import synthesize_text_to_mp3
 

@@ -808,15 +808,8 @@ def _no_real_long_path_change(monkeypatch):
         "process_long_paths": True, "file": {"ok": True}, "pip": {"ok": True}, "native": {"ok": True}, "stub": True})
 
 
-@pytest.fixture
-def windows_engine_policy(monkeypatch):
-    """macOS P4C: ``shared.engine_policy`` answers as on Windows, for a test of Windows' behaviour through the panel or
-    the setup (Chatterbox Turbo's, until v0.9.0 P01-D removed it; since then both platforms offer the same engines and
-    P01-E simplifies this seam). On a Mac such a test then exercises the shared code through the policy's platform seam
-    -- never Windows-native evidence. The macOS roster and its refusals are pinned in test_engine_policy.py."""
-    from shared import engine_policy
-
-    monkeypatch.setattr(engine_policy, "current_platform", lambda: "win32")
+# (v0.9.0 P01-E retired the ``windows_engine_policy`` fixture, macOS P4C's seam for running a Windows-behaviour test
+# through the per-platform engine policy on a Mac: the policy is the same on every platform now.)
 
 
 @pytest.fixture(scope="session")

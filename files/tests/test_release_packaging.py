@@ -1759,14 +1759,14 @@ def test_the_readme_engine_table_follows_the_registry_and_its_platform_policy():
     for definition in registry.DEFINITIONS:
         row = rows[names[definition.key]]
         platforms = row.split("|")[2]
-        assert ("Mac" in platforms) == (registry.MACOS in definition.platforms), definition.key
-        assert ("Windows only" in platforms) == (definition.platforms == (registry.WINDOWS,)), definition.key
-        count = sum(1 for v in vr.offered_voices("win32") if v.backend == definition.key)
+        # One roster on every platform since v0.9.0 P01-E (registry.PLATFORMS): every engine is a Mac's too.
+        assert "Mac" in platforms and "Windows only" not in platforms, definition.key
+        count = sum(1 for v in vr.VOICES if v.backend == definition.key)
         assert row.split("|")[3].strip() == str(count), definition.key
     # v0.9.0 P01-D: three engines on Windows and on a Mac alike (four on Windows after P01-C); the README's banner
     # states it until the rest is updated at release.
-    assert len(vr.offered_voices("win32")) == len(vr.offered_voices("darwin")) == 20
-    assert f"same {len(vr.offered_voices('win32'))} voices from three engines" in README_TEXT
+    assert len(vr.VOICES) == 20 and registry.PLATFORMS == (registry.WINDOWS, registry.MACOS)
+    assert f"same {len(vr.VOICES)} voices from three engines" in README_TEXT
     assert "**Non-commercial model weights**" in rows["OmniVoice"] and "CC-BY-NC" in README_TEXT
     assert "Checked by default" in rows["Kokoro"]
 

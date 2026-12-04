@@ -699,14 +699,13 @@ def test_a_real_coordinator_process_refuses_under_a_busy_install_and_clears_once
 # H. Wording: rebuilding the app's dependencies is not removing a voice engine
 # --------------------------------------------------------------------------- #
 def test_the_environment_item_says_it_rebuilds_only_the_app_s_own_dependencies():
-    # v0.9.0 P01-C: Windows names the separately installed voice engines (no longer Qwen3); a Mac (macOS P4C) names
-    # the engine a Mac holds there, OmniVoice.
-    for platform, engines in (("win32", "separately installed voice engines are not part of this item"),
-                              ("darwin", "OmniVoice voice engine is not part of this item")):
-        item = next(a for a in mnt.catalog_for(platform) if a.asset_id == "virtual_environment")
-        for text in (item.consequence, item.effect_line):
-            assert "app's own dependencies" in text and engines in text and "Qwen3" not in text
-        assert "never removed with it" in item.effect_line
+    # v0.9.0 P01-C: it names the separately installed voice engines (no longer Qwen3); since P01-E on every platform
+    # (a Mac's own words, macOS P4C, named OmniVoice alone).
+    item = mnt.asset("virtual_environment")
+    for text in (item.consequence, item.effect_line):
+        assert "app's own dependencies" in text and "separately installed voice engines are not part of this item" in text
+        assert "Qwen3" not in text and "Chatterbox" not in text
+    assert "never removed with it" in item.effect_line
     assert mnt.asset("virtual_environment") in mnt.CATALOG
 
 

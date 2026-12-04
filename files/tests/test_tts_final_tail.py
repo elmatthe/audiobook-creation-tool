@@ -39,11 +39,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-#: macOS P4C: this suite tests every local engine as Windows offers it (Chatterbox Turbo included until v0.9.0 P01-D; both
-#: platforms now offer the same engines and P01-E simplifies this seam); on a Mac it runs through the engine policy's
-#: platform seam (conftest ``windows_engine_policy``), never as Windows-native evidence. A Mac's own roster
-#: and refusals are pinned in test_engine_policy.py.
-pytestmark = pytest.mark.usefixtures("windows_engine_policy")
+#: Every local engine here is offered on every platform (one engine policy since v0.9.0 P01-E; until then this suite ran
+#: on a Mac through the policy's Windows seam, for Chatterbox Turbo). A run on a Mac is never Windows-native evidence.
 import soundfile as sf
 
 from shared import ffmpeg_utils

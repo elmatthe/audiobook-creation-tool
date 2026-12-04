@@ -216,7 +216,7 @@ def local_health(root: Path, components: Iterable[str], *, cancel_check: CancelC
                  runner: Optional[Runner] = None) -> dict[str, Optional[bool]]:
     """Probe each chosen local engine once. OmniVoice's health is judged by the planner from the engine's own record.
 
-    macOS P4C: an engine this platform does not offer is never probed (its package is never imported). v0.8.2 Phase
+    Only registered components are probed: a retired or unknown one is never probed (no package is imported). v0.8.2 Phase
     5C: Kokoro is probed in its own environment, and only once its receipt says it is installed (otherwise its unit
     already says what installing it does)."""
     chosen = set(engine_policy.offered_components(components))

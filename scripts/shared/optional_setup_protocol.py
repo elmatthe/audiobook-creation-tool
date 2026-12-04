@@ -209,17 +209,16 @@ ERROR_CODES: tuple[str, ...] = (MALFORMED, UNSUPPORTED_VERSION, UNKNOWN_COMPONEN
 
 
 def canonical_selection(components: Iterable[object]) -> tuple[str, ...]:
-    """*components* as a validated selection in the canonical order. Unknown or repeated names are refused; a component
-    of an engine v0.9.0 removed (``engine_policy.RETIRED_COMPONENT_ENGINES``) is refused in words that say so."""
+    """*components* as a validated selection in the canonical order. Only registered components are accepted
+    (``engine_policy.component_refusal_message``): a component of an engine v0.9.0 removed is refused in words that say
+    so, and anything else -- an engine that needs no install (Edge) included -- as not an optional component. Repeated
+    names are refused too."""
     if isinstance(components, (str, bytes)):
         raise ProtocolError(MALFORMED, "components must be a list of component names")
     seen: list[str] = []
     for name in components:
-        if type(name) is str and name in engine_policy.RETIRED_COMPONENT_ENGINES:
-            raise ProtocolError(UNKNOWN_COMPONENT, engine_policy.not_offered_message(
-                engine_policy.RETIRED_COMPONENT_ENGINES[name]))
         if type(name) is not str or name not in COMPONENTS:
-            raise ProtocolError(UNKNOWN_COMPONENT, f"{name!r} is not an optional component")
+            raise ProtocolError(UNKNOWN_COMPONENT, engine_policy.component_refusal_message(name))
         if name in seen:
             raise ProtocolError(DUPLICATE_COMPONENT, f"{name!r} is listed twice")
         seen.append(name)

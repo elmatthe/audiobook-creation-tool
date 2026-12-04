@@ -1,11 +1,10 @@
 """registry.py — the voice engines ACT knows, in one small explicit list (v0.8.2 Phase 5A).
 
-Each :class:`EngineDefinition` says what an engine *is*: its identity and names, the platforms that offer it, where
-its Python environment lives, its dependency project, its model manifest, its worker and its installer, and the
+Each :class:`EngineDefinition` says what an engine *is*: its identity and names, where its Python environment lives, its dependency project, its model manifest, its worker and its installer, and the
 optional-setup choices that install it. The app's scattered engine tables are **derived** from this list by
 :func:`tables`, never kept as parallel copies:
 
-* ``shared.engine_policy`` -- ``ENGINES``, ``MACOS_ENGINES``, ``ENGINE_NAMES``, ``COMPONENT_ENGINES``;
+* ``shared.engine_policy`` -- ``ENGINES``, ``ENGINE_NAMES``, ``COMPONENT_ENGINES``;
 * ``tts.voice_registry.BACKENDS``;
 * ``shared.optional_setup_protocol`` -- ``COMPONENTS``, ``LABELS``, ``WIZARD_DEFAULTS``;
 * ``shared.bootstrap.WINDOWS_OPTIONAL_CHOICES`` (the first-run wizard's choices, Windows wording);
@@ -16,6 +15,10 @@ optional-setup choices that install it. The app's scattered engine tables are **
 Adding an engine is one :class:`EngineDefinition` here plus its own modules (installer, worker, synthesis); removing
 one is deleting its definition (``files/tests/test_engine_registry.py`` proves both on a disposable list). The steps
 are in ``scripts/tts/README.md``.
+
+Every registered engine is offered on every supported platform (:data:`PLATFORMS`): v0.9.0 P01-E retired the
+per-engine platform list, whose only use was the macOS roster without Chatterbox Turbo (removed in P01-D). What an
+engine needs of a computer (an NVIDIA GPU on Windows, Apple Silicon on a Mac) is its own module's check, not a roster.
 
 What this is not: no plugin discovery, no imports of engine modules, no service container, no worker server and no
 synthesis. The engine-specific modules keep their own behaviour; this list only names them.
@@ -45,6 +48,8 @@ BASE_ENV_DIR = ".venv"
 
 WINDOWS = "win32"
 MACOS = "darwin"
+#: The platforms the app supports; every registered engine is offered on each (its uv project is locked for each).
+PLATFORMS = (WINDOWS, MACOS)
 
 
 @dataclass(frozen=True)
@@ -63,7 +68,6 @@ class Component:
 class EngineDefinition:
     key: str
     name: str  # what a person reads
-    platforms: tuple[str, ...]  # ``sys.platform`` values that offer it (any other platform: see :func:`offered`)
     placement: str
     components: tuple[Component, ...] = ()
     short_name: str = ""  # the local worker's shorter name, where it differs
@@ -100,16 +104,16 @@ class EngineDefinition:
 #  The engines, in registry order (the order of voice_registry.BACKENDS and of the first-run choices)
 # --------------------------------------------------------------------------------------------------------------------
 EDGE = EngineDefinition(
-    key="edge", name="Microsoft Edge TTS", platforms=(WINDOWS, MACOS), placement=PLACEMENT_BASE,
+    key="edge", name="Microsoft Edge TTS", placement=PLACEMENT_BASE,
 )
 KOKORO = EngineDefinition(
-    key="kokoro", name="Kokoro", platforms=(WINDOWS, MACOS), placement=PLACEMENT_ENGINE, local_host=True,
+    key="kokoro", name="Kokoro", placement=PLACEMENT_ENGINE, local_host=True,
     project="scripts/tts/engines/kokoro", installer="shared.kokoro_env", worker="tts.local_engine_worker",
     components=(Component("kokoro", "Kokoro", "Kokoro voices",
                           "Natural English voices that run on this computer (CPU or GPU).", default=True),),
 )
 OMNIVOICE = EngineDefinition(
-    key="omnivoice", name="OmniVoice", platforms=(WINDOWS, MACOS), placement=PLACEMENT_ENGINE,
+    key="omnivoice", name="OmniVoice", placement=PLACEMENT_ENGINE,
     project="scripts/tts/engines/omnivoice", nested_environment=".venv/engines/omnivoice",
     sibling_environment=".venv-omnivoice",
     model_manifest="scripts/tts/omnivoice_manifest.json", installer="tts.omnivoice_setup",
@@ -132,7 +136,6 @@ DEFINITIONS: tuple[EngineDefinition, ...] = (EDGE, KOKORO, OMNIVOICE)
 class Tables:
     engines: tuple[str, ...]
     names: dict
-    macos_engines: tuple[str, ...]
     components: tuple[str, ...]
     component_engines: dict
     component_labels: dict
@@ -163,7 +166,6 @@ def tables(definitions: Iterable[EngineDefinition] = DEFINITIONS) -> Tables:
     return Tables(
         engines=tuple(keys),
         names={d.key: d.name for d in defs},
-        macos_engines=tuple(d.key for d in defs if MACOS in d.platforms),
         components=tuple(ids),
         component_engines={c.id: d.key for d, c in components},
         component_labels={c.id: c.label for _, c in components},

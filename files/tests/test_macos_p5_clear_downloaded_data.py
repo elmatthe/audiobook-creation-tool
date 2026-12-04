@@ -156,9 +156,10 @@ def test_something_new_outside_where_the_application_writes_cannot_pass():
 def test_only_the_engine_leases_own_empty_locks_may_appear_and_they_are_its_names():
     from shared import engine_lease
 
-    # v0.9.0 P01-C: the lease takes the common setup.lock (still in its historical files/runtime-data/qwen3/ folder,
-    # engine_lease.runtime_dir) and OmniVoice's two; the retired Qwen3 engine's own two locks are no longer its names.
-    expected = sorted([f"files/runtime-data/qwen3/{name}" for name in engine_lease.SETUP_ORDER]
+    # v0.9.0 P01-C: the lease takes the common setup.lock and OmniVoice's two; the retired Qwen3 engine's own two locks
+    # are no longer its names. v0.9.0 P01-E: setup.lock is in files/runtime-data/locks (engine_lease.setup_lock_dir), so a
+    # setup.lock appearing in the historical qwen3 folder is something new like any other file.
+    expected = sorted([f"files/runtime-data/locks/{name}" for name in engine_lease.SETUP_ORDER]
                       + [f"files/runtime-data/omnivoice/{name}" for name in engine_lease.OMNIVOICE_ORDER])
     assert sorted(cj.LEASE_LOCKS) == expected
     locks = {name: cj.EMPTY_FILE for name in cj.LEASE_LOCKS}
@@ -167,7 +168,7 @@ def test_only_the_engine_leases_own_empty_locks_may_appear_and_they_are_its_name
     assert any("with content" in p for p in cj.outcome_problems(BEFORE, full, pinned=PINNED))
     other = {**GOOD_AFTER, "files/runtime-data/qwen3/other.lock": cj.EMPTY_FILE}
     assert any("something new" in p for p in cj.outcome_problems(BEFORE, other, pinned=PINNED))
-    for retired in ("inference.lock", "engine.lock"):
+    for retired in ("inference.lock", "engine.lock", "setup.lock"):
         stale = {**GOOD_AFTER, f"files/runtime-data/qwen3/{retired}": cj.EMPTY_FILE}
         assert any("something new" in p for p in cj.outcome_problems(BEFORE, stale, pinned=PINNED)), retired
 

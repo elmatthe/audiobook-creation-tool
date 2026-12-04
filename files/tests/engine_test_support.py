@@ -99,8 +99,8 @@ def make_engine(env: Path, base: Path) -> Path:
 # The locks a repair or a cleanup must respect, held by a real separate process
 # --------------------------------------------------------------------------- #
 def setup_lock_dir(root: Path) -> Path:
-    """The folder of the common ``setup.lock`` of the copy at *root* (``engine_lease.runtime_dir``)."""
-    return el.runtime_dir(root)
+    """The folder of the common ``setup.lock`` of the copy at *root* (``engine_lease.setup_lock_dir``)."""
+    return el.setup_lock_dir(root)
 
 
 def omnivoice_lock_dir(root: Path) -> Path:

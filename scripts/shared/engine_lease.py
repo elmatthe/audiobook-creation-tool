@@ -7,9 +7,11 @@ locks the engines' own users hold. All of them use ``tts.runtime_support.FileLoc
 exclusive lock on the first byte -- so this module and the app's engine code see one lock, not two:
 
 * ``setup.lock`` -- the one lock EVERY optional install or repair of this copy takes first (Kokoro, OmniVoice and
-  the spaCy model: ``tts.setup_support.InstallLock`` and ``tts.omnivoice_setup.InstallLock``). It still
-  lives in ``files/runtime-data/qwen3/`` (:func:`runtime_dir`), where it has been since v0.6.7; v0.9.0 P01-E re-homes it
-  for every holder at once. The folder's name is historical: no Qwen3 code is left (P01-C).
+  the spaCy model: ``tts.setup_support.InstallLock`` and ``tts.omnivoice_setup.InstallLock``). It lives in
+  ``files/runtime-data/locks/`` (:func:`setup_lock_dir`, the one definition of its place:
+  ``tts.runtime_support.setup_lock_path`` derives from it). v0.9.0 P01-E moved it there from
+  ``files/runtime-data/qwen3/``, its home from v0.6.7, for every holder at once; nothing takes the old file any more,
+  and a copy of it an earlier version created is left where it is, untouched.
 * OmniVoice's ``inference.lock`` -- held by every OmniVoice conversion or engine check of this copy for its whole run;
 * OmniVoice's ``engine.lock`` -- held by the OmniVoice worker process itself for as long as it runs, so even a worker
   whose app has gone is seen.
@@ -82,11 +84,17 @@ OMNIVOICE_UNAVAILABLE_MESSAGE = ("The app could not check whether the OmniVoice 
                                  "environment was left exactly as it was. Nothing was changed.")
 
 
-def runtime_dir(repo_root) -> Path:
-    """The folder of the common install lock of the copy at *repo_root*: ``files/runtime-data/qwen3/``, where
-    ``setup.lock`` has always been (``tts.runtime_support.setup_lock_path`` names the same file). The name is historical;
-    v0.9.0 P01-E moves the lock for every holder at once."""
-    return Path(repo_root) / "files" / "runtime-data" / "qwen3"
+def setup_lock_dir(repo_root) -> Path:
+    """The folder of the common install lock of the copy at *repo_root*: ``files/runtime-data/locks/`` (v0.9.0 P01-E;
+    ``files/runtime-data/qwen3/`` until then). The one definition of that place: every holder -- this module's
+    :class:`EnvironmentLease`, ``tts.setup_support.InstallLock``, ``tts.omnivoice_setup.InstallLock`` and the setup
+    health's busy check, through ``tts.runtime_support.setup_lock_path`` -- resolves the same file."""
+    return Path(repo_root) / "files" / "runtime-data" / "locks"
+
+
+def setup_lock_path(repo_root) -> Path:
+    """``setup.lock`` of the copy at *repo_root* (:func:`setup_lock_dir`)."""
+    return setup_lock_dir(repo_root) / SETUP_LOCK
 
 
 def omnivoice_runtime_dir(repo_root) -> Path:
@@ -163,7 +171,7 @@ class Refused(Exception):
 class Lease:
     """All the named locks in one folder of one copy, or none of them (by default the common install lock alone).
 
-    *folder* is the lock folder (by default that copy's :func:`runtime_dir`); *root* is the copy's own folder, which
+    *folder* is the lock folder (by default that copy's :func:`setup_lock_dir`); *root* is the copy's own folder, which
     bounds where the lock folder may be reached from. A link anywhere between them is refused rather than followed: the
     locks must be the files the engines' users lock, not a redirect. *order*, *messages*, *unavailable* and *engine* name
     another set of locks and its words (OmniVoice's, through :class:`EnvironmentLease`).
@@ -269,7 +277,7 @@ class EnvironmentLease:
     def __init__(self, root) -> None:
         self.root = Path(root)
         self._leases = (
-            Lease(runtime_dir(self.root), root=self.root),
+            Lease(setup_lock_dir(self.root), root=self.root),
             Lease(omnivoice_runtime_dir(self.root), root=self.root, order=OMNIVOICE_ORDER,
                   messages=OMNIVOICE_BUSY_MESSAGES, unavailable=OMNIVOICE_UNAVAILABLE_MESSAGE, engine=OMNIVOICE),
         )

@@ -60,7 +60,7 @@ LOG_FORBIDDEN = ("pip install", "Creating the private", "Downloading", "Installi
 #: Entries whose appearance would mean an installation, or any application state, began.
 INSTALL_MARKS = (".venv", "files/bin", "files/runtime-data/python", "files/runtime-data/python-packages", "files/runtime-data/models",
                  "files/runtime-data/nltk_data", "files/runtime-data/optional-setup", "files/runtime-data/omnivoice",
-                 "files/runtime-data/qwen3", "files/runtime-data/settings.json", "files/runtime-data/ffmpeg-state.json")
+                 "files/runtime-data/locks", "files/runtime-data/qwen3", "files/runtime-data/settings.json", "files/runtime-data/ffmpeg-state.json")
 #: What the record of the window may hold: it started, and it exited. Anything else is an action the journey never authorized.
 ALLOWED_EVENTS = ("started", "exit")
 
@@ -94,7 +94,7 @@ facts = {
                "cancelled_before_begin": bootstrap.setup_exit_code(started=False, done=False, ok=False)},
     "cancelled_constant": bootstrap.EXIT_SETUP_CANCELLED,
     "offered": [c for c in ("kokoro", "omnivoice")
-                if engine_policy.component_offered(c, "darwin")],
+                if engine_policy.component_offered(c)],
 }
 print(json.dumps(facts))
 """

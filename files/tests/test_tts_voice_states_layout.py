@@ -34,11 +34,8 @@ from __future__ import annotations
 
 import pytest
 
-#: macOS P4C: this suite tests every voice state as Windows offers it (Chatterbox Turbo's included until v0.9.0 P01-D; both
-#: platforms now offer the same engines and P01-E simplifies this seam); on a Mac it runs through the engine policy's
-#: platform seam (conftest ``windows_engine_policy``), never as Windows-native evidence. A Mac's own roster
-#: and refusals are pinned in test_engine_policy.py.
-pytestmark = pytest.mark.usefixtures("windows_engine_policy")
+#: Every voice state here is offered on every platform (one engine policy since v0.9.0 P01-E; until then this suite ran
+#: on a Mac through the policy's Windows seam, for Chatterbox Turbo). A run on a Mac is never Windows-native evidence.
 
 from shared import ui_theme
 from shared.job_control import JobAction
@@ -72,6 +69,15 @@ STATES = {
     "omnivoice-absent": (OMNIVOICE, (False, ov.NOT_INSTALLED_MESSAGE)),
     "omnivoice-no-gpu": (OMNIVOICE, (False, ov.NO_GPU_MESSAGE)),
     "omnivoice-unchecked": (OMNIVOICE, (False, ov.UNCHECKED_MESSAGE)),
+    # v0.9.0 P01-E: the longest messages a current install can show (the layout finding of P01-C concerned only the two
+    # historical-migration states, NESTED_UNPROVED_MESSAGE and LEGACY_MOVE_MESSAGE, which P02 retires with migration).
+    "omnivoice-machine-denied": (OMNIVOICE, (False, ov.MACHINE_DENIED_MESSAGE)),
+    "omnivoice-model-unverified": (OMNIVOICE, (False, "The OmniVoice model files are present but have not been verified "
+                                                      "for this version of the app. " + ov.INSTALL_ACTION
+                                                      + " to check them.")),
+    "omnivoice-reference-missing": (OMNIVOICE, (False, "Setup required for OmniVoice - Female 1: its reference recording "
+                                                       "'OmniVoice - Female 1.wav' is not present on this computer. This "
+                                                       "voice is unavailable here; every other voice is unaffected.")),
 }
 #: The state with the tallest Voice & Audio content, which the size, resize and toggle tests below measure with
 #: (until v0.9.0 P01-C: a Qwen3 voice with its hardware disclosure): Kokoro's absent line, whose voice also keeps its

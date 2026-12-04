@@ -102,15 +102,18 @@ def _latch_after(seconds: float):
 
 
 # --------------------------------------------------------------------------- where the route runs
-def test_kokoro_runs_in_its_worker_everywhere_and_other_engines_on_macos_only():
-    """D17 kept Windows in-process; v0.8.2 Phase 5C supersedes it for Kokoro, whose packages live in an environment of
-    its own. (5D did the same for Chatterbox Turbo, removed in v0.9.0 P01-D: no longer a worker engine anywhere.)"""
-    assert hosts.isolation_enabled("darwin") is True
-    assert hosts.WORKER_EVERYWHERE == frozenset({"kokoro"})
-    for platform in ("win32", "linux", "cygwin"):
-        assert hosts.isolation_enabled(platform) is False, platform
-        assert hosts.isolation_enabled(platform, engine="kokoro") is True, platform
-        assert hosts.isolation_enabled(platform, engine="chatterbox") is False, platform
+def test_the_worker_serves_kokoro_alone_on_every_platform():
+    """D17 kept Windows in-process; v0.8.2 Phase 5C superseded it for Kokoro, whose packages live in an environment of
+    its own, so the host serves Kokoro on every platform (5D did the same for Chatterbox Turbo, removed in v0.9.0 P01-D).
+    v0.9.0 P01-E removed the per-platform ``isolation_enabled``/``WORKER_EVERYWHERE`` answer no caller asked: the
+    engines served are the registry's ``local_host`` engines, and Kokoro's synthesis always goes through the host."""
+    from tts import kokoro_synth
+    from tts.engines import registry
+
+    assert hosts.ENGINE_NAMES == {"kokoro": "Kokoro"} == registry.TABLES.local_host_names
+    assert not hasattr(hosts, "isolation_enabled") and not hasattr(hosts, "WORKER_EVERYWHERE")
+    source = Path(kokoro_synth.__file__).read_text(encoding="utf-8")
+    assert 'hosts.host_for("kokoro"' in source
 
 
 def test_kokoro_never_loads_in_the_apps_process_and_asks_for_its_environments_interpreter(monkeypatch, tmp_path):

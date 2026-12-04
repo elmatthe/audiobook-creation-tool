@@ -72,11 +72,17 @@ setup and error text) is looked up here by stable key. The module checks itself 
 an empty, padded, duplicate (NFC-compared) or otherwise ambiguous registry with a message naming the
 stable keys involved, rather than silently taking the first match.
 
-**macOS P4C (owner decisions Q2=A and the P4A acceptance, 2026-11-16): registered is not the same as offered.** Every
-row stays here on every platform. Which rows a platform *offers* is ``shared.engine_policy``'s answer, read through
-:func:`offered_voices` / :func:`offered_labels`. Since v0.9.0 P01-D removed Chatterbox Turbo (the one engine a Mac did not
-offer), both platforms offer the same 20 Edge, Kokoro and OmniVoice rows, in this order; the per-platform policy itself
-is simplified in P01-E. The default voice must be offered everywhere.
+**One roster on every platform (v0.9.0 P01-E).** macOS P4C (2026-11-16) let a platform offer fewer rows than were
+registered (a Mac offered no Chatterbox Turbo voice). With that engine removed in P01-D, Windows and macOS offer every
+row here, the same 20 Edge, Kokoro and OmniVoice voices in this order, so the dropdown is :func:`display_labels` and the
+per-platform filter is gone.
+
+**An identity is registered, retired or refused (plan section 7.5, made general in P01-E).** A label or a
+``(backend, voice_id)`` names a voice only if a row here has it. :func:`voice_refusal` / :func:`require_voice` are the
+one check every route that receives an identity makes (Start, Retry Failed, a frozen run on its worker, the sample
+helper, model status): a retired identity is refused in words that say it was removed, an unknown engine as not part of
+the app, and an unknown voice id of a registered engine as not one of its voices -- a known engine alone never makes an
+arbitrary voice id valid. Nothing is ever substituted: the default voice (Steffan) is only where a new session starts.
 """
 
 from __future__ import annotations
@@ -485,10 +491,6 @@ def registry_problems(voices: list[VoiceEntry]) -> list[str]:
                             "voice's; give it a label of its own")
     if voices and DEFAULT_VOICE_KEY not in seen_keys:
         problems.append(f"the default voice {DEFAULT_VOICE_KEY[0]}/{DEFAULT_VOICE_KEY[1]} is not registered")
-    for platform in (engine_policy.MACOS, "win32"):
-        if not engine_policy.is_offered(DEFAULT_VOICE_KEY[0], platform):
-            problems.append(f"the default voice {DEFAULT_VOICE_KEY[0]}/{DEFAULT_VOICE_KEY[1]} is not offered on "
-                            f"{engine_policy.platform_name(platform)}; the default must be offered everywhere")
     for entry in voices:
         if entry.backend == "omnivoice" and entry.key not in VOICE_REFERENCES:
             problems.append(f"{entry.backend}/{entry.voice_id}: no reference recording is mapped for this cloned voice "
@@ -556,6 +558,44 @@ def retired_voice_label(*, label: str | None = None, backend: str | None = None,
     return None
 
 
+class UnregisteredVoice(RuntimeError):
+    """A ``(backend, voice_id)`` of a registered engine that names no registered voice was asked to run. Nothing
+    happened. (A retired or unknown *engine* is :class:`shared.engine_policy.EngineNotOffered`, in its own words.)"""
+
+    def __init__(self, backend: str, voice_id: str, message: str) -> None:
+        super().__init__(message)
+        self.backend = backend
+        self.voice_id = voice_id
+
+
+def voice_refusal(backend: object, voice_id: object) -> str | None:
+    """``None`` for a registered voice; otherwise why ``(backend, voice_id)`` is refused, fit to show a person.
+
+    A retired or unknown engine gets ``shared.engine_policy.not_offered_message`` (a retired engine is named as
+    removed); a removed voice of a registered engine its former label; any other voice id of a registered engine is not
+    one of its voices. Reads only this list: no engine, file or model is looked at."""
+    if not engine_policy.is_offered(backend):
+        return engine_policy.not_offered_message(backend)
+    if voice_by_key(backend, voice_id) is not None:
+        return None
+    retired = retired_voice_label(backend=backend, voice_id=voice_id)
+    if retired is not None:
+        return (f"The voice \"{retired}\" is no longer part of this app (it was removed in v0.9.0), so nothing was "
+                "started, installed or downloaded. Choose another voice from the list instead.")
+    return (f"The voice {voice_id!r} is not one of this app's {engine_policy.ENGINE_NAMES[backend]} voices, so nothing "
+            "was started, installed or downloaded. Choose a voice from the list instead.")
+
+
+def require_voice(backend: object, voice_id: object) -> VoiceEntry:
+    """The registered row of ``(backend, voice_id)``, or a refusal that starts nothing: ``EngineNotOffered`` for a
+    retired or unknown engine, :class:`UnregisteredVoice` for an unknown voice id of a registered engine."""
+    engine_policy.require_offered(backend)
+    entry = voice_by_key(backend, voice_id)
+    if entry is None:
+        raise UnregisteredVoice(str(backend), str(voice_id), voice_refusal(backend, voice_id))
+    return entry
+
+
 def unavailable_voice_message(label: str) -> str:
     """Why *label*, which names no registered voice, cannot be used: a removed voice is named as removed, anything else
     as not in the list. Either way nothing was started and nothing else was chosen in its place."""
@@ -577,19 +617,6 @@ def label_for(backend: str, voice_id: str) -> str:
 def display_labels() -> list[str]:
     """Ordered list of display labels for the Combobox values: ``VOICES`` order exactly, never regrouped or sorted."""
     return [v.display_label for v in VOICES]
-
-
-def offered_voices(platform: str | None = None) -> list[VoiceEntry]:
-    """The rows *platform* offers (``shared.engine_policy``; the real platform when ``None``), in ``VOICES`` order.
-
-    Both platforms offer every row since v0.9.0 P01-D (the policy check stays until P01-E simplifies it).
-    """
-    return [v for v in VOICES if engine_policy.is_offered(v.backend, platform)]
-
-
-def offered_labels(platform: str | None = None) -> list[str]:
-    """The voice dropdown's values on *platform*: :func:`offered_voices`' labels, in ``VOICES`` order."""
-    return [v.display_label for v in offered_voices(platform)]
 
 
 def default_voice_label() -> str:

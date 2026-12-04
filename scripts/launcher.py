@@ -74,7 +74,7 @@ _SCRIPTS_ROOT = Path(__file__).resolve().parent
 if str(_SCRIPTS_ROOT) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_ROOT))
 
-from shared import appearance, engine_policy, ffmpeg_utils, logging_setup, paths, preferences_ui, ui_theme
+from shared import appearance, ffmpeg_utils, logging_setup, paths, preferences_ui, ui_theme
 from shared import settings as app_settings
 from shared import subprocess_utils as sp
 
@@ -123,19 +123,10 @@ class ToolSpec:
     description: str
 
 
-#: The TTS tool's line on Windows and on a Mac (macOS P4C): each names only the engines its platform offers. (Windows'
-#: named Kokoro, Chatterbox and Qwen3 until v0.9.0 P01-C, and Chatterbox until P01-D; the two lines are now the same and
-#: P01-E makes them one.)
-WINDOWS_TTS_DESCRIPTION = (
-    "Convert PDF / TXT into a narrated MP3 using Edge TTS or the local Kokoro and OmniVoice voices.")
-MAC_TTS_DESCRIPTION = "Convert PDF / TXT into a narrated MP3 using Edge TTS or the local Kokoro and OmniVoice voices."
-
-
-def tts_description(platform: str) -> str:
-    """The TTS tool's description on *platform* (a Mac's, or Windows')."""
-    if platform == engine_policy.MACOS:
-        return MAC_TTS_DESCRIPTION
-    return WINDOWS_TTS_DESCRIPTION
+#: The TTS tool's line, the same on every platform: it names the engines the app offers. (Windows' named Kokoro,
+#: Chatterbox and Qwen3 until v0.9.0 P01-C and Chatterbox until P01-D; macOS P4C gave a Mac a line of its own, which
+#: P01-E made the only one.)
+TTS_DESCRIPTION = "Convert PDF / TXT into a narrated MP3 using Edge TTS or the local Kokoro and OmniVoice voices."
 
 
 # The six-tool sidebar. The Metadata Editor (Phase 6) is registered when its
@@ -145,7 +136,7 @@ TOOLS: list[ToolSpec] = [
         "tts",
         "TTS Audiobook",
         "tts.epub2tts_gui",
-        tts_description(sys.platform),
+        TTS_DESCRIPTION,
     ),
     ToolSpec(
         "m4b_converter",

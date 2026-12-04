@@ -48,10 +48,11 @@ COORDINATOR_MODULES = ("__init__.py", "maintenance.py", "cleanup_state.py",
 #: coordinator's copy carries it too, relative to ``scripts``.
 COORDINATOR_TTS_MODULES = ("tts/__init__.py", "tts/engines/__init__.py", "tts/engines/registry.py")
 #: The lease's lock files, relative to a root (``shared.engine_lease.EnvironmentLease``): the ``setup.lock`` every
-#: install takes (in its historical ``qwen3`` folder), then OmniVoice's two (v0.8.0: it is held in the same .venv).
+#: install takes (in ``files/runtime-data/locks`` since v0.9.0 P01-E; the historical ``qwen3`` folder until then), then
+#: OmniVoice's two (v0.8.0: it is held in the same .venv).
 #: v0.9.0 P01-C: the Qwen3 engine's own ``inference.lock`` and ``engine.lock`` are no longer taken, so one appearing
 #: is a change like any other.
-LEASE_LOCK_FILES = frozenset({"files/runtime-data/qwen3/setup.lock"}) | frozenset(
+LEASE_LOCK_FILES = frozenset({"files/runtime-data/locks/setup.lock"}) | frozenset(
     f"files/runtime-data/omnivoice/{name}" for name in ("inference.lock", "engine.lock"))
 
 

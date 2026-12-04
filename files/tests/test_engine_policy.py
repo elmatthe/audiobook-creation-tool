@@ -1,20 +1,24 @@
-"""macOS P4C: one platform capability policy decides which voice engines the app offers (plan §12.F, §19 P4C).
+"""One engine policy for every platform, and the refusal of every identity that is not a registered voice.
 
-Owner decisions (2026-11-16): Q2=A and the P4A acceptance. macOS offered Edge 5 + Kokoro 9 + OmniVoice 6 = 20 voices,
-with Chatterbox Turbo SKIPPED BY OWNER DECISION there. v0.9.0 removed the two engines that made the platforms differ:
-Qwen3-TTS (P01-C) and Chatterbox Turbo (P01-D). Since P01-D both platforms offer the same three engines and 20 voices,
-and every request still naming a removed engine (a stale selection, a frozen run, Retry Failed, a setup component, the
-acquirer, the sample helper) is refused with words that say it was removed -- never substituted by the default or any
-other voice (plan §7.5; the regression tests at the end of this file are table-driven over both removed engines).
+macOS P4C (owner decisions Q2=A and the P4A acceptance, 2026-11-16) let a Mac offer Edge 5 + Kokoro 9 + OmniVoice 6 = 20
+voices while Windows offered more. v0.9.0 removed the two engines that made the platforms differ: Qwen3-TTS (P01-C) and
+Chatterbox Turbo (P01-D). **P01-E retired the per-platform machinery** (``MACOS_ENGINES``, the platform argument of every
+policy question, the "not available on macOS" refusal, the default substitution of a restored selection, the sample
+helper's NOT OFFERED path and the hypothetical roster these tests held it on): both platforms offer exactly the
+registry's three engines and 20 voices, and the wording that really differs (a Mac's OmniVoice line and setup limits) is
+asked of the platform itself.
 
-The per-platform policy itself (``offered_engines``, the "not available on macOS" refusal and the default substitution of
-a restored selection) is still in the code until P01-E simplifies it. With no real engine left that one platform lacks,
-those branches are held on a hypothetical roster in which a Mac does not offer OmniVoice (fixture
-``omnivoice_not_on_mac``: the policy's own table, patched; nothing else changes).
+**Plan section 7.5, made general in P01-E.** An identity is a registered voice, a retired one (the 14 of Qwen3-TTS and
+Chatterbox Turbo, named as removed) or refused as unknown: an unknown engine, or an unknown voice id of a registered
+engine (a known engine alone never makes an arbitrary voice id valid). A setup component is registered, retired, or not
+a component (a registered engine that needs no install, Edge, included). At selection, Start, Retry Failed, a frozen run
+on its worker, the per-item dispatch, model status, Install & Continue, setup requests, the acquirer, health and the
+sample helper, a refused identity starts, reserves, installs, downloads and synthesises nothing, and is never
+substituted. The tests are table-driven and run each policy input as win32 and as darwin.
 
-Every test names the platform it asks about -- ``shared.engine_policy``'s ``platform=`` argument, its
-``current_platform`` seam, or ``sys.platform`` where the code under test reads it -- so the file runs the same on a Mac
-and on Windows. Nothing here is Windows-native evidence: the Windows rows prove the shared logic only.
+Every test names the platform it asks about (``shared.engine_policy.current_platform``, or ``sys.platform`` where the
+code under test reads it), so the file runs the same on a Mac and on Windows. Nothing here is native evidence for either
+platform: a darwin row proves the shared logic only, never macOS acceptance.
 """
 from __future__ import annotations
 
@@ -92,15 +96,6 @@ def on_platform(monkeypatch):
     return use
 
 
-@pytest.fixture
-def omnivoice_not_on_mac(monkeypatch):
-    """A hypothetical roster in which a Mac does not offer OmniVoice: the policy's own macOS table, patched. Since v0.9.0
-    P01-D no real registered engine is offered on one platform only, so this is how the still-present per-platform
-    branches are held until P01-E simplifies them (Chatterbox Turbo was their subject until it was removed)."""
-    monkeypatch.setattr(engine_policy, "MACOS_ENGINES", ("edge", "kokoro"))
-    return OMNIVOICE_VOICES
-
-
 def mentions_another_engine(text: str) -> bool:
     return any(word in text for word in OTHER_ENGINES)
 
@@ -122,75 +117,93 @@ def test_the_policy_knows_every_registered_engine_and_every_setup_component():
     assert not set(engine_policy.RETIRED_ENGINE_NAMES) & set(engine_policy.ENGINES)
 
 
-def test_both_platforms_offer_edge_kokoro_and_omnivoice_and_nothing_else():
+UNKNOWN_KEYS = ("piper", "Edge", "kokoro ", "", None, 3)
+
+
+@pytest.mark.parametrize("platform", [MAC, WINDOWS])
+def test_every_platform_offers_edge_kokoro_and_omnivoice_and_nothing_else(on_platform, platform):
+    """v0.9.0 P01-E: one roster; the platform is never asked which engines exist (no per-platform table is left)."""
+    on_platform(platform)
+    assert not hasattr(engine_policy, "MACOS_ENGINES") and not hasattr(engine_policy, "offered_engines")
+    assert [e for e in engine_policy.ENGINES if engine_policy.is_offered(e)] == ["edge", "kokoro", "omnivoice"]
+    assert engine_policy.offered_components(proto.COMPONENTS) == (proto.KOKORO, proto.OMNIVOICE)
+    for removed_or_unknown in ("chatterbox", "qwen3", *UNKNOWN_KEYS):
+        assert not engine_policy.is_offered(removed_or_unknown)
+    for not_a_component in ("omnivoice-model", "chatterbox", "qwen3-base", "edge", "Kokoro", None):
+        assert not engine_policy.component_offered(not_a_component)  # a unit, a removed one or an engine with none
+
+
+def test_the_platform_is_read_at_call_time_and_changes_only_wording(monkeypatch):
+    from shared import bootstrap
+
     for platform in (MAC, WINDOWS):
-        assert engine_policy.offered_engines(platform) == ("edge", "kokoro", "omnivoice")
-        assert engine_policy.offered_components(proto.COMPONENTS, platform) == (proto.KOKORO, proto.OMNIVOICE)
-        for removed_or_unknown in ("chatterbox", "qwen3", "piper"):
-            assert not engine_policy.is_offered(removed_or_unknown, platform)
-        assert not engine_policy.component_offered("omnivoice-model", platform)  # a unit is not a component
-        assert not engine_policy.component_offered("chatterbox", platform)
+        monkeypatch.setattr(sys, "platform", platform)
+        assert engine_policy.current_platform() == platform
+        assert engine_policy.is_offered("omnivoice") and engine_policy.component_offered(proto.OMNIVOICE)
+    assert [c for c, *_ in bootstrap.optional_choices_for(MAC)] == [c for c, *_ in bootstrap.optional_choices_for(WINDOWS)]
 
 
-def test_the_platform_is_the_real_one_read_at_call_time(monkeypatch, omnivoice_not_on_mac):
-    monkeypatch.setattr(sys, "platform", MAC)
-    assert engine_policy.current_platform() == MAC and not engine_policy.is_offered("omnivoice")
-    monkeypatch.setattr(sys, "platform", WINDOWS)
-    assert engine_policy.current_platform() == WINDOWS and engine_policy.is_offered("omnivoice")
-
-
-@pytest.mark.parametrize("platform, where", [(MAC, "macOS"), (WINDOWS, "Windows")])
-def test_a_refusal_says_what_is_not_offered_that_nothing_happened_and_what_to_choose(platform, where):
-    """An engine key the app does not know (no removed engine's: those are named as removed, at the end of this file)."""
-    message = engine_policy.not_offered_message("piper", platform)
-    assert message.startswith(f"The voice engine 'piper' is not available in this app on {where}")
-    assert "nothing was started, installed or downloaded" in message
-    assert message.endswith("Choose a Microsoft Edge TTS, Kokoro or OmniVoice voice instead.")
+@pytest.mark.parametrize("key", UNKNOWN_KEYS, ids=repr)
+def test_an_unknown_engine_key_is_refused_as_given_and_never_raises_while_saying_so(key):
+    """Any key is accepted by the refusal itself (plan section 7.5: the policy tolerates an unregistered key); a removed
+    engine's is named as removed, at the end of this file."""
+    message = engine_policy.not_offered_message(key)
+    assert message == (f"The voice engine {key!r} is not part of this app, so nothing was started, installed or "
+                       "downloaded. Choose a Microsoft Edge TTS, Kokoro or OmniVoice voice instead.")
     with pytest.raises(engine_policy.EngineNotOffered) as caught:
-        engine_policy.require_offered("piper", platform)
-    assert caught.value.engine == "piper" and str(caught.value) == message
+        engine_policy.require_offered(key)
+    assert caught.value.engine == str(key) and str(caught.value) == message
     for offered in engine_policy.ENGINES:
-        engine_policy.require_offered(offered, platform)  # nothing registered is refused on either platform
+        engine_policy.require_offered(offered)  # nothing registered is refused
 
 
-def test_a_registered_engine_a_platform_does_not_offer_is_refused_by_name(omnivoice_not_on_mac):
-    message = engine_policy.not_offered_message("omnivoice", MAC)
-    assert message == ("OmniVoice voices are not available in this app on macOS, so nothing was started, installed or "
-                       "downloaded. Choose a Microsoft Edge TTS or Kokoro voice instead.")
-    with pytest.raises(engine_policy.EngineNotOffered):
-        engine_policy.require_offered("omnivoice", MAC)
-    engine_policy.require_offered("omnivoice", WINDOWS)
+@pytest.mark.parametrize("component, engine, words", [
+    ("edge", "edge", "'edge' is not an optional component"),  # a registered engine that needs no install
+    ("piper", "piper", "'piper' is not an optional component"),
+    ("omnivoice-model", "omnivoice-model", "'omnivoice-model' is not an optional component"),
+    ("Kokoro", "Kokoro", "'Kokoro' is not an optional component"),
+])
+def test_component_membership_is_strict_and_never_read_as_an_engine(component, engine, words):
+    """Until P01-E ``require_component_offered`` fell back to reading an unrecognised component as an engine name, so
+    ``"edge"`` passed as an installable component. Now only a registered component passes."""
+    assert engine_policy.component_refusal_message(component) == words
+    with pytest.raises(engine_policy.EngineNotOffered) as caught:
+        engine_policy.require_component_offered(component)
+    assert caught.value.engine == engine and str(caught.value) == words
+    with pytest.raises(proto.ProtocolError) as refused:
+        proto.canonical_selection([component])
+    assert refused.value.code == proto.UNKNOWN_COMPONENT and str(refused.value).endswith(words)
+    for registered in proto.COMPONENTS:
+        engine_policy.require_component_offered(registered)
 
 
 # =========================================================================== #
 # The roster
 # =========================================================================== #
-@pytest.mark.parametrize("platform", [MAC, WINDOWS])
-def test_each_platform_offers_exactly_the_twenty_voices_in_registry_order(platform):
-    offered = vr.offered_voices(platform)
-    assert [(v.backend, v.voice_id, v.display_label) for v in offered] == ROSTER
-    assert offered == vr.VOICES and len({v.key for v in offered}) == 20
-    assert vr.offered_labels(platform) == [label for _b, _v, label in ROSTER] == vr.display_labels()
-    assert [sum(v.backend == b for v in offered) for b in ("edge", "kokoro", "omnivoice")] == [5, 9, 6]
+def test_the_app_offers_exactly_the_twenty_voices_in_registry_order():
+    assert [(v.backend, v.voice_id, v.display_label) for v in vr.VOICES] == ROSTER and len({v.key for v in vr.VOICES}) == 20
+    assert vr.display_labels() == [label for _b, _v, label in ROSTER]
+    assert [sum(v.backend == b for v in vr.VOICES) for b in ("edge", "kokoro", "omnivoice")] == [5, 9, 6]
+    assert not hasattr(vr, "offered_voices") and not hasattr(vr, "offered_labels"), "no per-platform filter is left"
+    for v in vr.VOICES:
+        assert vr.voice_refusal(*v.key) is None and vr.require_voice(*v.key) is v
 
 
-@pytest.mark.parametrize("platform", [MAC, WINDOWS])
-def test_the_engine_headings_are_only_the_offered_engines(platform):
-    headings = list(dict.fromkeys(v.group_label for v in vr.offered_voices(platform)))
+def test_the_engine_headings_are_only_the_offered_engines():
+    headings = list(dict.fromkeys(v.group_label for v in vr.VOICES))
     assert headings == HEADINGS
     assert not any(mentions_another_engine(h) for h in headings)
 
 
-def test_the_default_voice_is_steffan_and_offered_on_both_platforms():
+def test_the_default_voice_is_steffan():
     assert vr.DEFAULT_VOICE_KEY == ("edge", "en-US-SteffanNeural")
-    for platform in (MAC, WINDOWS):
-        assert vr.offered_labels(platform)[0] == vr.default_voice_label() == "Edge Male - Steffan (en-US)"
+    assert vr.display_labels()[0] == vr.default_voice_label() == "Edge Male - Steffan (en-US)"
 
 
-def test_a_default_voice_a_mac_would_not_offer_is_refused(monkeypatch, omnivoice_not_on_mac):
-    monkeypatch.setattr(vr, "DEFAULT_VOICE_KEY", ("omnivoice", "omnivoice-female-1"))
-    assert vr.registry_problems(vr.VOICES) == [
-        "the default voice omnivoice/omnivoice-female-1 is not offered on macOS; the default must be offered everywhere"]
+@pytest.mark.parametrize("default", [("omnivoice", "omnivoice-female-9"), ("qwen3", "qwen3-aiden"), ("piper", "x")])
+def test_a_default_voice_that_is_not_registered_is_refused(monkeypatch, default):
+    monkeypatch.setattr(vr, "DEFAULT_VOICE_KEY", default)
+    assert f"the default voice {default[0]}/{default[1]} is not registered" in vr.registry_problems(vr.VOICES)
     monkeypatch.setattr(vr, "DEFAULT_VOICE_KEY", ("edge", "en-US-SteffanNeural"))
     assert vr.registry_problems(vr.VOICES) == []
 
@@ -198,7 +211,7 @@ def test_a_default_voice_a_mac_would_not_offer_is_refused(monkeypatch, omnivoice
 @pytest.mark.parametrize("platform", [MAC, WINDOWS])
 def test_all_six_omnivoice_voices_are_offered_with_their_own_recordings(on_platform, platform):
     on_platform(platform)
-    omni = [v for v in vr.offered_voices(platform) if v.backend == "omnivoice"]
+    omni = [v for v in vr.VOICES if v.backend == "omnivoice"]
     assert [v.voice_id for v in omni] == [f"omnivoice-{n}" for n in
                                           ("female-1", "female-2", "male-1", "male-2", "male-3", "male-4")]
     assert len(vr.REFERENCE_RECORDINGS) == 6 and len(vr.VOICE_REFERENCES) == 6
@@ -317,7 +330,7 @@ def test_the_acquirer_refuses_a_removed_component_before_any_download(on_platfor
                                 disk_free=lambda root: pytest.fail("asked about disk"))
     with pytest.raises(osa.AcquisitionRefused) as caught:
         acquirer.acquire(plan, consent=None, progress=lambda event: None, cancel_check=lambda: False)
-    assert str(caught.value) == engine_policy.not_offered_message("chatterbox", platform)
+    assert str(caught.value) == engine_policy.not_offered_message("chatterbox")
     assert str(caught.value).startswith(RETIRED_ENGINES["chatterbox"][1])
     assert acquirer.openers == []
 
@@ -361,81 +374,18 @@ def test_the_dropdown_lists_exactly_the_twenty_voices(make_panel, on_platform, p
     assert panel.selected_voice_label.get() == "Edge Male - Steffan (en-US)"
 
 
-@pytest.mark.parametrize("voice", [OMNIVOICE_VOICES[0], OMNIVOICE_VOICES[-1]], ids=lambda v: v.voice_id)
-def test_a_restored_selection_naming_an_unoffered_engine_becomes_the_default_and_is_logged(
-        make_panel, on_platform, omnivoice_not_on_mac, voice):
-    on_platform(MAC)
-    panel = make_panel()
-    panel.selected_voice_label.set(voice.display_label)
-    panel._on_voice_selected()
-    assert panel.selected_voice_label.get() == vr.default_voice_label()
-    assert panel.voice_var.get() == "en-US-SteffanNeural"
-    assert panel.log.summary[-1] == (f'The voice "{voice.display_label}" is not available on macOS; the default voice, '
-                                     'Edge Male - Steffan (en-US), is selected instead.')
-    assert "Engine: Microsoft Edge TTS" in panel.backend_label_var.get()
-
-
-def test_on_windows_the_same_selection_is_kept(make_panel, on_platform, omnivoice_not_on_mac):
-    on_platform(WINDOWS)
+@pytest.mark.parametrize("platform", [MAC, WINDOWS])
+def test_a_selection_of_any_registered_voice_is_kept_on_every_platform(make_panel, on_platform, platform):
+    """macOS P4C replaced a restored selection of an engine a Mac did not offer with the default voice, and logged it;
+    v0.9.0 P01-E removed that substitution with the case (every registered voice is offered everywhere)."""
+    on_platform(platform)
     panel = make_panel(omnivoice_status=lambda voice_id: (True, ""))
-    label = vr.label_for("omnivoice", "omnivoice-female-1")
-    panel.selected_voice_label.set(label)
-    panel._on_voice_selected()
-    assert panel.selected_voice_label.get() == label and panel.voice_var.get() == "omnivoice-female-1"
-
-
-@pytest.mark.parametrize("voice", [OMNIVOICE_VOICES[0], OMNIVOICE_VOICES[-1]], ids=lambda v: v.voice_id)
-def test_start_refuses_an_unoffered_voice_before_anything_is_frozen_or_reserved(
-        make_panel, output_base, tmp_path, stubs, on_platform, monkeypatch, omnivoice_not_on_mac, voice):
-    from tkinter import messagebox
-
-    omni = OmniVoiceStub().install(monkeypatch)
-    warned = []
-    monkeypatch.setattr(messagebox, "showwarning", lambda title, message, **k: warned.append((title, message)))
-    on_platform(MAC)
-    panel, _chosen = direct_panel(make_panel, tmp_path, "one.txt", omnivoice_status=omni.status)
-    panel.selected_voice_label.set(voice.display_label)  # as if restored or imported: no selection event
-    assert accept(panel) == {}, "nothing was started"
-    assert warned == [("Voice unavailable", engine_policy.not_offered_message(voice.backend, MAC))]
-    assert omni.calls == [] and panel._snapshot is None
-    assert stubs.conversion_jobs == [] and stubs.kokoro_calls == [], "never switched to another engine"
-    assert not any(Path(output_base).rglob("*")), "no run folder was reserved"
-
-
-def test_a_frozen_run_that_reaches_the_worker_is_refused_before_the_engine_is_called(
-        make_panel, output_base, tmp_path, stubs, on_platform, monkeypatch, omnivoice_not_on_mac):
-    omni = OmniVoiceStub().install(monkeypatch)
-    on_platform(WINDOWS)
-    panel, _chosen = direct_panel(make_panel, tmp_path, "one.txt", omnivoice_status=omni.status)
-    panel.selected_voice_label.set(vr.label_for("omnivoice", "omnivoice-female-1"))
-    panel._on_voice_selected()
-    captured = accept(panel)
-    assert captured["params"]["backend"] == "omnivoice"
-    on_platform(MAC)  # the run reaches dispatch on a platform that does not offer it
-    params = finish(panel, captured)
-    assert omni.calls == [] and landed(params) == []
-    record = panel._result.failures.records[-1]
-    assert not record.retryable and record.technical_detail == (
-        "EngineNotOffered: " + engine_policy.not_offered_message("omnivoice", MAC))
-
-
-def test_retry_of_an_unoffered_engine_is_refused_and_starts_nothing(
-        make_panel, output_base, tmp_path, stubs, on_platform, monkeypatch, omnivoice_not_on_mac):
-    from tkinter import messagebox
-
-    omni = OmniVoiceStub(failing="bad").install(monkeypatch)
-    on_platform(WINDOWS)
-    panel, _chosen = direct_panel(make_panel, tmp_path, "bad.txt", omnivoice_status=omni.status)
-    panel.selected_voice_label.set(vr.label_for("omnivoice", "omnivoice-female-1"))
-    panel._on_voice_selected()
-    run_attempt(panel)
-    assert panel._result.has_retryable and len(omni.calls) == 1
-    warned = []
-    monkeypatch.setattr(messagebox, "showwarning", lambda title, message, **k: warned.append((title, message)))
-    on_platform(MAC)
-    assert accept(panel, panel.retry_failed) == {}
-    assert warned == [("Voice unavailable", engine_policy.not_offered_message("omnivoice", MAC))]
-    assert len(omni.calls) == 1, "the engine was not called again"
+    for voice in (OMNIVOICE_VOICES[0], OMNIVOICE_VOICES[-1], vr.voice_by_key("kokoro", "bm_daniel")):
+        logged_before = list(panel.log.summary)
+        panel.selected_voice_label.set(voice.display_label)
+        panel._on_voice_selected()
+        assert panel.selected_voice_label.get() == voice.display_label and panel.voice_var.get() == voice.voice_id
+        assert not [line for line in panel.log.summary[len(logged_before):] if "instead" in line], "nothing substituted"
 
 
 # =========================================================================== #
@@ -448,7 +398,8 @@ def test_samples_cover_the_twenty_voices_and_no_removed_one(on_platform, monkeyp
     on_platform(platform)
     assert [v.key for v in gvs._select([])] == [(b, v) for b, v, _l in ROSTER]
     for removed in ("chatterbox", "chatterbox-female-1", "qwen3"):
-        assert gvs._select([removed]) == [] and gvs._refused([removed]) == [], "no voice of a removed engine is left"
+        assert gvs._select([removed]) == [], "no voice of a removed engine is left"
+    assert not hasattr(gvs, "_refused"), "v0.9.0 P01-E: the NOT OFFERED path went with the per-platform roster"
     for flag in ("--chatterbox-eval", "--chatterbox-candidates"):  # v0.9.0 P01-D: the evaluation modes are gone
         monkeypatch.setattr(sys, "argv", ["generate_voice_samples.py", flag])
         with pytest.raises(SystemExit) as caught:
@@ -461,15 +412,26 @@ def test_samples_cover_the_twenty_voices_and_no_removed_one(on_platform, monkeyp
     assert "No voice matched: chatterbox" in capsys.readouterr().out
 
 
-def test_samples_refuse_an_engine_a_platform_does_not_offer(on_platform, omnivoice_not_on_mac):
+@pytest.mark.parametrize("platform", [MAC, WINDOWS])
+@pytest.mark.parametrize("backend, voice_id", [("kokoro", "af_nobody"), ("omnivoice", "omnivoice-female-9"),
+                                               ("edge", "en-GB-RyanNeural"), ("qwen3", "qwen3-aiden"), ("piper", "x")])
+def test_the_sample_dispatch_refuses_an_identity_that_is_not_a_registered_voice(
+        on_platform, monkeypatch, platform, backend, voice_id):
+    """The one dispatch the sample helper's modes share asks the registry before anything is imported or written."""
+    from dataclasses import replace
+
     from tts import generate_voice_samples as gvs
 
-    on_platform(MAC)
-    assert [v.key for v in gvs._refused(["omnivoice"])] == [v.key for v in OMNIVOICE_VOICES]
-    with pytest.raises(engine_policy.EngineNotOffered):
-        gvs._synthesize_for_voice(OMNIVOICE_VOICES[0], "Hi.", Path("never.mp3"))
-    on_platform(WINDOWS)
-    assert len(gvs._select([])) == 20 and gvs._refused(["omnivoice"]) == []
+    on_platform(platform)
+    for engine_module in ("tts.kokoro_synth", "tts.omnivoice_synth"):
+        monkeypatch.delitem(sys.modules, engine_module, raising=False)
+    fake = replace(vr.VOICES[0], backend=backend, voice_id=voice_id)
+    expected = (engine_policy.EngineNotOffered if backend not in engine_policy.ENGINES else vr.UnregisteredVoice)
+    with pytest.raises(expected) as caught:
+        gvs._synthesize_for_voice(fake, "Hi.", Path("never.mp3"))
+    assert str(caught.value) == vr.voice_refusal(backend, voice_id)
+    assert "tts.kokoro_synth" not in sys.modules and "tts.omnivoice_synth" not in sys.modules
+    assert not Path("never.mp3").exists()
 
 
 # =========================================================================== #
@@ -478,34 +440,31 @@ def test_samples_refuse_an_engine_a_platform_does_not_offer(on_platform, omnivoi
 def test_the_launcher_describes_only_the_offered_engines_and_keeps_all_six_tools():
     import launcher
 
-    mac = launcher.tts_description(MAC)
-    assert "Edge TTS" in mac and "Kokoro" in mac and "OmniVoice" in mac and not mentions_another_engine(mac)
-    assert launcher.tts_description(WINDOWS) == mac == (  # v0.9.0 P01-D: Windows no longer names Chatterbox
+    assert launcher.TTS_DESCRIPTION == (  # one line on every platform since v0.9.0 P01-E (P01-D made the two equal)
         "Convert PDF / TXT into a narrated MP3 using Edge TTS or the local Kokoro and OmniVoice voices.")
+    assert not hasattr(launcher, "tts_description") and not hasattr(launcher, "MAC_TTS_DESCRIPTION")
     assert [tool.key for tool in launcher.TOOLS] == ["tts", "m4b_converter", "mp3_tool", "m4b_maker", "cover",
                                                      "m4b_metadata"], "the five other tools are unchanged"
-    assert launcher.TOOLS[0].description == launcher.tts_description(sys.platform)
+    assert launcher.TOOLS[0].description == launcher.TTS_DESCRIPTION
 
 
-def test_maintenance_and_repair_wording_on_a_mac_names_no_unoffered_engine():
+def test_maintenance_and_repair_wording_is_one_text_that_names_no_removed_engine():
+    """v0.9.0 P01-E: the catalog and the repair confirmation are the same on every platform. Each item keeps the words
+    true on both: the environment item Windows' (the separately installed engines; a Mac's named OmniVoice alone), the
+    models item a Mac's (Kokoro's models are installed again through Install & Continue; Windows' still said they
+    "download again when needed", untrue since v0.7.0)."""
     from shared import maintenance, preferences_ui
 
-    mac = maintenance.catalog_for(MAC)
-    windows = maintenance.catalog_for(WINDOWS)
-    assert [a.asset_id for a in mac] == [a.asset_id for a in windows] == list(maintenance.ASSET_IDS)
-    for asset in mac:
+    assert [a.asset_id for a in maintenance.CATALOG] == list(maintenance.ASSET_IDS)
+    assert not hasattr(maintenance, "catalog_for") and not hasattr(maintenance, "MAC_WORDING")
+    for asset in maintenance.CATALOG:
         assert not mentions_another_engine(asset.consequence + asset.effect_line), asset.asset_id
-    assert [(a.relative_target, a.requires_post_exit, a.removes_target_itself, a.requires_engine_lease)
-            for a in mac] == [(a.relative_target, a.requires_post_exit, a.removes_target_itself,
-                               a.requires_engine_lease) for a in windows], "only the words differ"
-    assert "The separately installed voice engines are not part of this item" in windows[0].consequence
-    for asset in windows:  # v0.9.0 P01-C/P01-D: the removed engines are named nowhere in Windows' catalog either
-        assert not mentions_another_engine(asset.consequence + asset.effect_line), asset.asset_id
-    assert maintenance.CATALOG == maintenance.catalog_for(sys.platform)
-    assert not mentions_another_engine(preferences_ui.repair_confirm_text(MAC))
-    assert "voice models and the installed voice engines are kept" in preferences_ui.repair_confirm_text(WINDOWS)
-    assert not mentions_another_engine(preferences_ui.repair_confirm_text(WINDOWS))
-    assert preferences_ui.REPAIR_CONFIRM_TEXT == preferences_ui.repair_confirm_text(sys.platform)
+    assert "The separately installed voice engines are not part of this item" in maintenance.CATALOG[0].consequence
+    models = maintenance.asset("downloaded_models")
+    assert "Install & Continue" in models.consequence and "download again when needed" not in models.effect_line
+    assert "voice models and the installed voice engines are kept" in preferences_ui.REPAIR_CONFIRM_TEXT
+    assert not mentions_another_engine(preferences_ui.REPAIR_CONFIRM_TEXT)
+    assert not hasattr(preferences_ui, "repair_confirm_text")
 
 
 def test_no_setting_can_carry_a_voice_or_an_engine():
@@ -577,13 +536,13 @@ def sample_cli(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(gvs, "judge_final_artifact", lambda measured, chars: ([], {}))
 
     def synthesize(v, text, dest, log=print, **kwargs):
-        engine_policy.require_offered(v.backend)  # the real dispatch's guard, kept in front of the recorder
+        vr.require_voice(v.backend, v.voice_id)  # the real dispatch's guard, kept in front of the recorder
         cli.calls.append(("sample", v.key))
         Path(dest).parent.mkdir(parents=True, exist_ok=True)
         Path(dest).write_bytes(b"mp3")
 
     def production(v, sources, log, timeout_s):
-        engine_policy.require_offered(v.backend)  # Start's guard, as the real panel applies it
+        vr.require_voice(v.backend, v.voice_id)  # the worker's guard, as the real panel applies it
         cli.calls.append(("production", v.key))
         published = {}
         for source in sources:
@@ -607,91 +566,30 @@ def _cli_id(argv) -> str:
 #: What a report or a sample run prints only when it claims something was made.
 SUCCESS_WORDS = ("generated OK", "mechanically clean", "Done:", "Filtered to", "Manifest:")
 
-#: Explicit Mac requests naming voices a Mac does not offer, alone or beside offered ones, in each pattern-taking mode,
-#: on the hypothetical roster of ``omnivoice_not_on_mac`` (Chatterbox voices were the subject until v0.9.0 P01-D removed
-#: them; a pattern naming a removed voice names nothing, below). "Female 1" names OmniVoice - Female 1 only.
-MAC_REFUSED_REQUESTS = [
+#: Requests naming voices, alone or together, in each pattern-taking mode, and each mode's no-pattern default (every
+#: voice). Since v0.9.0 P01-E each runs every voice it names on either platform (until then a Mac refused the voices
+#: of an engine it did not offer -- held on a hypothetical roster after P01-D -- with "NOT OFFERED").
+REQUESTS = [
     ("--quality-suite", "omnivoice"),
-    ("--quality-suite", "omnivoice-female-1"),
-    ("--final-acceptance", "omnivoice"),
-    ("--final-acceptance", "omnivoice-male-2"),
-    ("omnivoice",),
-    ("omnivoice-female-2",),
-    ("--quality-suite", "omnivoice", "kokoro"),
-    ("--final-acceptance", "Steffan", "omnivoice-male-1"),
-    ("omnivoice", "Steffan"),
-    ("Steffan", "omnivoice-female-1"),
-    ("Female 1",),
-    ("--quality-suite", "Female 1"),
-]
-
-
-@pytest.mark.parametrize("argv", MAC_REFUSED_REQUESTS, ids=_cli_id)
-def test_a_mac_request_naming_an_unoffered_voice_fails_before_anything_runs_or_is_written(
-        sample_cli, on_platform, omnivoice_not_on_mac, argv):
-    """The independent review's finding: such a request selected nothing (or only its offered part) and reported
-    success -- "0/0 OK", exit 0 -- or wrote a manifest. Now it is refused whole, with every refused voice named."""
-    on_platform(MAC)
-    patterns = [a for a in argv if not a.startswith("--")]
-
-    status = sample_cli.main(*argv)
-
-    out = sample_cli.out()
-    assert status == 2, out
-    assert sample_cli.calls == [], "nothing was synthesised, not even the offered part of a mixed request"
-    assert sample_cli.written() == [], "no folder, manifest, input or output was written"
-    refused = [v for v in OMNIVOICE_VOICES if v.key in _named_by(patterns)]
-    assert refused
-    for v in refused:
-        assert f"NOT OFFERED {v.display_label}: {engine_policy.not_offered_message(v.backend, MAC)}" in out
-    assert "Nothing was synthesised or written" in out
-    assert not any(word in out for word in SUCCESS_WORDS), out
-
-
-#: Mac requests for offered voices only, and each mode's no-pattern default (every offered voice).
-MAC_OFFERED_REQUESTS = [
     ("--quality-suite", "kokoro"),
     ("--quality-suite", "omnivoice-female-1", "Steffan"),
+    ("--final-acceptance", "omnivoice"),
     ("--final-acceptance", "omnivoice-male-1"),
-    ("--final-acceptance", "edge"),
-    ("omnivoice", "kokoro"),
+    ("--final-acceptance", "edge", "omnivoice"),
+    ("--quality-suite", "omnivoice", "kokoro"),
+    ("omnivoice", "Steffan"),
     ("OmniVoice - Female 1",),
+    ("Female 1",),
     ("--quality-suite",),
     ("--final-acceptance",),
     (),
 ]
 
 
-@pytest.mark.parametrize("argv", MAC_OFFERED_REQUESTS, ids=_cli_id)
-def test_a_mac_request_for_offered_voices_runs_exactly_them(sample_cli, on_platform, argv):
-    on_platform(MAC)
-    patterns = [a for a in argv if not a.startswith("--")]
-    mac_voices = [v for v in vr.VOICES if v.backend in engine_policy.MACOS_ENGINES]
-
-    assert sample_cli.main(*argv) == 0
-
-    expected = _named_by(patterns, mac_voices) if patterns else [v.key for v in mac_voices]
-    assert sample_cli.voices() == expected
-    assert "NOT OFFERED" not in sample_cli.out()
-
-
-#: The same kind of requests on Windows, where every engine is offered: each runs every voice it names, as released.
-WINDOWS_REQUESTS = [
-    ("--quality-suite", "omnivoice"),
-    ("--final-acceptance", "omnivoice"),
-    ("--final-acceptance", "kokoro"),
-    ("--quality-suite", "omnivoice", "kokoro"),
-    ("--final-acceptance", "edge", "omnivoice"),
-    ("omnivoice", "Steffan"),
-    ("Female 1",),
-    ("--quality-suite",),
-    (),
-]
-
-
-@pytest.mark.parametrize("argv", WINDOWS_REQUESTS, ids=_cli_id)
-def test_on_windows_the_same_requests_run_every_voice_they_name(sample_cli, on_platform, argv):
-    on_platform(WINDOWS)
+@pytest.mark.parametrize("platform", [MAC, WINDOWS])
+@pytest.mark.parametrize("argv", REQUESTS, ids=_cli_id)
+def test_a_request_runs_exactly_the_voices_it_names_on_every_platform(sample_cli, on_platform, platform, argv):
+    on_platform(platform)
     patterns = [a for a in argv if not a.startswith("--")]
 
     assert sample_cli.main(*argv) == 0
@@ -718,15 +616,13 @@ def test_a_pattern_that_names_no_voice_fails_and_writes_nothing(sample_cli, on_p
     assert not any(word in out for word in SUCCESS_WORDS), out
 
 
-def test_the_runners_themselves_refuse_an_unoffered_or_empty_selection_and_write_nothing(
-        sample_cli, on_platform, omnivoice_not_on_mac):
+@pytest.mark.parametrize("platform", [MAC, WINDOWS])
+def test_the_runners_themselves_refuse_an_empty_selection_and_write_nothing(sample_cli, on_platform, platform):
     """The same check guards the two runners for any other caller: nothing runs, no manifest is (re)written."""
     gvs = sample_cli.gvs
-    on_platform(MAC)
+    on_platform(platform)
     quiet = []
-    assert gvs.run_quality_suite(["omnivoice", "kokoro"], log=quiet.append) == []
     assert gvs.run_quality_suite(["no-such-voice"], log=quiet.append) == []
-    assert gvs.run_final_acceptance(["omnivoice-female-1"], log=quiet.append) == ([], [])
     assert gvs.run_final_acceptance(["qwen3"], log=quiet.append) == ([], [])
     assert gvs.run_final_acceptance(["chatterbox-female-1"], log=quiet.append) == ([], [])
     assert gvs.run_final_acceptance(["no-such-voice"], log=quiet.append) == ([], [])
@@ -812,11 +708,11 @@ def _uncheckable_lock(monkeypatch, folder: str, name: str) -> None:
 
 
 #: (lock folder, lock, the lease's own refusal, the repair log's words, the cleanup log's words). ``setup.lock`` in
-#: ``files/runtime-data/qwen3`` is the install lock every voice of a copy shares (the folder name is historical; v0.9.0
-#: P01-C took the Qwen3 engine's own locks out of the lease, so this was ported from Qwen3's uncheckable
-#: ``inference.lock`` to the common lock, and OmniVoice's own lock is checked the same way).
+#: ``files/runtime-data/locks`` (v0.9.0 P01-E; ``files/runtime-data/qwen3`` until then) is the install lock every voice of
+#: a copy shares (v0.9.0 P01-C took the Qwen3 engine's own locks out of the lease, so this was ported from Qwen3's
+#: uncheckable ``inference.lock`` to the common lock, and OmniVoice's own lock is checked the same way).
 UNCHECKABLE = [
-    ("qwen3", "setup.lock", "SHARED_UNAVAILABLE_MESSAGE", "Voices of this copy are being installed or repaired",
+    ("locks", "setup.lock", "SHARED_UNAVAILABLE_MESSAGE", "Voices of this copy are being installed or repaired",
      "voices of this copy are being installed or repaired"),
     ("omnivoice", "inference.lock", "OMNIVOICE_UNAVAILABLE_MESSAGE",
      "The OmniVoice voice engine of this copy is in use", "the OmniVoice voices of this copy are in use or uncheckable"),
@@ -849,8 +745,7 @@ def test_a_repair_or_cleanup_that_cannot_check_the_locks_names_no_unoffered_or_r
     assert repair[1] == f"Not repaired. {lease}"
     assert "Nothing was changed" in repair[1] and "Permission denied" in repair[1]
     assert repair_words in repair_log
-    assert cleanup[1] == maintenance.engine_uncheckable_problem(MAC) == maintenance.engine_uncheckable_problem(
-        WINDOWS) == ("The cleanup helper could not check whether the OmniVoice voices are in use, so this item was "
+    assert cleanup[1] == maintenance.engine_uncheckable_problem() == ("The cleanup helper could not check whether the OmniVoice voices are in use, so this item was "
                      "left alone. Nothing in it was removed.")
     assert cleanup_words in cleanup_log
 
@@ -918,31 +813,44 @@ def test_a_kokoro_install_refused_by_another_install_names_no_engine(on_platform
 
 
 # =========================================================================== #
-# v0.9.0 P01-C and P01-D: the removed Qwen3-TTS and Chatterbox Turbo voices (plan §7.5). Refused, named as removed, never
-# substituted. Table-driven: RETIRED is voice_registry.RETIRED_VOICES (14), RETIRED_ENGINES both engines.
+# Plan section 7.5: the removed Qwen3-TTS and Chatterbox Turbo voices (P01-C, P01-D) and, since P01-E, every identity that
+# is not a registered voice. Refused, removed ones named as removed, never substituted. Table-driven: RETIRED is
+# voice_registry.RETIRED_VOICES (14), RETIRED_ENGINES both engines, INVALID_RUNS every kind of invalid identity.
 # =========================================================================== #
 RETIRED_LABELS = [label for _key, label in RETIRED]
+#: Labels that name no voice and never did: a near miss of a registered label, another engine's style, an empty one.
+UNKNOWN_LABELS = ["OmniVoice - Female 9", "Kokoro Male - Daniel (en-US)", "Edge Male - Ryan (en-GB)", "edge male - steffan (en-us)", ""]
 #: One removed voice of each removed engine, as a frozen run of an earlier version would name it.
 REMOVED_RUNS = [("qwen3", "qwen3-female-1"), ("chatterbox", "chatterbox-female-1")]
+#: Frozen identities that are not registered voices: removed engines, an unknown engine, and unknown voice ids of each
+#: registered engine (a known engine alone does not make a voice id valid) -- among them another engine's voice id.
+INVALID_RUNS = REMOVED_RUNS + [("piper", "en_US-amy"), ("kokoro", "af_nobody"), ("kokoro", "en-US-SteffanNeural"),
+                               ("omnivoice", "omnivoice-female-9"), ("edge", "en-GB-RyanNeural"), ("edge", "af_heart")]
 
 
-@pytest.mark.parametrize("platform", [MAC, WINDOWS])
+def refusal_detail(backend: str, voice_id: str) -> str:
+    """How a refused frozen identity settles: the refusal's type and the registry's own sentence."""
+    kind = "EngineNotOffered" if backend not in engine_policy.ENGINES else "UnregisteredVoice"
+    return f"{kind}: {vr.voice_refusal(backend, voice_id)}"
+
+
 @pytest.mark.parametrize("engine", sorted(RETIRED_ENGINES))
-def test_the_removed_engine_is_offered_nowhere_and_its_refusal_says_it_was_removed(platform, engine):
+def test_the_removed_engine_is_offered_nowhere_and_its_refusal_says_it_was_removed(engine):
     components, start = RETIRED_ENGINES[engine]
     assert engine_policy.is_retired(engine) and not engine_policy.is_retired("omnivoice")
-    assert not engine_policy.is_offered(engine, platform) and engine not in engine_policy.offered_engines(platform)
-    message = engine_policy.not_offered_message(engine, platform)
+    assert not engine_policy.is_offered(engine) and engine not in engine_policy.ENGINES
+    message = engine_policy.not_offered_message(engine)
     assert message.startswith(start)
     assert "nothing was started, installed or downloaded" in message
-    assert message.endswith(f"Choose a {engine_policy.offered_engine_list_text(platform)} voice instead.")
+    assert message.endswith(f"Choose a {engine_policy.offered_engine_list_text()} voice instead.")
     with pytest.raises(engine_policy.EngineNotOffered) as caught:
-        engine_policy.require_offered(engine, platform)
+        engine_policy.require_offered(engine)
     assert caught.value.engine == engine and str(caught.value) == message
     for retired_component in components:
-        assert not engine_policy.component_offered(retired_component, platform)
+        assert not engine_policy.component_offered(retired_component)
+        assert engine_policy.component_refusal_message(retired_component) == message
         with pytest.raises(engine_policy.EngineNotOffered) as caught:
-            engine_policy.require_component_offered(retired_component, platform)
+            engine_policy.require_component_offered(retired_component)
         assert caught.value.engine == engine and str(caught.value) == message
 
 
@@ -952,6 +860,32 @@ def test_the_retired_engine_table_covers_every_removed_voice_and_component():
     assert len(RETIRED) == 14
     assert {c for components, _start in RETIRED_ENGINES.values() for c in components} == set(
         engine_policy.RETIRED_COMPONENT_ENGINES)
+
+
+@pytest.mark.parametrize("key, label", RETIRED, ids=[label for _k, label in RETIRED])
+def test_each_removed_identity_is_refused_by_the_registry_in_its_engine_s_words(key, label):
+    backend, voice_id = key
+    assert vr.voice_refusal(backend, voice_id) == engine_policy.not_offered_message(backend)
+    with pytest.raises(engine_policy.EngineNotOffered):
+        vr.require_voice(backend, voice_id)
+    assert vr.get_voice(label) is None and "removed in v0.9.0" in vr.unavailable_voice_message(label)
+
+
+@pytest.mark.parametrize("backend, voice_id", INVALID_RUNS)
+def test_an_identity_that_is_not_a_registered_voice_is_refused_and_says_what_it_is(backend, voice_id):
+    message = vr.voice_refusal(backend, voice_id)
+    assert message is not None and "nothing was started, installed or downloaded" in message
+    if engine_policy.is_retired(backend):
+        assert message == engine_policy.not_offered_message(backend) and "removed in v0.9.0" in message
+    elif backend not in engine_policy.ENGINES:
+        assert message.startswith(f"The voice engine {backend!r} is not part of this app")
+    else:
+        assert message.startswith(f"The voice {voice_id!r} is not one of this app's "
+                                  f"{engine_policy.ENGINE_NAMES[backend]} voices")
+    expected = engine_policy.EngineNotOffered if backend not in engine_policy.ENGINES else vr.UnregisteredVoice
+    with pytest.raises(expected) as caught:
+        vr.require_voice(backend, voice_id)
+    assert str(caught.value) == message
 
 
 @pytest.mark.parametrize("engine", sorted(RETIRED_ENGINES))
@@ -966,9 +900,13 @@ def test_a_setup_request_naming_a_removed_component_is_refused_as_removed(world,
                 request()
             assert caught.value.code == proto.UNKNOWN_COMPONENT
             assert engine_policy.not_offered_message(engine) in str(caught.value)
-    with pytest.raises(proto.ProtocolError) as caught:
-        proto.canonical_selection(["piper"])
-    assert caught.value.code == proto.UNKNOWN_COMPONENT and "is not an optional component" in str(caught.value)
+    for not_a_component in ("piper", "edge"):  # unknown, and a registered engine that needs no install
+        for request in (lambda: proto.canonical_selection([proto.KOKORO, not_a_component]),
+                        lambda: osu.estimate([not_a_component]), lambda: osu.plan([not_a_component])):
+            with pytest.raises(proto.ProtocolError) as caught:
+                request()
+            assert caught.value.code == proto.UNKNOWN_COMPONENT
+            assert f"{not_a_component!r} is not an optional component" in str(caught.value)
 
 
 @pytest.mark.parametrize("platform", [MAC, WINDOWS])
@@ -982,8 +920,8 @@ def test_a_new_session_still_starts_on_steffan(make_panel, on_platform, platform
 
 
 @pytest.mark.parametrize("platform", [MAC, WINDOWS])
-@pytest.mark.parametrize("label", RETIRED_LABELS)
-def test_selecting_a_removed_voice_substitutes_nothing(make_panel, on_platform, platform, label):
+@pytest.mark.parametrize("label", RETIRED_LABELS + UNKNOWN_LABELS)
+def test_selecting_a_removed_or_unknown_voice_substitutes_nothing(make_panel, on_platform, platform, label):
     on_platform(platform)
     panel = make_panel()
     voice_before, engine_before = panel.voice_var.get(), panel.backend_label_var.get()
@@ -996,8 +934,8 @@ def test_selecting_a_removed_voice_substitutes_nothing(make_panel, on_platform, 
 
 
 @pytest.mark.parametrize("platform", [MAC, WINDOWS])
-@pytest.mark.parametrize("label", RETIRED_LABELS)
-def test_start_with_a_removed_voice_is_refused_naming_it_and_nothing_runs(
+@pytest.mark.parametrize("label", RETIRED_LABELS + UNKNOWN_LABELS)
+def test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs(
         make_panel, output_base, tmp_path, stubs, on_platform, monkeypatch, platform, label):
     from tkinter import messagebox
 
@@ -1009,12 +947,15 @@ def test_start_with_a_removed_voice_is_refused_naming_it_and_nothing_runs(
     on_platform(platform)
     panel, _chosen = direct_panel(make_panel, tmp_path, "one.txt", omnivoice_status=omni.status,
                                   installable=lambda *a: pytest.fail("an install was offered for a removed voice"))
-    panel.selected_voice_label.set(label)  # as if restored or typed: the removed voice's own label
+    panel.selected_voice_label.set(label)  # as if restored or typed: a removed voice's own label, or no voice's
     panel._on_voice_selected()
     assert accept(panel) == {}, "nothing was started"
     message = vr.unavailable_voice_message(label)
     assert warned == [("Voice not recognised", message)]
-    assert f'"{label}"' in message and "removed in v0.9.0" in message
+    if label in RETIRED_LABELS:
+        assert f'"{label}"' in message and "removed in v0.9.0" in message
+    else:
+        assert message == "The selected voice is not in the voice list. Choose a voice, then start again."
     assert panel._snapshot is None, "no snapshot was frozen"
     assert not any(Path(output_base).rglob("*")), "no run folder was reserved"
     assert omni.calls == [] and stubs.conversion_jobs == [] and stubs.kokoro_calls == []
@@ -1022,8 +963,8 @@ def test_start_with_a_removed_voice_is_refused_naming_it_and_nothing_runs(
 
 
 def _as_a_removed_engines_run(snapshot, backend: str, voice_id: str) -> None:
-    """Make *snapshot* the frozen run of a removed voice (as a result settled by an earlier version would be). Only the
-    frozen backend and voice id change; everything else is the real run's."""
+    """Make *snapshot* the frozen run of an identity that is not a registered voice (a removed voice, as a result
+    settled by an earlier version would be, or an unknown one). Only the frozen backend and voice id change."""
     from shared import job_control
 
     options = dict(snapshot.tool_options)
@@ -1031,13 +972,16 @@ def _as_a_removed_engines_run(snapshot, backend: str, voice_id: str) -> None:
     object.__setattr__(snapshot, "tool_options", job_control.freeze_options(options))
 
 
-@pytest.mark.parametrize("backend, voice_id", REMOVED_RUNS)
-def test_retry_failed_of_a_removed_engines_run_is_refused_as_removed_and_starts_nothing(
-        make_panel, output_base, tmp_path, stubs, on_platform, monkeypatch, backend, voice_id):
+@pytest.mark.parametrize("platform", [MAC, WINDOWS])
+@pytest.mark.parametrize("backend, voice_id", INVALID_RUNS)
+def test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing(
+        make_panel, output_base, tmp_path, stubs, on_platform, monkeypatch, platform, backend, voice_id):
+    """Until v0.9.0 P01-E Retry asked only whether the frozen *engine* was offered, so an unknown voice id of a
+    registered engine (``("kokoro", "af_nobody")``) was retried. Now the registry's check refuses it before anything."""
     from tkinter import messagebox
 
     omni = OmniVoiceStub(failing="bad").install(monkeypatch)
-    on_platform(WINDOWS)
+    on_platform(platform)
     panel, _chosen = direct_panel(make_panel, tmp_path, "bad.txt", omnivoice_status=omni.status)
     panel.selected_voice_label.set("OmniVoice - Female 1")
     panel._on_voice_selected()
@@ -1046,10 +990,17 @@ def test_retry_failed_of_a_removed_engines_run_is_refused_as_removed_and_starts_
     _as_a_removed_engines_run(panel._result.snapshot, backend, voice_id)
     warned = []
     monkeypatch.setattr(messagebox, "showwarning", lambda title, message, **k: warned.append((title, message)))
+    monkeypatch.setattr(panel_module.output_paths, "reserve_run_directory",
+                        lambda *a, **k: pytest.fail("a refused retry reserved a directory"))
+    selected_before = panel.selected_voice_label.get()
     assert accept(panel, panel.retry_failed) == {}
-    assert warned == [("Voice unavailable", engine_policy.not_offered_message(backend))]
-    assert warned[0][1].startswith(RETIRED_ENGINES[backend][1])
-    assert len(omni.calls) == 1 and stubs.conversion_jobs == [], "no engine was called again, Edge included"
+    assert warned == [("Voice unavailable", vr.voice_refusal(backend, voice_id))]
+    if engine_policy.is_retired(backend):
+        assert warned[0][1] == engine_policy.not_offered_message(backend)
+        assert warned[0][1].startswith(RETIRED_ENGINES[backend][1])
+    assert len(omni.calls) == 1 and stubs.conversion_jobs == [] and stubs.kokoro_calls == [], "no engine was called"
+    assert panel.selected_voice_label.get() == selected_before, "the selection was not changed"
+    assert panel._result.has_retryable, "the settled run and its Retry Failed are as they were"
 
 
 def _frozen_omnivoice_run(make_panel, tmp_path, monkeypatch, backend: str, voice_id: str):
@@ -1059,33 +1010,73 @@ def _frozen_omnivoice_run(make_panel, tmp_path, monkeypatch, backend: str, voice
     panel._on_voice_selected()
     captured = accept(panel)
     assert captured["params"]["backend"] == "omnivoice"
-    captured["params"].update(backend=backend, voice_id=voice_id)  # a frozen run of a removed voice
+    captured["params"].update(backend=backend, voice_id=voice_id)  # a frozen run of an invalid identity
     return panel, captured, omni
 
 
-@pytest.mark.parametrize("backend, voice_id", REMOVED_RUNS)
-def test_a_removed_engines_frozen_run_is_a_job_failure_before_any_item_converts(
-        make_panel, output_base, tmp_path, stubs, on_platform, monkeypatch, backend, voice_id):
-    on_platform(WINDOWS)
+@pytest.mark.parametrize("platform", [MAC, WINDOWS])
+@pytest.mark.parametrize("backend, voice_id", INVALID_RUNS)
+def test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts(
+        make_panel, output_base, tmp_path, stubs, on_platform, monkeypatch, platform, backend, voice_id):
+    """The worker asks the registry once more before any engine module is imported: a removed or unknown engine, or a
+    voice id its engine does not have (an Edge or Kokoro id, not only another engine's), converts and publishes
+    nothing, and never falls through to Edge or any other engine."""
+    on_platform(platform)
     panel, captured, omni = _frozen_omnivoice_run(make_panel, tmp_path, monkeypatch, backend, voice_id)
     params = finish(panel, captured)
     assert omni.calls == [] and stubs.conversion_jobs == [] and stubs.kokoro_calls == [], "no Edge fall-through"
     assert landed(params) == []
     record = panel._result.failures.records[-1]
     assert not record.retryable
-    assert record.technical_detail == "EngineNotOffered: " + engine_policy.not_offered_message(backend)
+    assert record.technical_detail == refusal_detail(backend, voice_id)
 
 
-@pytest.mark.parametrize("backend, voice_id", REMOVED_RUNS)
+@pytest.mark.parametrize("backend, voice_id", [run for run in INVALID_RUNS if run[0] not in engine_policy.ENGINES])
 def test_the_worker_dispatch_refuses_a_backend_that_is_not_registered_rather_than_taking_the_edge_route(
         make_panel, output_base, tmp_path, stubs, on_platform, monkeypatch, backend, voice_id):
     """Behind ``_RunContext.execute``'s own refusal: with that check disarmed, the per-item dispatch still raises
-    ``EngineNotOffered`` for the removed backend and never reaches an Edge (or any other) engine."""
+    ``EngineNotOffered`` for a backend that is not registered and never reaches an Edge (or any other) engine. (An
+    unknown voice id of a registered engine is refused by that engine itself too: Kokoro loads only an approved voice
+    file, ``model_assets.kokoro_voice_path``; OmniVoice only a registered voice, ``omnivoice_runtime.get_voice``.)"""
     on_platform(WINDOWS)
     panel, captured, omni = _frozen_omnivoice_run(make_panel, tmp_path, monkeypatch, backend, voice_id)
-    monkeypatch.setattr(engine_policy, "require_offered", lambda *a, **k: None)
+    monkeypatch.setattr(panel_module, "require_voice", lambda *a, **k: None)
     params = finish(panel, captured)
     assert omni.calls == [] and stubs.conversion_jobs == [] and stubs.kokoro_calls == [], "no Edge fall-through"
     assert landed(params) == []
     details = [r.technical_detail for r in panel._result.failures.records]
     assert details and all(d == "EngineNotOffered: " + engine_policy.not_offered_message(backend) for d in details)
+
+
+@pytest.mark.parametrize("platform", [MAC, WINDOWS])
+@pytest.mark.parametrize("backend, voice_id", INVALID_RUNS)
+def test_model_status_and_install_and_continue_never_call_an_invalid_identity_installed_or_installable(
+        on_platform, monkeypatch, platform, backend, voice_id):
+    """Until v0.9.0 P01-E ``voice_install.models_status`` answered ``(True, "")`` for every backend but Kokoro, a
+    retired or unknown one included. Now it answers the registry's refusal first, without looking at any file."""
+    from tts import model_assets
+
+    on_platform(platform)
+    monkeypatch.setattr(model_assets, "assess", lambda *a, **k: pytest.fail("a model file was looked at"))
+    assert voice_install.models_status(backend, voice_id) == (False, vr.voice_refusal(backend, voice_id))
+    assert voice_install.component_for(backend, voice_id) is None
+    assert voice_install.installable(backend, voice_id, f"x {voice_install.NOT_INSTALLED} y") is None
+
+
+@pytest.mark.parametrize("platform", [MAC, WINDOWS])
+def test_model_status_of_registered_voices_is_unchanged(on_platform, monkeypatch, platform):
+    """Edge loads no local model; OmniVoice's answer is its own runtime's; Kokoro's is checked as before (its own tests
+    are ``test_voice_install_models_status.py``)."""
+    from tts import omnivoice_runtime as ov
+
+    on_platform(platform)
+    asked = []
+    monkeypatch.setattr(ov, "voice_availability", lambda voice_id: (asked.append(voice_id), (False, "no GPU"))[1])
+    for v in vr.VOICES:
+        if v.backend == "edge":
+            assert voice_install.models_status(*v.key) == (True, "")
+            assert voice_install.component_for(*v.key) is None
+    assert voice_install.models_status("omnivoice", "omnivoice-male-2") == (False, "no GPU")
+    assert asked == ["omnivoice-male-2"]
+    assert voice_install.component_for("omnivoice", "omnivoice-male-2") == proto.OMNIVOICE
+    assert voice_install.component_for("kokoro", "bm_daniel") == proto.KOKORO

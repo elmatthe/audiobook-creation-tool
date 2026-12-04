@@ -420,12 +420,11 @@ def test_repair_app_environment_schedules_the_launchers_repair_and_removes_nothi
     assert dialog.button_repair is not dialog.button_cleanup
     assert dialog.repair_environment() is True
     assert calls and calls[0][0] == preferences_ui.REPAIR_CONFIRM_TITLE
-    # The running platform's words: Windows' name the installed voice engines it keeps (v0.9.0 P01-C; they named the
-    # Qwen3 engine before); a Mac's (P4C) the OmniVoice engine.
+    # One text on every platform since v0.9.0 P01-E: it names the installed voice engines it keeps (v0.9.0 P01-C; it
+    # named the Qwen3 engine before, and a Mac's own text, P4C, named OmniVoice alone).
     assert calls[0][1] == preferences_ui.REPAIR_CONFIRM_TEXT and "Setup_and_Run-audiobook-creation-tool" in calls[0][1]
-    assert "the installed voice engines are kept" in preferences_ui.repair_confirm_text("win32")
-    assert "Qwen3" not in preferences_ui.repair_confirm_text("win32")
-    assert "OmniVoice voice engine are kept" in preferences_ui.repair_confirm_text("darwin")
+    assert "the installed voice engines are kept" in preferences_ui.REPAIR_CONFIRM_TEXT
+    assert "Qwen3" not in preferences_ui.REPAIR_CONFIRM_TEXT and "Chatterbox" not in preferences_ui.REPAIR_CONFIRM_TEXT
     assert venv_integrity.repair_requested(venv)
     after = sorted(p.relative_to(root).as_posix() for p in root.rglob("*"))
     assert after == sorted(before + [f".venv/{venv_integrity.REPAIR_REQUEST_NAME}"]), "nothing else changed"

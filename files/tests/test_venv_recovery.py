@@ -1854,6 +1854,7 @@ def _protected(env) -> dict[str, str]:
                               ("qwen3/transcript-selection.json", b'{"schema": 1, "voices": {}}'),
                               ("qwen3/cache/hf/blob", b"cache"),
                               ("qwen3/setup.lock", b""), ("qwen3/inference.lock", b""), ("qwen3/engine.lock", b""),
+                              ("locks/setup.lock", b""),
                               ("omnivoice/inference.lock", b""), ("omnivoice/engine.lock", b""),
                               ("settings.json", b"{}"),
                               ("logs/session.log", b"log")):
@@ -2399,7 +2400,7 @@ def _assert_nothing_changed(env, keepsake: Path, engine: dict) -> None:
 
 def test_the_repair_takes_the_lease_of_the_copy_whose_environment_it_is(env):
     assert el.EnvironmentLease(bootstrap.VENV_DIR.parent).root == env.tmp
-    assert setup_lock_dir(env.tmp) == env.tmp / "files" / "runtime-data" / "qwen3"  # setup.lock's historical folder
+    assert setup_lock_dir(env.tmp) == env.tmp / "files" / "runtime-data" / "locks"  # v0.9.0 P01-E (qwen3 until then)
     assert omnivoice_lock_dir(env.tmp) == env.tmp / "files" / "runtime-data" / "omnivoice"
 
 

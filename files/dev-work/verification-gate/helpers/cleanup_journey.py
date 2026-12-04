@@ -36,12 +36,13 @@ KEPT_EMPTY = ("files/bin/", "files/runtime-data/models/")
 #: pinned byte for byte (``pinned``); only what the application wrote may change.
 VOLATILE_PREFIXES = ("files/runtime-data/logs/", "files/runtime-data/maintenance/", "files/runtime-data/settings.json",
                      "files/runtime-data/ffmpeg-state.json")
-#: The copy's engine lease (``shared.engine_lease.EnvironmentLease``: the common setup.lock, still in the qwen3 folder until
-#: P01-E, then OmniVoice's two; v0.9.0 P01-C dropped the Qwen3 engine's own two). The real helper takes
+#: The copy's engine lease (``shared.engine_lease.EnvironmentLease``: the common setup.lock in files/runtime-data/locks since
+#: v0.9.0 P01-E (until then in the historical qwen3 folder), then OmniVoice's two; v0.9.0 P01-C dropped the Qwen3 engine's own
+#: two). The real helper takes
 #: it before it re-checks or removes ``.venv`` or the models (``cleanup_worker.hold_engine_still``, v0.7.0 P04C), so these appear in the
 #: copy as new, EMPTY files. Nothing else may appear, a lock with content is not a lock, and one that existed before is compared as
 #: any other entry. Pinned to the module's own names by files/tests/test_macos_p5_clear_downloaded_data.py.
-LEASE_LOCKS = ("files/runtime-data/qwen3/setup.lock",
+LEASE_LOCKS = ("files/runtime-data/locks/setup.lock",
                "files/runtime-data/omnivoice/inference.lock", "files/runtime-data/omnivoice/engine.lock")
 EMPTY_FILE = "sha256:" + hashlib.sha256(b"").hexdigest()
 #: The links the journey seeds inside the environment folder, each pointing at the sentinel outside the copy. Removing ``.venv``

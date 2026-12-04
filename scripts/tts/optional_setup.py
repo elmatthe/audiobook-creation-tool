@@ -591,27 +591,20 @@ def _writes(unit: Unit) -> bool:
     return any(figure.bytes is None or figure.bytes > 0 for figure in (unit.download, unit.disk, unit.temp))
 
 
-def _not_offered(component: str) -> tuple[str, str]:
-    """macOS P4C: the readiness of a component whose engine this platform does not offer (``shared.engine_policy``).
-    Unsupported, so nothing about it is checked, planned, consented, acquired or repaired."""
-    return UNSUPPORTED, engine_policy.not_offered_message(engine_policy.COMPONENT_ENGINES[component])
-
-
-def _mac_roster() -> bool:
-    """Whether the plan is worded for a Mac (macOS P4C). Asked of the platform itself since v0.9.0 P01-D: with Chatterbox
-    Turbo removed, Windows offers the same engines as a Mac, so comparing the two lists no longer tells them apart."""
+def _on_mac() -> bool:
+    """Whether the plan's hardware limits are a Mac's (macOS P4B/P4C): asked of the platform itself, which is what
+    differs (Apple Silicon versus an NVIDIA GPU), never of the engine lists, which are the same everywhere."""
     return engine_policy.current_platform() == engine_policy.MACOS
 
 
+#: Every platform's words for the app's own packages (one text since v0.9.0 P01-E: the two were already identical).
+BASE_PACKAGES_NOTE = ("The app's Python packages are installed whatever is chosen here. The sizes above for each choice "
+                      "are its voice engine and models on top of these packages: the Kokoro and OmniVoice engines have "
+                      "their own environments, installed only when chosen.")
+
+
 def _base_packages() -> dict:
-    if _mac_roster():
-        note = ("The app's Python packages are installed whatever is chosen here. The sizes above for each choice are "
-                "its voice engine and models on top of these packages: the Kokoro and OmniVoice engines have their "
-                "own environments, installed only when chosen.")
-    else:
-        note = ("The app's Python packages are installed whatever is chosen here. The sizes above for each choice are "
-                "its voice engine and models on top of these packages: the Kokoro and OmniVoice engines have their "
-                "own environments, installed only when chosen.")
+    note = BASE_PACKAGES_NOTE
     download, installed = base_package_figures()
     return {
         "download": download.to_json(),
@@ -632,7 +625,7 @@ def _hardware(facts: Facts, context: str) -> dict:
         "is_64bit": facts.is_64bit,
         "python": None if context == CONTEXT_PRE_VENV else ".".join(str(p) for p in facts.python[:2]),
         "gpu": gpu,
-        "limits": MAC_LIMITS if _mac_roster() else [
+        "limits": MAC_LIMITS if _on_mac() else [
             "Windows 10/11 x64 are qualification targets; other Windows builds and security policies are unproved.",
             "Kokoro needs the app's CPython 3.12, 64-bit (in its own environment).",
             "No speed is promised: Kokoro also runs on the CPU, more slowly.",
@@ -695,10 +688,8 @@ def estimate(components: Iterable[str], *, facts: Optional[Facts] = None) -> Pla
     facts = facts or Facts()
     selected = proto.canonical_selection(components)
     states: dict[str, tuple[str, str]] = {}
-    for name in selected:
-        if not engine_policy.component_offered(name):
-            states[name] = _not_offered(name)
-        elif name == OMNIVOICE and not ov.platform_supported():
+    for name in selected:  # canonical_selection accepts registered components only
+        if name == OMNIVOICE and not ov.platform_supported():
             states[name] = (UNSUPPORTED, ov.platform_reason())
         elif not facts.is_64bit:
             states[name] = (UNSUPPORTED, f"{proto.LABELS[name]} needs 64-bit Windows and Python")
@@ -714,15 +705,10 @@ def plan(components: Iterable[str], *, facts: Optional[Facts] = None) -> Plan:
     selected = proto.canonical_selection(components)
     states: dict[str, tuple[str, str]] = {}
     units: list[Unit] = []
-    # macOS P4C: a component this platform does not offer is unsupported before anything about it is looked at.
-    offered = engine_policy.offered_components(selected)
-    for name in selected:
-        if name not in offered:
-            states[name] = _not_offered(name)
     local_unsupported = _local_engine_unsupported(facts)
 
     for name in (KOKORO,):
-        if name not in offered:
+        if name not in selected:
             continue
         if local_unsupported:
             states[name] = (UNSUPPORTED, f"{proto.LABELS[name]} cannot run here: {local_unsupported}.")
@@ -738,7 +724,7 @@ def plan(components: Iterable[str], *, facts: Optional[Facts] = None) -> Plan:
             or next((u.note for u in own if u.state == readiness), "")
         states[name] = (readiness, reason)
 
-    if OMNIVOICE in offered:
+    if OMNIVOICE in selected:
         states[OMNIVOICE], own = _omnivoice_plan(facts)
         units.extend(own)
     return _assemble(CONTEXT_MAIN, selected, states, units, facts, upper_bound=False)

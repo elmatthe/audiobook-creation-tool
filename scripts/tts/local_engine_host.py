@@ -35,11 +35,12 @@ until the kernel says nothing is left), so nothing it left in that group outlive
 waiting for an unrelated timeout, and a pipe is never closed under a reader still blocked on it. A group that cannot be
 confirmed ended is reported: a Cancel then fails the file instead of claiming a clean stop.
 
-**Where.** :func:`isolation_enabled`: Kokoro runs in the worker on every platform since v0.8.2 Phase 5C -- its packages
-live only in its own environment ``.venv-engines/kokoro`` (``shared.kokoro_env``), whose interpreter runs the worker, so
-the app never imports Kokoro: D17 is superseded for it. (Chatterbox Turbo ran the same way from Phase 5D until v0.9.0
-P01-D removed it.) A worker that
-cannot have its engine's runtime-use lock refuses before it loads anything (:class:`EngineBusy`).
+**Where.** Kokoro, the one engine this host serves (:data:`ENGINE_NAMES`, from the engine registry), runs in the worker
+on every platform since v0.8.2 Phase 5C -- its packages live only in its own environment ``.venv-engines/kokoro``
+(``shared.kokoro_env``), whose interpreter runs the worker, so the app never imports Kokoro: D17 is superseded for it.
+(Chatterbox Turbo ran the same way from Phase 5D until v0.9.0 P01-D removed it; v0.9.0 P01-E removed the per-platform
+``isolation_enabled``/``WORKER_EVERYWHERE`` answer that no caller asked any more.) A worker that cannot have its engine's
+runtime-use lock refuses before it loads anything (:class:`EngineBusy`).
 
 **Windows (v0.8.2 Phase 5C).** There is no process group to signal: the worker is started the way every OmniVoice
 worker is (``shared.process_containment.spawn``, ``require_job=True``): suspended, placed in a Windows Job Object that
@@ -128,19 +129,6 @@ class WorkerError(RuntimeError):
         super().__init__(message)
         self.kind = kind
         self.type_name = type_name
-
-
-#: The engines whose inference runs in the worker on every platform, each from its own environment (v0.8.2 Phase 5C:
-#: Kokoro; Chatterbox Turbo too from Phase 5D until v0.9.0 P01-D removed it).
-WORKER_EVERYWHERE = frozenset({"kokoro"})
-
-
-def isolation_enabled(platform: Optional[str] = None, engine: Optional[str] = None) -> bool:
-    """True where local-engine inference runs in the preemptible worker: Kokoro (v0.8.2 Phase 5C) on every platform,
-    which supersedes D17 for it; any other local engine on macOS only (P01-E removes the now-dead branch)."""
-    if engine in WORKER_EVERYWHERE:
-        return True
-    return (sys.platform if platform is None else platform) == "darwin"
 
 
 def _on_windows() -> bool:
@@ -916,7 +904,7 @@ def cancel_retirement_pending(timeout: float) -> bool:
 def engine_selected(backend: str) -> None:
     """The panel's voice now belongs to ``backend``: a warm worker of another engine is released (off the caller's
     thread, so the panel never waits on it). A worker that is serving a run is left to it and released when the next
-    run that does not use it begins (:func:`host_for`). macOS only; nothing happens where there is no worker. A worker
+    run that does not use it begins (:func:`host_for`). Nothing happens where there is no worker. A worker
     that has already exited on its own is released too (v0.8.x P5-D-R1): its exit is no proof that what it left in its
     group has ended, so its group is ended before it is reaped -- now, not at the next run of its engine."""
     host = _HOST

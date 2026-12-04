@@ -15,8 +15,8 @@ own names, words, folders and records (``omnivoice_runtime``) and asks this one 
 * a ``PATH`` without other Python environments' folders (:func:`scrubbed_path`);
 * :class:`EngineUnavailable`, the one exception these raise.
 
-Standard library only (plus ``shared.subprocess_utils`` for the GPU query and ``shared.venv_layout`` for path
-comparison). It imports nothing heavy, downloads nothing and loads no model.
+Standard library only (plus ``shared.subprocess_utils`` for the GPU query, ``shared.venv_layout`` for path comparison
+and ``shared.engine_lease`` for the place of the setup lock). It imports nothing heavy, downloads nothing and loads no model.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
 
-from shared import venv_layout
+from shared import engine_lease, venv_layout
 
 
 class EngineUnavailable(RuntimeError):
@@ -61,9 +61,9 @@ def shown_path(folder: Path) -> str:
 
 def setup_lock_path() -> Path:
     """This copy's ``setup.lock``: every optional install or repair takes it, and so does a repair of the app's own
-    environment (``shared.engine_lease``). It stays where it has always been, ``files/runtime-data/qwen3/`` (the folder
-    the Qwen3 engine, removed in v0.9.0 P01-C, kept its own locks in); v0.9.0 P01-E re-homes it for every holder."""
-    return repo_root() / "files" / "runtime-data" / "qwen3" / "setup.lock"
+    environment (``shared.engine_lease``). ``files/runtime-data/locks/setup.lock`` since v0.9.0 P01-E, from the one
+    definition of that place (``engine_lease.setup_lock_dir``), so the lease and every install lock are the same file."""
+    return engine_lease.setup_lock_path(repo_root())
 
 
 # --------------------------------------------------------------------------- #

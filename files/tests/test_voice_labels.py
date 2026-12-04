@@ -548,12 +548,8 @@ def test_the_retired_table_is_exactly_the_fourteen_removed_voices():
 
 @pytest.mark.parametrize("key,label", list(zip(RETIRED_KEYS, RETIRED_LABELS)), ids=RETIRED_IDS)
 def test_a_removed_voice_resolves_to_nothing_and_is_named_as_removed(key, label):
-    from shared import engine_policy
-
     assert vr.get_voice(label) is None and vr.voice_by_key(*key) is None
     assert label not in vr.display_labels() and key not in [v.key for v in vr.VOICES]
-    for platform in (engine_policy.MACOS, "win32"):
-        assert label not in vr.offered_labels(platform)
     with pytest.raises(KeyError):
         vr.label_for(*key)
     assert vr.retired_voice_label(label=label) == label

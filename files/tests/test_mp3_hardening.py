@@ -27,6 +27,7 @@ Scenarios:
 from __future__ import annotations
 
 import ast
+import time
 from pathlib import Path
 
 import pytest
@@ -508,12 +509,18 @@ def test_a_failed_run_keeps_its_directory_and_a_later_run_never_reuses_it(
     assert later != first_dir and later.parent == first_dir.parent
     assert int(later.name.rsplit("-", 1)[1]) == int(first_dir.name.rsplit("-", 1)[1]) + 1
     # The first run can no longer be retried from the panel (it is not the
-    # last plan). Its folder stays, so its number is never reused, and nothing
-    # was published in it; since v0.7.2 (ACT72-019) the piece it kept for a
-    # retry goes when the later run replaces it, because no Retry Failed can
-    # reach it any more.
+    # last plan), and nothing was published in it; since v0.7.2 (ACT72-019)
+    # the piece it kept for a retry goes when the later run replaces it,
+    # because no Retry Failed can reach it any more. Since the v0.8.2
+    # application closeout (C, 2aadeaa, the released behaviour) its folder,
+    # now empty, is given back too (on a short-lived worker) -- after the later
+    # run had already taken the next number, which stays its own.
     assert panel.retry_failed() is False
-    assert first_dir.is_dir()
+    deadline = time.monotonic() + 10.0
+    while first_dir.exists() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert not first_dir.exists(), "released: empty, and no Retry Failed can use it"
+    assert later.is_dir() and panel.last_plan.run_directory == later
     assert not first_plan.books[0].tracks[0].staged.exists()
     assert not first_plan.work_root.exists()
     assert not first_plan.books[0].published_dir.exists()

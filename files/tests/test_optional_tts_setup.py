@@ -1335,7 +1335,10 @@ FORBIDDEN_PRE_VENV = ("subprocess", "socket", "ssl", "urllib.request", "http.cli
 # shared.chatterbox_env went with Chatterbox Turbo.
 # v0.8.2 Phase 9B-1U: shared.record_access (the one read of the installed-state records, through engine_env and
 # model_assets) imports only contextlib, contextvars, pathlib and typing: standard library only and process-free.
-ALLOWED_PROJECT = {"shared", "shared.engine_env", "shared.engine_policy", "shared.kokoro_env",
+#: v0.9.0 P01-E: ``shared.engine_lease`` too -- ``tts.runtime_support.setup_lock_path`` takes the setup lock's place from
+#: it, the one definition of ``files/runtime-data/locks``; standard library only (and ``shared.venv_layout``), as the
+#: bootstrap that runs it before any environment exists requires, and still held to FORBIDDEN_PRE_VENV here.
+ALLOWED_PROJECT = {"shared", "shared.engine_env", "shared.engine_lease", "shared.engine_policy", "shared.kokoro_env",
                    "shared.optional_setup_protocol", "shared.record_access",
                    "shared.spacy_store", "shared.uv_runner", "shared.venv_integrity", "shared.venv_layout", "tts",
                    "tts.clone_references", "tts.engines", "tts.engines.registry", "tts.model_assets",

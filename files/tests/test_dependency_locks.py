@@ -61,7 +61,7 @@ def test_the_qualified_sets_are_exactly_the_remaining_projects_on_their_platform
     both, each engine on its registry platforms -- and no removed engine's set is left (Chatterbox Turbo's went)."""
     expected = {("base", platform) for platform in PLATFORMS} | {
         (d.key, platform) for d in registry.DEFINITIONS if d.placement == registry.PLACEMENT_ENGINE
-        for platform in d.platforms}
+        for platform in registry.PLATFORMS}
     assert set(QUALIFIED_SETS) == expected
     assert {key for key, _platform in QUALIFIED_SETS} == {"base", "kokoro", "omnivoice"}
 
@@ -173,7 +173,7 @@ def test_a_moved_hash_or_an_extra_package_changes_the_digest():
 
 @pytest.mark.parametrize("key", [d.key for d in registry.DEFINITIONS if d.placement == registry.PLACEMENT_ENGINE])
 def test_the_application_reads_every_engine_lock_as_the_independent_walk_does(key):
-    for platform in registry.definition(key).platforms:
+    for platform in registry.PLATFORMS:
         expected = {name: (item[0], item[1], item[3]) for name, item in installed(key, platform).items()}
         got = {name: (a.version, a.filename, a.size) for name, a in engine_env.locked_artifacts(REPO, key, platform).items()}
         assert got == expected, f"{key} on {platform}"

@@ -154,11 +154,13 @@ def registry_voices() -> list:
 
 
 def availability_for(backend: str) -> str:
-    """The README's Availability cell: where the app offers this engine, from ``shared.engine_policy`` (not hand-typed)."""
+    """The README's Availability cell: every registered engine is offered on both platforms (``shared.engine_policy``,
+    one roster since v0.9.0 P01-E); anything else is refused, never given a cell."""
     sys.path.insert(0, str(SCRIPTS))
     from shared import engine_policy
 
-    return "MacOS + Windows" if engine_policy.is_offered(backend, engine_policy.MACOS) else "Windows Only"
+    engine_policy.require_offered(backend)
+    return "MacOS + Windows"
 
 
 def rights_for(entry) -> dict:

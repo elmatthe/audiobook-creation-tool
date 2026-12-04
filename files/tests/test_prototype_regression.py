@@ -31,6 +31,7 @@ from __future__ import annotations
 import ast
 import re
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -143,7 +144,14 @@ def test_cancel_before_the_first_book_writes_nothing(make_panel, container, tmp_
     assert result.state is JobState.CANCELLED
     assert [d for _i, d in result.dispositions] == [BookDisposition.NOT_ATTEMPTED] * 3
     assert _digest(root) == before
-    assert list(panel.last_plan.run_directory.iterdir()) == []
+    # Nothing was written. Since the v0.8.2 application closeout (C, 2aadeaa, the released behaviour) a cancelled run
+    # that wrote nothing gives its empty run folder back (on a short-lived worker), so not even that folder remains.
+    run_directory = panel.last_plan.run_directory
+    deadline = time.monotonic() + 10.0
+    while run_directory.exists() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert not run_directory.exists(), "the empty run folder was released"
+    assert [p for p in run_directory.parent.rglob("*")] == [], "nothing at all under the tool's output folder"
 
 
 def test_cancel_mid_run_finishes_the_current_book_and_stops_the_rest(make_panel, container,

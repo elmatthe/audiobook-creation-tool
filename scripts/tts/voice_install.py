@@ -7,6 +7,12 @@ cheaply and without importing an engine. OmniVoice voices keep their own complet
 (``omnivoice_runtime.voice_availability``); this module only names their component. (The Qwen3 voices and their two
 components were removed in v0.9.0 P01-C, and the Chatterbox Turbo voices and component in P01-D: such a voice has no
 component here, so Install & Continue never offers one.)
+
+**Registered voices only (v0.9.0 P01-E, plan section 7.5).** Both answers start from the voice registry's identity check
+(``tts.voice_registry.voice_refusal``): a retired or unknown engine, or a voice id its engine does not have, names no
+component and is never reported installed. Until P01-E :func:`models_status` answered ``(True, "")`` for every backend
+but Kokoro, a retired or unknown one included (harmless then: the panel, the dispatch and :func:`component_for` refused
+it first).
 """
 
 from __future__ import annotations
@@ -21,9 +27,11 @@ NOT_INSTALLED = "not installed"
 
 
 def component_for(backend: str, voice_id: str) -> Optional[str]:
-    """The optional component a voice belongs to, or ``None`` (Edge, an unknown voice, or -- macOS P4C -- a voice of an
-    engine this platform does not offer, so Install & Continue never offers to install it)."""
-    if not engine_policy.is_offered(backend):
+    """The optional component a registered voice belongs to, or ``None`` (Edge, which needs none, and any identity that
+    is not a registered voice, so Install & Continue never offers to install it)."""
+    from tts import voice_registry
+
+    if voice_registry.voice_refusal(backend, voice_id) is not None:
         return None
     if backend == "kokoro":
         return proto.KOKORO
@@ -34,14 +42,30 @@ def component_for(backend: str, voice_id: str) -> Optional[str]:
 
 
 def models_status(backend: str, voice_id: str) -> tuple[bool, str]:
-    """``(ok, reason)`` for the local model files a Kokoro voice loads (other backends: ``(True, "")``).
+    """``(ok, reason)``: whether the local model files a registered voice loads are installed.
 
-    Reads the pinned identities only (size, then SHA-256 unless a verification record vouches for the unchanged file);
-    never downloads, imports an engine or writes anything.
+    * Not a registered voice (a retired or unknown engine, or a voice id its engine does not have): ``(False, why)``,
+      the registry's own refusal; nothing is looked at.
+    * Edge: ``(True, "")``; it loads no local model.
+    * Kokoro: the pinned identities of its environment, models, voice file and pronunciation model (size, then SHA-256
+      unless a verification record vouches for the unchanged file).
+    * OmniVoice: its own complete answer, ``tts.omnivoice_runtime.voice_availability`` (the panel asks that directly).
+
+    Never downloads, imports an engine or writes anything.
     """
+    from tts import voice_registry
+
+    refusal = voice_registry.voice_refusal(backend, voice_id)
+    if refusal is not None:
+        return False, refusal
+    if backend == engine_policy.EDGE:
+        return True, ""
     try:
+        if backend == engine_policy.OMNIVOICE:
+            from tts import omnivoice_runtime as ov
+            return ov.voice_availability(voice_id)
         from tts import model_assets as assets
-        if backend == "kokoro":
+        if backend == engine_policy.KOKORO:
             # v0.8.2 Phase 5C: the Kokoro engine has its own environment; without it (or with one its receipt does
             # not vouch for) the voice cannot run, and Install & Continue installs or repairs it.
             from shared import kokoro_env
@@ -67,7 +91,7 @@ def models_status(backend: str, voice_id: str) -> tuple[bool, str]:
             return True, ""
     except Exception as exc:  # noqa: BLE001 - reported, never a crash of the panel
         return False, f"The voice's model files could not be checked ({exc})."
-    return True, ""
+    return False, f"No model check is known for the {backend} voices."  # a registered engine this module does not know
 
 
 def installable(backend: str, voice_id: str, reason: str) -> Optional[str]:

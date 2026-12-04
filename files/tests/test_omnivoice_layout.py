@@ -876,11 +876,11 @@ def test_an_omnivoice_only_repair_changes_nothing_of_qwen3_or_of_the_app_s_own_p
 # =========================================================================== #
 # 5. The parent's repair keeps BOTH held engines (shared.bootstrap, shared.engine_lease)
 # =========================================================================== #
-def test_a_repair_brings_both_engines_home_to_their_own_paths_byte_identical(env, monkeypatch, windows_engine_policy):
+def test_a_repair_brings_both_engines_home_to_their_own_paths_byte_identical(env, monkeypatch):
     """H. One rename of ``engines/``: each child is whole, in exactly one place, at the path it was built for.
 
-    Its log line is Windows' words (the policy's seam); a Mac's, naming only OmniVoice, are pinned in
-    test_engine_policy.py (macOS P4C)."""
+    Its log line is the same on every platform (since v0.9.0 P01-C; the engine policy's Windows seam this test used
+    went in P01-E)."""
     keepsake = _existing_venv(env)
     qwen3, omnivoice = both_engines(env.venv)
     protected = _protected(env)
@@ -1136,18 +1136,23 @@ def test_a_junction_planted_as_the_omnivoice_engine_is_carried_as_a_link_and_nev
 
 
 def test_the_lease_is_the_common_setup_lock_then_omnivoice_s_two_all_or_none(tmp_path):
-    """Since v0.9.0 P01-C the lease is the common ``setup.lock`` -- still in its historical
-    ``files/runtime-data/qwen3`` folder until P01-E -- then OmniVoice's two; the removed Qwen3 engine's own inference
-    and engine locks are never taken or made. (Until P01-C this test was named for Qwen3's three locks.)"""
+    """Since v0.9.0 P01-C the lease is the common ``setup.lock`` -- in ``files/runtime-data/locks`` since P01-E (its
+    historical ``files/runtime-data/qwen3`` folder until then), the same file every install lock takes -- then
+    OmniVoice's two; the removed Qwen3 engine's own inference and engine locks are never taken or made. (Until P01-C
+    this test was named for Qwen3's three locks.)"""
+    from tts import runtime_support
+
     root = tmp_path / "copy"
-    assert el.SETUP_ORDER == (el.SETUP_LOCK,) and el.runtime_dir(root) == root / "files" / "runtime-data" / "qwen3"
+    assert el.SETUP_ORDER == (el.SETUP_LOCK,) and el.setup_lock_dir(root) == root / "files" / "runtime-data" / "locks"
+    assert el.setup_lock_path(root) == el.setup_lock_dir(root) / el.SETUP_LOCK
+    assert runtime_support.setup_lock_path() == el.setup_lock_path(runtime_support.repo_root())
     assert el.OMNIVOICE_ORDER == (el.INFERENCE_LOCK, el.ENGINE_LOCK)
     assert el.omnivoice_runtime_dir(root) == root / "files" / "runtime-data" / "omnivoice"
     lease = el.EnvironmentLease(root)
     lease.take()
     assert lease.held and lease.taken == [(el.SETUP, name) for name in el.SETUP_ORDER] + [
         (el.OMNIVOICE, name) for name in el.OMNIVOICE_ORDER]
-    for folder, names in ((el.runtime_dir(root), el.SETUP_ORDER), (el.omnivoice_runtime_dir(root), el.OMNIVOICE_ORDER)):
+    for folder, names in ((el.setup_lock_dir(root), el.SETUP_ORDER), (el.omnivoice_runtime_dir(root), el.OMNIVOICE_ORDER)):
         assert sorted(p.name for p in folder.iterdir()) == sorted(names)
         assert all((folder / name).stat().st_size == 0 for name in names)
         for name in names:  # held: nobody else can take any of them
@@ -1176,7 +1181,7 @@ def test_a_parent_repair_is_refused_while_the_omnivoice_engine_is_in_use_and_not
         assert engines_of(env.venv) == (qwen3, omnivoice) and not os.path.lexists(bootstrap._venv_aside_path())
         # everything already taken was given back: the common setup lock is free again for its own users
         for name in el.SETUP_ORDER:
-            probe = el.FileLock(el.runtime_dir(env.tmp) / name)
+            probe = el.FileLock(el.setup_lock_dir(env.tmp) / name)
             assert probe.acquire() is True
             probe.release()
     deadline = __import__("time").monotonic() + 10
@@ -1522,7 +1527,7 @@ def test_the_setup_lock_sentence_names_no_engine_and_a_refused_repair_says_what_
     assert "Qwen3" not in sentence and "OmniVoice" not in sentence and "installed or repaired" in sentence
     _existing_venv(env)
     log = _Log()
-    with held_elsewhere(el.runtime_dir(env.tmp) / el.SETUP_LOCK):
+    with held_elsewhere(el.setup_lock_dir(env.tmp) / el.SETUP_LOCK):
         ok, message = bootstrap.repair_venv(log, headless=True)
     assert ok is False and sentence in message and el.NOTHING_CHANGED in message
     refusal = "\n".join(line for line in log.lines if "[!!]" in line)
@@ -1534,12 +1539,11 @@ def test_the_setup_lock_sentence_names_no_engine_and_a_refused_repair_says_what_
     assert ok is False and any("The OmniVoice voice engine of this copy is in use" in line for line in log.lines)
 
 
-def test_locks_that_cannot_even_be_checked_refuse_a_repair_with_nothing_changed(env, monkeypatch,
-                                                                                 windows_engine_policy):
+def test_locks_that_cannot_even_be_checked_refuse_a_repair_with_nothing_changed(env, monkeypatch):
     """A lock folder that cannot be made is not permission to go on (there are two such folders now).
 
-    Windows' words through the policy's seam; a Mac's, naming only OmniVoice, are pinned in test_engine_policy.py
-    (macOS P4C)."""
+    The same words on every platform (since v0.9.0 P01-C; the engine policy's Windows seam this test used went in
+    P01-E)."""
     _existing_venv(env)
     before = _tree(env.venv)
 
