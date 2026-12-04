@@ -2347,31 +2347,511 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs"
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[-darwin]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing"
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[-win32]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_the_worker_dispatch_refuses_a_backend_that_is_not_registered_rather_than_taking_the_edge_route"
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Chatterbox - Female 1-darwin]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts"
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Chatterbox - Female 1-win32]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing"
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Chatterbox - Female 2-darwin]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_new_session_still_starts_on_steffan"
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Chatterbox - Female 2-win32]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_voice_labels.py::test_a_removed_voice_resolves_to_nothing_and_is_named_as_removed"
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Chatterbox - Male 1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Chatterbox - Male 1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Chatterbox - Male 2-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Chatterbox - Male 2-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Chatterbox - Male 3-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Chatterbox - Male 3-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Chatterbox - Male 4-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Chatterbox - Male 4-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Edge Male - Ryan (en-GB)-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Edge Male - Ryan (en-GB)-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Kokoro Male - Daniel (en-US)-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Kokoro Male - Daniel (en-US)-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[OmniVoice - Female 9-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[OmniVoice - Female 9-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Aiden-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Aiden-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Female 1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Female 1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Female 2-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Female 2-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Male 1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Male 1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Male 2-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Male 2-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Male 3-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Male 3-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Male 4-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Male 4-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Ryan-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Ryan-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[edge male - steffan (en-us)-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[edge male - steffan (en-us)-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Chatterbox - Female 1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Chatterbox - Female 1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Chatterbox - Female 2-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Chatterbox - Female 2-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Chatterbox - Male 1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Chatterbox - Male 1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Chatterbox - Male 2-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Chatterbox - Male 2-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Chatterbox - Male 3-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Chatterbox - Male 3-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Chatterbox - Male 4-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Chatterbox - Male 4-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Edge Male - Ryan (en-GB)-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Edge Male - Ryan (en-GB)-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Kokoro Male - Daniel (en-US)-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Kokoro Male - Daniel (en-US)-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[OmniVoice - Female 9-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[OmniVoice - Female 9-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Qwen3 - Aiden-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Qwen3 - Aiden-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Qwen3 - Female 1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Qwen3 - Female 1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Qwen3 - Female 2-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Qwen3 - Female 2-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Qwen3 - Male 1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Qwen3 - Male 1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Qwen3 - Male 2-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Qwen3 - Male 2-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Qwen3 - Male 3-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Qwen3 - Male 3-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Qwen3 - Male 4-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Qwen3 - Male 4-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Qwen3 - Ryan-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[Qwen3 - Ryan-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[edge male - steffan (en-us)-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_or_unknown_voice_substitutes_nothing[edge male - steffan (en-us)-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_the_worker_dispatch_refuses_a_backend_that_is_not_registered_rather_than_taking_the_edge_route[chatterbox-chatterbox-female-1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_the_worker_dispatch_refuses_a_backend_that_is_not_registered_rather_than_taking_the_edge_route[piper-en_US-amy]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_the_worker_dispatch_refuses_a_backend_that_is_not_registered_rather_than_taking_the_edge_route[qwen3-qwen3-female-1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[chatterbox-chatterbox-female-1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[chatterbox-chatterbox-female-1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[edge-af_heart-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[edge-af_heart-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[edge-en-GB-RyanNeural-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[edge-en-GB-RyanNeural-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[kokoro-af_nobody-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[kokoro-af_nobody-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[kokoro-en-US-SteffanNeural-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[kokoro-en-US-SteffanNeural-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[omnivoice-omnivoice-female-9-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[omnivoice-omnivoice-female-9-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[piper-en_US-amy-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[piper-en_US-amy-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[qwen3-qwen3-female-1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[qwen3-qwen3-female-1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[chatterbox-chatterbox-female-1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[chatterbox-chatterbox-female-1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[edge-af_heart-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[edge-af_heart-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[edge-en-GB-RyanNeural-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[edge-en-GB-RyanNeural-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[kokoro-af_nobody-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[kokoro-af_nobody-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[kokoro-en-US-SteffanNeural-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[kokoro-en-US-SteffanNeural-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[omnivoice-omnivoice-female-9-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[omnivoice-omnivoice-female-9-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[piper-en_US-amy-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[piper-en_US-amy-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[qwen3-qwen3-female-1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[qwen3-qwen3-female-1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_new_session_still_starts_on_steffan[darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_new_session_still_starts_on_steffan[win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_voice_labels.py::test_a_removed_voice_resolves_to_nothing_and_is_named_as_removed[chatterbox-female-1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_voice_labels.py::test_a_removed_voice_resolves_to_nothing_and_is_named_as_removed[chatterbox-female-2]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_voice_labels.py::test_a_removed_voice_resolves_to_nothing_and_is_named_as_removed[chatterbox-male-1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_voice_labels.py::test_a_removed_voice_resolves_to_nothing_and_is_named_as_removed[chatterbox-male-2]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_voice_labels.py::test_a_removed_voice_resolves_to_nothing_and_is_named_as_removed[chatterbox-male-3]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_voice_labels.py::test_a_removed_voice_resolves_to_nothing_and_is_named_as_removed[chatterbox-male-4]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_voice_labels.py::test_a_removed_voice_resolves_to_nothing_and_is_named_as_removed[qwen3-aiden]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_voice_labels.py::test_a_removed_voice_resolves_to_nothing_and_is_named_as_removed[qwen3-female-1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_voice_labels.py::test_a_removed_voice_resolves_to_nothing_and_is_named_as_removed[qwen3-female-2]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_voice_labels.py::test_a_removed_voice_resolves_to_nothing_and_is_named_as_removed[qwen3-male-1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_voice_labels.py::test_a_removed_voice_resolves_to_nothing_and_is_named_as_removed[qwen3-male-2]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_voice_labels.py::test_a_removed_voice_resolves_to_nothing_and_is_named_as_removed[qwen3-male-3]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_voice_labels.py::test_a_removed_voice_resolves_to_nothing_and_is_named_as_removed[qwen3-male-4]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_voice_labels.py::test_a_removed_voice_resolves_to_nothing_and_is_named_as_removed[qwen3-ryan]"
           },
           {
             "kind": "behavior",
@@ -2383,7 +2863,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_voice_labels.py::test_a_registered_voice_may_not_reuse_a_removed_identity_or_label"
+            "test": "files/tests/test_voice_labels.py::test_a_registered_voice_may_not_reuse_a_removed_identity_or_label[chatterbox-chatterbox-male-3-Chatterbox - Male 3]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_voice_labels.py::test_a_registered_voice_may_not_reuse_a_removed_identity_or_label[qwen3-qwen3-female-1-Qwen3 - Female 1]"
           },
           {
             "kind": "behavior",
@@ -2548,7 +3032,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_install_and_continue_never_offers_a_removed_voice"
+            "test": "files/tests/test_engine_policy.py::test_install_and_continue_never_offers_a_removed_voice[darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_install_and_continue_never_offers_a_removed_voice[win32]"
           }
         ]
       },
@@ -3356,7 +3844,43 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_batch_convert_folders.py::test_an_unregistered_speaker_is_refused_label_or_not_and_nothing_is_created"
+            "test": "files/tests/test_batch_convert_folders.py::test_an_unregistered_speaker_is_refused_label_or_not_and_nothing_is_created[-label]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_batch_convert_folders.py::test_an_unregistered_speaker_is_refused_label_or_not_and_nothing_is_created[-no-label]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_batch_convert_folders.py::test_an_unregistered_speaker_is_refused_label_or_not_and_nothing_is_created[af_heart-label]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_batch_convert_folders.py::test_an_unregistered_speaker_is_refused_label_or_not_and_nothing_is_created[af_heart-no-label]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_batch_convert_folders.py::test_an_unregistered_speaker_is_refused_label_or_not_and_nothing_is_created[chatterbox-female-1-label]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_batch_convert_folders.py::test_an_unregistered_speaker_is_refused_label_or_not_and_nothing_is_created[chatterbox-female-1-no-label]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_batch_convert_folders.py::test_an_unregistered_speaker_is_refused_label_or_not_and_nothing_is_created[en-GB-RyanNeural-label]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_batch_convert_folders.py::test_an_unregistered_speaker_is_refused_label_or_not_and_nothing_is_created[en-GB-RyanNeural-no-label]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_batch_convert_folders.py::test_an_unregistered_speaker_is_refused_label_or_not_and_nothing_is_created[qwen3-female-1-label]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_batch_convert_folders.py::test_an_unregistered_speaker_is_refused_label_or_not_and_nothing_is_created[qwen3-female-1-no-label]"
           },
           {
             "kind": "behavior",
@@ -4209,7 +4733,15 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_worker_limits.py::test_an_unknown_engine_runs_one_file"
+            "test": "files/tests/test_worker_limits.py::test_an_unknown_engine_runs_one_file[chatterbox]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_worker_limits.py::test_an_unknown_engine_runs_one_file[qwen3]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_worker_limits.py::test_an_unknown_engine_runs_one_file[somethingelse]"
           },
           {
             "kind": "behavior",
@@ -4555,7 +5087,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_every_platform_offers_edge_kokoro_and_omnivoice_and_nothing_else"
+            "test": "files/tests/test_engine_policy.py::test_every_platform_offers_edge_kokoro_and_omnivoice_and_nothing_else[darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_every_platform_offers_edge_kokoro_and_omnivoice_and_nothing_else[win32]"
           },
           {
             "kind": "behavior",
@@ -4563,15 +5099,51 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_an_unknown_engine_key_is_refused_as_given_and_never_raises_while_saying_so"
+            "test": "files/tests/test_engine_policy.py::test_an_unknown_engine_key_is_refused_as_given_and_never_raises_while_saying_so['']"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_component_membership_is_strict_and_never_read_as_an_engine"
+            "test": "files/tests/test_engine_policy.py::test_an_unknown_engine_key_is_refused_as_given_and_never_raises_while_saying_so['Edge']"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_the_removed_engine_is_offered_nowhere_and_its_refusal_says_it_was_removed"
+            "test": "files/tests/test_engine_policy.py::test_an_unknown_engine_key_is_refused_as_given_and_never_raises_while_saying_so['kokoro ']"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_an_unknown_engine_key_is_refused_as_given_and_never_raises_while_saying_so['piper']"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_an_unknown_engine_key_is_refused_as_given_and_never_raises_while_saying_so[3]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_an_unknown_engine_key_is_refused_as_given_and_never_raises_while_saying_so[None]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_component_membership_is_strict_and_never_read_as_an_engine[Kokoro-Kokoro-'Kokoro' is not an optional component]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_component_membership_is_strict_and_never_read_as_an_engine[edge-edge-'edge' is not an optional component]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_component_membership_is_strict_and_never_read_as_an_engine[omnivoice-model-omnivoice-model-'omnivoice-model' is not an optional component]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_component_membership_is_strict_and_never_read_as_an_engine[piper-piper-'piper' is not an optional component]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_the_removed_engine_is_offered_nowhere_and_its_refusal_says_it_was_removed[chatterbox]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_the_removed_engine_is_offered_nowhere_and_its_refusal_says_it_was_removed[qwen3]"
           },
           {
             "kind": "behavior",
@@ -4587,7 +5159,15 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_default_voice_that_is_not_registered_is_refused"
+            "test": "files/tests/test_engine_policy.py::test_a_default_voice_that_is_not_registered_is_refused[default0]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_default_voice_that_is_not_registered_is_refused[default1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_default_voice_that_is_not_registered_is_refused[default2]"
           },
           {
             "kind": "behavior",
@@ -4595,7 +5175,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_all_six_omnivoice_voices_are_offered_with_their_own_recordings"
+            "test": "files/tests/test_engine_policy.py::test_all_six_omnivoice_voices_are_offered_with_their_own_recordings[darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_all_six_omnivoice_voices_are_offered_with_their_own_recordings[win32]"
           },
           {
             "kind": "behavior",
@@ -4619,7 +5203,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_setup_request_naming_a_removed_component_is_refused_as_removed"
+            "test": "files/tests/test_engine_policy.py::test_a_setup_request_naming_a_removed_component_is_refused_as_removed[chatterbox]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_setup_request_naming_a_removed_component_is_refused_as_removed[qwen3]"
           },
           {
             "kind": "behavior",
@@ -4627,47 +5215,383 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_the_acquirer_refuses_a_removed_component_before_any_download"
+            "test": "files/tests/test_engine_policy.py::test_the_acquirer_refuses_a_removed_component_before_any_download[darwin]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_health_check_never_probes_a_removed_engine"
+            "test": "files/tests/test_engine_policy.py::test_the_acquirer_refuses_a_removed_component_before_any_download[win32]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_install_and_continue_never_offers_a_removed_voice"
+            "test": "files/tests/test_engine_policy.py::test_a_health_check_never_probes_a_removed_engine[darwin]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_the_dropdown_lists_exactly_the_twenty_voices"
+            "test": "files/tests/test_engine_policy.py::test_a_health_check_never_probes_a_removed_engine[win32]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_selection_of_any_registered_voice_is_kept_on_every_platform"
+            "test": "files/tests/test_engine_policy.py::test_install_and_continue_never_offers_a_removed_voice[darwin]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs"
+            "test": "files/tests/test_engine_policy.py::test_install_and_continue_never_offers_a_removed_voice[win32]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts"
+            "test": "files/tests/test_engine_policy.py::test_the_dropdown_lists_exactly_the_twenty_voices[darwin]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing"
+            "test": "files/tests/test_engine_policy.py::test_the_dropdown_lists_exactly_the_twenty_voices[win32]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_the_worker_dispatch_refuses_a_backend_that_is_not_registered_rather_than_taking_the_edge_route"
+            "test": "files/tests/test_engine_policy.py::test_a_selection_of_any_registered_voice_is_kept_on_every_platform[darwin]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_samples_cover_the_twenty_voices_and_no_removed_one"
+            "test": "files/tests/test_engine_policy.py::test_a_selection_of_any_registered_voice_is_kept_on_every_platform[win32]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_the_sample_dispatch_refuses_an_identity_that_is_not_a_registered_voice"
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Chatterbox - Female 1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Chatterbox - Female 1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Chatterbox - Female 2-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Chatterbox - Female 2-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Chatterbox - Male 1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Chatterbox - Male 1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Chatterbox - Male 2-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Chatterbox - Male 2-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Chatterbox - Male 3-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Chatterbox - Male 3-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Chatterbox - Male 4-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Chatterbox - Male 4-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Edge Male - Ryan (en-GB)-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Edge Male - Ryan (en-GB)-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Kokoro Male - Daniel (en-US)-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Kokoro Male - Daniel (en-US)-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[OmniVoice - Female 9-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[OmniVoice - Female 9-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Aiden-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Aiden-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Female 1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Female 1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Female 2-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Female 2-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Male 1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Male 1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Male 2-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Male 2-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Male 3-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Male 3-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Male 4-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Male 4-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Ryan-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[Qwen3 - Ryan-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[edge male - steffan (en-us)-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs[edge male - steffan (en-us)-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[chatterbox-chatterbox-female-1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[chatterbox-chatterbox-female-1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[edge-af_heart-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[edge-af_heart-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[edge-en-GB-RyanNeural-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[edge-en-GB-RyanNeural-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[kokoro-af_nobody-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[kokoro-af_nobody-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[kokoro-en-US-SteffanNeural-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[kokoro-en-US-SteffanNeural-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[omnivoice-omnivoice-female-9-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[omnivoice-omnivoice-female-9-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[piper-en_US-amy-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[piper-en_US-amy-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[qwen3-qwen3-female-1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_frozen_run_of_an_invalid_identity_is_a_job_failure_before_any_item_converts[qwen3-qwen3-female-1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[chatterbox-chatterbox-female-1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[chatterbox-chatterbox-female-1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[edge-af_heart-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[edge-af_heart-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[edge-en-GB-RyanNeural-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[edge-en-GB-RyanNeural-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[kokoro-af_nobody-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[kokoro-af_nobody-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[kokoro-en-US-SteffanNeural-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[kokoro-en-US-SteffanNeural-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[omnivoice-omnivoice-female-9-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[omnivoice-omnivoice-female-9-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[piper-en_US-amy-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[piper-en_US-amy-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[qwen3-qwen3-female-1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_run_frozen_on_an_invalid_identity_is_refused_and_starts_nothing[qwen3-qwen3-female-1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_the_worker_dispatch_refuses_a_backend_that_is_not_registered_rather_than_taking_the_edge_route[chatterbox-chatterbox-female-1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_the_worker_dispatch_refuses_a_backend_that_is_not_registered_rather_than_taking_the_edge_route[piper-en_US-amy]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_the_worker_dispatch_refuses_a_backend_that_is_not_registered_rather_than_taking_the_edge_route[qwen3-qwen3-female-1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_samples_cover_the_twenty_voices_and_no_removed_one[darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_samples_cover_the_twenty_voices_and_no_removed_one[win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_the_sample_dispatch_refuses_an_identity_that_is_not_a_registered_voice[edge-en-GB-RyanNeural-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_the_sample_dispatch_refuses_an_identity_that_is_not_a_registered_voice[edge-en-GB-RyanNeural-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_the_sample_dispatch_refuses_an_identity_that_is_not_a_registered_voice[kokoro-af_nobody-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_the_sample_dispatch_refuses_an_identity_that_is_not_a_registered_voice[kokoro-af_nobody-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_the_sample_dispatch_refuses_an_identity_that_is_not_a_registered_voice[omnivoice-omnivoice-female-9-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_the_sample_dispatch_refuses_an_identity_that_is_not_a_registered_voice[omnivoice-omnivoice-female-9-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_the_sample_dispatch_refuses_an_identity_that_is_not_a_registered_voice[piper-x-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_the_sample_dispatch_refuses_an_identity_that_is_not_a_registered_voice[piper-x-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_the_sample_dispatch_refuses_an_identity_that_is_not_a_registered_voice[qwen3-qwen3-aiden-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_the_sample_dispatch_refuses_an_identity_that_is_not_a_registered_voice[qwen3-qwen3-aiden-win32]"
           },
           {
             "kind": "behavior",
@@ -4683,7 +5607,107 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform"
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--final-acceptance+edge+omnivoice-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--final-acceptance+edge+omnivoice-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--final-acceptance+omnivoice-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--final-acceptance+omnivoice-male-1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--final-acceptance+omnivoice-male-1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--final-acceptance+omnivoice-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--final-acceptance-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--final-acceptance-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--quality-suite+kokoro-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--quality-suite+kokoro-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--quality-suite+omnivoice+kokoro-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--quality-suite+omnivoice+kokoro-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--quality-suite+omnivoice-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--quality-suite+omnivoice-female-1+Steffan-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--quality-suite+omnivoice-female-1+Steffan-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--quality-suite+omnivoice-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--quality-suite-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--quality-suite-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[Female_1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[Female_1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[OmniVoice_-_Female_1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[OmniVoice_-_Female_1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[no-pattern-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[no-pattern-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[omnivoice+Steffan-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[omnivoice+Steffan-win32]"
           },
           {
             "kind": "behavior",
@@ -4711,7 +5735,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_the_runners_themselves_refuse_an_empty_selection_and_write_nothing"
+            "test": "files/tests/test_engine_policy.py::test_the_runners_themselves_refuse_an_empty_selection_and_write_nothing[darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_the_runners_themselves_refuse_an_empty_selection_and_write_nothing[win32]"
           },
           {
             "kind": "behavior",
@@ -4723,7 +5751,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_repair_or_cleanup_that_cannot_check_the_locks_names_no_unoffered_or_removed_engine"
+            "test": "files/tests/test_engine_policy.py::test_a_repair_or_cleanup_that_cannot_check_the_locks_names_no_unoffered_or_removed_engine[locks]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_repair_or_cleanup_that_cannot_check_the_locks_names_no_unoffered_or_removed_engine[omnivoice]"
           },
           {
             "kind": "behavior",
@@ -4755,19 +5787,163 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_each_removed_identity_is_refused_by_the_registry_in_its_engine_s_words"
+            "test": "files/tests/test_engine_policy.py::test_each_removed_identity_is_refused_by_the_registry_in_its_engine_s_words[Chatterbox - Female 1]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_an_identity_that_is_not_a_registered_voice_is_refused_and_says_what_it_is"
+            "test": "files/tests/test_engine_policy.py::test_each_removed_identity_is_refused_by_the_registry_in_its_engine_s_words[Chatterbox - Female 2]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_model_status_and_install_and_continue_never_call_an_invalid_identity_installed_or_installable"
+            "test": "files/tests/test_engine_policy.py::test_each_removed_identity_is_refused_by_the_registry_in_its_engine_s_words[Chatterbox - Male 1]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_model_status_of_registered_voices_is_unchanged"
+            "test": "files/tests/test_engine_policy.py::test_each_removed_identity_is_refused_by_the_registry_in_its_engine_s_words[Chatterbox - Male 2]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_each_removed_identity_is_refused_by_the_registry_in_its_engine_s_words[Chatterbox - Male 3]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_each_removed_identity_is_refused_by_the_registry_in_its_engine_s_words[Chatterbox - Male 4]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_each_removed_identity_is_refused_by_the_registry_in_its_engine_s_words[Qwen3 - Aiden]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_each_removed_identity_is_refused_by_the_registry_in_its_engine_s_words[Qwen3 - Female 1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_each_removed_identity_is_refused_by_the_registry_in_its_engine_s_words[Qwen3 - Female 2]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_each_removed_identity_is_refused_by_the_registry_in_its_engine_s_words[Qwen3 - Male 1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_each_removed_identity_is_refused_by_the_registry_in_its_engine_s_words[Qwen3 - Male 2]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_each_removed_identity_is_refused_by_the_registry_in_its_engine_s_words[Qwen3 - Male 3]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_each_removed_identity_is_refused_by_the_registry_in_its_engine_s_words[Qwen3 - Male 4]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_each_removed_identity_is_refused_by_the_registry_in_its_engine_s_words[Qwen3 - Ryan]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_an_identity_that_is_not_a_registered_voice_is_refused_and_says_what_it_is[chatterbox-chatterbox-female-1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_an_identity_that_is_not_a_registered_voice_is_refused_and_says_what_it_is[edge-af_heart]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_an_identity_that_is_not_a_registered_voice_is_refused_and_says_what_it_is[edge-en-GB-RyanNeural]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_an_identity_that_is_not_a_registered_voice_is_refused_and_says_what_it_is[kokoro-af_nobody]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_an_identity_that_is_not_a_registered_voice_is_refused_and_says_what_it_is[kokoro-en-US-SteffanNeural]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_an_identity_that_is_not_a_registered_voice_is_refused_and_says_what_it_is[omnivoice-omnivoice-female-9]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_an_identity_that_is_not_a_registered_voice_is_refused_and_says_what_it_is[piper-en_US-amy]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_an_identity_that_is_not_a_registered_voice_is_refused_and_says_what_it_is[qwen3-qwen3-female-1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_model_status_and_install_and_continue_never_call_an_invalid_identity_installed_or_installable[chatterbox-chatterbox-female-1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_model_status_and_install_and_continue_never_call_an_invalid_identity_installed_or_installable[chatterbox-chatterbox-female-1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_model_status_and_install_and_continue_never_call_an_invalid_identity_installed_or_installable[edge-af_heart-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_model_status_and_install_and_continue_never_call_an_invalid_identity_installed_or_installable[edge-af_heart-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_model_status_and_install_and_continue_never_call_an_invalid_identity_installed_or_installable[edge-en-GB-RyanNeural-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_model_status_and_install_and_continue_never_call_an_invalid_identity_installed_or_installable[edge-en-GB-RyanNeural-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_model_status_and_install_and_continue_never_call_an_invalid_identity_installed_or_installable[kokoro-af_nobody-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_model_status_and_install_and_continue_never_call_an_invalid_identity_installed_or_installable[kokoro-af_nobody-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_model_status_and_install_and_continue_never_call_an_invalid_identity_installed_or_installable[kokoro-en-US-SteffanNeural-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_model_status_and_install_and_continue_never_call_an_invalid_identity_installed_or_installable[kokoro-en-US-SteffanNeural-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_model_status_and_install_and_continue_never_call_an_invalid_identity_installed_or_installable[omnivoice-omnivoice-female-9-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_model_status_and_install_and_continue_never_call_an_invalid_identity_installed_or_installable[omnivoice-omnivoice-female-9-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_model_status_and_install_and_continue_never_call_an_invalid_identity_installed_or_installable[piper-en_US-amy-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_model_status_and_install_and_continue_never_call_an_invalid_identity_installed_or_installable[piper-en_US-amy-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_model_status_and_install_and_continue_never_call_an_invalid_identity_installed_or_installable[qwen3-qwen3-female-1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_model_status_and_install_and_continue_never_call_an_invalid_identity_installed_or_installable[qwen3-qwen3-female-1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_model_status_of_registered_voices_is_unchanged[darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_model_status_of_registered_voices_is_unchanged[win32]"
           }
         ]
       },
@@ -4944,7 +6120,71 @@
         "all_of": [
           {
             "kind": "behavior",
-            "test": "files/tests/test_clone_references.py::test_a_damaged_list_is_refused_whole"
+            "test": "files/tests/test_clone_references.py::test_a_damaged_list_is_refused_whole[<lambda>-16-bit mono]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_clone_references.py::test_a_damaged_list_is_refused_whole[<lambda>-blank0]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_clone_references.py::test_a_damaged_list_is_refused_whole[<lambda>-blank1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_clone_references.py::test_a_damaged_list_is_refused_whole[<lambda>-checksum]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_clone_references.py::test_a_damaged_list_is_refused_whole[<lambda>-clones it from Male-3]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_clone_references.py::test_a_damaged_list_is_refused_whole[<lambda>-exactly 6_0]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_clone_references.py::test_a_damaged_list_is_refused_whole[<lambda>-exactly 6_1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_clone_references.py::test_a_damaged_list_is_refused_whole[<lambda>-not a SHA-256]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_clone_references.py::test_a_damaged_list_is_refused_whole[<lambda>-not a registered cloned voice0]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_clone_references.py::test_a_damaged_list_is_refused_whole[<lambda>-not a registered cloned voice1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_clone_references.py::test_a_damaged_list_is_refused_whole[<lambda>-not a registered cloned voice2]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_clone_references.py::test_a_damaged_list_is_refused_whole[<lambda>-not the registry's0]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_clone_references.py::test_a_damaged_list_is_refused_whole[<lambda>-not the registry's1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_clone_references.py::test_a_damaged_list_is_refused_whole[<lambda>-same recording bytes]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_clone_references.py::test_a_damaged_list_is_refused_whole[<lambda>-schema version 1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_clone_references.py::test_a_damaged_list_is_refused_whole[<lambda>-unexpected fields]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_clone_references.py::test_a_damaged_list_is_refused_whole[<lambda>-wrong type]"
           },
           {
             "kind": "behavior",
@@ -4952,7 +6192,27 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_clone_references.py::test_omnivoice_carries_the_owner_written_transcript_of_its_own_recording"
+            "test": "files/tests/test_clone_references.py::test_omnivoice_carries_the_owner_written_transcript_of_its_own_recording[omnivoice-female-1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_clone_references.py::test_omnivoice_carries_the_owner_written_transcript_of_its_own_recording[omnivoice-female-2]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_clone_references.py::test_omnivoice_carries_the_owner_written_transcript_of_its_own_recording[omnivoice-male-1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_clone_references.py::test_omnivoice_carries_the_owner_written_transcript_of_its_own_recording[omnivoice-male-2]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_clone_references.py::test_omnivoice_carries_the_owner_written_transcript_of_its_own_recording[omnivoice-male-3]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_clone_references.py::test_omnivoice_carries_the_owner_written_transcript_of_its_own_recording[omnivoice-male-4]"
           },
           {
             "kind": "behavior",
@@ -5058,7 +6318,23 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_optional_setup_acquisition.py::test_the_spacy_unit_refuses_invalid_or_changed_kokoro_identity"
+            "test": "files/tests/test_optional_setup_acquisition.py::test_the_spacy_unit_refuses_invalid_or_changed_kokoro_identity[after-transfer]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_optional_setup_acquisition.py::test_the_spacy_unit_refuses_invalid_or_changed_kokoro_identity[foreign-home]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_optional_setup_acquisition.py::test_the_spacy_unit_refuses_invalid_or_changed_kokoro_identity[linked-interpreter-dir]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_optional_setup_acquisition.py::test_the_spacy_unit_refuses_invalid_or_changed_kokoro_identity[other-environment]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_optional_setup_acquisition.py::test_the_spacy_unit_refuses_invalid_or_changed_kokoro_identity[other-executable]"
           },
           {
             "kind": "behavior",
@@ -6038,7 +7314,11 @@
         "all_of": [
           {
             "kind": "behavior",
-            "test": "files/tests/test_voice_samples.py::test_an_ordinary_run_covers_all_twenty_rows_split_by_backend"
+            "test": "files/tests/test_voice_samples.py::test_an_ordinary_run_covers_all_twenty_rows_split_by_backend[darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_voice_samples.py::test_an_ordinary_run_covers_all_twenty_rows_split_by_backend[win32]"
           },
           {
             "kind": "behavior",
@@ -6070,7 +7350,107 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform"
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--final-acceptance+edge+omnivoice-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--final-acceptance+edge+omnivoice-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--final-acceptance+omnivoice-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--final-acceptance+omnivoice-male-1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--final-acceptance+omnivoice-male-1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--final-acceptance+omnivoice-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--final-acceptance-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--final-acceptance-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--quality-suite+kokoro-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--quality-suite+kokoro-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--quality-suite+omnivoice+kokoro-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--quality-suite+omnivoice+kokoro-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--quality-suite+omnivoice-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--quality-suite+omnivoice-female-1+Steffan-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--quality-suite+omnivoice-female-1+Steffan-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--quality-suite+omnivoice-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--quality-suite-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[--quality-suite-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[Female_1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[Female_1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[OmniVoice_-_Female_1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[OmniVoice_-_Female_1-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[no-pattern-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[no-pattern-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[omnivoice+Steffan-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_request_runs_exactly_the_voices_it_names_on_every_platform[omnivoice+Steffan-win32]"
           }
         ]
       },
@@ -21558,7 +22938,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_config.py::test_an_old_developer_mode_entry_is_ignored_and_reported_like_any_unknown_entry"
+            "test": "files/tests/test_config.py::test_an_old_developer_mode_entry_is_ignored_and_reported_like_any_unknown_entry[false]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_config.py::test_an_old_developer_mode_entry_is_ignored_and_reported_like_any_unknown_entry[true]"
           },
           {
             "kind": "behavior",
@@ -23318,7 +24702,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_uv_provisioning.py::test_the_resolver_keeps_a_migrated_copys_engines_on_their_own_interpreter"
+            "test": "files/tests/test_uv_provisioning.py::test_the_resolver_keeps_a_migrated_copys_engines_on_their_own_interpreter[darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_uv_provisioning.py::test_the_resolver_keeps_a_migrated_copys_engines_on_their_own_interpreter[win32]"
           },
           {
             "kind": "behavior",
@@ -23428,7 +24816,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_uv_provisioning.py::test_an_environment_on_the_exact_managed_folder_passes_and_nothing_else_does"
+            "test": "files/tests/test_uv_provisioning.py::test_an_environment_on_the_exact_managed_folder_passes_and_nothing_else_does[darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_uv_provisioning.py::test_an_environment_on_the_exact_managed_folder_passes_and_nothing_else_does[win32]"
           }
         ]
       },
@@ -23644,11 +25036,27 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_uv_provisioning.py::test_other_reasons_go_straight_to_the_rebuild"
+            "test": "files/tests/test_uv_provisioning.py::test_other_reasons_go_straight_to_the_rebuild[interpreter-mismatch]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_uv_provisioning.py::test_uv_never_syncs_an_environment_it_could_delete_with_its_engines"
+            "test": "files/tests/test_uv_provisioning.py::test_other_reasons_go_straight_to_the_rebuild[legacy-environment]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_uv_provisioning.py::test_other_reasons_go_straight_to_the_rebuild[repair-requested]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_uv_provisioning.py::test_uv_never_syncs_an_environment_it_could_delete_with_its_engines[foreign-home]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_uv_provisioning.py::test_uv_never_syncs_an_environment_it_could_delete_with_its_engines[legacy]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_uv_provisioning.py::test_uv_never_syncs_an_environment_it_could_delete_with_its_engines[no-interpreter]"
           },
           {
             "kind": "behavior",
@@ -23664,7 +25072,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_venv_recovery.py::test_a_killed_holder_does_not_block_the_next_repair"
+            "test": "files/tests/test_venv_recovery.py::test_a_killed_holder_does_not_block_the_next_repair[install]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_killed_holder_does_not_block_the_next_repair[omnivoice-worker]"
           },
           {
             "kind": "behavior",
@@ -23838,7 +25250,11 @@
         "all_of": [
           {
             "kind": "behavior",
-            "test": "files/tests/test_uv_provisioning.py::test_the_sync_is_locked_exact_and_profile_explicit"
+            "test": "files/tests/test_uv_provisioning.py::test_the_sync_is_locked_exact_and_profile_explicit[darwin-clone]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_uv_provisioning.py::test_the_sync_is_locked_exact_and_profile_explicit[win32-copy]"
           },
           {
             "kind": "behavior",
@@ -23850,7 +25266,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_uv_provisioning.py::test_every_uv_path_is_inside_the_copy"
+            "test": "files/tests/test_uv_provisioning.py::test_every_uv_path_is_inside_the_copy[darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_uv_provisioning.py::test_every_uv_path_is_inside_the_copy[win32]"
           },
           {
             "kind": "behavior",
@@ -25208,7 +26628,15 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_lease_locks.py::test_the_old_qwen3_folder_s_locks_no_longer_refuse_the_lease_or_an_install"
+            "test": "files/tests/test_engine_lease_locks.py::test_the_old_qwen3_folder_s_locks_no_longer_refuse_the_lease_or_an_install[engine.lock]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_lease_locks.py::test_the_old_qwen3_folder_s_locks_no_longer_refuse_the_lease_or_an_install[inference.lock]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_lease_locks.py::test_the_old_qwen3_folder_s_locks_no_longer_refuse_the_lease_or_an_install[setup.lock]"
           },
           {
             "kind": "behavior",
@@ -25244,7 +26672,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_lease_locks.py::test_each_holder_of_the_setup_lock_refuses_every_other_holder_in_another_process"
+            "test": "files/tests/test_engine_lease_locks.py::test_each_holder_of_the_setup_lock_refuses_every_other_holder_in_another_process[install]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_lease_locks.py::test_each_holder_of_the_setup_lock_refuses_every_other_holder_in_another_process[lease]"
           }
         ]
       },
@@ -25561,7 +26993,15 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_release_packaging.py::test_the_committed_config_toml_ships_byte_for_byte"
+            "test": "files/tests/test_release_packaging.py::test_the_committed_config_toml_ships_byte_for_byte[not-toml]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_the_committed_config_toml_ships_byte_for_byte[old-development-section]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_release_packaging.py::test_the_committed_config_toml_ships_byte_for_byte[plain]"
           },
           {
             "kind": "behavior",

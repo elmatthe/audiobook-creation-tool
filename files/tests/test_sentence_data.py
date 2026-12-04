@@ -27,6 +27,7 @@ from shared import bootstrap, nltk_store
 from source_probe import application_python_files
 from tts import epub2tts_gui as panel_module
 from tts.epub2tts_edge import epub2tts_edge as engine
+from tts.voice_registry import VOICES
 
 from test_tts_importing import (  # noqa: F401  (fixtures)
     make_panel,
@@ -371,11 +372,12 @@ def test_needs_sentence_data_follows_the_route():
 def test_the_worker_requires_the_data_only_where_nltk_is_used(monkeypatch, backend, direct, required):
     """Kokoro and OmniVoice never depend on the sentence data, so its absence cannot stop them. (The Qwen3 row went with
     that engine in v0.9.0 P01-C, the Chatterbox row in P01-D: such a run is now refused before this question, so it
-    proved nothing.)"""
+    proved nothing. Since P01-E the run is frozen on one of the engine's registered voices: the worker refuses an identity
+    that is not one before this question too.)"""
     asked = []
     monkeypatch.setattr(panel_module, "ensure_punkt", lambda: asked.append(1))
     context = object.__new__(panel_module._RunContext)
-    context.params = {"backend": backend}
+    context.params = {"backend": backend, "voice_id": next(v.voice_id for v in VOICES if v.backend == backend)}
     context.items = [{"direct": direct}]
     context.filter_resumable = lambda: None
     context.run_all_items = lambda: None
