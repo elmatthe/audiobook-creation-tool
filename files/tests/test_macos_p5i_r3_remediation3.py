@@ -4,7 +4,8 @@ Each test reproduces the reviewer's interleaving (its probes, ``remed-3/`` in th
 and its fault injection, and asserts the fixed outcome:
 
 1. the guardian's sweep matches an exact environment entry only -- never argv, never a substring of a value;
-2. a Qwen3 worker whose group cannot be ended (``kill_tree``) is handed over, never reaped, and its run names it;
+2. a local-engine worker whose group cannot be ended (``kill_tree``) is handed over, never reaped, and its run names it
+   (the reviewer probed Qwen3's and OmniVoice's workers; v0.9.0 P01-C removed Qwen3, so OmniVoice's carries 2, 3, 10);
 3. a helper that left the worker's group (``setsid``) is ended with the worker (its leader token);
 4. a local-engine retirement still in progress makes the TTS run FAILED, never CANCELLED;
 5. a process created by a ``Popen`` that then raised is kept, retired, and reported;
@@ -125,11 +126,12 @@ def test_the_sweep_matches_an_exact_environment_entry_only():
 
 # --------------------------------------------------------------------------- 2, 3, 10 (worker routes)
 
-def _route(tmp_path, mode, *, omni=False):
-    """The reviewer's route probe: a stand-in worker run through the real ``run_worker`` and its real ``kill_tree``."""
-    from tts import ffmpeg_watch, omnivoice_synth, qwen3_synth
+def _route(tmp_path, mode):
+    """The reviewer's route probe: a stand-in worker run through the real ``run_worker`` and its real ``kill_tree``
+    (OmniVoice's, the local engines' worker contract; v0.9.0 P01-C removed the Qwen3 route the probe also ran)."""
+    from tts import ffmpeg_watch
+    from tts import omnivoice_synth as synth
 
-    synth = omnivoice_synth if omni else qwen3_synth
     ctl = JobController("route", cancel_clock=time.monotonic)
     ctl.start()
     owner = co.Owner()
@@ -170,8 +172,7 @@ else:
         try:
             records.put(synth.run_worker({"cancel_file": str(flag)}, root, python=Path(sys.executable),
                                          script=worker, env=os.environ.copy(), cancel_check=ctl.cancel_check,
-                                         grace_s=0.15 if mode == "refused" else 3,
-                                         **({"name": "probe"} if omni else {})))
+                                         grace_s=0.15 if mode == "refused" else 3, name="probe"))
         except BaseException as exc:  # noqa: BLE001 - the outcome is the assertion
             records.put(exc)
 
@@ -191,7 +192,7 @@ else:
                 assert settling.wait(5)
             ctl.request_cancel()
             if mode == "eof":
-                thread.join((4.0 if omni else 5.0) + 0.05)
+                thread.join(4.0 + 0.05)
                 outcome.update(after_s=time.monotonic() - ctl.cancel_clicked_at, worker_alive=live(leader, leader_start),
                                flag=flag.exists(), result=records.get(timeout=1) if not thread.is_alive() else None)
             else:
@@ -210,10 +211,9 @@ else:
         owner.shutdown()
 
 
-@pytest.mark.parametrize("omni", [False, True], ids=["qwen3", "omnivoice"])
-def test_a_worker_whose_group_cannot_be_ended_is_handed_over_never_reaped(tmp_path, omni):
-    out = _route(tmp_path, "refused", omni=omni)
-    assert type(out["result"]).__name__ in ("Qwen3Failed", "OmniVoiceFailed"), out
+def test_a_worker_whose_group_cannot_be_ended_is_handed_over_never_reaped(tmp_path):
+    out = _route(tmp_path, "refused")
+    assert type(out["result"]).__name__ == "OmniVoiceFailed", out
     assert "could not be confirmed stopped" in str(out["result"])
     assert out["leader_reaped"] is False, "its id keeps the group reserved"
     assert out["leader"] in out["settlement"], "the run's settlement names the worker"
@@ -226,12 +226,11 @@ def test_a_helper_that_left_the_workers_group_ends_with_the_worker(tmp_path):
     assert out["settlement"] == []
 
 
-@pytest.mark.parametrize("omni", [False, True], ids=["qwen3", "omnivoice"])
-def test_cancel_during_a_workers_finalization_is_acted_on_within_the_route_grace(tmp_path, omni):
-    out = _route(tmp_path, "eof", omni=omni)
+def test_cancel_during_a_workers_finalization_is_acted_on_within_the_route_grace(tmp_path):
+    out = _route(tmp_path, "eof")
     assert out["worker_alive"] is False, out
     assert out["flag"], "the worker was told"
-    assert out["after_s"] <= (4.0 if omni else 5.0), out
+    assert out["after_s"] <= 4.0, out
     assert type(out["result"]).__name__ == "ConversionCancelled", out
     assert out["settlement"] == []
 

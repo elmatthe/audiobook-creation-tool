@@ -1,6 +1,6 @@
 """Structure stage: decode a source text and turn its ``Title:``/``Author:``/``#`` markers into typed blocks.
 
-Plan 01B checkpoint A1 -- a pure refactor. Kokoro, Chatterbox and Qwen3 each carried a private copy of the same loop;
+Plan 01B checkpoint A1 -- a pure refactor. Kokoro, Chatterbox and Qwen3-TTS each carried a private copy of the same loop;
 this module is the one implementation, and ``StructureOptions`` selects the behaviour each engine has today, so nothing
 a person hears changes. Later stages (hygiene, normalization) build on the ``SpeechDocument`` produced here and must not
 alter the markers; the typed ``blocks`` keep what was a header, a heading or body, so a stage can leave structure alone.
@@ -34,7 +34,8 @@ class StructureOptions:
 
 #: Kokoro and Chatterbox: markers handled, heading text left in line.
 LOCAL_ENGINE_STRUCTURE = StructureOptions()
-#: Qwen3: a heading is a paragraph of its own, so a title is never fused with the first sentence after it.
+#: OmniVoice (first Qwen3-TTS's): a heading is a paragraph of its own, so a title is never fused with the first sentence
+#: after it.
 HEADING_PARAGRAPH_STRUCTURE = StructureOptions(heading_as_paragraph=True)
 #: Edge folder mode: the whole text goes to the splitter unchanged (its ``Title:``/``#`` lines are spoken as written today).
 RAW_STRUCTURE = StructureOptions(honour_header_markers=False)

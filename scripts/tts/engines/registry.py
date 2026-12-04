@@ -7,7 +7,7 @@ optional-setup choices that install it. The app's scattered engine tables are **
 
 * ``shared.engine_policy`` -- ``ENGINES``, ``MACOS_ENGINES``, ``ENGINE_NAMES``, ``COMPONENT_ENGINES``;
 * ``tts.voice_registry.BACKENDS``;
-* ``shared.optional_setup_protocol`` -- ``COMPONENTS``, ``LABELS``, ``WIZARD_DEFAULTS``, ``QWEN3_MODEL_KEYS``;
+* ``shared.optional_setup_protocol`` -- ``COMPONENTS``, ``LABELS``, ``WIZARD_DEFAULTS``;
 * ``shared.bootstrap.WINDOWS_OPTIONAL_CHOICES`` (the first-run wizard's choices, Windows wording);
 * ``tts.local_engine_host.ENGINE_NAMES`` (the engines served by the local worker);
 * ``shared.venv_layout``'s engine locations and ``shared.release``'s excluded environment folders and required
@@ -31,7 +31,8 @@ from typing import Iterable, Optional
 
 #: Where an engine's Python packages live.
 PLACEMENT_BASE = "base"  # in the app's own environment ``.venv`` (Edge; Chatterbox until 5D, Kokoro until 5C)
-#: Its own uv project and environment at ``.venv-engines/<key>`` (Qwen3 5A, OmniVoice 5B, Kokoro 5C, Chatterbox 5D).
+#: Its own uv project and environment at ``.venv-engines/<key>`` (OmniVoice 5B, Kokoro 5C, Chatterbox 5D; Qwen3-TTS
+#: from 5A until v0.9.0 P01-C removed it).
 #: (v0.7.0-v0.8.1 also had a "nested" placement, ``.venv/engines/<key>``; nothing is installed there since 5B, so v0.8.2
 #: Phase 6 retired it. An engine of an earlier version may still be found there: ``nested_environment`` names that place.)
 PLACEMENT_ENGINE = "engine"
@@ -114,20 +115,6 @@ CHATTERBOX = EngineDefinition(
     components=(Component("chatterbox", "Chatterbox Turbo", "Chatterbox Turbo voices",
                           "Expressive local voices; a large model, best with an NVIDIA GPU."),),
 )
-QWEN3 = EngineDefinition(
-    key="qwen3", name="Qwen3-TTS", platforms=(WINDOWS,), placement=PLACEMENT_ENGINE,
-    project="scripts/tts/engines/qwen3", nested_environment=".venv/engines/qwen3",
-    sibling_environment=".venv-qwen3", model_manifest="scripts/tts/qwen3_models.json",
-    installer="tts.qwen3_setup", worker="tts.qwen3_worker",
-    components=(
-        Component("qwen3-customvoice", "Qwen3 CustomVoice", "Qwen3 CustomVoice voices (Aiden, Ryan)",
-                  "High-quality preset voices. Windows only; an NVIDIA GPU is strongly recommended.",
-                  model="customvoice"),
-        Component("qwen3-base", "Qwen3 Cloned Voices / Base", "Qwen3 Cloned Voices (six bundled voices)",
-                  "The six cloned voices that ship with the app - no recording or transcription needed. "
-                  "Windows only; an NVIDIA GPU is strongly recommended.", model="base"),
-    ),
-)
 OMNIVOICE = EngineDefinition(
     key="omnivoice", name="OmniVoice", platforms=(WINDOWS, MACOS), placement=PLACEMENT_ENGINE,
     project="scripts/tts/engines/omnivoice", nested_environment=".venv/engines/omnivoice",
@@ -140,7 +127,7 @@ OMNIVOICE = EngineDefinition(
                           "licence; the full terms are shown before anything is downloaded."),),
 )
 
-DEFINITIONS: tuple[EngineDefinition, ...] = (EDGE, KOKORO, CHATTERBOX, QWEN3, OMNIVOICE)
+DEFINITIONS: tuple[EngineDefinition, ...] = (EDGE, KOKORO, CHATTERBOX, OMNIVOICE)
 
 
 # --------------------------------------------------------------------------------------------------------------------

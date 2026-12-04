@@ -41,8 +41,8 @@ the app never imports Kokoro. Chatterbox Turbo does the same since Phase 5D, fro
 (``shared.chatterbox_env``), on Windows, the one platform that offers it: D17 is superseded for both. A worker that
 cannot have its engine's runtime-use lock refuses before it loads anything (:class:`EngineBusy`).
 
-**Windows (v0.8.2 Phase 5C).** There is no process group to signal: the worker is started the way every Qwen3 and
-OmniVoice worker is (``shared.process_containment.spawn``, ``require_job=True``): suspended, placed in a Windows Job Object that
+**Windows (v0.8.2 Phase 5C).** There is no process group to signal: the worker is started the way every OmniVoice
+worker is (``shared.process_containment.spawn``, ``require_job=True``): suspended, placed in a Windows Job Object that
 kills every member when it is terminated or closed, then resumed. A worker that cannot be placed in one never runs a
 single instruction. Cancel terminates the job (the worker and anything it started, at once), waits for the worker
 within the same bounds, and closes the job; the app's own exit closes the job's last handle, which ends the worker

@@ -281,7 +281,7 @@ def test_requirements_are_untouched_by_this_diagnostic():
     projects = [REPO_ROOT / "pyproject.toml", REPO_ROOT / "uv.lock",
                 *(REPO_ROOT / "scripts" / "tts" / "engines").glob("*/pyproject.toml"),
                 *(REPO_ROOT / "scripts" / "tts" / "engines").glob("*/uv.lock")]
-    assert len(projects) == 10
+    assert len(projects) == 8  # the base project and three engines' (v0.9.0 P01-C: Qwen3's left with it), each with a lock
     for path in projects:
         assert "faulthandler" not in path.read_text(encoding="utf-8"), path
 
@@ -314,8 +314,8 @@ def test_the_four_approved_voices_are_still_registered():
     registry = importlib.import_module("tts.voice_registry")
     chatterbox = [v for v in registry.VOICES if v.backend == "chatterbox"]
     assert len(chatterbox) == 6
-    # the eight Qwen3 rows (v0.6.7 CP6) and the six OmniVoice rows (v0.8.0) sit after these
-    assert len(registry.VOICES) == 34
+    # the six OmniVoice rows (v0.8.0) sit after these; the eight Qwen3 rows (v0.6.7 CP6) left in v0.9.0 P01-C
+    assert len(registry.VOICES) == 26
 
 
 def test_the_diagnostic_touched_no_engine_module():

@@ -66,11 +66,8 @@ PRODUCTION_TTS_SOURCES = (
     # Added by v0.6.5 Phase 1. The QA corpus text consumed by --quality-suite;
     # same reasoning as chatterbox_synth.py above.
     "tts/quality_corpus.py",
-    # Added by v0.6.7 CP6: the Qwen3-TTS engine (runtime facts, synthesis, the venv-side worker, process supervision).
-    # Same reasoning as chatterbox_synth.py above: a new production TTS module must not be a place EPUB can return.
-    "tts/qwen3_runtime.py",
-    "tts/qwen3_synth.py",
-    "tts/qwen3_worker.py",
+    # v0.6.7 CP6 added the Qwen3-TTS engine's modules here (qwen3_runtime, qwen3_synth, qwen3_worker); v0.9.0 P01-C
+    # removed that engine, so they left this list with their files.
     # Added by v0.8.0 Phase 2: the OmniVoice engine (runtime facts, synthesis, the venv-side worker). Same reasoning as above.
     "tts/omnivoice_runtime.py",
     "tts/omnivoice_synth.py",
@@ -95,10 +92,7 @@ PRODUCTION_TTS_SOURCES = (
     "tts/speech/report.py",
     # tts/qwen3_process.py moved to shared/process_containment.py in v0.9.0 P01-B (engine-neutral containment), so it left
     # this list with the file.
-    "tts/qwen3_setup.py",
-    "tts/qwen3_install_ui.py",
-    "tts/qwen3_clone_setup.py",
-    "tts/qwen3_clone_setup_ui.py",
+    # (qwen3_setup, qwen3_install_ui, qwen3_clone_setup, qwen3_clone_setup_ui: removed with the engine in v0.9.0 P01-C.)
     # Added by v0.7.0 P01B: the shared final-tail policy every local engine's final encode applies.
     "tts/audio_tail.py",
     # Added by v0.7.0 P02B: the one TTS output filename policy every route names its file through.
@@ -119,7 +113,7 @@ PRODUCTION_TTS_SOURCES = (
     "tts/model_assets.py",
     # (v0.8.2 Phase 6 retired the v0.7.0 P05B v3 sealed-package seam's modules that M3 had added here.)
     # v0.7.0 release installer.
-    "tts/qwen3_wheels.py",
+    # (qwen3_wheels: removed with the engine in v0.9.0 P01-C.)
     "tts/voice_install.py",
     # v0.8.0 Phase 3: OmniVoice's part of the optional installer (install, adopt, repair, proof, receipt).
     "tts/omnivoice_setup.py",
@@ -226,7 +220,7 @@ def requirement_names() -> dict[str, str]:
         for platform in ("win32", "darwin"):
             try:
                 found = lock_pins.engine_versions(engine, platform)
-            except ValueError:  # an engine its lock does not offer on this platform (Chatterbox, Qwen3 on a Mac)
+            except ValueError:  # an engine its lock does not offer on this platform (Chatterbox on a Mac)
                 continue
             for name, version in found.items():
                 pins.setdefault(name, version)
@@ -630,12 +624,12 @@ def test_the_edge_and_kokoro_voices_and_the_default_label_are_unchanged():
     """
     from tts import voice_registry as vr
 
-    assert len(vr.VOICES) == 34  # v0.8.0 appended six OmniVoice rows after the 28 below
+    assert len(vr.VOICES) == 26  # v0.8.0 appended six OmniVoice rows; v0.9.0 P01-C removed the eight Qwen3 rows
     assert vr.DEFAULT_VOICE_LABEL == vr.display_labels()[0]
     assert len([v for v in vr.VOICES if v.backend == "edge"]) == 5
     assert len([v for v in vr.VOICES if v.backend == "kokoro"]) == 9
     assert len([v for v in vr.VOICES if v.backend == "chatterbox"]) == 6
-    assert len([v for v in vr.VOICES if v.backend == "qwen3"]) == 8
+    assert len([v for v in vr.VOICES if v.backend == "qwen3"]) == 0  # removed in v0.9.0 P01-C
     assert len([v for v in vr.VOICES if v.backend == "omnivoice"]) == 6
     for voice in vr.VOICES:
         assert isinstance(voice.timing_preset, dict) and voice.timing_preset

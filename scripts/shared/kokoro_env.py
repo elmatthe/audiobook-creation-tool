@@ -12,7 +12,7 @@ folder or an update) and the voice setup (``tts.optional_setup_acquire``: Instal
 reuses ``shared.engine_env`` for everything an engine environment shares (place, ``uv venv``/``uv sync`` through
 ``shared.uv_runner``, identity, the RECORD check, the receipt) and adds only what is Kokoro's own:
 
-* **The shared package cache.** Unlike Qwen3 and OmniVoice (``--no-cache``, approved A4/D-8), Kokoro syncs through the
+* **The shared package cache.** Unlike OmniVoice (``--no-cache``, approved A4/D-8), Kokoro syncs through the
   app's repair cache (``uv_runner.cache_dir``): Kokoro's packages are the ones the base environment qualified, so they
   are usually already there, and a rebuild or a repair is then fully offline. Every build tries offline first; a
   download happens only when the cache lacks a file and the caller says it may (its consent).

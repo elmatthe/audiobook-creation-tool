@@ -12,8 +12,8 @@ result. A cancel flag in the request's folder is honoured at every checkpoint.
 Planning and installation use ``tts.optional_setup_lifecycle.Operation`` (fresh plan, consent check, one-time
 spending, acquisition, post-install proof). The facts the plan needs are this computer's own
 (``tts.optional_setup_health``: bounded offline Kokoro/Chatterbox probes, held locks). An install request is acquired by
-``tts.optional_setup_acquire.RealAcquirer`` (v0.7.0 release: byte budget fixed by the consent, engine scope, offline
-Qwen3 packages); tests inject their own acquirer. A second worker started on a request that already has one refuses to
+``tts.optional_setup_acquire.RealAcquirer`` (v0.7.0 release: byte budget fixed by the consent, engine scope); tests
+inject their own acquirer. A second worker started on a request that already has one refuses to
 run.
 """
 

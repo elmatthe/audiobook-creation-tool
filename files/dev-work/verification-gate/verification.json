@@ -290,10 +290,9 @@
       },
       {
         "id": "work-area-process-creation-time-windows-only",
-        "max": 2,
+        "max": 1,
         "pattern": "\\Aa process's creation time is read on Windows only \\(work_area\\)\\Z",
         "nodeids": [
-          "files/tests/test_qwen3_setup.py::test_a_killed_installs_partial_downloads_are_cleared_by_the_next_install",
           "files/tests/test_uv_provisioning.py::test_only_the_scratch_of_a_provably_gone_operation_is_cleared"
         ],
         "why": "Owner-approved in v0.8.2 Phase 9 Revision 44. These two tests distinguish process identities through Windows GetProcessTimes. Darwin leaves unverifiable owners' scratch alone (ACT72-076)."
@@ -325,7 +324,7 @@
       },
       {
         "id": "windows-process-and-job-mechanics",
-        "max": 112,
+        "max": 108,
         "pattern": "^(Windows\\ process\\ identity|Windows\\ console\\ and\\ process\\ identity|the\\ identity\\ checks\\ read\\ Windows\\ process\\ creation\\ times|Job\\ Objects\\ are\\ Windows'|Job\\ Objects\\ are\\ a\\ Windows\\ mechanism|Windows\\ Job\\ Object\\ containment|handles\\ are\\ a\\ Windows\\ primitive|an\\ open\\ handle\\ only\\ blocks\\ deletion\\ on\\ Windows|an\\ open\\ handle\\ only\\ blocks\\ a\\ rename\\ on\\ Windows|what\\ Windows\\ reports|the\\ guard\\ is\\ a\\ no\\-op\\ off\\ Windows\\ by\\ design|the\\ launcher/child\\ arrangement\\ is\\ the\\ Windows\\ venv's|the\\ stand\\-in\\ ffmpeg\\ is\\ a\\ Windows\\ \\.cmd\\ wrapper|the\\ measured\\ crash\\ and\\ its\\ exit\\ status\\ are\\ Windows'|a\\ Windows\\ lock|Media\\ Foundation\\ is\\ Windows')$",
         "why": "Tests of Windows process, Job Object, handle, console and Media Foundation mechanics. Their macOS counterparts are native: POSIX containment (test_child_ownership.py, test_macos_p1b_containment.py, test_macos_p1b_gui_containment.py: KX-1 to KX-9), the POSIX stop_media_children and closing latch, the renamex_np publication, and aac_at decoding (test_macos_xhe_proof.py). Counted from the P1B affected-suite census on macOS (226 files).",
         "nodeids": [
@@ -417,7 +416,6 @@
           "files/tests/test_m4b_winaudio_real.py::test_two_real_decodes_of_one_book_are_the_same_bytes",
           "files/tests/test_no_window_guard.py::test_every_child_starts_hidden_and_a_callers_own_flags_survive",
           "files/tests/test_optional_tts_setup.py::test_a_worker_that_cannot_be_contained_is_never_run",
-          "files/tests/test_qwen3_lifecycle_locks.py::test_a_real_open_handle_in_the_previous_environment_keeps_it_whole_and_is_reported",
           "files/tests/test_process_containment.py::test_a_command_that_must_be_contained_is_killed_unstarted_when_the_job_refuses_it",
           "files/tests/test_process_containment.py::test_a_command_that_must_be_contained_is_not_run_when_the_job_cannot_be_created",
           "files/tests/test_process_containment.py::test_a_failed_launch_does_not_leak_the_job_handle",
@@ -430,9 +428,6 @@
           "files/tests/test_process_containment.py::test_releasing_the_job_kills_any_straggler",
           "files/tests/test_process_containment.py::test_the_pipe_reaches_eof_once_the_whole_tree_is_killed",
           "files/tests/test_local_synthesis.py::test_a_failed_encode_reports_ffmpegs_own_message_and_leaves_no_partial_file",
-          "files/tests/test_qwen3_synth.py::test_a_leftover_child_holding_the_pipe_is_cleaned_up_and_does_not_hang_the_run",
-          "files/tests/test_qwen3_synth.py::test_a_worker_that_cannot_be_contained_is_not_started_and_the_user_is_told_why",
-          "files/tests/test_qwen3_synth.py::test_a_worker_that_reports_success_then_crashes_in_shutdown_publishes_nothing",
           "files/tests/test_local_synthesis.py::test_cancelling_during_the_encode_stops_ffmpeg_and_leaves_the_destination_alone",
           "files/tests/test_local_synthesis.py::test_encode_runs_the_pinned_ffmpeg_with_the_shared_contract_and_keeps_every_scratch_file_in_the_job_folder",
           "files/tests/test_process_containment.py::test_killing_a_worker_takes_its_children_too",
@@ -445,7 +440,7 @@
       },
       {
         "id": "windows-filesystem-mechanics",
-        "max": 54,
+        "max": 42,
         "pattern": "^(junctions\\ are\\ a\\ Windows\\ mechanism|junctions\\ are\\ a\\ Windows\\-only\\ facility|a\\ junction\\ is\\ the\\ Windows\\ link\\ that\\ needs\\ no\\ privilege|a\\ directory\\ junction\\ is\\ a\\ Windows\\ link|junctions\\ are\\ a\\ Windows\\ construct|FILE_ATTRIBUTE_HIDDEN\\ is\\ a\\ Windows\\-only\\ facility|Windows\\ long\\ paths\\ exist\\ on\\ Windows\\ only|Windows\\ paths\\ compare\\ without\\ regard\\ to\\ case|only\\ Windows\\ can\\ bind\\ a\\ roll\\-back's\\ move\\ to\\ the\\ file\\ itself;\\ elsewhere\\ a\\ roll\\-back\\ moves\\ nothing.*|an\\ exclusive\\ open\\ is\\ how\\ Windows\\ reports\\ a\\ holder|a\\ junction\\ is\\ the\\ Windows\\ link\\ available\\ without\\ privilege|PurePath\\ is\\ only\\ the\\ Windows\\ flavour\\ on\\ Windows|NTFS\\ junctions|the\\ Windows\\ owner\\-only\\ DACL)$",
         "why": "Junctions, the hidden attribute, Windows long paths and case rules, and the handle-bound roll-back: Windows filesystem facilities. macOS's own (APFS and exFAT no-clobber, NFD names, case folding by the volume) are tested natively in test_macos_p1b_platform.py and test_macos_p1b_filesystem.py.",
         "nodeids": [
@@ -455,7 +450,6 @@
           "files/tests/test_cleanup_engine_lease.py::test_a_lock_that_cannot_be_checked_leaves_the_item_whole[the lock folder is a junction out of the app-downloaded_models]",
           "files/tests/test_cleanup_engine_lease.py::test_a_lock_that_cannot_be_checked_leaves_the_item_whole[the lock folder is a junction out of the app-virtual_environment]",
           "files/tests/test_cleanup_engine_lease.py::test_anything_unexpected_under_engines_stops_the_removal[engines is a junction]",
-          "files/tests/test_clone_transcript_extract.py::test_the_artifact_is_restricted_to_the_current_user_on_windows",
           "files/tests/test_gate_scratch_exception.py::test_a_junction_in_a_failing_tests_folder_is_not_followed_out_of_scratch",
           "files/tests/test_gate_scratch_exception.py::test_something_holding_a_file_open_keeps_the_child_out_of_the_disposable_set",
           "files/tests/test_import_manager.py::test_a_junction_supplied_as_a_file_is_refused",
@@ -487,18 +481,7 @@
           "files/tests/test_venv_layout_nested.py::test_a_child_reached_through_a_linked_ancestor_is_unverified",
           "files/tests/test_venv_layout_nested.py::test_an_engines_junction_is_held_and_never_listed_through",
           "files/tests/test_engine_lease_locks.py::test_a_linked_runtime_folder_is_refused_not_followed",
-          "files/tests/test_qwen3_nested_adoption.py::test_a_canonical_path_reached_through_a_link_is_unusable_and_nothing_is_created_through_it[.venv-engines/qwen3]",
-          "files/tests/test_qwen3_nested_adoption.py::test_a_canonical_path_reached_through_a_link_is_unusable_and_nothing_is_created_through_it[.venv-engines]",
-          "files/tests/test_qwen3_nested_adoption.py::test_a_legacy_location_that_is_a_link_is_never_used_and_the_install_goes_to_the_canonical_path",
-          "files/tests/test_qwen3_runtime.py::test_a_junction_inside_a_model_folder_is_refused_and_nothing_is_written_through_it",
-          "files/tests/test_qwen3_runtime.py::test_an_environment_folder_that_is_a_link_is_never_used_or_modified",
-          "files/tests/test_qwen3_runtime.py::test_the_models_root_itself_may_be_a_link_so_the_models_can_live_on_another_drive",
-          "files/tests/test_qwen3_setup.py::test_a_linked_ancestor_is_refused_and_nothing_is_deleted_through_it[.venv-engines]",
-          "files/tests/test_qwen3_setup.py::test_a_linked_ancestor_is_refused_and_nothing_is_deleted_through_it[.venv/engines]",
-          "files/tests/test_qwen3_setup.py::test_a_linked_ancestor_is_refused_and_nothing_is_deleted_through_it[.venv]",
           "files/tests/test_setup_support.py::test_a_part_path_that_is_a_junction_is_removed_and_its_target_is_left_alone",
-          "files/tests/test_qwen3_setup.py::test_an_environment_junction_stops_pip_before_it_runs_and_is_never_deleted_through",
-          "files/tests/test_qwen3_setup.py::test_an_install_refuses_to_write_through_a_junction_inside_a_model_folder",
           "files/tests/test_sentence_data.py::test_a_junction_below_the_app_folder_is_refused",
           "files/tests/test_suite_isolation.py::test_the_engine_walks_do_not_follow_a_junction_out_of_the_engine",
           "files/tests/test_venv_integrity.py::test_the_same_folder_spelled_in_another_case_is_still_this_installation",
@@ -568,8 +551,8 @@
       },
       {
         "id": "below-the-aqua-minimum",
-        "max": 34,
-        "pattern": "^(920x600\\ is\\ below\\ the\\ aqua\\ minimum|920x600\\ is\\ below\\ ui_theme\\.AQUA_MIN_SIZE;\\ unreachable\\ through\\ the\\ real\\ macOS\\ launcher|the\\ compact\\ Qwen3\\ disclosure\\ exists\\ only\\ below\\ the\\ macOS\\ minimum\\ window\\ \\(ACT72\\-058:\\ 920x600\\))$",
+        "max": 32,
+        "pattern": "^(920x600\\ is\\ below\\ the\\ aqua\\ minimum|920x600\\ is\\ below\\ ui_theme\\.AQUA_MIN_SIZE;\\ unreachable\\ through\\ the\\ real\\ macOS\\ launcher)$",
         "why": "Windows' 920x600 minimum is below the Aqua minimum, so the window can never be that size on macOS; the Aqua minimum itself is tested at its own size by the same suites.",
         "nodeids": [
           "files/tests/test_cover_layout.py::test_activity_is_on_the_right_in_the_real_shell[920x600]",
@@ -594,7 +577,6 @@
           "files/tests/test_mp3_tool_appearance.py::test_every_required_control_is_on_screen_in_the_real_shell[920x600]",
           "files/tests/test_mp3_tool_appearance.py::test_primary_and_job_controls_never_overlap_in_the_real_shell[920x600]",
           "files/tests/test_mp3_tool_appearance.py::test_the_output_hint_shows_where_the_run_lands",
-          "files/tests/test_qwen3_gui.py::test_with_every_qwen3_extra_showing_every_region_still_fits_and_nothing_overlaps[920x600]",
           "files/tests/test_tts_appearance.py::test_a_live_toggle_in_the_real_shell_keeps_the_layout_and_state",
           "files/tests/test_tts_appearance.py::test_every_required_control_is_on_screen_with_activity_right_in_the_real_shell[920x600]",
           "files/tests/test_tts_appearance.py::test_the_tallest_voice_notices_still_fit_at_the_real_minimum[Chatterbox - Female 1]",
@@ -604,8 +586,7 @@
           "files/tests/test_tts_compact_ui.py::test_every_region_fits_and_nothing_overlaps[920x600]",
           "files/tests/test_tts_compact_ui.py::test_the_log_and_the_list_keep_their_floors[920x600-Chatterbox - Female 1]",
           "files/tests/test_tts_compact_ui.py::test_the_log_and_the_list_keep_their_floors[920x600-Kokoro Female (Default) - Heart (en-US)]",
-          "files/tests/test_tts_compact_ui.py::test_the_minimum_splits_only_because_the_vertical_workflow_cannot_fit",
-          "files/tests/test_tts_voice_states_layout.py::test_the_details_control_is_reachable_by_keyboard_and_shows_the_complete_disclosure"
+          "files/tests/test_tts_compact_ui.py::test_the_minimum_splits_only_because_the_vertical_workflow_cannot_fit"
         ]
       },
       {
@@ -765,10 +746,10 @@
         ]
       },
       {
-        "id": "qwen3-windows-only",
-        "max": 27,
-        "pattern": "^(Qwen3\\ is\\ Windows\\-only,\\ and\\ these\\ tests\\ build\\ Windows\\-shaped\\ stand\\-ins\\ of\\ its\\ \\.venv\\-engines\\ environment\\ \\(on\\ a\\ Mac\\ the\\ shared\\ code\\ is\\ proved\\ through\\ OmniVoice's\\ engine\\)|the\\ guard\\ is\\ a\\ Windows\\ named\\ mutex;\\ Qwen3\\ is\\ Windows\\-only|the\\ guard\\ is\\ a\\ Windows\\ named\\ mutex|no\\ Qwen3\\ environment\\ or\\ Base\\ model\\ on\\ this\\ machine)$",
-        "why": "Qwen3-TTS is SKIPPED BY OWNER DECISION on macOS (Q2=A, 2026-11-16): not offered there, and refused by the P4C engine policy; these tests need a Windows mutex or a Qwen3 environment, or (test_engine_env.py, v0.8.2 Phase 5A) build Windows-shaped stand-ins of its .venv-engines environment.",
+        "id": "windows-engine-stand-ins-and-named-mutex",
+        "max": 21,
+        "pattern": "^(these\\ tests\\ build\\ Windows\\-shaped\\ stand\\-ins\\ of\\ an\\ \\.venv\\-engines\\ environment\\ and\\ of\\ the\\ managed\\ CPython\\ \\(Scripts/python\\.exe\\)|the\\ guard\\ is\\ a\\ Windows\\ named\\ mutex)$",
+        "why": "Windows-shaped stand-ins of an engine environment and the managed CPython (test_engine_env.py, built on OmniVoice since v0.9.0 P01-C), and the machine guard's Windows named mutex (test_runtime_support.py). Until v0.9.0 P01-C this rule was qwen3-windows-only and also excused the Qwen3-TTS tests (SKIPPED BY OWNER DECISION on macOS, Q2=A, 2026-11-16); those tests went with that engine.",
         "nodeids": [
           "files/tests/test_engine_env.py::test_a_folder_that_cannot_be_moved_stays_exactly_where_it_was",
           "files/tests/test_engine_env.py::test_a_moved_or_copied_environment_is_never_its_own",
@@ -789,14 +770,8 @@
           "files/tests/test_engine_env.py::test_the_commands_go_through_the_one_uv_wrapper_for_this_engine_only",
           "files/tests/test_engine_env.py::test_the_receipt_vouches_only_for_the_lock_and_python_it_was_written_for",
           "files/tests/test_engine_env.py::test_the_registry_names_its_place_and_its_project",
-          "files/tests/test_qwen3_calm_harness.py::test_the_real_library_merges_an_explicit_baseline_identically_and_temperature_alone_changes_one_value",
-          "files/tests/test_qwen3_runtime.py::test_a_busy_guard_refuses_at_once_and_gives_back_the_local_lock",
-          "files/tests/test_qwen3_runtime.py::test_a_copy_that_dies_holding_the_guard_never_strands_it",
           "files/tests/test_runtime_support.py::test_a_real_kernel_name_collision_refuses_instead_of_falling_back_to_local",
-          "files/tests/test_qwen3_runtime.py::test_an_exception_inside_the_lease_releases_both_locks",
-          "files/tests/test_runtime_support.py::test_the_guard_is_machine_scoped_and_released_idempotently",
-          "files/tests/test_qwen3_runtime.py::test_two_installations_contend_and_a_normal_release_frees_the_guard",
-          "files/tests/test_qwen3_setup.py::test_a_load_check_refuses_while_another_copy_holds_the_models_and_runs_nothing"
+          "files/tests/test_runtime_support.py::test_the_guard_is_machine_scoped_and_released_idempotently"
         ]
       },
       {
@@ -879,12 +854,10 @@
       },
       {
         "id": "optional-analysis-library-absent",
-        "pattern": "^(could\\ not\\ import\\ 'librosa':\\ No\\ module\\ named\\ 'librosa'|could\\ not\\ import\\ 'num2words':\\ No\\ module\\ named\\ 'num2words')$",
-        "why": "v0.8.2 Revision 51: three importorskip comparisons against analysis libraries the application does not lock (pyproject's dev group is pytest alone): the Qwen3 calm harness's two pitch and gap measurements (librosa) and the verbalizer's agreement with num2words. Each is the library's own reference, not the app's behaviour, which the rest of each module pins.",
-        "max": 3,
+        "pattern": "^(could\\ not\\ import\\ 'num2words':\\ No\\ module\\ named\\ 'num2words')$",
+        "why": "v0.8.2 Revision 51: importorskip comparisons against analysis libraries the application does not lock (pyproject's dev group is pytest alone): the verbalizer's agreement with num2words (the Qwen3 calm harness's two librosa measurements went with that engine in v0.9.0 P01-C). It is the library's own reference, not the app's behaviour, which the rest of the module pins.",
+        "max": 1,
         "nodeids": [
-          "files/tests/test_qwen3_calm_harness.py::test_a_wobbling_pitch_measures_wider_than_a_steady_one",
-          "files/tests/test_qwen3_calm_harness.py::test_chunks_are_found_by_their_long_gaps_and_adjacent_steps_are_measured",
           "files/tests/test_speech_normalize.py::test_the_verbalizer_agrees_with_num2words_where_installed"
         ]
       },
@@ -1052,8 +1025,7 @@
         "files/tests/test_dev_work_isolation.py"
       ],
       "config.toml": [
-        "files/tests/test_repository_contract.py",
-        "files/tests/test_developer_mode.py"
+        "files/tests/test_repository_contract.py"
       ],
       "scripts/README.md": [
         "files/tests/test_layout_canary.py"
@@ -1089,10 +1061,6 @@
       "scripts/tts/engines/omnivoice/": [
         "files/tests/test_dependency_locks.py",
         "files/tests/test_omnivoice_uv_project.py"
-      ],
-      "scripts/tts/engines/qwen3/": [
-        "files/tests/test_dependency_locks.py",
-        "files/tests/test_qwen3_uv_project.py"
       ]
     },
     "static": {
@@ -1142,9 +1110,6 @@
       ],
       "scripts/tts/engines/omnivoice/": [
         "deps"
-      ],
-      "scripts/tts/engines/qwen3/": [
-        "deps"
       ]
     },
     "obligations": {
@@ -1179,10 +1144,6 @@
       "scripts/tts/engines/omnivoice/": {
         "kind": "qualification",
         "why": "a omnivoice engine dependency change: its install, repair and synthesis qualification is owed"
-      },
-      "scripts/tts/engines/qwen3/": {
-        "kind": "qualification",
-        "why": "a qwen3 engine dependency change: its install, repair and synthesis qualification is owed"
       }
     },
     "suite_wide": {
@@ -1262,7 +1223,7 @@
       },
       {
         "id": "config",
-        "what": "the committed config.toml validates with developer_mode = false (check_config)"
+        "what": "the committed config.toml parses and every key validates (check_config)"
       },
       {
         "id": "import-smoke",
@@ -1539,18 +1500,6 @@
       "routine": "refused",
       "why": "Plan 01B checkpoint A6 text matrix (historical; Phase 2 retirement review)"
     },
-    "files/dev-tools/clone_transcript_bundle.py": {
-      "class": "maintained",
-      "effects": [],
-      "routine": "refused",
-      "why": "regenerates the shipped clone-transcript bundle from the owner-approved file (tests import it in-process)"
-    },
-    "files/dev-tools/clone_transcript_extract.py": {
-      "class": "obsolete",
-      "effects": [],
-      "routine": "refused",
-      "why": "v0.7.0 P03A no-echo transcript extraction (historical; tests import it in-process)"
-    },
     "files/dev-tools/macos_act_process_check.py": {
       "class": "maintained",
       "effects": [],
@@ -1628,58 +1577,6 @@
       ],
       "routine": "refused",
       "why": "v0.8.0 Phase 4 owner listening pack and real-engine checks"
-    },
-    "files/dev-tools/qwen3_calm_experiment.py": {
-      "class": "maintained",
-      "effects": [
-        "real-engine"
-      ],
-      "routine": "refused",
-      "why": "the owner-gated Qwen3 calm-narration experiment"
-    },
-    "files/dev-tools/qwen3_calm_venv_tools.py": {
-      "class": "maintained",
-      "effects": [],
-      "routine": "bounded",
-      "why": "its selfcheck inspects fixed library configuration in the Qwen3 environment without loading a model. v0.8.2 simplification: the R3-05 routine selfcheck exception is retired; the installed-library proof (test_qwen3_calm_harness) is a named environment obligation run only where the pinned Qwen3 environment exists, offline, with every cache and config destination (HF_HUB_CACHE, XDG_CONFIG_HOME included) disposable"
-    },
-    "files/dev-tools/qwen3_calm_worker.py": {
-      "class": "maintained",
-      "effects": [
-        "real-engine"
-      ],
-      "routine": "refused",
-      "why": "the calm experiment's Qwen3 worker"
-    },
-    "files/dev-tools/qwen3_transcript_review.py": {
-      "class": "obsolete",
-      "effects": [],
-      "routine": "refused",
-      "why": "v0.6.7 owner transcript review (historical)"
-    },
-    "files/dev-tools/qwen_eval_assets.py": {
-      "class": "obsolete",
-      "effects": [
-        "external-network"
-      ],
-      "routine": "refused",
-      "why": "Plan 01 evaluation asset acquisition (historical)"
-    },
-    "files/dev-tools/qwen_eval_baseline_worker.py": {
-      "class": "obsolete",
-      "effects": [
-        "real-engine"
-      ],
-      "routine": "refused",
-      "why": "Plan 01 Chatterbox and Kokoro baseline worker (historical)"
-    },
-    "files/dev-tools/qwen_eval_worker.py": {
-      "class": "obsolete",
-      "effects": [
-        "real-engine"
-      ],
-      "routine": "refused",
-      "why": "Plan 01 Qwen3 and Whisper evaluation worker (historical)"
     },
     "files/dev-tools/speech_ab.py": {
       "class": "obsolete",

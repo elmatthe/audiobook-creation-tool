@@ -9,17 +9,26 @@ At the 920x600 Windows minimum the two together pushed Start out of the window
 machine with Kokoro installed only because the status line never appeared).
 
 Every state here is set explicitly through the panel's own seams -- installed
-and absent, for Kokoro, Chatterbox and Qwen3 -- so the result never depends on
+and absent, for Kokoro, Chatterbox and OmniVoice -- so the result never depends on
 what this machine happens to have installed. These fake only asset *health*:
 nothing here loads an engine, synthesises audio or qualifies one, and nothing
 is downloaded. The window is the real launcher shell at real sizes.
+
+v0.9.0 P01-C removed the Qwen3 voices, and with them their hardware and speed
+disclosure, its compact presentation at the 920x600 minimum (ACT72-058) and its
+Install / repair and details buttons. The tests that were only about that
+disclosure went with it; the general invariants they also checked (the split
+arrangement at the minimum, the queue and log floors, Start and Cancel and every
+voice message inside the window, resizing and the appearance toggle, a voice
+becoming installed or missing) are kept below, now measured with the retained
+voice state whose Voice & Audio section is the tallest.
 """
 
 from __future__ import annotations
 
 import pytest
 
-#: macOS P4C: this suite tests every voice state, Chatterbox's and Qwen3's included, as Windows offers it; on a Mac it runs through the engine policy's
+#: macOS P4C: this suite tests every voice state, Chatterbox's included, as Windows offers it; on a Mac it runs through the engine policy's
 #: platform seam (conftest ``windows_engine_policy``), never as Windows-native evidence. A Mac's own roster
 #: and refusals are pinned in test_engine_policy.py.
 pytestmark = pytest.mark.usefixtures("windows_engine_policy")
@@ -27,6 +36,7 @@ pytestmark = pytest.mark.usefixtures("windows_engine_policy")
 from shared import ui_theme
 from shared.job_control import JobAction
 from tts import epub2tts_gui as panel_module
+from tts import omnivoice_runtime as ov
 
 from test_tts_appearance import (  # noqa: F401 - fixtures are used by name
     CHATTERBOX,
@@ -43,32 +53,29 @@ from test_tts_appearance import (  # noqa: F401 - fixtures are used by name
     tk_root,
 )
 
-QWEN3 = "Qwen3 - Aiden"
+OMNIVOICE = "OmniVoice - Female 1"
 KOKORO_ABSENT = ("The Kokoro voices are not installed on this computer yet. Choose Install & Continue to review the "
                  "download and install them; Edge voices work meanwhile.")
 KOKORO_SPACY_ABSENT = ("Kokoro's English pronunciation model is not installed yet. Choose Install & Continue to "
                        "review the download and install it.")
 CHATTERBOX_ABSENT = ("The Chatterbox Turbo model is not installed on this computer yet. Choose Install & Continue "
                      "to review the download and install it.")
-QWEN3_ABSENT = ("The Qwen3 Base model (4.5 GB) is not installed. Choose \"Install / repair Qwen3 voices\" to install "
-                "it; nothing is downloaded until you ask.")
-#: The longest real disclosure ``qwen3_runtime.hardware_summary`` can give.
-QWEN3_CPU_NOTE = ("No NVIDIA GPU was detected, so Qwen3 will run on the CPU, which is much slower and uses about 6 GB "
-                  "of memory. On the tested Ryzen 7 9800X3D it took about 2.2 times as long as the audio; "
-                  "your computer may be slower.")
-#: The other shape ``hardware_summary`` gives, with a long real adapter name.
-QWEN3_GPU_NOTE = ("Runs on your NVIDIA GPU (NVIDIA GeForce RTX 5070, 12 GB). Speed depends on the computer: on the "
-                  "RTX 5070 it was tested on, narration took about 1.4 to 1.9 times as long as the audio it produced.")
-QWEN3_UNSUPPORTED = "Qwen3 voices are not yet available on this platform. Every other voice is unaffected."
-
 STATES = {
     "kokoro-installed": (KOKORO, (True, "")),
     "kokoro-absent": (KOKORO, (False, KOKORO_ABSENT)),
     "kokoro-pronunciation-absent": (KOKORO, (False, KOKORO_SPACY_ABSENT)),
     "chatterbox-absent": (CHATTERBOX, (False, CHATTERBOX_ABSENT)),
-    "qwen3-installed": (QWEN3, (True, "ok")),
-    "qwen3-absent": (QWEN3, (False, QWEN3_ABSENT)),
+    "omnivoice-installed": (OMNIVOICE, (True, "ok")),
+    "omnivoice-absent": (OMNIVOICE, (False, ov.NOT_INSTALLED_MESSAGE)),
+    "omnivoice-no-gpu": (OMNIVOICE, (False, ov.NO_GPU_MESSAGE)),
+    "omnivoice-unchecked": (OMNIVOICE, (False, ov.UNCHECKED_MESSAGE)),
 }
+#: The state with the tallest Voice & Audio content, which the size, resize and toggle tests below measure with
+#: (until v0.9.0 P01-C: a Qwen3 voice with its hardware disclosure): Kokoro's absent line, whose voice also keeps its
+#: speed control. ``test_the_tallest_state_is_really_the_tallest`` keeps this choice honest.
+TALLEST = "kokoro-absent"
+#: Panel attributes that belonged only to the removed Qwen3 voices.
+REMOVED_QWEN3_WIDGETS = ("qwen3_actions", "qwen3_setup_btn", "qwen3_details_btn")
 
 
 def _edge_label() -> str:
@@ -77,14 +84,11 @@ def _edge_label() -> str:
     return labels[0]
 
 
-def _set_state(panel, voice: str, status: tuple[bool, str], *, note: str = QWEN3_CPU_NOTE,
-               offered: bool = True) -> None:
+def _set_state(panel, voice: str, status: tuple[bool, str]) -> None:
     """The panel's own seams, answering for asset health and nothing else."""
     panel._local_assets = lambda backend, voice_id: status
     panel._chatterbox_status = lambda voice_id: (True, "")
-    panel._qwen3_status = lambda voice_id: status
-    panel._qwen3_hardware = lambda: note
-    panel._qwen3_setup_offered = lambda: offered
+    panel._omnivoice_status = lambda voice_id: status
     panel.selected_voice_label.set(voice)
     panel._on_voice_selected()
 
@@ -104,9 +108,7 @@ def _boxes_apart(a, b) -> bool:
             or ay + a.winfo_height() <= by or by + b.winfo_height() <= ay)
 
 
-#: Every state is required at both sizes. Qwen3 at 920x600 was ACT72-058 until v0.7.2 Phase 6: its hardware and speed
-#: disclosure (Decisions Q3/Q7) and its Install / repair button needed 10 px (installed) to 63 px (absent) more than
-#: either column had at its floors. The owner approved a compact presentation there (see the tests at the end).
+#: Every state is required at both sizes.
 CASES = tuple((state, geometry) for geometry in (MINIMUM, ui_theme.DEFAULT_GEOMETRY) for state in STATES)
 
 
@@ -126,9 +128,7 @@ def test_every_optional_voice_state_keeps_start_and_cancel_on_screen(
         cancel = panel.jobs.controls.buttons[JobAction.CANCEL]
         for name, widget in (("Start", start), ("Cancel", cancel)):
             assert widget.winfo_ismapped() and _inside(widget, app.content), f"{name} is off screen: {where}"
-        shown = [label for label in (panel.kokoro_notice_lbl, panel.voice_status_lbl, panel.qwen3_setup_btn,
-                                     panel.qwen3_details_btn)
-                 if label.winfo_ismapped()]
+        shown = [label for label in (panel.kokoro_notice_lbl, panel.voice_status_lbl) if label.winfo_ismapped()]
         for index, widget in enumerate(shown):
             assert _inside(widget, app.content), f"{widget} is clipped: {where}"
             for other in shown[index + 1:]:
@@ -177,20 +177,19 @@ def test_changing_voice_while_idle_leaves_no_stale_message_and_start_reachable(
     try:
         app = _fresh_shell(tk_root, geometry)
         panel = app.containers["tts"].winfo_children()[0]
-        sequence = ("kokoro-absent", "qwen3-absent", "chatterbox-absent", "kokoro-installed", "qwen3-installed",
-                    "kokoro-absent", "qwen3-installed")
+        sequence = ("kokoro-absent", "omnivoice-absent", "chatterbox-absent", "kokoro-installed", "omnivoice-installed",
+                    "omnivoice-unchecked", "kokoro-absent", "omnivoice-installed")
         for state in sequence:
             _set_state(panel, *STATES[state])
             _settled(tk_root)
             _assert_on_screen(app, panel, f"after choosing {state} at {geometry}")
-            if not state.startswith("qwen3"):
-                assert not panel.qwen3_details_btn.winfo_ismapped(), f"a Qwen3 control left behind by {state}"
+            status = STATES[state][1]
+            if status[0] and not state.startswith("kokoro"):
+                assert _visible_messages(panel) == [], f"a message left behind by an earlier voice: {state}"
         _set_state(panel, _edge_label(), (True, ""))
         _settled(tk_root)
         assert _visible_messages(panel) == [], "an Edge voice needs no notice and no setup line"
-        assert not panel.qwen3_setup_btn.winfo_ismapped()
-        assert not panel.qwen3_details_btn.winfo_ismapped()
-        assert not panel.qwen3_actions.winfo_ismapped(), "the empty Qwen3 actions row must take no height"
+        assert not any(hasattr(panel, name) for name in REMOVED_QWEN3_WIDGETS), "v0.9.0 P01-C: no Qwen3 control is left"
         _assert_on_screen(app, panel, "back on an Edge voice")
     finally:
         _tear_down_shell(tk_root, existing)
@@ -238,20 +237,14 @@ def test_the_kokoro_notice_returns_when_the_voice_becomes_installed(fake_setting
 
 
 # --------------------------------------------------------------------------- #
-# ACT72-058 (v0.7.2 Phase 6): a Qwen3 voice at the 920x600 minimum
+# The minimum size, resizing and the appearance toggle with the tallest voice section
 #
-# The owner approved a compact presentation of the hardware and speed disclosure
-# at the minimum size, with the complete text one press away through a clearly
-# labelled, keyboard-reachable details control. The full disclosure stays at
-# every size where it fits. Nothing is hidden for good, no action is removed, the
-# minimum size is not raised and the queue and the log keep their floors. Every
-# judgement below reads actual Tk geometry (winfo_root*/winfo_height), not
-# requested sizes.
+# Ported from the ACT72-058 Qwen3 tests (v0.7.2 Phase 6; the Qwen3 disclosure, its compact presentation and its
+# buttons were removed in v0.9.0 P01-C). What those tests also guarded, and every voice still needs: at the 920x600
+# minimum the panel keeps its split arrangement, the queue and the log keep their floors, and Start, Cancel and the
+# voice's own message stay inside the window and inside Voice & Audio. Every judgement reads actual Tk geometry
+# (winfo_root*/winfo_height), not requested sizes.
 # --------------------------------------------------------------------------- #
-DETAILS_LABEL = "Hardware and speed..."
-QWEN3_NOTES = {"cpu": QWEN3_CPU_NOTE, "gpu": QWEN3_GPU_NOTE}
-
-
 def _floors_hold(panel, where: str) -> None:
     """The queue and the Summary log keep their established floors, in real pixels."""
     import tkinter.font as tkfont
@@ -270,170 +263,100 @@ def _start_and_cancel_on_screen(app, panel, where: str) -> None:
         assert widget.winfo_ismapped() and _inside(widget, app.content), f"{name} is off screen: {where}"
 
 
-#: v0.8.2 Revision 51: the compact presentation is for the 920x600 Windows minimum (ACT72-058). A macOS window is never
-#: smaller than ui_theme.AQUA_MIN_SIZE (1120x800), where the full disclosure fits, so there the minimum shows it in full.
-COMPACT_IS_WINDOWS = "the compact Qwen3 disclosure exists only below the macOS minimum window (ACT72-058: 920x600)"
-
-
-def _at_minimum(panel) -> str:
-    """The presentation the minimum window shows: compact at the Windows minimum, in full at the macOS one."""
-    return "full" if panel.tk.call("tk", "windowingsystem") == "aqua" else "compact"
-
-
-def _presentation(panel) -> str:
-    """Which presentation of the Qwen3 disclosure is on screen: full, compact, or none."""
-    full, compact = panel.kokoro_notice_lbl.winfo_ismapped(), panel.qwen3_details_btn.winfo_ismapped()
-    assert not (full and compact), "the full disclosure and its compact control must never show together"
-    return "full" if full else "compact" if compact else "none"
-
-
-@pytest.mark.parametrize("hardware", sorted(QWEN3_NOTES))
-@pytest.mark.parametrize("state", ("qwen3-installed", "qwen3-absent"))
-def test_a_qwen3_voice_at_the_minimum_is_compact_and_keeps_every_action_on_screen(
-        fake_settings, output_base, tk_root, state, hardware):
-    voice, status = STATES[state]
-    note = QWEN3_NOTES[hardware]
-    existing = set(tk_root.winfo_children())
-    try:
-        app = _fresh_shell(tk_root, MINIMUM)
-        panel = app.containers["tts"].winfo_children()[0]
-        _set_state(panel, voice, status, note=note)
-        _settled(tk_root)
-        where = f"{state} ({hardware}) at {MINIMUM}"
-        assert panel._layout_mode == ("split", "narrow"), f"the panel stacked: {where}"
-        _assert_on_screen(app, panel, where)
-        _start_and_cancel_on_screen(app, panel, where)
-        _floors_hold(panel, where)
-        assert _presentation(panel) == _at_minimum(panel), where
-        details, install = panel.qwen3_details_btn, panel.qwen3_setup_btn
-        if _at_minimum(panel) == "full":
-            assert install.winfo_ismapped() and _inside(install, app.content), f"{install} is off screen: {where}"
-            assert _inside(panel.kokoro_notice_lbl, app.content), where
-            assert panel.kokoro_notice_var.get() == note and note in _visible_messages(panel), where
-            if not status[0]:
-                assert status[1] in _visible_messages(panel), f"the model's state is not shown: {where}"
-            return
-        assert str(details.cget("text")) == DETAILS_LABEL
-        for widget in (details, install):
-            assert widget.winfo_ismapped() and _inside(widget, app.content), f"{widget} is off screen: {where}"
+def _messages_in_voice_section(app, panel, status, where: str) -> None:
+    for widget in (panel.kokoro_notice_lbl, panel.voice_status_lbl):
+        if widget.winfo_ismapped():
+            assert _inside(widget, app.content), f"{widget} is off screen: {where}"
             assert _inside(widget, panel.voice_section), f"{widget} left Voice & Audio: {where}"
-            assert widget.winfo_height() >= 20 and widget.winfo_width() >= widget.winfo_reqwidth(), (
-                f"{widget} is squeezed: {where}")
-        assert _boxes_apart(details, install), where
-        assert abs(details.winfo_rooty() - install.winfo_rooty()) <= 2, "the two actions share one row"
-        assert panel.kokoro_notice_var.get() == note, "the complete disclosure is kept, never cut"
-        if not status[0]:
-            assert status[1] in _visible_messages(panel), f"the model's state is not shown: {where}"
-    finally:
-        _tear_down_shell(tk_root, existing)
+    if not status[0]:
+        assert status[1] in _visible_messages(panel), f"the reason is not shown: {where}"
 
 
-def test_the_details_control_is_reachable_by_keyboard_and_shows_the_complete_disclosure(
-        fake_settings, output_base, tk_root, monkeypatch):
-    shown = []
-    monkeypatch.setattr(panel_module.messagebox, "showinfo",
-                        lambda title, message, **kwargs: shown.append((title, message, kwargs.get("parent"))))
-    if tk_root.tk.call("tk", "windowingsystem") == "aqua":
-        pytest.skip(COMPACT_IS_WINDOWS)
+def test_the_tallest_state_is_really_the_tallest(fake_settings, output_base, tk_root):
+    """The resize and toggle tests measure with :data:`TALLEST`; if another state ever needs more height, they move."""
     existing = set(tk_root.winfo_children())
     try:
         app = _fresh_shell(tk_root, MINIMUM)
         panel = app.containers["tts"].winfo_children()[0]
-        _set_state(panel, *STATES["qwen3-absent"])
+        heights = {}
+        for state in STATES:
+            _set_state(panel, *STATES[state])
+            _settled(tk_root)
+            heights[state] = panel.voice_section.winfo_reqheight()
+        assert heights[TALLEST] == max(heights.values()), heights
+        _set_state(panel, _edge_label(), (True, ""))
         _settled(tk_root)
-        details = panel.qwen3_details_btn
-        assert panel.qwen3_setup_btn.tk_focusNext() is details, "Tab goes from Install / repair to the details"
-        details.focus_force()
-        _settled(tk_root)
-        details.event_generate("<Key-space>")
-        _settled(tk_root)
-        assert shown == [(panel_module.QWEN3_DETAILS_TITLE, QWEN3_CPU_NOTE, panel)], shown
-        details.invoke()
-        assert len(shown) == 2 and shown[1][1] == QWEN3_CPU_NOTE
+        assert panel.voice_section.winfo_reqheight() < heights[TALLEST], "the measured message really takes room"
     finally:
         _tear_down_shell(tk_root, existing)
 
 
-@pytest.mark.parametrize("geometry", (ui_theme.DEFAULT_GEOMETRY, "1920x1009"))
-@pytest.mark.parametrize("state", ("qwen3-installed", "qwen3-absent"))
-def test_larger_windows_keep_the_full_qwen3_disclosure(fake_settings, output_base, tk_root, state, geometry):
+@pytest.mark.parametrize("state", tuple(STATES))
+def test_every_voice_state_at_the_minimum_keeps_the_split_layout_the_floors_and_every_action(
+        fake_settings, output_base, tk_root, state):
     voice, status = STATES[state]
     existing = set(tk_root.winfo_children())
     try:
-        app = _fresh_shell(tk_root, geometry)
+        app = _fresh_shell(tk_root, MINIMUM)
         panel = app.containers["tts"].winfo_children()[0]
         _set_state(panel, voice, status)
         _settled(tk_root)
-        where = f"{state} at {geometry}"
-        assert _presentation(panel) == "full", where
-        assert _inside(panel.kokoro_notice_lbl, app.content), where
-        assert QWEN3_CPU_NOTE in _visible_messages(panel), where
-        assert panel.qwen3_setup_btn.winfo_ismapped() and _inside(panel.qwen3_setup_btn, app.content), where
+        where = f"{state} at {MINIMUM}"
+        assert panel._layout_mode == ("split", "narrow"), f"the panel stacked: {where}"
+        assert panel._layout_mode == panel._choose_layout(panel.winfo_width(), panel.winfo_height()), where
         _assert_on_screen(app, panel, where)
+        _start_and_cancel_on_screen(app, panel, where)
+        _floors_hold(panel, where)
+        _messages_in_voice_section(app, panel, status, where)
     finally:
         _tear_down_shell(tk_root, existing)
 
 
-def test_resizing_and_the_appearance_toggle_move_between_compact_and_full_disclosure(
-        fake_settings, output_base, tk_root):
+def test_resizing_and_the_appearance_toggle_keep_the_tallest_voice_section_usable(fake_settings, output_base, tk_root):
+    voice, status = STATES[TALLEST]
     existing = set(tk_root.winfo_children())
     try:
         app = _fresh_shell(tk_root, MINIMUM)
         panel = app.containers["tts"].winfo_children()[0]
-        _set_state(panel, *STATES["qwen3-absent"])
+        _set_state(panel, voice, status)
         _settled(tk_root)
-        expected = {MINIMUM: _at_minimum(panel), ui_theme.DEFAULT_GEOMETRY: "full", "1920x1009": "full"}
         for geometry in (MINIMUM, ui_theme.DEFAULT_GEOMETRY, MINIMUM, "1920x1009", MINIMUM):
             tk_root.geometry(geometry)
             _settled(tk_root)
-            where = f"qwen3-absent resized to {geometry}"
-            assert _presentation(panel) == expected[geometry], where
+            where = f"{TALLEST} resized to {geometry}"
             _assert_on_screen(app, panel, where)
             _start_and_cancel_on_screen(app, panel, where)
             _floors_hold(panel, where)
-            assert QWEN3_ABSENT in _visible_messages(panel), where
+            _messages_in_voice_section(app, panel, status, where)
         for _ in range(2):
             app._toggle_appearance()
             _settled(tk_root)
-            assert _presentation(panel) == _at_minimum(panel), "after the appearance toggle"
-            _assert_on_screen(app, panel, "qwen3-absent after the appearance toggle")
-    finally:
-        _tear_down_shell(tk_root, existing)
-
-
-def test_a_qwen3_voice_becoming_installed_or_missing_at_the_minimum_stays_usable(fake_settings, output_base, tk_root):
-    """The install route and Start ask the status again; the panel follows the answer at the minimum size."""
-    existing = set(tk_root.winfo_children())
-    try:
-        app = _fresh_shell(tk_root, MINIMUM)
-        panel = app.containers["tts"].winfo_children()[0]
-        _set_state(panel, *STATES["qwen3-absent"])
-        _settled(tk_root)
-        for answer in ((True, "ok"), (False, QWEN3_ABSENT), (True, "ok")):
-            panel._qwen3_status = lambda voice_id, answer=answer: answer
-            panel._on_qwen3_setup_changed()  # what closing the install / repair dialog does
-            _settled(tk_root)
-            where = f"qwen3 now {'installed' if answer[0] else 'absent'}"
-            assert (QWEN3_ABSENT in _visible_messages(panel)) is (not answer[0]), where
-            assert _presentation(panel) == _at_minimum(panel), where
+            where = f"{TALLEST} after the appearance toggle"
             _assert_on_screen(app, panel, where)
             _start_and_cancel_on_screen(app, panel, where)
-            assert panel.qwen3_setup_btn.winfo_ismapped() and _inside(panel.qwen3_setup_btn, app.content), where
+            _messages_in_voice_section(app, panel, status, where)
     finally:
         _tear_down_shell(tk_root, existing)
 
 
-def test_a_platform_without_qwen3_shows_its_reason_and_no_disclosure_at_the_minimum(fake_settings, output_base, tk_root):
-    """``hardware_summary`` is empty where the voices are not yet available, and no install is offered."""
+def test_an_omnivoice_voice_becoming_installed_or_missing_at_the_minimum_stays_usable(
+        fake_settings, output_base, tk_root):
+    """Start and Install & Continue ask the status again; the panel follows the answer at the minimum size."""
     existing = set(tk_root.winfo_children())
     try:
         app = _fresh_shell(tk_root, MINIMUM)
         panel = app.containers["tts"].winfo_children()[0]
-        _set_state(panel, QWEN3, (False, QWEN3_UNSUPPORTED), note="", offered=False)
+        _set_state(panel, *STATES["omnivoice-absent"])
         _settled(tk_root)
-        assert _presentation(panel) == "none"
-        assert not panel.qwen3_setup_btn.winfo_ismapped()
-        assert _visible_messages(panel) == [QWEN3_UNSUPPORTED]
-        _assert_on_screen(app, panel, "qwen3 unsupported at the minimum")
+        for answer in ((True, "ok"), (False, ov.UNCHECKED_MESSAGE), (True, "ok"), (False, ov.NO_GPU_MESSAGE)):
+            panel._omnivoice_status = lambda voice_id, answer=answer: answer
+            panel._refresh_voice_status(panel_module.get_voice(OMNIVOICE))
+            panel._content_changed()  # what Start and the install route both do next
+            _settled(tk_root)
+            where = f"omnivoice now {'installed' if answer[0] else 'missing'}"
+            assert _visible_messages(panel) == ([] if answer[0] else [answer[1]]), where
+            _assert_on_screen(app, panel, where)
+            _start_and_cancel_on_screen(app, panel, where)
+            _floors_hold(panel, where)
     finally:
         _tear_down_shell(tk_root, existing)

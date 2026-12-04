@@ -746,8 +746,9 @@ def test_the_panel_hands_every_route_a_check_the_latch_can_be_found_from():
     taken = [node for node in ast.walk(source_probe.module("tts/epub2tts_gui.py"))
              if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "self.cancel_check"]
     assert [ast.unparse(node.value) for node in taken] == ["self.controller.cancel_check"]
-    # The four local engines (OmniVoice the fourth, v0.8.0), each publishing through _convert_with_local_engine, and Edge's two.
-    local = {"convert_with_kokoro", "convert_with_chatterbox", "convert_with_qwen3", "convert_with_omnivoice"}
+    # The three local engines (OmniVoice since v0.8.0; Qwen3's route went in v0.9.0 P01-C), each publishing through
+    # _convert_with_local_engine, and Edge's two.
+    local = {"convert_with_kokoro", "convert_with_chatterbox", "convert_with_omnivoice"}
     routes = local | {"convert_with_edge_engine", "batch_convert.convert_single_pdf"}
     panel = source_probe.module("tts/epub2tts_gui.py")
     dispatched = {ast.unparse(node.func): [ast.unparse(argument) for argument in node.args]
@@ -2224,9 +2225,11 @@ def test_the_local_engine_routes_run_under_the_runs_cancel_control(monkeypatch):
     assert ffmpeg_watch.current_cancel_check() is None, "the control is released with the block"
 
 
-def test_the_qwen3_route_hands_its_cancel_check_to_publication(monkeypatch):
-    """Qwen3 stops its own worker and encoder; the shared publication step at the end still has to answer to Cancel. The review
-    candidate called it without the check, so a Cancel after the encode could not stop that file being published at all."""
+@pytest.mark.parametrize("route", ["convert_with_omnivoice", "convert_with_chatterbox", "convert_with_kokoro"])
+def test_a_worker_engine_route_hands_its_cancel_check_to_publication(monkeypatch, route):
+    """A local engine stops its own worker and encoder; the shared publication step at the end still has to answer to
+    Cancel. The review candidate called it without the check from the Qwen3 route (removed in v0.9.0 P01-C), so a Cancel
+    after the encode could not stop that file being published at all. Every retained local route is held to it."""
     from tts import epub2tts_gui as panel_module
 
     seen: dict = {}
@@ -2239,9 +2242,10 @@ def test_the_qwen3_route_hands_its_cancel_check_to_publication(monkeypatch):
     def check() -> bool:
         return False
 
-    panel_module.convert_with_qwen3({"source": Path("x.txt"), "destination": Path("y.mp3"), "item_id": "i"},
-                                    {"voice_id": "v", "end_pause": 0, "paragraph_pause": 50, "bitrate": "192k"},
-                                    None, lambda s: None, check)
+    getattr(panel_module, route)({"source": Path("x.txt"), "destination": Path("y.mp3"), "item_id": "i"},
+                                 {"voice_id": "v", "end_pause": 0, "paragraph_pause": 50, "bitrate": "192k",
+                                  "kokoro_speed": 1.0},
+                                 None, lambda s: None, check)
     assert seen["passed"] is check
 
 

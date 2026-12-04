@@ -8,28 +8,24 @@ consent-scope escapes found in the P05B Stage 3 review are closed here, at the o
   whose length would exceed it is refused before its body is read, and the body is metered as it arrives. So a file
   that changed after the plan was shown (a same-size corruption found only by hashing, a file deleted between the plan
   and the lock) can never make the acquisition fetch more than the person agreed to; it fails and asks for a new plan.
-* **Engine scope.** The Qwen3 installer is called with ``allow_environment`` only when the consent includes the
-  ``qwen3-engine`` unit; a model-only consent can never build, rebuild or remove the engine.
-* **Packages.** v0.8.2 Phase 5A: the engine's packages are installed by uv from the engine's locked project
-  (``tts.qwen3_setup``, ``scripts/tts/engines/qwen3/uv.lock``), which downloads exactly the locked artifacts and checks
-  each one's SHA-256 itself; the size shown and charged for the engine unit is the reviewed manifest's
-  (:mod:`tts.qwen3_wheels`). The opener's byte budget governs the model files it fetches.
+* **Engine scope.** An engine's environment is built, rebuilt or adopted only when the consent includes that engine's
+  own unit; a model-only consent can never change an engine.
+
+(The Qwen3 installer route, its engine scope and its package manifest were removed with that engine in v0.9.0 P01-C.)
 
 v0.7.0 P05B Stage 2 (plan Revision 2 §5.4). ``tts.optional_setup_lifecycle.Operation`` calls :class:`RealAcquirer` only
 after the fresh plan was made, the consent was proved to cover it (``consent_covers``) and the consent was spent. The
 acquirer still trusts nothing it is handed:
 
 * every unit to acquire must be in the consent, and its plan source must equal the pinned source this build knows for
-  it (a Hugging Face repository at one commit, the approved spaCy wheel, the Qwen3 manifest, the Qwen3 hash lock);
+  it (a Hugging Face repository at one commit, the approved spaCy wheel, an engine's uv lock);
 * the network is reached only through an opener that refuses any URL outside the confirmed files -- never a moving
   ``main``; every Hugging Face URL names the pinned commit;
 * free space for the plan's new disk and temporary figures is checked first;
-* Kokoro, Chatterbox and spaCy work runs under the Qwen3 ``InstallLock`` (``setup.lock`` then ``inference.lock``, and a
-  running engine refused): the order every install, Qwen3 repair and repair of the app's own environment uses. Each
-  change of the Kokoro or Chatterbox environment also holds that engine's runtime-use lock (v0.8.2 Phase 5D), so it is
-  refused while one of its workers runs and no worker starts meanwhile. The
-  Qwen3 part goes through ``qwen3_setup.install`` / ``repair`` -- the existing installer, its own lock, disk check,
-  manifest, hash lock and load proof -- never a second installer;
+* Kokoro, Chatterbox and spaCy work runs under the common setup ``InstallLock`` (``setup_support.InstallLock``:
+  ``setup.lock``), the lock every install and repair of this copy, and every repair of the app's own environment,
+  takes. Each change of the Kokoro or Chatterbox environment also holds that engine's runtime-use lock (v0.8.2 Phase
+  5D), so it is refused while one of its workers runs and no worker starts meanwhile;
 * each destination is proved, at the moment of writing, to lie inside its own folder with no link on the way;
 * every downloaded file must be the approved bytes (size and SHA-256: ``setup_support.download_file``, which resumes a
   ``.part`` and hashes the whole file before it is accepted); afterwards each unit is hashed again from disk, by
@@ -66,14 +62,12 @@ from shared import optional_setup_protocol as proto
 from shared import venv_layout
 from tts import model_assets as assets
 from tts import optional_setup
-from tts import qwen3_runtime as rt
-from tts import qwen3_setup
 from tts import runtime_support
 from tts import setup_support
 from tts.optional_setup_lifecycle import AcquisitionReport
 
-#: Free space kept in reserve beyond a Kokoro/Chatterbox/spaCy acquisition's own figures (the Qwen3 installer keeps
-#: its own, larger margin, already in the plan's temporary figure).
+#: Free space kept in reserve beyond a Kokoro/Chatterbox/spaCy acquisition's own figures (OmniVoice's own, larger
+#: margin is already in the plan's temporary figure).
 LOCAL_DISK_MARGIN_BYTES = 256 * 10**6
 #: A download reports progress at most every 8 MiB (and when each file ends).
 PROGRESS_STEP_BYTES = 8 * 1024 * 1024
@@ -115,11 +109,6 @@ def expected_source(unit_id: str) -> Optional[str]:
         return optional_setup.kokoro_engine_source()
     if unit_id == optional_setup.CHATTERBOX_ENGINE_UNIT:
         return optional_setup.chatterbox_engine_source()
-    if unit_id == "qwen3-engine":
-        return optional_setup.qwen_engine_source()
-    if unit_id.startswith("qwen3-model:"):
-        key = unit_id.split(":", 1)[1]
-        return optional_setup.qwen_model_source(rt.model_spec(key)) if key in rt.MODEL_KEYS else None
     if unit_id == optional_setup.OMNIVOICE_ENGINE_UNIT:
         return optional_setup.omnivoice_engine_source()
     if unit_id == optional_setup.OMNIVOICE_MODEL_UNIT:
@@ -128,17 +117,8 @@ def expected_source(unit_id: str) -> Optional[str]:
 
 
 def unit_ceiling(unit_id: str) -> int:
-    """The most a unit shown as of unknown size can fetch: a damaged Qwen3 model at most the whole model again."""
-    if unit_id.startswith("qwen3-model:") and unit_id.split(":", 1)[1] in rt.MODEL_KEYS:
-        return sum(int(f["size"]) for f in rt.model_spec(unit_id.split(":", 1)[1]).files.values())
-    if unit_id == "qwen3-engine":
-        from shared import engine_env
-        from tts import qwen3_wheels
-
-        try:
-            return qwen3_wheels.total_bytes()
-        except engine_env.LockUnreadable:
-            return 0  # uv fetches the engine's packages itself; an unstated size adds nothing to the app's budget
+    """The most a unit shown as of unknown size can fetch. No remaining unit has a stated ceiling, so an unknown size
+    adds nothing to the budget (the damaged Qwen3 model it once bounded was removed in v0.9.0 P01-C)."""
     return 0
 
 
@@ -272,15 +252,12 @@ class RealAcquirer:
     def __init__(self, *, opener: Optional[Callable] = None, runner: Optional[Callable] = None,
                  disk_free: Callable[[Path], int] = setup_support.free_bytes, sleep: Callable[[float], None] = time.sleep,
                  version_of: Callable[[str], Optional[str]] = _kokoro_version_of,
-                 qwen_install: Optional[Callable] = None, qwen_repair: Optional[Callable] = None,
                  python: Optional[Path] = None, kokoro_build: Optional[Callable] = None,
                  chatterbox_build: Optional[Callable] = None):
         self.opener, self.runner, self.disk_free, self.sleep = opener, runner, disk_free, sleep
         self.version_of, self.python = version_of, python
         self.kokoro_build = kokoro_build  # tests: a stand-in for shared.kokoro_env.build
         self.chatterbox_build = chatterbox_build  # tests: a stand-in for shared.chatterbox_env.build
-        self.qwen_install = qwen_install or qwen3_setup.install
-        self.qwen_repair = qwen_repair or qwen3_setup.repair
         self.openers: list[ScopedOpener] = []  # every network door opened, with what it fetched (for the record)
         self.budget: Optional[Budget] = None
 
@@ -298,12 +275,14 @@ class RealAcquirer:
         wanted = list(plan["acquire_units"])
         units = {u["id"]: u for u in plan["units"]}
         # macOS P4C: nothing of an engine this platform does not offer is acquired or repaired, whatever a plan or a
-        # consent names; refused before the disk, the network or a process is touched.
+        # consent names; refused before the disk, the network or a process is touched. A component of an engine v0.9.0
+        # removed (P01-C) is refused in that engine's own words.
         for unit_id in wanted:
             for component in units.get(unit_id, {}).get("components", ()):
                 if not engine_policy.component_offered(component):
                     raise AcquisitionRefused(engine_policy.not_offered_message(
-                        engine_policy.COMPONENT_ENGINES.get(component, component)))
+                        engine_policy.COMPONENT_ENGINES.get(component)
+                        or engine_policy.RETIRED_COMPONENT_ENGINES.get(component, component)))
         root = runtime_support.repo_root()
         if not set(wanted) <= set(consent.units):
             raise AcquisitionRefused("the plan would acquire something the confirmation does not cover")
@@ -315,10 +294,9 @@ class RealAcquirer:
 
         # The consent's own figures fix the most this acquisition may download (see the module docstring).
         self.budget = Budget(consent.download_bytes + sum(unit_ceiling(u) for u in consent.unknown_units))
-        qwen = [u for u in wanted if u.startswith("qwen3-")]
         omni = [u for u in wanted if u.startswith("omnivoice-")]
         needed = _known(plan["totals"]["disk"]) + _known(plan["totals"]["temp"]) + (
-            0 if qwen or omni else LOCAL_DISK_MARGIN_BYTES)  # those installers' own margins are in the plan's temp
+            0 if omni else LOCAL_DISK_MARGIN_BYTES)  # OmniVoice's own margin is in the plan's temp
         free = self.disk_free(root)
         if free < needed:
             return AcquisitionReport(False, (), f"there is not enough free disk space (about {runtime_support.format_bytes(needed)} "
@@ -337,8 +315,6 @@ class RealAcquirer:
         try:
             if any(groups):
                 self._acquire_local(root, groups, units, done, failures, progress, cancel_check)
-            if qwen:
-                self._acquire_qwen(plan, qwen, units, done, failures, progress, cancel_check)
             if omni:
                 self._acquire_omnivoice(plan, omni, units, done, failures, progress, cancel_check)
         except setup_support.SetupCancelled:
@@ -585,45 +561,6 @@ class RealAcquirer:
                 runtime_support.remove_entry(wheel)  # whatever could not be kept is given back
             except OSError:
                 pass
-
-    # -- Qwen3, through its own installer -------------------------------------------------------------------------
-    def _acquire_qwen(self, plan, qwen, units, done, failures, progress, cancel_check) -> None:
-        scopes = {c["id"]: c["consent_scope"] for c in plan["components"] if c["selected"]}
-        served = {c for unit_id in qwen for c in units[unit_id]["components"]}
-        keys = {scope: [proto.QWEN3_MODEL_KEYS[c] for c in (proto.QWEN3_CUSTOMVOICE, proto.QWEN3_BASE)
-                        if c in served and scopes.get(c) == scope]
-                for scope in (proto.SCOPE_REPAIR, proto.SCOPE_INSTALL)}
-        allowed = [setup_support.hub_url(rt.model_spec(key), name) for key in rt.MODEL_KEYS
-                   for name in rt.model_spec(key).files if key in keys[proto.SCOPE_REPAIR] + keys[proto.SCOPE_INSTALL]]
-        engine = "qwen3-engine" in qwen  # only an engine unit in the consent lets the installer touch the engine
-        opener = self._opener(allowed)  # model files only: uv fetches the engine's locked packages itself
-        last = {"message": None, "done": -PROGRESS_STEP_BYTES}
-
-        def report(update: qwen3_setup.Progress) -> None:
-            if update.message != last["message"] or update.done_bytes - last["done"] >= PROGRESS_STEP_BYTES:
-                last.update(message=update.message, done=update.done_bytes)
-                progress({"unit": "qwen3", "step": update.step, "done": update.done_bytes,
-                          "total": update.total_bytes, "message": update.message[:200]})
-
-        ok_keys: list[str] = []
-        for scope, run in ((proto.SCOPE_REPAIR, self.qwen_repair), (proto.SCOPE_INSTALL, self.qwen_install)):
-            if not keys[scope]:
-                continue
-            setup_support._check_cancel(cancel_check)
-            result = run(keys[scope], progress=report, cancel_check=cancel_check, opener=opener, runner=self.runner,
-                         disk_free=self.disk_free, sleep=self.sleep, allow_environment=engine)
-            if result.cancelled:
-                raise setup_support.SetupCancelled()
-            if not result.ok:
-                failures.append(f"Qwen3 voices: {result.message}")
-                continue
-            ok_keys.extend(keys[scope])
-        for unit_id in qwen:
-            if unit_id == "qwen3-engine":
-                if ok_keys:
-                    done.append(unit_id)
-            elif unit_id.split(":", 1)[1] in ok_keys:
-                done.append(unit_id)
 
     # -- OmniVoice, through tts.omnivoice_setup (v0.8.0 Phase 3; uv since v0.8.2 Phase 5B) ------------------------
     def _acquire_omnivoice(self, plan, wanted, units, done, failures, progress, cancel_check) -> None:

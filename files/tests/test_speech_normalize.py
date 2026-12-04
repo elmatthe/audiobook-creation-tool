@@ -41,7 +41,8 @@ def test_the_corpus_is_complete_and_well_formed():
     for case in CORPUS:
         assert set(case) <= {"id", "input", "expected", "classes", "engines", "note", "ambiguous", "file"}, case["id"]
         assert set(case["classes"]) <= set(classes.RULE_CLASSES), case["id"]
-        assert case["engines"] == ["edge", "kokoro", "chatterbox", "qwen3"], case["id"]
+        # v0.9.0 P01-C: "qwen3" left every case's list with Qwen3-TTS; nothing else in a case changed.
+        assert case["engines"] == ["edge", "kokoro", "chatterbox"], case["id"]
     covered = {cls for case in CORPUS for cls in case["classes"]}
     assert covered == set(classes.RULE_CLASSES), "every class needs at least one corpus case"
 

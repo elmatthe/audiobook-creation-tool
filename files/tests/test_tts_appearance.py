@@ -149,7 +149,8 @@ def test_every_toned_caption_takes_a_palette_role(make_panel, tk_root):
 
 
 def test_every_tts_button_takes_its_approved_outline_role(make_panel, tk_root):
-    """Appendix A, TTS Audiobook: all 16 controls, in Light and Dark (v0.8.1 Checkpoint B)."""
+    """Appendix A, TTS Audiobook: all 14 controls, in Light and Dark (v0.8.1 Checkpoint B; the two Qwen3 controls were
+    removed in v0.9.0 P01-C)."""
     from shared.job_control import JobAction
     for value in (appearance.LIGHT, appearance.DARK):
         bundle = _bundle(tk_root, value)
@@ -163,9 +164,7 @@ def test_every_tts_button_takes_its_approved_outline_role(make_panel, tk_root):
         }
         rows.update({"Start": panel.go_btn,
                      "Open Output Folder": panel.btn_open_out,
-                     "Clear Log": panel.btn_clear_log,
-                     "Install / repair Qwen3 voices…": panel.qwen3_setup_btn,
-                     "Qwen3 details / disclosure": panel.qwen3_details_btn})
+                     "Clear Log": panel.btn_clear_log})
         controls = panel.jobs.controls.buttons
         rows.update({"Pause": controls[JobAction.PAUSE], "Resume": controls[JobAction.RESUME],
                      "Cancel": controls[JobAction.CANCEL],

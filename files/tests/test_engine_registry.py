@@ -5,6 +5,9 @@ The app's engine tables used to be parallel literals in seven modules. They are 
 person sees or a record holds changed), that every consumer really reads the registry rather than a copy, that the
 registry stays standard-library only (the first-run setup reaches it before the app's environment exists), and -- on a
 disposable list, never the real one -- what adding or removing an engine produces.
+
+v0.9.0 P01-C removed the Qwen3-TTS definition: the released tables below are v0.8.1's without its engine, its two setup
+components, its model keys and its environment folder; everything else is exactly as released.
 """
 
 from __future__ import annotations
@@ -24,27 +27,20 @@ from tts.engines import registry
 REPO = Path(__file__).resolve().parents[2]
 SCRIPTS = REPO / "scripts"
 
-# The tables exactly as v0.8.1 released them (literals in their own modules until v0.8.2 Phase 5A).
-RELEASED_ENGINES = ("edge", "kokoro", "chatterbox", "qwen3", "omnivoice")
+# The tables exactly as v0.8.1 released them (literals in their own modules until v0.8.2 Phase 5A), less the Qwen3-TTS
+# rows v0.9.0 P01-C removed.
+RELEASED_ENGINES = ("edge", "kokoro", "chatterbox", "omnivoice")
 RELEASED_MACOS_ENGINES = ("edge", "kokoro", "omnivoice")
 RELEASED_NAMES = {"edge": "Microsoft Edge TTS", "kokoro": "Kokoro", "chatterbox": "Chatterbox Turbo",
-                  "qwen3": "Qwen3-TTS", "omnivoice": "OmniVoice"}
-RELEASED_COMPONENT_ENGINES = {"kokoro": "kokoro", "chatterbox": "chatterbox", "qwen3-customvoice": "qwen3",
-                              "qwen3-base": "qwen3", "omnivoice": "omnivoice"}
-RELEASED_LABELS = {"kokoro": "Kokoro", "chatterbox": "Chatterbox Turbo", "qwen3-customvoice": "Qwen3 CustomVoice",
-                   "qwen3-base": "Qwen3 Cloned Voices / Base", "omnivoice": "OmniVoice — Six Cloned Voices"}
-RELEASED_DEFAULTS = {"kokoro": True, "chatterbox": False, "qwen3-customvoice": False, "qwen3-base": False,
-                     "omnivoice": False}
+                  "omnivoice": "OmniVoice"}
+RELEASED_COMPONENT_ENGINES = {"kokoro": "kokoro", "chatterbox": "chatterbox", "omnivoice": "omnivoice"}
+RELEASED_LABELS = {"kokoro": "Kokoro", "chatterbox": "Chatterbox Turbo", "omnivoice": "OmniVoice — Six Cloned Voices"}
+RELEASED_DEFAULTS = {"kokoro": True, "chatterbox": False, "omnivoice": False}
 RELEASED_CHOICES = (
     ("kokoro", "Kokoro voices", True,
      "Natural English voices that run on this computer (CPU or GPU)."),
     ("chatterbox", "Chatterbox Turbo voices", False,
      "Expressive local voices; a large model, best with an NVIDIA GPU."),
-    ("qwen3-customvoice", "Qwen3 CustomVoice voices (Aiden, Ryan)", False,
-     "High-quality preset voices. Windows only; an NVIDIA GPU is strongly recommended."),
-    ("qwen3-base", "Qwen3 Cloned Voices (six bundled voices)", False,
-     "The six cloned voices that ship with the app - no recording or transcription needed. "
-     "Windows only; an NVIDIA GPU is strongly recommended."),
     ("omnivoice", "OmniVoice — Six Cloned Voices", False,
      "Six more cloned voices from a separate engine. Windows with an NVIDIA GPU only. NON-COMMERCIAL: the model "
      "weights are CC-BY-NC and its audio tokenizer has its own licence; the full terms are shown before anything is "
@@ -61,12 +57,12 @@ def test_every_derived_table_is_exactly_what_v0_8_1_released():
     assert t.names == RELEASED_NAMES and t.component_engines == RELEASED_COMPONENT_ENGINES
     assert t.components == tuple(RELEASED_LABELS) and t.component_labels == RELEASED_LABELS
     assert t.wizard_defaults == RELEASED_DEFAULTS and t.optional_choices == RELEASED_CHOICES
-    assert t.component_models == {"qwen3-customvoice": "customvoice", "qwen3-base": "base"}
+    assert t.component_models == {}  # v0.9.0 P01-C: only the Qwen3 components named a model
     assert t.local_host_names == {"kokoro": "Kokoro", "chatterbox": "Chatterbox"}
     # v0.8.2 Phase 5B: OmniVoice has its own uv project and environment too; Phase 5C: Kokoro as well.
     assert t.engine_projects == {"kokoro": "scripts/tts/engines/kokoro", "chatterbox": "scripts/tts/engines/chatterbox",
-                                 "qwen3": "scripts/tts/engines/qwen3", "omnivoice": "scripts/tts/engines/omnivoice"}
-    assert t.environment_folders == {".venv", ".venv-engines", ".venv-qwen3", ".venv-omnivoice"}
+                                 "omnivoice": "scripts/tts/engines/omnivoice"}
+    assert t.environment_folders == {".venv", ".venv-engines", ".venv-omnivoice"}
 
 
 def test_every_consumer_holds_the_registry_s_table_not_a_copy_of_its_own():
@@ -75,11 +71,14 @@ def test_every_consumer_holds_the_registry_s_table_not_a_copy_of_its_own():
     assert engine_policy.ENGINE_NAMES == t.names and engine_policy.COMPONENT_ENGINES == t.component_engines
     assert voice_registry.BACKENDS == t.engines
     assert proto.COMPONENTS == t.components and proto.LABELS == t.component_labels
-    assert proto.WIZARD_DEFAULTS == t.wizard_defaults and proto.QWEN3_MODEL_KEYS == t.component_models
+    assert proto.WIZARD_DEFAULTS == t.wizard_defaults and not hasattr(proto, "QWEN3_MODEL_KEYS")
     assert bootstrap.WINDOWS_OPTIONAL_CHOICES == t.optional_choices
     assert local_engine_host.ENGINE_NAMES == t.local_host_names
-    assert venv_layout.ENGINE_QWEN3 == ".venv-engines/qwen3" == registry.QWEN3.environment
+    # v0.9.0 P01-C: the removed engine's folders are literal historical constants, no longer read from a definition.
+    assert not hasattr(registry, "QWEN3") and registry.get("qwen3") is None
+    assert venv_layout.ENGINE_QWEN3 == ".venv-engines/qwen3"
     assert venv_layout.NESTED_QWEN3 == ".venv/engines/qwen3" and venv_layout.LEGACY_QWEN3 == ".venv-qwen3"
+    assert venv_layout.RETIRED_QWEN3_ENVIRONMENTS == (".venv-engines/qwen3", ".venv/engines/qwen3", ".venv-qwen3")
     assert venv_layout.ENGINE_OMNIVOICE == ".venv-engines/omnivoice" == registry.OMNIVOICE.environment
     assert venv_layout.NESTED_OMNIVOICE == ".venv/engines/omnivoice" == registry.OMNIVOICE.nested_environment
     assert venv_layout.LEGACY_OMNIVOICE == ".venv-omnivoice"
@@ -88,8 +87,6 @@ def test_every_consumer_holds_the_registry_s_table_not_a_copy_of_its_own():
                                             "scripts/tts/engines/kokoro/uv.lock",
                                             "scripts/tts/engines/chatterbox/pyproject.toml",
                                             "scripts/tts/engines/chatterbox/uv.lock",
-                                            "scripts/tts/engines/qwen3/pyproject.toml",
-                                            "scripts/tts/engines/qwen3/uv.lock",
                                             "scripts/tts/engines/omnivoice/pyproject.toml",
                                             "scripts/tts/engines/omnivoice/uv.lock")
 
@@ -97,7 +94,7 @@ def test_every_consumer_holds_the_registry_s_table_not_a_copy_of_its_own():
 _TABLE_NAMES = {
     "shared/engine_policy.py": {"ENGINES", "MACOS_ENGINES", "ENGINE_NAMES", "COMPONENT_ENGINES"},
     "tts/voice_registry.py": {"BACKENDS"},
-    "shared/optional_setup_protocol.py": {"COMPONENTS", "LABELS", "WIZARD_DEFAULTS", "QWEN3_MODEL_KEYS"},
+    "shared/optional_setup_protocol.py": {"COMPONENTS", "LABELS", "WIZARD_DEFAULTS"},
     "shared/bootstrap.py": {"WINDOWS_OPTIONAL_CHOICES"},
     "tts/local_engine_host.py": {"ENGINE_NAMES"},
 }
@@ -123,16 +120,20 @@ def test_no_consumer_writes_an_engine_table_as_a_literal_again(module):
     assert set(found) == _TABLE_NAMES[module]
 
 
-def test_the_qwen3_definition_names_files_that_exist():
-    q = registry.definition("qwen3")
-    for relative in (q.project + "/pyproject.toml", q.project + "/uv.lock", q.model_manifest):
+def test_the_omnivoice_definition_names_files_that_exist():
+    """Ported from the Qwen3 definition (removed in v0.9.0 P01-C): OmniVoice is the definition naming every kind of file."""
+    o = registry.definition("omnivoice")
+    for relative in (o.project + "/pyproject.toml", o.project + "/uv.lock", o.model_manifest):
         assert (REPO / relative).is_file(), relative
-    for module in (q.installer, q.worker):
+    for module in (o.installer, o.worker):
         assert (SCRIPTS / (module.replace(".", "/") + ".py")).is_file(), module
-    assert q.legacy_environments == (".venv/engines/qwen3", ".venv-qwen3") and q.platforms == ("win32",)
-    assert registry.get("nothing") is None
-    with pytest.raises(KeyError):
-        registry.definition("nothing")
+    assert o.legacy_environments == (".venv/engines/omnivoice", ".venv-omnivoice")
+    assert o.platforms == ("win32", "darwin")
+    assert not (SCRIPTS / "tts" / "engines" / "qwen3").exists(), "the removed engine's project went with it"
+    for nothing in ("nothing", "qwen3"):
+        assert registry.get(nothing) is None
+        with pytest.raises(KeyError):
+            registry.definition(nothing)
 
 
 def test_the_registry_is_standard_library_only_and_imports_no_app_module():
@@ -174,18 +175,18 @@ def test_removing_an_engine_is_deleting_its_definition_and_nothing_refers_to_it_
     t = registry.tables(d for d in registry.DEFINITIONS if d.key != "chatterbox")
     assert "chatterbox" not in t.engines and "chatterbox" not in t.names and "chatterbox" not in t.local_host_names
     assert "chatterbox" not in t.components and "chatterbox" not in t.component_engines.values()
-    assert [c[0] for c in t.optional_choices] == ["kokoro", "qwen3-customvoice", "qwen3-base", "omnivoice"]
-    without_qwen3 = registry.tables(d for d in registry.DEFINITIONS if d.key != "qwen3")
-    assert without_qwen3.engine_projects == {"kokoro": "scripts/tts/engines/kokoro",
-                                             "chatterbox": "scripts/tts/engines/chatterbox",
-                                             "omnivoice": "scripts/tts/engines/omnivoice"}
+    assert [c[0] for c in t.optional_choices] == ["kokoro", "omnivoice"]
+    without_omnivoice = registry.tables(d for d in registry.DEFINITIONS if d.key != "omnivoice")
+    assert without_omnivoice.engine_projects == {"kokoro": "scripts/tts/engines/kokoro",
+                                                 "chatterbox": "scripts/tts/engines/chatterbox"}
     # v0.8.2 Phase 5D: Chatterbox's planned v0.9.0 retirement is this one deletion; its project leaves the tables.
     without_chatterbox = registry.tables(d for d in registry.DEFINITIONS if d.key != "chatterbox")
     assert "chatterbox" not in without_chatterbox.engine_projects
     assert ".venv-engines" in without_chatterbox.environment_folders
-    assert ".venv-qwen3" not in without_qwen3.environment_folders and ".venv-engines" in without_qwen3.environment_folders
+    assert ".venv-omnivoice" not in without_omnivoice.environment_folders
+    assert ".venv-engines" in without_omnivoice.environment_folders
     neither = registry.tables(d for d in registry.DEFINITIONS
-                              if d.key not in ("kokoro", "chatterbox", "qwen3", "omnivoice"))
+                              if d.key not in ("kokoro", "chatterbox", "omnivoice"))
     assert neither.engine_projects == {} and ".venv-engines" not in neither.environment_folders
     assert registry.TABLES.engines == RELEASED_ENGINES
 
@@ -206,7 +207,7 @@ def test_a_definition_that_contradicts_itself_is_refused(change, words):
 
 def test_duplicate_engines_or_choices_are_refused():
     with pytest.raises(ValueError, match="engine keys"):
-        registry.tables(registry.DEFINITIONS + (registry.QWEN3,))
+        registry.tables(registry.DEFINITIONS + (registry.OMNIVOICE,))
     twin = registry.EngineDefinition(key="twin", name="Twin", platforms=(registry.WINDOWS,),
                                      placement=registry.PLACEMENT_BASE, components=registry.KOKORO.components)
     with pytest.raises(ValueError, match="component ids"):

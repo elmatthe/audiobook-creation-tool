@@ -13,14 +13,13 @@ Usage:
     python generate_voice_samples.py Jenny Michelle  # any voice matching either
     python generate_voice_samples.py --chatterbox-eval   # the four eval WAVs
     python generate_voice_samples.py --final-acceptance  # v0.6.5 Phase 8 evidence
-    python generate_voice_samples.py --qwen-eval preflight --eval-run qwen3-initial   # v0.6.7 Plan 01
 
 Filters are case-insensitive substrings matched against the voice_id and the
 display label — handy after adding a voice, so one new sample can be produced
 without re-synthesizing (and overwriting) the existing set.
 
 Filters, here and with ``--quality-suite`` or ``--final-acceptance``, are checked before anything runs (macOS P4C): a
-filter that names a voice this platform does not offer -- on a Mac any Chatterbox or Qwen3 voice, also through a shared
+filter that names a voice this platform does not offer -- on a Mac any Chatterbox voice, also through a shared
 word such as "Female 1" -- refuses the whole request with exit status 2, and filters that select no voice exit 1. In
 neither case is anything synthesised or written.
 
@@ -126,7 +125,7 @@ def _explicit_selection(patterns: list[str], log: Callable[[str], None] = print)
     ``--quality-suite`` and ``--final-acceptance`` (P4C independent-review remediation).
 
     * No patterns: every voice this platform offers, as before.
-    * A pattern that names a voice this platform does not offer (on a Mac, any Chatterbox or Qwen3 voice): each such
+    * A pattern that names a voice this platform does not offer (on a Mac, any Chatterbox voice): each such
       voice is reported and the whole request is refused, status 2 -- also when other patterns, or the same pattern,
       name offered voices. A request is never narrowed to its offered part and reported as a success.
     * Patterns that select no voice: status 1, never an empty "0/0" success.
@@ -194,23 +193,6 @@ def _synthesize_for_voice(v, text: str, dest: Path, log: Callable[[str], None] =
             )
 
             chatterbox_text_to_mp3(text, str(dest), voice_id=v.voice_id, log=log)
-    elif v.backend == "qwen3":
-        # v0.6.7 CP6: the production Qwen3 path (isolated worker, one MP3). It needs the same text-file input the
-        # conversion path gives it; an uninstalled voice raises Qwen3Unavailable and is reported as that voice's
-        # failure while the rest of the run continues, like any other unavailable local voice.
-        import tempfile
-
-        from tts.qwen3_synth import qwen3_file_to_mp3
-
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".txt", delete=False, encoding="utf-8",
-        ) as tmp:
-            tmp.write(text)
-            tmp_path = tmp.name
-        try:
-            qwen3_file_to_mp3(tmp_path, str(dest), voice_id=v.voice_id, log=log)
-        finally:
-            Path(tmp_path).unlink(missing_ok=True)
     elif v.backend == "omnivoice":
         _synthesize_omnivoice(v, text, dest, log)
     elif v.backend == "edge":
@@ -1337,24 +1319,6 @@ def _report_final_acceptance(rows: list[FinalArtifact], reference_problems: list
     return 0 if ok == len(rows) and not reference_problems else 1
 
 
-def _run_qwen_eval(args: argparse.Namespace) -> int:
-    """v0.6.7 Plan 01: hand off to the dev-only evaluation tooling, loaded only on this explicit flag.
-
-    The tooling lives in ``files/dev-tools/`` (not shipped); Qwen is never imported here. Each stage
-    is one explicit command, so no listening decision can be skipped by an "all" mode.
-    """
-    tools = paths.REPO_ROOT / "files" / "dev-tools"
-    if not (tools / "qwen_eval_cli.py").is_file():
-        print("The Qwen evaluation tooling (files/dev-tools/) is not present in this checkout.")
-        return 2
-    if str(tools) not in sys.path:
-        sys.path.insert(0, str(tools))
-    import qwen_eval_cli
-
-    return qwen_eval_cli.run(args.qwen_eval, run_id=args.eval_run, group=args.eval_group, dry_run=args.eval_dry_run,
-                             rerun_stale=args.eval_rerun_stale)
-
-
 def _build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument(
@@ -1401,25 +1365,6 @@ def _build_parser() -> argparse.ArgumentParser:
              "Steffan, Heart and Male 1), mechanically validated. Writes to "
              "files/dev-work/v0.6.5-phase8-final-acceptance/ (gitignored).",
     )
-    ap.add_argument(
-        "--qwen-eval",
-        dest="qwen_eval",
-        choices=("preflight", "prepare", "transcribe", "pilot", "short", "long", "asr-check", "report"),
-        default=None,
-        help="v0.6.7 Plan 01 voice evaluation, one explicit stage per command (dev-only; "
-             "evidence under files/dev-work/qwen3-eval/, gitignored). Never registers a voice.",
-    )
-    ap.add_argument("--eval-run", dest="eval_run", default="qwen3-initial",
-                    help="evaluation run id (default: qwen3-initial)")
-    ap.add_argument("--eval-group", dest="eval_group", default="all",
-                    choices=("all", "qwen", "qwen-preset", "qwen-clone", "chatterbox", "kokoro"),
-                    help="limit the short stage to one comparison group; unattempted groups stay pending")
-    ap.add_argument("--eval-dry-run", dest="eval_dry_run", action="store_true",
-                    help="with --qwen-eval prepare: list what would be done without installing or downloading; with "
-                         "short/long/pilot: report each row's reuse/block/run decision without starting any worker")
-    ap.add_argument("--eval-rerun-stale", dest="eval_rerun_stale", action="store_true",
-                    help="regenerate complete recordings whose identity or runtime evidence changed (the old files "
-                         "are archived under the run's attempts/ folder); without it they are kept and reported")
     return ap
 
 
@@ -1432,12 +1377,8 @@ def _refuse_mode(engine: str) -> int:
 def main() -> int:
     args = _build_parser().parse_args()
 
-    # macOS P4C: each Chatterbox or Qwen3 evaluation mode is refused where its engine is not offered.
-    if args.qwen_eval:
-        if not engine_policy.is_offered(engine_policy.QWEN3):
-            return _refuse_mode(engine_policy.QWEN3)
-        return _run_qwen_eval(args)
-
+    # macOS P4C: the Chatterbox evaluation mode is refused where its engine is not offered. (The Qwen3 evaluation mode,
+    # --qwen-eval, went with that engine in v0.9.0 P01-C.)
     if args.chatterbox_eval:
         if not engine_policy.is_offered(engine_policy.CHATTERBOX):
             return _refuse_mode(engine_policy.CHATTERBOX)

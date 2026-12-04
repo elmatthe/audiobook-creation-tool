@@ -2,7 +2,9 @@
 
 Moved verbatim in v0.9.0 P01-A from ``test_p05b_isolation.py`` and ``test_verify_guarded.py`` when the guarded runner they
 also tested (``guarded_pytest.py``) was retired: ``write_tripwire`` and ``cache_sandbox`` stay in use by ``conftest.py``.
-The two calm-redirect cases are Qwen3 developer-harness checks and leave with Qwen3 (v0.9.0 P01-C).
+v0.9.0 P01-C: the removed-redirect case now redirects OmniVoice's worker environment (it was Qwen3's), which builds
+its caches under the copy's runtime folder the same way. The case about the Qwen3 calm-experiment harness's own
+containment (``calm_runtime``) left with that developer harness.
 """
 
 import importlib.util
@@ -15,7 +17,7 @@ import pytest
 
 import conftest
 import write_tripwire as tripwire
-from tts import qwen3_runtime as rt
+from tts import omnivoice_runtime as ov
 from tts import runtime_support
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -51,31 +53,10 @@ def test_removed_calm_redirect_is_refused_by_the_outer_guard(tmp_path):
         with tripwire.armed([production]) as attempts:
             with pytest.MonkeyPatch.context() as redirect:
                 redirect.setattr(runtime_support, "repo_root", lambda: sandbox)
-                assert Path(rt.worker_environment()["TEMP"]).is_relative_to(sandbox)
+                assert Path(ov.worker_environment()["TEMP"]).is_relative_to(sandbox)
             with pytest.raises(PermissionError, match="write tripwire"):
-                rt.worker_environment()
+                ov.worker_environment()
     assert attempts and not (production / "files/runtime-data").exists()
-
-
-def test_calm_containment_survives_inner_undo_and_errors(tmp_path, monkeypatch):
-    from test_qwen3_calm_harness import calm_runtime
-
-    original = runtime_support.repo_root
-    original_temp = os.environ.get("TEMP")
-    fixture = calm_runtime.__wrapped__(tmp_path)
-    root = next(fixture)
-    try:
-        monkeypatch.setenv("ACT_SYNTHETIC_FAULT", "1")
-        monkeypatch.undo()
-        with pytest.raises(RuntimeError), pytest.MonkeyPatch.context() as inner:
-            inner.setenv("ACT_SYNTHETIC_FAULT", "2")
-            raise RuntimeError("fault in contained operation")
-        assert runtime_support.repo_root() == root
-        assert Path(rt.worker_environment()["TEMP"]).is_relative_to(root)
-        assert Path(os.environ["TEMP"]).is_relative_to(root)
-    finally:
-        fixture.close()
-    assert runtime_support.repo_root is original and os.environ.get("TEMP") == original_temp
 
 
 #: v0.8.2 Phase 5D: numba reached the base only with Chatterbox's librosa and left with it (it is in the Chatterbox

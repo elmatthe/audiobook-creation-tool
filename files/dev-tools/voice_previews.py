@@ -1,4 +1,4 @@
-"""Permanent 10-second voice previews for the 28-voice roster (v0.6.7). Dev-only: never shipped, never imported by the app.
+"""Permanent 10-second voice previews (v0.6.7; 20 voices since v0.9.0). Dev-only: never shipped, never imported by the app.
 
 Publication. Owner ruling Q8 (``md-instructions/Decisions.md``, 2026-10-19) made a preview publishable only for a voice
 whose output rights were confirmed. The **owner's decision of 2026-10-20 supersedes that for preview audio**: short
@@ -7,35 +7,31 @@ third-party legal finding, and it covers generated preview audio only -- never a
 A per-voice record (``files/voice-previews/previews.json``) is the single source: a voice is *authorized* (license
 evidence or the owner decision), a preview is *generated* (a validated WAV with its SHA-256) or *pending* (authorized, not
 yet generated, with the exact reason), and only a voice the owner withdraws is *blocked*. This tool validates every
-preview it finds, regenerates the folder's README from the manifest, and states plainly how many of the 28 exist.
+preview it finds, regenerates the folder's README from the manifest, and states plainly how many of them exist.
 
     python files/dev-tools/voice_previews.py status              # counts, and why each missing preview is missing
     python files/dev-tools/voice_previews.py check               # validate manifest + files + README (exit 1 on a problem)
     python files/dev-tools/voice_previews.py sync                # list exactly the registry's voices; migrate the old block
     python files/dev-tools/voice_previews.py sync-labels         # metadata only: copy registry labels/order; never touches audio
     python files/dev-tools/voice_previews.py generate [VOICE_ID ...]   # make previews for authorized voices that lack one
-    python files/dev-tools/voice_previews.py generate --provisional-transcripts [VOICE_ID ...]   # clones from Whisper drafts (labelled)
     python files/dev-tools/voice_previews.py readme              # rewrite the folder README from the manifest
 
-Previews are made through the PRODUCTION engine entry points (Kokoro, Chatterbox and Qwen3 file-to-MP3, and the Edge folder
+Previews are made through the PRODUCTION engine entry points (Kokoro and Chatterbox file-to-MP3, and the Edge folder
 route's own request), with the pauses set to zero and the encode replaced by a lossless 16-bit WAV, so a preview is what
-the app would say, not a different path. A voice's engine is never substituted, and a Qwen3 clone is only generated from
-its owner-approved, reference-bound transcript.
+the app would say, not a different path. A voice's engine is never substituted.
 
-v0.7.0 P03D: ``--provisional-transcripts`` substitutes local drafts, so it refuses unless ``config.toml`` sets
-``[development] developer_mode = true``; and a published preview always records the shipped transcript, so a clone that a
-developer has set to narrate with a local text is refused rather than recorded as owner-approved.
+v0.9.0 P01-C: the eight Qwen3-TTS previews (two preset voices, six clones) left the collection with that engine, and with
+them everything only a Qwen3-TTS clone preview had: the provisional-transcript mode, seed takes, the speech read-back, the
+removal of a leftover of the reference recording, and the clone generation profile. The owner's decisions are kept as they
+were made.
 """
 from __future__ import annotations
 
-import contextlib
 import datetime
 import hashlib
 import json
 import os
-import re
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
@@ -50,11 +46,6 @@ MANIFEST = PREVIEW_DIR / "previews.json"
 README = PREVIEW_DIR / "README.md"
 #: Direct links to the raw WAVs on the feature branch, so each row of the README is one click from the audio. GitHub serves a raw
 #: file as a download, so a click saves the WAV and opens it in the default audio player.
-#: Whisper's drafts of the six clone reference recordings. NOT owner-approved. ``generate --provisional-transcripts`` may use them
-#: for listening samples only; the application itself never does (it needs an approved, reference-bound transcript).
-PROVISIONAL_DRAFTS = ROOT / "files" / "dev-work" / "qwen3-eval" / "runs" / "qwen3-initial" / "transcripts" / "verified.json"
-TRANSCRIPT_APPROVED, TRANSCRIPT_PROVISIONAL = "owner-approved", "provisional"
-PROVISIONAL_SOURCE = "Whisper draft of the original reference recording; not owner-approved"
 RAW_BASE = "https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/"
 
 SAMPLE_TEXT = ("Welcome. This is a short sample of my voice, reading a calm passage at an even pace, "
@@ -66,14 +57,11 @@ SILENCE_DB = -50.0
 PEAK_LIMIT = 0.999
 MIN_RMS_DB = -45.0
 #: A preview must begin from near-silence: loud sound in the first few milliseconds means the clip starts mid-sound, i.e. the first
-#: word is cut or the clone's output opens with a leftover of its reference recording (which ends mid-speech for some voices).
+#: word is cut or a cloned voice's output opens with a leftover of its reference recording.
 ONSET_DB = -50.0
 ONSET_MS = 10
-MAX_TAKES = 6  # a clone whose take fails validation is re-rendered with the next seed take, at most this many times
-TAKE_SEED_STEP = 1_000_003
-READBACK_MAX_WER = 0.10
-FRAGMENT_MAX_MS = 600  # a leftover longer than this is not a leftover: it is speech, and the clip is left to fail validation
-FRAGMENT_GAP_MS = 100  # the pause that must separate a leftover from the real speech
+#: Fields only a Qwen3-TTS clone preview recorded (removed in v0.9.0 P01-C). No preview in the collection may carry one now.
+CLONE_ONLY_FIELDS = ("generation_profile", "transcript", "seed_take", "leading_fragment_trimmed_ms", "read_back_checked")
 
 SCHEMA = 2  # 1 = the 2026-10-19 rights gate (17 voices blocked); 2 = the owner's 2026-10-20 publication decision
 
@@ -84,14 +72,14 @@ AUTHORIZED = (RIGHTS_CONFIRMED, RIGHTS_OWNER)
 PREVIEW_GENERATED, PREVIEW_BLOCKED, PREVIEW_PENDING = "generated", "blocked", "pending"
 
 OWNER_DECISION_DATE = "2026-10-20"
-#: Exactly the voices the owner's decision named (the registered roster minus the 11 already cleared by license review).
-#: A voice added to the registry later is NOT in this set, so it starts blocked until someone decides.
+#: The voices the owner's decision named that are still registered (the registered roster then, minus the 11 already cleared by
+#: license review; it also named the six Qwen3-TTS clones, removed in v0.9.0 P01-C). A voice added to the registry later is
+#: NOT in this set, so it starts blocked until someone decides.
 OWNER_AUTHORIZED_VOICES = frozenset({
     "en-US-SteffanNeural", "en-US-AndrewNeural", "en-US-AriaNeural", "en-US-AvaNeural", "en-US-JennyNeural",
     "chatterbox-female-1", "chatterbox-female-2", "chatterbox-male-1", "chatterbox-male-2", "chatterbox-male-3",
-    "chatterbox-male-4",
-    "qwen3-female-1", "qwen3-female-2", "qwen3-male-1", "qwen3-male-2", "qwen3-male-3", "qwen3-male-4"})
-QWEN3_PRESETS = frozenset({"qwen3-aiden", "qwen3-ryan"})
+    "chatterbox-male-4"})
+#: The owner's decision as it was made (it is recorded verbatim in ``previews.json``; it named 28 voices then).
 OWNER_DECISION = {
     "date": OWNER_DECISION_DATE,
     "decided_by": "owner",
@@ -106,12 +94,15 @@ OWNER_DECISION = {
     "separate_gates": ["A Qwen3 clone preview is only generated from an owner-approved transcript bound to its reference "
                        "recording's SHA-256.",
                        "Qwen3 production-clone qualification (S5) is unchanged by this decision."]}
-#: The owner's listening review of the published files (a separate act from the publication decision above).
+#: The owner's listening review of the published files (a separate act from the publication decision above), as it was made.
 OWNER_LISTENING = {
     "date": "2026-10-20",
     "result": "The owner listened to all 28 published previews and approved their audio quality. The six Qwen3 clones "
               "passed at temperature 0.70 and sub-talker temperature 0.80; no further experiments are planned.",
     "not_covered": "It does not approve any reference transcript for production use."}
+#: Stated in the README after the decision, so the dated records above are not read as describing today's collection.
+RETIRED_NOTE = ("The eight Qwen3-TTS previews (the two preset voices and the six clones) were removed with that engine in "
+                "v0.9.0; the owner's decision above and their listening review are kept as they were made.")
 
 KOKORO_REVISION = "f3ff3571791e39611d31c381e3a41a3af07b4987"
 KOKORO_BASIS = (
@@ -124,16 +115,6 @@ KOKORO_EVIDENCE = [{
     "what": "Kokoro-82M model card at the pinned revision (front matter: license: apache-2.0; Training Details)",
     "url": f"https://huggingface.co/hexgrad/Kokoro-82M/resolve/{KOKORO_REVISION}/README.md",
     "sha256": "91dcabced89db6f109b8786642f50402d3ee87450e8189589b6f85520e7f4d78"}]
-QWEN3_PRESET_BASIS = (
-    "Local Qwen3-TTS CustomVoice preset speaker, one of the model's own built-in speakers. The pinned model card "
-    "declares license: apache-2.0; it does not document the provenance of the training audio, which this project has "
-    "not audited. ACT supplies no reference recording to a preset voice, and the Apache-2.0 license places no "
-    "restriction on the audio the weights produce.")
-QWEN3_PRESET_EVIDENCE = [{
-    "what": "Qwen3-TTS-12Hz-1.7B-CustomVoice model card at the pinned revision (front matter: license: apache-2.0)",
-    "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/resolve/"
-           "0c0e3051f131929182e2c023b9537f8b1c68adfe/README.md",
-    "sha256": "64f65e809b51cc0c35f393fbbfcc2d735c0cb3fdbbc6f3fdc4a5e6ce55e9d088"}]
 EDGE_BASIS = ("Microsoft's online Edge Read Aloud service, reached over the network. Publishing the short generated "
               "preview is authorized by the owner's decision of 2026-10-20. Microsoft's service terms have not been "
               "independently reviewed by this project, and this record makes no claim about them.")
@@ -141,10 +122,6 @@ CLONE_BASIS = ("A synthetic voice derived from a bundled reference recording of 
                "generated preview is authorized by the owner's decision of 2026-10-20. The rights to that recording have "
                "not been independently audited by this project, and this record makes no claim about them. The decision "
                "covers the generated preview only, never the reference recording or its transcript.")
-CLONE_PENDING = ("Publication is authorized, but the preview is not generated yet: a Qwen3 clone is only made from its "
-                 "owner-approved transcript bound to the reference recording's SHA-256, and none is approved on the "
-                 "computer that holds the models (the draft transcript is unapproved). Supply the approved transcript "
-                 "(see the folder README), then run generate.")
 GENERIC_PENDING = "Publication is authorized; the preview has not been generated yet."
 
 
@@ -155,13 +132,13 @@ class PreviewError(RuntimeError):
 # --------------------------------------------------------------------------- #
 # Manifest
 # --------------------------------------------------------------------------- #
-#: v0.8.0 Phase 4: the preview gallery is the HISTORICAL collection of the 28 voices of the four engines the owner's
-#: 2026-10-20 decision covered. The six OmniVoice voices (v0.8.0) are registered and selectable but are not part of it:
-#: six new tracked previews need a separate owner authorization (plan section 5, Session 4), so the collection stays
-#: exactly these 28 and an OmniVoice voice is neither listed, pending nor blocked here.
-PREVIEW_BACKENDS = ("edge", "kokoro", "chatterbox", "qwen3")
+#: v0.8.0 Phase 4: the preview gallery is the HISTORICAL collection of the voices of the engines the owner's 2026-10-20
+#: decision covered (28 then; 20 since v0.9.0 P01-C removed Qwen3-TTS's eight). The six OmniVoice voices (v0.8.0) are
+#: registered and selectable but are not part of it: six new tracked previews need a separate owner authorization (plan
+#: section 5, Session 4), so an OmniVoice voice is neither listed, pending nor blocked here.
+PREVIEW_BACKENDS = ("edge", "kokoro", "chatterbox")
 #: Display-only README rows for the six OmniVoice voices (the owner's 2026-11-16 presentation). They are NOT manifest records:
-#: no OmniVoice preview is authorized, generated, counted in "N of 28" or checked as a file. The README shows them as "To Be Added"
+#: no OmniVoice preview is authorized, generated, counted in "N of 20" or checked as a file. The README shows them as "To Be Added"
 #: and nothing here grants a publication right; adding a real preview needs its own owner authorization and manifest records.
 OMNIVOICE_PLACEHOLDER_ENGINE = "omnivoice"
 OMNIVOICE_PLACEHOLDER_ROWS = tuple(f"Omnivoice - {name}" for name in ("Female 1", "Female 2", "Male 1", "Male 2", "Male 3", "Male 4"))
@@ -169,7 +146,7 @@ PLACEHOLDER_TEXT = "To Be Added"
 
 
 def registry_voices() -> list:
-    """The registry's voices that the preview collection covers (the four pre-v0.8.0 engines), in registry order."""
+    """The registry's voices that the preview collection covers (Edge, Kokoro and Chatterbox), in registry order."""
     sys.path.insert(0, str(SCRIPTS))
     from tts import voice_registry
 
@@ -193,8 +170,6 @@ def rights_for(entry) -> dict:
     reviewed = {"confirmed_on": "2026-10-19", "confirmed_by": "license review (Claude Code); the owner may withdraw it"}
     if entry.backend == "kokoro":
         return {"status": RIGHTS_CONFIRMED, "basis": KOKORO_BASIS, "evidence": KOKORO_EVIDENCE, **reviewed}
-    if entry.backend == "qwen3" and entry.voice_id in QWEN3_PRESETS:
-        return {"status": RIGHTS_CONFIRMED, "basis": QWEN3_PRESET_BASIS, "evidence": QWEN3_PRESET_EVIDENCE, **reviewed}
     if entry.voice_id in OWNER_AUTHORIZED_VOICES:
         basis = EDGE_BASIS if entry.backend == "edge" else CLONE_BASIS
         return {"status": RIGHTS_OWNER, "basis": basis, "evidence": [], "authorized_on": OWNER_DECISION_DATE,
@@ -205,7 +180,7 @@ def rights_for(entry) -> dict:
 
 def pending_reason_for(entry) -> str:
     """The standing, machine-independent reason an authorized voice has no preview yet."""
-    return CLONE_PENDING if entry.backend == "qwen3" and entry.voice_id not in QWEN3_PRESETS else GENERIC_PENDING
+    return GENERIC_PENDING
 
 
 def new_entry(entry) -> dict:
@@ -271,7 +246,7 @@ def sync(data: dict) -> dict:
 
 
 #: The only per-voice field a metadata-only label sync may change. Everything else -- the file, its SHA-256, durations,
-#: dates, seeds, transcript provenance, rights -- is history of how the audio was made and stays byte-for-byte.
+#: dates, rights -- is history of how the audio was made and stays byte-for-byte.
 LABEL_SYNC_FIELDS = frozenset({"label"})
 
 
@@ -330,37 +305,6 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _frame_db(audio: np.ndarray, rate: int, frame_ms: int = 10) -> np.ndarray:
-    size = max(1, int(rate * frame_ms / 1000))
-    count = audio.size // size
-    frames = audio[:count * size].reshape(count, size)
-    return 20 * np.log10(np.maximum(np.sqrt(np.mean(np.square(frames), axis=1)), 1e-9))
-
-
-def strip_leading_fragment(audio: np.ndarray, rate: int, keep_ms: int = EDGE_SILENCE_MS) -> tuple[np.ndarray, int]:
-    """Drop a short leftover that opens a clone's output, returning ``(audio, milliseconds_removed)``.
-
-    A clone is conditioned on its reference recording, and some references end mid-speech: the clone can then open with the tail of
-    that speech before it starts the real text. If, and only if, the clip begins mid-sound AND that opening sound is at most
-    :data:`FRAGMENT_MAX_MS` AND a clear pause of at least :data:`FRAGMENT_GAP_MS` follows it, the opening is removed (keeping
-    ``keep_ms`` of the pause as the clip's leading silence). Otherwise nothing is touched and validation judges the clip as it is,
-    so this can never hide a swallowed word: the speech read-back still has to hear the whole sentence.
-    """
-    size = max(1, int(rate * ONSET_MS / 1000))
-    if audio.size < size * 2 or 20 * np.log10(max(float(np.sqrt(np.mean(np.square(audio[:size])))), 1e-9)) <= ONSET_DB:
-        return audio, 0
-    quiet = _frame_db(audio, rate) < SILENCE_DB
-    gap_frames = FRAGMENT_GAP_MS // 10
-    start = next((i for i in range(len(quiet) - gap_frames + 1) if quiet[i:i + gap_frames].all()), None)
-    if start is None or start * 10 > FRAGMENT_MAX_MS:
-        return audio, 0
-    speech = next((j for j in range(start, len(quiet)) if not quiet[j]), None)
-    if speech is None:
-        return audio, 0
-    cut = max(start * size, speech * size - int(rate * keep_ms / 1000))
-    return audio[cut:], int(round(cut * 1000 / rate))
-
-
 def trim_edges(audio: np.ndarray, rate: int, keep_ms: int = EDGE_SILENCE_MS, threshold_db: float = SILENCE_DB) -> np.ndarray:
     """Trim leading/trailing silence down to ``keep_ms`` each side. Never touches the speech itself."""
     amplitude = np.abs(audio)
@@ -406,57 +350,6 @@ def audio_problems(path: Path) -> list[str]:
     return problems
 
 
-def read_back_problems(path: Path) -> list[str]:
-    """Read a clone take back with the local whisper-small.en (inside ``.venv-qwen3``) and compare it with the sample sentence.
-
-    A missing first or last word, or a wrong sentence, is a problem. When the speech recognizer is not installed here the check cannot
-    run, and that is itself reported (never silently passed).
-    """
-    sys.path.insert(0, str(TOOLS_DIR))
-    from qwen3_calm_experiment import WHISPER_DIR, words_of, word_error_rate
-
-    rt = _qwen3_runtime()
-    if not Path(WHISPER_DIR).is_dir() or not Path(rt.venv_python()).is_file():
-        return ["the speech read-back check cannot run here (no local whisper-small.en)"]
-    out = path.with_suffix(".readback.json")
-    result = subprocess.run([str(rt.venv_python()), "-I", str(TOOLS_DIR / "qwen3_calm_venv_tools.py"), "asr", str(WHISPER_DIR),
-                             str(out), str(path)], capture_output=True, text=True, env=rt.worker_environment())
-    try:
-        heard = json.loads(out.read_text(encoding="utf-8"))[str(path)]
-    except (OSError, ValueError, KeyError):
-        return [f"the speech read-back failed ({(result.stderr or '')[-200:].strip()})"]
-    finally:
-        out.unlink(missing_ok=True)
-    expected, got = words_of(SAMPLE_TEXT), words_of(heard)
-    problems = []
-    if not got or got[0] != expected[0]:
-        problems.append(f"the first word is not spoken (heard {' '.join(got[:2]) or 'nothing'!r}, expected {expected[0]!r})")
-    if not got or got[-1] != expected[-1]:
-        problems.append("the last word is not spoken")
-    wer = word_error_rate(SAMPLE_TEXT, heard)
-    if wer > READBACK_MAX_WER:
-        problems.append(f"read back with a word error rate of {wer:.2f}")
-    return problems
-
-
-@contextlib.contextmanager
-def seed_take(take: int):
-    """Take 0 is the application's own seeds. A later take shifts the seed base for one render only, so each chunk's seed stays
-    deterministic (and recorded); the application's seed base is restored afterwards."""
-    if take == 0:
-        yield
-        return
-    sys.path.insert(0, str(SCRIPTS))
-    from tts import qwen3_synth
-
-    original = qwen3_synth.SEED_BASE
-    qwen3_synth.SEED_BASE = original + take * TAKE_SEED_STEP
-    try:
-        yield
-    finally:
-        qwen3_synth.SEED_BASE = original
-
-
 # --------------------------------------------------------------------------- #
 # Validation of the whole folder
 # --------------------------------------------------------------------------- #
@@ -499,24 +392,10 @@ def manifest_problems(data: dict) -> list[str]:
                 problems.append(f"{vid}: a preview exists for a voice whose publication is not authorized")
             if not preview.get("file") or not preview.get("sha256"):
                 problems.append(f"{vid}: a generated preview must name its file and SHA-256")
-            if is_clone(record) and preview.get("generation_profile") != current_clone_profile():
-                problems.append(f"{vid}: this clone preview was not made under the application's current clone generation profile "
-                                "(regenerate it)")
-            if is_clone(record):
-                transcript = preview.get("transcript") or {}
-                if transcript.get("status") not in (TRANSCRIPT_APPROVED, TRANSCRIPT_PROVISIONAL) \
-                        or not re.fullmatch(r"[0-9a-f]{64}", str(transcript.get("text_sha256"))):
-                    problems.append(f"{vid}: a clone preview must record whether its transcript is owner-approved or provisional")
-                elif transcript["status"] == TRANSCRIPT_PROVISIONAL and not transcript.get("source"):
-                    problems.append(f"{vid}: a provisional transcript must say where it came from")
-            if is_clone(record) and (not isinstance(preview.get("leading_fragment_trimmed_ms"), int)
-                                     or preview["leading_fragment_trimmed_ms"] < 0):
-                problems.append(f"{vid}: a clone preview must record how much leading leftover was removed (0 if none)")
-            if is_clone(record) and (not isinstance(preview.get("seed_take"), int) or preview["seed_take"] < 0):
-                problems.append(f"{vid}: a clone preview must record which seed take it is (0 is the application's own seeds)")
-            if not is_clone(record) and ("generation_profile" in preview or "transcript" in preview or "seed_take" in preview
-                                        or "leading_fragment_trimmed_ms" in preview):
-                problems.append(f"{vid}: only a Qwen3 clone preview records a clone generation profile")
+        clone_fields = [field for field in CLONE_ONLY_FIELDS if field in preview]
+        if clone_fields:
+            problems.append(f"{vid}: records {', '.join(clone_fields)}, which only a Qwen3-TTS clone preview had (that engine "
+                            "was removed in v0.9.0)")
     return problems
 
 
@@ -560,105 +439,6 @@ def check(data: dict | None = None, preview_dir: Path = PREVIEW_DIR) -> list[str
     return problems
 
 
-def is_clone(record: dict) -> bool:
-    return record["backend"] == "qwen3" and record["voice_id"] not in QWEN3_PRESETS
-
-
-def current_clone_profile() -> dict:
-    """The generation profile the application gives a Qwen3 clone right now (the audio a clone preview must reflect)."""
-    sys.path.insert(0, str(SCRIPTS))
-    from tts import qwen3_synth
-
-    return {"revision": qwen3_synth.CLONE_GENERATION_REVISION, **qwen3_synth.CLONE_GENERATION,
-            "reference_tail_silence_s": qwen3_synth.CLONE_REFERENCE_TAIL_SILENCE_S}
-
-
-def _qwen3_runtime():
-    sys.path.insert(0, str(SCRIPTS))
-    from tts import qwen3_runtime
-
-    return qwen3_runtime
-
-
-def provisional_transcripts(path: Path | None = None) -> dict:
-    """``voice_id -> Whisper draft`` for the six clones, each proven bound to the recording the app registered.
-
-    Development only. This never approves anything and writes nothing: it only supplies listening-sample text, and a preview made
-    from it is recorded (and labelled in the README) as provisional. Developer mode only (v0.7.0 P03D).
-    """
-    rt = _qwen3_runtime()
-    if not rt.developer_mode():
-        raise PreviewError(rt.DEVELOPER_MODE_REQUIRED)
-    try:
-        data = json.loads(Path(path or PROVISIONAL_DRAFTS).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise PreviewError(f"the provisional transcript drafts could not be read ({exc})") from exc
-    out = {}
-    for voice in rt.QWEN3_VOICES:
-        if voice.kind != rt.KIND_CLONE:
-            continue
-        entry = data.get(voice.reference_name) if isinstance(data, dict) else None
-        text = entry.get("text") if isinstance(entry, dict) else None
-        if not isinstance(text, str) or not text.strip() or len(text) > rt.MAX_TRANSCRIPT_CHARS:
-            raise PreviewError(f"{voice.voice_id}: there is no usable draft transcript")
-        if entry.get("wav_sha256") != voice.reference_sha256:
-            raise PreviewError(f"{voice.voice_id}: the draft was made for a different recording than the app's")
-        out[voice.voice_id] = text.strip()
-    return out
-
-
-@contextlib.contextmanager
-def provisional_loader(texts: dict):
-    """For the duration of one synthesis, let ``load_transcript`` answer with these drafts for exactly these voices.
-
-    The production rule is unchanged for every other voice and outside the ``with``: this only changes what the preview tool's own
-    process sees, and the answer says plainly that it is provisional. Nothing is written to any transcript file or the shipped bundle.
-    """
-    rt = _qwen3_runtime()
-    if texts and not rt.developer_mode():
-        raise PreviewError(rt.DEVELOPER_MODE_REQUIRED)
-    original = rt.load_transcript
-
-    def load_transcript(voice_id, *, override=None):
-        if voice_id in texts:
-            return rt.Transcript(True, texts[voice_id], "provisional Whisper draft (NOT owner-approved)")
-        return original(voice_id, override=override)
-
-    rt.load_transcript = load_transcript
-    try:
-        yield
-    finally:
-        rt.load_transcript = original
-
-
-def provisional_reason(entry) -> str | None:
-    """Why a clone cannot be made here even with a provisional transcript: platform, environment, model or reference."""
-    rt = _qwen3_runtime()
-    voice = rt.get_voice(entry.voice_id)
-    if not rt.platform_supported():
-        return rt.platform_reason()
-    for check in (rt.environment_status, lambda: rt.model_status(voice.model_key), lambda: rt.reference_status(voice)):
-        ok, reason = check()
-        if not ok:
-            return reason
-    return None
-
-
-def transcript_record(voice_id: str, provisional: dict) -> dict:
-    """What a clone preview records about its transcript: a hash, never the text, and whether the owner approved it."""
-    rt = _qwen3_runtime()
-    if voice_id in provisional:
-        return {"status": TRANSCRIPT_PROVISIONAL, "source": PROVISIONAL_SOURCE,
-                "text_sha256": rt.transcript_sha256(provisional[voice_id])}
-    transcript = rt.load_transcript(voice_id)
-    if transcript.developer_override:
-        raise PreviewError(f"{voice_id}: narration on this computer is set to a developer-selected local transcript; return "
-                           "it to the shipped transcript before making a preview")
-    if not transcript.ok:
-        raise PreviewError(f"{voice_id}: no approved transcript to record")
-    return {"status": TRANSCRIPT_APPROVED, "text_sha256": rt.transcript_sha256(transcript.text)}
-
-
 def is_available(record: dict) -> bool:
     """A preview counts as available only when publication is authorized AND a generated file is recorded for it."""
     return (record["rights"]["status"] in AUTHORIZED and record["preview"]["status"] == PREVIEW_GENERATED
@@ -698,8 +478,7 @@ def render_readme(data: dict) -> str:
         preview = v["preview"]
         link = f"[{preview['file']}]({RAW_BASE}{preview['file']})" if is_available(v) else \
             ("pending generation" if preview["status"] == PREVIEW_PENDING else "withdrawn")
-        # Availability is platform only (the owner's presentation); a provisional clone transcript is stated in the
-        # clone-profile section below, and recorded per voice in previews.json.
+        # Availability is platform only (the owner's presentation).
         lines.append(f"| {v['label']} | {v['backend']} | {link} | {availability_for(v['backend'])} |")
     # Display-only: after the manifest rows, never counted above, never given a link or a rights status.
     lines += [f"| {label} | {label.split(' - ')[0]} | {PLACEHOLDER_TEXT} | {availability_for(OMNIVOICE_PLACEHOLDER_ENGINE)} |"
@@ -710,55 +489,17 @@ def render_readme(data: dict) -> str:
         f"{decision['supersedes']}", "",
         f"- **Scope:** {decision['scope']} Not covered: {', '.join(decision['not_covered'])}.",
         f"- **What this is:** {decision['verification']}",
-        "- **Kokoro and the two Qwen3 preset voices** are generated by local models whose license is Apache-2.0 (the "
-        "evidence is recorded per voice in `previews.json`).",
-        *(f"- **Separate gate:** {gate}" for gate in decision["separate_gates"]), ""]
+        "- **Kokoro voices** are generated by a local model whose license is Apache-2.0 (the evidence is recorded per voice "
+        "in `previews.json`).",
+        *(f"- **Separate gate:** {gate}" for gate in decision["separate_gates"]), "", RETIRED_NOTE, ""]
     if complete:
         lines += ["## Owner listening review", "",
                   f"On {OWNER_LISTENING['date']}: {OWNER_LISTENING['result']} {OWNER_LISTENING['not_covered']}", ""]
-    clones = [v for v in data["voices"] if is_clone(v) and is_available(v)]
-    if clones:
-        profile = clones[0]["preview"]["generation_profile"]
-        lines += ["## The Qwen3 clone narration profile", "",
-                  "The six Qwen3 cloned voices are meant to narrate calmly and evenly, with less pitch, intensity and pace variation than the "
-                  f"model's own sampling gives. They are generated at temperature {profile['temperature']:.2f} (the Base model's default is 0.90) "
-                  f"and sub-talker temperature {profile['subtalker_temperature']:.2f} (also 0.90 by default); top_p, top_k, the repetition "
-                  "penalty and each chunk's seed are unchanged. The copy of the reference recording the clone is conditioned on also gets "
-                  f"{profile['reference_tail_silence_s']:.1f} s of silence after it, because some references end mid-sound and the clone then "
-                  "opens with a leftover of it. The previews are made by the application's own clone path with that profile "
-                  f"(profile revision {profile['revision']}), each from its original reference recording. "
-                  "Neither the recordings nor the transcripts are published here.", ""]
-        retaken = [v for v in clones if v["preview"]["seed_take"] > 0]
-        if retaken:
-            lines += [f"Every clone take is checked before it is published: it must begin from near-silence and, read back by speech recognition, "
-                      "say the whole sentence. The reference recordings of some voices end mid-speech, and a clone can then open with a "
-                      f"leftover of that speech; {len(retaken)} of the clone previews were therefore re-rendered with the next seed take "
-                      "(`seed_take` in `previews.json`; 0 is the application's own seeds). The application itself does not filter that "
-                      "opening.", ""]
-        trimmed = [v for v in clones if v["preview"]["leading_fragment_trimmed_ms"] > 0]
-        if trimmed:
-            lines += [f"{len(trimmed)} of the clone previews ({', '.join(v['label'] for v in trimmed)}) opened with a short leftover of the end "
-                      "of their reference recording, which ends mid-speech; that opening sound (under 0.6 s, followed by a clear pause) was "
-                      "removed from the preview, and the sentence was read back in full by speech recognition afterwards "
-                      "(`leading_fragment_trimmed_ms` in `previews.json`). The application's own clone path does not remove it.", ""]
-        provisional = [v for v in clones if v["preview"]["transcript"]["status"] == TRANSCRIPT_PROVISIONAL]
-        if provisional:
-            lines += [f"**{len(provisional)} of the clone previews use a provisional reference transcript:** Whisper's draft of the "
-                      "recording, not an owner-approved text. They are listening samples only. The application itself makes a clone "
-                      "only from the owner-approved transcript that ships with it (`scripts/tts/data/bundled_clone_transcripts.json`), "
-                      "bound to the recording's SHA-256; these previews neither change nor approve those texts.", ""]
     pending = [v for v in data["voices"] if v["preview"]["status"] == PREVIEW_PENDING and v["rights"]["status"] in AUTHORIZED]
     if pending:
         lines += ["## Pending previews", ""]
         lines += [f"- **{v['label']}**: {v['preview']['pending_reason']}" for v in pending]
-        clones = [v["voice_id"] for v in pending if v["backend"] == "qwen3"]
-        if clones:
-            lines += [
-                "", "To finish the pending Qwen3 clones (each uses the owner-approved transcript shipped in "
-                "`scripts/tts/data/bundled_clone_transcripts.json`, exactly as the app does), run "
-                f"`python files/dev-tools/voice_previews.py generate {' '.join(clones)}` and commit the new files.", ""]
-        else:
-            lines.append("")
+        lines.append("")
     lines += [
         "## How they are made", "",
         "Each preview is produced by the app's own engine for that voice (not a separate path), with leading and trailing "
@@ -802,14 +543,6 @@ def synthesize(entry, text_path: Path, out_wav: Path) -> None:
             chatterbox_synth._export_mp3 = original
     elif entry.backend == "edge":
         _synthesize_edge(entry, text_path, out_wav)
-    elif entry.backend == "qwen3":
-        from tts import qwen3_synth
-
-        def wav_encoder(wav, mp3, bitrate, *, work_dir, cancel_check=None):
-            shutil.copyfile(wav, mp3)  # keep the lossless WAV; the "mp3" name is only the hand-off path
-
-        qwen3_synth.qwen3_file_to_mp3(str(text_path), str(out_wav), entry.voice_id, end_silence_ms=0,
-                                      chunk_pause_ms=0, encoder=wav_encoder)
     else:
         raise PreviewError(f"{entry.voice_id}: no preview path exists for backend {entry.backend!r}")
 
@@ -845,10 +578,6 @@ def unavailable_reason(entry) -> str | None:
         from tts import chatterbox_synth
 
         ok, reason = chatterbox_synth.voice_availability(entry.voice_id)
-    elif entry.backend == "qwen3":
-        from tts import qwen3_runtime
-
-        ok, reason = qwen3_runtime.voice_availability(entry.voice_id)
     else:
         return None
     return None if ok else reason
@@ -911,7 +640,7 @@ def publish(record: dict, meta: dict, candidate: Path, target: Path, data: dict,
         raise
 
 
-def generate(voice_ids: list[str] | None = None, log=print, provisional: bool = False, takes: int = 1, readback=None) -> dict:
+def generate(voice_ids: list[str] | None = None, log=print) -> dict:
     """Make previews for confirmed voices. A voice that fails is reported and skipped; the others are kept.
 
     A failed take never touches the previous good preview: the new audio is validated and its metadata computed in the
@@ -923,7 +652,6 @@ def generate(voice_ids: list[str] | None = None, log=print, provisional: bool = 
         raise PreviewError("the manifest is inconsistent; fix it before generating: " + "; ".join(problems[:3]))
     failures: list[str] = []
     registry = {e.voice_id: e for e in registry_voices()}
-    drafts = provisional_transcripts() if provisional else {}  # dev-only listening-sample text; approves nothing
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
     scratch = PREVIEW_DIR / ".scratch"
     recovery = sorted(p.name for pattern in ("*.bak", "*.previous.wav") for p in scratch.glob(pattern))
@@ -944,10 +672,7 @@ def generate(voice_ids: list[str] | None = None, log=print, provisional: bool = 
                 continue
             if is_available(record) and not voice_ids:
                 continue
-            if vid in drafts:  # explicit provisional mode: everything but the transcript approval is still checked
-                reason = provisional_reason(registry[vid])
-            else:
-                reason = unavailable_reason(registry[vid])  # the app's own answer: a missing model, reference or transcript
+            reason = unavailable_reason(registry[vid])  # the app's own answer: a missing model or reference
             if reason:
                 log(f"PENDING  {vid}: {reason}" + ("; the existing preview is kept" if is_available(record) else ""))
                 continue
@@ -955,38 +680,18 @@ def generate(voice_ids: list[str] | None = None, log=print, provisional: bool = 
             candidate = scratch / f"{vid}.candidate.wav"
             try:
                 raw = scratch / f"{vid}.wav"
-                clone = is_clone(record)
-                chosen, rejected, trimmed = None, [], 0
-                for take in range(max(1, min(takes, MAX_TAKES)) if clone else 1):
-                    with provisional_loader({vid: drafts[vid]} if vid in drafts else {}), seed_take(take):
-                        synthesize(registry[vid], text_path, raw)
-                    audio, rate = sf.read(str(raw), dtype="float32")
-                    if audio.ndim != 1:
-                        raise PreviewError(f"{vid}: the engine returned a non-mono waveform")
-                    removed = 0
-                    if clone:
-                        audio, removed = strip_leading_fragment(audio, rate)
-                    sf.write(str(candidate), trim_edges(audio, rate), rate, subtype="PCM_16")
-                    issues = audio_problems(candidate)
-                    if not issues and clone and readback is not None:
-                        issues = readback(candidate)
-                    if not issues:
-                        chosen, trimmed = take, removed
-                        break
-                    rejected.append(f"take {take}: {'; '.join(issues)}")
-                    log(f"REJECTED {vid}: take {take}: {'; '.join(issues)}")
-                if chosen is None:
-                    raise PreviewError(f"{vid}: the generated preview is not valid: {' | '.join(rejected)}")
+                synthesize(registry[vid], text_path, raw)
+                audio, rate = sf.read(str(raw), dtype="float32")
+                if audio.ndim != 1:
+                    raise PreviewError(f"{vid}: the engine returned a non-mono waveform")
+                sf.write(str(candidate), trim_edges(audio, rate), rate, subtype="PCM_16")
+                issues = audio_problems(candidate)
+                if issues:
+                    log(f"REJECTED {vid}: {'; '.join(issues)}")
+                    raise PreviewError(f"{vid}: the generated preview is not valid: {'; '.join(issues)}")
                 meta = {"status": PREVIEW_GENERATED, "file": target.name, "sha256": sha256_file(candidate),
                         "duration_s": round(sf.info(str(candidate)).duration, 2), "sample_rate": rate,
                         "generated_on": datetime.date.today().isoformat()}
-                if clone:  # the clone is made by the application's own profile; record exactly which
-                    meta["generation_profile"] = current_clone_profile()
-                    meta["transcript"] = transcript_record(vid, drafts)
-                    meta["seed_take"] = chosen
-                    meta["leading_fragment_trimmed_ms"] = trimmed
-                    if readback is not None:
-                        meta["read_back_checked"] = True
             except Exception as exc:  # noqa: BLE001 - one voice failing must not lose the others
                 failures.append(f"{vid}: {exc}")  # nothing was published, so the previous good preview is untouched
                 log(f"FAILED   {vid}: {exc}")
@@ -1026,14 +731,10 @@ def main(argv: list[str]) -> int:
             print(json.dumps(counts(data)))
             return 0
         if command == "generate":
-            flag = "--provisional-transcripts"
-            rest = [a for a in argv[1:] if a != flag]
-            takes = MAX_TAKES
-            if "--takes" in rest:  # --takes N: how many seed takes a clone may use (default: MAX_TAKES)
-                index = rest.index("--takes")
-                takes = int(rest[index + 1])
-                del rest[index:index + 2]
-            data = generate(rest or None, provisional=flag in argv[1:], takes=takes, readback=read_back_problems)
+            options = [a for a in argv[1:] if a.startswith("-")]
+            if options:  # --provisional-transcripts and --takes were Qwen3-TTS clone options (removed in v0.9.0)
+                raise PreviewError(f"generate takes voice ids only; not an option: {' '.join(options)}")
+            data = generate(argv[1:] or None)
             print(json.dumps(counts(data)))
             return 1 if data.get("_failures") else 0
         if command == "readme":

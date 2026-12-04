@@ -9,7 +9,8 @@ source file. The run resolves an effective count through ``tts.worker_limits`` (
   takes an explicit working folder (``test_edge_direct_concurrency.py`` proves the runner itself). Section E here
   proves it end to end through the real panel, with the **real runner, engine and folder worker** and only the
   network request replaced: a ``threading.Barrier`` that every file must reach from inside synthesis.
-* Kokoro, Chatterbox and Qwen3 never run more than one file, however many workers are requested (section C).
+* Kokoro, Chatterbox and OmniVoice never run more than one file, however many workers are requested (section C).
+  (Until v0.9.0 P01-C the third local engine here was Qwen3-TTS; its cases now run with OmniVoice.)
 * Pause/Cancel/Retry Failed and "no partial/corrupt publication" stay correct with several files in flight.
 
 Determinism follows ``test_tts_jobs.py``: bounded waits, every fixture under ``tmp_path``, and the machine injected
@@ -174,7 +175,7 @@ def test_a_mixed_queue_still_converts_every_item_through_its_own_engine(make_pan
 
 
 # --------------------------------------------------------------------------- #
-# C. Dispatch overlap for Edge; Kokoro, Chatterbox and Qwen3 never overlap
+# C. Dispatch overlap for Edge; Kokoro, Chatterbox and OmniVoice never overlap
 # --------------------------------------------------------------------------- #
 
 
@@ -302,7 +303,7 @@ class _GatedChatterboxStub:
         return self
 
 
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox/Qwen3 as Windows offers them
+@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
 def test_chatterbox_never_exceeds_one_concurrent_file_even_when_more_are_requested(make_panel, output_base,
                                                                                     tmp_path, monkeypatch):
     from tts import voice_registry as vr
@@ -704,8 +705,8 @@ def test_both_edge_routes_order_every_commit_against_the_runs_own_controller(mak
     assert owners == [params["controller"]] * 3
 
 
-@pytest.mark.parametrize("backend", ["kokoro", "chatterbox", "qwen3"])
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox/Qwen3 as Windows offers them
+@pytest.mark.parametrize("backend", ["kokoro", "chatterbox", "omnivoice"])
+@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
 def test_each_local_engine_orders_its_commit_against_the_runs_own_controller(make_panel, output_base, tmp_path, monkeypatch, backend):
     from tts import voice_registry as vr
     from tts.epub2tts_edge import epub2tts_edge as engine
@@ -1119,7 +1120,7 @@ class _LocalEngineStubs:
         self.during = during
         self.failing = failing
         for module_name, entry in (("tts.kokoro_synth", "kokoro_file_to_mp3"), ("tts.chatterbox_synth", "chatterbox_file_to_mp3"),
-                                   ("tts.qwen3_synth", "qwen3_file_to_mp3")):
+                                   ("tts.omnivoice_synth", "omnivoice_file_to_mp3")):
             module = types.ModuleType(module_name)
             setattr(module, entry, self.engine)
             monkeypatch.setitem(sys.modules, module_name, module)
@@ -1134,7 +1135,8 @@ class _LocalEngineStubs:
         Path(output_mp3_path).write_bytes(b"new audio")
 
 
-LOCAL_ENGINES = [panel_module.convert_with_kokoro, panel_module.convert_with_chatterbox, panel_module.convert_with_qwen3]
+LOCAL_ENGINES = [panel_module.convert_with_kokoro, panel_module.convert_with_chatterbox,
+                 panel_module.convert_with_omnivoice]
 
 
 def _local_params(overwrite=None):
@@ -1210,7 +1212,8 @@ def test_a_failed_or_cancelled_local_engine_leaves_a_ticked_destination_untouche
 @pytest.mark.parametrize("convert", LOCAL_ENGINES)
 def test_a_cancel_after_a_local_engine_finished_publishes_nothing(tmp_path, monkeypatch, convert):
     """The model and the encoder are done, only publication is left, and Cancel lands. All three local routes answer to it: the
-    review candidate left Qwen3's call to the shared publication step without the check, so Qwen3 published regardless."""
+    review candidate left Qwen3's call to the shared publication step without the check, so Qwen3 published regardless
+    (that engine was removed in v0.9.0 P01-C; OmniVoice takes the same shared step)."""
     item = _local_item(tmp_path)
     item["destination"].write_bytes(b"the old valid output")
     cancelled = threading.Event()

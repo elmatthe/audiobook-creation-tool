@@ -3,9 +3,12 @@ path from a recorded base interpreter, and what a parent ``.venv`` holds under `
 
 Moved here, unchanged in what they assert, from ``test_qwen3_environment_layout.py`` (v0.7.0 P04A): they test the shared
 layout module with tiny real environments (``--without-pip``) and synthetic folders in ``tmp_path``, and need no
-engine. They still build the child at ``venv_layout``'s own Qwen3 candidate path (``NESTED_QWEN3``) and name the legacy
-one (``LEGACY_QWEN3``); P01-C points them at a path that remains when it removes Qwen3. The worker- and
-installer-environment cases stay in the Qwen3 file. Nothing touches ``.venv`` or ``.venv-qwen3``.
+engine.
+
+v0.9.0 P01-C: the child is built at OmniVoice's nested path (``venv_layout.NESTED_OMNIVOICE``) and the legacy one is
+OmniVoice's (``LEGACY_OMNIVOICE``), where they were Qwen3's; the invariants are the same. The three historical Qwen3
+constants stay as literal paths (a copy may still hold one), and ``qwen3_layouts``/``Qwen3Layouts`` are gone. Nothing
+touches the real ``.venv`` or any engine environment.
 """
 
 from __future__ import annotations
@@ -87,7 +90,7 @@ def nested(tmp_path):
     """A disposable repository root holding a real parent and a real child at the candidate path."""
     root = tmp_path / "repo"
     parent = make_venv(root / ".venv")
-    child = make_venv(root.joinpath(*vl.NESTED_QWEN3.split("/")))
+    child = make_venv(root.joinpath(*vl.NESTED_OMNIVOICE.split("/")))
     # A marker package only the parent has: the probe that the child cannot see it.
     (site_packages(parent) / "parent_only_marker.py").write_text("WHO = 'parent'\n", encoding="utf-8")
     return root, parent, child
@@ -147,7 +150,7 @@ def test_a_child_carried_along_with_a_set_aside_parent_is_never_accepted_there(n
     recorded = vl.base_identity(child)
     aside = root / ".venv.replaced"
     rename(parent, aside)
-    held = aside / "engines" / "qwen3"
+    held = aside / "engines" / "omnivoice"
     assert vl.same_path(probe(held)["prefix"], held)  # the hazard is real: a detached copy starts
     verdict = vl.assess_child(held, final_path=child, root=root, parent=aside, recorded_base=recorded)
     assert verdict.state == vl.UNVERIFIED and "not at its own location" in verdict.reason
@@ -166,11 +169,11 @@ def test_a_child_brought_back_to_the_same_absolute_path_has_its_identity_again(n
 
 
 def test_an_environment_renamed_into_the_nested_path_is_not_accepted(tmp_path):
-    """What migrating ``.venv-qwen3`` by rename would produce. Environments are created at their destination."""
+    """What migrating ``.venv-omnivoice`` by rename would produce. Environments are created at their destination."""
     root = tmp_path / "repo"
     make_venv(root / ".venv")
-    legacy = make_venv(root / vl.LEGACY_QWEN3)
-    final = root.joinpath(*vl.NESTED_QWEN3.split("/"))
+    legacy = make_venv(root / vl.LEGACY_OMNIVOICE)
+    final = root.joinpath(*vl.NESTED_OMNIVOICE.split("/"))
     final.parent.mkdir(parents=True)
     rename(legacy, final)
     verdict = _assess(final, root, root / ".venv")
@@ -209,7 +212,7 @@ def test_a_damaged_or_baseless_child_is_never_identity_ok(nested, damage, state,
     # Damage is built beside the fresh environment, never by deleting its files: a just-created python.exe is often
     # briefly undeletable on Windows (a scanner holds it), which would test the scanner rather than the assessment.
     if damage in ("no-cfg", "no-interpreter"):
-        damaged = child.with_name(f"qwen3-{damage}")
+        damaged = child.with_name(f"omnivoice-{damage}")
         damaged.mkdir()
         if damage == "no-interpreter":
             (damaged / "pyvenv.cfg").write_bytes(cfg.read_bytes())
@@ -222,7 +225,7 @@ def test_a_damaged_or_baseless_child_is_never_identity_ok(nested, damage, state,
         cfg.write_text(f"home = {gone}\ninclude-system-site-packages = false\nversion = 3.12.10\n"
                        f"executable = {gone / 'python.exe'}\n", encoding="utf-8")
     else:
-        child = child.with_name("qwen3-stray")  # a fresh venv's own python.exe may not be deletable yet
+        child = child.with_name("omnivoice-stray")  # a fresh venv's own python.exe may not be deletable yet
         child.write_bytes(b"stray file where the engine should be")
     verdict = vl.assess_child(child, final_path=child, root=root, parent=parent, recorded_base=recorded)
     assert verdict.state == state and words in verdict.reason
@@ -249,10 +252,10 @@ def test_a_changed_base_interpreter_is_unverified_not_healthy(nested, field, val
 def test_a_child_reached_through_a_linked_ancestor_is_unverified(tmp_path):
     root = tmp_path / "repo"
     real_parent = make_venv(tmp_path / "elsewhere" / ".venv")
-    make_venv(real_parent / "engines" / "qwen3")
+    make_venv(real_parent / "engines" / "omnivoice")
     root.mkdir()
     make_junction(root / ".venv", real_parent)
-    final = root.joinpath(*vl.NESTED_QWEN3.split("/"))
+    final = root.joinpath(*vl.NESTED_OMNIVOICE.split("/"))
     verdict = vl.assess_child(final, final_path=final, root=root, recorded_base=vl.base_identity(final))
     assert verdict.state == vl.UNVERIFIED and "through a link" in verdict.reason
     assert vl.unsafe_component(root, final) == root / ".venv"
@@ -274,14 +277,15 @@ def test_nothing_and_an_empty_engines_folder_hold_nothing(tmp_path):
     assert vl.held_entries(parent) == () and not vl.holds_environments(parent)
 
 
-@pytest.mark.parametrize("planted", ["child-env", "stray-file", "unknown-folder"])
+@pytest.mark.parametrize("planted", ["child-env", "leftover-qwen3-env", "stray-file", "unknown-folder"])
 def test_anything_under_engines_is_held_whatever_it_is(tmp_path, planted):
     parent = tmp_path / ".venv"
     engines = parent / "engines"
     engines.mkdir(parents=True)
-    if planted == "child-env":
-        (engines / "qwen3").mkdir()
-        (engines / "qwen3" / "pyvenv.cfg").write_text("home = x\n", encoding="utf-8")
+    if planted in ("child-env", "leftover-qwen3-env"):  # OmniVoice's, or the Qwen3 engine an earlier version left
+        name = "omnivoice" if planted == "child-env" else "qwen3"
+        (engines / name).mkdir()
+        (engines / name / "pyvenv.cfg").write_text("home = x\n", encoding="utf-8")
     elif planted == "stray-file":
         (engines / "notes.txt").write_text("x", encoding="utf-8")
     else:
@@ -315,3 +319,26 @@ def test_an_unreadable_engines_folder_counts_as_holding_something(tmp_path, monk
 
     monkeypatch.setattr(vl.os, "scandir", refused)
     assert vl.held_entries(parent) is None and vl.holds_environments(parent)
+
+
+# --------------------------------------------------------------------------- #
+# v0.9.0 P01-C: the Qwen3 places are historical constants only
+# --------------------------------------------------------------------------- #
+def test_the_historical_qwen3_places_are_literal_paths_and_its_layout_helpers_are_gone():
+    assert vl.ENGINE_QWEN3 == ".venv-engines/qwen3"
+    assert vl.NESTED_QWEN3 == ".venv/engines/qwen3"
+    assert vl.LEGACY_QWEN3 == ".venv-qwen3"
+    assert vl.RETIRED_QWEN3_ENVIRONMENTS == (vl.ENGINE_QWEN3, vl.NESTED_QWEN3, vl.LEGACY_QWEN3)
+    assert not hasattr(vl, "qwen3_layouts") and not hasattr(vl, "Qwen3Layouts")
+
+
+def test_the_pair_these_tests_use_is_the_one_omnivoice_s_layouts_find(tmp_path):
+    root = tmp_path / "repo"
+    assert vl.NESTED_OMNIVOICE == ".venv/engines/omnivoice" and vl.LEGACY_OMNIVOICE == ".venv-omnivoice"
+    assert not vl.omnivoice_layouts(root).both
+    root.joinpath(*vl.NESTED_OMNIVOICE.split("/")).mkdir(parents=True)
+    (root / vl.LEGACY_OMNIVOICE).mkdir()
+    layouts = vl.omnivoice_layouts(root)
+    assert layouts.both
+    assert vl.same_path(layouts.nested, root.joinpath(*vl.NESTED_OMNIVOICE.split("/")))
+    assert vl.same_path(layouts.legacy, root / vl.LEGACY_OMNIVOICE)

@@ -75,8 +75,16 @@ def test_installed_voices_are_ready_and_asking_writes_nothing(hub):
     before = _tree(hub["tmp"])
     assert _status("kokoro", KOKORO_VOICE) == (True, "")
     assert _status("chatterbox", "chatterbox-female-1") == (True, "")
-    assert _status("edge", "en-US-AriaNeural") == (True, "") and _status("qwen3", "qwen3-aiden") == (True, "")
+    assert _status("edge", "en-US-AriaNeural") == (True, "")
     assert _tree(hub["tmp"]) == before, "a status check is read-only"
+
+
+@pytest.mark.parametrize("voice_id", ("qwen3-aiden", "qwen3-ryan", "qwen3-female-1", "qwen3-male-4"))
+def test_a_retired_qwen3_voice_has_no_component_and_install_and_continue_never_offers_one(voice_id):
+    """v0.9.0 P01-C: the Qwen3 voices and their two components were removed; such an identity (from old settings) has
+    no optional component, so Install & Continue never offers to install anything for it, whatever the reason says."""
+    assert voice_install.component_for("qwen3", voice_id) is None
+    assert voice_install.installable("qwen3", voice_id, voice_install.NOT_INSTALLED + " (Install & Continue)") is None
 
 
 @pytest.mark.parametrize("damage", ("missing", "wrong-size", "wrong-content"))

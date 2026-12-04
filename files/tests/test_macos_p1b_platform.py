@@ -7,8 +7,8 @@ What each group proves, and on which platform:
   widget twice (Tk 9's own Text/Listbox/Treeview bindings run first). Native on the Mac's Aqua Tk 9.
 * Windows parity (every platform): the wheel formula equals Windows' for every delta of 120 or more; Select-All adds
   Command bindings only where Tk draws natively on macOS; the log font is Consolas everywhere but macOS; the optional
-  setup panel keeps its exact Segoe UI tuples on Windows; the memory text still says "Windows" there; the qwen3 clone
-  setup keeps its original Windows wheel lambda.
+  setup panel keeps its exact Segoe UI tuples on Windows; the memory text still says "Windows" there. (The Qwen3 clone
+  setup's Windows wheel-lambda check went with that window in v0.9.0 P01-C.)
 * Cmd+Q and Settings (MAC-008): registered on Aqua, and Quit reaches the one idempotent close path.
 * Memory (MAC-011): the darwin reader agrees with the kernel; the plan names macOS.
 * No-clobber publication (MAC-017): ``renamex_np(RENAME_EXCL)`` on APFS; the hard link where it is unsupported; a clear
@@ -148,14 +148,6 @@ def test_the_cover_browser_canvas_answers_the_trackpad(root):
     canvas.bind(ui_theme.TOUCHPAD_SCROLL, cover_resizer.CoverBrowser._touchpad_handler(canvas))
     _touchpad(canvas, 0, -200)
     assert canvas.yview()[0] > 0
-
-
-def test_the_qwen3_clone_setup_keeps_its_windows_wheel_lambda_outside_aqua():
-    tree = ast.parse((SCRIPTS / "tts" / "qwen3_clone_setup_ui.py").read_text(encoding="utf-8"))
-    branches = [node for node in ast.walk(tree) if isinstance(node, ast.If) and "is_aqua" in ast.unparse(node.test)]
-    assert len(branches) == 1
-    windows = ast.unparse(branches[0].orelse[0])
-    assert windows == "win.bind('<MouseWheel>', lambda event: canvas.yview_scroll(int(-event.delta / 120), 'units'))"
 
 
 # --------------------------------------------------------------------------- #

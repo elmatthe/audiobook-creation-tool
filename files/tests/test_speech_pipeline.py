@@ -18,8 +18,8 @@ import pytest
 
 from shared import config as shared_config
 from shared import job_control
-from tts import qwen3_synth as qs
 from tts import local_synthesis
+from tts import omnivoice_synth as ovs
 from tts.speech import classes, document, pipeline, profiles
 from tts.speech.document import (HEADING_PARAGRAPH_STRUCTURE, LOCAL_ENGINE_STRUCTURE, RAW_STRUCTURE, parse_structure,
                                  structure_segments)
@@ -80,12 +80,16 @@ def tamar(spoken="tay mar") -> list[dict]:
 # --------------------------------------------------------------------------- profiles and the mode table
 
 def test_five_routes_four_engines_and_no_rules_in_profiles():
-    assert profiles.ROUTES == ("edge_direct", "edge_folder", "kokoro", "chatterbox", "qwen3", "omnivoice")
+    # v0.9.0 P01-C: the qwen3 route and engine went with Qwen3-TTS.
+    assert profiles.ROUTES == ("edge_direct", "edge_folder", "kokoro", "chatterbox", "omnivoice")
+    assert ENGINE_IDS == ("edge", "kokoro", "chatterbox", "omnivoice")
     assert {p.engine for p in profiles.PROFILES.values()} == set(ENGINE_IDS)
+    assert set(profiles.PROFILES) == set(profiles.ROUTES) and not hasattr(profiles, "QWEN3")
     assert profiles.PROFILES["edge_direct"].structure is None
     assert profiles.PROFILES["edge_folder"].structure == RAW_STRUCTURE
     assert profiles.PROFILES["kokoro"].structure == profiles.PROFILES["chatterbox"].structure == LOCAL_ENGINE_STRUCTURE
-    assert profiles.PROFILES["qwen3"].structure == profiles.PROFILES["omnivoice"].structure == HEADING_PARAGRAPH_STRUCTURE
+    assert profiles.PROFILES["omnivoice"].structure == HEADING_PARAGRAPH_STRUCTURE
+    assert set(profiles.load_mode_table()) == set(ENGINE_IDS)  # the bundled table has no qwen3 row
     assert [r for r, p in profiles.PROFILES.items() if p.phoneme_markup] == ["kokoro"]
     source = Path(profiles.__file__).read_text(encoding="utf-8")
     assert "re.compile" not in source and "finditer" not in source, "profiles select classes; rules live in classes.py"
@@ -111,13 +115,33 @@ def test_a_malformed_bundled_table_is_rejected(broken):
 def test_user_mode_overrides_validate_per_engine():
     cells, notes = profiles.parse_user_modes({"version": 1, "modes": {
         "kokoro": {"CARD": "expand", "YEAR": "glossary_only"}, "piper": {"CARD": "expand"},
-        "edge": {"CARD": "maybe"}, "qwen3": {"NOPE": "expand"}}})
+        "edge": {"CARD": "maybe"}, "omnivoice": {"NOPE": "expand"}}})
     assert cells == (("kokoro", "CARD", "expand"), ("kokoro", "YEAR", "glossary_only"))
     assert len(notes) == 3
     assert profiles.parse_user_modes([])[0] == () and "ignored" in profiles.parse_user_modes([])[1][0]
     effective = dict(((e, c), m) for e, c, m in profiles.effective_cells(profiles.load_mode_table(NATIVE_TABLE), cells))
     assert effective[("kokoro", "CARD")] == "expand" and effective[("edge", "CARD")] == "native"
     assert len(effective) == len(ENGINE_IDS) * len(classes.RULE_CLASSES)
+
+
+def test_a_user_file_still_written_for_qwen3_is_read_and_never_fails_a_run(tmp_path):
+    """v0.9.0 P01-C: a user's mode row for the removed qwen3 engine is ignored with a note; a glossary entry that also
+    names it still applies to the engines it names that remain; one naming only qwen3 is skipped with a note."""
+    cells, notes = profiles.parse_user_modes({"version": 1, "modes": {"qwen3": {"CUR": "native"},
+                                                                      "kokoro": {"CARD": "expand"}}})
+    assert cells == (("kokoro", "CARD", "expand"),)
+    assert notes == ("user mode overrides: qwen3 ignored: unknown engine 'qwen3'",)
+    user = write_user(tmp_path / "u", modes={"version": 1, "modes": {"qwen3": {"CUR": "native"}}},
+                      glossary=[{"id": "t", "written": "Tamar", "spoken": "tay mar", "engines": ["edge", "qwen3"]},
+                                {"id": "old", "written": "Roshar", "spoken": "row shar", "engines": ["qwen3"]}])
+    run = rollout_snapshot(user_dir=user)
+    assert run.enabled and len(run.notes) == 2
+    assert any("qwen3 ignored: unknown engine 'qwen3'" in note for note in run.notes)
+    assert any("entry old skipped: it names only voice engines this version no longer has" in note for note in run.notes)
+    text = "Tamar crossed Roshar."
+    assert prepare(text, run, "edge_folder").text == "tay mar crossed Roshar."
+    for route in ("kokoro", "chatterbox", "omnivoice"):
+        assert prepare(text, run, route).text == text, route
 
 
 # --------------------------------------------------------------------------- snapshot
@@ -132,7 +156,7 @@ def test_off_reads_nothing_and_unknown_settings_fall_back_to_off(tmp_path):
 def test_v1_reads_validates_and_reports_but_never_raises(tmp_path):
     clean = rollout_snapshot(user_dir=tmp_path / "absent")
     assert clean.enabled and clean.notes == () and clean.glossary == () and clean.user_overrides == ()
-    assert len(clean.cells) == 80 and len(clean.exceptions()) == 80  # 5 engines x 16 classes since v0.8.0
+    assert len(clean.cells) == 64 and len(clean.exceptions()) == 64  # 4 engines x 16 classes since v0.9.0 (80 in v0.8.x)
     broken = rollout_snapshot(user_dir=write_user(tmp_path / "b", glossary="{broken", modes="[1, 2]"))
     assert broken.enabled and broken.glossary == () and len(broken.notes) == 2
     unreadable_table = build_snapshot(SETTING_V1, user_dir=None, mode_table=tmp_path / "missing.json")
@@ -192,12 +216,12 @@ def test_off_and_v1_native_are_identical_to_the_structure_stage_alone(route, tmp
 
 
 def test_v1_applies_only_cells_set_to_expand_and_engine_scope(tmp_path):
-    user = write_user(tmp_path / "u", glossary=[{"id": "t", "written": "Tamar", "spoken": "tay mar", "engines": ["qwen3"]}],
+    user = write_user(tmp_path / "u", glossary=[{"id": "t", "written": "Tamar", "spoken": "tay mar", "engines": ["omnivoice"]}],
                       modes={"version": 1, "modes": {"chatterbox": {"CUR": "expand"}}})
     run = rollout_snapshot(user_dir=user)
     text = "Tamar paid $5 in 1999."
     assert prepare(text, run, "chatterbox").text == "Tamar paid five dollars in 1999."
-    assert prepare(text, run, "qwen3").text == "tay mar paid $5 in 1999."
+    assert prepare(text, run, "omnivoice").text == "tay mar paid $5 in 1999."
     assert prepare(text, run, "kokoro").text == text
     assert prepare(text, run, "edge_folder").text == text and prepare(text, run, "edge_direct").spoken_source == text
 
@@ -235,7 +259,9 @@ def test_details_are_silent_when_off_and_informative_when_on(tmp_path):
     assert lines[0] == "Speech preparation: 1 edit, 1 ambiguous left unchanged"
 
 
-# --------------------------------------------------------------------------- structure map and Qwen3 spans
+# --------------------------------------------------------------------------- structure map and local-engine spans
+# (v0.9.0 P01-C: these ran through Qwen3-TTS's planner; OmniVoice has the same heading-as-paragraph structure and the same
+# shared planner, so the invariants are held through it now.)
 
 @pytest.mark.parametrize("options", [LOCAL_ENGINE_STRUCTURE, HEADING_PARAGRAPH_STRUCTURE, RAW_STRUCTURE])
 def test_structure_segments_mirror_parse_structure_exactly(options):
@@ -252,14 +278,14 @@ def test_structure_segments_mirror_parse_structure_exactly(options):
         assert covered == sum(1 for c in structured if not c.isspace()), repr(text)
 
 
-def test_qwen3_chunk_source_spans_map_every_chunk_back_to_its_source(tmp_path):
+def test_omnivoice_chunk_source_spans_map_every_chunk_back_to_its_source(tmp_path):
     run = rollout_snapshot(user_dir=write_user(tmp_path / "u", modes=ALL_EXPAND))
     checked = 0
     for text in DOCUMENTS:
-        prepared = prepare(text, run, "qwen3")
+        prepared = prepare(text, run, "omnivoice")
         if not prepared.text:
             continue
-        chunks = qs.plan_chunks(prepared.text)
+        chunks = ovs.plan_chunks(prepared.text)
         spans = local_synthesis.chunk_source_spans(prepared, chunks)
         for chunk, (start, end) in zip(chunks, spans):
             spoken = prepared.normalized.spoken[prepared.normalized.source_to_spoken(start):
@@ -275,7 +301,7 @@ def test_the_source_map_resolves_offsets_inside_joining_newlines(tmp_path):
     """Structured text ``Chapter five`` + ``\\n\\n\\n`` + ``Mister Smith.``: the gaps belong to no source character."""
     run = rollout_snapshot(user_dir=write_user(tmp_path / "u", modes=ALL_EXPAND))
     source = "Title: T\n# Chapter 5\n\nMr. Smith.\n"
-    prepared = prepare(source, run, "qwen3")
+    prepared = prepare(source, run, "omnivoice")
     assert prepared.text == "Chapter five\n\n\nMister Smith."
     source_map = prepared.source_map()
     heading, body = source.index("Chapter"), source.index("Mr.")
@@ -287,17 +313,18 @@ def test_the_source_map_resolves_offsets_inside_joining_newlines(tmp_path):
     assert source_map.source_span(len(prepared.text) - 1, len(prepared.text)) == (body + 9, body + 10)
 
 
-def test_unchanged_documents_keep_identical_qwen3_chunks_and_seeds(tmp_path):
+def test_unchanged_documents_keep_identical_omnivoice_chunks_and_seeds(tmp_path):
     native = rollout_snapshot(user_dir=tmp_path / "none")
     for text in DOCUMENTS:
-        before = qs.prepare_text(text)
+        before = parse_structure(text, HEADING_PARAGRAPH_STRUCTURE).text  # the structure alone (was qwen3 prepare_text)
         if not before:
             continue
-        old_plan = qs.plan_chunks(before)
+        old_plan = ovs.plan_chunks(before)
         for snapshot in (None, native):
-            new_plan = qs.plan_chunks(prepare(text, snapshot, "qwen3").text)
+            new_plan = ovs.plan_chunks(prepare(text, snapshot, "omnivoice").text)
             assert new_plan == old_plan
-            assert [qs.derive_seed("qwen3-aiden", c) for c in new_plan] == [qs.derive_seed("qwen3-aiden", c) for c in old_plan]
+            assert [ovs.derive_seed("omnivoice-female-1", c) for c in new_plan] == \
+                [ovs.derive_seed("omnivoice-female-1", c) for c in old_plan]
 
 
 # --------------------------------------------------------------------------- A0 acceptance with v1 underneath
@@ -311,7 +338,7 @@ def characterization():
 
 
 @pytest.mark.filterwarnings("ignore::DeprecationWarning")
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox/Qwen3 as Windows offers them
+@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
 def test_a0_goldens_are_unchanged_with_v1_and_every_cell_native(characterization, monkeypatch, tmp_path):
     """Every route's real entry point now runs the full v1 path (normalize, modes, structure) and still matches A0."""
     native = rollout_snapshot(user_dir=tmp_path / "none")
@@ -364,14 +391,13 @@ def test_the_panel_freezes_the_snapshot_and_hands_it_on_only_when_on(tmp_path):
     assert gui.speech_prep_kwargs({"speech_prep": run}) == {"speech_prep": run}
     assert gui.speech_prep_run_lines(OFF) == [] and gui.speech_prep_run_lines(None) == []
     lines = gui.speech_prep_run_lines(run)
-    assert lines[0].startswith("Speech preparation v1 (ruleset 1") and "80 of 80 cells not expanded" in lines[0]
+    assert lines[0].startswith("Speech preparation v1 (ruleset 1") and "64 of 64 cells not expanded" in lines[0]
     assert "glossary ignored" in lines[1]
     assert gui.SPEECH_USER_DIR.parts[-2:] == ("runtime-data", "speech")
 
 
 @pytest.mark.parametrize("helper, engine_name", [("convert_with_kokoro", "kokoro_file_to_mp3"),
                                                  ("convert_with_chatterbox", "chatterbox_file_to_mp3"),
-                                                 ("convert_with_qwen3", "qwen3_file_to_mp3"),
                                                  ("convert_with_omnivoice", "omnivoice_file_to_mp3")])
 def test_local_engine_helpers_pass_the_snapshot_only_when_on(helper, engine_name, tmp_path, monkeypatch):
     import importlib
@@ -379,7 +405,7 @@ def test_local_engine_helpers_pass_the_snapshot_only_when_on(helper, engine_name
     from tts import epub2tts_gui as gui
 
     module = {"kokoro_file_to_mp3": "tts.kokoro_synth", "chatterbox_file_to_mp3": "tts.chatterbox_synth",
-              "qwen3_file_to_mp3": "tts.qwen3_synth", "omnivoice_file_to_mp3": "tts.omnivoice_synth"}[engine_name]
+              "omnivoice_file_to_mp3": "tts.omnivoice_synth"}[engine_name]
     seen: list[dict] = []
 
     def engine(text_path, output_path, **kwargs):
@@ -446,28 +472,28 @@ def test_edge_folder_prepares_the_text_handed_to_its_splitter(tmp_path, monkeypa
     assert any("Speech preparation: 1 edit" in line for line in logged)
 
 
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox/Qwen3 as Windows offers them
-def test_the_qwen3_entry_point_plans_the_prepared_text_and_proves_its_spans(tmp_path, monkeypatch):
+def test_the_omnivoice_entry_point_plans_the_prepared_text_and_proves_its_spans(tmp_path, monkeypatch):
+    """Was Qwen3-TTS's entry point until v0.9.0 P01-C; OmniVoice's is held to the same contract."""
     import contextlib
 
     planned: list[str] = []
-    real_plan = qs.plan_chunks
+    real_plan = ovs.plan_chunks
 
     def capture(text, *args):
         planned.append(text)
         real_plan(text, *args)
         raise RuntimeError("stop before any worker")
 
-    monkeypatch.setattr(qs, "plan_chunks", capture)
-    monkeypatch.setattr(qs.rt, "inference_lease", contextlib.nullcontext)
+    monkeypatch.setattr(ovs, "plan_chunks", capture)
+    monkeypatch.setattr(ovs.ov, "inference_lease", contextlib.nullcontext)
     source = tmp_path / "a.txt"
     source.write_text("# Chapter 5\n\nMr. Smith paid $5.\n", encoding="utf-8")
     run = rollout_snapshot(user_dir=write_user(tmp_path / "u", modes=ALL_EXPAND))
     for snapshot in (None, run):
         with pytest.raises(RuntimeError, match="stop before"):
-            qs.qwen3_file_to_mp3(str(source), str(tmp_path / "o.mp3"), "qwen3-aiden", log=lambda m: None,
-                                 speech_prep=snapshot, availability=lambda voice: (True, ""))
-    # Qwen3's heading-as-paragraph adds its own blank line beside the source's (unchanged since A1).
+            ovs.omnivoice_file_to_mp3(str(source), str(tmp_path / "o.mp3"), "omnivoice-female-1", log=lambda m: None,
+                                      speech_prep=snapshot, availability=lambda voice: (True, ""))
+    # The heading-as-paragraph structure adds its own blank line beside the source's (unchanged since A1).
     assert planned == ["Chapter 5\n\n\nMr. Smith paid $5.", "Chapter five\n\n\nMister Smith paid five dollars."]
 
 
@@ -475,8 +501,8 @@ def test_engine_modules_hold_no_normalization_rules():
     """Rule code lives only in tts/speech (convergence rule, Plan 01B 4.6): engines import ``prepare`` and nothing else."""
     import ast
 
-    tts_dir = Path(qs.__file__).parent
-    for name in ("kokoro_synth.py", "chatterbox_synth.py", "qwen3_synth.py", "omnivoice_synth.py", "local_synthesis.py",
+    tts_dir = Path(local_synthesis.__file__).parent
+    for name in ("kokoro_synth.py", "chatterbox_synth.py", "omnivoice_synth.py", "local_synthesis.py",
                  "batch_convert.py",
                  "epub2tts_edge/epub2tts_edge.py", "epub2tts_gui.py"):
         tree = ast.parse((tts_dir / name).read_text(encoding="utf-8"))

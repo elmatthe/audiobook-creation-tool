@@ -282,7 +282,7 @@ def test_something_that_is_not_offered_is_never_removed_even_when_asked(copy_roo
 
 def test_an_install_repair_or_running_engine_refuses_the_removal_and_nothing_is_removed(copy_root):
     holder = engine_lease.EnvironmentLease(copy_root)
-    holder.take()  # stands for an install, a repair or a Qwen3/OmniVoice worker of this copy
+    holder.take()  # stands for an install, a repair or an OmniVoice worker of this copy
     try:
         outcome = lc.remove(copy_root, ["files/runtime-data/python-packages"])
     finally:

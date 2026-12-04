@@ -4,7 +4,7 @@ The TTS panel's run button is labelled Start. Five messages -- the declined or f
 changed during an install, the declined or failed sentence-data download, and the Edge engine's own "sentence data
 missing" error -- told the person to "Press Create again", a button that does not exist (reproduced at ``fa9d3c3``).
 
-The behaviour tests that open those paths assert the shown text (``test_qwen3_gui.py``, ``test_sentence_data.py``);
+The behaviour tests that open those paths assert the shown text (``test_omnivoice_gui.py``, ``test_sentence_data.py``);
 this one reads every string the application can show, so a new message cannot name a button nobody can find.
 """
 

@@ -740,7 +740,7 @@ def version_problems(packages: dict) -> list[str]:
 
 
 def isolation_problems(job: dict) -> list[str]:
-    """What, in this interpreter's own view of itself, shows it reaching the app's ``.venv``, a Qwen3 engine, the user
+    """What, in this interpreter's own view of itself, shows it reaching the app's ``.venv``, another engine's environment, the user
     site or any site-packages outside the OmniVoice environment.
 
     An engine v0.8.0-v0.8.1 installed is held INSIDE the app's ``.venv`` (``.venv/engines/omnivoice``; since v0.8.2 the

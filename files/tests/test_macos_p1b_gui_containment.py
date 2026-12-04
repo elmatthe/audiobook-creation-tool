@@ -8,7 +8,7 @@ each KX case says, and every ACT-owned descendant is checked by pid AND kernel s
 * KX-1(d): ``kill -9`` of the window during an FFmpeg step (the adopted FFmpeg, through ``run_supervised``).
 * KX-1(e): ``kill -9`` during an optional-setup install: a stand-in worker started through the production setup
   spawn, running a stand-in pip (which starts a long-running child, as pip starts a build backend) through the
-  production ``qwen3_setup.run_command``. The real pip and the real worker's acquisition are P2's (Kokoro); what this
+  production ``setup_support.run_command`` (``qwen3_setup.run_command`` until v0.9.0 P01-B). The real pip and the real worker's acquisition are P2's (Kokoro); what this
   proves is the route: the worker is class A of the window and the pip is class A of the worker.
 * KX-2(d): ``kill -SEGV`` and ``kill -ABRT`` (a simulated crash) during an FFmpeg step. macOS writes a crash report
   for each (``~/Library/Logs/DiagnosticReports``); the test does not touch them.

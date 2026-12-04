@@ -4,8 +4,9 @@ Each test reproduces the reviewer's interleaving (its probes, ``remed-2/`` in th
 and its fault injection, and asserts the fixed outcome:
 
 1. TTS settles FAILED, never CANCELLED, after a recorded uncontained start (``subprocess_utils.run_faults``);
-2. a Qwen3 worker whose group cannot be confirmed ended is never reaped (its id keeps the group reserved) and the run
-   is never settled clean;
+2. a local-engine worker whose group cannot be confirmed ended is never reaped (its id keeps the group reserved) and the
+   run is never settled clean (the reviewer's probe used Qwen3's worker; since v0.9.0 P01-C removed that engine,
+   OmniVoice's ``run_worker`` -- the same worker contract -- is the subject);
 3. a class-A child the owner never announced -- stopped, owner killed -- is ended by the guardian's token sweep, and
    so is a descendant that left its group with ``setsid``;
 4. a concurrent fork holding the go writer never holds the Cancel latch (socket-pair take-back, MSG_DONTWAIT);
@@ -129,18 +130,18 @@ def test_tts_settles_failed_after_a_recorded_uncontained_start():
 
 # --------------------------------------------------------------------------- 2 (BLOCKER)
 
-def test_a_qwen3_worker_whose_group_cannot_be_ended_is_never_reaped_or_settled_clean():
+def test_a_local_engine_worker_whose_group_cannot_be_ended_is_never_reaped_or_settled_clean():
     from tts import ffmpeg_watch
-    from tts import qwen3_synth as qs
+    from tts import omnivoice_synth as synth
 
-    with setup("qwen-group") as (owner, ctl, work):
+    with setup("local-worker-group") as (owner, ctl, work):
         stub = work / "worker.py"
         stub.write_text("import os, subprocess, time\nfrom pathlib import Path\nwork = Path.cwd()\n"
                         "child = subprocess.Popen(['/bin/sleep', '15'], stdout=subprocess.DEVNULL, "
                         "stderr=subprocess.DEVNULL)\n(work / 'ready').write_text(f'{os.getpid()} {child.pid}')\n"
                         "while not (work / 'cancel').exists(): time.sleep(0.01)\n", encoding="utf-8")
-        thread, result = spawn_call(lambda: qs.run_worker(
-            {"cancel_file": str(work / "cancel")}, work, python=Path(sys.executable), script=stub,
+        thread, result = spawn_call(lambda: synth.run_worker(
+            {"cancel_file": str(work / "cancel")}, work, name="probe", python=Path(sys.executable), script=stub,
             env=os.environ.copy(), cancel_check=ctl.cancel_check))
         assert until(lambda: (work / "ready").exists(), 20)
         leader, helper = map(int, (work / "ready").read_text().split())
@@ -156,7 +157,7 @@ def test_a_qwen3_worker_whose_group_cannot_be_ended_is_never_reaped_or_settled_c
             with patch.object(os, "killpg", refuse):
                 ctl.request_cancel()
                 thread.join(20)
-                assert result and isinstance(result[0], qs.Qwen3Failed), result
+                assert result and isinstance(result[0], synth.OmniVoiceFailed), result
                 assert co.process_start_time(leader) is not None, "the leader was reaped with its group unconfirmed"
                 assert leader in ffmpeg_watch.settle_children(ctl.cancel_check), "never a clean settlement"
             # Group signals work again: the owner ends the group, and only then reaps the leader.

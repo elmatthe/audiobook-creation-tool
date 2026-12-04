@@ -40,8 +40,8 @@ entry points (:data:`DEVELOPER_ONLY_SCRIPTS`) stay behind by name; anything comm
 environment, bytecode, a binary, a nested archive, folder metadata) **stops the build** rather than being dropped
 silently, as does a link, a submodule, an unsafe member name, two members that would collide once extracted (the same
 file, or a file where another needs a folder, or one folder spelled two ways, on a case-insensitive or
-Unicode-normalising file system), a missing required file or engine project, or a ``config.toml`` that does not say
-``developer_mode = false``.
+Unicode-normalising file system), or a missing required file or engine project. (Until v0.9.0 P01-C it also refused a
+``config.toml`` that did not say ``developer_mode = false``; that setting went with the Qwen3 voices.)
 
 **Candidates and promotion.** A build writes into a fresh ``dist/candidates/.building-*`` folder, checks every member
 of each archive against the committed bytes, writes ``manifest.json`` (commit, version, archive names, sizes, SHA-256,
@@ -73,7 +73,6 @@ import re
 import subprocess
 import sys
 import tempfile
-import tomllib
 import unicodedata
 import zipfile
 import zlib
@@ -118,7 +117,7 @@ ENGINE_PROJECT_FILES = tuple(f"{project}/{name}" for project in _engines.TABLES.
                              for name in ("pyproject.toml", "uv.lock"))
 
 # CLOSED ALLOWLIST: never walk files/ or the reference directory. v0.8.0 (owner decision 2026-11-13): each cloned
-# engine's own six recordings, by exact name, in its own folder.
+# engine's own six recordings, by exact name, in its own folder (Qwen3-TTS's six were removed in v0.9.0 P01-C).
 REFERENCE_ASSETS = (
     "files/Cloned-Voice-Uploads/Chatterbox/Chatterbox - Female 1.wav",
     "files/Cloned-Voice-Uploads/Chatterbox/Chatterbox - Female 2.wav",
@@ -132,12 +131,6 @@ REFERENCE_ASSETS = (
     "files/Cloned-Voice-Uploads/OmniVoice/OmniVoice - Male 2.wav",
     "files/Cloned-Voice-Uploads/OmniVoice/OmniVoice - Male 3.wav",
     "files/Cloned-Voice-Uploads/OmniVoice/OmniVoice - Male 4.wav",
-    "files/Cloned-Voice-Uploads/Qwen3/Qwen3 - Female 1.wav",
-    "files/Cloned-Voice-Uploads/Qwen3/Qwen3 - Female 2.wav",
-    "files/Cloned-Voice-Uploads/Qwen3/Qwen3 - Male 1.wav",
-    "files/Cloned-Voice-Uploads/Qwen3/Qwen3 - Male 2.wav",
-    "files/Cloned-Voice-Uploads/Qwen3/Qwen3 - Male 3.wav",
-    "files/Cloned-Voice-Uploads/Qwen3/Qwen3 - Male 4.wav",
 )
 
 # The only tree walked, and the only one Git is asked about besides the named files.
@@ -150,7 +143,8 @@ CRLF_ATTRIBUTE_LINES = ("*.bat text eol=crlf", "*.cmd text eol=crlf")
 
 # What must never be committed under ``scripts/`` for a release: a committed one stops the build. Every Python
 # environment lives at the repository root -- the app's ``.venv``, the engines' ``.venv-engines``, the earlier versions'
-# ``.venv-qwen3``/``.venv-omnivoice`` (all from the engine registry) and the bootstrap's set-aside ``.venv.*`` -- so none
+# ``.venv-omnivoice`` (from the engine registry; ``.venv-qwen3`` and every other ``.venv-*`` by the prefix rule below)
+# and the bootstrap's set-aside ``.venv.*`` -- so none
 # is reached by the walk in the first place; they are named here so that a copy force-committed under ``scripts/`` can
 # never package a multi-gigabyte environment by accident.
 EXCLUDED_DIR_NAMES = {*_engines.TABLES.environment_folders, "__pycache__", ".pytest_cache"}
@@ -294,24 +288,6 @@ def untracked_under_scripts(repo_root: Path) -> list[str]:
 # --------------------------------------------------------------------------------------------------------------------
 #  What a commit packages
 # --------------------------------------------------------------------------------------------------------------------
-def _refuse_developer_mode(config_bytes: bytes, where: str) -> None:
-    """An archive ships ``[development] developer_mode = false`` exactly (v0.7.0 P03D).
-
-    Developer mode exposes the maintainer's transcript tools, so a developer's local ``true`` -- or a file that no
-    longer states the value at all -- must never reach a user. Checked on the committed file before anything is written
-    and again on the finished archive's own member.
-    """
-    try:
-        data = tomllib.loads(config_bytes.decode("utf-8"))
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
-        raise ReleaseError(f"{where}: config.toml cannot be read as TOML ({exc})") from exc
-    section = data.get("development")
-    value = section.get("developer_mode") if isinstance(section, dict) else None
-    if value is not False:
-        raise ReleaseError(f"{where}: config.toml must say developer_mode = false under [development] "
-                           f"(found {value!r}); a release never ships developer mode")
-
-
 def committed_version(source: bytes) -> str:
     """``VERSION`` from the committed ``version.py``, read without running it."""
     try:
@@ -436,7 +412,6 @@ def select(repo_root: Path, commit: str, os_names=None) -> Selection:
         if line not in (a.strip() for a in attributes):
             raise ReleaseError(f"the committed {ATTRIBUTES_FILE} no longer says {line!r}; the packager writes batch "
                                "files with CRLF as that rule's checkout does, so the two must change together")
-    _refuse_developer_mode(blobs[by_name["config.toml"][1]], f"commit {commit[:12]}")
     version = committed_version(blobs[by_name[VERSION_FILE][1]])
 
     members: dict[str, list[Member]] = {}
@@ -493,7 +468,6 @@ def validate_archive(zip_path: Path, members: list[Member], launcher: str) -> No
                     raise ReleaseError(f"{zip_path.name}: member {member.name} has unexpected metadata")
             if zf.getinfo(launcher).external_attr >> 16 != 0o100755:
                 raise ReleaseError(f"{zip_path.name}: the launcher lost its executable mode")
-            _refuse_developer_mode(zf.read("config.toml"), zip_path.name)
     except zipfile.BadZipFile as exc:
         raise ReleaseError(f"{zip_path.name} is not a readable zip: {exc}") from exc
 

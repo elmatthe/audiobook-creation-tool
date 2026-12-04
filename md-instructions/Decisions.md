@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-03 — v0.9.0 P01-C Qwen3-TTS removed completely: Windows 26 voices on four engines, macOS 20 on three; every retired voice, engine and component identity refused at every entry point, never substituted; the environment lease and installs keep only the common setup lock and OmniVoice's locks; User-Agent `ACT-Setup`; `developer_mode` removed (unknown-key rule, no migration).
 - 2026-12-03 — v0.9.0 P01-B shared infrastructure out of the `qwen3_*` modules: `shared/process_containment.py`, `tts/runtime_support.py`, `tts/setup_support.py`, `tts/local_synthesis.py` (temporary homes, P04 moves them); exception aliases, one patch authority, identities unchanged; a pytest session's effect grant is no longer inherited by its children.
 - 2026-12-02 — v0.9.0 P01-A verification diet: heavyweight admission, the installation qualifications, the evidence ledger, the guarded runner and the per-file review stamps retired; native journeys and scaling kept; a full run's pytest stage granted only its declared nodes' effects; section 13.3 becomes preserve-or-improve.
 - 2026-12-02 — v0.9.0 approved direction and master plan (P00): fresh installation only; online setup and repair allowed; `src/act/`, root `tests/`, all Python infrastructure under `env/`; supersedes the migration, offline-repair, root `.venv`/manifest and `developer_mode` requirements for v0.9.0 (plan: `files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md`).
@@ -131,6 +132,65 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-03 — v0.9.0 P01-C Qwen3-TTS removed completely: Windows 26 voices on four engines, macOS 20 on three; every retired identity refused, never substituted; the environment lease keeps only the common setup lock and OmniVoice's; `developer_mode` removed (owner assignment; recorded by Claude Code)
+
+**Decision (owner's P01-C assignment, 2026-12-03).** Qwen3-TTS is removed from the application: its two CustomVoice
+voices (Aiden, Ryan) and six cloned voices, its two setup components (`qwen3-customvoice`, `qwen3-base`), its runtime,
+installer, worker, wheels, clone setup and install dialogs, the engine's uv project and lock, the models manifest, the six
+clone recordings with their transcript bundle, its eight voice previews, the speech route and mode-table row, the
+developer tools and the Qwen3-only tests. After P01-C Windows offers exactly **26 voices** (Edge 5, Kokoro 9, Chatterbox
+Turbo 6, OmniVoice 6) and macOS exactly **20** (Edge, Kokoro, OmniVoice); all six tools stay. Chatterbox Turbo is untouched
+(P01-D). The retained voices keep their labels, identities, order, presets and narration.
+
+- **Retired identities are refused, never substituted.** `engine_policy.RETIRED_ENGINE_NAMES` /
+  `RETIRED_COMPONENT_ENGINES` and `voice_registry.RETIRED_VOICES` name the eight voices, the engine and both components.
+  Every entry point refuses them with a clear message before anything is started, installed, downloaded or published:
+  the voice list never shows them; a selection naming one selects nothing (no substitution); Start with a retired label says "The voice
+  "Qwen3 - Aiden" is no longer part of this app (it was removed in v0.9.0), so nothing was started, installed or
+  downloaded. Choose another voice from the list, then start again."; the conversion dispatch raises
+  `EngineNotOffered` for any non-Edge backend it does not know (it no longer falls through to Edge); the first-run panel
+  no longer offers the two retired components and the setup protocol and the acquirer refuse them ("Qwen3-TTS voices are no longer part of this
+  app (they were removed in v0.9.0), so nothing was started, installed or downloaded. Choose a … voice instead.");
+  `registry_problems` refuses a new row that reuses a retired identity or label. A glossary entry written for `qwen3`
+  is still read: the retired engine is dropped from its list, and an entry that named only it is skipped with a note.
+- **Locks (disclosed).** `setup_support.InstallLock` takes the process lock and the common `setup.lock` only;
+  `engine_lease.EnvironmentLease` takes `setup.lock` and then OmniVoice's inference and engine locks, all or none,
+  fail-closed, links refused, as before. Qwen3's own `inference.lock` and `engine.lock` are no longer taken or checked.
+  `setup.lock` stays at `files/runtime-data/qwen3/setup.lock` (the folder name is historical) until P01-E re-homes it
+  for every holder. Kokoro's and Chatterbox's runtime-use locks, OmniVoice's locks and the guard names are unchanged.
+  Owner-local Qwen3 lock files, environments and models are neither used nor touched.
+- **Wording that changed (disclosed; old → new).** InstallLock busy: the Windows words that named the Qwen3 voices →
+  "Voices of this copy of the app are already being installed or repaired. Wait for that to finish." and "… or the
+  app's own environment is being repaired. Wait for that to finish." (the words every platform without Qwen3 had).
+  Download User-Agent `ACT-Qwen3-Setup` → `ACT-Setup`. Repair's engine-lease lines (bootstrap) name the install lock and
+  the OmniVoice engine instead of Qwen3. Maintenance (Clear Downloaded Data) and Preferences' repair confirmation drop
+  their Qwen3 sentences; the "engine cannot be checked" problem uses the words macOS already had, on every platform.
+  The launcher's TTS description: "Convert PDF / TXT into a narrated MP3 using Edge TTS or the local Kokoro, Chatterbox
+  and OmniVoice voices." The first-run panel offers three choices on Windows (Kokoro checked; Chatterbox and OmniVoice
+  unchecked).
+- **`developer_mode` removed.** The `[development]` section of `config.toml`, `DevelopmentConfig`, `developer_mode()`,
+  the release check that refused a `config.toml` without `developer_mode = false`, and the Qwen3 reference-transcript
+  tools they gated are gone. An old `[development]` entry follows the existing unknown-key rule (mentioned once and
+  ignored); no migration. This supersedes the `developer_mode` requirement for v0.9.0 (already superseded by the P00
+  direction).
+- **Packaging.** The release allowlist ships the 12 retained clone references (6 OmniVoice, 6 Chatterbox); `.gitignore`
+  no longer allows the Qwen3 WAVs (`.venv-qwen3/` stays ignored). No dependency project was relocked or upgraded; the
+  Qwen3 engine project and lock left with the engine.
+- **Tests.** Helpers that retained tests imported from `test_qwen3_*` moved to a neutral `files/tests/engine_test_support.py`
+  (managed-Python and uv-engine stand-ins, lock-holder process) before the Qwen3 files were deleted; repair-around-engine
+  and lease tests now use OmniVoice; conftest's `_no_real_qwen3_install` and the `developer_mode` fixture are gone,
+  `_no_real_setup_command` stays. The owner's G1 listening record (`files/tests/golden/speech/g1-verdicts.json`) is kept
+  whole: its 15 Qwen3 verdicts stay as history and the tests read the 45 for the remaining engines.
+- **Transitional Qwen3 references kept, each with its removal checkpoint.** The setup lock's folder
+  (`files/runtime-data/qwen3/`, P01-E); `venv_layout`'s three earlier Qwen3 environment paths, kept so OmniVoice's
+  isolation and repair's held-engine rule still recognise an earlier version's folders, `legacy_cleanup`'s `qwen3` keys
+  and conftest's guards on leftover Qwen3 owner data (P02, fresh installation only); the retired-identity tables and
+  their negative tests (permanent while a user can hold an old selection); historical provenance comments.
+
+**Why.** The owner's v0.9.0 direction (Decisions 2026-12-02) removes Qwen3-TTS; a removed voice must never be narrated
+as another voice, and its removal must not take the shared infrastructure (P01-B) or the remaining engines' protections
+with it.
 
 ## 2026-12-03 — v0.9.0 P01-B shared infrastructure extracted from the four `qwen3_*` modules: temporary engine-neutral homes, alias exceptions, one patch authority, and a session's effect grant no longer inherited (owner assignment; recorded by Claude Code)
 

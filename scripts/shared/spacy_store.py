@@ -1,7 +1,7 @@
 """spacy_store.py — the approved spaCy English wheel, and the verified copy of it kept beside the models.
 
 Standard library only, under ``shared/`` on purpose: ``bootstrap`` (which must never import anything under ``tts``, so
-a main-environment repair can never reach the Qwen3 installer) reinstalls the model from the kept copy after it
+a main-environment repair can never reach an engine installer) reinstalls the model from the kept copy after it
 rebuilds ``.venv``, and ``tts.model_assets`` / the optional-setup worker use the same pins and the same command.
 
 The model is a pip package inside ``.venv``. Every other Kokoro file lives under ``files/`` and survives a rebuilt

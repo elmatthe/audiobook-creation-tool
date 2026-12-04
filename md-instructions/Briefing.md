@@ -19,8 +19,8 @@ files: combining, converting, tagging and building M4B. Its users are **non-tech
 setup/launch file and use one window. No terminal, no console flashes, no manual installs, nothing silently overwritten. The current release is
 **v0.8.2** (published 2026-12-02, Windows and macOS ZIPs; tag `v0.8.2` at `7f7ffc9`, archives built from `2aadeaa`; merged into `master`).
 **v0.9.0 is in progress on branch `0.9.0`** (P00 planning and P01-A verification diet done 2026-12-02; P01-B moved Qwen3's shared infrastructure into engine-neutral
-modules 2026-12-03, no behaviour change; see §11): this Briefing still describes the v0.8.2 code,
-which is the v0.9.0 baseline, until each checkpoint lands. The source is GPL-3.0; it credits epub2tts-edge, edge-tts and Kokoro-82M.
+modules 2026-12-03, no behaviour change; **P01-C removed Qwen3-TTS completely 2026-12-03**; see §11): this Briefing describes the branch's code
+where a checkpoint has landed (the engine roster, §§3-6) and otherwise the v0.8.2 code, which is the v0.9.0 baseline. The source is GPL-3.0; it credits epub2tts-edge, edge-tts and Kokoro-82M.
 
 Owner ground rules: every dependency exactly pinned; the repository root stays minimal; Tkinter/ttk is the only GUI toolkit; commits carry no AI
 co-author trailer (Decisions, 2026-07-07).
@@ -43,20 +43,23 @@ live in `scripts/README.md` and each package. The six tools side by side: `files
 ## 3. Platforms and TTS engines (Implemented)
 
 Supported: **Windows 11 (HOME-PC is the qualification machine, 100% display scaling)** and **Apple Silicon macOS**. Linux is neither qualified nor
-distributed. The voice roster is decided only by `scripts/shared/engine_policy.py`: Windows offers five engines, **34 voices** (Edge 5, Kokoro 9,
-Chatterbox 6, Qwen3 8, OmniVoice 6); macOS offers Edge, Kokoro and OmniVoice, **20 voices**; Chatterbox and Qwen3 are removed from the Mac UI.
+distributed. The voice roster is decided only by `scripts/shared/engine_policy.py`: on branch `0.9.0` Windows offers four engines, **26 voices**
+(Edge 5, Kokoro 9, Chatterbox 6, OmniVoice 6); macOS offers Edge, Kokoro and OmniVoice, **20 voices**; Chatterbox is removed from the Mac UI.
+Qwen3-TTS (v0.8.2's 8 voices: CustomVoice Aiden and Ryan, six clones) was removed in v0.9.0 P01-C: its labels, (backend, voice_id) identities
+and the two setup components are refused at every entry point with a clear message, never run as another voice (Decisions 2026-12-03).
+Chatterbox Turbo goes next (P01-D).
 
 | Engine | Where it runs | Notes |
 |---|---|---|
-| Edge TTS | network, in the app process | the only engine with real multi-file concurrency; Kokoro, Chatterbox and Qwen3 use one worker |
+| Edge TTS | network, in the app process | the only engine with real multi-file concurrency; Kokoro, Chatterbox and OmniVoice use one worker |
 | Kokoro-82M | the local-engine worker on every platform, from its own environment `.venv-engines/kokoro` (uv, its own locked project, since v0.8.2 Phase 5C; on Windows in a Job Object, Cancel ends a chunk at once; D17 superseded for Kokoro) | pinned local model files; spaCy's English model installed into its environment from the kept wheel; espeak data under a short path on macOS |
 | Chatterbox Turbo | the local-engine worker, from its own environment `.venv-engines/chatterbox` (uv, its own locked project, since v0.8.2 Phase 5D; in a Job Object, Cancel ends a chunk at once; D17 superseded for Chatterbox), Windows; optional, not the default | six bundled reference recordings, verified by SHA-256 on every use; the PyPI CPU torch 2.6.0 v0.8.1 shipped (device order cuda, mps, cpu; it runs on the CPU); setuptools held at 80.9.0; planned to be retired in v0.9.0 |
-| Qwen3-TTS | isolated worker process in `.venv-engines/qwen3` (uv, its own locked project, since v0.8.2 Phase 5A; an earlier `.venv/engines/qwen3` or `.venv-qwen3` keeps working until replaced), Windows only | per-file subprocess, JSON-lines events, Job Object, one-machine mutex; Python 3.12 exactly; models under `files/runtime-data/models/qwen3-tts` |
 | OmniVoice | isolated worker process in `.venv-engines/omnivoice` (uv, its own locked project, since v0.8.2 Phase 5B; an earlier `.venv/engines/omnivoice` keeps working until replaced) | Windows needs an NVIDIA GPU; macOS uses mps or cpu; offline by audit hook; 300-character chunks, at most 48 per worker; weights are non-commercial (CC-BY-NC) |
 
 The engines are one explicit list, `scripts/tts/engines/registry.py` (v0.8.2 Phase 5A): the policy, the voice registry's backends, the
 setup components and first-run choices, the local engine host, the environment places and the packager derive their tables from it.
-Clone voices use 18 shipped reference recordings, engine-specific, bound by `clone_references.json`; Qwen3 uses only the shipped transcript bundle.
+Clone voices use 12 shipped reference recordings (6 OmniVoice, 6 Chatterbox), engine-specific, bound by `clone_references.json` (Qwen3's six
+recordings and its transcript bundle went with it in P01-C).
 A clone transcript, approved selection or private listening artifact is never opened by an agent. Speech text preparation lives in `scripts/tts/speech/`;
 an OmniVoice chunk with words that renders silent is re-rendered with derived seeds, at most 24
 renderings (Decisions 2026-11-25).
@@ -68,7 +71,7 @@ README.md  LICENSE  config.toml  pytest.ini
 pyproject.toml  uv.lock     the base environment's project and its one lock (v0.8.2 Phase 4; shipped in the ZIP)
 Setup_and_Run-audiobook-creation-tool.bat / .command   the only files a user double-clicks
 scripts/        all program code (the single import root): launcher.py, shared/, tts/ (tts/engines/: the registry and each engine's
-                uv project: Qwen3 since 5A, OmniVoice 5B, Kokoro 5C, Chatterbox Turbo 5D), mp3/, m4b/{converter,maker,metadata}/,
+                uv project: OmniVoice 5B, Kokoro 5C, Chatterbox Turbo 5D; Qwen3's, from 5A, removed in v0.9.0 P01-C), mp3/, m4b/{converter,maker,metadata}/,
                 artwork/; since v0.8.2 Phase 6 each pyproject.toml + uv.lock is the only package list
 md-instructions/  exactly five permanent documents (below)
 files/
@@ -80,10 +83,10 @@ files/
   Archives/  dist/          protected, local and ignored (historical archives, built ZIPs)
   test-files/               owner fixtures, never touched
   UI-Tool-Screenshots/  voice-previews/  Cloned-Voice-Uploads/  tracked supporting assets
-.venv/          the application environment (uv's); an earlier version's .venv/engines/qwen3 or .venv/engines/omnivoice stays
-                held in it until a new install of that engine replaces it; rebuilt on each machine, never committed
-.venv-engines/  independent engine environments (owner decision A1, 2026-11-27): qwen3/ since 5A, omnivoice/ since 5B,
-                kokoro/ since 5C, chatterbox/ since 5D; never committed or shipped
+.venv/          the application environment (uv's); an earlier version's .venv/engines/omnivoice stays held in it until a new
+                install replaces it (a leftover .venv/engines/qwen3 is kept, never used); rebuilt on each machine, never committed
+.venv-engines/  independent engine environments (owner decision A1, 2026-11-27): omnivoice/ since 5B, kokoro/ since 5C,
+                chatterbox/ since 5D (a leftover qwen3/ from v0.8.2 is never used or touched); never committed or shipped
 ```
 
 `scripts/Universal/` no longer exists (Retired: the v0.5.0 layout was lifted to `scripts/` in v0.6.7; any mention of it is stale).
@@ -110,7 +113,8 @@ files/
   them, and removes them only after a Yes; a place it cannot read keeps the interpreter (an incomplete inventory is never proof that
   nothing runs on it), and a link is never followed (off Windows a Python layout's own file links go as names). `scripts/shared/app_python.py` is the one
   resolver of the base interpreter. NLTK and Hugging Face caches stay inside the app folder. First run prepares the base app only; the
-  optional-component panel then offers five components (OmniVoice last and unchecked) acquired from pinned identities under a one-use
+  optional-component panel then offers three components on Windows, Kokoro, Chatterbox Turbo and OmniVoice (OmniVoice last and unchecked; the
+  two Qwen3 components were removed in v0.9.0 P01-C) acquired from pinned identities under a one-use
   consent (Decisions 2026-10-25, 2026-10-27).
 - **Kokoro environment (v0.8.2 Phase 5C).** Kokoro's packages (99 on Windows, 97 on an Apple Silicon Mac; exactly v0.8.1's, torch
   2.6.0, numpy 1.26.4, transformers 5.2.0, spaCy 3.8.16) are installed by uv into `.venv-engines/kokoro` from
@@ -128,25 +132,26 @@ files/
   installed; a launch makes a not-ready environment whole offline and never runs its torch-importing proof when it is ready; a running
   worker holds its runtime-use lock (the Kokoro worker now takes its own the same way before loading anything). Its files sit deeper
   than the base's, so it has its own install-depth rule. The base no longer carries Chatterbox.
-- **Engine environments (v0.8.2 Phases 5A and 5B).** Qwen3 and OmniVoice are each installed by uv into `.venv-engines/<engine>` (`uv venv`
-  on the managed CPython, then `uv sync --locked --no-dev --no-cache --compile-bytecode` of `scripts/tts/engines/<engine>/`, no package
-  cache kept) through `scripts/shared/engine_env.py` (identity, RECORD check, receipt, retirement). Qwen3: the v0.8.1 89 packages exactly,
-  torch 2.10.0+cu128 from the explicit CUDA 12.8 index, Windows only. OmniVoice: the v0.8.1 88 Windows packages exactly (torch
+- **Engine environments (v0.8.2 Phases 5A and 5B).** OmniVoice is installed by uv into `.venv-engines/omnivoice` (`uv venv`
+  on the managed CPython, then `uv sync --locked --no-dev --no-cache --compile-bytecode` of `scripts/tts/engines/omnivoice/`, no package
+  cache kept) through `scripts/shared/engine_env.py` (identity, RECORD check, receipt, retirement); Qwen3 was too, until v0.9.0 P01-C
+  removed it. OmniVoice: the v0.8.1 88 Windows packages exactly (torch
   2.8.0+cu128 from the same index, CUDA float16) and, on an Apple Silicon Mac, its 86 PyPI packages (torch 2.8.0, MPS or CPU float32);
   `omnivoice_manifest.json` pins only the model and its licences. Each engine is the one in use only once its install record is written,
   last, after a RECORD check and the worker's proof. An earlier engine keeps working until then; a nested one is then moved whole to
-  `files/runtime-data/<engine>/set-aside/` (never deleted); `.venv-qwen3` is never moved (it is used only while it is the only Qwen3
-  engine) and `.venv-omnivoice` is never used. A base repair never
-  touches `.venv-engines`; an engine install and a repair still refuse each other.
+  `files/runtime-data/<engine>/set-aside/` (never deleted); `.venv-omnivoice` is never used, and an earlier version's Qwen3 environments
+  (`.venv-engines/qwen3`, `.venv/engines/qwen3`, `.venv-qwen3`) are never used, moved or deleted. A base repair never
+  touches `.venv-engines`; an install and a repair still refuse each other through the common setup lock, which stays in
+  `files/runtime-data/qwen3/setup.lock` until P01-E moves it.
 - **Nested layout (earlier versions).** A `.venv` made by v0.8.0-v0.8.1 may hold `.venv/engines/omnivoice` and `.venv/engines/qwen3`;
-  repair, replace and rollback keep them until a new install of that engine replaces them; engine leases refuse a repair while a worker
-  runs; set-aside folders (`.venv.replaced*`, `.venv.discarded*`) are ignored and never packaged. The older `.venv-qwen3` is Retired and
-  kept only for rollback until the owner retires it.
+  repair, replace and rollback keep them (Qwen3's is no longer used); the environment lease refuses a repair while an install or an
+  OmniVoice worker runs; set-aside folders (`.venv.replaced*`, `.venv.discarded*`) are ignored and never packaged. The older `.venv-qwen3`
+  is Retired; v0.9.0's fresh-installation rule (P02) retires these compatibility paths.
 - **FFmpeg** is user-scope (winget or Homebrew) or a pinned portable copy under `files/bin/ffmpeg/<version>`, proved by running it; no PATH fallback.
 - **Path depth.** Windows paths are counted in UTF-16 (`shared.long_paths`): the app folder may be 87 characters or fewer with long paths off
   (83 with OmniVoice), 123 (119) with the Win32 long-paths switch; README documents the limits.
 - **Portability.** A release ZIP holds one commit's files only (README, LICENSE, config.toml, the root `pyproject.toml` and `uv.lock`, the
-  platform launcher, the 18 reference voices and the commit's `scripts/` less two developer tools), read from Git, never from the working
+  platform launcher, the 12 reference voices and the commit's `scripts/` less two developer tools), read from Git, never from the working
   tree (v0.8.2 Phase 7); a GitHub source ZIP needs no Git either (no application module runs it); setup self-heals
   Kokoro on every launch; Clear Downloaded Data is a closed four-id catalog run by a post-exit helper.
 
@@ -159,8 +164,9 @@ files/
   Tk root is never touched by a worker.
 - **Configuration.** Three layers, last wins: code defaults, valid values in `config.toml`, then the output location chosen in the app
   (`settings.json`). Each `config.toml` value is checked on its own and falls back with a report; unknown keys are mentioned once.
-  Outputs go to `<base>/<Tool>-Outputs/<Tool>-N`. `developer_mode` is a strict boolean, shipped false (reference-transcript tools are
-  developer-only). Voice identity is (backend, voice_id); labels and order are cosmetic.
+  Outputs go to `<base>/<Tool>-Outputs/<Tool>-N`. `developer_mode` and its `[development]` section were removed with Qwen3's
+  reference-transcript tools (v0.9.0 P01-C); an old entry is an unknown key, mentioned and ignored. Voice identity is (backend, voice_id);
+  labels and order are cosmetic.
 - **Cancellation and containment.** A publication commit is ordered against Cancel (`authorized_commit`); collection never runs on the
   cancelling thread; every FFmpeg step runs under one supervisor and can be stopped; Windows workers sit in Job Objects, POSIX workers are never
   reaped before their process group has ended and an identity that cannot be proved is never signalled; retry staging lives exactly as long as
@@ -170,7 +176,7 @@ files/
 - **Release (v0.8.2 Phase 7).** `scripts/shared/release.py` packages both ZIPs from one exact commit's Git blobs, deterministically (fixed
   order, timestamp, modes and DEFLATE level 9: byte-identical for one commit on one Python and zlib, whatever the checkout's line endings;
   batch files CRLF as `.gitattributes` declares), into `dist/candidates/<tag>-<commit[:12]>/` with a `manifest.json`; `release.py promote`
-  moves the exact qualified pair to `dist/AudiobookTool-<tag>/` in one rename and never overwrites. Reference WAVs are the 18 tracked
+  moves the exact qualified pair to `dist/AudiobookTool-<tag>/` in one rename and never overwrites. Reference WAVs are the 12 tracked
   recordings; a release, tag and publication are separate, separately authorized steps (never done by an agent unasked).
 - **Private artifacts.** Clone transcripts, approved selections and listening packs are private: never opened, copied or committed.
 
@@ -246,7 +252,8 @@ unknown paths and ACL-locked folders. Retention rules for agents' scratch and ga
 
 **v0.9.0 (approved by the owner 2026-12-02; P00 planning and P01-A verification diet done; P01-B, 2026-12-03, moved the
 shared infrastructure out of the four `qwen3_*` modules into `shared/process_containment.py`, `tts/runtime_support.py`,
-`tts/setup_support.py` and `tts/local_synthesis.py`, no behaviour change).** The active plan is
+`tts/setup_support.py` and `tts/local_synthesis.py`, no behaviour change; P01-C, 2026-12-03, removed Qwen3-TTS completely: Windows
+26 voices on four engines, macOS 20 on three).** The active plan is
 `files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md` (Decisions, 2026-12-02 "v0.9.0 approved direction"). A
 structural refactor and simplification, not a feature release: Chatterbox Turbo and Qwen3-TTS removed (both platforms then offer Edge,
 Kokoro and OmniVoice, 20 voices); the six tools and the v0.8.2 user experience kept; **fresh installation only** (no migration from
@@ -311,10 +318,8 @@ pending. See Handoff and the active plan.
   ZIP); a moved Mac copy is repaired on its next start (its environment's interpreter link dangles until then); the PowerShell-blocked fallback's download path and a non-admin Windows account are
   untested; the launch health check samples one file per package, so deep pure-Python damage is found by the import proof (7-day window) or
   Preferences' Check and repair. A repair cache costs about 2 GB beside the environment (2.1 GB before 5C/5D, about 0.2 GB since).
-- **Qwen3 through uv (Phase 5A).** Every Qwen3 install or rebuild downloads about 3.1 GB again (no package cache, A4/D-8); proved on
-  HOME-PC only (one machine, one GPU); a model load on CUDA and one short synthesis on the new environment were proved in Phase 8 (an
-  engine built offline from a cache copy; no quality claim); a uv scratch folder left
-  by a killed operation is cleared only once its owner is provably gone (folders from before owner records are kept).
+- **Engine uv scratch.** A uv scratch folder left by a killed engine operation is cleared only once its owner is provably gone (folders from
+  before owner records are kept). (Qwen3 through uv, Phase 5A, was removed in v0.9.0 P01-C.)
 - **OmniVoice through uv (Phase 5B).** Every OmniVoice install or rebuild downloads its packages again (no package cache, A4/D-8: about
   3.7 GB on Windows, about 0.25 GB on an Apple Silicon Mac) and needs about twice the environment's size free while uv unpacks; proved
   on HOME-PC (Windows, one GPU: install, one short synthesis on CUDA fp16 and a damaged environment repaired by a consented download,
@@ -345,8 +350,7 @@ pending. See Handoff and the active plan.
   included (`renamex_np` on macOS, refused off Windows and macOS); members colliding by a folder prefix stop the build. The macOS
   archive, a GitHub source ZIP (Archive Utility keeps the launcher's 0755) and Gatekeeper's Open Anyway are proved natively on macOS
   27. `dist/SHA256SUMS.txt` is stale (v0.6.6 only) and left for the owner.
-- **Engines.** Two app copies can run Qwen3 and OmniVoice on one GPU together; OmniVoice outputs can reach full scale; Qwen3 is English-only
-  and slow (RTF about 1.35); Chatterbox says "Tamar" wrongly and has frozen pause tuning (Decisions 2026-11-25); the 900 s worker stall deadline
+- **Engines.** OmniVoice outputs can reach full scale; Chatterbox says "Tamar" wrongly and has frozen pause tuning (Decisions 2026-11-25); the 900 s worker stall deadline
   was measured only on CUDA.
 - **Text and audio.** Narration of about 24.85 hours or more cannot be encoded; a final heading with no text is not spoken; TXT input is UTF-8
   only; xHE-AAC/USAC was never verified on real media; PDF cleaning has five pinned limits (ACT72-064).
@@ -357,7 +361,8 @@ pending. See Handoff and the active plan.
 
 ## 13. Retired history (not in production)
 
-EPUB input and `ebooklib`/`bs4`/`lxml` (v0.6.1); the root `.venv-omnivoice` and `.venv-qwen3` locations; `scripts/Universal/` and
+EPUB input and `ebooklib`/`bs4`/`lxml` (v0.6.1); the root `.venv-omnivoice` and `.venv-qwen3` locations; Qwen3-TTS (8 voices, two setup
+components, `developer_mode` and the reference-transcript tools; v0.9.0 P01-C); `scripts/Universal/` and
 `scripts/verify.py`; a four-document contract and the exact-four tests; `pythonw.exe` launching; the macOS-only `0.8.0+macos.1` tag (it shipped
 inside v0.8.1); per-version sections of the old Briefing; the pip-era package lists (`scripts/requirements.txt`, the two v0.8.1 hash locks and their
 generator, the Qwen3 and OmniVoice reference lists) and the v3 optional-setup groundwork (v0.8.2 Phase 6). Release lineage: v0.6.6 (2026-09-30), v0.7.0 (2026-11-02), v0.7.2, v0.7.3

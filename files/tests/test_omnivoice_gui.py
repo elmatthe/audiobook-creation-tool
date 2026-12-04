@@ -10,15 +10,12 @@ once. Cancel and the file-boundary run loop are the ones every local engine uses
 
 from __future__ import annotations
 
-import sys
-import types
 from pathlib import Path
 
 import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared.cancellation import ConversionCancelled  # noqa: E402
 from tts import epub2tts_gui as panel_module  # noqa: E402
 from tts import voice_registry as vr  # noqa: E402
 
@@ -32,38 +29,11 @@ from test_tts_importing import (  # noqa: E402,F401
     tk_root,
 )
 from test_tts_jobs import accept, direct_panel, landed, run_attempt  # noqa: E402,F401
-from test_qwen3_gui import Qwen3Stub  # noqa: E402
+from test_chatterbox_integration import ChatterboxStub  # noqa: E402
+# v0.9.0 P01-C: the stub moved to the shared, engine-neutral support module (with the deleted Qwen3 suite's helpers).
+from tts_panel_support import OmniVoiceStub, select  # noqa: E402,F401
 
 OMNIVOICE = [(v.voice_id, v.display_label) for v in vr.VOICES if v.backend == "omnivoice"]
-
-
-class OmniVoiceStub:
-    """Stands in for ``tts.omnivoice_synth`` and answers the OmniVoice availability seam from a dictionary."""
-
-    def __init__(self, *, available=None):
-        self.calls: list[dict] = []
-        self.status_requests: list[str] = []
-        self.available = dict(available or {})
-        self.cancel_at_chunk = None
-
-    def status(self, voice_id: str) -> tuple[bool, str]:
-        self.status_requests.append(voice_id)
-        return self.available.get(voice_id, (True, "ok"))
-
-    def omnivoice_file_to_mp3(self, source_path, output_mp3_path, voice_id, **kwargs):
-        self.calls.append({"voice_id": voice_id, **kwargs})
-        if self.cancel_at_chunk is not None:
-            self.cancel_at_chunk()
-            Path(output_mp3_path).write_bytes(b"a partly written file")
-            raise ConversionCancelled("Conversion cancelled by user.")
-        kwargs["progress_callback"](1, 1)
-        Path(output_mp3_path).write_bytes(b"audio")
-
-    def install(self, monkeypatch):
-        module = types.ModuleType("tts.omnivoice_synth")
-        module.omnivoice_file_to_mp3 = self.omnivoice_file_to_mp3
-        monkeypatch.setitem(sys.modules, "tts.omnivoice_synth", module)
-        return self
 
 
 @pytest.fixture()
@@ -81,14 +51,9 @@ def offers(log: list):
     return installable
 
 
-def select(panel, label: str) -> None:
-    panel.selected_voice_label.set(label)
-    panel._on_voice_selected()
-
-
-@pytest.mark.parametrize("platform, count", [("win32", 34), ("darwin", 20)])
+@pytest.mark.parametrize("platform, count", [("win32", 26), ("darwin", 20)])
 def test_the_six_voices_are_in_the_dropdown_after_every_earlier_voice(make_panel, omni, monkeypatch, platform, count):
-    """Windows lists all 34 voices; a Mac (P4C) the 20 it offers. The six OmniVoice voices come last on both."""
+    """Windows lists all 26 voices; a Mac (P4C) the 20 it offers. The six OmniVoice voices come last on both."""
     from shared import engine_policy
 
     monkeypatch.setattr(engine_policy, "current_platform", lambda: platform)
@@ -111,25 +76,28 @@ def test_each_voice_routes_to_the_omnivoice_engine_by_voice_id(make_panel, outpu
     assert stubs.conversion_jobs == [] and stubs.kokoro_calls == []
 
 
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox/Qwen3 as Windows offers them
-def test_an_omnivoice_clone_never_reaches_its_qwen3_twin(make_panel, output_base, tmp_path, stubs, omni, monkeypatch):
-    qwen3 = Qwen3Stub().install(monkeypatch)
+@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
+def test_an_omnivoice_clone_never_reaches_its_chatterbox_twin(make_panel, output_base, tmp_path, stubs, omni,
+                                                              monkeypatch):
+    """Same-named clones of two engines ("Male 1") each reach only their own engine. Until v0.9.0 P01-C the twin was the
+    Qwen3 clone of the same recording; the invariant is kept with the retained Chatterbox twin."""
+    chatterbox = ChatterboxStub().install(monkeypatch)
     panel, _chosen = direct_panel(make_panel, tmp_path, "one.txt", omnivoice_status=omni.status,
-                                  qwen3_status=qwen3.status, qwen3_hardware=lambda: "")
+                                  chatterbox_status=chatterbox.status)
     select(panel, "OmniVoice - Male 1")
     run_attempt(panel)
-    select(panel, "Qwen3 - Male 1")
+    select(panel, "Chatterbox - Male 1")
     run_attempt(panel)
     assert [c["voice_id"] for c in omni.calls] == ["omnivoice-male-1"]
-    assert [c["voice_id"] for c in qwen3.calls] == ["qwen3-male-1"]
+    assert [c["voice_id"] for c in chatterbox.calls] == ["chatterbox-male-1"]
 
 
-def test_the_engine_line_names_omnivoice_and_no_speed_control_or_qwen3_setup_is_shown(make_panel, omni):
+def test_the_engine_line_names_omnivoice_and_no_speed_control_or_notice_is_shown(make_panel, omni):
     panel = make_panel(omnivoice_status=omni.status)
     select(panel, "OmniVoice - Female 2")
     assert panel.backend_label_var.get().startswith(f"Engine: {panel_module.OMNIVOICE_ENGINE_LABEL}  |")
     assert not panel.kokoro_speed_frm.winfo_manager() and not panel.edge_rate_frm.winfo_manager()
-    assert not panel.qwen3_setup_btn.winfo_manager() and not panel.kokoro_notice_lbl.winfo_manager()
+    assert not panel.kokoro_notice_lbl.winfo_manager()
     assert omni.status_requests == ["omnivoice-female-2"]
 
 

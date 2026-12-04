@@ -1,5 +1,7 @@
-"""v0.7.0 release installer: exact Qwen3 wheels, the consent byte budget, engine scope, the client, the review panel
-and Install & Continue.
+"""v0.7.0 release installer: the consent byte budget, the client, the review panel and Install & Continue.
+
+(v0.9.0 P01-C: the Qwen3 engine's exact wheel list, its earlier wheel store, its model-only/engine-unit installer wiring,
+its unit ceilings and its engine probe went with that engine; the shared rules they sat beside stay here.)
 
 Nothing here reaches the network, a real pip or a real engine: downloads come from in-memory responses or the local
 test hub, pip and the Tk dialogs are seams, and every write is inside ``tmp_path``.
@@ -17,10 +19,7 @@ from shared import optional_setup_protocol as proto
 from tts import model_assets as assets
 from tts import optional_setup as osu
 from tts import optional_setup_acquire as osa
-from tts import qwen3_runtime as rt
 from tts import runtime_support
-from tts import qwen3_setup as su
-from tts import qwen3_wheels as qw
 from tts import voice_install
 
 from test_optional_setup_acquisition import (FakePip, acquirer, hub_path, install, no_sleep, server)  # noqa: F401
@@ -58,53 +57,6 @@ class Served:
         response = Response(self.files[request.full_url])
         self.responses.append(response)
         return response
-
-
-# --------------------------------------------------------------------------- #
-# The real wheel list
-# --------------------------------------------------------------------------- #
-#: ACT's own sox derivative wheel: the supply commit and the wheel's SHA-256 (v0.7.0 M3; what the reviewed manifest that
-#: v0.8.2 Phase 6 retired pinned, and what the engine's uv.lock still names).
-SOX_SUPPLY_COMMIT = "b7e1b1aea9cd78c67c540b556a64392f22d0bfc1"
-SOX_WHEEL_SHA256 = "d7f2d5a2390fa235b4195700e72d5bd9b507d88e4598cadcfd17aaccae2b8934"
-
-
-def test_the_engine_is_the_reviewed_manifests_89_wheels_with_sox_from_its_pinned_supply_commit():
-    """The engine's uv.lock on Windows: the 89 wheels the reviewed v0.8.1 manifest listed, sox from its pinned supply
-    commit, nothing from anywhere else, and the download stated before anything is fetched is all of them."""
-    import tomllib
-    from urllib.parse import unquote
-
-    from shared import engine_env
-
-    artifacts = engine_env.locked_artifacts(runtime_support.repo_root(), rt.ENGINE_KEY, "win32")
-    assert len(artifacts) == 89 and len({a.filename for a in artifacts.values()}) == 89
-    assert all(a.filename.endswith(".whl") for a in artifacts.values())  # never a source archive: nothing is built
-    lock = tomllib.loads((runtime_support.repo_root() / "scripts" / "tts" / "engines" / "qwen3" / "uv.lock").read_text("utf-8"))
-    urls = {unquote(w["url"].rsplit("/", 1)[-1]): w for p in lock["package"] for w in p.get("wheels", [])}
-    sox = urls[artifacts["sox"].filename]
-    assert sox["hash"] == "sha256:" + SOX_WHEEL_SHA256
-    assert f"/{SOX_SUPPLY_COMMIT}/" in sox["url"] and "/main/" not in sox["url"]
-    assert sox["url"].startswith("https://raw.githubusercontent.com/elmatthe/audiobook-creation-tool/")
-    hosts = {urls[a.filename]["url"].split("/")[2] for name, a in artifacts.items() if name != "sox"}
-    assert hosts <= {"files.pythonhosted.org", "download-r2.pytorch.org"}
-    stated = sum(a.size if a.size is not None else qw.UNSIZED_BYTES[a.filename] for a in artifacts.values())
-    assert qw.total_bytes() == stated == 3_074_017_943  # unchanged by the retirement of the manifest
-    assert qw.UNSIZED_BYTES["sox-1.5.0-py3-none-any.whl"] == 40164
-
-
-def test_the_earlier_wheel_store_is_given_back_only_when_it_is_this_apps(tmp_path, monkeypatch):
-    """v0.8.2 Phase 5A: uv installs the engine itself, so the wheel store v0.7.0-v0.8.1 kept between attempts
-    (``files/runtime-data/qwen3/cache/wheels``) is removed after a successful install -- only when its record says it
-    is this app's, and never through a link."""
-    monkeypatch.setattr(runtime_support, "repo_root", lambda: tmp_path)
-    store = qw.earlier_store()
-    store.mkdir(parents=True)
-    (store / "torch-2.10.0+cu128-cp312-cp312-win_amd64.whl").write_bytes(b"part of a wheel")
-    assert qw.discard_earlier_store() is False and store.exists()  # no record: not recognised, left alone
-    (store / qw.EARLIER_RECORD_NAME).write_text("{}", encoding="utf-8")
-    assert qw.discard_earlier_store() is True and not store.exists()
-    assert qw.discard_earlier_store() is False  # nothing there
 
 
 # --------------------------------------------------------------------------- #
@@ -156,41 +108,40 @@ def test_a_chatterbox_file_lost_after_the_plan_cannot_expand_the_confirmed_downl
 
 
 # --------------------------------------------------------------------------- #
-# Engine scope
+# Engine scope: each remaining engine's environment is acquired only through its own unit
 # --------------------------------------------------------------------------- #
-def test_a_model_only_consent_never_builds_the_engine(sandbox, monkeypatch):  # noqa: F811
-    def forbidden(*args, **kwargs):
-        pytest.fail("the engine was installed without its consent")
-    monkeypatch.setattr(su, "install_environment", forbidden)
-    result = su.install(["customvoice"], disk_free=lambda p: 10**13, allow_environment=False,
-                        opener=lambda r: pytest.fail("nothing may be downloaded"))
-    assert not result.ok and result.message == su.ENGINE_NOT_CONFIRMED
+def test_the_acquirer_has_no_qwen3_installer_wiring_left():
+    """v0.9.0 P01-C: the acquirer's Qwen3 installer seams (``qwen_install``/``qwen_repair``, ``_acquire_qwen``) went with
+    the engine; nothing can hand it a Qwen3 installer, and no unit states a ceiling of its own any more."""
+    import inspect
 
-
-def test_the_acquirer_lets_the_installer_touch_the_engine_only_with_the_engine_unit(world):
-    calls = []
-
-    def fake_install(keys, **kwargs):
-        calls.append((tuple(keys), kwargs["allow_environment"]))
-        return su.SetupResult(True, "ok")
-
-    acq = osa.RealAcquirer(qwen_install=fake_install, qwen_repair=fake_install, disk_free=lambda p: 10**13)
-    plan = {"components": [{"id": proto.QWEN3_CUSTOMVOICE, "selected": True, "consent_scope": proto.SCOPE_INSTALL}],
-            "units": [{"id": "qwen3-model:customvoice", "components": [proto.QWEN3_CUSTOMVOICE], "label": "m"}]}
-    acq.budget = osa.Budget(0)
-    acq._acquire_qwen(plan, ["qwen3-model:customvoice"], {u["id"]: u for u in plan["units"]}, [], [],
-                      lambda p: None, lambda: False)
-    plan["units"].append({"id": "qwen3-engine", "components": [proto.QWEN3_CUSTOMVOICE], "label": "e"})
-    acq._acquire_qwen(plan, ["qwen3-engine", "qwen3-model:customvoice"], {u["id"]: u for u in plan["units"]}, [], [],
-                      lambda p: None, lambda: False)
-    assert calls == [(("customvoice",), False), (("customvoice",), True)]
-
-
-def test_unknown_size_units_have_an_explicit_ceiling():
-    spec = rt.model_spec("base")
-    assert osa.unit_ceiling("qwen3-model:base") == spec.total_bytes
-    assert osa.unit_ceiling("qwen3-engine") == qw.total_bytes()
+    parameters = inspect.signature(osa.RealAcquirer).parameters
+    assert not [name for name in parameters if "qwen" in name]
+    assert not [name for name in vars(osa.RealAcquirer) if "qwen" in name.lower()]
+    with pytest.raises(TypeError):
+        osa.RealAcquirer(qwen_install=lambda *a, **k: None)
     assert osa.unit_ceiling("kokoro-model") == 0
+
+
+def test_each_engine_unit_is_acquired_only_with_its_own_unit_and_in_its_own_group(world, monkeypatch):
+    """The installer/unit wiring of the remaining engines: Kokoro's and Chatterbox Turbo's environments are acquired by
+    their own engine units, each ahead of its model, and OmniVoice's units go to OmniVoice's own installer."""
+    calls = []
+    acq = osa.RealAcquirer(disk_free=lambda p: 10**13)
+    monkeypatch.setattr(acq, "_acquire_local", lambda root, groups, *a, **k: calls.append(("local", groups)))
+    monkeypatch.setattr(acq, "_acquire_omnivoice", lambda plan, wanted, *a, **k: calls.append(("omnivoice", wanted)))
+    from test_optional_tts_setup import chatterbox_engine, kokoro_engine
+
+    kokoro_engine(world, monkeypatch, state="absent")
+    chatterbox_engine(world, monkeypatch, state="absent")
+    plan = osu.plan_to_json(osu.plan([K, C], facts=facts(health={K: True, C: True}, spacy=True)))
+    acq.acquire(plan, osu.consent_for(plan), progress=lambda p: None, cancel_check=lambda: False)
+    (kind, groups), = [c for c in calls if c[0] == "local"]
+    kokoro, chatterbox = groups
+    assert kokoro[0] == osu.KOKORO_ENGINE_UNIT and "spacy-english" in kokoro and "kokoro-model" in kokoro
+    assert kokoro.index(osu.KOKORO_ENGINE_UNIT) < kokoro.index("spacy-english")  # the environment, then its model
+    assert chatterbox == [osu.CHATTERBOX_ENGINE_UNIT, "chatterbox-model"]
+    assert not [c for c in calls if c[0] == "omnivoice"]
 
 
 # --------------------------------------------------------------------------- #
@@ -211,12 +162,13 @@ def test_the_disclosure_names_what_cannot_be_installed_and_a_ready_component(wor
     assert "cannot be installed now" in client.disclosure(shown)
 
 
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox/Qwen3 as Windows offers them
+@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
 def test_voice_components_map_by_stable_identity():
     assert voice_install.component_for("kokoro", "af_heart") == proto.KOKORO
     assert voice_install.component_for("chatterbox", "anything") == proto.CHATTERBOX
-    assert voice_install.component_for("qwen3", "qwen3-aiden") == proto.QWEN3_CUSTOMVOICE
-    assert voice_install.component_for("qwen3", "qwen3-male-4") == proto.QWEN3_BASE
+    # v0.9.0 P01-C: the retired Qwen3 identities have no component (they mapped to its two removed components)
+    assert voice_install.component_for("qwen3", "qwen3-aiden") is None
+    assert voice_install.component_for("qwen3", "qwen3-male-4") is None
     assert voice_install.component_for("edge", "en-US-SteffanNeural") is None
     assert voice_install.installable("kokoro", "af_heart", "a reference recording is missing") is None
     assert voice_install.installable("kokoro", "af_heart", "The Kokoro voices are not installed") == proto.KOKORO
@@ -336,12 +288,17 @@ def test_a_skipped_install_abandons_the_run_and_creates_nothing(make_panel, outp
 def test_every_installer_location_is_inside_the_approved_environment_folders_or_files():
     """The owner's 2026-10-30 layout, with the approved A1 sibling folder for independent engine environments
     (2026-11-27, v0.8.2 Phase 5A): ``.venv-engines/<engine>``, never another new top-level folder."""
+    from shared import chatterbox_env, kokoro_env
+    from tts import omnivoice_runtime as ov
+
     root = runtime_support.repo_root()
-    assert rt.engine_venv_dir() == root / ".venv-engines" / "qwen3"  # never qwen3/, engines/ or .venv-qwen3/
-    assert rt.nested_venv_dir() == root / ".venv" / "engines" / "qwen3"  # the earlier versions' place
-    assert rt.parent_venv_dir() == root / ".venv"
-    for folder in (qw.earlier_store(), assets.hf_hub_root(), assets.record_dir(), rt.models_root(), rt.runtime_dir(),
-                   rt.cache_root(), rt.tmp_root(), rt.set_aside_dir(), proto.exchange_root(root)):
+    # (v0.9.0 P01-C: pinned with the Qwen3 engine's places until it was removed; every remaining engine's now)
+    assert kokoro_env.env_dir(root) == root / ".venv-engines" / "kokoro"
+    assert chatterbox_env.env_dir(root) == root / ".venv-engines" / "chatterbox"
+    assert ov.engine_venv_dir() == root / ".venv-engines" / "omnivoice"  # never engines/ or a new top-level folder
+    for folder in (assets.hf_hub_root(), assets.record_dir(), ov.runtime_dir(), ov.cache_root(), ov.tmp_root(),
+                   ov.set_aside_root(), ov.model_dir(), runtime_support.setup_lock_path().parent,
+                   proto.exchange_root(root)):
         assert folder.is_relative_to(root / "files"), folder
 
 
@@ -469,17 +426,26 @@ def test_a_health_proof_is_repeated_only_while_windows_is_still_evaluating_new_f
     assert len(calls) == 1  # a cancel stops the repetition
 
 
-def test_the_engine_probe_retries_an_application_control_block_and_nothing_else(monkeypatch):
+def test_the_engine_probe_retries_an_application_control_block_and_nothing_else(monkeypatch, tmp_path):
+    """(v0.9.0 P01-C: was the Qwen3 engine's probe; OmniVoice's proof follows the same rule.)"""
+    import types
+
+    from tts import omnivoice_runtime as ov
+    from tts import omnivoice_setup as ovs
+
+    monkeypatch.setattr(ov, "device_policy", lambda: types.SimpleNamespace(device="cuda"))  # no hardware is asked
     attempts = []
 
     def once(**kwargs):
         attempts.append(1)
         if len(attempts) < 3:
-            raise su.SetupError("The Qwen3 voice engine did not start correctly: " + BLOCKED)
+            raise ovs.ProofFailed("The OmniVoice voice engine did not pass its check: " + BLOCKED, stage="import")
         return {"cuda_available": True}
 
-    monkeypatch.setattr(su, "_probe_once", once)
-    assert su.probe_environment() == {"cuda_available": True} and len(attempts) == 3
-    monkeypatch.setattr(su, "_probe_once", lambda **k: (_ for _ in ()).throw(su.SetupError("ImportError: torch")))
-    with pytest.raises(su.SetupError, match="torch"):
-        su.probe_environment()
+    monkeypatch.setattr(ovs, "_prove_once", once)
+    proof = dict(runner=None, progress=lambda p: None, cancel_check=lambda: False, folder=tmp_path)
+    assert ovs.prove(**proof) == {"cuda_available": True} and len(attempts) == 3
+    monkeypatch.setattr(ovs, "_prove_once",
+                        lambda **k: (_ for _ in ()).throw(ovs.ProofFailed("ImportError: torch", stage="import")))
+    with pytest.raises(ovs.ProofFailed, match="torch"):
+        ovs.prove(**proof)

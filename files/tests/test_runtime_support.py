@@ -2,10 +2,11 @@
 
 Moved here, unchanged in what they assert, from ``test_qwen3_runtime.py`` (and one from ``test_qwen3_setup.py``) when
 the code they test left ``tts/qwen3_runtime.py``: the operating-system file lock (``FileLock``), the machine-wide
-guard's mechanism (``MachineGuard``, here with the base class's own words; the Qwen3 guard's words and its name stay
-with Qwen3 until P01-C), GPU detection and the scratch-link checks. The helpers that answer a simulated Windows with
-this host's real locks and guard live here too; ``test_qwen3_runtime``'s sandbox imports them. Everything runs offline
-in temporary directories; no model, engine or network is involved.
+guard's mechanism (``MachineGuard``, here with the base class's own words), GPU detection and the scratch-link checks.
+The helpers that answer a simulated Windows with this host's real locks and guard live here too; other engine and
+lock tests import them. Everything runs offline in temporary directories; no model, engine or network is involved.
+
+v0.9.0 P01-C: the Qwen3 guard's own words and name left with that engine (the base class's twins here remain).
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ def guard_name():
 
 @pytest.fixture
 def no_gpu(monkeypatch):
-    """No driver is asked and no earlier answer is remembered (the sandbox's GPU part, without its Qwen3 manifest)."""
+    """No driver is asked and no earlier answer is remembered."""
     monkeypatch.setattr(runtime_support, "gpu_probe", lambda: None)
     runtime_support._GPU_CACHE.clear()
     yield

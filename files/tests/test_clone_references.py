@@ -1,9 +1,9 @@
-"""v0.8.0 Phase 2 correction -- the 18 engine-specific clone references and their transcripts (owner decision 2026-11-13).
+"""v0.8.0 Phase 2 correction -- the 12 engine-specific clone references and their transcripts (owner decision 2026-11-13).
 
-Every cloned engine has its own six recordings: Qwen3 the original v0.7.x files (renamed only, bytes unchanged, its
-transcripts still the unchanged bundle), Chatterbox and OmniVoice the owner's new recordings with owner-written
-transcripts. ``tts/data/clone_references.json`` lists all 18 and ``tts/clone_references.load`` refuses the whole list on
-any problem. The owner's texts are written out literally below (from the owner's document, never derived from the code
+Every cloned engine has its own six recordings: Chatterbox and OmniVoice the owner's new recordings with owner-written
+transcripts. ``tts/data/clone_references.json`` lists all 12 and ``tts/clone_references.load`` refuses the whole list on
+any problem. (Until v0.9.0 P01-C the list held 18: Qwen3-TTS's six original v0.7.x recordings too, whose transcripts
+lived in their own bundle. That engine, its recordings and its bundle were removed; every entry now carries its text.) The owner's texts are written out literally below (from the owner's document, never derived from the code
 under test or from a speech recognizer). Nothing here loads a model or writes a recording.
 """
 
@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import subprocess
 import wave
 from pathlib import Path
 
@@ -20,7 +19,6 @@ import pytest
 from tts import chatterbox_synth as cbx
 from tts import clone_references as cr
 from tts import omnivoice_runtime as ov
-from tts import qwen3_runtime as rt
 from tts import voice_registry as vr
 
 pytestmark = pytest.mark.usefixtures("production_writes_refused")
@@ -50,17 +48,6 @@ OWNER_TEXTS = {
     "omnivoice-male-3": "Klein didn't stand on ceremony and said directly, I wish to borrow the magic wishing lamp for a day.",
     "omnivoice-male-4": "The voice drifted to me through a haze, distant and ethereal but familiar.",
 }
-#: The shipped Qwen3 transcript bundle, byte for byte, as released (v0.7.0 P03C .. v0.8.0 Phase 2 d5d1c6c).
-BUNDLE_FILE_SHA256 = "dd9535236ca2d09012ffdc1946de78115176dc95902da47e9ae7cdbb51cd7429"
-#: The six original recordings (plan Revision 2 Appendix A): now Qwen3's alone.
-QWEN3_ORIGINALS = {
-    "qwen3-female-1": "b740b9ed352e6a32d93f4e523b27c55a717d1818b137a3af7bc3585a838655e4",
-    "qwen3-female-2": "428d3869b6bc7a26125063dfdaa8da05f8dab015427197f62e84a59f44bdb205",
-    "qwen3-male-1": "45fbfba0815b76b88d00b47a3f0ac3e747c1269a17c5a2f7a75c1bbb8f9c0d58",
-    "qwen3-male-2": "592139a28e82aaf5c8a2b584eddd41540acbf35db91bf053ed76a8a959f0b355",
-    "qwen3-male-3": "4ab6bd671add539afb4e551683047a04cb4ce3a95b0e7584bd5c2801dd44ee80",
-    "qwen3-male-4": "47eff938180617c015959cc56c3744fad8812f021c81930bec055ad324312cad",
-}
 #: The 12 new recordings, by the SHA-256 of the owner's supplied files (Cloned-Voice-Uploads.zip, 2026-11-13).
 OWNER_RECORDINGS = {
     "chatterbox-female-1": "994b700eb4fa65fff22da7af6c69517afa637921a79e356b43ef414f2b096374",
@@ -76,7 +63,7 @@ OWNER_RECORDINGS = {
     "omnivoice-male-3": "5dc34276f15cb42b9a3a04dc67c6bc1fba1f3511c979c0ea81bc6751aa885b89",
     "omnivoice-male-4": "31d7305ce0257a56599607e575679763c49ce3ecd5541d81c6e6b877002d1d3d",
 }
-ENGINE = {"chatterbox": "Chatterbox", "omnivoice": "OmniVoice", "qwen3": "Qwen3"}
+ENGINE = {"chatterbox": "Chatterbox", "omnivoice": "OmniVoice"}
 
 
 def sha_file(path: Path) -> str:
@@ -90,15 +77,17 @@ def real_path(asset: cr.ReferenceAsset) -> Path:
 # --------------------------------------------------------------------------- #
 # The list against the real files and the registry
 # --------------------------------------------------------------------------- #
-def test_the_list_covers_exactly_the_18_registered_clones_each_in_its_own_engine_folder():
+def test_the_list_covers_exactly_the_12_registered_clones_each_in_its_own_engine_folder():
     assets = cr.load()
-    assert set(assets) == set(vr.VOICE_REFERENCES) and len(assets) == 18
+    assert set(assets) == set(vr.VOICE_REFERENCES) and len(assets) == 12
+    assert {backend for backend, _voice in assets} == {"chatterbox", "omnivoice"}
     for (backend, voice_id), asset in assets.items():
         voice = voice_id.split("-", 1)[1].replace("-", " ").title()
         assert asset.file == f"{ENGINE[backend]}/{ENGINE[backend]} - {voice}.wav"
         assert asset.parts == vr.reference_recording_parts(backend, voice_id)
         assert asset.reference_id == vr.reference_id(backend, voice_id)
-    assert len({a.wav_sha256 for a in assets.values()}) == 18, "18 distinct recordings, none shared between engines"
+    assert len({a.wav_sha256 for a in assets.values()}) == 12, "12 distinct recordings, none shared between engines"
+    assert all(a.text is not None and a.text_sha256 is not None for a in assets.values()), "every entry has its text"
 
 
 @pytest.mark.parametrize("key", sorted(vr.VOICE_REFERENCES), ids=lambda k: k[1])
@@ -108,36 +97,7 @@ def test_each_entry_is_the_real_file_byte_for_byte(key):
     with wave.open(str(path), "rb") as w:
         assert (w.getcomptype(), w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes()) == (
             "NONE", asset.sample_rate, asset.channels, asset.sample_width_bytes, asset.frames)
-    assert sha_file(path) == asset.wav_sha256 == {**QWEN3_ORIGINALS, **OWNER_RECORDINGS}[key[1]]
-
-
-def test_qwen3_keeps_the_six_original_recordings_and_its_unchanged_transcript_bundle():
-    assets = cr.load()
-    assert rt.bundled_transcripts_path().read_bytes() and sha_file(rt.bundled_transcripts_path()) == BUNDLE_FILE_SHA256
-    bundle = json.loads(rt.bundled_transcripts_path().read_text(encoding="utf-8"))
-    for voice in (v for v in rt.QWEN3_VOICES if v.kind == rt.KIND_CLONE):
-        asset = assets[("qwen3", voice.voice_id)]
-        assert asset.wav_sha256 == voice.reference_sha256 == QWEN3_ORIGINALS[voice.voice_id]
-        assert asset.text is None and asset.text_sha256 is None, "Qwen3's texts stay in the bundle, not duplicated here"
-        assert (asset.sample_rate, asset.frames) == (24000, 360000)
-        entry = next(e for e in bundle["entries"] if e["voice_id"] == voice.voice_id)
-        assert entry["wav_sha256"] == voice.reference_sha256 and entry["reference_id"] == voice.reference_name
-        assert rt.reference_status(voice) == (True, "ok")
-    assert set(rt.load_bundle()) == {"Female-1", "Female-2", "Male-1", "Male-2", "Male-3", "Male-4"}
-
-
-def test_the_qwen3_originals_were_moved_by_git_not_rewritten():
-    """In the index, each Qwen3 file is the very blob the shared v0.7 recording was (content-addressed, same bytes)."""
-    names = {f"files/Cloned-Voice-Uploads/Qwen3/Qwen3 - {v}.wav": v for v in
-             ("Female 1", "Female 2", "Male 1", "Male 2", "Male 3", "Male 4")}
-    blobs = subprocess.run(["git", "ls-files", "-s", "--", *names], cwd=REPO, capture_output=True, text=True,
-                           check=True).stdout.splitlines()
-    assert len(blobs) == 6
-    for line in blobs:
-        blob, path = line.split()[1], line.split("\t", 1)[1]
-        data = subprocess.run(["git", "cat-file", "blob", blob], cwd=REPO, capture_output=True, check=True).stdout
-        voice_id = "qwen3-" + names[path].lower().replace(" ", "-")
-        assert hashlib.sha256(data).hexdigest() == QWEN3_ORIGINALS[voice_id]
+    assert sha_file(path) == asset.wav_sha256 == OWNER_RECORDINGS[key[1]]
 
 
 @pytest.mark.parametrize("voice_id", sorted(OWNER_TEXTS))
@@ -159,7 +119,11 @@ def test_the_two_female_2_recordings_open_differently_and_so_do_their_transcript
     """The owner's Chatterbox Female 2 starts at "His direct superior"; OmniVoice's at "Vice Chancellor"."""
     assert OWNER_TEXTS["chatterbox-female-2"].startswith("His direct superior")
     assert OWNER_TEXTS["omnivoice-female-2"].startswith("Vice Chancellor")
-    assert not OWNER_TEXTS["omnivoice-female-2"].startswith(rt.load_bundle()["Female-2"]), "no prefix rule any more"
+    # v0.9.0 P01-C: the Qwen3 bundle this was also compared with is gone; the two retained texts share no prefix rule.
+    omni, chatterbox = OWNER_TEXTS["omnivoice-female-2"], OWNER_TEXTS["chatterbox-female-2"]
+    assert not omni.startswith(chatterbox) and not chatterbox.startswith(omni), "no prefix rule any more"
+    assets = cr.load()
+    assert assets[("omnivoice", "omnivoice-female-2")].text != assets[("chatterbox", "chatterbox-female-2")].text
 
 
 def test_chatterbox_is_never_given_a_transcript():
@@ -201,17 +165,19 @@ def _swap_hashes(a: str, b: str):
 @pytest.mark.parametrize("change, message", [
     (_set("omnivoice-male-4", text="The voice drifted to me through a haze."), "checksum"),
     (_set("chatterbox-female-2", text=""), "blank"),
-    (_set("qwen3-male-2", text="Three carriages rattled down a narrow road."), "own transcript bundle"),
+    # v0.9.0 P01-C: no entry may defer its transcript elsewhere any more (Qwen3's bundle went with that engine)
+    (_set("chatterbox-male-2", text=None, text_sha256=None), "blank"),
+    (_set("chatterbox-female-1", backend="qwen3", voice_id="qwen3-female-1"), "not a registered cloned voice"),
     (_set("omnivoice-female-1", file="Chatterbox/Chatterbox - Female 1.wav"), "not the registry's"),
     (_set("omnivoice-female-1", file="OmniVoice - Female 1.wav"), "not the registry's"),
     (_set("chatterbox-male-3", reference_id="Male-4"), "clones it from Male-3"),
     (_set("chatterbox-male-3", voice_id="chatterbox-male-9"), "not a registered cloned voice"),
-    (_set("qwen3-female-1", channels=2), "16-bit mono"),
-    (_set("qwen3-female-1", wav_sha256="Z" * 64), "not a SHA-256"),
+    (_set("chatterbox-female-1", channels=2), "16-bit mono"),
+    (_set("chatterbox-female-1", wav_sha256="Z" * 64), "not a SHA-256"),
     (_set("omnivoice-male-2", frames="391826"), "wrong type"),
     (_set("omnivoice-male-1", wav_sha256=OWNER_RECORDINGS["chatterbox-male-1"]), "same recording bytes"),
-    (lambda data: data["entries"].pop(), "exactly 18"),
-    (lambda data: data["entries"].append(dict(data["entries"][0])), "exactly 18"),
+    (lambda data: data["entries"].pop(), "exactly 12"),
+    (lambda data: data["entries"].append(dict(data["entries"][0])), "exactly 12"),
     (lambda data: data.update(schema_version=2), "schema version 1"),
     (lambda data: data["entries"][3].update(extra=1), "unexpected fields"),
 ])
@@ -221,7 +187,7 @@ def test_a_damaged_list_is_refused_whole(tmp_path, change, message):
 
 
 def test_the_shipped_list_and_its_omnivoice_view_load_cleanly():
-    assert len(cr.load()) == 18 and set(ov.load_references()) == {v.voice_id for v in ov.OMNIVOICE_VOICES}
+    assert len(cr.load()) == 12 and set(ov.load_references()) == {v.voice_id for v in ov.OMNIVOICE_VOICES}
 
 
 @pytest.mark.parametrize("change, message", [

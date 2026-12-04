@@ -1,8 +1,8 @@
 # ACT v0.9.0 — Architecture and Codebase Simplification (master implementation plan)
 
-Status: **P00 (planning), P01-A (verification diet and performance baseline, tooling and documents only) and P01-B
-(shared infrastructure extracted from the four `qwen3_*` modules, no behaviour change) complete.** Next: P01-C (section
-16.4), after the planning/review agent has reviewed P01-B.
+Status: **P00 (planning), P01-A (verification diet and performance baseline, tooling and documents only), P01-B
+(shared infrastructure extracted from the four `qwen3_*` modules, no behaviour change) and P01-C (Qwen3-TTS removed:
+Windows 26 voices, macOS 20) complete.** Next: P01-D (section 16.6), after the planning/review agent has reviewed P01-C.
 
 | | |
 |---|---|
@@ -687,7 +687,7 @@ inventory, E this plan and the permanent documents.
   `qwen3_runtime`/`qwen3_setup` shared helpers → neutral support/download modules; `qwen3_synth` engine-neutral planner/
   assembly → `local_synthesis`; repoint OmniVoice, Kokoro host, setup pipeline, gate leftovers; split the tests. Names
   are final-ish (they land in `runtime/` and `features/tts/engines/` in P04).
-- **P01-C Remove Qwen3** (CustomVoice and clones): registry entry, voices, presets, GUI setup row/disclosure and
+- **P01-C Remove Qwen3 — DONE 2026-12-03** (section 16.5) (CustomVoice and clones): registry entry, voices, presets, GUI setup row/disclosure and
   `convert_with_qwen3`, setup components and acquisition, clone transcript bundle and developer workflow,
   `developer_mode` (config key, `config.py`, release check, tests), models manifest, engine project, tests, dev tools,
   previews, reference WAVs, docs. **In the same checkpoint** every Qwen3 voice identity (label or `(backend, voice_id)`)
@@ -889,7 +889,7 @@ work and are never absorbed into an agent commit).
 
 ---
 
-## 16. P01-A and P01-B outcomes and next action — P01-C
+## 16. P01-A to P01-C outcomes and next action — P01-D
 
 ### 16.1 P01-A outcome (DONE 2026-12-02, HOME-PC, Claude Code)
 
@@ -1047,7 +1047,7 @@ shared infrastructure extracted".
   M4B, Cover and TTS preparation differ in both directions inside each arm's spread (largest: Cover n=5000 26.56 → 27.23
   ms); assignment, reservation and Cancel identical; every run 20 passed, 0 errors. No regression attributable to P01-B.
 
-### 16.4 Next action — P01-C: remove Qwen3
+### 16.4 P01-C: remove Qwen3 — DONE 2026-12-03 (outcome: 16.5)
 
 On branch `0.9.0`, HOME-PC, Claude Code, after the planning/review agent has reviewed P01-B. Scope as P01-C in section
 12 and 7.3/7.4, with these boundaries learned in P01-B:
@@ -1078,3 +1078,95 @@ On branch `0.9.0`, HOME-PC, Claude Code, after the planning/review agent has rev
    the engine lease); `test_local_synthesis`'s assembly test that uses the preset `chatterbox-female-1` (P01-D).
 7. **Refuse every Qwen3 voice identity** at Start and at every entry point that accepts one, with its regression test
    (section 7.5), in the same checkpoint.
+
+### 16.5 P01-C outcome (DONE 2026-12-03, HOME-PC, Claude Code)
+
+One code commit (production, tests, gate data, developer tools) plus a documents commit. Decisions: 2026-12-03 "v0.9.0
+P01-C Qwen3-TTS removed completely" (every changed wording, old → new). Chatterbox Turbo is untouched (P01-D).
+
+- **Removed:** the eight Qwen3 voices and both components; `tts/qwen3_runtime`, `qwen3_setup`, `qwen3_synth`,
+  `qwen3_worker`, `qwen3_wheels`, `qwen3_clone_setup`, `qwen3_clone_setup_ui`, `qwen3_install_ui`, `qwen3_models.json`,
+  the engine project `tts/engines/qwen3/` (pyproject and lock), `tts/data/bundled_clone_transcripts.json`, the six Qwen3
+  reference WAVs and eight previews, the Qwen3 speech route and mode-table row, `convert_with_qwen3` and the panel's Qwen3
+  setup row and disclosure (with the compact-layout logic that existed only for it), `developer_mode` (`[development]`,
+  `DevelopmentConfig`, the release check), 20 Qwen3-only test modules plus `golden/speech/qwen3.json`, 14 developer
+  tools. `scripts/`: 63 files, 12 deleted, +503/−7,667 lines; `files/tests`: 112 files, +3,188/−17,698.
+- **Retained, unchanged in behaviour:** Edge, Kokoro, Chatterbox Turbo and OmniVoice voices, labels, identities, order,
+  presets and narration; Steffan the default; all six tools; the neutral modules of 16.3; the 12 clone references
+  (6 OmniVoice, 6 Chatterbox); base `pyproject.toml`/`uv.lock` and every retained engine lock (no relock, no upgrade).
+- **Refusal (section 7.5), in this checkpoint:** `voice_registry.RETIRED_VOICES` (eight labels and
+  `(backend, voice_id)` pairs), `engine_policy.RETIRED_ENGINE_NAMES`/`RETIRED_COMPONENT_ENGINES`. Start refuses a
+  removed voice by name before anything is reserved, installed, downloaded or synthesised; a selection naming one selects
+  nothing; Retry Failed and a frozen run of the engine fail before any item; the per-item dispatch refuses any
+  unregistered non-Edge backend instead of falling through to Edge (mutation-checked: control passes, the mutant without
+  the guard fails); setup requests and the acquirer refuse both components as removed; no registered row may reuse a
+  removed identity or label. Win32 and Darwin are both parametrized in the tests.
+- **Locks:** `InstallLock` takes the process lock and `setup.lock` only; `EnvironmentLease` takes `setup.lock`, then
+  OmniVoice's two, all or none, fail-closed, links refused. Qwen3's own `inference.lock`/`engine.lock` are neither taken
+  nor checked (a test holds them in another process and both still succeed). `setup.lock` stays in
+  `files/runtime-data/qwen3/` until P01-E. Download User-Agent `ACT-Setup`.
+- **Tests:** helpers moved to `files/tests/engine_test_support.py` and `tts_panel_support.py` before the Qwen3 files
+  went; repair-around-engine, lease and nested-layout tests re-based on OmniVoice; conftest `_no_real_qwen3_install` and
+  the `developer_mode` fixture removed, `_no_real_setup_command` kept; button inventory 147 → 138. `coverage.json`
+  (273 features), `verification.json` (dead entries, Darwin ceilings, the renamed
+  `windows-engine-stand-ins-and-named-mutex` rule) and the Feature Map follow.
+- **Transitional Qwen3 references kept, each with its removal point:** the setup lock's folder (P01-E); `venv_layout`'s
+  earlier Qwen3 environment paths, `legacy_cleanup`'s keys and conftest's guards on leftover owner data (P02); the
+  retired-identity tables and their negative tests (permanent); history and provenance comments.
+- **Verification (Windows, HOME-PC, agent-run, not independent; ACT idle):** see Handoff "Verification and Evidence" →
+  P01-C. Full retained suite: 15,392 passed, 626 skipped, 6 failed, 2 errors. Two failures were P01-C misses (stale
+  34-voice pins) and were fixed and re-run. Four are not P01-C's: the release-packaging untracked-file check (passes only
+  once committed; re-run after commit), the base `uv.lock` working copy carrying CRLF (owner checkout state since
+  2026-12-02), and two tests left stale by `2aadeaa` (empty run folders released). The 2 errors are the designed
+  refusal of the real-app root-lifetime nodes outside a full run. Native journeys found two gate-data misses (the live
+  index still listed `qwen3_details_btn`; the first-run journey's selection vector had five entries); both fixed and
+  re-run PASS.
+- **Performance (section 13.3), Windows, ACT idle** (P01-B's bench unchanged, label `p01c-wt`, 3 rounds on the P01-C
+  working tree, commit headroom 18.0 GB; raw output `files/dev-work/v0.9.0-baseline/p01b/p01c-wt/`, ignored):
+
+  | Measure | P01-B (`724a209`; in-place A/B in brackets) | P01-C (3 rounds) |
+  |---|---|---|
+  | Warm launch to window | 1.105 s; 1.095 s | 1.103 / 1.099 / 1.097 s |
+  | GUI idle working set / private | 44.9 / 28.9 MB; 44.9 / 28.8 MB | 45.0/28.8, 44.7/28.6, 45.1/29.1 MB |
+  | Edge narration RTF | 0.0249; 0.0247 | 0.0241 / 0.0574 / 0.0236 |
+  | Kokoro cold file | 25.4 s; 25.1 s (26.1-26.2 s) | 27.5 / 26.3 / 25.7 s |
+  | Kokoro warm RTF | 0.0928; 0.0921 (0.0950) | 0.0949 / 0.0946 / 0.0937 |
+  | Kokoro worker idle private | 3,488 MB; 3,481 MB | 3,488 / 3,485 / 3,485 MB |
+
+  Launch, idle memory and Kokoro's worker are unchanged. Edge is faster in two rounds; round 2's 0.0574 is a single slow
+  response from the online service (same bytes, same text), not the code. Kokoro's warm RTF and cold file sit at P01-B's
+  own in-place A/B level, inside this machine's known session drift (Handoff P01-B), and were not A/B'd in place again.
+  No regression attributable to P01-C. Representative narration: all 12 Kokoro files and 3 Edge files published through
+  the production `kokoro_file_to_mp3` and `convert_single_pdf`.
+
+### 16.6 Next action — P01-D: remove Chatterbox Turbo
+
+On branch `0.9.0`, HOME-PC, Claude Code, after the planning/review agent has reviewed P01-C. Scope as P01-D in section
+12 and 7.1/7.3/7.4, with these boundaries learned in P01-C:
+
+1. **Delete** `tts/chatterbox_env.py`, `tts/chatterbox_synth.py`, `local_engine_worker.ChatterboxAdapter`, the
+   bootstrap Chatterbox suite, its move-out-of-base migration and `_check_chatterbox_engine`, the install-depth rule
+   (`long_paths.CHATTERBOX_*`, `chatterbox_env.install_depth_problem`), `model_assets.CHATTERBOX_*`, the `chatterbox`
+   setup component, the engine project `tts/engines/chatterbox/` (pyproject and lock, no other project relocked), the six
+   Chatterbox reference WAVs and six previews, `golden/speech/chatterbox.json`, the 17 `test_chatterbox_*` modules and
+   `chatterbox_wheel.py`, `chatterbox_colon_matrix.py`, and conftest's `chatterbox_in_process_worker`.
+2. **Refuse in the same checkpoint**: add the six Chatterbox labels and `(backend, voice_id)` pairs to
+   `voice_registry.RETIRED_VOICES`, `chatterbox` to `engine_policy.RETIRED_ENGINE_NAMES` and
+   `RETIRED_COMPONENT_ENGINES`. P01-C's refusal tests are table-driven (`test_engine_policy`, `test_voice_labels` §11):
+   extend their tables and the exact-table assertion (8 → 14) rather than writing new mechanisms.
+3. **Coherence that must move with the deletion** (each would otherwise break packaging or a count): the release
+   allowlist and `.gitignore` 12 → 6 WAVs; `clone_references.json` 12 → 6 entries and `VOICE_REFERENCES`; the first-run
+   choices to Kokoro and OmniVoice (`bootstrap`, `journeys/setup.py` `CHOICES` **and** its hard-coded selection vector,
+   which P01-C's native journey caught); `coverage.json` `surfaces.live` and static entries for Chatterbox controls;
+   `journeys/inventory.py` `MACOS_NOT_OFFERED`; the corpus `engines` lists and `MANIFEST.json` (keep
+   `g1-verdicts.json` whole, filter by engine as P01-C did); `test_local_synthesis`'s `chatterbox-female-1` assembly test
+   re-based on an OmniVoice preset; voice-count pins (`test_tts_jobs`, `test_tts_importing`, the button inventory).
+   After P01-D both platforms offer the same 20 voices; leave the now-uniform policy's simplification to P01-E.
+4. **Keep:** `setup.lock` in `files/runtime-data/qwen3/` (P01-E), OmniVoice's locks and guard, Kokoro's runtime-use
+   lock, the neutral modules of 16.3, `venv_layout`'s earlier-environment paths and the conftest guards on leftover
+   owner data (P02).
+5. **Verify** as P01-C did, plus the two checks that only native journeys catch: `inventory.live-surfaces` and
+   `setup.first-run-choices-and-cancel`. Run the full retained suite (count pins live outside the edited modules).
+6. **Not in P01-D:** P01-E's general unknown-identity rule, lease re-homing, policy simplification and `clone_references`
+   `TEXT_ELSEWHERE`; the two stale `2aadeaa` tests and the OmniVoice 920x600 message overflow (Handoff Open Issues) unless
+   separately authorized.

@@ -1,8 +1,10 @@
 """Plan 01B checkpoint A5: the production mode table is exactly the owner's G1 verdicts, and every route applies it.
 
-``files/tests/golden/speech/g1-verdicts.json`` is the tracked record of the 60 listening verdicts, decoded through the private
+``files/tests/golden/speech/g1-verdicts.json`` is the tracked record of the listening verdicts, decoded through the private
 A4 key (A/B were listening slots, never preparation sides). Rule: a cell expands unless the owner preferred the engine's
 own reading; a Same verdict expands (Plan 01B 7.2, convergence decision D6) because every pair passed its mechanical checks.
+The owner gave 60; comparisons 31-45 were Qwen3-TTS's and left the record with that engine in v0.9.0 P01-C. The other 45
+keep their numbers (the Decisions record cites them) and are unchanged.
 """
 
 from __future__ import annotations
@@ -15,13 +17,15 @@ import pytest
 
 from shared import config as shared_config
 from tts import quality_corpus as qc
-from tts import qwen3_synth as qs
 from tts.speech import classes, profiles
 from tts.speech.glossary import ENGINE_IDS
 from tts.speech.pipeline import OFF, SETTING_V1, build_snapshot, prepare
 
 RECORD = json.loads((Path(__file__).resolve().parent / "golden" / "speech" / "g1-verdicts.json").read_text(encoding="utf-8"))
-VERDICTS = RECORD["verdicts"]
+#: The owner's record is kept whole (v0.9.0 P01-C): the 15 verdicts for Qwen3-TTS (numbers 31-45) stay in it as history,
+#: but only the engines that remain have a mode-table row, so the checks below read the record's retained verdicts.
+RETIRED_VERDICT_ENGINES = ("qwen3",)
+VERDICTS = [v for v in RECORD["verdicts"] if v["engine"] not in RETIRED_VERDICT_ENGINES]
 EXCEPTIONS = {("edge", "CUR"), ("edge", "FRAC"), ("edge", "SYM"), ("kokoro", "CUR")}
 
 #: One A4 snippet per class (the sentences the owner judged).
@@ -51,12 +55,19 @@ def production(tmp_path_factory):
     return snapshot
 
 
-def test_the_record_holds_the_owners_sixty_verdicts():
+def test_the_record_holds_the_owners_verdicts_for_the_engines_that_remain():
+    # The owner's record is unchanged: 60 verdicts (A 11, B 18, Same 31). Qwen3-TTS's 15 (numbers 31-45; A 1, B 7,
+    # Same 7) stay in it as history although that engine was removed in v0.9.0 P01-C; 45 remain for the live engines.
     assert RECORD["counts"] == {"A": 11, "B": 18, "Same": 31, "Neither": 0}
-    assert Counter(v["verdict"] for v in VERDICTS) == {"A": 11, "B": 18, "Same": 31}
-    assert [v["number"] for v in VERDICTS] == list(range(1, 61))
-    assert len({(v["engine"], v["class"]) for v in VERDICTS}) == 60
-    blocks = {"chatterbox": range(1, 16), "kokoro": range(16, 31), "qwen3": range(31, 46), "edge": range(46, 61)}
+    assert Counter(v["verdict"] for v in RECORD["verdicts"]) == {"A": 11, "B": 18, "Same": 31}
+    retired = [v for v in RECORD["verdicts"] if v["engine"] in RETIRED_VERDICT_ENGINES]
+    assert [v["number"] for v in retired] == list(range(31, 46))
+    assert Counter(v["verdict"] for v in retired) == {"A": 1, "B": 7, "Same": 7}
+    assert Counter(v["verdict"] for v in VERDICTS) == {"A": 10, "B": 11, "Same": 24}
+    assert [v["number"] for v in VERDICTS] == [*range(1, 31), *range(46, 61)]
+    assert len({(v["engine"], v["class"]) for v in VERDICTS}) == 45
+    assert not [v for v in VERDICTS if "qwen3" in (v["engine"], v["route"])]
+    blocks = {"chatterbox": range(1, 16), "kokoro": range(16, 31), "edge": range(46, 61)}
     for engine, numbers in blocks.items():
         assert [v["number"] for v in VERDICTS if v["engine"] == engine] == list(numbers)
     assert all(v["mechanical_pass"] for v in VERDICTS)
@@ -141,11 +152,10 @@ def test_protected_spans_and_ambiguous_tokens_survive_production(production):
         assert all(t in prepared.text for t in ("1999 was", "3:16", "24/7"))
 
 
-def test_the_off_path_and_the_qwen3_revisions():
-    assert qs.PIPELINE_REVISION == 1, "the A0-characterized pipeline itself is unchanged"
-    assert qs.pipeline_revision(None) == qs.pipeline_revision(OFF) == 1
-    assert qs.pipeline_revision(build_snapshot(SETTING_V1, user_dir=None)) == qs.SPEECH_PREP_PIPELINE_REVISION == 2
-    assert prepare("It cost $5.", None, "qwen3").text == "It cost $5."
+def test_the_off_path_leaves_every_route_unchanged():
+    # Qwen3-TTS's pipeline-revision pins went with that engine in v0.9.0 P01-C; the off path is pinned on every route.
+    for route in profiles.ROUTES:
+        assert prepare("It cost $5.", None, route).text == prepare("It cost $5.", OFF, route).text == "It cost $5."
 
 
 def test_the_chatterbox_colon_compatibility_behaviour_is_still_in_place():

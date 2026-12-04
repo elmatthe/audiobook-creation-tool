@@ -7,6 +7,9 @@ connection, ignore ``Range``, send wrong bytes, redirect, refuse). The install-l
 (``runtime_support.repo_root``); the command-runner tests run a real, contained Python child. Nothing reaches the
 network, a real installation or the developer's runtime folder. ``Hub``, ``opener`` and ``no_sleep`` serve the
 engine-specific installer tests too.
+
+v0.9.0 P01-C: the download's User-Agent is ``ACT-Setup`` (it was ``ACT-Qwen3-Setup``) and the install lock is the common
+``setup.lock`` alone, refusing in the words every voice shares.
 """
 
 from __future__ import annotations
@@ -41,8 +44,8 @@ def hub(monkeypatch):
 
 @pytest.fixture()
 def app_root(tmp_path, monkeypatch):
-    """This copy's folder is ``tmp_path``: the setup lock (``files/runtime-data/qwen3/setup.lock``) and the locks beside
-    it live there, never in the developer's real runtime folder."""
+    """This copy's folder is ``tmp_path``: the setup lock (still in its historical ``files/runtime-data/qwen3/`` folder)
+    lives there, never in the developer's real runtime folder."""
     monkeypatch.setattr(runtime_support, "repo_root", lambda: tmp_path)
     (tmp_path / "scripts").mkdir()
     return tmp_path
@@ -167,7 +170,7 @@ def test_a_download_is_verified_and_leaves_no_part_file(hub, tmp_path):
     assert target.read_bytes() == DATA and sum(seen) == len(DATA) and len(seen) > 2
     assert [p.name for p in target.parent.iterdir()] == ["f.bin"]
     request = hub.requests[0]
-    assert request["agent"] == "ACT-Qwen3-Setup" and request["auth"] is None  # no credentials of any kind are sent
+    assert request["agent"] == "ACT-Setup" and request["auth"] is None  # no credentials of any kind are sent
     assert request["range"] is None
 
 
@@ -284,7 +287,7 @@ def test_the_default_network_door_is_the_one_the_suite_closes(tmp_path):
 
 
 def test_the_hub_url_pins_the_immutable_revision():
-    """The address names the exact commit the manifest pins (the Qwen3 copy of this test checks Qwen3's real manifest)."""
+    """The address names the exact commit the manifest pins."""
     spec = types.SimpleNamespace(repo="Example/Model-Repo", revision="c" * 40)
     url = setup_support.hub_url(spec, "speech_tokenizer/model.safetensors")
     assert url == f"https://huggingface.co/{spec.repo}/resolve/{spec.revision}/speech_tokenizer/model.safetensors"
@@ -438,8 +441,11 @@ def test_a_part_path_that_is_a_junction_is_removed_and_its_target_is_left_alone(
 # --------------------------------------------------------------------------- #
 def test_two_installs_cannot_run_at_once(app_root):
     with setup_support.InstallLock():
-        with pytest.raises(setup_support.SetupError, match="already being installed"):
+        with pytest.raises(setup_support.SetupError, match="already being installed") as refused:
             setup_support.InstallLock().acquire()
+    # v0.9.0 P01-C: the words every platform has (no engine is named).
+    assert str(refused.value) == ("Voices of this copy of the app are already being installed or repaired. Wait for "
+                                  "that to finish.")
     again = setup_support.InstallLock()
     again.acquire()  # released: free again
     again.release()
@@ -450,8 +456,10 @@ def test_an_install_in_another_process_of_this_copy_blocks_us_and_a_crash_never_
     each engine's ``MachineGuard`` instead; see test_runtime_support's guard tests."""
     holder = hold_in_another_process(runtime_support.setup_lock_path())  # another process of this copy is installing
     try:
-        with pytest.raises(setup_support.SetupError, match="already being installed or repaired"):
+        with pytest.raises(setup_support.SetupError, match="already being installed or repaired") as refused:
             setup_support.InstallLock().acquire()
+        assert str(refused.value) == ("Voices of this copy of the app are already being installed or repaired, or the "
+                                      "app's own environment is being repaired. Wait for that to finish.")
         assert setup_support._PROCESS_LOCK.acquire(blocking=False), "a refused attempt must give back the in-process lock"
         setup_support._PROCESS_LOCK.release()
     finally:

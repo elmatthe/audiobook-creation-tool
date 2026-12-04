@@ -123,9 +123,10 @@ class ToolSpec:
     description: str
 
 
-#: The TTS tool's line on Windows (unchanged) and on a Mac (macOS P4C): each names only the engines its platform offers.
+#: The TTS tool's line on Windows and on a Mac (macOS P4C): each names only the engines its platform offers. (Windows'
+#: named Kokoro, Chatterbox and Qwen3 until v0.9.0 P01-C.)
 WINDOWS_TTS_DESCRIPTION = (
-    "Convert PDF / TXT into a narrated MP3 using Edge TTS or the local Kokoro, Chatterbox and Qwen3 voices.")
+    "Convert PDF / TXT into a narrated MP3 using Edge TTS or the local Kokoro, Chatterbox and OmniVoice voices.")
 MAC_TTS_DESCRIPTION = "Convert PDF / TXT into a narrated MP3 using Edge TTS or the local Kokoro and OmniVoice voices."
 
 

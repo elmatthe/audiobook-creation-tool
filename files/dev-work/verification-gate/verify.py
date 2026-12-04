@@ -51,8 +51,8 @@ The gates of a full run, always in this order and all of them even after a failu
   docs      Changelog.md and Briefing.md are de-templated, with a real version entry.
   docnames  md-instructions/ holds the five canonical documents under their exact names and nothing else (active plans
             live in files/plans/).
-  config    the committed root config.toml parses, every key validates, its version matches, and it states
-            [development] developer_mode = false.
+  config    the committed root config.toml parses, every key validates and its version matches (v0.9.0 P01-C removed
+            the [development] developer_mode check with that setting).
 
 Every executed invocation owns one new directory below outputs/, and no other. See results.json, summary.md, start.json,
 selection.json (the execution plan), logs/ and reports/ there. outputs/ is ignored and disposable; the next run recreates
@@ -132,7 +132,7 @@ DIGEST_CLASSES: tuple[tuple[str, tuple[str, ...]], ...] = (
                 ".gitattributes")),
     ("tests", ("files/tests/", "files/test-files/")),
     ("locks", ("pyproject.toml", "uv.lock", "scripts/tts/engines/chatterbox/", "scripts/tts/engines/kokoro/",
-               "scripts/tts/engines/omnivoice/", "scripts/tts/engines/qwen3/")),
+               "scripts/tts/engines/omnivoice/")),
     ("source", ("scripts/", "config.toml", "Setup_and_Run-")),
     ("docs", ("md-instructions/", "files/plans/", "files/release-history/", "files/documentation-history/", "README.md",
               "REPO-STRUCTURE.md")),
@@ -423,12 +423,6 @@ def check_config(
             "config",
             f"project.version {effective.project.version!r} != version.py {VERSION!r}",
         )
-    # v0.7.0 P03D: the shipped value is an explicit false. A developer who switched it on locally restores their own
-    # edit before a checkpoint; a deleted line would silently stop documenting the setting.
-    if effective.development.developer_mode:
-        return _fail("config", "developer_mode = true must never be committed; set it back to false under [development]")
-    if effective.source_of("development.developer_mode") != shared_config.SOURCE_TOML:
-        return _fail("config", "config.toml must state developer_mode = false under [development]")
     return _pass(
         "config",
         f"config.toml valid; version {effective.project.version}, "

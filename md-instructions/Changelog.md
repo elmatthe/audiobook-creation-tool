@@ -18,6 +18,7 @@ Nothing is rewritten. Since DOC-1 (v0.8.2 Phase 2, 2026-11-27) this file keeps t
 down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentation-history/changelog/Changelog-v0.6.7-to-v0.7.3.md) and
 [v0.1.0 to v0.6.6](../files/documentation-history/changelog/Changelog-v0.1.0-to-v0.6.6.md). Find a section with its heading text.
 
+- `[Unreleased]` — v0.9.0 work in progress on branch `0.9.0` (from P01-C, 2026-12-03; not released).
 - `[0.8.2]` — published 2026-12-02 (UTC), Windows and macOS; tag `v0.8.2` at `7f7ffc9` (archives built from `2aadeaa`).
 - `[0.8.1]` — published 2026-11-21 (UTC), Windows and macOS; shipped on a maintainer exception.
 - `[0.8.0+macos.1]` — macOS-only revision; never tagged separately, it shipped inside 0.8.1 (its heading still reads as a candidate, as written then).
@@ -27,6 +28,29 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 - `[0.6.6]` — 2026-09-30 (the v0.6.x checkpoint history is inside and below it).
 - `[0.5.0]` 2026-07-06, `[0.4.0]` 2026-06-05, `[0.3.2]` and `[0.3.1]` 2026-06-04, `v0.2.0 — Installer Hardening (macOS)`, `[0.1.3]` to `[0.1.0]` 2026-05-29/30.
 - The file ends with early planning residue (`Decisions (Phase 0)`, `Open Questions`, `Session Log`); treat it as history.
+
+## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
+
+**P01-C — Qwen3-TTS removed (2026-12-03).** Decisions: 2026-12-03 "v0.9.0 P01-C Qwen3-TTS removed completely".
+
+**Removed**
+- Qwen3-TTS: the two CustomVoice voices (Qwen3 - Aiden, Qwen3 - Ryan) and the six Qwen3 cloned voices, the
+  `qwen3-customvoice` and `qwen3-base` setup components, the engine's runtime, installer, worker, wheels, clone setup and
+  install dialogs, its uv project and lock, the models manifest, the six Qwen3 clone recordings and their transcript
+  bundle, the eight Qwen3 voice previews, its speech route, and the Qwen3-only tests and developer tools.
+- `developer_mode` (`[development]` in `config.toml`) and the reference-transcript workflow it gated. An old
+  `[development]` entry is now an unknown key: mentioned once and ignored.
+
+**Changed**
+- Windows offers 26 voices (Edge 5, Kokoro 9, Chatterbox Turbo 6, OmniVoice 6); macOS 20 (Edge, Kokoro, OmniVoice).
+  Steffan stays the default; the retained voices, presets and narration are unchanged.
+- A removed voice is refused, never substituted: Start with one names it and starts, installs and downloads nothing;
+  a request to install a removed component is refused the same way; the conversion dispatch refuses an unknown local
+  engine instead of falling through to Edge.
+- The first-run window offers three optional voice choices on Windows (Kokoro, Chatterbox, OmniVoice).
+- Installs and the environment lease no longer take the Qwen3 engine's own locks (the common setup lock and
+  OmniVoice's stay); the download User-Agent is `ACT-Setup`. Busy, cleanup and repair messages no longer name Qwen3.
+- The release ships 12 clone reference recordings (6 OmniVoice, 6 Chatterbox).
 
 ## [0.8.2] - 2026-12-02
 

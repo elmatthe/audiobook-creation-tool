@@ -14,6 +14,9 @@ installed from its lock; the parity they proved is in the history (the parity te
   earlier engine and the download figures run before any package exists) must read every engine lock exactly as the
   independent walk does, and must refuse what it does not understand.
 * **No off-switch for the gate's lock check** (``deps.uv_lock_check`` retired in Phase 6).
+
+v0.9.0 P01-C: the Qwen3 engine project and its lock were removed with the engine, so its qualified set and download
+figure are gone from here; every remaining engine's pins are unchanged.
 """
 
 from __future__ import annotations
@@ -48,7 +51,6 @@ QUALIFIED_SETS = {
     ("kokoro", "win32"): (99, "a1f5969f88bb24bea677e3cfec5df5d753d4f78494ed922b47e81cd2f5681ccb"),
     ("kokoro", "darwin"): (97, "4c0f786f9951abd28c3186b4c14271cea90562b10f7fe52a2faff9bf89eee469"),
     ("chatterbox", "win32"): (113, "e9bf5ae90f7f75357b7af7a6c9126fd38653e19292b0c70bfbf2045e5bcb3a86"),
-    ("qwen3", "win32"): (89, "d4cbe495cbfacb7fa29caa74ef8fe1805f04a9a01604ee6633d207a32cb0d7de"),
     ("omnivoice", "win32"): (88, "417d4e5835c2d953002a0b2ff1a8b7cc06624f281d98052f82ffb99610a75a18"),
     ("omnivoice", "darwin"): (86, "7bf7a3033a7f0c128c4b3c01305a25464a8da723e38d79d5430273fc4d8c2088"),
 }
@@ -246,21 +248,19 @@ def test_a_marker_or_lock_the_reader_does_not_understand_is_refused_never_guesse
     with pytest.raises(engine_env.LockUnreadable):
         engine_env.locked_artifacts(REPO, "chatterbox", "darwin")  # Windows only: nothing installable for a Mac
     with pytest.raises(engine_env.LockUnreadable, match="no size"):
-        engine_env.lock_download_bytes(REPO, "qwen3", "win32", {})  # the PyTorch index states no size
+        engine_env.lock_download_bytes(REPO, "omnivoice", "win32", {})  # the PyTorch index states no size
 
 
 def test_the_download_figures_are_the_lock_s_sizes_and_the_few_it_cannot_state():
-    from tts import omnivoice_runtime as ov, qwen3_wheels
+    from tts import omnivoice_runtime as ov
 
-    for key, platform, unsized in (("qwen3", "win32", qwen3_wheels.UNSIZED_BYTES),
-                                   ("omnivoice", "win32", ov.UNSIZED_BYTES), ("omnivoice", "darwin", ov.UNSIZED_BYTES)):
+    for key, platform, unsized in (("omnivoice", "win32", ov.UNSIZED_BYTES), ("omnivoice", "darwin", ov.UNSIZED_BYTES)):
         found = installed(key, platform)
         missing = {item[1] for item in found.values() if item[3] is None}
         assert missing <= set(unsized), f"{key} on {platform}: a locked file has no size: {missing - set(unsized)}"
         assert engine_env.lock_download_bytes(REPO, key, platform, unsized) == sum(
             item[3] if item[3] is not None else unsized[item[1]] for item in found.values())
     # The v0.8.1 figures, unchanged by the move from the retired lists to the locks.
-    assert qwen3_wheels.total_bytes() == 3_074_017_943
     assert engine_env.lock_download_bytes(REPO, "omnivoice", "win32", ov.UNSIZED_BYTES) == 3_663_315_198
     assert engine_env.lock_download_bytes(REPO, "omnivoice", "darwin", ov.UNSIZED_BYTES) == 246_737_206
 
@@ -285,5 +285,7 @@ def test_the_retired_frozen_lists_and_their_tools_are_gone():
                      "scripts/requirements-lock-macos-arm64-py312.txt", "scripts/shared/base_packages.py",
                      "files/dev-tools/lock_base_requirements.py", "scripts/qwen3-requirements.txt",
                      "scripts/qwen3-artifacts.json", "scripts/tts/omnivoice_packages.json",
-                     "scripts/tts/qwen3_package_manifest.py", "scripts/tts/qwen3_packages.py"):
+                     "scripts/tts/qwen3_package_manifest.py", "scripts/tts/qwen3_packages.py",
+                     # v0.9.0 P01-C: the Qwen3 engine's own project, lock and package figures left with it
+                     "scripts/tts/engines/qwen3", "scripts/tts/qwen3_wheels.py"):
         assert not (REPO / relative).exists(), relative

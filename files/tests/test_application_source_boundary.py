@@ -59,7 +59,7 @@ def test_every_tracked_application_module_is_covered_on_the_real_tree():
     covered = relative(application_python_files(SCRIPTS), SCRIPTS)
     tracked = {p.removeprefix("scripts/") for p in result.stdout.split("\n") if p.endswith(".py")}
     assert tracked <= covered, sorted(tracked - covered)
-    assert "launcher.py" in covered and "tts/qwen3_worker.py" in covered
+    assert "launcher.py" in covered and "tts/omnivoice_worker.py" in covered
     assert "verify.py" not in tracked, "the verification gate lives in files/dev-work/verification-gate since v0.7.2"
 
 

@@ -299,7 +299,7 @@ def test_the_ffmpeg_encode_may_go_without_a_job_because_it_starts_no_children(tm
 
 
 # --------------------------------------------------------------------------- #
-# The planner on plain text (the Qwen3 copies of these run through Qwen3's own text preparation)
+# The planner on plain text (their Qwen3 copies, which ran through Qwen3's own text preparation, left with that engine)
 # --------------------------------------------------------------------------- #
 MANY = "\n\n".join(f"Paragraph number {i} says something quite different from the rest." for i in range(4))
 

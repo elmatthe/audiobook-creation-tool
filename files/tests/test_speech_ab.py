@@ -24,11 +24,24 @@ def test_every_audible_class_has_one_short_snippet_and_hygiene_has_none():
     assert set(ab.SNIPPETS) == set(classes.RULE_CLASSES) - {"HYG"}
     assert all(len(text) <= 250 for text in ab.SNIPPETS.values()), "a snippet must stay within the ~25 s budget"
     assert ab.VOICES == {"edge_direct": "en-US-SteffanNeural", "kokoro": "af_heart",
-                         "chatterbox": "chatterbox-female-1", "qwen3": "qwen3-aiden"}
+                         "chatterbox": "chatterbox-female-1"}  # v0.9.0 P01-C: Qwen3-TTS's "qwen3-aiden" went
+    assert ab.A4_ROUTES == ("edge_direct", "kokoro", "chatterbox", "qwen3") and ab.RETIRED_A4_ROUTES == ("qwen3",)
+
+
+def test_the_retained_pairs_keep_the_clip_names_and_seeds_of_the_plan_as_issued():
+    """The removed qwen3 pairs still hold their places in the shuffle and the seed sequence (values from the A4 plan)."""
+    pairs = {pair["pair"]: pair for pair in PLAN["pairs"]}
+    assert len(pairs) == 45 and not [key for key in pairs if key.startswith("qwen3:")]
+    assert (pairs["edge_direct:CARD"]["clips"], pairs["edge_direct:CARD"]["seed"]) == ({"A": "clip-053", "B": "clip-016"}, 20261020)
+    assert (pairs["kokoro:YEAR"]["clips"], pairs["kokoro:YEAR"]["seed"]) == ({"A": "clip-014", "B": "clip-058"}, 20261041)
+    assert (pairs["edge_direct:SYM"]["clips"], pairs["edge_direct:SYM"]["seed"]) == ({"A": "clip-024", "B": "clip-092"}, 20261076)
+    assert (pairs["chatterbox:SYM"]["clips"], pairs["chatterbox:SYM"]["seed"]) == ({"A": "clip-111", "B": "clip-032"}, 20261078)
+    used = {name for pair in PLAN["pairs"] for name in pair["clips"].values()}
+    assert len(used) == 90 and used < {f"clip-{n:03d}" for n in range(1, 121)}  # 30 names were the qwen3 pairs'
 
 
 def test_each_pair_differs_only_in_its_own_class_and_proves_its_source():
-    assert len(PLAN["pairs"]) == 60
+    assert len(PLAN["pairs"]) == 45  # 60 until v0.9.0 P01-C removed Qwen3-TTS's 15
     for pair in PLAN["pairs"]:
         assert pair["a_text"] != pair["b_text"] and pair["integrity_proof"]
         assert {e["rule"].split(".")[0] for e in pair["edits"]} == {pair["class"]}
@@ -49,10 +62,11 @@ def test_a_side_is_todays_text_and_b_side_is_the_engine_route_with_one_cell_expa
 
 def test_clip_names_are_neutral_unique_and_do_not_follow_the_sides():
     names = [name for pair in PLAN["pairs"] for name in pair["clips"].values()]
-    assert len(set(names)) == len(names) == 120
+    assert len(set(names)) == len(names) == 90
     assert all(name.startswith("clip-") and name[5:].isdigit() for name in names)
     b_first = sum(1 for pair in PLAN["pairs"] if pair["clips"]["B"] < pair["clips"]["A"])
-    assert 15 < b_first < 45, "the lower clip number must not systematically be one side"
+    assert len(PLAN["pairs"]) // 4 < b_first < 3 * len(PLAN["pairs"]) // 4, \
+        "the lower clip number must not systematically be one side"
     assert ab.build_plan() == PLAN, "the shuffle is seeded"
 
 
@@ -80,9 +94,15 @@ ROWS = ab.ordered_rows(PLAN)
 BLIND_WORDS = ("today", "normalized", "normalised", "expanded", "original", "preparation off", "native")
 
 
-def test_sixty_comparisons_in_engine_blocks_and_alphabetical_class_order():
-    assert [row["number"] for row in ROWS] == list(range(1, 61))
-    blocks = {"chatterbox": range(1, 16), "kokoro": range(16, 31), "qwen3": range(31, 46), "edge_direct": range(46, 61)}
+def test_the_retained_comparisons_keep_their_g1_numbers_in_engine_blocks_and_alphabetical_class_order():
+    # 60 comparisons were listened to; 31-45 were Qwen3-TTS's (removed in v0.9.0 P01-C). The rest keep their numbers.
+    assert [row["number"] for row in ROWS] == [*range(1, 31), *range(46, 61)]
+    g1 = json.loads((Path(__file__).resolve().parent / "golden" / "speech" / "g1-verdicts.json").read_text(encoding="utf-8"))
+    route_of = {"edge": "edge_direct", "kokoro": "kokoro", "chatterbox": "chatterbox"}
+    # The owner's record keeps Qwen3-TTS's 15 verdicts as history (v0.9.0 P01-C); only the retained ones have rows.
+    assert [(row["number"], row["route"], row["class"]) for row in ROWS] == \
+        [(v["number"], route_of[v["engine"]], v["class"]) for v in g1["verdicts"] if v["engine"] != "qwen3"]
+    blocks = {"chatterbox": range(1, 16), "kokoro": range(16, 31), "edge_direct": range(46, 61)}
     for route, numbers in blocks.items():
         block = [row for row in ROWS if row["route"] == route]
         assert [row["number"] for row in block] == list(numbers)
@@ -93,14 +113,14 @@ def test_sixty_comparisons_in_engine_blocks_and_alphabetical_class_order():
 
 def test_names_sort_as_pairs_and_slots_follow_the_blind_sheet_not_the_side():
     names = [row[s]["file"] for row in ROWS for s in ("A", "B")]
-    assert names == sorted(names) and len(set(names)) == 120
+    assert names == sorted(names) and len(set(names)) == 90
     pairs = {p["pair"]: p for p in PLAN["pairs"]}
     off_in_slot_a = 0
     for row in ROWS:
         first, second = sorted(pairs[row["pair"]]["clips"].values())
         assert (row["A"]["source_clip"], row["B"]["source_clip"]) == (first, second)
         off_in_slot_a += row["A"]["source_clip"] == pairs[row["pair"]]["clips"]["A"]
-    assert 15 < off_in_slot_a < 45, "slot A must not systematically be one preparation side"
+    assert len(ROWS) // 4 < off_in_slot_a < 3 * len(ROWS) // 4, "slot A must not systematically be one preparation side"
 
 
 def test_the_legacy_sheet_agrees_with_the_ordered_slots_where_it_exists():
@@ -200,7 +220,7 @@ def test_the_ordered_sheet_references_every_file_and_stays_blind(fake_listen, tm
     ab.export_ordered(PLAN, fake_listen, out, tmp_path / "key")
     sheet = (out / "REVIEW-SHEET.md").read_text(encoding="utf-8")
     table = [line for line in sheet.splitlines() if line.startswith("| 0")]
-    assert len(table) == 60
+    assert len(table) == len(ROWS) == 45
     assert "| # | Engine | Class | Listen for | Clip A | Clip B | My verdict | Notes |" in sheet
     for line, row in zip(table, ROWS):
         assert f"| {row['A']['file']} | {row['B']['file']} |" in line and (out / row["A"]["file"]).is_file()
@@ -228,7 +248,10 @@ def test_the_real_ordered_folder_is_complete_and_identical_to_its_sources():
     if not mapping_path.is_file():
         pytest.skip("no local ordered export")
     mapping = json.loads(mapping_path.read_text(encoding="utf-8"))["files"]
-    assert len(mapping) == 120 and len(list(ab.ORDERED.glob("*.wav"))) == 120
+    # An export made before v0.9.0 P01-C also holds Qwen3-TTS's 30 files; only the retained comparisons are checked.
+    assert len(mapping) == len(list(ab.ORDERED.glob("*.wav"))) in (90, 120)
+    mapping = [entry for entry in mapping if "-Qwen3-" not in entry["file"]]
+    assert len(mapping) == 90
     for entry in mapping:
         source, copy = ab.LISTEN / f"{entry['source_clip']}.wav", ab.ORDERED / entry["file"]
         assert hashlib.sha256(copy.read_bytes()).hexdigest() == entry["sha256"]
@@ -236,7 +259,9 @@ def test_the_real_ordered_folder_is_complete_and_identical_to_its_sources():
         assert ab.verify_listening_copy(source, copy, entry["kept_samples"]) is None
         assert entry["export_seconds"] * 1000 + entry["trimmed_ms"] == pytest.approx(entry["source_seconds"] * 1000, abs=2)
     plan = ab.load_plan()
-    assert plan == PLAN, "key/plan.json must be the plan this tool builds (unchanged since generation)"
+    retained = {p["pair"]: p for p in plan["pairs"] if p["route"] in ab.VOICES}
+    assert retained == {p["pair"]: p for p in PLAN["pairs"]}, \
+        "key/plan.json must be the plan this tool builds (unchanged since generation, Qwen3-TTS's pairs aside)"
     edge = [p for p in plan["pairs"] if p["route"] == "edge_direct"]
     assert len(edge) == 15 and all((ab.LISTEN / f"{n}.wav").is_file() for p in edge for n in p["clips"].values())
 

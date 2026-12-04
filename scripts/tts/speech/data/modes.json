@@ -56,24 +56,6 @@
       "ROMAN": "expand",
       "SYM": "expand"
     },
-    "qwen3": {
-      "HYG": "expand",
-      "CARD": "expand",
-      "DEC": "expand",
-      "ORD": "expand",
-      "PCT": "expand",
-      "CUR": "expand",
-      "YEAR": "expand",
-      "TIME": "expand",
-      "RATIO": "expand",
-      "DATE": "expand",
-      "RANGE": "expand",
-      "FRAC": "expand",
-      "UNIT": "expand",
-      "TITLE": "expand",
-      "ROMAN": "expand",
-      "SYM": "expand"
-    },
     "omnivoice": {
       "HYG": "expand",
       "CARD": "expand",

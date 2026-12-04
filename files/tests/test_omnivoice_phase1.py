@@ -128,11 +128,13 @@ def test_the_app_and_qwen3_locks_are_not_where_omnivoice_lives(manifest):
     """Why the sibling environment: each existing environment pins a transformers OmniVoice cannot use.
 
     v0.8.2 Phase 6: the app's own environment and the other engines' are their uv projects (the base no longer carries
-    transformers at all since 5D; Kokoro, Chatterbox Turbo and Qwen3 each lock their own)."""
+    transformers at all since 5D; Kokoro and Chatterbox Turbo each lock their own). (The name is historical: Qwen3's
+    project and lock were removed with that engine in v0.9.0 P01-C.)"""
     import lock_pins
 
     engines = REPO_ROOT / "scripts" / "tts" / "engines"
-    others = ("kokoro", "chatterbox", "qwen3")
+    others = ("kokoro", "chatterbox")
+    assert not (engines / "qwen3").exists()
     for project in (REPO_ROOT / "pyproject.toml", REPO_ROOT / "uv.lock",
                     *(engines / key / name for key in others for name in ("pyproject.toml", "uv.lock"))):
         assert "omnivoice" not in project.read_text(encoding="utf-8").lower(), project
@@ -259,14 +261,12 @@ def test_an_owner_accepted_shorter_crop_is_exact_and_labelled(tmp_path):
     assert p1.derive_excerpt(tmp_path / "src.wav", tmp_path / "b.wav", end_frame=240000)["crop_rule"] == "first-10s"
 
 
-def test_the_proof_excerpt_comes_from_the_registered_recording_untouched(tmp_path, manifest):
-    proof = manifest["proof"]
-    reference = p1.canonical_reference(proof["reference_id"])
-    assert reference["wav_sha256"] == proof["original_wav_sha256"]
-    identity = p1.derive_excerpt(reference["path"], tmp_path / "e.wav", end_frame=proof["crop_end_frame"])
-    assert identity["original_sha256"] == proof["original_wav_sha256"]
-    assert p1.runtime_support.sha256_file(reference["path"]) == proof["original_wav_sha256"]
-    assert identity["crop_end_frame"] == proof["crop_end_frame"] <= 10 * identity["sample_rate"]
+def test_the_proof_reference_is_refused_since_its_recording_and_transcript_were_removed(manifest):
+    """v0.9.0 P01-C: the proof's reference was the Qwen3-TTS Male-1 clone recording and its approved full-length
+    transcript; both left with that engine, so the tool refuses rather than proving against anything else (the two
+    tests that checked the proof excerpt and transcript against them went with them)."""
+    with pytest.raises(p1.Phase1Error, match="removed with Qwen3-TTS"):
+        p1.canonical_reference(manifest["proof"]["reference_id"])
 
 
 # --------------------------------------------------------------------------- #
@@ -282,7 +282,7 @@ FULL = "It had already been several weeks since I'd gone to town. After we came 
     "It had",
 ])
 def test_an_excerpt_transcript_is_the_approved_opening_words(excerpt):
-    p1.validate_excerpt_transcript(FULL, excerpt, p1.rt.transcript_sha256(excerpt))
+    p1.validate_excerpt_transcript(FULL, excerpt, hashlib.sha256(excerpt.encode("utf-8")).hexdigest())
 
 
 @pytest.mark.parametrize("excerpt, why", [
@@ -303,13 +303,6 @@ def test_an_excerpt_transcript_that_is_not_the_approved_words_is_refused(excerpt
 def test_an_excerpt_transcript_must_match_its_recorded_hash():
     with pytest.raises(p1.Phase1Error, match="SHA-256"):
         p1.validate_excerpt_transcript(FULL, "It had", "0" * 64)
-
-
-def test_the_proof_transcript_is_male_1s_approved_opening_words(manifest):
-    proof = manifest["proof"]
-    full = p1.rt.load_bundle()[proof["reference_id"]]
-    p1.validate_excerpt_transcript(full, proof["excerpt_transcript"], proof["excerpt_transcript_sha256"])
-    assert proof["excerpt_transcript"] != full
 
 
 def test_the_prompt_identity_changes_with_every_bound_input():

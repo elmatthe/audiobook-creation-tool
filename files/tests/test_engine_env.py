@@ -3,6 +3,9 @@
 Identity (this copy's own uv-built environment on its managed CPython, at its own place, through no link), the receipt
 that binds it to its project's lock and that interpreter, and the retirement of an earlier version's environment to the
 set-aside folder (a rename, never a delete). Every root here is ``tmp_path``; no process is started.
+
+v0.9.0 P01-C: the subject is OmniVoice's environment (``.venv-engines/omnivoice``), where it was Qwen3's; the stand-ins
+come from ``engine_test_support`` and the invariants are unchanged.
 """
 
 from __future__ import annotations
@@ -15,18 +18,17 @@ import pytest
 
 from shared import engine_env, uv_runner, venv_layout
 
-from test_qwen3_runtime import make_engine_project, make_managed_python, make_uv_engine
+from engine_test_support import make_engine_project, make_managed_python, make_uv_engine
 
-pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Qwen3 is Windows-only, and these tests build "
-                                "Windows-shaped stand-ins of its .venv-engines environment (on a Mac the shared code "
-                                "is proved through OmniVoice's engine)")
-KEY = "qwen3"
+pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="these tests build Windows-shaped stand-ins of an "
+                                ".venv-engines environment and of the managed CPython (Scripts/python.exe)")
+KEY = "omnivoice"
 
 
 @pytest.fixture()
 def root(tmp_path, monkeypatch):
     make_managed_python(tmp_path, monkeypatch)
-    make_engine_project(tmp_path)
+    make_engine_project(tmp_path, KEY)
     return tmp_path
 
 
@@ -48,16 +50,16 @@ def _cfg(folder: Path, **changes) -> None:
 
 
 def test_the_registry_names_its_place_and_its_project(root):
-    assert engine_env.env_dir(root, KEY) == root / ".venv-engines" / "qwen3"
-    assert engine_env.project_dir(root, KEY) == root / "scripts" / "tts" / "engines" / "qwen3"
-    assert engine_env.env_python(root, KEY, "win32") == root / ".venv-engines" / "qwen3" / "Scripts" / "python.exe"
-    assert engine_env.env_dir(root, "omnivoice") == root / ".venv-engines" / "omnivoice"  # v0.8.2 Phase 5B
-    assert engine_env.project_dir(root, "omnivoice") == root / "scripts" / "tts" / "engines" / "omnivoice"
+    assert engine_env.env_dir(root, KEY) == root / ".venv-engines" / "omnivoice"  # v0.8.2 Phase 5B
+    assert engine_env.project_dir(root, KEY) == root / "scripts" / "tts" / "engines" / "omnivoice"
+    assert engine_env.env_python(root, KEY, "win32") == root / ".venv-engines" / "omnivoice" / "Scripts" / "python.exe"
     assert engine_env.env_dir(root, "kokoro") == root / ".venv-engines" / "kokoro"  # v0.8.2 Phase 5C
     assert engine_env.project_dir(root, "kokoro") == root / "scripts" / "tts" / "engines" / "kokoro"
     assert engine_env.env_dir(root, "chatterbox") == root / ".venv-engines" / "chatterbox"  # v0.8.2 Phase 5D
     with pytest.raises(ValueError, match="no environment of its own"):  # Edge stays in the app's own environment
         engine_env.env_dir(root, "edge")
+    with pytest.raises(KeyError):  # v0.9.0 P01-C: Qwen3 is no engine of the registry any more
+        engine_env.env_dir(root, "qwen3")
     engine_env.check(root, KEY)  # this copy's own place and project
     (engine_env.project_dir(root, KEY) / "uv.lock").unlink()
     with pytest.raises(uv_runner.TargetRefused):
@@ -103,10 +105,10 @@ def test_a_moved_or_copied_environment_is_never_its_own(root):
 
 
 def test_an_environment_reached_through_a_link_is_refused(root, tmp_path_factory):
-    from test_qwen3_runtime import make_junction
+    from test_runtime_support import make_junction
 
     decoy = tmp_path_factory.mktemp("decoy")
-    make_uv_engine(decoy / "qwen3", root)
+    make_uv_engine(decoy / KEY, root)
     make_junction(root / ".venv-engines", decoy)
     assert "link" in engine_env.identity_problem(root, KEY)
 
@@ -143,7 +145,7 @@ def test_a_receipt_written_for_another_engine_or_schema_is_no_receipt(root):
     built(root)
     engine_env.write_receipt(root, KEY, health={})
     path = engine_env.receipt_path(root, KEY)
-    path.write_text(path.read_text(encoding="utf-8").replace('"engine": "qwen3"', '"engine": "omnivoice"'),
+    path.write_text(path.read_text(encoding="utf-8").replace('"engine": "omnivoice"', '"engine": "kokoro"'),
                     encoding="utf-8")
     assert engine_env.read_receipt(root, KEY) is None
     path.write_text("not json", encoding="utf-8")
@@ -151,7 +153,7 @@ def test_a_receipt_written_for_another_engine_or_schema_is_no_receipt(root):
 
 
 def _earlier_engine(root: Path) -> Path:
-    nested = root / ".venv" / "engines" / "qwen3"
+    nested = root / ".venv" / "engines" / KEY
     (nested / "Lib" / "site-packages" / "torch").mkdir(parents=True)
     (nested / "Lib" / "site-packages" / "torch" / "__init__.py").write_text("# torch", encoding="utf-8")
     (nested / "pyvenv.cfg").write_text("home = C:/base\n", encoding="utf-8")
@@ -161,15 +163,15 @@ def _earlier_engine(root: Path) -> Path:
 def test_retiring_an_earlier_environment_moves_it_whole_beside_a_note_and_deletes_nothing(root):
     nested = _earlier_engine(root)
     before = sorted(p.relative_to(nested).as_posix() for p in nested.rglob("*"))
-    moved = engine_env.retire(root, KEY, nested, label="nested-qwen3", note="kept for you\n")
+    moved = engine_env.retire(root, KEY, nested, label="nested-omnivoice", note="kept for you\n")
 
     assert not os.path.lexists(nested)
     holder = moved.parent
-    assert holder.parent == root / "files" / "runtime-data" / "qwen3" / "set-aside"
-    assert holder.name.startswith("nested-qwen3-") and moved.name == "qwen3"
+    assert holder.parent == root / "files" / "runtime-data" / "omnivoice" / "set-aside"
+    assert holder.name.startswith("nested-omnivoice-") and moved.name == "omnivoice"
     assert sorted(p.relative_to(moved).as_posix() for p in moved.rglob("*")) == before
     assert (holder / engine_env.RETIRED_NOTE_NAME).read_text(encoding="utf-8") == "kept for you\n"
-    second = engine_env.retire(root, KEY, _earlier_engine(root), label="nested-qwen3", note="x")
+    second = engine_env.retire(root, KEY, _earlier_engine(root), label="nested-omnivoice", note="x")
     assert second.parent != holder  # each retirement gets its own folder; nothing is overwritten
 
 
@@ -182,7 +184,7 @@ def test_a_folder_that_cannot_be_moved_stays_exactly_where_it_was(root, monkeypa
 
     monkeypatch.setattr(engine_env.os, "replace", in_use)
     with pytest.raises(OSError):
-        engine_env.retire(root, KEY, nested, label="nested-qwen3", note="x")
+        engine_env.retire(root, KEY, nested, label="nested-omnivoice", note="x")
     assert sorted(p.relative_to(nested).as_posix() for p in nested.rglob("*")) == before
     aside = engine_env.set_aside_dir(root, KEY)
     assert not aside.exists() or list(aside.iterdir()) == []  # no empty holder left behind
@@ -190,10 +192,10 @@ def test_a_folder_that_cannot_be_moved_stays_exactly_where_it_was(root, monkeypa
 
 def test_nothing_that_is_not_a_real_folder_of_this_app_is_retired(root, tmp_path_factory):
     with pytest.raises(OSError):
-        engine_env.retire(root, KEY, root / ".venv" / "engines" / "qwen3", label="nested-qwen3", note="x")  # absent
+        engine_env.retire(root, KEY, root / ".venv" / "engines" / KEY, label="nested-omnivoice", note="x")  # absent
     outside = tmp_path_factory.mktemp("outside")
     with pytest.raises(OSError):
-        engine_env.retire(root, KEY, outside, label="nested-qwen3", note="x")
+        engine_env.retire(root, KEY, outside, label="nested-omnivoice", note="x")
     assert outside.is_dir() and not engine_env.set_aside_dir(root, KEY).exists()
 
 

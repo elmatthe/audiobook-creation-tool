@@ -5,17 +5,17 @@
 
 # Virtual environment (repo root; rebuilt fresh by Setup_and_Run on each machine)
 .venv/
-# Isolated Qwen3-TTS environment (created by the in-app "Install / repair Qwen3 voices" action; never committed or packaged).
-# Since v0.8.2 Phase 5A it is created in .venv-engines/qwen3 (below); v0.7.0 P04C to v0.8.1 created it inside .venv
-# (.venv/engines/qwen3, covered above); the older location beside it:
+# Isolated Qwen3-TTS environment of an earlier version (v0.9.0 P01-C removed that engine; a copy updated from an earlier
+# version may still have one, which must never be committed or packaged). v0.8.2 put it in .venv-engines/qwen3 (below),
+# v0.7.0 P04C to v0.8.1 inside .venv (.venv/engines/qwen3, covered above); the older location beside it:
 .venv-qwen3/
 # Isolated OmniVoice environment (v0.8.0). Owner decision 2026-11-13 (unified .venv layout): it is created inside
-# .venv (.venv/engines/omnivoice, covered above), beside Qwen3's. The earlier location beside .venv is never used again;
+# .venv (.venv/engines/omnivoice, covered above). The earlier location beside .venv is never used again;
 # it stays ignored so a copy that still has one can never commit or package it (shared/release.py also excludes every
 # .venv-* folder). Its wheels, model, receipts and set-aside folder live in files/runtime-data/.
 .venv-omnivoice/
 # v0.8.2 Phase 4 (owner decision A1): independent engine environments beside the base, .venv-engines/<engine>/
-# (Qwen3 since Phase 5A).
+# (Kokoro, Chatterbox Turbo and OmniVoice; Qwen3-TTS from Phase 5A until v0.9.0 P01-C).
 /.venv-engines/
 # The bootstrap's own set-aside environments during a repair (.venv.replaced, .venv.replaced-<n>, .venv.discarded…).
 # They can hold the Qwen3 engine while it is carried across; never committed or packaged.
@@ -72,7 +72,8 @@ test-files/
 files/livid-lady-test-files/
 
 # Bundled clone references (v0.8.0, owner decision 2026-11-13): each cloned engine has
-# its own folder and its own six WAVs, and only those 18, by exact name, are tracked.
+# its own folder and its own six WAVs, and only those 12, by exact name, are tracked (Qwen3-TTS's six were removed
+# with that engine in v0.9.0 P01-C; a Qwen3/ folder an earlier checkout left behind is ignored whole).
 # Git cannot re-include a file inside an ignored folder, so each engine folder is
 # re-included first and then everything in it is ignored again except its six WAVs.
 # Anything else placed anywhere under Cloned-Voice-Uploads/ (loose files at its root,
@@ -94,14 +95,6 @@ files/Cloned-Voice-Uploads/OmniVoice/*
 !files/Cloned-Voice-Uploads/OmniVoice/OmniVoice - Male 2.wav
 !files/Cloned-Voice-Uploads/OmniVoice/OmniVoice - Male 3.wav
 !files/Cloned-Voice-Uploads/OmniVoice/OmniVoice - Male 4.wav
-!files/Cloned-Voice-Uploads/Qwen3/
-files/Cloned-Voice-Uploads/Qwen3/*
-!files/Cloned-Voice-Uploads/Qwen3/Qwen3 - Female 1.wav
-!files/Cloned-Voice-Uploads/Qwen3/Qwen3 - Female 2.wav
-!files/Cloned-Voice-Uploads/Qwen3/Qwen3 - Male 1.wav
-!files/Cloned-Voice-Uploads/Qwen3/Qwen3 - Male 2.wav
-!files/Cloned-Voice-Uploads/Qwen3/Qwen3 - Male 3.wav
-!files/Cloned-Voice-Uploads/Qwen3/Qwen3 - Male 4.wav
 # The pre-v0.7.0 reference folder: the app no longer reads it. It keeps only the
 # owner's curated MP3 source recordings (read-only, local-only) — ignored whole, so
 # a WAV can never be re-added at the old path.

@@ -1,6 +1,6 @@
 """v0.8.x P5-I-R3: routes that used to start FFmpeg outside the containment.
 
-* The local engines' (Qwen3, OmniVoice) one MP3 encode, ``local_synthesis.encode_mp3``, started FFmpeg in a session of
+* The local engines' (then Qwen3 and OmniVoice; OmniVoice since v0.9.0 P01-C) one MP3 encode, ``local_synthesis.encode_mp3``, started FFmpeg in a session of
   its own (``process_containment.spawn`` -> ``start_new_session``): nothing contained it, so it outlived its owner and was
   not ordered against Cancel. With an owner it is now a contained class-B child: in the guardian's group, stopped by a
   Cancel inside the bound, a stop that cannot be confirmed a failure. Without an owner (and on Windows) it runs as
@@ -26,7 +26,6 @@ from shared import ffmpeg_utils
 from shared import subprocess_utils as sp
 from shared.cancellation import ConversionCancelled
 from shared.job_control import JobController
-from tts import qwen3_synth
 from tts import local_synthesis
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="POSIX containment is the Mac's")
@@ -100,7 +99,8 @@ def test_the_local_engines_encode_reports_a_failed_ffmpeg_with_its_last_words(ow
     ffmpeg = _stand_in(tmp_path / "bin", "echo 'Invalid data found' >&2\nexit 3")
     work = tmp_path / "job"
     work.mkdir()
-    with pytest.raises(qwen3_synth.Qwen3Failed, match=r"exit code 3\).*Invalid data found"):
+    # (Qwen3's ``Qwen3Failed`` was this same class, ``local_synthesis.SynthesisFailed``, before v0.9.0 P01-C.)
+    with pytest.raises(local_synthesis.SynthesisFailed, match=r"exit code 3\).*Invalid data found"):
         local_synthesis.encode_mp3(work / "encode.wav", work / "encode.mp3", None, work_dir=work, ffmpeg=str(ffmpeg))
 
 

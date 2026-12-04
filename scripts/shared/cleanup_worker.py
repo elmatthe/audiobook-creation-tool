@@ -17,11 +17,12 @@ What it will not do, by construction:
   links *immediately* before anything is removed;
 * it does not follow a directory link. A link that turns up inside a target is
   removed as a link; whatever it points at is never walked and never touched;
-* it does not race the Qwen3 voices. An item a Qwen3 install, conversion or
-  worker of this copy could be using (``requires_engine_lease``: ``.venv``, where
-  a first install creates the engine, and the models folder) is re-checked and
-  removed only while this process holds the copy's ``shared.engine_lease``
-  (setup, inference, engine). Busy or uncheckable leaves it alone, untouched;
+* it does not race an install or a voice engine. An item an install, or an
+  OmniVoice conversion or worker, of this copy could be using
+  (``requires_engine_lease``: ``.venv``, where an earlier version created an
+  engine, and the models folder) is re-checked and removed only while this
+  process holds the copy's ``shared.engine_lease`` (``setup.lock``, then
+  OmniVoice's inference and engine locks). Busy or uncheckable leaves it alone, untouched;
   the machine-wide GPU guard is not taken, because it protects no file;
 * it does not run twice. The request is moved aside before the first deletion,
   so a replay finds nothing to execute;
@@ -51,7 +52,7 @@ IMPORT_ROOT = _THIS.parent.parent
 if str(IMPORT_ROOT) not in sys.path:
     sys.path.insert(0, str(IMPORT_ROOT))
 
-from shared import cleanup_state, engine_lease, engine_policy, maintenance  # noqa: E402
+from shared import cleanup_state, engine_lease, maintenance  # noqa: E402
 
 #: How many individual problems a per-asset message quotes before summarising.
 MAX_REPORTED_PROBLEMS = 3
@@ -265,16 +266,13 @@ def _problem_message(problems: list[str]) -> str:
 def hold_engine_still(repo_root, note):
     """``(lease, None)`` holding this copy's engine lease, or ``(None, problem)``.
 
-    v0.7.0 P04C. A first Qwen3 install creates ``.venv/engines/qwen3`` while it
-    holds ``setup.lock``, and a conversion or a worker reads the models while it
-    holds ``inference.lock`` or ``engine.lock``. Holding all three means none of
-    them is running and none can start until the lease is released.
+    v0.7.0 P04C. Every install holds ``setup.lock`` before it creates anything,
+    and an OmniVoice conversion or worker holds its ``inference.lock`` or
+    ``engine.lock`` while it runs (v0.8.0-v0.8.1 kept that engine inside
+    ``.venv``). The lease is :class:`engine_lease.EnvironmentLease`: holding all
+    of them means none is running and none can start until it is released.
     Never waits: busy, denied or a linked lock folder is an immediate refusal.
-
-    v0.8.0: OmniVoice is held in the same ``.venv`` (``.venv/engines/omnivoice``),
-    so the lease is :class:`engine_lease.EnvironmentLease` -- Qwen3's three locks,
-    whose ``setup.lock`` an OmniVoice install takes first too, then OmniVoice's
-    own ``inference.lock`` and ``engine.lock``.
+    (Until v0.9.0 P01-C it also took the Qwen3 engine's own two locks.)
     """
     root = maintenance.absolute(repo_root)
     lease = engine_lease.EnvironmentLease(root)
@@ -283,10 +281,9 @@ def hold_engine_still(repo_root, note):
     except engine_lease.Refused as refused:
         if refused.lock == engine_lease.SETUP_LOCK:    # every optional install holds it, whichever voices it is for
             note(f"left alone — voices of this copy are being installed or repaired: {refused}")
-        elif refused.engine == engine_lease.OMNIVOICE or engine_policy.is_offered(engine_policy.QWEN3):
-            name = "OmniVoice" if refused.engine == engine_lease.OMNIVOICE else "Qwen3"
-            note(f"left alone — the {name} voices of this copy are in use or uncheckable: {refused}")
-        else:  # macOS P4C: no Qwen3 there; its folder holds only the install locks every voice shares
+        elif refused.engine == engine_lease.OMNIVOICE:
+            note(f"left alone — the OmniVoice voices of this copy are in use or uncheckable: {refused}")
+        else:  # the common install lock's folder could not be used
             note(f"left alone — the install locks every voice of this copy shares could not be checked: {refused}")
         if refused.reason == engine_lease.BUSY and refused.busy_sentence:
             return None, maintenance.engine_in_use_problem(refused.busy_sentence)

@@ -1,8 +1,9 @@
 """v0.7.0 P05B Stage 2 — consented acquisition, pinned sources, first-use containment, health and test isolation.
 
 Nothing here reaches the internet, runs pip or loads a model: Hugging Face is a loopback server holding tiny stand-ins
-of the pinned files (``test_qwen3_setup.Hub``), pip is a fake that records its command line, the Qwen3 installer's
-commands are ``test_qwen3_setup.FakeRunner``, and the upstream engine libraries are fake modules. Every test is refused,
+of the pinned files (``test_setup_support.Hub``), pip is a fake that records its command line, and the upstream engine
+libraries are fake modules. (Until v0.9.0 P01-C the Qwen3 installer's commands were a fake runner here too; that engine
+was removed, and the shared acquisition rules its tests exercised are held with Kokoro and Chatterbox Turbo.) Every test is refused,
 at the write itself, any write to the real installation (``production_writes_refused``).
 """
 
@@ -33,15 +34,13 @@ from tts import optional_setup as osu
 from tts import optional_setup_acquire as osa
 from tts import optional_setup_health as osh
 from tts import optional_setup_lifecycle as osl
-from tts import qwen3_runtime as rt
 from tts import runtime_support
-from tts import qwen3_setup as su
 from tts import setup_support
-from test_optional_tts_setup import (ALL, B, C, CV, K, SESSION, WHEEL, as_json, component, facts, install_chatterbox,  # noqa: F401
+from test_optional_tts_setup import (ALL, C, K, SESSION, WHEEL, as_json, component, facts, install_chatterbox,  # noqa: F401
                                      install_kokoro, install_request, make_venv, own_base_python, probes_are_explicit,
                                      kokoro_engine, relink, run_main, sandbox, tiny_assets, tripwire, unit, world)
-from test_qwen3_runtime import BASE_ONLY, CUSTOM_ONLY, TINY_FILES, install_environment, install_model, make_uv_engine
-from test_qwen3_setup import Hub, fake_runner, no_sleep, opener, url_path
+from engine_test_support import make_uv_engine
+from test_setup_support import Hub, no_sleep, opener
 
 pytestmark = pytest.mark.usefixtures("production_writes_refused")
 
@@ -58,15 +57,12 @@ def hub_path(files: assets.AssetSet, name: str) -> str:
 
 @pytest.fixture
 def server(world, monkeypatch):
-    """Every pinned stand-in at its pinned commit (b"k" * size), the stand-in spaCy wheel, and both Qwen3 models."""
+    """Every pinned stand-in at its pinned commit (b"k" * size) and the stand-in spaCy wheel (and, until v0.9.0 P01-C,
+    both Qwen3 models)."""
     files = {}
     for pinned in (assets.kokoro_set(), assets.chatterbox_set()):
         for name, (size, _) in pinned.files.items():
             files[hub_path(pinned, name)] = b"k" * size
-    for key, extra in (("customvoice", CUSTOM_ONLY), ("base", BASE_ONLY)):
-        spec = rt.model_spec(key)
-        for name, data in {**TINY_FILES, **extra}.items():
-            files[url_path(spec, name)] = data
     files[WHEEL_PATH] = WHEEL
     hub = Hub(files)
     base = f"http://127.0.0.1:{hub.port}"
@@ -109,7 +105,7 @@ class FakePip:
             while not cancel_check():
                 assert time.monotonic() < deadline, "pip was never cancelled"
                 time.sleep(0.01)
-            raise su.SetupCancelled()
+            raise setup_support.SetupCancelled()
         if self.code:
             on_line("ERROR: wheel is invalid")
             return self.code
@@ -229,19 +225,23 @@ def test_a_refused_bytecode_cache_write_is_not_reported_as_the_tests_attempt(pro
 
 def test_the_stage1_slip_is_now_stopped_at_the_write_itself(protected, monkeypatch):
     """P05B Stage 1: ``monkeypatch.undo()`` also undid the sandbox's ``repo_root`` redirect, and the next line ran
-    ``mkdir`` on the real ``.venv/engines/qwen3``. Reproduced against a disposable 'production' root."""
+    ``mkdir`` on the real ``.venv/engines/qwen3``. Reproduced against a disposable 'production' root. (v0.9.0 P01-C: the
+    folder made is now an engine environment that still exists, Kokoro's ``.venv-engines/kokoro``.)"""
+    def engine_folder() -> Path:
+        return kokoro_env.env_dir(runtime_support.repo_root())  # derived from the root at every call
+
     (protected / ".venv").mkdir()
     sandbox_root = protected.parent / "sandbox"
     (sandbox_root / ".venv").mkdir(parents=True)
     monkeypatch.setattr(runtime_support, "repo_root", lambda: protected)  # what the real value would be
     inner = pytest.MonkeyPatch()
     inner.setattr(runtime_support, "repo_root", lambda: sandbox_root)  # the sandbox redirect
-    assert rt.nested_venv_dir().is_relative_to(sandbox_root)
+    assert engine_folder().is_relative_to(sandbox_root)
     inner.undo()  # the slip: the redirect is gone
     with write_tripwire.armed([protected]) as attempts:
         with pytest.raises(PermissionError, match="write tripwire"):
-            rt.nested_venv_dir().mkdir(parents=True)
-    assert attempts and not (protected / ".venv" / "engines").exists()
+            engine_folder().mkdir(parents=True)
+    assert attempts and not (protected / ".venv-engines").exists()
     # The corrected pattern: a scoped patch is undone alone, and the sandbox redirect survives -- even a fault inside.
     monkeypatch.setattr(runtime_support, "repo_root", lambda: sandbox_root)
     with pytest.raises(RuntimeError):
@@ -428,74 +428,18 @@ def test_nothing_selected_acquires_nothing(world, server):
     assert code == 0 and result["plan"]["acquire_units"] == [] and server.paths() == []
 
 
-class FakeQwen:
-    """``qwen3_setup.install``/``repair`` stand-in: records each call, then leaves the sandbox as a real one would."""
-
-    def __init__(self, root: Path, *, ok=True, cancelled=False):
-        self.root, self.ok, self.cancelled = root, ok, cancelled
-        self.calls: list[tuple[str, tuple]] = []
-
-    def _do(self, kind, keys, **kwargs):
-        self.calls.append((kind, tuple(keys)))
-        assert isinstance(kwargs["opener"], osa.ScopedOpener)  # the installer is handed the scoped door only
-        if self.cancelled:
-            return su.SetupResult(False, "Cancelled.", cancelled=True)
-        if not self.ok:
-            return su.SetupResult(False, "Installing the Qwen3 packages failed.")
-        if not rt.environment_status()[0]:
-            install_environment(self.root)
-        for key in keys:
-            install_model(self.root, key)
-        return su.SetupResult(True, "done")
-
-    def install(self, keys, **kwargs):
-        return self._do("install", keys, **kwargs)
-
-    def repair(self, keys, **kwargs):
-        return self._do("repair", keys, **kwargs)
-
-
-def test_all_four_together_install_once_each_and_both_qwen3_models_in_one_installer_call(world, server):
+def test_both_components_together_install_once_each_and_fetch_no_file_twice(world, server):
+    # (v0.9.0 P01-C: was all four components, the two Qwen3 ones through one call of their shared installer; those
+    # Qwen3-only cases -- both models in one call, a second model later, its model repair, the shared tokenizer fetched
+    # once -- went with the engine.)
     pip = FakePip()
-    qwen = FakeQwen(world)
     health = {K: True, C: True}
-    code, result, acq = install(world, list(ALL), pip, health=health,
-                                acq=acquirer(pip, qwen_install=qwen.install, qwen_repair=qwen.repair))
+    code, result, acq = install(world, list(ALL), pip, health=health)
     assert result["state"] == proto.SUCCEEDED and result["verified"] == list(ALL), result
-    assert qwen.calls == [("install", ("customvoice", "base"))]  # the shared engine and both models: one install
     assert sorted(set(fetched(server))) == sorted(fetched(server))  # no file fetched twice
-
-
-def test_both_qwen3_models_through_the_real_installer_fetch_the_shared_files_once(world, server, monkeypatch):
-    runner = fake_runner(world, monkeypatch)
-    code, result, acq = install(world, [CV, B], FakePip(installed="3.8.0"), health={},
-                                acq=acquirer(runner=runner))
-    assert result["state"] == proto.SUCCEEDED and result["verified"] == [CV, B], result
-    shared = [p for p in fetched(server) if p.endswith("speech_tokenizer/model.safetensors")]
-    assert len(shared) == 1  # the second model links/copies the shared tokenizer from the first
-    for key in ("customvoice", "base"):
-        spec = rt.model_spec(key)
-        assert all(p.startswith(f"/{spec.repo}/resolve/{spec.revision}/") for p in fetched(server) if spec.repo in p)
-    assert [job.get("model_dir") is not None for job in runner.probe_jobs].count(True) == 2  # each model load-checked
-
-
-def test_a_second_qwen3_model_added_later_installs_only_that_model(world, server):
-    install_environment(world)
-    install_model(world, "customvoice")
-    qwen = FakeQwen(world)
-    code, result, _ = install(world, [CV, B], FakePip(installed="3.8.0"), health={},
-                              acq=acquirer(qwen_install=qwen.install, qwen_repair=qwen.repair))
-    assert result["state"] == proto.SUCCEEDED and qwen.calls == [("install", ("base",))]
-
-
-def test_a_damaged_qwen3_model_goes_through_the_installers_own_repair(world, server):
-    install_environment(world)
-    install_model(world, "customvoice")
-    (rt.model_spec("customvoice").directory / "model.safetensors").unlink()
-    qwen = FakeQwen(world)
-    code, result, _ = install(world, [CV], FakePip(installed="3.8.0"), health={},
-                              acq=acquirer(qwen_install=qwen.install, qwen_repair=qwen.repair))
-    assert qwen.calls == [("repair", ("customvoice",))] and result["state"] == proto.SUCCEEDED
+    kokoro, cbx = assets.kokoro_set(), assets.chatterbox_set()
+    assert {hub_path(cbx, n) for n in cbx.files} <= set(fetched(server))
+    assert hub_path(kokoro, "kokoro-v1_0.pth") in fetched(server)
 
 
 def test_everything_already_ready_downloads_nothing_and_runs_no_pip(world, server):
@@ -540,10 +484,32 @@ def test_a_plan_unit_naming_any_other_source_is_refused_before_any_network(world
     with pytest.raises(osa.AcquisitionRefused, match="source"):
         acquirer(pip).acquire(drifted, consent, progress=lambda e: None, cancel_check=lambda: False)
     outside = json.loads(json.dumps(plan))
-    outside["acquire_units"].append("qwen3-engine")  # not in the consent
+    outside["acquire_units"].append("chatterbox-model")  # not in the consent
     with pytest.raises(osa.AcquisitionRefused, match="does not cover"):
         acquirer(pip).acquire(outside, consent, progress=lambda e: None, cancel_check=lambda: False)
     assert server.paths() == []
+
+
+@pytest.mark.parametrize("retired", ["qwen3-customvoice", "qwen3-base"])
+def test_a_plan_unit_serving_a_retired_component_is_refused_before_the_disk_network_or_a_process(world, server, retired):
+    """v0.9.0 P01-C: whatever a plan or consent names, a unit that serves a removed Qwen3 component -- even beside a
+    current one, even with a unit id and source the consent covers -- is refused in the engine policy's retired words
+    before free space is measured, anything is fetched or a process starts."""
+    from shared import engine_policy
+
+    pip = FakePip(installed="3.8.0")
+    plan = osu.plan_to_json(osu.plan([K], facts=local_facts(pip, KOKORO_HEALTHY)))
+    consent = osu.consent_for(plan)
+    forged = json.loads(json.dumps(plan))
+    unit(forged, "kokoro-model")["components"] = [K, retired]
+    measured: list = []
+    acq = acquirer(pip, disk_free=lambda path: measured.append(path) or 10**12)
+    with pytest.raises(osa.AcquisitionRefused) as caught:
+        acq.acquire(forged, consent, progress=lambda e: None, cancel_check=lambda: False)
+    assert str(caught.value) == engine_policy.not_offered_message("qwen3")
+    assert "no longer part of this app" in str(caught.value)
+    assert server.paths() == [] and pip.commands == [] and measured == []
+    assert not assets.snapshot_dir(assets.kokoro_set()).exists()
 
 
 def test_the_scoped_opener_refuses_any_url_outside_the_confirmed_files():
@@ -964,10 +930,15 @@ def test_a_lock_is_read_without_ever_being_created(world):
     finally:
         lock.release()
     assert osh.lock_held(path) is False
-    inference = runtime_support.FileLock(rt.inference_lock_path())
+    # An engine's own conversion holds only that engine's voices (v0.9.0 P01-C: was a Qwen3 conversion; OmniVoice's).
+    from tts import omnivoice_runtime as ov
+
+    ov.inference_lock_path().parent.mkdir(parents=True, exist_ok=True)
+    inference = runtime_support.FileLock(ov.inference_lock_path())
     assert inference.acquire()
     try:
-        assert osh.busy_components(ALL) == frozenset({CV, B})  # a Qwen3 conversion holds only the Qwen3 voices
+        assert osh.busy_components((*ALL, proto.OMNIVOICE)) == frozenset({proto.OMNIVOICE})
+        assert osh.busy_components(ALL) == frozenset()
     finally:
         inference.release()
 
@@ -999,7 +970,7 @@ def runner_lines(lines, *, code=0, hang=False):
         if hang:
             while not cancel_check():
                 time.sleep(0.01)
-            raise su.SetupCancelled()
+            raise setup_support.SetupCancelled()
         for line in lines:
             on_line(line)
         return code
@@ -1039,9 +1010,9 @@ def test_the_engine_probes_are_offline_bounded_and_tri_state(world):
 
 
 def test_the_worker_probes_exactly_the_chosen_local_engines(world, probes_are_explicit):
-    request = proto.new_request(proto.ACTION_PLAN, [K, CV], session=SESSION)
+    request = proto.new_request(proto.ACTION_PLAN, [K, C], session=SESSION)
     code, result = run_main(world, request, acquirer=acquirer())
-    assert code == 0 and probes_are_explicit == [(K, CV)]  # asked once, after "started"; Qwen3 is judged by its record
+    assert code == 0 and probes_are_explicit == [(K, C)]  # asked once, after "started"
 
 
 def test_a_proved_broken_local_engine_gets_no_download(world, server):
@@ -1278,16 +1249,11 @@ def test_exactly_one_terminal_result_whatever_the_acquirer_does(world, server):
         assert proto.publish_once(path.with_name("result.json"), b"{}") is False  # never a second one
 
 
-def test_an_engine_size_the_lock_reader_cannot_state_adds_nothing_to_the_budget_and_stops_nothing(monkeypatch):
-    """v0.8.2 Phase 6: ``qwen3_wheels.total_bytes`` reads the lock; ``LockUnreadable`` (a ValueError) once escaped here
-    and aborted an install uv itself could complete. uv fetches the engine's packages; the app's budget is its own."""
-    from shared import engine_env
-    from tts import qwen3_wheels
-
-    def unreadable():
-        raise engine_env.LockUnreadable("a marker the reader does not know")
-
-    monkeypatch.setattr(qwen3_wheels, "total_bytes", unreadable)
-    assert osa.unit_ceiling("qwen3-engine") == 0
-    monkeypatch.setattr(qwen3_wheels, "total_bytes", lambda: 123)
-    assert osa.unit_ceiling("qwen3-engine") == 123
+def test_no_unit_has_a_stated_ceiling_so_an_unknown_size_adds_nothing_to_the_budget():
+    """v0.9.0 P01-C: ``unit_ceiling`` bounded the damaged Qwen3 model and engine (read from the Qwen3 wheel manifest,
+    whose unreadable lock once aborted an install here, v0.8.2 Phase 6); with them gone, no unit -- current or retired
+    -- states one, so an unknown size never widens what a consent lets an acquisition download."""
+    for unit_id in ("kokoro-model", "kokoro-voice:af_heart", "spacy-english", "chatterbox-model",
+                    osu.KOKORO_ENGINE_UNIT, osu.CHATTERBOX_ENGINE_UNIT, osu.OMNIVOICE_ENGINE_UNIT,
+                    osu.OMNIVOICE_MODEL_UNIT, "qwen3-engine", "qwen3-model:base", "qwen3-model:customvoice"):
+        assert osa.unit_ceiling(unit_id) == 0, unit_id

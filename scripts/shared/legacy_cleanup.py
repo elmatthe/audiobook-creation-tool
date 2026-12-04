@@ -22,7 +22,7 @@ The rules, in the order they are applied:
   ``venv-engines-*``) is someone's data and is only reported. The base environment a repair is still replacing
   (``.venv.replaced``) is never touched.
 * **Nothing in use.** :func:`remove` holds this copy's environment lease (``shared.engine_lease``: every install or
-  repair, and any Qwen3 or OmniVoice conversion or worker, refuses it) for the whole removal, surveys again under it,
+  repair, and any OmniVoice conversion or worker, refuses it) for the whole removal, surveys again under it,
   and removes only what is still offered then. A refusal removes nothing.
 
 Standard library only: the bootstrap may import it before the app's environment exists.
@@ -41,7 +41,8 @@ from typing import Iterable, Optional
 
 from shared import app_python, uv_runner, venv_layout
 
-#: The engines whose runtime folders may hold a ``set-aside`` of retired environments.
+#: The engines whose runtime folders may hold a ``set-aside`` of retired environments. ``qwen3`` stays although v0.9.0
+#: P01-C removed that engine: what an earlier version set aside there is still an earlier version's leftover (P02).
 ENGINE_KEYS = ("qwen3", "omnivoice", "kokoro", "chatterbox")
 #: The folder-name prefixes the app gives an environment it retired itself (``engine_env.retire`` labels and
 #: ``omnivoice_setup.RETIRED_PREFIX``); each also carries the note below.

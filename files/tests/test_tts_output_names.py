@@ -1,15 +1,15 @@
 """One TTS output filename policy, collision safety and the registry-error diagnostic — v0.7.0 P02B.
 
 Every narration route names its file ``<source-stem>-<frozen display label>.mp3``: Edge direct and folder, Kokoro,
-Chatterbox, Qwen3 presets and clones, and the standalone ``batch_convert`` helper (its own tests live in
+Chatterbox and OmniVoice clones, and the standalone ``batch_convert`` helper (its own tests live in
 ``test_batch_convert_folders.py``). The label is frozen by value when a run is accepted, so a renamed or reordered
 registry never moves a run, its retry or its engine. Collisions are resolved by the shared planner's ``stem-1.mp3``
 numbering — never by a backend or voice-id suffix — and a name that cannot fit is refused before any synthesis.
 
 The panel tests drive the real :class:`TtsPanel` and real destination planning; only the engine entry points are
 stubbed, so nothing synthesises, downloads or loads a model. Every registry edit is a disposable in-memory copy (or a
-disposable file for the import-time refusal); the tracked roster, the six reference WAVs and the 28 preview WAVs are
-never touched.
+disposable file for the import-time refusal); the tracked roster, the reference WAVs and the preview WAVs are never
+touched. (v0.9.0 P01-C: the Qwen3 subjects of these tests were moved to the retained OmniVoice clones.)
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ from test_tts_jobs import (  # noqa: E402,F401
     run_attempt,
 )
 from test_chatterbox_integration import ChatterboxStub  # noqa: E402
-from test_qwen3_gui import Qwen3Stub, panel_kwargs, select  # noqa: E402
+from tts_panel_support import OmniVoiceStub, panel_kwargs, select  # noqa: E402
 from test_voice_labels import PERMUTATIONS, REVERSED, SHIPPED_KEYS, relabelled  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -59,11 +59,11 @@ HEADROOM = len("-10000") + len(".0123abcd.part")
 def engines(stubs, monkeypatch):
     """Every engine entry point stubbed; returns the per-backend call logs and the panel's status seams."""
     chatterbox = ChatterboxStub().install(monkeypatch)
-    qwen3 = Qwen3Stub().install(monkeypatch)
+    omnivoice = OmniVoiceStub().install(monkeypatch)
     stubs.install_kokoro(monkeypatch)
     calls = {"edge": stubs.conversion_jobs, "kokoro": stubs.kokoro_calls,
-             "chatterbox": chatterbox.calls, "qwen3": qwen3.calls}
-    return calls, chatterbox, qwen3, panel_kwargs(qwen3, chatterbox)
+             "chatterbox": chatterbox.calls, "omnivoice": omnivoice.calls}
+    return calls, chatterbox, omnivoice, panel_kwargs(omnivoice, chatterbox)
 
 
 def published(run: Path) -> list[str]:
@@ -85,7 +85,7 @@ def test_every_shipped_label_names_its_file_exactly(label):
 
 def test_the_name_is_stem_dash_label_and_nothing_else():
     """Negative control: no backend, no voice id and no Edge "(speaker)" suffix is ever added."""
-    voices = relabelled(list(range(28)))
+    voices = relabelled(list(range(len(vr.VOICES))))
     for entry in voices:
         name = on.canonical_name(Path("Book.txt"), entry.display_label)
         assert name == f"Book-{entry.display_label}.mp3"
@@ -140,7 +140,7 @@ def test_an_unusable_label_is_refused_rather_than_invented():
 
 def test_a_long_stem_is_shortened_from_its_end_and_only_as_far_as_needed():
     folder = Path("C:/") / ("d" * 150)
-    label = "Qwen3 - Female 1"
+    label = "OmniVoice - Female 1"
     name = on.planned_name(Path("S" * 300 + ".txt"), label, folder, budget=WINDOWS_SHORT)
     assert name.endswith(f"-{label}.mp3"), "the label is never cut"
     assert len(str(folder / name)) + HEADROOM == 259, "exactly as much stem as fits"
@@ -233,12 +233,12 @@ def test_long_names_in_a_deep_mirrored_tree_leave_room_for_the_suffix(tmp_path):
 
 
 @pytest.mark.parametrize("name", ["shipped", "reversed", "interleaved"])
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox/Qwen3 as Windows offers them
-def test_all_28_voices_name_their_file_by_the_selected_label_through_the_panel(
+@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
+def test_all_26_voices_name_their_file_by_the_selected_label_through_the_panel(
         make_panel, output_base, tmp_path, stubs, monkeypatch, name):
-    """Shipped labels, then "1".."28" in reversed and interleaved order: each voice's file carries its own label."""
+    """Shipped labels, then "1".."26" in reversed and interleaved order: each voice's file carries its own label."""
     order = PERMUTATIONS[name]
-    calls, _cbx, _qw, kwargs = engines(stubs, monkeypatch)
+    calls, _cbx, _ov, kwargs = engines(stubs, monkeypatch)
     voices = [vr.VOICES[i] for i in order] if name == "shipped" else relabelled(order)
     monkeypatch.setattr(vr, "VOICES", voices)
     panel, _chosen = direct_panel(make_panel, tmp_path, "one.txt", **kwargs)
@@ -328,21 +328,21 @@ def test_case_only_and_unicode_spelling_collisions_get_separate_files(
     assert len(published(params["run_directory"])) == 4
 
 
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox/Qwen3 as Windows offers them
+@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
 def test_a_duplicate_occurrence_on_a_local_engine_gets_its_own_file(
         make_panel, output_base, tmp_path, stubs, monkeypatch):
-    calls, _cbx, _qw, kwargs = engines(stubs, monkeypatch)
+    calls, _cbx, _ov, kwargs = engines(stubs, monkeypatch)
     chosen = sources(tmp_path / "Loose", "twice.txt")
     panel = make_panel(choose_files=lambda: chosen, confirm_large_result=lambda outcome: True, **kwargs)
     panel.importer.add_files()
     panel.importer.options.set_allow_duplicates(True)
     panel.importer.add_files()
     panel._pump.tick()
-    select(panel, "Qwen3 - Male 2")
+    select(panel, "OmniVoice - Male 2")
     params = run_attempt(panel)
     run = params["run_directory"]
-    assert len(calls["qwen3"]) == 2
-    assert published(run) == ["twice-Qwen3 - Male 2-1.mp3", "twice-Qwen3 - Male 2.mp3"]
+    assert len(calls["omnivoice"]) == 2
+    assert published(run) == ["twice-OmniVoice - Male 2-1.mp3", "twice-OmniVoice - Male 2.mp3"]
 
 
 def test_planning_never_chooses_an_input_or_an_existing_file(make_panel, output_base, tmp_path, stubs):
@@ -412,7 +412,7 @@ def test_a_retry_after_relabelling_and_reordering_keeps_its_label_engine_and_des
 
     # The maintainer renames and reorders every voice, and the dropdown moves on, before Retry Failed.
     monkeypatch.setattr(vr, "VOICES", relabelled(REVERSED))
-    select(panel, "27")  # Andrew, under a new name and a new position; Steffan is now "28"
+    select(panel, "25")  # Andrew, under a new name and a new position; Steffan is now "26"
     failing_stubs.marker = "never"
     second = run_attempt(panel, panel.retry_failed)
 
@@ -425,30 +425,31 @@ def test_a_retry_after_relabelling_and_reordering_keeps_its_label_engine_and_des
     assert published(run) == [f"bad-{STEFFAN}.mp3", f"good-{STEFFAN}.mp3"], "no name from the new labels"
 
 
-@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox/Qwen3 as Windows offers them
-def test_a_qwen3_clone_retry_keeps_its_frozen_label_after_a_rename(
+@pytest.mark.usefixtures("windows_engine_policy")  # macOS P4C: Chatterbox as Windows offers it
+def test_a_cloned_voice_retry_keeps_its_frozen_label_after_a_rename(
         make_panel, output_base, tmp_path, stubs, monkeypatch):
-    calls, _cbx, qwen3, kwargs = engines(stubs, monkeypatch)
-    qwen3.failing = "bad"
+    """Ported from the Qwen3 clone (removed in v0.9.0 P01-C) to an OmniVoice clone: the invariant is the same."""
+    calls, _cbx, omnivoice, kwargs = engines(stubs, monkeypatch)
+    omnivoice.failing = "bad"
     panel, _chosen = direct_panel(make_panel, tmp_path, "good.txt", "bad.txt", **kwargs)
-    select(panel, "Qwen3 - Female 1")
+    select(panel, "OmniVoice - Female 1")
     first = run_attempt(panel)
     run = first["run_directory"]
-    assert published(run) == ["good-Qwen3 - Female 1.mp3"]
+    assert published(run) == ["good-OmniVoice - Female 1.mp3"]
 
-    clone = vr.voice_by_key("qwen3", "qwen3-female-1")
-    monkeypatch.setattr(vr, "VOICES", [replace(clone, display_label="Narrator Q")]
+    clone = vr.voice_by_key("omnivoice", "omnivoice-female-1")
+    monkeypatch.setattr(vr, "VOICES", [replace(clone, display_label="Narrator O")]
                         + [v for v in vr.VOICES if v.key != clone.key])
-    qwen3.failing = ""
+    omnivoice.failing = ""
     run_attempt(panel, panel.retry_failed)
 
-    assert calls["qwen3"][-1]["voice_id"] == "qwen3-female-1"
-    assert published(run) == ["bad-Qwen3 - Female 1.mp3", "good-Qwen3 - Female 1.mp3"]
+    assert calls["omnivoice"][-1]["voice_id"] == "omnivoice-female-1"
+    assert published(run) == ["bad-OmniVoice - Female 1.mp3", "good-OmniVoice - Female 1.mp3"]
     # A new run, by contrast, takes the new label: the old one was frozen, not hard-coded.
-    select(panel, "Narrator Q")
+    select(panel, "Narrator O")
     fresh = run_attempt(panel)
     assert sorted(item["destination"].name for item in fresh["items"]) == [
-        "bad-Narrator Q.mp3", "good-Narrator Q.mp3"]
+        "bad-Narrator O.mp3", "good-Narrator O.mp3"]
 
 
 def test_the_label_is_frozen_with_the_other_run_options():

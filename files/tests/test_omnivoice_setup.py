@@ -1,19 +1,19 @@
-"""v0.8.0 Phase 3 / v0.8.2 Phase 5B -- OmniVoice as the fifth component of the EXISTING optional-voice installer.
+"""v0.8.0 Phase 3 / v0.8.2 Phase 5B -- OmniVoice as the last component of the EXISTING optional-voice installer.
 
 One more component in the same protocol, planner, consent, worker, acquirer and panel -- no second installer. Since
 v0.8.2 Phase 5B its packages come from its own locked uv project (``scripts/tts/engines/omnivoice``), synced by uv into
-``.venv-engines/omnivoice``; the model still comes through the model door. These tests prove: the five-component
-contract (the four earlier ones unchanged); honest plans (installed, missing, partial, unchecked, unfinished, broken,
+``.venv-engines/omnivoice``; the model still comes through the model door. These tests prove: the component
+contract (the earlier ones unchanged; the two Qwen3 ones were removed in v0.9.0 P01-C); honest plans (installed, missing, partial, unchecked, unfinished, broken,
 busy, unsupported, unverified, bad bundle); the licence and hardware disclosure before any consent; consent bound to the
 plan (stale terms refused, nothing fetched beyond the confirmed budget or outside the pinned sources, no
 cross-component installs); the adoption of an existing uv environment WITHOUT a receipt -- RECORD-checked and proved,
 never rebuilt, never downloaded again, then recorded; repair that removes only what this app built and moves anything
 else aside, never deleting it; offline failures and cancellation that never claim success; and the first-run window's
-fifth checkbox.
+last checkbox.
 
 Nothing here reaches the internet, runs uv or loads a model. The OmniVoice model manifest is a tiny stand-in served by
-a loopback hub (``test_qwen3_setup.Hub``); ``uv venv``, ``uv sync`` and the worker's proof are a fake runner; the
-repository is the Qwen3 runtime sandbox (``test_optional_tts_setup.world``); the GPU is a caller fact. Every test is
+a loopback hub (``test_setup_support.Hub``); ``uv venv``, ``uv sync`` and the worker's proof are a fake runner; the
+repository is the optional-setup sandbox (``test_optional_tts_setup.world``); the GPU is a caller fact. Every test is
 refused, at the write itself, any write to the real installation (``production_writes_refused``).
 """
 
@@ -43,15 +43,13 @@ from tts import omnivoice_worker as ow
 from tts import optional_setup as osu
 from tts import optional_setup_acquire as osa
 from tts import optional_setup_health as osh
-from tts import qwen3_runtime as rt
 from tts import runtime_support
-from tts import qwen3_setup as su
 from tts import setup_support
 from tts import voice_install
 from test_optional_tts_setup import (SESSION, K, component, fig, probes_are_explicit, run_main, sandbox,  # noqa: F401
                                      tiny_assets, tripwire, unit, world)
-from test_qwen3_runtime import make_uv_engine
-from test_qwen3_setup import Hub, no_sleep, opener
+from engine_test_support import make_uv_engine
+from test_setup_support import Hub, no_sleep, opener
 
 pytestmark = pytest.mark.usefixtures("production_writes_refused")
 
@@ -161,7 +159,7 @@ class FakeRunner:
         while not cancel_check():
             assert time.monotonic() < deadline, "never cancelled"
             time.sleep(0.01)
-        raise su.SetupCancelled()
+        raise setup_support.SetupCancelled()
 
     @staticmethod
     def _uv(cmd, verb: str) -> bool:
@@ -375,12 +373,12 @@ def omni(world, tmp_path_factory, monkeypatch):
 # A. Component registration
 # =========================================================================== #
 def test_exactly_five_components_the_four_earlier_unchanged_and_omnivoice_last_and_unchecked():
-    assert proto.COMPONENTS == ("kokoro", "chatterbox", "qwen3-customvoice", "qwen3-base", "omnivoice")
-    assert proto.COMPONENTS[:4] == (proto.KOKORO, proto.CHATTERBOX, proto.QWEN3_CUSTOMVOICE, proto.QWEN3_BASE)
+    # (The name is historical: v0.9.0 P01-C removed the two Qwen3 components, leaving three, OmniVoice still last.)
+    assert proto.COMPONENTS == ("kokoro", "chatterbox", "omnivoice")
+    assert proto.COMPONENTS[:2] == (proto.KOKORO, proto.CHATTERBOX)
     assert proto.OMNIVOICE == ov.COMPONENT == voice_install.component_for("omnivoice", "omnivoice-male-1")
     assert proto.LABELS[OV] == "OmniVoice — Six Cloned Voices"
-    assert proto.WIZARD_DEFAULTS == {"kokoro": True, "chatterbox": False, "qwen3-customvoice": False,
-                                     "qwen3-base": False, "omnivoice": False}
+    assert proto.WIZARD_DEFAULTS == {"kokoro": True, "chatterbox": False, "omnivoice": False}
     from shared import bootstrap
 
     assert bootstrap.OPTIONAL_CHOICES == bootstrap.optional_choices_for(sys.platform)
@@ -391,7 +389,7 @@ def test_exactly_five_components_the_four_earlier_unchanged_and_omnivoice_last_a
     assert choice[:3] == ("omnivoice", "OmniVoice — Six Cloned Voices", False)
     assert "NVIDIA GPU" in choice[3] and "NON-COMMERCIAL" in choice[3] and "CC-BY-NC" in choice[3]
     # macOS P4C: a Mac offers Kokoro (Windows' own line, checked) and OmniVoice (unchecked, its own Mac line) only;
-    # the Chatterbox and Qwen3 choices are not offered there (test_engine_policy.py pins the Mac wizard)
+    # the Chatterbox choice is not offered there (test_engine_policy.py pins the Mac wizard)
     mac = bootstrap.optional_choices_for("darwin")
     assert [row[:3] for row in mac] == [windows[0][:3], windows[-1][:3]] and mac[0] == windows[0]
     assert "Apple Silicon" in mac[-1][3] and "NVIDIA" not in mac[-1][3] and "Windows" not in mac[-1][3]
@@ -410,8 +408,8 @@ def test_unknown_or_repeated_names_are_refused(components, code):
 
 def test_selections_with_omnivoice_are_canonical_and_round_trip_through_the_existing_protocol():
     assert proto.canonical_selection([OV, proto.KOKORO]) == (proto.KOKORO, OV)
-    request = proto.new_request(proto.ACTION_PLAN, [OV, proto.QWEN3_BASE], session=SESSION)
-    assert request.components == (proto.QWEN3_BASE, OV)
+    request = proto.new_request(proto.ACTION_PLAN, [OV, proto.CHATTERBOX], session=SESSION)
+    assert request.components == (proto.CHATTERBOX, OV)
     assert proto.decode_request(proto.encode(request.to_json()), session=SESSION) == request
     assert proto.PROTOCOL_VERSION == 2, "no second protocol: the existing v2 bridge carries the fifth component"
 
@@ -659,6 +657,10 @@ def test_busy_locks_and_bad_recordings_are_reported_and_never_acquire(omni, monk
     data = omni.plan()
     entry = component(data, OV)
     assert entry["readiness"] == proto.BAD_BUNDLE and "Male 1" in entry["reason"] and data["acquire_units"] == []
+    # A bad bundle cannot be consented (v0.9.0 P01-C: pinned here since OmniVoice's recordings are the only bundle left)
+    with pytest.raises(proto.ProtocolError) as caught:
+        osu.consent_for(data)
+    assert caught.value.code == proto.NOT_ACQUIRABLE and f"is {proto.BAD_BUNDLE}" in str(caught.value)
 
 
 def test_links_make_it_unverified_and_nothing_is_written_through_them(omni, tmp_path):
@@ -814,13 +816,19 @@ def test_a_wrong_model_download_is_never_installed_or_recorded(omni):
 
 
 def test_an_omnivoice_only_consent_changes_nothing_of_any_other_component(omni):
-    qwen_state = rt.state_path()
+    from shared import chatterbox_env, kokoro_env
+
+    others = {kokoro_env.python(omni.root): kokoro_env.python(omni.root).read_bytes(),
+              chatterbox_env.python(omni.root): chatterbox_env.python(omni.root).read_bytes()}
     code, result = omni.install()
     assert result["state"] == proto.SUCCEEDED, result
     paths = omni.fetched()
     assert paths and all(p.startswith(("/wheels/", "/k2-fsa/OmniVoice/")) for p in paths)
-    assert not assets.snapshot_dir(assets.kokoro_set()).exists() and not qwen_state.exists()
-    assert not rt.nested_venv_dir().exists() and not (omni.root / ".venv-qwen3").exists()
+    assert not assets.snapshot_dir(assets.kokoro_set()).exists()
+    assert not assets.snapshot_dir(assets.chatterbox_set()).exists()
+    assert {path: path.read_bytes() for path in others} == others, "the other engines' environments are untouched"
+    # (until v0.9.0 P01-C: nor the Qwen3 engine's state, nested environment or early sibling, none of which exist now)
+    assert not (omni.root / ".venv" / "engines").exists() and not (omni.root / ".venv-qwen3").exists()
 
 
 def test_a_kokoro_only_consent_never_touches_omnivoice(omni):
@@ -1286,11 +1294,10 @@ def test_the_first_run_window_shows_five_choices_omnivoice_last_unchecked_and_fi
     run_as_toplevel(monkeypatch, tk_root, script)
     monkeypatch.setattr(bootstrap, "optional_estimates", lambda: {"omnivoice": "6.9 GB"})
     monkeypatch.setattr(bootstrap, "run_setup", lambda *a, **k: pytest.fail("Cancel started setup"))
-    # Windows' five-choice window (macOS P4C: a Mac's two are pinned in test_engine_policy.py)
+    # Windows' window (three choices since v0.9.0 P01-C; macOS P4C: a Mac's two are pinned in test_engine_policy.py)
     monkeypatch.setattr(bootstrap, "OPTIONAL_CHOICES", bootstrap.optional_choices_for("win32"))
     bootstrap.run_with_gui()
-    assert seen["labels"][:4] == ["Kokoro voices", "Chatterbox Turbo voices", "Qwen3 CustomVoice voices (Aiden, Ryan)",
-                                  "Qwen3 Cloned Voices (six bundled voices)"]
-    assert seen["labels"][4] == "OmniVoice — Six Cloned Voices (up to 6.9 GB)" and len(seen["labels"]) == 5
-    assert seen["values"] == [True, False, False, False, False]
-    assert seen["fits"] and seen["note_inside"], "the fifth choice and Begin Setup fit inside the window"
+    assert seen["labels"][:2] == ["Kokoro voices", "Chatterbox Turbo voices"]
+    assert seen["labels"][2] == "OmniVoice — Six Cloned Voices (up to 6.9 GB)" and len(seen["labels"]) == 3
+    assert seen["values"] == [True, False, False]
+    assert seen["fits"] and seen["note_inside"], "the last choice and Begin Setup fit inside the window"

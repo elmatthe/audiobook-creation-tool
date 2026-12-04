@@ -1183,13 +1183,16 @@ def test_no_test_in_this_module_measures_the_real_repository():
 # ``.venv/engines/`` (the candidate nested layout, not adopted): nothing rebuilds
 # that automatically. Rather than delete it under that promise, the item is not
 # offered while anything is held there, and the coordinator re-checks before
-# acting. The legacy ``.venv-qwen3`` beside it was never a catalog target.
+# acting. The legacy siblings beside it were never catalog targets.
+# v0.9.0 P01-C: the held engine is OmniVoice's; a Qwen3 one an earlier version
+# left (``.venv/engines/qwen3``, ``.venv-qwen3``) is owner data, held the same way.
 # --------------------------------------------------------------------------- #
 def _plant_held(root: Path, kind: str) -> Path:
     engines = root / ".venv" / "engines"
-    if kind == "engine":
-        write(engines / "qwen3" / "pyvenv.cfg", b"home = x\n")
-        write(engines / "qwen3" / "Lib" / "site-packages" / "torch.bin", b"t" * 300)
+    if kind in ("engine", "leftover-qwen3-engine"):
+        name = "omnivoice" if kind == "engine" else "qwen3"
+        write(engines / name / "pyvenv.cfg", b"home = x\n")
+        write(engines / name / "Lib" / "site-packages" / "torch.bin", b"t" * 300)
     elif kind == "stray-file":
         write(engines / "notes.txt", b"x")
     elif kind == "engines-is-a-file":
@@ -1197,7 +1200,7 @@ def _plant_held(root: Path, kind: str) -> Path:
     return engines
 
 
-@pytest.mark.parametrize("kind", ["engine", "stray-file", "engines-is-a-file"])
+@pytest.mark.parametrize("kind", ["engine", "leftover-qwen3-engine", "stray-file", "engines-is-a-file"])
 def test_an_environment_holding_a_voice_engine_is_refused_and_not_offered(tmp_path, kind):
     root = fake_root(tmp_path)
     _plant_held(root, kind)
@@ -1261,9 +1264,10 @@ def test_an_engines_junction_inside_the_environment_is_refused(tmp_path):
     assert str(refused.value) == mnt.HELD_ENVIRONMENT_PROBLEM
 
 
-def test_the_legacy_qwen3_environment_is_not_a_catalog_target(tmp_path):
+@pytest.mark.parametrize("legacy", [".venv-omnivoice", ".venv-qwen3"])
+def test_a_legacy_engine_environment_is_not_a_catalog_target(tmp_path, legacy):
     root = fake_root(tmp_path)
-    write(root / ".venv-qwen3" / "pyvenv.cfg", b"home = x\n")
+    write(root / legacy / "pyvenv.cfg", b"home = x\n")
     targets = {mnt.compiled_target(i, root) for i in mnt.ASSET_IDS}
-    assert all(not mnt.same_path(t, root / ".venv-qwen3") and not mnt.is_within(t, root / ".venv-qwen3")
+    assert all(not mnt.same_path(t, root / legacy) and not mnt.is_within(t, root / legacy)
                for t in targets)

@@ -52,10 +52,11 @@ RETIRED_PACKAGE_LISTS = ("scripts/requirements.txt", "scripts/requirements-lock-
 #: The canonical GNU GPL v3 text (https://www.gnu.org/licenses/gpl-3.0.txt, 674 lines), byte for byte. The upstream
 #: project (aedocw/epub2tts-edge) carries the identical file. Pinned so a paraphrase, an edit or a line-ending change fails.
 GPL3_SHA256 = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
-#: v0.8.0 (owner decision 2026-11-13): each cloned engine's own six recordings, in its own folder -- 18, one copy each.
+#: v0.8.0 (owner decision 2026-11-13): each cloned engine's own six recordings, in its own folder, one copy each -- 12
+#: since v0.9.0 P01-C removed Qwen3-TTS and its six.
 REFERENCE_MEMBERS = {
     f"files/Cloned-Voice-Uploads/{engine}/{engine} - {voice}.wav"
-    for engine in ("Chatterbox", "OmniVoice", "Qwen3")
+    for engine in ("Chatterbox", "OmniVoice")
     for voice in ("Female 1", "Female 2", "Male 1", "Male 2", "Male 3", "Male 4")
 }
 LEGACY_REFERENCE_DIR = "files/Chatterbox-Voice-Uploads"
@@ -136,8 +137,9 @@ def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-#: What a shippable root config.toml must state (v0.7.0 P03D); the fixture repository carries it.
-SHIPPABLE_CONFIG = '[project]\nname = "x"\n\n[development]\ndeveloper_mode = false\n'
+#: The fixture repository's root config.toml. (Until v0.9.0 P01-C it had to state ``developer_mode = false``; that
+#: setting and the packager's refusal went with the Qwen3 voices.)
+SHIPPABLE_CONFIG = '[project]\nname = "x"\n'
 
 
 def fake_repo(root: Path, config_text: str = SHIPPABLE_CONFIG) -> Path:
@@ -174,7 +176,9 @@ def fake_repo(root: Path, config_text: str = SHIPPABLE_CONFIG) -> Path:
     for name in REFERENCE_MEMBERS:
         (legacy / Path(name).name).write_bytes(stand_in_wav(name))
     references = root / "files/Cloned-Voice-Uploads"
+    # The Qwen3 folder is a leftover of the engine v0.9.0 P01-C removed: nothing in it may ship either.
     engine_folders = [references / engine for engine in ("Chatterbox", "OmniVoice", "Qwen3")]
+    (references / "Qwen3").mkdir(parents=True, exist_ok=True)
     for folder in (references, legacy, *engine_folders):
         for name in ["Female-1.mp3", "Male-4.mp3", "Extra.wav", "Another.WAV",
                      "derivative.wav", "conditional.pt", "manifest.json"]:
@@ -182,6 +186,7 @@ def fake_repo(root: Path, config_text: str = SHIPPABLE_CONFIG) -> Path:
     for name in REFERENCE_MEMBERS:
         (references / Path(name).name).write_bytes(stand_in_wav(name))
     (references / "OmniVoice" / "Qwen3 - Female 1.wav").write_bytes(b"another engine's recording")
+    (references / "Qwen3" / "Qwen3 - Female 1.wav").write_bytes(b"a removed engine's recording")
     (references / "Cloned-Voice-Uploads.zip").write_bytes(b"PK")
     (references / "Cloned-Voice-Transcripts-Personally-written-and-owner-approved.md").write_text("t", encoding="utf-8")
     (root / "files/arbitrary.txt").write_text("excluded", encoding="utf-8")
@@ -351,18 +356,16 @@ def test_reference_assets_are_a_closed_allowlist_matching_production():
     from tts import chatterbox_synth as cbx
     from tts import clone_references as cr
     from tts import omnivoice_runtime as ov
-    from tts import qwen3_runtime as rt
     from tts import voice_registry as vr
 
-    assert len(release.REFERENCE_ASSETS) == len(set(release.REFERENCE_ASSETS)) == 18
+    assert len(release.REFERENCE_ASSETS) == len(set(release.REFERENCE_ASSETS)) == 12
     assert set(release.REFERENCE_ASSETS) == REFERENCE_MEMBERS
-    # One authority: the packaged paths are exactly where the three engines look, six each, none shared.
+    assert not any("Qwen3" in name for name in release.REFERENCE_ASSETS), "v0.9.0 P01-C: no removed recording ships"
+    # One authority: the packaged paths are exactly where the two engines look, six each, none shared.
     assert "/".join(vr.REFERENCE_DIRECTORY) == "files/Cloned-Voice-Uploads"
     chatterbox = {cbx.reference_source_path(v).relative_to(REPO_ROOT).as_posix() for v in cbx.REFERENCE_VOICES}
-    qwen3 = {rt.reference_path(v).relative_to(REPO_ROOT).as_posix()
-             for v in rt.QWEN3_VOICES if v.kind == rt.KIND_CLONE}
     omnivoice = {ov.reference_path(v).relative_to(REPO_ROOT).as_posix() for v in ov.OMNIVOICE_VOICES}
-    assert len(chatterbox) == len(qwen3) == len(omnivoice) == 6 and chatterbox | qwen3 | omnivoice == REFERENCE_MEMBERS
+    assert len(chatterbox) == len(omnivoice) == 6 and chatterbox | omnivoice == REFERENCE_MEMBERS
     assert {"/".join(a.parts) for a in cr.load().values()} == REFERENCE_MEMBERS
     assert not any(LEGACY_REFERENCE_DIR in name for name in release.REFERENCE_ASSETS)
 
@@ -375,7 +378,7 @@ def test_bundled_wav_bytes_and_hashes_match_production(archives, os_name):
     with zipfile.ZipFile(archives[os_name]) as zf:
         assert zf.testzip() is None
         assert {m for m in zf.namelist() if m.startswith("files/")} == REFERENCE_MEMBERS
-        for asset in cr.load().values():  # all 18, each against the hash its engine is bound to
+        for asset in cr.load().values():  # all 12, each against the hash its engine is bound to
             member = "/".join(asset.parts)
             data = zf.read(member)
             assert data == blob(REPO_ROOT, member)
@@ -712,47 +715,25 @@ def test_the_working_tree_never_reaches_an_archive(tmp_path):
 
 
 # --------------------------------------------------------------------------- #
-# Developer mode never ships (v0.7.0 P03D)
+# config.toml ships byte for byte, whatever it says (v0.9.0 P01-C)
+#
+# v0.7.0 P03D refused a commit (and an archive) whose config.toml did not say ``[development] developer_mode = false``.
+# Developer mode existed only for the Qwen3 transcript tools and went with them in v0.9.0 P01-C, so the three tests of
+# that refusal were removed (``_refuse_developer_mode`` no longer exists). What stays: the archive carries the committed
+# config.toml exactly, whatever it holds -- an old ``[development]`` section is not rewritten, dropped or refused.
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("config_text", [
-    '[project]\nname = "x"\n',                                              # no [development] section
-    '[project]\nname = "x"\n\n[development]\n',                              # the key is missing
-    '[project]\nname = "x"\n\n[development]\ndeveloper_mode = true\n',       # a developer's local switch
-    '[project]\nname = "x"\n\n[development]\ndeveloper_mode = "false"\n',    # a string is not the boolean
-    '[project]\nname = "x"\n\n[development]\ndeveloper_mode = 0\n',
-    '[project]\nname = "x"\ndevelopment = "developer_mode = false"\n',      # not a section
+    '[project]\nname = "x"\n',
+    '[project]\nname = "x"\n\n[development]\ndeveloper_mode = true\n',   # a stale local switch of an older version
     'this is [[ not toml\n',
-], ids=["no-section", "no-key", "true", "string", "integer", "not-a-table", "malformed"])
-def test_a_commit_that_does_not_ship_developer_mode_false_is_refused(tmp_path, config_text):
+], ids=["plain", "old-development-section", "not-toml"])
+def test_the_committed_config_toml_ships_byte_for_byte(tmp_path, config_text):
     root = fake_repo(tmp_path / "repo", config_text=config_text)
+    assert not hasattr(release, "_refuse_developer_mode")
     for os_name in OS_NAMES:
-        with pytest.raises(release.ReleaseError, match="config.toml"):
-            build(root, tmp_path / "out", os_name)
-    dist = tmp_path / "dist"
-    assert run_main(root, dist) != 0
-    assert not list(dist.rglob("*.zip"))
-    assert_no_building_left(dist)
-
-
-def test_the_finished_archive_is_checked_for_developer_mode_false_too(tmp_path, monkeypatch):
-    """Not only the committed file: the config.toml member each archive actually carries is re-read."""
-    root = fake_repo(tmp_path / "repo")
-    seen = []
-    real = release._refuse_developer_mode
-    monkeypatch.setattr(release, "_refuse_developer_mode", lambda data, where: (seen.append((where, data)), real(data, where)))
-    build(root, tmp_path / "dist", "Windows")
-    commit = git(root, "rev-parse", "HEAD").strip()
-    assert [where for where, _ in seen] == [f"commit {commit[:12]}", fake_archive_name("Windows")]
-    assert seen[1][1] == blob(root, "config.toml")
-    with pytest.raises(release.ReleaseError, match="found True"):
-        real(SHIPPABLE_CONFIG.replace("false", "true").encode("utf-8"), "an archive")
-
-
-def test_the_committed_config_toml_ships_developer_mode_false():
-    """The committed root file, byte for byte what both archives carry, says exactly ``developer_mode = false``."""
-    release._refuse_developer_mode(blob(REPO_ROOT, "config.toml"), "the repository")
-    data = tomllib.loads(blob(REPO_ROOT, "config.toml").decode("utf-8"))
-    assert data["development"] == {"developer_mode": False}
+        archive = build(root, tmp_path / "out" / os_name, os_name)
+        with zipfile.ZipFile(archive) as zf:
+            assert zf.read("config.toml") == blob(root, "config.toml") == config_text.encode("utf-8")
 
 
 def test_a_clean_checkout_builds_one_complete_candidate(tmp_path):
@@ -1009,7 +990,7 @@ def test_an_unsafe_or_unsupported_member_name_is_refused(name):
         release.check_member_name(name)
 
 
-@pytest.mark.parametrize("name", ["scripts/a.py", "files/Cloned-Voice-Uploads/Qwen3/Qwen3 - Male 1.wav",
+@pytest.mark.parametrize("name", ["scripts/a.py", "files/Cloned-Voice-Uploads/OmniVoice/OmniVoice - Male 1.wav",
                                   "scripts/tts/speech/data/units.json", "scripts/x.y/äb.py", "Setup_and_Run-x.command"])
 def test_an_ordinary_member_name_is_accepted(name):
     release.check_member_name(name)
@@ -1206,11 +1187,12 @@ def test_the_packager_imports_nothing_from_the_application():
             imported.add((node.module or "").split(".")[0])
     # subprocess is for git alone. v0.8.2 Phase 7: argparse (build/promote), ast (the committed version, read without
     # running it), hashlib/json (the manifest), platform (its toolchain), re, unicodedata (name collisions) and
-    # dataclasses; tomllib reads config.toml's developer_mode (v0.7.0 P03D). v0.8.2 Phase 5A: the engine registry
+    # dataclasses (tomllib read config.toml's developer_mode from v0.7.0 P03D until v0.9.0 P01-C removed that check, so
+    # it is no longer allowed). v0.8.2 Phase 5A: the engine registry
     # (standard library only) names the environment folders and the engine projects -- that one module of the app.
     # v0.8.2 Phase 7 (macOS): ctypes and errno for the publishing rename that never replaces (renamex_np on macOS).
     assert imported <= {"__future__", "argparse", "ast", "ctypes", "dataclasses", "errno", "hashlib", "json", "os",
-                        "pathlib", "platform", "re", "subprocess", "sys", "tempfile", "tomllib", "unicodedata",
+                        "pathlib", "platform", "re", "subprocess", "sys", "tempfile", "unicodedata",
                         "version", "zipfile", "zlib", "tts"}
     application = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
                    and (node.module or "").split(".")[0] == "tts"}
@@ -1648,7 +1630,7 @@ def test_developer_entry_points_never_ship(archives, os_name):
 
 
 @pytest.mark.parametrize("os_name", OS_NAMES)
-def test_every_tool_and_the_qwen3_worker_still_ship(archives, os_name):
+def test_every_tool_and_the_engine_workers_still_ship(archives, os_name):
     import launcher
 
     members = set(names(archives[os_name]))
@@ -1656,7 +1638,9 @@ def test_every_tool_and_the_qwen3_worker_still_ship(archives, os_name):
     for spec in launcher.TOOLS:
         assert "scripts/" + spec.module.replace(".", "/") + ".py" in members, spec.module
     for required in ("scripts/launcher.py", *release.ENGINE_PROJECT_FILES,
-                     "scripts/tts/qwen3_worker.py", "scripts/tts/qwen3_runtime.py", "scripts/tts/qwen3_models.json",
+                     # (until v0.9.0 P01-C also the Qwen3 worker, runtime and model list, removed with that engine)
+                     "scripts/tts/omnivoice_worker.py", "scripts/tts/omnivoice_runtime.py",
+                     "scripts/tts/local_engine_worker.py",
                      "scripts/tts/omnivoice_manifest.json", "scripts/tts/voice_registry.py",
                      "scripts/shared/bootstrap.py", "scripts/shared/bootstrap_host.ps1",
                      "scripts/shared/bootstrap_host_fallback.cmd", "scripts/shared/bootstrap_host_macos.sh",
@@ -1768,8 +1752,7 @@ def test_the_readme_engine_table_follows_the_registry_and_its_platform_policy():
     voices = README_TEXT[README_TEXT.index("## Voices"):README_TEXT.index("### Model licences")]
     rows = {line.split("|")[1].strip().strip("*"): line for line in voices.splitlines()
             if line.startswith("| **")}
-    names = {"edge": "Edge TTS", "kokoro": "Kokoro", "chatterbox": "Chatterbox Turbo", "qwen3": "Qwen3",
-             "omnivoice": "OmniVoice"}
+    names = {"edge": "Edge TTS", "kokoro": "Kokoro", "chatterbox": "Chatterbox Turbo", "omnivoice": "OmniVoice"}
     assert set(names) == {d.key for d in registry.DEFINITIONS}
     for definition in registry.DEFINITIONS:
         row = rows[names[definition.key]]
@@ -1778,7 +1761,8 @@ def test_the_readme_engine_table_follows_the_registry_and_its_platform_policy():
         assert ("Windows only" in platforms) == (definition.platforms == (registry.WINDOWS,)), definition.key
         count = sum(1 for v in vr.offered_voices("win32") if v.backend == definition.key)
         assert row.split("|")[3].strip() == str(count), definition.key
-    assert f"{len(vr.offered_voices('win32'))} voices from five engines" in README_TEXT
+    # v0.9.0 P01-C: four engines on Windows (the README's banner states it until the rest is updated at release).
+    assert f"{len(vr.offered_voices('win32'))} voices from four engines" in README_TEXT
     assert f"{len(vr.offered_voices('darwin'))} voices from three engines" in README_TEXT
     assert "**Non-commercial model weights**" in rows["OmniVoice"] and "CC-BY-NC" in README_TEXT
     assert "Checked by default" in rows["Kokoro"]
@@ -1791,7 +1775,7 @@ def test_the_readme_names_the_real_controls_for_repair_and_cleanup():
         assert f"**Preferences & Data › {label}**" in README_TEXT, label
     assert "double-click the launcher again" in README_TEXT and "`files/runtime-data/logs`" in README_TEXT
     # offline repair is described as it is: not for an engine whose packages are not kept
-    assert "Qwen3 and OmniVoice engines do not keep their packages" in README_TEXT
+    assert re.search(r"OmniVoice engines? do(?:es)? not keep (?:their|its) packages", README_TEXT)
 
 
 def test_the_readme_gallery_link_points_at_the_same_ref_as_the_preview_downloads():

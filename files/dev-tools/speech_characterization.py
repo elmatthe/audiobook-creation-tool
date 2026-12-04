@@ -1,4 +1,4 @@
-"""A0 characterization of the five TTS text routes (dev-only; never shipped, never imported by the app).
+"""A0 characterization of the TTS text routes (dev-only; never shipped, never imported by the app).
 
 Plan 01B (``files/plans/ACT-v0.6.7-Plan-01B-Text-Pipeline-and-Script-Layout.md``, correction 3) requires the
 text-processing behaviour of the ORIGINAL implementation to be recorded before any directory moves, so that the
@@ -7,7 +7,8 @@ mechanical relocation (B1) and every later pure-refactor checkpoint can prove th
 What is recorded, per route, for a fixed set of inputs: the decoded and structured text, paragraphs, sentence and
 sub-chunk splits, chunks and their boundaries, the exact strings handed to the engine entry point, the text the pinned
 Chatterbox wheel would receive after ACT's structural-colon ``punc_norm``, the pause arithmetic that surrounds each
-chunk, and Qwen3's ordered source spans and per-chunk seeds.
+chunk. (Qwen3-TTS's route, with its ordered source spans and per-chunk seeds, went with that engine in v0.9.0 P01-C,
+together with its golden; the other routes' goldens are unchanged.)
 
 These are text/chunk/seed baselines, **not audio**. Every engine call is replaced by a recording fake: nothing is
 synthesised, no model is loaded and no network connection is opened (the tool refuses to run if one is attempted).
@@ -34,7 +35,7 @@ from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GOLDEN_DIR = REPO_ROOT / "files" / "tests" / "golden" / "speech"
-ROUTES = ("extraction", "edge_direct", "edge_folder", "kokoro", "chatterbox", "qwen3")
+ROUTES = ("extraction", "edge_direct", "edge_folder", "kokoro", "chatterbox")
 SCHEMA = 1
 
 #: A list of strings longer than this (total characters) is stored as per-item length + SHA-256 instead of verbatim.
@@ -102,7 +103,8 @@ OVERSIZED = (
     + "Short closing paragraph."
 )
 
-#: A single token longer than the largest engine ceiling in play (Qwen3 600) to record each engine's failure mode.
+#: A single token longer than every engine ceiling (written when Qwen3-TTS's 600 was the largest; the input is unchanged)
+#: to record each engine's failure mode.
 UNBROKEN_TOKEN = "Before " + "x" * 700 + " after."
 
 #: A PDF-page-shaped string for the extraction helpers.
@@ -467,50 +469,11 @@ def collect_chatterbox() -> dict:
 
 
 # --------------------------------------------------------------------------- #
-# Route: Qwen3
-# --------------------------------------------------------------------------- #
-QWEN3_VOICES_CHARACTERIZED = ("qwen3-aiden", "qwen3-ryan", "qwen3-female-1")
-
-
-def collect_qwen3() -> dict:
-    import numpy as np
-
-    _ensure_importable()
-    from tts import qwen3_synth as qs
-    from tts import local_synthesis
-
-    out: dict = {"constants": {"max_chunk_chars": qs.QWEN3_MAX_CHUNK_CHARS if hasattr(qs, "QWEN3_MAX_CHUNK_CHARS") else None,
-                               "pipeline_revision": qs.PIPELINE_REVISION, "seed_base": qs.SEED_BASE}, "inputs": {}}
-    for name, text in sorted(corpus().items()):
-        prepared = qs.prepare_text(text)
-        record: dict = {"prepared": pack([prepared])}
-        for label, max_chars in (("default", qs.QWEN3_MAX_CHUNK_CHARS), ("200", 200)):
-            planned = attempt(qs.plan_chunks, prepared, max_chars)
-            if isinstance(planned, dict):
-                record[f"plan_{label}"] = planned
-                continue
-            record[f"plan_{label}"] = {
-                "n": len(planned), "boundaries": [c.boundary for c in planned],
-                "paragraphs": [c.paragraph for c in planned], "spans": [[c.start, c.end] for c in planned],
-                "texts": pack([c.text for c in planned]),
-            }
-            if label == "default":
-                record["seeds"] = {voice: [qs.derive_seed(voice, c) for c in planned] for voice in QWEN3_VOICES_CHARACTERIZED}
-                if sum(len(c.text) for c in planned) <= VERBATIM_LIMIT:
-                    record["chunks"] = [c.to_dict() for c in planned]
-        out["inputs"][name] = record
-    arrays = [np.ones(100, dtype="float32"), np.ones(250, dtype="float32")]
-    pcm, report = local_synthesis.assemble(arrays, 24000, chunk_pause_ms=50, end_silence_ms=3000)
-    out["assembly_policy"] = {"report": report, "total_samples": int(pcm.size)}
-    return out
-
-
-# --------------------------------------------------------------------------- #
 # Whole collection
 # --------------------------------------------------------------------------- #
 COLLECTORS = {
     "extraction": collect_extraction, "edge_direct": collect_edge_direct, "edge_folder": collect_edge_folder,
-    "kokoro": collect_kokoro, "chatterbox": collect_chatterbox, "qwen3": collect_qwen3,
+    "kokoro": collect_kokoro, "chatterbox": collect_chatterbox,
 }
 
 

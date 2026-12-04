@@ -1,24 +1,21 @@
-"""optional_setup.py — what the five optional voice components need on this computer, and what acquiring them costs.
+"""optional_setup.py — what the three optional voice components need on this computer, and what acquiring them costs.
 
 v0.7.0 P05A (plan Revision 2 §5.4; owner rulings Q14-Q20, Q32). One planner for the first-run wizard and the in-app
 Install & Continue, GUI-independent and acquisition-free. It answers, before anything is downloaded: which of Kokoro,
-Chatterbox Turbo, Qwen3 CustomVoice, Qwen3 Cloned Voices / Base and (v0.8.0) OmniVoice are ready, missing, damaged,
-unsupported, busy,
-blocked by a bad bundled reference/transcript, or unproved; what each selection would download, reuse, copy, occupy and
-need as temporary headroom; what the always-installed base packages cost on top; and how each figure is known.
+Chatterbox Turbo and (v0.8.0) OmniVoice are ready, missing, damaged, unsupported, busy, blocked by a bad bundled
+reference recording, or unproved; what each selection would download, reuse, copy, occupy and need as temporary
+headroom; what the always-installed base packages cost on top; and how each figure is known. (The two Qwen3
+components were removed in v0.9.0 P01-C.)
 
 Two contexts, matching the approved execution home:
 
 * :func:`estimate` -- **pre-venv** (the first-run wizard, a base interpreter, before the app's environment exists).
-  Manifest-derived upper bounds only: it reads the tracked Qwen3 manifest and the pinned tables, stats no model,
-  probes nothing and proves nothing, so every supported component is ``unverified`` and every figure is the most that
-  selection could cost. Imports nothing beyond the standard library, ``shared.optional_setup_protocol``,
-  ``shared.venv_layout``, ``tts.model_assets``, ``tts.qwen3_runtime`` and ``tts.voice_registry`` (a test proves this in
-  a bare interpreter).
+  Manifest-derived upper bounds only: it reads the pinned tables and locks, stats no model, probes nothing and proves
+  nothing, so every supported component is ``unverified`` and every figure is the most that selection could cost.
+  Imports nothing beyond the standard library, ``shared.optional_setup_protocol``, ``shared.venv_layout``,
+  ``tts.model_assets`` and ``tts.voice_registry`` (a test proves this in a bare interpreter).
 * :func:`plan` -- **main** (the setup worker or the app, in the verified ``.venv``). Reads the real state through the
-  existing authorities: ``qwen3_runtime`` for the engine path, statuses, bundle and references, and
-  ``qwen3_setup.plan_install`` for the exact per-file Qwen3 plan (reused, shared and downloaded bytes, the shared
-  files counted once). Kokoro and Chatterbox files are checked against their pinned identities (``tts.model_assets``:
+  existing authorities. Kokoro and Chatterbox files are checked against their pinned identities (``tts.model_assets``:
   repository, commit, size, SHA-256) in the in-tree Hugging Face cache without importing either library. Engine health
   that only a probe can prove is a fact the caller supplies; without it the component is ``unverified``, never assumed
   healthy.
@@ -26,10 +23,9 @@ Two contexts, matching the approved execution home:
 Nothing here downloads, installs, loads a model, opens a socket or starts a process -- except the optional, bounded
 ``nvidia-smi`` query when a caller asks for hardware facts (``probe_hardware=True``). Acquisition is P05B.
 
-P05B Stage 1: every unit names the exact *source* it would be acquired from (a Hugging Face repository at a commit, the
-Qwen3 manifest, the hash-locked Qwen3 requirements) or ``None`` when no exact source is pinned yet -- the spaCy English
-model, pending the owner's ruling -- and a plan carries the fingerprint of its acquisition terms, which a consent is
-bound to (``shared.optional_setup_protocol.consent_covers``).
+P05B Stage 1: every unit names the exact *source* it would be acquired from (a Hugging Face repository at a commit, an
+engine's uv lock, the approved spaCy wheel) or ``None`` when no exact source is pinned, and a plan carries the
+fingerprint of its acquisition terms, which a consent is bound to (``shared.optional_setup_protocol.consent_covers``).
 
 P05B Stage 2: the Kokoro, Chatterbox Turbo and spaCy sources are pinned (``tts.model_assets``), so their sizes are
 exact identities (``manifest``), a present file of another size or content is ``damaged`` (repairable), and the plan
@@ -38,7 +34,7 @@ looks in the pinned commit's folder only -- a moved upstream ``main`` can never 
 
 v0.8.0 Phase 3: the fifth component, OmniVoice, is two units -- ``omnivoice-engine`` (the engine's own environment)
 and ``omnivoice-model`` (the pinned snapshot, its audio tokenizer included). The engine's readiness is the installer's
-own receipt (``tts.omnivoice_runtime.assess_install``), judged the way Qwen3's is, never probed by a plan. The GPU an
+own receipt (``tts.omnivoice_runtime.assess_install``), never probed by a plan. The GPU an
 OmniVoice install needs is a caller fact (``Facts.gpu``), and the licence and hardware terms travel with the plan
 (``disclosures``) so they are shown before anyone agrees.
 
@@ -58,7 +54,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -68,11 +63,10 @@ from shared import engine_policy
 from shared import optional_setup_protocol as proto
 from shared import venv_layout
 from shared.optional_setup_protocol import (APPROXIMATE, BAD_BUNDLE, CHATTERBOX, DAMAGED, EXACT, KOKORO, MANIFEST,
-                                            MISSING, NOT_KNOWN, OMNIVOICE, QWEN3_BASE, QWEN3_CUSTOMVOICE, READY,
-                                            UNSUPPORTED, UNVERIFIED, ZERO, Figure)
+                                            MISSING, NOT_KNOWN, OMNIVOICE, READY, UNSUPPORTED, UNVERIFIED, ZERO,
+                                            Figure)
 from tts import model_assets as assets
 from tts import omnivoice_runtime as ov
-from tts import qwen3_runtime as rt
 from tts import runtime_support
 from tts import voice_registry
 
@@ -121,10 +115,6 @@ def base_package_figures(platform: Optional[str] = None) -> tuple:
         download = NOT_KNOWN
     return download, Figure(BASE_PACKAGES_INSTALLED_BYTES, APPROXIMATE)
 
-#: ``setup_support.DISK_MARGIN_BYTES``: the free space the Qwen3 installer insists on beyond what it writes (a test pins
-#: that they agree; repeated so the pre-venv estimate need not import the installer).
-QWEN3_DISK_MARGIN_BYTES = 2 * 10**9
-
 #: Kokoro (v0.8.2 Phase 5C) and Chatterbox (5D) run in environments of their own, on the app's managed CPython; their
 #: pinned wheels need CPython 3.11 or 3.12 (64-bit).
 LOCAL_ENGINE_PYTHON = ((3, 11), (3, 12))
@@ -138,8 +128,8 @@ KOKORO_ENGINE_LABEL = "Kokoro voice engine"
 CHATTERBOX_ENGINE_UNIT = "chatterbox-engine"
 CHATTERBOX_ENGINE_LABEL = "Chatterbox Turbo voice engine"
 
-#: v0.8.0 Phase 3: the two OmniVoice units, and the free space kept in reserve beyond what installing them writes (the
-#: same margin the Qwen3 installer keeps; counted once, and only when something is written).
+#: v0.8.0 Phase 3: the two OmniVoice units, and the free space kept in reserve beyond what installing them writes
+#: (counted once, and only when something is written).
 OMNIVOICE_ENGINE_UNIT = "omnivoice-engine"
 OMNIVOICE_MODEL_UNIT = "omnivoice-model"
 OMNIVOICE_DISK_MARGIN_BYTES = 2 * 10**9
@@ -190,22 +180,6 @@ def kokoro_source() -> str:
 
 def chatterbox_source() -> str:
     return hf_source(assets.CHATTERBOX_REPO, assets.CHATTERBOX_REVISION)
-
-
-def qwen_engine_source() -> Optional[str]:
-    """The engine's uv lock (v0.8.2 Phase 5A: what uv installs, every artifact by its SHA-256), by the hash of the lock
-    itself (line endings normalised, ``shared.engine_env.lock_identity``)."""
-    from shared import engine_env
-
-    identity = engine_env.lock_identity(runtime_support.repo_root(), rt.ENGINE_KEY)
-    if not identity:
-        return None
-    return f"uv-lock:scripts/tts/engines/qwen3/uv.lock@sha256:{identity['uv_lock_sha256']}"
-
-
-def qwen_model_source(spec: "rt.ModelSpec") -> str:
-    """A Qwen3 model: its repository at the manifest's commit, and the manifest entry that lists every file's hash."""
-    return f"{hf_source(spec.repo, spec.revision)}#manifest-sha256:{spec.manifest_sha256()}"
 
 
 def kokoro_engine_source() -> Optional[str]:
@@ -331,16 +305,6 @@ def _local_engine_unsupported(facts: Facts) -> str:
     return ""
 
 
-def _reference_problem() -> str:
-    """The first problem with the six bundled reference recordings, or ``""`` (hashes six small files)."""
-    for voice in rt.QWEN3_VOICES:
-        if voice.kind == rt.KIND_CLONE:
-            ok, reason = rt.reference_status(voice)
-            if not ok:
-                return reason
-    return ""
-
-
 # --------------------------------------------------------------------------- #
 # The main-context units, from the real state
 # --------------------------------------------------------------------------- #
@@ -424,69 +388,6 @@ def _chatterbox_units(facts: Facts) -> list[Unit]:
                               "Chatterbox Turbo", chatterbox_engine_source())
     return [engine, _asset_unit("chatterbox-model", "Chatterbox Turbo model", CHATTERBOX, assets.chatterbox_set(),
                                 assets.CHATTERBOX_FILES)]
-
-
-def _qwen_engine_unit() -> tuple[Unit, str]:
-    """The shared engine as a unit, with the reason when it is not ready. Judged by ``qwen3_runtime`` alone."""
-    unit_id, label = "qwen3-engine", "Qwen3 voice engine (shared)"
-    folder = rt.venv_dir()
-    source = qwen_engine_source()
-    ok, reason = rt.environment_status()
-    if ok:
-        return Unit(unit_id, label, [], READY, source=source), ""
-    # v0.8.2 Phase 5A: uv installs the engine from its locked project with no package cache, so an install downloads
-    # every locked artifact: the reviewed manifest's exact wheel sizes (``tts.qwen3_wheels``; the PyTorch index gives
-    # uv.lock no sizes) are the download, every time.
-    from tts import qwen3_wheels
-    try:
-        fetch = qwen3_wheels.total_bytes()
-    except Exception as exc:  # noqa: BLE001 - a manifest this build cannot vouch for: nothing can be installed from it
-        return Unit(unit_id, label, [], UNVERIFIED, note=f"the Qwen3 package manifest could not be verified ({exc})",
-                    source=source), reason
-    install = dict(download=Figure(fetch, MANIFEST),
-                   disk=Figure(rt.environment_installed_bytes(), APPROXIMATE),
-                   temp=Figure(fetch, MANIFEST),
-                   note=venv_layout.shown("the engine's locked packages, each checked by uv against the app's lock "
-                                          "(SHA-256), installed in .venv-engines\\qwen3; no package files are kept "
-                                          "afterwards"), source=source)
-    problem = rt.environment_location_problem(folder)
-    if problem:  # a link or an outside location: no install can fix that, and nothing here can vouch for it
-        return Unit(unit_id, label, [], UNVERIFIED, note=problem, source=source), reason
-    if not os.path.lexists(folder):
-        return Unit(unit_id, label, [], MISSING, **install), reason
-    if rt.is_nested(folder) and rt.environment_record(folder).get("stage") not in (rt.STAGE_CREATING,
-                                                                                    rt.STAGE_REMOVING):
-        assessment = rt.nested_assessment(folder)  # an earlier version's engine, judged by its own identity
-        if assessment.state == venv_layout.UNVERIFIED:
-            return Unit(unit_id, label, [], UNVERIFIED, note=assessment.reason, source=source), reason
-    return Unit(unit_id, label, [], DAMAGED, **install), reason
-
-
-def _qwen_model_units(selected: tuple[str, ...]) -> list[Unit]:
-    """One unit per selected Qwen3 model, from the installer's own plan (``qwen3_setup.plan_install``)."""
-    from tts import qwen3_setup
-
-    keys = tuple(proto.QWEN3_MODEL_KEYS[c] for c in selected)
-    install_plan = qwen3_setup.plan_install(keys)
-    units = []
-    for component, model in zip(selected, install_plan.models):
-        unit_id, label = f"qwen3-model:{model.key}", f"Qwen3 {model.label} model"
-        source = qwen_model_source(rt.model_spec(model.key))
-        ok, reason = rt.model_status(model.key)
-        if ok:
-            units.append(Unit(unit_id, label, [component], READY, reused=Figure(model.total_bytes, MANIFEST),
-                              source=source))
-            continue
-        if rt.marker_path(model.key).is_file():
-            units.append(Unit(unit_id, label, [component], DAMAGED, download=NOT_KNOWN, disk=NOT_KNOWN, source=source,
-                              note=reason + " A full check decides what is fetched again (at most the whole model)."))
-            continue
-        have = sum(f.size for f in model.files if f.action == "have")
-        units.append(Unit(unit_id, label, [component], MISSING, download=Figure(model.download_bytes, MANIFEST),
-                          reused=Figure(have, MANIFEST), local_copy=Figure(model.shared_bytes, MANIFEST),
-                          disk=Figure(model.download_bytes + model.shared_bytes, MANIFEST), source=source,
-                          note="shared files are linked from the other model where possible, otherwise copied"))
-    return units
 
 
 # --------------------------------------------------------------------------- #
@@ -678,20 +579,6 @@ def _estimated_units(selected: tuple[str, ...]) -> list[Unit]:
         total = assets.chatterbox_set().size(assets.CHATTERBOX_FILES)
         units.append(Unit("chatterbox-model", "Chatterbox Turbo model", [CHATTERBOX], MISSING,
                           download=Figure(total, MANIFEST), disk=Figure(total, MANIFEST), source=chatterbox_source()))
-    qwen = [c for c in (QWEN3_CUSTOMVOICE, QWEN3_BASE) if c in selected]
-    if qwen and rt.platform_supported():
-        download = rt.environment_download_bytes()
-        units.append(Unit("qwen3-engine", "Qwen3 voice engine (shared)", qwen, MISSING,
-                          download=Figure(download, APPROXIMATE), disk=Figure(rt.environment_installed_bytes(),
-                                                                                 APPROXIMATE),
-                          temp=Figure(download, APPROXIMATE), source=qwen_engine_source()))
-        shared = rt.shared_file_bytes()
-        for index, component in enumerate(qwen):
-            spec = rt.model_spec(proto.QWEN3_MODEL_KEYS[component])
-            copy = shared if index else 0  # the second model takes the shared files from the first, locally
-            units.append(Unit(f"qwen3-model:{spec.key}", f"Qwen3 {spec.label} model", [component], MISSING,
-                              download=Figure(spec.total_bytes - copy, MANIFEST), local_copy=Figure(copy, MANIFEST),
-                              disk=Figure(spec.total_bytes, MANIFEST), source=qwen_model_source(spec)))
     if OMNIVOICE in selected and ov.platform_supported():
         wheels, model = ov.wheels_total_bytes(), ov.model_total_bytes()
         units.append(Unit(OMNIVOICE_ENGINE_UNIT, OMNIVOICE_ENGINE_LABEL, [OMNIVOICE], MISSING,
@@ -738,8 +625,6 @@ class Plan:
     def total(self, name: str, unit_ids: Iterable[str]) -> Figure:
         wanted = set(unit_ids)
         figures = [getattr(u, name) for u in self.units if u.id in wanted]
-        if name == "temp" and any(u.id.startswith("qwen3-") for u in self.units if u.id in wanted):
-            figures.append(Figure(QWEN3_DISK_MARGIN_BYTES, EXACT))  # the installer's own margin, once
         if name == "temp" and any(u.id.startswith("omnivoice-") and _writes(u) for u in self.units if u.id in wanted):
             figures.append(Figure(OMNIVOICE_DISK_MARGIN_BYTES, EXACT))  # once, and only when something is written
         return proto.add_figures(figures)
@@ -768,8 +653,8 @@ def _base_packages() -> dict:
                 "own environments, installed only when chosen.")
     else:
         note = ("The app's Python packages are installed whatever is chosen here. The sizes above for each choice are "
-                "its voice engine and models on top of these packages: the Kokoro, Chatterbox Turbo, Qwen3 and "
-                "OmniVoice engines have their own environments, installed only when chosen.")
+                "its voice engine and models on top of these packages: the Kokoro, Chatterbox Turbo and OmniVoice "
+                "engines have their own environments, installed only when chosen.")
     download, installed = base_package_figures()
     return {
         "download": download.to_json(),
@@ -780,29 +665,20 @@ def _base_packages() -> dict:
 
 def _hardware(facts: Facts, context: str) -> dict:
     gpu: dict = {"probed": False, "name": None, "memory_mb": None}
-    if not engine_policy.is_offered(engine_policy.QWEN3):
-        qwen = engine_policy.not_offered_message(engine_policy.QWEN3)
-    elif not rt.platform_supported():
-        qwen = rt.platform_reason()
-    elif context == CONTEXT_MAIN and facts.probe_hardware:
+    # The bounded NVIDIA query: on Windows, in the app's environment, and only when a caller asks for it.
+    if sys.platform == "win32" and context == CONTEXT_MAIN and facts.probe_hardware:
         found = runtime_support.detect_gpu()
         gpu = {"probed": True, "name": None if found is None else found.name,
                "memory_mb": None if found is None else found.memory_mb}
-        qwen = rt.hardware_summary()
-    else:
-        qwen = ("Qwen3 runs on an NVIDIA GPU when one is found and otherwise on the CPU, much more slowly; this "
-                "computer's GPU has not been checked yet.")
     return {
         "platform": sys.platform,
         "is_64bit": facts.is_64bit,
         "python": None if context == CONTEXT_PRE_VENV else ".".join(str(p) for p in facts.python[:2]),
         "gpu": gpu,
-        "qwen3": qwen,
         "limits": MAC_LIMITS if _mac_roster() else [
             "Windows 10/11 x64 are qualification targets; other Windows builds and security policies are unproved.",
-            "Qwen3 is Windows-only and needs the app's CPython 3.12 (its packages are locked for Windows x64).",
             "Kokoro and Chatterbox need the app's CPython 3.12, 64-bit (Kokoro in its own environment).",
-            "No speed is promised: Kokoro, Chatterbox and Qwen3 also run on the CPU, more slowly.",
+            "No speed is promised: Kokoro and Chatterbox also run on the CPU, more slowly.",
             OMNIVOICE_MAC_LIMIT if ov._system() == "darwin" else
             "OmniVoice is Windows-only and needs an NVIDIA GPU; it does not run on the CPU alone.",
         ],
@@ -837,7 +713,7 @@ def _omnivoice_hardware(facts: Facts, context: str) -> str:
 def _assemble(context: str, selected: tuple[str, ...], states: dict[str, tuple[str, str]], units: list[Unit],
               facts: Facts, upper_bound: bool) -> Plan:
     merged: dict[str, Unit] = {}
-    for unit in units:  # a unit needed by two components (the Qwen3 engine) is one unit, counted once
+    for unit in units:  # a unit needed by two components is one unit, counted once
         if unit.id in merged:
             merged[unit.id].components.extend(c for c in unit.components if c not in merged[unit.id].components)
         else:
@@ -865,8 +741,6 @@ def estimate(components: Iterable[str], *, facts: Optional[Facts] = None) -> Pla
     for name in selected:
         if not engine_policy.component_offered(name):
             states[name] = _not_offered(name)
-        elif name in proto.QWEN3_MODEL_KEYS and not rt.platform_supported():
-            states[name] = (UNSUPPORTED, rt.platform_reason())
         elif name == OMNIVOICE and not ov.platform_supported():
             states[name] = (UNSUPPORTED, ov.platform_reason())
         elif not facts.is_64bit:
@@ -889,7 +763,6 @@ def plan(components: Iterable[str], *, facts: Optional[Facts] = None) -> Plan:
         if name not in offered:
             states[name] = _not_offered(name)
     local_unsupported = _local_engine_unsupported(facts)
-    references = _reference_problem() if {CHATTERBOX, QWEN3_BASE} & set(offered) else ""
 
     for name in (KOKORO, CHATTERBOX):
         if name not in offered:
@@ -909,47 +782,12 @@ def plan(components: Iterable[str], *, facts: Optional[Facts] = None) -> Plan:
         units.extend(own)
         # v0.8.2 Phases 5C/5D: each engine's packages are its own environment's, judged by its engine unit (above).
         parts = [u.state for u in own]
-        if name == CHATTERBOX and references:
-            parts.append(BAD_BUNDLE)
         if name in facts.busy:
             parts.append(proto.BUSY)
         readiness = proto.combine_readiness(parts)
-        reason = {BAD_BUNDLE: references, proto.BUSY: "another task is using it right now"}.get(readiness) \
+        reason = {proto.BUSY: "another task is using it right now"}.get(readiness) \
             or next((u.note for u in own if u.state == readiness), "")
         states[name] = (readiness, reason)
-
-    qwen = tuple(c for c in (QWEN3_CUSTOMVOICE, QWEN3_BASE) if c in offered)
-    if qwen and not rt.platform_supported():
-        for name in qwen:
-            states[name] = (UNSUPPORTED, rt.platform_reason())
-    elif qwen:
-        engine, engine_reason = _qwen_engine_unit()
-        engine.components = list(qwen)
-        units.append(engine)
-        try:
-            models = _qwen_model_units(qwen)
-        except rt.Qwen3Unavailable as exc:
-            models = [Unit(f"qwen3-model:{proto.QWEN3_MODEL_KEYS[c]}", f"Qwen3 {proto.LABELS[c]} model", [c],
-                           UNVERIFIED, note=str(exc)) for c in qwen]
-        units.extend(models)
-        bundle_ok, bundle_reason = rt.bundle_status() if QWEN3_BASE in qwen else (True, "")
-        for name, model in zip(qwen, models):
-            parts = [engine.state, model.state]
-            bad = (bundle_reason if not bundle_ok else references) if name == QWEN3_BASE else ""
-            if bad:
-                parts.append(BAD_BUNDLE)
-            if name in facts.busy:
-                parts.append(proto.BUSY)
-            readiness = proto.combine_readiness(parts)
-            if readiness == BAD_BUNDLE:
-                reason = bad
-            elif readiness == proto.BUSY:
-                reason = "another task is using it right now"
-            elif readiness == engine.state and readiness != READY:
-                reason = engine_reason or engine.note
-            else:
-                reason = model.note
-            states[name] = (readiness, reason)
 
     if OMNIVOICE in offered:
         states[OMNIVOICE], own = _omnivoice_plan(facts)

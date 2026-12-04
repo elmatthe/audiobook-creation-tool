@@ -8,7 +8,7 @@ runner's own before-and-after digest of the real ``files/runtime-data`` holds ev
   * ``setup.first-run-refuses-a-folder-too-deep``: the real first-run window with the real ``run_setup``. The copy sits in a folder
     whose path is too long for Windows, which is the product's own reason to refuse, so the failure is real and nothing is scripted:
     Begin Setup, the native "Setup did not complete" box, Open log folder, Close, exit status 1, and nothing installed.
-  * ``setup.first-run-choices-and-cancel``: the five voice choices as the window really shows them (OmniVoice the fifth since v0.8.0),
+  * ``setup.first-run-choices-and-cancel``: the three voice choices as the window really shows them (OmniVoice the last since v0.8.0),
     a choice changed by a real click, the window at its smallest size, then Cancel: exit status 2 and nothing created.
   * ``setup.clear-downloaded-data``: Preferences, the real dialog and its confirmation by real clicks; the application closes itself;
     the real helper process deletes exactly what was ticked, in the copy; the next launch shows the result once.
@@ -42,11 +42,10 @@ SETUP_LAUNCHER = GATE_DIR / "adapters" / "windows" / "setup_launcher.py"
 MACOS_SETUP_LAUNCHER = GATE_DIR / "adapters" / "macos" / "setup_launcher.py"
 ROOT_FILES = ("config.toml", "README.md", "Setup_and_Run-audiobook-creation-tool.bat")
 SETUP_TITLE = "Audiobook Creation Tool — Setup"
-#: The first-run window's five choices, in order, with the defaults the owner approved: Kokoro on, the rest off. OmniVoice is the
-#: fifth (v0.8.0), off. Kept here on purpose, not read from bootstrap: this is what the window must show, checked against what it does.
+#: The first-run window's three choices, in order, with the defaults the owner approved: Kokoro on, the rest off. OmniVoice is the
+#: last (v0.8.0), off; the two Qwen3 choices were removed in v0.9.0 P01-C. Kept here on purpose, not read from bootstrap: this is what the window must show, checked against what it does.
 #: (The path limits, by contrast, come from the copy's own bootstrap.app_path_limits() through the launcher's record.)
-CHOICES = (("Kokoro voices", True), ("Chatterbox Turbo voices", False), ("Qwen3 CustomVoice voices (Aiden, Ryan)", False),
-           ("Qwen3 Cloned Voices (six bundled voices)", False), ("OmniVoice — Six Cloned Voices", False))
+CHOICES = (("Kokoro voices", True), ("Chatterbox Turbo voices", False), ("OmniVoice — Six Cloned Voices", False))
 
 
 def windows_units(path: Path) -> int:
@@ -182,7 +181,7 @@ def first_run_refusal(context: Context) -> None:
 
     report.equal("the window is the setup window", session.client.call("window")["title"], SETUP_TITLE)
     boxes = shown(session, cls="TCheckbutton")
-    report.check("the five voice choices, in order", len(boxes) == len(CHOICES) and all(box["text"].startswith(label)
+    report.check("the three voice choices, in order", len(boxes) == len(CHOICES) and all(box["text"].startswith(label)
                                                                                        for box, (label, _default) in zip(boxes, CHOICES)),
                  [box["text"] for box in boxes])
     session.screenshot("first-run-intro")
@@ -225,7 +224,7 @@ def first_run_refusal(context: Context) -> None:
 
 
 @scenario("setup.first-run-choices-and-cancel", tool="setup", layers=("native", "visual"), tier="geometry", budget=240,
-          summary="The real first-run window's five voice choices and their defaults, one changed by a real click, every control on screen "
+          summary="The real first-run window's three voice choices and their defaults, one changed by a real click, every control on screen "
                   "at the window's smallest size, then Cancel: exit status 2 and nothing created")
 def first_run_cancel(context: Context) -> None:
     if sys.platform == "darwin":
@@ -240,7 +239,7 @@ def first_run_cancel(context: Context) -> None:
         return [(box["text"], bool(box.get("selected"))) for box in shown(session, cls="TCheckbutton")]
 
     found = choices()
-    report.equal("five choices", len(found), len(CHOICES))
+    report.equal("three choices", len(found), len(CHOICES))
     for (label, default), (text, selected) in zip(CHOICES, found):
         report.check(f"{label}: offered with its approved default ({'on' if default else 'off'})",
                      text.startswith(label) and selected is default, (text, selected))
@@ -252,7 +251,7 @@ def first_run_cancel(context: Context) -> None:
     click(session, one(session, "TCheckbutton", CHOICES[0][0], prefix=True))
     wait_until(lambda: choices()[0][1] is False, 5, "the Kokoro choice to be cleared")
     report.equal("a real click changes one choice and no other", [selected for _text, selected in choices()],
-                 [False, True, False, False, False])
+                 [False, True, False])
 
     for size in ((660, 600), (760, 680)):
         native.resize_client(session.hwnd, *size)
@@ -550,7 +549,7 @@ def clear_downloaded_data_macos(context: Context) -> None:
     pinned = [name for name in seeded if name.startswith(cleanup_journey.VOLATILE_PREFIXES)]
     outcome = cleanup_journey.outcome_problems(before, after, pinned=pinned)
     report.check("only the ticked items were removed: every other entry is byte-identical", not outcome, outcome[:6])
-    report.equal("the helper held this copy's own engine lease: exactly its five empty locks appeared, in the copy",
+    report.equal("the helper held this copy's own engine lease: exactly its three empty locks appeared, in the copy",
                  sorted(name for name in set(after) - set(before) if name in cleanup_journey.LEASE_LOCKS
                         and after[name] == cleanup_journey.EMPTY_FILE), sorted(cleanup_journey.LEASE_LOCKS))
     report.check("the environment folder is gone, with its links (removed as links)", not (copy / ".venv").exists()

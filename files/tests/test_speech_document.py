@@ -3,7 +3,9 @@
 ``REFERENCE_*`` below are verbatim copies of the loops that lived inside ``kokoro_file_to_mp3``, ``chatterbox_file_to_mp3``
 and ``qwen3_synth.prepare_text`` before A1. Equivalence is proven against them on the quality corpus, on hand-picked edge
 cases and on a seeded randomized generator of headers, headings, blank lines and Unicode. The engine-specific differences
-(Qwen3's heading-as-paragraph, Edge folder's untouched text) are pinned as differences, not unified.
+(the heading-as-paragraph structure, first Qwen3-TTS's and OmniVoice's since v0.8.0; Edge folder's untouched text) are
+pinned as differences, not unified. Qwen3-TTS itself went in v0.9.0 P01-C; its reference loop stays as the pin of the
+structure the OmniVoice route still uses.
 """
 
 from __future__ import annotations
@@ -14,10 +16,10 @@ from pathlib import Path
 
 import pytest
 
-from tts import qwen3_synth
 from tts.speech import document
 from tts.speech.document import (HEADING_PARAGRAPH_STRUCTURE, LOCAL_ENGINE_STRUCTURE, RAW_STRUCTURE, StructureOptions,
                                  load_speech_text, parse_structure, read_source_text)
+from tts.speech.pipeline import prepare
 
 SPEECH_DIR = Path(document.__file__).parent
 
@@ -36,8 +38,8 @@ def reference_local(raw_text: str) -> str:
     return "\n".join(content_lines).strip()
 
 
-def reference_qwen3(raw_text: str) -> str:
-    """Qwen3 ``prepare_text``, as it was."""
+def reference_heading_paragraph(raw_text: str) -> str:
+    """Qwen3-TTS's ``prepare_text``, as it was: the heading-as-paragraph structure the OmniVoice route uses."""
     lines: list[str] = []
     for line in raw_text.splitlines():
         stripped = line.strip()
@@ -114,8 +116,9 @@ def test_local_engine_structure_is_byte_identical_to_the_old_kokoro_and_chatterb
 @pytest.mark.parametrize("index", range(len(ALL_TEXTS)))
 def test_heading_paragraph_structure_is_byte_identical_to_the_old_qwen3_prepare_text(index):
     raw = ALL_TEXTS[index]
-    assert parse_structure(raw, HEADING_PARAGRAPH_STRUCTURE).text == reference_qwen3(raw)
-    assert qwen3_synth.prepare_text(raw) == reference_qwen3(raw)  # the engine's public function is unchanged
+    assert parse_structure(raw, HEADING_PARAGRAPH_STRUCTURE).text == reference_heading_paragraph(raw)
+    # The route that uses it (OmniVoice; Qwen3-TTS's was removed in v0.9.0) reads exactly that with preparation off.
+    assert prepare(raw, None, "omnivoice").text == reference_heading_paragraph(raw)
 
 
 @pytest.mark.parametrize("index", range(len(ALL_TEXTS)))
@@ -162,7 +165,7 @@ def test_blocks_keep_what_was_a_header_a_heading_and_body():
     assert doc.text == "Chapter\nIt rained."
 
 
-def test_only_qwen3_makes_a_heading_a_paragraph_of_its_own():
+def test_only_the_heading_paragraph_structure_makes_a_heading_a_paragraph_of_its_own():
     raw = "# Chapter\nIt rained.\n"
     assert parse_structure(raw, LOCAL_ENGINE_STRUCTURE).text == "Chapter\nIt rained."
     assert parse_structure(raw, HEADING_PARAGRAPH_STRUCTURE).text == "Chapter\n\nIt rained."
@@ -194,7 +197,7 @@ def test_blank_lines_and_paragraph_spacing_are_preserved_inside_the_text():
 # --------------------------------------------------------------------------- #
 def test_the_engines_no_longer_carry_a_private_copy_of_the_marker_loop():
     tts_dir = SPEECH_DIR.parent
-    for name in ("kokoro_synth.py", "chatterbox_synth.py", "qwen3_synth.py", "local_synthesis.py"):
+    for name in ("kokoro_synth.py", "chatterbox_synth.py", "omnivoice_synth.py", "local_synthesis.py"):
         tree = ast.parse((tts_dir / name).read_text(encoding="utf-8"))
         offenders = [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
                      and n.func.attr == "startswith" and n.args and isinstance(n.args[0], ast.Constant)

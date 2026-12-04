@@ -27,7 +27,6 @@ import soundfile as sf
 from shared.cancellation import ConversionCancelled
 from tts import omnivoice_runtime as ov
 from tts import omnivoice_synth as osy
-from tts import qwen3_runtime as rt
 from tts import runtime_support
 from tts.speech import pipeline
 from tts.speech.pipeline import OFF, SETTING_V1, build_snapshot
@@ -198,11 +197,12 @@ def test_the_worker_is_conditioned_on_the_voices_own_whole_recording_and_its_own
     assert job["reference"] == {"wav": str(ov.reference_path(voice)), "wav_sha256": voice.reference_sha256,
                                 "frames": 320414, "sample_rate": 44100, "max_frames": 10 * 44100}
     assert job["_reference_sha256"] == voice.reference_sha256, "the worker read exactly the approved bytes"
-    assert Path(job["reference"]["wav"]).parent.name == "OmniVoice", "never the Chatterbox or Qwen3 recording"
+    assert Path(job["reference"]["wav"]).parent.name == "OmniVoice", "never another engine's (Chatterbox) recording"
     assert "excerpt" not in job and not any("excerpt" in line for line in fake.logs), "no second crop, no copy"
     assert job["ref_text"] == spec.text == ("Vice Chancellor Cloud Legan Barth, his direct superior, the Lord "
                                             "Chancellor Marquess Joric Reclentos")
-    assert not rt.load_bundle()["Female-2"].startswith(job["ref_text"]), "its own text, not the Qwen3 transcript"
+    # (Until v0.9.0 P01-C this also proved the text was not the Qwen3 full-length transcript of the same recording; that
+    # bundle was removed with the engine, and the exact own-text equality above is what still holds the invariant.)
     key, identity = ov.prompt_identity(spec, model_revision=ov.load_manifest()["model"]["revision"],
                                        omnivoice_version="0.2.1", preprocess_prompt=True, dtype="float16")
     assert job["prompt_cache"]["key"] == key and job["prompt_cache"]["identity"] == identity

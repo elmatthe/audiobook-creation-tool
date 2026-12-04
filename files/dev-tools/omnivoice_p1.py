@@ -24,6 +24,11 @@ Superseded location (owner decision 2026-11-13, unified ``.venv`` layout): the a
 at ``.venv/engines/omnivoice``, built by the production installer (``tts.omnivoice_setup``), and the app never uses,
 adopts or repairs a ``.venv-omnivoice`` beside ``.venv``. This tool is kept unchanged as the Phase 1 qualification
 record: it still names the sibling it qualified, which the app only ever sets aside.
+
+v0.9.0 P01-C: the Phase 1 proof cloned one of the six Qwen3-TTS clone recordings (``Male-1``) against its approved
+full-length transcript; both were removed with Qwen3-TTS, so ``excerpt`` and ``prove`` now refuse (``PROOF_RETIRED``) and the
+recorded Phase 1 evidence stands as it was. ``plan``, ``fetch``, ``create-env`` and ``verify-env`` are unchanged, and the
+protected-state fingerprints no longer name the removed Qwen3-TTS environments, transcripts or lock.
 """
 
 from __future__ import annotations
@@ -52,7 +57,6 @@ if str(REPO_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from shared import venv_layout  # noqa: E402
-from tts import qwen3_runtime as rt  # noqa: E402
 from tts import runtime_support
 
 MANIFEST_PATH = HERE / "omnivoice_p1_manifest.json"
@@ -588,7 +592,7 @@ def verify_env(manifest: dict, layout: Layout, evidence: Path, *, out: Callable[
     pins = parse_lock(LOCK_PATH.read_text(encoding="utf-8"))
     difference = lock_difference(installed_distributions(python, env), pins)
     # Smart App Control refuses the first load of each new unsigned native file while it evaluates it, then allows it
-    # (the app's own engine probes retry the same way: tts.qwen3_setup.APPLICATION_CONTROL_ATTEMPTS). Only that refusal
+    # (the app's own engine probes retry the same way: tts.omnivoice_setup.APPLICATION_CONTROL_ATTEMPTS). Only that refusal
     # is retried; every attempt's report is kept.
     attempts = []
     for attempt in range(1, APPLICATION_CONTROL_ATTEMPTS + 1):
@@ -678,6 +682,11 @@ def transcript_problem(text: str) -> Optional[str]:
     return None
 
 
+def text_sha256(text: str) -> str:
+    """The SHA-256 of a transcript's UTF-8 text (the rule the app's clone transcripts were pinned with)."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def validate_excerpt_transcript(full_text: str, excerpt_text: str, excerpt_sha256: Optional[str] = None) -> None:
     """Refuse an excerpt transcript that is not the approved full transcript's own opening words.
 
@@ -689,7 +698,7 @@ def validate_excerpt_transcript(full_text: str, excerpt_text: str, excerpt_sha25
     problem = transcript_problem(excerpt_text)
     if problem:
         raise Phase1Error(f"the excerpt transcript is unusable: {problem}")
-    if excerpt_sha256 is not None and rt.transcript_sha256(excerpt_text) != excerpt_sha256:
+    if excerpt_sha256 is not None and text_sha256(excerpt_text) != excerpt_sha256:
         raise Phase1Error("the excerpt transcript does not match its recorded SHA-256")
     full, words = full_text.split(), excerpt_text.split()
     if len(words) >= len(full):
@@ -717,17 +726,17 @@ def prompt_identity(*, excerpt: dict, transcript_sha256: str, model: dict, omniv
     return key, fields
 
 
+PROOF_RETIRED = ("the Phase 1 proof used the Qwen3-TTS clone recordings and their approved full-length transcripts, which "
+                 "were removed with Qwen3-TTS in v0.9.0; the proof cannot be run again (its recorded evidence stands). "
+                 "OmniVoice is qualified by the production installer and its own tests.")
+
+
 def canonical_reference(reference_id: str) -> dict:
-    """The registered recording and the approved full-length transcript of one clone, verified against each other."""
-    voice = rt.get_voice("qwen3-" + reference_id.lower())
-    if voice.kind != rt.KIND_CLONE or voice.reference_name != reference_id:
-        raise Phase1Error(f"{reference_id} is not one of the six canonical clone references")
-    path = rt.reference_path(voice)
-    if runtime_support.sha256_file(path) != voice.reference_sha256:
-        raise Phase1Error(f"{path.name} is not the registered recording (SHA-256 differs)")
-    full = rt.load_bundle()[reference_id]
-    return {"reference_id": reference_id, "path": path, "wav_sha256": voice.reference_sha256, "full_text": full,
-            "full_text_sha256": rt.transcript_sha256(full)}
+    """Was: the registered Qwen3-TTS clone recording and its approved full-length transcript, verified against each other.
+
+    Both left the repository with Qwen3-TTS (v0.9.0 P01-C), so there is nothing to verify against: always refused.
+    """
+    raise Phase1Error(f"{reference_id}: {PROOF_RETIRED}")
 
 
 # --------------------------------------------------------------------------- #
@@ -852,8 +861,8 @@ def audible_problems(facts: dict) -> list[str]:
 
 
 def protected_state(root: Path) -> dict:
-    """Fingerprints of what Phase 1 must never change: the app's and the Qwen3 environments, the six recordings, the
-    full-length transcripts and the two existing dependency locks."""
+    """Fingerprints of what Phase 1 must never change: the app's environment, the bundled clone recordings and the app's
+    dependency lock. (The Qwen3-TTS environments, transcripts and lock it also covered were removed in v0.9.0 P01-C.)"""
     def fingerprint(env: Path) -> Optional[dict]:
         cfg = env / "pyvenv.cfg"
         if not cfg.is_file():
@@ -867,14 +876,11 @@ def protected_state(root: Path) -> dict:
 
     refs = root / "files" / "Cloned-Voice-Uploads"
     return {
-        ".venv": fingerprint(root / ".venv"), ".venv/engines/qwen3": fingerprint(root / ".venv" / "engines" / "qwen3"),
-        ".venv-qwen3": fingerprint(root / ".venv-qwen3"),
+        ".venv": fingerprint(root / ".venv"),
         # v0.8.0 reference correction: every engine's own recordings, in their engine folders (Phase 1 ran when the six
         # shared WAVs sat at this folder's root; its recorded evidence is unchanged).
         "references": {p.relative_to(refs).as_posix(): runtime_support.sha256_file(p) for p in sorted(refs.rglob("*.wav"))},
-        "bundled_transcripts": runtime_support.sha256_file(root / "scripts" / "tts" / "data" / "bundled_clone_transcripts.json"),
-        "requirements": {name: runtime_support.sha256_file(root / "scripts" / name)
-                         for name in ("requirements.txt", "qwen3-requirements.txt")},
+        "requirements": {name: runtime_support.sha256_file(root / "scripts" / name) for name in ("requirements.txt",)},
     }
 
 
@@ -892,6 +898,8 @@ def prove(manifest: dict, layout: Layout, evidence: Path, *, timeout_s: float = 
           out: Callable[[str], None] = print) -> dict:
     """One real 10-second clone, offline, end to end; the report says PASS only if every check holds."""
     require_valid_manifest(manifest)
+    proof = proof_settings(manifest)
+    reference = canonical_reference(proof["reference_id"])  # refused since v0.9.0, before anything is written
     evidence.mkdir(parents=True, exist_ok=False)
     before = protected_state(layout.root)
     assessment = environment_assessment(layout)
@@ -902,8 +910,6 @@ def prove(manifest: dict, layout: Layout, evidence: Path, *, timeout_s: float = 
     if not models["ready"]:
         wrong = {rel: s for rel, s in models["files"].items() if s[0] != READY}
         raise Phase1Error(f"the model snapshot is NOT READY: {wrong or 'no audio_tokenizer folder'}")
-    proof = proof_settings(manifest)
-    reference = canonical_reference(proof["reference_id"])
     validate_excerpt_transcript(reference["full_text"], proof["excerpt_transcript"], proof["excerpt_transcript_sha256"])
     excerpt = derive_excerpt(reference["path"], evidence / "excerpt.wav", end_frame=proof["crop_end_frame"])
     key, identity = prompt_identity(excerpt=excerpt, transcript_sha256=proof["excerpt_transcript_sha256"],

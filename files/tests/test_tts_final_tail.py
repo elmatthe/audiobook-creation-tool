@@ -5,7 +5,7 @@ pacing *between* rendered content unchanged, and no final phoneme, breath, decay
 
 Every route is driven through its real production boundary with synthetic PCM, offline and deterministically:
 
-* the GUI's own engine converters (``convert_with_kokoro`` / ``_chatterbox`` / ``_qwen3`` / ``_edge_engine``) with
+* the GUI's own engine converters (``convert_with_kokoro`` / ``_chatterbox`` / ``_omnivoice`` / ``_edge_engine``) with
   the timing values the panel freezes from the voice registry;
 * the Edge folder worker exactly as the panel calls it (``batch_convert.convert_single_pdf``);
 * the shipped voice-sample helper (``generate_voice_samples._synthesize_for_voice``), the engines' own defaults
@@ -13,8 +13,9 @@ Every route is driven through its real production boundary with synthetic PCM, o
 
 Only the model or network call is replaced. The PCM is captured at the last in-process hand-off to the one final
 MP3 encode (pydub's ``export`` for Kokoro, Chatterbox and both Edge routes; the documented ``encoder`` seam for
-Qwen3), so prefixes and internal gaps are compared sample for sample. Two tests also decode a real encode with the
-pinned FFmpeg.
+OmniVoice), so prefixes and internal gaps are compared sample for sample. (Until v0.9.0 P01-C the worker-process engine
+driven here was Qwen3-TTS; OmniVoice shares its worker contract and its one publication, ``local_synthesis``.) Two
+tests also decode a real encode with the pinned FFmpeg.
 
 The trailing-silence measurement is this module's own oracle, not production code: 10 ms windows, every channel
 separately, a window counts as sound when its RMS **or** its peak reaches -60 dBFS, and the latest channel wins. The
@@ -37,7 +38,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-#: macOS P4C: this suite tests every local engine, Chatterbox and Qwen3 included, as Windows offers it; on a Mac it runs through the engine policy's
+#: macOS P4C: this suite tests every local engine, Chatterbox included, as Windows offers it; on a Mac it runs through the engine policy's
 #: platform seam (conftest ``windows_engine_policy``), never as Windows-native evidence. A Mac's own roster
 #: and refusals are pinned in test_engine_policy.py.
 pytestmark = pytest.mark.usefixtures("windows_engine_policy")
@@ -301,7 +302,7 @@ def _frozen_params(voice_id: str, run_directory: Path | None = None) -> dict:
 # --------------------------------------------------------------------------- #
 # Local-engine harness (the model call is the only thing replaced)
 # --------------------------------------------------------------------------- #
-LOCAL_VOICES = {"kokoro": "af_heart", "chatterbox": "chatterbox-male-1", "qwen3": "qwen3-aiden"}
+LOCAL_VOICES = {"kokoro": "af_heart", "chatterbox": "chatterbox-male-1", "omnivoice": "omnivoice-female-1"}
 
 
 @pytest.fixture
@@ -309,11 +310,11 @@ def local_engine(monkeypatch, tmp_path, mp3_encodes, chatterbox_in_process_worke
     import tts.chatterbox_synth as cbx
     import tts.kokoro_synth as ks
     from tts import epub2tts_gui as gui
-    from tts import qwen3_runtime as rt
-    from tts import qwen3_synth as qs
+    from tts import omnivoice_runtime as ov
+    from tts import omnivoice_synth as osy
 
     pending: list[np.ndarray] = []
-    qwen_encodes: list = []
+    worker_encodes: list = []
     state = {"rendered": 0, "worker_done": False, "fail_worker": False}
 
     def take() -> np.ndarray:
@@ -342,51 +343,48 @@ def local_engine(monkeypatch, tmp_path, mp3_encodes, chatterbox_in_process_worke
     monkeypatch.setattr(cbx, "load_conditionals", lambda model, voice_id, log=print, device=None: None)
     monkeypatch.setattr(cbx, "_synthesize_chunk", lambda model, chunk, cancel_check=None, log=print: take())
 
-    # Qwen3: the worker process writes chunk WAVs where the real one does; the real collector reads them back.
-    monkeypatch.setattr(rt, "runtime_dir", lambda: tmp_path / "qwen-runtime")
+    # OmniVoice: the worker process writes chunk WAVs where the real one does; the real collector reads them back. The
+    # voice's own recording and the engine manifest are the shipped ones (read, never written); runtime state is here.
+    monkeypatch.setattr(ov, "runtime_dir", lambda: tmp_path / "omnivoice-runtime")
 
     def run_worker(job, job_dir, *, on_chunk=None, **_kw):
         if state["fail_worker"]:
-            return qs.WorkerRun(terminal={"event": "failed", "stage": "generate", "index": 0,
-                                          "message": "synthetic failure", "oom": False},
-                                chunk_events=[], loaded={}, returncode=2)
-        out = Path(job_dir) / "chunks"
+            return osy.WorkerRun(terminal={"event": "failed", "stage": "generate", "index": 0,
+                                           "message": "synthetic failure", "oom": False},
+                                 chunk_events=[], loaded={}, returncode=2)
+        out = Path(job["out_dir"])
         out.mkdir(parents=True, exist_ok=True)
         events = []
-        for i, _chunk in enumerate(job["chunks"]):
-            name = f"chunk-{i + 1:04d}.wav"
-            sf.write(str(out / name), take(), RATE, subtype="FLOAT")
-            events.append({"event": "chunk", "index": i, "wav": name, "sample_rate": RATE})
+        for chunk in job["chunks"]:
+            name = f"chunk-{chunk['index'] + 1:04d}.wav"
+            audio = take()
+            sf.write(str(out / name), audio, RATE, subtype="FLOAT")
+            event = {"event": "chunk", "index": chunk["index"], "wav": name, "sample_rate": RATE,
+                     "audio_s": round(len(audio) / RATE, 3), "gen_s": 0.01}
+            events.append(event)
             if on_chunk is not None:
-                on_chunk(i + 1, len(job["chunks"]))
+                on_chunk(event)
         state["worker_done"] = True
-        return qs.WorkerRun(terminal={"event": "done"}, chunk_events=events, loaded={}, returncode=0)
+        return osy.WorkerRun(terminal={"event": "done"}, chunk_events=events, loaded={}, returncode=0)
 
     def encoder(wav, mp3, bitrate, *, work_dir, cancel_check=None):
         data, rate = sf.read(str(wav), dtype="int16", always_2d=True)
-        qwen_encodes.append(SimpleNamespace(pcm=data, rate=rate, kwargs={"bitrate": bitrate}))
+        worker_encodes.append(SimpleNamespace(pcm=data, rate=rate, kwargs={"bitrate": bitrate}))
         Path(mp3).write_bytes(b"ID3 placeholder")
 
-    def snapshot(voice, job_dir):  # the bundled recording itself is never read here
-        path = Path(job_dir) / "reference.wav"
-        sf.write(str(path), _tone(0.5), RATE)
-        return path
-
-    monkeypatch.setattr(qs, "run_worker", run_worker)
-    monkeypatch.setattr(qs, "snapshot_reference", snapshot)
-    monkeypatch.setattr(rt, "load_transcript",
-                        lambda voice_id, **_k: rt.Transcript(ok=True, text="Synthetic reference words.", reason=""))
-    defaults = qs.qwen3_file_to_mp3.__kwdefaults__  # the existing offline seams, applied for every caller
+    monkeypatch.setattr(osy, "run_worker", run_worker)
+    defaults = osy.omnivoice_file_to_mp3.__kwdefaults__  # the existing offline seams, applied for every caller
     monkeypatch.setitem(defaults, "availability", lambda v: (True, "ok"))
     monkeypatch.setitem(defaults, "python", Path(sys.executable))
     monkeypatch.setitem(defaults, "script", tmp_path / "unused-worker.py")
-    monkeypatch.setitem(defaults, "jobs_root", tmp_path / "qwen-jobs")
+    monkeypatch.setitem(defaults, "jobs_root", tmp_path / "omnivoice-jobs")
+    monkeypatch.setitem(defaults, "prompts_root", tmp_path / "omnivoice-prompts")
     monkeypatch.setitem(defaults, "env", {})
     monkeypatch.setitem(defaults, "encoder", encoder)
 
-    splitters = {"kokoro": ks.split_into_chunks, "chatterbox": cbx.split_for_chatterbox, "qwen3": qs.plan_chunks}
+    splitters = {"kokoro": ks.split_into_chunks, "chatterbox": cbx.split_for_chatterbox, "omnivoice": osy.plan_chunks}
     converters = {"kokoro": gui.convert_with_kokoro, "chatterbox": gui.convert_with_chatterbox,
-                  "qwen3": gui.convert_with_qwen3}
+                  "omnivoice": gui.convert_with_omnivoice}
 
     class Harness:
         encodes = mp3_encodes
@@ -407,11 +405,11 @@ def local_engine(monkeypatch, tmp_path, mp3_encodes, chatterbox_in_process_worke
 
         @staticmethod
         def encode_for(engine: str) -> SimpleNamespace:
-            return _only_encode(qwen_encodes if engine == "qwen3" else mp3_encodes)
+            return _only_encode(worker_encodes if engine == "omnivoice" else mp3_encodes)
 
         @staticmethod
         def any_encode() -> bool:
-            return bool(mp3_encodes or qwen_encodes)
+            return bool(mp3_encodes or worker_encodes)
 
         state_ = state
 
@@ -502,7 +500,7 @@ def test_the_final_encode_is_gapless_so_codec_padding_cannot_spend_the_budget(tm
     "edge",  # P01C fixed the Edge routes; with P01B's local engines no ACT070 marker is left
     "kokoro",
     "chatterbox",
-    "qwen3",
+    "omnivoice",
 ])
 def test_no_registry_voice_carries_a_closing_pause(backend):
     from tts import voice_registry as vr
@@ -544,14 +542,14 @@ _LOCAL_TAIL_CASES = (
                "quiet_fricative", "breath", "transient", "reverb")]
     + [pytest.param("chatterbox", c, id=f"chatterbox-{c}")
        for c in ("single", "multiple", "skipped_final", "natural_tail")]
-    + [pytest.param("qwen3", c, id=f"qwen3-{c}")
+    + [pytest.param("omnivoice", c, id=f"omnivoice-{c}")
        for c in ("single", "multiple", "clone", "natural_tail")]
 )
 
 
 @pytest.mark.parametrize("engine, case", _LOCAL_TAIL_CASES)
 def test_a_local_engine_ends_without_a_closing_pause(local_engine, engine, case):
-    voice = "qwen3-male-2" if case == "clone" else None
+    voice = "omnivoice-male-2" if case == "clone" else None  # another voice of the same engine
     params = _frozen_params(voice or LOCAL_VOICES[engine])
     renders, expected, exact = _local_case(engine, case, int(params["paragraph_pause"]))
     out, rate, _params, _cap = local_engine.run(engine, renders, voice_id=voice)
@@ -561,7 +559,7 @@ def test_a_local_engine_ends_without_a_closing_pause(local_engine, engine, case)
     _assert_bounded_tail(out, rate, f"{engine}-{case}")
 
 
-@pytest.mark.parametrize("engine", ["kokoro", "chatterbox", "qwen3"])
+@pytest.mark.parametrize("engine", ["kokoro", "chatterbox", "omnivoice"])
 @pytest.mark.parametrize("sound", SOUNDS)
 def test_a_local_engine_keeps_every_final_sound_and_internal_pause(local_engine, engine, sound):
     """Passes today; a trimmer that cuts a quiet ending or an internal pause must fail here."""
@@ -573,7 +571,7 @@ def test_a_local_engine_keeps_every_final_sound_and_internal_pause(local_engine,
     assert capture.kwargs.get("bitrate") == params["bitrate"]  # the run's own bitrate reaches the one encode
 
 
-@pytest.mark.parametrize("engine", ["kokoro", "chatterbox", "qwen3"])
+@pytest.mark.parametrize("engine", ["kokoro", "chatterbox", "omnivoice"])
 def test_a_local_engine_keeps_the_exact_pause_between_rendered_chunks(local_engine, engine):
     params = _frozen_params(LOCAL_VOICES[engine])
     renders, expected, _exact = _local_case(engine, "multiple", int(params["paragraph_pause"]))
@@ -591,12 +589,12 @@ def test_a_local_engine_with_no_rendered_audio_publishes_nothing(local_engine, e
     assert not local_engine.any_encode() and not local_engine.destination().exists()
 
 
-def test_a_failed_qwen3_worker_publishes_nothing(local_engine):
-    from tts import qwen3_synth as qs
+def test_a_failed_worker_engine_publishes_nothing(local_engine):
+    from tts import omnivoice_synth as osy
 
     local_engine.state_["fail_worker"] = True
-    with pytest.raises(qs.Qwen3Failed):
-        local_engine.run("qwen3", [_tone(0.5)])
+    with pytest.raises(osy.OmniVoiceFailed):
+        local_engine.run("omnivoice", [_tone(0.5)])
     assert not local_engine.any_encode() and not local_engine.destination().exists()
 
 
@@ -608,11 +606,12 @@ def test_cancelling_before_the_final_chunk_publishes_nothing(local_engine, engin
     assert not local_engine.any_encode() and not local_engine.destination().exists()
 
 
-def test_cancelling_a_finished_qwen3_run_leaves_the_existing_file_untouched(local_engine):
+def test_cancelling_a_finished_worker_engine_run_leaves_the_existing_file_untouched(local_engine):
     destination = local_engine.destination()
     destination.write_bytes(b"OLD GOOD FILE")
     with pytest.raises(ConversionCancelled):
-        local_engine.run("qwen3", [_tone(0.5)], cancel_check=lambda: local_engine.state_["worker_done"], overwrite=True)
+        local_engine.run("omnivoice", [_tone(0.5)], cancel_check=lambda: local_engine.state_["worker_done"],
+                         overwrite=True)
     assert destination.read_bytes() == b"OLD GOOD FILE" and not local_engine.any_encode()
 
 
@@ -655,7 +654,7 @@ def test_the_sample_helpers_kokoro_route_adds_nothing(local_engine):
 
 @pytest.mark.parametrize("voice_id, chunks", [
     pytest.param("chatterbox-female-1", 2, id="chatterbox_long_text"),
-    pytest.param("qwen3-ryan", 1, id="qwen3"),
+    pytest.param("omnivoice-female-2", 1, id="omnivoice"),
 ])
 def test_the_sample_helpers_local_routes_add_no_closing_pause(local_engine, voice_id, chunks):
     """``generate_voice_samples`` calls the file converters with their own defaults (3000 ms end at v0.6.6)."""
@@ -1120,7 +1119,7 @@ def test_a_short_natural_tail_is_left_exactly_as_it_is():
 
 
 # The decoded ending of the published "Lighthouse Test-Qwen3 - Aiden.mp3" (independent review 2026-10-31, identical on
-# four runs): RMS dBFS of its last 30 windows of 10 ms. Speech, a fast decay into the /p/ closure of "lamp", then the
+# four runs; a historical recording of a voice removed in v0.9.0 P01-C, kept as the shape of an abrupt ending): RMS dBFS of its last 30 windows of 10 ms. Speech, a fast decay into the /p/ closure of "lamp", then the
 # release burst -- cut by the end of the file at -44 dBFS.
 AIDEN_ENDING_DBFS = (-18.8, -20.4, -18.1, -19.6, -19.0, -19.7, -19.3, -19.1, -19.1, -18.9, -18.9, -19.0, -19.2, -19.7,
                      -20.3, -21.9, -20.0, -21.5, -23.6, -23.1, -24.4, -25.7, -30.6, -36.5, -42.3, -49.2, -51.3, -36.3,
@@ -1151,8 +1150,8 @@ def test_the_aiden_ending_is_flagged_for_listening_and_left_exactly_as_it_is():
 
 @pytest.mark.parametrize("silence_ms, abrupt", [(0, True), (5, True), (12, False), (50, False), (290, False)])
 def test_only_sound_that_reaches_the_last_window_counts_as_an_abrupt_ending(silence_ms, abrupt):
-    """Qwen3 Ryan and the clones end after 50-290 ms of quiet: natural, not flagged. Sound within one window of the
-    end of the file is."""
+    """Natural endings (measured on the former Qwen3 voices) come after 50-290 ms of quiet: not flagged. Sound within
+    one window of the end of the file is."""
     from tts import audio_tail
 
     pcm = np.concatenate([_tone(1.0), _zeros(silence_ms / 1000)])
@@ -1172,7 +1171,7 @@ def test_a_shortened_tail_is_never_abrupt():
 def test_every_route_logs_the_tail_summary_so_an_abrupt_ending_reaches_the_run_log():
     """The flag is only useful where the person sees it: each engine's final encode logs ``summary()``."""
     tts_dir = Path(__file__).resolve().parents[2] / "scripts" / "tts"
-    # v0.9.0 P01-B: the Qwen3 and OmniVoice final encode is the shared local_synthesis.publish_mp3 (was qwen3_synth).
+    # v0.9.0 P01-B: the OmniVoice final encode is the shared local_synthesis.publish_mp3 (was qwen3_synth's).
     for module in ("kokoro_synth", "chatterbox_synth", "local_synthesis", "batch_convert"):
         source = (tts_dir / f"{module}.py").read_text(encoding="utf-8")
         assert "apply_final_tail_policy" in source and "tail.summary()" in source, module
@@ -1282,13 +1281,13 @@ def test_a_pydub_segment_of_an_unknown_sample_width_is_refused():
                                                                       frame_rate=RATE))
 
 
-@pytest.mark.parametrize("engine", ["kokoro", "chatterbox", "qwen3"])
+@pytest.mark.parametrize("engine", ["kokoro", "chatterbox", "omnivoice"])
 def test_the_run_log_reports_the_final_tail(local_engine, engine):
     """The owner can see in the run log what the policy did (and when an ending needs listening)."""
     from tts import epub2tts_gui as gui
 
     converter = {"kokoro": gui.convert_with_kokoro, "chatterbox": gui.convert_with_chatterbox,
-                 "qwen3": gui.convert_with_qwen3}[engine]
+                 "omnivoice": gui.convert_with_omnivoice}[engine]
     source = local_engine.root / "logged.txt"
     source.write_text(local_engine.text(engine, 2), encoding="utf-8")
     local_engine.queue([_tone(0.9), np.concatenate([_tone(0.7, 330.0), _zeros(2.0)])])

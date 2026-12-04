@@ -2,11 +2,12 @@
 
 The application-side half of the OmniVoice engine (plan section 4). The model runs in ``omnivoice_worker.py`` inside the
 engine's own environment (``.venv-engines/omnivoice``; ``omnivoice_runtime.venv_dir``); this module imports numpy and soundfile (application dependencies) and nothing of torch or
-OmniVoice, so the GUI process never loads the model stack. It reuses the Qwen3 engine's engine-neutral parts -- the
+OmniVoice, so the GUI process never loads the model stack. It reuses the engine-neutral parts first written for the
+Qwen3 engine (``tts.local_synthesis``, ``shared.process_containment``; that engine was removed in v0.9.0) -- the
 verified sentence planner and its source spans, the local-engine assembly, the shared final-tail policy, the one encode
 and the atomic publication, and the Job Object process containment -- and keeps its own words, limits and supervision.
 
-What happens for one file (``omnivoice_file_to_mp3``, the same shape as ``qwen3_file_to_mp3``):
+What happens for one file (``omnivoice_file_to_mp3``):
 
 1. The run's frozen ``SpeechPrepSnapshot`` is applied ONCE, here in the app, by ``speech.pipeline.prepare`` on the decoded
    source (``utf-8-sig``) with the OmniVoice route, before any chunking or worker. The worker receives exactly the
@@ -321,7 +322,7 @@ def run_worker(job: dict, job_dir: Path, *, name: str, python: Path, script: Pat
                spawn: Optional[Callable[..., subprocess.Popen]] = None) -> WorkerRun:
     """Run one worker (one batch) to completion under supervision.
 
-    The contract is the Qwen3 worker's: exactly one terminal event (``done``, ``failed`` or ``canceled``) and, for
+    The contract is the local engines' worker contract (first Qwen3-TTS's): exactly one terminal event (``done``, ``failed`` or ``canceled``) and, for
     ``done``, a clean exit. Anything else -- an exit without a result, a malformed or repeated result, a stall, a
     ``done`` followed by a crash or a hang -- fails the file with the worker's own stderr tail. Every deadline is checked
     on every pass, so a worker flooding its output cannot postpone being stopped; only protocol events count as progress.
@@ -701,7 +702,7 @@ def omnivoice_file_to_mp3(
     exit_grace_s: float = EXIT_GRACE_S,
     kill_wait_s: float = KILL_WAIT_S,
 ) -> None:
-    """Read plain text from a file -> OmniVoice workers -> one MP3. The same shape as ``qwen3_file_to_mp3``.
+    """Read plain text from a file -> OmniVoice workers -> one MP3.
 
     ``progress_callback(done, total)`` fires after each chunk on the calling (worker) thread. Cancellation raises
     ``ConversionCancelled`` and is honoured at every stage up to the instant the file is published; no partial MP3 is

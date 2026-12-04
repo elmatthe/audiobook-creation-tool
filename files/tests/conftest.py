@@ -143,7 +143,10 @@ def pytest_configure(config):
 #  of the last two is itself the thing being protected, because Phase 7's real
 #  acceptance depends on this machine still having no FFmpeg.
 # --------------------------------------------------------------------------- #
-#  v0.7.0 P04C: the canonical Qwen3 engine, ``.venv/engines/qwen3``.
+#  v0.7.0 P04C: the canonical Qwen3 engine, ``.venv/engines/qwen3``. v0.9.0 P01-C
+#  removed that engine, but a copy updated from an earlier version (HOME-PC's
+#  among them) may still hold it, and an OmniVoice engine an earlier version
+#  nested in ``.venv/engines`` too: the owner's data, so every guard below stays.
 #
 #  Until a real engine is installed there, ``.venv/engines`` does not exist and
 #  a full recursive walk of it cost one failed scandir per test. An installed
@@ -221,9 +224,9 @@ _GUARDED_PATHS = {
     "the real settings file": REPO_ROOT / "files" / "runtime-data" / "settings.json",
     # Session-scoped (not in _PER_TEST_GUARDED): the whole tree, measured from pytest_configure.
     "the real runtime data": REPO_ROOT / "files" / "runtime-data",
-    # v0.6.7 CP6: the Qwen3 voices keep an isolated environment, verified model snapshots, an install record and
-    # per-run job folders. A test that writes any of them would fake an installation (or leak a job's text) on the
-    # developer's machine, so each is fingerprinted. The environment is guarded through its one small marker file,
+    # v0.6.7 CP6: the Qwen3 voices kept an isolated environment, verified model snapshots, an install record and
+    # per-run job folders. v0.9.0 P01-C removed the engine, but what an earlier version left on this machine is the
+    # owner's data and stays guarded: a test that writes any of it would change that data, so each is fingerprinted. The environment is guarded through its one small marker file,
     # not its ~25,000-file tree, and the model folder holds only a couple of dozen files.
     "the real Qwen3 environment marker": REPO_ROOT / ".venv-qwen3" / "pyvenv.cfg",
     # pip writes a launcher into Scripts for most packages it installs, so this ~40-entry folder notices a package
@@ -245,7 +248,8 @@ _GUARDED_PATHS = {
                                       / "state.json"),
     # v0.7.0 P04C Stage 2: a repair or setup now always takes the engine lease. Locking an existing lock file changes
     # nothing a fingerprint sees, but on a machine whose engine has never run this file does not exist, so a test that
-    # leases the real runtime folder (instead of its own) is caught here.
+    # leases the real runtime folder (instead of its own) is caught here. (Since v0.9.0 P01-C nothing takes this Qwen3
+    # lock; the common setup.lock in the same folder is guarded with the whole runtime data.)
     "the real Qwen3 engine lock": REPO_ROOT / "files" / "runtime-data" / "qwen3" / "engine.lock",
     "the real Qwen3 local transcripts": (REPO_ROOT / "files" / "runtime-data" / "qwen3"
                                          / "transcripts.json"),
@@ -758,11 +762,11 @@ def _no_real_provisioning(monkeypatch):
 def _no_real_setup_command(monkeypatch):
     """No test may run a real optional-install command (venv creation, pip, an engine probe).
 
-    Every optional installer (Kokoro, OmniVoice, Qwen3, the health probes) resolves ``tts.setup_support.run_command`` at
+    Every optional installer (Kokoro, Chatterbox, OmniVoice, spaCy, the health probes) resolves
+    ``tts.setup_support.run_command`` at
     call time, so replacing it here closes the door for every caller that does not inject its own. A test that exercises
     an installer passes a fake ``runner=``; one that reaches the real one gets a clear failure naming the command instead
-    of a multi-gigabyte pip install. (v0.9.0 P01-B: the runner moved here from ``tts.qwen3_setup``, which now looks it up
-    on ``setup_support`` too, so this one patch still covers every caller.)
+    of a multi-gigabyte pip install. (v0.9.0 P01-B moved the runner here from the Qwen3 installer, removed in P01-C.)
     """
     # Imported here rather than looked up: a test that first imports the installer inside its own body would otherwise
     # keep the real runner. (Unlike shared.bootstrap, importing it has no side effects.)
@@ -776,19 +780,6 @@ def _no_real_setup_command(monkeypatch):
             "installer (see test_setup_support.py).")
 
     monkeypatch.setattr(setup, "run_command", _refuse)
-
-
-@pytest.fixture(autouse=True)
-def _no_real_qwen3_install(monkeypatch):
-    """The Qwen3 cross-installation guard never shares its production name with a real copy of the app (removed with
-    Qwen3 in P01-C; the install-command door is ``_no_real_setup_command``)."""
-    import importlib
-
-    # v0.6.7 (audit ACT67-AUD-003): the cross-installation guard is a named kernel mutex every copy of the app shares.
-    # Under test it gets a name of its own, so the suite can never contend with -- or block -- a real copy of the app
-    # converting on this machine. The production name is asserted by name in test_qwen3_runtime.
-    monkeypatch.setattr(importlib.import_module("tts.qwen3_runtime"), "MACHINE_GUARD_NAME",
-                        f"AudiobookCreationTool-Qwen3-TEST-{os.getpid()}")
 
 
 @pytest.fixture(autouse=True)
@@ -817,13 +808,10 @@ def _no_real_long_path_change(monkeypatch):
         "process_long_paths": True, "file": {"ok": True}, "pip": {"ok": True}, "native": {"ok": True}, "stub": True})
 
 
-DEVELOPER_CONFIG = "[development]\ndeveloper_mode = true\n"
-
-
 @pytest.fixture
 def windows_engine_policy(monkeypatch):
     """macOS P4C: ``shared.engine_policy`` answers as on Windows (every engine offered), for a test of Windows'
-    Chatterbox or Qwen3 behaviour through the panel or the setup. On a Mac such a test then exercises the shared code
+    Chatterbox behaviour through the panel or the setup. On a Mac such a test then exercises the shared code
     through the policy's platform seam -- never Windows-native evidence. The macOS roster and its refusals are pinned in
     test_engine_policy.py."""
     from shared import engine_policy
@@ -884,24 +872,6 @@ def chatterbox_in_process_worker(monkeypatch):
 
     monkeypatch.setattr(cbx, "_worker_renderer", renderer)
     return loaded
-
-
-@pytest.fixture()
-def developer_mode(tmp_path_factory, monkeypatch):
-    """Developer mode on for one test, through the REAL loader reading a disposable ``config.toml`` (v0.7.0 P03D).
-
-    The tracked root ``config.toml`` is never edited: the process-wide snapshot is replaced by one built from a fixture
-    file holding a genuine TOML ``true``, and monkeypatch restores the original snapshot afterwards. Returns the
-    snapshot. Every other test runs on the tracked file, which the repository gate requires to say ``false``.
-    """
-    from shared import config
-
-    folder = tmp_path_factory.mktemp("developer-config")
-    (folder / "config.toml").write_text(DEVELOPER_CONFIG, encoding="utf-8")
-    snapshot = config.load(config_path=folder / "config.toml", settings_data={}, repo_root=folder)
-    assert snapshot.development.developer_mode is True and not snapshot.diagnostics
-    monkeypatch.setattr(config, "_cache", snapshot)
-    return snapshot
 
 
 @pytest.fixture(scope="session")

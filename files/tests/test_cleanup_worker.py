@@ -36,7 +36,7 @@ UTC = timezone.utc
 #: The seven modules a coordinator needs, and nothing else. ``venv_layout.py``
 #: joined at v0.7.0 P04A: ``maintenance`` refuses an environment holding an engine.
 #: ``engine_lease.py`` joined at v0.7.0 P04C: the environment and models items are
-#: removed only under this copy's Qwen3 engine lease. ``engine_policy.py`` joined
+#: removed only under this copy's engine lease. ``engine_policy.py`` joined
 #: at v0.8.x P4C: ``maintenance`` words its catalog for the engines the platform
 #: offers (standard library only; it acts on nothing).
 COORDINATOR_MODULES = ("__init__.py", "maintenance.py", "cleanup_state.py",
@@ -47,10 +47,11 @@ COORDINATOR_MODULES = ("__init__.py", "maintenance.py", "cleanup_state.py",
 #: v0.8.2 Phase 5A: ``engine_policy`` and ``venv_layout`` read the engine registry (standard library only), so the
 #: coordinator's copy carries it too, relative to ``scripts``.
 COORDINATOR_TTS_MODULES = ("tts/__init__.py", "tts/engines/__init__.py", "tts/engines/registry.py")
-#: The lease's lock files, relative to a root (``shared.engine_lease``).
-LEASE_LOCK_FILES = frozenset(f"files/runtime-data/qwen3/{name}"
-                             for name in ("setup.lock", "inference.lock", "engine.lock")) | frozenset(
-    # v0.8.0: OmniVoice is held in the same .venv, so the lease also takes its two (EnvironmentLease).
+#: The lease's lock files, relative to a root (``shared.engine_lease.EnvironmentLease``): the ``setup.lock`` every
+#: install takes (in its historical ``qwen3`` folder), then OmniVoice's two (v0.8.0: it is held in the same .venv).
+#: v0.9.0 P01-C: the Qwen3 engine's own ``inference.lock`` and ``engine.lock`` are no longer taken, so one appearing
+#: is a change like any other.
+LEASE_LOCK_FILES = frozenset({"files/runtime-data/qwen3/setup.lock"}) | frozenset(
     f"files/runtime-data/omnivoice/{name}" for name in ("inference.lock", "engine.lock"))
 
 
@@ -103,7 +104,7 @@ def snapshot(root: Path) -> dict[str, str]:
     The state folder is deliberately excluded: a run is *supposed* to write a
     request, an acknowledgement and a result there, and including it would turn
     every "nothing changed" assertion into a comparison of the bookkeeping
-    rather than of the data. So are the three Qwen3 lock files, for the same
+    rather than of the data. So are the engine lease's lock files, for the same
     reason (v0.7.0 P04C: taking the engine lease creates them), but only while
     they are empty -- a lock file with anything in it is still compared.
     """
@@ -990,17 +991,21 @@ def test_no_test_in_this_module_deletes_from_the_real_repository():
 
 # --------------------------------------------------------------------------- #
 # v0.7.0 P04A — a voice engine held inside ``.venv`` is never cleared with it
+#
+# v0.9.0 P01-C: OmniVoice's nested engine; a ``.venv/engines/qwen3`` or ``.venv-qwen3`` an earlier version left is
+# owner data and protected the same way.
 # --------------------------------------------------------------------------- #
-def _plant_engine(root: Path) -> Path:
-    engine = root / ".venv" / "engines" / "qwen3"
+def _plant_engine(root: Path, name: str = "omnivoice") -> Path:
+    engine = root / ".venv" / "engines" / name
     write(engine / "pyvenv.cfg", b"home = x\n")
     write(engine / "Lib" / "site-packages" / "torch.bin", b"t" * 300)
     return engine
 
 
-def test_the_coordinator_refuses_an_environment_that_holds_a_voice_engine(tmp_path):
+@pytest.mark.parametrize("name", ["omnivoice", "qwen3"])
+def test_the_coordinator_refuses_an_environment_that_holds_a_voice_engine(tmp_path, name):
     root = fake_root(tmp_path)
-    _plant_engine(root)
+    _plant_engine(root, name)
     before = snapshot(root)
 
     outcome = worker.process_asset("virtual_environment", root)
@@ -1026,16 +1031,17 @@ def test_an_engine_installed_after_the_review_still_stops_the_removal(tmp_path):
     assert {k: v for k, v in snapshot(root).items() if k.startswith(".venv/")} == venv_before
 
 
-def test_clearing_the_app_environment_never_reaches_the_legacy_engine_beside_it(tmp_path):
+@pytest.mark.parametrize("legacy", [".venv-omnivoice", ".venv-qwen3"])
+def test_clearing_the_app_environment_never_reaches_the_legacy_engine_beside_it(tmp_path, legacy):
     root = fake_root(tmp_path)
-    write(root / ".venv-qwen3" / "pyvenv.cfg", b"home = x\n")
-    write(root / ".venv-qwen3" / "Lib" / "torch.bin", b"t" * 300)
-    legacy_before = {k: v for k, v in snapshot(root).items() if k.startswith(".venv-qwen3/")}
+    write(root / legacy / "pyvenv.cfg", b"home = x\n")
+    write(root / legacy / "Lib" / "torch.bin", b"t" * 300)
+    legacy_before = {k: v for k, v in snapshot(root).items() if k.startswith(f"{legacy}/")}
 
     outcome = worker.process_asset("virtual_environment", root)
 
     assert outcome.status == "removed" and not (root / ".venv").exists()
-    assert {k: v for k, v in snapshot(root).items() if k.startswith(".venv-qwen3/")} == legacy_before
+    assert {k: v for k, v in snapshot(root).items() if k.startswith(f"{legacy}/")} == legacy_before
 
 
 @pytest.mark.skipif(os.name != "nt", reason="an open handle only blocks deletion on Windows")

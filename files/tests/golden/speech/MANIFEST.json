@@ -52,8 +52,7 @@
   "edge_direct",
   "edge_folder",
   "kokoro",
-  "chatterbox",
-  "qwen3"
+  "chatterbox"
  ],
  "schema": 1
 }

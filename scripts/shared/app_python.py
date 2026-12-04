@@ -9,7 +9,7 @@ deletes or moves it. This module is the one resolver every consumer asks, so the
 * :func:`managed` / :func:`legacy` -- the two places, by platform.
 * :func:`own_homes` -- the ``pyvenv.cfg`` ``home`` values that mean "this copy's own Python" (either one).
 * :func:`app_env_base` -- the base interpreter the app's ``.venv`` actually runs on: what the not-yet-migrated engine
-  installers (Qwen3, OmniVoice) build a new environment from, and what the cleanup coordinator may run on. A fresh
+  installers (OmniVoice's) build a new environment from, and what the cleanup coordinator may run on. A fresh
   installation has only the managed interpreter; a migrated one uses the managed interpreter for everything new while
   its existing engines keep their legacy one.
 

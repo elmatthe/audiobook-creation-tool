@@ -4,7 +4,9 @@ reviewer's fault injection (refused unlink/rename/signals, a held thread, a stop
 
 1. a gate stopped before it read its go byte, with unlink, rename and SIGKILL refused, never runs its program after the
    latch: the ``G`` is taken back out of the pipe; an uncontained start stays a run fault after the process is gone;
-2. a Qwen3 worker that exits on Cancel leaves no same-group helper behind a clean result;
+2. a local-engine worker that exits on Cancel leaves no same-group helper behind a clean result (the reviewer's probe used
+   Qwen3's worker; v0.9.0 P01-C removed that engine, so OmniVoice's ``run_worker`` -- the same worker contract -- is the
+   subject now);
 3. a grant in progress when the app begins closing never starts its program;
 4. a media wrapper never returns success for a child whose guardian was lost before the loss was recorded;
 5. a recorded worker that is an unreaped zombie still blocks a clean end;
@@ -194,10 +196,10 @@ def test_control_without_the_take_back_the_late_gate_runs_and_the_run_is_failed_
 
 # =========================================================================== 2 (BLOCKER)
 
-def test_a_qwen3_worker_that_exits_on_cancel_leaves_no_same_group_helper(owner, tmp_path):
-    from tts import qwen3_synth as qs
+def test_a_local_engine_worker_that_exits_on_cancel_leaves_no_same_group_helper(owner, tmp_path):
+    from tts import omnivoice_synth as synth
 
-    controller = _controller("r3-qwen")
+    controller = _controller("r3-local-worker")
     work = tmp_path / "job"
     work.mkdir()
     stub = work / "worker.py"
@@ -209,8 +211,8 @@ def test_a_qwen3_worker_that_exits_on_cancel_leaves_no_same_group_helper(owner, 
 
     def run():
         try:
-            qs.run_worker({"cancel_file": str(work / "cancel")}, work, python=Path(PY), script=stub,
-                          env=dict(os.environ), cancel_check=controller.cancel_check)
+            synth.run_worker({"cancel_file": str(work / "cancel")}, work, name="probe", python=Path(PY), script=stub,
+                             env=dict(os.environ), cancel_check=controller.cancel_check)
         except BaseException as exc:  # noqa: BLE001 - the outcome is the assertion
             box["error"] = exc
 

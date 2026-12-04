@@ -13,13 +13,12 @@ v0.7.0 P05B Stage 2 (plan Revision 2 §5.4). Runs in the setup worker, before an
   healthy, and never "broken" (which would invite a repair). Nothing is recorded: the launcher's proof records are its
   own business, and a plan must not write.
 * **Busy** -- held locks, read without creating a lock file: ``setup.lock`` (an install/repair of this copy, or a repair
-  of the app's own environment) makes every chosen component busy; ``inference.lock`` / ``engine.lock`` (a Qwen3
-  conversion, or a Qwen3 engine still running) make the Qwen3 components busy, and OmniVoice's own pair (v0.8.0) makes
-  OmniVoice busy; a running Kokoro worker's ``engine.lock`` (v0.8.2 Phase 5C) makes Kokoro busy, and a running
-  Chatterbox worker's (5D) Chatterbox. A lock whose state
-  cannot be read is treated as held.
+  of the app's own environment) makes every chosen component busy; OmniVoice's own ``inference.lock`` / ``engine.lock``
+  pair (v0.8.0: an OmniVoice conversion, or its worker still running) makes OmniVoice busy; a running Kokoro worker's
+  ``engine.lock`` (v0.8.2 Phase 5C) makes Kokoro busy, and a running Chatterbox worker's (5D) Chatterbox. A lock whose
+  state cannot be read is treated as held. (The Qwen3 engine's pair went with that engine in v0.9.0 P01-C.)
 * **GPU** (v0.8.0) -- whether an NVIDIA GPU is present, asked only when OmniVoice is chosen. OmniVoice's engine health
-  is never probed here: like Qwen3's, it is judged from the installer's own record (its receipt).
+  is never probed here: it is judged from the installer's own record (its receipt).
 """
 
 from __future__ import annotations
@@ -34,7 +33,6 @@ from shared import engine_policy
 from shared import optional_setup_protocol as proto
 from shared import venv_layout
 from tts import optional_setup
-from tts import qwen3_runtime as rt
 from tts import runtime_support
 
 KOKORO_PROBE_TIMEOUT_S = 300.0  # bootstrap.KOKORO_PROOF_TIMEOUT_S: a first torch import in a cold venv is slow
@@ -43,8 +41,6 @@ OUTPUT_TAIL = 40
 
 Runner = Callable[..., int]
 CancelCheck = Callable[[], bool]
-
-_QWEN = (proto.QWEN3_CUSTOMVOICE, proto.QWEN3_BASE)
 
 
 def _default_runner(cmd, **kwargs) -> int:
@@ -97,8 +93,6 @@ def busy_components(components: Iterable[str]) -> frozenset:
     busy: set = set()
     if lock_held(runtime_support.setup_lock_path()) is not False:
         busy |= chosen
-    if lock_held(rt.inference_lock_path()) is not False or lock_held(rt.engine_lock_path()) is not False:
-        busy |= chosen & set(_QWEN)
     if proto.OMNIVOICE in chosen:  # v0.8.0: an OmniVoice conversion, or a worker still running, holds its own locks
         from tts import omnivoice_runtime as ov
 
@@ -255,7 +249,7 @@ def _chatterbox_health_once(root: Path, *, cancel_check: CancelCheck, runner: Op
 
 def local_health(root: Path, components: Iterable[str], *, cancel_check: CancelCheck,
                  runner: Optional[Runner] = None) -> dict[str, Optional[bool]]:
-    """Probe each chosen local engine once. Qwen3 health is judged by the planner from the engine's own record.
+    """Probe each chosen local engine once. OmniVoice's health is judged by the planner from the engine's own record.
 
     macOS P4C: an engine this platform does not offer is never probed (its package is never imported). v0.8.2 Phase
     5C: Kokoro is probed in its own environment, and only once its receipt says it is installed (otherwise its unit

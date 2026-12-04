@@ -1,7 +1,7 @@
 """local_synthesis.py — what every local engine's conversion shares: plan, assemble, encode once, publish whole.
 
-Extracted unchanged from ``qwen3_synth`` in v0.9.0 P01-B; OmniVoice (``omnivoice_synth``) and Qwen3 (``qwen3_synth``)
-both use it. An engine keeps its own worker, seeds, chunk ceiling and failure words; this module holds the parts that
+Extracted unchanged from the Qwen3 engine's ``qwen3_synth`` in v0.9.0 P01-B (that engine was removed in P01-C);
+OmniVoice (``omnivoice_synth``) uses it. An engine keeps its own worker, seeds, chunk ceiling and failure words; this module holds the parts that
 are the same for all of them:
 
 1. **Planning** (:func:`plan_chunks`): the prepared text in ordered chunks of whole sentences, never across a paragraph
@@ -46,8 +46,7 @@ STDERR_TAIL_CHARS = 1500
 
 
 class SynthesisFailed(RuntimeError):
-    """This file could not be produced (its encode failed). The message is fit to show a user.
-    (``qwen3_synth.Qwen3Failed`` is this same class.)"""
+    """This file could not be produced (its encode failed). The message is fit to show a user."""
 
 
 # --------------------------------------------------------------------------- #
@@ -152,7 +151,7 @@ def plan_chunks(text: str, max_chars: int) -> list[Chunk]:
     """Ordered chunks of whole sentences, never crossing a paragraph or title boundary.
 
     Every chunk carries the exact source span it came from. Sentences are packed greedily up to ``max_chars`` (the
-    engine's own ceiling: ``qwen3_synth.QWEN3_MAX_CHUNK_CHARS``, ``omnivoice_synth.OMNIVOICE_MAX_CHUNK_CHARS``); an
+    engine's own ceiling, e.g. ``omnivoice_synth.OMNIVOICE_MAX_CHUNK_CHARS``); an
     over-long sentence is cut at clause punctuation, then at a word boundary, and only there. The plan is verified
     against the source before it is returned.
     """

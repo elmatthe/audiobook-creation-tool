@@ -4,8 +4,8 @@ Owner decision 2026-11-13 (the Phase 2 reference correction): each OmniVoice voi
 ``files/Cloned-Voice-Uploads/OmniVoice/OmniVoice - <Voice>.wav``, used whole (no further crop), with the owner-written
 transcript as reference text. Ten seconds stays the maximum; the ONE exception is OmniVoice - Male 1 (about 10.227 s),
 bound to that exact file and frame count. These tests hold the real recordings to that rule, try to widen the
-exception, prove the recordings are only read, and prove the 60 historical listening verdicts and Qwen3's full-length
-transcripts are untouched. Nothing here loads a model.
+exception, prove the recordings are only read, and prove the 60 historical listening verdicts are untouched (Qwen3's
+full-length transcripts were removed with that engine in v0.9.0 P01-C). Nothing here loads a model.
 """
 
 from __future__ import annotations
@@ -25,7 +25,6 @@ import pytest
 
 from shared import optional_setup_protocol as proto
 from tts import omnivoice_runtime as ov
-from tts import qwen3_runtime as rt
 from tts import runtime_support
 from tts import voice_install
 from tts import voice_registry as vr
@@ -49,9 +48,8 @@ FRAMES = {
     "omnivoice-male-4": 217055,    # 4.922 s
 }
 MALE1_SHA256 = "7753385380675913f0b97c5a03ca6d63702dec13c4905d7f014dc45ef7b1ccf7"
-#: Canonical-JSON hashes of records that must never change: the six approved full-length (Qwen3) transcripts (v0.7.0
-#: P03C) and the owner's 60 historical G1 listening verdicts (Plan 01B A4/A5).
-BUNDLE_CANONICAL_SHA256 = "0923858f9c5fc6aaff466f15bdd941e5bbd553c8e0a6b0dfbef232f0a9df5053"
+#: Canonical-JSON hash of a record that must never change: the owner's 60 historical G1 listening verdicts (Plan 01B
+#: A4/A5). (The six full-length Qwen3 transcripts' hash went with their bundle in v0.9.0 P01-C.)
 G1_CANONICAL_SHA256 = "d1148f7275e4f3e5e6393d45138f91d249473c3a51fcdec1f4c2ac5de593a7ef"
 
 
@@ -68,16 +66,19 @@ def real_reference(voice_id: str) -> Path:
 # --------------------------------------------------------------------------- #
 # Six stable identities and their recordings
 # --------------------------------------------------------------------------- #
-def test_six_distinct_stable_voices_are_appended_after_the_unchanged_28():
-    import test_voice_labels as shipped  # the 28 shipped identities, in order (v0.7.0 P02A)
+def test_six_distinct_stable_voices_are_appended_after_the_unchanged_20():
+    import test_voice_labels as shipped  # the shipped identities, in order (v0.7.0 P02A)
 
-    assert [v.key for v in vr.VOICES[:28]] == shipped.SHIPPED_KEYS
-    added = vr.VOICES[28:]
+    # v0.9.0 P01-C: the eight Qwen3 identities that stood between the 20 and OmniVoice were removed with the engine.
+    kept = [key for key in shipped.SHIPPED_KEYS if key[0] not in ("qwen3", "omnivoice")]
+    assert len(kept) == 20 and [v.key for v in vr.VOICES[:20]] == kept
+    added = vr.VOICES[20:]
     assert [(v.backend, v.voice_id, v.display_label) for v in added] == [
         ("omnivoice", f"omnivoice-{n.lower().replace(' ', '-')}", f"OmniVoice - {n}")
         for n in ("Female 1", "Female 2", "Male 1", "Male 2", "Male 3", "Male 4")]
     assert {v.group_label for v in added} == {vr.OMNIVOICE_GROUP_LABEL} != {vr.CHATTERBOX_GROUP_LABEL}
-    assert all(v.timing_preset == vr._qwen3_preset() for v in added), "the normal local-engine policy, no new tuning"
+    # The normal local-engine policy, no new tuning (Qwen3's preset was this same one, the Chatterbox/Kokoro 1.0 policy).
+    assert all(v.timing_preset == vr._omnivoice_preset() == vr._chatterbox_preset() for v in added)
     assert [v.voice_id for v in added] == [v.voice_id for v in ov.OMNIVOICE_VOICES]
     assert vr.DEFAULT_VOICE_KEY == ("edge", "en-US-SteffanNeural") and "omnivoice" in vr.BACKENDS
 
@@ -88,7 +89,7 @@ def test_each_voice_is_cloned_from_its_own_omnivoice_recording(voice):
     name = f"OmniVoice - {suffix.replace('-', ' ').title()}.wav"
     assert vr.reference_recording_filename("omnivoice", voice.voice_id) == name
     assert ov.reference_path(voice) == REPO / "files" / "Cloned-Voice-Uploads" / "OmniVoice" / name
-    others = {REPO.joinpath(*vr.reference_recording_parts(b, f"{b}-{suffix}")) for b in ("chatterbox", "qwen3")}
+    others = {REPO.joinpath(*vr.reference_recording_parts(b, f"{b}-{suffix}")) for b in ("chatterbox",)}
     assert ov.reference_path(voice) not in others
     assert runtime_support.sha256_file(ov.reference_path(voice)) == voice.reference_sha256
     assert voice.reference_sha256 not in {runtime_support.sha256_file(p) for p in others}, "never another engine's recording"
@@ -218,8 +219,7 @@ def test_a_changed_recording_or_a_wrong_format_is_refused(tmp_path):
         ov.verify_reference(spec, other)
 
 
-def test_the_full_length_transcripts_and_the_sixty_historical_verdicts_are_untouched():
-    assert canonical_sha256(rt.bundled_transcripts_path()) == BUNDLE_CANONICAL_SHA256
+def test_the_sixty_historical_verdicts_are_untouched():
     g1 = REPO / "files" / "tests" / "golden" / "speech" / "g1-verdicts.json"
     assert canonical_sha256(g1) == G1_CANONICAL_SHA256
     verdicts = json.loads(g1.read_text(encoding="utf-8"))["verdicts"]
@@ -276,7 +276,7 @@ def sandbox(tmp_path, monkeypatch):
     """A repository root with its own runtime folder, managed CPython, engine project, three pinned packages and a
     two-file model manifest."""
     from test_omnivoice_setup import make_project
-    from test_qwen3_runtime import make_managed_python, make_uv_engine
+    from engine_test_support import make_managed_python, make_uv_engine
 
     root = tmp_path / "repo"
     (root / "files").mkdir(parents=True)

@@ -1,32 +1,33 @@
 """The right to move a separately installed voice engine: every lock that says it is in use, taken together or not at all.
 
-v0.7.0 P04C (plan Revision 2 §5.5). P04B proved natively that renaming the app's ``.venv`` aside is NOT stopped by a
-Qwen3 worker running from ``.venv/engines/qwen3``: Windows lets a folder be renamed while programs inside it are
-mapped into memory, so a running engine was carried to ``.venv.replaced`` and back under a live conversion. Nothing
-the file system does can be relied on here; the only thing that can is the locks the engine's own users hold.
+v0.7.0 P04C (plan Revision 2 §5.5). P04B proved natively that renaming the app's ``.venv`` aside is NOT stopped by an
+engine worker running from inside it (then ``.venv/engines/qwen3``): Windows lets a folder be renamed while programs
+inside it are mapped into memory. Nothing the file system does can be relied on here; the only thing that can is the
+locks the engines' own users hold. All of them use ``tts.runtime_support.FileLock``'s protocol -- a non-blocking
+exclusive lock on the first byte -- so this module and the app's engine code see one lock, not two:
 
-Three files in the engine's runtime folder (``files/runtime-data/qwen3/``), all with ``tts.runtime_support.FileLock``'s
-protocol -- a non-blocking exclusive lock on the first byte -- so this module and the app's Qwen3 code see one lock,
-not two:
+* ``setup.lock`` -- the one lock EVERY optional install or repair of this copy takes first (Kokoro, Chatterbox,
+  OmniVoice and the spaCy model: ``tts.setup_support.InstallLock`` and ``tts.omnivoice_setup.InstallLock``). It still
+  lives in ``files/runtime-data/qwen3/`` (:func:`runtime_dir`), where it has been since v0.6.7; v0.9.0 P01-E re-homes it
+  for every holder at once. The folder's name is historical: no Qwen3 code is left (P01-C).
+* OmniVoice's ``inference.lock`` -- held by every OmniVoice conversion or engine check of this copy for its whole run;
+* OmniVoice's ``engine.lock`` -- held by the OmniVoice worker process itself for as long as it runs, so even a worker
+  whose app has gone is seen.
 
-* ``setup.lock``     -- an install or repair of the engine (``tts.setup_support.InstallLock``);
-* ``inference.lock`` -- a conversion, transcription or model check, held by the app for the whole run
-  (``tts.qwen3_runtime.inference_lease``; ``InstallLock`` takes it too);
-* ``engine.lock``    -- held by the worker process itself for as long as it runs (``tts.qwen3_worker``), so even a
-  worker whose app has gone is seen.
+:class:`EnvironmentLease` is the right to move the app's ``.venv`` (which may still hold an OmniVoice engine an earlier
+version built at ``.venv/engines/omnivoice``): ``setup.lock``, then OmniVoice's two, all or none. It is taken whether or
+not an engine is installed: an install may be about to create its folder. A :class:`Lease` takes its locks in order,
+never waits, and on any refusal releases what it took (reverse order) and says which one refused. The operating system
+drops every one of them when its process ends, however it ends, so there is no stale-lock case. The machine-wide
+``MachineGuard`` is deliberately not one of them: it keeps every copy of the app to one model on the GPU at a time and
+protects no file of this copy.
 
-A :class:`Lease` takes them in that order, never waits, and on any refusal releases what it took (reverse order) and
-says which one refused. The operating system drops every one of them when its process ends, however it ends, so
-there is no stale-lock case. The machine-wide ``MachineGuard`` is deliberately not one of them: it keeps every copy
-of the app to one model on the GPU at a time and protects no file of this copy, and every user of this copy's
-engine already holds ``inference.lock`` or ``engine.lock``.
+The Kokoro and Chatterbox environments live outside ``.venv`` (``.venv-engines/<engine>``); their workers and every
+change of them hold their own runtime-use lock (:func:`take_runtime_lock`), not this lease.
 
-**Two engines since v0.8.0.** OmniVoice is held in the same parent, at ``.venv/engines/omnivoice`` (owner decision
-2026-11-13), so moving the parent moves it too. Its installer takes the same ``setup.lock`` first
-(``tts.omnivoice_setup.InstallLock``), and its conversions and its worker hold their own ``inference.lock`` and
-``engine.lock`` in ``files/runtime-data/omnivoice/``. :class:`EnvironmentLease` is the right to move the parent: Qwen3's
-three, then OmniVoice's two, all or none. It is taken whether or not either engine is installed, for the reason
-``setup.lock`` is: an install may be about to create its folder.
+**v0.9.0 P01-C.** Until then the lease also took the Qwen3 engine's own ``inference.lock`` and ``engine.lock`` (beside
+``setup.lock``). Nothing that could hold them is left in the app, so they are no longer taken; the files an earlier
+version created are left where they are.
 
 Standard library only: the bootstrap runs it on a base interpreter before any environment exists, and the worker
 runs in the engine's own environment. Taking a lock creates its (empty) file; nothing else is written or removed.
@@ -39,37 +40,38 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-from shared import engine_policy, venv_layout
+from shared import venv_layout
 
 SETUP_LOCK = "setup.lock"
 INFERENCE_LOCK = "inference.lock"
 ENGINE_LOCK = "engine.lock"
-#: The one order every holder of more than one of them takes them in.
+#: The one order every holder of more than one of them takes them in: the common install lock first, then an engine's
+#: own runtime folder's ``inference.lock`` and ``engine.lock`` (``tts.omnivoice_setup.InstallLock`` and this lease).
 ORDER = (SETUP_LOCK, INFERENCE_LOCK, ENGINE_LOCK)
+
+#: The common install lock alone: what :class:`EnvironmentLease` takes from the shared setup folder (v0.9.0 P01-C).
+SETUP_ORDER = (SETUP_LOCK,)
 
 BUSY = "busy"
 UNAVAILABLE = "unavailable"
 
-#: What to tell a person when each lock is held by someone else. Every one ends the same way: nothing was changed.
-#: ``setup.lock`` is the one lock EVERY optional install or repair of this copy holds (Kokoro, Chatterbox, Qwen3 and,
-#: since v0.8.0, OmniVoice), so its sentence names no engine: saying "Qwen3" during an OmniVoice install was false.
-BUSY_MESSAGES = {
+#: What to tell a person when the common install lock is held by someone else. ``setup.lock`` is the one lock EVERY
+#: optional install or repair of this copy holds, so its sentence names no engine. Every refusal ends the same way:
+#: nothing was changed.
+SETUP_BUSY_MESSAGES = {
     SETUP_LOCK: "Voices of this copy of the app are being installed or repaired right now.",
-    INFERENCE_LOCK: "A Qwen3 conversion, transcription or model check is running right now.",
-    ENGINE_LOCK: "The Qwen3 voice engine is still running (a conversion that has not stopped yet).",
 }
 NOTHING_CHANGED = ("Nothing was changed. Let it finish, or cancel it and close the app, then run this again.")
-UNAVAILABLE_MESSAGE = ("The app could not check whether the Qwen3 voices are in use ({detail}), so the environment "
-                       "was left exactly as it was. Nothing was changed.")
-#: macOS P4C: a Mac offers no Qwen3 voice (``shared.engine_policy``), so there the folder above holds only the
-#: ``setup.lock`` every install and repair of the copy shares; :class:`EnvironmentLease` says that instead.
+#: The common install lock could not be checked at all (the words every platform has used since v0.9.0 P01-C; until then
+#: Windows named the Qwen3 voices, whose own locks shared that folder).
 SHARED_UNAVAILABLE_MESSAGE = ("The app could not check whether voices of this copy are being installed or repaired "
                               "({detail}), so the environment was left exactly as it was. Nothing was changed.")
 
-QWEN3 = "qwen3"
+#: Whose lock refused (:attr:`Refused.engine`): the common install lock every voice shares, or OmniVoice's own.
+SETUP = "setup"
 OMNIVOICE = "omnivoice"
-#: OmniVoice's own two locks, in its own runtime folder, taken after Qwen3's three. Its installs and repairs are
-#: already covered by ``setup.lock`` above, which ``tts.omnivoice_setup.InstallLock`` takes first.
+#: OmniVoice's own two locks, in its own runtime folder, taken after ``setup.lock``. Its installs and repairs are
+#: already covered by ``setup.lock``, which ``tts.omnivoice_setup.InstallLock`` takes first.
 OMNIVOICE_ORDER = (INFERENCE_LOCK, ENGINE_LOCK)
 OMNIVOICE_BUSY_MESSAGES = {
     INFERENCE_LOCK: "An OmniVoice conversion or engine check is running right now.",
@@ -80,7 +82,9 @@ OMNIVOICE_UNAVAILABLE_MESSAGE = ("The app could not check whether the OmniVoice 
 
 
 def runtime_dir(repo_root) -> Path:
-    """``files/runtime-data/qwen3/`` of the copy of the app at *repo_root* (``tts.qwen3_runtime.runtime_dir``)."""
+    """The folder of the common install lock of the copy at *repo_root*: ``files/runtime-data/qwen3/``, where
+    ``setup.lock`` has always been (``tts.runtime_support.setup_lock_path`` names the same file). The name is historical;
+    v0.9.0 P01-E moves the lock for every holder at once."""
     return Path(repo_root) / "files" / "runtime-data" / "qwen3"
 
 
@@ -142,11 +146,11 @@ class FileLock:
 
 class Refused(Exception):
     """The lease was not granted. ``lock`` names the lock that refused (``None`` when the folder itself was unusable),
-    ``reason`` is :data:`BUSY` or :data:`UNAVAILABLE`, ``engine`` says whose lock it was (:data:`QWEN3` or
-    :data:`OMNIVOICE`), ``busy_sentence`` is that lock's own sentence when it was busy (else ``None``), and the message
-    is fit to show a non-technical user."""
+    ``reason`` is :data:`BUSY` or :data:`UNAVAILABLE`, ``engine`` says whose lock it was (:data:`SETUP`, the common
+    install lock, or :data:`OMNIVOICE`; a runtime-use lock names its own engine), ``busy_sentence`` is that lock's own
+    sentence when it was busy (else ``None``), and the message is fit to show a non-technical user."""
 
-    def __init__(self, message: str, *, lock: Optional[str], reason: str, engine: str = QWEN3,
+    def __init__(self, message: str, *, lock: Optional[str], reason: str, engine: str = SETUP,
                  busy_sentence: Optional[str] = None) -> None:
         super().__init__(message)
         self.lock = lock
@@ -156,20 +160,20 @@ class Refused(Exception):
 
 
 class Lease:
-    """All the locks of one engine of one copy, or none of them (by default Qwen3's three).
+    """All the named locks in one folder of one copy, or none of them (by default the common install lock alone).
 
-    *folder* is that copy's ``files/runtime-data/qwen3``; *root* is the copy's own folder, which bounds where the lock
-    folder may be reached from. A link anywhere between them is refused rather than followed: the locks must be the
-    files the engine's users lock, not a redirect. *order*, *messages*, *unavailable* and *engine* name another engine's
-    locks and words (OmniVoice's, through :class:`EnvironmentLease`).
+    *folder* is the lock folder (by default that copy's :func:`runtime_dir`); *root* is the copy's own folder, which
+    bounds where the lock folder may be reached from. A link anywhere between them is refused rather than followed: the
+    locks must be the files the engines' users lock, not a redirect. *order*, *messages*, *unavailable* and *engine* name
+    another set of locks and its words (OmniVoice's, through :class:`EnvironmentLease`).
     """
 
-    def __init__(self, folder, *, root, order: tuple[str, ...] = ORDER, messages: Optional[dict] = None,
-                 unavailable: str = UNAVAILABLE_MESSAGE, engine: str = QWEN3) -> None:
+    def __init__(self, folder, *, root, order: tuple[str, ...] = SETUP_ORDER, messages: Optional[dict] = None,
+                 unavailable: str = SHARED_UNAVAILABLE_MESSAGE, engine: str = SETUP) -> None:
         self.folder = Path(folder)
         self.root = Path(root)
         self.order = tuple(order)
-        self.messages = BUSY_MESSAGES if messages is None else messages
+        self.messages = SETUP_BUSY_MESSAGES if messages is None else messages
         self.unavailable = unavailable
         self.engine = engine
         self._locks = [FileLock(self.folder / name) for name in self.order]
@@ -180,7 +184,7 @@ class Lease:
         return len(self.taken) == len(self.order)
 
     def take(self) -> None:
-        """All three, in :data:`ORDER`, or raise :class:`Refused` holding none. (Not named ``acquire``: the bootstrap's
+        """Every lock of *order*, in that order, or raise :class:`Refused` holding none. (Not named ``acquire``: the bootstrap's
         call-graph guards reserve that name for FFmpeg acquisition, which no repair may reach.)"""
         if self.held:
             return
@@ -254,19 +258,17 @@ def take_runtime_lock(path, *, engine: str, busy: str, unavailable: str, wait_s:
 
 
 class EnvironmentLease:
-    """The right to move one copy's ``.venv``: every lock of every engine held in it, or none of them.
+    """The right to move one copy's ``.venv``: the common install lock and every lock of the engine it may hold, or none.
 
-    Qwen3's three (:data:`ORDER`, which begin with the ``setup.lock`` every install and repair of this copy takes),
-    then OmniVoice's two (:data:`OMNIVOICE_ORDER`). Never waits; a refusal by either engine releases everything
-    already taken, in reverse, and is that engine's own :class:`Refused`. *root* is the copy's own folder.
+    ``setup.lock`` (:data:`SETUP_ORDER`, which every install and repair of this copy takes first), then OmniVoice's two
+    (:data:`OMNIVOICE_ORDER`). Never waits; a refusal by either set releases everything already taken, in reverse, and
+    is that set's own :class:`Refused`. *root* is the copy's own folder. The same on every platform.
     """
 
     def __init__(self, root) -> None:
         self.root = Path(root)
-        qwen3_offered = engine_policy.is_offered(engine_policy.QWEN3)  # macOS P4C: only the words differ
         self._leases = (
-            Lease(runtime_dir(self.root), root=self.root,
-                  unavailable=UNAVAILABLE_MESSAGE if qwen3_offered else SHARED_UNAVAILABLE_MESSAGE),
+            Lease(runtime_dir(self.root), root=self.root),
             Lease(omnivoice_runtime_dir(self.root), root=self.root, order=OMNIVOICE_ORDER,
                   messages=OMNIVOICE_BUSY_MESSAGES, unavailable=OMNIVOICE_UNAVAILABLE_MESSAGE, engine=OMNIVOICE),
         )
@@ -281,7 +283,7 @@ class EnvironmentLease:
         return [(lease.engine, name) for lease in self._leases for name in lease.taken]
 
     def take(self) -> None:
-        """Both engines' locks, or raise :class:`Refused` holding none."""
+        """Every lock of both sets, or raise :class:`Refused` holding none."""
         if self.held:
             return
         try:

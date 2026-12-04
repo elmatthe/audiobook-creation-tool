@@ -189,10 +189,12 @@ def test_the_isolation_guards_link_skip_has_its_own_exact_rule_and_the_generic_o
 #: local test copies, so test_dev_work_isolation's dev-work case skips with exactly this reason. macOS already excused it.
 DEV_WORK_REASON = "files/dev-work/ currently holds no colliding test basename"
 RUNTIME_DATA_REASON = "files/runtime-data/ currently holds no colliding test basename"
+#: Qwen3's absence reason (the engine was removed in v0.9.0 P01-C): no platform excuses it any more.
 QWEN3_REASON = "no Qwen3 environment or Base model on this machine"
-#: test_engine_env.py's module skip (v0.8.2 Phase 5A; its reason corrected in the combined 5A/5B macOS acceptance).
-ENGINE_ENV_REASON = ("Qwen3 is Windows-only, and these tests build Windows-shaped stand-ins of its .venv-engines environment "
-                     "(on a Mac the shared code is proved through OmniVoice's engine)")
+#: test_engine_env.py's module skip (v0.8.2 Phase 5A; rebuilt on OmniVoice in v0.9.0 P01-C).
+ENGINE_ENV_REASON = ("these tests build Windows-shaped stand-ins of an .venv-engines environment and of the managed "
+                     "CPython (Scripts/python.exe)")
+GUARD_REASON = "the guard is a Windows named mutex"
 
 
 def test_windows_excuses_only_the_dev_work_local_fixture_absence_and_nothing_wider():
@@ -219,12 +221,16 @@ def test_windows_excuses_only_the_dev_work_local_fixture_absence_and_nothing_wid
     for rule in windows:
         if rule is not own:
             assert not re.search(rule["pattern"], DEV_WORK_REASON), rule["id"]
-    # Windows still has no Qwen3 allowance; the macOS rule that excuses it (and the dev-work reason) is untouched.
+    # Windows has no Qwen3 allowance, and since v0.9.0 P01-C (Qwen3 removed) neither has macOS.
     assert not any(re.search(rule["pattern"], QWEN3_REASON) for rule in windows)
+    assert not any(re.search(rule["pattern"], QWEN3_REASON) for rule in darwin)
     darwin_rules = {rule["id"]: rule for rule in darwin}
-    # 8 for the Qwen3 reasons plus test_engine_env.py's 19 module skips (combined 5A/5B macOS acceptance, 2026-11-28)
-    assert darwin_rules["qwen3-windows-only"]["max"] == 27 and re.search(darwin_rules["qwen3-windows-only"]["pattern"], QWEN3_REASON)
-    assert re.search(darwin_rules["qwen3-windows-only"]["pattern"], ENGINE_ENV_REASON)
+    assert "qwen3-windows-only" not in darwin_rules
+    # test_engine_env.py's 19 module skips plus test_runtime_support.py's two named-mutex tests (v0.9.0 P01-C: the
+    # eight Qwen3 reasons went with that engine; the rule was qwen3-windows-only, 27).
+    stand_ins = darwin_rules["windows-engine-stand-ins-and-named-mutex"]
+    assert stand_ins["max"] == 21 and re.search(stand_ins["pattern"], ENGINE_ENV_REASON)
+    assert re.search(stand_ins["pattern"], GUARD_REASON)
     # Revision 51: 8, the whole partition's (the Jack Ryan, A4 listening and sealed e12e owner fixtures joined it)
     assert darwin_rules["local-fixture-absent"]["max"] == 8 and re.search(darwin_rules["local-fixture-absent"]["pattern"], DEV_WORK_REASON)
     assert "windows-dev-work-local-fixture-absent" not in darwin_rules
@@ -300,8 +306,8 @@ def test_the_dialog_containment_module_marks_exactly_the_excused_tests_windows_o
                    for node in tree.body), "a module-wide mark would skip the portable checks too"
 
 
+#: (Qwen3's installer's partial-download test was the second node until v0.9.0 P01-C removed that engine.)
 WORK_AREA_SKIP_IDS = (
-    "files/tests/test_qwen3_setup.py::test_a_killed_installs_partial_downloads_are_cleared_by_the_next_install",
     "files/tests/test_uv_provisioning.py::test_only_the_scratch_of_a_provably_gone_operation_is_cleared",
 )
 WORK_AREA_SKIP_REASON = "a process's creation time is read on Windows only (work_area)"
@@ -313,19 +319,19 @@ def test_work_area_skips_require_the_exact_node_and_reason_on_darwin():
     rule_id = "work-area-process-creation-time-windows-only"
     rule = next((item for item in darwin if item["id"] == rule_id), None)
     assert rule is not None
-    assert rule["max"] == 2 and sorted(rule["nodeids"]) == sorted(WORK_AREA_SKIP_IDS)
+    assert rule["max"] == 1 and sorted(rule["nodeids"]) == sorted(WORK_AREA_SKIP_IDS)
     assert rule["pattern"] == r"\Aa process's creation time is read on Windows only \(work_area\)\Z"
     assert not any(item["id"] == rule_id for item in windows)
 
     expected = [{"id": node, "reason": WORK_AREA_SKIP_REASON} for node in WORK_AREA_SKIP_IDS]
-    assert pytest_reports.skip_policy_problems(expected, [], darwin) == ([], {rule_id: 2})
+    assert pytest_reports.skip_policy_problems(expected, [], darwin) == ([], {rule_id: 1})
     for event in expected:
         assert pytest_reports.skip_policy_problems([event], [], darwin) == ([], {rule_id: 1})
 
     problems, _ = pytest_reports.skip_policy_problems(expected + expected[:1], [], darwin)
     assert len(problems) == 1 and rule_id in problems[0] and "more than" in problems[0]
     problems, tally = pytest_reports.skip_policy_problems(expected, [], windows)
-    assert len(problems) == 2 and all(problem.startswith("unexpected skip:") for problem in problems)
+    assert len(problems) == 1 and all(problem.startswith("unexpected skip:") for problem in problems)
     assert tally == {}
 
     for event in expected:
@@ -626,7 +632,8 @@ def test_an_unknown_darwin_skip_and_one_over_its_limit_fail():
 
 
 #: v0.8.2 Revision 51: the five rules the whole-partition inventory added, each with its verified count.
-R51_NEW_RULES = {"windows-cmd-shell": 2, "optional-analysis-library-absent": 3, "macos-xhe-owner-fixture": 2,
+#: (optional-analysis-library-absent was 3: the Qwen3 calm harness's two librosa checks went with that engine in P01-C.)
+R51_NEW_RULES = {"windows-cmd-shell": 2, "optional-analysis-library-absent": 1, "macos-xhe-owner-fixture": 2,
                  "chatterbox-not-offered-on-macos": 60, "omnivoice-real-clone-opt-in": 1}
 
 

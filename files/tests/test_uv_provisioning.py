@@ -87,7 +87,7 @@ def test_every_uv_path_is_inside_the_copy(tmp_path, platform):
     assert uv_runner.cache_dir(root) == runtime / "uvc", "short on purpose: the path budget"
     assert uv_runner.mirror_archive(root, platform).parent == runtime / "uv" / "mirror" / uv_runner.PYTHON_BUILD
     assert uv_runner.base_env(root) == root / ".venv"
-    assert uv_runner.engine_env(root, "qwen3") == root / ".venv-engines" / "qwen3"
+    assert uv_runner.engine_env(root, "omnivoice") == root / ".venv-engines" / "omnivoice"
     with pytest.raises(ValueError):
         uv_runner.engine_env(root, "../escape")
 
@@ -172,7 +172,7 @@ def project(tmp_path):
 def test_a_sync_targets_only_the_base_or_an_engine_environment(project, tmp_path):
     uv_runner.check_target(project, project / ".venv")
     uv_runner.check_target(project, project / ".venv-engines" / "omnivoice")
-    for wrong in (project / ".venv" / "engines" / "qwen3", project / "venv", tmp_path / "elsewhere" / ".venv",
+    for wrong in (project / ".venv" / "engines" / "omnivoice", project / "venv", tmp_path / "elsewhere" / ".venv",
                   project / ".venv-engines" / "Bad Name", project / ".venv-engines"):
         with pytest.raises(uv_runner.TargetRefused):
             uv_runner.sync_command(project, wrong, profile="user", offline=True)
@@ -265,15 +265,15 @@ def test_another_copys_python_is_recognised_in_either_layout(tmp_path, platform)
 
 
 def test_every_remaining_base_interpreter_user_asks_the_one_resolver():
-    """Qwen3 (5A) and OmniVoice (5B) are now built by uv on the managed CPython; what still needs the app's base
-    interpreter (Qwen3's sealed-package seam, cleanup, the setup protocol) asks app_python."""
+    """The engines are built by uv on the managed CPython (OmniVoice since 5B); what still needs the app's base
+    interpreter (cleanup, the setup protocol) asks app_python. (v0.9.0 P01-C: Qwen3's sealed-package seam, the third
+    user, left with that engine.)"""
     import inspect
 
     from shared import cleanup_state, optional_setup_protocol
-    from tts import omnivoice_runtime, qwen3_runtime
+    from tts import omnivoice_runtime
 
-    for function in (qwen3_runtime.app_base_python, cleanup_state.app_base_python,
-                     optional_setup_protocol.app_python):
+    for function in (cleanup_state.app_base_python, optional_setup_protocol.app_python):
         assert "app_env_base" in inspect.getsource(function), function.__qualname__
     assert not hasattr(omnivoice_runtime, "app_owned_python") and not hasattr(omnivoice_runtime, "app_base_python")
 

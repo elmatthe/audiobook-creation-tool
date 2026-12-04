@@ -64,7 +64,7 @@ RUNNER_SUPPORT = ("files/tests/routine_effects" + _PY, "files/dev-work/verificat
 WEIGHTS = (".pt", ".pth", ".safetensors", ".onnx", ".ckpt", ".gguf")
 #: Libraries whose reading of a weight file is model initialization.
 MODEL_LIBRARIES = ("torch", "transformers", "huggingface_hub", "safetensors", "onnxruntime", "kokoro", "chatterbox",
-                   "diffusers", "accelerate", "qwen_tts", "omnivoice", "spacy", "thinc", "librosa")
+                   "diffusers", "accelerate", "omnivoice", "spacy", "thinc", "librosa")
 NATIVE_INPUT = frozenset({"SendInput", "keybd_event", "mouse_event", "SetCursorPos", "CGEventPost", "CGEventPostToPid",
                           "CGWarpMouseCursorPosition"})
 NATIVE_INPUT_OWNER = "files/dev-work/verification-gate/adapters/windows/native_input" + _PY

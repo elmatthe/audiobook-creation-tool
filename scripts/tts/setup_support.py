@@ -1,8 +1,9 @@
 """setup_support.py — what every optional install shares: verified downloads, contained commands, one installer.
 
-Extracted unchanged from ``qwen3_setup`` in v0.9.0 P01-B so that the optional setup (``optional_setup_acquire``,
+Extracted from the Qwen3 installer in v0.9.0 P01-B so that the optional setup (``optional_setup_acquire``,
 ``optional_setup_health``), OmniVoice's installer (``omnivoice_setup``) and Kokoro's and spaCy's acquisition no longer
-depend on a Qwen3 module. Each engine's installer keeps its own plan, packages, models and words; this module holds:
+depended on a Qwen3 module; that engine was removed in P01-C. Each engine's installer keeps its own plan, packages,
+models and words; this module holds:
 
 * :func:`download_file` -- one file fetched to a ``.part`` and resumed from it (HTTP ``Range``) up to a bounded number
   of attempts, never written through a link, accepted only when its size AND SHA-256 match what was approved; Cancel
@@ -13,8 +14,8 @@ depend on a Qwen3 module. Each engine's installer keeps its own plan, packages, 
   by line, its whole tree stopped on Cancel. The test suite replaces it (``conftest``), so callers look it up here at
   call time.
 * :class:`InstallLock` -- one optional install or repair of this copy at a time (``setup.lock``, which a repair of the
-  app's own environment takes first too), never while a Qwen3 conversion uses its files. Its Qwen3 part (that
-  engine's ``inference.lock`` and ``engine.lock``, and its Windows wording) is removed together with Qwen3 in P01-C.
+  app's own environment takes first too). Until v0.9.0 P01-C it also refused while a Qwen3 conversion or worker held
+  that engine's ``inference.lock``/``engine.lock``, with Windows words naming the Qwen3 voices; both went with Qwen3.
 * :class:`SetupError` / :class:`SetupCancelled`, :func:`free_bytes`, :data:`DISK_MARGIN_BYTES`, :data:`HUB_URL` /
   :func:`hub_url`.
 
@@ -36,7 +37,6 @@ import urllib.request
 from pathlib import Path
 from typing import Callable, Optional
 
-from shared import engine_policy
 from shared import process_containment
 from tts import runtime_support
 
@@ -83,28 +83,24 @@ _HOLDER: Optional[int] = None  # the thread holding the process's InstallLock, w
 class InstallLock:
     """Exclusive right to change this copy's optional installation.
 
-    Two operating-system file locks plus an in-process lock: ``setup.lock`` (:func:`runtime_support.setup_lock_path`)
+    An operating-system file lock plus an in-process lock: ``setup.lock`` (:func:`runtime_support.setup_lock_path`)
     keeps two installs/repairs of THIS copy apart -- and keeps a repair of the app's own environment
     (``shared.engine_lease``, which takes ``setup.lock`` first) from setting aside the folder an engine is being created
-    in -- and ``inference.lock`` beside it -- the same lock every Qwen3 conversion of this copy holds while it runs --
-    keeps an install from replacing files a worker has open. Both live in this installation's own runtime folder, so
-    they protect its files, not the machine: a separate copy of the app has its own files and its own locks. The
-    GPU/RAM side -- one model loaded at a time across every copy -- is each engine's ``MachineGuard``
-    (``runtime_support.MachineGuard``). The operating system drops all of them when a process ends however it ends, so a
-    crash can never leave a stale lock behind.
+    in. It lives in this installation's own runtime folder, so it protects its files, not the machine: a separate copy
+    of the app has its own files and its own locks. What an install must not change under a running engine is guarded
+    by that engine's own lock, which the install takes as well: Kokoro's and Chatterbox's runtime-use ``engine.lock``
+    (``shared.engine_lease.take_runtime_lock``), OmniVoice's ``inference.lock`` and ``engine.lock``
+    (``tts.omnivoice_setup.InstallLock``). The GPU/RAM side -- one model loaded at a time across every copy -- is each
+    engine's ``MachineGuard`` (``runtime_support.MachineGuard``). The operating system drops all of them when a process
+    ends however it ends, so a crash can never leave a stale lock behind.
 
-    ``engine.lock`` (held by a running Qwen3 worker itself) is checked, not kept: a worker whose app has gone holds
-    nothing else, and installing under it would change files it is running. It is released at once because every
-    worker this copy starts is started under ``inference.lock``, which this lock holds -- so none can start meanwhile
-    except the installer's own probe, which must be able to take it.
-
-    ``inference.lock``, ``engine.lock`` and the Windows wording are Qwen3's; P01-C removes them together with Qwen3.
+    v0.9.0 P01-C: until then this lock also took the Qwen3 engine's ``inference.lock`` and checked its ``engine.lock``,
+    and on Windows its refusals named the Qwen3 voices. That engine is gone; the refusals now use the words every
+    platform without Qwen3 already had.
     """
 
     def __init__(self) -> None:
-        setup = runtime_support.setup_lock_path()
-        self._setup = runtime_support.FileLock(setup)
-        self._inference = runtime_support.FileLock(setup.with_name("inference.lock"))
+        self._setup = runtime_support.FileLock(runtime_support.setup_lock_path())
         self._held = False
 
     @staticmethod
@@ -113,35 +109,17 @@ class InstallLock:
 
     def acquire(self) -> None:
         global _HOLDER
-        # macOS P4C: a Mac offers no Qwen3 voice (``shared.engine_policy``) but runs its Kokoro and spaCy installs under
-        # this lock, so its two "already being installed" refusals name no engine there. Windows' words as released.
-        voices = ("The Qwen3 voices", "The Qwen3 voices of this copy of the app") if engine_policy.is_offered(
-            engine_policy.QWEN3) else ("Voices of this copy of the app",) * 2
         if not _PROCESS_LOCK.acquire(blocking=False):
-            raise SetupError(f"{voices[0]} are already being installed or repaired. Wait for that to finish.")
+            raise SetupError("Voices of this copy of the app are already being installed or repaired. Wait for that to "
+                             "finish.")
         try:
             if not self._setup.acquire():
-                raise SetupError(f"{voices[1]} are already being installed or "
+                raise SetupError("Voices of this copy of the app are already being installed or "
                                  "repaired, or the app's own environment is being repaired. Wait for that to finish.")
-            if not self._inference.acquire():
-                self._setup.release()
-                raise SetupError("The Qwen3 voices are being used by a conversion right now. Let it finish, or cancel "
-                                 "it, before installing or repairing.")
-            engine = runtime_support.FileLock(self._setup.path.with_name("engine.lock"))
-            try:
-                free = engine.acquire()
-            finally:
-                engine.release()
-            if not free:
-                self._inference.release()
-                self._setup.release()
-                raise SetupError("The Qwen3 voice engine is still running (a conversion that has not stopped yet). "
-                                 "Close the app and try again. Nothing was changed.")
             self._held = True
             _HOLDER = threading.get_ident()
         except BaseException:
             if not self._held:
-                self._inference.release()
                 self._setup.release()
             _PROCESS_LOCK.release()
             raise
@@ -149,7 +127,6 @@ class InstallLock:
     def release(self) -> None:
         global _HOLDER
         if self._held:
-            self._inference.release()
             self._setup.release()
             self._held = False
             _HOLDER = None
@@ -267,7 +244,7 @@ def _check_response(status: int, headers, have: int, size: int) -> None:
 def _fetch_into(open_url: Opener, url: str, part: Path, have: int, size: int,
                 progress: Optional[Callable[[int], None]], cancel_check: Optional[CancelCheck]) -> None:
     """Append the rest of the file to ``part``, never writing more than the manifest says the file holds."""
-    request = urllib.request.Request(url, headers={"User-Agent": "ACT-Qwen3-Setup", "Accept-Encoding": "identity"})
+    request = urllib.request.Request(url, headers={"User-Agent": "ACT-Setup", "Accept-Encoding": "identity"})
     if have:
         request.add_header("Range", f"bytes={have}-")
     with open_url(request) as response:

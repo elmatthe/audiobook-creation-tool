@@ -177,8 +177,9 @@ def test_installing_python_re_probes_even_if_winget_reports_a_problem(monkeypatc
 
 
 def test_no_python_at_all_produces_a_truthful_setup_failure(monkeypatch, tmp_path):
-    # v0.7.0 P04C Stage 2: run_setup always takes the Qwen3 engine lease beside VENV_DIR (and recovers it first), so the
-    # environment it would set up is one of this test's own, never the developer's real one.
+    # v0.7.0 P04C Stage 2: run_setup always takes the engine lease beside VENV_DIR (and recovers it first; since v0.9.0
+    # P01-C the common setup lock and OmniVoice's locks), so the environment it would set up is one of this test's own,
+    # never the developer's real one.
     monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / ".venv")
     monkeypatch.setattr(bootstrap, "find_suitable_python", lambda log, prefer_tk=True: None)
     monkeypatch.setattr(bootstrap, "install_python", lambda log, prefer_tk=True: None)

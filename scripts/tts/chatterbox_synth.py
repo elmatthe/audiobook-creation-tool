@@ -26,7 +26,7 @@ plus the engine's own folder) holds Chatterbox's own six WAVs, ``Chatterbox - <V
 recordings for this engine (owner decision 2026-11-13; 44.1 kHz mono 16-bit, 7.5-10.9 s, each longer than the
 5-second minimum), decoded by the leading-window step below exactly like the earlier 24 kHz files. Their owner-written
 transcripts are checked metadata in ``tts/data/clone_references.json``; Chatterbox Turbo takes no reference text, so
-none is given to the model. The Qwen3 and OmniVoice clones have their own recordings in their own folders. The
+none is given to the model. The OmniVoice clones have their own recordings in their own folder. The
 recordings are strictly read-only inputs: this module verifies each one's SHA-256 before use, never writes into the
 reference directory (any engine's folder),
 and puts every derivative and cached conditional under the ignored
@@ -682,7 +682,7 @@ class ReferenceVoice:
 # leading-15-second WAVs; curated MP3 originals remain local-only and untouched.
 # v0.8.0 (owner decision 2026-11-13): the six hashes below bind Chatterbox's OWN
 # new recordings in files/Cloned-Voice-Uploads/Chatterbox/; the earlier shared
-# WAVs are now Qwen3's alone (renamed, bytes unchanged).
+# WAVs became Qwen3's alone (renamed, bytes unchanged; removed with that engine in v0.9.0 P01-C).
 REFERENCE_VOICES: dict[str, ReferenceVoice] = {
     "chatterbox-female-1": ReferenceVoice(
         voice_id="chatterbox-female-1",

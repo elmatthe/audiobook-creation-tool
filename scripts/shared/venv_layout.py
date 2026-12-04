@@ -1,9 +1,8 @@
 """Environments held inside the app's environment: where they may be, and what keeps them safe.
 
-v0.7.0 P04A (plan Revision 2 §5.5); adopted in P04C Stage 2. The app runs in ``.venv``; the Qwen3 engine runs in a
-second, independent environment held inside it, at ``.venv/engines/qwen3`` (``tts.qwen3_runtime.venv_dir`` is the
-path authority, and an older ``.venv-qwen3`` beside the parent is still used while it is the only one). This module
-is the vocabulary the parent's own lifecycle needs so that replacing, restoring or clearing the parent can never
+v0.7.0 P04A (plan Revision 2 §5.5); adopted in P04C Stage 2. The app runs in ``.venv``; from v0.7.0 to v0.8.1 voice
+engines ran in second, independent environments held inside it (``.venv/engines/<engine>``: Qwen3-TTS, then OmniVoice
+too), and a copy updated from such a version may still hold one there. This module is the vocabulary the parent's own lifecycle needs so that replacing, restoring or clearing the parent can never
 delete what is held there, strand it in a backup, or run it from a place it was not built.
 
 The rules it encodes:
@@ -14,7 +13,9 @@ The rules it encodes:
   system's packages, not be built from the parent's interpreter, still be where it was created (``pyvenv.cfg``
   ``command``), and match a recorded base-interpreter identity. Missing, changed or unrecorded evidence is
   *unverified*, never healthy. Identity is necessary, not sufficient: the engine's own import probe is still needed.
-* **The two Qwen3 locations are named exactly.** Nothing is searched for; when both are present, neither is chosen.
+* **Qwen3-TTS was removed in v0.9.0 P01-C.** Its three earlier places are still named exactly
+  (:data:`RETIRED_QWEN3_ENVIRONMENTS`), never used, created or removed: anything at the nested one is held like any
+  other engine (the rule above), and OmniVoice's worker keeps apart from all three. P02 retires the earlier layouts.
 * **So are the two OmniVoice locations** (v0.8.0, owner decision 2026-11-13: one ``.venv`` holding three independent
   environments). ``.venv/engines/omnivoice`` held the OmniVoice engine from v0.8.0 to v0.8.1; since v0.8.2 Phase 5B new
   installs go to ``.venv-engines/omnivoice`` (outside the parent) and a nested engine is only used until that one is
@@ -38,12 +39,15 @@ from tts.engines import registry as _engines
 
 #: The one folder inside a parent environment where an independent child environment may be held.
 ENGINES_DIRNAME = "engines"
-#: The Qwen3 locations, relative to the repository root, from the engine registry (v0.8.2 Phase 5A). New installs go to
-#: ``.venv-engines/qwen3`` only (uv, approved A1); the nested one (v0.7.0 P04C to v0.8.1) and the older sibling are
-#: earlier versions' places, still used while nothing newer is installed (``tts.qwen3_runtime.venv_dir``).
-ENGINE_QWEN3 = _engines.QWEN3.environment
-LEGACY_QWEN3 = _engines.QWEN3.sibling_environment
-NESTED_QWEN3 = _engines.QWEN3.nested_environment  # canonical from P04C Stage 2 until v0.8.2 Phase 5A
+#: Where earlier versions put the Qwen3-TTS engine, relative to the repository root (v0.9.0 P01-C removed the engine and
+#: its registry entry, so these are literal now): v0.8.2's ``.venv-engines/qwen3``, v0.7.0 P04C-v0.8.1's nested
+#: ``.venv/engines/qwen3`` and the older sibling ``.venv-qwen3``. Never used, created or removed by this version; named
+#: only so that the environments that remain keep apart from them (``tts.omnivoice_setup.foreign_environments``).
+#: Historical compatibility until P02.
+ENGINE_QWEN3 = ".venv-engines/qwen3"
+NESTED_QWEN3 = ".venv/engines/qwen3"
+LEGACY_QWEN3 = ".venv-qwen3"
+RETIRED_QWEN3_ENVIRONMENTS = (ENGINE_QWEN3, NESTED_QWEN3, LEGACY_QWEN3)
 #: The OmniVoice locations, from the engine registry (v0.8.2 Phase 5B). New installs go to ``.venv-engines/omnivoice``
 #: only (uv, approved A1); the nested one (v0.8.0 to v0.8.1) is still used while nothing newer is installed
 #: (``tts.omnivoice_runtime.venv_dir``); the sibling is where the first v0.8.0 development builds put it, and is only
@@ -288,10 +292,6 @@ class EngineLayouts:
         return self.legacy is not None and self.nested is not None
 
 
-#: The name this had while Qwen3 was the only engine held in the parent (v0.7.0 P04A).
-Qwen3Layouts = EngineLayouts
-
-
 def _layouts(repo_root, legacy: str, nested: str) -> EngineLayouts:
     root = Path(os.path.abspath(str(repo_root)))
     found = []
@@ -304,19 +304,10 @@ def _layouts(repo_root, legacy: str, nested: str) -> EngineLayouts:
     return EngineLayouts(legacy=found[0], nested=found[1])
 
 
-def qwen3_layouts(repo_root) -> EngineLayouts:
-    """Which of the two exact Qwen3 locations have something at them (anything, even a link or a stray file).
-
-    No other name is recognised and nothing is searched for. Presence is not health and never a reason to remove the
-    other one: when both are present that is a decision to report, not to take.
-    """
-    return _layouts(repo_root, LEGACY_QWEN3, NESTED_QWEN3)
-
-
 def omnivoice_layouts(repo_root) -> EngineLayouts:
     """Which of the two exact OmniVoice locations have something at them (anything, even a link or a stray file).
 
-    The same rule as :func:`qwen3_layouts`: two exact names, no search, and presence is not health. Unlike Qwen3's,
-    the sibling is never used -- what is at the nested path is the only thing ever judged or run.
+    Two exact names, no search, and presence is not health: when both are present that is a decision to report, not
+    to take. The sibling is never used -- what is at the nested path is the only thing ever judged or run.
     """
     return _layouts(repo_root, LEGACY_OMNIVOICE, NESTED_OMNIVOICE)

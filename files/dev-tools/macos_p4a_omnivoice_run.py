@@ -52,7 +52,6 @@ import soundfile as sf  # noqa: E402
 import macos_p4a_omnivoice as acq  # noqa: E402  (the consented manifest and its locations; acquisition code untouched)
 from tts import omnivoice_runtime as ov  # noqa: E402
 from tts import omnivoice_synth as osy  # noqa: E402
-from tts import qwen3_synth as _local  # noqa: E402
 from tts import local_synthesis
 from tts.speech.document import read_source_text  # noqa: E402,F401
 from tts.speech.pipeline import prepare  # noqa: E402

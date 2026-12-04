@@ -1453,9 +1453,9 @@ def _interrupted_repair(env, *, aside_engine=True, candidate_engine=False) -> Pa
     aside = bootstrap._venv_aside_path()
     _seed_interpreter(aside)
     if aside_engine:
-        (aside / "engines" / "qwen3").mkdir(parents=True)
+        aside.joinpath(*_ENGINE).mkdir(parents=True)
     if candidate_engine:
-        (env.venv / "engines" / "qwen3").mkdir(parents=True)
+        env.venv.joinpath(*_ENGINE).mkdir(parents=True)
     return aside
 
 
@@ -1795,8 +1795,9 @@ def test_a_degraded_environment_is_still_kept_without_any_rename(env, monkeypatc
 # K. An engine held inside the venv survives every step of the venv's own
 #    replacement (v0.7.0 P04A, plan Revision 2 §5.5)
 #
-# The candidate layout keeps an independent Qwen3 environment at
-# ``.venv/engines/qwen3``. It is not adopted, but the parent's transaction
+# The candidate layout kept an independent engine environment at
+# ``.venv/engines/<engine>`` (Qwen3 v0.7.0-v0.8.1, OmniVoice v0.8.0-v0.8.1; a
+# copy may still hold one). It is not adopted, but the parent's transaction
 # already had to be safe for it, and was not: setting ``.venv`` aside carries
 # the child into ``.venv.replaced``, and ``commit`` then ``rmtree``'d that whole
 # folder — a multi-gigabyte engine gone with the old app environment, never
@@ -1809,8 +1810,14 @@ def test_a_degraded_environment_is_still_kept_without_any_rename(env, monkeypatc
 # reattached; after, but before commit; after commit, before cleanup; during the
 # rollback; during cleanup; and with each rename or delete refused. Every engine
 # here is a synthetic folder whose bytes are hashed before and after.
+#
+# v0.9.0 P01-C: the held engine is OmniVoice's nested one (``.venv/engines/omnivoice``); a Qwen3 engine an earlier
+# version left there is owner data and is carried the same way (``test_a_leftover_qwen3_engine_...`` below).
 # --------------------------------------------------------------------------- #
-_ENGINE = ("engines", "qwen3")
+_ENGINE = ("engines", "omnivoice")
+#: Where v0.7.0 P04C to v0.8.1 built the Qwen3 engine (``venv_layout.NESTED_QWEN3``): the engine is gone, a copy may
+#: still hold one, and it is held like anything else under ``engines/``.
+_LEFTOVER_QWEN3 = ("engines", "qwen3")
 
 
 def _tree(root: Path) -> dict[str, str]:
@@ -1819,13 +1826,13 @@ def _tree(root: Path) -> dict[str, str]:
             for p in sorted(root.rglob("*")) if p.is_file()}
 
 
-def _engine_in(parent: Path) -> Path:
-    return parent.joinpath(*_ENGINE)
+def _engine_in(parent: Path, engine: tuple[str, str] = _ENGINE) -> Path:
+    return parent.joinpath(*engine)
 
 
-def _plant_engine(parent: Path, marker: str = "engine") -> dict[str, str]:
+def _plant_engine(parent: Path, marker: str = "engine", engine: tuple[str, str] = _ENGINE) -> dict[str, str]:
     """A held child environment's worth of identifiable files. Returns their hashes."""
-    child = _engine_in(parent)
+    child = _engine_in(parent, engine)
     (child / "Lib" / "site-packages" / "torch").mkdir(parents=True)
     (child / "pyvenv.cfg").write_text("home = C:/base\ninclude-system-site-packages = false\n", encoding="utf-8")
     (child / "Scripts").mkdir()
@@ -1837,9 +1844,10 @@ def _plant_engine(parent: Path, marker: str = "engine") -> dict[str, str]:
 def _protected(env) -> dict[str, str]:
     """Models, transcripts, settings, caches and logs: outside every environment, and hashed.
 
-    The engine's three lock files are here too, empty, as on any copy that has installed it: since v0.7.0 P04C a
-    repair locks them (``shared.engine_lease``), and locking must neither change them nor add anything beside them.
-    So are OmniVoice's two (v0.8.0: it is held in the same ``.venv``, so a repair takes them as well).
+    The lock files are here too, empty, as on any copy that has installed an engine: since v0.7.0 P04C a repair locks
+    ``setup.lock`` and OmniVoice's two (``shared.engine_lease``), and locking must neither change them nor add anything
+    beside them. The Qwen3 data and its ``inference.lock``/``engine.lock`` are what a copy an earlier version used
+    still holds (v0.9.0 P01-C: no longer taken, never changed).
     """
     data = env.tmp / "files" / "runtime-data"
     for relative, payload in (("models/qwen3/base/model.safetensors", b"model" * 512),
@@ -1906,6 +1914,30 @@ def test_a_repair_brings_a_held_engine_home_to_the_same_absolute_path(env, monke
     assert _engine_in(env.venv) == final and _tree(final) == engine  # home, at its own path, byte-identical
     assert not bootstrap._venv_aside_path().exists()
     assert _protected_after(env) == protected
+
+
+def test_a_leftover_qwen3_engine_from_an_earlier_version_is_carried_home_too(env, monkeypatch):
+    """v0.9.0 P01-C: the Qwen3 engine is gone from the app, but a copy may still hold the one an earlier version built at
+    ``.venv/engines/qwen3``. It is owner data: a repair carries it home byte-identical, beside OmniVoice's."""
+    keepsake = _existing_venv(env)
+    leftover = _plant_engine(env.venv, "qwen3", _LEFTOVER_QWEN3)
+    engine = _plant_engine(env.venv)
+    protected = _protected(env)
+    _successful_repair_fakes(monkeypatch)
+
+    ok, message = bootstrap.repair_venv(_Log())
+
+    assert ok is True and not keepsake.exists() and (env.venv / "candidate.txt").exists()
+    assert _tree(_engine_in(env.venv, _LEFTOVER_QWEN3)) == leftover and _tree(_engine_in(env.venv)) == engine
+    assert not bootstrap._venv_aside_path().exists() and _protected_after(env) == protected
+
+
+def test_a_leftover_qwen3_engine_alone_in_a_backup_is_never_deleted(env):
+    leftover = env.tmp / ".venv.discarded"
+    engine = _plant_engine(leftover, engine=_LEFTOVER_QWEN3)
+    log = _Log()
+    bootstrap.recover_interrupted_replacement(log)
+    assert _tree(_engine_in(leftover, _LEFTOVER_QWEN3)) == engine and "[!!]" in log.text
 
 
 def test_if_the_engine_cannot_be_moved_home_the_old_folder_is_kept_not_deleted(env, monkeypatch):
@@ -2199,7 +2231,7 @@ def test_when_both_hold_an_engine_recovery_keeps_both_and_chooses_neither(env, m
 
 def test_an_unreadable_engines_folder_is_never_deleted_with_its_parent(env, monkeypatch):
     aside = bootstrap._venv_aside_path()
-    (aside / "engines" / "qwen3").mkdir(parents=True)
+    aside.joinpath(*_ENGINE).mkdir(parents=True)
     real_scandir = os.scandir
 
     def refused(path):
@@ -2209,12 +2241,12 @@ def test_an_unreadable_engines_folder_is_never_deleted_with_its_parent(env, monk
 
     monkeypatch.setattr(venv_layout.os, "scandir", refused)
     assert bootstrap._discard_venv_aside(aside, _Log()) is False
-    assert (aside / "engines" / "qwen3").is_dir()
+    assert aside.joinpath(*_ENGINE).is_dir()
 
 
 @pytest.mark.skipif(not bootstrap.IS_WINDOWS, reason="junctions are a Windows mechanism")
 def test_an_engines_junction_is_neither_followed_nor_moved_nor_deleted_through(env, monkeypatch):
-    from test_qwen3_runtime import make_junction
+    from test_runtime_support import make_junction
 
     elsewhere = env.tmp / "somebody-elses-folder"
     elsewhere.mkdir()
@@ -2245,7 +2277,7 @@ def test_a_uniquely_named_older_aside_holding_an_engine_is_never_touched(env, mo
 
 
 # --- boundaries ------------------------------------------------------------ #
-def test_the_app_environment_repair_can_never_reach_the_qwen3_installer():
+def test_the_app_environment_repair_can_never_reach_an_engine_installer():
     """A main repair must not be able to start a multi-gigabyte engine acquisition."""
     tree = ast.parse(Path(bootstrap.__file__).read_text(encoding="utf-8"))
     imported = set()
@@ -2260,7 +2292,8 @@ def test_the_app_environment_repair_can_never_reach_the_qwen3_installer():
                    for name in imported), imported
     names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)} | \
         {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
-    for installer in ("qwen3_setup", "install_environment", "install_model", "qwen3_runtime"):
+    # v0.9.0 P01-C: the Qwen3 installer and runtime named here before are gone; OmniVoice's are the remaining ones.
+    for installer in ("omnivoice_setup", "install_environment", "install_model", "omnivoice_runtime"):
         assert installer not in names, installer
 
 
@@ -2315,3 +2348,370 @@ def test_a_base_that_carries_no_engine_moves_nothing_before_a_repair(env, monkey
     monkeypatch.setattr(bootstrap, "migrate_chatterbox_out_of_base", lambda log: pytest.fail("nothing to move"))
     assert bootstrap.repair_venv(_Log())[0]
 
+
+# --------------------------------------------------------------------------- #
+# L. A repair around a running engine: the environment lease (v0.7.0 P04C Stage 1)
+#
+# v0.9.0 P01-C: moved from ``test_qwen3_lifecycle_locks.py`` onto the locks that remain. Before ANY change to the
+# environment the bootstrap takes ``engine_lease.EnvironmentLease`` -- the ``setup.lock`` every install of this copy
+# takes first, then OmniVoice's ``inference.lock`` and ``engine.lock`` -- and holds it through recovery, replacement,
+# rollback, commit and cleanup. Busy, denied or unusable is an immediate refusal that changes nothing. The holders are
+# real separate processes (``engine_test_support.held_by_another_process``) on this test's own copy (``env.tmp``).
+# The Qwen3 worker's own claim (its ``engine.lock`` and set-aside refusal) left with that worker. The machine-wide GPU
+# guard is not part of the lease, and the repair cannot reach it: it imports no engine runtime (the boundary above).
+# --------------------------------------------------------------------------- #
+import time  # noqa: E402
+
+from shared import engine_lease as el  # noqa: E402
+from engine_test_support import (  # noqa: E402
+    all_lease_locks_free, held_by_another_process, lease_free, omnivoice_lock_dir, setup_lock_dir,
+)
+
+
+def _wait_lease_free(root: Path, timeout_s: float = 10.0) -> dict[str, bool]:
+    """``lease_free`` once a killed holder's locks are gone (Windows drops them as the process is torn down, a moment
+    after its exit); a repair that came in during that moment would be refused (safely) and retried."""
+    deadline = time.monotonic() + timeout_s
+    while True:
+        state = lease_free(root)
+        if state == all_lease_locks_free(root) or time.monotonic() > deadline:
+            return state
+        time.sleep(0.05)
+
+
+def _none_free(root: Path) -> dict[str, bool]:
+    return {name: False for name in all_lease_locks_free(root)}
+
+
+def _nested_parent(env, monkeypatch) -> tuple[Path, dict]:
+    """A repairable parent holding OmniVoice's nested engine, with everything a successful repair calls faked."""
+    keepsake = _existing_venv(env)
+    engine = _plant_engine(env.venv)
+    _successful_repair_fakes(monkeypatch)
+    return keepsake, engine
+
+
+def _assert_nothing_changed(env, keepsake: Path, engine: dict) -> None:
+    assert keepsake.read_text(encoding="utf-8") == "previous"
+    assert not (env.venv / "candidate.txt").exists()
+    assert _tree(_engine_in(env.venv)) == engine
+    assert not os.path.lexists(bootstrap._venv_aside_path())
+
+
+def test_the_repair_takes_the_lease_of_the_copy_whose_environment_it_is(env):
+    assert el.EnvironmentLease(bootstrap.VENV_DIR.parent).root == env.tmp
+    assert setup_lock_dir(env.tmp) == env.tmp / "files" / "runtime-data" / "qwen3"  # setup.lock's historical folder
+    assert omnivoice_lock_dir(env.tmp) == env.tmp / "files" / "runtime-data" / "omnivoice"
+
+
+@pytest.mark.parametrize("mode, words", [
+    ("omnivoice-worker", "voice engine is still running"),
+    ("omnivoice-conversion", "conversion"),
+    ("install", "being installed or repaired"),
+])
+def test_a_repair_refuses_while_an_engine_of_this_copy_is_in_use(env, monkeypatch, mode, words):
+    keepsake, engine = _nested_parent(env, monkeypatch)
+    recovered = []
+    monkeypatch.setattr(bootstrap, "recover_interrupted_replacement",
+                        lambda log, require_tk=True: recovered.append(1))
+    log = _Log()
+    with held_by_another_process(mode, env.tmp):
+        ok, message = bootstrap.repair_venv(log, headless=True)
+    assert ok is False and words in message and "Nothing was changed" in message
+    assert "[!!]" in log.text
+    assert recovered == []  # refused before recovery, too
+    _assert_nothing_changed(env, keepsake, engine)
+    assert lease_free(env.tmp) == all_lease_locks_free(env.tmp)
+
+
+def test_a_second_repair_of_the_same_copy_refuses_while_one_runs(env, monkeypatch):
+    keepsake, engine = _nested_parent(env, monkeypatch)
+    with held_by_another_process("lease", env.tmp):
+        ok, message = bootstrap.repair_venv(_Log(), headless=True)
+    assert ok is False and "being installed or repaired" in message
+    _assert_nothing_changed(env, keepsake, engine)
+
+
+@pytest.mark.parametrize("mode", ["omnivoice-worker", "install"])
+def test_a_killed_holder_does_not_block_the_next_repair(env, monkeypatch, mode):
+    keepsake, engine = _nested_parent(env, monkeypatch)
+    with held_by_another_process(mode, env.tmp, kill=True):
+        ok, message = bootstrap.repair_venv(_Log(), headless=True)
+        assert ok is False  # refused while it was alive
+    assert _wait_lease_free(env.tmp) == all_lease_locks_free(env.tmp)
+    ok, message = bootstrap.repair_venv(_Log(), headless=True)
+    assert ok is True and (env.venv / "candidate.txt").exists()
+    assert _tree(_engine_in(env.venv)) == engine
+
+
+def test_a_repair_goes_ahead_once_the_holder_has_ended(env, monkeypatch):
+    keepsake, engine = _nested_parent(env, monkeypatch)
+    with held_by_another_process("omnivoice-conversion", env.tmp):
+        assert bootstrap.repair_venv(_Log(), headless=True)[0] is False
+    assert _wait_lease_free(env.tmp) == all_lease_locks_free(env.tmp)
+    ok, message = bootstrap.repair_venv(_Log(), headless=True)
+    assert ok is True and not keepsake.exists() and _tree(_engine_in(env.venv)) == engine
+
+
+def test_first_run_setup_refuses_the_same_way_before_it_recovers_anything(env, monkeypatch):
+    aside = bootstrap._venv_aside_path()
+    _seed_interpreter(aside)
+    engine = _plant_engine(aside)  # an interrupted repair left the engine in the set-aside parent
+    searched = []
+    monkeypatch.setattr(bootstrap, "find_suitable_python", lambda log, prefer_tk=True: searched.append(1))
+    with held_by_another_process("omnivoice-worker", env.tmp):
+        ok, message = bootstrap.run_setup(lambda i, m: None, _Log(), headless=True)
+    assert ok is False and "voice engine is still running" in message
+    assert searched == [] and not env.venv.exists()  # not restored, not rebuilt
+    assert _tree(_engine_in(aside)) == engine
+
+
+def test_an_interrupted_repair_holding_the_engine_is_recovered_only_under_the_lease(env, monkeypatch):
+    """The aside holds the only copy of the engine and no parent exists: recovery would rename it; it must wait."""
+    aside = bootstrap._venv_aside_path()
+    _seed_interpreter(aside)
+    (aside / "keepsake.txt").write_text("previous", encoding="utf-8")
+    engine = _plant_engine(aside)
+    _successful_repair_fakes(monkeypatch)
+    with held_by_another_process("omnivoice-conversion", env.tmp):
+        ok, message = bootstrap.repair_venv(_Log(), headless=True)
+        assert ok is False and not env.venv.exists() and _tree(_engine_in(aside)) == engine
+    assert _wait_lease_free(env.tmp) == all_lease_locks_free(env.tmp)
+    ok, message = bootstrap.repair_venv(_Log(), headless=True)  # released: recovery then the repair proceed
+    assert ok is True and (env.venv / "candidate.txt").exists() and not aside.exists()
+    assert _tree(_engine_in(env.venv)) == engine
+
+
+def _deny_lock(monkeypatch, name: str) -> None:
+    real_open = el.os.open
+
+    def denying_open(path, *args, **kwargs):
+        if Path(path).name == name:
+            raise PermissionError(13, "Access is denied")
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(el.os, "open", denying_open)
+
+
+@pytest.mark.parametrize("name", [el.SETUP_LOCK, el.ENGINE_LOCK])
+def test_a_denied_lock_refuses_the_repair_and_gives_back_what_it_took(env, monkeypatch, name):
+    """All or none: a lock that cannot be checked is a refusal, and every lock taken before it is released."""
+    keepsake, engine = _nested_parent(env, monkeypatch)
+    with pytest.MonkeyPatch.context() as denied:
+        _deny_lock(denied, name)
+        log = _Log()
+        ok, message = bootstrap.repair_venv(log, headless=True)
+    assert ok is False and "could not check" in message and "Nothing was changed" in message
+    assert "[!!]" in log.text
+    _assert_nothing_changed(env, keepsake, engine)
+    assert lease_free(env.tmp) == all_lease_locks_free(env.tmp)
+
+
+@pytest.mark.skipif(not bootstrap.IS_WINDOWS, reason="junctions are a Windows mechanism")
+@pytest.mark.parametrize("which", ["setup", "omnivoice"])
+def test_a_linked_lock_folder_refuses_the_repair_and_nothing_is_created_behind_it(env, monkeypatch, which):
+    from test_runtime_support import make_junction
+
+    keepsake, engine = _nested_parent(env, monkeypatch)
+    elsewhere = env.tmp / "somebody-elses-folder"
+    elsewhere.mkdir()
+    folder = setup_lock_dir(env.tmp) if which == "setup" else omnivoice_lock_dir(env.tmp)
+    make_junction(folder, elsewhere)
+    ok, message = bootstrap.repair_venv(_Log(), headless=True)
+    assert ok is False and "link" in message and "Nothing was changed" in message
+    _assert_nothing_changed(env, keepsake, engine)
+    assert list(elsewhere.iterdir()) == []
+    if which == "omnivoice":  # the install lock it had taken first was given back
+        probe = el.FileLock(setup_lock_dir(env.tmp) / el.SETUP_LOCK)
+        assert probe.acquire()
+        probe.release()
+
+
+def test_the_lease_is_held_for_the_whole_replacement_and_refuses_every_newcomer(env, monkeypatch):
+    from tts import omnivoice_runtime as ov
+    from tts import runtime_support, setup_support
+
+    keepsake, engine = _nested_parent(env, monkeypatch)
+    monkeypatch.setattr(runtime_support, "repo_root", lambda: env.tmp)
+    monkeypatch.setattr(ov, "MACHINE_GUARD_NAME", f"ACT-test-guard-{os.getpid()}-{env.tmp.name}")
+    observed = {}
+
+    def reconcile_mid_transaction(log):
+        aside = bootstrap._venv_aside_path()
+        observed["engine_in_aside"] = _engine_in(aside).is_dir()
+        observed["free"] = lease_free(env.tmp)
+        with pytest.raises(ov.OmniVoiceUnavailable):  # an OmniVoice conversion of this copy cannot start
+            with ov.inference_lease():
+                pass
+        with pytest.raises(setup_support.SetupError, match="already being installed or repaired"):
+            setup_support.InstallLock().acquire()  # nor can an install
+        return True, bootstrap.RECONCILE_OK
+
+    monkeypatch.setattr(bootstrap, "reconcile_requirements", reconcile_mid_transaction)
+    ok, message = bootstrap.repair_venv(_Log(), headless=True)
+
+    assert ok is True and observed["engine_in_aside"] is True
+    assert observed["free"] == _none_free(env.tmp)
+    assert _tree(_engine_in(env.venv)) == engine and lease_free(env.tmp) == all_lease_locks_free(env.tmp)
+
+
+def test_the_lease_is_held_through_a_rollback_too(env, monkeypatch):
+    keepsake, engine = _nested_parent(env, monkeypatch)
+    during = {}
+    real_restore = bootstrap._restore_venv
+
+    def watched_restore(aside, log):
+        during["free"] = lease_free(env.tmp)
+        return real_restore(aside, log)
+
+    monkeypatch.setattr(bootstrap, "_restore_venv", watched_restore)
+    monkeypatch.setattr(bootstrap, "reconcile_requirements", lambda log: (False, bootstrap.RECONCILE_PIP_FAILED))
+    ok, message = bootstrap.repair_venv(_Log(), headless=True)
+    assert ok is False and "put back" in message
+    assert during["free"] == _none_free(env.tmp)
+    assert keepsake.exists() and _tree(_engine_in(env.venv)) == engine
+    assert lease_free(env.tmp) == all_lease_locks_free(env.tmp)
+
+
+def test_a_repair_that_crashes_mid_transaction_releases_the_lease(env, monkeypatch):
+    _nested_parent(env, monkeypatch)
+
+    def crash(log):
+        raise RuntimeError("pip exploded")
+
+    monkeypatch.setattr(bootstrap, "reconcile_requirements", crash)
+    with pytest.raises(RuntimeError):
+        bootstrap.repair_venv(_Log(), headless=True)
+    assert lease_free(env.tmp) == all_lease_locks_free(env.tmp)
+
+
+def test_with_nothing_held_a_repair_still_takes_the_whole_lease_and_still_works(env, monkeypatch):
+    """P04C Stage 2: an install holding ``setup.lock`` may be about to create an engine, so the lease does not depend on
+    what the parent holds. v0.9.0 P01-C: the install lock, then OmniVoice's two -- no Qwen3 lock is taken or created."""
+    keepsake = _existing_venv(env)
+    _successful_repair_fakes(monkeypatch)
+    taken: list[list[str]] = []
+    real_take = el.Lease.take
+
+    def spy(self):
+        real_take(self)
+        taken.append(list(self.taken))
+
+    monkeypatch.setattr(el.Lease, "take", spy)
+    ok, message = bootstrap.repair_venv(_Log(), headless=True)
+    assert ok is True and not keepsake.exists() and (env.venv / "candidate.txt").exists()
+    assert taken == [list(el.SETUP_ORDER), list(el.OMNIVOICE_ORDER)]
+    assert sorted(p.name for p in setup_lock_dir(env.tmp).iterdir()) == [el.SETUP_LOCK]  # nothing else beside it
+    omnivoice = omnivoice_lock_dir(env.tmp)
+    assert sorted(p.name for p in omnivoice.iterdir()) == sorted(el.OMNIVOICE_ORDER)  # its two, and nothing else
+    assert all(p.stat().st_size == 0 for folder in (setup_lock_dir(env.tmp), omnivoice) for p in folder.iterdir())
+    assert lease_free(env.tmp) == all_lease_locks_free(env.tmp)  # and all given back
+
+
+def test_the_lease_module_is_standard_library_only():
+    """The bootstrap runs it on a base interpreter before any environment exists. (The Qwen3 worker's claim, checked
+    here too before v0.9.0 P01-C, left with that worker.)"""
+    tree = ast.parse((Path(bootstrap.SCRIPTS_DIR) / "shared" / "engine_lease.py").read_text(encoding="utf-8"))
+    top = set()
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            top.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            top.add((node.module or "").split(".")[0])
+    top -= {"__future__", "shared"}
+    assert top <= set(sys.stdlib_module_names), top - set(sys.stdlib_module_names)
+
+
+# --------------------------------------------------------------------------- #
+# M. A previous environment that could not all be deleted is never a clean success and never comes back
+#
+# v0.9.0 P01-C: moved unchanged from ``test_qwen3_lifecycle_locks.py`` (they never needed an engine).
+# --------------------------------------------------------------------------- #
+def _leaving_one_file(monkeypatch):
+    """``shutil.rmtree`` as it behaves with a DLL still mapped: everything goes except one file."""
+    real_rmtree = bootstrap.shutil.rmtree
+
+    def partial(path, ignore_errors=False, **kwargs):
+        path = Path(path)
+        if path.name.startswith(".venv.discarded"):
+            stuck = path / "Lib" / "site-packages" / "mapped.dll"
+            for item in sorted(path.rglob("*"), reverse=True):
+                if item.is_file() and item != stuck:
+                    item.unlink()
+            stuck.parent.mkdir(parents=True, exist_ok=True)
+            stuck.write_bytes(b"still mapped")
+            return None
+        return real_rmtree(path, ignore_errors=ignore_errors, **kwargs)
+
+    monkeypatch.setattr(bootstrap.shutil, "rmtree", partial)
+
+
+def test_a_partly_deleted_previous_environment_is_reported_not_hidden(env, monkeypatch):
+    _existing_venv(env)
+    _successful_repair_fakes(monkeypatch)
+    _leaving_one_file(monkeypatch)
+    log = _Log()
+    ok, message = bootstrap.repair_venv(log, headless=True)
+    assert ok is True  # the environment itself was repaired and can launch
+    assert "could not be deleted" in message and "removed the next time" in message
+    assert "separately installed voice engine" not in message
+    assert "[!!]" in log.text
+    assert not os.path.lexists(bootstrap._venv_aside_path())  # never left under the name recovery restores
+    assert (env.tmp / ".venv.discarded" / "Lib" / "site-packages" / "mapped.dll").exists()
+
+
+def test_a_clean_discard_is_still_a_plain_success(env, monkeypatch):
+    keepsake = _existing_venv(env)
+    _successful_repair_fakes(monkeypatch)
+    ok, message = bootstrap.repair_venv(_Log(), headless=True)
+    assert ok is True and message == "The app's Python environment was repaired (Python 3.12)."
+    assert not keepsake.exists() and not os.path.lexists(env.tmp / ".venv.discarded")
+
+
+@pytest.mark.parametrize("parent_exists", [True, False])
+def test_recovery_finishes_deleting_a_leftover_and_never_restores_it(env, monkeypatch, parent_exists):
+    leftover = env.tmp / ".venv.discarded"
+    _seed_interpreter(leftover)
+    (leftover / "pyvenv.cfg").write_text("home = C:/base\n", encoding="utf-8")
+    if parent_exists:
+        keepsake = _existing_venv(env, marker="current")  # no import proof: an aside would have been put back
+    bootstrap.recover_interrupted_replacement(_Log())
+    assert not os.path.lexists(leftover)
+    if parent_exists:
+        assert keepsake.read_text(encoding="utf-8") == "current"
+    else:
+        assert not env.venv.exists()  # scrap is never promoted to the environment
+
+
+def test_a_leftover_holding_an_engine_is_never_deleted(env):
+    leftover = env.tmp / ".venv.discarded"
+    engine = _plant_engine(leftover)
+    log = _Log()
+    bootstrap.recover_interrupted_replacement(log)
+    assert _tree(_engine_in(leftover)) == engine and "[!!]" in log.text
+
+
+@pytest.mark.skipif(not bootstrap.IS_WINDOWS, reason="an open handle only blocks a rename on Windows")
+def test_a_real_open_handle_in_the_previous_environment_keeps_it_whole_and_is_reported(env, monkeypatch):
+    """Not simulated: a handle a program still has open refuses the rename, so nothing of it is deleted at all."""
+    _existing_venv(env)
+    held = env.venv / "Lib" / "held.bin"
+    held.parent.mkdir(parents=True)
+    held.write_bytes(b"open in another program")
+    _successful_repair_fakes(monkeypatch)
+    real_commit = bootstrap.VenvReplacement.commit
+    handles = []
+
+    def commit_with_a_handle_open(self, log=None):
+        handles.append(open(self.aside / "Lib" / "held.bin", "rb"))
+        try:
+            return real_commit(self, log)
+        finally:
+            handles[-1].close()
+
+    monkeypatch.setattr(bootstrap.VenvReplacement, "commit", commit_with_a_handle_open)
+    ok, message = bootstrap.repair_venv(_Log(), headless=True)
+    assert ok is True and "could not be deleted" in message
+    aside = bootstrap._venv_aside_path()
+    assert (aside / "keepsake.txt").read_text(encoding="utf-8") == "previous"  # whole, not half-deleted
+    assert (aside / "Lib" / "held.bin").exists()

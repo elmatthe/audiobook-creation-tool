@@ -157,7 +157,7 @@ class PreparedText:
         return self.document.text if self.document is not None else self.normalized.spoken
 
     def source_map(self) -> SourceMap:
-        """Built on request (Qwen3's chunk plan), verified on construction."""
+        """Built on request (a local engine's chunk plan), verified on construction."""
         if self.document is None:
             raise ValueError(f"{self.route} parses its own structure; no shared source map")
         options = profiles.PROFILES[self.route].structure

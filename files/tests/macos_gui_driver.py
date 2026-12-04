@@ -147,7 +147,6 @@ import os, sys, threading
 sys.path.insert(0, {str(SCRIPTS)!r})
 from pathlib import Path
 from shared import subprocess_utils
-from tts import qwen3_setup
 from tts import setup_support
 out = {str(OUT)!r}
 def note(text):

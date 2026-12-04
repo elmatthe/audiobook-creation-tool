@@ -42,7 +42,6 @@ from shared import optional_setup_client as client
 from shared import optional_setup_protocol as proto
 from shared import subprocess_utils
 from shared import process_containment
-from tts import qwen3_setup
 from tts import setup_support
 
 tk = pytest.importorskip("tkinter")
@@ -71,7 +70,7 @@ PROMPT_S = 5.0
 #: How long a process its group's end has already killed may take to finish exiting. A helper that was never ended
 #: sleeps 300 s, so this cannot mistake one for gone.
 EXIT_S = 2.0
-#: The real ``setup_support.run_command``: the suite's guard (conftest ``_no_real_qwen3_install``) replaces the module
+#: The real ``setup_support.run_command``: the suite's guard (conftest ``_no_real_setup_command``) replaces the module
 #: attribute for every test, and these tests run only the stand-in "pip" through it.
 NATIVE_RUN = setup_support.run_command
 
@@ -503,7 +502,7 @@ def test_the_base_installs_pip_reaped_behind_its_back_fails_and_says_why(monkeyp
 
 
 # --------------------------------------------------------------------------- #
-#  The setup worker's pip and engine probes: ``setup_support.run_command`` (Kokoro, OmniVoice, Qwen3, spaCy)
+#  The setup worker's pip and engine probes: ``setup_support.run_command`` (Kokoro, Chatterbox, OmniVoice, spaCy)
 # --------------------------------------------------------------------------- #
 def run_command(scene: Scene, output: str = "devnull", code: int = 0, *extra: str, cancel=None, on_line=None):
     lines: list = []
@@ -560,7 +559,7 @@ def test_cancel_ends_the_workers_running_pip_and_its_helper_at_once(scene, senti
     cancel.set()
     box["thread"].join(PROMPT_S)
     assert not box["thread"].is_alive() and box["done"] - asked < 2.0
-    assert type(box.get("error")) is qwen3_setup.SetupCancelled
+    assert type(box.get("error")) is setup_support.SetupCancelled
     assert scene.gone("pip") and scene.gone("helper")
     assert same(sentinel)
 
@@ -572,7 +571,7 @@ def test_the_workers_pip_reaped_behind_its_back_is_a_setup_error_never_a_success
     scene.started()
     let_go_and_wait(scene, box)
     error = box.get("error")
-    assert type(error) is qwen3_setup.SetupError, box
+    assert type(error) is setup_support.SetupError, box
     assert "could not be confirmed ended" in str(error) and "could not be proved" in str(error)
     assert not scene.gone("helper", bound=1.0), "nothing was signalled"
     assert same(sentinel)
@@ -662,7 +661,6 @@ import json, os, sys, time
 from pathlib import Path
 from shared import optional_setup_protocol as proto
 from shared import subprocess_utils
-from tts import qwen3_setup
 from tts import setup_support
 ev, how, request_path, result_path = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3]), Path(sys.argv[4])
 request = json.loads(request_path.read_text())
@@ -697,7 +695,7 @@ try:
             optional_setup.plan(request["components"], facts=facts)))
     else:
         result = proto.make_result(rid, proto.SUCCEEDED, verified=request["components"])
-except qwen3_setup.SetupError as exc:
+except setup_support.SetupError as exc:
     after["error"] = str(exc)
     result = proto.make_result(rid, proto.FAILED, error=(proto.ACQUISITION_FAILED, str(exc)))
 after["t"] = time.monotonic()
@@ -868,7 +866,9 @@ def test_windows_run_command_keeps_its_job_object_path(monkeypatch):
     monkeypatch.setattr(co, "end_led_group", _never)
     lines: list = []
     for platform in ("win32", sys.platform):  # Windows' answer; and here, a process that is in a Job Object anyway
-        monkeypatch.setattr(qwen3_setup, "sys", types.SimpleNamespace(platform=platform))
+        # v0.9.0 P01-C: the platform the runner reads is setup_support's own ``sys`` (before, this patched the Qwen3
+        # installer's, which only re-exported the runner and so never reached the code under test).
+        monkeypatch.setattr(setup_support, "sys", types.SimpleNamespace(platform=platform))
         lines.clear()
         calls.clear()
         assert NATIVE_RUN(["python", "-c", "pass"], env={}, cwd=SCRIPTS, on_line=lines.append) == 0

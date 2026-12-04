@@ -166,4 +166,26 @@ def test_glossary_edits_are_traceable_and_hashed():
 
 
 def test_engine_ids_match_the_four_engines():
-    assert g.ENGINE_IDS == ("edge", "kokoro", "chatterbox", "qwen3", "omnivoice")  # v0.8.0 adds a fifth engine
+    # v0.8.0 added OmniVoice; v0.9.0 P01-C removed Qwen3-TTS, whose id an older glossary may still name.
+    assert g.ENGINE_IDS == ("edge", "kokoro", "chatterbox", "omnivoice")
+    assert g.RETIRED_ENGINE_IDS == ("qwen3",) and not set(g.RETIRED_ENGINE_IDS) & set(g.ENGINE_IDS)
+
+
+def test_an_entry_that_also_names_the_removed_qwen3_engine_still_applies_to_the_engines_that_remain():
+    """v0.9.0 P01-C: a glossary written for an older version is read, never refused; the removed engine is dropped."""
+    loaded = parsed(entry(engines=["edge", "qwen3"]))
+    assert loaded.notes == ()
+    (only,) = loaded.entries
+    assert only.engines == ("edge",) and only.applies_to("edge") and not only.applies_to("qwen3")
+    assert normalize("Tamar wept.", glossary=loaded.entries, engine="edge").spoken == "tay mar wept."
+    assert normalize("Tamar wept.", glossary=loaded.entries, engine="kokoro").spoken == "Tamar wept."
+
+
+def test_an_entry_naming_only_the_removed_qwen3_engine_is_skipped_with_a_note_and_the_rest_still_load():
+    loaded = parsed(entry(id="old", engines=["qwen3"]), entry(id="ok", written="Ascended", spoken="uh sended"))
+    assert [e.id for e in loaded.entries] == ["ok"]
+    (note,) = loaded.notes
+    assert "entry old skipped" in note and note.endswith("it names only voice engines this version no longer has")
+    # The tolerance covers exactly the removed engine: an engine that never existed is still a broken entry.
+    unknown = parsed(entry(id="typo", engines=["edge", "qwen4"]))
+    assert unknown.entries == () and "engines must be" in unknown.notes[0]

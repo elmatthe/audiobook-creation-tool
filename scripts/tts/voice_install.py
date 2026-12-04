@@ -2,9 +2,10 @@
 
 v0.7.0 release (Install & Continue). Since P05B Stage 2, Kokoro and Chatterbox never download on first use: they load
 only verified local files (``tts.model_assets``). So the TTS panel must know, before it starts a run, whether the
-selected voice's models are on this computer, and if not, which of the five optional components installs them. This
-module answers both, cheaply and without importing an engine. Qwen3 and OmniVoice voices keep their own complete answers
-(``qwen3_runtime.voice_availability``, ``omnivoice_runtime.voice_availability``); this module only names their component.
+selected voice's models are on this computer, and if not, which of the three optional components installs them. This
+module answers both, cheaply and without importing an engine. OmniVoice voices keep their own complete answer
+(``omnivoice_runtime.voice_availability``); this module only names their component. (The Qwen3 voices and their two
+components were removed in v0.9.0 P01-C: such a voice has no component here, so Install & Continue never offers one.)
 """
 
 from __future__ import annotations
@@ -27,15 +28,6 @@ def component_for(backend: str, voice_id: str) -> Optional[str]:
         return proto.KOKORO
     if backend == "chatterbox":
         return proto.CHATTERBOX
-    if backend == "qwen3":
-        try:
-            from tts import qwen3_runtime as rt
-            key = rt.get_voice(voice_id).model_key
-        except Exception:  # noqa: BLE001 - an unknown voice has no component
-            return None
-        for component, model_key in proto.QWEN3_MODEL_KEYS.items():
-            if model_key == key:
-                return component
     if backend == "omnivoice":
         from tts import omnivoice_runtime as ov
         return ov.COMPONENT if voice_id in {v.voice_id for v in ov.OMNIVOICE_VOICES} else None
@@ -105,14 +97,4 @@ def installable(backend: str, voice_id: str, reason: str) -> Optional[str]:
             return component if ov.install_would_help(voice_id) else None
         except Exception:  # noqa: BLE001
             return None
-    # Qwen3: the runtime's own reasons for a missing engine or model.
-    try:
-        from tts import qwen3_runtime as rt
-        if not rt.platform_supported():
-            return None
-        voice = rt.get_voice(voice_id)
-        engine_ok, _ = rt.environment_status()
-        model_ok, _ = rt.model_status(voice.model_key)
-    except Exception:  # noqa: BLE001
-        return None
-    return component if not (engine_ok and model_ok) else None
+    return None

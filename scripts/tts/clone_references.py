@@ -1,20 +1,19 @@
-"""clone_references.py — the declarative authority for the 18 bundled clone reference recordings (v0.8.0).
+"""clone_references.py — the declarative authority for the 12 bundled clone reference recordings (v0.8.0).
 
 Owner decision 2026-11-13 (``md-instructions/Decisions.md``): every cloned engine has its own six recordings, in its own
 folder, named for it -- ``<reference folder>/<Engine>/<Engine> - <Voice>.wav`` (``voice_registry`` names the folder and
 every file):
 
-* **Qwen3** keeps the six original v0.7.x recordings byte for byte (renamed and moved only). Its reference texts stay in
-  ``data/bundled_clone_transcripts.json`` exactly as they were, so this file holds no Qwen3 text.
 * **Chatterbox** uses six new owner-supplied recordings. Chatterbox Turbo conditions on audio alone, so their
   owner-written transcripts are checked metadata here and are never given to the model.
 * **OmniVoice** uses six new owner-curated recordings whole (no further cropping), with their owner-written transcripts as
   the clone prompt's reference text.
 
-``data/clone_references.json`` lists all 18: the file, its SHA-256, its PCM format and exact frame count, and (Chatterbox
-and OmniVoice) the approved text with its SHA-256. :func:`load` checks the WHOLE list against the registry's reference
+``data/clone_references.json`` lists all 12: the file, its SHA-256, its PCM format and exact frame count, and the approved
+text with its SHA-256. (Qwen3-TTS's six recordings, whose texts lived in a bundle of their own, were removed with that
+engine in v0.9.0 P01-C.) :func:`load` checks the WHOLE list against the registry's reference
 tables and refuses all of it on any problem: a damaged list is never trusted in part. It reads no recording; each engine
-also pins its own recordings' hashes in its own module, and the tests prove the three agree.
+also pins its own recordings' hashes in its own module, and the tests prove they agree.
 """
 
 from __future__ import annotations
@@ -29,8 +28,6 @@ from typing import Optional
 
 from tts import voice_registry as vr
 
-#: Engines whose reference texts live elsewhere (and are therefore ``null`` here).
-TEXT_ELSEWHERE = frozenset({"qwen3"})
 TOP_KEYS = frozenset({"schema_version", "note", "entries"})
 ENTRY_KEYS = frozenset({"backend", "voice_id", "reference_id", "file", "wav_sha256", "sample_rate", "channels",
                         "sample_width_bytes", "frames", "text", "text_sha256"})
@@ -106,10 +103,6 @@ def _asset(raw: object) -> ReferenceAsset:
         raise ReferenceManifestError(f"{where}: wav_sha256 is not a SHA-256")
     if asset.sample_rate <= 0 or asset.frames <= 0 or (asset.channels, asset.sample_width_bytes) != (1, 2):
         raise ReferenceManifestError(f"{where}: not the 16-bit mono PCM recording it was approved as")
-    if asset.backend in TEXT_ELSEWHERE:
-        if asset.text is not None or asset.text_sha256 is not None:
-            raise ReferenceManifestError(f"{where}: its reference text belongs to its own transcript bundle")
-        return asset
     problem = transcript_problem(asset.text)
     if problem:
         raise ReferenceManifestError(f"{where}: the transcript is unusable: {problem}")
@@ -119,7 +112,7 @@ def _asset(raw: object) -> ReferenceAsset:
 
 
 def load(path: Optional[Path] = None) -> dict[tuple[str, str], ReferenceAsset]:
-    """``(backend, voice_id) -> ReferenceAsset`` for all 18 cloned voices, after checking the whole list."""
+    """``(backend, voice_id) -> ReferenceAsset`` for every registered cloned voice, after checking the whole list."""
     source = Path(path) if path is not None else manifest_path()
     try:
         if source.stat().st_size > MAX_BYTES:

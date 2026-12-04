@@ -11,14 +11,19 @@ Commands (run from the repository root with the root ``.venv``; ``probe`` import
 
   plan      write ``key/plan.json`` (texts, edits, source offsets, integrity proof); no audio
   probe     Kokoro's misaki G2P on cue / no-cue four-digit numbers (evidence for decision D8); no audio
-  generate  synthesize every planned clip that is missing or stale (Edge needs the network; Qwen3 its own venv)
-  asr       advisory Whisper read-back of every clip (the evaluation harness's small.en snapshot)
+  generate  synthesize every planned clip that is missing or stale (Edge needs the network)
   report    mechanical checks, ``key/manifest.json``, ``key/VERDICT-TABLE.md`` (and ``listen/REVIEW-SHEET.md`` once)
   export-ordered  copy the clips, unchanged, into ``listen-ordered/NNN-Engine-CLASS-A|B.wav`` with its own review sheet;
             the private filename mapping goes to ``key/ordered-mapping.json``
   edge-smoke      one fixed sentence through every registered Edge voice (``edge-voice-smoke/``)
 
 Nothing here touches recordings outside ``files/dev-work/speech-ab/``; nothing is installed or downloaded.
+
+v0.9.0 P01-C: A4 had a fourth route, Qwen3-TTS (``qwen3``, voice ``qwen3-aiden``), removed with that engine. Its pairs
+still hold their places in the shuffle and the seed sequence (``A4_ROUTES``), and the ordered comparisons keep the numbers
+the owner's G1 verdicts carry (31-45 were Qwen3-TTS's), so every retained pair keeps its clip names, seed and number. The
+``asr`` command went too: it ran the Qwen3 evaluation harness's Whisper, which was removed with it (``report`` still reads
+an ``asr.json`` an earlier run left).
 """
 
 from __future__ import annotations
@@ -29,7 +34,6 @@ import json
 import random
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -55,9 +59,12 @@ END_SILENCE_MS = 400
 SAMPLE_RATE_CHECK = (8000, 48000)
 
 #: One representative voice per engine (decision D13): each engine's default/first approved row.
-VOICES = {"edge_direct": "en-US-SteffanNeural", "kokoro": "af_heart", "chatterbox": "chatterbox-female-1",
-          "qwen3": "qwen3-aiden"}
+VOICES = {"edge_direct": "en-US-SteffanNeural", "kokoro": "af_heart", "chatterbox": "chatterbox-female-1"}
 ROUTE_ENGINE = {route: profiles.PROFILES[route].engine for route in VOICES}
+#: The routes of the A4 plan as issued, in plan order. ``qwen3`` (Qwen3-TTS) is no longer a route, but every class made a
+#: pair for it, so it keeps its places in the shuffle and the seed sequence; no pair is planned for it.
+A4_ROUTES = ("edge_direct", "kokoro", "chatterbox", "qwen3")
+RETIRED_A4_ROUTES = tuple(route for route in A4_ROUTES if route not in VOICES)
 
 #: One snippet per audible class. TIME, DEC and TITLE reuse sentences of the approved DIFFICULT_SHORT passage so the
 #: change to previously approved audio is heard directly. HYG is a mechanical-only class (Plan 01B 4.3) and has none.
@@ -103,7 +110,7 @@ def impact(route: str, cls: str) -> dict:
 
 #: The A4 baseline: every cell native (the rollout table A4 was planned against), whatever production ships today. A
 #: snapshot's cells name every engine the mode table knows, so the table covers them all (v0.8.0 added OmniVoice, for
-#: which A4 plans no pair); only the four A4 routes above are ever paired, so the 60 pairs are unchanged.
+#: which A4 plans no pair); only the A4 routes above are ever paired, so the retained 45 pairs are unchanged.
 A4_BASE_TABLE = {engine: {c: "native" for c in classes.RULE_CLASSES} for engine in profiles.ENGINE_IDS}
 
 
@@ -124,8 +131,12 @@ def sha(text: str) -> str:
 
 def build_plan() -> dict:
     pairs = []
+    keys = []  # every A4 pair as issued, in plan order, a retired route's included (it held a place in the shuffle)
     for cls, text in SNIPPETS.items():
-        for route in VOICES:
+        for route in A4_ROUTES:
+            if route in RETIRED_A4_ROUTES:
+                keys.append(f"{route}:{cls}")
+                continue
             a = prepare(text, None, route)
             b = prepare(text, snapshot_for(route, cls), route)
             a_text = a.spoken_source if a.document is None else a.text
@@ -134,6 +145,7 @@ def build_plan() -> dict:
                 continue
             edits = b.normalized.edits
             proof = reconstruct_source(b.normalized.spoken, edits) == text and {e.cls for e in edits} == {cls}
+            keys.append(f"{route}:{cls}")
             pairs.append({
                 "pair": f"{route}:{cls}", "route": route, "engine": ROUTE_ENGINE[route], "voice": VOICES[route], "class": cls,
                 "tier": classes.TIERS[cls], "source": text, "a_text": a_text, "b_text": b_text,
@@ -141,12 +153,13 @@ def build_plan() -> dict:
                            "spoken": e.spoken, "rule": e.rule_id} for e in edits],
                 "ambiguous_left_unchanged": [{"text": t.text, "reason": t.reason} for t in b.normalized.ambiguities],
                 "integrity_proof": proof, **impact(route, cls)})
-    clips = [(p["pair"], side) for p in pairs for side in ("A", "B")]
+    clips = [(key, side) for key in keys for side in ("A", "B")]
     order = list(range(len(clips)))
     random.Random(SHUFFLE_SEED).shuffle(order)
     names = {clips[i]: f"clip-{n + 1:03d}" for n, i in enumerate(order)}
-    for index, p in enumerate(pairs):
-        p["seed"] = SEED_BASE + index
+    index_of = {key: index for index, key in enumerate(keys)}
+    for p in pairs:
+        p["seed"] = SEED_BASE + index_of[p["pair"]]
         p["clips"] = {side: names[(p["pair"], side)] for side in ("A", "B")}
     return {"voices": VOICES, "end_silence_ms": END_SILENCE_MS, "shuffle_seed": SHUFFLE_SEED, "pairs": pairs}
 
@@ -264,14 +277,6 @@ def synthesize(route: str, voice: str, source_text: str, snapshot, out_wav: Path
             with _patched(cb, "_export_mp3", to_wav):
                 cb.chatterbox_file_to_mp3(str(src), str(out_wav), voice, end_silence_ms=END_SILENCE_MS,
                                           chunk_pause_ms=int(preset["paragraphpause"]), log=log, **kwargs)
-        elif route == "qwen3":
-            from tts import qwen3_synth as qs
-
-            def wav_encoder(wav, mp3, bitrate, *, work_dir, cancel_check=None):
-                shutil.copyfile(wav, mp3)
-
-            qs.qwen3_file_to_mp3(str(src), str(out_wav), voice, end_silence_ms=END_SILENCE_MS,
-                                 chunk_pause_ms=int(preset["paragraphpause"]), log=log, encoder=wav_encoder, **kwargs)
         else:
             raise ValueError(route)
 
@@ -332,41 +337,7 @@ def generate(routes: list[str] | None = None) -> int:
     return 1 if failed else 0
 
 
-# --------------------------------------------------------------------------- ASR read-back (advisory)
-
-def asr() -> int:
-    import qwen_eval_assets as assets
-    import qwen_eval_core as core
-
-    plan = load_plan()
-    rows = [{"row_id": p["clips"][s], "wav": str(LISTEN / f"{p['clips'][s]}.wav")}
-            for p in plan["pairs"] for s in ("A", "B") if (LISTEN / f"{p['clips'][s]}.wav").is_file()]
-    job = {"kind": "asr-check", "model_dir": str(assets.snapshot_dir("whisper-small-en")), "rows": rows}
-    job_path = KEY / "asr-job.json"
-    write_json(job_path, job)
-    # The evaluation venv first; the production Qwen3 venv (same torch/transformers family) only if that one cannot
-    # start. Either is only *run*: nothing is installed or changed in it.
-    interpreters = [core.eval_python(), REPO_ROOT / ".venv-qwen3" / ("Scripts" if sys.platform == "win32" else "bin")
-                    / ("python.exe" if sys.platform == "win32" else "python")]
-    results: dict = {}
-    for python in interpreters:
-        proc = subprocess.run([str(python), str(DEV_TOOLS / "qwen_eval_worker.py"), str(job_path)],
-                              env=core.child_env("qwen", offline=True), capture_output=True, text=True, encoding="utf-8",
-                              errors="replace")
-        (KEY / f"asr-worker-{Path(python).parents[1].name}.err").write_text(proc.stderr, encoding="utf-8")
-        for line in proc.stdout.splitlines():
-            event = core.parse_event(line)
-            if event and event.get("event") == "asr_row":
-                results[event["row_id"]] = event["text"]
-            elif event and event.get("event") == "asr_failed":
-                results[event["row_id"]] = None
-        if results:
-            break
-    write_json(KEY / "asr.json", {"method": core.ASR_METHOD, "interpreter": str(Path(python).relative_to(REPO_ROOT)),
-                                  "results": results})
-    print(f"ASR: {len(results)} of {len(rows)} clips with {Path(python).relative_to(REPO_ROOT)} (exit {proc.returncode})")
-    return 0 if proc.returncode == 0 and len(results) == len(rows) else 1
-
+# --------------------------------------------------------------------------- advisory word error rate (of an earlier asr.json)
 
 def _words(text: str) -> list[str]:
     spoken = normalize(text).spoken.lower()
@@ -454,8 +425,7 @@ def report() -> int:
     return 1 if failing else 0
 
 
-ENGINE_NAMES = {"edge_direct": "Edge (Steffan)", "kokoro": "Kokoro (Heart)", "chatterbox": "Chatterbox (Female 1)",
-                "qwen3": "Qwen3 (Aiden)"}
+ENGINE_NAMES = {"edge_direct": "Edge (Steffan)", "kokoro": "Kokoro (Heart)", "chatterbox": "Chatterbox (Female 1)"}
 
 
 def review_sheet(manifest: dict) -> str:
@@ -517,9 +487,12 @@ def verdict_table(manifest: dict) -> str:
 
 ORDERED = OUT / "listen-ordered"
 ORDERED_MAPPING = "ordered-mapping.json"
-ENGINE_ORDER = ("chatterbox", "kokoro", "qwen3", "edge_direct")
-ENGINE_SHORT = {"chatterbox": "Chatterbox", "kokoro": "Kokoro", "qwen3": "Qwen3", "edge_direct": "Edge"}
+ENGINE_ORDER = ("chatterbox", "kokoro", "edge_direct")
+ENGINE_SHORT = {"chatterbox": "Chatterbox", "kokoro": "Kokoro", "edge_direct": "Edge"}
 CLASS_ORDER = tuple(sorted(SNIPPETS))
+#: The number of each engine block's first comparison, as the owner listened and as the G1 verdicts record them. The
+#: block 31-45 was Qwen3-TTS's (removed in v0.9.0 P01-C); the numbers are kept so a retained comparison never changes.
+BLOCK_START = {"chatterbox": 1, "kokoro": 16, "edge_direct": 46}
 
 
 def listening_order(pair: dict) -> tuple[str, str]:
@@ -529,15 +502,16 @@ def listening_order(pair: dict) -> tuple[str, str]:
 
 
 def ordered_rows(plan: dict) -> list[dict]:
-    """The 60 comparisons in owner order: engine blocks, classes alphabetical; A = first clip, B = second clip."""
+    """The comparisons in owner order: engine blocks, classes alphabetical; A = first clip, B = second clip."""
     by_pair = {(p["route"], p["class"]): p for p in plan["pairs"]}
     rows = []
     for route in ENGINE_ORDER:
-        for cls in CLASS_ORDER:
+        for offset, cls in enumerate(CLASS_ORDER):
             pair = by_pair[(route, cls)]
             first, second = listening_order(pair)
-            stem = f"{len(rows) + 1:03d}-{ENGINE_SHORT[route]}-{cls}"
-            rows.append({"number": len(rows) + 1, "pair": pair["pair"], "route": route, "class": cls,
+            number = BLOCK_START[route] + offset
+            stem = f"{number:03d}-{ENGINE_SHORT[route]}-{cls}"
+            rows.append({"number": number, "pair": pair["pair"], "route": route, "class": cls,
                          "A": {"file": f"{stem}-A.wav", "source_clip": first},
                          "B": {"file": f"{stem}-B.wav", "source_clip": second}})
     return rows
@@ -681,8 +655,7 @@ def ordered_review_sheet(plan: dict, rows: list[dict]) -> str:
 
 G2 = OUT.parent / "g2"
 G2_BITRATE = "192k"  # the panel's default
-G2_FILES = {"edge_direct": "1-Edge-Steffan.mp3", "kokoro": "2-Kokoro-Heart.mp3", "chatterbox": "3-Chatterbox-Female-1.mp3",
-            "qwen3": "4-Qwen3-Aiden.mp3"}
+G2_FILES = {"edge_direct": "1-Edge-Steffan.mp3", "kokoro": "2-Kokoro-Heart.mp3", "chatterbox": "3-Chatterbox-Female-1.mp3"}
 G2_PASSAGE = """Title: The Harbor Light
 Author: A. Keeper
 
@@ -758,9 +731,7 @@ def g2() -> int:
 
                         cb.chatterbox_file_to_mp3(str(src), str(target), voice, **common)
                     else:
-                        from tts import qwen3_synth as qs
-
-                        qs.qwen3_file_to_mp3(str(src), str(target), voice, **common)
+                        raise ValueError(route)
             audio = AudioSegment.from_file(str(target))
             results[route] = {"file": name, "voice": voice, "seconds": round(len(audio) / 1000, 1),
                               "dbfs": round(audio.dBFS, 1), "edits": len(prepared.normalized.edits),
@@ -784,7 +755,7 @@ def g2() -> int:
 
 def g2_review_sheet(results: dict) -> str:
     lines = ["# G2 listening: the A5 speech preparation in real narration", "",
-             "Four recordings of the same ~3-minute passage (`passage.txt`), one per engine, made exactly as the app makes an "
+             "Three recordings of the same ~3-minute passage (`passage.txt`), one per engine, made exactly as the app makes an "
              "audiobook today with speech preparation on (the settings are in `settings.json`; what each engine was given is in "
              "`prepared/`). The silence at the very end is the app's normal end-of-book pause.", "",
              "Please listen to each one through and note anything about:", "",
@@ -861,8 +832,6 @@ def main(argv: list[str]) -> int:
         return 0
     if command == "generate":
         return generate(argv[1:] or None)
-    if command == "asr":
-        return asr()
     if command == "report":
         return report()
     print(__doc__)

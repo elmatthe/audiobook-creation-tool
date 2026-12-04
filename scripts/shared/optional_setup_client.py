@@ -169,10 +169,9 @@ def disclosure(shown_plan: dict) -> str:
             unit = units.get(unit_id)
             if unit is None or unit_id not in shown_plan.get("acquire_units", ()):
                 continue
-            shared = " (shared by both Qwen3 choices; fetched once)" if len(unit["components"]) > 1 else ""
             if unit_id.startswith("kokoro-voice:"):
                 continue  # the nine small voice files are summed in the component line
-            lines.append(f"    - {unit['label']}: {figure_text(unit['download'])}{shared}")
+            lines.append(f"    - {unit['label']}: {figure_text(unit['download'])}")
             if unit_id.startswith("omnivoice-") and unit.get("note"):
                 lines.append(f"      {unit['note']}")  # adopt, repair or record-only: what will happen to it
     totals = shown_plan["totals"]
@@ -181,9 +180,6 @@ def disclosure(shown_plan: dict) -> str:
                  f" (plus {figure_text(totals['temp'])} temporary).")
     if totals.get("reused", {}).get("bytes"):
         lines.append(f"Reused from files already on this computer: {figure_text(totals['reused'])}.")
-    hardware = shown_plan.get("hardware") or {}
-    if any(c["id"].startswith("qwen3") for c in selected(shown_plan)) and hardware.get("qwen3"):
-        lines.append(hardware["qwen3"])
     terms = omnivoice_terms(shown_plan)
     if terms:
         lines.append("")

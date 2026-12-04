@@ -5,7 +5,7 @@ only, never shipped, never imported by the app).
     .venv\\Scripts\\python.exe -I files\\dev-tools\\omnivoice_p4_acceptance.py pack [--voice ID]  # the 12 primary MP3s
     .venv\\Scripts\\python.exe -I files\\dev-tools\\omnivoice_p4_acceptance.py book            # multi-chunk book + VRAM trend
     .venv\\Scripts\\python.exe -I files\\dev-tools\\omnivoice_p4_acceptance.py cancel          # Cancel in inference / encode
-    .venv\\Scripts\\python.exe -I files\\dev-tools\\omnivoice_p4_acceptance.py smoke ENGINE    # edge|kokoro|chatterbox|qwen3
+    .venv\\Scripts\\python.exe -I files\\dev-tools\\omnivoice_p4_acceptance.py smoke ENGINE    # edge|kokoro|chatterbox
     .venv\\Scripts\\python.exe -I files\\dev-tools\\omnivoice_p4_acceptance.py installer       # readiness after relaunch
     .venv\\Scripts\\python.exe -I files\\dev-tools\\omnivoice_p4_acceptance.py index [FOLDER]  # owner index from a pack
 
@@ -670,8 +670,8 @@ def cmd_cancel(_args) -> int:
     return 0 if ok else 1
 
 
-SMOKE_VOICE = {"edge": "en-US-SteffanNeural", "kokoro": "af_heart", "chatterbox": "chatterbox-female-1",
-               "qwen3": "qwen3-aiden"}
+#: v0.9.0 P01-C: Qwen3-TTS ("qwen3-aiden") went with that engine.
+SMOKE_VOICE = {"edge": "en-US-SteffanNeural", "kokoro": "af_heart", "chatterbox": "chatterbox-female-1"}
 SMOKE_TEXT = "Dr. Elena Marsh checked the logbook in 1905. The ferry would not arrive before 7:15."
 
 
@@ -707,11 +707,7 @@ def cmd_smoke(args) -> int:
                                    speech_prep=snapshot)
             result = "PASS"
         else:
-            from tts.qwen3_synth import qwen3_file_to_mp3
-            qwen3_file_to_mp3(str(src), str(mp3), voice_id=voice.voice_id, end_silence_ms=int(preset["end_pause"]),
-                              chunk_pause_ms=int(preset["paragraphpause"]), log=lines.append, bitrate="192k",
-                              speech_prep=snapshot)
-            result = "PASS"
+            raise ValueError(f"no smoke path for {engine!r}")
     except BaseException as exc:  # noqa: BLE001
         result = f"FAIL: {type(exc).__name__}: {exc}"
     report = {"engine": engine, "voice": voice.voice_id, "result": result, "wall_s": round(time.perf_counter() - started, 2),
@@ -724,8 +720,8 @@ def cmd_smoke(args) -> int:
 
 
 def cmd_installer(_args) -> int:
-    """After a normal relaunch: the launch check, the real read-only plan for OmniVoice alone and with all five, and the
-    availability the panel asks for. Nothing is installed, downloaded or written by this."""
+    """After a normal relaunch: the launch check, the real read-only plan for OmniVoice alone and with every optional
+    engine, and the availability the panel asks for. Nothing is installed, downloaded or written by this."""
     from shared import optional_setup_client as client
     from tts import voice_install
     out = EVIDENCE_ROOT / f"{stamp()}-installer"
@@ -735,8 +731,9 @@ def cmd_installer(_args) -> int:
     check = subprocess.run([str(REPO / ".venv" / "Scripts" / "python.exe"), str(REPO / "scripts" / "shared" / "bootstrap.py"),
                             "--venv-check"], capture_output=True, text=True, timeout=120, cwd=str(REPO))
     report["launch_venv_check_exit"] = check.returncode
+    # v0.9.0 P01-C: "all-five" also asked for the two Qwen3-TTS components, which the setup now refuses as retired.
     for name, components in (("omnivoice", ["omnivoice"]),
-                             ("all-five", ["kokoro", "chatterbox", "qwen3-customvoice", "qwen3-base", "omnivoice"])):
+                             ("all-engines", ["kokoro", "chatterbox", "omnivoice"])):
         started = time.perf_counter()
         result = client.plan(REPO, components)
         plan = result.get("plan") or {}

@@ -116,7 +116,6 @@ _SCHEMA: dict[str, frozenset[str]] = {
     "logging": frozenset({"max_sessions"}),
     "importing": frozenset({"large_result_warning_threshold"}),
     "tts": frozenset({"speech_prep", "omnivoice_device"}),
-    "development": frozenset({"developer_mode"}),
 }
 
 # --------------------------------------------------------------------------- #
@@ -143,10 +142,9 @@ SPEECH_PREP_VALUES: tuple[str, ...] = ("off", "v1")
 DEFAULT_OMNIVOICE_DEVICE = "mps"
 OMNIVOICE_DEVICE_VALUES: tuple[str, ...] = ("mps", "cpu")
 
-#: Developer mode (v0.7.0 P03D) exposes the maintainer's reference-transcript tools and lets a developer deliberately
-#: select a reviewed local transcript. It ships ``false``; only a genuine TOML boolean is accepted; it is read from
-#: ``config.toml`` alone (never ``settings.json``, never an environment variable) and takes effect when the app starts.
-DEFAULT_DEVELOPER_MODE = False
+#: v0.9.0 P01-C removed ``[development] developer_mode`` (v0.7.0 P03D) with the Qwen3 voices whose reference-transcript
+#: tools it exposed. A ``config.toml`` that still has it is read like any file with an entry this version does not use:
+#: the entry is ignored and reported once (``_apply_toml``); nothing is migrated or rewritten.
 
 MAX_SESSIONS_RANGE = (1, 1000)
 LARGE_RESULT_THRESHOLD_RANGE = (1, 1_000_000)
@@ -167,7 +165,6 @@ DEFAULTS: Mapping[str, Any] = MappingProxyType(
         "importing.large_result_warning_threshold": DEFAULT_LARGE_RESULT_WARNING_THRESHOLD,
         "tts.speech_prep": DEFAULT_SPEECH_PREP,
         "tts.omnivoice_device": DEFAULT_OMNIVOICE_DEVICE,
-        "development.developer_mode": DEFAULT_DEVELOPER_MODE,
     }
 )
 
@@ -265,12 +262,6 @@ class TtsConfig:
 
 
 @dataclass(frozen=True)
-class DevelopmentConfig:
-    #: ``True`` only for a literal ``developer_mode = true`` in ``config.toml``; everything else is ``False``.
-    developer_mode: bool = DEFAULT_DEVELOPER_MODE
-
-
-@dataclass(frozen=True)
 class EffectiveConfig:
     """A frozen snapshot. Capture one at run start and it cannot shift underneath."""
 
@@ -282,7 +273,6 @@ class EffectiveConfig:
     sources: Mapping[str, str]
     diagnostics: tuple[Diagnostic, ...]
     tts: TtsConfig = TtsConfig()
-    development: DevelopmentConfig = DevelopmentConfig()
 
     @property
     def has_warnings(self) -> bool:
@@ -495,14 +485,6 @@ class _Builder:
             return
         self.accept(source, key, raw.strip().lower())
 
-    def development_developer_mode(self, source: str, raw: Any) -> None:
-        key = "development.developer_mode"
-        # Exactly a TOML boolean: "true", 1 or "yes" are mistakes, and a mistake must never switch the tools on.
-        if type(raw) is not bool:
-            self.note(source, key, "must be true or false (without quotes); using false", f"got {raw!r}")
-            return
-        self.accept(source, key, raw)
-
 
 _TOML_VALIDATORS = {
     "project.name": _Builder.project_name,
@@ -515,7 +497,6 @@ _TOML_VALIDATORS = {
     "importing.large_result_warning_threshold": _Builder.importing_threshold,
     "tts.speech_prep": _Builder.tts_speech_prep,
     "tts.omnivoice_device": _Builder.tts_omnivoice_device,
-    "development.developer_mode": _Builder.development_developer_mode,
 }
 
 
@@ -662,7 +643,6 @@ def load(
         diagnostics=tuple(builder.diagnostics),
         tts=TtsConfig(speech_prep=builder.values["tts.speech_prep"],
                       omnivoice_device=builder.values["tts.omnivoice_device"]),
-        development=DevelopmentConfig(developer_mode=builder.values["development.developer_mode"] is True),
     )
 
 
@@ -679,14 +659,6 @@ def get_effective() -> EffectiveConfig:
     if _cache is None:
         _cache = load()
     return _cache
-
-
-def developer_mode() -> bool:
-    """Whether this process runs in developer mode: ``development.developer_mode`` of the cached snapshot.
-
-    Read from ``config.toml`` only. The app never writes that file, so a change takes effect when the app is started again.
-    """
-    return get_effective().development.developer_mode is True
 
 
 def invalidate() -> None:

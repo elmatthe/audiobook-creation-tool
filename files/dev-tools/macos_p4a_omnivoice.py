@@ -42,7 +42,6 @@ REPO = HERE.parents[1]
 sys.path.insert(0, str(REPO / "scripts"))
 
 from shared import venv_layout  # noqa: E402
-from tts import qwen3_runtime as rt  # noqa: E402
 from tts import runtime_support
 
 MANIFEST = HERE / "macos_p4a_omnivoice_manifest.json"

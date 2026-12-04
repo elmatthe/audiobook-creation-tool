@@ -20,9 +20,9 @@ from journeys.common import TOOLS, Context, expect_clean_close, native, open_too
 
 GATE_DIR = Path(__file__).resolve().parents[1]
 #: One voice family per speech engine, in the order the list shows them. Choosing one is a state of the TTS panel; nothing is synthesised.
-#: Per platform, as ``shared.engine_policy`` offers them (P4C): a Mac offers Edge, Kokoro and OmniVoice, never Chatterbox or Qwen3
-#: (checked absent); Windows' families are unchanged.
-WINDOWS_ENGINE_FAMILIES = ("Edge", "Kokoro", "Chatterbox", "Qwen3")
+#: Per platform, as ``shared.engine_policy`` offers them (P4C): a Mac offers Edge, Kokoro and OmniVoice, never Chatterbox (checked
+#: absent, and Qwen3, removed everywhere in v0.9.0 P01-C); Windows' families are as before less Qwen3.
+WINDOWS_ENGINE_FAMILIES = ("Edge", "Kokoro", "Chatterbox")
 MACOS_ENGINE_FAMILIES = ("Edge", "Kokoro", "OmniVoice")
 MACOS_NOT_OFFERED = ("Chatterbox", "Qwen3")
 ENGINE_FAMILIES = MACOS_ENGINE_FAMILIES if sys.platform == "darwin" else WINDOWS_ENGINE_FAMILIES

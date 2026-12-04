@@ -8,7 +8,7 @@ The TTS Audiobook tool turns PDF and TXT files into one MP3 per file. The person
 chooses a voice, bitrate and worker count (Voice & Audio), and presses Start (Output & Run); progress, failures and the
 engines' own output appear in Activity. Each run writes into its own numbered folder under
 `TTS-Audiobook-Outputs`. A file added directly is narrated by the Edge chapter engine and lands flat; a file found under
-an added folder is narrated by the Edge chunked route and mirrors its folder. Kokoro, Chatterbox, Qwen3 and (v0.8.0)
+an added folder is narrated by the Edge chunked route and mirrors its folder. Kokoro, Chatterbox and (v0.8.0)
 OmniVoice voices use the same run, queue and output rules, with their own synthesis (described in the tts-engines section). The panel lives in
 `scripts/tts/epub2tts_gui.py` (`TtsPanel`, `_RunContext`, `RunPublisher`); the Edge routes in
 `scripts/tts/epub2tts_edge/` and `scripts/tts/batch_convert.py`; run safety in `publication.py`, `worker_limits.py`,
@@ -33,8 +33,8 @@ OmniVoice voices use the same run, queue and output rules, with their own synthe
 ### Choose a voice; registered is not the same as available
 `ACT.TTS.VOICE`
 
-- **Purpose:** one dropdown for all 34 voices (5 Edge, 9 Kokoro, 6 Chatterbox, 8 Qwen3 and, appended in their own group
-  in v0.8.0, 6 OmniVoice), with an honest answer about whether the chosen one can run on this computer.
+- **Purpose:** one dropdown for all 26 voices on Windows (5 Edge, 9 Kokoro, 6 Chatterbox and, appended in their own
+  group in v0.8.0, 6 OmniVoice), with an honest answer about whether the chosen one can run on this computer.
 - **How to reach it:** Voice dropdown in Voice & Audio. It starts on "Edge Male - Steffan (en-US)".
 - **States:** selecting a voice shows its engine line, the one speed or rate control its engine supports (Edge rate,
   Kokoro speed, or none), any notice, and a red status line when it cannot run here. Availability is asked again at
@@ -43,16 +43,18 @@ OmniVoice voices use the same run, queue and output rules, with their own synthe
   A broken voice list refuses to load with a message naming the problem.
 - **Failure:** a label that names no registered voice is refused ("Voice not recognised"); a voice that cannot run and
   cannot be installed is refused ("Voice unavailable"). Nothing falls back to another voice or engine.
+- **Removed voices (v0.9.0 P01-C):** the label of a voice this version no longer has is refused at Start with "Voice
+  not recognised", and the message names the removed voice. It is never swapped for another voice.
 - **Persistence:** the voice is never saved.
 - **macOS (v0.8.x P4C):** the dropdown lists the 20 voices a Mac offers (Edge 5, Kokoro 9, OmniVoice 6) under
-  their three engines' headings; Chatterbox Turbo and Qwen3 are not listed. A restored or imported Chatterbox or
-  Qwen3 selection becomes Steffan and the log says so; Start refuses one ("Voice unavailable") (`ACT.TTS.ENGINE-POLICY`).
+  their three engines' headings; Chatterbox Turbo is not listed. A restored or imported Chatterbox selection becomes
+  Steffan and the log says so; Start refuses one ("Voice unavailable") (`ACT.TTS.ENGINE-POLICY`).
 
 ### MP3 bitrate
 `ACT.TTS.BITRATE`
 
 - **How to reach it:** MP3 bitrate dropdown: 128k, 192k (default), 320k.
-- **Behaviour:** frozen per run and passed to every route (Edge direct, Edge folder, Kokoro, Chatterbox, Qwen3).
+- **Behaviour:** frozen per run and passed to every route (Edge direct, Edge folder, Kokoro, Chatterbox, OmniVoice).
 - **Persistence:** not saved; each panel build starts at 192k.
 - Every voice makes 24 kHz speech (measured on real output of each engine), where an MP3 can be at most 160 kbit/s:
   192k and 320k are written at 160k, and the run's Summary says so at Start; nothing is resampled (ACT72-021,
@@ -64,7 +66,7 @@ OmniVoice voices use the same run, queue and output rules, with their own synthe
 - **Purpose:** convert several Edge files at once where the machine and the service allow.
 - **How to reach it:** File workers (requested), 1 to 100, default 2.
 - **Behaviour:** one worker owns one whole file. The run uses the smallest of: the request, the number of queued files,
-  the engine's limit (Kokoro, Chatterbox and Qwen3: one file at a time), the Edge service ceiling of 32, the number of
+  the engine's limit (Kokoro, Chatterbox and OmniVoice: one file at a time), the Edge service ceiling of 32, the number of
   logical processors, and what free memory fits for the queued files' estimated sizes. The Detailed log always says
   "Requested workers: N | Effective workers: M" and, when lower, why.
 - **Failure:** a file that cannot be sized is counted as nothing and the log says so; sizing never fails a run.
@@ -150,8 +152,8 @@ OmniVoice voices use the same run, queue and output rules, with their own synthe
 ### Install a missing voice and continue the same run
 `ACT.TTS.INSTALL-AND-CONTINUE`
 
-- **When it appears:** Start with a Kokoro, Chatterbox, Qwen3 or OmniVoice voice whose files are not installed (but
-  could be).
+- **When it appears:** Start with a Kokoro, Chatterbox or OmniVoice voice whose files are not installed (but could
+  be).
 - **Behaviour:** the run is frozen first; the modal "Install & Continue" window lists exactly what will be downloaded,
   and only its Install Selected Components button installs anything. After a successful install the voice is checked
   again and the same run starts once. Nothing is reserved before that.
@@ -159,8 +161,8 @@ OmniVoice voices use the same run, queue and output rules, with their own synthe
   removed during the install all leave nothing created and say "Conversion not started" where the panel is still open.
   A second Start while the window is open does nothing.
 - **Wording:** "Press Start again", like every message that asks for another try (ACT72-045, fixed in Phase 5).
-- **macOS (v0.8.x P4C):** offered for Kokoro and OmniVoice only; a Chatterbox or Qwen3 voice has no component to
-  install on a Mac (`voice_install.component_for` answers none), so it is never offered.
+- **macOS (v0.8.x P4C):** offered for Kokoro and OmniVoice only; a Chatterbox voice has no component to install
+  on a Mac (`voice_install.component_for` answers none), so it is never offered.
 
 ### Narrate a directly added file with the Edge chapter engine
 `ACT.TTS.DIRECT`
@@ -187,7 +189,7 @@ OmniVoice voices use the same run, queue and output rules, with their own synthe
 ### Local-engine files in the shared run
 `ACT.TTS.LOCAL-ROUTE`
 
-- **Behaviour:** a Kokoro, Chatterbox, Qwen3 or OmniVoice run is the same run as an Edge one; only the synthesis call
+- **Behaviour:** a Kokoro, Chatterbox or OmniVoice run is the same run as an Edge one; only the synthesis call
   differs. A
   PDF goes through the same extractor; a destination that could not be published is refused before any model loads;
   the engine writes to a private scratch file that is then published. One file at a time.
@@ -337,7 +339,7 @@ OmniVoice voices use the same run, queue and output rules, with their own synthe
 ### Controls lock while a run is active
 `ACT.TTS.LOCK-DURING-RUN`
 
-- **Behaviour:** Start, File workers, Overwrite, Resume, Edge speech rate, Kokoro speed, Install / repair Qwen3 voices,
+- **Behaviour:** Start, File workers, Overwrite, Resume, Edge speech rate, Kokoro speed,
   the bitrate and voice dropdowns and the queue editing lock during a run, and keep their values; Open Output Folder,
   Clear Log and Cancel Import do not (Resume, rate and speed were added in v0.7.2 Phase 6, ACT72-014).
 
@@ -413,7 +415,7 @@ OmniVoice voices use the same run, queue and output rules, with their own synthe
   stalled spawn at the Cancel; the start is still counted in the run's
   settlement). After a Cancel the run waits for its files in progress at most 5 s from the
   click (the largest route bound); a file still converting then fails the run, naming it, never CANCELLED. The
-  Qwen3/OmniVoice MP3 encode is a contained FFmpeg too (it used to run in a session of its own). The same holds for a guardian's spawn; a guardian is adopted only inside the run's Cancel ordering
+  OmniVoice MP3 encode is a contained FFmpeg too (it used to run in a session of its own). The same holds for a guardian's spawn; a guardian is adopted only inside the run's Cancel ordering
   (a guardian made for a run cancelled meanwhile is ended, never kept); a lost guardian's programs are all marked failed
   the moment the loss is seen and are ended together under one shared deadline by the containment owner, never on the
   conversion's thread. Reading, converting, scanning (the audible check
@@ -478,14 +480,12 @@ OmniVoice voices use the same run, queue and output rules, with their own synthe
   keeps the split arrangement at every size (beside Activity the list is capped at 8 rows, fewer than the 1120x800
   minimum window shows); maximizing grows the list, the log and Activity. Its buttons take their approved outline roles
   on macOS as elsewhere (the earlier Aqua Toolbutton restyle of the import actions and run controls is withdrawn).
-- **Optional voices at the minimum:** every Kokoro, Chatterbox and Qwen3 state, installed or not, keeps Start and
+- **Optional voices at the minimum:** every Kokoro and Chatterbox state, installed or not, keeps Start and
   Cancel on screen at 920x600: a Kokoro voice shows one message at a time (ACT72-007, fixed in Phase 5).
-- **Qwen3 disclosure at the minimum (v0.7.2 Phase 6, ACT72-058, owner-approved):** the hardware and speed disclosure
-  is shown in full wherever it fits, which is 1024x720 and larger (and the whole macOS range, from its 1120x800
-  minimum). Only where the split arrangement cannot fit it (the 920x600 Windows minimum) does the notice line step aside
-  for a **Hardware and speed...** button on the Install / repair row,
-  after it in Tab order, which shows the complete text. The model's own state line and Install / repair stay, the
-  queue and the log keep their floors, and resizing or Light/Dark moves between the two presentations.
+- **No compact disclosure (v0.9.0 P01-C):** the Qwen3-TTS hardware and speed disclosure and its compact
+  **Hardware and speed...** button at the 920x600 minimum (v0.7.2 Phase 6, ACT72-058) went with that engine. The layout
+  keeps its other invariants: Start and Cancel stay on screen, the queue and the log keep their floors, and resizing
+  or Light/Dark only moves between the arrangements above.
 
 ### Standalone command-line converters (developer only)
 `ACT.TTS.CLI`
@@ -531,9 +531,11 @@ OmniVoice voices use the same run, queue and output rules, with their own synthe
 
 ## TTS Audiobook: local speech engines and their setup
 
-The TTS Audiobook tool can narrate with four optional local engines besides the online Edge voices: **Kokoro** (nine voices, in the app's own Python environment), **Chatterbox Turbo** (six cloned voices, also in-process), **Qwen3-TTS** (two preset voices and six cloned voices, in a separate engine environment, one worker process per file) and, since v0.8.0, **OmniVoice** (six cloned voices, in its own `.venv-omnivoice`, bounded worker processes per file). None of them is installed by default. Their models are acquired only through a consented setup: **Install & Continue** in the TTS panel, the **first-run setup** (setup group), or for Qwen3 also the **Install / repair Qwen3 voices** dialog. Once installed they run offline.
+The TTS Audiobook tool can narrate with three optional local engines besides the online Edge voices: **Kokoro** (nine voices, in the app's own Python environment), **Chatterbox Turbo** (six cloned voices, also in-process) and, since v0.8.0, **OmniVoice** (six cloned voices, in its own `.venv-omnivoice`, bounded worker processes per file). None of them is installed by default. Their models are acquired only through a consented setup: **Install & Continue** in the TTS panel or the **first-run setup** (setup group). Once installed they run offline.
 
-The engines live in `scripts/tts/kokoro_synth.py`, `chatterbox_synth.py` and `qwen3_synth.py` / `qwen3_worker.py` / `qwen3_runtime.py`; since v0.9.0 P01-B the local engines' shared code is `local_synthesis.py` (chunk planner, assembly, chunk-audio validation, the contained FFmpeg encode, atomic publication, worker events), `runtime_support.py` (app folder, file lock, machine-wide guard, GPU, hashing, link checks) and `setup_support.py` (verified download, install lock, contained command runner), with process containment in `scripts/shared/process_containment.py` (it was `qwen3_process.py`). The setup path is `optional_setup.py` (planner), `optional_setup_acquire.py` (acquirer), `optional_setup_lifecycle.py` and `optional_setup_worker.py` (the setup worker), `optional_setup_health.py` (probes), `model_assets.py` (pinned identities) and, for Qwen3, `qwen3_setup.py`, `qwen3_wheels.py`, `qwen3_package_manifest.py`, `qwen3_install_ui.py`, the engine's locked uv project in `engines/qwen3/` and `scripts/shared/engine_env.py` (what every engine under `.venv-engines` shares). The engine list itself is `engines/registry.py`. `voice_install.py` tells the panel whether a voice is installed. The sample harness (`generate_voice_samples.py`, `quality_corpus.py`) is not reachable by users (the v3 modules once listed here were retired in v0.8.2 Phase 6). The TTS panel itself, the Edge engine and the general run workflow belong to tts-core.
+**Qwen3-TTS was removed in v0.9.0 P01-C** (its eight voices, its two setup components, its install/repair dialog and the developer-only reference-transcript workflow). A removed voice, a frozen run naming that engine, or a request for one of its setup components is refused with a clear message and never swapped for another voice or engine.
+
+The engines live in `scripts/tts/kokoro_synth.py`, `chatterbox_synth.py` and `omnivoice_synth.py`; since v0.9.0 P01-B the local engines' shared code is `local_synthesis.py` (chunk planner, assembly, chunk-audio validation, the contained FFmpeg encode, atomic publication, worker events), `runtime_support.py` (app folder, file lock, machine-wide guard, GPU, hashing, link checks) and `setup_support.py` (verified download, install lock, contained command runner), with process containment in `scripts/shared/process_containment.py` (it was `qwen3_process.py`). The setup path is `optional_setup.py` (planner), `optional_setup_acquire.py` (acquirer), `optional_setup_lifecycle.py` and `optional_setup_worker.py` (the setup worker), `optional_setup_health.py` (probes), `model_assets.py` (pinned identities) and `scripts/shared/engine_env.py` (what every engine under `.venv-engines` shares). The engine list itself is `engines/registry.py`. `voice_install.py` tells the panel whether a voice is installed. The sample harness (`generate_voice_samples.py`, `quality_corpus.py`) is not reachable by users (the v3 modules once listed here were retired in v0.8.2 Phase 6). The TTS panel itself, the Edge engine and the general run workflow belong to tts-core.
 
 ### Kokoro local narration
 `ACT.TTS.ENGINE.KOKORO`
@@ -562,33 +564,6 @@ The engines live in `scripts/tts/kokoro_synth.py`, `chatterbox_synth.py` and `qw
 - **Persistence:** the model is cached per device inside the worker. Voice conditioning data is cached under `files/runtime-data` (see the cloned-voice references feature).
 - **Differences:** no speed or rate control; no loudness normalisation; the engine's watermark is left in place.
 
-### Qwen3-TTS preset and cloned-voice narration
-`ACT.TTS.ENGINE.QWEN3`
-
-- **Purpose:** narrates with Qwen3-TTS: Aiden and Ryan (CustomVoice model) and six cloned voices (Base model).
-- **How to reach it:** choose a "Qwen3 - ..." voice. The panel shows where it will run (GPU or CPU) and how fast to expect it, and an **Install / repair Qwen3 voices...** button; at the 920x600 minimum that disclosure sits behind a **Hardware and speed...** button beside it (see the TTS layout). Press Start.
-- **States:** Windows only. Ready when the engine environment and the voice's model are installed, and for a clone when its recording and approved transcript check out. Elsewhere the voices say they are not yet available.
-- **Inputs and outputs:** each file gets its own worker process in the engine environment. Chunks are whole sentences that never cross a paragraph, and each carries a stable seed. Chunk audio is read back in plan order, checked, joined with pauses between chunks only, encoded once with the app's FFmpeg, and moved into place in one step. The job folder under `files/runtime-data/qwen3/jobs` holds the user's text and is removed after every run.
-- **Failure, cancel, retry:** a failure names its stage (loading, generating, out of memory) and leaves any existing output untouched. A damaged engine points to Check and repair. A chunk that runs away is rendered again with the next seed.
-- **Differences:** the only engine that runs in a separate process and a separate Python environment.
-
-### Qwen3 worker supervision, cancel and containment
-`ACT.TTS.ENGINE.QWEN3-WORKER-CONTROL`
-
-- **Purpose:** makes sure a Qwen3 conversion can always be stopped, including the real interpreter that the engine's `python.exe` launcher starts.
-- **How it works:** the worker starts suspended inside a Windows Job Object that kills every member when closed. If it cannot be contained, it never runs and the user is told why.
-- **Cancel:** sets a flag the worker checks before loading and before each chunk. A worker that ignores it is killed, with its children, after a grace period.
-- **Failure:** a worker that stalls, ends without exactly one result, or reports success and then crashes or hangs is a failed file. Only protocol events count as signs of life, so a flood of library output cannot delay a cancel.
-- **Differences:** Kokoro and Chatterbox stop only between chunks. Qwen3 can be stopped in the middle of a chunk.
-
-### Qwen3 one-operation-at-a-time locks
-`ACT.TTS.ENGINE.QWEN3-EXCLUSIVE`
-
-- **Purpose:** stops two multi-gigabyte Qwen3 model loads at once on one computer, and stops an install or repair from changing files that a conversion is reading.
-- **How it works:** a conversion holds this copy's `inference.lock` and a machine-wide named mutex for its whole run. An install or repair holds `setup.lock` and `inference.lock`. A running worker holds `engine.lock`, so a repair of the app's environment refuses while it runs. All lock files live in `files/runtime-data/qwen3`.
-- **States and failures:** a lock is either free or held. A refusal is immediate and comes with a sentence such as "being installed or repaired", "being used by a conversion right now", or the machine-busy or permission-denied message, and nothing is started. The operating system releases every lock if its holder crashes.
-- **Differences:** Kokoro and Chatterbox have no lock shared across copies of the app.
-
 ### OmniVoice cloned-voice narration (v0.8.0)
 `ACT.TTS.ENGINE.OMNIVOICE`
 
@@ -597,15 +572,14 @@ The engines live in `scripts/tts/kokoro_synth.py`, `chatterbox_synth.py` and `qw
 - **States:** Windows with an NVIDIA GPU only. Ready when the engine environment (with the installer's receipt), the model and the voice's own recording and transcript check out; otherwise the voices say why, and Install & Continue is offered only where installing would help.
 - **Inputs and outputs:** each file is prepared once in the app with the run's speech-preparation snapshot, then planned into whole-sentence chunks of at most 300 characters that never cross a paragraph. A worker process in the engine's own environment (`.venv-engines\omnivoice` since v0.8.2 Phase 5B; an engine an earlier version installed in `.venv\engines\omnivoice` keeps being used until the new one is installed to the end) renders at most 48 chunks and a longer book uses fresh workers, so GPU memory cannot build up over a book. The worker is offline (network refused, no hub, no speech recognizer) and never normalizes the text again. Chunk audio is read back in plan order, checked, joined with the paragraph pause between chunks only, encoded once and moved into place in one step. The job folder under `files/runtime-data/omnivoice/jobs` holds the person's text and is always removed.
 - **Failure, cancel, retry:** a failure names its stage (loading, generating, out of GPU memory, a worker that died or stalled) and leaves any existing output untouched; a chunk failure also names the chunk and the worker batch, and each failure's technical record (never the narrated words) is kept in the engine's runtime folder (`last-failure.txt`, the bounded `failures.jsonl`) (v0.8.1 C1). A paragraph with nothing to say ("...", a lone U+FFFD) whose rendering OmniVoice's own post-processing trims away as silence becomes a 0.2 s pause instead of failing the file. A chunk with words that comes back empty (a cut-off word in its own paragraph, such as "'Wh...'", which the model renders below -50 dBFS on some seeds) is rendered again with further seeds derived from its own, up to 24 renderings in all, and the log names how many it took; its words are never replaced by a pause, and one silent on every seed still fails the file, with the rendering count in the message and the record (v0.8.2). A chunk that speaks at once keeps its released seed and audio. Cancel asks the worker to stop and kills its process tree after a short grace period, in the middle of a chunk or during the encode, and between the renderings of a silent chunk; nothing partial is published. A retry renders the same chunks with the same seeds.
-- **Differences:** like Qwen3, it runs out of process in its own environment; unlike Qwen3, a long file is split across bounded workers. Its model weights are non-commercial (CC-BY-NC). The six voices have no preview in the 28-voice preview gallery.
-- **Known limitation:** two different copies of the app can still run Qwen3 and OmniVoice on the GPU at the same time; each engine guards only its own model.
+- **Differences:** it runs out of process in its own environment, and a long file is split across bounded workers. Its model weights are non-commercial (CC-BY-NC). The six voices have no preview in the 20-voice preview gallery.
 - **macOS (v0.8.x P4B):** on an Apple Silicon Mac the same six voices run through the same path in the engine's environment (`.venv-engines/omnivoice` since v0.8.2 Phase 5B, built by uv from the same project): on the Mac's GPU (MPS) in float32 by default, or on the processor in float32 when `config.toml` says `[tts] omnivoice_device = "cpu"`. Float16 and every other device are refused, and the app never switches device on its own: the worker refuses a model that did not land on the chosen device, and the MPS fallback switch never reaches it. The clone prompts of the GPU and the processor are cached apart. The worker is a contained child of the app (it ends with the app, however the app ends); Cancel is the same flag, grace and group kill. However a worker ends, its process group is ended before it is reaped, and a group that cannot be confirmed ended fails the file (v0.8.x P5-D). Copies of the app run by one user share one model guard (a lock in the user's own temporary folder). On the Mac's GPU a worker renders at most 16 chunks and the processor keeps 48: on the GPU a worker's memory grows with every chunk of a new length and is given back only when the next worker starts. `torch.mps.empty_cache()` does not stop that growth (it frees one chunk's working space, which the next chunk takes back), so the app does not call it; the accumulating memory is GPU memory outside PyTorch's free pool plus the CPU heap, most likely the MPSGraph resources compiled for each new chunk length (inferred, not proven). Plan P4B memory checkpoint and option B; P4B owner accepted with this memory exception (book-like text peaks at 10.7–11.1 GB). The Mac's voice list is the P4C roster (`ACT.TTS.ENGINE-POLICY`): these six voices with Edge's five and Kokoro's nine.
 
 ### Local engines convert one file at a time
 `ACT.TTS.ENGINE.LOCAL-ONE-WORKER`
 
-- **Purpose:** keeps the local engines safe and within memory. Their cached model objects cannot be shared, and a second Qwen3 file would double several gigabytes of GPU or RAM use.
-- **Behaviour:** whatever the Workers box asks (up to 100), a Kokoro, Chatterbox, Qwen3 or OmniVoice run converts exactly one file at a time. The run log says "Worker limit: <engine> converts one file at a time."
+- **Purpose:** keeps the local engines safe and within memory. Their cached model objects cannot be shared, and a second OmniVoice file would double several gigabytes of GPU or RAM use.
+- **Behaviour:** whatever the Workers box asks (up to 100), a Kokoro, Chatterbox or OmniVoice run converts exactly one file at a time. The run log says "Worker limit: <engine> converts one file at a time."
 - **Differences:** Edge runs many files at once, limited by its service ceiling, the processor count and memory.
 - **macOS (v0.8.x P2):** at most one local-engine worker process exists. It stays loaded between a run's files and while paused; choosing a voice of another engine releases it unless it is serving a run, and closing the app first releases it (an exit request, then its end; v0.8.2 Phase 8, every platform) and then ends whatever is left with the app's other owned children. **Temporary files (v0.8.2 Phase 8):** each worker's `TMPDIR`/`TEMP`/`TMP` is a folder its host made for it (`act-<engine>-worker-temp-*` in the app's temporary folder) and removes once the worker is confirmed ended -- by Cancel, a kill, an engine switch or the app closing -- so the copies of the eSpeak library the phonemizer makes per worker (two of 504 KB on a Mac) and torch's own temporary file never outlive it; a crash or force-quit of the app can still leave that one folder. On Windows (Phase 8 Windows follow-up, found natively: four 419 KB `espeak-ng.dll` copies per Kokoro worker) the folder goes only once every process of the worker's job is proved ended by its own handle -- the job counted its processes ended while the venv launcher's interpreter, which has the copies mapped, was still ending, so the removal used to fail silently and leave the folder; a member not proved ended within the bound leaves the folder, noted in the host's history. **Retirement proof (v0.8.2 Phase 9B-1, independent finding 9A-02):** that wait is now one part of a proof (`process_containment.ProcessJob.end_and_confirm` since v0.9.0 P01-B, one bound for all of it): the job's members are read completely before it is terminated (the OS's two counts agree, each listed process is opened and proved a member by `IsProcessInJob`, and none joined meanwhile), the termination's own result is checked, every member's handle must signal, a process that joined before the termination is found and waited for too, and final accounting must report zero active processes and a stable lifetime count matching the distinct held identities. On orderly Windows exit the host captures before sending the exit request or EOF and releases the Job Object even if the launcher wait fails. Only confirmed retirement permits removal. A membership that could not be read, an empty or partial list the OS did not vouch for, a failed termination, a timeout or a failed wait keeps the folder and reports the worker not confirmed stopped (a Cancel then fails the file and says why), never a clean end because the venv launcher exited. A removal that fails after a confirmed end is noted (`temp-remove-failed`) and logged, never taken for a cleanup that happened (`WorkerHost.last_cleanup`). Independent routine controls used a stand-in kernel and a Windows stub worker. The native Windows regression of the changed retirement is owed.
 
@@ -613,7 +587,7 @@ The engines live in `scripts/tts/kokoro_synth.py`, `chatterbox_synth.py` and `qw
 `ACT.TTS.ENGINE.OFFLINE-USE`
 
 - **Purpose:** choosing a voice and pressing Start never downloads anything.
-- **Behaviour:** Kokoro and Chatterbox load only the pinned, verified local files. If one is missing, the wrong size or the wrong checksum, the run is refused and told "Nothing was downloaded" rather than letting the library fetch it. A Kokoro voice with no pinned file is refused. A missing spaCy English model is refused before Kokoro's pronunciation library could install one itself. Chatterbox loads from the pinned commit's folder only. The Qwen3 worker runs with the model hub offline and every cache inside the app folder.
+- **Behaviour:** Kokoro and Chatterbox load only the pinned, verified local files. If one is missing, the wrong size or the wrong checksum, the run is refused and told "Nothing was downloaded" rather than letting the library fetch it. A Kokoro voice with no pinned file is refused. A missing spaCy English model is refused before Kokoro's pronunciation library could install one itself. Chatterbox loads from the pinned commit's folder only.
 - **OmniVoice (v0.8.0):** its worker closes the network before anything heavy loads (an audit hook refuses any non-loopback access), runs with the hub and transformers offline and every cache inside the app folder, and never loads a speech recognizer.
 - **macOS Kokoro worker (v0.8.x P2):** it loads through the same verified-files pipeline, so it reads only the pinned local files and never fetches a model, a voice or spaCy's English model.
 - **Recovery:** Install & Continue or the first-run setup.
@@ -623,10 +597,11 @@ The engines live in `scripts/tts/kokoro_synth.py`, `chatterbox_synth.py` and `qw
 
 - **Purpose:** one answer, asked by every TTS surface, to "which voice engines does this computer's platform offer?" (`scripts/shared/engine_policy.py`; owner decisions Q2=A and the P4A acceptance, 2026-11-16).
 - **Behaviour:**
-  - Windows (and any platform other than macOS) offers every engine, exactly as released: Edge, Kokoro, Chatterbox Turbo, Qwen3-TTS and OmniVoice, 34 voices.
-  - macOS offers Edge, Kokoro and OmniVoice: 20 voices (Edge 5, Kokoro 9, OmniVoice 6), in registry order, Steffan first and the default. Chatterbox Turbo and Qwen3-TTS are SKIPPED BY OWNER DECISION there.
+  - Windows (and any platform other than macOS) offers every engine, exactly as released: Edge, Kokoro, Chatterbox Turbo and OmniVoice, 26 voices.
+  - macOS offers Edge, Kokoro and OmniVoice: 20 voices (Edge 5, Kokoro 9, OmniVoice 6), in registry order, Steffan first and the default. Chatterbox Turbo is SKIPPED BY OWNER DECISION there.
   - The platform is the real one (`sys.platform`), read when asked. There is no setting, toggle or compatibility mode.
-- **Where it is asked:** the voice list and its engine headings; a restored or imported selection; Start; Retry Failed; the conversion worker before any engine is imported; Chatterbox's file, text and model entry points and Qwen3's file entry point; Install & Continue (`voice_install.component_for`); the first-run choices; optional-setup plans and estimates; the acquirer; the engine health probes; the "Install / repair Qwen3 voices" button; the sample helper's patterns (ordinary samples, `--quality-suite`, `--final-acceptance`) and its evaluation modes; the launcher's TTS line; Clear Downloaded Data and Repair App Environment wording; the wording of an incompatible environment Python, of the repair's and cleanup's engine-lock refusals and of the shared install lock's "already being installed" refusals.
+- **Where it is asked:** the voice list and its engine headings; a restored or imported selection; Start; Retry Failed; the conversion worker before any engine is imported; Chatterbox's file, text and model entry points; Install & Continue (`voice_install.component_for`); the first-run choices; optional-setup plans and estimates; the acquirer; the engine health probes; the sample helper's patterns (ordinary samples, `--quality-suite`, `--final-acceptance`) and its evaluation modes; the launcher's TTS line; Clear Downloaded Data and Repair App Environment wording; the wording of an incompatible environment Python.
+- **An engine this version removed (v0.9.0 P01-C):** the policy also names Qwen3-TTS as removed, on every platform. A frozen run naming it is refused by Retry Failed and by the worker before any file is touched; a request for one of its setup components is refused before anything is downloaded. The message says those voices are no longer part of this app (removed in v0.9.0), so nothing was started, installed or downloaded, and asks for another voice. Nothing is ever swapped for it.
 - **On macOS, a voice of an engine not offered:**
   - never appears in the voice list, the first-run window, Install & Continue or a setup plan;
   - as a restored or imported selection, becomes the default voice and the log says so;
@@ -634,9 +609,9 @@ The engines live in `scripts/tts/kokoro_synth.py`, `chatterbox_synth.py` and `qw
   - reaching the worker or an engine entry point anyway, is refused the same way (`EngineNotOffered`) before the engine is imported, a model is loaded or anything is written; nothing is published and no other voice is used;
   - in a setup plan, is unsupported (never checked, consented, acquired, repaired or probed);
   - named by a pattern of the sample helper (ordinary samples, `--quality-suite` or `--final-acceptance`), alone, beside offered voices, or through a shared word such as "Female 1": each such voice is reported "NOT OFFERED" and the whole request is refused with exit status 2 before anything is synthesised, published or written (no folder, input or manifest). On every platform, patterns that select no voice exit 1: never a "0/0" success.
-- **The engine registry (v0.8.2 Phase 5A):** the five engines are one explicit list, `scripts/tts/engines/registry.py`. The policy's engine lists and names, the voice registry's backends, the setup components and first-run choices, the local engine host's names, the environment places and the packager's excluded folders are derived from it, unchanged. Adding or removing an engine is one definition there plus its own modules (`scripts/tts/README.md`).
-- **Nothing is removed:** the registry keeps all 34 `(backend, voice_id)` identities, the 18 recordings, both transcript files, the 28 previews, the manifests and every pin; Windows' choices, texts and behaviour are unchanged. The Chatterbox package stays in the Mac's base environment as a dormant pinned dependency (§12.F: no slimming), and the base install still checks that it imports.
-- **Differences:** first-run setup on a Mac shows two choices (Kokoro, checked; OmniVoice, unchecked) instead of five, and no Qwen3 note. The Mac's wording names OmniVoice where Windows names the Qwen3 engine (Repair App Environment, Clear Downloaded Data, and the repair's and cleanup's "could not check whether ... are in use" refusals and "held still" log line), names only Kokoro where Windows says "Kokoro and Chatterbox" (an environment on an incompatible Python), and says "Voices of this copy of the app" where Windows says "The Qwen3 voices" (the shared install lock's "already being installed" refusals, which a Mac's Kokoro and spaCy installs can meet). Windows' words are byte-identical.
+- **The engine registry (v0.8.2 Phase 5A):** the engines (four since v0.9.0 P01-C) are one explicit list, `scripts/tts/engines/registry.py`. The policy's engine lists and names, the voice registry's backends, the setup components and first-run choices, the local engine host's names, the environment places and the packager's excluded folders are derived from it, unchanged. Adding or removing an engine is one definition there plus its own modules (`scripts/tts/README.md`).
+- **Nothing is removed for a Mac:** the registry keeps all 26 `(backend, voice_id)` identities, the 12 recordings, their transcripts, the 20 previews, the manifests and every pin on every platform; the Mac policy does not change Windows' choices, texts or behaviour. The Chatterbox package stays in the Mac's base environment as a dormant pinned dependency (§12.F: no slimming), and the base install still checks that it imports.
+- **Differences:** first-run setup on a Mac shows two choices (Kokoro, checked; OmniVoice, unchecked) instead of Windows' three. The Mac's wording names the OmniVoice voice engine where Windows names the separately installed voice engines (Repair App Environment, Clear Downloaded Data), and names only Kokoro where Windows says "Kokoro and Chatterbox" (an environment on an incompatible Python). Since v0.9.0 P01-C the repair's and cleanup's engine-lock refusals, their "held still" log line and the shared install lock's "already being installed" refusals use the same words on every platform.
 - **Tests:** `files/tests/test_engine_policy.py` (both platforms through the policy's seam); Windows-behaviour suites run on a Mac through the `windows_engine_policy` fixture, never as Windows-native evidence.
 
 ### Installed or missing: local voice availability
@@ -646,23 +621,23 @@ The engines live in `scripts/tts/kokoro_synth.py`, `chatterbox_synth.py` and `qw
 - **How to reach it:** asked when a voice is selected and again at Start. The answer appears as the voice status line.
 - **States:**
   - ready;
-  - not installed, which can be fixed by installing one of five components: Kokoro, Chatterbox, Qwen3 CustomVoice, Qwen3 Base or OmniVoice;
+  - not installed, which can be fixed by installing one of three components: Kokoro, Chatterbox or OmniVoice;
   - damaged or partly installed;
   - unavailable for a reason installing cannot fix, such as a missing recording, an unsupported platform or a busy engine.
-- **Behaviour:** the checks read files only. They load no model, download nothing, write nothing and never raise an error. Qwen3 and OmniVoice check the platform, then the engine, then the model, then the clone's recording and transcript (OmniVoice also needs an NVIDIA GPU), and each reason names one next step. One unavailable voice never affects another voice or engine, and is never swapped for a different voice.
+- **Behaviour:** the checks read files only. They load no model, download nothing, write nothing and never raise an error. OmniVoice checks the platform, then the engine, then the model, then the clone's recording and transcript (on Windows it also needs an NVIDIA GPU), and each reason names one next step. One unavailable voice never affects another voice or engine, and is never swapped for a different voice.
 - **Persistence:** Chatterbox remembers its answer per process until the recording's size or time stamp changes.
-- **Differences:** Edge voices are never checked. Kokoro and Chatterbox call any file that is not ready "not installed", while Qwen3 distinguishes missing, partly installed and damaged.
-- **Machine state in tests (v0.7.2 Phase 5):** the panel's Kokoro/Chatterbox check (`voice_install.models_status`) runs unreplaced against real stand-in files in every state (ACT72-057's first half), and the Qwen3 panel tests state the installed and fresh-install machine explicitly instead of reading the machine they run on (ACT72-008). Simulated readiness is asset health, never engine qualification.
+- **Differences:** Edge voices are never checked. Kokoro and Chatterbox call any file that is not ready "not installed".
+- **Machine state in tests (v0.7.2 Phase 5):** the panel's Kokoro/Chatterbox check (`voice_install.models_status`) runs unreplaced against real stand-in files in every state (ACT72-057's first half), and panel tests state the installed and fresh-install machine explicitly instead of reading the machine they run on (ACT72-008). Simulated readiness is asset health, never engine qualification.
 
 ### Cloned voices' reference recordings and transcripts
 `ACT.TTS.VOICE-CLONE-REFERENCES`
 
 - **Purpose:** keeps the cloned voices tied to the exact approved recordings and transcripts that ship with the app.
-- **Layout (v0.8.0):** each cloned engine has its own six recordings, exactly 18 tracked WAVs in `files/Cloned-Voice-Uploads/<Engine>/<Engine> - <Voice>.wav`, listed with their checksums, formats, lengths and (for Chatterbox and OmniVoice) owner-written transcripts in `scripts/tts/data/clone_references.json`. Qwen3 keeps the six original recordings byte for byte (only renamed). Nothing sits loose at the folder's root.
-- **Behaviour:** a recording is used only if it matches its registered checksum. A missing or changed recording blocks only its own voice, and is never replaced by a download or by another voice. Qwen3 clones narrate with the six approved transcripts shipped with the app. A damaged bundle blocks the six clones and tells the user to extract a fresh copy of the app. It never falls back to a local store.
-- **Outputs:** the shipped recordings are never written. Derived clips and cached voice conditioning live under `files/runtime-data` and are rebuilt when their source, engine or settings change. A Qwen3 clone job works from a verified copy of the recording, padded with silence, inside its job folder.
+- **Layout (v0.8.0):** each cloned engine has its own six recordings, exactly 12 tracked WAVs since v0.9.0 P01-C (Chatterbox and OmniVoice) in `files/Cloned-Voice-Uploads/<Engine>/<Engine> - <Voice>.wav`, listed with their checksums, formats, lengths and owner-written transcripts in `scripts/tts/data/clone_references.json`. Nothing sits loose at the folder's root.
+- **Behaviour:** a recording is used only if it matches its registered checksum. A missing or changed recording blocks only its own voice, and is never replaced by a download or by another voice.
+- **Outputs:** the shipped recordings are never written. Derived clips and cached voice conditioning live under `files/runtime-data` and are rebuilt when their source, engine or settings change.
 - **OmniVoice:** each voice is conditioned on its own whole recording (at most 10 seconds; the one owner exception is Male 1, 10.227 s, bound to its exact checksum and length) with its owner-written transcript. A recording or transcript that is not the approved pair fails closed, and the cached clone prompt is keyed by every input that shapes it, so a changed recording, transcript or model never reuses an old one.
-- **Differences:** since v0.8.0 every cloned engine has its own recordings (earlier, Chatterbox and Qwen3 shared one per speaker). Qwen3 and OmniVoice use a transcript; Chatterbox's is checked metadata only.
+- **Differences:** since v0.8.0 every cloned engine has its own recordings (earlier, Chatterbox and Qwen3 shared one per speaker). OmniVoice uses a transcript; Chatterbox's is checked metadata only.
 
 ### Install the Kokoro voices
 `ACT.TTS.SETUP.KOKORO`
@@ -683,32 +658,6 @@ The engines live in `scripts/tts/kokoro_synth.py`, `chatterbox_synth.py` and `qw
 - **Behaviour:** the download can never exceed what was confirmed. If a file is lost or changed after the plan was shown, the install fails and asks for a new plan. Success needs a passing import probe.
 - **Differences:** no package is installed, only model files. Missing reference recordings cannot be installed. They block only their own voice.
 
-### Install Qwen3 voices (CustomVoice, Base or both)
-`ACT.TTS.SETUP.QWEN3`
-
-- **How to reach it:** with any Qwen3 voice selected, press **Install / repair Qwen3 voices...** (refused while a conversion runs), then choose **Install CustomVoice**, **Install Base** or **Install Both**. Each button shows its size. A Qwen3 component can also come through Install & Continue or the first-run setup.
-- **Consent:** nothing downloads until the confirmation is answered Yes. It lists the engine, each model, the files the two models share, the total download and the disk space needed.
-- **Behaviour:** the two models install independently, and "Both" fetches their shared files once. Every file is accepted only when its size and checksum match. An interrupted download resumes where it stopped. Too little disk space is refused before anything is downloaded.
-- **Failure, cancel, retry:** while an install runs, the other buttons and Close are disabled and **Cancel install** is enabled. Cancel keeps what completed, and the next install fetches only the rest. A model is never reported installed half-way. Closing the window cancels the work first. Failures are a result sentence, and the progress bar stays where it was.
-- **States:** the dialog text names the engine in use (`.venv-engines\qwen3`, or one an earlier version installed in `.venv\engines\qwen3` or `.venv-qwen3`), where a new engine goes, each model and where Qwen3 will run. On a non-Windows platform nothing is offered.
-
-### Check and repair the Qwen3 voices
-`ACT.TTS.SETUP.QWEN3-REPAIR`
-
-- **How to reach it:** **Check and repair** in the same dialog, enabled once an engine or any model folder exists.
-- **Behaviour:** the check is read-only. It starts the engine and checksums every installed file. The dialog then shows what is wrong and what a repair would download, and acts only on Yes. No changes nothing. A clean check says so and asks nothing.
-- **Repair:** re-fetches only the failing files, and rebuilds an engine that will not start. It removes only the app's own engine folder (`.venv-engines\qwen3`), and refuses to delete a folder it cannot prove is its own. A new engine whose install did not finish is finished by the repair, while the earlier engine stays in use.
-- **Refusals:** a repair refuses during a conversion and without enough disk space for its plan.
-
-### Qwen3 engine environment
-`ACT.TTS.SETUP.QWEN3-ENVIRONMENT`
-
-- **Purpose:** Qwen3-TTS needs library versions that conflict with the app's own, so it gets its own Python environment. Since v0.8.2 Phase 5A that is `.venv-engines\qwen3`, beside the app's `.venv` and never inside it, built by uv on the app's own managed Python 3.12.15 from the engine's locked project (`scripts/tts/engines/qwen3/pyproject.toml` and `uv.lock`). CustomVoice and Base share it.
-- **Behaviour:** the lock installs exactly the 89 packages v0.8.1 reviewed, each by its SHA-256 (pinned by count and digest in `files/tests/test_dependency_locks.py`; v0.8.2 Phase 6 retired the reference lists `scripts/qwen3-requirements.txt` and `scripts/qwen3-artifacts.json`, and the download shown is read from the lock): torch and torchaudio 2.10.0+cu128 only from the CUDA 12.8 PyTorch index, sox as the app's own wheel, nothing built from source. No package cache is kept, so each install downloads the stated size (about 3.1 GB) again. The engine is used only once it is installed to the end: synced, every installed file checked against its record, the worker's probe passed, then its receipt and install record written.
-- **Earlier engines:** an engine an earlier version installed (`.venv\engines\qwen3`, or `.venv-qwen3`) keeps working, unchanged, until the new one is installed to the end. The nested one is then moved whole into `files\runtime-data\qwen3\set-aside\` with a note, for the owner to delete (never deleted by the app; left where it is while a file in it is in use). `.venv-qwen3` is never moved or deleted.
-- **States:** not installed, installing, installed, out of date (another lock), cannot be confirmed (no current receipt), cannot be used (not this copy's own environment), incomplete.
-- **Failure:** a failed or cancelled sync, record check or probe leaves the install incomplete and keeps no packages; the earlier engine, if any, stays in use. An engine folder no record vouches for is left alone until Check and repair rebuilds it.
-
 ### Kokoro engine environment
 `ACT.TTS.SETUP.KOKORO-ENVIRONMENT`
 
@@ -727,23 +676,10 @@ The engines live in `scripts/tts/kokoro_synth.py`, `chatterbox_synth.py` and `qw
 - **States:** not installed (no finding), ready (receipt current), not ready (no receipt, another lock, moved app folder, unfinished install) -- made whole offline by the next launch. A healthy launch never runs the torch-importing proof.
 - **Failure:** a failed or cancelled install leaves no receipt and is retried; an environment in use by a Chatterbox worker is never changed (the setup sees Chatterbox busy); something the app did not make at that place is moved whole to `files\runtime-data\chatterbox\set-aside\`, never deleted. Its files sit deeper than the app's own (deepest native library 139 characters below the app's folder, deepest file 174), so a copy in too deep a folder is told before anything is installed (`chatterbox_env.install_depth_problem`); the app and the other voices are unaffected.
 
-### Developer tools: Qwen3 reference transcripts
-`ACT.TTS.SETUP.QWEN3-CLONE` (developer-only, not required for release)
-
-- **Purpose:** the maintainer's workflow that produced the six clone transcripts.
-- **How to reach it:** only exists when `config.toml` sets `developer_mode = true`. The shipped app sets it to false, so in normal mode the button is not created and the dialog cannot be opened. In developer mode, open **Developer tools → Reference transcripts...** from the Qwen3 dialog. The steps are:
-  1. Install the speech recognizer, after a confirmation that states its size.
-  2. Create drafts.
-  3. Listen with Play recording and Stop, edit the text, and tick "I listened...".
-  4. Approve ticked voices.
-  5. Choose "Narrate with my approved texts..." or "Use the shipped texts".
-- **Behaviour:** drafts are made locally and saved unapproved. An approval needs the tick and some text, and is tied to the recording's checksum. Narration keeps using the shipped transcripts unless the developer confirms a choice for a voice.
-- **Persistence:** a local, untracked store and a selection file under `files/runtime-data/qwen3`. Neither ships with the app.
-
 ### Install, adopt or repair the OmniVoice engine (v0.8.0)
 `ACT.TTS.SETUP.OMNIVOICE`
 
-- **How to reach it:** tick **OmniVoice — Six Cloned Voices** (the fifth choice, last and unchecked) in the first-run setup, or choose an OmniVoice voice and press Start for Install & Continue. There is no separate installer, button or launcher.
+- **How to reach it:** tick **OmniVoice — Six Cloned Voices** (the third choice, last and unchecked) in the first-run setup, or choose an OmniVoice voice and press Start for Install & Continue. There is no separate installer, button or launcher.
 - **Consent:** the review lists what will be downloaded and the licence and hardware terms (Apache-2.0 code; CC-BY-NC non-commercial model weights; the audio tokenizer's Boson Higgs Audio 2 Community License, its attribution and its 100,000 annual active-user threshold) before Install. **View licence terms** opens each text at its pinned revision; reading them is never a consent.
 - **What is acquired (v0.8.2 Phase 5B):** the 11 model files, each by URL, size and SHA-256, and the engine's locked packages: uv builds `.venv-engines\omnivoice` beside the app's `.venv` (never inside it) on the app's own managed Python and installs exactly the locked set of `scripts\tts\engines\omnivoice` (`pyproject.toml` + `uv.lock`: the 88 packages v0.8.1 pinned, torch and torchaudio 2.8.0+cu128 only from PyTorch's CUDA 12.8 index), downloading them (about 3.7 GB; with the model about 6.9 GB to download and 11.6 GB on disk). No package files are kept. Every installed file is checked against its record, and success needs a proof in the new environment: pinned versions, isolation, imports, a CUDA kernel and an offline model load. Only then are the environment's own receipt and, last, `files/runtime-data/omnivoice/uv-engine-receipt.json` written; readiness requires both. The model and its licences are pinned in `omnivoice_manifest.json`; since v0.8.2 Phase 6 the lock is the one package list (what an engine is judged by and the download shown are read from it) and `omnivoice_packages.json` is retired.
 - **Adoption:** an environment at `.venv-engines\omnivoice` that uv built on the app's own Python and that holds exactly the locked set is checked file by file and by the same proof, and adopted without downloading, rebuilding or changing anything.
@@ -755,9 +691,10 @@ The engines live in `scripts/tts/kokoro_synth.py`, `chatterbox_synth.py` and `qw
 ### Optional voice setup plan and disclosure
 `ACT.TTS.SETUP.PLAN`
 
-- **Purpose:** answers, before anything is downloaded, what each of the five components needs here and what it would cost. This is what Install & Continue and the first-run setup show for review.
-- **States:** each component is ready, missing, damaged, unsupported, busy, blocked by a bad transcript bundle, or unverified. Only missing (install) and damaged (repair) plan any download.
-- **Outputs:** what would be downloaded, reused, copied, occupied and needed as temporary space. Files shared by the Qwen3 models are counted once. Each figure says how it is known, and unknown is never counted as zero.
+- **Purpose:** answers, before anything is downloaded, what each of the three components needs here and what it would cost. This is what Install & Continue and the first-run setup show for review.
+- **States:** each component is ready, missing, damaged, unsupported, busy, blocked by a bad reference bundle (OmniVoice's recordings and transcripts), or unverified. Only missing (install) and damaged (repair) plan any download.
+- **Outputs:** what would be downloaded, reused, copied, occupied and needed as temporary space. Each figure says how it is known, and unknown is never counted as zero.
+- **A removed component (v0.9.0 P01-C):** asking for a setup component of the removed Qwen3-TTS engine is refused before any plan or download, with the message that those voices are no longer part of this app; an unknown name is still "not an optional component".
 - **Behaviour:** planning writes nothing and starts no process. The first-run estimate is a stated upper bound that proves nothing.
 
 ### Consent-bound acquisition (no silent downloads)
@@ -765,7 +702,7 @@ The engines live in `scripts/tts/kokoro_synth.py`, `chatterbox_synth.py` and `qw
 
 - **Purpose:** makes "nothing downloads unless you agreed to exactly this" a property of the one path every optional-voice byte passes through.
 - **Behaviour:** a confirmation is tied to the exact plan shown. A forged, outdated, altered or enlarged confirmation acquires nothing. A confirmation is used once and never replayed. All network access goes through a gate that refuses any address outside the confirmed files and stops at the confirmed number of bytes. Every write is checked to stay inside its own folder.
-- **Differences:** the Qwen3 dialog's Yes and the Edge sentence-data prompt are separate consent routes.
+- **Differences:** the Edge sentence-data prompt is a separate consent route.
 
 ### Setup worker operation and its single outcome
 `ACT.TTS.SETUP.OPERATION`
@@ -785,8 +722,7 @@ The engines live in `scripts/tts/kokoro_synth.py`, `chatterbox_synth.py` and `qw
 
 - **Purpose:** "installed" always means these exact bytes.
 - **Behaviour:** every model file has a pinned repository, commit, size and checksum. A file with a different size or content is damaged and is fetched again only under a repair confirmation. A verification record never vouches for changed bytes. A moved upstream branch cannot change what is reported, and a linked cache is treated as unverified. Files that are already verified are reused offline: a second install downloads nothing and runs no pip.
-- **Differences:** Qwen3's quick status checks sizes only. The full checksum runs in Check and repair.
-- **Records (v0.8.2 Phase 9B-1U):** the small records that vouch for what is installed -- engine receipts, the Kokoro and Chatterbox Turbo model verification records, the Qwen3 models' markers -- are read through one read (`shared/record_access.py`): the ordinary read, unless a caller supplies its own reader for a block. The optional-engines qualification supplies its held reader; a refusal is then an unreadable record (not ready), never followed by a read by path. The application supplies none and reads them as before. Revision 34 includes Qwen3's install completion state among held records. Qualification readiness requires a current model record, bounds record reads and leaves reference content to the two held full readings. A receipt's validity is one rule applied to its bytes (`engine_env.parse_receipt`, `receipt_payload_problem`).
+- **Records (v0.8.2 Phase 9B-1U):** the small records that vouch for what is installed -- engine receipts and the Kokoro and Chatterbox Turbo model verification records -- are read through one read (`shared/record_access.py`): the ordinary read, unless a caller supplies its own reader for a block. The optional-engines qualification supplies its held reader; a refusal is then an unreadable record (not ready), never followed by a read by path. The application supplies none and reads them as before. Qualification readiness requires a current model record, bounds record reads and leaves reference content to the two held full readings. A receipt's validity is one rule applied to its bytes (`engine_env.parse_receipt`, `receipt_payload_problem`).
 
 ### v3 planner and sealed package authority (retired in v0.8.2 Phase 6)
 
@@ -795,21 +731,21 @@ The v3 planner, its read-only workers, the sealed Qwen3 package authority and th
 ### Voice sample and quality harness (developer)
 `ACT.TTS.VOICE-QA-SAMPLES` (not required for release)
 
-A command-line tool that is never imported by the app. It makes one sample per voice for manual listening (34 since v0.8.0; on a Mac the 20 it offers, and a Chatterbox or Qwen3 pattern or evaluation mode is refused there, macOS P4C: a pattern naming such a voice refuses the whole request, in every pattern mode, with exit status 2 before anything runs or is written), plus the Chatterbox evaluations, a quality suite over original test text, and final-acceptance measurements. One failing voice never stops the others. Patterns that select no voice fail (exit 1) in every mode and write nothing; an empty quality or acceptance report is never a success. An OmniVoice sample goes through the production source-to-MP3 path with the `v1` speech-preparation snapshot (v0.8.0 Phase 4).
+A command-line tool that is never imported by the app. It makes one sample per voice for manual listening (26 since v0.9.0 P01-C; on a Mac the 20 it offers, and a Chatterbox pattern or evaluation mode is refused there, macOS P4C: a pattern naming such a voice refuses the whole request, in every pattern mode, with exit status 2 before anything runs or is written), plus the Chatterbox evaluations, a quality suite over original test text, and final-acceptance measurements. One failing voice never stops the others. Patterns that select no voice fail (exit 1) in every mode and write nothing; an empty quality or acceptance report is never a success. An OmniVoice sample goes through the production source-to-MP3 path with the `v1` speech-preparation snapshot (v0.8.0 Phase 4).
 
 ### Intentional differences from other tools
 
-- Only Kokoro has a speed control. Chatterbox, Qwen3 and OmniVoice have neither speed nor rate.
+- Only Kokoro has a speed control. Chatterbox and OmniVoice have neither speed nor rate.
 - The local engines are capped at one file at a time. Edge runs many at once.
-- Qwen3 and OmniVoice run out of process in their own environments and can be killed mid-chunk. Kokoro and Chatterbox run in-process and stop between chunks.
-- Qwen3 has its own install/repair dialog. Kokoro and Chatterbox are installed only through Install & Continue or the first-run setup.
+- OmniVoice runs out of process in its own environment and can be killed mid-chunk. Kokoro and Chatterbox run in-process and stop between chunks.
+- Every local engine is installed only through Install & Continue or the first-run setup; none has a dialog of its own.
 - Kokoro installs the spaCy English model into its own sibling environment.
-- Kokoro and Chatterbox report any non-ready model file as "not installed". Qwen3 distinguishes missing, partly installed and damaged.
+- Kokoro and Chatterbox report any non-ready model file as "not installed".
 
 ### Not verified here
 
-- Real synthesis with installed Kokoro, Chatterbox, Qwen3 and OmniVoice models, and real downloads from the pinned sources. These need the optional-engines qualification; routine tests use stand-ins. The `tts.kokoro-local` journey runs only where Kokoro is installed.
+- Real synthesis with installed Kokoro, Chatterbox and OmniVoice models, and real downloads from the pinned sources. These need the optional-engines qualification; routine tests use stand-ins. The `tts.kokoro-local` journey runs only where Kokoro is installed.
 - Windows Application Control on a fresh machine blocking the first load of new native files (fresh-windows qualification).
 - Listening quality of every local voice (owner), including the six OmniVoice voices (the v0.8.0 Phase 4 listening pack, pending the owner).
-- Qwen3 on any platform other than Windows (refused by design), and Chatterbox on Apple MPS.
-- Real GPU memory pressure and machine-wide Qwen3 contention between two Windows users.
+- Chatterbox on Apple MPS.
+- Real GPU memory pressure and GPU contention between two Windows users.

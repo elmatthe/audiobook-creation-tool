@@ -598,8 +598,9 @@ def _tree_bytes(folder: Path) -> int:
 # --------------------------------------------------------------------------- #
 def foreign_environments() -> list[str]:
     """Every other environment of this copy the engine must stay apart from: the app's ``.venv`` (whose packages are
-    never its own; the v0.8.0-v0.8.1 nested engine lies inside it), every Qwen3 location and the earlier OmniVoice
-    sibling. The worker treats what lies inside its own environment as its own, so an earlier nested engine still in use
+    never its own; the v0.8.0-v0.8.1 nested engine lies inside it), every place an earlier version gave the Qwen3-TTS
+    engine (removed in v0.9.0 P01-C; ``venv_layout.RETIRED_QWEN3_ENVIRONMENTS``, kept until P02) and the earlier
+    OmniVoice sibling. The worker treats what lies inside its own environment as its own, so an earlier nested engine still in use
     is not refused for lying inside the first of these."""
     root = ov.repo_root()
     return [str(ov.parent_venv_dir()), str(root.joinpath(*venv_layout.NESTED_QWEN3.split("/"))),

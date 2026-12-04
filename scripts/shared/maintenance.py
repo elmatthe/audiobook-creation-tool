@@ -32,9 +32,9 @@ The safety model is deliberately narrow:
   ``engines`` folder (``shared.venv_layout``): a separately installed voice
   engine kept there is not rebuilt with the app's dependencies, so "rebuilt on
   the next launch" would not be true of it. Refused, not silently included.
-* An item a Qwen3 install, conversion or worker of this copy could be using at
-  the same moment (``.venv``, where a first install creates the engine, and the
-  models folder) is marked ``requires_engine_lease``: the coordinator re-checks
+* An item an install, an OmniVoice conversion or an OmniVoice worker of this
+  copy could be using at the same moment (``.venv``, where an earlier version
+  created an engine, and the models folder) is marked ``requires_engine_lease``: the coordinator re-checks
   and removes it only while it holds that copy's ``shared.engine_lease``, and
   otherwise leaves it alone and says why (v0.7.0 P04C).
 """
@@ -102,28 +102,29 @@ class AssetDefinition:
     #: removes the *contents* and leaves the directory in place. Recorded here
     #: so Phase 7 inherits the semantics rather than reinventing them.
     removes_target_itself: bool
-    #: True when a Qwen3 install, conversion or worker of this copy may be using
-    #: the target while cleanup runs (v0.7.0 P04C): the coordinator takes the
-    #: copy's engine lease before re-authorizing it and holds it until done.
-    #: v0.8.0: that lease also covers OmniVoice, held in the same ``.venv``.
+    #: True when an install, or an engine conversion or worker, of this copy may
+    #: be using the target while cleanup runs (v0.7.0 P04C): the coordinator
+    #: takes the copy's engine lease (``setup.lock`` and OmniVoice's locks since
+    #: v0.9.0 P01-C) before re-authorizing it and holds it until done.
     requires_engine_lease: bool = False
 
 
-#: The catalog as Windows released it (word for word). :data:`CATALOG` is the running platform's (macOS P4C).
+#: The catalog as Windows shows it (as released, less the Qwen3 sentences v0.9.0 P01-C removed with that engine).
+#: :data:`CATALOG` is the running platform's (macOS P4C).
 WINDOWS_CATALOG: tuple[AssetDefinition, ...] = (
     AssetDefinition(
         asset_id="virtual_environment",
         display_name="Private Python environment",
         relative_target=".venv",
         consequence=(
-            "The app's own dependencies rebuild on the next launch. The Qwen3 voice "
-            "engine is not part of this item."
+            "The app's own dependencies rebuild on the next launch. The separately "
+            "installed voice engines are not part of this item."
         ),
         effect_line=(
             "Private Python environment: the app's own dependencies will be rebuilt "
             "on the next launch. This may take several minutes and may require a "
-            "network connection. The Qwen3 voice engine is not part of this item and "
-            "is never removed with it."
+            "network connection. The separately installed voice engines are not part "
+            "of this item and are never removed with it."
         ),
         requires_post_exit=True,
         removes_target_itself=True,
@@ -149,14 +150,11 @@ WINDOWS_CATALOG: tuple[AssetDefinition, ...] = (
         display_name="Downloaded voice models",
         relative_target="files/runtime-data/models",
         consequence=(
-            "Kokoro/Hugging Face data downloads again when needed. Qwen3 voice models "
-            "are not downloaded automatically: install them again with Install / "
-            "repair Qwen3 voices."
+            "Kokoro/Hugging Face data downloads again when needed."
         ),
         effect_line=(
             "Downloaded voice models: Kokoro/Hugging Face data will download again "
-            "when needed. Qwen3 voice models must be installed again with Install / "
-            "repair Qwen3 voices."
+            "when needed."
         ),
         requires_post_exit=False,
         removes_target_itself=False,
@@ -176,7 +174,7 @@ WINDOWS_CATALOG: tuple[AssetDefinition, ...] = (
 )
 
 #: macOS P4C: a Mac's words for the two items that name an engine. The engine a Mac holds in ``.venv/engines`` is
-#: OmniVoice (Qwen3 is not offered there), and its model lives in ``files/runtime-data/omnivoice``, outside both items.
+#: OmniVoice, and its model lives in ``files/runtime-data/omnivoice``, outside both items.
 MAC_WORDING: Mapping[str, tuple[str, str]] = MappingProxyType({
     "virtual_environment": (
         "The app's own dependencies rebuild on the next launch. The OmniVoice voice "
@@ -252,34 +250,25 @@ HELD_ENVIRONMENT_PROBLEM = (
     "Repair App Environment in Preferences & Data."
 )
 
-#: Why a ``requires_engine_lease`` item was left alone while the Qwen3 voices of
-#: this copy were busy. Follows the lock's own sentence (``shared.engine_lease``).
+#: Why a ``requires_engine_lease`` item was left alone while an install or the
+#: OmniVoice voices of this copy were busy. Follows the lock's own sentence
+#: (``shared.engine_lease``).
 ENGINE_IN_USE_SUFFIX = (
     "This item was left alone, so nothing in it was removed. Let that finish, or "
     "close the app that is using it, then clear this item again."
 )
-#: Why one was left alone when the engines' locks (Qwen3's, or since v0.8.0 OmniVoice's) could not be checked at all.
-#: Windows' words as released; :data:`ENGINE_UNCHECKABLE_PROBLEM` is the running platform's (macOS P4C).
-WINDOWS_ENGINE_UNCHECKABLE_PROBLEM = (
-    "The cleanup helper could not check whether the Qwen3 or OmniVoice voices are in use, so "
-    "this item was left alone. Nothing in it was removed."
-)
-#: macOS P4C: the same refusal naming the one leased engine a Mac offers (Qwen3 is not offered there).
-MAC_ENGINE_UNCHECKABLE_PROBLEM = (
+#: Why one was left alone when the lease's locks (the common install lock, or OmniVoice's) could not be checked at all.
+#: The same words on every platform since v0.9.0 P01-C: they were macOS's; Windows' named the Qwen3 voices too.
+ENGINE_UNCHECKABLE_PROBLEM = (
     "The cleanup helper could not check whether the OmniVoice voices are in use, so "
     "this item was left alone. Nothing in it was removed."
 )
 
 
 def engine_uncheckable_problem(platform: str | None = None) -> str:
-    """The "locks could not be checked" outcome on *platform* (``shared.engine_policy``; ``None`` is the running one,
-    read when asked): Windows' words as released, or a Mac's."""
-    if engine_policy.is_offered(engine_policy.QWEN3, platform):
-        return WINDOWS_ENGINE_UNCHECKABLE_PROBLEM
-    return MAC_ENGINE_UNCHECKABLE_PROBLEM
-
-
-ENGINE_UNCHECKABLE_PROBLEM = engine_uncheckable_problem(sys.platform)
+    """The "locks could not be checked" outcome (*platform* is accepted for the callers that name one; since v0.9.0
+    P01-C every platform has the same words)."""
+    return ENGINE_UNCHECKABLE_PROBLEM
 
 
 def engine_in_use_problem(what_is_running: str) -> str:

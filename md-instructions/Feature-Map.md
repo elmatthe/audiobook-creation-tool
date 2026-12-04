@@ -10,7 +10,7 @@ ids or mapping tables. To see how a feature is verified, look its id up in `cove
 may run is `files/dev-work/verification-gate/GATE.md`'s policy, not this document's.
 
 **Baseline (v0.9.0 planning, 2026-12-02).** The maps describe the published v0.8.2 application, which is the v0.9.0 baseline:
-Chatterbox Turbo and Qwen3-TTS are still mapped there and are removed in v0.9.0 P01; every other feature is protected. When a
+Chatterbox Turbo and Qwen3-TTS were mapped there and are removed in v0.9.0 P01 (Qwen3 in P01-C, below); every other feature is protected. When a
 v0.9.0 checkpoint removes, moves or changes a feature, its map changes in the same commit. Planned layout, relocation map and the
 regression inventory: [the v0.9.0 plan](../files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md) (sections 6 and 9).
 In v0.9.0 P07 this document becomes the feature → source → test navigation map and the detailed maps fold into it.
@@ -21,6 +21,14 @@ modules now live in `scripts/shared/process_containment.py` (it was `tts/qwen3_p
 itself call them. Their tests moved with them (`test_process_containment`, `test_runtime_support`, `test_setup_support`,
 `test_local_synthesis`, `test_engine_lease_locks`, `test_venv_layout_nested`), and `coverage.json` maps each moved symbol to
 its new module. The TTS map's engine paragraph names them.
+
+**v0.9.0 P01-C (2026-12-03): Qwen3-TTS removed.** Seven features went with it (`ACT.TTS.ENGINE.QWEN3`,
+`-WORKER-CONTROL`, `-EXCLUSIVE`, `ACT.TTS.SETUP.QWEN3`, `-REPAIR`, `-ENVIRONMENT`, `-CLONE`; 273 remain), with their
+surfaces, and every retained feature's text, sources and tests were rewritten for four engines on Windows (26 voices) and
+three on macOS (20). Two retained features gained a contract: a retired Qwen3 voice or setup component is refused at every
+entry point, never run as another voice (`ACT.TTS.VOICE`, `ACT.TTS.ENGINE-POLICY`), and the environment lease takes only the
+common setup lock and OmniVoice's locks (`ACT.SETUP.ENGINE-LEASE`). `developer_mode` and the reference-transcript tools went
+too (`ACT.SHARED.CONFIG`, `ACT.SETUP.PACKAGING`). Chatterbox Turbo is still mapped and goes in P01-D.
 
 ## Detailed maps
 

@@ -24,7 +24,7 @@ Developers use the same rules from a terminal::
 
     python scripts/shared/uv_runner.py lock                 # re-lock after editing pyproject.toml
     python scripts/shared/uv_runner.py check-lock           # does uv.lock still match pyproject.toml?
-    python scripts/shared/uv_runner.py lock --engine qwen3  # an engine's own project (scripts/tts/engines/qwen3)
+    python scripts/shared/uv_runner.py lock --engine kokoro  # an engine's own project (scripts/tts/engines/kokoro)
     python scripts/shared/uv_runner.py uv -- tree           # any other uv command, contained
 
 The developer profile (pytest) is chosen with ``bootstrap.py --profile dev``, which records the choice so every later

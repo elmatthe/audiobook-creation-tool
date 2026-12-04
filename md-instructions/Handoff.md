@@ -6,6 +6,24 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P01-C (Qwen3-TTS removed completely) DONE — 2026-12-03, Claude Code on HOME-PC, branch `0.9.0`.** One code
+  commit (production, tests, gate data, developer tools) plus a documents commit. **Windows 26 voices** (Edge 5, Kokoro
+  9, Chatterbox Turbo 6, OmniVoice 6), **macOS 20** (Edge, Kokoro, OmniVoice); all six tools stay; Steffan the default;
+  retained voices, identities, presets and narration unchanged. Decisions: 2026-12-03 "v0.9.0 P01-C Qwen3-TTS removed
+  completely"; plan §16.5 (outcome) and §16.6 (P01-D).
+  - **Removed:** the eight Qwen3 voices, components `qwen3-customvoice`/`qwen3-base`, every `tts/qwen3_*` module, the
+    engine project and lock, models manifest, clone transcript bundle, six Qwen3 reference WAVs, eight previews, the speech
+    route, `convert_with_qwen3`, the panel's Qwen3 row and disclosure, `developer_mode` and the reference-transcript
+    workflow, 20 Qwen3-only test modules and 14 developer tools. No dependency relocked or upgraded.
+  - **Refused, never substituted:** every retired voice (label or `(backend, voice_id)`), the engine and both components,
+    at Start, selection, Retry Failed, a frozen run, the per-item dispatch (no Edge fall-through), setup requests, the
+    acquirer and the registry's own check. Regression tests on win32 and darwin.
+  - **Locks:** installs take the process lock and `setup.lock`; the environment lease takes `setup.lock` then
+    OmniVoice's two (all or none, fail-closed, links refused). Qwen3's own two locks are no longer taken or checked.
+    `setup.lock` stays at `files/runtime-data/qwen3/setup.lock` until P01-E. User-Agent `ACT-Setup`.
+  - **Verification:** "Verification and Evidence" → P01-C. **Performance:** plan §16.5.
+  - **Next action:** STOP for the planning/review agent's review of P01-C; then **P01-D** (remove Chatterbox Turbo) as
+    plan §16.6. D-90-1 and D-90-3 stay unresolved. The full gate run is owed at the P01 phase closeout.
 - **v0.9.0 P01-B (shared infrastructure extracted from the four `qwen3_*` modules) DONE — 2026-12-03, Claude Code on
   HOME-PC, branch `0.9.0`.** Code commit `724a209` (production, tests, gate data) plus a documents commit. **No behaviour
   change:** no dependency, lock, launcher, `config.toml`, environment, voice, GUI or engine-dispatch change. Decisions:
@@ -161,8 +179,8 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 - **Next action**
   1. Done 2026-12-02: tag `v0.8.2`, the GitHub release with the two promoted ZIPs, the README status.
   2. Synchronize the Linux laptop and the Work PC (CSPW-PC) with `master` and `AGENTS.md` when they are available.
-  3. Superseded: v0.9.0 P00 and P01-A (2026-12-02) and P01-B (2026-12-03) are done; P01-C follows after review (top
-     of this snapshot).
+  3. Superseded: v0.9.0 P00 and P01-A (2026-12-02), P01-B and P01-C (2026-12-03) are done; P01-D follows after
+     review (top of this snapshot).
   The earlier sequence (owner-admitted macOS full run, readback, three admitted scenarios) is withdrawn.
 
   [Revision 51 disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#complete-macos-partition-remediation-revision-51-claude-code-2026-12-01)
@@ -345,6 +363,33 @@ layouts (neither engine's production installer uses it any more: Qwen3 since 5A,
 
 Status words: **FAIL**, **BLOCKED** (could not run), **NOT RUN**, **PENDING** (owner), **UNVERIFIED**. Agent-reported verification is not independent
 review. Items marked (?) could not be proven closed from the record and are kept on purpose.
+
+**v0.9.0 P01-C (HOME-PC, agent-run, not independently reviewed)**
+- **FAIL (environmental, unchanged from P01-B): `tts.kokoro-local` native journey** (token `p01c-wt-d37dbc5`, 5.9 s):
+  `EngineBusy` ("Permission denied") on `files/runtime-data/kokoro/engine.lock`. Same cause as P01-B: the journey's app
+  is born Low integrity and the medium-labelled lock created on 2026-12-02 refuses it. The Kokoro lock code is unchanged
+  by P01-C. Not relabelled, not deleted, nothing relaxed; decide before the P01 closeout full run.
+- **FAIL (pre-existing, not P01-C): two stale tests from `2aadeaa`.**
+  `test_mp3_hardening::test_a_failed_run_keeps_its_directory_and_a_later_run_never_reuses_it` and
+  `test_prototype_regression::test_cancel_before_the_first_book_writes_nothing` still expect an empty run folder to stay;
+  v0.8.2's closeout (C) releases an empty run folder. Neither the tests nor the MP3/M4B/output-path code differ from
+  `d37dbc5`. Owner/review decision: update the two tests to the released behaviour (a test-only change).
+- **FAIL (pre-existing, owner checkout state):
+  `test_macos_foundation::test_the_macos_lock_is_complete_hashed_native_and_freezes_the_windows_versions`** reads the
+  base `uv.lock` working copy, which carries CRLF (`git ls-files --eol`: `i/lf w/crlf`, written 2026-12-02 08:52); the
+  committed lock is LF and `uv lock --check` passes. Not touched (owner-local file).
+- **Finding (pre-existing, not fixed: GUI redesign is out of scope): OmniVoice message overflow at 920x600.** With the
+  Qwen3 disclosure gone, the panel's compact layout logic (which existed only for that disclosure) went with it. The
+  OmniVoice `NESTED_UNPROVED_MESSAGE` and `LEGACY_MOVE_MESSAGE` states already overflowed at 920x600 before P01-C, because
+  the old compact logic never covered them. Review with P06's TTS layout work.
+- **Follow-ups (stale Feature Map statements, pre-existing):** the detailed maps still describe Kokoro and Chatterbox as
+  in-process in places, cite a `.venv-omnivoice` path, and mention the retired optional-engines qualification. Correct
+  with P01-E's Feature Map pass.
+- **Carried forward:** ACT72-082 (real installation, repair and local-engine synthesis owed in P03-D, P08, P09);
+  bounded cleanup of `test_first_run_setup_ownership.py`'s `start_new_session=True` processes before the next native
+  macOS full run (not verified on Windows); the macOS performance baseline (HOME-MacOS, before P04-F); the OmniVoice
+  Smart App Control investigation; the quick gate's `doc-links` FAIL from the owner's unstaged deletions under
+  `files/plans/` (not restored or staged).
 
 **v0.9.0 P01-B (HOME-PC, agent-run, not independently reviewed)**
 - **FAIL (environmental, new gate finding): `tts.kokoro-local` native journey** (acceptance runner, token `p01b-724a209`,
@@ -1119,6 +1164,29 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Verification and Evidence
 
+- **v0.9.0 P01-C (HOME-PC, Windows only, agent-run, not independent; ACT idle — only VS Code's isort server ran from the
+  checkout — and never touched).** **Static:** no retained module imports a Qwen3 module (`scripts/`, `files/tests`,
+  `files/dev-tools`, the gate); collection succeeds; `inventory.py check`: 0 problems, 273 features. **Full retained
+  suite** (direct pytest on the working tree, 1 h 00 min, counted from JUnit): 15,392 passed, 626 skipped, 6 failed, 2
+  errors. Fixed and re-run: the two stale 34-voice pins (`test_tts_importing`, `test_tts_jobs`). Not P01-C's (Open
+  Issues): `test_release_packaging::test_the_real_archives_carry_no_untracked_file` (needs the commit; re-run after
+  it: recorded in the follow-up documents commit), the base `uv.lock` CRLF working copy, two tests stale since `2aadeaa`. The 2 errors: the designed refusal
+  of `test_root_lifetime`'s real-app nodes outside a full run. **Regression evidence for retired identities:** Start
+  with each of the eight labels on win32 and darwin is refused naming the voice (no run folder, snapshot or engine
+  call, selection unchanged); selection substitutes nothing; Retry Failed and a frozen run of the engine fail before
+  any item; setup requests for either component are refused as removed; registry reuse is refused. Dispatch guard
+  mutation check: control passed, mutant failed, file restored. **Quick mode** `2026-12-03_234823_quick_a375`: **FAIL**
+  on `doc-links` only (the owner's unstaged deletions of `ACT-v0.8.2-Phase9A-Review.md` and
+  `ACT-v0.8.2-Application-Closeout.md`), all else PASS (`deps`: 4 uv projects pinned, every lock matches offline).
+  **Application-First** (acceptance runner, ACT born Low as in a full run): `launcher.six-tools-at-three-sizes` **PASS**
+  21.8 s; `tts.edge-replay-direct-file` **PASS** 7.3 s; `inventory.live-surfaces` FAIL then, after removing the stale
+  `qwen3_details_btn` from the live index, **PASS** 10.5 s; `setup.first-run-choices-and-cancel` FAIL then, after
+  correcting its five-entry selection vector to three, **PASS** 3.2 s; `tts.kokoro-local` **FAIL** 5.9 s, environmental
+  (Open Issues). The production TTS panel built as the launcher builds it lists 26 voices (Edge 5, Kokoro 9, Chatterbox 6,
+  OmniVoice 6), starts on Steffan, no Qwen3. **Narration:** Edge (3 files) and Kokoro (12 files: 3 rounds of one cold and three warm) through the production `convert_single_pdf` and `kokoro_file_to_mp3` with the real Kokoro worker, all published (plan §16.5). **NOT RUN:** a gate full run (owed at the P01 phase
+  closeout), OmniVoice and Chatterbox synthesis, every macOS check (the macOS roster of 20 is proven only by the
+  platform-parametrized tests). **NOT APPLICABLE:** downloads and installations (none made).
+
 - **v0.9.0 P01-B (HOME-PC, Windows only, agent-run, not independent; ACT idle — only VS Code's isort server ran from the
   checkout — and never touched).** Code `724a209`. **Mechanical:** `process_containment` is AST-identical to the old
   `qwen3_process` apart from docstrings; each moved block compared against its pre-move source; no new dead coverage
@@ -1612,6 +1680,7 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- v0.9.0 P01-C Qwen3-TTS removed completely (Claude Code, 2026-12-03): Windows 26 voices, macOS 20; every retired identity refused, never substituted; installs and the lease keep only `setup.lock` and OmniVoice's locks; `developer_mode` removed; retained voices and tools unchanged.
 - v0.9.0 P01-B shared infrastructure extracted from the four `qwen3_*` modules (Claude Code, 2026-12-03): `process_containment`, `runtime_support`, `setup_support`, `local_synthesis`; tests split under neutral names; effect-grant inheritance fixed; no behaviour change.
 - v0.9.0 P01-A verification diet and performance baseline (Claude Code, 2026-12-02): admission, the installation qualifications, the evidence ledger, the guarded runner and the review stamps retired; journeys and scaling kept; baseline captured; production unchanged.
 - Phase 9 admission closeout (Revision 50, Claude Code): cleanup deadline independently accepted; Kokoro probe asks the candidate's managed engine (decision A); exact win32 A5-M rule (decision B); Windows manifest runs the admission module whole.

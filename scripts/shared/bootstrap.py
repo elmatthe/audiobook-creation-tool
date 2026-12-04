@@ -2069,15 +2069,6 @@ def unfinished_replacement() -> bool:
                 and venv_layout.holds_environments(VENV_DIR))
 
 
-def _qwen3_lock_dir() -> Path:
-    """The Qwen3 runtime folder of the copy of the app this ``.venv`` belongs to (``tts.qwen3_runtime.runtime_dir``).
-
-    Derived from the environment's own location, not ``REPO_ROOT``, so it is always the folder whose locks the users
-    of the engine this transaction would move actually hold.
-    """
-    return engine_lease.runtime_dir(VENV_DIR.parent)
-
-
 def _take_engine_lease(log, refused_prefix: str) -> tuple[Optional[engine_lease.EnvironmentLease], Optional[str]]:
     """Before ANY change to the environment: the right to move what it holds, or will hold, under ``engines/``.
 
@@ -2087,20 +2078,16 @@ def _take_engine_lease(log, refused_prefix: str) -> tuple[Optional[engine_lease.
     caller holds it until the transaction is over. It never waits: busy, denied or uncheckable is an immediate refusal
     with nothing changed.
 
-    Since the canonical Qwen3 engine lives at ``.venv/engines/qwen3`` (P04C Stage 2) the lease is taken even when
-    nothing is held there yet: an install creates that folder while it holds ``setup.lock``, so taking ``setup.lock``
-    first is what stops a repair setting the parent aside under a first install that has just begun -- and stops a
-    first install starting under a repair. A copy whose only engine is the legacy ``.venv-qwen3`` is leased the same
-    way, so a repair also waits for that engine's conversion to finish rather than racing a new install.
+    The lease is taken even when nothing is held in ``.venv`` yet: an install takes ``setup.lock`` before it creates
+    anything, so taking ``setup.lock`` first is what stops a repair setting the parent aside under an install that has
+    just begun -- and stops an install starting under a repair.
 
-    v0.8.0: the OmniVoice engine is held in the same folder (``.venv/engines/omnivoice``), so the lease is every lock
-    of BOTH engines (``engine_lease.EnvironmentLease``): Qwen3's three -- whose ``setup.lock`` OmniVoice's installer
-    takes first too -- then OmniVoice's own ``inference.lock`` and ``engine.lock``. A running OmniVoice conversion or
-    worker therefore refuses a repair exactly as a Qwen3 one does.
+    v0.8.0: an OmniVoice engine may be held in the same folder (``.venv/engines/omnivoice``, v0.8.0-v0.8.1), so the
+    lease is ``engine_lease.EnvironmentLease``: the ``setup.lock`` every install takes first, then OmniVoice's own
+    ``inference.lock`` and ``engine.lock``. A running OmniVoice conversion or worker therefore refuses a repair.
+    (Until v0.9.0 P01-C the Qwen3 engine's own two locks were taken too; that engine is gone. An engine an earlier
+    version left under ``engines/`` is still kept by every repair: ``shared.venv_layout``.)
     """
-    # macOS P4C: a Mac offers no Qwen3 voice (``shared.engine_policy``), so these words name only OmniVoice there;
-    # Qwen3's folder still holds the setup.lock every install and repair shares, and its lease is taken all the same.
-    qwen3 = engine_policy.is_offered(engine_policy.QWEN3)
     lease = engine_lease.EnvironmentLease(VENV_DIR.parent)
     try:
         lease.take()
@@ -2109,8 +2096,6 @@ def _take_engine_lease(log, refused_prefix: str) -> tuple[Optional[engine_lease.
             who = "Voices of this copy are being installed or repaired"
         elif refused.engine == engine_lease.OMNIVOICE:
             who = "The OmniVoice voice engine of this copy is in use"
-        elif qwen3:
-            who = "The Qwen3 voice engine of this copy is in use"
         else:
             who = "The install locks every voice of this copy shares could not be checked"
         log.line(f"  [!!] {who}, so the environment was not touched: {refused}")
@@ -2122,15 +2107,10 @@ def _take_engine_lease(log, refused_prefix: str) -> tuple[Optional[engine_lease.
         detail = exc.strerror or str(exc)
         log.line(f"  [!!] The voice engines' locks could not be checked ({detail}), so the environment was not "
                  "touched.")
-        engines = "Qwen3 or OmniVoice" if qwen3 else "OmniVoice"
-        return None, (f"{refused_prefix} The app could not check whether the {engines} voices are in use "
+        return None, (f"{refused_prefix} The app could not check whether the OmniVoice voices are in use "
                       f"({detail}), so the environment was left exactly as it was. Nothing was changed.")
-    if qwen3:
-        log.line("  The Qwen3 and OmniVoice voice engines are not in use or being installed; they are held still until "
-                 "this is finished.")
-    else:
-        log.line("  The OmniVoice voice engine is not in use or being installed; it is held still until this is "
-                 "finished.")
+    log.line("  The OmniVoice voice engine is not in use or being installed; it is held still until this is "
+             "finished.")
     return lease, None
 
 
@@ -3774,7 +3754,7 @@ OMNIVOICE_MAC_NOTE = ("Six more cloned voices from a separate engine, on this Ma
 def optional_choices_for(platform: str) -> tuple:
     """The wizard's optional voice choices on *platform*: Windows' exactly as released. On a Mac (macOS P4C) only the
     choices ``shared.engine_policy`` offers there -- Kokoro (checked, as released) and OmniVoice (unchecked), in that
-    order -- with OmniVoice's own Mac line; Chatterbox Turbo and both Qwen3 choices are not offered at all."""
+    order -- with OmniVoice's own Mac line; Chatterbox Turbo is not offered at all."""
     if platform != engine_policy.MACOS:
         return WINDOWS_OPTIONAL_CHOICES
     return tuple((c, label, default, OMNIVOICE_MAC_NOTE if c == "omnivoice" else note)
@@ -3787,8 +3767,7 @@ OPTIONAL_CHOICES = optional_choices_for(sys.platform)
 def optional_estimates() -> dict:
     """``{component: "about N GB"}`` from the pre-venv estimate (manifest figures; no probe, no network).
 
-    The Qwen3 engine is shared by both Qwen3 choices and counted once in the real plan; each Qwen3 line here includes
-    it. Any failure leaves the sizes out rather than stopping setup.
+    Any failure leaves the sizes out rather than stopping setup.
     """
     try:
         from shared import optional_setup_client as client
@@ -3953,9 +3932,9 @@ def run_with_gui(skip_kokoro_default: bool = False) -> int:
 
     container.bind("<Configure>", _wrap_to_width)
 
-    # The five approved choices: Kokoro checked, Chatterbox, both Qwen3 choices and OmniVoice unchecked (their downloads
-    # are several GB each); a Mac's two (P4C): Kokoro checked, OmniVoice unchecked. Choosing is not consent: nothing
-    # optional is downloaded until the review screen's Install.
+    # The three approved choices: Kokoro checked, Chatterbox and OmniVoice unchecked (their downloads are several GB
+    # each; the two Qwen3 choices were removed in v0.9.0 P01-C); a Mac's two (P4C): Kokoro checked, OmniVoice
+    # unchecked. Choosing is not consent: nothing optional is downloaded until the review screen's Install.
     choices = {component: tk.BooleanVar(value=(default and not (component == "kokoro" and skip_kokoro_default)))
                for component, _label, default, _note in OPTIONAL_CHOICES}
     state = {"started": False, "done": False, "ok": False, "stopping": False}
@@ -3979,15 +3958,6 @@ def run_with_gui(skip_kokoro_default: bool = False) -> int:
         _note = ttk.Label(intro, text=note, justify="left")
         _note.pack(anchor="w", padx=(22, 0), fill="x")
         _wrapped.append(_note)
-    if any(component.startswith("qwen3") for component, *_rest in OPTIONAL_CHOICES):  # P4C: no Qwen3 note on a Mac
-        _qwen_note = ttk.Label(
-            intro,
-            text=("Both Qwen3 choices share one voice engine (about 3.1 GB), downloaded once. Sizes are the most each "
-                  "choice could download; files already on this computer are reused."),
-            justify="left",
-        )
-        _qwen_note.pack(anchor="w", fill="x", pady=(12, 0))
-        _wrapped.append(_qwen_note)
 
     btn_row = ttk.Frame(intro)
     btn_row.pack(side="bottom", anchor="e", pady=(12, 0), fill="x")

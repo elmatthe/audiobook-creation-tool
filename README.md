@@ -4,6 +4,8 @@ A free desktop app for Windows and Apple Silicon Macs that turns PDF and TXT boo
 
 This README describes **v0.8.2**, the current published release (2026-12-02). Its downloads and release notes are on the [v0.8.2 release page](https://github.com/elmatthe/audiobook-creation-tool/releases/tag/v0.8.2); earlier versions are on the [Releases page](https://github.com/elmatthe/audiobook-creation-tool/releases). The README inside the v0.8.2 ZIPs was frozen before publication and still calls the version unpublished; this one is current.
 
+> **In development (branch `0.9.0`, not released).** The next version removes the Qwen3 voices (Aiden, Ryan and the six Qwen3 cloned voices) and their two setup choices. On this branch Windows offers 26 voices from four engines (Edge 5, Kokoro 9, Chatterbox Turbo 6, OmniVoice 6) and a Mac its 20 as before. The rest of this README still describes v0.8.2 and is brought up to date when v0.9.0 is released.
+
 ## What it does
 
 | Tool | What it does |

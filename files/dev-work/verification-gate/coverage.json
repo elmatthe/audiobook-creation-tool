@@ -754,7 +754,7 @@
         "On macOS (v0.8.x P5-D-R1) a Cancel that meets another caller's end of the same local-engine worker (an engine switch's close, a Cancel hook) reports that end's own answer: an end whose group was not confirmed ended is never turned into a clean Cancel.",
         "On macOS (v0.8.x P5-D-R2) a request in flight asks for its own worker's end by name: if another caller has already retired that worker -- even completely, before the request saw Cancel or the worker's end -- that worker's own retirement answer stands, so an unconfirmed end is never a clean Cancel and the file's failure says it could not be confirmed stopped; an end asked for one worker never retires another or takes its answer.",
         "After a Cancel the run waits for its items in progress at most ITEM_STOP_S (5 s, the largest route T_stop) from the click; an item still running then fails the run, naming it, and is never reported CANCELLED (v0.8.x P5-I-R3).",
-        "On macOS a voice-engine worker (Qwen3, OmniVoice) is tagged with its run, and a Cancel that arrives while it finishes (its output already ended) is still acted on within the route's grace; a local-engine retirement still in progress makes the run FAILED, never CANCELLED (v0.8.x P5-I-R3 remediation 3).",
+        "On macOS a voice-engine worker (OmniVoice; Qwen3 until v0.9.0 P01-C) is tagged with its run, and a Cancel that arrives while it finishes (its output already ended) is still acted on within the route's grace; a local-engine retirement still in progress makes the run FAILED, never CANCELLED (v0.8.x P5-I-R3 remediation 3).",
         "On macOS a cancelled run begins its local-engine retirement itself before settling, so it is never reported CANCELLED while that worker still runs (v0.8.x P5-I-R3 remediation 4).",
         "On macOS one local-engine retirement runs at a time: a second Cancel request reuses the one still running, so the run waits for it (v0.8.x P5-I-R3 remediation 5).",
         "On macOS a Cancel request never starts a second local-engine retirement while one is being started or running (v0.8.x P5-I-R3 remediation 6)."
@@ -1388,7 +1388,7 @@
         "PDF text comes from PyMuPDF with only the page's furniture taken out: a printed page number and a running head of one to four capitals, each recognised by where the line stands (on the top or bottom line of its page, clear of the page's other text, set no larger than it) and by what repeats (page numbers that differ by the distance between their pages; the same head at the same height on another page). Every other line is narrated, a bare number or a line of capitals included (v0.7.2 Phase 9, ACT72-070).",
         "Only one PyMuPDF call runs at a time in the process, so files converting side by side each get their own text.",
         "A directly added PDF with no '#' heading gets its first text line as the spoken chapter title (never the file name), removed once from the body.",
-        "Every route that reads a PDF (Edge direct, Edge folder, Kokoro, Chatterbox, Qwen3) uses this one extractor.",
+        "Every route that reads a PDF (Edge direct, Edge folder, Kokoro, Chatterbox, OmniVoice) uses this one extractor.",
         "Known limits of the cleaning, none of which loses a word (ACT72-064, open, for the owner): a running head longer than four capitals is narrated at each page; furniture that nothing repeats is narrated; a compound word broken at its own hyphen before a small letter loses the hyphen; capitals that end or begin a page inside a sentence keep a line break; a drop capital set as a line of its own is read as a letter by itself.",
         "Words hyphenated across lines and across pages are joined when the word carries on in a small letter; a hyphen before a capital or beside a digit is kept. Soft-wrapped lines are rejoined, a line of capitals that a sentence runs through with them, and paragraphs are merged across page breaks. Worker sizing cleans a PDF the same way."
       ],
@@ -1916,7 +1916,7 @@
       "contracts": [
         "The Workers box accepts 1 to 100 whole-file workers; one worker owns one file and a file's own chapters and chunks stay in order.",
         "The run uses min(requested, queued files, engine ceiling, Edge service ceiling of 32, logical processors, what memory fits) and the Details log always states 'Requested workers: N | Effective workers: M' and, when lower, which limit applied.",
-        "Kokoro, Chatterbox and Qwen3 always convert one file at a time; only Edge runs files side by side.",
+        "Kokoro, Chatterbox and OmniVoice always convert one file at a time; only Edge runs files side by side.",
         "Direct and folder Edge files share one pool and each converts in its own private working folder."
       ],
       "selection": [
@@ -2100,7 +2100,6 @@
             "convert_with_edge_engine",
             "convert_with_kokoro",
             "convert_with_chatterbox",
-            "convert_with_qwen3",
             "mp3_bitrate_note",
             "mp3_bitrate_ceiling_kbps",
             "SPEECH_SAMPLE_RATE"
@@ -2297,9 +2296,7 @@
             "TtsPanel._refresh_voice_status",
             "TtsPanel._voice_status",
             "TtsPanel.run_job",
-            "chatterbox_status",
-            "qwen3_status",
-            "qwen3_hardware_note"
+            "chatterbox_status"
           ]
         },
         {
@@ -2319,25 +2316,25 @@
             "_edge_preset",
             "_kokoro_preset",
             "_chatterbox_preset",
-            "_qwen3_preset",
             "_omnivoice_preset",
             "OMNIVOICE_GROUP_LABEL"
           ]
         }
       ],
       "contracts": [
-        "The dropdown lists the 34 registered voices in registry order (5 Edge, 9 Kokoro, 6 Chatterbox, 8 Qwen3, then the 6 OmniVoice voices appended in their own group in v0.8.0) and starts on Edge Male - Steffan; no voice choice is saved.",
+        "The dropdown lists the 26 registered voices in registry order (5 Edge, 9 Kokoro, 6 Chatterbox, then the 6 OmniVoice voices appended in their own group in v0.8.0; the 8 Qwen3 voices were removed in v0.9.0 P01-C) and starts on Edge Male - Steffan; no voice choice is saved.",
         "A voice's identity is (backend, voice id); its label only names files and selects nothing; an invalid registry (duplicate, empty or padded labels, unknown backend, missing default) refuses to load.",
         "Selecting a voice shows its engine line, its rate or speed control (or none), its notices, and a status line when it cannot run on this computer.",
-        "Availability is asked again at Start: a label that names no registered voice is refused ('Voice not recognised') and a voice that cannot run and cannot be installed is refused ('Voice unavailable'); no other voice or engine is substituted."
+        "Availability is asked again at Start: a label that names no registered voice is refused ('Voice not recognised') and a voice that cannot run and cannot be installed is refused ('Voice unavailable'); no other voice or engine is substituted.",
+        "A voice v0.9.0 removed (the eight Qwen3-TTS voices, by label or by (backend, voice_id)) is in no list; a selection naming one selects nothing, Start refuses it with a message naming the removed voice before anything is reserved, installed, downloaded or synthesised, a frozen run of its engine fails before any item converts, the conversion dispatch refuses an unregistered backend instead of taking the Edge route, and no registered voice may reuse a removed identity or label (v0.9.0 P01-C)"
       ],
       "selection": [
         "files/tests/test_voice_labels.py",
-        "files/tests/test_qwen3_gui.py",
         "files/tests/test_chatterbox_integration.py",
         "files/tests/test_tts_importing.py",
         "files/tests/test_tts_compact_ui.py",
-        "files/tests/test_omnivoice_gui.py"
+        "files/tests/test_omnivoice_gui.py",
+        "files/tests/test_engine_policy.py"
       ],
       "journeys": [
         "tts.edge-replay-direct-file"
@@ -2354,7 +2351,47 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_gui.py::test_a_label_that_names_no_registered_voice_is_refused_not_run_as_an_edge_voice"
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_voice_is_refused_naming_it_and_nothing_runs[Qwen3 - Aiden-win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_start_with_a_removed_voice_is_refused_naming_it_and_nothing_runs[Qwen3 - Male 1-darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_selecting_a_removed_voice_substitutes_nothing"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_the_worker_dispatch_refuses_a_backend_that_is_not_registered_rather_than_taking_the_edge_route"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_removed_engines_frozen_run_is_a_job_failure_before_any_item_converts"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_retry_failed_of_a_removed_engines_run_is_refused_as_removed_and_starts_nothing"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_policy.py::test_a_new_session_still_starts_on_steffan"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_voice_labels.py::test_a_removed_voice_resolves_to_nothing_and_is_named_as_removed"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_voice_labels.py::test_retired_lookups_name_only_removed_voices"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_voice_labels.py::test_the_retired_table_is_exactly_the_eight_removed_voices"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_voice_labels.py::test_a_registered_voice_may_not_reuse_a_removed_identity_or_label"
           },
           {
             "kind": "behavior",
@@ -2370,7 +2407,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_gui.py::test_the_six_voices_are_in_the_dropdown_after_every_earlier_voice[win32-34]"
+            "test": "files/tests/test_omnivoice_gui.py::test_the_six_voices_are_in_the_dropdown_after_every_earlier_voice[win32-26]"
           },
           {
             "kind": "behavior",
@@ -2378,7 +2415,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_voice_labels.py::test_the_34_stable_identities_are_exactly_the_shipped_roster"
+            "test": "files/tests/test_voice_labels.py::test_the_26_stable_identities_are_exactly_the_shipped_roster"
           }
         ]
       },
@@ -2487,8 +2524,8 @@
       ],
       "selection": [
         "files/tests/test_release_installer.py",
-        "files/tests/test_qwen3_gui.py",
-        "files/tests/test_tts_button_wording.py"
+        "files/tests/test_tts_button_wording.py",
+        "files/tests/test_engine_policy.py"
       ],
       "journeys": [],
       "verification": {
@@ -2519,7 +2556,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_gui.py::test_on_a_fresh_install_a_completed_install_starts_the_frozen_qwen3_run_once"
+            "test": "files/tests/test_engine_policy.py::test_install_and_continue_never_offers_a_removed_voice"
           }
         ]
       },
@@ -2688,7 +2725,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_speech.py::test_omnivoice_is_a_fifth_engine_with_its_own_route_and_a_complete_all_expand_row"
+            "test": "files/tests/test_omnivoice_speech.py::test_omnivoice_is_the_fourth_engine_with_its_own_route_and_a_complete_all_expand_row"
           }
         ]
       },
@@ -2800,10 +2837,7 @@
             "TtsPanel._wrap",
             "TtsPanel._on_appearance_changed",
             "TtsPanel._style",
-            "TtsPanel._tone",
-            "TtsPanel._layout_for",
-            "TtsPanel._show_disclosure",
-            "TtsPanel.show_qwen3_details"
+            "TtsPanel._tone"
           ]
         }
       ],
@@ -2811,8 +2845,7 @@
         "Wide windows put the workflow (Sources over Voice & Audio over Output & Run) left and Activity right; 920x600 and 1024x720 use the split arrangement with Activity still on the right; only a smaller panel stacks Activity beneath.",
         "Every required control stays wholly on screen at 920x600, 1024x720 and larger; only the queue list and the log scroll, each with a measured floor; no whole-panel scrollbar.",
         "A voice notice appearing or disappearing re-measures the layout; switching Light/Dark recolours everything without moving any state or a running job.",
-        "Every Kokoro, Chatterbox and Qwen3 voice state, installed or not, keeps Start and Cancel on screen at 920x600 and larger.",
-        "A Qwen3 voice's hardware and speed disclosure is shown in full wherever it fits (1024x720 and larger); only where the split arrangement cannot fit it (the 920x600 minimum) is it presented as a 'Hardware and speed...' button beside Install / repair, reachable by Tab, that shows the complete text. The minimum size, the queue and log floors and every action stay as they are.",
+        "Every Kokoro, Chatterbox and OmniVoice voice state, installed or not, keeps Start and Cancel on screen at 920x600 and larger.",
         "On macOS at the 1120x800 minimum the panel uses the split arrangement (Activity beside the workflow, the Sources list filling its column): the Voice list asks for 30 characters and File workers folds under MP3 bitrate there (v0.8.x P1B remediation, ACT72-078)."
       ],
       "selection": [
@@ -2874,7 +2907,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_tts_voice_states_layout.py::test_every_optional_voice_state_keeps_start_and_cancel_on_screen[qwen3-absent-1024x720]"
+            "test": "files/tests/test_tts_voice_states_layout.py::test_every_optional_voice_state_keeps_start_and_cancel_on_screen[omnivoice-absent-1024x720]"
           },
           {
             "kind": "behavior",
@@ -2886,35 +2919,31 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_tts_voice_states_layout.py::test_every_optional_voice_state_keeps_start_and_cancel_on_screen[qwen3-absent-920x600]"
+            "test": "files/tests/test_tts_voice_states_layout.py::test_every_optional_voice_state_keeps_start_and_cancel_on_screen[omnivoice-absent-920x600]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_tts_voice_states_layout.py::test_every_optional_voice_state_keeps_start_and_cancel_on_screen[qwen3-installed-920x600]"
+            "test": "files/tests/test_tts_voice_states_layout.py::test_every_optional_voice_state_keeps_start_and_cancel_on_screen[omnivoice-installed-920x600]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_tts_voice_states_layout.py::test_a_qwen3_voice_at_the_minimum_is_compact_and_keeps_every_action_on_screen[qwen3-absent-cpu]"
+            "test": "files/tests/test_tts_voice_states_layout.py::test_every_voice_state_at_the_minimum_keeps_the_split_layout_the_floors_and_every_action[kokoro-absent]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_tts_voice_states_layout.py::test_a_qwen3_voice_at_the_minimum_is_compact_and_keeps_every_action_on_screen[qwen3-installed-gpu]"
+            "test": "files/tests/test_tts_voice_states_layout.py::test_the_tallest_state_is_really_the_tallest"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_tts_voice_states_layout.py::test_the_details_control_is_reachable_by_keyboard_and_shows_the_complete_disclosure"
+            "test": "files/tests/test_tts_voice_states_layout.py::test_every_voice_state_at_the_minimum_keeps_the_split_layout_the_floors_and_every_action[omnivoice-no-gpu]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_tts_voice_states_layout.py::test_larger_windows_keep_the_full_qwen3_disclosure[qwen3-absent-1024x720]"
+            "test": "files/tests/test_tts_voice_states_layout.py::test_resizing_and_the_appearance_toggle_keep_the_tallest_voice_section_usable"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_tts_voice_states_layout.py::test_resizing_and_the_appearance_toggle_move_between_compact_and_full_disclosure"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_tts_voice_states_layout.py::test_a_qwen3_voice_becoming_installed_or_missing_at_the_minimum_stays_usable"
+            "test": "files/tests/test_tts_voice_states_layout.py::test_an_omnivoice_voice_becoming_installed_or_missing_at_the_minimum_stays_usable"
           }
         ]
       },
@@ -2941,7 +2970,7 @@
         }
       ],
       "contracts": [
-        "While a run is active Start, File workers, Overwrite, Resume, the Edge speech rate, the Kokoro speed, Install / repair Qwen3 voices, the bitrate and voice dropdowns and the queue editing are locked through the shared lock matrix, and unlock when it ends with every value as it was (v0.7.2, ACT72-014).",
+        "While a run is active Start, File workers, Overwrite, Resume, the Edge speech rate, the Kokoro speed, the bitrate and voice dropdowns and the queue editing are locked through the shared lock matrix, and unlock when it ends with every value as it was (v0.7.2, ACT72-014).",
         "Open Output Folder, Clear Log and Cancel Import are never locked by a run."
       ],
       "selection": [
@@ -3455,14 +3484,13 @@
           "symbols": [
             "convert_with_kokoro",
             "convert_with_chatterbox",
-            "convert_with_qwen3",
             "_convert_with_local_engine",
             "_RunContext.run_all_items"
           ]
         }
       ],
       "contracts": [
-        "A Kokoro, Chatterbox or Qwen3 run is the same run: same queue, controller, progress, planner and publication; only the synthesis call differs, chosen by the frozen backend.",
+        "A Kokoro, Chatterbox or OmniVoice run is the same run: same queue, controller, progress, planner and publication; only the synthesis call differs, chosen by the frozen backend.",
         "A PDF goes through the one PDF extractor first; a TXT is handed over as it stands.",
         "A destination that could not be published is refused before the model is loaded; the engine writes to a private scratch path and the MP3 reaches its destination through the publication contract.",
         "One file at a time; Cancel reaches the engine through the run's cancel check (Kokoro and Chatterbox encodes also under the FFmpeg watch)."
@@ -3471,8 +3499,7 @@
         "files/tests/test_tts_worker_concurrency.py",
         "files/tests/test_tts_importing.py",
         "files/tests/test_cancel_semantics.py",
-        "files/tests/test_chatterbox_integration.py",
-        "files/tests/test_qwen3_gui.py"
+        "files/tests/test_chatterbox_integration.py"
       ],
       "journeys": [],
       "verification": {
@@ -3483,7 +3510,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_tts_worker_concurrency.py::test_a_local_engine_publishes_whole_and_never_writes_at_the_destination_itself[convert_with_qwen3]"
+            "test": "files/tests/test_tts_worker_concurrency.py::test_a_local_engine_publishes_whole_and_never_writes_at_the_destination_itself[convert_with_omnivoice]"
           },
           {
             "kind": "behavior",
@@ -3792,303 +3819,6 @@
       "exceptions": []
     },
     {
-      "id": "ACT.TTS.ENGINE.QWEN3",
-      "tool": "tts-audiobook",
-      "title": "Qwen3-TTS preset and cloned-voice narration",
-      "release_required": true,
-      "applicability": {
-        "platforms": [
-          "windows"
-        ]
-      },
-      "source": [
-        {
-          "path": "scripts/tts/qwen3_synth.py",
-          "symbols": [
-            "qwen3_file_to_mp3",
-            "prepare_text",
-            "plan_chunks",
-            "derive_seed",
-            "build_job",
-            "failure_message",
-            "remove_job_dir",
-            "cleanup_stale_jobs",
-            "record_failure",
-            "_collect_chunks"
-          ]
-        },
-        {
-          "path": "scripts/tts/local_synthesis.py",
-          "symbols": [
-            "verify_plan",
-            "assemble",
-            "validate_chunk_audio",
-            "encode_mp3",
-            "publish_mp3",
-            "_encode_contained"
-          ]
-        },
-        {
-          "path": "scripts/tts/qwen3_worker.py",
-          "symbols": [
-            "run_synth",
-            "choose_device",
-            "clone_generation",
-            "is_runaway",
-            "attempt_seed",
-            "main"
-          ]
-        },
-        {
-          "path": "scripts/tts/qwen3_runtime.py",
-          "symbols": [
-            "platform_supported",
-            "platform_reason",
-            "hardware_summary",
-            "get_voice"
-          ]
-        },
-        {
-          "path": "scripts/tts/runtime_support.py",
-          "symbols": [
-            "detect_gpu"
-          ]
-        }
-      ],
-      "contracts": [
-        "Each source file is narrated by one worker subprocess in the separate Qwen3 engine environment; the GUI process never imports the model stack.",
-        "Chunks are whole sentences that never cross a paragraph, preserve every source character in order, and carry a stable per-chunk seed.",
-        "Chunk audio is read back from the files in plan order, validated (mono, finite, same rate), assembled with pauses between chunks only, encoded once and published atomically; cancel wins until the moment of the move.",
-        "A reported failure (load, generation, out of memory) fails that file with a plain message, leaves any existing destination untouched and removes the job folder.",
-        "Windows only; on other platforms the voices say 'not yet available' and nothing is offered.",
-        "On macOS with a containment owner the one MP3 encode is a contained FFmpeg (guardian's group, ordered start, stopped by Cancel within the FFmpeg bound); without an owner it runs as released (v0.8.x P5-I-R3).",
-        "On macOS a worker whose group cannot be confirmed ended is handed to the containment owner, never reaped, and its run is reported failed; a helper that left the worker's group ends with it (its leader token) (v0.8.x P5-I-R3 remediation 3)."
-      ],
-      "selection": [
-        "files/tests/test_qwen3_synth.py",
-        "files/tests/test_qwen3_worker.py",
-        "files/tests/test_qwen3_gui.py",
-        "files/tests/test_qwen3_runtime.py",
-        "files/tests/test_macos_p5i_r3_routes.py",
-        "files/tests/test_macos_p5i_r3_remediation.py",
-        "files/tests/test_macos_p5i_r3_remediation2.py",
-        "files/tests/test_macos_p5i_r3_remediation3.py",
-        "files/tests/test_local_synthesis.py",
-        "files/tests/test_runtime_support.py"
-      ],
-      "journeys": [],
-      "verification": {
-        "all_of": [
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_synth.py::test_a_conversion_runs_the_worker_assembles_with_the_policy_and_cleans_up"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_synth.py::test_chunks_never_cross_a_paragraph_and_preserve_every_character_in_order"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_local_synthesis.py::test_publishing_is_atomic_and_cancel_wins_until_the_instant_of_the_move"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_worker.py::test_a_preset_job_loads_offline_in_bf16_renders_each_chunk_and_reports_in_order"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_synth.py::test_a_reported_failure_fails_the_file_with_a_plain_message_and_no_output[plan2-ran out of memory]"
-          },
-          {
-            "kind": "owner",
-            "check": "listen-qwen3",
-            "detail": "Listen to real Qwen3 narration in the two preset and six cloned voices (calm clone profile)."
-          }
-        ]
-      },
-      "exceptions": []
-    },
-    {
-      "id": "ACT.TTS.ENGINE.QWEN3-WORKER-CONTROL",
-      "tool": "tts-audiobook",
-      "title": "Qwen3 worker supervision, cancel and containment",
-      "release_required": true,
-      "applicability": {
-        "platforms": [
-          "windows"
-        ]
-      },
-      "source": [
-        {
-          "path": "scripts/shared/process_containment.py",
-          "symbols": [
-            "spawn",
-            "kill_tree",
-            "release",
-            "ProcessJob",
-            "ContainmentUnavailable",
-            "leader_start_time",
-            "leads_proved_group",
-            "leader_exited",
-            "end_group",
-            "containment_problem",
-            "GROUP_END_BOUND_S",
-            "_spawned_on_posix",
-            "identity_unrecorded",
-            "UNADMITTED_REAP_S",
-            "end_unadmitted"
-          ]
-        },
-        {
-          "path": "scripts/tts/qwen3_synth.py",
-          "symbols": [
-            "run_worker"
-          ]
-        },
-        {
-          "path": "scripts/tts/local_synthesis.py",
-          "symbols": [
-            "parse_event"
-          ]
-        },
-        {
-          "path": "scripts/tts/qwen3_worker.py",
-          "symbols": [
-            "emit",
-            "_cancelled"
-          ]
-        }
-      ],
-      "contracts": [
-        "The worker is started suspended inside a kill-on-close Windows Job Object; if it cannot be contained it is never run and the user is told why.",
-        "Cancel sets a flag the worker checks before loading and before every chunk; a worker that ignores it is killed after a grace period, together with every child process.",
-        "A worker that stalls, exits without exactly one terminal event, or reports success and then crashes or hangs is a failed file with its own error text.",
-        "Only protocol events count as progress, so flooding output cannot postpone a cancel or the stall watchdog.",
-        "On POSIX (v0.8.x P5-D) a process spawn starts records its kernel start time; kill_tree ends its group while that identity is proved (waitpid lock held, unreaped, same start time) whether or not it is still running, never polls it first, and signals no group it cannot prove. Windows' Job Object and taskkill /T paths are unchanged.",
-        "On POSIX (v0.8.x P5-D-R1) a process spawn started whose kernel start time could not be recorded never falls back to the older poll()/killpg() route: kill_tree signals nothing and answers GROUP_UNPROVED; identity_unrecorded names such a process for the callers that must not admit it, and end_unadmitted ends its leader alone through Popen's guarded kill and reaps it, never signalling its group. Windows' Job Object and taskkill /T paths are unchanged."
-      ],
-      "selection": [
-        "files/tests/test_local_synthesis.py",
-        "files/tests/test_process_containment.py",
-        "files/tests/test_qwen3_synth.py",
-        "files/tests/test_qwen3_worker.py",
-        "files/tests/test_synthesis_worker_group_retirement.py"
-      ],
-      "journeys": [],
-      "verification": {
-        "all_of": [
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_synth.py::test_a_worker_that_ignores_the_flag_is_killed_after_the_grace_period"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_process_containment.py::test_killing_the_tree_still_reaches_a_child_whose_parent_already_exited"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_synth.py::test_a_worker_that_cannot_be_contained_is_not_started_and_the_user_is_told_why"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_synth.py::test_a_stalled_worker_is_stopped_and_reported"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_synth.py::test_exiting_cleanly_without_a_terminal_event_is_still_a_failure"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_synthesis_worker_group_retirement.py::test_kill_tree_keeps_its_windows_paths"
-          }
-        ]
-      },
-      "exceptions": []
-    },
-    {
-      "id": "ACT.TTS.ENGINE.QWEN3-EXCLUSIVE",
-      "tool": "tts-audiobook",
-      "title": "Qwen3 one-operation-at-a-time locks",
-      "release_required": true,
-      "applicability": {
-        "platforms": [
-          "windows"
-        ]
-      },
-      "source": [
-        {
-          "path": "scripts/tts/qwen3_runtime.py",
-          "symbols": [
-            "MachineGuard",
-            "inference_lease"
-          ]
-        },
-        {
-          "path": "scripts/tts/runtime_support.py",
-          "symbols": [
-            "MachineGuard.acquire",
-            "FileLock"
-          ]
-        },
-        {
-          "path": "scripts/tts/qwen3_setup.py",
-          "symbols": [
-            "install_lock_held"
-          ]
-        },
-        {
-          "path": "scripts/tts/setup_support.py",
-          "symbols": [
-            "InstallLock",
-            "InstallLock.acquire"
-          ]
-        },
-        {
-          "path": "scripts/tts/qwen3_worker.py",
-          "symbols": [
-            "claim_engine",
-            "release_engine"
-          ]
-        }
-      ],
-      "contracts": [
-        "A conversion holds the inference lease (this copy's inference.lock plus a machine-wide Global\\ mutex) for its whole run; an install or repair cannot start meanwhile, and a conversion cannot start during an install or repair.",
-        "Across every copy of the app on the computer only one heavy Qwen3 model operation runs at a time; the machine guard never waits and fails closed (busy or denied refuse with a message).",
-        "A running worker holds engine.lock, so a repair of the app's environment refuses while the engine is in use.",
-        "The operating system releases every lock when its holder dies, so a crash never leaves a stale lock."
-      ],
-      "selection": [
-        "files/tests/test_qwen3_runtime.py",
-        "files/tests/test_qwen3_setup.py",
-        "files/tests/test_qwen3_synth.py",
-        "files/tests/test_qwen3_lifecycle_locks.py",
-        "files/tests/test_runtime_support.py",
-        "files/tests/test_setup_support.py"
-      ],
-      "journeys": [],
-      "verification": {
-        "all_of": [
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_setup.py::test_an_install_cannot_start_while_a_conversion_holds_the_voices_and_a_conversion_cannot_start_during_an_install"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_runtime.py::test_two_installations_contend_and_a_normal_release_frees_the_guard"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_synth.py::test_no_worker_starts_when_the_machine_wide_guard_cannot_be_had[busy]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_lifecycle_locks.py::test_a_worker_holds_the_engine_lock_while_it_runs_and_gives_it_back"
-          }
-        ]
-      },
-      "exceptions": []
-    },
-    {
       "id": "ACT.TTS.ENGINE.OMNIVOICE",
       "tool": "tts-audiobook",
       "title": "OmniVoice cloned-voice narration (six voices, v0.8.0)",
@@ -4201,7 +3931,7 @@
       ],
       "contracts": [
         "Each file is prepared once in the app with the run's frozen speech-preparation snapshot (v1 by default, or off), planned into whole-sentence chunks of at most 300 characters that never cross a paragraph, and the worker speaks exactly that text with OmniVoice's own text normalization off.",
-        "The model runs only in the isolated OmniVoice worker, offline: in .venv-engines/omnivoice since v0.8.2 Phase 5B (an earlier .venv/engines/omnivoice while it is still the one in use, whose own paths are its own although they lie inside the app's environment), while the app's packages, every Qwen3 engine and any sibling environment on its path fail its isolation; an audit hook refuses any network access, the Hugging Face hub is never asked and no speech recognizer (Whisper) is loaded; a worker renders at most 48 chunks and a long book uses fresh workers, so GPU memory cannot accumulate over a book; the panel process never imports torch or OmniVoice.",
+        "The model runs only in the isolated OmniVoice worker, offline: in .venv-engines/omnivoice since v0.8.2 Phase 5B (an earlier .venv/engines/omnivoice while it is still the one in use, whose own paths are its own although they lie inside the app's environment), while the app's packages, every place an earlier version gave the removed Qwen3 engine and any sibling environment on its path fail its isolation; an audit hook refuses any network access, the Hugging Face hub is never asked and no speech recognizer (Whisper) is loaded; a worker renders at most 48 chunks and a long book uses fresh workers, so GPU memory cannot accumulate over a book; the panel process never imports torch or OmniVoice.",
         "Chunk audio is read back in plan order, validated, joined with the voice preset's paragraph pause between chunks only, encoded once and published atomically; a failure (load, generation, out of GPU memory, a dead or stalled worker) fails that file with a plain sentence and leaves any existing destination untouched.",
         "Cancel asks the worker to stop and kills its contained process tree after a short grace period, during inference or the encode, and wins until the instant of the move; no partial MP3 is published and the job folder (which holds the person's text) is always removed.",
         "No GPU, no installed engine or model, or a changed recording makes only the OmniVoice voices unavailable with one next step; nothing falls back to another voice or engine, and one OmniVoice file converts at a time.",
@@ -4572,7 +4302,7 @@
         }
       ],
       "contracts": [
-        "Whatever the Workers box asks (up to 100), a Kokoro, Chatterbox, Qwen3 or OmniVoice run converts exactly one file at a time on any machine.",
+        "Whatever the Workers box asks (up to 100), a Kokoro, Chatterbox or OmniVoice run converts exactly one file at a time on any machine.",
         "The run log says why: 'Worker limit: <engine> converts one file at a time.'",
         "No concurrency expansion: the per-process Kokoro pipeline and Chatterbox model caches are not reentrant and are never shared by two files at once.",
         "On macOS (v0.8.x P2) there is at most one local-engine worker process; it stays loaded between the files of a run and while paused, choosing a voice of another engine releases it unless it is serving a run, and closing the app ends it with the app's other owned children.",
@@ -4584,7 +4314,6 @@
       "selection": [
         "files/tests/test_worker_limits.py",
         "files/tests/test_tts_worker_concurrency.py",
-        "files/tests/test_qwen3_gui.py",
         "files/tests/test_local_engine_worker.py",
         "files/tests/test_synthesis_worker_group_retirement.py",
         "files/tests/test_process_containment.py"
@@ -4602,11 +4331,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_gui.py::test_qwen3_runs_one_file_at_a_time_whatever_is_requested"
+            "test": "files/tests/test_worker_limits.py::test_an_unknown_engine_runs_one_file"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_worker_limits.py::test_local_engines_stay_at_one_file_on_any_machine[100-qwen3-Qwen3-TTS]"
+            "test": "files/tests/test_worker_limits.py::test_local_engines_stay_at_one_file_on_any_machine[100-chatterbox-Chatterbox Turbo]"
           },
           {
             "kind": "behavior",
@@ -4837,18 +4566,6 @@
           ]
         },
         {
-          "path": "scripts/tts/qwen3_runtime.py",
-          "symbols": [
-            "worker_environment"
-          ]
-        },
-        {
-          "path": "scripts/tts/qwen3_worker.py",
-          "symbols": [
-            "_load_model"
-          ]
-        },
-        {
           "path": "scripts/tts/omnivoice_worker.py",
           "symbols": [
             "install_network_guard"
@@ -4865,15 +4582,15 @@
         "Kokoro and Chatterbox load only the pinned, verified local files; a missing, wrong-size or wrong-hash file is refused with AssetsUnavailable ('Nothing was downloaded') instead of letting the library fetch it.",
         "A Kokoro voice with no pinned file is refused, not fetched; a missing spaCy English model is refused before misaki could pip-install it.",
         "Chatterbox loads from the pinned commit's folder (from_local), never from_pretrained at a moving branch.",
-        "The Qwen3 worker runs with the Hugging Face hub and transformers offline and every cache inside the app folder.",
+        "The OmniVoice worker runs with the Hugging Face hub and transformers offline and every cache inside the app folder (the Qwen3 worker did too, until v0.9.0 P01-C).",
         "The OmniVoice worker runs offline: an audit hook refuses any non-loopback network access before anything heavy loads, the hub and transformers are offline with every cache inside the app folder, and no speech recognizer is loaded.",
         "The macOS Kokoro worker (v0.8.x P2) loads through kokoro_synth's own pipeline, so it reads only the pinned, verified local files and never fetches a model, a voice or spaCy's English model."
       ],
       "selection": [
         "files/tests/test_optional_setup_acquisition.py",
-        "files/tests/test_qwen3_runtime.py",
         "files/tests/test_chatterbox_engine.py",
-        "files/tests/test_omnivoice_reference.py"
+        "files/tests/test_omnivoice_reference.py",
+        "files/tests/test_omnivoice_phase1.py"
       ],
       "journeys": [],
       "verification": {
@@ -4896,7 +4613,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_runtime.py::test_worker_environment_is_isolated_offline_and_inside_the_repository"
+            "test": "files/tests/test_omnivoice_phase1.py::test_the_child_environment_is_offline_contained_and_unsteered"
           },
           {
             "kind": "behavior",
@@ -4958,13 +4675,14 @@
         }
       ],
       "contracts": [
-        "One module answers which voice engines the running platform offers, from sys.platform read when asked; there is no setting or toggle. Windows (and any other platform) offers all five engines and 34 voices exactly as released; macOS offers Edge, Kokoro and OmniVoice, 20 voices in registry order, Steffan the default.",
-        "On macOS no surface offers Chatterbox Turbo or Qwen3-TTS: the voice list and its headings, the first-run choices (Kokoro and OmniVoice only), Install & Continue, setup plans and estimates, the acquirer, health probes, the Qwen3 install button, the sample helper, the launcher line and the maintenance and repair wording.",
+        "One module answers which voice engines the running platform offers, from sys.platform read when asked; there is no setting or toggle. Windows (and any other platform) offers all four registered engines and 26 voices (Qwen3-TTS was removed in v0.9.0 P01-C); macOS offers Edge, Kokoro and OmniVoice, 20 voices in registry order, Steffan the default.",
+        "On macOS no surface offers Chatterbox Turbo: the voice list and its headings, the first-run choices (Kokoro and OmniVoice only), Install & Continue, setup plans and estimates, the acquirer, health probes, the sample helper, the launcher line and the maintenance and repair wording.",
         "A voice of an engine not offered is refused at Start, at Retry, on the conversion worker before its engine is imported and at the engine's own entry points, with one plain message; nothing is started, installed, downloaded or published, and no other voice is used. A restored or imported selection becomes the default voice and is logged.",
         "Nothing is removed: every (backend, voice_id) identity, recording, transcript, preview, manifest and pin stays; Windows behaviour is unchanged.",
-        "The sample helper checks its explicit voice patterns once, before anything runs, in ordinary samples, --quality-suite and --final-acceptance alike: on macOS a pattern naming a Chatterbox or Qwen3 voice (alone, beside offered voices, or through a shared word such as \"Female 1\") reports each such voice NOT OFFERED and refuses the whole request with exit status 2; nothing is synthesised, published or written (no folder, input or manifest). On every platform patterns that select no voice exit 1, and an empty quality or acceptance report is never a success. No patterns still means every offered voice; Windows runs every voice a pattern names, as released.",
-        "On macOS the wording of an environment on an incompatible Python names only Kokoro, the repair's and cleanup's engine-lock refusals and the repair's \"held still\" line name only OmniVoice (the Qwen3 folder's shared install locks are named as such), and the shared install lock's \"already being installed\" refusals name no engine; the choice is engine_policy's. Windows' words are byte-identical.",
-        "v0.8.2 Phase 5A: the engines are one explicit list (scripts/tts/engines/registry.py, standard library only). engine_policy, voice_registry.BACKENDS, the optional-setup components, labels and defaults, the first-run choices, the local engine host's names, venv_layout's engine places and the packager's environment folders and engine projects are derived from it, exactly as released; adding or removing an engine is one definition (proved on a disposable list). No discovery, no service container, no worker server."
+        "The sample helper checks its explicit voice patterns once, before anything runs, in ordinary samples, --quality-suite and --final-acceptance alike: on macOS a pattern naming a Chatterbox voice (alone, beside offered voices, or through a shared word such as \"Female 1\") reports each such voice NOT OFFERED and refuses the whole request with exit status 2; nothing is synthesised, published or written (no folder, input or manifest). On every platform patterns that select no voice exit 1, and an empty quality or acceptance report is never a success. No patterns still means every offered voice; Windows runs every voice a pattern names, as released.",
+        "On macOS the wording of an environment on an incompatible Python names only Kokoro, the repair's and cleanup's engine-lock refusals and the repair's \"held still\" line name only OmniVoice (the shared install lock is named as such), and the shared install lock's \"already being installed\" refusals name no engine; the choice is engine_policy's. Windows' words are byte-identical.",
+        "v0.8.2 Phase 5A: the engines are one explicit list (scripts/tts/engines/registry.py, standard library only). engine_policy, voice_registry.BACKENDS, the optional-setup components, labels and defaults, the first-run choices, the local engine host's names, venv_layout's engine places and the packager's environment folders and engine projects are derived from it, exactly as released; adding or removing an engine is one definition (proved on a disposable list). No discovery, no service container, no worker server.",
+        "The removed Qwen3-TTS engine and its two setup components (qwen3-customvoice, qwen3-base) are offered on no platform; a request naming either is refused with words that say it was removed and that nothing was started, installed or downloaded (v0.9.0 P01-C)"
       ],
       "selection": [
         "files/tests/test_engine_policy.py",
@@ -4991,7 +4709,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_refusal_says_what_is_not_offered_that_nothing_happened_and_what_to_choose[qwen3]"
+            "test": "files/tests/test_engine_policy.py::test_the_removed_engine_is_offered_nowhere_and_its_refusal_says_it_was_removed"
           },
           {
             "kind": "behavior",
@@ -5003,7 +4721,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_windows_keeps_all_34_identities_labels_and_order"
+            "test": "files/tests/test_engine_policy.py::test_windows_keeps_all_26_identities_labels_and_order"
           },
           {
             "kind": "behavior",
@@ -5027,7 +4745,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_windows_first_run_is_exactly_as_released"
+            "test": "files/tests/test_engine_policy.py::test_windows_first_run_offers_its_three_choices"
           },
           {
             "kind": "behavior",
@@ -5039,7 +4757,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_plan_refuses_chatterbox_and_qwen3_and_acquires_nothing_for_them"
+            "test": "files/tests/test_engine_policy.py::test_a_mac_plan_refuses_chatterbox_and_acquires_nothing_for_it"
           },
           {
             "kind": "behavior",
@@ -5047,7 +4765,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_on_windows_the_same_plan_still_offers_chatterbox_and_qwen3"
+            "test": "files/tests/test_engine_policy.py::test_on_windows_the_same_plan_still_offers_chatterbox"
           },
           {
             "kind": "behavior",
@@ -5059,7 +4777,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_install_and_continue_never_offers_chatterbox_or_qwen3_on_a_mac"
+            "test": "files/tests/test_engine_policy.py::test_install_and_continue_never_offers_chatterbox_on_a_mac"
           },
           {
             "kind": "behavior",
@@ -5071,11 +4789,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_restored_selection_naming_an_unoffered_engine_becomes_the_default_and_is_logged[chatterbox]"
+            "test": "files/tests/test_engine_policy.py::test_a_restored_selection_naming_an_unoffered_engine_becomes_the_default_and_is_logged[chatterbox-female-1]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_restored_selection_naming_an_unoffered_engine_becomes_the_default_and_is_logged[qwen3]"
+            "test": "files/tests/test_engine_policy.py::test_a_restored_selection_naming_an_unoffered_engine_becomes_the_default_and_is_logged[chatterbox-male-4]"
           },
           {
             "kind": "behavior",
@@ -5083,11 +4801,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_start_refuses_an_unoffered_voice_before_anything_is_frozen_or_reserved[chatterbox]"
+            "test": "files/tests/test_engine_policy.py::test_start_refuses_an_unoffered_voice_before_anything_is_frozen_or_reserved[chatterbox-female-1]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_start_refuses_an_unoffered_voice_before_anything_is_frozen_or_reserved[qwen3]"
+            "test": "files/tests/test_engine_policy.py::test_start_refuses_an_unoffered_voice_before_anything_is_frozen_or_reserved[chatterbox-male-4]"
           },
           {
             "kind": "behavior",
@@ -5103,7 +4821,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_the_qwen3_entry_point_refuses_on_a_mac_even_when_its_availability_seam_says_yes"
+            "test": "files/tests/test_engine_policy.py::test_a_setup_request_naming_a_removed_component_is_refused_as_removed"
           },
           {
             "kind": "behavior",
@@ -5123,55 +4841,35 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_or_qwen3_fails_before_anything_runs_or_is_written[--quality-suite+chatterbox]"
+            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_fails_before_anything_runs_or_is_written[--quality-suite+chatterbox]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_or_qwen3_fails_before_anything_runs_or_is_written[--quality-suite+qwen3]"
+            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_fails_before_anything_runs_or_is_written[--final-acceptance+chatterbox]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_or_qwen3_fails_before_anything_runs_or_is_written[--final-acceptance+chatterbox]"
+            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_fails_before_anything_runs_or_is_written[chatterbox]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_or_qwen3_fails_before_anything_runs_or_is_written[--final-acceptance+qwen3]"
+            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_fails_before_anything_runs_or_is_written[--quality-suite+chatterbox+kokoro]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_or_qwen3_fails_before_anything_runs_or_is_written[chatterbox]"
+            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_fails_before_anything_runs_or_is_written[--final-acceptance+Steffan+chatterbox-male-1]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_or_qwen3_fails_before_anything_runs_or_is_written[qwen3]"
+            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_fails_before_anything_runs_or_is_written[chatterbox+Steffan]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_or_qwen3_fails_before_anything_runs_or_is_written[--quality-suite+chatterbox+kokoro]"
+            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_fails_before_anything_runs_or_is_written[Female_1]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_or_qwen3_fails_before_anything_runs_or_is_written[--final-acceptance+qwen3+omnivoice]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_or_qwen3_fails_before_anything_runs_or_is_written[--final-acceptance+Steffan+chatterbox-male-1]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_or_qwen3_fails_before_anything_runs_or_is_written[chatterbox+Steffan]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_or_qwen3_fails_before_anything_runs_or_is_written[Steffan+qwen3-female-1]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_or_qwen3_fails_before_anything_runs_or_is_written[Female_1]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_or_qwen3_fails_before_anything_runs_or_is_written[--quality-suite+Female_1]"
+            "test": "files/tests/test_engine_policy.py::test_a_mac_request_naming_chatterbox_fails_before_anything_runs_or_is_written[--quality-suite+Female_1]"
           },
           {
             "kind": "behavior",
@@ -5215,10 +4913,6 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_on_windows_the_same_requests_run_every_voice_they_name[--final-acceptance+qwen3]"
-          },
-          {
-            "kind": "behavior",
             "test": "files/tests/test_engine_policy.py::test_on_windows_the_same_requests_run_every_voice_they_name[--final-acceptance+chatterbox]"
           },
           {
@@ -5227,7 +4921,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_on_windows_the_same_requests_run_every_voice_they_name[--final-acceptance+qwen3+omnivoice]"
+            "test": "files/tests/test_engine_policy.py::test_on_windows_the_same_requests_run_every_voice_they_name[--final-acceptance+chatterbox+omnivoice]"
           },
           {
             "kind": "behavior",
@@ -5247,27 +4941,27 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_pattern_that_names_no_voice_fails_and_writes_nothing[--quality-suite-darwin]"
+            "test": "files/tests/test_engine_policy.py::test_a_pattern_that_names_no_voice_fails_and_writes_nothing[--quality-suite-darwin-no-such-voice]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_pattern_that_names_no_voice_fails_and_writes_nothing[--quality-suite-win32]"
+            "test": "files/tests/test_engine_policy.py::test_a_pattern_that_names_no_voice_fails_and_writes_nothing[--quality-suite-win32-no-such-voice]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_pattern_that_names_no_voice_fails_and_writes_nothing[--final-acceptance-darwin]"
+            "test": "files/tests/test_engine_policy.py::test_a_pattern_that_names_no_voice_fails_and_writes_nothing[--final-acceptance-darwin-no-such-voice]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_pattern_that_names_no_voice_fails_and_writes_nothing[--final-acceptance-win32]"
+            "test": "files/tests/test_engine_policy.py::test_a_pattern_that_names_no_voice_fails_and_writes_nothing[--final-acceptance-win32-no-such-voice]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_pattern_that_names_no_voice_fails_and_writes_nothing[None-darwin]"
+            "test": "files/tests/test_engine_policy.py::test_a_pattern_that_names_no_voice_fails_and_writes_nothing[None-darwin-no-such-voice]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_pattern_that_names_no_voice_fails_and_writes_nothing[None-win32]"
+            "test": "files/tests/test_engine_policy.py::test_a_pattern_that_names_no_voice_fails_and_writes_nothing[None-win32-no-such-voice]"
           },
           {
             "kind": "behavior",
@@ -5283,15 +4977,15 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_repair_or_cleanup_that_cannot_check_the_shared_install_locks_names_no_qwen3"
+            "test": "files/tests/test_engine_policy.py::test_a_repair_or_cleanup_that_cannot_check_the_locks_names_no_unoffered_or_removed_engine"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_repair_names_only_omnivoice_when_the_locks_cannot_be_made_or_are_held_still"
+            "test": "files/tests/test_engine_policy.py::test_a_repair_names_only_omnivoice_when_the_locks_cannot_be_made_or_are_held_still"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_mac_kokoro_install_refused_by_another_install_names_no_qwen3"
+            "test": "files/tests/test_engine_policy.py::test_a_kokoro_install_refused_by_another_install_names_no_engine"
           },
           {
             "kind": "behavior",
@@ -5345,14 +5039,6 @@
           ]
         },
         {
-          "path": "scripts/tts/qwen3_runtime.py",
-          "symbols": [
-            "voice_availability",
-            "environment_status",
-            "model_status"
-          ]
-        },
-        {
           "path": "scripts/tts/omnivoice_runtime.py",
           "symbols": [
             "voice_availability",
@@ -5362,18 +5048,18 @@
       ],
       "contracts": [
         "Each local voice answers (ok, reason) cheaply and deterministically from files on disk: no model load, no download, no write, never an exception.",
-        "Qwen3 and OmniVoice check in a fixed order (platform, engine, model, then the clone's own recording and transcript; OmniVoice also needs an NVIDIA GPU) and each reason names one next step.",
+        "OmniVoice checks in a fixed order (platform, NVIDIA GPU on Windows, engine, model, then the clone's own recording and transcript) and each reason names one next step.",
         "A voice whose models are simply not installed maps to its optional component and is offered Install & Continue; anything installing cannot fix (missing reference, unsupported platform, busy engine) is not offered.",
         "One unavailable voice never makes another voice or engine unavailable, and is never swapped for another voice.",
         "Tests state the machine's install state explicitly (installed, or a fresh install), never the machine they run on; simulated readiness is asset health only, never engine qualification."
       ],
       "selection": [
         "files/tests/test_release_installer.py",
-        "files/tests/test_qwen3_runtime.py",
         "files/tests/test_chatterbox_integration.py",
-        "files/tests/test_qwen3_gui.py",
         "files/tests/test_voice_install_models_status.py",
-        "files/tests/test_omnivoice_reference.py"
+        "files/tests/test_omnivoice_reference.py",
+        "files/tests/test_omnivoice_gui.py",
+        "files/tests/test_omnivoice_synth.py"
       ],
       "journeys": [],
       "verification": {
@@ -5381,14 +5067,6 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_release_installer.py::test_voice_components_map_by_stable_identity"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_runtime.py::test_voice_availability_walks_engine_then_model_then_reference_then_transcript"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_runtime.py::test_model_states_are_distinct_sentences_with_one_next_step"
           },
           {
             "kind": "behavior",
@@ -5424,19 +5102,19 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_gui.py::test_starting_with_an_unavailable_voice_is_refused_before_a_run_is_reserved[engine-installed]"
+            "test": "files/tests/test_omnivoice_gui.py::test_an_unavailable_voice_installing_cannot_help_is_refused_at_start_without_an_install_offer"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_gui.py::test_starting_with_an_unavailable_voice_is_refused_before_a_run_is_reserved[fresh-install]"
+            "test": "files/tests/test_omnivoice_synth.py::test_an_unavailable_voice_stops_before_anything_is_prepared_or_started"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_gui.py::test_a_selection_that_goes_stale_after_picking_is_refused_at_start[fresh-install]"
+            "test": "files/tests/test_chatterbox_integration.py::test_a_selection_that_goes_stale_after_selection_is_refused_at_start"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_gui.py::test_a_refused_run_substitutes_no_other_voice_engine_or_model[fresh-install]"
+            "test": "files/tests/test_omnivoice_reference.py::test_a_damaged_list_makes_the_voice_unavailable_not_substituted"
           },
           {
             "kind": "behavior",
@@ -5477,23 +5155,6 @@
           ]
         },
         {
-          "path": "scripts/tts/qwen3_runtime.py",
-          "symbols": [
-            "reference_path",
-            "reference_status",
-            "load_bundle",
-            "bundle_status",
-            "load_transcript"
-          ]
-        },
-        {
-          "path": "scripts/tts/qwen3_synth.py",
-          "symbols": [
-            "snapshot_reference",
-            "pad_reference_tail"
-          ]
-        },
-        {
           "path": "scripts/tts/clone_references.py",
           "symbols": [
             "ReferenceManifestError",
@@ -5531,18 +5192,13 @@
         }
       ],
       "contracts": [
-        "Each cloned engine has its own six reference recordings, exactly 18 tracked WAVs in files/Cloned-Voice-Uploads/<Engine>/<Engine> - <Voice>.wav; tts/data/clone_references.json binds each to its SHA-256, format and frame count (and Chatterbox and OmniVoice to the owner-written transcript), and nothing loose sits at the folder's root.",
+        "Each cloned engine has its own six reference recordings, exactly 12 tracked WAVs (Chatterbox and OmniVoice; Qwen3-TTS's six went with that engine in v0.9.0 P01-C) in files/Cloned-Voice-Uploads/<Engine>/<Engine> - <Voice>.wav; tts/data/clone_references.json binds each to its SHA-256, format and frame count and the owner-written transcript, and nothing loose sits at the folder's root.",
         "A clone is used only when its bundled reference recording matches its registered SHA-256; a missing or changed recording blocks only that voice and is never replaced by download or by another voice.",
-        "Qwen3 clones narrate with the six original recordings (byte for byte, only renamed in v0.8.0) and the six owner-approved transcripts shipped with the app; a damaged or missing bundle blocks the clones with 'extract a fresh copy' guidance and never falls back to a local store.",
         "OmniVoice conditions on its own whole recording (at most 10 s; one hash-bound Male 1 exception of 451,022 frames at 44.1 kHz) with the owner-written transcript; a recording or transcript that is not the approved pair fails closed, and the cached clone prompt is keyed by every input that shapes it.",
-        "The protected recordings are never written; derived clips and cached conditionals live only under files/runtime-data and are recomputed when their source, engine or spec changes.",
-        "A Qwen3 clone job clones a verified copy of the recording (padded with silence) made inside the job folder, not the original path."
+        "The protected recordings are never written; derived clips and cached conditionals live only under files/runtime-data and are recomputed when their source, engine or spec changes."
       ],
       "selection": [
         "files/tests/test_chatterbox_engine.py",
-        "files/tests/test_bundled_clone_transcripts.py",
-        "files/tests/test_qwen3_synth.py",
-        "files/tests/test_clone_transcript_bundle.py",
         "files/tests/test_clone_references.py",
         "files/tests/test_omnivoice_reference.py"
       ],
@@ -5559,23 +5215,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_bundled_clone_transcripts.py::test_a_changed_recording_blocks_only_its_own_clone"
+            "test": "files/tests/test_clone_references.py::test_a_damaged_list_is_refused_whole"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_bundled_clone_transcripts.py::test_a_damaged_bundle_makes_the_clones_unavailable_with_repair_guidance"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_synth.py::test_a_clone_is_made_from_a_verified_snapshot_not_from_the_pathname"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_clone_references.py::test_the_list_covers_exactly_the_18_registered_clones_each_in_its_own_engine_folder"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_clone_references.py::test_qwen3_keeps_the_six_original_recordings_and_its_unchanged_transcript_bundle"
+            "test": "files/tests/test_clone_references.py::test_the_list_covers_exactly_the_12_registered_clones_each_in_its_own_engine_folder"
           },
           {
             "kind": "behavior",
@@ -5784,184 +5428,6 @@
       "exceptions": []
     },
     {
-      "id": "ACT.TTS.SETUP.QWEN3",
-      "tool": "tts-audiobook",
-      "title": "Install Qwen3 voices (CustomVoice, Base or both)",
-      "release_required": true,
-      "applicability": {
-        "platforms": [
-          "windows"
-        ]
-      },
-      "source": [
-        {
-          "path": "scripts/tts/qwen3_install_ui.py",
-          "symbols": [
-            "build_dialog",
-            "run_dialog",
-            "SetupSession",
-            "SetupSession.prepare_install",
-            "SetupSession.start_install",
-            "SetupSession.cancel",
-            "state_lines",
-            "location_text",
-            "button_labels",
-            "_ask_yes_no"
-          ]
-        },
-        {
-          "path": "scripts/tts/qwen3_setup.py",
-          "symbols": [
-            "install",
-            "install_model",
-            "plan_install",
-            "describe_plan",
-            "both_total_download_bytes",
-            "refuse_if_unsupported"
-          ]
-        },
-        {
-          "path": "scripts/tts/setup_support.py",
-          "symbols": [
-            "download_file",
-            "free_bytes"
-          ]
-        },
-        {
-          "path": "scripts/tts/optional_setup.py",
-          "symbols": [
-            "_qwen_model_units",
-            "_qwen_engine_unit"
-          ]
-        },
-        {
-          "path": "scripts/tts/optional_setup_acquire.py",
-          "symbols": [
-            "RealAcquirer._acquire_qwen"
-          ]
-        }
-      ],
-      "contracts": [
-        "Nothing downloads until a button is pressed and the confirmation, which states the engine, each model, shared files, total download and disk space, is answered Yes.",
-        "CustomVoice (two presets) and Base (six clones) install independently; 'Install Both' fetches the files they share once; installed parts are not offered again.",
-        "Every file is accepted only when its size and SHA-256 match the manifest; an interrupted download resumes from its .part with a Range request.",
-        "Cancel keeps what completed and the next install fetches only the rest; a model is never reported installed half-way; too little disk space is refused before anything is downloaded.",
-        "While an install runs the other actions and Close are disabled; closing the window cancels the work first and closes once it has stopped."
-      ],
-      "selection": [
-        "files/tests/test_qwen3_install_ui.py",
-        "files/tests/test_qwen3_setup.py",
-        "files/tests/test_qwen3_gui.py",
-        "files/tests/test_optional_setup_acquisition.py",
-        "files/tests/test_setup_support.py"
-      ],
-      "journeys": [],
-      "verification": {
-        "all_of": [
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_install_ui.py::test_pressing_install_asks_first_with_the_sizes_and_declining_starts_nothing"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_install_ui.py::test_confirming_starts_exactly_the_chosen_components_and_locks_the_other_actions"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_install_ui.py::test_closing_while_running_stops_the_work_first_and_closes_once_it_has_stopped"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_setup.py::test_a_first_time_install_of_both_builds_everything_in_order_and_checks_each_model_loads"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_setup.py::test_a_cancelled_install_keeps_what_is_done_and_the_next_one_finishes_only_the_rest"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_setup.py::test_too_little_disk_space_is_refused_before_anything_is_downloaded"
-          }
-        ]
-      },
-      "exceptions": []
-    },
-    {
-      "id": "ACT.TTS.SETUP.QWEN3-REPAIR",
-      "tool": "tts-audiobook",
-      "title": "Check and repair the Qwen3 voices",
-      "release_required": true,
-      "applicability": {
-        "platforms": [
-          "windows"
-        ]
-      },
-      "source": [
-        {
-          "path": "scripts/tts/qwen3_setup.py",
-          "symbols": [
-            "analyze_repair",
-            "describe_repair",
-            "repair",
-            "RepairPlan",
-            "verify"
-          ]
-        },
-        {
-          "path": "scripts/tts/qwen3_install_ui.py",
-          "symbols": [
-            "SetupSession.start_analysis",
-            "SetupSession.start_repair",
-            "installed_or_partial_components"
-          ]
-        }
-      ],
-      "contracts": [
-        "Check and repair first runs a read-only full check (engine start-up probe and the SHA-256 of every installed file; since v0.8.2 Phase 5A also every installed engine package file against its RECORD) and changes nothing.",
-        "What is wrong and what fixing it would download is shown and acted on only after Yes; No changes nothing; a clean check says so and asks nothing.",
-        "Repair re-fetches only the files that fail and rebuilds an engine that will not start, removing only the app's own engine folder (.venv-engines/qwen3 since v0.8.2 Phase 5A); a new engine whose install did not finish is finished by the repair while the earlier engine stays in use.",
-        "A folder that cannot be shown to be the app's own environment is never deleted."
-      ],
-      "selection": [
-        "files/tests/test_qwen3_install_ui.py",
-        "files/tests/test_qwen3_setup.py"
-      ],
-      "journeys": [],
-      "verification": {
-        "all_of": [
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_install_ui.py::test_check_and_repair_checks_first_shows_what_a_repair_would_download_and_acts_only_on_a_yes"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_install_ui.py::test_declining_the_repair_changes_nothing"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_setup.py::test_the_analysis_is_read_only_probes_the_engine_and_lists_exactly_what_is_wrong"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_setup.py::test_repair_refetches_a_corrupt_model_file_and_nothing_else"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_setup.py::test_an_engine_that_will_not_start_is_rebuilt_even_though_every_record_looks_intact"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_setup.py::test_repair_refuses_to_delete_a_folder_that_is_not_the_apps_environment"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_setup.py::test_the_read_only_check_finds_a_damaged_engine_package_the_probe_does_not_import"
-          }
-        ]
-      },
-      "exceptions": []
-    },
-    {
       "id": "ACT.TTS.SETUP.KOKORO-ENVIRONMENT",
       "tool": "tts-audiobook",
       "title": "Kokoro engine environment",
@@ -6161,350 +5627,6 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_chatterbox_env.py::test_its_own_depth_rule_is_stricter_than_the_app_s_and_spares_a_ready_environment"
-          }
-        ]
-      },
-      "exceptions": []
-    },
-    {
-      "id": "ACT.TTS.SETUP.QWEN3-ENVIRONMENT",
-      "tool": "tts-audiobook",
-      "title": "Qwen3 engine environment",
-      "release_required": true,
-      "applicability": {
-        "platforms": [
-          "windows"
-        ]
-      },
-      "source": [
-        {
-          "path": "scripts/tts/qwen3_setup.py",
-          "symbols": [
-            "install_environment",
-            "_install_uv_environment",
-            "_uv_preconditions",
-            "_retire_nested",
-            "check_python",
-            "safe_to_remove_environment",
-            "probe_environment",
-            "installer_environment"
-          ]
-        },
-        {
-          "path": "scripts/tts/setup_support.py",
-          "symbols": [
-            "run_command",
-            "_follow_led_command",
-            "_command_finished"
-          ]
-        },
-        {
-          "path": "scripts/tts/qwen3_wheels.py",
-          "symbols": [
-            "UNSIZED_BYTES",
-            "total_bytes",
-            "earlier_store",
-            "discard_earlier_store"
-          ]
-        },
-        {
-          "path": "scripts/tts/qwen3_runtime.py",
-          "symbols": [
-            "venv_dir",
-            "engine_venv_dir",
-            "nested_venv_dir",
-            "legacy_venv_dir",
-            "earlier_venv_dir",
-            "is_canonical",
-            "environment_status",
-            "_engine_status",
-            "engine_identity_problem",
-            "unfinished_engine_install",
-            "environment_location_problem",
-            "nested_assessment",
-            "write_environment_state",
-            "record_environment_stage"
-          ]
-        },
-        {
-          "path": "scripts/tts/qwen3_worker.py",
-          "symbols": [
-            "run_probe"
-          ]
-        },
-        {
-          "path": "scripts/shared/engine_env.py",
-          "symbols": [
-            "definition",
-            "project_dir",
-            "env_dir",
-            "env_python",
-            "check",
-            "lock_identity",
-            "venv_command",
-            "sync_command",
-            "environment",
-            "offline_miss",
-            "identity_problem",
-            "record_damage",
-            "receipt_path",
-            "read_receipt",
-            "invalidate_receipt",
-            "write_receipt",
-            "receipt_problem",
-            "set_aside_dir",
-            "retire",
-            "read_receipt",
-            "parse_receipt",
-            "receipt_problem",
-            "receipt_payload_problem"
-          ]
-        }
-      ],
-      "contracts": [
-        "v0.8.2 Phase 5A: a new or rebuilt engine is built at .venv-engines/qwen3 by uv -- uv venv on this copy's managed CPython 3.12.15, then uv sync --locked --no-dev --no-cache --compile-bytecode --link-mode copy of scripts/tts/engines/qwen3/uv.lock -- never from the app's own interpreter and never inside .venv; CustomVoice and Base share this one environment.",
-        "The lock installs exactly the 89 artifacts v0.8.1 reviewed (pinned by count and digest in files/tests/test_dependency_locks.py since v0.8.2 Phase 6 retired the parity references scripts/qwen3-requirements.txt and scripts/qwen3-artifacts.json; the download shown before an install is read from the lock, with the three sizes it cannot state named in qwen3_wheels.UNSIZED_BYTES, and an earlier engine is still judged by the v0.8.1 requirement identity, qwen3_runtime.V081_REQUIREMENTS_SHA256): torch and torchaudio 2.10.0+cu128 only from the explicit CUDA 12.8 index, sox as ACT's commit-pinned derivative wheel, Windows x64 only, nothing built from source, no other index.",
-        "No Qwen3 package cache is kept: a failed or cancelled install keeps no packages and the next one downloads them again; the download stated before an install is every reviewed wheel. The wheel store of v0.7.0-v0.8.1 is removed after a successful install, only when its record shows it is this app's.",
-        "The engine is in use only once installed to the end: created, synced, every installed file checked against its RECORD, the worker's probe passed, then the receipt (lock, interpreter, profile) and last the install record. It is ready only with that record, as this copy's own uv-built environment on the managed CPython at its own place through no link, for the current lock, with a current receipt; otherwise the status says to repair.",
-        "An engine of an earlier version (.venv/engines/qwen3 from v0.7.0-v0.8.1, or .venv-qwen3) keeps working unchanged until the new one is installed to the end; a new install that was interrupted or failed never takes over, and a repair finishes it. Then the nested engine is moved whole to files/runtime-data/qwen3/set-aside/ beside a note (never deleted; left in place while a file in it is in use); .venv-qwen3 is never moved or deleted.",
-        "Only a create or remove the app recorded as interrupted is cleared by the next install; an engine folder no record vouches for is left as it is until Check and repair rebuilds it, and nothing is ever created or deleted through a link.",
-        "The worker's probe imports the name every conversion imports (Qwen3TTSModel from qwen_tts), so a package folder that lost its own files -- which Python still imports as an empty namespace -- fails the check and 'Check and repair' rebuilds the engine instead of answering that nothing needs repair",
-        "POSIX (v0.8.x P5-C): every installer command run_command starts (pip, an engine probe) is followed to its own exit and reaped only after its process group has been ended, so a helper it left behind ends with it and one holding its output open cannot keep the install waiting; Cancel ends the whole group at once; a group not proved or not confirmed ended is a SetupError, never a success or a clean Cancel. Windows keeps its Job Object path unchanged",
-        "A receipt's validity is one rule applied to its bytes (v0.8.2 Phase 9B-1U): engine_env.parse_receipt (UTF-8 JSON, this schema, this engine) and receipt_payload_problem (this lock, uv, profile and interpreter) are read_receipt's and receipt_problem's own rules separated from the reading, so a receipt read another way is judged by exactly the same rule; read_receipt and receipt_problem compose them and answer as before."
-      ],
-      "selection": [
-        "files/tests/test_qwen3_setup.py",
-        "files/tests/test_release_installer.py",
-        "files/tests/test_qwen3_runtime.py",
-        "files/tests/test_qwen3_environment_layout.py",
-        "files/tests/test_qwen3_nested_adoption.py",
-        "files/tests/test_qwen3_worker.py",
-        "files/tests/test_normal_exit_group_retirement.py",
-        "files/tests/test_engine_env.py",
-        "files/tests/test_qwen3_uv_project.py",
-        "files/tests/test_dependency_locks.py",
-        "files/tests/test_record_access.py",
-        "files/tests/test_setup_support.py",
-        "files/tests/test_venv_layout_nested.py"
-      ],
-      "journeys": [],
-      "verification": {
-        "all_of": [
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_setup.py::test_a_rebuild_on_a_legacy_only_copy_builds_the_canonical_engine_and_never_touches_the_legacy_one"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_dependency_locks.py::test_each_lock_installs_exactly_its_qualified_set[qwen3-win32]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_worker.py::test_probe_reports_a_package_that_lost_its_own_files_as_an_import_failure"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_normal_exit_group_retirement.py::test_windows_run_command_keeps_its_job_object_path"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_setup.py::test_the_environment_install_runs_uv_venv_then_a_locked_sync_then_a_probe_and_records_it"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_uv_project.py::test_every_locked_version_is_exactly_its_own_constraint"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_uv_project.py::test_what_installs_on_windows_is_a_wheel_of_every_package_by_its_exact_hash"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_uv_project.py::test_torch_and_torchaudio_come_only_from_the_explicit_cuda_12_8_index"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_uv_project.py::test_sox_is_act_s_commit_pinned_derivative_wheel"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_runtime.py::test_the_uv_engine_is_ready_only_installed_to_the_end_on_the_managed_python_for_this_lock"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_runtime.py::test_environment_ready_only_with_interpreter_a_live_base_python_a_probe_and_matching_requirements[nested]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_setup.py::test_a_new_engine_beside_an_earlier_nested_one_is_built_without_touching_it_and_retires_it_whole_once_proved"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_setup.py::test_a_failed_new_engine_leaves_the_earlier_working_one_in_use_and_unchanged"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_setup.py::test_cancelling_during_the_sync_leaves_the_install_incomplete_and_the_next_one_syncs_it_again"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_nested_adoption.py::test_an_engine_folder_the_app_cannot_vouch_for_is_left_alone_until_a_repair_rebuilds_it"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_env.py::test_the_receipt_vouches_only_for_the_lock_and_python_it_was_written_for"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_env.py::test_retiring_an_earlier_environment_moves_it_whole_beside_a_note_and_deletes_nothing"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_engine_env.py::test_a_folder_that_cannot_be_moved_stays_exactly_where_it_was"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_release_installer.py::test_the_earlier_wheel_store_is_given_back_only_when_it_is_this_apps"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_uv_project.py::test_the_download_size_shown_before_an_install_is_every_locked_wheel"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_uv_project.py::test_an_earlier_engine_is_still_judged_by_the_v0_8_1_pins_identity"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_record_access.py::test_the_receipt_rules_are_the_same_for_a_path_read_and_for_bytes_read_another_way[valid]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_record_access.py::test_the_receipt_rules_are_the_same_for_a_path_read_and_for_bytes_read_another_way[another-schema]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_record_access.py::test_the_receipt_rules_are_the_same_for_a_path_read_and_for_bytes_read_another_way[another-engine]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_record_access.py::test_the_receipt_rules_are_the_same_for_a_path_read_and_for_bytes_read_another_way[not-an-object]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_record_access.py::test_the_receipt_rules_are_the_same_for_a_path_read_and_for_bytes_read_another_way[malformed]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_record_access.py::test_the_receipt_rules_are_the_same_for_a_path_read_and_for_bytes_read_another_way[not-utf8]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_record_access.py::test_the_receipt_rules_are_the_same_for_a_path_read_and_for_bytes_read_another_way[bom]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_record_access.py::test_the_receipt_rules_are_the_same_for_a_path_read_and_for_bytes_read_another_way[absent]"
-          }
-        ]
-      },
-      "exceptions": []
-    },
-    {
-      "id": "ACT.TTS.SETUP.QWEN3-CLONE",
-      "tool": "tts-audiobook",
-      "title": "Developer tools: Qwen3 reference transcripts",
-      "release_required": false,
-      "applicability": {
-        "platforms": [
-          "windows"
-        ]
-      },
-      "source": [
-        {
-          "path": "scripts/tts/qwen3_clone_setup.py",
-          "symbols": [
-            "rows",
-            "install_recognizer",
-            "drafting_problem",
-            "create_drafts",
-            "approve",
-            "select_for_narration",
-            "return_to_shipped",
-            "selected_voice_ids",
-            "require_developer_mode",
-            "write_store"
-          ]
-        },
-        {
-          "path": "scripts/tts/qwen3_clone_setup_ui.py",
-          "symbols": [
-            "build_dialog",
-            "run_dialog",
-            "TranscriptSession",
-            "WinsoundPlayer",
-            "default_player"
-          ]
-        },
-        {
-          "path": "scripts/tts/qwen3_install_ui.py",
-          "symbols": [
-            "build_dialog"
-          ]
-        },
-        {
-          "path": "scripts/tts/qwen3_worker.py",
-          "symbols": [
-            "run_transcribe"
-          ]
-        },
-        {
-          "path": "scripts/tts/qwen3_runtime.py",
-          "symbols": [
-            "developer_mode",
-            "require_developer_mode",
-            "read_override_selection",
-            "transcriber_status"
-          ]
-        }
-      ],
-      "contracts": [
-        "In normal mode (the shipped developer_mode = false) the button is never created, the dialog cannot be built and every step refuses when called directly.",
-        "The speech recognizer is downloaded only after a confirmation that states its size; drafts are made locally from verified copies of the recordings and saved unapproved.",
-        "Approval needs the 'I listened' tick and non-empty text and is bound to the recording's SHA-256; a draft is never an approval.",
-        "Narration keeps using the shipped bundle unless the developer confirms a per-voice selection; 'Use the shipped texts' removes it."
-      ],
-      "selection": [
-        "files/tests/test_qwen3_clone_setup.py",
-        "files/tests/test_developer_mode.py",
-        "files/tests/test_qwen3_transcript_review.py"
-      ],
-      "journeys": [],
-      "verification": {
-        "all_of": [
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_developer_mode.py::test_normal_mode_the_install_dialog_has_no_transcript_tools"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_developer_mode.py::test_normal_mode_the_reference_transcript_dialog_cannot_be_built"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_clone_setup.py::test_installing_the_recognizer_asks_first_with_the_size"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_clone_setup.py::test_drafts_are_made_from_verified_copies_saved_unapproved_and_the_job_folder_is_removed"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_clone_setup.py::test_approving_in_the_dialog_needs_the_tick_and_then_records_it_locally"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_developer_mode.py::test_the_dialog_selects_only_after_confirming_and_keeps_unsaved_edits"
           }
         ]
       },
@@ -6959,8 +6081,8 @@
         }
       ],
       "contracts": [
-        "For each of the five components (Kokoro, Chatterbox Turbo, Qwen3 CustomVoice, Qwen3 Base and, since v0.8.0, OmniVoice) the plan states one readiness: ready, missing, damaged, unsupported, busy, bad bundle or unverified; only missing (install) and damaged (repair) plan any acquisition, and an OmniVoice environment found without a receipt is planned as a check-and-adopt that downloads nothing.",
-        "It lists what would be downloaded, reused, copied, occupied and needed as temporary space, counting shared Qwen3 files once, and says how each figure is known (manifest, approximate, at least, unknown).",
+        "For each of the three components (Kokoro, Chatterbox Turbo and, since v0.8.0, OmniVoice; the two Qwen3 components were removed in v0.9.0 P01-C) the plan states one readiness: ready, missing, damaged, unsupported, busy, bad bundle or unverified; only missing (install) and damaged (repair) plan any acquisition, and an OmniVoice environment found without a receipt is planned as a check-and-adopt that downloads nothing.",
+        "It lists what would be downloaded, reused, copied, occupied and needed as temporary space, counting a unit two components share once, and says how each figure is known (manifest, approximate, at least, unknown).",
         "Planning is read-only: it writes nothing into the installation and starts no process (except an optional bounded nvidia-smi query).",
         "The pre-venv estimate used by the first-run wizard is a manifest upper bound that proves nothing (every component unverified)."
       ],
@@ -7236,17 +6358,6 @@
           ]
         },
         {
-          "path": "scripts/tts/qwen3_runtime.py",
-          "symbols": [
-            "model_status",
-            "model_file_problems",
-            "model_bad_files",
-            "write_model_marker",
-            "safe_model_path",
-            "load_manifest"
-          ]
-        },
-        {
           "path": "scripts/tts/runtime_support.py",
           "symbols": [
             "check_relative_name"
@@ -7258,23 +6369,28 @@
             "read_bytes",
             "reading_through"
           ]
+        },
+        {
+          "path": "scripts/tts/setup_support.py",
+          "symbols": [
+            "download_file"
+          ]
         }
       ],
       "contracts": [
-        "Every Kokoro, Chatterbox and Qwen3 model file has a pinned identity (repository, commit, size, SHA-256); a file of another size or content is damaged, never 'maybe newer'.",
+        "Every Kokoro, Chatterbox and OmniVoice model file has a pinned identity (repository, commit, size, SHA-256); a file of another size or content is damaged, never 'maybe newer'.",
         "A verification record never vouches for bytes other than the pin: a changed file behind a valid record is hashed again and found damaged.",
         "Only the pinned commit's folder is looked at, so a moved upstream main cannot change what is reported; a linked cache is unverified and never acquired over.",
         "Files already verified are reused offline: a second install of an intact component downloads nothing and runs no pip.",
         "A served file that is not the pinned one is never installed and leaves nothing to resume.",
-        "The small records that vouch for what is installed -- engine receipts (engine_env.read_receipt), the Kokoro and Chatterbox model verification records (model_assets._record) and the Qwen3 models' markers (qwen3_runtime.model_status) -- are read through one read, shared.record_access.read_bytes (v0.8.2 Phase 9B-1U, Codex's 9B-1T finding C1): the ordinary read by path unless a caller supplies its own reader for a block (reading_through, a context variable restored when the block ends); inside the block only that reader is used and its refusal is the record's own unreadability (not ready), never followed by a path read. Production callers supply none, so the application reads them exactly as before."
+        "The small records that vouch for what is installed -- engine receipts (engine_env.read_receipt), the Kokoro and Chatterbox model verification records (model_assets._record) -- are read through one read, shared.record_access.read_bytes (v0.8.2 Phase 9B-1U, Codex's 9B-1T finding C1): the ordinary read by path unless a caller supplies its own reader for a block (reading_through, a context variable restored when the block ends); inside the block only that reader is used and its refusal is the record's own unreadability (not ready), never followed by a path read. Production callers supply none, so the application reads them exactly as before."
       ],
       "selection": [
         "files/tests/test_optional_setup_acquisition.py",
         "files/tests/test_optional_tts_setup.py",
-        "files/tests/test_qwen3_runtime.py",
-        "files/tests/test_qwen3_setup.py",
         "files/tests/test_record_access.py",
-        "files/tests/test_runtime_support.py"
+        "files/tests/test_runtime_support.py",
+        "files/tests/test_setup_support.py"
       ],
       "journeys": [],
       "verification": {
@@ -7298,10 +6414,6 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_optional_setup_acquisition.py::test_a_served_file_that_is_not_the_pinned_one_is_never_installed[wrong-bytes]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_qwen3_runtime.py::test_full_verification_catches_same_size_corruption_that_the_cheap_check_cannot"
           },
           {
             "kind": "behavior",
@@ -7366,7 +6478,7 @@
         "all_of": [
           {
             "kind": "behavior",
-            "test": "files/tests/test_chatterbox_evaluation.py::test_an_ordinary_run_covers_all_thirty_four_rows_split_by_backend"
+            "test": "files/tests/test_chatterbox_evaluation.py::test_an_ordinary_run_covers_all_twenty_six_rows_split_by_backend"
           },
           {
             "kind": "behavior",
@@ -7386,11 +6498,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_pattern_that_names_no_voice_fails_and_writes_nothing[--quality-suite-win32]"
+            "test": "files/tests/test_engine_policy.py::test_a_pattern_that_names_no_voice_fails_and_writes_nothing[--quality-suite-win32-no-such-voice]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_engine_policy.py::test_a_pattern_that_names_no_voice_fails_and_writes_nothing[--final-acceptance-win32]"
+            "test": "files/tests/test_engine_policy.py::test_a_pattern_that_names_no_voice_fails_and_writes_nothing[--final-acceptance-win32-no-such-voice]"
           },
           {
             "kind": "behavior",
@@ -22834,7 +21946,6 @@
             "_apply_settings",
             "load",
             "get_effective",
-            "developer_mode",
             "reload",
             "is_allowlisted_setting",
             "warning_summary",
@@ -22852,13 +21963,11 @@
       "contracts": [
         "The effective configuration is the code defaults, then each valid key from config.toml, then the one allowed settings override (the output folder).",
         "Each key is checked on its own: a missing or malformed config.toml, a bad value or an unreadable settings file falls back without stopping the app, and one bad key never discards a good one.",
-        "Problems are shown once per launch in one non-modal 'Configuration warnings' window with a plain summary and Continue (Escape also closes it); technical detail goes to the session log; reloading or opening Preferences does not repeat it.",
-        "Developer mode is read from config.toml only, as a real true/false value, when the app starts."
+        "Problems are shown once per launch in one non-modal 'Configuration warnings' window with a plain summary and Continue (Escape also closes it); technical detail goes to the session log; reloading or opening Preferences does not repeat it."
       ],
       "selection": [
         "files/tests/test_config.py",
-        "files/tests/test_preferences_ui.py",
-        "files/tests/test_developer_mode.py"
+        "files/tests/test_preferences_ui.py"
       ],
       "journeys": [],
       "verification": {
@@ -22889,7 +21998,19 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_developer_mode.py::test_only_a_genuine_toml_true_turns_it_on"
+            "test": "files/tests/test_config.py::test_an_old_developer_mode_entry_is_ignored_and_reported_like_any_unknown_entry"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_config.py::test_the_tracked_config_toml_no_longer_has_a_development_section"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_config.py::test_the_configuration_loader_never_reads_the_environment"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_config.py::test_loading_reloading_and_saving_preferences_never_write_config_toml"
           }
         ]
       },
@@ -23075,12 +22196,6 @@
           ]
         },
         {
-          "path": "scripts/tts/qwen3_install_ui.py",
-          "symbols": [
-            "build_dialog"
-          ]
-        },
-        {
           "path": "scripts/artwork/cover_resizer.py",
           "symbols": [
             "build_replacement_dialog"
@@ -23092,14 +22207,13 @@
         "A role colours only the text and the border. Its background is a neutral grey in every state (resting, hover, pressed, focused, selected, default and disabled), in Light and in Dark; nothing ever fills with red, green, yellow or blue.",
         "Role text meets 4.5:1 on its own background in every live state; a disabled button shows the neutral disabled text and border, never its role colour; a keyboard-focused button keeps its role border and shows the focus ring.",
         "A button keeps its role through a live Light/Dark switch, with no widget rebuilt.",
-        "The Install & Continue panel (the TTS dialog and the first-run voices step), the Qwen3 install and repair dialog, the Cleanup dialogs and the Cover replacement confirmation draw the same roles; the file Explorer and Finder dialogs, and the system message boxes, keep the operating system's own buttons.",
-        "A button the matrix does not list (the first-run wizard's own buttons, the long-path prompt, the Qwen3 reference-transcript tools, the sentence-data download Cancel) stays normal until it is classified."
+        "The Install & Continue panel (the TTS dialog and the first-run voices step), the Cleanup dialogs and the Cover replacement confirmation draw the same roles; the file Explorer and Finder dialogs, and the system message boxes, keep the operating system's own buttons.",
+        "A button the matrix does not list (the first-run wizard's own buttons, the long-path prompt, the sentence-data download Cancel) stays normal until it is classified."
       ],
       "selection": [
         "files/tests/test_button_roles.py",
         "files/tests/test_cover_appearance.py",
         "files/tests/test_cover_source_side.py",
-        "files/tests/test_developer_mode.py",
         "files/tests/test_m4b_converter_appearance.py",
         "files/tests/test_m4b_maker_appearance.py",
         "files/tests/test_m4b_metadata_appearance.py",
@@ -23112,7 +22226,7 @@
         "all_of": [
           {
             "kind": "behavior",
-            "test": "files/tests/test_button_roles.py::test_the_inventory_is_147_controls_with_appendix_a_counts_and_phase_6_s_one"
+            "test": "files/tests/test_button_roles.py::test_the_inventory_is_138_controls_with_appendix_a_counts_phase_6_s_one_and_no_qwen3"
           },
           {
             "kind": "behavior",
@@ -23257,10 +22371,6 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_omnivoice_setup.py::test_every_setup_panel_button_takes_its_approved_outline_role"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_developer_mode.py::test_every_qwen3_install_button_takes_its_approved_outline_role"
           },
           {
             "kind": "behavior",
@@ -24129,7 +23239,7 @@
         }
       ],
       "contracts": [
-        "The wizard offers five optional voice choices in a fixed order, Kokoro checked and Chatterbox, Qwen3 CustomVoice, Qwen3 Cloned Voices and OmniVoice (v0.8.0, last) unchecked; choosing is not consent and downloads nothing",
+        "The wizard offers three optional voice choices in a fixed order, Kokoro checked and Chatterbox and OmniVoice (v0.8.0, last) unchecked (the two Qwen3 choices were removed in v0.9.0 P01-C); choosing is not consent and downloads nothing",
         "Nothing is installed until Begin Setup is pressed; the base install then runs on one worker thread with a live log",
         "The base install is five steps (Python, environment, packages, FFmpeg, English sentence data) and starts no other process of its own; no voice model is downloaded",
         "A folder too deep for Windows is refused before anything is touched",
@@ -24811,7 +23921,6 @@
             "is_link",
             "assess_child",
             "base_identity",
-            "qwen3_layouts",
             "omnivoice_layouts"
           ]
         }
@@ -24826,17 +23935,15 @@
         "A .venv folder that is present but holds no Python interpreter is replaced like any environment that cannot run -- set aside, rebuilt, its engines carried home byte for byte -- by first-run setup and by the repair alike; it is never kept as it is, and it comes back whole when the rebuild fails",
         "Package damage in a uv environment on the exact managed Python is first repaired in place (the damaged distributions reinstalled from the repair cache, then RECORD and import proof); only if that does not make it whole is the environment rebuilt",
         "uv never syncs an environment it could recreate (and so delete a voice engine held in it): anything else is rebuilt through the set-aside transaction, which carries .venv/engines across byte for byte",
-        "v0.8.2 Phase 5A: the independent engine environments beside .venv (.venv-engines; Qwen3) are outside every repair and are never touched by it; a Qwen3 install and a repair of the app's environment still refuse each other, whichever starts first, and a half-made engine an interrupted install left beside .venv is redone by the next install.",
+        "v0.8.2 Phase 5A: the independent engine environments beside .venv (.venv-engines: Kokoro, Chatterbox Turbo, OmniVoice) are outside every repair and are never touched by it; an optional install and a repair of the app's environment still refuse each other, whichever starts first (the install holds setup.lock, which the repair's lease takes first).",
         "Before a repair replaces an environment an earlier version built, a Kokoro or Chatterbox Turbo it still carries is moved to its own environment from the files kept on this computer, before the environment lease is taken (v0.8.2 Phase 6: a v0.8.1 pip-built .venv is repaired before the launch path runs); a move that cannot be made now never stops the repair"
       ],
       "selection": [
         "files/tests/test_omnivoice_layout.py",
-        "files/tests/test_qwen3_lifecycle_locks.py",
         "files/tests/test_setup_help_text.py",
         "files/tests/test_uv_provisioning.py",
         "files/tests/test_venv_integrity.py",
         "files/tests/test_venv_recovery.py",
-        "files/tests/test_qwen3_nested_adoption.py",
         "files/tests/test_engine_lease_locks.py",
         "files/tests/test_venv_layout_nested.py"
       ],
@@ -24989,15 +24096,15 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_nested_adoption.py::test_install_first_a_repair_refuses_until_the_engine_exists_at_its_final_path"
+            "test": "files/tests/test_venv_recovery.py::test_a_repair_refuses_while_an_engine_of_this_copy_is_in_use[install-being installed or repaired]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_nested_adoption.py::test_repair_first_a_new_install_refuses_and_nothing_is_created_under_the_parent_being_replaced[parent set aside]"
+            "test": "files/tests/test_venv_recovery.py::test_the_lease_is_held_for_the_whole_replacement_and_refuses_every_newcomer"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_nested_adoption.py::test_an_installer_that_dies_mid_creation_frees_the_repair_and_its_leftover_is_redone"
+            "test": "files/tests/test_venv_recovery.py::test_a_killed_holder_does_not_block_the_next_repair"
           },
           {
             "kind": "behavior",
@@ -25051,7 +24158,7 @@
       "contracts": [
         "The button asks for confirmation first; declining changes nothing",
         "Confirming writes one repair-request file inside .venv and removes nothing; the running app and any conversion in it are left alone",
-        "The next start reads the request as 'repair-requested' and rebuilds through the ordinary repair route, keeping the Qwen3 engine",
+        "The next start reads the request as 'repair-requested' and rebuilds through the ordinary repair route, keeping any engine held in .venv",
         "If the request cannot be written the status line says so and tells the person to restart with Setup_and_Run"
       ],
       "selection": [
@@ -26464,7 +25571,7 @@
     {
       "id": "ACT.SETUP.ENGINE-LEASE",
       "tool": "setup",
-      "title": "Engine lease: environment changes never race a Qwen3 or OmniVoice install, conversion or worker",
+      "title": "Engine lease: environment changes never race an install or an OmniVoice conversion or worker",
       "release_required": true,
       "applicability": {
         "platforms": [
@@ -26492,33 +25599,42 @@
         {
           "path": "scripts/shared/bootstrap.py",
           "symbols": [
-            "_take_engine_lease",
-            "_qwen3_lock_dir"
+            "_take_engine_lease"
+          ]
+        },
+        {
+          "path": "scripts/tts/setup_support.py",
+          "symbols": [
+            "InstallLock",
+            "InstallLock.acquire",
+            "InstallLock.release"
           ]
         }
       ],
       "contracts": [
-        "Before setup recovery or an environment repair changes .venv, every lock of both held engines is taken in one order -- Qwen3's setup, inference and engine locks, then OmniVoice's inference and engine locks -- or none",
+        "Before setup recovery or an environment repair changes .venv, the common setup.lock every install takes (still in files/runtime-data/qwen3/ until P01-E) and then OmniVoice's inference and engine locks are taken in one order, or none (v0.9.0 P01-C dropped the removed Qwen3 engine's own inference and engine locks)",
         "A busy lock is an immediate refusal that changes nothing and says what is running; setup.lock, which every optional install holds, names no engine; locks that cannot even be checked are a refusal too",
         "The lease is held through the whole replacement, including a rollback, and released in reverse order even when the work raises",
-        "A holder that dies releases its locks; another copy's machine-wide GPU guard does not block this copy"
+        "A holder that dies releases its locks; another copy's machine-wide GPU guard does not block this copy",
+        "An install (setup_support.InstallLock) takes the process lock and the common setup.lock only; the removed Qwen3 engine's own inference.lock and engine.lock, even held by another process, refuse neither the lease nor an install (v0.9.0 P01-C)"
       ],
       "selection": [
-        "files/tests/test_qwen3_lifecycle_locks.py",
         "files/tests/test_cleanup_engine_lease.py",
         "files/tests/test_omnivoice_layout.py",
-        "files/tests/test_engine_lease_locks.py"
+        "files/tests/test_engine_lease_locks.py",
+        "files/tests/test_venv_recovery.py",
+        "files/tests/test_setup_support.py"
       ],
       "journeys": [],
       "verification": {
         "all_of": [
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_lifecycle_locks.py::test_a_repair_refuses_while_the_held_engine_is_in_use[conversion-conversion]"
+            "test": "files/tests/test_venv_recovery.py::test_a_repair_refuses_while_an_engine_of_this_copy_is_in_use[omnivoice-conversion-conversion]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_lifecycle_locks.py::test_the_lease_is_held_through_a_rollback_too"
+            "test": "files/tests/test_venv_recovery.py::test_the_lease_is_held_through_a_rollback_too"
           },
           {
             "kind": "behavior",
@@ -26526,15 +25642,23 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_lifecycle_locks.py::test_a_holder_that_dies_releases_every_lock"
+            "test": "files/tests/test_engine_lease_locks.py::test_a_holder_that_dies_releases_every_lock"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_lifecycle_locks.py::test_the_machine_guard_of_another_copy_does_not_block_this_copy_s_repair"
+            "test": "files/tests/test_cleanup_engine_lease.py::test_another_copy_s_gpu_guard_does_not_stop_this_copy_s_cleanup"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_the_lease_is_qwen3_s_three_locks_then_omnivoice_s_two_all_or_none"
+            "test": "files/tests/test_engine_lease_locks.py::test_the_environment_lease_is_the_install_lock_then_omnivoice_s_two"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_lease_locks.py::test_the_old_qwen3_engine_locks_no_longer_refuse_the_lease_or_an_install"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_omnivoice_layout.py::test_the_lease_is_the_common_setup_lock_then_omnivoice_s_two_all_or_none"
           },
           {
             "kind": "behavior",
@@ -26746,7 +25870,7 @@
       "contracts": [
         "Every target is re-derived from its fixed asset id and re-checked for containment, protection, type and links immediately before removal",
         "A target swapped for a link is refused; a link inside a target is removed as a link and never followed",
-        "A .venv holding a separately installed voice engine is refused and not offered; items a Qwen3 or OmniVoice user can reach are removed only under the lease of both engines",
+        "A .venv holding a separately installed voice engine is refused and not offered; items an install or an OmniVoice user can reach are removed only under the environment lease",
         "Nothing is removed if the requesting app does not exit in time, and the request is consumed before the first deletion so it can never run twice",
         "The helper never runs on a virtual environment or on any interpreter inside the app folder except the app's own base Python, which no cleanup target contains"
       ],
@@ -26788,7 +25912,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_cleanup_engine_lease.py::test_a_busy_engine_of_this_copy_leaves_the_item_whole_and_says_why[conversion-virtual_environment]"
+            "test": "files/tests/test_cleanup_engine_lease.py::test_a_busy_engine_of_this_copy_leaves_the_item_whole_and_says_why[omnivoice-conversion-virtual_environment]"
           },
           {
             "kind": "native",
@@ -26831,19 +25955,17 @@
             "rename_no_replace",
             "_claim_extraction_path",
             "uncommitted_changes",
-            "_refuse_developer_mode",
             "ReleaseError"
           ]
         }
       ],
       "contracts": [
-        "The archive holds only the platform launcher, README.md, config.toml, LICENSE (the complete, unmodified GNU GPL v3 text), pyproject.toml and uv.lock (the base project uv syncs, byte for byte), the commit's scripts/ tree and exactly the 18 named reference WAVs from files/Cloned-Voice-Uploads (six per cloned engine, each in its own engine folder)",
+        "The archive holds only the platform launcher, README.md, config.toml, LICENSE (the complete, unmodified GNU GPL v3 text), pyproject.toml and uv.lock (the base project uv syncs, byte for byte), the commit's scripts/ tree and exactly the 12 named reference WAVs from files/Cloned-Voice-Uploads (six per cloned engine, each in its own engine folder)",
         "Developer-only entry points, the verification gate, development trees, environments, caches and runtime data never ship",
-        "The packaged and committed config.toml ship [development] developer_mode = false, checked again in the finished archive",
         "A build refuses uncommitted changes in the packaged scope, checks every member of each finished archive against the commit, and publishes nothing but a complete candidate folder",
         "The ordinary build produces the Windows and macOS archives (one shared source since v0.8.1)",
         "Every root file the packager names must be tracked by git; an untracked or missing LICENSE refuses the build, and the shipped LICENSE is the canonical GPL-3.0 text byte for byte (SHA-256 pinned)",
-        "v0.8.2 Phase 5A: each engine's own uv project (Qwen3: scripts/tts/engines/qwen3/pyproject.toml and uv.lock; since Phase 5B also OmniVoice's, scripts/tts/engines/omnivoice/, beside its model-integrity manifest) ships byte for byte; a missing or untracked one refuses the build; .venv-engines and every engine environment never ship.",
+        "v0.8.2 Phase 5A: each engine's own uv project (OmniVoice's since Phase 5B, scripts/tts/engines/omnivoice/, beside its model-integrity manifest) ships byte for byte; a missing or untracked one refuses the build; .venv-engines and every engine environment never ship.",
         "v0.8.2 Phase 7: one exact commit, resolved once, is packaged: every member is that commit's Git blob, never a working-tree file, time or mode, so a CRLF checkout and an LF checkout package the same bytes; the one transformation is the checkout form .gitattributes declares for batch files (*.bat, *.cmd text eol=crlf), and a commit whose .gitattributes stops declaring it is refused",
         "v0.8.2 Phase 7: archives are deterministic: fixed member order (root files, launcher, references, then scripts/ in Git's order), one fixed timestamp (1980-02-01), Unix modes 0755 for the launchers and Git-executable files and 0644 otherwise, DEFLATE level 9, UTF-8 names, no directory entries, extra fields or comment; the same commit on the same Python and zlib gives byte-identical archives, and a commit that changes nothing packaged gives the same bytes",
         "v0.8.2 Phase 7: a committed link, submodule, unsafe, traversing, reserved or case-colliding member name, a missing required file, lock or version, and anything committed under scripts/ that must never ship (environments, bytecode, binaries, nested archives, folder metadata) stop the build; untracked files never ship and never stop it",
@@ -26854,8 +25976,7 @@
         "v0.8.2 Phase 7 (macOS, planning review finding B): members are compared component by component as a case-insensitive, Unicode-normalising file system sees them: a file where another member needs a folder of the same name, and one folder spelled two ways, stop the build like the same file twice"
       ],
       "selection": [
-        "files/tests/test_release_packaging.py",
-        "files/tests/test_developer_mode.py"
+        "files/tests/test_release_packaging.py"
       ],
       "journeys": [],
       "verification": {
@@ -26878,7 +25999,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_release_packaging.py::test_the_finished_archive_is_checked_for_developer_mode_false_too"
+            "test": "files/tests/test_release_packaging.py::test_the_committed_config_toml_ships_byte_for_byte"
           },
           {
             "kind": "behavior",
@@ -27284,19 +26405,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_verification_gate_contract.py::test_phase_8_gate_routes_an_inert_runners_blocked_verdict[engines-without-the-application]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_verification_gate_contract.py::test_phase_8_gate_routes_an_inert_runners_blocked_verdict[fresh-windows-without-its-grant]"
-          },
-          {
-            "kind": "behavior",
             "test": "files/tests/test_verification_gate_contract.py::test_phase_8_gate_routes_an_inert_runners_blocked_verdict[edge-without-the-application]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_verification_gate_contract.py::test_phase_8_gate_routes_an_inert_runners_blocked_verdict[fresh-windows-without-the-application]"
           },
           {
             "kind": "behavior",
@@ -28321,7 +27430,7 @@
         "Nothing is removed without the person's Yes to that list; with nothing to offer nothing is asked",
         "The earlier interpreter is offered only when no environment of this copy names it in pyvenv.cfg (the app's .venv, an earlier engine still in use, a new engine, a repair's set-aside and the engines it holds), or only the retired engines being removed with it do; it is removed last and re-checked first",
         "An environment folder or pyvenv.cfg that cannot be read, or one that names no home, keeps the earlier interpreter and the question says which: an incomplete inventory is never proof that nothing runs on it (v0.8.2 Phase 6 macOS acceptance, planning review finding A); everything unrelated stays offered",
-        "Removal holds the copy's environment lease and surveys again under it: an install, a repair or a Qwen3/OmniVoice conversion refuses it and nothing is removed; only what is still offered then is removed",
+        "Removal holds the copy's environment lease and surveys again under it: an install, a repair or an OmniVoice conversion refuses it and nothing is removed; only what is still offered then is removed",
         "Nothing that is, or is reached through, a link is offered or followed, nor anything holding a junction or a link to a folder; off Windows a Python layout's own file links (a Mac interpreter's bin/python3 -> python3.12, an environment's bin/python) are removed as names, never followed, and a failed removal never changes what a link points at; a set-aside the app did not make, models, voices, settings, outputs and audio are never candidates"
       ],
       "selection": [
@@ -28487,14 +27596,6 @@
       "binding:scripts/tts/epub2tts_gui.py::TtsPanel._fetch_sentence_data::protocol:WM_DELETE_WINDOW": "ACT.TTS.SENTENCE-DATA",
       "binding:scripts/tts/epub2tts_gui.py::_default_install_dialog::protocol:WM_DELETE_WINDOW": "ACT.TTS.INSTALL-AND-CONTINUE",
       "binding:scripts/tts/epub2tts_gui.py::main::protocol:WM_DELETE_WINDOW": "ACT.TTS.CLOSE",
-      "binding:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::bind:<Configure>": "ACT.TTS.SETUP.QWEN3-CLONE",
-      "binding:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::bind:<Escape>": "ACT.TTS.SETUP.QWEN3-CLONE",
-      "binding:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::bind:<MouseWheel>": "ACT.TTS.SETUP.QWEN3-CLONE",
-      "binding:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::bind:<MouseWheel>#2": "ACT.TTS.SETUP.QWEN3-CLONE",
-      "binding:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::bind:ui_theme.TOUCHPAD_SCROLL": "ACT.TTS.SETUP.QWEN3-CLONE",
-      "binding:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::protocol:WM_DELETE_WINDOW": "ACT.TTS.SETUP.QWEN3-CLONE",
-      "binding:scripts/tts/qwen3_install_ui.py::build_dialog::bind:<Escape>": "ACT.TTS.SETUP.QWEN3",
-      "binding:scripts/tts/qwen3_install_ui.py::build_dialog::protocol:WM_DELETE_WINDOW": "ACT.TTS.SETUP.QWEN3",
       "dialog:scripts/artwork/cover_resizer.py::CoverResizerUI._adopt::messagebox.showerror:Resize not started": "ACT.COVER.PREPARATION",
       "dialog:scripts/artwork/cover_resizer.py::CoverResizerUI._choose_files::filedialog.askopenfilenames:Select cover images": "ACT.COVER.IMPORT",
       "dialog:scripts/artwork/cover_resizer.py::CoverResizerUI._choose_folder::filedialog.askdirectory:Select a folder of cover images": "ACT.COVER.IMPORT",
@@ -28581,7 +27682,6 @@
       "dialog:scripts/tts/epub2tts_gui.py::TtsPanel._sentence_data_ready_or_installed::messagebox.showwarning:Sentence data not installed": "ACT.TTS.SENTENCE-DATA",
       "dialog:scripts/tts/epub2tts_gui.py::TtsPanel._start_frozen::messagebox.showerror:Conversion not started": "ACT.TTS.PREPARATION",
       "dialog:scripts/tts/epub2tts_gui.py::TtsPanel.open_output_folder::messagebox.showerror:Output folder": "ACT.TTS.OUTPUT-FOLDER",
-      "dialog:scripts/tts/epub2tts_gui.py::TtsPanel.open_qwen3_setup::messagebox.showinfo:Conversion in progress": "ACT.TTS.SETUP.QWEN3",
       "dialog:scripts/tts/epub2tts_gui.py::TtsPanel.retry_failed::messagebox.showerror:Retry not started": "ACT.TTS.RETRY",
       "dialog:scripts/tts/epub2tts_gui.py::TtsPanel.retry_failed::messagebox.showwarning:Voice unavailable": "ACT.TTS.ENGINE-POLICY",
       "dialog:scripts/tts/epub2tts_gui.py::TtsPanel.run_job::messagebox.showwarning:Edge speech rate": "ACT.TTS.EDGE-RATE",
@@ -28590,8 +27690,6 @@
       "dialog:scripts/tts/epub2tts_gui.py::TtsPanel.run_job::messagebox.showwarning:Voice not recognised": "ACT.TTS.VOICE",
       "dialog:scripts/tts/epub2tts_gui.py::TtsPanel.run_job::messagebox.showwarning:Voice unavailable": "ACT.TTS.ENGINE-POLICY",
       "dialog:scripts/tts/epub2tts_gui.py::TtsPanel.run_job::messagebox.showwarning:Voice unavailable#2": "ACT.TTS.VOICE",
-      "dialog:scripts/tts/epub2tts_gui.py::TtsPanel.show_qwen3_details::messagebox.showinfo:QWEN3_DETAILS_TITLE": "ACT.TTS.LAYOUT",
-      "dialog:scripts/tts/qwen3_install_ui.py::_ask_yes_no::messagebox.askyesno:title": "ACT.TTS.SETUP.QWEN3",
       "tool:cover": "ACT.LAUNCHER.OPEN-TOOLS",
       "tool:m4b_converter": "ACT.LAUNCHER.OPEN-TOOLS",
       "tool:m4b_maker": "ACT.LAUNCHER.OPEN-TOOLS",
@@ -28729,10 +27827,8 @@
       "widget:scripts/shared/preferences_ui.py::PreferencesDialog._build_reset_section::Button:Reset Preferences…": "ACT.SHARED.PREFERENCES.RESET",
       "widget:scripts/shared/ui_theme.py::HoverText.show::Toplevel:@window": "ACT.METADATA.SOURCE-READBACK",
       "widget:scripts/tts/epub2tts_gui.py::TtsPanel.__init__::Button:Clear Log": "ACT.TTS.ACTIVITY-LOG",
-      "widget:scripts/tts/epub2tts_gui.py::TtsPanel.__init__::Button:Install / repair Qwen3 voices...": "ACT.TTS.SETUP.QWEN3",
       "widget:scripts/tts/epub2tts_gui.py::TtsPanel.__init__::Button:Open Output Folder": "ACT.TTS.OUTPUT-FOLDER",
       "widget:scripts/tts/epub2tts_gui.py::TtsPanel.__init__::Button:Start": "ACT.TTS.RUN",
-      "widget:scripts/tts/epub2tts_gui.py::TtsPanel.__init__::Button:text=QWEN3_DETAILS_LABEL": "ACT.TTS.LAYOUT",
       "widget:scripts/tts/epub2tts_gui.py::TtsPanel.__init__::Checkbutton:Overwrite existing outputs without asking": "ACT.TTS.PUBLICATION",
       "widget:scripts/tts/epub2tts_gui.py::TtsPanel.__init__::Checkbutton:Skip MP3s already in this run": "ACT.TTS.RESUME",
       "widget:scripts/tts/epub2tts_gui.py::TtsPanel.__init__::Combobox:var=self.bitrate_var": "ACT.TTS.BITRATE",
@@ -28743,27 +27839,7 @@
       "widget:scripts/tts/epub2tts_gui.py::TtsPanel.__init__::Spinbox:var=self.workers_var": "ACT.TTS.WORKERS",
       "widget:scripts/tts/epub2tts_gui.py::TtsPanel._fetch_sentence_data::Button:Cancel": "ACT.TTS.SENTENCE-DATA",
       "widget:scripts/tts/epub2tts_gui.py::TtsPanel._fetch_sentence_data::Toplevel:@top": "ACT.TTS.SENTENCE-DATA",
-      "widget:scripts/tts/epub2tts_gui.py::_default_install_dialog::Toplevel:@top": "ACT.TTS.INSTALL-AND-CONTINUE",
-      "widget:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::Button:2. Create drafts": "ACT.TTS.SETUP.QWEN3-CLONE",
-      "widget:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::Button:3. Approve ticked voices": "ACT.TTS.SETUP.QWEN3-CLONE",
-      "widget:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::Button:4. Narrate with my approved texts...": "ACT.TTS.SETUP.QWEN3-CLONE",
-      "widget:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::Button:Cancel": "ACT.TTS.SETUP.QWEN3-CLONE",
-      "widget:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::Button:Close": "ACT.TTS.SETUP.QWEN3-CLONE",
-      "widget:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::Button:Play recording": "ACT.TTS.SETUP.QWEN3-CLONE",
-      "widget:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::Button:Stop": "ACT.TTS.SETUP.QWEN3-CLONE",
-      "widget:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::Button:Use the shipped texts": "ACT.TTS.SETUP.QWEN3-CLONE",
-      "widget:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::Button:text=f'1. Install speech recognizer ({runtime_suppor~": "ACT.TTS.SETUP.QWEN3-CLONE",
-      "widget:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::Checkbutton:I listened to the whole recording and the text ~": "ACT.TTS.SETUP.QWEN3-CLONE",
-      "widget:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::Text:@text": "ACT.TTS.SETUP.QWEN3-CLONE",
-      "widget:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::Toplevel:@win": "ACT.TTS.SETUP.QWEN3-CLONE",
-      "widget:scripts/tts/qwen3_install_ui.py::build_dialog::Button:Cancel install": "ACT.TTS.SETUP.QWEN3",
-      "widget:scripts/tts/qwen3_install_ui.py::build_dialog::Button:Check and repair": "ACT.TTS.SETUP.QWEN3-REPAIR",
-      "widget:scripts/tts/qwen3_install_ui.py::build_dialog::Button:Close": "ACT.TTS.SETUP.QWEN3",
-      "widget:scripts/tts/qwen3_install_ui.py::build_dialog::Button:text=DEVELOPER_TOOLS_LABEL": "ACT.TTS.SETUP.QWEN3-CLONE",
-      "widget:scripts/tts/qwen3_install_ui.py::build_dialog::Button:text=labels['base']": "ACT.TTS.SETUP.QWEN3",
-      "widget:scripts/tts/qwen3_install_ui.py::build_dialog::Button:text=labels['both']": "ACT.TTS.SETUP.QWEN3",
-      "widget:scripts/tts/qwen3_install_ui.py::build_dialog::Button:text=labels['customvoice']": "ACT.TTS.SETUP.QWEN3",
-      "widget:scripts/tts/qwen3_install_ui.py::build_dialog::Toplevel:@win": "ACT.TTS.SETUP.QWEN3"
+      "widget:scripts/tts/epub2tts_gui.py::_default_install_dialog::Toplevel:@top": "ACT.TTS.INSTALL-AND-CONTINUE"
     },
     "live": {
       "cover": {
@@ -29022,8 +28098,6 @@
         "log.details_text": "ACT.SHARED.LOG-VIEW",
         "log.frame": "ACT.SHARED.LOG-VIEW",
         "log.summary_text": "ACT.SHARED.LOG-VIEW",
-        "qwen3_details_btn": "ACT.TTS.LAYOUT",
-        "qwen3_setup_btn": "ACT.TTS.SETUP.QWEN3",
         "spin_kokoro_speed": "ACT.TTS.ENGINE.KOKORO",
         "spin_workers": "ACT.TTS.WORKERS",
         "voice_combo": "ACT.TTS.VOICE"
@@ -30018,16 +29092,13 @@
         "ACT.TTS.ENGINE.CHATTERBOX",
         "ACT.TTS.ENGINE.KOKORO",
         "ACT.TTS.ENGINE.OFFLINE-USE",
-        "ACT.TTS.ENGINE.QWEN3",
         "ACT.TTS.INSTALL-AND-CONTINUE",
         "ACT.TTS.LOCAL-ROUTE",
         "ACT.TTS.SENTENCE-DATA",
         "ACT.TTS.SETUP.CHATTERBOX",
         "ACT.TTS.SETUP.HEALTH",
         "ACT.TTS.SETUP.KOKORO",
-        "ACT.TTS.SETUP.OMNIVOICE",
-        "ACT.TTS.SETUP.QWEN3",
-        "ACT.TTS.SETUP.QWEN3-ENVIRONMENT"
+        "ACT.TTS.SETUP.OMNIVOICE"
       ],
       "evidence": "v0.9.0 P01-A removed the 23 qualification entries that named the retired scenarios (ACT.TTS.SENTENCE-DATA (fresh-windows), ACT.TTS.INSTALL-AND-CONTINUE (optional-engines), ACT.TTS.LOCAL-ROUTE (optional-engines), ACT.TTS.ENGINE.KOKORO (optional-engines), ACT.TTS.ENGINE.CHATTERBOX (optional-engines), ACT.TTS.ENGINE.QWEN3 (optional-engines), ACT.TTS.ENGINE.OFFLINE-USE (optional-engines), ACT.TTS.SETUP.KOKORO (optional-engines), ACT.TTS.SETUP.CHATTERBOX (optional-engines), ACT.TTS.SETUP.QWEN3 (optional-engines), ACT.TTS.SETUP.QWEN3-ENVIRONMENT (optional-engines), ACT.TTS.SETUP.OMNIVOICE (fresh-windows), ACT.TTS.SETUP.HEALTH (fresh-windows), ACT.SETUP.LAUNCH (fresh-windows), ACT.SETUP.FIRST-RUN (fresh-windows), ACT.SETUP.APP-PYTHON (fresh-windows), ACT.SETUP.VENV-REPAIR (fresh-windows), ACT.SETUP.REPAIR (fresh-windows), ACT.SETUP.FFMPEG.PORTABLE (fresh-windows), ACT.SETUP.FFMPEG.REPAIR (fresh-windows), ACT.SETUP.ENGINE-SELF-HEAL (optional-engines), ACT.SETUP.OPTIONAL-VOICES (optional-engines), ACT.SETUP.OPTIONAL-VOICES (fresh-windows)). Their routine behaviour tests and owner checks stay mapped; nothing was satisfied by the removal. Chatterbox and Qwen3 entries leave with those engines (P01-C, P01-D).",
       "deferred": "v0.9.0 plan section 12: P03 (fresh first run from an extracted copy, Kokoro and OmniVoice install and independent repair, Windows and macOS), P08 (native acceptance) and P09 (fresh install from the final ZIPs)."
@@ -30494,43 +29565,6 @@
         "class": "not-applicable",
         "why": "SKIPPED BY OWNER DECISION on macOS (Q2=A, 2026-11-16; P3A/P3B skipped): not offered there, and refused by the P4C engine policy (ACT.TTS.ENGINE-POLICY). Windows only; its pure tests still run"
       },
-      "ACT.TTS.ENGINE.QWEN3": {
-        "tests": {
-          "pass": 4,
-          "outside the census": 1
-        },
-        "skipped_by": {},
-        "journeys": {},
-        "class": "not-applicable",
-        "why": "SKIPPED BY OWNER DECISION on macOS (Q2=A, 2026-11-16; P3A/P3B skipped): not offered there, and refused by the P4C engine policy (ACT.TTS.ENGINE-POLICY). Windows only; its pure tests still run"
-      },
-      "ACT.TTS.ENGINE.QWEN3-WORKER-CONTROL": {
-        "tests": {
-          "pass": 3,
-          "skip": 2
-        },
-        "skipped_by": {
-          "windows-process-and-job-mechanics": 2
-        },
-        "class": "not-applicable",
-        "why": "SKIPPED BY OWNER DECISION on macOS (Q2=A, 2026-11-16; P3A/P3B skipped): not offered there, and refused by the P4C engine policy (ACT.TTS.ENGINE-POLICY). Windows only; its pure tests still run"
-      },
-      "ACT.TTS.ENGINE.QWEN3-EXCLUSIVE": {
-        "tests": {
-          "fail": 1,
-          "skip": 1,
-          "pass": 1,
-          "outside the census": 1
-        },
-        "skipped_by": {
-          "qwen3-windows-only": 1
-        },
-        "failing": [
-          "files/tests/test_qwen3_setup.py::test_an_install_cannot_start_while_a_conversion_holds_the_voices_and_a_conversion_cannot_start_during_an_install"
-        ],
-        "class": "not-applicable",
-        "why": "SKIPPED BY OWNER DECISION on macOS (Q2=A, 2026-11-16; P3A/P3B skipped): not offered there, and refused by the P4C engine policy (ACT.TTS.ENGINE-POLICY). Windows only; its pure tests still run"
-      },
       "ACT.TTS.ENGINE.OMNIVOICE": {
         "tests": {
           "pass": 30,
@@ -30620,64 +29654,6 @@
           "files/tests/test_release_installer.py::test_a_chatterbox_file_lost_after_the_plan_cannot_expand_the_confirmed_download"
         ],
         "journeys": {},
-        "class": "not-applicable",
-        "why": "SKIPPED BY OWNER DECISION on macOS (Q2=A, 2026-11-16; P3A/P3B skipped): not offered there, and refused by the P4C engine policy (ACT.TTS.ENGINE-POLICY). Windows only; its pure tests still run"
-      },
-      "ACT.TTS.SETUP.QWEN3": {
-        "tests": {
-          "outside the census": 3,
-          "fail": 2,
-          "pass": 1
-        },
-        "skipped_by": {},
-        "failing": [
-          "files/tests/test_qwen3_setup.py::test_a_first_time_install_of_both_builds_everything_in_order_and_checks_each_model_loads",
-          "files/tests/test_qwen3_setup.py::test_a_cancelled_install_keeps_what_is_done_and_the_next_one_finishes_only_the_rest"
-        ],
-        "journeys": {},
-        "class": "not-applicable",
-        "why": "SKIPPED BY OWNER DECISION on macOS (Q2=A, 2026-11-16; P3A/P3B skipped): not offered there, and refused by the P4C engine policy (ACT.TTS.ENGINE-POLICY). Windows only; its pure tests still run"
-      },
-      "ACT.TTS.SETUP.QWEN3-REPAIR": {
-        "tests": {
-          "outside the census": 2,
-          "fail": 4
-        },
-        "skipped_by": {},
-        "failing": [
-          "files/tests/test_qwen3_setup.py::test_the_analysis_is_read_only_probes_the_engine_and_lists_exactly_what_is_wrong",
-          "files/tests/test_qwen3_setup.py::test_repair_refetches_a_corrupt_model_file_and_nothing_else",
-          "files/tests/test_qwen3_setup.py::test_an_engine_that_will_not_start_is_rebuilt_even_though_every_record_looks_intact",
-          "files/tests/test_qwen3_setup.py::test_repair_refuses_to_delete_a_folder_that_is_not_the_apps_environment"
-        ],
-        "class": "not-applicable",
-        "why": "SKIPPED BY OWNER DECISION on macOS (Q2=A, 2026-11-16; P3A/P3B skipped): not offered there, and refused by the P4C engine policy (ACT.TTS.ENGINE-POLICY). Windows only; its pure tests still run"
-      },
-      "ACT.TTS.SETUP.QWEN3-ENVIRONMENT": {
-        "tests": {
-          "fail": 2,
-          "pass": 2,
-          "outside the census": 2
-        },
-        "skipped_by": {},
-        "failing": [
-          "files/tests/test_qwen3_setup.py::test_the_environment_install_runs_venv_then_pinned_pip_then_a_probe_and_records_it",
-          "files/tests/test_qwen3_setup.py::test_a_rebuild_on_a_legacy_only_copy_builds_the_canonical_engine_and_never_touches_the_legacy_one"
-        ],
-        "journeys": {},
-        "class": "not-applicable",
-        "why": "SKIPPED BY OWNER DECISION on macOS (Q2=A, 2026-11-16; P3A/P3B skipped): not offered there, and refused by the P4C engine policy (ACT.TTS.ENGINE-POLICY). Windows only; its pure tests still run"
-      },
-      "ACT.TTS.SETUP.QWEN3-CLONE": {
-        "tests": {
-          "pass": 4,
-          "fail": 2
-        },
-        "skipped_by": {},
-        "failing": [
-          "files/tests/test_qwen3_clone_setup.py::test_drafts_are_made_from_verified_copies_saved_unapproved_and_the_job_folder_is_removed",
-          "files/tests/test_qwen3_clone_setup.py::test_approving_in_the_dialog_needs_the_tick_and_then_records_it_locally"
-        ],
         "class": "not-applicable",
         "why": "SKIPPED BY OWNER DECISION on macOS (Q2=A, 2026-11-16; P3A/P3B skipped): not offered there, and refused by the P4C engine policy (ACT.TTS.ENGINE-POLICY). Windows only; its pure tests still run"
       },

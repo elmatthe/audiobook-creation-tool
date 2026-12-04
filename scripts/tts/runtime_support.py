@@ -1,8 +1,8 @@
 """runtime_support.py — what every local voice engine and its setup need from this computer, for any engine.
 
-Extracted unchanged from ``qwen3_runtime`` in v0.9.0 P01-B so that OmniVoice, Kokoro's acquisition, the optional
-setup and the model records no longer depend on a Qwen3 module. Each engine's own module keeps its own names, words,
-folders and records (``omnivoice_runtime``, ``qwen3_runtime``) and asks this one for:
+Extracted from the Qwen3 runtime in v0.9.0 P01-B so that OmniVoice, Kokoro's acquisition, the optional setup and the
+model records no longer depended on a Qwen3 module; that engine was removed in P01-C. Each engine's own module keeps its
+own names, words, folders and records (``omnivoice_runtime``) and asks this one for:
 
 * the copy of the app it belongs to (:func:`repo_root`) and how to show a path inside it (:func:`shown_path`);
 * the setup lock every optional install of this copy takes (:func:`setup_lock_path`);
@@ -13,7 +13,7 @@ folders and records (``omnivoice_runtime``, ``qwen3_runtime``) and asks this one
 * file identity and link-safe paths: :func:`sha256_file`, :func:`format_bytes`, :func:`is_link`, :func:`refuse_link`,
   :func:`remove_entry`, :func:`scratch_is_unsafe`, :func:`check_relative_name`;
 * a ``PATH`` without other Python environments' folders (:func:`scrubbed_path`);
-* :class:`EngineUnavailable`, the one exception these raise (``qwen3_runtime.Qwen3Unavailable`` is this class).
+* :class:`EngineUnavailable`, the one exception these raise.
 
 Standard library only (plus ``shared.subprocess_utils`` for the GPU query and ``shared.venv_layout`` for path
 comparison). It imports nothing heavy, downloads nothing and loads no model.
@@ -36,8 +36,7 @@ class EngineUnavailable(RuntimeError):
     """A local voice engine, one of its models or one of its files is not usable right now.
 
     Always carries a message fit to show a non-technical user. Raised instead of falling back to another voice,
-    another engine or another model, so no substituted voice is ever produced. (``qwen3_runtime.Qwen3Unavailable`` is
-    this same class.)
+    another engine or another model, so no substituted voice is ever produced.
     """
 
 
@@ -62,8 +61,8 @@ def shown_path(folder: Path) -> str:
 
 def setup_lock_path() -> Path:
     """This copy's ``setup.lock``: every optional install or repair takes it, and so does a repair of the app's own
-    environment (``shared.engine_lease``). It stays where it has always been, ``files/runtime-data/qwen3/``, beside the
-    Qwen3 engine's own locks (v0.9.0 P01-E re-homes it)."""
+    environment (``shared.engine_lease``). It stays where it has always been, ``files/runtime-data/qwen3/`` (the folder
+    the Qwen3 engine, removed in v0.9.0 P01-C, kept its own locks in); v0.9.0 P01-E re-homes it for every holder."""
     return repo_root() / "files" / "runtime-data" / "qwen3" / "setup.lock"
 
 

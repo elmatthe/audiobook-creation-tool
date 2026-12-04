@@ -1,6 +1,6 @@
 """omnivoice_runtime.py — what the six OmniVoice voices need on this computer, and whether it is there.
 
-OmniVoice 0.2.1 needs ``transformers>=5.3.0``, which neither the app's ``.venv`` nor the Qwen3 engine can hold, so it runs
+OmniVoice 0.2.1 needs ``transformers>=5.3.0``, which the app's ``.venv`` cannot hold, so it runs
 in its own independent environment inside a supervised worker process (``omnivoice_worker.py``); ``omnivoice_synth.py``
 is the application-side half. This module only *asks questions*: where things live, whether they are present and
 intact, and what a person should be told when they are not. It imports nothing heavy (no numpy, torch or OmniVoice),
@@ -25,7 +25,7 @@ OmniVoice - <Voice>.wav``, used whole -- never cropped again -- with the owner-w
 (owner decision 2026-11-13; it replaced the Phase 2 derived excerpts). Each recording is pinned here by SHA-256 and
 listed, with its format, exact frame count and transcript, in ``tts/data/clone_references.json``
 (``tts/clone_references``). A reference is at most 10.000 s, except the one owner-approved, hash-bound Male 1 recording
-(:data:`DURATION_EXCEPTIONS`). The recordings are only ever read; the Chatterbox and Qwen3 clones have their own.
+(:data:`DURATION_EXCEPTIONS`). The recordings are only ever read; the Chatterbox clones have their own.
 
 Nothing here installs anything. The optional installer (``tts.omnivoice_setup``, plan Phase 3) places the environment
 and the model, calls :func:`verify_model_files`, proves the engine loads, and only then writes the install receipt
@@ -105,7 +105,7 @@ class OmniVoiceVoice:
 
 #: Plan section 3: six new, distinct stable ids. Owner decision 2026-11-13: each is cloned from its own owner-curated
 #: recording (44.1 kHz mono 16-bit) with its owner-written transcript, both pinned here by SHA-256 (so neither can change
-#: by editing the reference list alone); the Chatterbox and Qwen3 recordings are other files.
+#: by editing the reference list alone); the Chatterbox recordings are other files.
 OMNIVOICE_VOICES: tuple[OmniVoiceVoice, ...] = (
     OmniVoiceVoice("omnivoice-female-1", "Female-1",
                    reference_sha256="438329e6c39917b55a6833b0a1244c7375bf17a61580c3dc07b6098743d13249",
@@ -715,7 +715,7 @@ def apple_gpu(refresh: bool = False) -> Optional["runtime_support.GpuInfo"]:
 
 def detect_gpu() -> Optional["runtime_support.GpuInfo"]:
     """The GPU OmniVoice can use here, or ``None``: on Windows the first NVIDIA GPU the driver reports (asked once per
-    process; the Qwen3 probe, shared); on a Mac its Apple Silicon chip (:func:`apple_gpu`)."""
+    process; the probe every local engine shares, ``runtime_support.detect_gpu``); on a Mac its Apple Silicon chip (:func:`apple_gpu`)."""
     if _system() == "darwin":
         return apple_gpu()
     return runtime_support.detect_gpu()
@@ -1821,7 +1821,7 @@ OFFLINE = {"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "HF_DATASETS_OFFL
 
 def worker_environment(base: Optional[dict] = None, own: Optional[Path] = None) -> dict:
     """Offline, isolated from the app's interpreter settings, every cache inside the runtime folder, ``PATH`` without any
-    other Python environment's folders (the app's ``.venv`` and the Qwen3 engine included). *own* is the engine the
+    other Python environment's folders (the app's ``.venv`` and an earlier version's engine included). *own* is the engine the
     worker runs in (default: the one in use; the installer's proof names the new one before it is in use)."""
     env = dict(os.environ if base is None else base)
     for name in list(env):

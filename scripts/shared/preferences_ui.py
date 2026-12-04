@@ -63,17 +63,17 @@ MENU_LABEL = "Preferences & Data…"
 CLEANUP_PLACEHOLDER_TEXT = "Review what can be safely removed. Nothing is deleted yet."
 CLEANUP_BUTTON_LABEL = "Clear Downloaded Data"
 
-#: v0.7.0 D3: the repair route that removes nothing, so it stays available while the Qwen3 engine is installed.
+#: v0.7.0 D3: the repair route that removes nothing, so it stays available while an engine is held in ``.venv``.
 REPAIR_BUTTON_LABEL = "Repair App Environment…"
 REPAIR_CONFIRM_TITLE = "Repair the app's environment?"
 WINDOWS_REPAIR_CONFIRM_TEXT = (
     "The app's own Python packages are reinstalled the next time the app starts, from the package files kept on "
     "this computer (nothing is downloaded when they are all here). This takes a few minutes.\n\n"
-    "Your audiobooks, settings, voice models and the Qwen3 voice engine are kept.\n\n"
+    "Your audiobooks, settings, voice models and the installed voice engines are kept.\n\n"
     "Nothing changes now: finish or cancel any conversion, close the app, then start it again with "
     "Setup_and_Run-audiobook-creation-tool.\n\nSchedule the repair?"
 )
-#: macOS P4C: the same confirmation naming the engine a Mac keeps in its environment (Qwen3 is not offered there).
+#: macOS P4C: the same confirmation naming the engine a Mac keeps in its environment.
 MAC_REPAIR_CONFIRM_TEXT = (
     "The app's own Python packages are reinstalled the next time the app starts, from the package files kept on "
     "this computer (nothing is downloaded when they are all here). This takes a few minutes.\n\n"
@@ -534,7 +534,7 @@ class PreferencesDialog(tk.Toplevel):
         """Schedule a rebuild of the app's Python environment for the next start. True when it is scheduled.
 
         v0.7.0 acceptance D3: a damaged environment had no in-app way back -- Clear Downloaded Data rightly refuses to
-        remove ``.venv`` while it holds the Qwen3 engine. This removes nothing: it records a request inside the venv
+        remove ``.venv`` while it holds an engine. This removes nothing: it records a request inside the venv
         (``shared.venv_integrity``) that the launcher honours on the next start with its ordinary repair, which keeps
         the engine, takes the engine's lease and rebuilds from the package files kept on this computer. The running
         app and any conversion in it are left alone.
@@ -556,7 +556,7 @@ class PreferencesDialog(tk.Toplevel):
         """v0.8.2 Phase 6: list what earlier versions left behind and remove what the person accepts.
 
         Both the survey and the removal run off the Tk thread (``shared.legacy_cleanup``); this only asks and reports.
-        The removal holds this copy's environment lease, so an install, a repair or a Qwen3/OmniVoice conversion
+        The removal holds this copy's environment lease, so an install, a repair or an OmniVoice conversion
         refuses it and nothing is removed. Models, voices, settings and audio are never part of it.
         """
         if str(self.button_earlier.cget("state")) == "disabled":

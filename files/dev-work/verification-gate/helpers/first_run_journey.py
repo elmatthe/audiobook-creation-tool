@@ -93,7 +93,7 @@ facts = {
                "failed": bootstrap.setup_exit_code(started=True, done=True, ok=False),
                "cancelled_before_begin": bootstrap.setup_exit_code(started=False, done=False, ok=False)},
     "cancelled_constant": bootstrap.EXIT_SETUP_CANCELLED,
-    "offered": [c for c in ("kokoro", "chatterbox", "qwen3-customvoice", "qwen3-base", "omnivoice")
+    "offered": [c for c in ("kokoro", "chatterbox", "omnivoice")
                 if engine_policy.component_offered(c, "darwin")],
 }
 print(json.dumps(facts))

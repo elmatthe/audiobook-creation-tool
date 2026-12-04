@@ -1,6 +1,6 @@
 {
  "schema_version": 1,
- "note": "The 18 bundled clone references, six per cloned engine, each in files/Cloned-Voice-Uploads/<file> (owner decision 2026-11-13). Qwen3: the original v0.7.x recordings, renamed only; their reference texts are scripts/tts/data/bundled_clone_transcripts.json, unchanged, so text is null here. Chatterbox: new owner recordings; the owner-written text is checked metadata (Chatterbox Turbo takes no reference text). OmniVoice: new owner-curated recordings used whole; the owner-written text is the clone prompt's reference text.",
+ "note": "The 12 bundled clone references, six per cloned engine, each in files/Cloned-Voice-Uploads/<file> (owner decision 2026-11-13; Qwen3-TTS's six were removed with that engine in v0.9.0 P01-C). Chatterbox: new owner recordings; the owner-written text is checked metadata (Chatterbox Turbo takes no reference text). OmniVoice: new owner-curated recordings used whole; the owner-written text is the clone prompt's reference text.",
  "entries": [
   {
    "backend": "chatterbox",
@@ -79,84 +79,6 @@
    "frames": 428472,
    "text": "The voice drifted to me through a haze, distant and ethereal but familiar. I was drowsing, nestled deep within a cozy blanket of thoughtless fatigue.",
    "text_sha256": "c589a087b8b045e0e7ec1c66ba136578dea8520337f2fb5a6645d96e4c7e26f5"
-  },
-  {
-   "backend": "qwen3",
-   "voice_id": "qwen3-female-1",
-   "reference_id": "Female-1",
-   "file": "Qwen3/Qwen3 - Female 1.wav",
-   "wav_sha256": "b740b9ed352e6a32d93f4e523b27c55a717d1818b137a3af7bc3585a838655e4",
-   "sample_rate": 24000,
-   "channels": 1,
-   "sample_width_bytes": 2,
-   "frames": 360000,
-   "text": null,
-   "text_sha256": null
-  },
-  {
-   "backend": "qwen3",
-   "voice_id": "qwen3-female-2",
-   "reference_id": "Female-2",
-   "file": "Qwen3/Qwen3 - Female 2.wav",
-   "wav_sha256": "428d3869b6bc7a26125063dfdaa8da05f8dab015427197f62e84a59f44bdb205",
-   "sample_rate": 24000,
-   "channels": 1,
-   "sample_width_bytes": 2,
-   "frames": 360000,
-   "text": null,
-   "text_sha256": null
-  },
-  {
-   "backend": "qwen3",
-   "voice_id": "qwen3-male-1",
-   "reference_id": "Male-1",
-   "file": "Qwen3/Qwen3 - Male 1.wav",
-   "wav_sha256": "45fbfba0815b76b88d00b47a3f0ac3e747c1269a17c5a2f7a75c1bbb8f9c0d58",
-   "sample_rate": 24000,
-   "channels": 1,
-   "sample_width_bytes": 2,
-   "frames": 360000,
-   "text": null,
-   "text_sha256": null
-  },
-  {
-   "backend": "qwen3",
-   "voice_id": "qwen3-male-2",
-   "reference_id": "Male-2",
-   "file": "Qwen3/Qwen3 - Male 2.wav",
-   "wav_sha256": "592139a28e82aaf5c8a2b584eddd41540acbf35db91bf053ed76a8a959f0b355",
-   "sample_rate": 24000,
-   "channels": 1,
-   "sample_width_bytes": 2,
-   "frames": 360000,
-   "text": null,
-   "text_sha256": null
-  },
-  {
-   "backend": "qwen3",
-   "voice_id": "qwen3-male-3",
-   "reference_id": "Male-3",
-   "file": "Qwen3/Qwen3 - Male 3.wav",
-   "wav_sha256": "4ab6bd671add539afb4e551683047a04cb4ce3a95b0e7584bd5c2801dd44ee80",
-   "sample_rate": 24000,
-   "channels": 1,
-   "sample_width_bytes": 2,
-   "frames": 360000,
-   "text": null,
-   "text_sha256": null
-  },
-  {
-   "backend": "qwen3",
-   "voice_id": "qwen3-male-4",
-   "reference_id": "Male-4",
-   "file": "Qwen3/Qwen3 - Male 4.wav",
-   "wav_sha256": "47eff938180617c015959cc56c3744fad8812f021c81930bec055ad324312cad",
-   "sample_rate": 24000,
-   "channels": 1,
-   "sample_width_bytes": 2,
-   "frames": 360000,
-   "text": null,
-   "text_sha256": null
   },
   {
    "backend": "omnivoice",

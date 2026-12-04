@@ -641,3 +641,47 @@ def test_the_code_default_for_retention_is_unchanged():
     assert logging_setup.DEFAULT_MAX_SESSIONS == 30
     assert logging_setup.MAX_SESSIONS == 30
     assert config.DEFAULTS["logging.max_sessions"] == 30
+
+
+# --------------------------------------------------------------------------- #
+# v0.9.0 P01-C: the removed developer_mode setting, and two loader invariants that were pinned beside it
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("value", ["true", "false"])
+def test_an_old_developer_mode_entry_is_ignored_and_reported_like_any_unknown_entry(tmp_path, value):
+    """A config.toml written for v0.7.0-v0.8.2 still says ``[development] developer_mode``. It is read like any file
+    with an entry this version does not use: ignored, reported once, every known value kept; nothing is migrated."""
+    body = VALID_BODY.format(version=VERSION) + f"\n[development]\ndeveloper_mode = {value}\n"
+    effective = load_body(tmp_path, body)
+    file_level = [d for d in effective.diagnostics if d.key == ""]
+    assert len(file_level) == 1 and "development" in file_level[0].detail
+    assert effective.logging.max_sessions == 30 and effective.project.name == "Audiobook Creation Tool"
+    assert not hasattr(effective, "development") and not hasattr(config, "developer_mode")
+    assert "development" not in config._SCHEMA and not any(k.startswith("development.") for k in config.DEFAULTS)
+
+
+def test_the_tracked_config_toml_no_longer_has_a_development_section():
+    import tomllib
+
+    assert "development" not in tomllib.loads((REPO_ROOT / "config.toml").read_text(encoding="utf-8"))
+
+
+def test_the_configuration_loader_never_reads_the_environment():
+    """Moved from test_developer_mode.py (deleted in v0.9.0 P01-C): ``shared.config`` reads no environment variable."""
+    import ast
+
+    tree = ast.parse((REPO_ROOT / "scripts" / "shared" / "config.py").read_text(encoding="utf-8"))
+    found = [n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute) and n.attr in {"environ", "getenv", "environb"}]
+    found += [n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id in {"environ", "getenv"}]
+    assert found == []
+
+
+def test_loading_reloading_and_saving_preferences_never_write_config_toml(tmp_path):
+    """Moved from test_developer_mode.py (deleted in v0.9.0 P01-C): the app never writes the tracked config.toml."""
+    root_config = REPO_ROOT / "config.toml"
+    before = (root_config.read_bytes(), root_config.stat().st_mtime_ns)
+    config.reload()
+    config.get_effective()
+    assert config.set_output_base(str(tmp_path / "outputs")) in (True, False)  # writes the isolated settings.json only
+    config.reset_preferences()
+    config.reload()
+    assert (root_config.read_bytes(), root_config.stat().st_mtime_ns) == before

@@ -1,12 +1,13 @@
-"""optional_setup_protocol.py — the five optional voice components, and the bridge to the setup worker that installs them.
+"""optional_setup_protocol.py — the three optional voice components, and the bridge to the setup worker that installs them.
 
 v0.7.0 P05A (plan Revision 2 §5.4; owner rulings Q14-Q20 and Q32). This is the vocabulary every optional-setup caller
 shares -- the first-run wizard, the in-app Install & Continue and the setup worker -- so none of them can disagree about
 what a component is called, what state it is in, what a person agreed to, or what a figure in bytes is worth.
 
-* **Five components, in this order:** Kokoro, Chatterbox Turbo, Qwen3 CustomVoice, Qwen3 Cloned Voices / Base, and
-  (v0.8.0 Phase 3, appended last) OmniVoice — Six Cloned Voices. The approved wizard defaults are Kokoro checked and the
-  other four unchecked (Q15; plan v0.8.0 §3). Nothing else may be named.
+* **Three components, in this order:** Kokoro, Chatterbox Turbo and (v0.8.0 Phase 3, appended last) OmniVoice — Six
+  Cloned Voices. The approved wizard defaults are Kokoro checked and the others unchecked (Q15; plan v0.8.0 §3).
+  Nothing else may be named. The two Qwen3 components (``qwen3-customvoice``, ``qwen3-base``) were removed in v0.9.0
+  P01-C: a request naming one is refused as removed, and nothing is installed or downloaded for it.
 * **Readiness is structured** (§5.4): ready, missing (installable), damaged (repair required), unsupported, busy, a bad
   reference/transcript bundle, or unverified. Only *missing* can lead to an install and only *damaged* to a repair, each
   under its own consent; unverified is never treated as healthy, broken, or as permission to download.
@@ -50,21 +51,20 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
+from shared import engine_policy
 from shared import venv_layout
 from tts.engines import registry as _engines
 
 # --------------------------------------------------------------------------- #
-# The five components
+# The three components
 # --------------------------------------------------------------------------- #
 KOKORO = "kokoro"
 CHATTERBOX = "chatterbox"
-QWEN3_CUSTOMVOICE = "qwen3-customvoice"
-QWEN3_BASE = "qwen3-base"
 #: v0.8.0 Phase 3: the six OmniVoice cloned voices (``tts.omnivoice_runtime.COMPONENT``; a test pins that they agree).
 OMNIVOICE = "omnivoice"
 #: The order the wizard shows them in and every plan lists them in (Q14; v0.8.0 appends OmniVoice last). Nothing outside
-#: this tuple is ever accepted. v0.8.2 Phase 5A: the components, their labels, the first-run defaults and the Qwen3
-#: models are the engine registry's (``tts.engines.registry``), derived here, never a second copy.
+#: this tuple is ever accepted. v0.8.2 Phase 5A: the components, their labels and the first-run defaults are the engine
+#: registry's (``tts.engines.registry``), derived here, never a second copy.
 COMPONENTS: tuple[str, ...] = _engines.TABLES.components
 
 LABELS: dict[str, str] = dict(_engines.TABLES.component_labels)
@@ -72,10 +72,6 @@ LABELS: dict[str, str] = dict(_engines.TABLES.component_labels)
 #: Owner-approved first-run defaults (Q15): Kokoro checked, everything else unchecked -- OmniVoice too (v0.8.0 plan §3:
 #: a several-gigabyte, GPU-only, non-commercially licensed choice is never made for anyone).
 WIZARD_DEFAULTS: dict[str, bool] = dict(_engines.TABLES.wizard_defaults)
-
-#: The Qwen3 model each Qwen3 component installs (``tts.qwen3_runtime.MODEL_KEYS``; a test pins that they agree).
-QWEN3_MODEL_KEYS: dict[str, str] = {c: m for c, m in _engines.TABLES.component_models.items()
-                                    if _engines.TABLES.component_engines[c] == "qwen3"}
 
 # --------------------------------------------------------------------------- #
 # Readiness
@@ -214,11 +210,15 @@ ERROR_CODES: tuple[str, ...] = (MALFORMED, UNSUPPORTED_VERSION, UNKNOWN_COMPONEN
 
 
 def canonical_selection(components: Iterable[object]) -> tuple[str, ...]:
-    """*components* as a validated selection in the canonical order. Unknown or repeated names are refused."""
+    """*components* as a validated selection in the canonical order. Unknown or repeated names are refused; a component
+    of an engine v0.9.0 removed (``engine_policy.RETIRED_COMPONENT_ENGINES``) is refused in words that say so."""
     if isinstance(components, (str, bytes)):
         raise ProtocolError(MALFORMED, "components must be a list of component names")
     seen: list[str] = []
     for name in components:
+        if type(name) is str and name in engine_policy.RETIRED_COMPONENT_ENGINES:
+            raise ProtocolError(UNKNOWN_COMPONENT, engine_policy.not_offered_message(
+                engine_policy.RETIRED_COMPONENT_ENGINES[name]))
         if type(name) is not str or name not in COMPONENTS:
             raise ProtocolError(UNKNOWN_COMPONENT, f"{name!r} is not an optional component")
         if name in seen:
@@ -260,7 +260,7 @@ MAX_MESSAGE_BYTES = 64 * 1024
 #: A request is acted on promptly or not at all: consent does not outlive the moment it was given.
 MAX_REQUEST_AGE_S = 600
 MAX_CLOCK_SKEW_S = 60
-#: Plan unit ids are plain tokens (``qwen3-engine``, ``kokoro-voice:af_heart``).
+#: Plan unit ids are plain tokens (``kokoro-engine``, ``kokoro-voice:af_heart``).
 _UNIT = re.compile(r"[a-z0-9][a-z0-9_.:-]{0,79}")
 _TOKEN = re.compile(r"[0-9a-f]{32}")
 _FINGERPRINT = re.compile(r"[0-9a-f]{64}")
@@ -856,7 +856,7 @@ def claim_consent(repo_root: Path, consent_id: str, request_id: str) -> bool:
 # --------------------------------------------------------------------------- #
 # The execution home: where the setup worker may run
 # --------------------------------------------------------------------------- #
-#: The app's main interpreter for the worker (the Qwen3 installer's ``SUPPORTED_PYTHON``; a test pins that they agree).
+#: The app's main interpreter for the worker.
 MAIN_PYTHON = (3, 12)
 WORKER_MODULE = "tts.optional_setup_worker"
 #: Settings that could steer an interpreter or the tools it starts; dropped from the worker's environment. ``-E`` already
@@ -1069,8 +1069,8 @@ def execution_home_problem(repo_root: Path, *, implementation: Optional[str] = N
                            base_prefix: Optional[str] = None, executable: Optional[str] = None) -> str:
     """Why the running interpreter (or the one described) is not the worker's home, or ``""``.
 
-    The home is the app's own verified environment, ``.venv``, on CPython 3.12: not the base interpreter, not the Qwen3
-    engine's environment, not the legacy ``.venv-qwen3``, not anything reached through a link.
+    The home is the app's own verified environment, ``.venv``, on CPython 3.12: not the base interpreter, not a voice
+    engine's own environment, not anything reached through a link.
     """
     implementation = sys.implementation.name if implementation is None else implementation
     version = tuple(sys.version_info[:2]) if version is None else tuple(version)[:2]

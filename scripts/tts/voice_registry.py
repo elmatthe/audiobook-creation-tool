@@ -2,7 +2,7 @@
 voice_registry.py — Central registry of all supported TTS voices for epub2tts-edge v1.1.
 
 Each entry defines:
-  - backend:        "edge" | "kokoro" | "chatterbox" | "qwen3" | "omnivoice"
+  - backend:        "edge" | "kokoro" | "chatterbox" | "omnivoice"
   - voice_id:       The voice identifier passed to the TTS engine
   - display_label:  Short human-readable name shown in the GUI dropdown
   - group_label:    Category header shown in the dropdown (cosmetic only)
@@ -50,17 +50,12 @@ still row 0 and the default. They were heard first in the evaluation harness, wh
 engine directly with these ids (``tts.kokoro_synth`` routes ``am_``/``bm_`` to the American/British pipelines). A
 new Kokoro voice file is fetched on first use, exactly like the existing five.
 
-**v0.6.7 CP6 registered the eight Qwen3-TTS voices** (owner roster decision B, 2026-10-19; architecture
-approved the same day): CustomVoice presets ``Qwen3 - Aiden`` and ``Qwen3 - Ryan`` and the six cloned voices
-``Qwen3 - Female 1``/``Female 2``/``Male 1``/``Male 2``/``Male 3``/``Male 4``. They are appended after the
-Chatterbox block, so every earlier row keeps its backend, id, label, group, timing and position, and Steffan is
-still row 0 and the default. A Qwen3 clone shares only the *reference recording* with its Chatterbox namesake; it has
-its own backend (``"qwen3"``), its own internal id and its own engine, and dispatch reads the backend, never the label.
-Availability is owned by ``tts/qwen3_runtime.py`` (platform, isolated environment, model files, and for clones the
-reference recording and an approved transcript).
+**v0.6.7 CP6 registered eight Qwen3-TTS voices; v0.9.0 P01-C removed them** (with the engine). Their former
+identities and labels are kept only in :data:`RETIRED_VOICES`, so a stale or external request naming one is refused with
+a clear message (:func:`unavailable_voice_message`), never run and never swapped for another voice.
 
 **v0.8.0 Phase 2 registered the six OmniVoice voices** (plan section 3): ``OmniVoice - Female 1``/``Female 2``/
-``Male 1``/``Male 2``/``Male 3``/``Male 4``, appended after the Qwen3 block in their own group, each with its own
+``Male 1``/``Male 2``/``Male 3``/``Male 4``, appended after the (then) Qwen3 block in their own group, each with its own
 backend (``"omnivoice"``), its own id, its own engine and (owner decision 2026-11-13) its own recording. Every earlier
 row keeps its backend, id, label, group, timing and position. Availability is owned by ``tts/omnivoice_runtime.py``
 (platform, GPU, isolated environment, model files, the voice's own approved recording and transcript).
@@ -77,15 +72,15 @@ removes a voice, substitutes another, or fetches anything.
 ``VOICES`` order exactly as written (engine groups may interleave), and no engine, model, preset
 speaker or reference recording is ever chosen by a label. The cloned voices' recordings are
 named by the explicit ``VOICE_REFERENCES`` → ``REFERENCE_RECORDINGS`` tables below (one recording per
-engine and voice since v0.8.0), so renaming "Chatterbox - Female 1" changes no file name. Every visible engine label (Chatterbox and Qwen3 status,
+engine and voice since v0.8.0), so renaming "Chatterbox - Female 1" changes no file name. Every visible engine label (Chatterbox and OmniVoice status,
 setup and error text) is looked up here by stable key. The module checks itself on import and refuses
 an empty, padded, duplicate (NFC-compared) or otherwise ambiguous registry with a message naming the
 stable keys involved, rather than silently taking the first match.
 
 **macOS P4C (owner decisions Q2=A and the P4A acceptance, 2026-11-16): registered is not the same as offered.** Every
 row stays here on every platform. Which rows a platform *offers* is ``shared.engine_policy``'s answer, read through
-:func:`offered_voices` / :func:`offered_labels`: all 34 on Windows; on a Mac the 20 Edge, Kokoro and OmniVoice rows,
-in this order, with Chatterbox Turbo and Qwen3-TTS absent (SKIPPED BY OWNER DECISION). The default voice must be
+:func:`offered_voices` / :func:`offered_labels`: all 26 on Windows; on a Mac the 20 Edge, Kokoro and OmniVoice rows,
+in this order, with Chatterbox Turbo absent (SKIPPED BY OWNER DECISION). The default voice must be
 offered everywhere.
 """
 
@@ -99,7 +94,7 @@ from typing import Literal
 from shared import engine_policy
 from tts.engines import registry as _engines
 
-BACKEND = Literal["edge", "kokoro", "chatterbox", "qwen3", "omnivoice"]  # for type checkers; BACKENDS is the authority
+BACKEND = Literal["edge", "kokoro", "chatterbox", "omnivoice"]  # for type checkers; BACKENDS is the authority
 #: The engines a row may name: the engine registry's list (``tts.engines.registry``, v0.8.2 Phase 5A). Adding one is an
 #: engine change (a registry definition), never an edit of this voice list.
 BACKENDS: tuple[str, ...] = _engines.TABLES.engines
@@ -198,36 +193,6 @@ def _chatterbox_preset(
     }
 
 
-def _qwen3_preset(
-    sentence: int = 600,
-    paragraph: int = 700,
-    title: int = 1000,
-    chapter: int = 1800,
-    end: int = 0,  # v0.7.0 Q1: a local-engine narration ends with its last sound, no closing pause
-) -> dict:
-    """Timing defaults for the local Qwen3-TTS engine.
-
-    The same *shape* and the same *values* as ``_chatterbox_preset`` and ``_kokoro_preset``: all three are local
-    engines whose chunk boundaries are clean, and the owner ruled (CP6, Q6) that Qwen3 follows ACT's existing
-    narration policy rather than the evaluation's fixed pauses. The panel hands ``paragraphpause`` to the engine as
-    the pause between chunks and ``end_pause`` (0 since v0.7.0 Q1: no closing pause) exactly as it does for the other
-    local engines. There is no rate/speed control (the Qwen3 API exposes none), so ``rate`` and ``kokoro_speed`` are carried
-    at their neutral values, and ``trim_edge_chunks`` stays off. No per-voice tuning: Aiden is not timed differently
-    from Male 4.
-    """
-    return {
-        "sentencepause": str(sentence),
-        "paragraphpause": str(paragraph),
-        "title_ms": str(title),
-        "chapter_ms": str(chapter),
-        "end_pause": str(end),
-        "trim_dbfs": "-58",
-        "trim_edge_chunks": False,
-        "rate": "+0%",
-        "kokoro_speed": "1.0",
-    }
-
-
 def _omnivoice_preset(
     sentence: int = 600,
     paragraph: int = 700,
@@ -235,8 +200,8 @@ def _omnivoice_preset(
     chapter: int = 1800,
     end: int = 0,  # v0.7.0 Q1: a local-engine narration ends with its last sound, no closing pause
 ) -> dict:
-    """Timing defaults for the local OmniVoice engine (v0.8.0): the normal local-engine policy, exactly as
-    ``_qwen3_preset`` -- the paragraph pause between chunks, no closing pause, no rate/speed control (plan section 3
+    """Timing defaults for the local OmniVoice engine (v0.8.0): the normal local-engine policy (the values the Qwen3-TTS
+    voices had until v0.9.0) -- the paragraph pause between chunks, no closing pause, no rate/speed control (plan section 3
     adds no new tuning controls), ``trim_edge_chunks`` off. No per-voice tuning.
     """
     return {
@@ -257,16 +222,13 @@ def _omnivoice_preset(
 #: dropdown separator only and never part of a voice's name.
 CHATTERBOX_GROUP_LABEL = "Chatterbox Turbo Local AI — Cloned Voices"
 
-#: The heading the eight Qwen3 rows share. A separate, clearly identified group (owner ruling): it never reuses the
-#: Chatterbox heading even though six of the voices share a reference recording with a Chatterbox voice.
-QWEN3_GROUP_LABEL = "Qwen3-TTS Local AI — Preset and Cloned Voices"
-
 #: The heading the six OmniVoice rows share: one clearly labelled group of their own (plan section 3).
 OMNIVOICE_GROUP_LABEL = "OmniVoice Local AI — Cloned Voices"
 
-# Twenty-eight rows: five Edge, nine Kokoro (the original five plus the four Decision B additions of
+# Twenty-six rows: five Edge, nine Kokoro (the original five plus the four Decision B additions of
 # 2026-10-19), six approved Chatterbox voices (the original four plus Male 3 and Male 4,
-# both approved 2026-09-20), then the eight Qwen3 voices (v0.6.7 CP6).
+# both approved 2026-09-20), then the six OmniVoice voices (v0.8.0). The eight Qwen3 voices that sat
+# between Chatterbox and OmniVoice (v0.6.7 CP6) were removed in v0.9.0 P01-C (RETIRED_VOICES).
 # v0.6.5 Phase 2 also removed the two multilingual Edge rows
 # (en-US-AndrewMultilingualNeural, en-US-AvaMultilingualNeural) per the
 # plan's final voice inventory (Section 3) — ordinary Andrew and Ava are
@@ -437,66 +399,6 @@ VOICES: list[VoiceEntry] = [
         group_label=CHATTERBOX_GROUP_LABEL,
         timing_preset=_chatterbox_preset(),
     ),
-    # ---- v0.6.7 CP6: the eight Qwen3-TTS voices, labels exactly as the owner specified on 2026-10-19 ---- #
-    # Internal ids are distinct from every Chatterbox id and dispatch reads ``backend``, never the label. The
-    # presets need only the CustomVoice model; the six clones need the Base model, their bundled reference
-    # recording and an approved transcript (see tts/qwen3_runtime.py).
-    VoiceEntry(
-        backend="qwen3",
-        voice_id="qwen3-aiden",
-        display_label="Qwen3 - Aiden",
-        group_label=QWEN3_GROUP_LABEL,
-        timing_preset=_qwen3_preset(),
-    ),
-    VoiceEntry(
-        backend="qwen3",
-        voice_id="qwen3-ryan",
-        display_label="Qwen3 - Ryan",
-        group_label=QWEN3_GROUP_LABEL,
-        timing_preset=_qwen3_preset(),
-    ),
-    VoiceEntry(
-        backend="qwen3",
-        voice_id="qwen3-female-1",
-        display_label="Qwen3 - Female 1",
-        group_label=QWEN3_GROUP_LABEL,
-        timing_preset=_qwen3_preset(),
-    ),
-    VoiceEntry(
-        backend="qwen3",
-        voice_id="qwen3-female-2",
-        display_label="Qwen3 - Female 2",
-        group_label=QWEN3_GROUP_LABEL,
-        timing_preset=_qwen3_preset(),
-    ),
-    VoiceEntry(
-        backend="qwen3",
-        voice_id="qwen3-male-1",
-        display_label="Qwen3 - Male 1",
-        group_label=QWEN3_GROUP_LABEL,
-        timing_preset=_qwen3_preset(),
-    ),
-    VoiceEntry(
-        backend="qwen3",
-        voice_id="qwen3-male-2",
-        display_label="Qwen3 - Male 2",
-        group_label=QWEN3_GROUP_LABEL,
-        timing_preset=_qwen3_preset(),
-    ),
-    VoiceEntry(
-        backend="qwen3",
-        voice_id="qwen3-male-3",
-        display_label="Qwen3 - Male 3",
-        group_label=QWEN3_GROUP_LABEL,
-        timing_preset=_qwen3_preset(),
-    ),
-    VoiceEntry(
-        backend="qwen3",
-        voice_id="qwen3-male-4",
-        display_label="Qwen3 - Male 4",
-        group_label=QWEN3_GROUP_LABEL,
-        timing_preset=_qwen3_preset(),
-    ),
     # ---- v0.8.0 Phase 2: the six OmniVoice voices, ids and labels exactly as plan section 3 specifies ---- #
     # Each is conditioned on its own whole owner-curated recording, files/Cloned-Voice-Uploads/OmniVoice/ (owner decision
     # 2026-11-13), with its owner-written transcript (tts/omnivoice_runtime.py).
@@ -548,9 +450,24 @@ VOICES: list[VoiceEntry] = [
 #: The voice the panel starts on, by identity: Steffan stays the default wherever his row sits and whatever it is called.
 DEFAULT_VOICE_KEY: tuple[str, str] = ("edge", "en-US-SteffanNeural")
 
+#: v0.9.0 P01-C: the voices of engines this version removed, by their former stable identity, with the label a person
+#: last saw. Never offered, dispatched or substituted; kept only so that a stale selection or an external request
+#: naming one is refused with a message that says so (:func:`unavailable_voice_message`). A registered voice may not
+#: reuse one of these identities or labels (:func:`registry_problems`).
+RETIRED_VOICES: dict[tuple[str, str], str] = {
+    ("qwen3", "qwen3-aiden"): "Qwen3 - Aiden",
+    ("qwen3", "qwen3-ryan"): "Qwen3 - Ryan",
+    ("qwen3", "qwen3-female-1"): "Qwen3 - Female 1",
+    ("qwen3", "qwen3-female-2"): "Qwen3 - Female 2",
+    ("qwen3", "qwen3-male-1"): "Qwen3 - Male 1",
+    ("qwen3", "qwen3-male-2"): "Qwen3 - Male 2",
+    ("qwen3", "qwen3-male-3"): "Qwen3 - Male 3",
+    ("qwen3", "qwen3-male-4"): "Qwen3 - Male 4",
+}
+
 
 # --------------------------------------------------------------------------- #
-# The 18 bundled reference recordings (v0.8.0, owner decision 2026-11-13): explicit data, never derived from a label
+# The 12 bundled reference recordings (v0.8.0, owner decision 2026-11-13; Qwen3-TTS's six were removed in v0.9.0 P01-C)
 # --------------------------------------------------------------------------- #
 #: Where the recordings live, repo-relative (v0.7.0 P03A). The only place any engine looks: there is no fallback to the
 #: pre-v0.7.0 ``files/Chatterbox-Voice-Uploads/`` folder or to a loose file at this folder's root, because every
@@ -559,12 +476,12 @@ REFERENCE_DIRECTORY: tuple[str, ...] = ("files", "Cloned-Voice-Uploads")
 
 #: Each cloned engine's own folder inside :data:`REFERENCE_DIRECTORY`. Since v0.8.0 no recording is shared between
 #: engines: every engine is conditioned on its own six files, named for it.
-REFERENCE_FOLDERS: dict[str, str] = {"chatterbox": "Chatterbox", "omnivoice": "OmniVoice", "qwen3": "Qwen3"}
+REFERENCE_FOLDERS: dict[str, str] = {"chatterbox": "Chatterbox", "omnivoice": "OmniVoice"}
 
-#: ``(backend, stable reference id)`` -> the fixed basename of that engine's own recording. The reference ids are the
-#: Qwen3 transcript keys (``qwen3_runtime.Qwen3Voice.reference_name``). The Qwen3 files are the original v0.6.7/v0.7.x
-#: recordings byte for byte, renamed from ``Chatterbox - <Voice>.wav`` (owner decision 2026-11-13); the Chatterbox and
-#: OmniVoice files are the owner's new recordings for those engines. Renaming a voice never renames its recording.
+#: ``(backend, stable reference id)`` -> the fixed basename of that engine's own recording. The reference ids
+#: (``Female-1`` ... ``Male-4``) began as the Qwen3 transcript keys (v0.6.7-v0.8.2). The Chatterbox and OmniVoice files
+#: are the owner's recordings for those engines (owner decision 2026-11-13). Renaming a voice never renames its
+#: recording.
 REFERENCE_RECORDINGS: dict[tuple[str, str], str] = {
     ("chatterbox", "Female-1"): "Chatterbox - Female 1.wav",
     ("chatterbox", "Female-2"): "Chatterbox - Female 2.wav",
@@ -572,12 +489,6 @@ REFERENCE_RECORDINGS: dict[tuple[str, str], str] = {
     ("chatterbox", "Male-2"): "Chatterbox - Male 2.wav",
     ("chatterbox", "Male-3"): "Chatterbox - Male 3.wav",
     ("chatterbox", "Male-4"): "Chatterbox - Male 4.wav",
-    ("qwen3", "Female-1"): "Qwen3 - Female 1.wav",
-    ("qwen3", "Female-2"): "Qwen3 - Female 2.wav",
-    ("qwen3", "Male-1"): "Qwen3 - Male 1.wav",
-    ("qwen3", "Male-2"): "Qwen3 - Male 2.wav",
-    ("qwen3", "Male-3"): "Qwen3 - Male 3.wav",
-    ("qwen3", "Male-4"): "Qwen3 - Male 4.wav",
     ("omnivoice", "Female-1"): "OmniVoice - Female 1.wav",
     ("omnivoice", "Female-2"): "OmniVoice - Female 2.wav",
     ("omnivoice", "Male-1"): "OmniVoice - Male 1.wav",
@@ -586,8 +497,8 @@ REFERENCE_RECORDINGS: dict[tuple[str, str], str] = {
     ("omnivoice", "Male-4"): "OmniVoice - Male 4.wav",
 }
 
-#: Which reference a cloned voice is conditioned on, by stable ``(backend, voice_id)``. The Chatterbox, Qwen3 and
-#: OmniVoice clones of one speaker share only the reference id: each reads its own engine's recording.
+#: Which reference a cloned voice is conditioned on, by stable ``(backend, voice_id)``. The Chatterbox and OmniVoice
+#: clones of one speaker share only the reference id: each reads its own engine's recording.
 VOICE_REFERENCES: dict[tuple[str, str], str] = {
     ("chatterbox", "chatterbox-female-1"): "Female-1",
     ("chatterbox", "chatterbox-female-2"): "Female-2",
@@ -595,12 +506,6 @@ VOICE_REFERENCES: dict[tuple[str, str], str] = {
     ("chatterbox", "chatterbox-male-2"): "Male-2",
     ("chatterbox", "chatterbox-male-3"): "Male-3",
     ("chatterbox", "chatterbox-male-4"): "Male-4",
-    ("qwen3", "qwen3-female-1"): "Female-1",
-    ("qwen3", "qwen3-female-2"): "Female-2",
-    ("qwen3", "qwen3-male-1"): "Male-1",
-    ("qwen3", "qwen3-male-2"): "Male-2",
-    ("qwen3", "qwen3-male-3"): "Male-3",
-    ("qwen3", "qwen3-male-4"): "Male-4",
     ("omnivoice", "omnivoice-female-1"): "Female-1",
     ("omnivoice", "omnivoice-female-2"): "Female-2",
     ("omnivoice", "omnivoice-male-1"): "Male-1",
@@ -619,7 +524,7 @@ def reference_id(backend: str, voice_id: str) -> str:
 
 
 def reference_recording_filename(backend: str, voice_id: str) -> str:
-    """The fixed basename of the recording ``backend``/``voice_id`` is cloned from, e.g. ``"Qwen3 - Female 1.wav"``."""
+    """The fixed basename of the recording ``backend``/``voice_id`` is cloned from, e.g. ``"OmniVoice - Female 1.wav"``."""
     return REFERENCE_RECORDINGS[(backend, reference_id(backend, voice_id))]
 
 
@@ -677,6 +582,14 @@ def registry_problems(voices: list[VoiceEntry]) -> list[str]:
         if len(owners) > 1:
             problems.append(f"the display label {label!r} is used by {len(owners)} voices ({', '.join(owners)}); "
                             "labels must differ (compared after Unicode NFC normalisation)")
+    retired_labels = {_label_key(label): key for key, label in RETIRED_VOICES.items()}
+    for entry in voices:
+        if entry.key in RETIRED_VOICES or entry.backend in engine_policy.RETIRED_ENGINE_NAMES:
+            problems.append(f"{entry.backend}/{entry.voice_id}: this identity belongs to a removed voice; "
+                            "a registered voice needs an identity of its own")
+        elif isinstance(entry.display_label, str) and _label_key(entry.display_label) in retired_labels:
+            problems.append(f"{entry.backend}/{entry.voice_id}: the display label {entry.display_label!r} was a removed "
+                            "voice's; give it a label of its own")
     if voices and DEFAULT_VOICE_KEY not in seen_keys:
         problems.append(f"the default voice {DEFAULT_VOICE_KEY[0]}/{DEFAULT_VOICE_KEY[1]} is not registered")
     for platform in (engine_policy.MACOS, "win32"):
@@ -730,6 +643,34 @@ def get_voice(display_label: str) -> VoiceEntry | None:
 def voice_by_key(backend: str, voice_id: str) -> VoiceEntry | None:
     """The row for a stable identity, wherever it sits and whatever it is called."""
     return next((v for v in VOICES if v.key == (backend, voice_id)), None)
+
+
+def retired_voice_label(*, label: str | None = None, backend: str | None = None,
+                        voice_id: str | None = None) -> str | None:
+    """The former label of a removed voice named by *label* or by ``(backend, voice_id)``, else ``None``.
+
+    A key naming a retired engine (:data:`shared.engine_policy.RETIRED_ENGINE_NAMES`) counts even when its voice id was
+    never registered: no voice of that engine exists any more."""
+    if label is not None:
+        wanted = _label_key(label)
+        return next((old for old in RETIRED_VOICES.values() if _label_key(old) == wanted), None)
+    if backend is None:
+        return None
+    if (backend, voice_id) in RETIRED_VOICES:
+        return RETIRED_VOICES[(backend, voice_id)]
+    if engine_policy.is_retired(backend):
+        return f"{engine_policy.RETIRED_ENGINE_NAMES[backend]} - {voice_id}"
+    return None
+
+
+def unavailable_voice_message(label: str) -> str:
+    """Why *label*, which names no registered voice, cannot be used: a removed voice is named as removed, anything else
+    as not in the list. Either way nothing was started and nothing else was chosen in its place."""
+    retired = retired_voice_label(label=label)
+    if retired is not None:
+        return (f"The voice \"{retired}\" is no longer part of this app (it was removed in v0.9.0), so nothing was "
+                "started, installed or downloaded. Choose another voice from the list, then start again.")
+    return "The selected voice is not in the voice list. Choose a voice, then start again."
 
 
 def label_for(backend: str, voice_id: str) -> str:

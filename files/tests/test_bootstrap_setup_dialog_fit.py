@@ -80,12 +80,26 @@ def test_the_action_buttons_are_still_present():
 
 
 def test_only_kokoro_is_checked_by_default():
-    # v0.8.0 Phase 3: OmniVoice is appended last, unchecked; the four earlier choices keep their order and defaults
-    # (Windows). macOS P4C: a Mac's two choices keep Kokoro checked and OmniVoice unchecked.
+    # v0.8.0 Phase 3: OmniVoice is appended last, unchecked; the earlier choices keep their order and defaults
+    # (Windows). macOS P4C: a Mac's two choices keep Kokoro checked and OmniVoice unchecked. v0.9.0 P01-C: the two
+    # Qwen3 choices were removed with the engine.
     assert [(c, d) for c, _l, d, _n in bootstrap.optional_choices_for("win32")] == [
-        ("kokoro", True), ("chatterbox", False), ("qwen3-customvoice", False), ("qwen3-base", False),
-        ("omnivoice", False)]
+        ("kokoro", True), ("chatterbox", False), ("omnivoice", False)]
     assert [(c, d) for c, _l, d, _n in bootstrap.optional_choices_for("darwin")] == [("kokoro", True), ("omnivoice", False)]
+
+
+@pytest.mark.parametrize("platform", ["win32", "darwin"])
+def test_no_first_run_choice_names_or_mentions_a_retired_engine(platform):
+    """v0.9.0 P01-C: the wizard offers exactly Kokoro (checked), Chatterbox Turbo and OmniVoice on Windows and Kokoro
+    (checked) and OmniVoice on a Mac; no choice, label or description names the retired Qwen3 components."""
+    from shared import engine_policy
+
+    choices = bootstrap.optional_choices_for(platform)
+    expected = ["kokoro", "chatterbox", "omnivoice"] if platform == "win32" else ["kokoro", "omnivoice"]
+    assert [c for c, *_rest in choices] == expected
+    assert [d for _c, _l, d, _n in choices] == [c == "kokoro" for c in expected]
+    assert not [c for c, *_rest in choices if c in engine_policy.RETIRED_COMPONENT_ENGINES]
+    assert not [text for _c, label, _d, note in choices for text in (label, note) if "qwen" in text.lower()]
 
 
 def test_the_window_is_not_merely_made_enormous():

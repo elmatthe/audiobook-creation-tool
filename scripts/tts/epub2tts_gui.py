@@ -170,6 +170,7 @@ from tts.voice_registry import (
     get_voice,
     display_labels,
     offered_labels,
+    unavailable_voice_message,
 )
 
 #: How long ``close()`` waits for a conversion worker to unwind.
@@ -178,7 +179,7 @@ WORKER_JOIN_TIMEOUT = 5.0
 #: click: each engine's T_stop (plan section 11.2.1, C2). An item still running then is never waited for again: the run
 #: fails, naming it, instead of staying "Cancelling" for ever (and is never reported CANCELLED). Windows waits as
 #: released (no Windows behaviour change).
-ITEM_STOP_S = {"edge": 2.5, "kokoro": 2.0, "chatterbox": 2.0, "qwen3": 5.0, "omnivoice": 4.0}
+ITEM_STOP_S = {"edge": 2.5, "kokoro": 2.0, "chatterbox": 2.0, "omnivoice": 4.0}
 #: ... for an engine not in the table: the largest bound.
 ITEM_STOP_DEFAULT_S = 5.0
 #: A local-engine worker's stop bound (C2: Kokoro, Chatterbox -- immediate SIGKILL, 2 s).
@@ -315,7 +316,7 @@ TIMING_MESSAGE = "timing"
 # --------------------------------------------------------------------------- #
 
 #: Hard backend-safety ceilings (the values live in ``tts.worker_limits``). Edge's
-#: is the online service ceiling; Kokoro's, Chatterbox's and Qwen3's are
+#: is the online service ceiling; Kokoro's and Chatterbox's are
 #: correctness/resource constraints, not tuning choices.
 #:
 #: Kokoro (v0.6.5 Phase 9 fresh-review finding): ``kokoro_synth._get_pipeline``
@@ -344,10 +345,6 @@ TIMING_MESSAGE = "timing"
 EDGE_BACKEND_SAFE_WORKERS = worker_limits.EDGE_SERVICE_CEILING
 KOKORO_BACKEND_SAFE_WORKERS = worker_limits.LOCAL_ENGINE_CEILINGS["kokoro"]
 CHATTERBOX_BACKEND_SAFE_WORKERS = worker_limits.LOCAL_ENGINE_CEILINGS["chatterbox"]
-#: Qwen3-TTS (v0.6.7 CP6): each file runs in its own worker process holding a multi-gigabyte model on the GPU (about
-#: 5.4 GB of VRAM) or the CPU (about 6 GB of memory). A second concurrent file would double that on a machine that
-#: has no room for it, and gains nothing on a GPU that is already the bottleneck, so it is one file at a time.
-QWEN3_BACKEND_SAFE_WORKERS = worker_limits.LOCAL_ENGINE_CEILINGS["qwen3"]
 
 #: The panel's own Workers box accepts 1 to this; the run then uses what the machine, the engine and the queue allow.
 MAX_REQUESTED_WORKERS = 100
@@ -401,76 +398,6 @@ def _default_chatterbox_status(voice_id: str) -> tuple[bool, str]:
     return chatterbox_status(voice_id)
 
 
-#: What the engine line says when a Qwen3-TTS voice is selected (the preset and cloned voices share one engine).
-QWEN3_ENGINE_LABEL = "Qwen3-TTS (Local AI)"
-
-#: v0.7.2 Phase 6 (ACT72-058, owner-approved). Where the window is too small for the full hardware and speed disclosure
-#: (Decisions Q3/Q7) -- the 920x600 minimum -- it is presented as this button beside Install / repair, and the button
-#: shows the complete disclosure. The label stays short enough to share that row in the split arrangement.
-QWEN3_DETAILS_LABEL = "Hardware and speed..."
-QWEN3_DETAILS_TITLE = "Qwen3 hardware and speed"
-
-
-def qwen3_status(voice_id: str) -> tuple[bool, str]:
-    """The panel's one question to the Qwen3 engine: can this voice run right now?
-
-    Everything that makes the answer true or false -- the platform, the isolated environment, the model files, and for
-    a clone its reference recording and approved transcript -- belongs to ``tts/qwen3_runtime.py``. The panel gets a
-    boolean and a sentence fit for a non-technical user. The import is lazy and both failure modes are answered rather
-    than raised, so a machine with nothing installed still builds this panel and still converts with every other
-    engine.
-    """
-    try:
-        from tts.qwen3_runtime import voice_availability
-    except Exception as exc:  # noqa: BLE001 - a missing engine is a status, not a crash
-        return False, (
-            f"The Qwen3 voice engine is not available on this computer ({exc}). "
-            "Every other voice is unaffected."
-        )
-    try:
-        return voice_availability(voice_id)
-    except Exception as exc:  # noqa: BLE001 - likewise: report it, never crash a panel
-        return False, (
-            f"This voice could not be checked on this computer ({exc}). "
-            "Every other voice is unaffected."
-        )
-
-
-def _default_qwen3_status(voice_id: str) -> tuple[bool, str]:
-    """The panel's default seam -- one hop, so the module function stays patchable (see ``_default_chatterbox_status``)."""
-    return qwen3_status(voice_id)
-
-
-def qwen3_hardware_note() -> str:
-    """Where Qwen3 will run and how fast to expect it: honest, machine-dependent, never a promise."""
-    try:
-        from tts.qwen3_runtime import hardware_summary
-        return hardware_summary()
-    except Exception:  # noqa: BLE001 - a disclosure must never be the thing that breaks voice selection
-        return "Qwen3 voices run locally and are slower than real time; speed depends on your computer."
-
-
-def _default_qwen3_hardware() -> str:
-    return qwen3_hardware_note()
-
-
-def qwen3_setup_offered() -> bool:
-    """Whether an "Install / repair Qwen3 voices" action makes sense here (Windows only, for now; never where the
-    platform does not offer Qwen3 at all, macOS P4C)."""
-    if not engine_policy.is_offered(engine_policy.QWEN3):
-        return False
-    try:
-        from tts.qwen3_runtime import platform_supported
-        return bool(platform_supported())
-    except Exception:  # noqa: BLE001
-        return False
-
-
-def _default_qwen3_setup_offered() -> bool:
-    """One hop, so the module function stays patchable (see _default_chatterbox_status)."""
-    return qwen3_setup_offered()
-
-
 #: What the engine line says when an OmniVoice voice is selected (v0.8.0).
 OMNIVOICE_ENGINE_LABEL = "OmniVoice (Local AI)"
 
@@ -479,7 +406,7 @@ def omnivoice_status(voice_id: str) -> tuple[bool, str]:
     """The panel's one question to the OmniVoice engine: can this voice run right now?
 
     Everything that decides it -- the platform, the GPU, the isolated environment, the model files, the voice's own
-    approved recording and transcript -- belongs to ``tts/omnivoice_runtime.py``. Lazy and never raising, like :func:`qwen3_status`, so a
+    approved recording and transcript -- belongs to ``tts/omnivoice_runtime.py``. Lazy and never raising, like :func:`chatterbox_status`, so a
     machine with nothing installed still builds this panel and converts with every other engine.
     """
     try:
@@ -535,8 +462,8 @@ def edge_rate_problem(rate: str, imported) -> str:
             "for example +10% or -5% (+0% is normal speed). Nothing was started.")
 
 
-#: Every voice family makes 24 kHz speech: Edge's service format, Kokoro's and Chatterbox's model rate, Qwen3's model
-#: output (each measured on the app's real output, v0.7.2 Phase 6). Nothing here resamples it.
+#: Every voice family makes 24 kHz speech: Edge's service format, Kokoro's and Chatterbox's model rate (each measured on
+#: the app's real output, v0.7.2 Phase 6). Nothing here resamples it.
 SPEECH_SAMPLE_RATE = 24000
 
 
@@ -592,7 +519,7 @@ def kokoro_speed_problem(text: str) -> str:
 def needs_sentence_data(imported) -> bool:
     """Whether an Edge run of this queue (an ``ImportedFileSnapshot``) uses the sentence data: a directly added file
     takes the rich engine, which splits sentences with NLTK; a folder-derived file takes the batch route, which does
-    not. The Kokoro, Chatterbox and Qwen3 voices never use it."""
+    not. The Kokoro, Chatterbox and OmniVoice voices never use it."""
     return any(entry.mirroring_root is None for entry in imported.files)
 
 
@@ -655,14 +582,6 @@ def _default_install_dialog(panel, component: str, reason: str) -> dict:
     view.start()
     panel.wait_window(top)
     return outcome
-
-
-def _default_qwen3_setup_dialog(panel) -> None:
-    """Open the install/repair dialog modally. The import is lazy: nothing of it loads until it is asked for."""
-    from tts import qwen3_install_ui
-
-    qwen3_install_ui.run_dialog(panel, theme=panel.appearance_bundle, confirm=job_ui.ask_confirm,
-                                style_name=job_ui.style_name, on_change=panel._on_qwen3_setup_changed)
 
 
 @dataclass(frozen=True)
@@ -788,7 +707,7 @@ def plan_destinations(snapshot, run_root: Path, *, label: str, planner=None,
                       budget=None, checkpoint=None) -> dict:
     """Where every occurrence of *snapshot* writes inside *run_root*.
 
-    v0.7.0 P02B: every route — Edge direct and folder, Kokoro, Chatterbox, Qwen3 —
+    v0.7.0 P02B: every route — Edge direct and folder, Kokoro, Chatterbox, OmniVoice —
     names its file ``<source-stem>-<label>.mp3`` (:mod:`tts.output_names`), where
     *label* is the display label the run froze. The engine does not change the name.
 
@@ -935,17 +854,15 @@ PREPARATION_PROGRESS_INTERVAL = 0.25
 PREPARATION_PAINT_WAIT = 0.25
 
 
-def voice_readiness(entry, *, qwen3, omnivoice, chatterbox, local_assets) -> tuple[bool, str]:
+def voice_readiness(entry, *, omnivoice, chatterbox, local_assets) -> tuple[bool, str]:
     """``(ok, reason)`` for *entry* from the engine seams alone, changing nothing on screen.
 
     Edge is never asked: nothing local has to be present for it. Pure: no Tk, no panel, so the preparation worker can
     ask it again just before it hands a plan over (a voice made unavailable while the job was being prepared stops the
     run there, not inside it).
     """
-    if entry is None or entry.backend not in ("kokoro", "chatterbox", "qwen3", "omnivoice"):
+    if entry is None or entry.backend not in ("kokoro", "chatterbox", "omnivoice"):
         return True, ""
-    if entry.backend == "qwen3":
-        return qwen3(entry.voice_id)
     if entry.backend == "omnivoice":
         return omnivoice(entry.voice_id)
     if entry.backend == "chatterbox":
@@ -1315,10 +1232,6 @@ class TtsPanel(ttk.Frame):
         confirm_broad_root=None,
         confirm_large_result=None,
         chatterbox_status=None,
-        qwen3_status=None,
-        qwen3_hardware=None,
-        qwen3_setup_offered=None,
-        qwen3_setup_dialog=None,
         omnivoice_status=None,
         local_assets=None,
         installable=None,
@@ -1391,18 +1304,6 @@ class TtsPanel(ttk.Frame):
         # registered whatever this says.
         self._chatterbox_status = (chatterbox_status if chatterbox_status is not None
                                    else _default_chatterbox_status)
-        # The same shape for the Qwen3 voices (v0.6.7 CP6): one seam that answers, one boolean, one sentence, plus the
-        # hardware/speed disclosure shown beside a selected Qwen3 voice.
-        self._qwen3_status = (qwen3_status if qwen3_status is not None
-                              else _default_qwen3_status)
-        self._qwen3_hardware = (qwen3_hardware if qwen3_hardware is not None
-                                else _default_qwen3_hardware)
-        # The in-app install/repair route (the only way the Qwen3 voices are ever acquired): whether to offer it, and
-        # how to open it. Both are seams so the suite never opens a real dialog or touches the real installer.
-        self._qwen3_setup_offered = (qwen3_setup_offered if qwen3_setup_offered is not None
-                                     else _default_qwen3_setup_offered)
-        self._qwen3_setup_dialog = (qwen3_setup_dialog if qwen3_setup_dialog is not None
-                                    else _default_qwen3_setup_dialog)
         # The same seam shape for the six OmniVoice voices (v0.8.0).
         self._omnivoice_status = (omnivoice_status if omnivoice_status is not None
                                   else _default_omnivoice_status)
@@ -1615,29 +1516,6 @@ class TtsPanel(ttk.Frame):
                                    pady=(4, 0))
         self.voice_status_lbl.grid_remove()
         self._wrap(self.voice_status_lbl, voice)
-
-        # The Qwen3 actions' row. Its own frame, so that the row's width -- both buttons side by side -- is part of
-        # what the layout measures, and so that it takes no height at all while neither button shows.
-        self.qwen3_actions = ttk.Frame(voice, style=st("surface"))
-        self.qwen3_actions.grid(row=4, column=0, columnspan=2, sticky="w", pady=(6, 0))
-        self.qwen3_actions.grid_remove()
-        # The one in-app way to install or repair the Qwen3 voices (the same action for a first-time user and an
-        # existing one). Shown only while a Qwen3 voice is selected and the platform offers it.
-        self.qwen3_setup_btn = ttk.Button(
-            self.qwen3_actions, text="Install / repair Qwen3 voices...", command=self.open_qwen3_setup,
-            style=self._action_style("repair"))
-        self.qwen3_setup_btn.grid(row=0, column=0, sticky="w")
-        self.qwen3_setup_btn.grid_remove()
-        # The compact presentation of the hardware and speed disclosure (ACT72-058): shown instead of the notice line
-        # only where the full text cannot fit (_layout_for), never at the same time as it. After Install in Tab order.
-        self.qwen3_details_btn = ttk.Button(
-            self.qwen3_actions, text=QWEN3_DETAILS_LABEL, command=self.show_qwen3_details,
-            style=self._action_style("details"))
-        self.qwen3_details_btn.grid(row=0, column=1, sticky="w", padx=(6, 0))
-        self.qwen3_details_btn.grid_remove()
-        # Whether a Qwen3 disclosure is being shown, and whether it is shown compactly.
-        self._qwen3_disclosure = False
-        self._disclosure_compact = False
 
         self.voice_separator = ttk.Separator(voice, orient=tk.HORIZONTAL,
                                              style=st("separator"))
@@ -1969,6 +1847,8 @@ class TtsPanel(ttk.Frame):
         label = self.selected_voice_label.get()
         entry = get_voice(label)
         if entry is None:
+            # A label that names no registered voice (a removed voice's, or a stale one) selects nothing: the voice
+            # behind it is not substituted, and Start refuses it with :func:`voice_registry.unavailable_voice_message`.
             return
         if not engine_policy.is_offered(entry.backend):
             # macOS P4C (plan §12.F): the list never shows a voice of an engine this platform does not offer, so this
@@ -1985,11 +1865,6 @@ class TtsPanel(ttk.Frame):
         local_engine_host.engine_selected(entry.backend)
 
         self.voice_var.set(entry.voice_id)
-        if entry.backend == "qwen3" and self._qwen3_setup_offered():
-            self.qwen3_setup_btn.grid()
-        else:
-            self.qwen3_setup_btn.grid_remove()
-        self._qwen3_disclosure = False
 
         # Only the two retained, user-editable controls (Band 3) take a default
         # from the preset now; the pause/trim fields Phase 7 removed are read
@@ -2012,23 +1887,6 @@ class TtsPanel(ttk.Frame):
             self.kokoro_speed_frm.grid_remove()
             self.edge_rate_frm.grid_remove()
             self.kokoro_notice_lbl.grid_remove()
-            self._refresh_voice_status(entry)
-        elif entry.backend == "qwen3":
-            # No speed/rate control: the Qwen3 API exposes none, so showing Kokoro's (or Edge's) would misstate what
-            # it does. The notice line carries the hardware and speed disclosure the owner required (Q3/Q7).
-            self.backend_label_var.set(
-                f"Engine: {QWEN3_ENGINE_LABEL}  |  Voice: {entry.voice_id}  "
-                f"|  Group: {entry.group_label}"
-            )
-            self.kokoro_speed_frm.grid_remove()
-            self.edge_rate_frm.grid_remove()
-            note = self._qwen3_hardware()
-            self.kokoro_notice_var.set(note)
-            # Shown in full, or compactly where it cannot fit (_show_disclosure). Without a note -- e.g. a platform
-            # where the voices are not yet available -- the status line says so, and nothing else does.
-            self._qwen3_disclosure = bool(note)
-            if not note:
-                self.kokoro_notice_lbl.grid_remove()
             self._refresh_voice_status(entry)
         elif entry.backend == "omnivoice":
             # No speed/rate control (plan section 3 adds no tuning controls) and no notice line of its own: only the
@@ -2072,56 +1930,9 @@ class TtsPanel(ttk.Frame):
             self.edge_rate_frm.grid()
             self.kokoro_notice_lbl.grid_remove()
             self._refresh_voice_status(entry)
-        # In the presentation the current size last called for; _content_changed decides it again just below.
-        self._show_disclosure(self._disclosure_compact)
         # A notice or setup message may have appeared or gone: the sections'
         # heights changed, so the layout's floors (and possibly its
         # arrangement) are re-derived from the widgets as they now are.
-        self._content_changed()
-
-    def _show_disclosure(self, compact: bool) -> None:
-        """Present a Qwen3 voice's hardware and speed disclosure in full, or compactly (ACT72-058).
-
-        Compact is the owner-approved presentation for a window too small for the full text: the notice line steps
-        aside and the "Hardware and speed..." button beside Install / repair shows the complete disclosure. The text
-        itself is never cut -- ``kokoro_notice_var`` keeps all of it. Main thread only; grid positions only.
-        """
-        self._disclosure_compact = bool(compact)
-        if self._qwen3_disclosure and self._disclosure_compact:
-            self.kokoro_notice_lbl.grid_remove()
-            self.qwen3_details_btn.grid()
-        else:
-            self.qwen3_details_btn.grid_remove()
-            if self._qwen3_disclosure:
-                self.kokoro_notice_lbl.grid()
-        # The actions' row takes no height while neither of its buttons shows.
-        if self.qwen3_setup_btn.winfo_manager() or self.qwen3_details_btn.winfo_manager():
-            self.qwen3_actions.grid()
-        else:
-            self.qwen3_actions.grid_remove()
-
-    def show_qwen3_details(self) -> None:
-        """The complete hardware and speed disclosure, from the compact presentation's button. Main thread only."""
-        messagebox.showinfo(QWEN3_DETAILS_TITLE, self.kokoro_notice_var.get(), parent=self)
-
-    def open_qwen3_setup(self) -> None:
-        """Open the install/repair dialog. Main thread only.
-
-        Refused while a conversion is running: the dialog may replace the very files a running Qwen3 worker is reading.
-        When the dialog closes, the selected voice's availability is asked again, so installing makes the voice usable
-        without reselecting it.
-        """
-        if self._busy.is_set():
-            messagebox.showinfo(
-                "Conversion in progress",
-                "Install or repair the Qwen3 voices when the current conversion has finished, or cancel it first.")
-            return
-        self._qwen3_setup_dialog(self)
-        self._on_qwen3_setup_changed()
-
-    def _on_qwen3_setup_changed(self) -> None:
-        entry = get_voice(self.selected_voice_label.get())
-        self._refresh_voice_status(entry)
         self._content_changed()
 
     def _voice_status(self, entry) -> tuple[bool, str]:
@@ -2134,8 +1945,8 @@ class TtsPanel(ttk.Frame):
         The callable holds the seam functions, not the panel, so the preparation worker can ask it again without
         reaching any widget, Tk variable or panel state.
         """
-        seams = {"qwen3": self._qwen3_status, "omnivoice": self._omnivoice_status,
-                 "chatterbox": self._chatterbox_status, "local_assets": self._local_assets}
+        seams = {"omnivoice": self._omnivoice_status, "chatterbox": self._chatterbox_status,
+                 "local_assets": self._local_assets}
         return lambda: voice_readiness(entry, **seams)
 
     def _voice_projection(self) -> tuple:
@@ -2159,10 +1970,10 @@ class TtsPanel(ttk.Frame):
         Edge is never asked: nothing local has to be present for it. Since v0.7.0 a
         Kokoro voice is asked whether its verified model files are installed (they
         are never downloaded on first use), without loading or importing the engine.
-        A Qwen3 voice asks the Qwen3 seam, never the Chatterbox one, and the reverse.
+        An OmniVoice voice asks the OmniVoice seam, never the Chatterbox one, and the reverse.
         """
         ok, reason = self._voice_status(entry)
-        if entry is None or entry.backend not in ("kokoro", "chatterbox", "qwen3", "omnivoice"):
+        if entry is None or entry.backend not in ("kokoro", "chatterbox", "omnivoice"):
             self._voice_available = True
             self.voice_status_var.set("")
             self.voice_status_lbl.grid_remove()
@@ -2299,9 +2110,9 @@ class TtsPanel(ttk.Frame):
         reaches the coordinator only, never this run's controller.
         """
         # Resume, the Edge speech rate and the Kokoro speed are frozen into the run at Start like every other option
-        # here (v0.7.2, ACT72-014): left editable they looked live and changed nothing. The Hardware and speed button
-        # only shows text, and Open Output Folder and Clear Log are not options, so none of them locks.
-        for widget in (self.go_btn, self.spin_workers, self.chk_overwrite, self.qwen3_setup_btn,
+        # here (v0.7.2, ACT72-014): left editable they looked live and changed nothing. Open Output Folder and Clear
+        # Log are not options, so neither locks.
+        for widget in (self.go_btn, self.spin_workers, self.chk_overwrite,
                        self.chk_resume, self.entry_rate, self.spin_kokoro_speed):
             widget.configure(state=tk.DISABLED if locked else tk.NORMAL)
         # The two dropdowns are pick-one lists, never typeable: unlocking them
@@ -2716,11 +2527,6 @@ class TtsPanel(ttk.Frame):
         needs: dict = {}
         sections = {"sources": self.sources_section, "voice": self.voice_section,
                     "run": self.run_section}
-        # Every arrangement is measured with a Qwen3 disclosure in full; the
-        # compact presentation is measured once more below (ACT72-058), and
-        # whatever was on screen is put back at the end.
-        presented_compact = self._disclosure_compact
-        self._show_disclosure(False)
         for inner in ("stack", "side", "narrow"):
             self._arrange_sections(inner)
             for label, _owner, _reserve in self._wrapped:
@@ -2758,15 +2564,6 @@ class TtsPanel(ttk.Frame):
                 # "split" has to fit beneath Output & Run.
                 needs["activity_narrow"] = (self.activity.winfo_reqwidth(),
                                             self.activity.winfo_reqheight())
-                # ACT72-058: Voice & Audio again with a Qwen3 disclosure shown
-                # compactly, which only "split" may use (_layout_for).
-                if self._qwen3_disclosure:
-                    self._show_disclosure(True)
-                    self.update_idletasks()
-                    needs["voice_compact"] = (
-                        max(widths["voice"], self.voice_section.winfo_reqwidth()),
-                        self.voice_section.winfo_reqheight())
-                    self._show_disclosure(False)
         row_px = listbox.winfo_reqheight() / IMPORTER_LIST_HEIGHT
         needs["list_row_px"] = row_px
         needs["list_give"] = int(row_px * (IMPORTER_LIST_HEIGHT - IMPORTER_FLOOR_ROWS))
@@ -2775,25 +2572,18 @@ class TtsPanel(ttk.Frame):
         line = tkfont.Font(font=self.log.summary_text.cget("font")).metrics("linespace")
         needs["log_give"] = int(line) * (LOG_HEIGHT - LOG_FLOOR_LINES)
         self._needs = needs
-        self._show_disclosure(presented_compact)
         if self._layout_mode is not None:
             self._arrange_sections(self._layout_mode[1])
             self._size_list()
 
-    def _workflow_needs(self, inner: str, compact: bool = False) -> tuple[int, int]:
-        """The workflow column's natural width and its floor height.
-
-        ``compact`` asks for the split arrangement's left column with a Qwen3
-        disclosure shown compactly (ACT72-058); without one it changes nothing.
-        """
+    def _workflow_needs(self, inner: str) -> tuple[int, int]:
+        """The workflow column's natural width and its floor height."""
         n = self._needs
         sources, voice, run = n[inner]["sources"], n[inner]["voice"], n[inner]["run"]
         floor = sources[1] - n["list_give"]
         if inner == "narrow":
             # The split arrangement's left column: 1 over 2 only, the list at
             # its split floor.
-            if compact and "voice_compact" in n:
-                voice = n["voice_compact"]
             floor = sources[1] - n["list_give_split"]
             return (max(sources[0], voice[0]), floor + SECTION_GAP + voice[1])
         if inner == "side":
@@ -2826,17 +2616,10 @@ class TtsPanel(ttk.Frame):
         still stays on the right: 1 over 2 on the left, 3 over Activity on the
         right ("split"), when both columns' measured floors fit. Only a panel
         too small even for that drops Activity beneath the workflow.
-        """
-        return self._layout_for(width, height)[0]
 
-    def _layout_for(self, width: int, height: int) -> tuple[tuple[str, str], bool]:
-        """The arrangement for a panel of this size, and whether a Qwen3
-        disclosure is shown compactly in it. A pure function of the size.
-
-        v0.7.2 Phase 6 (ACT72-058, owner-approved): compact only when "split"
-        fits with the compact presentation and not with the full one -- the
-        920x600 minimum. Wherever the full disclosure fits, it is shown in full;
-        "wide" and "stacked" always show it in full.
+        (v0.7.2 Phase 6, ACT72-058, also chose a compact presentation of the
+        Qwen3 voices' hardware disclosure here; it went with those voices in
+        v0.9.0 P01-C.)
         """
         room_w = width - 2 * OUTER_PAD
         room_h = height - 2 * OUTER_PAD
@@ -2850,15 +2633,14 @@ class TtsPanel(ttk.Frame):
         # adds mostly width (1512x842 on a 1512x982-point display).
         if (not self._is_aqua and room_w - COLUMN_GAP >= flow_w + activity_w
                 and max(flow_floor, activity_floor) <= room_h):
-            return ("wide", "stack"), False
+            return ("wide", "stack")
         right_w, right_floor = self._split_right_needs()
-        for compact in ((False, True) if "voice_compact" in self._needs else (False,)):
-            left_w, left_floor = self._workflow_needs("narrow", compact)
-            if (room_w - COLUMN_GAP >= left_w + right_w
-                    and max(left_floor, right_floor) <= room_h):
-                return ("split", "narrow"), compact
+        left_w, left_floor = self._workflow_needs("narrow")
+        if (room_w - COLUMN_GAP >= left_w + right_w
+                and max(left_floor, right_floor) <= room_h):
+            return ("split", "narrow")
         side_w, _ = self._workflow_needs("side")
-        return ("stacked", "side" if room_w >= side_w else "stack"), False
+        return ("stacked", "side" if room_w >= side_w else "stack")
 
     def _apply_layout(self, mode: tuple[str, str]) -> None:
         """Grid the workflow and Activity for one arrangement, then set floors."""
@@ -2936,7 +2718,7 @@ class TtsPanel(ttk.Frame):
         platform where it can least afford it (plan Section 11's "Activity is
         dominant").
         """
-        flow_w, _ = self._workflow_needs(inner, self._disclosure_compact)
+        flow_w, _ = self._workflow_needs(inner)
         if width <= 1 or self._is_aqua:
             return flow_w
         # In split the right column's own need is Output & Run's measured
@@ -3025,11 +2807,8 @@ class TtsPanel(ttk.Frame):
         width, height = self.winfo_width(), self.winfo_height()
         if width <= 1 or height <= 1:
             return
-        mode, compact = self._layout_for(width, height)
-        if force or mode != self._layout_mode or compact != self._disclosure_compact:
-            # Before the layout is applied, so its floors are measured from the
-            # presentation actually on screen.
-            self._show_disclosure(compact)
+        mode = self._choose_layout(width, height)
+        if force or mode != self._layout_mode:
             self._apply_layout(mode)
             return
         self._size_columns()
@@ -3129,7 +2908,7 @@ class TtsPanel(ttk.Frame):
             # v0.7.0 P02A: a label that names no registered voice is refused, never run as an Edge voice by default:
             # a renamed or reordered registry must not be able to switch the engine behind the person's back.
             messagebox.showwarning("Voice not recognised",
-                                   "The selected voice is not in the voice list. Choose a voice, then start again.")
+                                   unavailable_voice_message(self.selected_voice_label.get()))
             return
         if not engine_policy.is_offered(current_voice_entry.backend):
             # macOS P4C: a voice of an engine this platform does not offer is refused here, before anything is frozen,
@@ -4060,12 +3839,13 @@ class _RunContext:
                 elif backend == "chatterbox":
                     convert_with_chatterbox(item, params, self.log_q, self.log,
                                             self.cancel_check)
-                elif backend == "qwen3":
-                    convert_with_qwen3(item, params, self.log_q, self.log,
-                                       self.cancel_check)
                 elif backend == "omnivoice":
                     convert_with_omnivoice(item, params, self.log_q, self.log,
                                            self.cancel_check)
+                elif backend != "edge":
+                    # Never a silent fall-through to Edge: a frozen backend that is not a registered engine (a removed
+                    # engine's, v0.9.0 P01-C) is refused here too, after execute()'s own refusal before any item.
+                    raise engine_policy.EngineNotOffered(backend, engine_policy.not_offered_message(backend))
                 elif item["direct"]:
                     convert_with_edge_engine(item, params, self.log_q,
                                              self.cancel_check)
@@ -4455,52 +4235,10 @@ def convert_with_chatterbox(item, params, log_q, log, cancel_check) -> None:
         _convert_with_local_engine(item, params, log, synthesize, cancel_check)
 
 
-def convert_with_qwen3(item, params, log_q, log, cancel_check) -> None:
-    """One file through ``qwen3_file_to_mp3``, the Qwen3 engine's own entry point.
-
-    The same shape as :func:`convert_with_chatterbox` -- both are local engines that want plain text and write one MP3
-    -- so a PDF takes the **same** extractor the other local engines take (one PDF-to-text seam in this tool) and a TXT
-    is handed over as it stands. The import stays inside the function so a machine without Qwen3 never loads it to open
-    this panel.
-
-    Pauses come from the run's frozen voice preset exactly as for Kokoro and Chatterbox: the paragraph pause between
-    chunks (owner ruling Q6) and no closing pause (v0.7.0 Q1; the preset's end pause is 0).
-
-    Progress: the bar still counts completed *source files* -- one progress model per run -- but a Qwen3 file takes
-    minutes to hours, so each finished chunk also refreshes the current-item message ("... chunk 3/25"). That reuses the
-    publisher's existing CURRENT_ITEM event and adds no second bar. The engine runs the model in a separate worker
-    process; cancellation reaches it through the controller's own predicate and stops it within a few seconds.
-    """
-    from tts.qwen3_synth import qwen3_file_to_mp3
-
-    source = item["source"]
-    publisher = params.get("publisher")
-
-    def progress(done: int, total: int) -> None:
-        if publisher is not None:
-            publisher.current_item(item["item_id"], f"Converting {source.name} — chunk {done}/{total}")
-
-    def synthesize(text_path: str, output: str) -> None:
-        qwen3_file_to_mp3(
-            text_path,
-            output,
-            voice_id=params["voice_id"],
-            end_silence_ms=params["end_pause"],
-            chunk_pause_ms=params["paragraph_pause"],
-            log=log,
-            cancel_check=cancel_check,
-            progress_callback=progress,
-            bitrate=params["bitrate"],
-            **speech_prep_kwargs(params),
-        )
-
-    _convert_with_local_engine(item, params, log, synthesize, cancel_check)
-
-
 def convert_with_omnivoice(item, params, log_q, log, cancel_check) -> None:
     """One file through ``omnivoice_file_to_mp3``, the OmniVoice engine's own entry point (v0.8.0).
 
-    The same shape as :func:`convert_with_qwen3`: a PDF takes the one shared extractor, a TXT is handed over as it stands,
+    The same shape as :func:`convert_with_chatterbox`: a PDF takes the one shared extractor, a TXT is handed over as it stands,
     pauses come from the run's frozen voice preset, the run's frozen speech-preparation snapshot is passed on (the engine
     prepares the text once), and each finished chunk refreshes the current-item message. The import stays inside the
     function so a machine without OmniVoice never loads it to open this panel.

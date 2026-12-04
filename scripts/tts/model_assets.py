@@ -19,8 +19,8 @@ without hashing gigabytes again; only the acquirer writes it. Planning and infer
 The approved spaCy English model (owner ruling, 2026-10-25) is pinned here too: one official wheel, by URL, size and
 SHA-256, installable only into a compatible spaCy, never through ``spacy.cli.download``.
 
-Standard library only (plus ``shared.venv_layout`` and ``tts.qwen3_runtime`` for the repository root, and
-``shared.record_access``, the one read of its verification record): it is imported by the pre-venv estimate.
+Standard library only (plus ``shared.venv_layout``, ``shared.spacy_store`` and ``tts.runtime_support`` for the repository
+root, and ``shared.record_access``, the one read of its verification record): it is imported by the pre-venv estimate.
 """
 
 from __future__ import annotations

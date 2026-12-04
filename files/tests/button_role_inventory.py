@@ -1,5 +1,7 @@
 """The owner-approved v0.8.1 button-role inventory (Roadmap Appendix A, 146 controls), plus v0.8.2 Phase 6's one
 addition: Preferences & Data's Remove Earlier-Version Files… (role A, red, as its neighbour Clear Downloaded Data): 147.
+v0.9.0 P01-C removed the Qwen3-TTS voices and with them nine controls: the TTS panel's two Qwen3 rows (Install / repair
+Qwen3 voices…, Qwen3 details / disclosure) and the Qwen3 install dialog's seven: 138.
 
 A helper, not a test module: ``test_button_roles`` pins the table itself, and each
 surface's own test file builds the real widgets and hands them to :func:`audit`.
@@ -42,7 +44,6 @@ _TRACKS = [
 INVENTORY: dict[str, list[tuple[str, str]]] = {
     "tts": _LIST + [("Start", "B")] + _JOB + [
         ("Open Output Folder", "E"), ("Clear Log", "A"),
-        ("Install / repair Qwen3 voices…", "D"), ("Qwen3 details / disclosure", "E"),
     ],
     "converter": _LIST + [("Convert M4Bs → MP3s", "B")] + _JOB + [
         ("Open Output Folder", "E"), ("Clear Log", "A"),
@@ -84,12 +85,6 @@ INVENTORY: dict[str, list[tuple[str, str]]] = {
         ("Continue setup", "E"), ("Continue without components", "E"),
         ("Try again", "C"),
     ],
-    "qwen3": [
-        ("Qwen3 — Install CustomVoice", "B"), ("Qwen3 — Install Base", "B"),
-        ("Qwen3 — Install Both", "B"), ("Qwen3 — Check and repair", "D"),
-        ("Qwen3 — Developer tools", "D"), ("Qwen3 — Cancel install", "A"),
-        ("Qwen3 — Close", "E"),
-    ],
     "cleanup": [
         ("Cleanup — Review Selection", "D"), ("Cleanup — Cancel", "A"),
         ("Cleanup — Confirm deletion", "A"), ("Cleanup — Continue", "E"),
@@ -100,11 +95,12 @@ INVENTORY: dict[str, list[tuple[str, str]]] = {
     ],
 }
 
-#: Appendix A's own per-surface totals (146), with Preferences at 7 since v0.8.2 Phase 6: the grand total is 147.
+#: Appendix A's own per-surface totals (146), with Preferences at 7 since v0.8.2 Phase 6 (147), and since v0.9.0 P01-C
+#: TTS at 14 and no Qwen3 dialog: the grand total is 138.
 APPROVED_COUNTS = {
-    "tts": 16, "converter": 14, "mp3": 23, "maker": 23, "cover": 13,
+    "tts": 14, "converter": 14, "mp3": 23, "maker": 23, "cover": 13,
     "metadata": 20, "preferences": 7, "navigation": 9,
-    "setup": 9, "qwen3": 7, "cleanup": 4, "cover_replacement": 2,
+    "setup": 9, "cleanup": 4, "cover_replacement": 2,
 }
 
 #: The ten owner-approved blue Book controls (surface, row label).

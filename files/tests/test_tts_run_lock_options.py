@@ -58,7 +58,7 @@ def test_resume_edge_rate_and_kokoro_speed_lock_with_a_run_and_keep_what_was_cho
 def test_set_locked_reaches_every_frozen_option(make_panel, locked, expected):
     panel = make_panel()
     panel.set_locked(locked)
-    for name in ("go_btn", "spin_workers", "chk_overwrite", "qwen3_setup_btn", *FROZEN):
+    for name in ("go_btn", "spin_workers", "chk_overwrite", *FROZEN):  # (qwen3_setup_btn: removed in v0.9.0 P01-C)
         assert state_of(panel, name) == expected, name
     for combo in ("combo_bitrate", "voice_combo"):
         assert state_of(panel, combo) == ("disabled" if locked else "readonly"), combo

@@ -1,8 +1,8 @@
 """engine_env.py — what every independent engine environment shares (v0.8.2 Phase 5A). Standard library only.
 
-An engine with its own uv project (``tts.engines.registry`` placement ``engine``: Qwen3 since 5A; OmniVoice, Kokoro and
-Chatterbox follow in 5B-5D) lives in ``ACT_ROOT/.venv-engines/<key>/``, a sibling of the app's ``.venv`` (approved A1),
-built by uv on this copy's managed CPython 3.12.15 from ``scripts/tts/engines/<key>/pyproject.toml`` + ``uv.lock``.
+An engine with its own uv project (``tts.engines.registry`` placement ``engine``: OmniVoice, Kokoro and Chatterbox
+since 5B-5D; Qwen3-TTS from 5A until v0.9.0 P01-C) lives in ``ACT_ROOT/.venv-engines/<key>/``, a sibling of the app's
+``.venv`` (approved A1), built by uv on this copy's managed CPython 3.12.15 from ``scripts/tts/engines/<key>/pyproject.toml`` + ``uv.lock``.
 This module holds only what such engines have in common, so each engine installer keeps its own model acquisition,
 health probe and synthesis:
 
@@ -25,7 +25,7 @@ health probe and synthesis:
   kept for the owner to delete, never deleted here.
 * **Building from the shared package cache** (v0.8.2 Phase 5D: :func:`build_from_cache`, :func:`sync_from_cache`,
   :func:`cache_download_bytes`). Kokoro (5C) and Chatterbox Turbo (5D) both start from packages the base environment
-  qualified, so unlike Qwen3 and OmniVoice they sync through the app's repair cache (``uv_runner.cache_dir``): offline
+  qualified, so unlike OmniVoice they sync through the app's repair cache (``uv_runner.cache_dir``): offline
   first, a download only with the caller's consent, the RECORD-damage ladder, a bounded proof in the engine's own
   interpreter, the receipt last. Kokoro's steps, moved here unchanged so Chatterbox reuses them instead of a copy; each
   engine module keeps its own lock, words and extras (Kokoro's spaCy model).
@@ -588,8 +588,8 @@ def locked_versions(root, key: str, platform: str) -> dict:
 
 
 def lock_download_bytes(root, key: str, platform: str, unsized: dict) -> int:
-    """Every artifact *key*'s lock installs on *platform* (Qwen3 and OmniVoice keep no package cache, so an install
-    downloads them all). *unsized* gives the sizes the index does not publish, by file name; a file with neither is
+    """Every artifact *key*'s lock installs on *platform* (OmniVoice keeps no package cache, so an install downloads
+    them all). *unsized* gives the sizes the index does not publish, by file name; a file with neither is
     :class:`LockUnreadable`: a download figure is never under-reported."""
     total = 0
     for item in locked_artifacts(root, key, platform).values():

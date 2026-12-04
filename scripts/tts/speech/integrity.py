@@ -3,7 +3,8 @@
 All offsets index the decoded or extracted source text (the TXT as read with ``utf-8-sig``, or what ``pdf_extractor``
 produced); nothing here claims to reconstruct a PDF's layout. ``verify`` runs on every normalization: it proves the
 spoken text rebuilds the source byte for byte and that the runtime invariants I2-I5, I7 and I8 hold. The engine-side
-proofs (Chatterbox ``_assert_content_preserved``, Qwen3 ``verify_plan``) keep running on the spoken text unchanged.
+proofs (Chatterbox ``_assert_content_preserved``, the local engines' chunk-plan checks) keep running on the spoken text
+unchanged.
 """
 
 from __future__ import annotations

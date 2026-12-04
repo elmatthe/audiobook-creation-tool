@@ -20,7 +20,11 @@ from .integrity import content_hash
 
 BUNDLED_GLOSSARY = Path(__file__).with_name("data") / "glossary.default.json"
 SCHEMA_VERSION = 1
-ENGINE_IDS = ("edge", "kokoro", "chatterbox", "qwen3", "omnivoice")
+ENGINE_IDS = ("edge", "kokoro", "chatterbox", "omnivoice")
+#: Engines an earlier version had and v0.9.0 P01-C removed. An entry written for one of them is still read: the removed
+#: engine is dropped from its list, and an entry that named only removed engines is skipped with a note. A user's
+#: glossary is never refused, nor an entry lost for the engines that remain, because it was written for an older version.
+RETIRED_ENGINE_IDS = ("qwen3",)
 ALL_ENGINES = "*"
 MAX_FILE_BYTES = 1_000_000
 MAX_ENTRIES = 2000
@@ -98,7 +102,8 @@ def _entry_error(raw: object, seen_ids: set[str]) -> str | None:
         return "preserve_case must be true or false"
     engines = raw.get("engines", [ALL_ENGINES])
     if not isinstance(engines, list) or not engines or len(set(engines)) != len(engines) \
-            or not all(e in ENGINE_IDS or e == ALL_ENGINES for e in engines) or (ALL_ENGINES in engines and len(engines) > 1):
+            or not all(e in ENGINE_IDS or e in RETIRED_ENGINE_IDS or e == ALL_ENGINES for e in engines) \
+            or (ALL_ENGINES in engines and len(engines) > 1):
         return f"engines must be [\"*\"] or a list drawn from {list(ENGINE_IDS)}"
     phonemes = raw.get("phonemes")
     if phonemes is not None and (not isinstance(phonemes, str) or not phonemes.strip() or len(phonemes) > MAX_PHONEMES
@@ -135,11 +140,15 @@ def parse(data: object, source: str) -> Glossary:
     seen: set[str] = set()
     for index, raw in enumerate(raw_entries):
         error = _entry_error(raw, seen)
+        if error is None and not [e for e in raw.get("engines", [ALL_ENGINES]) if e not in RETIRED_ENGINE_IDS]:
+            error = "it names only voice engines this version no longer has"
         if error is None:
             entry = GlossaryEntry(id=raw["id"], written=raw["written"], spoken=raw["spoken"],
                                   match=raw.get("match", "word"), case=raw.get("case", "sensitive"),
                                   preserve_case=raw.get("preserve_case", False),
-                                  engines=tuple(raw.get("engines", [ALL_ENGINES])), phonemes=raw.get("phonemes"),
+                                  engines=tuple(e for e in raw.get("engines", [ALL_ENGINES])
+                                                if e not in RETIRED_ENGINE_IDS),
+                                  phonemes=raw.get("phonemes"),
                                   note=raw.get("note", ""), added=raw.get("added", ""), source=source)
             clash = next((e for e in entries if _overlaps(e, entry)), None)
             if clash is not None:

@@ -151,11 +151,11 @@ def test_the_registry_holds_exactly_six_chatterbox_rows():
     assert len(chatterbox) == 6
 
 
-def test_the_registry_holds_exactly_thirty_four_voices_total():
-    """Twenty before v0.6.7 CP6, then the eight Qwen3 rows, then (v0.8.0) the six OmniVoice rows; the candidate pool
-    never registered anything."""
-    assert len(voice_registry.VOICES) == 34
-    assert len([v for v in voice_registry.VOICES if v.backend not in ("qwen3", "omnivoice")]) == 20
+def test_the_registry_holds_exactly_twenty_six_voices_total():
+    """Twenty before v0.6.7 CP6, then the eight Qwen3 rows (removed in v0.9.0 P01-C), then (v0.8.0) the six OmniVoice
+    rows; the candidate pool never registered anything."""
+    assert len(voice_registry.VOICES) == 26  # v0.9.0 P01-C removed the eight Qwen3 rows
+    assert len([v for v in voice_registry.VOICES if v.backend != "omnivoice"]) == 20
     assert len([v for v in voice_registry.VOICES if v.backend == "omnivoice"]) == 6
 
 
