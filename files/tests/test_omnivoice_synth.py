@@ -28,6 +28,7 @@ from shared.cancellation import ConversionCancelled
 from tts import omnivoice_runtime as ov
 from tts import omnivoice_synth as osy
 from tts import qwen3_runtime as rt
+from tts import runtime_support
 from tts.speech import pipeline
 from tts.speech.pipeline import OFF, SETTING_V1, build_snapshot
 
@@ -782,7 +783,7 @@ def run_stack_worker(folder: Path, plan: dict, *, offline: bool = True, cancel: 
     env = {k: v for k, v in os.environ.items() if k.upper() not in OFFLINE}
     env.update(OFFLINE if offline else {})
     env["ACT_FAKE_STACK"] = json.dumps(plan)
-    lock = rt.FileLock(Path(job["engine_lock"])) if hold_lock else None
+    lock = runtime_support.FileLock(Path(job["engine_lock"])) if hold_lock else None
     try:
         if lock is not None:
             assert lock.acquire()

@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Callable, Iterable, Mapping, Optional
 
 from shared import record_access, spacy_store, venv_layout
-from tts import qwen3_runtime as rt
+from tts import runtime_support
 
 READY = "ready"
 MISSING = "missing"
@@ -133,7 +133,7 @@ def spacy_source() -> str:
 # --------------------------------------------------------------------------- #
 def hf_hub_root() -> Path:
     """The in-tree Hugging Face cache the app always points Kokoro and Chatterbox at (``bootstrap._configure_hf_cache``)."""
-    return rt.repo_root() / "files" / "runtime-data" / "models" / "huggingface" / "hub"
+    return runtime_support.repo_root() / "files" / "runtime-data" / "models" / "huggingface" / "hub"
 
 
 def snapshot_dir(assets: AssetSet) -> Path:
@@ -142,17 +142,17 @@ def snapshot_dir(assets: AssetSet) -> Path:
 
 
 def record_dir() -> Path:
-    return rt.repo_root() / "files" / "runtime-data" / "models" / "verified"
+    return runtime_support.repo_root() / "files" / "runtime-data" / "models" / "verified"
 
 
 def spacy_store_dir() -> Path:
     """Where the verified spaCy English wheel is kept after it is installed (see ``shared.spacy_store``)."""
-    return spacy_store.store_dir(rt.repo_root())
+    return spacy_store.store_dir(runtime_support.repo_root())
 
 
 def kept_spacy_wheel() -> Optional[Path]:
     """The kept wheel, only if it is a plain regular file of exactly the approved size and SHA-256; otherwise None."""
-    return spacy_store.kept_wheel(rt.repo_root(), size=SPACY_WHEEL_SIZE, sha256=SPACY_WHEEL_SHA256)
+    return spacy_store.kept_wheel(runtime_support.repo_root(), size=SPACY_WHEEL_SIZE, sha256=SPACY_WHEEL_SHA256)
 
 
 def spacy_requirement_line(wheel: Path) -> str:
@@ -165,7 +165,7 @@ def record_path(assets: AssetSet) -> Path:
 
 def link_problem(path: Path) -> str:
     """Why *path* cannot be vouched for (a link or junction between the repository and it), or ``""``."""
-    unsafe = venv_layout.unsafe_component(rt.repo_root(), path)
+    unsafe = venv_layout.unsafe_component(runtime_support.repo_root(), path)
     if unsafe is None:
         return ""
     return f"the model cache is reached through a link ({unsafe.name}), so its contents cannot be vouched for"
@@ -183,7 +183,7 @@ def _sha256(path: Path, size: int, mtime_ns: int) -> str:
     key = (os.path.normcase(os.path.abspath(path)), size, mtime_ns)
     digest = _HASHED.get(key)
     if digest is None:
-        digest = rt.sha256_file(path)
+        digest = runtime_support.sha256_file(path)
         _HASHED[key] = digest
     return digest
 
@@ -256,7 +256,7 @@ def record_verified(assets: AssetSet, names: Iterable[str]) -> None:
             entries.pop(name, None)
             continue
         info = os.stat(path)
-        if info.st_size == size and rt.sha256_file(path) == sha256:
+        if info.st_size == size and runtime_support.sha256_file(path) == sha256:
             _HASHED[(os.path.normcase(os.path.abspath(path)), info.st_size, info.st_mtime_ns)] = sha256
             entries[name] = {"size": size, "sha256": sha256, "mtime_ns": info.st_mtime_ns}
         else:
@@ -267,7 +267,7 @@ def record_verified(assets: AssetSet, names: Iterable[str]) -> None:
     if problem:
         raise OSError(problem)
     temporary = target.with_name(target.name + ".tmp")
-    rt.remove_entry(temporary)
+    runtime_support.remove_entry(temporary)
     temporary.write_text(json.dumps({"repo": assets.repo, "revision": assets.revision, "files": entries},
                                     indent=1, sort_keys=True), encoding="utf-8")
     os.replace(temporary, target)

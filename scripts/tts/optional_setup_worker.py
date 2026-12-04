@@ -30,7 +30,7 @@ from shared import optional_setup_protocol as proto
 from tts import optional_setup
 from tts import optional_setup_health
 from tts import optional_setup_lifecycle as lifecycle
-from tts import qwen3_runtime as rt
+from tts import runtime_support
 
 
 def run(request: proto.Request, *, emit: Callable[[str, dict], None], cancel_check: Callable[[], bool],
@@ -45,7 +45,7 @@ def run(request: proto.Request, *, emit: Callable[[str, dict], None], cancel_che
     if request.action == proto.ACTION_INSTALL and acquirer is None:
         from tts.optional_setup_acquire import RealAcquirer
         acquirer = RealAcquirer()
-    root = rt.repo_root()
+    root = runtime_support.repo_root()
     known: dict = {}
 
     def base_facts() -> optional_setup.Facts:
@@ -97,7 +97,7 @@ def main(argv: Optional[list[str]] = None, *, repo_root: Optional[Path] = None,
     parser.add_argument("--result", required=True)
     parser.add_argument("--session", required=True)
     args = parser.parse_args(argv)  # a usage error exits 2 (EXIT_NO_RESULT) before any result could be written
-    root = rt.repo_root() if repo_root is None else Path(repo_root)
+    root = runtime_support.repo_root() if repo_root is None else Path(repo_root)
 
     try:
         result_path, request_id = proto.check_exchange_path(root, args.result, proto.RESULT_NAME)

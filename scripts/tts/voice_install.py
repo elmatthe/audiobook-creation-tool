@@ -54,9 +54,9 @@ def models_status(backend: str, voice_id: str) -> tuple[bool, str]:
             # v0.8.2 Phase 5C: the Kokoro engine has its own environment; without it (or with one its receipt does
             # not vouch for) the voice cannot run, and Install & Continue installs or repairs it.
             from shared import kokoro_env
-            from tts import qwen3_runtime as rt
+            from tts import runtime_support
 
-            root = rt.repo_root()
+            root = runtime_support.repo_root()
             engine = kokoro_env.assess(root)
             if engine.state != kokoro_env.READY:
                 return False, ("The Kokoro voice engine is " + NOT_INSTALLED + " (or must be installed again) on this "

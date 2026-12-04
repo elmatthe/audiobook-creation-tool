@@ -237,13 +237,13 @@ def test_cancel_during_a_workers_finalization_is_acted_on_within_the_route_grace
 
 
 def test_a_contained_worker_spawn_carries_its_run():
-    from tts import qwen3_process
+    from shared import process_containment
 
     owner = co.Owner()
     check = lambda: False  # noqa: E731 - the run's identity only
     try:
-        with patch.object(sp, "_owner", owner), patch.object(qwen3_process, "_posix_owner", lambda cmd: owner):
-            proc = qwen3_process.spawn([sys.executable, "-c", "import time; time.sleep(5)"], require_job=True,
+        with patch.object(sp, "_owner", owner), patch.object(process_containment, "_posix_owner", lambda cmd: owner):
+            proc = process_containment.spawn([sys.executable, "-c", "import time; time.sleep(5)"], require_job=True,
                                        run=check, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
         assert owner.child(proc).run is check
         assert owner.outstanding(check), "the run's settlement sees it"

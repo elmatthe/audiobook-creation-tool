@@ -61,10 +61,10 @@ from typing import Callable, Optional
 import numpy as np
 import soundfile as sf
 
+from shared import process_containment
 from shared.cancellation import ConversionCancelled
+from tts import local_synthesis as _local  # the engine-neutral planner, assembly, encode and publication
 from tts import omnivoice_runtime as ov
-from tts import qwen3_process
-from tts import qwen3_synth as _local  # the engine-neutral planner, assembly, encode and publication
 from tts.omnivoice_runtime import OmniVoiceUnavailable
 from tts.omnivoice_worker import speakable  # the worker's own rule (stdlib only; no model stack is imported)
 from tts.speech.document import read_source_text
@@ -259,20 +259,20 @@ def _private_owner():
 
 def spawn_worker(cmd: list, **kwargs) -> subprocess.Popen:
     """Start one worker so that its whole tree can always be stopped. Windows: a Job Object, as released
-    (``qwen3_process.spawn`` with ``require_job``). A Mac: a class-A child of the app window's containment owner
-    (``qwen3_process.spawn`` finds it), or of this process's own when there is none -- never a worker without a
+    (``process_containment.spawn`` with ``require_job``). A Mac: a class-A child of the app window's containment owner
+    (``process_containment.spawn`` finds it), or of this process's own when there is none -- never a worker without a
     lifeline."""
-    if sys.platform != "win32" and qwen3_process._posix_owner(cmd) is None:
+    if sys.platform != "win32" and process_containment._posix_owner(cmd) is None:
         owner = _private_owner()
         try:
             proc = owner.popen_python([str(part) for part in cmd], label="omnivoice-worker", **kwargs)  # incl. run
         except RuntimeError as exc:  # child_ownership.ContainmentUnavailable: nothing was started
-            raise qwen3_process.ContainmentUnavailable(str(exc)) from exc
+            raise process_containment.ContainmentUnavailable(str(exc)) from exc
         proc.act_job = None  # type: ignore[attr-defined]
-        proc.act_start_time = qwen3_process.leader_start_time(proc, owner)  # type: ignore[attr-defined]
-        proc.act_owner = owner  # type: ignore[attr-defined]  # qwen3_process.hand_over gives it back to this owner
+        proc.act_start_time = process_containment.leader_start_time(proc, owner)  # type: ignore[attr-defined]
+        proc.act_owner = owner  # type: ignore[attr-defined]  # process_containment.hand_over gives it back to this owner
         return proc
-    return qwen3_process.spawn(cmd, require_job=True, **kwargs)
+    return process_containment.spawn(cmd, require_job=True, **kwargs)
 
 
 def _running_on(event: dict) -> str:
@@ -290,26 +290,26 @@ def _settle_led_worker(proc: subprocess.Popen, reader: threading.Thread,
                        kill: Callable[[subprocess.Popen], None], *, output_open: bool,
                        must_stop: Optional[Callable[[], bool]] = None) -> Optional[str]:
     """POSIX (v0.8.x P5-D): end a finished worker run in the only safe order -- its group ended while its id is proved
-    its own (``qwen3_process.end_group``), its output handed on to its end (bounded), and only then is it reaped -- and
+    its own (``process_containment.end_group``), its output handed on to its end (bounded), and only then is it reaped -- and
     say why it cannot be vouched for, or None when its group was confirmed ended, its output ended and it was reaped.
 
     A worker still running here (its output ended or the run was left early) gets the released 10 s to exit, observed
     without reaping it, and is then ended with its whole group (*kill*). Never raises."""
-    if proc.returncode is None and not qwen3_process.leader_exited(proc):
-        qwen3_process.await_leader_exit(proc, kill, must_stop)  # Cancel is still acted on here (finding 10)
-    qwen3_process.end_group(proc)  # whatever it left in its group ends now, before it is reaped
+    if proc.returncode is None and not process_containment.leader_exited(proc):
+        process_containment.await_leader_exit(proc, kill, must_stop)  # Cancel is still acted on here (finding 10)
+    process_containment.end_group(proc)  # whatever it left in its group ends now, before it is reaped
     reader.join(timeout=0.0 if output_open else OUTPUT_DRAIN_S)
     output_open = reader.is_alive()
-    if qwen3_process.group_confirmed_ended(proc):
+    if process_containment.group_confirmed_ended(proc):
         try:
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             pass
     else:  # v0.8.x P5-I-R3 remediation 2: never reaped with its group not confirmed ended; the owner keeps ending it
-        qwen3_process.hand_over(proc)
+        process_containment.hand_over(proc)
     if not output_open and proc.stdout is not None:  # never closed under a reader still blocked on it
         proc.stdout.close()
-    return qwen3_process.containment_problem(proc, output_open=output_open)
+    return process_containment.containment_problem(proc, output_open=output_open)
 
 
 def run_worker(job: dict, job_dir: Path, *, name: str, python: Path, script: Path, env: dict,
@@ -317,7 +317,7 @@ def run_worker(job: dict, job_dir: Path, *, name: str, python: Path, script: Pat
                on_chunk: Optional[Callable[[dict], None]] = None, grace_s: float = CANCEL_GRACE_S,
                event_timeout_s: float = EVENT_TIMEOUT_S, exit_grace_s: float = EXIT_GRACE_S,
                kill_wait_s: float = KILL_WAIT_S,
-               kill: Callable[[subprocess.Popen], None] = qwen3_process.kill_tree,
+               kill: Callable[[subprocess.Popen], None] = process_containment.kill_tree,
                spawn: Optional[Callable[..., subprocess.Popen]] = None) -> WorkerRun:
     """Run one worker (one batch) to completion under supervision.
 
@@ -339,14 +339,14 @@ def run_worker(job: dict, job_dir: Path, *, name: str, python: Path, script: Pat
                 [str(python), "-I", str(script), str(job_path)], stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=stderr_file, text=True, encoding="utf-8", errors="replace", env=env,
                 cwd=str(job_dir), **({"run": cancel_check} if spawn is None and cancel_check is not None else {}))
-            if qwen3_process.identity_unrecorded(proc):
+            if process_containment.identity_unrecorded(proc):
                 # v0.8.x P5-D-R1 (POSIX): a worker whose identity could not be recorded at spawn is never admitted --
                 # neither ended by a guess at its group nor supervised the released way, which reaps it first and can
                 # report success or a clean Cancel with nothing vouching for what it left behind.
-                qwen3_process.end_unadmitted(proc)
-                raise qwen3_process.ContainmentUnavailable(
+                process_containment.end_unadmitted(proc)
+                raise process_containment.ContainmentUnavailable(
                     "its identity could not be recorded when it started, so it was stopped before it could run")
-        except qwen3_process.ContainmentUnavailable as exc:
+        except process_containment.ContainmentUnavailable as exc:
             who = "Windows would not let this app" if sys.platform == "win32" else "the app could not"
             raise OmniVoiceFailed(f"The OmniVoice voice engine was not started: {who} keep control of it, so it could "
                                   f"not be stopped safely if you cancelled. ({exc})") from exc
@@ -370,7 +370,7 @@ def run_worker(job: dict, job_dir: Path, *, name: str, python: Path, script: Pat
         # hold that output open for as long as it runs. Its group is ended before it is ever reaped, and a group that
         # cannot be proved or confirmed ended, or output held open past it, makes the run a failure, never a success
         # or a clean Cancel.
-        led = qwen3_process.leads_proved_group(proc)
+        led = process_containment.leads_proved_group(proc)
         group_ended_at: Optional[float] = None
         output_open = raising = False
         containment: Optional[str] = None
@@ -413,8 +413,8 @@ def run_worker(job: dict, job_dir: Path, *, name: str, python: Path, script: Pat
                     line = lines.get(timeout=0.2)
                 except queue.Empty:
                     line = ""
-                    if led and group_ended_at is None and (killed_at is not None or qwen3_process.leader_exited(proc)):
-                        qwen3_process.end_group(proc)  # never reaps; what it wrote is still handed on below
+                    if led and group_ended_at is None and (killed_at is not None or process_containment.leader_exited(proc)):
+                        process_containment.end_group(proc)  # never reaps; what it wrote is still handed on below
                         group_ended_at = time.monotonic()
                 if line is None:
                     break
@@ -464,7 +464,7 @@ def run_worker(job: dict, job_dir: Path, *, name: str, python: Path, script: Pat
                     reader.join(timeout=5)
                 if not reader.is_alive() and proc.stdout is not None:
                     proc.stdout.close()
-            qwen3_process.release(proc)
+            process_containment.release(proc)
     returncode = proc.returncode if proc.returncode is not None else -1
     if containment is not None:
         log(f"  [omnivoice] the worker could not be confirmed stopped: {containment}")
@@ -669,7 +669,7 @@ def _encoder(wav: Path, mp3: Path, bitrate: Optional[str], *, work_dir: Path,
     """The shared one encode, with an OmniVoice failure type (its sentence is engine-neutral)."""
     try:
         _local.encode_mp3(wav, mp3, bitrate, work_dir=work_dir, cancel_check=cancel_check)
-    except _local.Qwen3Failed as exc:
+    except _local.SynthesisFailed as exc:
         raise OmniVoiceFailed(str(exc)) from exc
 
 

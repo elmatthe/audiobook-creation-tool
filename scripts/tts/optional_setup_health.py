@@ -8,7 +8,7 @@ v0.7.0 P05B Stage 2 (plan Revision 2 §5.4). Runs in the setup worker, before an
   English G2P when the spaCy model is installed, and the Chatterbox import probe), run in a fresh interpreter with the
   Hugging Face hub
   offline, so a probe can never download anything. A probe is bounded: it runs as a contained child
-  (``qwen3_setup.run_command``: a Job Object, ended with its whole tree on cancel or timeout) and gets a time limit. A
+  (``setup_support.run_command``: a Job Object, ended with its whole tree on cancel or timeout) and gets a time limit. A
   probe that times out, is cancelled or cannot start proves nothing: that component is ``None`` (unverified) -- never
   healthy, and never "broken" (which would invite a repair). Nothing is recorded: the launcher's proof records are its
   own business, and a plan must not write.
@@ -35,6 +35,7 @@ from shared import optional_setup_protocol as proto
 from shared import venv_layout
 from tts import optional_setup
 from tts import qwen3_runtime as rt
+from tts import runtime_support
 
 KOKORO_PROBE_TIMEOUT_S = 300.0  # bootstrap.KOKORO_PROOF_TIMEOUT_S: a first torch import in a cold venv is slow
 CHATTERBOX_PROBE_TIMEOUT_S = 180.0  # bootstrap.chatterbox_is_healthy's bound
@@ -47,9 +48,9 @@ _QWEN = (proto.QWEN3_CUSTOMVOICE, proto.QWEN3_BASE)
 
 
 def _default_runner(cmd, **kwargs) -> int:
-    from tts import qwen3_setup
+    from tts import setup_support
 
-    return qwen3_setup.run_command(cmd, **kwargs)  # looked up at call time: the test suite closes this door
+    return setup_support.run_command(cmd, **kwargs)  # looked up at call time: the test suite closes this door
 
 
 # --------------------------------------------------------------------------- #
@@ -94,7 +95,7 @@ def busy_components(components: Iterable[str]) -> frozenset:
     """The chosen components something else is changing or using right now."""
     chosen = set(components)
     busy: set = set()
-    if lock_held(rt.setup_lock_path()) is not False:
+    if lock_held(runtime_support.setup_lock_path()) is not False:
         busy |= chosen
     if lock_held(rt.inference_lock_path()) is not False or lock_held(rt.engine_lock_path()) is not False:
         busy |= chosen & set(_QWEN)
@@ -106,12 +107,12 @@ def busy_components(components: Iterable[str]) -> frozenset:
     if proto.KOKORO in chosen:  # v0.8.2 Phase 5C: a Kokoro worker holds its engine lock for as long as it runs
         from shared import kokoro_env
 
-        if lock_held(kokoro_env.engine_lock_path(rt.repo_root())) is not False:
+        if lock_held(kokoro_env.engine_lock_path(runtime_support.repo_root())) is not False:
             busy.add(proto.KOKORO)
     if proto.CHATTERBOX in chosen:  # v0.8.2 Phase 5D: a Chatterbox worker holds its engine lock for as long as it runs
         from shared import chatterbox_env
 
-        if lock_held(chatterbox_env.engine_lock_path(rt.repo_root())) is not False:
+        if lock_held(chatterbox_env.engine_lock_path(runtime_support.repo_root())) is not False:
             busy.add(proto.CHATTERBOX)
     return frozenset(busy)
 
@@ -145,7 +146,7 @@ def run_probe(root: Path, source: str, *, timeout_s: float, cancel_check: Cancel
               runner: Optional[Runner] = None, python: Optional[Path] = None) -> tuple[Optional[int], list[str], str]:
     """``(exit code, last output lines, why there is no code)``. Contained, bounded, cancellable; never raises.
     *python*: the interpreter it runs in (default: the app's own; Kokoro's own environment since v0.8.2 Phase 5C)."""
-    from tts import qwen3_setup
+    from tts import setup_support
 
     deadline = time.monotonic() + timeout_s
     expired = False
@@ -169,7 +170,7 @@ def run_probe(root: Path, source: str, *, timeout_s: float, cancel_check: Cancel
     try:
         code = (runner or _default_runner)(argv, env=probe_environment(root), cwd=Path(root) / "scripts",
                                            on_line=keep, cancel_check=stop)
-    except qwen3_setup.SetupCancelled:
+    except setup_support.SetupCancelled:
         return None, lines, (f"the check did not finish within {int(timeout_s)} s" if expired else "cancelled")
     except Exception as exc:  # noqa: BLE001 - a check that could not run proves nothing either way
         return None, lines, f"the check could not run ({type(exc).__name__}: {exc})"

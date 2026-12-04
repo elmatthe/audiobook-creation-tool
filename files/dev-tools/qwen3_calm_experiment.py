@@ -67,6 +67,14 @@ def _import_app():
     return qwen3_runtime, qwen3_synth, voice_registry
 
 
+def _sha256_file(path: Path) -> str:
+    """The app's own file hash (``tts.runtime_support.sha256_file``; it left ``qwen3_runtime`` in v0.9.0 P01-B)."""
+    _import_app()
+    from tts import runtime_support
+
+    return runtime_support.sha256_file(path)
+
+
 # --------------------------------------------------------------------------- #
 # What is compared
 # --------------------------------------------------------------------------- #
@@ -130,7 +138,7 @@ def check_ready(voice_id: str, availability=None):
     rt, _synth, _registry = _import_app()
     voice = clone_voice(voice_id)
     reference = rt.reference_path(voice)
-    if not reference.is_file() or rt.sha256_file(reference) != voice.reference_sha256:
+    if not reference.is_file() or _sha256_file(reference) != voice.reference_sha256:
         raise ExperimentError(f"{voice.label}: the reference recording is not the one the app registered")
     ok, reason = (availability or rt.voice_availability)(voice_id)
     if not ok:
@@ -211,7 +219,7 @@ def run(voices, candidates, *, run_id: str | None = None, run_root: Path = RUN_R
     manifest = {"schema": 1, "created": datetime.datetime.now().isoformat(timespec="seconds"), "temperatures": temperatures,
                 "production_profile": production_profile(),
                 "candidate_subtalker_temperature": subtalker if subtalker is not None else "the production profile's",
-                "text_sha256": rt.sha256_file(text_path), "text_chars": len(text), "clips": []}
+                "text_sha256": _sha256_file(text_path), "text_chars": len(text), "clips": []}
     for voice_id in voices:
         voice = clone_voice(voice_id)
         gap_ms = int(entries[voice_id].timing_preset["paragraphpause"])

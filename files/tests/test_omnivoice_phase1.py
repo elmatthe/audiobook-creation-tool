@@ -265,7 +265,7 @@ def test_the_proof_excerpt_comes_from_the_registered_recording_untouched(tmp_pat
     assert reference["wav_sha256"] == proof["original_wav_sha256"]
     identity = p1.derive_excerpt(reference["path"], tmp_path / "e.wav", end_frame=proof["crop_end_frame"])
     assert identity["original_sha256"] == proof["original_wav_sha256"]
-    assert p1.rt.sha256_file(reference["path"]) == proof["original_wav_sha256"]
+    assert p1.runtime_support.sha256_file(reference["path"]) == proof["original_wav_sha256"]
     assert identity["crop_end_frame"] == proof["crop_end_frame"] <= 10 * identity["sample_rate"]
 
 

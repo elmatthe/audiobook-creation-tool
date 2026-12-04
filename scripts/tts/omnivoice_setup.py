@@ -14,7 +14,7 @@ import (the first-run window never imports it).
   downloads them again. The v0.8.0-v0.8.1 route (verified wheels and offline pip into ``.venv/engines/omnivoice``) is
   gone, and v0.8.2 Phase 6 retired its package lists: the lock is the one source of the engine's packages.
 * **Model.** Exactly the shipped manifest's snapshot (``tts/omnivoice_manifest.json``), each file by size and SHA-256,
-  fetched through the caller's opener (the acquirer's scoped, budgeted door) and ``qwen3_setup.download_file`` (resumes a
+  fetched through the caller's opener (the acquirer's scoped, budgeted door) and ``setup_support.download_file`` (resumes a
   ``.part``, accepts a file only at its exact size and hash). Package problems never re-download the model.
 * **Proof before use.** An engine is accepted only after a direct RECORD check of every installed file
   (``shared.venv_integrity``: uv itself does not notice a modified or missing file) and the worker's own proof (pinned
@@ -55,8 +55,8 @@ from typing import Callable, Optional
 
 from shared import venv_layout
 from tts import omnivoice_runtime as ov
-from tts import qwen3_runtime as rt
-from tts import qwen3_setup as su
+from tts import runtime_support
+from tts import setup_support
 
 CancelCheck = Callable[[], bool]
 Progress = Callable[[dict], None]
@@ -90,7 +90,7 @@ class ProofFailed(OmniVoiceSetupError):
 
 
 def _check_cancel(cancel_check: Optional[CancelCheck]) -> None:
-    su._check_cancel(cancel_check)  # raises su.SetupCancelled
+    setup_support._check_cancel(cancel_check)  # raises setup_support.SetupCancelled
 
 
 def _require_inside(folder: Path, path: Path) -> None:
@@ -132,8 +132,8 @@ class InstallLock:
     """
 
     def __init__(self) -> None:
-        self._setup = rt.FileLock(rt.setup_lock_path())
-        self._inference = rt.FileLock(ov.inference_lock_path())
+        self._setup = runtime_support.FileLock(runtime_support.setup_lock_path())
+        self._inference = runtime_support.FileLock(ov.inference_lock_path())
         self._held = False
 
     def acquire(self) -> None:
@@ -145,7 +145,7 @@ class InstallLock:
             if not self._inference.acquire():
                 raise OmniVoiceSetupError("The OmniVoice voices are being used by a conversion right now. Let it "
                                           "finish, or cancel it, before installing; nothing was changed.")
-            engine = rt.FileLock(ov.engine_lock_path())
+            engine = runtime_support.FileLock(ov.engine_lock_path())
             try:
                 free = engine.acquire()
             finally:
@@ -210,7 +210,7 @@ def acquire_model(*, opener, progress: Progress, cancel_check: CancelCheck, allo
             progress({"unit": "omnivoice-model", "step": "download", "done": shown["done"], "total": total,
                       "message": f"Downloading the OmniVoice model ({name})"})
 
-        su.download_file(ov.model_url(name), target, files[name]["size"], files[name]["sha256"], opener=opener,
+        setup_support.download_file(ov.model_url(name), target, files[name]["size"], files[name]["sha256"], opener=opener,
                          progress=on_bytes, cancel_check=cancel_check, sleep=sleep)
         _require_inside(folder, target)
         done += files[name]["size"]
@@ -405,7 +405,7 @@ def build_engine(*, runner, progress: Progress, cancel_check: CancelCheck) -> No
         else:
             moved = set_aside_engine()
             progress({"unit": "omnivoice-engine", "step": "install", "done": 0, "total": 0,
-                      "message": f"The existing OmniVoice environment was kept at {rt.shown_path(moved)}"})
+                      "message": f"The existing OmniVoice environment was kept at {runtime_support.shown_path(moved)}"})
     _check_cancel(cancel_check)
     cwd = ov.repo_root()
     with uv_runner.Operation(root) as operation:
@@ -426,7 +426,7 @@ def build_engine(*, runner, progress: Progress, cancel_check: CancelCheck) -> No
         _check_cancel(cancel_check)
         engine_env.invalidate_receipt(root, key)
         try:  # the figure is only shown: uv installs from the lock itself, read or not by the app's reader
-            about = f"about {rt.format_bytes(ov.wheels_total_bytes())}, "
+            about = f"about {runtime_support.format_bytes(ov.wheels_total_bytes())}, "
         except ov.OmniVoiceUnavailable:
             about = ""
         progress({"unit": "omnivoice-engine", "step": "install", "done": 0, "total": 0,
@@ -477,7 +477,7 @@ def retire_nested(progress: Progress) -> Optional[Path]:
                                   note=RETIRED_NESTED_NOTE)
     except OSError as exc:
         progress({"unit": "omnivoice-engine", "step": "install", "done": 0, "total": 0,
-                  "message": f"The earlier engine in {rt.shown_path(nested)} is no longer used; it could not be moved "
+                  "message": f"The earlier engine in {runtime_support.shown_path(nested)} is no longer used; it could not be moved "
                              f"aside now ({exc}), and is left where it is."})
         return None
     receipt = ov.nested_receipt_path()
@@ -487,7 +487,7 @@ def retire_nested(progress: Progress) -> Optional[Path]:
     except OSError:
         pass
     progress({"unit": "omnivoice-engine", "step": "install", "done": 0, "total": 0,
-              "message": f"The earlier engine is no longer used; it was moved, unchanged, to {rt.shown_path(moved.parent)}."})
+              "message": f"The earlier engine is no longer used; it was moved, unchanged, to {runtime_support.shown_path(moved.parent)}."})
     return moved
 
 
@@ -573,7 +573,7 @@ def retire_legacy() -> Optional[Path]:
         ov.atomic_write_json(container / RETIRED_RECORD_NAME, record)
         (container / RETIRED_NOTE_NAME).write_text(RETIRED_NOTE.format(
             original=record["original_path"], engine=record["replaced_by"], moved_utc=moved_utc, name=folder.name,
-            size=rt.format_bytes(size)), encoding="utf-8")
+            size=runtime_support.format_bytes(size)), encoding="utf-8")
     except (OSError, ov.OmniVoiceUnavailable):
         pass  # the label is a courtesy; the environment is already safely kept
     return container
@@ -654,7 +654,7 @@ def _prove_once(*, runner, cancel_check: CancelCheck, timeout_s: float, folder: 
         try:
             code = runner([str(venv_layout.interpreter(folder)), "-I", str(ov.worker_script()), str(job_path)],
                           env=ov.worker_environment(own=folder), cwd=jobs, on_line=on_line, cancel_check=stop)
-        except su.SetupCancelled:
+        except setup_support.SetupCancelled:
             if expired["value"]:
                 raise ProofFailed(f"The OmniVoice check did not finish within {int(timeout_s)} s.", stage="timeout")
             raise
@@ -675,7 +675,7 @@ def prove(*, runner, progress: Progress, cancel_check: CancelCheck, folder: Opti
     """Run the worker's ``probe`` job in the engine at *folder* (default: the one in use; an install proves the new one
     before it is in use), offline, under the model guard, retrying only Smart App Control's first-load refusal. Returns
     its report, or raises :class:`ProofFailed` (``stage`` says whether it speaks against the environment) or
-    ``qwen3_setup.SetupCancelled``."""
+    ``setup_support.SetupCancelled``."""
     folder = ov.venv_dir() if folder is None else Path(folder)
     where = {ov.DEVICE_MPS: "this Mac's GPU", ov.DEVICE_CPU: "this Mac's processor"}.get(
         ov.device_policy().device, "this computer's GPU")

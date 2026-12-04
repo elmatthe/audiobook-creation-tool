@@ -24,6 +24,7 @@ from source_probe import application_python_files  # noqa: E402
 from tts import chatterbox_synth as cbx  # noqa: E402
 from tts import omnivoice_runtime as ov  # noqa: E402
 from tts import qwen3_runtime as rt  # noqa: E402
+from tts import runtime_support
 from tts import voice_registry as vr  # noqa: E402
 
 CANONICAL = ("files", "Cloned-Voice-Uploads")
@@ -132,7 +133,7 @@ def fake_root(tmp_path, monkeypatch):
     (tmp_path / "scripts").mkdir()
     (tmp_path / "files").mkdir()
     monkeypatch.setattr(cbx, "_repo_root", lambda: tmp_path)
-    monkeypatch.setattr(rt, "repo_root", lambda: tmp_path)
+    monkeypatch.setattr(runtime_support, "repo_root", lambda: tmp_path)
     monkeypatch.setattr(ov, "repo_root", lambda: tmp_path)
     return tmp_path
 

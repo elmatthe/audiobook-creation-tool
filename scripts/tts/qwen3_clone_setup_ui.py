@@ -24,8 +24,9 @@ from typing import Callable, Optional
 
 from shared import appearance, ui_theme
 from tts import qwen3_runtime as rt
-from tts import qwen3_setup as su
 from tts import qwen3_clone_setup as qt
+from tts import runtime_support
+from tts import setup_support
 from tts.qwen3_install_ui import POLL_MS, SetupSession, _ask_yes_no
 
 STATE_WORDS = {qt.STATE_APPROVED: "Approved", qt.STATE_DRAFT: "Draft: listen, correct, approve",
@@ -82,7 +83,7 @@ def build_dialog(parent: tk.Misc, *, theme: Optional[dict] = None, session: Opti
     ``listened``, ``state_var``, ``btn_play``), ``btn_install``, ``btn_drafts``, ``btn_select``, ``btn_shipped``,
     ``btn_approve``, ``btn_cancel``, ``btn_close``, ``message_var``, ``poll()`` and ``refresh()`` for tests.
 
-    Raises :class:`qwen3_setup.SetupError` (no window is created) unless developer mode is on."""
+    Raises :class:`setup_support.SetupError` (no window is created) unless developer mode is on."""
     qt.require_developer_mode()
     theme = theme or {}
     session = session or TranscriptSession()
@@ -120,7 +121,7 @@ def build_dialog(parent: tk.Misc, *, theme: Optional[dict] = None, session: Opti
     actions = ttk.Frame(body, style=st("window"))
     actions.pack(anchor="w", pady=(12, 0))
     win.btn_install = ttk.Button(actions, style=st("button"), command=lambda: _install(),
-                                 text=f"1. Install speech recognizer ({rt.format_bytes(qt.recognizer_size())})")
+                                 text=f"1. Install speech recognizer ({runtime_support.format_bytes(qt.recognizer_size())})")
     win.btn_drafts = ttk.Button(actions, text="2. Create drafts", style=st("button"), command=lambda: _drafts())
     win.btn_install.grid(row=0, column=0, padx=(0, 8))
     win.btn_drafts.grid(row=0, column=1)
@@ -240,7 +241,7 @@ def build_dialog(parent: tk.Misc, *, theme: Optional[dict] = None, session: Opti
         _set(win.btn_close, not running)
 
     def _install() -> None:
-        size = rt.format_bytes(qt.recognizer_size())
+        size = runtime_support.format_bytes(qt.recognizer_size())
         question = (f"Download the speech recognizer (Whisper small.en, {size}) into this app's own folder "
                     "(files/runtime-data/models/qwen3-tts)? It is used only to draft the six transcripts and runs on this "
                     "computer. You can cancel at any time.")
@@ -270,7 +271,7 @@ def build_dialog(parent: tk.Misc, *, theme: Optional[dict] = None, session: Opti
         # shown too: an exception escaping a Tk callback is silent, and the button then appeared to do nothing.
         try:
             done = qt.approve(decisions)
-        except su.SetupError as exc:
+        except setup_support.SetupError as exc:
             win.message_var.set(str(exc))
             return
         except Exception as exc:  # noqa: BLE001 - report it in the dialog, never lose it in Tk's callback handler
@@ -296,7 +297,7 @@ def build_dialog(parent: tk.Misc, *, theme: Optional[dict] = None, session: Opti
             return
         try:
             done = qt.select_for_narration([r.voice_id for r in chosen])
-        except su.SetupError as exc:
+        except setup_support.SetupError as exc:
             win.message_var.set(str(exc))
             return
         except Exception as exc:  # noqa: BLE001 - shown, never lost in Tk's callback handler
@@ -311,7 +312,7 @@ def build_dialog(parent: tk.Misc, *, theme: Optional[dict] = None, session: Opti
     def _shipped() -> None:
         try:
             qt.return_to_shipped()
-        except su.SetupError as exc:
+        except setup_support.SetupError as exc:
             win.message_var.set(str(exc))
             return
         except Exception as exc:  # noqa: BLE001

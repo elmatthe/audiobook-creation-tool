@@ -93,7 +93,8 @@ PRODUCTION_TTS_SOURCES = (
     "tts/speech/pipeline.py",
     "tts/speech/profiles.py",
     "tts/speech/report.py",
-    "tts/qwen3_process.py",
+    # tts/qwen3_process.py moved to shared/process_containment.py in v0.9.0 P01-B (engine-neutral containment), so it left
+    # this list with the file.
     "tts/qwen3_setup.py",
     "tts/qwen3_install_ui.py",
     "tts/qwen3_clone_setup.py",
@@ -125,6 +126,11 @@ PRODUCTION_TTS_SOURCES = (
     # v0.8.x P2 (macOS): the preemptible local-engine worker, its parent side and its child. Same reasoning as above.
     "tts/local_engine_host.py",
     "tts/local_engine_worker.py",
+    # v0.9.0 P01-B: the engine-neutral parts of the qwen3_* modules (runtime support, setup and download support, and
+    # the local-engine synthesis planner, assembly and publication).
+    "tts/runtime_support.py",
+    "tts/setup_support.py",
+    "tts/local_synthesis.py",
 )
 
 #: The EPUB-exclusive functions Phase 5 removed from production. Every one of them

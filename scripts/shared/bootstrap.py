@@ -3079,7 +3079,7 @@ def _end_owned_pip(proc: subprocess.Popen) -> str:
     """End this module's pip and every process it started (v0.7.2, ACT72-039).
 
     On Windows the tree is ended by ``taskkill /T`` from pip's own process id (the venv's ``python.exe`` is a launcher
-    whose child is the real interpreter, and pip may start more), the route ``tts.qwen3_process`` also falls back to;
+    whose child is the real interpreter, and pip may start more), the route ``shared.process_containment`` also falls back to;
     the id cannot have been reused while this process holds the child's handle, unreaped. Elsewhere pip leads its own
     process group. bootstrap imports nothing from ``tts``, so a repair can never reach an engine installer.
 
@@ -3838,7 +3838,7 @@ def own_optional_setup() -> Optional["child_ownership.Owner"]:
 
     POSIX: the ownership the app window gives the workers it starts (``launcher.main`` calls
     ``subprocess_utils.enable_containment``), held by setup's own owner (:func:`_owner`, which also ends this process's
-    children at exit). ``qwen3_process.spawn`` then starts each worker as a class-A child: its own process group,
+    children at exit). ``process_containment.spawn`` then starts each worker as a class-A child: its own process group,
     started through ``child_entry.py`` on this process's lifeline. A worker under a lifeline starts its pip and engine
     probes the same way on its own lifeline, so each of them -- in a process group of its own -- ends when the worker
     ends, however the worker ends (a forced Cancel or time-out ends the worker's group), and the worker ends when this

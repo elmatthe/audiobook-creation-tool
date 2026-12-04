@@ -198,7 +198,8 @@ def test_the_probe_asks_production_readiness_only_and_never_touches_the_engine()
     source = tts._KOKORO_PROBE
     imports = sorted(line.strip() for line in source.splitlines() if line.strip().startswith(("import ", "from ")))
     assert imports == ["from pathlib import Path", "from shared import kokoro_env",
-                       "from tts import model_assets as assets, qwen3_runtime as rt", "import json, sys"], imports
+                       "from tts import model_assets as assets, runtime_support as rs", "import json, sys"], imports
+    # (v0.9.0 P01-B: the app folder is asked of tts.runtime_support, which replaced qwen3_runtime's repo_root)
     for forbidden in ("KPipeline", "torch", "build(", "acquire", "record_verified", "download", "synth", "subprocess"):
         assert forbidden not in source, forbidden
     caller = inspect.getsource(tts.kokoro_facts)

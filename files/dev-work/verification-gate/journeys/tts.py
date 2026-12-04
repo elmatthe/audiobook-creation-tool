@@ -284,13 +284,13 @@ from pathlib import Path
 root = Path(sys.argv[1])
 sys.path.insert(0, str(root / "scripts"))
 from shared import kokoro_env
-from tts import model_assets as assets, qwen3_runtime as rt
+from tts import model_assets as assets, runtime_support as rs
 state = kokoro_env.assess(root)
 names = (*assets.KOKORO_MODEL_NAMES, assets.kokoro_voice_name(sys.argv[2]))
 spacy = (assets.spacy_english_state(lambda name: kokoro_env.package_version(root, name))
          if state.state == kokoro_env.READY else None)
 print(json.dumps({
-    "root": str(rt.repo_root()), "modules": [kokoro_env.__file__, assets.__file__],
+    "root": str(rs.repo_root()), "modules": [kokoro_env.__file__, assets.__file__],
     "env": [state.state, state.reason], "base_kokoro": kokoro_env.base_carries_kokoro(root),
     "files": {name: list(found) for name, found in assets.assess(assets.kokoro_set(), names).items()},
     "spacy": None if spacy is None else list(spacy),

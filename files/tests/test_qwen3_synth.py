@@ -26,7 +26,12 @@ import soundfile as sf
 
 from shared.cancellation import ConversionCancelled
 from tts import qwen3_runtime as rt
+from tts import runtime_support
 from tts import qwen3_synth as qs
+from shared import process_containment
+from tts import local_synthesis
+
+from test_local_synthesis import windows_only  # v0.9.0 P01-B: moved with the encode tests
 
 RATE = 24000
 
@@ -133,6 +138,9 @@ def fake(tmp_path, monkeypatch):
     exported = {}
     # The failure diagnostic goes under runtime_dir(); keep it (and anything else derived from it) in the sandbox.
     monkeypatch.setattr(rt, "runtime_dir", lambda: tmp_path / "runtime")
+    # v0.9.0 P01-B: the install lock this conversion contends with is the shared one (tts.setup_support.InstallLock);
+    # it stays beside the Qwen3 locks, in the same sandboxed folder, exactly as when it lived in qwen3_setup.
+    monkeypatch.setattr(runtime_support, "setup_lock_path", lambda: tmp_path / "runtime" / "setup.lock")
 
     def fake_encoder(wav, mp3, bitrate, *, work_dir, cancel_check=None):
         data, rate = sf.read(str(wav), dtype="float32")
@@ -194,44 +202,6 @@ def test_chunks_never_cross_a_paragraph_and_preserve_every_character_in_order():
         assert "".join(text[c.start:c.end].split()) == "".join(c.text.split())
 
 
-def test_sentences_pack_up_to_the_ceiling_and_an_overlong_sentence_splits_at_clauses_then_words():
-    sentence = "This is a sentence of moderate length. "
-    paragraph = (sentence * 40).strip()  # ~1,560 characters in 40 sentences
-    chunks = qs.plan_chunks(paragraph, 600)
-    assert len(chunks) == 3 and all(len(c.text) <= 600 for c in chunks)
-    assert [c.boundary for c in chunks] == ["sentence", "sentence", "end"]  # cut only at whole sentences
-
-    clauses = "alpha beta gamma, " * 80
-    chunks = qs.plan_chunks(clauses.strip().rstrip(",") + ".", 600)
-    assert len(chunks) >= 2 and all(len(c.text) <= 600 for c in chunks)
-    assert chunks[0].boundary == "clause"  # a long sentence is cut at punctuation first
-
-    words = " ".join(["word"] * 400) + "."
-    chunks = qs.plan_chunks(words, 600)
-    assert all(len(c.text) <= 600 for c in chunks) and chunks[0].boundary == "word"
-
-    with pytest.raises(qs.ChunkPlanError, match="single word"):
-        qs.plan_chunks("x" * 700, 600)
-    with pytest.raises(qs.ChunkPlanError, match="no chunks"):
-        qs.plan_chunks("   ")
-    with pytest.raises(ValueError):
-        qs.plan_chunks("text", 10)
-
-
-@pytest.mark.parametrize("token", ["Dr.", "Mr.", "St.", "J.", "U.S."])
-def test_an_abbreviation_never_ends_a_sentence_where_it_would_change_the_chunking(token):
-    """Built at the ceiling so a wrongly detected boundary visibly moves text from one chunk to the next.
-
-    A 585-character sentence leaves room for exactly the abbreviation (but not for the sentence after it) in the
-    first chunk. If ``Dr.``/``J.``/``e.g.`` were taken for a sentence end, greedy packing would glue it onto the END of
-    the first chunk and strand the name that belongs to it at the start of the second.
-    """
-    lead = " ".join(["aaaa"] * 117) + "."  # exactly 585 characters
-    assert len(lead) == 585
-    chunks = qs.plan_chunks(f"{lead} {token} Smith went home.", 600)
-    assert [c.text for c in chunks] == [lead, f"{token} Smith went home."]
-
-
 def test_a_blank_line_made_of_a_non_breaking_space_is_still_a_paragraph_break():
     text = qs.prepare_text("First paragraph.\n\u00a0\nSecond paragraph.\n \t \nThird.\r\n\r\nFourth.")
     chunks = qs.plan_chunks(text)
@@ -239,22 +209,12 @@ def test_a_blank_line_made_of_a_non_breaking_space_is_still_a_paragraph_break():
     assert [c.boundary for c in chunks] == ["paragraph", "paragraph", "paragraph", "end"]  # each earns a paragraph pause
 
 
-def test_verify_plan_rejects_a_plan_that_lost_or_reordered_text():
-    text = "First sentence here. Second sentence here."
-    chunks = qs.plan_chunks(text)
-    broken = [qs.Chunk(0, chunks[0].start, chunks[0].end, "First sentence", "end", 0)]
-    with pytest.raises(qs.ChunkPlanError):
-        qs.verify_plan(text, broken)
-    with pytest.raises(qs.ChunkPlanError, match="out of order"):
-        qs.verify_plan(text, [qs.Chunk(0, 10, 20, text[10:20], "x", 0), qs.Chunk(1, 0, 8, text[0:8], "x", 0)])
-
-
 def test_seeds_are_stable_per_voice_position_and_words_but_differ_otherwise():
-    a = qs.Chunk(0, 0, 5, "Hello", "end", 0)
+    a = local_synthesis.Chunk(0, 0, 5, "Hello", "end", 0)
     assert qs.derive_seed("qwen3-aiden", a) == qs.derive_seed("qwen3-aiden", a)
     assert qs.derive_seed("qwen3-aiden", a) != qs.derive_seed("qwen3-ryan", a)
-    assert qs.derive_seed("qwen3-aiden", a) != qs.derive_seed("qwen3-aiden", qs.Chunk(1, 0, 5, "Hello", "end", 0))
-    assert qs.derive_seed("qwen3-aiden", a) != qs.derive_seed("qwen3-aiden", qs.Chunk(0, 0, 5, "Hullo", "end", 0))
+    assert qs.derive_seed("qwen3-aiden", a) != qs.derive_seed("qwen3-aiden", local_synthesis.Chunk(1, 0, 5, "Hello", "end", 0))
+    assert qs.derive_seed("qwen3-aiden", a) != qs.derive_seed("qwen3-aiden", local_synthesis.Chunk(0, 0, 5, "Hullo", "end", 0))
     assert 0 <= qs.derive_seed("qwen3-aiden", a) <= 0x7FFFFFFF
 
 
@@ -263,185 +223,6 @@ def test_seeds_are_stable_per_voice_position_and_words_but_differ_otherwise():
 # --------------------------------------------------------------------------- #
 def tone(seconds: float) -> np.ndarray:
     return np.full(int(RATE * seconds), 0.25, dtype="float32")
-
-
-def test_assembly_follows_the_local_engine_policy_exactly():
-    """v0.7.0 P01B (Q1) replaced v0.6.6's gap after EVERY chunk (the last too): the pause now goes only between chunks.
-    ``end_silence_ms`` stays an internal/diagnostic argument here; production always passes 0 (below)."""
-    audio = [tone(0.5), tone(1.0), tone(0.25)]
-    pcm, report = qs.assemble(audio, RATE, chunk_pause_ms=700, end_silence_ms=0)
-    gap = int(RATE * 0.7)
-    assert pcm.size == sum(a.size for a in audio) + 2 * gap  # two gaps for three chunks; nothing after the last
-    assert report == {"sample_rate": RATE, "chunks": 3, "speech_samples": sum(a.size for a in audio),
-                      "gap_samples": gap, "end_silence_samples": 0, "total_samples": pcm.size}
-    first = audio[0].size
-    assert np.all(pcm[:first] == 0.25) and np.all(pcm[first:first + gap] == 0.0)  # speech, then silence, in order
-    assert np.all(pcm[first + gap:first + gap + audio[1].size] == 0.25)
-    assert np.all(pcm[-audio[2].size:] == 0.25)  # the file ends on the last chunk's own final sample
-    one, _ = qs.assemble([tone(0.5)], RATE, chunk_pause_ms=700, end_silence_ms=0)
-    assert one.size == tone(0.5).size  # a single chunk gets no pause at all
-    diagnostic, report = qs.assemble(audio, RATE, chunk_pause_ms=700, end_silence_ms=3000)  # the retained argument
-    assert diagnostic.size == pcm.size + int(RATE * 3.0) and report["end_silence_samples"] == int(RATE * 3.0)
-
-
-def test_zero_pauses_add_no_samples_and_negative_values_are_treated_as_zero():
-    audio = [tone(0.1), tone(0.1)]
-    pcm, report = qs.assemble(audio, RATE, chunk_pause_ms=0, end_silence_ms=0)
-    assert pcm.size == sum(a.size for a in audio) and report["gap_samples"] == report["end_silence_samples"] == 0
-    pcm, _ = qs.assemble(audio, RATE, chunk_pause_ms=-5, end_silence_ms=-5)
-    assert pcm.size == sum(a.size for a in audio)
-
-
-def test_assembly_takes_its_pauses_from_the_voice_preset_the_gui_freezes():
-    """The GUI passes the voice's paragraph pause as the chunk pause; its end pause is 0 since v0.7.0 Q1."""
-    from tts import voice_registry
-
-    entry = next(v for v in voice_registry.VOICES if v.voice_id == "chatterbox-female-1")
-    preset = entry.timing_preset
-    pcm, report = qs.assemble([tone(0.2), tone(0.2)], RATE, chunk_pause_ms=int(preset["paragraphpause"]),
-                              end_silence_ms=int(preset["end_pause"]))
-    assert report["gap_samples"] == int(RATE * 0.7) and report["end_silence_samples"] == 0
-    assert pcm.size == 2 * tone(0.2).size + int(RATE * 0.7)
-
-
-@pytest.mark.parametrize("bad, message", [
-    (np.zeros(0, dtype="float32"), "empty"),
-    (np.array([0.0, np.nan], dtype="float32"), "non-finite"),
-    (np.zeros((4, 2), dtype="float32"), "mono"),
-])
-def test_bad_chunk_audio_stops_assembly_instead_of_producing_audio_that_merely_looks_complete(bad, message):
-    with pytest.raises(qs.AssemblyError, match=message):
-        qs.validate_chunk_audio(bad, RATE, None)
-    with pytest.raises(qs.AssemblyError, match="sample rate changed"):
-        qs.validate_chunk_audio(tone(0.1), 16000, RATE)
-    with pytest.raises(qs.AssemblyError):
-        qs.assemble([], RATE, chunk_pause_ms=1, end_silence_ms=1)
-
-
-FAKE_FFMPEG = r"""
-import json, os, sys, time
-args = sys.argv[1:]
-mode = os.environ.get("FAKE_FFMPEG_MODE", "ok")
-out = args[-1]
-if mode == "fail":
-    open(out, "wb").write(b"HALF AN MP3")  # a failing encoder that had already started writing
-    sys.stderr.write("[libmp3lame] Error initializing output stream: simulated\n")
-    sys.exit(1)
-if mode == "slow":
-    time.sleep(60)
-open(out, "wb").write(json.dumps({"args": args, "cwd": os.getcwd()}).encode())
-"""
-
-
-@pytest.fixture()
-def fake_ffmpeg(tmp_path, monkeypatch):
-    """A stand-in ffmpeg: a .cmd wrapper around a Python script, so the real spawn/poll/kill code runs."""
-    script = tmp_path / "fake_ffmpeg.py"
-    script.write_text(FAKE_FFMPEG, encoding="utf-8")
-    wrapper = tmp_path / "fake_ffmpeg.cmd"
-    wrapper.write_text(f'@"{sys.executable}" "{script}" %*\r\n', encoding="utf-8")
-    return str(wrapper)
-
-
-windows_only = pytest.mark.skipif(sys.platform != "win32", reason="the stand-in ffmpeg is a Windows .cmd wrapper")
-
-
-@windows_only
-def test_encode_runs_the_pinned_ffmpeg_with_the_shared_contract_and_keeps_every_scratch_file_in_the_job_folder(
-        tmp_path, fake_ffmpeg, monkeypatch):
-    import tempfile
-
-    stray = tmp_path / "system-temp"
-    stray.mkdir()
-    monkeypatch.setattr(tempfile, "tempdir", str(stray))  # anything written to "the system temp folder" lands here
-    work = tmp_path / "work"
-    work.mkdir()
-    wav, mp3 = work / "in.wav", work / "out.mp3"
-    sf.write(str(wav), tone(0.1), RATE)
-    qs.encode_mp3(wav, mp3, "320k", work_dir=work, ffmpeg=fake_ffmpeg)
-    seen = json.loads(mp3.read_bytes())
-    assert seen["args"] == ["-y", "-nostdin", "-loglevel", "error", "-f", "wav", "-i", str(wav), "-f", "mp3",
-                            "-codec:a", "libmp3lame", "-b:a", "320k", str(mp3)]
-    assert Path(seen["cwd"]) == work
-    assert list(stray.iterdir()) == []  # nothing outside the job folder, unlike pydub's own temporary files
-    qs.encode_mp3(wav, mp3, None, work_dir=work, ffmpeg=fake_ffmpeg)
-    assert json.loads(mp3.read_bytes())["args"][-2] == "192k"  # the shared default when the run names no bitrate
-
-
-@windows_only
-def test_a_failed_encode_reports_ffmpegs_own_message_and_leaves_no_partial_file(tmp_path, fake_ffmpeg, monkeypatch):
-    monkeypatch.setenv("FAKE_FFMPEG_MODE", "fail")
-    work = tmp_path / "work"
-    work.mkdir()
-    destination = tmp_path / "out" / "book.mp3"
-    destination.parent.mkdir()
-    destination.write_bytes(b"OLD GOOD FILE")
-
-    def encoder(wav, mp3, bitrate, *, work_dir, cancel_check=None):
-        qs.encode_mp3(wav, mp3, bitrate, work_dir=work_dir, cancel_check=cancel_check, ffmpeg=fake_ffmpeg)
-
-    with pytest.raises(qs.Qwen3Failed, match=r"ffmpeg exit code 1\).*Error initializing output stream"):
-        qs.publish_mp3(tone(0.1), RATE, destination, work_dir=work, encoder=encoder)
-    assert destination.read_bytes() == b"OLD GOOD FILE"  # a failed run never damages an existing output
-    assert [p.name for p in destination.parent.iterdir()] == ["book.mp3"]  # and leaves no .part behind
-
-
-@windows_only
-def test_cancelling_during_the_encode_stops_ffmpeg_and_leaves_the_destination_alone(tmp_path, fake_ffmpeg, monkeypatch):
-    monkeypatch.setenv("FAKE_FFMPEG_MODE", "slow")
-    work = tmp_path / "work"
-    work.mkdir()
-    destination = tmp_path / "book.mp3"
-    destination.write_bytes(b"OLD GOOD FILE")
-    started = time.monotonic()
-
-    def encoder(wav, mp3, bitrate, *, work_dir, cancel_check=None):
-        qs.encode_mp3(wav, mp3, bitrate, work_dir=work_dir, cancel_check=cancel_check, ffmpeg=fake_ffmpeg)
-
-    with pytest.raises(ConversionCancelled):
-        qs.publish_mp3(tone(0.1), RATE, destination, work_dir=work, encoder=encoder,
-                       cancel_check=lambda: time.monotonic() - started > 0.5)
-    assert time.monotonic() - started < 15  # the fake would run for 60 s
-    assert destination.read_bytes() == b"OLD GOOD FILE"
-
-
-def test_a_missing_ffmpeg_is_a_failed_encode_with_the_reason(tmp_path, monkeypatch):
-    def unavailable():
-        raise qs.ffmpeg_utils.FFmpegUnavailable("No verified FFmpeg is available on this computer yet.")
-
-    monkeypatch.setattr(qs.ffmpeg_utils, "ffmpeg_cmd", unavailable)
-    with pytest.raises(qs.Qwen3Failed, match="No verified FFmpeg"):
-        qs.encode_mp3(tmp_path / "a.wav", tmp_path / "a.mp3", None, work_dir=tmp_path)
-
-
-def test_publishing_is_atomic_and_cancel_wins_until_the_instant_of_the_move(tmp_path):
-    work = tmp_path / "work"
-    work.mkdir()
-    destination = tmp_path / "out" / "book.mp3"
-    destination.parent.mkdir()
-    destination.write_bytes(b"OLD GOOD FILE")
-    wavs = []
-
-    def encoder(wav, mp3, bitrate, *, work_dir, cancel_check=None):
-        wavs.append((wav.name, sf.info(str(wav)).subtype))
-        mp3.write_bytes(b"NEW ENCODED FILE")
-
-    qs.publish_mp3(tone(0.1), RATE, destination, work_dir=work, encoder=encoder)
-    assert destination.read_bytes() == b"NEW ENCODED FILE" and wavs == [("encode.wav", "PCM_16")]
-    assert [p.name for p in destination.parent.iterdir()] == ["book.mp3"]
-
-    calls = {"n": 0}
-
-    def cancel_on_the_third_look():
-        calls["n"] += 1
-        return calls["n"] >= 2  # look 1 follows the encode; look 2 is the last one, immediately before the move
-
-    destination.write_bytes(b"OLD GOOD FILE")
-    calls["n"] = 0
-    with pytest.raises(ConversionCancelled):
-        qs.publish_mp3(tone(0.1), RATE, destination, work_dir=work, encoder=encoder,
-                       cancel_check=cancel_on_the_third_look)
-    assert destination.read_bytes() == b"OLD GOOD FILE" and [p.name for p in destination.parent.iterdir()] == ["book.mp3"]
 
 
 # --------------------------------------------------------------------------- #
@@ -670,26 +451,6 @@ def test_a_cancel_that_arrives_as_the_worker_finishes_is_still_a_cancel(fake):
 # --------------------------------------------------------------------------- #
 # Process tree and housekeeping
 # --------------------------------------------------------------------------- #
-@pytest.mark.skipif(sys.platform != "win32", reason="the launcher/child arrangement is the Windows venv's")
-def test_killing_a_worker_takes_its_children_too(tmp_path):
-    """The Windows venv python.exe is a launcher that starts the real interpreter; both must die."""
-    child_pid = tmp_path / "child.pid"
-    code = (
-        "import subprocess, sys, time\n"
-        f"child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'])\n"
-        f"open(r'{child_pid}', 'w').write(str(child.pid))\n"
-        "time.sleep(120)\n")
-    proc = subprocess.Popen([sys.executable, "-c", code])
-    deadline = time.monotonic() + 20
-    while not child_pid.exists() and time.monotonic() < deadline:
-        time.sleep(0.1)
-    pid = int(child_pid.read_text())
-    assert _pid_alive(pid)
-    qs.kill_process_tree(proc)
-    deadline = time.monotonic() + 15
-    while _pid_alive(pid) and time.monotonic() < deadline:
-        time.sleep(0.2)
-    assert proc.poll() is not None and not _pid_alive(pid)
 
 
 def _pid_alive(pid: int) -> bool:
@@ -773,11 +534,11 @@ def test_a_cancel_pressed_after_the_worker_finished_wins_at_the_next_stage_and_d
         if stage == "collect":
             m.setattr(qs, "_collect_chunks", cancel_after(qs._collect_chunks))
         if stage == "assemble":
-            m.setattr(qs, "assemble", cancel_after(qs.assemble))
+            m.setattr(local_synthesis, "assemble", cancel_after(local_synthesis.assemble))
         if "_collect_chunks" in later:
             m.setattr(qs, "_collect_chunks", refuse("collecting chunks"))
         if "assemble" in later:
-            m.setattr(qs, "assemble", refuse("assembly"))
+            m.setattr(local_synthesis, "assemble", refuse("assembly"))
         with pytest.raises(ConversionCancelled):
             fake.convert(MANY, cancel_check=lambda: state["cancel"], encoder=encoder)
     assert destination.read_bytes() == b"PREVIOUS GOOD OUTPUT"  # nothing was published over it
@@ -834,14 +595,6 @@ def test_stale_job_folders_are_removed_but_a_fresh_one_is_kept(tmp_path):
     assert qs.cleanup_stale_jobs(tmp_path / "nowhere") == 0
 
 
-def test_event_parsing_distinguishes_noise_events_and_garbage():
-    assert qs.parse_event("Loading weights...") is None
-    assert qs.parse_event('@@EVENT {"event": "chunk", "index": 1}') == {"event": "chunk", "index": 1}
-    assert qs.parse_event("@@EVENT {broken")["event"] == "_malformed"
-    assert qs.parse_event('@@EVENT ["a list"]')["event"] == "_malformed"
-    assert qs.parse_event('@@EVENT {"no_event_key": 1}')["event"] == "_malformed"
-
-
 def test_failure_messages_name_the_stage_and_give_oom_its_own_advice():
     assert "ran out of memory" in qs.failure_message({"oom": True, "message": "CUDA out of memory", "stage": "generate"})
     assert "Close other programs" in qs.failure_message({"oom": True, "message": "x"})
@@ -880,9 +633,9 @@ def test_the_gui_process_never_imports_the_model_stack():
 def test_a_worker_that_cannot_be_contained_is_not_started_and_the_user_is_told_why(fake, monkeypatch):
     """Codex finding: failed Job Object containment must fail the launch, not run an uncontained worker."""
     def refuse(*args, **kwargs):
-        raise qs.qwen3_process.ContainmentUnavailable("the process could not be placed under the app's control")
+        raise process_containment.ContainmentUnavailable("the process could not be placed under the app's control")
 
-    monkeypatch.setattr(qs.qwen3_process, "spawn", refuse)
+    monkeypatch.setattr(process_containment, "spawn", refuse)
     with pytest.raises(qs.Qwen3Failed, match=r"was not started: Windows would not let this app keep control"):
         fake.convert()
     assert fake.exported == {} and fake.job_folders() == []
@@ -913,26 +666,10 @@ def test_the_supervisor_gives_up_waiting_after_a_kill_that_never_closes_the_pipe
 def test_the_worker_is_always_started_with_mandatory_containment(fake, monkeypatch):
     """A worker that could outlive a Cancel must never be started: containment is required, not best effort."""
     seen = []
-    real = qs.qwen3_process.spawn
-    monkeypatch.setattr(qs.qwen3_process, "spawn", lambda cmd, **kwargs: seen.append(kwargs.get("require_job")) or real(cmd, **kwargs))
+    real = process_containment.spawn
+    monkeypatch.setattr(process_containment, "spawn", lambda cmd, **kwargs: seen.append(kwargs.get("require_job")) or real(cmd, **kwargs))
     fake.convert()
     assert seen == [True]
-
-
-def test_the_ffmpeg_encode_may_go_without_a_job_because_it_starts_no_children(tmp_path, monkeypatch):
-    seen = []
-
-    class Done:
-        returncode = 0
-        act_job = None
-
-        def poll(self):
-            return 0
-
-    monkeypatch.setattr(qs.qwen3_process, "spawn", lambda cmd, **kwargs: seen.append(kwargs.get("require_job")) or Done())
-    monkeypatch.setattr(qs.qwen3_process, "release", lambda proc: None)
-    qs.encode_mp3(tmp_path / "a.wav", tmp_path / "a.mp3", None, work_dir=tmp_path, ffmpeg="ffmpeg-for-the-test")
-    assert seen == [None]
 
 
 # --------------------------------------------------------------------------- #
@@ -940,8 +677,9 @@ def test_the_ffmpeg_encode_may_go_without_a_job_because_it_starts_no_children(tm
 # --------------------------------------------------------------------------- #
 def test_a_conversion_cannot_start_while_the_voices_are_being_installed_or_repaired(fake):
     from tts import qwen3_setup as su
+    from tts import setup_support
 
-    with su.InstallLock():
+    with setup_support.InstallLock():
         with pytest.raises(rt.Qwen3Unavailable, match="being installed or repaired"):
             fake.convert()
     assert fake.exported == {} and fake.job_folders() == [] and fake.logs == []  # nothing was started
@@ -949,12 +687,13 @@ def test_a_conversion_cannot_start_while_the_voices_are_being_installed_or_repai
 
 def test_the_conversion_holds_the_lease_for_its_whole_run_and_always_gives_it_back(fake):
     from tts import qwen3_setup as su
+    from tts import setup_support
 
     during = []
 
     def watching_encoder(wav, mp3, bitrate, *, work_dir, cancel_check=None):
         try:
-            su.InstallLock().acquire()
+            setup_support.InstallLock().acquire()
             during.append("install was allowed to start")
         except su.SetupError as exc:
             during.append(str(exc))
@@ -967,7 +706,7 @@ def test_the_conversion_holds_the_lease_for_its_whole_run_and_always_gives_it_ba
             fake.convert(plan=failure)
     with pytest.raises(ConversionCancelled):
         fake.convert(cancel_check=lambda: True, grace_s=0.3)
-    with su.InstallLock():  # free after success, failure, crash and cancel alike
+    with setup_support.InstallLock():  # free after success, failure, crash and cancel alike
         pass
 
 
@@ -1055,14 +794,14 @@ def test_the_profile_adds_a_tail_of_silence_to_the_clone_reference_only_and_reco
 def test_a_real_clone_reference_is_copied_padded_and_the_bundled_recording_is_untouched(tmp_path):
     voice = rt.get_voice("qwen3-female-1")
     source = rt.reference_path(voice)
-    before = rt.sha256_file(source)
+    before = runtime_support.sha256_file(source)
     snapshot = qs.snapshot_reference(voice, tmp_path)
     original, rate = sf.read(str(source), dtype="float32")
     copy, rate_copy = sf.read(str(snapshot), dtype="float32")
-    assert before == voice.reference_sha256 == rt.sha256_file(source)  # the repository file: same bytes as ever
+    assert before == voice.reference_sha256 == runtime_support.sha256_file(source)  # the repository file: same bytes as ever
     assert rate_copy == rate and copy.size == original.size + int(rate * 0.6)
     assert np.array_equal(copy[:original.size], original) and not copy[original.size:].any()
-    assert rt.sha256_file(snapshot) != voice.reference_sha256  # the padded copy is not the approved file; the check ran BEFORE padding
+    assert runtime_support.sha256_file(snapshot) != voice.reference_sha256  # the padded copy is not the approved file; the check ran BEFORE padding
 
 
 def test_a_reference_that_cannot_be_prepared_is_refused_not_used_unpadded(tmp_path, monkeypatch):

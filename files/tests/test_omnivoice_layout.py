@@ -48,6 +48,7 @@ from tts import omnivoice_setup as ovs
 from tts import omnivoice_worker as ow
 from tts import optional_setup as osu
 from tts import qwen3_runtime as rt
+from tts import runtime_support
 from tts import qwen3_setup as su
 from test_omnivoice_setup import (ENGINE, MODEL, MODEL_FILES, OV, PINS, WHEEL_BYTES, FakeGuard,  # noqa: F401
                                   FakeRunner, Omni, link_folder, make_env, omni)
@@ -74,7 +75,7 @@ MODEL_PATHS = [f"/k2-fsa/OmniVoice/resolve/{'c' * 40}/{name}" for name in MODEL_
 def a_gpu(monkeypatch):
     """This computer has the GPU OmniVoice needs, so a voice's answer is about the environment and the model -- never
     "there is no graphics card", which would make every "not available" assertion here pass for the wrong reason."""
-    monkeypatch.setattr(ov, "detect_gpu", lambda: rt.GpuInfo("RTX Test", 12000))
+    monkeypatch.setattr(ov, "detect_gpu", lambda: runtime_support.GpuInfo("RTX Test", 12000))
 
 
 # --------------------------------------------------------------------------- #
@@ -1343,20 +1344,20 @@ def test_the_leftover_note_promises_only_what_happens(omni):
 def test_an_install_lock_that_cannot_open_a_later_lock_gives_back_the_ones_it_took(omni, monkeypatch):
     """A lock that RAISES (a lock file that cannot be opened) is not a lock that answers "busy": whatever was already
     taken must be released, or this copy looks busy to every install, repair and cleanup until the worker exits."""
-    real = rt.FileLock.acquire
+    real = runtime_support.FileLock.acquire
 
     def acquire(self):
         if self.path == ov.inference_lock_path():
             raise PermissionError(13, "Access is denied")
         return real(self)
 
-    monkeypatch.setattr(rt.FileLock, "acquire", acquire)
+    monkeypatch.setattr(runtime_support.FileLock, "acquire", acquire)
     lock = ovs.InstallLock()
     with pytest.raises(PermissionError):
         lock.acquire()
     lock.release()  # a no-op: nothing is recorded as held
-    monkeypatch.setattr(rt.FileLock, "acquire", real)
-    other = rt.FileLock(rt.setup_lock_path())
+    monkeypatch.setattr(runtime_support.FileLock, "acquire", real)
+    other = runtime_support.FileLock(runtime_support.setup_lock_path())
     try:
         assert other.acquire(), "setup.lock was left held by the failed acquisition"
     finally:

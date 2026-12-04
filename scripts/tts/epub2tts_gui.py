@@ -620,7 +620,7 @@ def _default_install_dialog(panel, component: str, reason: str) -> dict:
     The panel shows the exact downloads first; only its Install Selected Components button installs anything.
     """
     from shared.optional_setup_panel import OptionalSetupPanel
-    from tts import qwen3_runtime as rt
+    from tts import runtime_support
 
     top = tk.Toplevel(panel)
     top.title("Install & Continue")
@@ -641,7 +641,7 @@ def _default_install_dialog(panel, component: str, reason: str) -> dict:
             pass
 
     view = OptionalSetupPanel(
-        top, rt.repo_root(), [component], on_done=done, theme=theme,
+        top, runtime_support.repo_root(), [component], on_done=done, theme=theme,
         intro=(f"{reason}\n\nYour conversion starts by itself, once, when the voice is installed and checked. "
                "Skip or Cancel stops it; nothing is created."))
     view.pack(fill="both", expand=True, padx=12, pady=12)

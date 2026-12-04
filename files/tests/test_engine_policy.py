@@ -901,25 +901,27 @@ def test_a_mac_kokoro_install_refused_by_another_install_names_no_qwen3(on_platf
     """On a Mac, Kokoro's and spaCy's installs run under Qwen3's ``InstallLock`` (its ``setup.lock`` is the one every
     install and repair of a copy shares), so its two "already being installed" refusals are reachable there."""
     from tts import qwen3_runtime as rt
+    from tts import runtime_support
     from tts import qwen3_setup as su
+    from tts import setup_support
 
-    monkeypatch.setattr(rt, "repo_root", lambda: tmp_path)
+    monkeypatch.setattr(runtime_support, "repo_root", lambda: tmp_path)
     texts = {}
     for platform in (MAC, WINDOWS):
         on_platform(platform)
-        other = rt.FileLock(rt.setup_lock_path())  # another install or a repair of this copy holds setup.lock
+        other = runtime_support.FileLock(runtime_support.setup_lock_path())  # another install or a repair of this copy holds setup.lock
         assert other.acquire()
         try:
             with pytest.raises(su.SetupError) as by_another:
-                su.InstallLock().acquire()
+                setup_support.InstallLock().acquire()
         finally:
             other.release()
-        assert su._PROCESS_LOCK.acquire(blocking=False)  # an install already running in this process
+        assert setup_support._PROCESS_LOCK.acquire(blocking=False)  # an install already running in this process
         try:
             with pytest.raises(su.SetupError) as in_process:
-                su.InstallLock().acquire()
+                setup_support.InstallLock().acquire()
         finally:
-            su._PROCESS_LOCK.release()
+            setup_support._PROCESS_LOCK.release()
         texts[platform] = (str(by_another.value), str(in_process.value))
 
     assert texts[MAC] == (

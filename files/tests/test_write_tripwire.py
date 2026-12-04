@@ -16,6 +16,7 @@ import pytest
 import conftest
 import write_tripwire as tripwire
 from tts import qwen3_runtime as rt
+from tts import runtime_support
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -46,10 +47,10 @@ def test_removed_calm_redirect_is_refused_by_the_outer_guard(tmp_path):
     (production / "files").mkdir(parents=True)
     (sandbox / "files").mkdir(parents=True)
     with pytest.MonkeyPatch.context() as parent:
-        parent.setattr(rt, "repo_root", lambda: production)
+        parent.setattr(runtime_support, "repo_root", lambda: production)
         with tripwire.armed([production]) as attempts:
             with pytest.MonkeyPatch.context() as redirect:
-                redirect.setattr(rt, "repo_root", lambda: sandbox)
+                redirect.setattr(runtime_support, "repo_root", lambda: sandbox)
                 assert Path(rt.worker_environment()["TEMP"]).is_relative_to(sandbox)
             with pytest.raises(PermissionError, match="write tripwire"):
                 rt.worker_environment()
@@ -59,7 +60,7 @@ def test_removed_calm_redirect_is_refused_by_the_outer_guard(tmp_path):
 def test_calm_containment_survives_inner_undo_and_errors(tmp_path, monkeypatch):
     from test_qwen3_calm_harness import calm_runtime
 
-    original = rt.repo_root
+    original = runtime_support.repo_root
     original_temp = os.environ.get("TEMP")
     fixture = calm_runtime.__wrapped__(tmp_path)
     root = next(fixture)
@@ -69,12 +70,12 @@ def test_calm_containment_survives_inner_undo_and_errors(tmp_path, monkeypatch):
         with pytest.raises(RuntimeError), pytest.MonkeyPatch.context() as inner:
             inner.setenv("ACT_SYNTHETIC_FAULT", "2")
             raise RuntimeError("fault in contained operation")
-        assert rt.repo_root() == root
+        assert runtime_support.repo_root() == root
         assert Path(rt.worker_environment()["TEMP"]).is_relative_to(root)
         assert Path(os.environ["TEMP"]).is_relative_to(root)
     finally:
         fixture.close()
-    assert rt.repo_root is original and os.environ.get("TEMP") == original_temp
+    assert runtime_support.repo_root is original and os.environ.get("TEMP") == original_temp
 
 
 #: v0.8.2 Phase 5D: numba reached the base only with Chatterbox's librosa and left with it (it is in the Chatterbox

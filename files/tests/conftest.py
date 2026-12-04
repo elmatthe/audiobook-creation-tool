@@ -755,25 +755,34 @@ def _no_real_provisioning(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _no_real_qwen3_install(monkeypatch):
-    """No test may run the real Qwen3 installer's commands (venv creation, pip, the worker probe).
+def _no_real_setup_command(monkeypatch):
+    """No test may run a real optional-install command (venv creation, pip, an engine probe).
 
-    ``tts.qwen3_setup`` resolves its command runner at call time, so replacing ``run_command`` here closes the door for
-    every caller that does not inject its own. A test that exercises the installer passes a fake ``runner=``; one that
-    reaches the real one gets a clear failure naming the command instead of a multi-gigabyte pip install.
+    Every optional installer (Kokoro, OmniVoice, Qwen3, the health probes) resolves ``tts.setup_support.run_command`` at
+    call time, so replacing it here closes the door for every caller that does not inject its own. A test that exercises
+    an installer passes a fake ``runner=``; one that reaches the real one gets a clear failure naming the command instead
+    of a multi-gigabyte pip install. (v0.9.0 P01-B: the runner moved here from ``tts.qwen3_setup``, which now looks it up
+    on ``setup_support`` too, so this one patch still covers every caller.)
     """
     # Imported here rather than looked up: a test that first imports the installer inside its own body would otherwise
-    # keep the real runner. (Unlike shared.bootstrap, importing it has no side effects: it is standard-library only.)
+    # keep the real runner. (Unlike shared.bootstrap, importing it has no side effects.)
     import importlib
 
-    setup = importlib.import_module("tts.qwen3_setup")
+    setup = importlib.import_module("tts.setup_support")
 
     def _refuse(cmd, **kwargs):
         raise AssertionError(
-            f"a test tried to run a real Qwen3 install command: {list(cmd)[:4]!r}. Pass a fake runner= to the "
-            "installer (see test_qwen3_setup.py).")
+            f"a test tried to run a real install command: {list(cmd)[:4]!r}. Pass a fake runner= to the "
+            "installer (see test_setup_support.py).")
 
     monkeypatch.setattr(setup, "run_command", _refuse)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_qwen3_install(monkeypatch):
+    """The Qwen3 cross-installation guard never shares its production name with a real copy of the app (removed with
+    Qwen3 in P01-C; the install-command door is ``_no_real_setup_command``)."""
+    import importlib
 
     # v0.6.7 (audit ACT67-AUD-003): the cross-installation guard is a named kernel mutex every copy of the app shares.
     # Under test it gets a name of its own, so the suite can never contend with -- or block -- a real copy of the app
@@ -1099,8 +1108,8 @@ def _violations(before: dict, paths: dict | None = None) -> list[str]:
 _ADVICE = ("\nRedirect the writer to tmp_path before it runs — "
            "bootstrap.VENV_DIR / bootstrap.LOGS_DIR for setup state, "
            "ffmpeg_health.RESOURCES_DIR / ffmpeg_health.BIN_DIR for the FFmpeg "
-           "pin, installed build and staging tree, and qwen3_runtime.repo_root for the "
-           "Qwen3 environment, models, install record and jobs — instead of "
+           "pin, installed build and staging tree, and runtime_support.repo_root for the "
+           "engine environments, models, install records and jobs — instead of "
            "writing the developer's real environment.")
 
 

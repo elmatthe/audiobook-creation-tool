@@ -5,11 +5,11 @@ Qwen3 worker running from ``.venv/engines/qwen3``: Windows lets a folder be rena
 mapped into memory, so a running engine was carried to ``.venv.replaced`` and back under a live conversion. Nothing
 the file system does can be relied on here; the only thing that can is the locks the engine's own users hold.
 
-Three files in the engine's runtime folder (``files/runtime-data/qwen3/``), all with ``tts.qwen3_runtime.FileLock``'s
+Three files in the engine's runtime folder (``files/runtime-data/qwen3/``), all with ``tts.runtime_support.FileLock``'s
 protocol -- a non-blocking exclusive lock on the first byte -- so this module and the app's Qwen3 code see one lock,
 not two:
 
-* ``setup.lock``     -- an install or repair of the engine (``tts.qwen3_setup.InstallLock``);
+* ``setup.lock``     -- an install or repair of the engine (``tts.setup_support.InstallLock``);
 * ``inference.lock`` -- a conversion, transcription or model check, held by the app for the whole run
   (``tts.qwen3_runtime.inference_lease``; ``InstallLock`` takes it too);
 * ``engine.lock``    -- held by the worker process itself for as long as it runs (``tts.qwen3_worker``), so even a
@@ -90,7 +90,7 @@ def omnivoice_runtime_dir(repo_root) -> Path:
 
 
 class FileLock:
-    """``tts.qwen3_runtime.FileLock``'s protocol: a non-blocking exclusive lock on byte 0, held while this is open.
+    """``tts.runtime_support.FileLock``'s protocol: a non-blocking exclusive lock on byte 0, held while this is open.
 
     ``acquire`` returns True or False for held/busy and raises ``OSError`` when the lock file cannot be opened at all,
     so a caller can tell "someone has it" from "it cannot be checked".

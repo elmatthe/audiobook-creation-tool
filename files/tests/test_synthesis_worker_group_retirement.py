@@ -5,7 +5,7 @@ production change). The local-engine worker (Kokoro on a Mac, ``tts.local_engine
 (``tts.omnivoice_synth.run_worker``) are class-A children: each leads its own process group on its owner's lifeline. A
 stand-in worker left a helper in that group and then ended -- normally, on Cancel, or by crashing. Their supervisors
 reaped it first (``WorkerHost.alive``/``kill``/``close``/``_died`` through ``poll()``/``wait()``,
-``qwen3_process.kill_tree`` through ``poll()``, ``run_worker``'s ``finally``), so the group's id could no longer be
+``process_containment.kill_tree`` through ``poll()``, ``run_worker``'s ``finally``), so the group's id could no longer be
 proved the worker's and nothing -- not the supervisor, not the owner's orderly end, not the lifeline -- ever ended the
 helper. A helper holding the worker's output made it worse: the local-engine host closed that pipe under its blocked
 reader and hung until the helper ended (a crash, an engine switch); a helper on the protocol channel kept a request
@@ -43,7 +43,7 @@ from shared import child_ownership as co
 from shared.cancellation import ConversionCancelled
 from tts import local_engine_host as hosts
 from tts import omnivoice_synth as osy
-from tts import qwen3_process
+from shared import process_containment
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPTS = REPO / "scripts"
@@ -630,14 +630,14 @@ def test_omnivoice_escapee_that_keeps_the_leader_token_is_swept(scene):
 
 @POSIX_ONLY
 def test_under_the_app_windows_owner_the_omnivoice_worker_is_retired_the_same_way(scene, fresh_containment_owner):
-    """The app window's own owner (``qwen3_process.spawn`` finds it): the identity it recorded is the one used."""
+    """The app window's own owner (``process_containment.spawn`` finds it): the identity it recorded is the one used."""
     from shared import subprocess_utils
 
     owner = subprocess_utils.enable_containment()
     seen: list = []
 
     def spawn(cmd, **kwargs):
-        proc = qwen3_process.spawn(cmd, require_job=True, **kwargs)
+        proc = process_containment.spawn(cmd, require_job=True, **kwargs)
         seen.append((proc, owner.child(proc)))
         return proc
 
@@ -651,7 +651,7 @@ def test_under_the_app_windows_owner_the_omnivoice_worker_is_retired_the_same_wa
 
 
 # --------------------------------------------------------------------------- #
-#  qwen3_process.kill_tree on POSIX (the twins of test_qwen3_process.py's Windows-only tree tests)
+#  process_containment.kill_tree on POSIX (the twins of test_process_containment.py's Windows-only tree tests)
 # --------------------------------------------------------------------------- #
 PARENT_THEN_CHILD = (
     "import json, os, subprocess, sys, time\n"
@@ -678,10 +678,10 @@ def test_kill_tree_still_reaches_a_child_whose_parent_already_exited(scene):
     on POSIX it polled first, reaping the exited parent and losing its group's proof. Now it ends that group."""
     marker = scene.dir / "child.json"
     script = PARENT_THEN_CHILD.format(stdio="stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL", tail="")
-    proc = qwen3_process.spawn([sys.executable, "-I", "-c", script, str(marker), str(SCRIPTS)])
+    proc = process_containment.spawn([sys.executable, "-I", "-c", script, str(marker), str(SCRIPTS)])
     child = _child_of(scene, marker)
     assert co.wait_exited(proc, PROMPT_S) and proc.returncode is None
-    qwen3_process.kill_tree(proc)
+    process_containment.kill_tree(proc)
     assert gone(child), "the child it left in its group ended with the tree"
     assert proc.act_group_end == co.GROUP_ENDED and proc.returncode == 0
     assert scene.sentinel_alive()
@@ -691,12 +691,12 @@ def test_kill_tree_still_reaches_a_child_whose_parent_already_exited(scene):
 def test_the_pipe_reaches_eof_once_the_whole_tree_is_killed(scene):
     marker = scene.dir / "child.json"
     script = PARENT_THEN_CHILD.format(stdio="", tail="print('parent done', flush=True)\n")
-    proc = qwen3_process.spawn([sys.executable, "-I", "-c", script, str(marker), str(SCRIPTS)],
+    proc = process_containment.spawn([sys.executable, "-I", "-c", script, str(marker), str(SCRIPTS)],
                                stdout=subprocess.PIPE, text=True)
     child = _child_of(scene, marker)
     assert proc.stdout.readline().strip() == "parent done"
     assert co.wait_exited(proc, PROMPT_S)
-    qwen3_process.kill_tree(proc)
+    process_containment.kill_tree(proc)
     outcome = scene.bounded(proc.stdout.read, PROMPT_S)
     assert outcome == ("returned", ""), "end of file once nothing of the tree holds the pipe"
     assert gone(child)
@@ -708,20 +708,20 @@ def test_the_pipe_reaches_eof_once_the_whole_tree_is_killed(scene):
 def test_kill_tree_signals_no_group_it_cannot_prove(scene):
     """Identity control: a recorded start time that no longer matches (as if the id had been handed on) gets no signal
     at all -- the process runs on, untouched; and a process already reaped is never signalled again."""
-    proc = qwen3_process.spawn([sys.executable, "-I", "-c", "import time; time.sleep(300)"],
+    proc = process_containment.spawn([sys.executable, "-I", "-c", "import time; time.sleep(300)"],
                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     real = getattr(proc, "act_start_time", None) or co.process_start_time(proc.pid)
     scene.extra.append((proc.pid, real))
     proc.act_start_time = (real[0] - 1, real[1])
     signals = Signals(scene.monkeypatch)
-    qwen3_process.kill_tree(proc, wait_s=0.5)
+    process_containment.kill_tree(proc, wait_s=0.5)
     assert signals.made == [], "nothing at all is signalled on a mismatched identity"
     assert running((proc.pid, real)) and proc.returncode is None, "never signalled on an unproved identity"
     assert proc.act_group_end == co.GROUP_UNPROVED
     proc.act_start_time = real
-    qwen3_process.kill_tree(proc)
+    process_containment.kill_tree(proc)
     assert proc.act_group_end == co.GROUP_ENDED and not running((proc.pid, real))
-    qwen3_process.kill_tree(proc)  # reaped already: nothing is signalled, the earlier answer stands
+    process_containment.kill_tree(proc)  # reaped already: nothing is signalled, the earlier answer stands
     assert proc.act_group_end == co.GROUP_ENDED
     assert scene.sentinel_alive()
 
@@ -826,7 +826,7 @@ def test_kill_tree_never_falls_back_to_the_older_route_for_a_group_it_cannot_pro
     marker = scene.dir / "child.json"
     script = PARENT_THEN_CHILD.format(stdio="stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL",
                                       tail="time.sleep(300)\n" if state == "running" else "")
-    proc = qwen3_process.spawn([sys.executable, "-I", "-c", script, str(marker), str(SCRIPTS)],
+    proc = process_containment.spawn([sys.executable, "-I", "-c", script, str(marker), str(SCRIPTS)],
                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     leader = (proc.pid, co.process_start_time(proc.pid))
     scene.extra.append(leader)
@@ -834,12 +834,12 @@ def test_kill_tree_never_falls_back_to_the_older_route_for_a_group_it_cannot_pro
     child = _child_of(scene, marker)
     if state == "exited":
         assert co.wait_exited(proc, PROMPT_S) and proc.returncode is None
-    qwen3_process.kill_tree(proc, wait_s=0.5)
+    process_containment.kill_tree(proc, wait_s=0.5)
     assert unrecorded_identity.made == [], "nothing signalled: neither its group nor its leader"
-    assert proc.act_group_end == co.GROUP_UNPROVED and qwen3_process.containment_problem(proc) is not None
+    assert proc.act_group_end == co.GROUP_UNPROVED and process_containment.containment_problem(proc) is not None
     assert running(child), "out of reach without its proof (the test ends it afterwards, by its recorded identity)"
     assert state == "exited" or running(leader)
-    assert qwen3_process.identity_unrecorded(proc), "what a synthesis caller refuses to admit"
+    assert process_containment.identity_unrecorded(proc), "what a synthesis caller refuses to admit"
     assert scene.sentinel_alive()
 
 
@@ -1046,7 +1046,7 @@ def test_an_end_asked_for_a_retired_worker_answers_for_it_alone(scene, monkeypat
 def test_kill_tree_keeps_its_windows_paths(monkeypatch):
     """On Windows a job is terminated, and without one ``taskkill /T`` runs while the process lives -- exactly as
     released; no group identity is consulted there, even if one were present."""
-    monkeypatch.setattr(qwen3_process.sys, "platform", "win32")
+    monkeypatch.setattr(process_containment.sys, "platform", "win32")
     calls: list = []
 
     class Proc:
@@ -1066,21 +1066,21 @@ def test_kill_tree_keeps_its_windows_paths(monkeypatch):
             return 1
 
     job = types.SimpleNamespace(terminate=lambda: calls.append("terminate"))
-    qwen3_process.kill_tree(Proc(job))
+    process_containment.kill_tree(Proc(job))
     assert calls == ["terminate", ("wait", 15.0)]
     calls.clear()
-    monkeypatch.setattr(qwen3_process.subprocess_utils, "run", lambda argv, **kw: calls.append(list(argv)))
+    monkeypatch.setattr(process_containment.subprocess_utils, "run", lambda argv, **kw: calls.append(list(argv)))
     proc = Proc()
-    qwen3_process.kill_tree(proc, wait_s=3)
+    process_containment.kill_tree(proc, wait_s=3)
     assert calls == ["poll", ["taskkill", "/PID", "4242", "/T", "/F"], ("wait", 3)]
     assert not hasattr(proc, "act_group_end")
     calls.clear()  # v0.8.x P5-D-R1: an identity that is not recorded changes nothing there either
     proc = Proc()
     proc.act_start_time = None
-    qwen3_process.kill_tree(proc, wait_s=3)
+    process_containment.kill_tree(proc, wait_s=3)
     assert calls == ["poll", ["taskkill", "/PID", "4242", "/T", "/F"], ("wait", 3)]
     assert not hasattr(proc, "act_group_end")
-    assert qwen3_process.identity_unrecorded(proc) is False, "never refused on Windows: its Job Object is its control"
+    assert process_containment.identity_unrecorded(proc) is False, "never refused on Windows: its Job Object is its control"
 
 
 def test_a_worker_without_a_proved_group_keeps_the_released_supervision(tmp_path, monkeypatch):

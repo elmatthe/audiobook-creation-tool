@@ -35,6 +35,8 @@ from typing import Callable, Optional
 from shared import appearance, venv_layout
 from tts import qwen3_runtime as rt
 from tts import qwen3_setup as su
+from tts import runtime_support
+from tts import setup_support
 
 POLL_MS = 150
 
@@ -103,9 +105,9 @@ class SetupSession:
         def run() -> None:
             try:
                 result = job(lambda p: self.events.put(("progress", p)), self._cancel.is_set)
-            except su.SetupCancelled:
+            except setup_support.SetupCancelled:
                 result = su.SetupResult(False, "Cancelled. What was completed is kept.", cancelled=True)
-            except (su.SetupError, rt.Qwen3Unavailable) as exc:
+            except (setup_support.SetupError, rt.Qwen3Unavailable) as exc:
                 result = su.SetupResult(False, str(exc))
             except Exception as exc:  # noqa: BLE001 - the dialog must always get a result
                 result = su.SetupResult(False, f"The operation stopped unexpectedly: {exc}")
@@ -174,11 +176,11 @@ def location_text() -> str:
     if not rt.platform_supported():
         return "Nothing is downloaded until you press one of these buttons and confirm."
     in_use, canonical = rt.venv_dir(), rt.engine_venv_dir()
-    new_place = rt.shown_path(canonical)
+    new_place = runtime_support.shown_path(canonical)
     older = [folder for folder in (rt.nested_venv_dir(), rt.legacy_venv_dir())
              if os.path.lexists(folder) and not venv_layout.same_path(folder, in_use)]
     if not rt.is_canonical(in_use):
-        old_place = rt.shown_path(in_use)
+        old_place = runtime_support.shown_path(in_use)
         engine = (f"This copy uses the voice engine an earlier version installed in {old_place}; it has not been moved. "
                   f"A new or rebuilt engine is installed in {new_place} instead, and {old_place} keeps working until "
                   "the new one has passed its checks.")
@@ -187,13 +189,13 @@ def location_text() -> str:
     elif not older:
         engine = f"The voice engine is in {new_place}."
     elif rt.environment_status()[0]:
-        engine = (f"The voice engine in use is in {new_place}. The older engine in {rt.shown_path(older[0])} is no "
+        engine = (f"The voice engine in use is in {new_place}. The older engine in {runtime_support.shown_path(older[0])} is no "
                   "longer used; this app does not delete it.")
     else:
         engine = (f"The voice engine in use is in {new_place}, and it needs to be repaired (see above). The older engine "
-                  f"in {rt.shown_path(older[0])} is not used in its place; this app does not delete it.")
+                  f"in {runtime_support.shown_path(older[0])} is not used in its place; this app does not delete it.")
     return (f"Nothing is downloaded until you press one of these buttons and confirm. {engine} The models are under "
-            f"{rt.shown_path(rt.models_root())}. The voice engine is not part of the app's own dependencies: "
+            f"{runtime_support.shown_path(rt.models_root())}. The voice engine is not part of the app's own dependencies: "
             "rebuilding or clearing those leaves it alone.")
 
 
@@ -206,9 +208,9 @@ def _short(reason: str) -> str:
 def button_labels() -> dict[str, str]:
     custom, base = rt.model_spec(rt.MODEL_CUSTOMVOICE), rt.model_spec(rt.MODEL_BASE)
     return {
-        "customvoice": f"Install CustomVoice ({rt.format_bytes(custom.total_bytes)})",
-        "base": f"Install Base ({rt.format_bytes(base.total_bytes)})",
-        "both": f"Install Both ({rt.format_bytes(su.both_total_download_bytes())})",
+        "customvoice": f"Install CustomVoice ({runtime_support.format_bytes(custom.total_bytes)})",
+        "base": f"Install Base ({runtime_support.format_bytes(base.total_bytes)})",
+        "both": f"Install Both ({runtime_support.format_bytes(su.both_total_download_bytes())})",
     }
 
 
@@ -328,7 +330,7 @@ def build_dialog(parent: tk.Misc, *, theme: Optional[dict] = None, session: Opti
     def _install(components) -> None:
         try:
             lines = session.prepare_install(components)
-        except su.SetupError as exc:
+        except setup_support.SetupError as exc:
             message_var.set(str(exc))
             return
         if lines == ["Everything you selected is already installed."]:
@@ -373,7 +375,7 @@ def build_dialog(parent: tk.Misc, *, theme: Optional[dict] = None, session: Opti
             try:
                 qwen3_clone_setup_ui.run_dialog(win, theme=theme, confirm=confirm, style_name=style_name,
                                                 on_change=on_change)
-            except su.SetupError as exc:
+            except setup_support.SetupError as exc:
                 message_var.set(str(exc))
         refresh()
 

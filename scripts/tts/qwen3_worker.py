@@ -74,7 +74,7 @@ def _set_aside_component(prefix: str) -> Optional[str]:
 def claim_engine(job: dict) -> Optional[str]:
     """Take this run's engine lock and keep it until :func:`release_engine` or the process ends; the reason not, or None.
 
-    The same protocol as ``tts.qwen3_runtime.FileLock``: a non-blocking exclusive lock on the first byte, which the
+    The same protocol as ``tts.runtime_support.FileLock``: a non-blocking exclusive lock on the first byte, which the
     operating system drops when the process dies however it dies. Nothing heavy is imported first.
     """
     global _engine_fd

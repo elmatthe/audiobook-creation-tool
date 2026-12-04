@@ -18,6 +18,7 @@ from tts import model_assets as assets
 from tts import optional_setup as osu
 from tts import optional_setup_acquire as osa
 from tts import qwen3_runtime as rt
+from tts import runtime_support
 from tts import qwen3_setup as su
 from tts import qwen3_wheels as qw
 from tts import voice_install
@@ -76,10 +77,10 @@ def test_the_engine_is_the_reviewed_manifests_89_wheels_with_sox_from_its_pinned
 
     from shared import engine_env
 
-    artifacts = engine_env.locked_artifacts(rt.repo_root(), rt.ENGINE_KEY, "win32")
+    artifacts = engine_env.locked_artifacts(runtime_support.repo_root(), rt.ENGINE_KEY, "win32")
     assert len(artifacts) == 89 and len({a.filename for a in artifacts.values()}) == 89
     assert all(a.filename.endswith(".whl") for a in artifacts.values())  # never a source archive: nothing is built
-    lock = tomllib.loads((rt.repo_root() / "scripts" / "tts" / "engines" / "qwen3" / "uv.lock").read_text("utf-8"))
+    lock = tomllib.loads((runtime_support.repo_root() / "scripts" / "tts" / "engines" / "qwen3" / "uv.lock").read_text("utf-8"))
     urls = {unquote(w["url"].rsplit("/", 1)[-1]): w for p in lock["package"] for w in p.get("wheels", [])}
     sox = urls[artifacts["sox"].filename]
     assert sox["hash"] == "sha256:" + SOX_WHEEL_SHA256
@@ -96,7 +97,7 @@ def test_the_earlier_wheel_store_is_given_back_only_when_it_is_this_apps(tmp_pat
     """v0.8.2 Phase 5A: uv installs the engine itself, so the wheel store v0.7.0-v0.8.1 kept between attempts
     (``files/runtime-data/qwen3/cache/wheels``) is removed after a successful install -- only when its record says it
     is this app's, and never through a link."""
-    monkeypatch.setattr(rt, "repo_root", lambda: tmp_path)
+    monkeypatch.setattr(runtime_support, "repo_root", lambda: tmp_path)
     store = qw.earlier_store()
     store.mkdir(parents=True)
     (store / "torch-2.10.0+cu128-cp312-cp312-win_amd64.whl").write_bytes(b"part of a wheel")
@@ -335,7 +336,7 @@ def test_a_skipped_install_abandons_the_run_and_creates_nothing(make_panel, outp
 def test_every_installer_location_is_inside_the_approved_environment_folders_or_files():
     """The owner's 2026-10-30 layout, with the approved A1 sibling folder for independent engine environments
     (2026-11-27, v0.8.2 Phase 5A): ``.venv-engines/<engine>``, never another new top-level folder."""
-    root = rt.repo_root()
+    root = runtime_support.repo_root()
     assert rt.engine_venv_dir() == root / ".venv-engines" / "qwen3"  # never qwen3/, engines/ or .venv-qwen3/
     assert rt.nested_venv_dir() == root / ".venv" / "engines" / "qwen3"  # the earlier versions' place
     assert rt.parent_venv_dir() == root / ".venv"

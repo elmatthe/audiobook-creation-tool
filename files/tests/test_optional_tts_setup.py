@@ -38,7 +38,9 @@ from tts import optional_setup_health as osh
 from tts import optional_setup_lifecycle as osl
 from tts import optional_setup_worker as worker
 from tts import qwen3_runtime as rt
+from tts import runtime_support
 from tts import qwen3_setup as su
+from tts import setup_support
 from test_qwen3_runtime import install_environment, install_model, make_engine, sandbox  # noqa: F401
 
 #: P05B Stage 2 (Task A): every test here is refused, at the write itself, any write to the real installation.
@@ -47,7 +49,7 @@ pytestmark = pytest.mark.usefixtures("production_writes_refused")
 
 def test_disappearing_lock_is_never_created_by_read_only_probe(world, monkeypatch):
     """The lock exists at the initial check, then disappears immediately before the open."""
-    path = rt.setup_lock_path()
+    path = runtime_support.setup_lock_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(b"x")
     real_open = os.open
@@ -71,7 +73,7 @@ def test_stage2_survivor_is_not_equivalent_when_the_lock_disappears(world, monke
     namespace = dict(osh.__dict__)
     mutant = source.replace("os.O_RDWR)", "os.O_RDWR | os.O_CREAT)")
     exec(compile(mutant, "<M20-lock-disappears>", "exec"), namespace)
-    path = rt.setup_lock_path()
+    path = runtime_support.setup_lock_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(b"x")
     real_open = os.open
@@ -241,7 +243,7 @@ HEALTHY = {K: True, C: True}
 
 def hf_snapshot(root: Path, files: assets.AssetSet, *, without=()) -> Path:
     """The pinned files of *files* in the sandbox's cache, in the pinned commit's folder (b"k" * size each)."""
-    assert rt.repo_root() == root  # never anywhere but the sandbox
+    assert runtime_support.repo_root() == root  # never anywhere but the sandbox
     snapshot = assets.snapshot_dir(files)
     for name, (size, _) in files.files.items():
         if name in without:
@@ -292,9 +294,9 @@ def test_the_five_components_their_order_labels_and_approved_defaults():
 def test_constants_repeated_for_the_pre_venv_path_agree_with_their_authorities():
     from shared import bootstrap
 
-    assert osu.QWEN3_DISK_MARGIN_BYTES == su.DISK_MARGIN_BYTES
+    assert osu.QWEN3_DISK_MARGIN_BYTES == setup_support.DISK_MARGIN_BYTES
     assert proto.MAIN_PYTHON == su.SUPPORTED_PYTHON
-    assert osu.hf_hub_root() == rt.repo_root() / Path(bootstrap.RESOURCES_DIR, "models", "huggingface", "hub") \
+    assert osu.hf_hub_root() == runtime_support.repo_root() / Path(bootstrap.RESOURCES_DIR, "models", "huggingface", "hub") \
         .relative_to(bootstrap.REPO_ROOT)
     assert {assets.kokoro_voice_name(v) for v in osu.kokoro_roster()} <= set(assets.KOKORO_FILES), \
         "every roster voice needs a pinned identity"
@@ -562,8 +564,8 @@ def test_unknown_and_changed_estimates_are_never_passed_off_as_known(world, monk
 
 def test_hardware_is_described_without_probing_unless_asked(world, tripwire, monkeypatch):
     probes = []
-    monkeypatch.setattr(rt, "gpu_probe", lambda: probes.append(1) or rt.GpuInfo("RTX Test", 12288))
-    rt._GPU_CACHE.clear()
+    monkeypatch.setattr(runtime_support, "gpu_probe", lambda: probes.append(1) or runtime_support.GpuInfo("RTX Test", 12288))
+    runtime_support._GPU_CACHE.clear()
     data = as_json([CV])
     assert data["hardware"]["gpu"] == {"probed": False, "name": None, "memory_mb": None} and probes == []
     assert "not been checked" in data["hardware"]["qwen3"]
@@ -931,7 +933,7 @@ def test_the_launch_is_an_argv_list_from_scripts_with_no_ambient_python_settings
                          "--result", str(path.with_name("result.json")), "--session", SESSION)
     assert spec.cwd == root / "scripts" and spec.env == {"PATH": "x"}
     for other in (root / ".venv" / "Scripts" / "pythonw.exe", Path(sys._base_executable),
-                  rt.repo_root() / ".venv" / "engines" / "qwen3" / "Scripts" / "python.exe"):
+                  runtime_support.repo_root() / ".venv" / "engines" / "qwen3" / "Scripts" / "python.exe"):
         with pytest.raises(proto.ProtocolError) as caught:
             proto.worker_launch(root, path, SESSION, python=other)
         assert caught.value.code == proto.WRONG_INTERPRETER
@@ -947,8 +949,9 @@ def no_acquisition(monkeypatch):
     """Every acquisition seam this build could reach fails loudly if touched."""
     def forbidden(*args, **kwargs):
         raise TripwireError("an acquisition seam was reached")
-    for name in ("install", "install_model", "install_environment", "download_file", "repair", "probe_environment"):
+    for name in ("install", "install_model", "install_environment", "repair", "probe_environment"):
         monkeypatch.setattr(su, name, forbidden)
+    monkeypatch.setattr(setup_support, "download_file", forbidden)  # v0.9.0 P01-B: the downloader every installer shares
 
 
 def run_main(root: Path, request: proto.Request, *, session: str = SESSION, home="", **kwargs) -> tuple[int, dict]:
@@ -1289,7 +1292,11 @@ def test_negative_control_an_ambient_pythonpath_cannot_choose_the_workers_code(a
 # Task C — the pre-venv import set, proved in a bare interpreter
 # --------------------------------------------------------------------------- #
 FORBIDDEN_PRE_VENV = ("subprocess", "socket", "ssl", "urllib.request", "http.client", "tkinter", "_tkinter",
-                      "threading", "ctypes", "tts.qwen3_setup", "tts.qwen3_process", "shared.bootstrap")
+                      "threading", "ctypes", "tts.qwen3_setup", "tts.setup_support", "shared.process_containment",
+                      "shared.bootstrap")
+# v0.9.0 P01-B: tts.qwen3_process became shared.process_containment and the download/command half of tts.qwen3_setup
+# became tts.setup_support (both forbidden here); tts.runtime_support (the engine-neutral half of tts.qwen3_runtime:
+# repo root, links, hashing, locks) imports only the standard library and shared.venv_layout at module level.
 #: v0.8.0 Phase 3: estimating OmniVoice reads its shipped manifest through ``tts.omnivoice_runtime`` (and its reference
 #: list module), both standard-library only like the rest of this set -- never the installer, torch or OmniVoice.
 # macOS P4C: shared.engine_policy (standard library only, process-free) answers which engines a platform offers.
@@ -1301,7 +1308,8 @@ ALLOWED_PROJECT = {"shared", "shared.chatterbox_env", "shared.engine_env", "shar
                    "shared.optional_setup_protocol", "shared.record_access",
                    "shared.spacy_store", "shared.uv_runner", "shared.venv_integrity", "shared.venv_layout", "tts",
                    "tts.clone_references", "tts.engines", "tts.engines.registry", "tts.model_assets",
-                   "tts.omnivoice_runtime", "tts.optional_setup", "tts.qwen3_runtime", "tts.voice_registry"}
+                   "tts.omnivoice_runtime", "tts.optional_setup", "tts.qwen3_runtime", "tts.runtime_support",
+                   "tts.voice_registry"}
 PRE_VENV_PROBE = '''\
 import json, sys
 sys.path.insert(0, {scripts!r})
@@ -1339,6 +1347,14 @@ def test_negative_control_the_pre_venv_check_catches_the_installer_and_its_netwo
     modules = pre_venv_modules(tmp_path, extra="from tts import qwen3_setup")
     violations = pre_venv_violations(modules)
     assert {"tts.qwen3_setup", "subprocess", "socket"} <= set(violations)
+
+
+def test_negative_control_the_pre_venv_check_catches_the_shared_setup_support_and_containment(tmp_path):
+    """v0.9.0 P01-B: the download and command half of the installers is ``tts.setup_support`` (it contains every command
+    through ``shared.process_containment``); importing it before the venv is caught the same way."""
+    modules = pre_venv_modules(tmp_path, extra="from tts import setup_support")
+    violations = pre_venv_violations(modules)
+    assert {"tts.setup_support", "shared.process_containment", "subprocess", "socket"} <= set(violations)
 
 
 # --------------------------------------------------------------------------- #
@@ -1443,7 +1459,7 @@ def test_same_units_and_bytes_but_a_changed_source_or_scope_is_a_different_plan(
         assert after["acquire_units"] == before["acquire_units"] and after["totals"] == before["totals"]
         assert covers(exact, after)[:2] == (False, proto.CONSENT_STALE)
         assert covers(pre, after, estimate_json([K]))[:2] == (False, proto.BAD_CONSENT)  # not the estimate given to
-    assert rt.repo_root() == world  # still inside the sandbox
+    assert runtime_support.repo_root() == world  # still inside the sandbox
     before = as_json([CV])
     rt.nested_venv_dir().mkdir(parents=True)  # the missing engine becomes a broken one: same units, same bytes
     after = as_json([CV])
@@ -1456,8 +1472,8 @@ def test_same_units_and_bytes_but_a_changed_source_or_scope_is_a_different_plan(
 def test_immaterial_changes_do_not_invalidate_an_exact_consent(world, monkeypatch):
     before = as_json([CV])
     consent = osu.consent_for(before)
-    monkeypatch.setattr(rt, "gpu_probe", lambda: rt.GpuInfo("RTX Test", 12288))
-    rt._GPU_CACHE.clear()
+    monkeypatch.setattr(runtime_support, "gpu_probe", lambda: runtime_support.GpuInfo("RTX Test", 12288))
+    runtime_support._GPU_CACHE.clear()
     after = as_json([CV], probe=True)  # different hardware facts and wording; nothing that would be fetched changed
     assert after["fingerprint"] != before["fingerprint"]
     assert after["acquisition_fingerprint"] == before["acquisition_fingerprint"]
@@ -1962,11 +1978,11 @@ def test_a_failing_event_callback_cannot_strand_the_worker(plain_app, tmp_path):
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows Job Object containment")
 def test_a_worker_that_cannot_be_contained_is_never_run(plain_app, tmp_path, monkeypatch):
-    from tts import qwen3_process
+    from shared import process_containment
 
     def refused():
         raise OSError(5, "job objects are not allowed here")
-    monkeypatch.setattr(qwen3_process, "ProcessJob", refused)
+    monkeypatch.setattr(process_containment, "ProcessJob", refused)
     session = proto.new_token()
     request = proto.new_request(proto.ACTION_PLAN, [K], session=session)
     path = proto.write_request(plain_app, request)
@@ -1975,7 +1991,7 @@ def test_a_worker_that_cannot_be_contained_is_never_run(plain_app, tmp_path, mon
     stand_in = proto.LaunchSpec((spec.argv[0], "-c", f"open({str(marker)!r}, 'w').close()"), spec.cwd, spec.env,
                                 spec.request_path, spec.result_path)
     run = proto.WorkerRun(plain_app, stand_in, request)
-    with pytest.raises(qwen3_process.ContainmentUnavailable):
+    with pytest.raises(process_containment.ContainmentUnavailable):
         run.start()
     time.sleep(1.0)
     assert not marker.exists() and run.process is None
@@ -2117,7 +2133,7 @@ def test_the_client_does_not_reap_the_worker_before_its_group_is_ended(plain_app
 def test_without_the_ownership_module_a_posix_worker_is_never_started(plain_app, tmp_path, monkeypatch):
     """Partial start-up fails closed: nothing could later prove which group is the worker's, so it never runs."""
     import shared
-    from tts import qwen3_process
+    from shared import process_containment
 
     monkeypatch.delattr(shared, "child_ownership", raising=False)
     monkeypatch.setitem(sys.modules, "shared.child_ownership", None)  # the import now fails
@@ -2128,7 +2144,7 @@ def test_without_the_ownership_module_a_posix_worker_is_never_started(plain_app,
     stand_in = proto.LaunchSpec((spec.argv[0], "-c", f"open({str(marker)!r}, 'w').close()"), spec.cwd, spec.env,
                                 spec.request_path, spec.result_path)
     run = proto.WorkerRun(plain_app, stand_in, request)
-    with pytest.raises(qwen3_process.ContainmentUnavailable):
+    with pytest.raises(process_containment.ContainmentUnavailable):
         run.start()
     time.sleep(1.0)
     assert not marker.exists() and run.process is None

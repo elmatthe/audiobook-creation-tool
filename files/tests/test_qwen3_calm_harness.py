@@ -27,6 +27,7 @@ sys.path.insert(0, str(REPO_ROOT / "files" / "dev-tools"))
 import qwen3_calm_experiment as exp  # noqa: E402
 import qwen3_calm_worker as cw  # noqa: E402
 from tts import qwen3_runtime as rt  # noqa: E402
+from tts import runtime_support
 from tts import qwen3_synth  # noqa: E402
 
 from source_probe import application_python_files  # noqa: E402
@@ -46,7 +47,7 @@ def calm_runtime(tmp_path):
     (root / "files").mkdir()
     references = {key: rt.reference_path(rt.get_voice(key)) for key in CLONES}
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(rt, "repo_root", lambda: root)
+        patch.setattr(runtime_support, "repo_root", lambda: root)
         patch.setattr(rt, "reference_path", lambda voice: references[voice.voice_id])
         # Redirect inherited paths before even the first real environment build.
         cache, scratch = rt.cache_root(), rt.tmp_root()
@@ -190,8 +191,11 @@ def test_the_dev_worker_loads_the_production_worker_file_itself():
 # --------------------------------------------------------------------------- #
 # Production does not know the experiment exists
 # --------------------------------------------------------------------------- #
-PRODUCTION_QWEN3 = ["qwen3_worker.py", "qwen3_synth.py", "qwen3_runtime.py", "qwen3_process.py", "qwen3_setup.py",
-                    "qwen3_install_ui.py", "qwen3_models.json"]
+PRODUCTION_QWEN3 = ["qwen3_worker.py", "qwen3_synth.py", "qwen3_runtime.py", "qwen3_setup.py",
+                    "qwen3_install_ui.py", "qwen3_models.json",
+                    # v0.9.0 P01-B: the shared code Qwen3 runs on, moved out of the qwen3_* modules (tts/qwen3_process.py
+                    # became shared/process_containment.py)
+                    "runtime_support.py", "setup_support.py", "local_synthesis.py", "../shared/process_containment.py"]
 
 
 @pytest.mark.parametrize("name", PRODUCTION_QWEN3)
@@ -390,7 +394,7 @@ def test_the_six_original_recordings_are_the_registered_ones_and_stay_that_way()
         # v0.8.0 (owner decision 2026-11-13): the same original bytes, renamed into Qwen3's own folder
         assert path.parent.parent.name == "Cloned-Voice-Uploads" and path.parent.name == "Qwen3"
         assert path.name == f"Qwen3 - {voice.label.removeprefix('Qwen3 - ')}.wav"
-        assert rt.sha256_file(path) == voice.reference_sha256
+        assert runtime_support.sha256_file(path) == voice.reference_sha256
 
 
 def test_a_run_refuses_before_any_audio_when_a_clone_is_not_ready(tmp_path):

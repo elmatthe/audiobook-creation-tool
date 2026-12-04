@@ -1172,7 +1172,8 @@ def test_a_shortened_tail_is_never_abrupt():
 def test_every_route_logs_the_tail_summary_so_an_abrupt_ending_reaches_the_run_log():
     """The flag is only useful where the person sees it: each engine's final encode logs ``summary()``."""
     tts_dir = Path(__file__).resolve().parents[2] / "scripts" / "tts"
-    for module in ("kokoro_synth", "chatterbox_synth", "qwen3_synth", "batch_convert"):
+    # v0.9.0 P01-B: the Qwen3 and OmniVoice final encode is the shared local_synthesis.publish_mp3 (was qwen3_synth).
+    for module in ("kokoro_synth", "chatterbox_synth", "local_synthesis", "batch_convert"):
         source = (tts_dir / f"{module}.py").read_text(encoding="utf-8")
         assert "apply_final_tail_policy" in source and "tail.summary()" in source, module
     edge = (tts_dir / "epub2tts_edge" / "epub2tts_edge.py").read_text(encoding="utf-8")

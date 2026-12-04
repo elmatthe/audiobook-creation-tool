@@ -44,7 +44,9 @@ from tts import optional_setup as osu
 from tts import optional_setup_acquire as osa
 from tts import optional_setup_health as osh
 from tts import qwen3_runtime as rt
+from tts import runtime_support
 from tts import qwen3_setup as su
+from tts import setup_support
 from tts import voice_install
 from test_optional_tts_setup import (SESSION, K, component, fig, probes_are_explicit, run_main, sandbox,  # noqa: F401
                                      tiny_assets, tripwire, unit, world)
@@ -122,7 +124,7 @@ def make_env(folder: Path, base: Path | None = None, pins=PINS) -> Path:
     copy's managed CPython. With *base*: as v0.8.0-v0.8.1's ``python -m venv`` built the nested engine (or the early
     sibling) from that base interpreter."""
     if base is None:
-        make_uv_engine(folder, rt.repo_root())
+        make_uv_engine(folder, runtime_support.repo_root())
     else:
         (folder / "Scripts").mkdir(parents=True, exist_ok=True)
         (folder / "Scripts" / "python.exe").write_bytes(b"venv launcher")
@@ -177,7 +179,7 @@ class FakeRunner:
             if self.fail_venv:
                 on_line("error: venv exploded")
                 return 1
-            make_uv_engine(Path(cmd[2]), rt.repo_root())
+            make_uv_engine(Path(cmd[2]), runtime_support.repo_root())
             return 0
         if self._uv(cmd, "sync"):
             assert "--locked" in cmd and "--no-cache" in cmd and "--no-dev" in cmd and "--compile-bytecode" in cmd, cmd
@@ -358,7 +360,7 @@ def omni(world, tmp_path_factory, monkeypatch):
     monkeypatch.setattr(ov, "wheels_total_bytes", lambda: WHEEL_BYTES)
     monkeypatch.setattr(ov, "ENGINE_INSTALLED_BYTES", {"win32": ENV_BYTES, "darwin": ENV_BYTES})
     monkeypatch.setattr(ov, "reference_status", lambda voice: (True, "ok"))
-    monkeypatch.setattr(su, "HUB_URL", base_url + "/{repo}/resolve/{revision}/{path}")
+    monkeypatch.setattr(setup_support, "HUB_URL", base_url + "/{repo}/resolve/{revision}/{path}")
     installed_in_a_supported_windows_folder(monkeypatch)
     make_project(world)  # scripts/tts/engines/omnivoice: the engine's uv project
     base = tmp_path_factory.mktemp("base-python") / "python.exe"  # outside the sandboxed app folder: an earlier
@@ -644,7 +646,7 @@ def test_another_platform_is_unsupported_and_every_other_voice_still_plans(omni,
 
 def test_busy_locks_and_bad_recordings_are_reported_and_never_acquire(omni, monkeypatch):
     omni.model()
-    lock = rt.FileLock(ov.inference_lock_path())
+    lock = runtime_support.FileLock(ov.inference_lock_path())
     assert lock.acquire()
     try:
         assert osh.busy_components([OV, K]) == frozenset({OV})
@@ -678,7 +680,7 @@ def test_the_worker_asks_for_the_gpu_only_when_omnivoice_is_chosen(omni, monkeyp
     monkeypatch.setattr(ov, "detect_gpu", lambda: asked.append(1))  # None: no GPU found
     facts = osh.facts(omni.root, [OV], probe_hardware=False, cancel_check=lambda: False, health={})
     assert facts.gpu is False and asked == [1]
-    monkeypatch.setattr(ov, "detect_gpu", lambda: rt.GpuInfo("RTX Test", 12000))
+    monkeypatch.setattr(ov, "detect_gpu", lambda: runtime_support.GpuInfo("RTX Test", 12000))
     assert osh.facts(omni.root, [OV], probe_hardware=False, cancel_check=lambda: False, health={}).gpu is True
     assert osh.facts(omni.root, [K], probe_hardware=False, cancel_check=lambda: False, health={}).gpu is None
 
@@ -879,7 +881,7 @@ def test_offline_the_install_fails_cleanly_keeps_nothing_half_done_and_claims_no
 
 def test_a_cancel_during_a_download_is_cancelled_keeps_verified_files_and_the_retry_fetches_them_once(
         omni, monkeypatch):
-    monkeypatch.setattr(su, "DOWNLOAD_BLOCK", 4)  # several reads per file: the cancel really lands mid-file
+    monkeypatch.setattr(setup_support, "DOWNLOAD_BLOCK", 4)  # several reads per file: the cancel really lands mid-file
     cancel = threading.Event()
 
     def watch(payload):
@@ -1049,8 +1051,8 @@ def test_only_an_environment_this_app_built_is_ever_removed(omni):
 
 
 def test_installs_are_refused_while_omnivoice_is_converting_or_another_install_runs(omni):
-    for path in (ov.inference_lock_path(), rt.setup_lock_path()):
-        held = rt.FileLock(path)
+    for path in (ov.inference_lock_path(), runtime_support.setup_lock_path()):
+        held = runtime_support.FileLock(path)
         assert held.acquire()
         try:
             with pytest.raises(ovs.OmniVoiceSetupError):
@@ -1093,7 +1095,7 @@ def test_the_probe_job_is_checked_before_anything_heavy_and_names_its_failures(t
 def test_install_and_continue_is_offered_for_an_unchecked_engine_and_not_for_a_bad_recording(omni, monkeypatch):
     omni.env()
     omni.model()
-    monkeypatch.setattr(ov, "detect_gpu", lambda: rt.GpuInfo("RTX Test", 12000))
+    monkeypatch.setattr(ov, "detect_gpu", lambda: runtime_support.GpuInfo("RTX Test", 12000))
     assert ov.voice_availability("omnivoice-male-1")[1] == ov.UNCHECKED_MESSAGE
     assert voice_install.installable("omnivoice", "omnivoice-male-1", ov.UNCHECKED_MESSAGE) == OV
     monkeypatch.setattr(ov, "reference_status", lambda voice: (voice.voice_id != "omnivoice-male-1", "changed"))
@@ -1104,7 +1106,7 @@ def test_install_and_continue_is_offered_for_an_unchecked_engine_and_not_for_a_b
 
 
 def test_a_successful_install_makes_the_voices_ready_for_the_existing_status_seam(omni, monkeypatch):
-    monkeypatch.setattr(ov, "detect_gpu", lambda: rt.GpuInfo("RTX Test", 12000))
+    monkeypatch.setattr(ov, "detect_gpu", lambda: runtime_support.GpuInfo("RTX Test", 12000))
     assert not ov.voice_availability("omnivoice-female-1")[0]
     omni.install()
     assert ov.voice_availability("omnivoice-female-1") == (True, "ok")
@@ -1176,7 +1178,7 @@ def test_every_setup_panel_button_takes_its_approved_outline_role(omni, tk_root,
     from shared import appearance
     from shared.optional_setup_panel import OptionalSetupPanel
 
-    monkeypatch.setattr(ov, "detect_gpu", lambda: rt.GpuInfo("RTX Test", 12000))
+    monkeypatch.setattr(ov, "detect_gpu", lambda: runtime_support.GpuInfo("RTX Test", 12000))
     bundle = appearance.build_bundle(tk.ttk.Style(tk_root), appearance.DARK, platform="win32", root=tk_root)
     data = omni.plan()
     plan_gate, install_gate = threading.Event(), threading.Event()

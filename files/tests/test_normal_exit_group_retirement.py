@@ -3,7 +3,7 @@
 **Reproduced at ``05ec184``** (``files/dev-work/macos-p5c/repro/before/``, real processes, recorded before any
 production change): a pip or engine probe started as a class-A child (its own process group, on its owner's lifeline)
 started a helper in that group -- a build backend -- and exited normally. Its caller reaped it straight away
-(``qwen3_setup.run_command`` and ``bootstrap._pip`` once its output ended, ``Owner.run_python`` through
+(``setup_support.run_command`` and ``bootstrap._pip`` once its output ended, ``Owner.run_python`` through
 ``subprocess.run``, the first-run "Stop setup?" through ``poll()``), so the group's id could no longer be proved its own
 and nothing ever ended the helper: not the run, not the owner's orderly end (it had forgotten the child, or never
 registered it), not the lifeline (only pip held it). The same under the first-run window, the app window's Install &
@@ -41,7 +41,9 @@ from shared import bootstrap, child_ownership as co
 from shared import optional_setup_client as client
 from shared import optional_setup_protocol as proto
 from shared import subprocess_utils
-from tts import qwen3_process, qwen3_setup
+from shared import process_containment
+from tts import qwen3_setup
+from tts import setup_support
 
 tk = pytest.importorskip("tkinter")
 from tkinter import messagebox  # noqa: E402
@@ -69,9 +71,9 @@ PROMPT_S = 5.0
 #: How long a process its group's end has already killed may take to finish exiting. A helper that was never ended
 #: sleeps 300 s, so this cannot mistake one for gone.
 EXIT_S = 2.0
-#: The real ``qwen3_setup.run_command``: the suite's guard (conftest ``_no_real_qwen3_install``) replaces the module
+#: The real ``setup_support.run_command``: the suite's guard (conftest ``_no_real_qwen3_install``) replaces the module
 #: attribute for every test, and these tests run only the stand-in "pip" through it.
-NATIVE_RUN = qwen3_setup.run_command
+NATIVE_RUN = setup_support.run_command
 
 # --------------------------------------------------------------------------- #
 #  The "pip" (or engine probe) and its helper
@@ -501,7 +503,7 @@ def test_the_base_installs_pip_reaped_behind_its_back_fails_and_says_why(monkeyp
 
 
 # --------------------------------------------------------------------------- #
-#  The setup worker's pip and engine probes: ``qwen3_setup.run_command`` (Kokoro, OmniVoice, Qwen3, spaCy)
+#  The setup worker's pip and engine probes: ``setup_support.run_command`` (Kokoro, OmniVoice, Qwen3, spaCy)
 # --------------------------------------------------------------------------- #
 def run_command(scene: Scene, output: str = "devnull", code: int = 0, *extra: str, cancel=None, on_line=None):
     lines: list = []
@@ -649,8 +651,8 @@ def test_the_orderly_end_and_a_runs_own_retirement_never_race_to_signal_or_reap(
 # --------------------------------------------------------------------------- #
 #  End to end: the optional-setup worker's pip, under the first-run window and the app window's Install & Continue
 # --------------------------------------------------------------------------- #
-#: The worker (only its program is a stand-in; WorkerRun, qwen3_process.spawn, run_command and child_ownership are
-#: production): runs its "pip" through ``qwen3_setup.run_command``, as the real worker runs pip and the engine probes,
+#: The worker (only its program is a stand-in; WorkerRun, process_containment.spawn, run_command and child_ownership are
+#: production): runs its "pip" through ``setup_support.run_command``, as the real worker runs pip and the engine probes,
 #: records what that gave, and publishes its one result -- the success the request asks for, or, when run_command
 #: raised ``SetupError``, a failure carrying its message (as ``optional_setup_acquire`` reports one).
 #: behaviour: ``<devnull|pipe>[+reaped]``; ``reaped``: pip is reaped behind run_command's back -- by run_command's own
@@ -661,6 +663,7 @@ from pathlib import Path
 from shared import optional_setup_protocol as proto
 from shared import subprocess_utils
 from tts import qwen3_setup
+from tts import setup_support
 ev, how, request_path, result_path = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3]), Path(sys.argv[4])
 request = json.loads(request_path.read_text())
 rid, tag = request["request_id"], request["action"]
@@ -685,7 +688,7 @@ if reaped:
 after = {}
 try:
     pip = [sys.executable, "-c", (ev / "pip.py").read_text(), str(folder), output, "0"]
-    after["code"] = qwen3_setup.run_command(pip, env=env, cwd=Path.cwd(), on_line=on_line)
+    after["code"] = setup_support.run_command(pip, env=env, cwd=Path.cwd(), on_line=on_line)
     if tag == proto.ACTION_PLAN:
         from tts import optional_setup
         facts = optional_setup.Facts(health={c: True for c in request["components"]},
@@ -842,7 +845,7 @@ def _never(*args, **kwargs):
 
 
 def test_windows_run_command_keeps_its_job_object_path(monkeypatch):
-    class JobProcess:  # what qwen3_process.spawn returns on Windows: a process in a Job Object
+    class JobProcess:  # what process_containment.spawn returns on Windows: a process in a Job Object
         act_job = object()
         pid = 4242
 
@@ -858,9 +861,9 @@ def test_windows_run_command_keeps_its_job_object_path(monkeypatch):
             return self.returncode
 
     calls: list = []
-    monkeypatch.setattr(qwen3_process, "spawn", lambda cmd, **kwargs: JobProcess())
-    monkeypatch.setattr(qwen3_process, "kill_tree", lambda proc, **kwargs: calls.append("kill_tree"))
-    monkeypatch.setattr(qwen3_process, "release", lambda proc: calls.append("release"))
+    monkeypatch.setattr(process_containment, "spawn", lambda cmd, **kwargs: JobProcess())
+    monkeypatch.setattr(process_containment, "kill_tree", lambda proc, **kwargs: calls.append("kill_tree"))
+    monkeypatch.setattr(process_containment, "release", lambda proc: calls.append("release"))
     monkeypatch.setattr(co, "follow_lines", _never)
     monkeypatch.setattr(co, "end_led_group", _never)
     lines: list = []

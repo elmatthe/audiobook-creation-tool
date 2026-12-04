@@ -1151,7 +1151,7 @@ TERMINATE_WAIT_S = 15.0
 
 
 def _process_control():
-    """The app's one process-containment implementation, ``tts.qwen3_process`` (reused, not duplicated).
+    """The app's one process-containment implementation, ``shared.process_containment`` (reused, not duplicated).
 
     On Windows the worker is started *suspended*, placed in a Job Object that ends every member when it is terminated or
     closed, and only then resumed: from its first instruction, everything it starts -- the venv launcher's real
@@ -1159,9 +1159,9 @@ def _process_control():
     worker leads a new process group. Imported only when a worker is started, so the pre-venv path stays free of
     ``ctypes`` and ``subprocess``.
     """
-    from tts import qwen3_process
+    from shared import process_containment
 
-    return qwen3_process
+    return process_containment
 
 
 def _contained_spawn(argv: list, **kwargs):

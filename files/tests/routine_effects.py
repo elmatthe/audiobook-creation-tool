@@ -11,7 +11,9 @@ same environment already applied. The guard is deliberately small:
   and ``os.startfile``.
 * **Declared boundaries.** :func:`require` is called by a test immediately before real heavyweight work. Only the pytest
   stage of a gate ``full`` run grants it, for the effects its plan declares (:data:`GRANTED_ENV`, set by ``verify.py`` on
-  that stage alone). The owner-operated admission that granted it before v0.9.0 P01-A is retired.
+  that stage alone). The owner-operated admission that granted it before v0.9.0 P01-A is retired. :func:`install` takes the
+  grant out of the environment, so it holds for that process alone: no child -- a nested pytest session, a tool, a worker
+  -- inherits it (v0.9.0 P01-B).
 
 A refusal raises :class:`EffectRefused` and is recorded in this process; ``conftest.py`` fails the test that caused one even
 if the test caught it, unless the test declared it with :func:`expected_refusals`. Child processes are not intercepted or
@@ -51,6 +53,9 @@ CONTEXT_ENV, ROOT_ENV, DISPOSABLE_ENV = context.CONTEXT_ENV, context.ROOT_ENV, c
 ROUTINE, REFUSED_EXIT = context.ROUTINE, context.REFUSED_EXIT
 #: Set only by the gate on the pytest stage of a ``full`` run: the comma-separated effects its plan's declared nodes need.
 GRANTED_ENV = "ACT_VERIFY_GRANTED_EFFECTS"
+#: The grant this process was started with. :func:`install` moves it here out of the environment, so nothing this process
+#: starts inherits it (v0.9.0 P01-B: an inherited grant reached the declared nodes of a nested or direct pytest session).
+_granted_here: frozenset = frozenset()
 OPT_IN = re.compile(r"^ACT_[A-Z0-9_]*_REAL(_[A-Z0-9_]+)?$")
 #: Ambient destination and executable overrides a test must never inherit (v0.8.x P2 and P1A tools).
 OVERRIDES = frozenset({"ACT_P2_EVIDENCE", "ACT_XHE_PROOF_APPLE_CAF", "ACT_MAC_FFMPEG"})
@@ -119,8 +124,12 @@ def admitted(effect: str) -> bool:
     node = os.environ.get("PYTEST_CURRENT_TEST", "").rsplit(" (", 1)[0]
     if not node:
         return False
-    granted = {item.strip() for item in os.environ.get(GRANTED_ENV, "").split(",") if item.strip()}
+    granted = _granted_here | _effects_named(os.environ.get(GRANTED_ENV, ""))
     return effect in granted and _declared_here(effect, node)
+
+
+def _effects_named(value: str) -> frozenset:
+    return frozenset(item.strip() for item in value.split(",") if item.strip())
 
 
 def require(effect: str, detail: str) -> None:
@@ -254,7 +263,7 @@ def _hook(event: str, args) -> None:
 
 def install() -> None:
     """Make this process a routine verification process. Idempotent; called before test modules are imported."""
-    global _installed
+    global _installed, _granted_here
     scrub()
     if not (os.environ.get(CONTEXT_ENV) == ROUTINE and os.environ.get(ROOT_ENV)):
         os.environ[ROOT_ENV] = os.path.realpath(REPO_ROOT)  # a nested session keeps the outermost marked checkout
@@ -263,6 +272,8 @@ def install() -> None:
         if _installed:
             return
         _installed = True
+        # This process's own grant, if the gate gave it one; never passed on to a child.
+        _granted_here = _effects_named(os.environ.pop(GRANTED_ENV, ""))
     sys.modules.setdefault("routine_effects", sys.modules.get(__name__))
     sys.addaudithook(_hook)
 

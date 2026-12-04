@@ -42,7 +42,7 @@ the app never imports Kokoro. Chatterbox Turbo does the same since Phase 5D, fro
 cannot have its engine's runtime-use lock refuses before it loads anything (:class:`EngineBusy`).
 
 **Windows (v0.8.2 Phase 5C).** There is no process group to signal: the worker is started the way every Qwen3 and
-OmniVoice worker is (``tts.qwen3_process.spawn``, ``require_job=True``): suspended, placed in a Windows Job Object that
+OmniVoice worker is (``shared.process_containment.spawn``, ``require_job=True``): suspended, placed in a Windows Job Object that
 kills every member when it is terminated or closed, then resumed. A worker that cannot be placed in one never runs a
 single instruction. Cancel terminates the job (the worker and anything it started, at once), waits for the worker
 within the same bounds, and closes the job; the app's own exit closes the job's last handle, which ends the worker
@@ -338,15 +338,15 @@ class WorkerHost:
         return [self._python, "-I", "-B", str(WORKER), self.engine]
 
     def _spawn_windows(self, env: dict) -> subprocess.Popen:
-        """Windows: the worker in a Job Object of its own (``qwen3_process.spawn``, ``require_job=True``), or not at
+        """Windows: the worker in a Job Object of its own (``process_containment.spawn``, ``require_job=True``), or not at
         all -- a worker that could not be placed in one is killed while still suspended."""
-        from tts import qwen3_process
+        from shared import process_containment
 
         try:
-            proc = qwen3_process.spawn(self._worker_argv(), require_job=True, stdin=subprocess.PIPE,
+            proc = process_containment.spawn(self._worker_argv(), require_job=True, stdin=subprocess.PIPE,
                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
                                        cwd=str(WORKER.parent))
-        except qwen3_process.ContainmentUnavailable as exc:
+        except process_containment.ContainmentUnavailable as exc:
             raise LocalEngineFailed(f"The voice engine could not be started under the app's control ({exc}).") from exc
         except OSError as exc:
             raise LocalEngineFailed(f"The voice engine could not be started ({exc}).") from exc
@@ -423,9 +423,9 @@ class WorkerHost:
             # v0.8.x P5-D-R1: a worker whose identity could not be recorded is never admitted -- its group could be
             # neither ended on Cancel nor retired before it is reaped. Its group is not signalled (no proof); the leader
             # alone is ended through Popen's own guarded kill, before it has run anything of the worker.
-            from tts import qwen3_process
+            from shared import process_containment
 
-            qwen3_process.end_unadmitted(proc)
+            process_containment.end_unadmitted(proc)
             with contextlib.suppress(Exception):
                 owner.forget(proc)
             if proc.returncode is not None:
@@ -671,7 +671,7 @@ class WorkerHost:
         that failed, a member that did not signal in time or a wait that failed is ``GROUP_REMAINING`` -- the launcher's
         exit alone is never taken for the end of what it started. The proof is kept as ``proc.act_job_end``."""
         from shared import child_ownership
-        from tts import qwen3_process
+        from shared import process_containment
 
         grace = 1.0 if orderly else 0.0
         deadline = time.monotonic() + grace + GROUP_END_BOUND_S + REAP_BOUND_S
@@ -692,11 +692,11 @@ class WorkerHost:
                 try:
                     ending = job.end_and_confirm(deadline, request_exit)
                 except Exception as exc:  # noqa: BLE001 - an end that could not be proved is unconfirmed
-                    ending = qwen3_process.JobEnd(False, problems=[f"its job could not be ended ({exc})"])
+                    ending = process_containment.JobEnd(False, problems=[f"its job could not be ended ({exc})"])
             else:  # no job, so killing the launcher cannot prove what it started has ended
                 with contextlib.suppress(OSError):
                     proc.kill()
-                ending = qwen3_process.JobEnd(False, problems=["it has no Job Object, so nothing proves what it "
+                ending = process_containment.JobEnd(False, problems=["it has no Job Object, so nothing proves what it "
                                                                "started has ended"])
             try:
                 returncode = proc.wait(timeout=max(0.0, deadline - time.monotonic()))
@@ -707,7 +707,7 @@ class WorkerHost:
                 ending.problems.append(f"its launcher could not be waited on ({exc})")
             proc.act_job_end = ending  # type: ignore[attr-defined]
         finally:
-            qwen3_process.release(proc)  # kill-on-close protection, even if the launcher wait failed
+            process_containment.release(proc)  # kill-on-close protection, even if the launcher wait failed
         confirmed = returncode is not None and ending.confirmed
         return (child_ownership.GROUP_ENDED if confirmed else child_ownership.GROUP_REMAINING), returncode
 

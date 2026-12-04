@@ -247,21 +247,21 @@ def test_the_converters_contained_step_returns_within_c2_when_forced_stops_are_r
 # --------------------------------------------------------------------------- 5
 
 def test_a_worker_handed_over_is_given_to_the_owner_that_started_it():
-    """Found while bisecting an order-dependent failure: ``qwen3_process.hand_over`` asked only the app window's owner,
+    """Found while bisecting an order-dependent failure: ``process_containment.hand_over`` asked only the app window's owner,
     so a worker of another owner (OmniVoice's command-line route has its own) whose group was not confirmed ended was
     handed to nobody -- never reaped, and every later run of the process stayed unsettled."""
-    from tts import qwen3_process
+    from shared import process_containment
 
     owner = co.Owner()
     try:
-        with patch.object(sp, "_owner", None), patch.object(qwen3_process, "_posix_owner", lambda cmd: owner):
-            proc = qwen3_process.spawn([sys.executable, "-c", "import time; time.sleep(30)"], require_job=True,
+        with patch.object(sp, "_owner", None), patch.object(process_containment, "_posix_owner", lambda cmd: owner):
+            proc = process_containment.spawn([sys.executable, "-c", "import time; time.sleep(30)"], require_job=True,
                                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
         assert proc.act_owner is owner
         os.kill(proc.pid, signal.SIGKILL)
         assert until(lambda: co._has_exited(proc.pid), 3)
         with patch.object(sp, "_owner", None):  # no app window here: the worker's own owner must be asked
-            qwen3_process.hand_over(proc)
+            process_containment.hand_over(proc)
         assert until(lambda: proc.returncode is not None, 4), "its own owner retired and reaped it"
         assert owner.child(proc) is None
     finally:

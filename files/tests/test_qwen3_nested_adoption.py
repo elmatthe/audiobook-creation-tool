@@ -42,7 +42,9 @@ from shared import bootstrap
 from shared import engine_lease as el
 from shared import venv_layout
 from tts import qwen3_runtime as rt
+from tts import runtime_support
 from tts import qwen3_setup as su
+from tts import setup_support
 
 from test_qwen3_runtime import install_environment, sandbox  # noqa: F401  (sandbox is a fixture)
 from test_qwen3_setup import FakeRunner, fake_runner, runner  # noqa: F401  (runner is a fixture)
@@ -366,7 +368,7 @@ def test_an_engine_still_running_from_an_earlier_app_stops_an_install_and_nothin
 
 
 def test_the_installer_s_own_probe_can_take_the_engine_lock_while_the_install_lock_is_held(sandbox):
-    with su.InstallLock():
+    with setup_support.InstallLock():
         with held_by_another_process("worker", rt.runtime_dir()):  # READY only if the worker's claim succeeded
             pass
     assert free(rt.runtime_dir()) == ALL_FREE
@@ -383,11 +385,11 @@ def test_an_install_holds_the_install_lock_itself_and_reuses_one_already_held(sa
 
     monkeypatch.setattr(FakeRunner, "__call__", observe)
     su.install_environment(runner=runner)  # not called under InstallLock: it takes it
-    with su.InstallLock():
+    with setup_support.InstallLock():
         su.install_environment(runner=runner, rebuild=True)  # under one: reused, not taken twice (which would refuse)
     held = {"setup.lock": False, "inference.lock": False, "engine.lock": True}
     assert seen == [held, held]
-    assert free(rt.runtime_dir()) == ALL_FREE and not su.InstallLock.held_by_this_thread()
+    assert free(rt.runtime_dir()) == ALL_FREE and not setup_support.InstallLock.held_by_this_thread()
 
 
 _FREE_PROBE = textwrap.dedent("""
@@ -420,16 +422,16 @@ def test_in_one_process_the_lease_and_the_install_lock_refuse_each_other_at_once
         lease.take()
         started = time.monotonic()
         with pytest.raises(su.SetupError, match="being installed or repaired"):
-            su.InstallLock().acquire()
+            setup_support.InstallLock().acquire()
         lease.release()
     else:
-        with su.InstallLock():
+        with setup_support.InstallLock():
             started = time.monotonic()
             with pytest.raises(el.Refused) as refused:
                 lease.take()
         assert refused.value.lock == el.SETUP_LOCK and refused.value.reason == el.BUSY
     assert time.monotonic() - started < 2.0
-    assert free(rt.runtime_dir()) == ALL_FREE and not su.InstallLock.held_by_this_thread()
+    assert free(rt.runtime_dir()) == ALL_FREE and not setup_support.InstallLock.held_by_this_thread()
 
 
 # --------------------------------------------------------------------------- #
@@ -451,7 +453,8 @@ _INSTALLER = textwrap.dedent("""
     from shared import uv_runner
     from tts import qwen3_runtime as rt
     from tts import qwen3_setup as su
-    rt.repo_root = lambda: root
+    from tts import runtime_support
+    runtime_support.repo_root = lambda: root
     rt.MACHINE_GUARD_NAME = guard
     uv_runner.uv_problem = lambda root, platform=None: ""  # the stand-in uv is never run: its identity is answered
     from tts import qwen3_wheels

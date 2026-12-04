@@ -20,6 +20,7 @@ tk = pytest.importorskip("tkinter")
 
 from tts import qwen3_install_ui as ui  # noqa: E402
 from tts import qwen3_runtime as rt  # noqa: E402
+from tts import runtime_support
 from tts import qwen3_setup as su  # noqa: E402
 
 from test_qwen3_runtime import (  # noqa: E402,F401
@@ -524,7 +525,7 @@ def test_the_dialog_states_that_nothing_is_downloaded_until_asked_and_where_thin
     walk(win)
     joined = " ".join(texts) + " " + win.location_var.get()
     assert "Nothing is downloaded until you press one of these buttons and confirm" in joined
-    assert rt.shown_path(rt.engine_venv_dir()) in joined and rt.shown_path(rt.models_root()) in joined
+    assert runtime_support.shown_path(rt.engine_venv_dir()) in joined and runtime_support.shown_path(rt.models_root()) in joined
     # v0.7.0 P04C: no widget hard-codes an engine path; the one that names it is driven by the path authority
     for place in (".venv-engines/qwen3", ".venv/engines/qwen3", ".venv-qwen3"):
         assert place not in " ".join(texts), place
@@ -581,12 +582,12 @@ def test_the_location_text_follows_the_path_authority_for_every_layout(sandbox, 
     assert rt.environment_status()[0] is healthy  # the fixture is the layout it claims to be
     assert rt.venv_dir() == sandbox.joinpath(*in_use.split("/"))
     text = ui.location_text()
-    shown = {place: rt.shown_path(sandbox.joinpath(*place.split("/"))) for place in (ENGINE, NESTED, LEGACY)}
+    shown = {place: runtime_support.shown_path(sandbox.joinpath(*place.split("/"))) for place in (ENGINE, NESTED, LEGACY)}
     new = shown[ENGINE]
 
     # always: the no-download promise, the destination of a new engine, the models, and no false removal claim
     assert text.startswith("Nothing is downloaded until you press one of these buttons and confirm.")
-    assert new in text and rt.shown_path(rt.models_root()) in text
+    assert new in text and runtime_support.shown_path(rt.models_root()) in text
     assert "The voice engine is not part of the app's own dependencies: rebuilding or clearing those leaves it alone." \
         in text
     assert "deleting" not in text and "removes it" not in text
@@ -617,7 +618,7 @@ def test_the_location_text_follows_the_path_authority_for_every_layout(sandbox, 
 def test_the_location_text_is_read_again_when_the_engine_in_use_changes(dialog, sandbox):
     _legacy(sandbox)
     win = dialog()
-    old, new = rt.shown_path(rt.legacy_venv_dir()), rt.shown_path(rt.engine_venv_dir())
+    old, new = runtime_support.shown_path(rt.legacy_venv_dir()), runtime_support.shown_path(rt.engine_venv_dir())
     assert f"This copy uses the voice engine an earlier version installed in {old}" in win.location_var.get()
     _engine(sandbox)  # what an install or a repair of the legacy engine leaves behind
     win.refresh()

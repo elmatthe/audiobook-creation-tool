@@ -1,16 +1,21 @@
-"""qwen3_process.py — start a child process so that it, and everything it starts, can always be stopped.
+"""process_containment.py — start a child process so that it, and everything it starts, can always be stopped.
 
-The Qwen3 worker runs under the engine's own environment. On Windows that environment's ``python.exe`` is a small *launcher* that
-starts the real interpreter as a child. Killing only the launcher leaves inference (and GPU memory) running, and
-``taskkill /T`` cannot find the child once the launcher has exited, because the tree is discovered through the parent
-link. So the worker is started **suspended**, placed in a Windows *Job Object* configured to kill every member when it
-is closed, and only then allowed to run. From that moment every descendant is a member, whatever happens to its
-parent, and ``TerminateJobObject`` stops all of them at once. If the Job Object cannot be created the worker is simply
-started without one and the older ``taskkill /T`` route remains.
+The app's one process-containment implementation, used by every local voice engine's worker (Kokoro's host, OmniVoice),
+the optional setup's worker and its commands, and the one-shot FFmpeg encodes. It was ``tts/qwen3_process.py`` until
+v0.9.0 P01-B, which moved it here unchanged (it was never Qwen3-specific).
 
-Other platforms get a new process group instead (the Qwen3 voices are Windows-only for now; this keeps the module
-honest if that changes). On macOS (v0.8.x P1B) an ACT Python child of the app window, or of one of its own class-A
-children, is started through its owner (``shared.child_ownership``): its own group, tied to the owner's lifeline.
+A local engine's worker runs under the engine's own environment. On Windows that environment's ``python.exe`` is a small
+*launcher* that starts the real interpreter as a child. Killing only the launcher leaves inference (and GPU memory)
+running, and ``taskkill /T`` cannot find the child once the launcher has exited, because the tree is discovered through
+the parent link. So the worker is started **suspended**, placed in a Windows *Job Object* configured to kill every
+member when it is closed, and only then allowed to run. From that moment every descendant is a member, whatever happens
+to its parent, and ``TerminateJobObject`` stops all of them at once. If the Job Object cannot be created the worker is
+simply started without one and the older ``taskkill /T`` route remains -- unless the caller requires containment
+(``spawn(require_job=True)``), when it is never run at all.
+
+Other platforms get a new process group instead. On macOS (v0.8.x P1B) an ACT Python child of the app window, or of one
+of its own class-A children, is started through its owner (``shared.child_ownership``): its own group, tied to the
+owner's lifeline.
 
 **A leader's exit proves nothing about its group** (v0.8.x P5-D, POSIX). A worker can exit -- normally, on Cancel, or
 by crashing -- while something it started in its group runs on, and can still hold its output open. So a process
@@ -418,7 +423,7 @@ def spawn(cmd: list, *, require_job: bool = False, run=None, **kwargs) -> subpro
     The returned object carries the job as ``proc.act_job`` (``None`` when there is none). Pass it to
     :func:`kill_tree` to stop everything and :func:`release` once the run is over.
 
-    ``require_job=True`` is for commands that start children of their own (the Qwen3 worker's launcher, pip): if
+    ``require_job=True`` is for commands that start children of their own (an engine worker's launcher, pip): if
     containment cannot be established the command is **not run** -- a process that was created suspended is killed
     before it executes a single instruction -- and :class:`ContainmentUnavailable` is raised, because an uncontained
     worker could outlive a Cancel and keep the GPU. A single-process command such as ffmpeg may go without.

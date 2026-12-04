@@ -68,7 +68,7 @@ from typing import Callable, Optional
 
 from shared import venv_layout
 from tts import clone_references
-from tts import qwen3_runtime as _qwen3  # the shared, light helpers: hashing, OS-owned locks, GPU probe, PATH scrub
+from tts import runtime_support  # the shared, light helpers: hashing, OS-owned locks, GPU probe, PATH scrub
 
 BACKEND = "omnivoice"
 #: The optional-setup component that installs these voices. Install & Continue offers it only once the setup protocol
@@ -148,7 +148,7 @@ def reference_path(voice: OmniVoiceVoice) -> Path:
 # Locations -- everything inside the repository tree (AI-WORKSPACE containment)
 # --------------------------------------------------------------------------- #
 def repo_root() -> Path:
-    return _qwen3.repo_root()
+    return runtime_support.repo_root()
 
 
 def runtime_dir() -> Path:
@@ -230,7 +230,7 @@ def judges_nested() -> bool:
 
 def shown_path(folder: Path) -> str:
     """*folder* relative to the app's folder, the way a person would type it (``.venv\\engines\\omnivoice``)."""
-    return _qwen3.shown_path(folder)
+    return runtime_support.shown_path(folder)
 
 
 def venv_python() -> Path:
@@ -315,7 +315,7 @@ def manifest_path() -> Path:
 
 
 def refuse_link(folder: Path) -> None:
-    if _qwen3.is_link(folder):
+    if runtime_support.is_link(folder):
         raise OmniVoiceUnavailable(f"The OmniVoice data folder {Path(folder).name!r} is a link to another folder; the "
                                    "app refuses to use it. Remove the link (not its target).")
 
@@ -347,7 +347,7 @@ def atomic_write_json(path: Path, data: dict) -> None:
     else:
         path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-    _qwen3.remove_entry(tmp)
+    runtime_support.remove_entry(tmp)
     try:
         with open(tmp, "x", encoding="utf-8") as handle:
             handle.write(json.dumps(data, indent=1, sort_keys=True))
@@ -409,8 +409,8 @@ def manifest_problems(data: object) -> list[str]:
         files = {}
     for name, entry in files.items():
         try:
-            _qwen3.check_relative_name(name)
-        except _qwen3.Qwen3Unavailable:
+            runtime_support.check_relative_name(name)
+        except runtime_support.EngineUnavailable:
             problems.append(f"model file {name!r} is not a plain relative path")
         if not (isinstance(entry, dict) and type(entry.get("size")) is int and entry["size"] > 0
                 and _HEX64.fullmatch(str(entry.get("sha256", "")))):
@@ -699,7 +699,7 @@ def _sysctl(name: str, kind: str):
         return None
 
 
-def apple_gpu(refresh: bool = False) -> Optional["_qwen3.GpuInfo"]:
+def apple_gpu(refresh: bool = False) -> Optional["runtime_support.GpuInfo"]:
     """This Mac's Apple Silicon chip as a GPU description (its name, and its unified memory, which the GPU shares), or
     ``None`` when it is not Apple Silicon. Read from ``sysctl``; nothing is loaded and no process is started. Whether
     PyTorch can really use the GPU (MPS) is proved by the engine itself, which never falls back to the CPU."""
@@ -708,17 +708,17 @@ def apple_gpu(refresh: bool = False) -> Optional["_qwen3.GpuInfo"]:
         if _sysctl("hw.optional.arm64", "int") == 1:
             name = _sysctl("machdep.cpu.brand_string", "text") or "Apple Silicon"
             memory = _sysctl("hw.memsize", "int") or 0
-            found = _qwen3.GpuInfo(name, memory // 2**20)
+            found = runtime_support.GpuInfo(name, memory // 2**20)
         _APPLE_GPU_CACHE["gpu"] = found
     return _APPLE_GPU_CACHE["gpu"]
 
 
-def detect_gpu() -> Optional["_qwen3.GpuInfo"]:
+def detect_gpu() -> Optional["runtime_support.GpuInfo"]:
     """The GPU OmniVoice can use here, or ``None``: on Windows the first NVIDIA GPU the driver reports (asked once per
     process; the Qwen3 probe, shared); on a Mac its Apple Silicon chip (:func:`apple_gpu`)."""
     if _system() == "darwin":
         return apple_gpu()
-    return _qwen3.detect_gpu()
+    return runtime_support.detect_gpu()
 
 
 NO_GPU_MESSAGE = ("The OmniVoice voices need an NVIDIA graphics card (GPU) with a current driver, and none was found on "
@@ -981,7 +981,7 @@ def write_nested_receipt(stage: str, **fields) -> dict:
 def clear_receipt() -> None:
     path = receipt_path()
     if os.path.lexists(path):
-        _qwen3.remove_entry(path)
+        runtime_support.remove_entry(path)
 
 
 #: Windows' Smart App Control refuses the first load of a new native library with this phrase; a rebuild cannot change
@@ -1328,11 +1328,11 @@ def model_bad_files(*, full: bool = False, progress: Optional[Callable[[int], No
     bad: list[tuple[str, str]] = []
     for name, want in files.items():
         path = _model_file(name)
-        if not path.is_file() or _qwen3.is_link(path):
+        if not path.is_file() or runtime_support.is_link(path):
             bad.append((name, BAD_MISSING))
         elif path.stat().st_size != want["size"]:
             bad.append((name, BAD_SIZE))
-        elif full and _qwen3.sha256_file(path, progress) != want["sha256"]:
+        elif full and runtime_support.sha256_file(path, progress) != want["sha256"]:
             bad.append((name, BAD_HASH))
     return bad
 
@@ -1400,7 +1400,7 @@ def model_file_states(*, progress: Optional[Callable[[int], None]] = None) -> di
             states[name] = (FILE_DAMAGED, f"{name} {BAD_SIZE}")
             continue
         try:
-            digest = _qwen3.sha256_file(path, progress)
+            digest = runtime_support.sha256_file(path, progress)
         except OSError as exc:
             states[name] = (FILE_UNVERIFIED, f"{name} cannot be read ({exc.strerror or exc})")
             continue
@@ -1415,7 +1415,7 @@ def model_status() -> tuple[bool, str]:
         files = model_spec()["files"]
     except OmniVoiceUnavailable as exc:
         return False, str(exc)
-    size = _qwen3.format_bytes(sum(f["size"] for f in files.values()))
+    size = runtime_support.format_bytes(sum(f["size"] for f in files.values()))
     if not model_dir().is_dir():
         return False, f"The OmniVoice model ({size}) is not installed on this computer. " + INSTALL_ACTION + "."
     try:
@@ -1617,7 +1617,7 @@ def reference_status(voice: OmniVoiceVoice) -> tuple[bool, str]:
         spec = reference_spec(voice.voice_id)
     except OmniVoiceUnavailable as exc:
         return False, f"Setup required for {voice.label}: {exc}"
-    if _qwen3.sha256_file(path) != spec.wav_sha256:
+    if runtime_support.sha256_file(path) != spec.wav_sha256:
         return False, (f"The reference recording '{path.name}' does not match the one {voice.label} was approved "
                        "against, so it will not be used. Restore the original file to use this voice.")
     return True, "ok"
@@ -1702,10 +1702,11 @@ def machine_lock_path() -> Path:
     return Path(base or tempfile.gettempdir()) / MACHINE_LOCK_FOLDER / MACHINE_LOCK_NAME
 
 
-class MachineGuard(_qwen3.MachineGuard):
-    """One OmniVoice model at a time across every copy of the app: on Windows the Qwen3 machine-wide named mutex under
-    OmniVoice's own name and words, exactly as released; on a Mac (macOS P4B, D13) an exclusive ``flock`` on
-    :func:`machine_lock_path`, which the kernel releases when its holder dies however it dies, so it is never stale.
+class MachineGuard(runtime_support.MachineGuard):
+    """One OmniVoice model at a time across every copy of the app: on Windows the shared machine-wide named mutex
+    (``runtime_support.MachineGuard``) under OmniVoice's own name and words, exactly as released; on a Mac (macOS P4B,
+    D13) an exclusive ``flock`` on :func:`machine_lock_path`, which the kernel releases when its holder dies however it
+    dies, so it is never stale.
     Like the mutex it never waits: it is taken at once or refused."""
 
     DENIED_MESSAGE = MACHINE_DENIED_MESSAGE
@@ -1729,7 +1730,7 @@ class MachineGuard(_qwen3.MachineGuard):
             return self._acquire_posix()
         try:
             return super().acquire()
-        except _qwen3.Qwen3Unavailable as exc:  # the parent's words name Qwen3; the failure itself is the same
+        except runtime_support.EngineUnavailable as exc:  # OmniVoice's own words, as released; the failure is the same
             raise OmniVoiceUnavailable("Windows could not take the lock that keeps two copies of this app from loading "
                                        "the OmniVoice model at once, so OmniVoice was not started.") from exc
 
@@ -1776,12 +1777,12 @@ class inference_lease:
     exception too, and by the operating system if the process dies."""
 
     def __init__(self) -> None:
-        self._lock: Optional[_qwen3.FileLock] = None
+        self._lock: Optional[runtime_support.FileLock] = None
         self._guard = MachineGuard()
 
     def __enter__(self) -> "inference_lease":
         ensure_runtime_dir(runtime_dir())
-        self._lock = _qwen3.FileLock(inference_lock_path())
+        self._lock = runtime_support.FileLock(inference_lock_path())
         if not self._lock.acquire():
             raise OmniVoiceUnavailable(BUSY_MESSAGE)
         try:
@@ -1828,7 +1829,7 @@ def worker_environment(base: Optional[dict] = None, own: Optional[Path] = None) 
         if upper.startswith(_DROPPED_PREFIXES) or upper in _DROPPED_NAMES:
             del env[name]
         elif upper == "PATH":
-            env[name] = _qwen3.scrubbed_path(env[name], venv_dir() if own is None else own)
+            env[name] = runtime_support.scrubbed_path(env[name], venv_dir() if own is None else own)
     cache, scratch = cache_root(), ensure_runtime_dir(tmp_root())
     for name in ("hf", "torch", "numba", "xdg"):
         ensure_runtime_dir(cache / name)

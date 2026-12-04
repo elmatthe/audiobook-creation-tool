@@ -53,6 +53,7 @@ import macos_p4a_omnivoice as acq  # noqa: E402  (the consented manifest and its
 from tts import omnivoice_runtime as ov  # noqa: E402
 from tts import omnivoice_synth as osy  # noqa: E402
 from tts import qwen3_synth as _local  # noqa: E402
+from tts import local_synthesis
 from tts.speech.document import read_source_text  # noqa: E402,F401
 from tts.speech.pipeline import prepare  # noqa: E402
 from tts.speech.profiles import OMNIVOICE as OMNIVOICE_ROUTE  # noqa: E402
@@ -313,7 +314,7 @@ def prepared_chunks(text: str, snap) -> list:
     prepared = prepare(text, snap, OMNIVOICE_ROUTE)
     chunks = osy.plan_chunks(prepared.text)
     if prepared.enabled:
-        _local.chunk_source_spans(prepared, chunks)
+        local_synthesis.chunk_source_spans(prepared, chunks)
     return chunks
 
 
@@ -399,7 +400,7 @@ def supervise(job: dict, job_dir: Path, *, on_event=None, stall_s: float = 1800.
                     continue
                 if line is None:
                     break
-                event = _local.parse_event(line)
+                event = local_synthesis.parse_event(line)
                 if event is None:
                     continue
                 last = time.monotonic()

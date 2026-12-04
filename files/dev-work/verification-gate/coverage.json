@@ -3808,18 +3808,23 @@
             "qwen3_file_to_mp3",
             "prepare_text",
             "plan_chunks",
-            "verify_plan",
             "derive_seed",
-            "assemble",
-            "validate_chunk_audio",
-            "encode_mp3",
-            "publish_mp3",
             "build_job",
             "failure_message",
             "remove_job_dir",
             "cleanup_stale_jobs",
             "record_failure",
-            "_collect_chunks",
+            "_collect_chunks"
+          ]
+        },
+        {
+          "path": "scripts/tts/local_synthesis.py",
+          "symbols": [
+            "verify_plan",
+            "assemble",
+            "validate_chunk_audio",
+            "encode_mp3",
+            "publish_mp3",
             "_encode_contained"
           ]
         },
@@ -3840,8 +3845,13 @@
             "platform_supported",
             "platform_reason",
             "hardware_summary",
-            "detect_gpu",
             "get_voice"
+          ]
+        },
+        {
+          "path": "scripts/tts/runtime_support.py",
+          "symbols": [
+            "detect_gpu"
           ]
         }
       ],
@@ -3862,7 +3872,9 @@
         "files/tests/test_macos_p5i_r3_routes.py",
         "files/tests/test_macos_p5i_r3_remediation.py",
         "files/tests/test_macos_p5i_r3_remediation2.py",
-        "files/tests/test_macos_p5i_r3_remediation3.py"
+        "files/tests/test_macos_p5i_r3_remediation3.py",
+        "files/tests/test_local_synthesis.py",
+        "files/tests/test_runtime_support.py"
       ],
       "journeys": [],
       "verification": {
@@ -3877,7 +3889,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_synth.py::test_publishing_is_atomic_and_cancel_wins_until_the_instant_of_the_move"
+            "test": "files/tests/test_local_synthesis.py::test_publishing_is_atomic_and_cancel_wins_until_the_instant_of_the_move"
           },
           {
             "kind": "behavior",
@@ -3908,7 +3920,7 @@
       },
       "source": [
         {
-          "path": "scripts/tts/qwen3_process.py",
+          "path": "scripts/shared/process_containment.py",
           "symbols": [
             "spawn",
             "kill_tree",
@@ -3930,7 +3942,12 @@
         {
           "path": "scripts/tts/qwen3_synth.py",
           "symbols": [
-            "run_worker",
+            "run_worker"
+          ]
+        },
+        {
+          "path": "scripts/tts/local_synthesis.py",
+          "symbols": [
             "parse_event"
           ]
         },
@@ -3951,7 +3968,8 @@
         "On POSIX (v0.8.x P5-D-R1) a process spawn started whose kernel start time could not be recorded never falls back to the older poll()/killpg() route: kill_tree signals nothing and answers GROUP_UNPROVED; identity_unrecorded names such a process for the callers that must not admit it, and end_unadmitted ends its leader alone through Popen's guarded kill and reaps it, never signalling its group. Windows' Job Object and taskkill /T paths are unchanged."
       ],
       "selection": [
-        "files/tests/test_qwen3_process.py",
+        "files/tests/test_local_synthesis.py",
+        "files/tests/test_process_containment.py",
         "files/tests/test_qwen3_synth.py",
         "files/tests/test_qwen3_worker.py",
         "files/tests/test_synthesis_worker_group_retirement.py"
@@ -3965,7 +3983,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_killing_the_tree_still_reaches_a_child_whose_parent_already_exited"
+            "test": "files/tests/test_process_containment.py::test_killing_the_tree_still_reaches_a_child_whose_parent_already_exited"
           },
           {
             "kind": "behavior",
@@ -4002,17 +4020,27 @@
           "path": "scripts/tts/qwen3_runtime.py",
           "symbols": [
             "MachineGuard",
+            "inference_lease"
+          ]
+        },
+        {
+          "path": "scripts/tts/runtime_support.py",
+          "symbols": [
             "MachineGuard.acquire",
-            "inference_lease",
             "FileLock"
           ]
         },
         {
           "path": "scripts/tts/qwen3_setup.py",
           "symbols": [
-            "InstallLock",
-            "InstallLock.acquire",
             "install_lock_held"
+          ]
+        },
+        {
+          "path": "scripts/tts/setup_support.py",
+          "symbols": [
+            "InstallLock",
+            "InstallLock.acquire"
           ]
         },
         {
@@ -4033,7 +4061,9 @@
         "files/tests/test_qwen3_runtime.py",
         "files/tests/test_qwen3_setup.py",
         "files/tests/test_qwen3_synth.py",
-        "files/tests/test_qwen3_lifecycle_locks.py"
+        "files/tests/test_qwen3_lifecycle_locks.py",
+        "files/tests/test_runtime_support.py",
+        "files/tests/test_setup_support.py"
       ],
       "journeys": [],
       "verification": {
@@ -4162,7 +4192,7 @@
           ]
         },
         {
-          "path": "scripts/tts/qwen3_synth.py",
+          "path": "scripts/tts/local_synthesis.py",
           "symbols": [
             "encode_mp3",
             "_encode_contained"
@@ -4192,7 +4222,8 @@
         "files/tests/test_synthesis_worker_group_retirement.py",
         "files/tests/test_macos_p5i_r3_routes.py",
         "files/tests/test_macos_p5i_r3_remediation3.py",
-        "files/tests/test_macos_p5i_r3_remediation6.py"
+        "files/tests/test_macos_p5i_r3_remediation6.py",
+        "files/tests/test_local_synthesis.py"
       ],
       "journeys": [],
       "verification": {
@@ -4530,7 +4561,7 @@
           ]
         },
         {
-          "path": "scripts/tts/qwen3_process.py",
+          "path": "scripts/shared/process_containment.py",
           "symbols": [
             "ProcessJob.capture_members",
             "ProcessJob.end_and_confirm",
@@ -4556,7 +4587,7 @@
         "files/tests/test_qwen3_gui.py",
         "files/tests/test_local_engine_worker.py",
         "files/tests/test_synthesis_worker_group_retirement.py",
-        "files/tests/test_qwen3_process.py"
+        "files/tests/test_process_containment.py"
       ],
       "journeys": [],
       "verification": {
@@ -4607,95 +4638,95 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_a_complete_membership_that_all_ended_is_confirmed_and_every_handle_is_closed_once"
+            "test": "files/tests/test_process_containment.py::test_a_complete_membership_that_all_ended_is_confirmed_and_every_handle_is_closed_once"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_a_job_proved_empty_by_the_os_is_confirmed"
+            "test": "files/tests/test_process_containment.py::test_a_job_proved_empty_by_the_os_is_confirmed"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_a_membership_that_could_not_be_read_is_never_confirmed_and_the_job_is_still_ended[query-fails]"
+            "test": "files/tests/test_process_containment.py::test_a_membership_that_could_not_be_read_is_never_confirmed_and_the_job_is_still_ended[query-fails]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_a_membership_that_could_not_be_read_is_never_confirmed_and_the_job_is_still_ended[more-data]"
+            "test": "files/tests/test_process_containment.py::test_a_membership_that_could_not_be_read_is_never_confirmed_and_the_job_is_still_ended[more-data]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_a_membership_that_could_not_be_read_is_never_confirmed_and_the_job_is_still_ended[query-raises]"
+            "test": "files/tests/test_process_containment.py::test_a_membership_that_could_not_be_read_is_never_confirmed_and_the_job_is_still_ended[query-raises]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_a_list_whose_counts_disagree_is_incomplete_even_when_what_it_held_ended[advertised-but-empty]"
+            "test": "files/tests/test_process_containment.py::test_a_list_whose_counts_disagree_is_incomplete_even_when_what_it_held_ended[advertised-but-empty]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_a_list_whose_counts_disagree_is_incomplete_even_when_what_it_held_ended[partial]"
+            "test": "files/tests/test_process_containment.py::test_a_list_whose_counts_disagree_is_incomplete_even_when_what_it_held_ended[partial]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_a_list_whose_counts_disagree_is_incomplete_even_when_what_it_held_ended[overflow]"
+            "test": "files/tests/test_process_containment.py::test_a_list_whose_counts_disagree_is_incomplete_even_when_what_it_held_ended[overflow]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_a_list_whose_counts_disagree_is_incomplete_even_when_what_it_held_ended[more-listed-than-assigned]"
+            "test": "files/tests/test_process_containment.py::test_a_list_whose_counts_disagree_is_incomplete_even_when_what_it_held_ended[more-listed-than-assigned]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_a_member_whose_identity_cannot_be_proved_leaves_the_retirement_unconfirmed[open-fails]"
+            "test": "files/tests/test_process_containment.py::test_a_member_whose_identity_cannot_be_proved_leaves_the_retirement_unconfirmed[open-fails]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_a_member_whose_identity_cannot_be_proved_leaves_the_retirement_unconfirmed[not-in-the-job]"
+            "test": "files/tests/test_process_containment.py::test_a_member_whose_identity_cannot_be_proved_leaves_the_retirement_unconfirmed[not-in-the-job]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_a_member_whose_identity_cannot_be_proved_leaves_the_retirement_unconfirmed[membership-check-fails]"
+            "test": "files/tests/test_process_containment.py::test_a_member_whose_identity_cannot_be_proved_leaves_the_retirement_unconfirmed[membership-check-fails]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_a_member_whose_identity_cannot_be_proved_leaves_the_retirement_unconfirmed[membership-check-raises]"
+            "test": "files/tests/test_process_containment.py::test_a_member_whose_identity_cannot_be_proved_leaves_the_retirement_unconfirmed[membership-check-raises]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_a_process_that_joined_while_the_members_were_read_is_not_a_complete_reading"
+            "test": "files/tests/test_process_containment.py::test_a_process_that_joined_while_the_members_were_read_is_not_a_complete_reading"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_a_process_that_joined_before_termination_and_is_still_listed_is_waited_for_too"
+            "test": "files/tests/test_process_containment.py::test_a_process_that_joined_before_termination_and_is_still_listed_is_waited_for_too"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_a_process_that_joined_before_termination_and_left_the_list_cannot_be_accounted_for"
+            "test": "files/tests/test_process_containment.py::test_a_process_that_joined_before_termination_and_left_the_list_cannot_be_accounted_for"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_a_failed_termination_is_never_confirmed_even_when_every_member_ended"
+            "test": "files/tests/test_process_containment.py::test_a_failed_termination_is_never_confirmed_even_when_every_member_ended"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_an_unsignalled_member_is_a_timeout_within_one_shared_budget_not_one_per_process"
+            "test": "files/tests/test_process_containment.py::test_an_unsignalled_member_is_a_timeout_within_one_shared_budget_not_one_per_process"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_a_failed_wait_is_reported_as_such_not_as_a_timeout"
+            "test": "files/tests/test_process_containment.py::test_a_failed_wait_is_reported_as_such_not_as_a_timeout"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_a_job_that_still_counts_an_active_process_is_not_confirmed"
+            "test": "files/tests/test_process_containment.py::test_a_job_that_still_counts_an_active_process_is_not_confirmed"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_a_closed_job_proves_nothing"
+            "test": "files/tests/test_process_containment.py::test_a_closed_job_proves_nothing"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_a_reading_returns_proved_members_and_says_why_one_is_incomplete"
+            "test": "files/tests/test_process_containment.py::test_a_reading_returns_proved_members_and_says_why_one_is_incomplete"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_terminate_reports_whether_the_kernel_did_it"
+            "test": "files/tests/test_process_containment.py::test_terminate_reports_whether_the_kernel_did_it"
           },
           {
             "kind": "behavior",
@@ -4731,15 +4762,15 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_a_previously_departed_job_member_has_no_signalled_process_proof[some-still-listed]"
+            "test": "files/tests/test_process_containment.py::test_a_previously_departed_job_member_has_no_signalled_process_proof[some-still-listed]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_a_previously_departed_job_member_has_no_signalled_process_proof[none-still-listed]"
+            "test": "files/tests/test_process_containment.py::test_a_previously_departed_job_member_has_no_signalled_process_proof[none-still-listed]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_process.py::test_a_duplicate_pid_in_one_reading_is_not_a_complete_snapshot"
+            "test": "files/tests/test_process_containment.py::test_a_duplicate_pid_in_one_reading_is_not_a_complete_snapshot"
           },
           {
             "kind": "behavior",
@@ -5783,11 +5814,16 @@
           "symbols": [
             "install",
             "install_model",
-            "download_file",
             "plan_install",
             "describe_plan",
             "both_total_download_bytes",
-            "refuse_if_unsupported",
+            "refuse_if_unsupported"
+          ]
+        },
+        {
+          "path": "scripts/tts/setup_support.py",
+          "symbols": [
+            "download_file",
             "free_bytes"
           ]
         },
@@ -5816,7 +5852,8 @@
         "files/tests/test_qwen3_install_ui.py",
         "files/tests/test_qwen3_setup.py",
         "files/tests/test_qwen3_gui.py",
-        "files/tests/test_optional_setup_acquisition.py"
+        "files/tests/test_optional_setup_acquisition.py",
+        "files/tests/test_setup_support.py"
       ],
       "journeys": [],
       "verification": {
@@ -6150,8 +6187,13 @@
             "check_python",
             "safe_to_remove_environment",
             "probe_environment",
+            "installer_environment"
+          ]
+        },
+        {
+          "path": "scripts/tts/setup_support.py",
+          "symbols": [
             "run_command",
-            "installer_environment",
             "_follow_led_command",
             "_command_finished"
           ]
@@ -6241,7 +6283,9 @@
         "files/tests/test_engine_env.py",
         "files/tests/test_qwen3_uv_project.py",
         "files/tests/test_dependency_locks.py",
-        "files/tests/test_record_access.py"
+        "files/tests/test_record_access.py",
+        "files/tests/test_setup_support.py",
+        "files/tests/test_venv_layout_nested.py"
       ],
       "journeys": [],
       "verification": {
@@ -7199,8 +7243,13 @@
             "model_bad_files",
             "write_model_marker",
             "safe_model_path",
-            "check_relative_name",
             "load_manifest"
+          ]
+        },
+        {
+          "path": "scripts/tts/runtime_support.py",
+          "symbols": [
+            "check_relative_name"
           ]
         },
         {
@@ -7224,7 +7273,8 @@
         "files/tests/test_optional_tts_setup.py",
         "files/tests/test_qwen3_runtime.py",
         "files/tests/test_qwen3_setup.py",
-        "files/tests/test_record_access.py"
+        "files/tests/test_record_access.py",
+        "files/tests/test_runtime_support.py"
       ],
       "journeys": [],
       "verification": {
@@ -24786,7 +24836,9 @@
         "files/tests/test_uv_provisioning.py",
         "files/tests/test_venv_integrity.py",
         "files/tests/test_venv_recovery.py",
-        "files/tests/test_qwen3_nested_adoption.py"
+        "files/tests/test_qwen3_nested_adoption.py",
+        "files/tests/test_engine_lease_locks.py",
+        "files/tests/test_venv_layout_nested.py"
       ],
       "journeys": [],
       "verification": {
@@ -26454,7 +26506,8 @@
       "selection": [
         "files/tests/test_qwen3_lifecycle_locks.py",
         "files/tests/test_cleanup_engine_lease.py",
-        "files/tests/test_omnivoice_layout.py"
+        "files/tests/test_omnivoice_layout.py",
+        "files/tests/test_engine_lease_locks.py"
       ],
       "journeys": [],
       "verification": {
@@ -26469,7 +26522,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_qwen3_lifecycle_locks.py::test_locks_are_taken_in_one_order_and_released_in_reverse"
+            "test": "files/tests/test_engine_lease_locks.py::test_locks_are_taken_in_one_order_and_released_in_reverse"
           },
           {
             "kind": "behavior",
@@ -28699,7 +28752,7 @@
       "widget:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::Button:Play recording": "ACT.TTS.SETUP.QWEN3-CLONE",
       "widget:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::Button:Stop": "ACT.TTS.SETUP.QWEN3-CLONE",
       "widget:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::Button:Use the shipped texts": "ACT.TTS.SETUP.QWEN3-CLONE",
-      "widget:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::Button:text=f'1. Install speech recognizer ({rt.format_byte~": "ACT.TTS.SETUP.QWEN3-CLONE",
+      "widget:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::Button:text=f'1. Install speech recognizer ({runtime_suppor~": "ACT.TTS.SETUP.QWEN3-CLONE",
       "widget:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::Checkbutton:I listened to the whole recording and the text ~": "ACT.TTS.SETUP.QWEN3-CLONE",
       "widget:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::Text:@text": "ACT.TTS.SETUP.QWEN3-CLONE",
       "widget:scripts/tts/qwen3_clone_setup_ui.py::build_dialog::Toplevel:@win": "ACT.TTS.SETUP.QWEN3-CLONE",

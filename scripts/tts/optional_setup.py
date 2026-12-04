@@ -73,6 +73,7 @@ from shared.optional_setup_protocol import (APPROXIMATE, BAD_BUNDLE, CHATTERBOX,
 from tts import model_assets as assets
 from tts import omnivoice_runtime as ov
 from tts import qwen3_runtime as rt
+from tts import runtime_support
 from tts import voice_registry
 
 CONTEXT_PRE_VENV = proto.CONTEXT_PRE_VENV
@@ -114,13 +115,13 @@ def base_package_figures(platform: Optional[str] = None) -> tuple:
     from shared import engine_env
 
     try:
-        download = Figure(engine_env.lock_download_bytes(rt.repo_root(), engine_env.BASE_KEY,
+        download = Figure(engine_env.lock_download_bytes(runtime_support.repo_root(), engine_env.BASE_KEY,
                                                          platform or sys.platform, {}), APPROXIMATE)
     except (engine_env.LockUnreadable, KeyError, OSError, ValueError):
         download = NOT_KNOWN
     return download, Figure(BASE_PACKAGES_INSTALLED_BYTES, APPROXIMATE)
 
-#: ``qwen3_setup.DISK_MARGIN_BYTES``: the free space the Qwen3 installer insists on beyond what it writes (a test pins
+#: ``setup_support.DISK_MARGIN_BYTES``: the free space the Qwen3 installer insists on beyond what it writes (a test pins
 #: that they agree; repeated so the pre-venv estimate need not import the installer).
 QWEN3_DISK_MARGIN_BYTES = 2 * 10**9
 
@@ -196,7 +197,7 @@ def qwen_engine_source() -> Optional[str]:
     itself (line endings normalised, ``shared.engine_env.lock_identity``)."""
     from shared import engine_env
 
-    identity = engine_env.lock_identity(rt.repo_root(), rt.ENGINE_KEY)
+    identity = engine_env.lock_identity(runtime_support.repo_root(), rt.ENGINE_KEY)
     if not identity:
         return None
     return f"uv-lock:scripts/tts/engines/qwen3/uv.lock@sha256:{identity['uv_lock_sha256']}"
@@ -212,7 +213,7 @@ def kokoro_engine_source() -> Optional[str]:
     both platforms), by the hash of the lock itself (line endings normalised, ``shared.engine_env.lock_identity``)."""
     from shared import engine_env, kokoro_env
 
-    identity = engine_env.lock_identity(rt.repo_root(), kokoro_env.KEY)
+    identity = engine_env.lock_identity(runtime_support.repo_root(), kokoro_env.KEY)
     if not identity:
         return None
     return f"uv-lock:scripts/tts/engines/kokoro/uv.lock@sha256:{identity['uv_lock_sha256']}"
@@ -224,7 +225,7 @@ def chatterbox_engine_source() -> Optional[str]:
     ``shared.engine_env.lock_identity``)."""
     from shared import chatterbox_env, engine_env
 
-    identity = engine_env.lock_identity(rt.repo_root(), chatterbox_env.KEY)
+    identity = engine_env.lock_identity(runtime_support.repo_root(), chatterbox_env.KEY)
     if not identity:
         return None
     return f"uv-lock:scripts/tts/engines/chatterbox/uv.lock@sha256:{identity['uv_lock_sha256']}"
@@ -300,7 +301,7 @@ def _kokoro_env_version(name: str) -> Optional[str]:
     """The installed version of *name* in the Kokoro engine's own environment (v0.8.2 Phase 5C), metadata only."""
     from shared import kokoro_env
 
-    return kokoro_env.package_version(rt.repo_root(), name)
+    return kokoro_env.package_version(runtime_support.repo_root(), name)
 
 
 @dataclass(frozen=True)
@@ -360,7 +361,7 @@ def _engine_env_unit(facts: Facts, env, unit_id: str, label: str, component: str
     Phase 5C, ``shared.chatterbox_env`` since 5D) as a unit: ready by its receipt unless a fresh proof (*facts*) says
     its packages do not load; otherwise missing or damaged, with the most a copy whose cache holds the app's packages
     would download."""
-    root = rt.repo_root()
+    root = runtime_support.repo_root()
     state = env.assess(root)
     environment = Figure(env.environment_bytes(), APPROXIMATE)
     if state.state == env.READY and facts.health.get(component) is not False:
@@ -651,7 +652,7 @@ def _estimated_units(selected: tuple[str, ...]) -> list[Unit]:
         model = kokoro.size(assets.KOKORO_MODEL_NAMES)
         environment = Figure(kokoro_env.environment_bytes(), APPROXIMATE)
         units.append(Unit(KOKORO_ENGINE_UNIT, KOKORO_ENGINE_LABEL, [KOKORO], MISSING,
-                          download=Figure(kokoro_env.download_bytes(rt.repo_root()), APPROXIMATE), disk=environment,
+                          download=Figure(kokoro_env.download_bytes(runtime_support.repo_root()), APPROXIMATE), disk=environment,
                           temp=Figure(kokoro_env.install_temp_bytes(), APPROXIMATE), source=kokoro_engine_source()))
         units.append(Unit("kokoro-model", "Kokoro model", [KOKORO], MISSING, download=Figure(model, MANIFEST),
                           disk=Figure(model, MANIFEST), source=kokoro_source()))
@@ -670,7 +671,7 @@ def _estimated_units(selected: tuple[str, ...]) -> list[Unit]:
         from shared import chatterbox_env
 
         units.append(Unit(CHATTERBOX_ENGINE_UNIT, CHATTERBOX_ENGINE_LABEL, [CHATTERBOX], MISSING,
-                          download=Figure(chatterbox_env.download_bytes(rt.repo_root()), APPROXIMATE),
+                          download=Figure(chatterbox_env.download_bytes(runtime_support.repo_root()), APPROXIMATE),
                           disk=Figure(chatterbox_env.environment_bytes(), APPROXIMATE),
                           temp=Figure(chatterbox_env.install_temp_bytes(), APPROXIMATE),
                           source=chatterbox_engine_source()))
@@ -784,7 +785,7 @@ def _hardware(facts: Facts, context: str) -> dict:
     elif not rt.platform_supported():
         qwen = rt.platform_reason()
     elif context == CONTEXT_MAIN and facts.probe_hardware:
-        found = rt.detect_gpu()
+        found = runtime_support.detect_gpu()
         gpu = {"probed": True, "name": None if found is None else found.name,
                "memory_mb": None if found is None else found.memory_mb}
         qwen = rt.hardware_summary()
@@ -900,7 +901,7 @@ def plan(components: Iterable[str], *, facts: Optional[Facts] = None) -> Plan:
             from shared import chatterbox_env
 
             # v0.8.2 Phase 5D: its environment sits deeper than the app's; only an engine not yet ready is refused.
-            too_deep = chatterbox_env.install_depth_problem(rt.repo_root())
+            too_deep = chatterbox_env.install_depth_problem(runtime_support.repo_root())
             if too_deep:
                 states[name] = (UNSUPPORTED, too_deep)
                 continue
@@ -1015,5 +1016,5 @@ def format_bytes(figure: Figure) -> str:
     """A figure for people: ``"about 4.5 GB"``, ``"at least 12 MB"``, ``"unknown"`` -- never more precise than known."""
     if figure.bytes is None:
         return "unknown"
-    text = rt.format_bytes(figure.bytes)
+    text = runtime_support.format_bytes(figure.bytes)
     return {APPROXIMATE: f"about {text}", proto.AT_LEAST: f"at least {text}"}.get(figure.basis, text)

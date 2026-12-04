@@ -31,7 +31,7 @@ acquirer still trusts nothing it is handed:
   Qwen3 part goes through ``qwen3_setup.install`` / ``repair`` -- the existing installer, its own lock, disk check,
   manifest, hash lock and load proof -- never a second installer;
 * each destination is proved, at the moment of writing, to lie inside its own folder with no link on the way;
-* every downloaded file must be the approved bytes (size and SHA-256: ``qwen3_setup.download_file``, which resumes a
+* every downloaded file must be the approved bytes (size and SHA-256: ``setup_support.download_file``, which resumes a
   ``.part`` and hashes the whole file before it is accepted); afterwards each unit is hashed again from disk, by
   ``tts.model_assets``, independently of the downloader, and that proof is recorded;
 * the spaCy English model is the approved wheel, size- and hash-checked before uv sees it, installed offline from
@@ -68,6 +68,8 @@ from tts import model_assets as assets
 from tts import optional_setup
 from tts import qwen3_runtime as rt
 from tts import qwen3_setup
+from tts import runtime_support
+from tts import setup_support
 from tts.optional_setup_lifecycle import AcquisitionReport
 
 #: Free space kept in reserve beyond a Kokoro/Chatterbox/spaCy acquisition's own figures (the Qwen3 installer keeps
@@ -141,7 +143,7 @@ def unit_ceiling(unit_id: str) -> int:
 
 
 def hub_file_url(files: assets.AssetSet, name: str) -> str:
-    return qwen3_setup.HUB_URL.format(repo=files.repo, revision=files.revision, path=name)
+    return setup_support.HUB_URL.format(repo=files.repo, revision=files.revision, path=name)
 
 
 class Budget:
@@ -153,7 +155,7 @@ class Budget:
     def check(self, count: int, url: str) -> None:
         if self.limit is not None and self.used + count > self.limit:
             raise AcquisitionRefused(
-                f"downloading {url.rsplit('/', 1)[-1]} would fetch more than the {rt.format_bytes(self.limit)} you "
+                f"downloading {url.rsplit('/', 1)[-1]} would fetch more than the {runtime_support.format_bytes(self.limit)} you "
                 "confirmed (something changed on disk after the plan was shown). Nothing more was downloaded; run "
                 "setup again to see the updated plan.")
 
@@ -210,7 +212,7 @@ class ScopedOpener:
         if self.budget is not None:
             self.budget.check(1, url)  # nothing at all is left: not even a request is sent
         self.requested.append(url)
-        response = (self._base or qwen3_setup._default_opener)(request)
+        response = (self._base or setup_support._default_opener)(request)
         if self.budget is None:
             return response
         headers = getattr(response, "headers", None)
@@ -259,7 +261,7 @@ def _kokoro_version_of(name: str) -> Optional[str]:
     """v0.8.2 Phase 5C: the installed version of *name* in the Kokoro engine's own environment (metadata only)."""
     from shared import kokoro_env
 
-    return kokoro_env.package_version(rt.repo_root(), name)
+    return kokoro_env.package_version(runtime_support.repo_root(), name)
 
 
 class RealAcquirer:
@@ -268,7 +270,7 @@ class RealAcquirer:
     available = True
 
     def __init__(self, *, opener: Optional[Callable] = None, runner: Optional[Callable] = None,
-                 disk_free: Callable[[Path], int] = qwen3_setup.free_bytes, sleep: Callable[[float], None] = time.sleep,
+                 disk_free: Callable[[Path], int] = setup_support.free_bytes, sleep: Callable[[float], None] = time.sleep,
                  version_of: Callable[[str], Optional[str]] = _kokoro_version_of,
                  qwen_install: Optional[Callable] = None, qwen_repair: Optional[Callable] = None,
                  python: Optional[Path] = None, kokoro_build: Optional[Callable] = None,
@@ -288,7 +290,7 @@ class RealAcquirer:
         return opener
 
     def _run(self, cmd, **kwargs) -> int:
-        return (self.runner or qwen3_setup.run_command)(cmd, **kwargs)  # looked up at call time
+        return (self.runner or setup_support.run_command)(cmd, **kwargs)  # looked up at call time
 
     # -- the whole plan -------------------------------------------------------------------------------------------
     def acquire(self, plan: dict, consent: proto.Consent, *, progress: Callable[[dict], None],
@@ -302,7 +304,7 @@ class RealAcquirer:
                 if not engine_policy.component_offered(component):
                     raise AcquisitionRefused(engine_policy.not_offered_message(
                         engine_policy.COMPONENT_ENGINES.get(component, component)))
-        root = rt.repo_root()
+        root = runtime_support.repo_root()
         if not set(wanted) <= set(consent.units):
             raise AcquisitionRefused("the plan would acquire something the confirmation does not cover")
         for unit_id in wanted:
@@ -319,8 +321,8 @@ class RealAcquirer:
             0 if qwen or omni else LOCAL_DISK_MARGIN_BYTES)  # those installers' own margins are in the plan's temp
         free = self.disk_free(root)
         if free < needed:
-            return AcquisitionReport(False, (), f"there is not enough free disk space (about {rt.format_bytes(needed)} "
-                                                f"is needed and {rt.format_bytes(free)} is free); nothing was downloaded")
+            return AcquisitionReport(False, (), f"there is not enough free disk space (about {runtime_support.format_bytes(needed)} "
+                                                f"is needed and {runtime_support.format_bytes(free)} is free); nothing was downloaded")
 
         done: list[str] = []
         failures: list[str] = []
@@ -339,7 +341,7 @@ class RealAcquirer:
                 self._acquire_qwen(plan, qwen, units, done, failures, progress, cancel_check)
             if omni:
                 self._acquire_omnivoice(plan, omni, units, done, failures, progress, cancel_check)
-        except qwen3_setup.SetupCancelled:
+        except setup_support.SetupCancelled:
             return AcquisitionReport(False, tuple(done), "cancelled")
         complete = not failures and set(done) == set(wanted)
         return AcquisitionReport(complete, tuple(done), "; ".join(failures))
@@ -347,15 +349,15 @@ class RealAcquirer:
     # -- Kokoro, Chatterbox, spaCy --------------------------------------------------------------------------------
     def _acquire_local(self, root, groups, units, done, failures, progress, cancel_check) -> None:
         try:
-            lock = qwen3_setup.InstallLock()
+            lock = setup_support.InstallLock()
             lock.acquire()
-        except (qwen3_setup.SetupError, rt.Qwen3Unavailable, OSError) as exc:
+        except (setup_support.SetupError, runtime_support.EngineUnavailable, OSError) as exc:
             failures.append(str(exc))
             return
         try:
             for group in groups:
                 for unit_id in group:
-                    qwen3_setup._check_cancel(cancel_check)
+                    setup_support._check_cancel(cancel_check)
                     try:
                         if unit_id == optional_setup.KOKORO_ENGINE_UNIT:
                             self._acquire_kokoro_engine(root, progress, cancel_check)
@@ -365,9 +367,9 @@ class RealAcquirer:
                             self._acquire_spacy(root, progress, cancel_check)
                         else:
                             self._acquire_files(root, unit_id, progress, cancel_check)
-                    except qwen3_setup.SetupCancelled:
+                    except setup_support.SetupCancelled:
                         raise
-                    except (AcquisitionError, AcquisitionRefused, qwen3_setup.SetupError, OSError) as exc:
+                    except (AcquisitionError, AcquisitionRefused, setup_support.SetupError, OSError) as exc:
                         failures.append(f"{units[unit_id]['label']}: {exc}")
                         break  # this component stops here; the next one still goes ahead
                     done.append(unit_id)
@@ -389,7 +391,7 @@ class RealAcquirer:
             size, sha256 = files.files[name]
             target = folder.joinpath(*name.split("/"))
             _require_inside(root, hub, target)
-            qwen3_setup.download_file(hub_file_url(files, name), target, size, sha256, opener=opener,
+            setup_support.download_file(hub_file_url(files, name), target, size, sha256, opener=opener,
                                       progress=lambda count, name=name: meter.add(count, f"Downloading {name}"),
                                       cancel_check=cancel_check, sleep=self.sleep)
             _require_inside(root, hub, target)
@@ -446,7 +448,7 @@ class RealAcquirer:
                        prove=prove, ask_download=lambda why: True,  # the confirmed plan named this unit and its download
                        log=lambda message: progress({"unit": unit, "step": "install", "done": 0, "total": 0,
                                                      "message": message}),
-                       check_cancel=lambda: qwen3_setup._check_cancel(cancel_check))
+                       check_cancel=lambda: setup_support._check_cancel(cancel_check))
         if not result.ok:
             raise AcquisitionError(result.message)
 
@@ -470,7 +472,7 @@ class RealAcquirer:
                        ask_download=lambda why: True,  # the confirmed plan named this unit and its download
                        log=lambda message: progress({"unit": unit, "step": "install", "done": 0, "total": 0,
                                                      "message": message}),
-                       check_cancel=lambda: qwen3_setup._check_cancel(cancel_check))
+                       check_cancel=lambda: setup_support._check_cancel(cancel_check))
         if not result.ok:
             raise AcquisitionError(result.message)
         bootstrap.record_kokoro_proof(True, "ok")
@@ -520,7 +522,7 @@ class RealAcquirer:
         if kept is None:
             _require_inside(root, exchange, wheel)
             meter = _Meter(progress, "spacy-english", assets.SPACY_WHEEL_SIZE)
-            qwen3_setup.download_file(assets.SPACY_WHEEL_URL, wheel, assets.SPACY_WHEEL_SIZE,
+            setup_support.download_file(assets.SPACY_WHEEL_URL, wheel, assets.SPACY_WHEEL_SIZE,
                                       assets.SPACY_WHEEL_SHA256, opener=self._opener([assets.SPACY_WHEEL_URL]),
                                       progress=lambda count: meter.add(count, "Downloading the spaCy English model"),
                                       cancel_check=cancel_check, sleep=self.sleep)
@@ -546,7 +548,7 @@ class RealAcquirer:
             _require_inside(root, exchange, requirement)
             staging.mkdir(parents=True, exist_ok=True)  # a kept wheel may have left no staging folder yet
             _require_inside(root, exchange, requirement)
-            rt.remove_entry(requirement)
+            runtime_support.remove_entry(requirement)
             # uv reads only this verified local file, with the hash enforced a second time.
             requirement.write_text(assets.spacy_requirement_line(wheel), encoding="utf-8")
             with uv_runner.Operation(root) as operation:
@@ -567,7 +569,7 @@ class RealAcquirer:
         if problem:
             raise AcquisitionError(problem)
         try:
-            rt.remove_entry(requirement)
+            runtime_support.remove_entry(requirement)
         except OSError:
             pass
         if kept is None:
@@ -580,7 +582,7 @@ class RealAcquirer:
             except OSError:
                 pass
             try:
-                rt.remove_entry(wheel)  # whatever could not be kept is given back
+                runtime_support.remove_entry(wheel)  # whatever could not be kept is given back
             except OSError:
                 pass
 
@@ -591,7 +593,7 @@ class RealAcquirer:
         keys = {scope: [proto.QWEN3_MODEL_KEYS[c] for c in (proto.QWEN3_CUSTOMVOICE, proto.QWEN3_BASE)
                         if c in served and scopes.get(c) == scope]
                 for scope in (proto.SCOPE_REPAIR, proto.SCOPE_INSTALL)}
-        allowed = [qwen3_setup.hub_url(rt.model_spec(key), name) for key in rt.MODEL_KEYS
+        allowed = [setup_support.hub_url(rt.model_spec(key), name) for key in rt.MODEL_KEYS
                    for name in rt.model_spec(key).files if key in keys[proto.SCOPE_REPAIR] + keys[proto.SCOPE_INSTALL]]
         engine = "qwen3-engine" in qwen  # only an engine unit in the consent lets the installer touch the engine
         opener = self._opener(allowed)  # model files only: uv fetches the engine's locked packages itself
@@ -607,11 +609,11 @@ class RealAcquirer:
         for scope, run in ((proto.SCOPE_REPAIR, self.qwen_repair), (proto.SCOPE_INSTALL, self.qwen_install)):
             if not keys[scope]:
                 continue
-            qwen3_setup._check_cancel(cancel_check)
+            setup_support._check_cancel(cancel_check)
             result = run(keys[scope], progress=report, cancel_check=cancel_check, opener=opener, runner=self.runner,
                          disk_free=self.disk_free, sleep=self.sleep, allow_environment=engine)
             if result.cancelled:
-                raise qwen3_setup.SetupCancelled()
+                raise setup_support.SetupCancelled()
             if not result.ok:
                 failures.append(f"Qwen3 voices: {result.message}")
                 continue
@@ -644,7 +646,7 @@ class RealAcquirer:
         try:
             lock = ovs.InstallLock()
             lock.acquire()
-        except (ovs.OmniVoiceSetupError, ov.OmniVoiceUnavailable, rt.Qwen3Unavailable, OSError) as exc:
+        except (ovs.OmniVoiceSetupError, ov.OmniVoiceUnavailable, runtime_support.EngineUnavailable, OSError) as exc:
             failures.append(f"{label}: {exc}")
             return
         mode = None
@@ -712,11 +714,11 @@ class RealAcquirer:
                 if retired is not None:
                     progress({"unit": engine_unit, "step": "install", "done": 0, "total": 0,
                               "message": "The earlier OmniVoice environment (.venv-omnivoice) is no longer used; it "
-                                         f"was kept at {rt.shown_path(retired)}"})
-        except qwen3_setup.SetupCancelled:
+                                         f"was kept at {runtime_support.shown_path(retired)}"})
+        except setup_support.SetupCancelled:
             raise
-        except (ovs.OmniVoiceSetupError, ov.OmniVoiceUnavailable, AcquisitionRefused, qwen3_setup.SetupError,
-                rt.Qwen3Unavailable, OSError) as exc:
+        except (ovs.OmniVoiceSetupError, ov.OmniVoiceUnavailable, AcquisitionRefused, setup_support.SetupError,
+                runtime_support.EngineUnavailable, OSError) as exc:
             failures.append(f"{label}: {exc}")
         finally:
             lock.release()

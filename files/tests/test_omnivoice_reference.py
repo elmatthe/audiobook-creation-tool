@@ -26,6 +26,7 @@ import pytest
 from shared import optional_setup_protocol as proto
 from tts import omnivoice_runtime as ov
 from tts import qwen3_runtime as rt
+from tts import runtime_support
 from tts import voice_install
 from tts import voice_registry as vr
 
@@ -89,8 +90,8 @@ def test_each_voice_is_cloned_from_its_own_omnivoice_recording(voice):
     assert ov.reference_path(voice) == REPO / "files" / "Cloned-Voice-Uploads" / "OmniVoice" / name
     others = {REPO.joinpath(*vr.reference_recording_parts(b, f"{b}-{suffix}")) for b in ("chatterbox", "qwen3")}
     assert ov.reference_path(voice) not in others
-    assert rt.sha256_file(ov.reference_path(voice)) == voice.reference_sha256
-    assert voice.reference_sha256 not in {rt.sha256_file(p) for p in others}, "never another engine's recording"
+    assert runtime_support.sha256_file(ov.reference_path(voice)) == voice.reference_sha256
+    assert voice.reference_sha256 not in {runtime_support.sha256_file(p) for p in others}, "never another engine's recording"
     assert vr.reference_id("omnivoice", voice.voice_id) == voice.reference_id
 
 
@@ -370,7 +371,7 @@ def test_availability_says_why_in_order_and_never_offers_an_install_without_a_gp
     monkeypatch.setattr(ov, "detect_gpu", lambda: None)
     assert ov.voice_availability("omnivoice-male-1") == (False, ov.NO_GPU_MESSAGE)
     assert ov.install_would_help() is False
-    monkeypatch.setattr(ov, "detect_gpu", lambda: rt.GpuInfo("RTX", 12000))
+    monkeypatch.setattr(ov, "detect_gpu", lambda: runtime_support.GpuInfo("RTX", 12000))
     assert ov.voice_availability("omnivoice-male-1") == (False, ov.NOT_INSTALLED_MESSAGE)
     assert ov.install_would_help() is True
     sandbox.make_env()
@@ -431,7 +432,7 @@ def test_on_a_mac_availability_and_the_device_policy_say_why_without_a_fallback(
             ov.device_policy(choice=refused)
     monkeypatch.setattr(ov, "detect_gpu", lambda: None)
     assert ov.voice_availability("omnivoice-male-1") == (False, ov.MAC_NO_GPU_MESSAGE)
-    monkeypatch.setattr(ov, "detect_gpu", lambda: rt.GpuInfo("Apple M4 Pro", 24576))
+    monkeypatch.setattr(ov, "detect_gpu", lambda: runtime_support.GpuInfo("Apple M4 Pro", 24576))
     assert ov.voice_availability("omnivoice-male-1") == (False, ov.NOT_INSTALLED_MESSAGE)
     monkeypatch.setattr(ov, "configured_mac_device", lambda: ("tpu", "config.toml"))
     ok, reason = ov.voice_availability("omnivoice-male-1")

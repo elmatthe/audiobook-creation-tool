@@ -477,6 +477,7 @@ def collect_qwen3() -> dict:
 
     _ensure_importable()
     from tts import qwen3_synth as qs
+    from tts import local_synthesis
 
     out: dict = {"constants": {"max_chunk_chars": qs.QWEN3_MAX_CHUNK_CHARS if hasattr(qs, "QWEN3_MAX_CHUNK_CHARS") else None,
                                "pipeline_revision": qs.PIPELINE_REVISION, "seed_base": qs.SEED_BASE}, "inputs": {}}
@@ -499,7 +500,7 @@ def collect_qwen3() -> dict:
                     record["chunks"] = [c.to_dict() for c in planned]
         out["inputs"][name] = record
     arrays = [np.ones(100, dtype="float32"), np.ones(250, dtype="float32")]
-    pcm, report = qs.assemble(arrays, 24000, chunk_pause_ms=50, end_silence_ms=3000)
+    pcm, report = local_synthesis.assemble(arrays, 24000, chunk_pause_ms=50, end_silence_ms=3000)
     out["assembly_policy"] = {"report": report, "total_samples": int(pcm.size)}
     return out
 

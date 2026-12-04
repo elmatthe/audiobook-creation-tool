@@ -28,6 +28,7 @@ import soundfile as sf
 
 from tts import qwen3_install_ui as install_ui
 from tts import qwen3_runtime as rt
+from tts import runtime_support
 from tts import qwen3_setup as su
 from tts import qwen3_synth
 from tts import qwen3_clone_setup as qt
@@ -470,7 +471,7 @@ def test_installing_the_recognizer_asks_first_with_the_size(dialog, drafting, mo
     assert enabled(win.btn_install) and not enabled(win.btn_drafts)
     monkeypatch.setattr(qt, "install_recognizer", lambda **kw: pytest.fail("installed without consent"))
     win.btn_install.invoke()
-    assert asked and rt.format_bytes(qt.recognizer_size()) in asked[0] and "this computer" in asked[0]
+    assert asked and runtime_support.format_bytes(qt.recognizer_size()) in asked[0] and "this computer" in asked[0]
     assert not win.session.running
 
 

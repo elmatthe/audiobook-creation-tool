@@ -16,7 +16,7 @@ exactly what the P4A experiment would use, and nothing is acquired without the o
 * ``plan``            what ``fetch`` would transfer, from which hosts, to which ignored folders, the disk it needs, and the
                       consent token (the manifest's SHA-256). No network.
 * ``fetch``           ONLY with ``--consent <the plan's token>``: every pinned wheel and model file, each accepted only at
-                      its exact size and SHA-256 (``tts.qwen3_setup.download_file``: resumable, bounded, verified), into
+                      its exact size and SHA-256 (``tts.setup_support.download_file``: resumable, bounded, verified), into
                       ``files/dev-work/omnivoice-feasibility/``. Nothing goes to a pip or Hugging Face cache.
 
 Everything it writes stays under ``files/dev-work/omnivoice-feasibility/`` (ignored, disposable) except ``derive``'s
@@ -43,6 +43,7 @@ sys.path.insert(0, str(REPO / "scripts"))
 
 from shared import venv_layout  # noqa: E402
 from tts import qwen3_runtime as rt  # noqa: E402
+from tts import runtime_support
 
 MANIFEST = HERE / "macos_p4a_omnivoice_manifest.json"
 ACT_MANIFEST = REPO / "scripts" / "tts" / "omnivoice_manifest.json"
@@ -85,7 +86,7 @@ def load_manifest() -> dict:
 
 def consent_token() -> str:
     """The manifest's SHA-256: consent names exactly these files, these sizes and these hashes, nothing else."""
-    return rt.sha256_file(MANIFEST)
+    return runtime_support.sha256_file(MANIFEST)
 
 
 # --------------------------------------------------------------------------- #
@@ -346,7 +347,7 @@ def acquisition_items(manifest: dict) -> list[tuple[str, str, Path, int, str]]:
 def present(path: Path, size: int, sha256: str) -> bool:
     try:
         return path.is_file() and not venv_layout.is_link(path) and path.stat().st_size == size \
-            and rt.sha256_file(path) == sha256
+            and runtime_support.sha256_file(path) == sha256
     except OSError:
         return False
 
@@ -388,7 +389,7 @@ def cmd_fetch(args) -> int:
         return 2
     manifest = load_manifest()
     items = [i for i in acquisition_items(manifest) if args.only in (None, i[0])]
-    from tts import qwen3_setup  # the app's verified downloader: resumes, refuses a wrong size or hash
+    from tts import setup_support  # the app's verified downloader: resumes, refuses a wrong size or hash
 
     fetched = kept = 0
     for kind, url, path, size, sha256 in items:
@@ -399,7 +400,7 @@ def cmd_fetch(args) -> int:
             kept += size
             continue
         print(f"[fetch] {kind}: {path.name} ({size:,} bytes)", flush=True)
-        qwen3_setup.download_file(url, path, size, sha256)
+        setup_support.download_file(url, path, size, sha256)
         fetched += size
     record = {"finished": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "consent_token": token, "only": args.only,
               "fetched_bytes": fetched, "already_present_bytes": kept,

@@ -242,12 +242,12 @@ def test_the_shutdown_ends_children_together_within_its_bound(owner, bin_dir):
 # --------------------------------------------------------------------------- #
 @native
 def test_the_setup_worker_route_is_class_a_with_the_lifeline_when_the_app_owns_it(owner, tmp_path):
-    from tts import qwen3_process
+    from shared import process_containment
 
     script = tmp_path / "worker.py"
     script.write_text("import os, sys; print(os.getpid(), os.getpgrp(), os.environ.get('ACT_LIFELINE_FD'), "
                       "any(a.endswith('child_entry.py') for a in sys.orig_argv), flush=True)", encoding="utf-8")
-    proc = qwen3_process.spawn([sys.executable, "-I", str(script)], require_job=True, stdout=subprocess.PIPE, text=True)
+    proc = process_containment.spawn([sys.executable, "-I", str(script)], require_job=True, stdout=subprocess.PIPE, text=True)
     out, _ = proc.communicate(timeout=30)
     pid, group, lifeline, through_entry = out.split()
     assert int(pid) == int(group) == proc.pid, "it leads its own group"
@@ -258,10 +258,10 @@ def test_the_setup_worker_route_is_class_a_with_the_lifeline_when_the_app_owns_i
 
 @native
 def test_without_an_owner_the_setup_worker_route_is_unchanged(monkeypatch, tmp_path):
-    from tts import qwen3_process
+    from shared import process_containment
 
     monkeypatch.setattr(sp, "_owner", None)
-    proc = qwen3_process.spawn([sys.executable, "-c", "import os, sys; print(os.getpgrp(), "
+    proc = process_containment.spawn([sys.executable, "-c", "import os, sys; print(os.getpgrp(), "
                                 "any(a.endswith('child_entry.py') for a in sys.orig_argv))"], stdout=subprocess.PIPE, text=True)
     out, _ = proc.communicate(timeout=30)
     group, through_entry = out.split()
@@ -270,28 +270,28 @@ def test_without_an_owner_the_setup_worker_route_is_unchanged(monkeypatch, tmp_p
 
 @native
 def test_a_setup_worker_refused_while_the_window_closes_is_the_setup_protocols_containment_failure(owner):
-    """WorkerRun maps qwen3_process.ContainmentUnavailable to CONTAINMENT_UNAVAILABLE; the owner's refusal is that."""
-    from tts import qwen3_process
+    """WorkerRun maps process_containment.ContainmentUnavailable to CONTAINMENT_UNAVAILABLE; the owner's refusal is that."""
+    from shared import process_containment
 
     owner.begin_closing()
-    with pytest.raises(qwen3_process.ContainmentUnavailable, match="closing"):
-        qwen3_process.spawn([sys.executable, "-c", "pass"], require_job=True)
+    with pytest.raises(process_containment.ContainmentUnavailable, match="closing"):
+        process_containment.spawn([sys.executable, "-c", "pass"], require_job=True)
     assert owner.children() == []
 
 
 @native
 def test_a_program_that_is_not_python_keeps_its_own_group_and_is_never_given_the_entry(owner, bin_dir):
-    from tts import qwen3_process
+    from shared import process_containment
 
     tool = _program(bin_dir, "helper", 'echo "$0 $1"')
-    proc = qwen3_process.spawn([str(tool), "arg"], stdout=subprocess.PIPE, text=True)
+    proc = process_containment.spawn([str(tool), "arg"], stdout=subprocess.PIPE, text=True)
     out, _ = proc.communicate(timeout=30)
     assert out.split() == [str(tool), "arg"] and owner.children() == []
 
 
 @native
 def test_a_class_a_child_owns_the_python_children_it_starts(tmp_path):
-    """The nested link KX-1(e) relies on: in a process watching a lifeline, qwen3_process.spawn makes that process an
+    """The nested link KX-1(e) relies on: in a process watching a lifeline, process_containment.spawn makes that process an
     owner, so its child is class A of it (its own group, through the entry) rather than a new session nobody watches."""
     owner = child_ownership.Owner()
     try:
@@ -300,8 +300,8 @@ def test_a_class_a_child_owns_the_python_children_it_starts(tmp_path):
             "import os, subprocess, sys, threading\n"
             f"sys.path.insert(0, {str(Path(sp.__file__).resolve().parents[1])!r})\n"
             "from shared import subprocess_utils\n"
-            "from tts import qwen3_process\n"
-            "child = qwen3_process.spawn([sys.executable, '-c', 'import os, sys; "
+            "from shared import process_containment\n"
+            "child = process_containment.spawn([sys.executable, '-c', 'import os, sys; "
             "print(os.getpgrp(), any(a.endswith(\"child_entry.py\") for a in sys.orig_argv))'], "
             "stdout=subprocess.PIPE, text=True)\n"
             "out, _ = child.communicate(timeout=30)\n"

@@ -19,6 +19,7 @@ import pytest
 from shared import config as shared_config
 from shared import job_control
 from tts import qwen3_synth as qs
+from tts import local_synthesis
 from tts.speech import classes, document, pipeline, profiles
 from tts.speech.document import (HEADING_PARAGRAPH_STRUCTURE, LOCAL_ENGINE_STRUCTURE, RAW_STRUCTURE, parse_structure,
                                  structure_segments)
@@ -259,7 +260,7 @@ def test_qwen3_chunk_source_spans_map_every_chunk_back_to_its_source(tmp_path):
         if not prepared.text:
             continue
         chunks = qs.plan_chunks(prepared.text)
-        spans = qs.chunk_source_spans(prepared, chunks)
+        spans = local_synthesis.chunk_source_spans(prepared, chunks)
         for chunk, (start, end) in zip(chunks, spans):
             spoken = prepared.normalized.spoken[prepared.normalized.source_to_spoken(start):
                                                 prepared.normalized.source_to_spoken(end)]
@@ -475,7 +476,8 @@ def test_engine_modules_hold_no_normalization_rules():
     import ast
 
     tts_dir = Path(qs.__file__).parent
-    for name in ("kokoro_synth.py", "chatterbox_synth.py", "qwen3_synth.py", "omnivoice_synth.py", "batch_convert.py",
+    for name in ("kokoro_synth.py", "chatterbox_synth.py", "qwen3_synth.py", "omnivoice_synth.py", "local_synthesis.py",
+                 "batch_convert.py",
                  "epub2tts_edge/epub2tts_edge.py", "epub2tts_gui.py"):
         tree = ast.parse((tts_dir / name).read_text(encoding="utf-8"))
         for node in ast.walk(tree):

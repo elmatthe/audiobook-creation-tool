@@ -1,7 +1,7 @@
 """v0.8.x P5-I-R3: routes that used to start FFmpeg outside the containment.
 
-* The local engines' (Qwen3, OmniVoice) one MP3 encode, ``qwen3_synth.encode_mp3``, started FFmpeg in a session of
-  its own (``qwen3_process.spawn`` -> ``start_new_session``): nothing contained it, so it outlived its owner and was
+* The local engines' (Qwen3, OmniVoice) one MP3 encode, ``local_synthesis.encode_mp3``, started FFmpeg in a session of
+  its own (``process_containment.spawn`` -> ``start_new_session``): nothing contained it, so it outlived its owner and was
   not ordered against Cancel. With an owner it is now a contained class-B child: in the guardian's group, stopped by a
   Cancel inside the bound, a stop that cannot be confirmed a failure. Without an owner (and on Windows) it runs as
   released.
@@ -27,6 +27,7 @@ from shared import subprocess_utils as sp
 from shared.cancellation import ConversionCancelled
 from shared.job_control import JobController
 from tts import qwen3_synth
+from tts import local_synthesis
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="POSIX containment is the Mac's")
 
@@ -76,7 +77,7 @@ def test_the_local_engines_encode_is_a_contained_child_and_a_cancel_stops_it(own
 
     def encode():
         try:
-            qwen3_synth.encode_mp3(work / "encode.wav", work / "encode.mp3", None, work_dir=work,
+            local_synthesis.encode_mp3(work / "encode.wav", work / "encode.mp3", None, work_dir=work,
                                    cancel_check=controller.cancel_check, ffmpeg=str(ffmpeg))
         except BaseException as exc:  # noqa: BLE001 - the outcome is the assertion
             box["error"] = exc
@@ -100,7 +101,7 @@ def test_the_local_engines_encode_reports_a_failed_ffmpeg_with_its_last_words(ow
     work = tmp_path / "job"
     work.mkdir()
     with pytest.raises(qwen3_synth.Qwen3Failed, match=r"exit code 3\).*Invalid data found"):
-        qwen3_synth.encode_mp3(work / "encode.wav", work / "encode.mp3", None, work_dir=work, ffmpeg=str(ffmpeg))
+        local_synthesis.encode_mp3(work / "encode.wav", work / "encode.mp3", None, work_dir=work, ffmpeg=str(ffmpeg))
 
 
 @pytest.mark.skipif(not ffmpeg_utils.have_ffmpeg(), reason="requires the app's verified FFmpeg")
@@ -108,7 +109,7 @@ def test_the_local_engines_encode_still_makes_the_mp3_contained(owner, tmp_path)
     work = tmp_path / "job"
     work.mkdir()
     wav = _wav(work / "encode.wav")
-    qwen3_synth.encode_mp3(wav, work / "encode.mp3", None, work_dir=work)
+    local_synthesis.encode_mp3(wav, work / "encode.mp3", None, work_dir=work)
     made = work / "encode.mp3"
     assert made.exists() and made.stat().st_size > 1000
     assert owner.outstanding() == [] or all(c.kind == child_ownership.GUARDIAN_KIND for c in owner.outstanding())
@@ -119,5 +120,5 @@ def test_without_an_owner_the_encode_runs_as_released(tmp_path, monkeypatch):
     ffmpeg = _stand_in(tmp_path / "bin", 'for last; do :; done\necho made > "$last"')
     work = tmp_path / "job"
     work.mkdir()
-    qwen3_synth.encode_mp3(work / "encode.wav", work / "encode.mp3", None, work_dir=work, ffmpeg=str(ffmpeg))
+    local_synthesis.encode_mp3(work / "encode.wav", work / "encode.mp3", None, work_dir=work, ffmpeg=str(ffmpeg))
     assert (work / "encode.mp3").read_text().strip() == "made"

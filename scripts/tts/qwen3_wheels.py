@@ -18,6 +18,7 @@ from pathlib import Path
 
 from shared import engine_env
 from tts import qwen3_runtime as rt
+from tts import runtime_support
 
 #: The record file the earlier wheel store kept beside its wheels (how that store is recognised as this app's).
 EARLIER_RECORD_NAME = "verified.json"
@@ -34,7 +35,7 @@ UNSIZED_BYTES = {
 
 def total_bytes() -> int:
     """What installing the engine downloads: every locked artifact, every time (no Qwen3 package cache is kept)."""
-    return engine_env.lock_download_bytes(rt.repo_root(), rt.ENGINE_KEY, "win32", UNSIZED_BYTES)
+    return engine_env.lock_download_bytes(runtime_support.repo_root(), rt.ENGINE_KEY, "win32", UNSIZED_BYTES)
 
 
 def earlier_store() -> Path:
@@ -47,7 +48,7 @@ def discard_earlier_store() -> bool:
     link -- after uv has installed the engine: nothing reads it any more. Best effort; True when it was removed."""
     folder = earlier_store()
     try:
-        if rt.is_link(folder) or rt.link_below_root(folder) is not None or not (folder / EARLIER_RECORD_NAME).is_file():
+        if runtime_support.is_link(folder) or rt.link_below_root(folder) is not None or not (folder / EARLIER_RECORD_NAME).is_file():
             return False
     except OSError:
         return False

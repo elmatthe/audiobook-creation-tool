@@ -34,7 +34,9 @@ from tts import optional_setup_acquire as osa
 from tts import optional_setup_health as osh
 from tts import optional_setup_lifecycle as osl
 from tts import qwen3_runtime as rt
+from tts import runtime_support
 from tts import qwen3_setup as su
+from tts import setup_support
 from test_optional_tts_setup import (ALL, B, C, CV, K, SESSION, WHEEL, as_json, component, facts, install_chatterbox,  # noqa: F401
                                      install_kokoro, install_request, make_venv, own_base_python, probes_are_explicit,
                                      kokoro_engine, relink, run_main, sandbox, tiny_assets, tripwire, unit, world)
@@ -68,9 +70,9 @@ def server(world, monkeypatch):
     files[WHEEL_PATH] = WHEEL
     hub = Hub(files)
     base = f"http://127.0.0.1:{hub.port}"
-    monkeypatch.setattr(su, "HUB_URL", base + "/{repo}/resolve/{revision}/{path}")
+    monkeypatch.setattr(setup_support, "HUB_URL", base + "/{repo}/resolve/{revision}/{path}")
     monkeypatch.setattr(assets, "SPACY_WHEEL_URL", base + WHEEL_PATH)
-    monkeypatch.setattr(su, "DOWNLOAD_BLOCK", 4)  # several reads per file: a cut really is mid-file
+    monkeypatch.setattr(setup_support, "DOWNLOAD_BLOCK", 4)  # several reads per file: a cut really is mid-file
     python = proto.main_console_python(world)  # the app console is distinct from Kokoro's uv target
     python.parent.mkdir(parents=True, exist_ok=True)
     python.write_bytes(b"")
@@ -231,9 +233,9 @@ def test_the_stage1_slip_is_now_stopped_at_the_write_itself(protected, monkeypat
     (protected / ".venv").mkdir()
     sandbox_root = protected.parent / "sandbox"
     (sandbox_root / ".venv").mkdir(parents=True)
-    monkeypatch.setattr(rt, "repo_root", lambda: protected)  # what the real value would be
+    monkeypatch.setattr(runtime_support, "repo_root", lambda: protected)  # what the real value would be
     inner = pytest.MonkeyPatch()
-    inner.setattr(rt, "repo_root", lambda: sandbox_root)  # the sandbox redirect
+    inner.setattr(runtime_support, "repo_root", lambda: sandbox_root)  # the sandbox redirect
     assert rt.nested_venv_dir().is_relative_to(sandbox_root)
     inner.undo()  # the slip: the redirect is gone
     with write_tripwire.armed([protected]) as attempts:
@@ -241,12 +243,12 @@ def test_the_stage1_slip_is_now_stopped_at_the_write_itself(protected, monkeypat
             rt.nested_venv_dir().mkdir(parents=True)
     assert attempts and not (protected / ".venv" / "engines").exists()
     # The corrected pattern: a scoped patch is undone alone, and the sandbox redirect survives -- even a fault inside.
-    monkeypatch.setattr(rt, "repo_root", lambda: sandbox_root)
+    monkeypatch.setattr(runtime_support, "repo_root", lambda: sandbox_root)
     with pytest.raises(RuntimeError):
         with monkeypatch.context() as patch:
             patch.setattr(assets, "KOKORO_REVISION", "9" * 40)
             raise RuntimeError("a fault injected mid-test")
-    assert rt.repo_root() == sandbox_root and assets.KOKORO_REVISION != "9" * 40
+    assert runtime_support.repo_root() == sandbox_root and assets.KOKORO_REVISION != "9" * 40
 
 
 def _undo_calls(source: str) -> list[int]:
@@ -952,9 +954,9 @@ def test_no_production_module_reaches_a_lazy_download_entry_point():
 # Task D — health, busy, progress, cancellation, recovery
 # =========================================================================== #
 def test_a_lock_is_read_without_ever_being_created(world):
-    path = rt.setup_lock_path()
+    path = runtime_support.setup_lock_path()
     assert osh.lock_held(path) is False and not path.exists()
-    lock = rt.FileLock(path)
+    lock = runtime_support.FileLock(path)
     assert lock.acquire()
     try:
         assert osh.lock_held(path) is True
@@ -962,7 +964,7 @@ def test_a_lock_is_read_without_ever_being_created(world):
     finally:
         lock.release()
     assert osh.lock_held(path) is False
-    inference = rt.FileLock(rt.inference_lock_path())
+    inference = runtime_support.FileLock(rt.inference_lock_path())
     assert inference.acquire()
     try:
         assert osh.busy_components(ALL) == frozenset({CV, B})  # a Qwen3 conversion holds only the Qwen3 voices
@@ -971,7 +973,7 @@ def test_a_lock_is_read_without_ever_being_created(world):
 
 
 def test_a_busy_component_is_refused_and_nothing_is_fetched(world, server):
-    lock = rt.FileLock(rt.setup_lock_path())
+    lock = runtime_support.FileLock(runtime_support.setup_lock_path())
     assert lock.acquire()
     try:
         request = install_request([C], health={C: True})
@@ -985,7 +987,7 @@ def test_a_busy_component_is_refused_and_nothing_is_fetched(world, server):
 def test_a_concurrent_installer_is_refused_by_the_install_lock(world, server):
     pip = FakePip(installed="3.8.0")
     plan = osu.plan_to_json(osu.plan([C], facts=local_facts(pip, {C: True})))
-    with su.InstallLock():
+    with setup_support.InstallLock():
         report = acquirer(pip).acquire(plan, osu.consent_for(plan), progress=lambda e: None,
                                        cancel_check=lambda: False)
     assert not report.completed and "already being installed" in report.detail and server.paths() == []

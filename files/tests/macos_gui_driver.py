@@ -14,7 +14,7 @@ evidence:
         uses), on the adopted FFmpeg;
       - ``setup``: a stand-in optional-setup worker through ``optional_setup_protocol._contained_spawn`` (what
         ``WorkerRun.start`` uses), which runs a stand-in pip -- a Python program that starts a long-running child,
-        as pip starts a build backend -- through the production ``qwen3_setup.run_command``;
+        as pip starts a build backend -- through the production ``setup_support.run_command``;
       - ``guardian-loss``: an FFmpeg step, then (once the test has killed the guardian and the owner has ended that
         step) a second one.
   * negative controls only: ``contain: false`` takes the window's containment away (no owner, no lifeline, no
@@ -148,12 +148,13 @@ sys.path.insert(0, {str(SCRIPTS)!r})
 from pathlib import Path
 from shared import subprocess_utils
 from tts import qwen3_setup
+from tts import setup_support
 out = {str(OUT)!r}
 def note(text):
     with open(out, "a", encoding="utf-8") as sink:
         sink.write(text + "\\n")
 note("WORKER %d %d %s" % (os.getpid(), os.getpgrp(), any(t.name == "act-lifeline" for t in threading.enumerate())))
-code = qwen3_setup.run_command([sys.executable, "-c", {STANDIN_PIP!r}], env=dict(os.environ), cwd=Path({str(SCRIPTS)!r}),
+code = setup_support.run_command([sys.executable, "-c", {STANDIN_PIP!r}], env=dict(os.environ), cwd=Path({str(SCRIPTS)!r}),
                                on_line=lambda line: note("PIP " + line))
 note("PIPDONE %s %s" % (code, subprocess_utils.containment_owner() is not None))
 """

@@ -14,17 +14,18 @@ import json
 import os
 import sys
 import threading
-import urllib.error
-import urllib.request
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
 from shared import venv_layout
 from tts import qwen3_runtime as rt
+from tts import runtime_support
 from tts import qwen3_setup as su
+from tts import setup_support
 
+from test_setup_support import (  # noqa: F401  (v0.9.0 P01-B: moved with the shared code they test)
+    Hub, link_or_skip, lock_is_free, lock_is_free_of_setup, no_sleep, opener)
 from test_qwen3_runtime import (  # noqa: F401  (the sandbox fixture and its builders)
     BASE_ONLY,
     CUSTOM_ONLY,
@@ -55,98 +56,10 @@ def qwen3_synth_as_the_app_imports_it():
 # --------------------------------------------------------------------------- #
 # A local stand-in for the model hub
 # --------------------------------------------------------------------------- #
-class Hub:
-    def __init__(self, files: dict[str, bytes]):
-        self.files = files  # request path -> bytes
-        self.requests: list[dict] = []
-        self.drop_once: dict[str, int] = {}  # path -> bytes to send before the connection is cut (first request only)
-        self.status: dict[str, int] = {}
-        self.ignore_range: set[str] = set()
-        self.wrong_bytes: set[str] = set()  # right length, wrong content
-        self.redirects: dict[str, str] = {}
-        self.slow: set[str] = set()
-        hub = self
-
-        class Handler(BaseHTTPRequestHandler):
-            def log_message(self, *args):  # silence
-                pass
-
-            def do_GET(self):  # noqa: N802
-                path = self.path
-                hub.requests.append({"path": path, "range": self.headers.get("Range"),
-                                     "agent": self.headers.get("User-Agent"),
-                                     "auth": self.headers.get("Authorization")})
-                if path in hub.status:
-                    self.send_error(hub.status[path])
-                    return
-                if path in hub.redirects:
-                    self.send_response(302)
-                    self.send_header("Location", hub.redirects[path])
-                    self.end_headers()
-                    return
-                data = hub.files.get(path)
-                if data is None:
-                    self.send_error(404)
-                    return
-                if path in hub.wrong_bytes:
-                    data = bytes((b ^ 0xFF) for b in data)
-                start, status = 0, 200
-                header = self.headers.get("Range")
-                if header and path not in hub.ignore_range:
-                    start = int(header.split("=")[1].split("-")[0])
-                    if start >= len(data):
-                        self.send_error(416)
-                        return
-                    status = 206
-                body = data[start:]
-                self.send_response(status)
-                self.send_header("Content-Length", str(len(body)))
-                if status == 206:
-                    self.send_header("Content-Range", f"bytes {start}-{len(data) - 1}/{len(data)}")
-                self.end_headers()
-                if path in hub.drop_once:
-                    cut = hub.drop_once.pop(path)
-                    self.wfile.write(body[:cut])
-                    self.wfile.flush()
-                    self.connection.close()
-                    return
-                try:
-                    self.wfile.write(body)
-                except OSError:
-                    pass
-
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.port = self.server.server_address[1]
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-        self.thread.start()
-
-    def close(self):
-        self.server.shutdown()
-        self.server.server_close()
-
-    def paths(self) -> list[str]:
-        return [r["path"] for r in self.requests]
 
 
 def url_path(spec: rt.ModelSpec, name: str) -> str:
     return f"/{spec.repo}/resolve/{spec.revision}/{name}"
-
-
-class PlainHttpOnly(urllib.request.HTTPSHandler):
-    """Stands where ``build_opener`` puts its HTTPS handler, which builds a TLS context and so loads this platform's
-    certificate store -- inside a sandbox answering Windows, Windows' own store (``ssl.enum_certificates``), which only
-    Windows has. The hub is plain HTTP on loopback, so no TLS context is ever needed; an https URL fails the test
-    instead of reaching anything. Every other handler ``build_opener`` installs is unchanged."""
-
-    def __init__(self):
-        urllib.request.AbstractHTTPHandler.__init__(self)  # no TLS context
-
-    def https_open(self, req):
-        raise AssertionError(f"the loopback hub is plain HTTP; {req.full_url} was asked for")
-
-
-def opener(request):
-    return urllib.request.build_opener(PlainHttpOnly).open(request, timeout=10)
 
 
 @pytest.fixture()
@@ -158,14 +71,10 @@ def hub(sandbox, monkeypatch):
         for name, data in {**TINY_FILES, **extra}.items():
             files[url_path(spec, name)] = data
     server = Hub(files)
-    monkeypatch.setattr(su, "HUB_URL", f"http://127.0.0.1:{server.port}/{{repo}}/resolve/{{revision}}/{{path}}")
-    monkeypatch.setattr(su, "DOWNLOAD_BLOCK", 4)  # several reads per file, so a mid-stream cut really is mid-stream
+    monkeypatch.setattr(setup_support, "HUB_URL", f"http://127.0.0.1:{server.port}/{{repo}}/resolve/{{revision}}/{{path}}")
+    monkeypatch.setattr(setup_support, "DOWNLOAD_BLOCK", 4)  # several reads per file, so a mid-stream cut really is mid-stream
     yield server
     server.close()
-
-
-def no_sleep(seconds: float) -> None:
-    pass
 
 
 # --------------------------------------------------------------------------- #
@@ -204,7 +113,7 @@ class FakeRunner:
             if self.fail_venv:
                 on_line("error: venv exploded")
                 return 1
-            make_uv_engine(Path(cmd[2]), rt.repo_root())
+            make_uv_engine(Path(cmd[2]), runtime_support.repo_root())
             return 0
         if uv and str(cmd[1]) == "sync":  # and installs the locked packages (the "pip" switches still steer it)
             on_line("Resolved 90 packages in 2ms")
@@ -323,142 +232,11 @@ def test_both_total_counts_the_shared_files_once():
 # --------------------------------------------------------------------------- #
 # Downloading one file
 # --------------------------------------------------------------------------- #
-DATA = b"0123456789abcdefghijklmnopqrstuvwxyz" * 3
-DIGEST = rt.sha256_file.__globals__["hashlib"].sha256(DATA).hexdigest()
-
-
-def serve(hub, data=DATA, path="/f.bin"):
-    hub.files[path] = data
-    return f"http://127.0.0.1:{hub.port}{path}"
-
-
-def test_a_download_is_verified_and_leaves_no_part_file(hub, tmp_path):
-    url = serve(hub)
-    target = tmp_path / "out" / "f.bin"
-    seen = []
-    su.download_file(url, target, len(DATA), DIGEST, opener=opener, progress=seen.append, sleep=no_sleep)
-    assert target.read_bytes() == DATA and sum(seen) == len(DATA) and len(seen) > 2
-    assert [p.name for p in target.parent.iterdir()] == ["f.bin"]
-    request = hub.requests[0]
-    assert request["agent"] == "ACT-Qwen3-Setup" and request["auth"] is None  # no credentials of any kind are sent
-    assert request["range"] is None
-
-
-def test_a_cut_connection_resumes_from_the_part_file_with_a_range_request(hub, tmp_path):
-    url = serve(hub)
-    hub.drop_once["/f.bin"] = 30
-    target = tmp_path / "f.bin"
-    su.download_file(url, target, len(DATA), DIGEST, opener=opener, sleep=no_sleep)
-    assert target.read_bytes() == DATA
-    assert [r["range"] for r in hub.requests] == [None, "bytes=30-"]  # the second request asked only for the rest
-
-
-def test_a_server_that_ignores_range_restarts_the_file_cleanly(hub, tmp_path):
-    url = serve(hub)
-    target = tmp_path / "f.bin"
-    (tmp_path / "f.bin.part").write_bytes(DATA[:20])
-    hub.ignore_range.add("/f.bin")
-    su.download_file(url, target, len(DATA), DIGEST, opener=opener, sleep=no_sleep)
-    assert target.read_bytes() == DATA  # not 20 bytes of old data followed by a whole new copy
-    assert hub.requests[0]["range"] == "bytes=20-"
-
-
-def test_wrong_bytes_of_the_right_length_are_rejected_and_never_installed(hub, tmp_path):
-    url = serve(hub)
-    hub.wrong_bytes.add("/f.bin")
-    target = tmp_path / "f.bin"
-    with pytest.raises(su.SetupError, match=r"after 3 attempts.*SHA-256"):
-        su.download_file(url, target, len(DATA), DIGEST, opener=opener, sleep=no_sleep, attempts=3)
-    assert not target.exists() and not (tmp_path / "f.bin.part").exists()
-    assert len(hub.requests) == 3 and all(r["range"] is None for r in hub.requests)  # corruption is not resumed
-
-
-def test_a_short_file_is_a_failure_not_an_install(hub, tmp_path):
-    url = serve(hub)
-    target = tmp_path / "f.bin"
-    with pytest.raises(su.SetupError, match="after 2 attempts"):
-        su.download_file(url, target, len(DATA) + 10, DIGEST, opener=opener, sleep=no_sleep, attempts=2)
-    assert not target.exists()  # the server had fewer bytes than the manifest promises: never installed
-
-
-@pytest.mark.parametrize("code", [401, 403, 404])
-def test_a_refusal_is_reported_at_once_without_retrying(hub, tmp_path, code):
-    url = serve(hub)
-    hub.status["/f.bin"] = code
-    with pytest.raises(su.SetupError, match=f"HTTP {code}"):
-        su.download_file(url, tmp_path / "f.bin", len(DATA), DIGEST, opener=opener, sleep=no_sleep)
-    assert len(hub.requests) == 1
-
-
-def test_a_server_error_is_retried_with_backoff_then_gives_up_with_progress_kept(hub, tmp_path):
-    url = serve(hub)
-    hub.status["/f.bin"] = 503
-    (tmp_path / "f.bin.part").write_bytes(DATA[:10])
-    waits = []
-    with pytest.raises(su.SetupError, match="Your progress is kept"):
-        su.download_file(url, tmp_path / "f.bin", len(DATA), DIGEST, opener=opener, sleep=waits.append, attempts=3)
-    assert len(hub.requests) == 3 and waits == [2.0, 5.0]
-    assert (tmp_path / "f.bin.part").read_bytes() == DATA[:10]  # the partial file survives for the next attempt
-
-
-def test_a_range_that_no_longer_fits_discards_the_part_and_starts_over(hub, tmp_path):
-    url = serve(hub)
-    (tmp_path / "f.bin.part").write_bytes(DATA[:10])
-    hub.status["/f.bin"] = 416
-    calls = {"n": 0}
-
-    def flaky_opener(request):
-        calls["n"] += 1
-        if calls["n"] == 2:
-            hub.status.pop("/f.bin")  # the server recovers once the stale part is gone
-        return opener(request)
-
-    su.download_file(url, tmp_path / "f.bin", len(DATA), DIGEST, opener=flaky_opener, sleep=no_sleep)
-    assert (tmp_path / "f.bin").read_bytes() == DATA
-
-
-def test_a_redirect_is_followed(hub, tmp_path):
-    serve(hub, path="/cdn/blob")
-    hub.redirects["/f.bin"] = f"http://127.0.0.1:{hub.port}/cdn/blob"
-    su.download_file(f"http://127.0.0.1:{hub.port}/f.bin", tmp_path / "f.bin", len(DATA), DIGEST, opener=opener,
-                     sleep=no_sleep)
-    assert (tmp_path / "f.bin").read_bytes() == DATA
-
-
-def test_cancelling_keeps_the_part_and_the_next_attempt_resumes_it(hub, tmp_path):
-    url = serve(hub)
-    target = tmp_path / "f.bin"
-    seen = []
-
-    def progress(n):
-        seen.append(n)
-
-    with pytest.raises(su.SetupCancelled):
-        su.download_file(url, target, len(DATA), DIGEST, opener=opener, progress=progress,
-                         cancel_check=lambda: sum(seen) >= 12, sleep=no_sleep)
-    part = tmp_path / "f.bin.part"
-    assert part.is_file() and 12 <= part.stat().st_size < len(DATA) and not target.exists()
-    held = part.stat().st_size
-    su.download_file(url, target, len(DATA), DIGEST, opener=opener, sleep=no_sleep)
-    assert target.read_bytes() == DATA and hub.requests[-1]["range"] == f"bytes={held}-"
-
-
-def test_an_oversized_part_file_is_discarded(hub, tmp_path):
-    url = serve(hub)
-    (tmp_path / "f.bin.part").write_bytes(DATA + b"extra")
-    su.download_file(url, tmp_path / "f.bin", len(DATA), DIGEST, opener=opener, sleep=no_sleep)
-    assert (tmp_path / "f.bin").read_bytes() == DATA and hub.requests[0]["range"] is None
-
-
-def test_the_default_network_door_is_the_one_the_suite_closes(tmp_path):
-    """A test that forgets to inject an opener must fail loudly instead of downloading gigabytes."""
-    with pytest.raises(AssertionError, match="real network connection"):
-        su._default_opener(urllib.request.Request("http://127.0.0.1:9/never"))
 
 
 def test_the_hub_url_pins_the_immutable_revision():
     spec = rt.model_spec("customvoice")
-    url = su.hub_url(spec, "speech_tokenizer/model.safetensors")
+    url = setup_support.hub_url(spec, "speech_tokenizer/model.safetensors")
     assert url == f"https://huggingface.co/{spec.repo}/resolve/{spec.revision}/speech_tokenizer/model.safetensors"
     assert len(spec.revision) == 40  # a commit, never "main"
 
@@ -851,54 +629,18 @@ def test_a_load_check_failure_leaves_the_model_installed_but_reports_the_problem
 # --------------------------------------------------------------------------- #
 # Locking
 # --------------------------------------------------------------------------- #
-def test_two_installs_cannot_run_at_once(sandbox):
-    with su.InstallLock():
-        with pytest.raises(su.SetupError, match="already being installed"):
-            su.InstallLock().acquire()
-    again = su.InstallLock()
-    again.acquire()  # released: free again
-    again.release()
-
-
-def test_an_install_in_another_process_of_this_copy_blocks_us_and_a_crash_never_leaves_it_stale(sandbox):
-    """Same installation, second process (a second launch of this copy). Separate copies are kept apart on the GPU by
-    ``rt.MachineGuard`` instead; see test_qwen3_runtime's cross-installation tests."""
-    from test_qwen3_runtime import hold_in_another_process, stop_holder
-
-    holder = hold_in_another_process(rt.setup_lock_path())  # another process of this copy is installing
-    try:
-        with pytest.raises(su.SetupError, match="already being installed or repaired"):
-            su.InstallLock().acquire()
-        assert su._PROCESS_LOCK.acquire(blocking=False), "a refused attempt must give back the in-process lock"
-        su._PROCESS_LOCK.release()
-    finally:
-        stop_holder(holder, rt.setup_lock_path())
-    assert lock_is_free(), "the operating system released the dead copy's lock"
 
 
 def test_an_install_cannot_start_while_a_conversion_holds_the_voices_and_a_conversion_cannot_start_during_an_install(sandbox):
     with rt.inference_lease():  # a conversion (here or in another copy) is running
         with pytest.raises(su.SetupError, match="being used by a conversion right now"):
-            su.InstallLock().acquire()
+            setup_support.InstallLock().acquire()
         assert lock_is_free_of_setup(), "the setup lock taken on the way must have been given back"
-    with su.InstallLock():  # an install is running
+    with setup_support.InstallLock():  # an install is running
         with pytest.raises(rt.Qwen3Unavailable, match="being installed or repaired"):
             rt.inference_lease().__enter__()
     with rt.inference_lease():
         pass
-
-
-def test_an_empty_or_garbage_lock_file_cannot_be_taken_over_by_a_second_process(sandbox):
-    """Codex finding: an empty file used to look stale, so a second process could steal a lock that was just taken."""
-    rt.setup_lock_path().parent.mkdir(parents=True, exist_ok=True)
-    first = su.InstallLock()
-    first.acquire()
-    rt.setup_lock_path().write_bytes(b"")  # (the old design treated an empty file as stale)
-    try:
-        other = rt.FileLock(rt.setup_lock_path())
-        assert other.acquire() is False, "the lock is held by the operating system, not by what the file says"
-    finally:
-        first.release()
 
 
 # --------------------------------------------------------------------------- #
@@ -987,40 +729,6 @@ def test_repair_checks_disk_space_before_rebuilding(hub, sandbox, runner):
 # --------------------------------------------------------------------------- #
 # The real command runner
 # --------------------------------------------------------------------------- #
-def test_the_command_runner_streams_lines_and_returns_the_exit_code(tmp_path):
-    lines = []
-    code = su.run_command.__wrapped__(  # the conftest guard replaces the module attribute; use the real function
-        [sys.executable, "-c", "print('one'); print('two'); import sys; sys.exit(3)"], env=dict(os.environ),
-        cwd=tmp_path, on_line=lines.append) if hasattr(su.run_command, "__wrapped__") else _real_run(
-        [sys.executable, "-c", "print('one'); print('two'); import sys; sys.exit(3)"], tmp_path, lines.append)
-    assert lines == ["one", "two"] and code == 3
-
-
-def test_the_command_runner_stops_a_command_when_the_user_cancels(tmp_path):
-    started = {"t": None}
-    import time
-
-    def cancel():
-        if started["t"] is None:
-            started["t"] = time.monotonic()
-        return time.monotonic() - started["t"] > 0.5
-
-    began = time.monotonic()
-    with pytest.raises(su.SetupCancelled):
-        _real_run([sys.executable, "-c", "import time; time.sleep(60)"], tmp_path, lambda line: None, cancel)
-    assert time.monotonic() - began < 20
-
-
-def _real_run(cmd, cwd, on_line, cancel_check=None):
-    """The real ``run_command`` (conftest swaps the module attribute for a guard, so it is rebuilt from its source)."""
-    import types
-
-    source = Path(su.__file__).read_text(encoding="utf-8")
-    start = source.index("def run_command(")
-    end = source.index("def installer_environment(")
-    namespace = dict(vars(su))
-    exec(compile(source[start:end], su.__file__, "exec"), namespace)  # noqa: S102 - the module's own source
-    return namespace["run_command"](cmd, env=dict(os.environ), cwd=cwd, on_line=on_line, cancel_check=cancel_check)
 
 
 def test_the_installer_environment_keeps_every_cache_inside_the_repository(sandbox):
@@ -1039,28 +747,6 @@ def test_ambient_pip_settings_can_never_steer_the_install(sandbox, monkeypatch):
     assert [k for k in env if k.upper().startswith("PIP_")] == sorted(
         k for k in ("PIP_CONFIG_FILE", "PIP_DISABLE_PIP_VERSION_CHECK", "PIP_NO_INPUT") if k in env)
     assert env["PIP_CONFIG_FILE"] == os.devnull
-
-
-def test_the_guard_stops_any_test_from_running_the_real_installer_commands():
-    with pytest.raises(AssertionError, match="real Qwen3 install command"):
-        su.run_command(["pip", "install", "torch"], env={}, cwd=Path("."), on_line=print)
-
-
-def test_installer_commands_are_started_with_mandatory_containment(tmp_path, monkeypatch):
-    seen = []
-    real = su.qwen3_process.spawn
-    monkeypatch.setattr(su.qwen3_process, "spawn", lambda cmd, **kwargs: seen.append(kwargs.get("require_job")) or real(cmd, **kwargs))
-    _real_run([sys.executable, "-c", "print(1)"], tmp_path, lambda line: None)
-    assert seen == [True]
-
-
-def test_an_installer_command_that_cannot_be_contained_is_refused_with_a_message(tmp_path, monkeypatch):
-    def refuse(cmd, **kwargs):
-        raise su.qwen3_process.ContainmentUnavailable("the process could not be placed under the app's control")
-
-    monkeypatch.setattr(su.qwen3_process, "spawn", refuse)
-    with pytest.raises(su.SetupError, match="would not let this app keep control of the install"):
-        _real_run([sys.executable, "-c", "print(1)"], tmp_path, lambda line: None)
 
 
 # --------------------------------------------------------------------------- #
@@ -1088,7 +774,7 @@ def test_the_environment_install_states_the_download_and_shows_uvs_own_lines_as_
     from tts import qwen3_wheels
     seen = []
     su.install_environment(progress=seen.append, runner=runner)
-    size = rt.format_bytes(qwen3_wheels.total_bytes())
+    size = runtime_support.format_bytes(qwen3_wheels.total_bytes())
     assert any(f"(about {size}, each checked against the app's lock)" in e.message for e in seen)
     shown = [e.message for e in seen if e.step == "environment"]
     for line in ("Resolved 90 packages", "Downloading torch (2.7GiB)", "Prepared 89 packages", "Installed 89 packages"):
@@ -1121,23 +807,6 @@ def test_the_data_cleanup_tool_tells_the_user_the_qwen3_models_do_not_come_back_
     for text in (models.consequence, models.effect_line):
         assert "Qwen3" in text and "Install / repair Qwen3 voices" in text and "Kokoro" in text
     assert len(maintenance.CATALOG) == 4  # a fifth asset was not added
-
-
-def lock_is_free() -> bool:
-    lock = su.InstallLock()
-    try:
-        lock.acquire()
-    except su.SetupError:
-        return False
-    lock.release()
-    return True
-
-
-def lock_is_free_of_setup() -> bool:
-    probe = rt.FileLock(rt.setup_lock_path())
-    free = probe.acquire()
-    probe.release()
-    return free
 
 
 # --------------------------------------------------------------------------- #
@@ -1190,67 +859,6 @@ def test_an_environment_junction_stops_pip_before_it_runs_and_is_never_deleted_t
     assert su.safe_to_remove_environment(rt.venv_dir()) is False
 
 
-class FakeResponse:
-    """A response whose bytes and headers the test controls; only ``read1`` exists, like a streaming socket."""
-
-    def __init__(self, status=200, headers=None, chunks=()):
-        self.status, self.headers, self.chunks, self.reads = status, headers or {}, list(chunks), 0
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-    def getcode(self):
-        return self.status
-
-    def read1(self, n=-1):
-        self.reads += 1
-        return self.chunks.pop(0)[:n] if self.chunks else b""
-
-
-def fake_opener(response):
-    return lambda request: response
-
-
-def test_a_body_longer_than_the_manifest_size_is_cut_off_and_rejected(tmp_path):
-    big = FakeResponse(chunks=[b"x" * 10] * 50)  # no Content-Length, endless supply
-    target = tmp_path / "f.bin"
-    with pytest.raises(su.SetupError, match="more data than the 25 bytes expected"):
-        su.download_file("http://x/f.bin", target, 25, "0" * 64, opener=fake_opener(big), sleep=no_sleep, attempts=1)
-    part = tmp_path / "f.bin.part"
-    assert part.stat().st_size <= 25 and big.reads < 10  # it stopped reading; it did not write the 500 offered bytes
-
-
-@pytest.mark.parametrize("response, message", [
-    (FakeResponse(200, {"Content-Length": "999"}, [b"x"]), "the server's file is 999 bytes but 25 were expected"),
-    (FakeResponse(200, {"Content-Encoding": "gzip"}, [b"x"]), "gzip-encoded data"),
-    (FakeResponse(206, {"Content-Range": "bytes 0-9/25"}, [b"x"]), "different part of the file"),
-    (FakeResponse(206, {}, [b"x"]), "different part of the file"),
-    (FakeResponse(204, {}, []), "unexpected HTTP status 204"),
-])
-def test_a_response_that_cannot_be_the_expected_file_is_refused_before_any_byte_is_written(tmp_path, response, message):
-    target = tmp_path / "f.bin"
-    (tmp_path / "f.bin.part").write_bytes(b"0123456789")  # forces a Range request, so a 206 is the right answer
-    with pytest.raises(su.SetupError, match=message):
-        su.download_file("http://x/f.bin", target, 25, "0" * 64, opener=fake_opener(response), sleep=no_sleep, attempts=1)
-    assert (tmp_path / "f.bin.part").read_bytes() == b"0123456789" and not target.exists()
-
-
-def test_reads_return_what_has_arrived_so_a_cancel_is_not_stuck_behind_a_stalled_block(tmp_path):
-    response = FakeResponse(chunks=[b"abc", b"def", b"ghi"])
-    seen = []
-    with pytest.raises(su.SetupCancelled):
-        su.download_file("http://x/f.bin", tmp_path / "f.bin", 9, "0" * 64, opener=fake_opener(response),
-                         progress=seen.append, cancel_check=lambda: len(seen) >= 2, sleep=no_sleep)
-    assert response.reads >= 2 and (tmp_path / "f.bin.part").is_file()
-
-
-def test_the_default_read_timeout_is_short_enough_to_bound_a_cancel():
-    assert su.READ_TIMEOUT_S <= 30
-
-
 def corrupt_one_file(sandbox):
     spec = rt.model_spec("customvoice")
     (spec.directory / "model.safetensors").write_bytes(b"x" * len(CUSTOM_ONLY["model.safetensors"]))
@@ -1287,8 +895,8 @@ def test_repair_acts_on_the_confirmed_plan_and_hashes_only_the_file_that_was_bad
     plan = su.analyze_repair(["customvoice"], runner=runner)
     hub.requests.clear()
     hashed = []
-    real = rt.sha256_file
-    monkeypatch.setattr(rt, "sha256_file", lambda path, progress=None: hashed.append(Path(path).name) or real(path, progress))
+    real = runtime_support.sha256_file
+    monkeypatch.setattr(runtime_support, "sha256_file", lambda path, progress=None: hashed.append(Path(path).name) or real(path, progress))
     result = su.repair(["customvoice"], plan=plan, opener=opener, runner=runner, sleep=no_sleep, disk_free=lambda p: 10**12)
     assert result.ok and hub.paths() == [url_path(spec, "model.safetensors")]
     # only the bad file is hashed (found wrong in place, then the replacement as it arrives): none of the files the
@@ -1387,42 +995,6 @@ def test_pip_progress_understands_the_indented_download_line_and_ignores_metadat
 # --------------------------------------------------------------------------- #
 # Codex S4 review: scratch files, markers, analysis locks, cancellable back-off
 # --------------------------------------------------------------------------- #
-def link_or_skip(make):
-    try:
-        make()
-    except (OSError, NotImplementedError):
-        pytest.skip("this account may not create that kind of link")
-
-
-def test_a_part_file_that_shares_its_bytes_with_another_file_is_never_appended_to(hub, tmp_path):
-    outside = tmp_path / "outside.bin"
-    outside.write_bytes(DATA[:10])
-    part = tmp_path / "f.bin.part"
-    os.link(outside, part)  # a second name for a file elsewhere: appending here would grow that file too
-    assert rt.scratch_is_unsafe(part)
-    url = serve(hub)
-    su.download_file(url, tmp_path / "f.bin", len(DATA), DIGEST, opener=opener, sleep=no_sleep)
-    assert (tmp_path / "f.bin").read_bytes() == DATA and outside.read_bytes() == DATA[:10]
-    assert hub.requests[0]["range"] is None  # nothing was resumed from it
-
-
-def test_a_part_file_that_is_a_symbolic_link_is_removed_not_followed(hub, tmp_path):
-    outside = tmp_path / "outside.bin"
-    outside.write_bytes(DATA[:10])
-    part = tmp_path / "f.bin.part"
-    link_or_skip(lambda: os.symlink(outside, part))
-    url = serve(hub)
-    su.download_file(url, tmp_path / "f.bin", len(DATA), DIGEST, opener=opener, sleep=no_sleep)
-    assert (tmp_path / "f.bin").read_bytes() == DATA and outside.read_bytes() == DATA[:10]
-    assert not part.exists() and not part.is_symlink()
-
-
-def test_an_ordinary_leftover_part_file_is_still_resumed(hub, tmp_path):
-    (tmp_path / "f.bin.part").write_bytes(DATA[:10])
-    assert not rt.scratch_is_unsafe(tmp_path / "f.bin.part")
-    url = serve(hub)
-    su.download_file(url, tmp_path / "f.bin", len(DATA), DIGEST, opener=opener, sleep=no_sleep)
-    assert hub.requests[0]["range"] == "bytes=10-" and (tmp_path / "f.bin").read_bytes() == DATA
 
 
 def test_a_record_is_never_written_through_a_leftover_temporary_link(tmp_path):
@@ -1474,8 +1046,8 @@ def test_intact_files_with_a_missing_or_wrong_verified_record_are_found_and_re_m
     assert plan.download_bytes == 0 and "not recorded as verified" in " ".join(su.describe_repair(plan))
     hub.requests.clear()
     hashed = []
-    real = rt.sha256_file
-    monkeypatch.setattr(rt, "sha256_file", lambda path, progress=None: hashed.append(Path(path).name) or real(path, progress))
+    real = runtime_support.sha256_file
+    monkeypatch.setattr(runtime_support, "sha256_file", lambda path, progress=None: hashed.append(Path(path).name) or real(path, progress))
     result = su.repair(["customvoice"], plan=plan, opener=opener, runner=runner, sleep=no_sleep, disk_free=lambda p: 10**12)
     assert result.ok and "model:customvoice" in result.steps and hub.requests == []
     assert hashed == []  # the analysis had proved every file; none is hashed again
@@ -1495,7 +1067,7 @@ def test_the_analysis_holds_both_install_locks_while_it_probes_and_releases_them
     real = runner.__call__
 
     def watching(cmd, **kwargs):
-        seen.append((lock_is_free_of_setup(), rt.FileLock(rt.inference_lock_path()).acquire()))
+        seen.append((lock_is_free_of_setup(), runtime_support.FileLock(rt.inference_lock_path()).acquire()))
         return real(cmd, **kwargs)
 
     plan = su.analyze_repair(["customvoice"], runner=watching)
@@ -1509,7 +1081,7 @@ def test_an_analysis_cannot_start_during_a_conversion_or_an_install_and_never_st
     with rt.inference_lease():
         with pytest.raises(su.SetupError, match="being used by a conversion"):
             su.analyze_repair(["customvoice"], runner=runner)
-    with su.InstallLock():
+    with setup_support.InstallLock():
         with pytest.raises(su.SetupError, match="already being installed or repaired"):
             su.analyze_repair(["customvoice"], runner=runner)
     assert runner.commands == [] and lock_is_free()
@@ -1524,54 +1096,6 @@ def test_every_probe_gets_its_own_job_file_and_leaves_none_behind(sandbox, runne
     assert not any(p.exists() for p in paths) and list((rt.runtime_dir() / "probe").glob("*.json")) == []
 
 
-def test_a_cancel_during_a_retry_wait_is_honoured_within_a_slice_not_after_the_whole_delay(hub, tmp_path):
-    url = serve(hub)
-    hub.status["/f.bin"] = 503
-    waits = []
-
-    def sleeping(seconds):
-        waits.append(seconds)
-
-    with pytest.raises(su.SetupCancelled):
-        su.download_file(url, tmp_path / "f.bin", len(DATA), DIGEST, opener=opener, sleep=sleeping, attempts=3,
-                         cancel_check=lambda: len(waits) >= 2)
-    assert waits == [su.BACKOFF_SLICE_S, su.BACKOFF_SLICE_S] and len(hub.requests) == 1  # no third request either
-
-
-def test_a_retry_wait_without_a_cancel_still_adds_up_to_the_full_delay_in_short_slices(hub, tmp_path):
-    url = serve(hub)
-    hub.status["/f.bin"] = 503
-    waits = []
-    with pytest.raises(su.SetupError, match="Your progress is kept"):
-        su.download_file(url, tmp_path / "f.bin", len(DATA), DIGEST, opener=opener, sleep=waits.append, attempts=3,
-                         cancel_check=lambda: False)
-    assert abs(sum(waits) - (2.0 + 5.0)) < 1e-9 and max(waits) <= su.BACKOFF_SLICE_S
-
-
-def test_a_link_is_judged_unsafe_whatever_it_points_at_and_is_removed_by_name(tmp_path, monkeypatch):
-    plain = tmp_path / "x.part"
-    plain.write_bytes(b"abc")
-    assert not rt.scratch_is_unsafe(plain)
-    monkeypatch.setattr(rt, "is_link", lambda p: Path(p) == plain)  # stands in for a symlink/junction (no privilege needed)
-    assert rt.scratch_is_unsafe(plain)
-    rt.remove_entry(plain)
-    assert not plain.exists()
-
-
-@pytest.mark.skipif(sys.platform != "win32", reason="junctions are a Windows mechanism")
-def test_a_part_path_that_is_a_junction_is_removed_and_its_target_is_left_alone(hub, tmp_path):
-    outside = tmp_path / "outside"
-    outside.mkdir()
-    (outside / "keep.txt").write_text("precious", encoding="utf-8")
-    part = tmp_path / "f.bin.part"
-    make_junction(part, outside)
-    assert rt.scratch_is_unsafe(part)
-    url = serve(hub)
-    su.download_file(url, tmp_path / "f.bin", len(DATA), DIGEST, opener=opener, sleep=no_sleep)
-    assert (tmp_path / "f.bin").read_bytes() == DATA and (outside / "keep.txt").read_text("utf-8") == "precious"
-    assert not part.exists() and list(outside.iterdir()) == [outside / "keep.txt"]
-
-
 def test_a_model_folder_that_became_a_link_after_the_analysis_loses_nothing_outside_it(hub, sandbox, tmp_path, monkeypatch):
     su.install_model("customvoice", opener=opener, sleep=no_sleep)
     outside = tmp_path / "outside"
@@ -1579,7 +1103,7 @@ def test_a_model_folder_that_became_a_link_after_the_analysis_loses_nothing_outs
     marker_elsewhere = outside / rt.MARKER_NAME
     marker_elsewhere.write_text("{}", encoding="utf-8")
     spec = rt.model_spec("customvoice")
-    monkeypatch.setattr(rt, "is_link", lambda p: Path(p) == spec.directory)  # the folder is now a link
+    monkeypatch.setattr(runtime_support, "is_link", lambda p: Path(p) == spec.directory)  # the folder is now a link
     real_unlink = Path.unlink
     deleted = []
     monkeypatch.setattr(Path, "unlink", lambda self, *a, **k: deleted.append(self.name) or real_unlink(self, *a, **k))
@@ -1605,7 +1129,7 @@ def test_a_runtime_folder_that_is_a_link_is_refused_before_anything_is_written(s
     probe = rt.runtime_dir() / "probe"
     outside = tmp_path / "elsewhere"
     outside.mkdir()
-    monkeypatch.setattr(rt, "is_link", lambda p: Path(p) == probe)
+    monkeypatch.setattr(runtime_support, "is_link", lambda p: Path(p) == probe)
     with pytest.raises(rt.Qwen3Unavailable, match="is a link"):
         su.probe_environment(runner=lambda *a, **k: pytest.fail("a probe ran through a linked folder"))
     assert list(outside.iterdir()) == []
@@ -1624,9 +1148,9 @@ def test_every_runtime_folder_the_app_creates_is_checked_for_links(sandbox, monk
         "worker_environment": lambda: rt.worker_environment(),
         "new_job_dir": lambda: qwen3_synth.new_job_dir(),
         "write_state": lambda: rt.atomic_write_json(rt.state_path(), {"a": 1}),
-        "take_lock": lambda: rt.FileLock(rt.setup_lock_path()).acquire(),
+        "take_lock": lambda: runtime_support.FileLock(runtime_support.setup_lock_path()).acquire(),
     }
-    monkeypatch.setattr(rt, "is_link", lambda p: Path(p) == folders[linked])
+    monkeypatch.setattr(runtime_support, "is_link", lambda p: Path(p) == folders[linked])
     with pytest.raises(rt.Qwen3Unavailable, match="is a link"):
         actions[action]()
 
@@ -1641,7 +1165,7 @@ def test_the_stale_job_cleanup_never_walks_into_a_linked_jobs_folder(sandbox, mo
     os.utime(elsewhere / "old-job", (old, old))
     jobs = rt.jobs_root()
     jobs.mkdir(parents=True)
-    monkeypatch.setattr(rt, "is_link", lambda p: Path(p) == jobs)
+    monkeypatch.setattr(runtime_support, "is_link", lambda p: Path(p) == jobs)
     monkeypatch.setattr(Path, "iterdir", lambda self: pytest.fail("the cleanup listed a linked folder"))
     with pytest.raises(rt.Qwen3Unavailable, match="is a link"):
         qwen3_synth.cleanup_stale_jobs()
@@ -1652,13 +1176,13 @@ def test_the_stale_job_cleanup_never_walks_into_a_linked_jobs_folder(sandbox, mo
 @pytest.mark.parametrize("name", ["hf", "torch", "numba", "xdg", "pip"])
 def test_every_cache_destination_handed_to_a_subprocess_is_proved_local(sandbox, monkeypatch, name):
     target = rt.cache_root() / name
-    monkeypatch.setattr(rt, "is_link", lambda p: Path(p) == target)
+    monkeypatch.setattr(runtime_support, "is_link", lambda p: Path(p) == target)
     with pytest.raises(rt.Qwen3Unavailable, match="is a link"):
         rt.worker_environment()
 
 
 def test_nothing_is_created_behind_a_link_that_is_already_there(sandbox, monkeypatch):
-    monkeypatch.setattr(rt, "is_link", lambda p: Path(p) == rt.runtime_dir())
+    monkeypatch.setattr(runtime_support, "is_link", lambda p: Path(p) == rt.runtime_dir())
     rt.runtime_dir().mkdir(parents=True, exist_ok=True)
     with pytest.raises(rt.Qwen3Unavailable, match="is a link"):
         rt.ensure_runtime_dir(rt.cache_root() / "hf")
@@ -1666,7 +1190,7 @@ def test_nothing_is_created_behind_a_link_that_is_already_there(sandbox, monkeyp
 
 
 def test_an_in_between_folder_that_is_a_link_is_caught(sandbox, monkeypatch):
-    monkeypatch.setattr(rt, "is_link", lambda p: Path(p) == rt.cache_root())
+    monkeypatch.setattr(runtime_support, "is_link", lambda p: Path(p) == rt.cache_root())
     with pytest.raises(rt.Qwen3Unavailable, match="'cache' is a link"):
         rt.ensure_runtime_dir(rt.cache_root() / "hf")
 

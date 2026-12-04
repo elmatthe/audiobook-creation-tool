@@ -76,6 +76,43 @@ def test_the_guard_marks_children_scrubs_opt_ins_and_fails_a_swallowed_refusal(t
     assert failed == {"test_swallowed_refusal"}, result.stdout[-2000:]
 
 
+GRANT_INNER = """
+import json, os, subprocess, sys
+
+import routine_effects
+
+ACT_EFFECTS = {"test_declared": ("scaling",)}
+
+
+def test_declared():
+    child = subprocess.run([sys.executable, "-c", "import os; print(os.environ.get('ACT_VERIFY_GRANTED_EFFECTS', ''))"],
+                           capture_output=True, text=True, timeout=60).stdout.strip()
+    with open(os.environ["GRANT_PROBE_OUT"], "w", encoding="utf-8") as out:
+        json.dump({"admitted": routine_effects.admitted("scaling"),
+                   "in_environment": os.environ.get(routine_effects.GRANTED_ENV, ""), "child_sees": child}, out)
+"""
+
+
+def test_a_granted_session_keeps_its_grant_to_itself_and_no_child_inherits_it(tmp_path):
+    """v0.9.0 P01-B (P01-A obligation, found by an inert probe): a grant in a pytest session's environment used to stay
+    there, so every child it started -- a nested pytest session among them -- inherited it and admitted its own declared
+    nodes. The session now takes it out of the environment at install: its own declared node is still admitted (a full
+    run's pytest stage works as before), and nothing it starts sees the grant. Inert: ``admitted`` is only asked."""
+    inner = tmp_path / "test_grant_inner.py"
+    inner.write_text(textwrap.dedent(GRANT_INNER), encoding="utf-8")
+    probe = tmp_path / "probe.json"
+    env = {key: value for key, value in os.environ.items() if not key.startswith(("PYTEST_", "ACT_VERIFY_"))}
+    env.update(ACT_VERIFY_GRANTED_EFFECTS="scaling", GRANT_PROBE_OUT=str(probe),
+               PYTHONPATH=os.pathsep.join([str(REPO_ROOT / "files" / "tests"), str(REPO_ROOT / "scripts")]))
+    result = subprocess.run([sys.executable, "-m", "pytest", "-p", "conftest", str(inner), "-q", "-p", "no:cacheprovider",
+                             f"--basetemp={tmp_path / 'bt'}"], cwd=REPO_ROOT, env=env, capture_output=True, text=True,
+                            timeout=300)
+    assert result.returncode == 0, result.stdout[-2000:]
+    seen = json.loads(probe.read_text(encoding="utf-8"))
+    assert seen["admitted"] is True, "the session that was given the grant still has it for its declared node"
+    assert seen["in_environment"] == "" and seen["child_sees"] == "", seen
+
+
 def test_network_and_desktop_hand_offs_are_refused_in_process_and_nothing_is_admitted():
     with effects.expected_refusals("external-network"):
         with pytest.raises(effects.EffectRefused):

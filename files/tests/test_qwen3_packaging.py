@@ -29,13 +29,17 @@ SHIPPED = (
     "scripts/tts/qwen3_runtime.py",
     "scripts/tts/qwen3_synth.py",
     "scripts/tts/qwen3_worker.py",
-    "scripts/tts/qwen3_process.py",
     "scripts/tts/qwen3_setup.py",
     "scripts/tts/qwen3_install_ui.py",
     "scripts/tts/qwen3_models.json",
     # v0.8.2 Phase 5A: the engine's own uv project (Phase 6 retired scripts/qwen3-requirements.txt, its parity reference)
     "scripts/tts/engines/qwen3/pyproject.toml",
     "scripts/tts/engines/qwen3/uv.lock",
+    # v0.9.0 P01-B: the shared code Qwen3 runs on, moved out of the qwen3_* modules
+    "scripts/shared/process_containment.py",
+    "scripts/tts/runtime_support.py",
+    "scripts/tts/setup_support.py",
+    "scripts/tts/local_synthesis.py",
 )
 
 _NEVER = re.compile(r"(\.venv-qwen3|runtime-data|qwen3-tts[/\\]|\.safetensors|transcript|last-failure|ACT-VERIFIED"

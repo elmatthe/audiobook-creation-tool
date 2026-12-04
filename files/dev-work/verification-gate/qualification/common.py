@@ -177,17 +177,17 @@ def _end_job(job, bound_s: float) -> dict:
 
 
 def run_owned(argv: list, output, environment: dict, folder: Path, timeout: float) -> tuple[int | None, str, dict]:
-    """Run *argv* as a job-owned child (``tts.qwen3_process.spawn(require_job=True)``: started suspended, assigned, resumed),
+    """Run *argv* as a job-owned child (``shared.process_containment.spawn(require_job=True)``: started suspended, assigned, resumed),
     wait for it within *timeout*, then judge and close its job (:func:`owned_tree`; closing kills any straggler). A job that
     cannot be made is BLOCKED: the child is never started without one."""
     if str(SCRIPTS) not in sys.path:
         sys.path.insert(0, str(SCRIPTS))
-    from tts import qwen3_process
+    from shared import process_containment
 
     try:
-        proc = qwen3_process.spawn(argv, require_job=True, stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                   env=environment, cwd=str(folder))
-    except qwen3_process.ContainmentUnavailable as exc:
+        proc = process_containment.spawn(argv, require_job=True, stdout=output, stderr=subprocess.STDOUT,
+                                         stdin=subprocess.DEVNULL, env=environment, cwd=str(folder))
+    except process_containment.ContainmentUnavailable as exc:
         raise Blocked(f"no owned process tree could be made for a qualification child: {exc}") from exc
     try:
         try:
@@ -196,7 +196,7 @@ def run_owned(argv: list, output, environment: dict, folder: Path, timeout: floa
             code, ended = None, "timeout"
         tree = owned_tree(getattr(proc, "act_job", None))
     finally:
-        qwen3_process.release(proc)
+        process_containment.release(proc)
     return code, ended, tree
 
 

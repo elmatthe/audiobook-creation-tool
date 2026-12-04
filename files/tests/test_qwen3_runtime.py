@@ -7,14 +7,12 @@ and the transcripts; the conftest isolation guard proves no test touched the dev
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
-import types
 from dataclasses import replace
 from pathlib import Path
 
@@ -22,6 +20,11 @@ import pytest
 
 from shared import venv_layout
 from tts import qwen3_runtime as rt
+from tts import runtime_support
+
+from test_runtime_support import (  # noqa: F401  (v0.9.0 P01-B: moved with the shared code they test)
+    HOST_PLATFORM, _FakeKernel, _steer_guard, machine_guard_as_on_this_host, make_junction,
+    windows_file_locks_on_this_host)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -50,7 +53,7 @@ def _entry(files: dict[str, bytes], label: str, revision: str, voices: list[str]
 @pytest.fixture()
 def sandbox(tmp_path, monkeypatch):
     """A fake repository root with a tiny model manifest, so installs can be built from a few bytes."""
-    monkeypatch.setattr(rt, "repo_root", lambda: tmp_path)
+    monkeypatch.setattr(runtime_support, "repo_root", lambda: tmp_path)
     (tmp_path / "scripts").mkdir()
     manifest = {
         "schema": 1,
@@ -65,74 +68,13 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
     windows_file_locks_on_this_host(monkeypatch)  # the locks' Windows branch, with a real lock under it on any host
     machine_guard_as_on_this_host(monkeypatch)  # a Windows kernel mutex: off Windows, the guard's own host answer
-    monkeypatch.setattr(rt, "gpu_probe", lambda: None)
-    rt._GPU_CACHE.clear()
+    monkeypatch.setattr(runtime_support, "gpu_probe", lambda: None)
+    runtime_support._GPU_CACHE.clear()
     make_parent(tmp_path)  # the app's own .venv (since v0.8.2 Phase 5A the engine is its sibling, not inside it)
     make_managed_python(tmp_path, monkeypatch)  # this copy's uv-managed CPython the engine is built on
     make_engine_project(tmp_path)  # scripts/tts/engines/qwen3: the engine's uv project
     serve_tiny_wheels(monkeypatch)
     return tmp_path
-
-
-#: ``msvcrt.locking`` modes (the values Windows' own module has); production uses only these two.
-MSVCRT_LK_UNLCK, MSVCRT_LK_NBLCK = 0, 2
-
-
-def windows_file_locks_on_this_host(monkeypatch) -> None:
-    """The sandbox answers Windows, so production's file locks (``qwen3_runtime.FileLock``, ``engine_lease.FileLock``,
-    ``optional_setup_health.lock_held``) take their Windows branch: ``msvcrt.locking`` on byte 0 of an open handle.
-
-    On Windows that is the real ``msvcrt``, untouched (its native contention is proved by the Windows controls). Any
-    other host has no ``msvcrt`` -- the Windows branch was unreachable there, so every sandboxed install, busy check and
-    repair stopped at ``import msvcrt`` instead of reaching what it tests. Off Windows the sandbox therefore supplies an
-    ``msvcrt`` whose ``locking`` takes this host's own exclusive, non-blocking ``flock`` on the same descriptor: a real
-    operating-system lock with the semantics that branch relies on (one holder per open handle, even inside one process;
-    ``LK_NBLCK`` raises ``OSError`` while another handle holds it; released when the handle closes). Only byte 0, one
-    byte, in the two modes production uses, is accepted; anything else fails the test rather than being emulated."""
-    if os.name == "nt":
-        return
-    import fcntl
-
-    def locking(fd: int, mode: int, nbytes: int) -> None:
-        position = os.lseek(fd, 0, os.SEEK_CUR)
-        assert (position, nbytes) == (0, 1), f"msvcrt.locking at byte {position} for {nbytes} bytes: not production's"
-        if mode == MSVCRT_LK_NBLCK:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)  # BlockingIOError (an OSError) while another handle holds it
-        elif mode == MSVCRT_LK_UNLCK:
-            fcntl.flock(fd, fcntl.LOCK_UN)
-        else:
-            raise AssertionError(f"msvcrt.locking mode {mode} is not one production uses")
-
-    msvcrt = types.ModuleType("msvcrt", "Host-backed stand-in for Windows' msvcrt.locking (test_qwen3_runtime).")
-    msvcrt.LK_UNLCK, msvcrt.LK_NBLCK, msvcrt.locking = MSVCRT_LK_UNLCK, MSVCRT_LK_NBLCK, locking
-    monkeypatch.setitem(sys.modules, "msvcrt", msvcrt)
-
-
-#: The platform this suite runs on, read at import, before any sandbox answers Windows.
-HOST_PLATFORM = sys.platform
-
-
-def machine_guard_as_on_this_host(monkeypatch) -> None:
-    """``rt.MachineGuard`` is a ``Global\\`` named kernel mutex, made through kernel32 (``ctypes.WinDLL``): one model
-    operation per computer, a Windows-only mechanism. Inside the sandbox's Windows answer a host without kernel32 failed
-    at ``ctypes.WinDLL`` wherever an install proved its engine under the guard. Off Windows the guard's ``acquire`` is
-    therefore answered as production answers on this host (``scope`` ``"none"``: there is no machine-wide guard here),
-    unless the test has steered the guard's own seam (``MachineGuard._kernel32``, as the tests below do): then its
-    Windows branch runs against that stand-in kernel, exactly as before. The real mutex is proved natively on Windows.
-    A sandboxed test that refuses the guard patches ``acquire`` over this one. On Windows nothing changes."""
-    if os.name == "nt":
-        return
-    acquire = rt.MachineGuard.acquire
-    native_kernel32 = rt.MachineGuard.__dict__["_kernel32"]
-
-    def on_this_host(self) -> bool:
-        if rt.MachineGuard.__dict__.get("_kernel32") is not native_kernel32:
-            return acquire(self)  # steered: the Windows branch, against the test's own kernel
-        with pytest.MonkeyPatch.context() as host:
-            host.setattr(sys, "platform", HOST_PLATFORM)
-            return acquire(self)
-
-    monkeypatch.setattr(rt.MachineGuard, "acquire", on_this_host)
 
 
 #: v0.7.0: the engine's packages are exact wheels fetched one by one, then installed offline. In the sandbox they are
@@ -345,13 +287,13 @@ def test_the_tracked_manifest_pins_two_models_by_immutable_revision_and_hash():
 
 
 def test_real_manifest_sizes_match_what_the_owner_is_told():
-    assert rt.format_bytes(rt.model_spec("customvoice").total_bytes) == "4.5 GB"
-    assert rt.format_bytes(rt.model_spec("base").total_bytes) == "4.5 GB"
+    assert runtime_support.format_bytes(rt.model_spec("customvoice").total_bytes) == "4.5 GB"
+    assert runtime_support.format_bytes(rt.model_spec("base").total_bytes) == "4.5 GB"
     # the speech tokenizer and tokenizer files are byte-identical in both models, so "Install Both" downloads them once
     assert rt.shared_file_bytes() == 686_752_126
     both = rt.model_spec("customvoice").total_bytes + rt.model_spec("base").total_bytes - rt.shared_file_bytes()
-    assert rt.format_bytes(both) == "8.4 GB"
-    assert rt.format_bytes(rt.environment_download_bytes()) == "3.1 GB"
+    assert runtime_support.format_bytes(both) == "8.4 GB"
+    assert runtime_support.format_bytes(rt.environment_download_bytes()) == "3.1 GB"
 
 
 def test_exactly_eight_voices_with_the_owners_labels_and_model_split():
@@ -477,7 +419,7 @@ def test_environment_ready_only_with_interpreter_a_live_base_python_a_probe_and_
 def test_model_states_are_distinct_sentences_with_one_next_step(sandbox):
     ok, reason = rt.model_status("customvoice")
     assert not ok and "is not installed" in reason
-    assert f"({rt.format_bytes(rt.model_spec('customvoice').total_bytes)})" in reason  # the size is stated up front
+    assert f"({runtime_support.format_bytes(rt.model_spec('customvoice').total_bytes)})" in reason  # the size is stated up front
     assert "Install / repair Qwen3 voices" in reason and "nothing is downloaded until you ask" in reason
 
     directory = install_model(sandbox, "customvoice", marker=False)
@@ -515,7 +457,7 @@ def test_full_verification_catches_same_size_corruption_that_the_cheap_check_can
 
 def test_the_cheap_status_never_hashes(sandbox, monkeypatch):
     install_model(sandbox, "customvoice")
-    monkeypatch.setattr(rt, "sha256_file", lambda *a, **k: pytest.fail("status must not hash model files"))
+    monkeypatch.setattr(runtime_support, "sha256_file", lambda *a, **k: pytest.fail("status must not hash model files"))
     assert rt.model_status("customvoice") == (True, "ok")
 
 
@@ -544,40 +486,11 @@ def test_non_windows_platforms_are_not_yet_available_whatever_is_installed(sandb
 def test_hardware_summary_is_explicit_about_gpu_cpu_and_the_single_tested_machine(sandbox, monkeypatch):
     assert "No NVIDIA GPU" in rt.hardware_summary() and "Ryzen 7 9800X3D" in rt.hardware_summary()
     assert "much slower" in rt.hardware_summary()
-    rt._GPU_CACHE.clear()
-    monkeypatch.setattr(rt, "gpu_probe", lambda: rt.GpuInfo("NVIDIA GeForce RTX 5070", 12227))
+    runtime_support._GPU_CACHE.clear()
+    monkeypatch.setattr(runtime_support, "gpu_probe", lambda: runtime_support.GpuInfo("NVIDIA GeForce RTX 5070", 12227))
     text = rt.hardware_summary()
     assert "RTX 5070, 12 GB" in text and "Speed depends on the computer" in text and "1.4 to 1.9" in text
     assert "guarantee" not in text.lower()
-
-
-def test_gpu_detection_asks_the_driver_once_and_treats_a_failure_as_no_gpu(sandbox, monkeypatch):
-    calls = []
-    monkeypatch.setattr(rt, "gpu_probe", lambda: calls.append(1) or rt.GpuInfo("X", 1024))
-    rt._GPU_CACHE.clear()
-    assert rt.detect_gpu() == rt.detect_gpu() == rt.GpuInfo("X", 1024) and len(calls) == 1
-
-    class Boom:
-        returncode = 9
-        stdout = ""
-
-    monkeypatch.setattr("shared.subprocess_utils.run", lambda *a, **k: Boom())
-    assert rt._query_nvidia_smi() is None
-
-    def missing(*a, **k):
-        raise FileNotFoundError("nvidia-smi")
-
-    monkeypatch.setattr("shared.subprocess_utils.run", missing)
-    assert rt._query_nvidia_smi() is None
-
-
-def test_nvidia_smi_output_is_parsed(monkeypatch):
-    class Ok:
-        returncode = 0
-        stdout = "NVIDIA GeForce RTX 5070, 12227\n"
-
-    monkeypatch.setattr("shared.subprocess_utils.run", lambda *a, **k: Ok())
-    assert rt._query_nvidia_smi() == rt.GpuInfo("NVIDIA GeForce RTX 5070", 12227)
 
 
 # --------------------------------------------------------------------------- #
@@ -813,16 +726,7 @@ def test_every_name_in_the_real_manifest_passes_the_same_validation():
     for key in rt.MODEL_KEYS:
         spec = rt.model_spec(key)
         for name in spec.files:
-            assert rt.check_relative_name(name) == name
-
-
-def make_junction(link: Path, target: Path) -> None:
-    import subprocess
-
-    link.parent.mkdir(parents=True, exist_ok=True)  # e.g. .venv/engines above the canonical engine; never the link itself
-    result = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True, text=True)
-    if result.returncode != 0:
-        pytest.skip(f"cannot create a junction here: {result.stdout} {result.stderr}")
+            assert runtime_support.check_relative_name(name) == name
 
 
 windows_only = pytest.mark.skipif(sys.platform != "win32", reason="junctions are a Windows mechanism")
@@ -899,88 +803,6 @@ def test_an_environment_that_resolves_outside_the_repository_is_refused(sandbox,
 
 
 # ---- the operating-system lock -------------------------------------------------------------------------------------
-HOLDER = r"""
-import sys, time
-from pathlib import Path
-sys.path.insert(0, sys.argv[1])
-from tts import qwen3_runtime as rt
-lock = rt.FileLock(Path(sys.argv[2]))
-assert lock.acquire()
-print("held", flush=True)
-time.sleep(120)
-"""
-
-
-def hold_in_another_process(path: Path):
-    """Another process holding the lock. Started through the job-object spawner, so killing it kills the whole tree
-    (a Windows venv python is a launcher with a child, and the CHILD is what holds the lock).
-
-    The holder is a real process of this host, so it is started -- and :func:`stop_holder` ends it -- by this host's own
-    containment, whatever a sandbox answers for product policy: a Windows Job Object on Windows (unchanged), and on any
-    other host an owned process group whose start time is recorded. Inside the sandbox's Windows answer a Mac reached
-    the Job Object branch and failed at ``ctypes.WinDLL`` before any lock was held. The lock itself is not answered: the
-    holder takes this host's real lock in its own process, and the caller's refusal and the lock's release after the
-    holder is killed are decided by the operating system."""
-    from tts import qwen3_process as qp
-
-    import subprocess
-
-    with _as_this_host_contains_processes():
-        proc = qp.spawn([sys.executable, "-c", HOLDER, str(Path(rt.__file__).resolve().parents[1]), str(path)],
-                        stdout=subprocess.PIPE, text=True)
-    assert proc.stdout.readline().strip() == "held"
-    return proc
-
-
-@contextlib.contextmanager
-def _as_this_host_contains_processes():
-    """The real platform for process containment (spawn, kill, release); no change when nothing is simulated."""
-    with pytest.MonkeyPatch.context() as host:
-        host.setattr(sys, "platform", HOST_PLATFORM)
-        yield
-
-
-def stop_holder(proc, path: Path | None = None) -> None:
-    """Kill the holder's whole tree. With ``path``, also wait (bounded) until the operating system has freed its lock:
-    the kernel closes a dead process's handles a moment after the tree is torn down, so a check made in the same
-    instant can race it. The tests' own assertions still decide whether the lock really became free."""
-    import time
-
-    from tts import qwen3_process as qp
-
-    with _as_this_host_contains_processes():  # ended by the containment that started it (hold_in_another_process)
-        qp.kill_tree(proc)
-        qp.release(proc)
-    if path is not None:
-        deadline = time.monotonic() + 10
-        while time.monotonic() < deadline:
-            probe = rt.FileLock(path)
-            if probe.acquire():
-                probe.release()
-                return
-            time.sleep(0.05)
-
-
-def test_the_file_lock_excludes_every_other_holder_and_frees_on_release(tmp_path):
-    a, b = rt.FileLock(tmp_path / "x.lock"), rt.FileLock(tmp_path / "x.lock")
-    assert a.acquire() and a.held and a.acquire()  # re-acquiring your own is a no-op
-    assert b.acquire() is False and not b.held
-    a.release()
-    a.release()  # idempotent
-    assert b.acquire() is True
-    b.release()
-
-
-def test_a_lock_held_by_another_process_blocks_us_and_dies_with_that_process(tmp_path):
-    path = tmp_path / "other.lock"
-    holder = hold_in_another_process(path)
-    try:
-        assert rt.FileLock(path).acquire() is False
-    finally:
-        stop_holder(holder, path)
-    mine = rt.FileLock(path)
-    assert mine.acquire() is True, "the operating system freed the lock when the holder died: nothing is ever stale"
-    mine.release()
 
 
 def test_the_inference_lease_is_exclusive_and_released_even_when_the_work_fails(sandbox):
@@ -1008,6 +830,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from tts import qwen3_runtime as rt
+from tts import runtime_support
 root, name, mode = Path(sys.argv[2]), sys.argv[3], sys.argv[4]
 rt.runtime_dir = lambda: root          # a separate installation of the app
 rt.MACHINE_GUARD_NAME = name
@@ -1029,15 +852,15 @@ if mode == "hold":
 def _guard_child(root: Path, name: str, mode: str):
     import subprocess
 
-    from tts import qwen3_process as qp
+    from shared import process_containment
 
-    return qp.spawn([sys.executable, "-c", GUARD_CHILD, str(Path(rt.__file__).resolve().parents[1]), str(root), name,
+    return process_containment.spawn([sys.executable, "-c", GUARD_CHILD, str(Path(rt.__file__).resolve().parents[1]), str(root), name,
                      mode], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
 
 def _try_from_another_installation(root: Path, name: str) -> str:
     """'held' or 'busy': what a second copy of the app gets right now (it exits at once either way)."""
-    from tts import qwen3_process as qp
+    from shared import process_containment
 
     proc = _guard_child(root, name, "probe")
     try:
@@ -1045,8 +868,8 @@ def _try_from_another_installation(root: Path, name: str) -> str:
         proc.wait(timeout=60)
         return answer
     finally:
-        qp.kill_tree(proc)
-        qp.release(proc)
+        process_containment.kill_tree(proc)
+        process_containment.release(proc)
 
 
 @pytest.fixture
@@ -1066,17 +889,9 @@ def test_the_production_guard_has_one_fixed_versioned_name():
     assert importlib.import_module("tts.qwen3_runtime") is rt
 
 
-def test_per_installation_file_locks_alone_never_contended_across_copies(tmp_path):
-    """The audit's reproduction, kept as a fact about FileLock: different roots, different files, no contention."""
-    a, b = rt.FileLock(tmp_path / "copy-a" / "inference.lock"), rt.FileLock(tmp_path / "copy-b" / "inference.lock")
-    assert a.acquire() and b.acquire()
-    a.release()
-    b.release()
-
-
 @windows_only
 def test_two_installations_contend_and_a_normal_release_frees_the_guard(tmp_path, guard_name):
-    from tts import qwen3_process as qp
+    from shared import process_containment
 
     holder = _guard_child(tmp_path / "copy-a", guard_name, "hold")
     try:
@@ -1088,21 +903,21 @@ def test_two_installations_contend_and_a_normal_release_frees_the_guard(tmp_path
         assert holder.stdout.readline().strip() == "released"
         assert _try_from_another_installation(tmp_path / "copy-b", guard_name) == "held"
     finally:
-        qp.kill_tree(holder)
-        qp.release(holder)
+        process_containment.kill_tree(holder)
+        process_containment.release(holder)
 
 
 @windows_only
 def test_a_copy_that_dies_holding_the_guard_never_strands_it(tmp_path, guard_name):
     import time
 
-    from tts import qwen3_process as qp
+    from shared import process_containment
 
     holder = _guard_child(tmp_path / "copy-a", guard_name, "hold")
     assert holder.stdout.readline().strip() == "held"
     assert _try_from_another_installation(tmp_path / "copy-b", guard_name) == "busy"
-    qp.kill_tree(holder)  # abrupt termination, no release
-    qp.release(holder)
+    process_containment.kill_tree(holder)  # abrupt termination, no release
+    process_containment.release(holder)
     deadline, answer = time.monotonic() + 10, "busy"
     while answer == "busy" and time.monotonic() < deadline:  # the kernel closes a dead process's handles a moment later
         answer = _try_from_another_installation(tmp_path / "copy-b", guard_name)
@@ -1115,7 +930,7 @@ def test_an_exception_inside_the_lease_releases_both_locks(sandbox, tmp_path, gu
         with rt.inference_lease():
             raise RuntimeError("the conversion failed")
     assert _try_from_another_installation(tmp_path / "copy-b", guard_name) == "held"
-    lock = rt.FileLock(rt.inference_lock_path())
+    lock = runtime_support.FileLock(rt.inference_lock_path())
     assert lock.acquire()
     lock.release()
 
@@ -1144,7 +959,7 @@ def test_a_busy_guard_refuses_at_once_and_gives_back_the_local_lock(sandbox, gua
         with pytest.raises(rt.Qwen3Unavailable, match="Another copy of this app"):
             rt.inference_lease().__enter__()
         assert time.monotonic() - started < 5, "the guard must never wait"
-        lock = rt.FileLock(rt.inference_lock_path())
+        lock = runtime_support.FileLock(rt.inference_lock_path())
         assert lock.acquire(), "the installation lock taken on the way was given back"
         lock.release()
     finally:
@@ -1154,80 +969,16 @@ def test_a_busy_guard_refuses_at_once_and_gives_back_the_local_lock(sandbox, gua
         pass
 
 
-@windows_only
-def test_the_guard_is_machine_scoped_and_released_idempotently(guard_name):
-    guard = rt.MachineGuard()
-    assert guard.acquire() and guard.held
-    assert guard.scope == "machine"
-    assert guard.acquire(), "re-acquiring your own is a no-op"
-    guard.release()
-    guard.release()
-    assert not guard.held
-
-
-def test_off_windows_the_guard_is_an_honest_no_op(monkeypatch, guard_name):
-    monkeypatch.setattr(rt.sys, "platform", "darwin")
-    guard = rt.MachineGuard()
-    assert guard.acquire() and guard.scope == "none"
-    guard.release()
-    assert guard.scope is None
-
-
 # --------------------------------------------------------------------------- #
 # Machine-wide protection fails closed (v0.6.7 closure review, ACT67-CLR-002)
 #
 # A Local\ mutex only covers one Windows logon session, so substituting it for a Global\ one that could not be made would
 # silently drop the one-operation-per-computer guarantee. The guard must refuse instead, and say which thing happened.
 # --------------------------------------------------------------------------- #
-class _FakeKernel:
-    """Just enough of kernel32 to steer MachineGuard.acquire() down one branch; records every name it is asked for."""
-
-    HANDLE = 0xBEEF
-
-    def __init__(self, *, create_error=None, wait=0x0):
-        self.create_error, self.wait = create_error, wait
-        self.names: list[str] = []
-        self.closed: list = []
-        self.released: list = []
-        self.error = 0
-
-    def CreateMutexW(self, security, owner, name):  # noqa: N802 - mirrors the Win32 name
-        self.names.append(name)
-        if self.create_error is not None:
-            self.error = self.create_error
-            return None
-        return self.HANDLE
-
-    def WaitForSingleObject(self, handle, ms):  # noqa: N802
-        return self.wait
-
-    def ReleaseMutex(self, handle):  # noqa: N802
-        self.released.append(handle)
-
-    def CloseHandle(self, handle):  # noqa: N802
-        self.closed.append(handle)
-
-
-def _steer_guard(monkeypatch, kernel: _FakeKernel) -> None:
-    import types
-
-    ctypes_like = types.SimpleNamespace(get_last_error=lambda: kernel.error)
-    monkeypatch.setattr(rt.MachineGuard, "_kernel32", staticmethod(lambda: (kernel, ctypes_like)))
-    monkeypatch.setattr(rt.sys, "platform", "win32")
-
-
-def test_a_global_creation_failure_refuses_and_never_tries_a_local_mutex(monkeypatch, guard_name):
-    kernel = _FakeKernel(create_error=6)  # ERROR_INVALID_HANDLE: the name is taken by a different kind of object
-    _steer_guard(monkeypatch, kernel)
-    guard = rt.MachineGuard()
-    with pytest.raises(rt.Qwen3Unavailable, match=r"(?s)could not create.*error 6"):
-        guard.acquire()
-    assert kernel.names == ["Global\\" + guard_name], "exactly one attempt, in the machine-wide namespace"
-    assert not guard.held and guard.scope is None
 
 
 def test_access_denied_refuses_without_claiming_another_user_is_busy(monkeypatch, guard_name):
-    kernel = _FakeKernel(create_error=rt._ERROR_ACCESS_DENIED)
+    kernel = _FakeKernel(create_error=runtime_support._ERROR_ACCESS_DENIED)
     _steer_guard(monkeypatch, kernel)
     guard = rt.MachineGuard()
     assert guard.acquire() is False
@@ -1237,16 +988,6 @@ def test_access_denied_refuses_without_claiming_another_user_is_busy(monkeypatch
     assert message != rt.MACHINE_BUSY_MESSAGE
     assert "permission" in message and "not started" in message
     assert "is running a Qwen3" not in message, "it was not shown that anyone is running anything"
-
-
-def test_a_failed_wait_is_a_failure_not_busy(monkeypatch, guard_name):
-    kernel = _FakeKernel(wait=0xFFFFFFFF)  # WAIT_FAILED
-    kernel.error = 87
-    _steer_guard(monkeypatch, kernel)
-    guard = rt.MachineGuard()
-    with pytest.raises(rt.Qwen3Unavailable, match="error 87"):
-        guard.acquire()
-    assert kernel.closed == [kernel.HANDLE] and not guard.held
 
 
 def test_a_genuinely_held_guard_is_busy_and_says_so(monkeypatch, guard_name):
@@ -1261,7 +1002,7 @@ def test_a_genuinely_held_guard_is_busy_and_says_so(monkeypatch, guard_name):
 @pytest.mark.parametrize("scenario", ["access_denied", "creation_failed"])
 def test_the_lease_refuses_without_the_machine_guard_and_gives_back_the_local_lock(
         sandbox, monkeypatch, guard_name, scenario):
-    error = rt._ERROR_ACCESS_DENIED if scenario == "access_denied" else 6
+    error = runtime_support._ERROR_ACCESS_DENIED if scenario == "access_denied" else 6
     _steer_guard(monkeypatch, _FakeKernel(create_error=error))
     with pytest.raises(rt.Qwen3Unavailable) as raised:
         rt.inference_lease().__enter__()
@@ -1270,34 +1011,6 @@ def test_the_lease_refuses_without_the_machine_guard_and_gives_back_the_local_lo
     else:
         assert "could not create" in str(raised.value)
     assert str(raised.value) != rt.MACHINE_BUSY_MESSAGE
-    lock = rt.FileLock(rt.inference_lock_path())
+    lock = runtime_support.FileLock(rt.inference_lock_path())
     assert lock.acquire(), "the installation lock taken on the way was given back"
     lock.release()
-
-
-@windows_only
-def test_a_real_kernel_name_collision_refuses_instead_of_falling_back_to_local(guard_name):
-    """The audit's own reproduction: an Event already owns the Global name, so CreateMutexW fails with
-    ERROR_INVALID_HANDLE. The old guard then took a Local mutex and reported success."""
-    import ctypes
-    from ctypes import wintypes
-
-    k = ctypes.WinDLL("kernel32", use_last_error=True)
-    k.CreateEventW.argtypes = (ctypes.c_void_p, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR)
-    k.CreateEventW.restype = wintypes.HANDLE
-    k.OpenMutexW.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR)
-    k.OpenMutexW.restype = wintypes.HANDLE
-    k.CloseHandle.argtypes = (wintypes.HANDLE,)
-    event = k.CreateEventW(None, True, False, "Global\\" + guard_name)
-    assert event, "the audit-only Event could not be created"
-    try:
-        guard = rt.MachineGuard()
-        with pytest.raises(rt.Qwen3Unavailable, match="could not create"):
-            guard.acquire()
-        assert not guard.held
-        probe = k.OpenMutexW(0x00100000, False, "Local\\" + guard_name)  # SYNCHRONIZE
-        if probe:
-            k.CloseHandle(probe)
-        assert not probe, "no session-scoped mutex was left behind"
-    finally:
-        k.CloseHandle(event)

@@ -41,7 +41,7 @@ def hub(tmp_path, monkeypatch):
     """Tiny pinned sets under a temporary hub; no network reachable while the status is asked."""
     root = tmp_path / "hub"
     # The cache is vouched for only inside the app's own folder (no link on the way), so that folder is this one.
-    monkeypatch.setattr(assets.rt, "repo_root", lambda: tmp_path)
+    monkeypatch.setattr(assets.runtime_support, "repo_root", lambda: tmp_path)
     monkeypatch.setattr(assets, "hf_hub_root", lambda: root)
     monkeypatch.setattr(assets, "record_dir", lambda: tmp_path / "verified")
     kokoro_names = assets.KOKORO_MODEL_NAMES + (assets.kokoro_voice_name(KOKORO_VOICE),)

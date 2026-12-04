@@ -1660,7 +1660,10 @@ def test_every_tool_and_the_qwen3_worker_still_ship(archives, os_name):
                      "scripts/tts/omnivoice_manifest.json", "scripts/tts/voice_registry.py",
                      "scripts/shared/bootstrap.py", "scripts/shared/bootstrap_host.ps1",
                      "scripts/shared/bootstrap_host_fallback.cmd", "scripts/shared/bootstrap_host_macos.sh",
-                     "scripts/shared/python-downloads.json"):
+                     "scripts/shared/python-downloads.json",
+                     # v0.9.0 P01-B: the shared local-engine support every local engine and the setup run on
+                     "scripts/shared/process_containment.py", "scripts/tts/runtime_support.py",
+                     "scripts/tts/setup_support.py", "scripts/tts/local_synthesis.py"):
         assert required in members, required
     assert any(m.startswith("scripts/tts/speech/data/") for m in members)
 

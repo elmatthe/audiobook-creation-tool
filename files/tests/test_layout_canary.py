@@ -57,13 +57,14 @@ def git_lines(*args: str) -> list[str]:
 def derived_roots() -> dict[str, Path]:
     from shared import bootstrap, cleanup_state, cleanup_worker, ffmpeg_health, ffmpeg_portable, paths, release
     from tts import chatterbox_synth, qwen3_runtime
+    from tts import runtime_support
 
     verify = gate_locator.load_gate("act_verify_canary")
     return {
         "shared.paths": paths.REPO_ROOT, "shared.bootstrap": bootstrap.REPO_ROOT,
         "shared.ffmpeg_health": ffmpeg_health.REPO_ROOT, "shared.ffmpeg_portable": ffmpeg_portable.REPO_ROOT,
         "shared.release": release.REPO_ROOT, "shared.cleanup_state": cleanup_state.default_repo_root(),
-        "shared.cleanup_worker": cleanup_worker.repository_root(), "tts.qwen3_runtime": qwen3_runtime.repo_root(),
+        "shared.cleanup_worker": cleanup_worker.repository_root(), "tts.qwen3_runtime": runtime_support.repo_root(),
         "tts.chatterbox_synth": chatterbox_synth._repo_root(), "verify": verify.REPO_ROOT,
     }
 
@@ -76,9 +77,10 @@ def test_every_module_that_derives_the_repository_root_lands_on_the_same_folder(
 def test_the_fallback_root_of_the_two_engine_modules_is_the_same_folder(monkeypatch):
     """Both search the parents for a folder holding ``scripts`` and ``files``; only the fallback is depth-dependent."""
     from tts import chatterbox_synth, qwen3_runtime
+    from tts import runtime_support
 
     monkeypatch.setattr(Path, "is_dir", lambda self: False)  # the search finds nothing, so the fallback answers
-    assert Path(qwen3_runtime.repo_root()).resolve() == REPO_ROOT.resolve()
+    assert Path(runtime_support.repo_root()).resolve() == REPO_ROOT.resolve()
     assert Path(chatterbox_synth._repo_root()).resolve() == REPO_ROOT.resolve()
 
 

@@ -126,7 +126,7 @@ def install_network_guard(log: list) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# The engine lock (the same OS-owned protocol as tts.qwen3_runtime.FileLock)
+# The engine lock (the same OS-owned protocol as tts.runtime_support.FileLock)
 # --------------------------------------------------------------------------- #
 def claim_engine(job: dict) -> Optional[str]:
     """Take this run's engine lock and keep it until :func:`release_engine` or the process ends; the reason not, or None."""

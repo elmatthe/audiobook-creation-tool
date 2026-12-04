@@ -37,6 +37,8 @@ from typing import Callable, Optional
 
 from tts import qwen3_runtime as rt
 from tts import qwen3_setup as su
+from tts import runtime_support
+from tts import setup_support
 
 DRAFT_SOURCE = "Whisper small.en draft, made on this computer"
 APPROVED_BY = "the user, in the app (listened to the recording)"
@@ -69,9 +71,9 @@ def read_store(path: Optional[Path] = None) -> dict:
     except FileNotFoundError:
         return {}
     except (OSError, ValueError) as exc:
-        raise su.SetupError(f"The transcripts file could not be read ({exc}); it was not changed.") from exc
+        raise setup_support.SetupError(f"The transcripts file could not be read ({exc}); it was not changed.") from exc
     if not isinstance(data, dict):
-        raise su.SetupError("The transcripts file is not in the expected shape; it was not changed.")
+        raise setup_support.SetupError("The transcripts file is not in the expected shape; it was not changed.")
     return data
 
 
@@ -83,15 +85,15 @@ SAVE_FAILED = ("The approval could not be saved: the transcripts file {name} cou
 
 
 def require_developer_mode() -> None:
-    """Refuse a developer-only step in normal mode, as the :class:`qwen3_setup.SetupError` every caller already reports."""
+    """Refuse a developer-only step in normal mode, as the :class:`setup_support.SetupError` every caller already reports."""
     try:
         rt.require_developer_mode()
     except rt.DeveloperModeRequired as exc:
-        raise su.SetupError(str(exc)) from None
+        raise setup_support.SetupError(str(exc)) from None
 
 
 def write_store(data: dict, path: Optional[Path] = None) -> None:
-    """Replace the store atomically. Any filesystem failure becomes a :class:`qwen3_setup.SetupError` (audit ACT67-AUD-007):
+    """Replace the store atomically. Any filesystem failure becomes a :class:`setup_support.SetupError` (audit ACT67-AUD-007):
     it used to escape as a raw OSError into the Tk callback, and the user saw nothing at all. Developer mode only."""
     require_developer_mode()
     path = Path(path or store_path())
@@ -100,14 +102,14 @@ def write_store(data: dict, path: Optional[Path] = None) -> None:
         rt.atomic_write_json(path, data)
     except (OSError, rt.Qwen3Unavailable) as exc:
         reason = getattr(exc, "strerror", None) or str(exc) or type(exc).__name__
-        raise su.SetupError(SAVE_FAILED.format(name=path.name, reason=reason)) from exc
+        raise setup_support.SetupError(SAVE_FAILED.format(name=path.name, reason=reason)) from exc
 
 
 def rows(path: Optional[Path] = None) -> list[Row]:
     """The six clones and where each one's transcript stands. Never raises for a bad file: it reads as missing."""
     try:
         data = read_store(path)
-    except su.SetupError:
+    except setup_support.SetupError:
         data = {}
     out = []
     for voice in clone_voices():
@@ -137,25 +139,25 @@ def recognizer_size() -> int:
 
 
 def install_recognizer(*, progress=su._noop_progress, cancel_check=None, opener=None, seed_dirs=(),
-                       disk_free: Callable[[Path], int] = su.free_bytes) -> su.SetupResult:
+                       disk_free: Callable[[Path], int] = setup_support.free_bytes) -> su.SetupResult:
     """Download and verify the pinned speech recognizer (only when the user has asked and confirmed). Developer mode only."""
     try:
         require_developer_mode()
         su.refuse_if_unsupported()
         if rt.transcriber_status()[0]:
             return su.SetupResult(True, "The speech recognizer is already installed.")
-        needed = recognizer_size() + su.DISK_MARGIN_BYTES
-        if disk_free(rt.repo_root()) < needed:
+        needed = recognizer_size() + setup_support.DISK_MARGIN_BYTES
+        if disk_free(runtime_support.repo_root()) < needed:
             return su.SetupResult(False, f"Not enough free disk space: the speech recognizer needs about "
-                                         f"{rt.format_bytes(needed)}. Nothing was downloaded.")
-        with su.InstallLock():
+                                         f"{runtime_support.format_bytes(needed)}. Nothing was downloaded.")
+        with setup_support.InstallLock():
             su.install_model(rt.TRANSCRIBER, progress=progress, cancel_check=cancel_check, opener=opener,
                              seed_dirs=seed_dirs)
         return su.SetupResult(True, "The speech recognizer is installed. Now press \"Create drafts\".")
-    except su.SetupCancelled:
+    except setup_support.SetupCancelled:
         return su.SetupResult(False, "Cancelled. What was downloaded is kept; press the button again to continue.",
                               cancelled=True)
-    except (su.SetupError, rt.Qwen3Unavailable) as exc:
+    except (setup_support.SetupError, rt.Qwen3Unavailable) as exc:
         return su.SetupResult(False, str(exc))
     except OSError as exc:
         return su.SetupResult(False, f"The download stopped because of a file or disk problem: {exc}")
@@ -207,8 +209,8 @@ def create_drafts(*, progress=su._noop_progress, cancel_check=None, run_worker=N
         for voice in todo:  # the worker reads a verified copy, never the repository path (the snapshot rule)
             copy = job_dir / f"{voice.reference_name}.wav"
             shutil.copyfile(rt.reference_path(voice), copy)
-            if rt.sha256_file(copy) != voice.reference_sha256:
-                raise su.SetupError(f"{voice.label}: the reference recording changed while it was being read.")
+            if runtime_support.sha256_file(copy) != voice.reference_sha256:
+                raise setup_support.SetupError(f"{voice.label}: the reference recording changed while it was being read.")
             items.append({"name": voice.reference_name, "wav": str(copy)})
         out_file = job_dir / "transcripts.json"
         job = {"schema": 1, "kind": "transcribe", "model_dir": str(rt.model_spec(rt.TRANSCRIBER).directory),
@@ -244,7 +246,7 @@ def create_drafts(*, progress=su._noop_progress, cancel_check=None, run_worker=N
         return su.SetupResult(True, message)
     except ConversionCancelled:
         return su.SetupResult(False, "Cancelled. No draft was saved.", cancelled=True)
-    except (su.SetupError, rt.Qwen3Unavailable, qwen3_synth.Qwen3Failed) as exc:
+    except (setup_support.SetupError, rt.Qwen3Unavailable, qwen3_synth.Qwen3Failed) as exc:
         return su.SetupResult(False, f"The drafts could not be made: {exc}")
     except OSError as exc:
         return su.SetupResult(False, f"The drafts could not be made because of a file problem: {exc}")
@@ -259,7 +261,7 @@ def approve(decisions: dict, *, path: Optional[Path] = None, today: Optional[str
     """Record the user's approval: ``decisions`` maps a clone's voice id to ``(text, listened)``.
 
     Each approval must say the user listened, carry 1-2000 characters of text, and be for the recording that is on disk now
-    (its SHA-256 is checked again). Anything else raises :class:`qwen3_setup.SetupError` and nothing is written. Returns the
+    (its SHA-256 is checked again). Anything else raises :class:`setup_support.SetupError` and nothing is written. Returns the
     labels approved. Developer mode only; approving never changes what narration uses (see :func:`select_for_narration`).
     """
     require_developer_mode()
@@ -270,15 +272,15 @@ def approve(decisions: dict, *, path: Optional[Path] = None, today: Optional[str
     for voice_id, (text, listened) in decisions.items():
         voice = by_id.get(voice_id)
         if voice is None:
-            raise su.SetupError(f"{voice_id!r} is not one of the six cloned voices.")
+            raise setup_support.SetupError(f"{voice_id!r} is not one of the six cloned voices.")
         if listened is not True:
-            raise su.SetupError(f"{voice.label}: tick \"I listened\" after listening to the whole recording first.")
+            raise setup_support.SetupError(f"{voice.label}: tick \"I listened\" after listening to the whole recording first.")
         clean = normalize(text)
         if not clean or len(clean) > rt.MAX_TRANSCRIPT_CHARS:
-            raise su.SetupError(f"{voice.label}: the transcript must be 1-{rt.MAX_TRANSCRIPT_CHARS} characters.")
+            raise setup_support.SetupError(f"{voice.label}: the transcript must be 1-{rt.MAX_TRANSCRIPT_CHARS} characters.")
         ok, reason = rt.reference_status(voice)
         if not ok:
-            raise su.SetupError(reason)
+            raise setup_support.SetupError(reason)
         data[voice.reference_name] = {"text": clean, "approved": True, "wav_sha256": voice.reference_sha256,
                                       "text_sha256": rt.transcript_sha256(clean), "approved_by": APPROVED_BY,
                                       "approved_on": stamp}
@@ -308,14 +310,14 @@ def _write_selection(voices: dict) -> None:
         rt.atomic_write_json(path, {"schema": rt.OVERRIDE_SCHEMA, "voices": voices})
     except (OSError, rt.Qwen3Unavailable) as exc:
         reason = getattr(exc, "strerror", None) or str(exc) or type(exc).__name__
-        raise su.SetupError(SELECTION_SAVE_FAILED.format(name=path.name, reason=reason)) from exc
+        raise setup_support.SetupError(SELECTION_SAVE_FAILED.format(name=path.name, reason=reason)) from exc
 
 
 def _current_selection() -> dict:
     try:
         return rt.read_override_selection()
     except rt.OverrideSelectionError:
-        raise su.SetupError("The developer transcript selection file is damaged. Press \"Use the shipped texts\" to clear "
+        raise setup_support.SetupError("The developer transcript selection file is damaged. Press \"Use the shipped texts\" to clear "
                             "it.") from None
 
 
@@ -335,7 +337,7 @@ def select_for_narration(voice_ids) -> list[str]:
 
     Each voice must be approved in the local store for the recording on disk now; the choice records the voice id, the
     recording's hash and the exact text's hash, so a later edit or re-recording refuses that clone instead of using
-    something nobody selected. Anything else raises :class:`qwen3_setup.SetupError` and nothing is written. Returns the
+    something nobody selected. Anything else raises :class:`setup_support.SetupError` and nothing is written. Returns the
     labels selected. The shipped bundle is not changed.
     """
     require_developer_mode()
@@ -345,21 +347,21 @@ def select_for_narration(voice_ids) -> list[str]:
     for voice_id in voice_ids:
         voice = by_id.get(voice_id)
         if voice is None:
-            raise su.SetupError(f"{voice_id!r} is not one of the six cloned voices.")
+            raise setup_support.SetupError(f"{voice_id!r} is not one of the six cloned voices.")
         entry = data.get(voice.reference_name)
         text = entry.get("text") if isinstance(entry, dict) else None
         if not isinstance(entry, dict) or entry.get("approved") is not True or not isinstance(text, str) \
                 or entry.get("wav_sha256") != voice.reference_sha256:
-            raise su.SetupError(f"{voice.label}: approve its transcript for the current recording first.")
+            raise setup_support.SetupError(f"{voice.label}: approve its transcript for the current recording first.")
         if rt._bundle_text_problem(text):
-            raise su.SetupError(f"{voice.label}: the approved transcript cannot be used ({rt._bundle_text_problem(text)}).")
+            raise setup_support.SetupError(f"{voice.label}: the approved transcript cannot be used ({rt._bundle_text_problem(text)}).")
         ok, reason = rt.reference_status(voice)
         if not ok:
-            raise su.SetupError(reason)
+            raise setup_support.SetupError(reason)
         chosen[voice.voice_id] = {"reference_id": voice.reference_name, "wav_sha256": voice.reference_sha256,
                                   "text_sha256": rt.transcript_sha256(text)}
     if not chosen:
-        raise su.SetupError("Choose at least one approved voice.")
+        raise setup_support.SetupError("Choose at least one approved voice.")
     selection = _current_selection()
     selection.update(chosen)
     _write_selection(selection)

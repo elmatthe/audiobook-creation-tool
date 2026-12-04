@@ -28,6 +28,10 @@ Owner rulings it implements (``md-instructions/Decisions.md``, 2026-10-19, CP6):
 
 Nothing here downloads, installs or loads a model. That is ``qwen3_setup.py`` (explicit user action) and
 ``qwen3_synth.py`` (a conversion run).
+
+v0.9.0 P01-B: what every local engine shares (the repository root, ``FileLock``, the ``MachineGuard`` base, the GPU
+probe, hashing, link-safe paths, the PATH scrub, the setup lock's path) moved unchanged to ``tts/runtime_support.py``;
+this module keeps only Qwen3's own and calls that one. ``Qwen3Unavailable`` is its ``EngineUnavailable``.
 """
 
 from __future__ import annotations
@@ -43,6 +47,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from shared import record_access, venv_layout
+from tts import runtime_support
 
 # --------------------------------------------------------------------------- #
 # Identity of the eight voices
@@ -102,12 +107,12 @@ QWEN3_VOICES: tuple[Qwen3Voice, ...] = (
 _VOICE_BY_ID = {v.voice_id: v for v in QWEN3_VOICES}
 
 
-class Qwen3Unavailable(RuntimeError):
-    """The Qwen3 engine, a model, or a clone's reference/transcript is not usable right now.
-
-    Always carries a message fit to show a non-technical user. Raised instead of falling back to another voice,
-    another engine, another model or a transcript-free clone, so no substituted voice is ever produced.
-    """
+#: The engine, a model, or a clone's reference/transcript is not usable right now: always a message fit to show a
+#: non-technical user, raised instead of falling back to another voice, another engine, another model or a
+#: transcript-free clone, so no substituted voice is ever produced. Since v0.9.0 P01-B it IS the shared
+#: ``runtime_support.EngineUnavailable`` (the same class, not a copy), so every handler of either catches what the
+#: shared helpers raise exactly as before.
+Qwen3Unavailable = runtime_support.EngineUnavailable
 
 
 def get_voice(voice_id: str) -> Qwen3Voice:
@@ -121,17 +126,9 @@ def get_voice(voice_id: str) -> Qwen3Voice:
 # --------------------------------------------------------------------------- #
 # Locations — everything lives inside the repository tree (AI-WORKSPACE containment)
 # --------------------------------------------------------------------------- #
-def repo_root() -> Path:
-    """The folder containing both ``scripts/`` and ``files/``."""
-    for parent in Path(__file__).resolve().parents:
-        if (parent / "scripts").is_dir() and (parent / "files").is_dir():
-            return parent
-    return Path(__file__).resolve().parents[2]
-
-
 def runtime_dir() -> Path:
     """``files/runtime-data/qwen3/`` — gitignored scratch: state, cache, job folders, local transcripts."""
-    return repo_root() / "files" / "runtime-data" / "qwen3"
+    return runtime_support.repo_root() / "files" / "runtime-data" / "qwen3"
 
 
 def set_aside_dir() -> Path:
@@ -142,7 +139,7 @@ def set_aside_dir() -> Path:
 
 def parent_venv_dir() -> Path:
     """The application's own environment, ``.venv`` (which held the engine from v0.7.0 P04C to v0.8.1)."""
-    return repo_root() / ".venv"
+    return runtime_support.repo_root() / ".venv"
 
 
 #: The engine's key in the engine registry (``tts.engines.registry``) and ``shared.engine_env``.
@@ -152,27 +149,27 @@ ENGINE_KEY = "qwen3"
 def engine_venv_dir() -> Path:
     """``.venv-engines/qwen3`` (v0.8.2 Phase 5A, approved A1): where the engine is installed, always, by uv. An
     independent environment beside the app's ``.venv``, never inside it."""
-    return repo_root().joinpath(*venv_layout.ENGINE_QWEN3.split("/"))
+    return runtime_support.repo_root().joinpath(*venv_layout.ENGINE_QWEN3.split("/"))
 
 
 def project_dir() -> Path:
     """``scripts/tts/engines/qwen3``: the engine's dependency project (``pyproject.toml`` + ``uv.lock``)."""
     from tts.engines import registry
 
-    return repo_root().joinpath(*registry.QWEN3.project.split("/"))
+    return runtime_support.repo_root().joinpath(*registry.QWEN3.project.split("/"))
 
 
 def nested_venv_dir() -> Path:
     """``.venv/engines/qwen3``: where v0.7.0 P04C to v0.8.1 installed the engine (pip, inside the app's ``.venv``). Used
     while no newer engine is installed; never installed into by this version's installer. Once a new engine has passed
     its checks it is retired, whole, to ``files/runtime-data/qwen3/set-aside/`` (kept for the owner to delete)."""
-    return repo_root().joinpath(*venv_layout.NESTED_QWEN3.split("/"))
+    return runtime_support.repo_root().joinpath(*venv_layout.NESTED_QWEN3.split("/"))
 
 
 def legacy_venv_dir() -> Path:
     """``.venv-qwen3``: where versions before v0.7.0 installed the engine. Used while it is the only one present; this
     app never installs into, rebuilds, moves or deletes it (removing it is the owner's decision)."""
-    return repo_root() / venv_layout.LEGACY_QWEN3
+    return runtime_support.repo_root() / venv_layout.LEGACY_QWEN3
 
 
 def earlier_venv_dir() -> Optional[Path]:
@@ -224,14 +221,6 @@ def is_nested(folder: Optional[Path] = None) -> bool:
     return venv_layout.same_path(venv_dir() if folder is None else folder, nested_venv_dir())
 
 
-def shown_path(folder: Path) -> str:
-    """*folder* relative to the app's folder, the way a person would type it (``.venv\\engines\\qwen3``)."""
-    try:
-        return str(Path(os.path.abspath(folder)).relative_to(Path(os.path.abspath(repo_root()))))
-    except ValueError:
-        return str(folder)
-
-
 def venv_python() -> Path:
     sub = ("Scripts", "python.exe") if sys.platform == "win32" else ("bin", "python")
     return venv_dir().joinpath(*sub)
@@ -244,12 +233,12 @@ def app_base_python() -> Path:
     An engine built earlier keeps running on whichever it was built from (transitional rule 2)."""
     from shared import app_python
 
-    return app_python.app_env_base(repo_root())
+    return app_python.app_env_base(runtime_support.repo_root())
 
 
 def models_root() -> Path:
     """``files/runtime-data/models/qwen3-tts/`` — a sibling of the Kokoro Hugging Face cache, never inside it."""
-    return repo_root() / "files" / "runtime-data" / "models" / "qwen3-tts"
+    return runtime_support.repo_root() / "files" / "runtime-data" / "models" / "qwen3-tts"
 
 
 def state_path() -> Path:
@@ -275,10 +264,6 @@ def tmp_root() -> Path:
 
 def inference_lock_path() -> Path:
     return runtime_dir() / "inference.lock"
-
-
-def setup_lock_path() -> Path:
-    return runtime_dir() / "setup.lock"
 
 
 def engine_lock_path() -> Path:
@@ -357,38 +342,12 @@ def reference_path(voice: Qwen3Voice) -> Path:
     """
     from tts.voice_registry import reference_recording_parts
 
-    return repo_root().joinpath(*reference_recording_parts("qwen3", voice.voice_id))
+    return runtime_support.repo_root().joinpath(*reference_recording_parts("qwen3", voice.voice_id))
 
 
 # --------------------------------------------------------------------------- #
 # Small helpers
 # --------------------------------------------------------------------------- #
-def sha256_file(path: Path, progress: Optional[Callable[[int], None]] = None) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        while block := handle.read(1 << 20):
-            digest.update(block)
-            if progress is not None:
-                progress(len(block))
-    return digest.hexdigest()
-
-
-def format_bytes(count: int) -> str:
-    """'4.5 GB' / '686 MB' — decimal units, the way download sizes are normally quoted."""
-    if count >= 10**9:
-        return f"{count / 10**9:.1f} GB"
-    if count >= 10**6:
-        return f"{count / 10**6:.0f} MB"
-    return f"{max(count, 0) / 10**3:.0f} KB"
-
-
-def refuse_link(folder: Path) -> None:
-    """Refuse a folder that is a link or junction: state, locks and job text must land where the app put them."""
-    if is_link(folder):
-        raise Qwen3Unavailable(f"The Qwen3 data folder {Path(folder).name!r} is a link to another folder; the app "
-                               "refuses to use it. Remove the link (not its target).")
-
-
 def ensure_runtime_dir(path: Path) -> Path:
     """Create a folder inside the Qwen3 runtime folder, proving neither it nor the runtime folder is a link.
 
@@ -405,19 +364,19 @@ def ensure_runtime_dir(path: Path) -> Path:
         chain.append(runtime_dir())
     for folder in chain:  # nothing is created behind a link that is already there...
         if folder.exists() or folder.is_symlink():
-            refuse_link(folder)
+            runtime_support.refuse_link(folder, what="Qwen3 data folder")
     path.mkdir(parents=True, exist_ok=True)
     for folder in chain:  # ...and what was created is checked again
-        refuse_link(folder)
+        runtime_support.refuse_link(folder, what="Qwen3 data folder")
     return path
 
 
 def atomic_write_text(path: Path, text: str) -> None:
     """Publish ``text`` at ``path`` through a fresh temporary file, so a planted link at ``path`` is replaced, not written."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    refuse_link(path.parent)
+    runtime_support.refuse_link(path.parent, what="Qwen3 data folder")
     tmp = path.with_name(path.name + ".tmp")
-    remove_entry(tmp)  # a leftover (or planted) link here must never be written through
+    runtime_support.remove_entry(tmp)  # a leftover (or planted) link here must never be written through
     try:
         with open(tmp, "x", encoding="utf-8") as handle:  # exclusive create: never opens an existing file or link
             handle.write(text)
@@ -494,31 +453,8 @@ def load_manifest() -> dict:
     return _MANIFEST_CACHE["data"]
 
 
-_SEGMENT = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._+-]*$")
-_WINDOWS_RESERVED = frozenset({"con", "prn", "aux", "nul", *(f"com{n}" for n in range(1, 10)),
-                               *(f"lpt{n}" for n in range(1, 10))})
-
-
-def check_relative_name(name: object, *, what: str = "file name") -> str:
-    """A manifest name that can only ever mean a plain relative path below its own folder.
-
-    Rejects (with the manifest named as the cause): non-strings, empty or oversized names, absolute paths, drive letters,
-    backslashes, ``.``/``..``/empty segments, anything outside a conservative character set, Windows device names
-    (``con``, ``nul``...), and segments ending in a dot or space (which Windows silently strips, aliasing another file).
-    """
-    if not isinstance(name, str) or not name or len(name) > 200:
-        raise Qwen3Unavailable(f"The Qwen3 model list is invalid: a {what} is missing or too long.")
-    if name.startswith("/") or "\\" in name or ":" in name:
-        raise Qwen3Unavailable(f"The Qwen3 model list is invalid: {what} {name!r} is not a plain relative path.")
-    for part in name.split("/"):
-        if part in ("", ".", "..") or not _SEGMENT.match(part) or part != part.rstrip(". ") \
-                or part.split(".")[0].lower() in _WINDOWS_RESERVED:
-            raise Qwen3Unavailable(f"The Qwen3 model list is invalid: {what} {name!r} is not allowed.")
-    return name
-
-
 def _validate_model_entry(key: str, raw: dict) -> None:
-    check_relative_name(raw.get("dir"), what="model folder")
+    runtime_support.check_relative_name(raw.get("dir"), what="model folder", listing="Qwen3 model list")
     if "/" in raw["dir"]:
         raise Qwen3Unavailable(f"The Qwen3 model list is invalid: model folder {raw['dir']!r} must be one folder name.")
     if not re.fullmatch(r"[0-9a-f]{40}", str(raw.get("revision", ""))):
@@ -528,7 +464,7 @@ def _validate_model_entry(key: str, raw: dict) -> None:
         raise Qwen3Unavailable("The Qwen3 model list is invalid: a model has no files.")
     seen: set[str] = set()
     for name, info in files.items():
-        check_relative_name(name)
+        runtime_support.check_relative_name(name, listing="Qwen3 model list")
         if name.lower() in seen:
             raise Qwen3Unavailable(f"The Qwen3 model list is invalid: {name!r} appears twice (names differ only by case).")
         seen.add(name.lower())
@@ -549,7 +485,7 @@ def model_spec(key: str) -> ModelSpec:
 def transcriber_status() -> tuple[bool, str]:
     """``(ok, reason)`` for the speech recognizer that drafts the clone transcripts. Cheap: never hashes or loads."""
     spec = model_spec(TRANSCRIBER)
-    size = format_bytes(spec.total_bytes)
+    size = runtime_support.format_bytes(spec.total_bytes)
     marker = marker_path(TRANSCRIBER)
     if not marker.is_file():
         if spec.directory.is_dir():
@@ -567,21 +503,13 @@ def transcriber_status() -> tuple[bool, str]:
     return True, "ok"
 
 
-def is_link(path: Path) -> bool:
-    """A symbolic link or (on Windows) a junction: something that can make a path lead somewhere else."""
-    try:
-        return path.is_symlink() or bool(getattr(os.path, "isjunction", lambda p: False)(path))
-    except OSError:
-        return True
-
-
 def link_below_root(path: Path) -> Optional[Path]:
     """The first component from just below the repository root down to ``path`` that is a link, or ``None``.
 
     ``path`` itself when it is not inside the root at all. A check on the last component alone misses a link one or
     more folders up (an environment kept inside another folder), which would lead the same path somewhere else.
     """
-    root, target = Path(os.path.abspath(repo_root())), Path(os.path.abspath(path))
+    root, target = Path(os.path.abspath(runtime_support.repo_root())), Path(os.path.abspath(path))
     try:
         relative = target.relative_to(root)
     except ValueError:
@@ -589,36 +517,9 @@ def link_below_root(path: Path) -> Optional[Path]:
     walked = root
     for part in relative.parts:
         walked = walked / part
-        if is_link(walked):
+        if runtime_support.is_link(walked):
             return walked
     return None
-
-
-def remove_entry(path: Path) -> None:
-    """Remove a leftover file, or a link itself, without ever following a link (a junction goes as a directory).
-
-    A real directory is refused rather than deleted. Nothing happens if the path does not exist.
-    """
-    if is_link(path):
-        try:
-            os.unlink(path)
-        except OSError:
-            os.rmdir(path)
-    elif path.exists():
-        path.unlink()
-
-
-def scratch_is_unsafe(path: Path) -> bool:
-    """A leftover scratch file that is a link, or that other names share (a hard link to a file elsewhere).
-
-    Appending to such a file would write through to its target, outside the model folder, so it is never resumed.
-    """
-    if is_link(path):
-        return True
-    try:
-        return path.is_file() and path.stat().st_nlink > 1
-    except OSError:
-        return True
 
 
 def safe_model_path(spec: ModelSpec, name: str) -> Path:
@@ -628,12 +529,12 @@ def safe_model_path(spec: ModelSpec, name: str) -> Path:
     model's folder down may be a link, and the resolved path must lie inside the resolved model folder. (The models root
     itself may be a link -- moving the models to another drive is a legitimate choice -- but nothing beneath it may be.)
     """
-    check_relative_name(name)
+    runtime_support.check_relative_name(name, listing="Qwen3 model list")
     folder = spec.directory
     current = folder
     for part in ("", *name.split("/")):
         current = current / part if part else current
-        if (current.exists() or current.is_symlink()) and is_link(current):
+        if (current.exists() or current.is_symlink()) and runtime_support.is_link(current):
             raise Qwen3Unavailable(f"The Qwen3 model folder contains a link ({current.name}); refusing to use it.")
     candidate = folder.joinpath(*name.split("/"))
     real_folder = os.path.realpath(folder)
@@ -697,7 +598,7 @@ def model_bad_files(key: str, *, full: bool = False,
             bad.append((name, BAD_MISSING))
         elif path.stat().st_size != want["size"]:
             bad.append((name, BAD_SIZE))
-        elif full and sha256_file(path, progress) != want["sha256"]:
+        elif full and runtime_support.sha256_file(path, progress) != want["sha256"]:
             bad.append((name, BAD_HASH))
     return bad
 
@@ -717,9 +618,9 @@ def model_status(key: str) -> tuple[bool, str]:
     marker = marker_path(key)
     if not marker.is_file():
         if spec.directory.is_dir():
-            return False, (f"The Qwen3 {spec.label} model ({format_bytes(spec.total_bytes)}) is only partly "
+            return False, (f"The Qwen3 {spec.label} model ({runtime_support.format_bytes(spec.total_bytes)}) is only partly "
                            "installed. Choose \"Install / repair Qwen3 voices\" to finish or repair it.")
-        return False, (f"The Qwen3 {spec.label} model ({format_bytes(spec.total_bytes)}) is not installed. "
+        return False, (f"The Qwen3 {spec.label} model ({runtime_support.format_bytes(spec.total_bytes)}) is not installed. "
                        "Choose \"Install / repair Qwen3 voices\" to install it; nothing is downloaded until you ask.")
     try:  # v0.8.2 Phase 9B-1U: through shared.record_access (the ordinary read unless a caller supplied its own reader)
         recorded = json.loads(record_access.read_bytes(marker).decode("utf-8"))
@@ -853,7 +754,7 @@ def write_environment_state(probe: dict, folder: Optional[Path] = None) -> None:
     if key == ENGINE_RECORD:
         from shared import engine_env
 
-        record.update({"installer": "uv", "lock": engine_env.lock_identity(repo_root(), ENGINE_KEY)})
+        record.update({"installer": "uv", "lock": engine_env.lock_identity(runtime_support.repo_root(), ENGINE_KEY)})
     _write_record(key, record)
 
 
@@ -883,17 +784,17 @@ def environment_location_problem(folder: Optional[Path] = None) -> str:
     environment exists, so an install can never create one through a link either.
     """
     folder = venv_dir() if folder is None else folder
-    name = shown_path(folder)
+    name = runtime_support.shown_path(folder)
     linked = link_below_root(folder)
     if linked is not None and not venv_layout.same_path(linked, folder):
         return (f"The Qwen3 environment is reached through a link ({linked.name}); refusing to use it. Remove the "
                 "link (not its target) so the app can create its own environment.")
     if not (folder.exists() or folder.is_symlink()):
         return ""
-    if is_link(folder):
+    if runtime_support.is_link(folder):
         return (f"{name} is a link to another folder. Remove the link (not its target) so the app can create its "
                 "own environment.")
-    real_root = os.path.realpath(repo_root())
+    real_root = os.path.realpath(runtime_support.repo_root())
     try:
         inside = os.path.commonpath([real_root, os.path.realpath(folder)]) == real_root
     except ValueError:
@@ -906,7 +807,7 @@ def engine_identity_problem(folder: Optional[Path] = None) -> str:
     or ``""`` (``shared.engine_env.identity_problem``; the import probe is still needed)."""
     from shared import engine_env
 
-    return engine_env.identity_problem(repo_root(), ENGINE_KEY, engine_venv_dir() if folder is None else folder)
+    return engine_env.identity_problem(runtime_support.repo_root(), ENGINE_KEY, engine_venv_dir() if folder is None else folder)
 
 
 def _engine_status(folder: Path) -> tuple[bool, str]:
@@ -914,7 +815,7 @@ def _engine_status(folder: Path) -> tuple[bool, str]:
     from shared import engine_env
 
     if not os.path.lexists(folder):
-        return False, NOT_INSTALLED_MESSAGE.format(size=format_bytes(environment_download_bytes()))
+        return False, NOT_INSTALLED_MESSAGE.format(size=runtime_support.format_bytes(environment_download_bytes()))
     record = environment_record(folder)
     if record.get("stage") != STAGE_INSTALLED or not record.get("probe_ok"):
         return False, INCOMPLETE_MESSAGE
@@ -922,9 +823,9 @@ def _engine_status(folder: Path) -> tuple[bool, str]:
     if problem:
         return False, (f"The Qwen3 voice engine's Python environment cannot be used ({problem}). "
                        f"{_INSTALL_ACTION} to rebuild it.")
-    if record.get("lock") != engine_env.lock_identity(repo_root(), ENGINE_KEY):
+    if record.get("lock") != engine_env.lock_identity(runtime_support.repo_root(), ENGINE_KEY):
         return False, OUT_OF_DATE_MESSAGE
-    problem = engine_env.receipt_problem(repo_root(), ENGINE_KEY)
+    problem = engine_env.receipt_problem(runtime_support.repo_root(), ENGINE_KEY)
     if problem:
         return False, (f"The Qwen3 voice engine's installation cannot be confirmed ({problem}). "
                        f"{_INSTALL_ACTION} to repair it.")
@@ -935,13 +836,13 @@ def nested_assessment(folder: Optional[Path] = None) -> venv_layout.ChildAssessm
     """``venv_layout.assess_child`` for the v0.7.0-v0.8.1 nested engine, against the base identity recorded when it
     was created."""
     folder = nested_venv_dir() if folder is None else folder
-    return venv_layout.assess_child(folder, final_path=nested_venv_dir(), root=repo_root(),
+    return venv_layout.assess_child(folder, final_path=nested_venv_dir(), root=runtime_support.repo_root(),
                                     parent=parent_venv_dir(), recorded_base=environment_record(folder).get("base"))
 
 
 def _nested_status(folder: Path) -> tuple[bool, str]:
     if not os.path.lexists(folder):
-        return False, NOT_INSTALLED_MESSAGE.format(size=format_bytes(environment_download_bytes()))
+        return False, NOT_INSTALLED_MESSAGE.format(size=runtime_support.format_bytes(environment_download_bytes()))
     record = environment_record(folder)
     if record.get("stage") in (STAGE_CREATING, STAGE_REMOVING):
         return False, INCOMPLETE_MESSAGE
@@ -950,7 +851,7 @@ def _nested_status(folder: Path) -> tuple[bool, str]:
         return False, (f"The Qwen3 voice engine's Python environment is broken ({assessment.reason}). "
                        f"{_INSTALL_ACTION} to rebuild it.")
     if not assessment.identity_ok:
-        return False, (f"The Qwen3 voice engine in {shown_path(folder)} cannot be verified ({assessment.reason}), so it "
+        return False, (f"The Qwen3 voice engine in {runtime_support.shown_path(folder)} cannot be verified ({assessment.reason}), so it "
                        f"is not used. {_INSTALL_ACTION} to rebuild it.")
     if not record.get("probe_ok"):
         return False, INCOMPLETE_MESSAGE
@@ -961,7 +862,7 @@ def _nested_status(folder: Path) -> tuple[bool, str]:
 
 def _legacy_status(folder: Path) -> tuple[bool, str]:
     if not venv_layout.interpreter(folder).is_file():
-        return False, NOT_INSTALLED_MESSAGE.format(size=format_bytes(environment_download_bytes()))
+        return False, NOT_INSTALLED_MESSAGE.format(size=runtime_support.format_bytes(environment_download_bytes()))
     if not _venv_home_exists(folder):
         return False, ("The Qwen3 voice engine's Python environment is broken (the Python it was built from is "
                        f"gone). {_INSTALL_ACTION} to rebuild it.")
@@ -994,7 +895,7 @@ def environment_status() -> tuple[bool, str]:
         return _legacy_status(folder)
     older = earlier_venv_dir() if is_canonical(folder) else legacy_venv_dir()
     if not ok and os.path.lexists(folder) and older is not None and os.path.lexists(older):
-        message += f" (The older engine in {shown_path(older)} is not used while {shown_path(folder)} is present.)"
+        message += f" (The older engine in {runtime_support.shown_path(older)} is not used while {runtime_support.shown_path(folder)} is present.)"
     return ok, message
 
 
@@ -1014,171 +915,32 @@ def installed_probe() -> dict:
 # --------------------------------------------------------------------------- #
 # Locks that the operating system owns (so a crash can never leave one stale)
 # --------------------------------------------------------------------------- #
-class FileLock:
-    """A non-blocking exclusive lock on a file, held for as long as this object holds it open.
-
-    The operating system drops the lock when the process ends, however it ends, so there is no stale-lock case and no
-    process-id bookkeeping. Two holders in the same process conflict too (separate handles), which is what keeps a
-    conversion and an install apart even inside one app.
-    """
-
-    def __init__(self, path: Path) -> None:
-        self.path = Path(path)
-        self._fd: Optional[int] = None
-
-    @property
-    def held(self) -> bool:
-        return self._fd is not None
-
-    def acquire(self) -> bool:
-        if self._fd is not None:
-            return True
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        refuse_link(self.path.parent)
-        fd = os.open(str(self.path), os.O_CREAT | os.O_RDWR)
-        try:
-            if sys.platform == "win32":
-                import msvcrt
-
-                os.lseek(fd, 0, os.SEEK_SET)
-                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            os.close(fd)
-            return False
-        self._fd = fd
-        return True
-
-    def release(self) -> None:
-        if self._fd is None:
-            return
-        fd, self._fd = self._fd, None
-        try:
-            if sys.platform == "win32":
-                import msvcrt
-
-                os.lseek(fd, 0, os.SEEK_SET)
-                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
-        except OSError:
-            pass
-        finally:
-            os.close(fd)
-
-
 #: The shared name every copy of the app uses for its cross-installation Qwen3 guard (see ``MachineGuard``). Versioned
 #: so a future, incompatible guard can never be confused with this one.
 MACHINE_GUARD_NAME = "AudiobookCreationTool-Qwen3-ModelGuard-v1"
-
-_WAIT_OBJECT_0, _WAIT_ABANDONED, _WAIT_TIMEOUT = 0x0, 0x80, 0x102
-_ERROR_ACCESS_DENIED = 5
-
-
-class MachineGuard:
-    """One heavy Qwen3 model operation at a time across EVERY copy of the app on this computer (audit ACT67-AUD-003).
-
-    ``FileLock`` lives in each installation's own runtime folder, so two extracted copies of the app lock two different
-    files and could each load a multi-gigabyte model at once. This guard is a Windows named mutex instead: a kernel
-    object every copy finds by name, with no file anywhere. It lives in the ``Global\\`` namespace only -- the whole
-    machine, across Windows users and logon sessions (one GPU, one RAM) -- and it **fails closed**: a ``Local\\``
-    mutex covers one logon session, so quietly falling back to it would drop the one-operation-per-computer guarantee
-    (closure review ACT67-CLR-002). If the machine-wide mutex cannot be had, nothing is protected and the operation is
-    refused, with ``failure`` saying which of three things happened:
-
-    * ``"busy"``   -- another owner genuinely holds it right now (``acquire`` returns False);
-    * ``"denied"`` -- Windows would not let this user open the existing mutex (``acquire`` returns False). Another Windows
-      user's copy having it open is the usual cause, but that is not proven, so the message does not claim it;
-    * creation or wait failed outright -- ``acquire`` raises ``Qwen3Unavailable`` carrying the Windows error number.
-
-    Acquisition never waits: it succeeds at once or refuses, so nothing can hang on it. The kernel releases the mutex
-    when its owner dies however it dies (the next owner sees WAIT_ABANDONED and simply takes it), so a crash cannot
-    strand it. It belongs to the acquiring thread, which is why it is only ever used as a ``with`` block. Qwen3 runs on
-    Windows only; elsewhere this is a no-op with ``scope`` "none".
-    """
-
-    DENIED_MESSAGE = ("Windows did not give this user permission to open the lock that keeps copies of this app from "
-                      "loading Qwen3 models at the same time. Another Windows user's copy may have it open, or this may "
-                      "be a permission problem. Qwen3 was not started, so two models cannot load at once. If no one else "
-                      "is using Qwen3, restart the computer or ask an administrator.")
-
-    def __init__(self, name: Optional[str] = None) -> None:
-        self.name = name or MACHINE_GUARD_NAME
-        self.scope: Optional[str] = None
-        self.failure: Optional[str] = None
-        self._handle = None
-
-    @property
-    def refusal_message(self) -> str:
-        """What to tell the user after ``acquire`` returned False."""
-        return self.DENIED_MESSAGE if self.failure == "denied" else MACHINE_BUSY_MESSAGE
-
-    @property
-    def held(self) -> bool:
-        return self._handle is not None or self.scope == "none"
-
-    @staticmethod
-    def _kernel32():
-        import ctypes
-        from ctypes import wintypes
-
-        k = ctypes.WinDLL("kernel32", use_last_error=True)
-        k.CreateMutexW.argtypes = (ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR)
-        k.CreateMutexW.restype = wintypes.HANDLE
-        k.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
-        k.WaitForSingleObject.restype = wintypes.DWORD
-        k.ReleaseMutex.argtypes = (wintypes.HANDLE,)
-        k.CloseHandle.argtypes = (wintypes.HANDLE,)
-        return k, ctypes
-
-    def acquire(self) -> bool:
-        if self.held:
-            return True
-        if sys.platform != "win32":
-            self.scope = "none"
-            return True
-        k, ctypes = self._kernel32()
-        self.failure = None
-        handle = k.CreateMutexW(None, False, "Global\\" + self.name)
-        if not handle:
-            error = ctypes.get_last_error()
-            if error == _ERROR_ACCESS_DENIED:
-                self.failure = "denied"
-                return False
-            raise Qwen3Unavailable("Windows could not create the lock that keeps two copies of this app from loading "
-                                   f"Qwen3 models at the same time (error {error}), so Qwen3 was not started.")
-        result = k.WaitForSingleObject(handle, 0)
-        if result in (_WAIT_OBJECT_0, _WAIT_ABANDONED):
-            self._handle = handle
-            self.scope = "machine"
-            return True
-        error = ctypes.get_last_error()
-        k.CloseHandle(handle)
-        if result == _WAIT_TIMEOUT:
-            self.failure = "busy"
-            return False
-        raise Qwen3Unavailable("Windows could not check the lock that keeps two copies of this app from loading Qwen3 "
-                               f"models at the same time (error {error}), so Qwen3 was not started.")
-
-    def release(self) -> None:
-        if self.scope == "none":
-            self.scope = None
-            return
-        if self._handle is None:
-            return
-        handle, self._handle = self._handle, None
-        k, _ctypes = self._kernel32()
-        try:
-            k.ReleaseMutex(handle)
-        finally:
-            k.CloseHandle(handle)
-            self.scope = None
 
 
 MACHINE_BUSY_MESSAGE = ("Another copy of this app (possibly another Windows user's) is running a Qwen3 conversion, model "
                         "check or transcription right now, and only one can use the models at a time. Try again when "
                         "it has finished.")
+
+
+class MachineGuard(runtime_support.MachineGuard):
+    """One heavy Qwen3 model operation at a time across EVERY copy of the app on this computer (audit ACT67-AUD-003):
+    the shared Windows named mutex (``runtime_support.MachineGuard``, which explains it) under Qwen3's own name
+    (:data:`MACHINE_GUARD_NAME`, read when the guard is made) and words. Qwen3 runs on Windows only; elsewhere it is a
+    no-op with ``scope`` "none"."""
+
+    DENIED_MESSAGE = ("Windows did not give this user permission to open the lock that keeps copies of this app from "
+                      "loading Qwen3 models at the same time. Another Windows user's copy may have it open, or this may "
+                      "be a permission problem. Qwen3 was not started, so two models cannot load at once. If no one else "
+                      "is using Qwen3, restart the computer or ask an administrator.")
+    BUSY_MESSAGE = MACHINE_BUSY_MESSAGE
+    UNAVAILABLE_MESSAGE = ("Windows could not {action} the lock that keeps two copies of this app from loading Qwen3 "
+                           "models at the same time (error {error}), so Qwen3 was not started.")
+
+    def __init__(self, name: Optional[str] = None) -> None:
+        super().__init__(name or MACHINE_GUARD_NAME)
 
 
 class inference_lease:
@@ -1191,7 +953,7 @@ class inference_lease:
     """
 
     def __init__(self) -> None:
-        self._lock = FileLock(inference_lock_path())
+        self._lock = runtime_support.FileLock(inference_lock_path())
         self._guard = MachineGuard()
 
     def __enter__(self) -> "inference_lease":
@@ -1227,44 +989,6 @@ def platform_reason() -> str:
             "every other voice works as before.")
 
 
-@dataclass(frozen=True)
-class GpuInfo:
-    name: str
-    memory_mb: int
-
-
-_GPU_CACHE: dict = {}
-
-
-def _query_nvidia_smi() -> Optional[GpuInfo]:
-    from shared import subprocess_utils
-
-    try:
-        result = subprocess_utils.run(
-            ["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
-            capture_output=True, text=True, timeout=15)
-    except Exception:  # noqa: BLE001 - no NVIDIA driver is an answer, not an error
-        return None
-    if result.returncode != 0 or not result.stdout.strip():
-        return None
-    name, _, memory = result.stdout.strip().splitlines()[0].partition(",")
-    try:
-        return GpuInfo(name.strip(), int(float(memory.strip())))
-    except ValueError:
-        return GpuInfo(name.strip(), 0)
-
-
-#: Replaceable by tests; production always asks the driver.
-gpu_probe: Callable[[], Optional[GpuInfo]] = _query_nvidia_smi
-
-
-def detect_gpu(refresh: bool = False) -> Optional[GpuInfo]:
-    """The first NVIDIA GPU the driver reports, or ``None``. Asked once per process."""
-    if refresh or "gpu" not in _GPU_CACHE:
-        _GPU_CACHE["gpu"] = gpu_probe()
-    return _GPU_CACHE["gpu"]
-
-
 def hardware_summary() -> str:
     """One sentence about where Qwen3 will run and how fast to expect it. Honest, never a promise.
 
@@ -1273,7 +997,7 @@ def hardware_summary() -> str:
     """
     if not platform_supported():
         return ""
-    gpu = detect_gpu()
+    gpu = runtime_support.detect_gpu()
     if gpu is not None:
         memory = f", {round(gpu.memory_mb / 1024)} GB" if gpu.memory_mb else ""
         return (f"Runs on your NVIDIA GPU ({gpu.name}{memory}). Speed depends on the computer: on the "
@@ -1291,7 +1015,7 @@ def reference_status(voice: Qwen3Voice) -> tuple[bool, str]:
     if not path.is_file():
         return False, (f"Setup required for {voice.label}: its reference recording '{reference_path(voice).name}' is "
                        "not present on this computer. This voice is unavailable here; every other voice is unaffected.")
-    if sha256_file(path) != voice.reference_sha256:
+    if runtime_support.sha256_file(path) != voice.reference_sha256:
         return False, (f"The reference recording '{reference_path(voice).name}' does not match the one {voice.label} "
                        "was approved against, so it will not be used. Restore the original file to use this voice.")
     return True, "ok"
@@ -1436,7 +1160,7 @@ def read_override_selection(path: Optional[Path] = None) -> dict[str, dict]:
     try:
         if not os.path.lexists(source):
             return {}
-        if is_link(source) or not source.is_file() or source.stat().st_size > OVERRIDE_MAX_BYTES:
+        if runtime_support.is_link(source) or not source.is_file() or source.stat().st_size > OVERRIDE_MAX_BYTES:
             raise damaged
         data = json.loads(source.read_bytes().decode("utf-8"), object_pairs_hook=_reject_duplicate_keys)
     except (OSError, UnicodeDecodeError, ValueError) as exc:
@@ -1600,28 +1324,6 @@ _INHERITED_STEERING = frozenset({"VIRTUAL_ENV", "VIRTUAL_ENV_PROMPT", "__PYVENV_
                                  "CONDA_PROMPT_MODIFIER"})
 
 
-def _foreign_environment(entry: str, own: Path) -> bool:
-    """Whether a ``PATH`` entry belongs to a Python environment other than *own*: a venv's ``Scripts``/``bin`` (its
-    folder or the one above holds ``pyvenv.cfg``) or a conda environment's folders (``conda-meta`` up to two levels
-    above, which covers ``Library\\bin``). Ordinary folders -- Windows, the GPU driver, CUDA, a base Python -- are not."""
-    folder = Path(entry.strip().strip('"'))
-    candidates = (folder, folder.parent, folder.parent.parent)
-    try:
-        for candidate in candidates[:2]:
-            if (candidate / "pyvenv.cfg").is_file():
-                return not venv_layout.same_path(candidate, own)
-        return any((candidate / "conda-meta").is_dir() for candidate in candidates)
-    except OSError:
-        return False
-
-
-def scrubbed_path(value: str, own: Path) -> str:
-    """*value* (a ``PATH``) without empty entries and without folders of any other Python environment (the app's own
-    ``.venv`` included). Order is kept; nothing is added."""
-    return os.pathsep.join(entry for entry in value.split(os.pathsep)
-                           if entry.strip() and not _foreign_environment(entry, own))
-
-
 def worker_environment(base: Optional[dict] = None, own: Optional[Path] = None) -> dict:
     """The environment a Qwen3 worker or installer subprocess runs in.
 
@@ -1637,7 +1339,7 @@ def worker_environment(base: Optional[dict] = None, own: Optional[Path] = None) 
         if upper.startswith(("PYTHON", "PIP_")) or upper in _INHERITED_STEERING:
             del env[name]
         elif upper == "PATH":
-            env[name] = scrubbed_path(env[name], venv_dir() if own is None else own)
+            env[name] = runtime_support.scrubbed_path(env[name], venv_dir() if own is None else own)
     cache, scratch = cache_root(), ensure_runtime_dir(tmp_root())
     for name in ("hf", "torch", "numba", "xdg", "pip"):
         ensure_runtime_dir(cache / name)  # every cache destination handed to a subprocess is proved local first

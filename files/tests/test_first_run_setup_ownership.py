@@ -1,7 +1,7 @@
 """v0.8.x P5-B -- the first-run setup window owns its optional-setup workers (POSIX).
 
 **Reproduced at ``a88f3fb``** (``files/dev-work/macos-p5b/repro/before/``, real processes): the first-run window
-(``bootstrap.run_with_gui``) never made its setup process a containment owner, so ``qwen3_process.spawn`` started the
+(``bootstrap.run_with_gui``) never made its setup process a containment owner, so ``process_containment.spawn`` started the
 optional-setup worker in a session of its own without a lifeline, and the worker -- not under a lifeline itself --
 started its pip and engine probes the same way. A forced Cancel or time-out ended the worker's process group (the run
 said ``GROUP_ENDED``, a clean ``cancelled``) while pip's helper, in pip's own group, kept running; closing the window,
@@ -13,7 +13,7 @@ calls ``bootstrap.settle_optional_setup()`` once the window is gone: every run e
 the orderly end runs.
 
 Real, disposable processes: a stand-in worker (the real one cannot be made to block in pip) starts its "pip" exactly as
-the real worker starts pip and the engine probes -- ``tts.qwen3_setup.run_command`` -> ``qwen3_process.spawn`` -- under
+the real worker starts pip and the engine probes -- ``tts.setup_support.run_command`` -> ``process_containment.spawn`` -- under
 the real window, panel, client, ``WorkerRun`` and ``child_ownership``, in a disposable copy of the app with its own base
 Python and ``.venv``. Each process records its own pid and kernel start time; a process is "gone" only when that pid no
 longer has that start time. Nothing is found by name or by a scan, and whatever a failing test leaves is ended by the
@@ -96,8 +96,8 @@ while True:
 """
 
 #: The worker. Its behaviour per request action comes from ``plan=...,install=...``:
-#:   block    -- pip through ``qwen3_setup.run_command`` that never ends; the cancel flag is never read
-#:   complete -- a probe through ``qwen3_process.spawn`` left running, then a trustworthy success, then exit
+#:   block    -- pip through ``setup_support.run_command`` that never ends; the cancel flag is never read
+#:   complete -- a probe through ``process_containment.spawn`` left running, then a trustworthy success, then exit
 #:   exit     -- a probe left running, then exit with no result
 #:   bare     -- as exit, but without the worker's own plain child (see the after-exit owner-death test)
 STANDIN = r"""
@@ -105,7 +105,8 @@ import json, os, subprocess, sys, threading, time
 from pathlib import Path
 from shared import child_ownership as co
 from shared import optional_setup_protocol as proto
-from tts import qwen3_process, qwen3_setup
+from shared import process_containment
+from tts import setup_support
 ev, behaviours, request_path, result_path = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3]), Path(sys.argv[4])
 CHILD = (ev / "child.py").read_text()
 request = json.loads(request_path.read_text())
@@ -122,10 +123,10 @@ d = {"pid": os.getpid(), "start": co.process_start_time(os.getpid()), "pgid": os
 (ev / (tag + "-worker.json.new")).write_text(json.dumps(d))
 os.replace(ev / (tag + "-worker.json.new"), ev / (tag + "-worker.json"))
 if how == "block":
-    qwen3_setup.run_command([sys.executable, "-c", CHILD, str(ev), tag + "-pip"], env=env, cwd=Path.cwd(),
-                            on_line=lambda line: None, cancel_check=None)
+    setup_support.run_command([sys.executable, "-c", CHILD, str(ev), tag + "-pip"], env=env, cwd=Path.cwd(),
+                              on_line=lambda line: None, cancel_check=None)
     raise SystemExit(0)
-qwen3_process.spawn([sys.executable, "-c", CHILD, str(ev), tag + "-probe"], require_job=True,
+process_containment.spawn([sys.executable, "-c", CHILD, str(ev), tag + "-probe"], require_job=True,
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
 deadline = time.monotonic() + 30
 while not (ev / (tag + "-probe.json")).exists() and time.monotonic() < deadline:
@@ -745,7 +746,7 @@ def test_a_setup_process_killed_just_after_its_worker_exited_still_ends_the_work
     """The owner dies after the worker exited, before its run ended the worker's group. The probe the worker started
     leads its own group on the worker's lifeline, so it ends with the worker whatever happens to the owner. (A plain
     child left in the worker's own group would not: P5-A's residual, recorded in Decisions; the real worker starts
-    its children through ``qwen3_process.spawn`` only.)"""
+    its children through ``process_containment.spawn`` only.)"""
     driver = start_driver(app_copy, ev, "plan=bare", "after-exit")
     try:
         wait_note(ev, "worker-exited", driver)
