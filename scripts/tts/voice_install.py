@@ -74,7 +74,7 @@ def models_status(backend: str, voice_id: str) -> tuple[bool, str]:
             root = runtime_support.repo_root()
             engine = kokoro_env.assess(root)
             if engine.state == kokoro_env.REFUSED:  # v0.9.0 P02-C: installing changes nothing there
-                return False, f"The Kokoro voices cannot be used. {engine.reason}"
+                return False, engine.reason  # names its folder; short enough for the smallest window (P02-D)
             if engine.state != kokoro_env.READY:
                 return False, ("The Kokoro voice engine is " + NOT_INSTALLED + " (or must be installed again) on this "
                                "computer. Choose Install & Continue to review it and install it; Edge voices work "

@@ -129,19 +129,14 @@ def environment(root, operation: "uv_runner.Operation", key: str, *, offline: bo
 # --------------------------------------------------------------------------------------------------------------------
 #  Ownership (v0.9.0 P02-C): only this copy's record of the very folder it made
 # --------------------------------------------------------------------------------------------------------------------
-#: What a person reads when an engine's place holds something this copy cannot show it made. ``{folder}`` is the place,
-#: ``{name}`` the engine. Never asks for unknown contents to be deleted.
-_INSTALL_AGAIN = (" Nothing in it was changed. To install the {name} voices, move that folder out of the app's folder "
-                  "(keep it if you want what it holds), then choose Install & Continue.")
-FOREIGN_ENGINE_DETAIL = ("The folder {folder} was not made by this copy of the app (its record of the {name} engine it "
-                         "made does not name this folder), so it is not used." + _INSTALL_AGAIN)
-ENGINE_RECORD_DETAIL = ("The app's record of the {name} engine it made ({record}) cannot be read or does not make "
-                        "sense, so the folder {folder} is not used." + _INSTALL_AGAIN)
-MOVED_ENGINE_DETAIL = ("This copy of the app's folder was moved, copied or renamed after its {name} engine was made, so "
-                       "the folder {folder} is not used." + _INSTALL_AGAIN)
-LINKED_ENGINE_DETAIL = ("The folder {folder} is reached through a link ({link}) or lies outside the app's folder, so the "
-                        "app will not use or change it. Remove the link itself, never what it leads to.")
-_ENGINE_NAMES = {"kokoro": "Kokoro", "omnivoice": "OmniVoice"}
+#: What a person reads when an engine's place holds something this copy cannot show it made. ``{folder}`` is the place.
+#: Never asks for unknown contents to be deleted. Kept short (v0.9.0 P02-D): the TTS panel shows these in its status line,
+#: and a longer text pushed Start, Pause and Cancel off the smallest window.
+_INSTALL_AGAIN = " Move it out of the app's folder (keep it), then choose Install & Continue."
+FOREIGN_ENGINE_DETAIL = "{folder} was not made by this copy of the app, so it is left unchanged." + _INSTALL_AGAIN
+ENGINE_RECORD_DETAIL = "The app's record for {folder} cannot be read, so it is left unchanged." + _INSTALL_AGAIN
+MOVED_ENGINE_DETAIL = "The app was moved or copied, so {folder} is left unchanged." + _INSTALL_AGAIN
+LINKED_ENGINE_DETAIL = "{folder} leads through a link ({link}), so it is not used. Remove only the link, not its target."
 
 
 def ownership_record_path(root, key: str) -> Path:
@@ -151,8 +146,7 @@ def ownership_record_path(root, key: str) -> Path:
 
 def _words(root, key: str, detail: str, **extra) -> str:
     return venv_layout.shown(detail.format(
-        folder=definition(key).environment.replace("/", "\\"), name=_ENGINE_NAMES.get(key, key),
-        record=f"files\\runtime-data\\{key}\\{OWNERSHIP_NAME}", **extra))
+        folder=definition(key).environment.replace("/", "\\"), **extra))
 
 
 def _record_ok(data, key: str) -> bool:

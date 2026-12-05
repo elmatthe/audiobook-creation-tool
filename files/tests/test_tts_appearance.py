@@ -39,6 +39,8 @@ from tkinter import ttk
 import pytest
 
 from shared import appearance
+from shared import engine_env
+from shared import kokoro_env
 from shared import ui_theme
 from shared.job_control import JobState
 
@@ -528,6 +530,8 @@ def test_the_tallest_voice_notices_still_fit_at_the_real_minimum(
         pytest.skip("920x600 is below the aqua minimum")
     monkeypatch.setattr(panel_module, "omnivoice_status",
                         lambda voice_id: (False, SETUP_REASON))
+    # The download notice shows only while the voice can run: say so, rather than depend on what this checkout holds.
+    monkeypatch.setattr(panel_module, "_default_local_assets", lambda backend, voice_id: (True, ""))
     existing = set(tk_root.winfo_children())
     try:
         app = _fresh_shell(tk_root, MINIMUM)
@@ -543,6 +547,35 @@ def test_the_tallest_voice_notices_still_fit_at_the_real_minimum(
         else:
             assert panel.voice_status_lbl.winfo_ismapped()
             assert _inside(panel.voice_status_lbl, app.content)
+    finally:
+        _tear_down_shell(tk_root, existing)
+
+
+@pytest.mark.parametrize("refusal", ("FOREIGN_ENGINE_DETAIL", "ENGINE_RECORD_DETAIL", "MOVED_ENGINE_DETAIL",
+                                     "LINKED_ENGINE_DETAIL"))
+@pytest.mark.parametrize("voice", (KOKORO, OMNIVOICE))
+def test_a_refused_engine_folder_s_message_leaves_every_control_on_screen(
+    fake_settings, output_base, tk_root, monkeypatch, voice, refusal
+):
+    """v0.9.0 P02-D: an engine folder this copy did not make is explained in the Voice & Audio status line (P02-C).
+    In ``engine_env``'s own words, through the Kokoro seam as the app asks it, every control stays on screen at the
+    smallest window."""
+    key = "kokoro" if voice == KOKORO else "omnivoice"
+    reason = engine_env._words(".", key, getattr(engine_env, refusal), link=key)
+    monkeypatch.setattr(kokoro_env, "assess", lambda root: kokoro_env.State(kokoro_env.REFUSED, reason))
+    monkeypatch.setattr(panel_module, "omnivoice_status", lambda voice_id: (False, reason))
+    size = ui_theme.AQUA_GEOMETRY if _is_aqua(tk_root) else MINIMUM
+    existing = set(tk_root.winfo_children())
+    try:
+        app = _fresh_shell(tk_root, size)
+        panel = app.containers["tts"].winfo_children()[0]
+        panel.selected_voice_label.set(voice)
+        panel._on_voice_selected()
+        _settled(tk_root)
+        assert reason in panel.voice_status_var.get() and panel.voice_status_lbl.winfo_ismapped()
+        _assert_on_screen(app, panel, (voice, refusal))
+        _assert_activity_right(panel, (voice, refusal))
+        assert _inside(panel.voice_status_lbl, app.content)
     finally:
         _tear_down_shell(tk_root, existing)
 
