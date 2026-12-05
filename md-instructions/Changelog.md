@@ -31,6 +31,28 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P02-B-R1 — installation safety correction (2026-12-04).** Decisions: 2026-12-04 "v0.9.0 P02-B-R1 installation
+ownership".
+
+**Changed**
+- The app uses, repairs or replaces its environment folder (`.venv`) only when that folder shows this copy of the app
+  built it on its own Python. One built by another program or by another copy of the app, or built before the app's
+  folder was moved, is no longer rebuilt automatically: it is left exactly as it is, and the message says to delete the
+  `.venv` folder yourself if it holds nothing you need (the app then builds a new one). To use the app somewhere else,
+  extract a fresh copy there.
+
+**Fixed**
+- Windows: the launcher no longer runs the Python inside `.venv` to decide whether it can be trusted; it asks with the
+  app's own Python first. Starting the app is as fast as before.
+- Finishing an interrupted earlier repair no longer puts back a set-aside `.venv.replaced` folder the app cannot show it
+  made, and the app never deletes anything through a folder link.
+- If you say No to a repair's download question just after the app finished an earlier repair that had stopped part-way,
+  the message now says what it finished, instead of "Nothing was changed".
+
+**Known issue**
+- macOS: the launcher still starts the Python inside `.venv` once before the app checks that folder. A folder the app did
+  not build is then refused, and nothing in it is changed or deleted.
+
 **FIX-MP3-01 — MP3 timing investigation and stricter length checks (2026-12-04).** Decisions: 2026-12-04 "v0.9.0
 FIX-MP3-01 MP3 timing".
 

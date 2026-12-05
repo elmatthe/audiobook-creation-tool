@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-04 — v0.9.0 P02-B-R1 installation ownership: `.venv` is this app's only when this copy's pinned uv built it on this copy's exact managed Python (uv's line alone is not); an aside is restored only when it is provably this app's; the Windows launcher judges `.venv` on the app's own Python before running anything in it (macOS open); supersedes P02-B's "uv's own line" as ownership evidence.
 - 2026-12-04 — v0.9.0 FIX-MP3-01 MP3 timing: the audio, its headers and the timestamp sheets were right; a combined MP3's Xing seek table is coarse; duration validation is one MPEG frame, never a proportion (supersedes the 2 % MP3 Tool allowances).
 - 2026-12-04 — v0.9.0 P02-B mandatory offline-first installation gating retired: ask first, then one locked sync through the package cache (a launch never downloads); ownership of `.venv` is positive evidence only (the P02-A review's unknown-folder finding); supersedes P02-A's "a missing `pyvenv.cfg` is not that evidence".
 - 2026-12-04 — v0.9.0 P02-A cross-version migration retired: an environment, engine or interpreter an earlier version left is never used, moved, replaced or deleted (an unowned `.venv` or one holding anything under `engines/` is refused a replacement with the fresh-install advice); Remove Earlier-Version Files… removed (owner decision D-90-2, Option A); D-90-5 (the `AGENTS.md` §10 wording) scheduled for P02-D.
@@ -137,6 +138,40 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-04 — v0.9.0 P02-B-R1 installation ownership: this copy's pinned uv on this copy's exact managed Python, not uv's line; an aside is restored only when it is provably this app's; the Windows launcher judges `.venv` before running anything in it (owner assignment; recorded by Claude Code)
+
+**Review finding.** The planning/review agent's review of P02-B held final acceptance on residual ownership gaps: (A) the
+`uv =` line in `pyvenv.cfg` was taken as this app's ownership, though any uv environment carries it; (B) recovery
+restored a `.venv.replaced` by its name, and an in-transaction rollback (`candidate_is_ours`) could delete through a
+`.venv` that had become a link; (C) both launchers ran `.venv`'s own interpreter before bootstrap could judge it;
+(D) after recovery finished part of an earlier repair, a No to the download question still said "Nothing was changed".
+
+**Decision (plan section 16.17; code `f21209c`).**
+- Ownership (`bootstrap.ownership_problem`, the one authority, file evidence only, nothing run): a folder and
+  `pyvenv.cfg` that are no links, exactly one `uv` line with this copy's pinned uv (`uv_runner.UV_VERSION`) and exactly one
+  `home` naming this copy's exact managed Python (`uv_runner.home_problem`); an empty folder still counts. Anything else uv
+  built is refused with `FOREIGN_ENVIRONMENT_DETAIL`: never run, synced, set aside, restored over or deleted, and the person
+  is told to delete `.venv` themselves if it holds nothing they need. `in_place_sync_problem` uses the same authority.
+  Supersedes P02-B's "uv's own line in a readable `pyvenv.cfg`".
+- An aside that is a link or not this copy's own is never restored, discarded or run, and never decides anything about
+  `.venv`; `candidate_is_ours` never vouches for a `.venv` or `pyvenv.cfg` that is a link; no deletion goes through a link.
+- Windows launcher: `--venv-check` runs on the app's own managed Python, never on `.venv`'s interpreter; without that
+  Python, the repair route. `--launch-only` runs on `.venv`'s interpreter only after bootstrap judged it this copy's own.
+- A No after recovery finished part of an earlier repair says what it finished (`DOWNLOAD_DECLINED_AFTER_RECOVERY`).
+
+**Consequences, accepted for review.** A copied app folder's `.venv` (its `home` names the original's Python; v0.7.0 D1)
+and this copy's own `.venv` after the folder was moved are refused instead of rebuilt; a future uv pin change would refuse
+every installed `.venv` the same way, so P02-C must settle how a pin change is handled before one is made. A `pyvenv.cfg`
+copied on purpose from this copy's own environment cannot be told apart (file evidence). `assess_venv_health`'s
+`foreign-python` and `interpreter-mismatch` branches are unreachable (left for a later cleanup).
+
+**Open.** The macOS `.command` still runs `.venv/bin/python` first: a `.venv` this copy did not build has its interpreter
+(and any `.pth` file in its site-packages) run once before bootstrap refuses it; nothing is deleted. Next action: the
+Windows order on macOS, verified natively. `engine_env`'s own `built_by_uv` uses (engine folders) belong to P02-C's
+engine-folder policy.
+
+Signed: owner (the FIX-MP3-01 and P02-B-R1 assignment), recorded by Claude Code.
 
 ## 2026-12-04 — v0.9.0 FIX-MP3-01 MP3 timing: the audio, its headers and the timestamp sheets were right; a combined MP3's Xing seek table is coarse; duration validation is one MPEG frame, never a proportion (owner assignment; recorded by Claude Code)
 

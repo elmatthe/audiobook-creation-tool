@@ -6,8 +6,30 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P02-B-R1 (installation ownership safety correction) DONE — 2026-12-04, Claude Code on HOME-PC, branch
+  `0.9.0`. STOP: awaits the planning/review agent's review of FIX-MP3-01, P02-B and P02-B-R1; P02-C does not start before
+  it.** Code commit `f21209c` (production, Windows launcher, tests, gate data, setup feature map) plus a documents commit.
+  Decisions: 2026-12-04 "v0.9.0 P02-B-R1 installation ownership"; plan §16.17 (outcome) and §16.18 (next).
+  - **A (fixed):** uv's `uv =` line is no longer ownership. `.venv` is this app's only with exactly one `uv` line of this
+    copy's pinned uv and exactly one `home` naming this copy's exact managed Python (no links); anything else uv built is
+    refused with `FOREIGN_ENVIRONMENT_DETAIL` (never run, synced, set aside or deleted). **Consequence for review:** a
+    copied folder's or a moved folder's `.venv` is now refused with "delete `.venv` yourself" instead of rebuilt, and so
+    would every `.venv` be after a future uv pin change.
+  - **B (fixed):** recovery and rollback never restore, discard or run a `.venv.replaced` that is a link or not this copy's
+    own, never let it cost `.venv`, and never delete through a `.venv`/`pyvenv.cfg` that became a link.
+  - **C:** Windows fixed (`--venv-check` runs on the app's own managed Python before anything in `.venv` runs). **macOS
+    open:** the `.command` still runs `.venv/bin/python` first (not verifiable natively here).
+  - **D (fixed):** a No to a repair's download question after recovery finished part of an earlier repair says what it
+    finished (`DOWNLOAD_DECLINED_AFTER_RECOVERY`), not "Nothing was changed".
+  - **Verification:** 53 collected ids added (51 new, 2 renamed); 51 red on the pre-R1 code (the 2 green are controls);
+    7 of 7 mutants caught; final direct pytest on `f21209c` 1,910 tests, 1,857 passed, 53 skipped, 0 failed; gate focused
+    on the four setup features PASS (`2026-12-04_220906_focused_5368`, 812 passed, 41 skipped). Real `.venv` owned; no
+    network attempt; warm launch to window no regression (1.096 s new vs 1.118 s old, rotated order). No full gate (as
+    assigned); native journeys, native macOS NOT RUN.
+  - **Next action:** STOP for review (plan §16.18).
 - **v0.9.0 FIX-MP3-01 (MP3 timing investigation and length checks) DONE — 2026-12-04, Claude Code on HOME-PC, branch
-  `0.9.0`. P02 is paused for two corrective checkpoints (owner assignment); P02-B-R1 is next, then STOP for review.**
+  `0.9.0`. P02 is paused for two corrective checkpoints (owner assignment); P02-B-R1 followed (above), then STOP for
+  review.**
   Decisions: 2026-12-04 "v0.9.0 FIX-MP3-01 MP3 timing"; plan §16.15 (outcome, per-Book table) and §16.16 (next).
   - **Finding (read-only, owner dataset `files/test-files/reverend-insanity-mp3s`, ignored):** the owner's 200 chapters and
     four 50-chapter combined MP3s are correct. All 200 boundaries sit at exactly the cumulative source sample count (0
@@ -23,8 +45,8 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
     0-sample boundaries; all 208 owner files byte-identical. Gate on code commit `48612d5`: focused (four MP3 features)
     PASS, 283 passed; quick FAIL on `doc-links` only (links to the two plan files the owner deleted locally). No full gate
     (as assigned); native journeys, native macOS, OmniVoice, players NOT RUN.
-  - **Next action:** P02-B-R1 (plan §16.16), committed separately; then STOP for the planning/review agent's review of
-    FIX-MP3-01, P02-B and P02-B-R1. P02-C does not start before that review.
+  - **Next action:** P02-B-R1 (plan §16.16), committed separately -- done (above); then STOP for the planning/review
+    agent's review of FIX-MP3-01, P02-B and P02-B-R1. P02-C does not start before that review.
 - **v0.9.0 P02-B (retire mandatory offline-first installation gating) DONE — 2026-12-04, Claude Code on HOME-PC, branch
   `0.9.0`. Awaits the planning/review agent's review (not independently accepted).** P02-A was reviewed: **QUALIFIED PASS**
   (its full gate stays a recorded FAIL), with one unknown-folder safety finding, closed here. Code commit `6d5b110`
@@ -481,6 +503,24 @@ layouts (neither engine's production installer uses it any more: Qwen3 since 5A,
 Status words: **FAIL**, **BLOCKED** (could not run), **NOT RUN**, **PENDING** (owner), **UNVERIFIED**. Agent-reported verification is not independent
 review. Items marked (?) could not be proven closed from the record and are kept on purpose.
 
+**v0.9.0 P02-B-R1 (HOME-PC, agent-run, not independently reviewed)**
+- **macOS launcher OPEN (not fixed, disclosed):** `Setup_and_Run-audiobook-creation-tool.command` still starts
+  `.venv/bin/python bootstrap.py --launch-only` before bootstrap has judged `.venv`. Reachable risk: a `.venv` this copy
+  did not build has its interpreter, and any `.pth` file in its site-packages, run once on launch; bootstrap then refuses
+  it and nothing is deleted or replaced. Bounded next action: the Windows order on macOS (check on the managed
+  `bin/python3.12` first), verified natively on a Mac.
+- **Compatibility change for review:** a copied app folder's `.venv` (v0.7.0 D1) and this copy's own `.venv` after the
+  folder was moved used to be rebuilt automatically; they are now refused ("delete `.venv` yourself if it holds nothing
+  you need"). A future change of the uv pin would make every installed `.venv` refused the same way: P02-C must decide how
+  a pin change is handled before one is made. README's v0.8.2 "Do not move an app folder" text (the next launch repairs)
+  needs rewriting at release.
+- **Left for P02-C:** `engine_env`'s own `built_by_uv` uses (engine folders, under P02-C's engine-folder policy);
+  `assess_venv_health`'s now-unreachable `foreign-python`/`interpreter-mismatch` branches (commented, not removed).
+- **Limit:** ownership is file evidence: a `pyvenv.cfg` copied on purpose from this copy's own environment cannot be told
+  apart (documented in `ownership_problem`).
+- **Not run:** full gate (as assigned; P01/P02-A full gates stay recorded FAIL, P02-B's NOT RUN), native journeys, native
+  macOS (darwin-parametrized tests ran on Windows only), the macOS launcher.
+
 **v0.9.0 FIX-MP3-01 (HOME-PC, agent-run, not independently reviewed)**
 - **Player behaviour NOT TESTED:** Windows Media Player's 16:42 and the iTunes individual-file symptom were not reproduced
   (owner software untouched). The files are correct; the Media Player figure fits a seek through the coarse Xing table.
@@ -498,7 +538,8 @@ review. Items marked (?) could not be proven closed from the record and are kept
   Kokoro narration were driven directly instead.
 - **Residual for P02-C (found while closing the review's finding, not changed):** the launchers start bootstrap on
   `.venv`'s own interpreter on every launch (Windows `--venv-check`, macOS `--launch-only`) before bootstrap's ownership
-  check can run; bootstrap then refuses an unowned environment. Also P02-C's: the foreign-folder policy at an engine's own
+  check can run; bootstrap then refuses an unowned environment. (P02-B-R1 closed this on Windows; macOS stays open, see
+  P02-B-R1 above.) Also P02-C's: the foreign-folder policy at an engine's own
   path (`engine_env.retire`), `_restore_venv`'s missing transient-`WinError` retry, the rollback message that says only
   "see the log", a `.venv.replaced` holding engines kept indefinitely.
 - **Behaviour change to note:** every base repair now asks the download question first (before it touched nothing only
@@ -1386,6 +1427,21 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Verification and Evidence
 
+- **v0.9.0 P02-B-R1 (HOME-PC, Windows only, agent-run, not independent; no installation, download, repair or rebuild
+  against the owner's environment; no full gate, as assigned).** Tests first: the committed tests against the pre-R1 code
+  (`ae5e4fc`'s `bootstrap.py` and `.bat`, swapped in and every byte restored): 51 of the 53 added ids fail; the 2 that pass
+  are the controls (this copy's own environment stays owned; a No with nothing to finish still says nothing changed).
+  Mutants (control 51 passed): the uv line as ownership again (33 failed), an aside trusted by name (3), recovery trusting
+  an unknown aside (2), deletion through a link (1), the candidate link bypass (1), "Nothing was changed" after recovery
+  (1), the `.bat` checking on `.venv`'s Python (2): 7 of 7 caught. `inventory.py check` 0 problems, 269 features. **Final
+  direct pytest on `f21209c`** (33 setup modules: venv, uv, bootstrap, first run, launch self-heal, setup help text,
+  maintenance, engine env, Kokoro env, OmniVoice layout, source boundary, Plan 3/6 boundaries, coverage, macOS gate rules,
+  preferences maintenance, cleanup state, launcher and suite isolation, engine lease locks, app python): **1,910 tests,
+  1,857 passed, 53 skipped, 0 failed**. **Gate focused on `f21209c`** (`2026-12-04_220906_focused_5368`;
+  ACT.SETUP.VENV-HEALTH, -VENV-REPAIR, -LAUNCH, -DEPENDENCY-LOCK): **PASS**, 812 passed, 41 skipped within policy, tree
+  unchanged. **Real environment:** ownership of the owner's `.venv` "" (owned); the new fast path's decision on the real
+  tree "launch" on the exact managed Python; `--venv-check` under an audit hook 0 network events; warm launch A/B with
+  rotated order: no regression (plan §16.17). Scratch (ignored): `files/dev-work/fix-mp3-01/` (`r1_*`, `mutants_r1*`).
 - **v0.9.0 P02-B (HOME-PC, Windows only, agent-run, not independent; no owner ACT or worker ran -- only VS Code's
   helpers -- every heavy run serial; no installation, download, repair or environment rebuild performed; no full gate, as
   assigned).** **Reproduction first (on `a226625`, throwaway test file, synthetic folders with a sentinel):** a repair of a
@@ -2001,6 +2057,8 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- v0.9.0 P02-B-R1 installation ownership safety correction (Claude Code, 2026-12-04): `.venv` is the app's only when this copy's pinned uv built it on this copy's exact managed Python (uv's line alone is not); an aside that is a link or not provably the app's is never restored or allowed to cost `.venv`; no deletion through a link; the Windows launcher judges `.venv` on the app's own Python before running anything in it (macOS open); a declined download says what recovery finished; focused verification PASS on the committed candidate, no full gate (as assigned); awaiting review.
+- v0.9.0 FIX-MP3-01 MP3 timing (Claude Code, 2026-12-04): the owner's real outputs were correct (0-sample boundaries); MP3 Tool length checks are one MPEG frame instead of 2 %, Combine checks every prepared track, a published length header must match its audio, and the timestamp sheet carries minutes and hours; focused verification PASS on the committed candidate, no full gate (as assigned); awaiting review.
 - v0.9.0 P02-B mandatory offline-first installation gating retired (Claude Code, 2026-12-04): base install and repair ask first, then one locked sync through the package cache (no offline trial, no "not in the cache" gate); Install & Continue syncs Kokoro once under its consent and a launch never downloads; ownership of `.venv` is positive evidence only, so a folder the app cannot show it built is never replaced or deleted (the P02-A review's finding); focused verification PASS on the committed candidate, no full gate (as assigned); awaiting review.
 - v0.9.0 P02-A cross-version migration retired (Claude Code, 2026-12-04): nothing an earlier version left is used, moved, replaced or deleted; a `.venv` uv did not build or one holding anything under `engines/` is refused a rebuild with the fresh-install advice; Remove Earlier-Version Files… removed (owner decision D-90-2); full gate pytest PASS on the committed candidate; awaiting review.
 - v0.9.0 P01-E retained-engine consolidation (Claude Code, 2026-12-04): one engine policy, 3 engines and 20 voices on both platforms; every unregistered identity refused at every entry point; setup lock at `files/runtime-data/locks/setup.lock`; full gate pytest PASS on the committed candidate; P01 implementation-complete, awaiting review.

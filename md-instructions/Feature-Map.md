@@ -76,6 +76,14 @@ and that every sheet start is where that track's audio begins (marker-located te
 `_require_length` are mapped. The investigation found no defect in the owner's real outputs; players' seeking of long
 MP3s is listed under the MP3 map's "Not verified here".
 
+**v0.9.0 P02-B-R1 (2026-12-04): installation ownership made specific to this copy; the Windows launcher judges `.venv`
+before running it.** No feature added or removed (269). Re-mapped: `ACT.SETUP.VENV-HEALTH` (owned only with this copy's
+pinned uv on this copy's exact managed Python; a new "not this app's" state lists what is refused, including copied and
+moved folders), `ACT.SETUP.VENV-REPAIR` (an aside is restored only when it is provably this copy's own; no deletion
+through a link; a declined download after recovery says what was finished), `ACT.SETUP.LAUNCH` (`--venv-check` on the
+app's own Python; the macOS launcher's order is an open gap) and `ACT.SETUP.DEPENDENCY-LOCK` (provenance ids).
+`_cfg_values` and `download_was_declined` are mapped.
+
 ## Detailed maps
 
 | Map | Covers |

@@ -1590,9 +1590,81 @@ FIX-MP3-01 MP3 timing". Raw evidence (per file, per boundary) stays in `files/de
   crossfade off and no seeking; Chapter 2 should begin at 15:59. Then seek to about 15:27 and note whether the clock
   runs ahead of the audio.
 
-### 16.16 Next action — P02-B-R1, then STOP
+### 16.16 P02-B-R1, then STOP — P02-B-R1 DONE 2026-12-04 (outcome: 16.17)
 
 P02-B-R1 (bounded installation ownership safety correction: uv provenance is not ACT ownership; restore-side ownership
 of an aside; the launchers' execution of `.venv`'s interpreter before ownership is shown), committed separately. Then
 STOP for the planning/review agent's review of FIX-MP3-01, P02-B and P02-B-R1. P02-C, P02-D and P03 do not start until
 that review accepts them.
+
+### 16.17 P02-B-R1 outcome — installation ownership safety correction (DONE 2026-12-04, HOME-PC, Claude Code)
+
+P02-B's review held final acceptance on residual ownership gaps (A-D below). Code commit `f21209c` (production, Windows
+launcher, tests, gate data, setup feature map), plus a documents commit. Decisions: 2026-12-04 "v0.9.0 P02-B-R1
+installation ownership".
+
+- **A. uv provenance is not ACT ownership -- fixed.** `bootstrap.ownership_problem` accepted any `pyvenv.cfg` with a
+  `uv =` line (another program's uv environment, another copy's, a hand-edited one). Owned now means: a folder and
+  `pyvenv.cfg` that are no links, exactly one `uv` line with this copy's pinned uv (`uv_runner.UV_VERSION`, 0.13.10) and
+  exactly one `home` naming this copy's exact managed CPython 3.12.15 (`uv_runner.home_problem`); an empty folder still
+  counts (nothing to lose). Anything else uv built is refused with `FOREIGN_ENVIRONMENT_DETAIL` (never run, synced, set
+  aside or deleted; "delete `.venv` yourself if it holds nothing you need"). `in_place_sync_problem` now uses the same
+  authority. Limit, documented: file evidence only, so a `pyvenv.cfg` deliberately copied from this copy's own environment
+  cannot be told apart. `engine_env`'s own `built_by_uv` uses (engine folders, not `.venv`) are left for P02-C's
+  engine-folder policy.
+- **Compatibility consequence (for review).** Until now a copied app folder's `.venv` (its `home` names the original's
+  Python; v0.7.0 D1) and this copy's own `.venv` after the folder was moved were rebuilt automatically; both are now
+  refused with that guidance, and so would every `.venv` be after a future change of the uv pin (P02-C must handle a pin
+  change before one is made). The two D1 tests were renamed and rewritten to the refusal (`test_venv_integrity.py`).
+  `assess_venv_health`'s `foreign-python` and `interpreter-mismatch` branches are now unreachable; left in place with a
+  comment for a later cleanup. The README's v0.8.2 text ("the next launch has to repair them" after a move) needs
+  rewriting at release.
+- **B. Restore-side ownership -- fixed.** `_restore_venv` restored a `.venv.replaced` by its name, and
+  `candidate_is_ours` let a rollback delete `.venv` even after it had become a link. Now an aside that is a link or not
+  this copy's own is never restored, discarded or run and never decides anything about `.venv` (recovery and an
+  in-transaction rollback keep both and log why); `candidate_is_ours` never vouches for a `.venv` or `pyvenv.cfg` that is a
+  link; `_delete_environment` deletes nothing through a link.
+- **C. Launchers -- Windows fixed, macOS open.** Windows: `--venv-check` runs on the app's own managed Python
+  (`files\runtime-data\uv\python\cpython-*-windows-x86_64-none\python.exe`; on HOME-PC the exact versioned folder, the
+  minor-version junction is enumerated first and overwritten), so bootstrap judges `.venv` from its files before anything
+  in it runs; without that Python the launcher takes the repair route, which prepares it (stage 0). `--launch-only` still
+  runs on `.venv`'s interpreter, only after bootstrap judged it this copy's own. **macOS: not fixed.**
+  `Setup_and_Run-audiobook-creation-tool.command` still starts `.venv/bin/python bootstrap.py --launch-only` first, so a
+  `.venv` this copy did not build has its interpreter, and any `.pth` file in its site-packages, run once before bootstrap
+  refuses it; nothing is deleted or replaced. Not changed here because it cannot be verified natively on HOME-PC. Bounded
+  next action: the same order on macOS (check on the managed `bin/python3.12`), verified on a Mac.
+- **D. Consent messaging -- fixed.** A repair first finishes an interrupted earlier repair (puts a set-aside environment
+  back, removes a leftover) and only then asks to download; a No then said "nothing was changed".
+  `recover_interrupted_replacement` now returns what it completed; a No after such a recovery says what it finished
+  (`DOWNLOAD_DECLINED_AFTER_RECOVERY`), otherwise `DOWNLOAD_DECLINED` as before; the advice classifier recognises both
+  (`download_was_declined`).
+- **E. Verification (bounded; no full gate, as assigned).** Tests: 53 collected ids added (51 new, 2 renamed) in
+  `test_venv_recovery.py` and `test_venv_integrity.py`: six kinds of uv environment this copy did not build (another
+  program's, another copy's, uv without a version, another uv version, a marker-only cfg, two `home` lines) refused by
+  repair and first-run setup with a sentinel left intact; this copy's own and a half-deleted one still owned; unknown and
+  linked asides never restored, discarded, run or allowed to cost `.venv`; a genuine interrupted repair still put back;
+  rollback through a link; the Windows launcher's order with stand-in interpreters that record what ran; the declined
+  messages. Red-before: the committed tests against the pre-R1 code: 51 of the 53 fail (the 2 that pass are the controls
+  that must not change). Mutants: 7 of 7 caught (control 51 passed). `inventory.py check` 0 problems, 269 features. Final
+  direct pytest on `f21209c` (33 setup modules): 1,910 tests, 1,857 passed, 53 skipped (macOS-only, POSIX-only, symlink
+  privilege, an archive not downloaded here), 0 failed. Gate focused on `f21209c` (`ACT.SETUP.VENV-HEALTH`,
+  `-VENV-REPAIR`, `-LAUNCH`, `-DEPENDENCY-LOCK`): PASS, 812 passed, 41 skipped within policy, tree unchanged
+  (`2026-12-04_220906_focused_5368`). Native journeys, native macOS, the macOS launcher: NOT RUN.
+- **Real environment (HOME-PC, read-only beyond an ordinary launch).** The owner's `.venv` is owned under the new rule
+  (pinned uv, exact managed home); its rebuild stays refused for the P02-A reason (it holds `engines/`). The new `.bat`
+  fast path, run as a decision-only copy, chose the exact managed Python and "launch". `--venv-check` under an audit hook:
+  0 network events. Startup cost, scratch copies of the launcher at `ae5e4fc` and at `f21209c` (only `cd` changed),
+  window polled while the launcher runs: `--venv-check` median 0.279 s on `.venv`'s Python vs 0.273 s on the managed one
+  (9 each, interleaved). Warm launch to the window, first in a fixed old-then-new order: 1.096 vs 1.124 s (5 each; +28
+  ms). Repeated, as section 13.3 requires, with the order rotated and the change split in two: old 1.118 s, new 1.096 s,
+  the lookup alone 1.105 s, the interpreter switch alone 1.102 s (medians of 5; all runs within 1.08-1.13 s). The +28 ms
+  did not reproduce (an order effect): no regression. The launcher itself returns at about 2.24 s in both versions, with
+  the window already open; 3 launches through the real `.bat` also opened it. Every window was closed by WM_CLOSE and its
+  process exited; `settings.json`, `environment-profile.json` and `ffmpeg-state.json` were byte-identical afterwards.
+
+### 16.18 Next action — STOP for review
+
+STOP for the planning/review agent's review of FIX-MP3-01 (16.15), P02-B (16.13) and P02-B-R1 (16.17). P02-C, P02-D and
+P03 do not start until that review accepts them. When P02-C starts, 16.14's list applies, with the launcher item reduced
+to the macOS `.command` (16.17 C) and two additions: the handling of a uv pin change under the stricter ownership rule,
+and the unreachable `foreign-python`/`interpreter-mismatch` health branches.
