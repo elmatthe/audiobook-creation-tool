@@ -16,6 +16,7 @@ import os
 import re
 import stat
 import sys
+import uuid
 from pathlib import Path
 
 import pytest
@@ -209,6 +210,9 @@ _GUARDED_PATHS = {
     # installation-profile choice; a test that wrote either would fake a synced or a developer environment.
     "the real environment receipt": REPO_ROOT / ".venv" / ".act-environment.json",
     "the real installation profile": REPO_ROOT / "files" / "runtime-data" / "environment-profile.json",
+    # v0.9.0 P02-B-R2: the base environment's ownership record. A test that wrote it would make this copy claim (or
+    # disown) the real .venv; every test reads a scratch one instead (_scratch_ownership_record below).
+    "the real base-environment ownership record": REPO_ROOT / "files" / "runtime-data" / "base-environment.json",
     "the real import proof": REPO_ROOT / ".venv" / ".import-proof.json",
     # v0.6.7 audit remediation: the Kokoro dependency proof record (shared/bootstrap.py KOKORO_PROOF_NAME).
     "the real Kokoro proof": REPO_ROOT / ".venv" / ".kokoro-proof.json",
@@ -274,6 +278,7 @@ _GUARDED_PATHS = {
 #  what previously perturbed the suite's timing enough to trip a bounded thread
 #  wait in test_job_ui.py.
 _PER_TEST_GUARDED = ("the real requirements stamp", "the real environment receipt", "the real installation profile",
+                     "the real base-environment ownership record",
                      "the real import proof", "the real Kokoro proof",
                      "the real FFmpeg pin", "the real installed FFmpeg build",
                      "the real FFmpeg staging tree", "the real settings file",
@@ -756,6 +761,23 @@ def _no_real_provisioning(monkeypatch):
             "install_requirements in the test.")
 
     monkeypatch.setattr(bootstrap, "_uv", _refuse_uv)
+
+
+@pytest.fixture(scope="session")
+def _ownership_scratch_root(tmp_path_factory):
+    return tmp_path_factory.mktemp("ownership-records")
+
+
+@pytest.fixture(autouse=True)
+def _scratch_ownership_record(monkeypatch, _ownership_scratch_root):
+    """v0.9.0 P02-B-R2: every test reads and writes a scratch base-environment ownership record of its own, never the
+    real one (which would make this copy claim or disown the real ``.venv``). Nothing is created until a test writes
+    it; a test that builds a whole app copy points ``bootstrap.OWNERSHIP_FILE`` at that copy itself."""
+    bootstrap = _already_imported("shared.bootstrap")
+    if bootstrap is None:
+        return
+    monkeypatch.setattr(bootstrap, "OWNERSHIP_FILE",
+                        _ownership_scratch_root / uuid.uuid4().hex[:12] / "runtime-data" / "base-environment.json")
 
 
 @pytest.fixture(autouse=True)

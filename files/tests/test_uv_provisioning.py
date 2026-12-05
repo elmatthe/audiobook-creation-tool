@@ -19,6 +19,7 @@ import pytest
 
 import gate_locator
 import source_probe
+from ownership_support import make_interpreter, record_environment
 from shared import app_python, bootstrap, uv_runner
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -312,12 +313,12 @@ def uv_env(monkeypatch, tmp_path):
     monkeypatch.setattr(bootstrap, "PROFILE_FILE", root / "files" / "runtime-data" / "environment-profile.json")
     managed = uv_runner.managed_python(root)
     monkeypatch.setattr(bootstrap, "APP_PYTHON", managed)
+    monkeypatch.setattr(bootstrap, "APP_PYTHON_ROOT", root)
     managed.parent.mkdir(parents=True)
     managed.write_bytes(b"python")
     _cfg(root / ".venv", uv_runner.managed_venv_home(root), uv=True)
-    venv_py = bootstrap.venv_python()
-    venv_py.parent.mkdir(parents=True, exist_ok=True)
-    venv_py.write_bytes(b"python")
+    make_interpreter(bootstrap.venv_python(), b"python")
+    record_environment()  # v0.9.0 P02-B-R2: only the record makes it this copy's own
     monkeypatch.setattr(bootstrap.uv_runner, "uv_problem", lambda root, platform=None: "")
     monkeypatch.setattr(bootstrap, "_SYNCED", [False])  # module state: never leaks into another test
     monkeypatch.setattr(bootstrap, "_REINSTALLS", [0])
@@ -650,7 +651,8 @@ def test_a_repair_never_replaces_an_environment_it_cannot_own(repair_route, monk
     venv = bootstrap.VENV_DIR
     if held == "unowned":
         _cfg(venv, venv.parent / "files" / "runtime-data" / "python", uv=False)  # a pip-era home: never trusted
-        expected = bootstrap.UNOWNED_ENVIRONMENT_DETAIL
+        bootstrap.OWNERSHIP_FILE.unlink()  # v0.9.0 P02-B-R2: one this copy never recorded
+        expected = bootstrap.UNRECORDED_ENVIRONMENT_DETAIL
     else:
         engines = venv / "engines"
         if held == "held-engines":
@@ -674,19 +676,28 @@ def test_a_repair_never_replaces_an_environment_it_cannot_own(repair_route, monk
 
 
 def test_a_pip_built_environment_is_unowned_never_legacy_and_is_not_synced_in_place(uv_env):
-    """v0.9.0 P02-A retired the pip-era "legacy-environment" classification: an environment without uv's own line is
-    *unowned* -- repairable in name only, since its repair refuses -- and uv never syncs into it."""
+    """v0.9.0 P02-A retired the pip-era "legacy-environment" classification: an environment this copy did not make is
+    *unowned* -- repairable in name only, since its repair refuses -- and uv never syncs into it.
+
+    v0.9.0 P02-B-R2: only the ownership record decides, never ``pyvenv.cfg``. One this copy never recorded is unowned
+    whatever its ``pyvenv.cfg`` says; one it did record stays its own when that file loses uv's line or disappears
+    (ownership survives damage), but is never synced in place until its files match this version's tools again."""
+    bootstrap.OWNERSHIP_FILE.unlink()
     _cfg(bootstrap.VENV_DIR, uv_runner.managed_venv_home(bootstrap.REPO_ROOT), uv=False)
     assert bootstrap.environment_unowned() is True
-    assert bootstrap.in_place_sync_problem() == "it was not built by this app's package tool (uv)"
-    assert bootstrap.replacement_refusal() == bootstrap.UNOWNED_ENVIRONMENT_DETAIL
-    (bootstrap.VENV_DIR / "pyvenv.cfg").unlink()
-    # v0.9.0 P02-B (correcting P02-A, which called this "no evidence either way" and so let a repair replace it):
-    # without uv's line nothing shows that this app built the folder, so it is never replaced.
-    assert bootstrap.environment_unowned() is True
-    assert bootstrap.replacement_refusal() == bootstrap.UNPROVEN_ENVIRONMENT_DETAIL
+    assert bootstrap.in_place_sync_problem() == "this copy of the app's record does not show that it made it"
+    assert bootstrap.replacement_refusal() == bootstrap.UNRECORDED_ENVIRONMENT_DETAIL
     _cfg(bootstrap.VENV_DIR, uv_runner.managed_venv_home(bootstrap.REPO_ROOT), uv=True)
+    assert bootstrap.environment_unowned() is True, "uv's line in pyvenv.cfg is no evidence of ownership"
+    record_environment()
+    _cfg(bootstrap.VENV_DIR, uv_runner.managed_venv_home(bootstrap.REPO_ROOT), uv=False)
     assert bootstrap.environment_unowned() is False and bootstrap.replacement_refusal() == ""
+    assert bootstrap.in_place_sync_problem().startswith("it was made by uv of no stated version")
+    (bootstrap.VENV_DIR / "pyvenv.cfg").unlink()
+    assert bootstrap.environment_unowned() is False, "ownership survives a damaged or missing pyvenv.cfg"
+    assert bootstrap.in_place_sync_problem() == "it has no readable pyvenv.cfg"
+    _cfg(bootstrap.VENV_DIR, uv_runner.managed_venv_home(bootstrap.REPO_ROOT), uv=True)
+    assert bootstrap.in_place_sync_problem() == "" and bootstrap.replacement_refusal() == ""
     assert "legacy-environment" not in Path(bootstrap.__file__).read_text(encoding="utf-8")
 
 

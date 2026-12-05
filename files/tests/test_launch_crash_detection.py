@@ -47,6 +47,9 @@ def launch(monkeypatch, tmp_path):
         return child
 
     monkeypatch.setattr(bootstrap, "venv_python", lambda windowed=False: Path(sys.executable))
+    # v0.9.0 P02-B-R2: a stand-in interpreter, not the subject here; launch_gui's ownership gate is tested in
+    # test_venv_recovery.py (section P).
+    monkeypatch.setattr(bootstrap, "execution_problem", lambda: "")
     monkeypatch.setattr(bootstrap, "_launch_target", lambda: target)
     monkeypatch.setattr(bootstrap, "LOGS_DIR", logs)
     monkeypatch.setattr(bootstrap, "SCRIPTS_DIR", tmp_path)
@@ -203,6 +206,9 @@ def fake_windows(monkeypatch, tmp_path):
     spawned: list = []
     monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
     monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / ".venv")
+    # v0.9.0 P02-B-R2: a stand-in interpreter, not the subject here; launch_gui's ownership gate is tested in
+    # test_venv_recovery.py (section P).
+    monkeypatch.setattr(bootstrap, "execution_problem", lambda: "")
     monkeypatch.setattr(bootstrap, "_launch_target", lambda: target)
     monkeypatch.setattr(bootstrap, "LOGS_DIR", tmp_path / "logs")
     monkeypatch.setattr(bootstrap, "SCRIPTS_DIR", tmp_path)
@@ -265,6 +271,9 @@ def test_the_mac_launch_is_unchanged(monkeypatch, tmp_path):
     spawned: list = []
     monkeypatch.setattr(bootstrap, "IS_WINDOWS", False)
     monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / ".venv")
+    # v0.9.0 P02-B-R2: a stand-in interpreter, not the subject here; launch_gui's ownership gate is tested in
+    # test_venv_recovery.py (section P).
+    monkeypatch.setattr(bootstrap, "execution_problem", lambda: "")
     monkeypatch.setattr(bootstrap, "_launch_target", lambda: target)
     monkeypatch.setattr(bootstrap, "LOGS_DIR", tmp_path / "logs")
     monkeypatch.setattr(bootstrap, "SCRIPTS_DIR", tmp_path)

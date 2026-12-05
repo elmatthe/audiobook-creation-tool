@@ -281,6 +281,21 @@ pid_of() {
     printf '%s' "$pid"
 }
 
+# v0.9.0 P02-B-R2: the first of the app's own folders and files this script reads, runs, writes or deletes in that is a
+# symbolic link (also one that leads nowhere), printed relative to the app's folder; nothing when there is none.
+# Nothing is done through a link: it would lead into somebody else's folder.
+linked_part() {
+    local part
+    for part in "$REPO/files" "$REPO/files/temp" "$DOWNLOADS" "$RUNTIME" "$RUNTIME/uvc" "$UV_HOME" "$UV_EXE" "$MIRROR" \
+                "$UV_HOME/t" "$UV_HOME/home" "$PY_INSTALL" "$PY_HOME" "$PY_HOME/bin" "$PYTHON_BIN" ${OUT_FILE:+"$OUT_FILE"}; do
+        if [ -L "$part" ]; then
+            printf '%s\n' "${part#"$REPO"/}"
+            return 0
+        fi
+    done
+    return 1
+}
+
 recover_stale() {
     local entry pid
     for entry in "$UV_HOME"/.act-stage-uv-* "$UV_HOME"/t/m* "$DOWNLOADS"/*.part-* "$DOWNLOADS"/.probe-* \
@@ -552,6 +567,10 @@ write_result() {
 # ---------------------------------------------------------------------------------------------------------------------
 #  Main
 # ---------------------------------------------------------------------------------------------------------------------
+if LINKED="$(linked_part)"; then
+    say "One of the app's own folders or files is a link to somewhere else: $LINKED. Nothing was run, written or deleted through it. Extract this version of the app into a new, empty folder and start it from there."
+    exit 3
+fi
 recover_stale
 
 NEED_UV=""

@@ -240,6 +240,9 @@ def test_the_leftover_folder_notice_is_gone_and_a_launch_neither_reports_nor_tou
     monkeypatch.setattr(bootstrap, "_ffmpeg_in_bin", lambda: None)
     monkeypatch.delenv("ACT_STARTUP_NOTICE", raising=False)
     monkeypatch.setattr(bootstrap.subprocess, "Popen", lambda argv, **kwargs: spawned.append((argv, kwargs)) or Running())
+    # v0.9.0 P02-B-R2: the window's process starts only on an environment this copy recorded; this test's subject is
+    # the leftover folder, so its stand-in environment is treated as one (nothing is run: Popen is stood in for).
+    monkeypatch.setattr(bootstrap, "execution_problem", lambda: "")
     assert bootstrap.launch_gui(Log()) is True
     assert "ACT_STARTUP_NOTICE" not in spawned[0][1]["env"]
     assert not any("Universal" in line for line in lines)

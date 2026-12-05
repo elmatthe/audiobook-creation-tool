@@ -37,6 +37,7 @@ import json
 import os
 import platform
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -126,6 +127,9 @@ for _stream in (sys.stdout, sys.stderr):
 #: interpreter runs the repair. It is the only Python the app's environment is ever built on, on both platforms.
 APP_PYTHON_DIR = uv_runner.managed_python_home(REPO_ROOT)
 APP_PYTHON = uv_runner.managed_python(REPO_ROOT)
+#: v0.9.0 P02-B-R2: the folder ``APP_PYTHON`` is reached from through no link before the environment built on it may run
+#: (:func:`interpreter_problem`); the installation folder itself, as everywhere (``venv_layout.unsafe_component``).
+APP_PYTHON_ROOT = REPO_ROOT
 #: (v0.9.0 P02-A: the interpreter v0.7.0 to v0.8.1 placed in files/runtime-data/python is no longer recognised, used or
 #: trusted; nothing here moves or deletes it.)
 
@@ -750,13 +754,14 @@ def in_place_sync_problem() -> str:
     (:func:`replacement_refusal`)."""
     if not os.path.lexists(VENV_DIR):
         return ""
-    # v0.9.0 P02-B-R1: the one ownership authority, links included (uv's line alone was enough here before).
-    problem = ownership_problem(VENV_DIR)
-    if problem == UNOWNED_ENVIRONMENT_DETAIL:
-        return "it was not built by this app's package tool (uv)"
+    # v0.9.0 P02-B-R2: asked immediately before every sync, so the folder's recorded identity is checked again right
+    # before uv may touch it; then whether its interpreter may run, then whether it is this version's uv's.
+    if ownership_problem(VENV_DIR):
+        return "this copy of the app's record does not show that it made it"
+    problem = interpreter_problem() or compatibility_problem()
     if problem:
-        return uv_runner.home_problem(REPO_ROOT, VENV_DIR) or "this copy of the app cannot show that it built it"
-    if not venv_python().is_file() or not APP_PYTHON.is_file():
+        return problem
+    if not APP_PYTHON.is_file():
         return "its interpreter is missing"
     return ""
 
@@ -929,8 +934,13 @@ def venv_is_valid() -> bool:
 
     Kept as the narrow yes/no it always was. :func:`assess_venv_health` is the
     richer answer; this remains the one-bit version several callers still want.
+
+    v0.9.0 P02-B-R2 (finding I): the default entry point asks this before anything else, so an environment this copy
+    did not make, or whose interpreter may not run, is False without being run (:func:`execution_problem`).
     """
     py = venv_python()
+    if not os.path.lexists(py) or execution_problem():
+        return False
     if not py.exists():
         return False
     try:
@@ -960,17 +970,30 @@ VENV_DEGRADED = "degraded"
 #: There is no venv at all. First run.
 VENV_ABSENT = "absent"
 
-#: v0.9.0 P02-A: the reason given for a ``.venv`` this app's uv did not build (``pyvenv.cfg`` has no ``uv`` line: pip or
-#: ``venv`` made it -- an earlier version of the app, or someone else). Its ownership cannot be established, so it is
-#: never run, synced into, set aside or deleted; a repair refuses (:func:`replacement_refusal`). v0.9.0 is installed in a
-#: fresh folder (README) and never migrates an earlier version's environment.
+#: v0.9.0 P02-A: the reason a health check gives for a ``.venv`` this copy of the app cannot show it made. Since P02-B-R2
+#: that is decided by the base environment's ownership record alone (:func:`ownership_problem`), never by what the folder
+#: holds: such a folder is never run, synced into, set aside or deleted, and a repair refuses (:func:`replacement_refusal`).
 UNOWNED_ENVIRONMENT = "unowned-environment"
 FRESH_INSTALL_ADVICE = ("This version of the app is installed in a new, empty folder: extract it there and start it "
                         "from there. Keep or delete this folder yourself once you have saved your files.")
-UNOWNED_ENVIRONMENT_DETAIL = (
-    "The app's environment folder (.venv) holds a Python environment this version of the app did not build (an "
-    "earlier version's, or someone else's), so it is not used, and nothing in it is changed or deleted. "
-    + FRESH_INSTALL_ADVICE)
+#: v0.9.0 P02-B-R2 (the P02-B-R1 review's findings A, C, E, K): a ``.venv`` that this copy's ownership record does not
+#: name -- an earlier version's environment, one another program or another copy made, a folder put there by hand, an
+#: empty folder, a link, or a folder put in place of the one this copy made. Nothing about the folder itself is evidence:
+#: not its name, an empty folder, its ``pyvenv.cfg`` (a byte-for-byte copy of this copy's own passes every file check),
+#: its uv or Python version, a copied receipt, a working interpreter or successful imports -- only the record of the very
+#: folder this copy made (:data:`OWNERSHIP_FILE`). The advice never makes deleting the folder the first step.
+UNRECORDED_ENVIRONMENT_DETAIL = (
+    "The app's environment folder (.venv) is not the one this copy of the app made (its record of the environment it "
+    "made does not name this folder), so it is not used, and nothing in it is changed or deleted. " + FRESH_INSTALL_ADVICE)
+#: The record names another installation folder: this copy was moved, copied or renamed after its environment was made.
+MOVED_INSTALLATION_DETAIL = (
+    "This copy of the app's folder was moved, copied or renamed after its environment (.venv) was made, so that "
+    "environment is not used, and nothing in it is changed or deleted. " + FRESH_INSTALL_ADVICE)
+#: The record itself cannot be trusted (unreadable, malformed, conflicting, reached through a link): fail closed.
+OWNERSHIP_RECORD_DETAIL = venv_layout.shown(
+    "The app's record of the environment it made (files\\runtime-data\\base-environment.json) cannot be read, does not "
+    "make sense or is reached through a link, so the environment folder (.venv) is not used, and nothing in it is "
+    "changed or deleted. " + FRESH_INSTALL_ADVICE)
 #: v0.9.0 P02-A: what a base repair says when ``.venv`` holds something under ``engines/`` -- where v0.7.0 to v0.8.1 kept
 #: voice engines inside the app's environment. This version never uses, moves or deletes it, so the environment that
 #: holds it is never replaced (a replacement would set it aside and then delete it with the old environment).
@@ -978,35 +1001,24 @@ HELD_ENGINES_DETAIL = venv_layout.shown(
     "The app's environment folder (.venv) holds folders in .venv\\engines that an earlier version of the app put there. "
     "This version does not use them, and replacing the environment would remove them with it, so it was not replaced "
     "and nothing in it was changed or deleted. " + FRESH_INSTALL_ADVICE)
-#: v0.9.0 P02-B (the P02-A review's unknown-folder finding): what is said of a folder nothing shows this app built -- it
-#: has no readable ``pyvenv.cfg`` (so anything at all could be in it), or it or its ``pyvenv.cfg`` is a link. Its name
-#: is no evidence, and neither is a missing ``engines`` folder: it is never run, replaced, restored over or deleted.
-UNPROVEN_ENVIRONMENT_DETAIL = (
-    "The app's environment folder (.venv) is not one this app can show it built (it has no readable pyvenv.cfg, or it "
-    "is a link), so it is not used, and nothing in it is changed or deleted. If it holds nothing you need (for example, "
-    "setup was stopped while it was creating the environment), delete the .venv folder yourself and start the app "
-    "again: it then builds a new one.")
-#: v0.9.0 P02-B-R1 (the P02-B review): what is said of a uv environment this copy of the app did not build. uv's
-#: ``uv =`` line is uv's provenance, not this app's: another program's uv environment, another copy's (its ``home`` names
-#: that copy's Python), one copied or edited by hand, or this copy's own after its folder was moved, all carry it.
-FOREIGN_ENVIRONMENT_DETAIL = (
-    "The app's environment folder (.venv) was not built by this copy of the app on its own Python (another program or "
-    "another copy of the app built it, or the app's folder was moved after it was built), so it is not used, and "
-    "nothing in it is changed or deleted. If it holds nothing you need, delete the .venv folder yourself and start the "
-    "app again: it then builds a new one.")
+#: v0.9.0 P02-B-R2: a folder not in the record stands where a replacement would put the previous environment or what it
+#: deletes. It is somebody's: nothing is moved there, and it is never deleted to make room.
+OBSTRUCTED_DETAIL = (
+    "A folder this copy of the app did not make ({}) stands where a repair keeps the previous environment, so the "
+    "environment was not replaced and nothing was changed or deleted. Move that folder out of the app's folder if you "
+    "want to keep it, then start the app again.")
+#: v0.9.0 P02-B-R2: an earlier repair's recorded transaction that recovery could not settle on its own.
+UNFINISHED_DETAIL = (
+    "An earlier repair of the app's environment could not be finished (see the log), so no new repair was started and "
+    "nothing more was changed.")
+#: v0.9.0 P02-B-R2: Windows file systems whose folder ids are kept through a rename and a restart.
+IDENTITY_FILESYSTEMS = ("NTFS", "ReFS")
+IDENTITY_UNAVAILABLE_DETAIL = (
+    "The app's folder is on a drive whose file system ({}) cannot identify folders reliably, so the app does not build "
+    "or change its environment there. Extract the app into a folder on a drive formatted NTFS (the computer's own "
+    "drive is) and start it from there.")
 #: The first words of a repair that refused to replace ``.venv`` for one of the reasons above.
 REPLACE_REFUSED = "The app's environment was not replaced."
-
-
-def _empty_folder(path: Path) -> bool:
-    """A real folder (no link) with nothing in it: nothing there to lose."""
-    if venv_layout.is_link(path) or not path.is_dir():
-        return False
-    try:
-        with os.scandir(path) as entries:
-            return next(entries, None) is None
-    except OSError:
-        return False
 
 
 def _cfg_values(text: str) -> dict[str, list[str]]:
@@ -1019,51 +1031,438 @@ def _cfg_values(text: str) -> dict[str, list[str]]:
     return values
 
 
-def ownership_problem(venv_dir: Optional[Path] = None) -> str:
-    """Why *venv_dir* (default ``.venv``) cannot be shown to be this app's own environment, or ``""``.
+# ===========================================================================
+#  The base environment's ownership record (v0.9.0 P02-B-R2)
+#
+#  Five questions, answered separately and never by one another:
+#    1. ownership     -- is the folder at .venv the very folder this copy made?          ownership_problem
+#    2. compatibility -- was it made with this version's pinned uv?                        compatibility_problem
+#    3. interpreter   -- may its interpreter be run (links, home, the recorded file)?     interpreter_problem
+#    4. health        -- does it run, with ssl, Tk and whole packages?                    assess_venv_health
+#    5. recovery      -- is there a recorded, coherent transaction to finish?             recover_interrupted_replacement
+#  Ownership is one small record outside .venv, in this copy's runtime data, written atomically (a temporary file beside
+#  it, then one rename) and only while the setup lock and engine leases are held. It binds the installation folder, the
+#  base-environment role's place (.venv) and the identity of each folder this copy made, and names any replacement or
+#  deletion in progress. Ownership does not depend on uv's version, survives damage to pyvenv.cfg or the interpreter, and
+#  is never inferred. The threat boundary is accidental or unsafe handling of folders this copy did not make, not an
+#  adversary able to rewrite the copy's own files. Nothing here runs anything.
+# ===========================================================================
+OWNERSHIP_FILE = RESOURCES_DIR / "base-environment.json"
+OWNERSHIP_SCHEMA = 1
+OWNERSHIP_ROLE = "base-environment"
+_OWNERSHIP_MAX_BYTES = 64 * 1024
+_OPERATIONS = ("create", "replace", "discard")
+_PENDING_ROLES = ("previous", "candidate", "discard")
+_REPARSE_POINT = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
 
-    Positive evidence only (v0.9.0 P02-B, correcting P02-A; made ACT-specific in P02-B-R1): a folder that is no link
-    whose ``pyvenv.cfg`` (no link either) shows this copy's pinned uv built it on this copy's managed Python -- exactly
-    one ``uv`` line, with :data:`uv_runner.UV_VERSION`, and exactly one ``home`` line, naming that interpreter
-    (:func:`uv_runner.home_problem`). A ``uv`` line alone is uv's provenance, not this app's. ``""`` too when nothing is
-    there, or only an empty folder (a creation stopped before uv wrote anything: there is nothing in it to lose).
-    Otherwise :data:`UNOWNED_ENVIRONMENT_DETAIL` (a readable ``pyvenv.cfg`` without uv's line: pip or ``venv`` built
-    it), :data:`FOREIGN_ENVIRONMENT_DETAIL` (uv's line, but not this copy's uv on this copy's Python, or a malformed
-    one) or :data:`UNPROVEN_ENVIRONMENT_DETAIL` (no readable ``pyvenv.cfg``, or a link). Reads files only: nothing is
-    run. A ``pyvenv.cfg`` deliberately copied from this copy's own environment cannot be told apart from it."""
+
+def _reserved_path(token: str) -> Path:
+    """Where a new environment is reserved (exclusively, empty) before it is published at ``.venv``."""
+    return VENV_DIR.with_name(f"{VENV_DIR.name}.candidate-{token}")
+
+
+def _is_token(text) -> bool:
+    return isinstance(text, str) and len(text) == 8 and all(c in "0123456789abcdef" for c in text)
+
+
+def directory_identity(path) -> Optional[list]:
+    """``[file id, birth time in ns]`` of the real folder at *path*, or None when it cannot be told.
+
+    None for: nothing there, a link or any other reparse point, a file, a folder on another volume than the installation
+    folder (something mounted there), or a file system that gives no id or no birth time. NTFS keeps both through a
+    rename and a restart, and a folder deleted and made again gets a new id (measured on HOME-PC with the pinned Python,
+    2026-12-04); APFS and HFS+ keep the inode and the creation date the same way. The volume is compared with the
+    installation folder's at the moment of use instead of being recorded, because macOS numbers volumes as it mounts
+    them. Reads metadata only."""
+    try:
+        info = os.lstat(path)
+        parent = os.stat(VENV_DIR.parent)
+    except (OSError, ValueError):
+        return None
+    if (stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & _REPARSE_POINT
+            or not stat.S_ISDIR(info.st_mode) or info.st_dev != parent.st_dev or not info.st_ino):
+        return None
+    birth = getattr(info, "st_birthtime_ns", None)
+    if birth is None:
+        seconds = getattr(info, "st_birthtime", None)
+        if seconds is None:
+            return None
+        birth = int(seconds * 1_000_000_000)
+    return [int(info.st_ino), int(birth)]
+
+
+def _file_identity(path) -> Optional[list]:
+    """``[file id, size, modification time in ns]`` of a regular file that is no link, or None (Windows: the interpreter
+    uv put in ``Scripts``; a different or rewritten file has a different id, size or time)."""
+    try:
+        info = os.lstat(path)
+    except (OSError, ValueError):
+        return None
+    if (not stat.S_ISREG(info.st_mode) or getattr(info, "st_file_attributes", 0) & _REPARSE_POINT
+            or not info.st_ino):
+        return None
+    return [int(info.st_ino), int(info.st_size), int(info.st_mtime_ns)]
+
+
+def _filesystem_name(path) -> Optional[str]:
+    """Windows: the file system of the volume *path* is on ("NTFS", "ReFS", "exFAT", ...), or None when it cannot be
+    told. Two kernel32 calls, no process."""
+    if not IS_WINDOWS:
+        return None
+    try:
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        volume = ctypes.create_unicode_buffer(1024)
+        if not kernel32.GetVolumePathNameW(str(path), volume, len(volume)):
+            return None
+        name = ctypes.create_unicode_buffer(261)
+        if not kernel32.GetVolumeInformationW(volume.value, None, 0, None, None, None, name, len(name)):
+            return None
+        return name.value or None
+    except Exception:  # noqa: BLE001 - not knowing is "cannot be told"
+        return None
+
+
+def identity_problem() -> str:
+    """Why folders in the installation folder cannot be told apart reliably -- so this copy makes and changes no
+    environment there -- or ``""``. Asked before anything is made or changed, never on a launch.
+
+    Windows: NTFS and ReFS keep a folder's id through a rename and a restart; FAT and exFAT derive it from where the
+    folder's entry happens to sit, so a rename can change it and a new folder can be given an old one. macOS: APFS and
+    HFS+ keep inodes; the volume type is not asked there (the native macOS checkpoint examines it), and a folder whose
+    id or birth time cannot be read is refused anyway (:func:`directory_identity`)."""
+    if not IS_WINDOWS:
+        return ""
+    name = _filesystem_name(VENV_DIR.parent)
+    if name in IDENTITY_FILESYSTEMS:
+        return ""
+    return IDENTITY_UNAVAILABLE_DETAIL.format(name or "unknown")
+
+
+class _Duplicate(ValueError):
+    pass
+
+
+def _strict_pairs(pairs) -> dict:
+    seen: dict = {}
+    for key, value in pairs:
+        if key in seen:
+            raise _Duplicate(f"duplicate key {key!r}")
+        seen[key] = value
+    return seen
+
+
+def _refuse_constant(name):
+    raise ValueError(f"{name} is not a number")
+
+
+def _ids_ok(value, length: int) -> bool:
+    return (isinstance(value, list) and len(value) == length
+            and all(type(part) is int and part >= 0 for part in value))
+
+
+def _entry_ok(entry, *, may_reserve: bool) -> bool:
+    if not isinstance(entry, dict) or set(entry) != {"id", "interpreter", "reserved"}:
+        return False
+    if not _ids_ok(entry["id"], 2):
+        return False
+    if entry["interpreter"] is not None and not _ids_ok(entry["interpreter"], 3):
+        return False
+    return entry["reserved"] is None or (may_reserve and _is_token(entry["reserved"]))
+
+
+#: Which recorded folders each pending operation names: (previous, candidate, discard), True required, None optional.
+_PENDING_SHAPES = {"create": (False, True, False), "replace": (True, None, False), "discard": (False, False, True)}
+
+
+def _record_problem(data) -> str:
+    """Why *data* is not a coherent ownership record, or ``""``."""
+    if not isinstance(data, dict) or set(data) != {"schema", "role", "root", "name", "environment", "pending",
+                                                   "written_at"}:
+        return "its fields are not the record's"
+    if data["schema"] != OWNERSHIP_SCHEMA or data["role"] != OWNERSHIP_ROLE:
+        return "another kind of record"
+    if not all(isinstance(data[key], str) and data[key] for key in ("root", "name", "written_at")):
+        return "it names no installation"
+    environment, pending = data["environment"], data["pending"]
+    if environment is not None and not _entry_ok(environment, may_reserve=False):
+        return "its environment entry is malformed"
+    ids = [tuple(environment["id"])] if environment else []
+    if pending is not None:
+        if not isinstance(pending, dict) or set(pending) != {"operation", *_PENDING_ROLES}:
+            return "its pending operation is malformed"
+        shape = _PENDING_SHAPES.get(pending["operation"])
+        if shape is None:
+            return "its pending operation is unknown"
+        for role, required in zip(_PENDING_ROLES, shape):
+            entry = pending[role]
+            if (required is True and entry is None) or (required is False and entry is not None):
+                return f"its pending {pending['operation']} is incoherent"
+            if entry is not None:
+                if not _entry_ok(entry, may_reserve=role == "candidate"):
+                    return f"its pending {role} entry is malformed"
+                ids.append(tuple(entry["id"]))
+        if pending["operation"] != "discard" and environment is not None:
+            # while an environment is being made or replaced, the record names it only as the candidate or previous
+            return "its pending operation and its environment disagree"
+    if len(set(ids)) != len(ids):
+        return "it names one folder twice"
+    return ""
+
+
+def _read_record() -> tuple[Optional[dict], str]:
+    """The record as written, or why it cannot be trusted; ``(None, "")`` when there is none."""
+    path = Path(OWNERSHIP_FILE)
+    for part in (path, path.parent, path.parent.parent):
+        if venv_layout.is_link(part):
+            return None, f"{part} is a link"
+    try:
+        if not os.path.lexists(path):
+            return None, ""
+        info = os.lstat(path)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > _OWNERSHIP_MAX_BYTES:
+            return None, "it is not a small file"
+        data = json.loads(path.read_bytes().decode("utf-8"), object_pairs_hook=_strict_pairs,
+                          parse_constant=_refuse_constant)
+    except (OSError, ValueError, UnicodeDecodeError) as exc:
+        return None, f"it cannot be read ({exc.__class__.__name__})"
+    problem = _record_problem(data)
+    return (None, problem) if problem else (data, "")
+
+
+def ownership_record() -> tuple[Optional[dict], str]:
+    """``(record, why not)`` for this installation: the record when it is coherent and names this installation folder and
+    the base environment's place; ``(None, "")`` when there is none; ``(None, detail)`` when it cannot be trusted
+    (:data:`OWNERSHIP_RECORD_DETAIL`) or names another folder (:data:`MOVED_INSTALLATION_DETAIL`)."""
+    record, problem = _read_record()
+    if problem:
+        return None, OWNERSHIP_RECORD_DETAIL
+    if record is None:
+        return None, ""
+    if record["name"] != VENV_DIR.name:
+        return None, OWNERSHIP_RECORD_DETAIL
+    if not venv_layout.same_path(record["root"], VENV_DIR.parent):
+        return None, MOVED_INSTALLATION_DETAIL
+    return record, ""
+
+
+def _write_record(environment: Optional[dict], pending: Optional[dict]) -> None:
+    """Replace the record atomically: a new temporary file beside it, flushed, then one rename. Raises ``OSError``; on
+    any failure the previous record is still the one in place. Neither the file nor its folders may be links."""
+    path = Path(OWNERSHIP_FILE)
+    folder = path.parent
+    folder.mkdir(parents=True, exist_ok=True)
+    for part in (path, folder, folder.parent):
+        if venv_layout.is_link(part):
+            raise OSError(f"{part} is a link")
+    data = {"schema": OWNERSHIP_SCHEMA, "role": OWNERSHIP_ROLE, "root": str(VENV_DIR.parent), "name": VENV_DIR.name,
+            "environment": environment, "pending": pending, "written_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+    problem = _record_problem(data)
+    if problem:
+        raise OSError(f"refusing to write an incoherent ownership record: {problem}")
+    temporary = folder / f".{path.name}.{os.getpid()}-{os.urandom(4).hex()}.tmp"
+    try:
+        with open(temporary, "x", encoding="utf-8") as handle:
+            json.dump(data, handle, indent=2)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.lexists(temporary):
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+
+
+def _entry(identity: list, *, interpreter: Optional[list] = None, reserved: Optional[str] = None) -> dict:
+    return {"id": list(identity), "interpreter": interpreter, "reserved": reserved}
+
+
+def _places(record: dict) -> dict:
+    """Where each recorded folder may stand: the environment at ``.venv``; a replacement's previous environment at
+    ``.venv`` (before it is set aside) or the aside; its candidate at its reservation or ``.venv``; a discard at the
+    aside (before its rename) or the discard name."""
+    candidate = (record["pending"] or {}).get("candidate")
+    reserved = (_reserved_path(candidate["reserved"]),) if candidate and candidate["reserved"] else ()
+    return {"environment": (VENV_DIR,), "previous": (VENV_DIR, _venv_aside_path()),
+            "candidate": (VENV_DIR, *reserved), "discard": (_venv_aside_path(), _venv_discard_path())}
+
+
+def _recorded(record: dict, role: str) -> Optional[dict]:
+    return record["environment"] if role == "environment" else (record["pending"] or {}).get(role)
+
+
+def _role_at(path, record: dict) -> Optional[str]:
+    """Which recorded folder the folder at *path* is ("environment", "previous", "candidate", "discard"), by its
+    identity and where that folder may stand, or None."""
+    identity = directory_identity(path)
+    if identity is None:
+        return None
+    for role, places in _places(record).items():
+        entry = _recorded(record, role)
+        if entry and entry["id"] == identity and any(venv_layout.same_path(path, place) for place in places):
+            return role
+    return None
+
+
+def _find(record: dict, role: str) -> Optional[Path]:
+    """Where the recorded folder of *role* stands now, or None when it is at none of its places."""
+    entry = _recorded(record, role)
+    if entry is None:
+        return None
+    for place in _places(record)[role]:
+        if directory_identity(place) == entry["id"]:
+            return place
+    return None
+
+
+def ownership_problem(venv_dir: Optional[Path] = None) -> str:
+    """Why the folder at *venv_dir* (default ``.venv``) cannot be shown to be one this copy of the app made, or ``""``.
+
+    v0.9.0 P02-B-R2: only the ownership record decides -- the folder's identity must be the one recorded for its place
+    (the environment, or a recorded transaction's previous environment, candidate or discard), and the record must name
+    this installation folder. ``""`` too when nothing is there. Otherwise :data:`UNRECORDED_ENVIRONMENT_DETAIL` (no
+    record, or a folder it does not name: never inferred from its name, its emptiness, its ``pyvenv.cfg``, its uv or
+    Python, a receipt, an interpreter or imports), :data:`MOVED_INSTALLATION_DETAIL` or :data:`OWNERSHIP_RECORD_DETAIL`.
+    Ownership survives a damaged or missing ``pyvenv.cfg`` or interpreter; whether the interpreter may run is
+    :func:`interpreter_problem`. Reads metadata only: nothing is run."""
     venv_dir = VENV_DIR if venv_dir is None else Path(venv_dir)
     if not os.path.lexists(venv_dir):
         return ""
-    cfg = venv_dir / "pyvenv.cfg"
-    if venv_layout.is_link(venv_dir) or venv_layout.is_link(cfg):
-        return UNPROVEN_ENVIRONMENT_DETAIL
-    try:
-        text = cfg.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return "" if _empty_folder(venv_dir) else UNPROVEN_ENVIRONMENT_DETAIL
-    values = _cfg_values(text)
-    if "uv" not in values:
-        return UNOWNED_ENVIRONMENT_DETAIL
-    if (values["uv"] != [uv_runner.UV_VERSION] or len(values.get("home", ())) != 1
-            or uv_runner.home_problem(REPO_ROOT, venv_dir)):
-        return FOREIGN_ENVIRONMENT_DETAIL
+    record, problem = ownership_record()
+    if problem:
+        return problem
+    if record is None or _role_at(venv_dir, record) is None:
+        return UNRECORDED_ENVIRONMENT_DETAIL
     return ""
 
 
 def environment_unowned(venv_dir: Optional[Path] = None) -> bool:
-    """True when something is at *venv_dir* (default ``.venv``) that cannot be shown to be this app's own environment
-    (:func:`ownership_problem`). Until v0.9.0 P02-B a missing or unreadable ``pyvenv.cfg`` counted as "no evidence
-    either way", which let an arbitrary folder at ``.venv`` be set aside and deleted by a repair."""
+    """True when something is at *venv_dir* (default ``.venv``) that this copy cannot show it made
+    (:func:`ownership_problem`)."""
     return bool(ownership_problem(venv_dir))
 
 
-def replacement_refusal() -> str:
-    """Why ``.venv`` must not be set aside and replaced, or ``""`` (v0.9.0 P02-A, P02-B).
+def compatibility_problem() -> str:
+    """Why the environment this copy made does not match this version's pinned tools, or ``""`` (``pyvenv.cfg``: exactly
+    one ``uv`` line naming :data:`uv_runner.UV_VERSION`). Never ownership: an approved future change of the uv pin makes
+    every environment incompatible, not foreign, and it is then rebuilt with consent through the replacement
+    transaction -- never synced in place, because uv may recreate an environment, and with it delete the folder."""
+    try:
+        text = (VENV_DIR / "pyvenv.cfg").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return "it has no readable pyvenv.cfg"
+    found = _cfg_values(text).get("uv", [])
+    if found != [uv_runner.UV_VERSION]:
+        return (f"it was made by uv {', '.join(found) or 'of no stated version'}, and this version of the app uses uv "
+                f"{uv_runner.UV_VERSION}")
+    return ""
 
-    * Nothing shows that this app's uv built it (:func:`ownership_problem`): whose it is cannot be established, so it
-      is never treated as disposable.
+
+def interpreter_problem() -> str:
+    """Why ``.venv``'s interpreter may not be run, or ``""``. Asked only of a folder :func:`ownership_problem` found this
+    copy made; reads files only. Ownership survives damage to these files; this does not:
+
+    * ``pyvenv.cfg`` is no link and names exactly one ``home``, this copy's managed Python (uv's Windows launcher starts
+      ``<home>\\python.exe``), which is a file reached from the installation folder through no link;
+    * Windows: ``Scripts\\python.exe`` is reached through no link (a ``Scripts`` junction is refused) and is the very
+      file this copy's uv made: the id, size and time recorded when it was made;
+    * macOS: ``bin/python`` is reached through no linked folder and is the link uv makes, whose chain ends at exactly
+      this copy's managed ``python3.12`` (a dangling, redirected or foreign target, or a plain file, is refused)."""
+    record, problem = ownership_record()
+    if problem or record is None:
+        return problem or UNRECORDED_ENVIRONMENT_DETAIL
+    role = _role_at(VENV_DIR, record)
+    if role is None:
+        return UNRECORDED_ENVIRONMENT_DETAIL
+    cfg = VENV_DIR / "pyvenv.cfg"
+    if venv_layout.is_link(cfg):
+        return "its pyvenv.cfg is a link"
+    try:
+        homes = _cfg_values(cfg.read_text(encoding="utf-8", errors="replace")).get("home", [])
+    except OSError:
+        return "it has no readable pyvenv.cfg"
+    home = uv_runner.home_problem(REPO_ROOT, VENV_DIR)
+    if len(homes) != 1 or home:
+        return home or "its pyvenv.cfg names more than one home"
+    if venv_layout.unsafe_component(APP_PYTHON_ROOT, APP_PYTHON) is not None or not APP_PYTHON.is_file():
+        return "this copy's own Python is missing or reached through a link"
+    py = venv_python()
+    if IS_WINDOWS:
+        if venv_layout.unsafe_component(VENV_DIR.parent, py) is not None:
+            return "its interpreter is reached through a link"
+        current = _file_identity(py)
+        if current is None:
+            return "its interpreter is missing"
+        if current != _recorded(record, role)["interpreter"]:
+            return "its interpreter is not the file this copy of the app made"
+        return ""
+    if venv_layout.unsafe_component(VENV_DIR.parent, py.parent) is not None:
+        return "its interpreter's folder is reached through a link"
+    if not venv_layout.is_link(py):
+        return "its interpreter is not the link uv makes to this copy's own Python"
+    try:
+        if not os.path.samefile(py, APP_PYTHON):
+            return "its interpreter leads to a Python that is not this copy's own"
+    except OSError:
+        return "its interpreter is a broken link"
+    return ""
+
+
+def execution_problem() -> str:
+    """Why ``.venv``'s interpreter may not be run now, or ``""``: ownership first, then the interpreter
+    (:func:`interpreter_problem`). Asked immediately before every probe, proof and launch that runs it."""
+    if not os.path.lexists(VENV_DIR):
+        return "there is no environment"
+    return ownership_problem() or interpreter_problem()
+
+
+class InterpreterRefused(OSError):
+    """``.venv``'s interpreter was about to be run although :func:`execution_problem` refuses it."""
+
+
+def _refuse_unowned_interpreter(cmd) -> None:
+    """Raise :class:`InterpreterRefused` when *cmd* would run ``.venv``'s interpreter and that is not allowed now. Every
+    child this module runs passes here (:func:`_child_run`, :func:`_run`, :func:`launch_gui`); callers already treat a
+    child that could not start as one that did not run."""
+    if not cmd:
+        return
+    try:
+        target = venv_layout.same_path(str(cmd[0]), venv_python())
+    except (TypeError, ValueError):
+        return
+    if target:
+        problem = execution_problem()
+        if problem:
+            raise InterpreterRefused(f"the app environment's interpreter was not run: {problem}")
+
+
+def _obstruction_problem() -> str:
+    """Why a new replacement must not begin, or ``""``: an unsettled recorded transaction, or a folder the record does
+    not name at the aside or the discard name (never moved onto, never deleted to make room)."""
+    record, problem = ownership_record()
+    if problem:
+        return problem
+    pending = record["pending"] if record else None
+    if pending is not None:
+        return UNFINISHED_DETAIL
+    for place in (_venv_aside_path(), _venv_discard_path()):
+        if os.path.lexists(place):
+            return OBSTRUCTED_DETAIL.format(place.name)
+    return ""
+
+
+def replacement_refusal() -> str:
+    """Why ``.venv`` must not be set aside and replaced, or ``""`` (v0.9.0 P02-A, P02-B, P02-B-R2).
+
+    * The record does not show this copy made it (:func:`ownership_problem`).
     * It holds something under ``engines/`` (``shared.venv_layout.holds_environments``; an unreadable ``engines`` counts
       as holding something): an earlier version's voice engines, which this version never uses, moves or deletes.
+    * Folders here cannot be identified reliably (:func:`identity_problem`).
+    * An earlier transaction is unsettled, or something the record does not name stands at the aside or the discard
+      name (:func:`_obstruction_problem`).
 
     Read-only; asked before anything is renamed."""
     problem = ownership_problem()
@@ -1071,7 +1470,7 @@ def replacement_refusal() -> str:
         return problem
     if os.path.lexists(VENV_DIR) and venv_layout.holds_environments(VENV_DIR):
         return HELD_ENGINES_DETAIL
-    return ""
+    return identity_problem() or _obstruction_problem()
 
 
 class VenvHealth:
@@ -1191,17 +1590,24 @@ def assess_venv_health(*, require_tk: bool = True,
     """
     unproven = ownership_problem()
     if unproven:
-        # v0.9.0 P02-A, P02-B: an environment this app's uv did not build (pip/venv built it: an earlier version's, or
-        # someone else's), or a folder nothing shows this app built. Judged from its files before anything in it runs:
-        # an interpreter nobody vouches for is never run to find out whether to trust it. v0.9.0 needs a fresh
-        # installation folder and never migrates one; the repair it hands over to refuses to replace it
-        # (replacement_refusal), so nothing in it is changed.
+        # v0.9.0 P02-A, P02-B, P02-B-R2: a folder the ownership record does not name (an earlier version's, someone
+        # else's, a copy, an empty or substituted folder, a link). Judged from metadata before anything in it runs: an
+        # interpreter nobody vouches for is never run to find out whether to trust it. v0.9.0 needs a fresh installation
+        # folder and never migrates one; the repair it hands over to refuses to replace it (replacement_refusal).
         return VenvHealth(VENV_REPAIRABLE, UNOWNED_ENVIRONMENT, unproven)
 
     py = venv_python()
-    if not py.exists():
+    if not os.path.lexists(VENV_DIR) or not os.path.lexists(py):
         return VenvHealth(VENV_ABSENT, "no-venv",
                           "No virtual environment has been created yet.")
+
+    # v0.9.0 P02-B-R2: this copy made the folder, but its interpreter runs only when it is still exactly what this copy's
+    # uv made, reached through no link (a Scripts junction, a substituted python.exe, a redirected home or macOS link).
+    ineligible = interpreter_problem()
+    if ineligible:
+        return VenvHealth(
+            VENV_REPAIRABLE, "interpreter-ineligible",
+            f"The environment's Python cannot be used as it is ({ineligible}), so it was not run. It is rebuilt.")
 
     caps = probe_venv(py)
     if caps is None:
@@ -1211,9 +1617,9 @@ def assess_venv_health(*, require_tk: bool = True,
 
     version, has_ssl, has_tk = caps["version"], caps["ssl"], caps["tk"]
 
-    # v0.9.0 P02-B-R1: ownership_problem() above now refuses, before anything runs, every environment the next two
-    # branches describe (its ``home`` must be exactly this copy's managed Python), so they are no longer reached. Their
-    # removal is left to a later cleanup (Handoff), not done in this bounded correction.
+    # v0.9.0 P02-B-R1, P02-B-R2: interpreter_problem() above refuses, before anything runs, every environment the next
+    # two branches describe (its ``home`` must be exactly this copy's managed Python), so they are no longer reached.
+    # Their removal is left to a later cleanup (Handoff), not done in this bounded correction.
     foreign = venv_integrity.foreign_base_python(VENV_DIR, REPO_ROOT)
     if foreign is not None:
         # v0.7.0 acceptance D1: a copied app folder still runs on the original's Python (pyvenv.cfg ``home``), so it
@@ -1241,6 +1647,16 @@ def assess_venv_health(*, require_tk: bool = True,
             "The environment's Python cannot import ssl, so downloads and Edge "
             "voices cannot work. It has to be rebuilt.",
             version=version, ssl=False, tk=has_tk, executes=True)
+
+    incompatible = compatibility_problem()
+    if incompatible:
+        # v0.9.0 P02-B-R2: compatibility, never ownership -- an approved future change of the uv pin lands here. The
+        # environment still runs, so a declined rebuild launches it with limits (_LAUNCHABLE_UNREPAIRED).
+        return VenvHealth(
+            VENV_REPAIRABLE, "tools-changed",
+            f"The environment does not match this version's package tool ({incompatible}). It is rebuilt (package files "
+            "already kept in this folder are reused, and anything missing is downloaded only if you allow it).",
+            version=version, ssl=True, tk=has_tk, executes=True)
 
     if not is_full_feature_python(version):
         shown = f"{version[0]}.{version[1]}"
@@ -1768,7 +2184,10 @@ def _child_run(cmd: list, **kw) -> subprocess.CompletedProcess:
     """``subprocess.run`` of an ACT-authored Python child of setup (a probe, a proof, ``-m venv``, an offline pip).
 
     POSIX (v0.8.x P1A): a class-A child of :mod:`shared.child_ownership` -- its own process group and the lifeline,
-    so it and everything it starts end when this process ends, however it ends. Windows: exactly as before."""
+    so it and everything it starts end when this process ends, however it ends. Windows: exactly as before.
+
+    v0.9.0 P02-B-R2: ``.venv``'s interpreter is run only when :func:`execution_problem` allows it at that moment."""
+    _refuse_unowned_interpreter(cmd)
     if not _contained():
         return subprocess.run(cmd, **kw)
     return _owner().run_python(cmd, **kw)
@@ -1777,6 +2196,7 @@ def _child_run(cmd: list, **kw) -> subprocess.CompletedProcess:
 def _run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
     """Run a command, capturing output, with the console hidden on Windows. On POSIX only ACT-authored Python
     children come here (v0.8.x P1A: Homebrew is never run), contained by :func:`_child_run`."""
+    _refuse_unowned_interpreter(cmd)
     if not _contained():
         return subprocess.run(cmd, capture_output=True, text=True, **{**_hidden(), **kw})
     return _child_run(cmd, capture_output=True, text=True, **kw)
@@ -1985,26 +2405,6 @@ def _venv_discard_path() -> Path:
     return VENV_DIR.with_name(VENV_DIR.name + VENV_DISCARD_SUFFIX)
 
 
-def unfinished_replacement() -> bool:
-    """An earlier environment repair stopped part-way and left its aside (``.venv.replaced``) behind.
-
-    Only a repair, on a base interpreter and never this environment's own, can settle that
-    (:func:`recover_interrupted_replacement`). A candidate interrupted after its interpreter was built but before its
-    packages were proved can already run, so the health check alone called it healthy, and the launch path then ran
-    and reconciled packages into it while the environment it replaced stayed set aside (found on HOME-PC 2026-10-30 by
-    a real interrupted repair). The launch paths hand over instead.
-
-    The one state recovery deliberately leaves alone (v0.9.0 P02-A: an environment is there and one of the two holds
-    something under ``engines/``, which only an earlier version put there and this version never moves or deletes) is
-    not reported, so it can never become a repair on every launch.
-    """
-    aside = _venv_aside_path()
-    if not os.path.lexists(aside):
-        return False
-    return not (VENV_DIR.exists() and (venv_layout.holds_environments(aside)
-                                       or venv_layout.holds_environments(VENV_DIR)))
-
-
 def _take_engine_lease(log, refused_prefix: str) -> tuple[Optional[engine_lease.EnvironmentLease], Optional[str]]:
     """Before ANY change to the environment: the locks every install, repair and OmniVoice user of this copy shares.
 
@@ -2063,41 +2463,6 @@ _aside_monotonic = time.monotonic
 _aside_sleep = time.sleep
 
 
-def _move_venv_aside(log: SetupLog) -> Optional[Path]:
-    """Rename the current venv out of the way. Returns the aside path, or None.
-
-    A rename, not a delete, and on the same volume so it is atomic and cheap.
-    The old environment is the only thing standing between the user and a
-    machine with nothing on it, so it is not destroyed until its replacement has
-    been proved to work.
-
-    An aside that somehow still exists is **never** overwritten — it would be
-    someone's last-known-good environment from an interrupted repair. A unique
-    name is used instead, so the worst case is disk to clean rather than an
-    environment nobody can get back. :func:`recover_interrupted_replacement`
-    normally resolves that state before this is reached.
-
-    On Windows a refusal in :data:`_ASIDE_TRANSIENT_WINERRORS` retries the same
-    rename a few times inside :data:`_ASIDE_RETRY_BUDGET_S`, re-checking before
-    each try that the aside has not appeared meanwhile. Any other error, or a
-    refusal that outlasts the window, returns None.
-    """
-    if not VENV_DIR.exists():
-        return None
-    aside = _venv_aside_path()
-    if aside.exists():
-        aside = aside.with_name(f"{aside.name}-{int(time.time())}")
-    attempts, error = _replace_retrying(VENV_DIR, aside, appeared=aside.exists)
-    if error is None:
-        if attempts > 1:
-            log.line(f"  Set the existing environment aside on attempt {attempts}.")
-        return aside
-    # Typically the running interpreter is inside it (Windows locks it).
-    log.line(f"  Could not set the existing environment aside "
-             f"(attempts: {attempts}): {error}")
-    return None
-
-
 def _replace_retrying(source: Path, destination: Path, *,
                       appeared: Callable[[], bool]) -> tuple[int, Optional[OSError]]:
     """``os.replace`` with the bounded Windows retry. Returns (attempts, the last error or None).
@@ -2143,10 +2508,11 @@ class _NoLog:
 def _delete_environment(path: Path) -> None:
     """Delete an environment folder of this app's, its ``pyvenv.cfg`` last (v0.9.0 P02-B).
 
-    A deletion cut short -- a program still has one of its DLLs mapped, the process ends -- therefore leaves a folder
-    that still shows uv built it (or an empty one), so finishing it off later (:func:`_finish_discarding`) never has to
-    go by its name. Links inside are removed, never followed. Errors are left for the caller to see in what remains.
-    *path* itself being a link deletes nothing (v0.9.0 P02-B-R1): listing it would list, and delete, what it leads to."""
+    Only ever called through :func:`_delete_identified`, which first checks the folder is the very one the ownership
+    record names (v0.9.0 P02-B-R2): a deletion cut short -- a program still has one of its DLLs mapped, the process ends
+    -- leaves that folder, with its identity, for recovery to finish later; its name or contents are never the reason.
+    Links inside are removed, never followed. Errors are left for the caller to see in what remains. *path* itself
+    being a link deletes nothing (v0.9.0 P02-B-R1): listing it would list, and delete, what it leads to."""
     if venv_layout.is_link(path):
         return
     try:
@@ -2171,144 +2537,108 @@ def _delete_environment(path: Path) -> None:
     shutil.rmtree(path, ignore_errors=True)  # only pyvenv.cfg is left: it goes last, with its folder
 
 
-def _restore_venv(aside: Optional[Path], log: SetupLog, *, candidate_is_ours: bool = False) -> bool:
-    """Put a set-aside environment back. Returns True if the venv is restored.
+def _delete_identified(path: Path, identity: list, log, what: str) -> tuple[bool, bool]:
+    """Delete the folder at *path* only while it is still the recorded folder *identity* (v0.9.0 P02-B-R2): never one
+    put in its place, never one holding anything under ``engines/``, never through a link. ``(gone, touched)``:
+    *touched* once deletion began, so a later message never claims that nothing changed after a deletion cut short."""
+    if directory_identity(path) != identity:
+        log.line(f"  [!!] {path.name} is not the {what} this app recorded (another folder is there now), so it was "
+                 "neither deleted nor used.")
+        return False, False
+    if venv_layout.holds_environments(path):
+        log.line(f"  [!!] Kept {path.name}: it holds folders under engines/ that an earlier version of the app put "
+                 "there, so it was not deleted.")
+        return False, False
+    _delete_environment(path)
+    if os.path.lexists(path):
+        log.line(f"  [!!] Part of {path.name} could not be deleted (a program probably still has files in it open). It "
+                 "is never used, and deleting it is tried again the next time the environment is repaired.")
+        return False, True
+    return True, True
 
-    The replacement is deleted to make room, so it must hold nothing under ``engines/``; if it does (only an earlier
-    version put anything there), nothing is deleted and both are kept. It must also be this app's own (v0.9.0 P02-B):
-    *candidate_is_ours* when the caller made it in this very transaction (:meth:`VenvReplacement.rollback`: the previous
-    environment was set aside under the lease and then the candidate was made, so even a creation uv did not finish is
-    provably the repair's own); otherwise :func:`ownership_problem` must find nothing, and when it does both are kept.
-    The replacement's import proof is removed first, so a rollback that is itself interrupted is never mistaken for a
-    finished repair.
 
-    v0.9.0 P02-B-R1: the aside itself must be this app's own environment and no link (:func:`ownership_problem`): its
-    name proves nothing, and an unknown folder is never moved into ``.venv``. *candidate_is_ours* never vouches for a
-    link: a ``.venv`` that is one now is never deleted, even inside the transaction that made the candidate.
-    """
-    if aside is None or not os.path.lexists(aside):
+def _move_identified(source: Path, destination: Path, identity: list, log, what: str) -> bool:
+    """Rename the recorded folder *identity* from *source* to the vacant *destination* (v0.9.0 P02-B-R2): never a folder
+    put in its place, never one holding anything under ``engines/`` (the protected content is never moved), never onto
+    something already there. Checked again where it landed."""
+    if directory_identity(source) != identity:
+        log.line(f"  [!!] {source.name} is not the {what} this app recorded, so it was not moved.")
         return False
-    if venv_layout.is_link(aside) or ownership_problem(aside):
-        log.line(f"  [!!] {aside.name} is not an environment this app can show it set aside (it is a link, or nothing "
-                 "shows this copy of the app built it), so it was not restored and nothing was deleted.")
+    if os.path.lexists(destination):
+        log.line(f"  [!!] {destination.name} is in the way, so {source.name} was not moved there and nothing was "
+                 "deleted.")
         return False
-    if venv_layout.is_link(VENV_DIR) or venv_layout.is_link(VENV_DIR / "pyvenv.cfg"):
-        log.line("  [!!] The app's environment folder (.venv) is a link, so nothing was deleted through it to restore "
-                 f"the previous environment ({aside.name}); both were kept.")
+    if venv_layout.holds_environments(source):
+        log.line(f"  [!!] {source.name} holds folders under engines/ that an earlier version of the app put there, so it "
+                 "was not moved.")
         return False
-    if venv_layout.holds_environments(VENV_DIR):
-        log.line("  [!!] The replacement environment holds folders under engines/ that an earlier version of the app put "
-                 "there, so it was not deleted to restore the previous one; both were kept and nothing was deleted.")
+    attempts, error = _replace_retrying(source, destination, appeared=lambda: os.path.lexists(destination))
+    if error is not None:
+        log.line(f"  [!!] Could not move {source.name} to {destination.name} (attempts: {attempts}): {error}")
         return False
-    if not candidate_is_ours and ownership_problem(VENV_DIR):
-        log.line("  [!!] What is in the app's environment folder (.venv) now is not something this app can show it "
-                 f"built, so it was not deleted to restore the previous environment ({aside.name}); both were kept and "
-                 "nothing was deleted.")
+    if directory_identity(destination) != identity:
+        log.line(f"  [!!] {destination.name} is not the folder that was moved there; nothing more was changed.")
         return False
+    return True
+
+
+def _save_record(log, environment: Optional[dict], pending: Optional[dict]) -> bool:
     try:
-        import_proof_path().unlink(missing_ok=True)
-    except OSError:
-        pass
-    if os.path.lexists(VENV_DIR):
-        _delete_environment(VENV_DIR)
-    try:
-        os.replace(aside, VENV_DIR)
-        log.line("  Restored the previous environment; nothing was lost.")
+        _write_record(environment, pending)
         return True
     except OSError as exc:
-        log.line(f"  [!!] Could not restore the previous environment: {exc}")
+        log.line(f"  [!!] The app's record of its environment could not be written ({exc}); nothing more was changed.")
         return False
 
 
-def _discard_venv_aside(aside: Optional[Path], log=None) -> bool:
-    """Delete a superseded environment, never one that holds anything under ``engines/`` (v0.9.0 P02-A: only an earlier
-    version put anything there, and this version never deletes it).
-
-    Returns False when it had to be kept.
-
-    It is first renamed to :func:`_venv_discard_path`, a name recovery never restores, so a deletion cut short -- a
-    program still has one of its DLLs mapped, the process dies -- can only ever be finished off, never mistaken for
-    the last-known-good environment. Anything left is said in the log and returns False, never a quiet success
-    (v0.7.0 P04B saw 17 mapped DLLs survive a "successful" repair). A rename refused because a program has a file in
-    it open keeps it whole, under its own name.
-    """
-    if aside is None:
-        return True
-    log = log or _NoLog()
-    if venv_layout.holds_environments(aside):
-        log.line(f"  [!!] Kept {aside.name}: it holds folders under engines/ that an earlier version of the app put "
-                 "there, so it was not deleted.")
-        return False
-    if ownership_problem(aside):
-        # v0.9.0 P02-B: a repair only sets aside an environment that passed the same check (replacement_refusal), so
-        # this is recovery finding an aside it cannot vouch for: never deleted on the strength of its name.
-        log.line(f"  [!!] Kept {aside.name}: nothing shows that this app built it, so it was not deleted.")
-        return False
-    doomed = _venv_discard_path()
-    if os.path.lexists(doomed):
-        _finish_discarding(log)  # an earlier leftover first
-        if os.path.lexists(doomed):
-            doomed = doomed.with_name(f"{doomed.name}-{int(time.time())}")
-    attempts, error = _replace_retrying(aside, doomed, appeared=lambda: os.path.lexists(doomed))
-    if error is not None:
-        log.line(f"  [!!] Could not delete the previous environment {aside.name} (attempts: {attempts}): {error}. "
-                 "A program probably still has a file in it open; it was kept whole and is removed the next time "
-                 "the environment is repaired.")
-        return False
-    _delete_environment(doomed)
-    if os.path.lexists(doomed):
-        log.line(f"  [!!] Part of the previous environment could not be deleted (a program probably still has files "
-                 f"in it open). What is left is in {doomed.name}; it is never used again and is removed the next "
-                 "time the environment is repaired.")
-        return False
-    return True
-
-
-def _finish_discarding(log) -> bool:
-    """Finish deleting what an earlier discard left in :func:`_venv_discard_path`. Never restored, never used.
-
-    True when it removed that leftover (v0.9.0 P02-B-R1: recovery reports what it completed)."""
-    doomed = _venv_discard_path()
-    if not os.path.lexists(doomed):
-        return False
-    if venv_layout.is_link(doomed) or venv_layout.holds_environments(doomed):
-        log.line(f"  [!!] Kept {doomed.name}: it is a link or holds folders under engines/ that an earlier version of "
-                 "the app put there, so it was not deleted.")
-        return False
-    if ownership_problem(doomed):
-        # v0.9.0 P02-B: its name is no proof. What this app discards keeps its pyvenv.cfg to the last
-        # (_delete_environment), so only something this app cannot vouch for is ever kept here.
-        log.line(f"  [!!] Kept {doomed.name}: nothing shows that this app built it, so it was not deleted.")
-        return False
-    _delete_environment(doomed)
-    if os.path.lexists(doomed):
-        log.line(f"  [!!] {doomed.name}, left over from an earlier repair, still could not be deleted; it is never "
-                 "used and is tried again next time.")
-        return False
-    log.line(f"  Removed {doomed.name}, left over from an earlier repair.")
-    return True
+def _discard_recorded(record: dict, log) -> tuple[bool, bool]:
+    """Finish the recorded discard of a superseded environment: rename it to :func:`_venv_discard_path` (a name recovery
+    never restores), delete it, then clear the record. ``(gone, touched)``. A folder not recorded is never deleted; when
+    the recorded one is at neither place, it is gone, and only the record is cleared."""
+    entry, environment = record["pending"]["discard"], record["environment"]
+    aside, doomed = _venv_aside_path(), _venv_discard_path()
+    at = _find(record, "discard")
+    if at is None:
+        for place in (aside, doomed):
+            if os.path.lexists(place):
+                log.line(f"  [!!] {place.name} is not the folder an earlier repair was deleting, so it was kept.")
+        _save_record(log, environment, None)
+        return False, False
+    if venv_layout.same_path(at, aside) and not _move_identified(aside, doomed, entry["id"], log,
+                                                                 "previous environment"):
+        return False, False
+    gone, touched = _delete_identified(doomed, entry["id"], log, "previous environment")
+    if gone:
+        _save_record(log, environment, None)
+    return gone, touched
 
 
 class VenvReplacement:
-    """The previous environment, held safe while its replacement is proved.
+    """One replacement -- or first creation -- of the base environment, recorded before anything changes.
 
-    Replacing an environment is a transaction, and the thing that makes it one
-    is that the old environment stays recoverable until the new one has passed
-    **every** check needed to take over — not merely until it can import ``ssl``.
-    A venv that starts but whose packages will not install is not a replacement;
-    committing at the capability check and only then discovering that would
-    leave the user with nothing to go back to.
+    Replacing an environment is a transaction, and the thing that makes it one is that the old environment stays
+    recoverable until the new one has passed **every** check needed to take over -- packages installed, every file
+    against its RECORD, real imports and the health check -- not merely an interpreter that runs (v0.9.0 P02-B-R2: first
+    run too). So the caller driving the whole repair or setup owns :meth:`commit` and :meth:`rollback`; the
+    create-and-validate step only reports what it did.
 
-    So the caller driving the whole repair owns ``commit`` and ``rollback``, and
-    the create-and-validate step only reports what it did. ``_create_validated_venv``
-    still owns the transaction when nobody else does, which keeps first-run
-    setup behaving exactly as before.
+    v0.9.0 P02-B-R2: the ownership record names the previous environment and the candidate by their identity before
+    each step (``files/runtime-data/base-environment.json``). A new environment is reserved empty and exclusively under a
+    name of its own, recorded, then published at ``.venv`` and populated by uv in place (the pinned uv keeps the folder:
+    measured). Every rename, deletion and execution first checks the actual folder against the recorded identity, so a
+    folder put in place of one this transaction made is never run, moved or deleted on the strength of the earlier one.
+    With nothing to replace, the new environment is recorded as the environment as soon as uv has made it: there is
+    nothing to protect, and setup carries on from it next time, as it always has.
     """
 
-    __slots__ = ("aside", "committed", "retained")
+    __slots__ = ("aside", "previous", "candidate", "committed", "retained")
 
     def __init__(self, aside: Optional[Path] = None) -> None:
+        #: Where the previous environment waits (:func:`_venv_aside_path`), once :meth:`set_aside` moved it there.
         self.aside = aside
+        #: The recorded entries of the previous environment and of the one this transaction made.
+        self.previous: Optional[dict] = None
+        self.candidate: Optional[dict] = None
         self.committed = False
         #: The previous environment, when commit had to keep it (it holds something under ``engines/``, or a program
         #: still had a file in it open).
@@ -2316,132 +2646,359 @@ class VenvReplacement:
 
     @property
     def has_previous(self) -> bool:
-        return self.aside is not None and self.aside.exists()
+        return self.previous is not None and self.aside is not None and os.path.lexists(self.aside)
+
+    def set_aside(self, log) -> bool:
+        """Record the replacement, then rename the environment this copy made to the aside -- on the same volume, so
+        atomic and cheap; the old environment is never destroyed before its replacement is proved. Windows retries a
+        brief refusal (:func:`_replace_retrying`). False with nothing moved when it cannot."""
+        record, problem = ownership_record()
+        if problem or record is None or record["pending"] is not None or _role_at(VENV_DIR, record) != "environment":
+            unfinished = record is not None and record["pending"] is not None
+            log.line(f"  [!!] {problem or (UNFINISHED_DETAIL if unfinished else UNRECORDED_ENVIRONMENT_DETAIL)}")
+            return False
+        aside = _venv_aside_path()
+        if os.path.lexists(aside):
+            log.line(f"  [!!] {OBSTRUCTED_DETAIL.format(aside.name)}")
+            return False
+        if venv_layout.holds_environments(VENV_DIR):
+            log.line(f"  [!!] {HELD_ENGINES_DETAIL}")
+            return False
+        previous = dict(record["environment"])
+        if not _save_record(log, None, {"operation": "replace", "previous": previous, "candidate": None,
+                                        "discard": None}):
+            return False
+        attempts, error = _replace_retrying(VENV_DIR, aside, appeared=lambda: os.path.lexists(aside))
+        if error is not None:
+            # Typically the running interpreter is inside it (Windows locks it). Nothing moved: it is still the
+            # environment.
+            log.line(f"  Could not set the existing environment aside (attempts: {attempts}): {error}")
+            _save_record(log, previous, None)
+            return False
+        if attempts > 1:
+            log.line(f"  Set the existing environment aside on attempt {attempts}.")
+        self.aside, self.previous = aside, previous
+        if directory_identity(aside) != previous["id"]:
+            log.line(f"  [!!] {aside.name} is not the folder that was set aside; nothing more was changed.")
+            return False
+        return True
+
+    def create(self, py_argv: list[str], log) -> bool:
+        """Reserve a new, empty folder exclusively, record it, publish it at ``.venv`` and let the pinned uv make the
+        environment in it; then check that uv kept that very folder and record its interpreter (Windows)."""
+        problem = identity_problem()
+        if problem:
+            log.line(f"  [!!] {problem}")
+            return False
+        record, problem = ownership_record()
+        if problem and problem != MOVED_INSTALLATION_DETAIL:  # a moved copy's record names nothing here: replaced
+            log.line(f"  [!!] {problem}")
+            return False
+        pending = record["pending"] if record else None
+        if self.previous is None and pending is not None:
+            log.line(f"  [!!] {UNFINISHED_DETAIL}")
+            return False
+        if os.path.lexists(VENV_DIR):
+            log.line("  [!!] Something is at .venv already, so no new environment was made there.")
+            return False
+        token = os.urandom(4).hex()
+        reserved = _reserved_path(token)
+        try:
+            os.mkdir(reserved)
+        except OSError as exc:
+            log.line(f"  ERROR creating venv: its folder could not be reserved ({exc}).")
+            return False
+        identity = directory_identity(reserved)
+        if identity is None:
+            log.line(f"  ERROR creating venv: the new folder {reserved.name} cannot be identified, so it is not used.")
+            return False
+        candidate = _entry(identity, reserved=token)
+        if not _save_record(log, None, {"operation": "replace" if self.previous else "create",
+                                        "previous": self.previous, "candidate": candidate, "discard": None}):
+            return False  # the empty reservation is unrecorded, so it is never deleted on a guess
+        self.candidate = candidate
+        if not _move_identified(reserved, VENV_DIR, identity, log, "new environment"):
+            return False
+        if not create_venv(py_argv, log):
+            return False
+        if directory_identity(VENV_DIR) != identity:
+            log.line("  [!!] uv did not keep the folder it was given for the environment, so it is not used.")
+            return False
+        self.candidate = _entry(identity, interpreter=_file_identity(venv_python()) if IS_WINDOWS else None)
+        if self.previous is None:
+            return _save_record(log, self.candidate, None)
+        return _save_record(log, None, {"operation": "replace", "previous": self.previous, "candidate": self.candidate,
+                                        "discard": None})
+
+    def recreate(self, py_argv: list[str], log) -> bool:
+        """Delete the new environment this transaction made -- only that very folder (P02-B-R2 finding E: the capability
+        retry used to ``rmtree`` whatever stood at ``.venv``) -- and make it once more."""
+        if self.candidate is None:
+            return False
+        gone, _touched = _delete_identified(VENV_DIR, self.candidate["id"], log, "new environment")
+        if not gone:
+            return False
+        if self.previous is None and not _save_record(log, None, None):
+            return False
+        self.candidate = None
+        return self.create(py_argv, log)
 
     def commit(self, log=None) -> bool:
-        """Accept the replacement and discard the environment it replaced.
+        """Accept the new environment -- only after it passed every proof -- and discard the one it replaced.
 
-        A previous environment that holds anything under ``engines/`` (only an earlier version put anything there; a
-        repair refuses to start on one, :func:`replacement_refusal`) is kept (``retained``) rather than deleted, and
-        False is returned; the replacement itself stands either way.
-        """
+        The new environment must still be the very folder this transaction made. A previous environment that holds
+        anything under ``engines/`` (only an earlier version put anything there), or that a program still has a file
+        open in, is kept (``retained``) rather than deleted, and False is returned; the replacement stands either way."""
         log = log or _NoLog()
-        discarded = _discard_venv_aside(self.aside, log)
-        self.retained = None if discarded else self.aside
-        self.aside = None
+        if self.previous is None:
+            self.committed = True
+            return True
+        if self.candidate is None or directory_identity(VENV_DIR) != self.candidate["id"]:
+            log.line("  [!!] The new environment is not the folder this repair made, so it was not accepted and the "
+                     "previous environment was kept.")
+            self.retained = self.aside
+            return False
+        if not _save_record(log, dict(self.candidate, reserved=None),
+                            {"operation": "discard", "previous": None, "candidate": None,
+                             "discard": _entry(self.previous["id"])}):
+            self.retained = self.aside
+            return False
         self.committed = True
-        return discarded
+        record, _problem = ownership_record()
+        gone = bool(record and record["pending"]) and _discard_recorded(record, log)[0]
+        if not gone:
+            self.retained = (_find(record, "discard") if record and record["pending"] else None) or self.aside
+        self.aside = None
+        return gone
 
     def rollback(self, log: SetupLog) -> bool:
-        """Put the previous environment back. True if it is in place again.
+        """Put the previous environment back. True only when it is in place again.
 
-        Returns False when there was nothing to restore *or* when restoring
-        failed — the caller must not report a successful rollback it did not get.
+        The new environment is deleted to make room only while it is exactly the folder this transaction made and holds
+        nothing under ``engines/``; anything else at ``.venv`` -- a folder put there, a link -- is kept, and so is the
+        previous environment, for recovery or the person to settle. The previous environment itself is moved only when
+        it is the recorded folder and holds nothing under ``engines/`` either. The new environment's import proof is
+        removed first, so a rollback that is itself interrupted is never mistaken for a finished repair.
         """
-        if not self.has_previous:
+        if self.previous is None or self.aside is None or not os.path.lexists(self.aside):
             return False
-        restored = _restore_venv(self.aside, log, candidate_is_ours=True)
-        if restored:
-            self.aside = None
-        return restored
+        # Everything is checked before anything is destroyed: the previous environment must be the recorded folder and
+        # movable (finding D: nothing under engines/), or the new one is not deleted to make room for it.
+        if directory_identity(self.aside) != self.previous["id"] or venv_layout.holds_environments(self.aside):
+            log.line(f"  [!!] {self.aside.name} is not the recorded previous environment, or holds folders under "
+                     "engines/ that an earlier version of the app put there, so nothing was moved or deleted to put it "
+                     "back; both were kept.")
+            return False
+        if os.path.lexists(VENV_DIR):
+            if self.candidate is None or directory_identity(VENV_DIR) != self.candidate["id"]:
+                log.line("  [!!] What is at .venv now is not the environment this repair made, so it was not deleted to "
+                         f"put the previous environment ({self.aside.name}) back; both were kept.")
+                return False
+            if venv_layout.holds_environments(VENV_DIR):
+                log.line("  [!!] Kept .venv: it holds folders under engines/ that an earlier version of the app put "
+                         "there, so it was not deleted to put the previous environment back; both were kept.")
+                return False
+            try:
+                import_proof_path().unlink(missing_ok=True)
+            except OSError:
+                pass
+            gone, _touched = _delete_identified(VENV_DIR, self.candidate["id"], log, "new environment")
+            if not gone:
+                return False
+        reserved = self.candidate["reserved"] if self.candidate else None
+        if reserved and os.path.lexists(_reserved_path(reserved)):
+            gone, _touched = _delete_identified(_reserved_path(reserved), self.candidate["id"], log, "new environment")
+            if not gone:
+                return False
+        if not _move_identified(self.aside, VENV_DIR, self.previous["id"], log, "previous environment"):
+            return False
+        _save_record(log, self.previous, None)
+        log.line("  Restored the previous environment; nothing was lost.")
+        self.aside = None
+        return True
+
+
+def unfinished_replacement() -> bool:
+    """A recorded replacement or creation that an earlier run never finished and that a repair -- on a base interpreter,
+    never this environment's own -- can settle now (:func:`recover_interrupted_replacement`).
+
+    A candidate interrupted after its interpreter was built but before its packages were proved can already run, so the
+    health check alone called it healthy, and the launch path then ran and reconciled packages into it while the
+    environment it replaced stayed set aside (found on HOME-PC 2026-10-30 by a real interrupted repair). The launch paths
+    hand over instead.
+
+    v0.9.0 P02-B-R2 (finding J): only the record decides, never a folder's presence -- an unrelated ``.venv.replaced``
+    beside a healthy environment is no reason to repair. Not reported, so none can become a repair on every launch: a
+    recorded deletion still to finish (the environment is already the new one; the next repair finishes it), and a
+    transaction recovery cannot settle by itself (a folder it did not make at ``.venv``, the previous environment missing
+    or holding something under ``engines/``)."""
+    record, problem = ownership_record()
+    if problem or record is None or record["pending"] is None:
+        return False
+    operation = record["pending"]["operation"]
+    if operation == "discard":
+        return False
+    candidate_at = _find(record, "candidate")
+    if operation == "create":
+        return candidate_at is not None
+    previous_at = _find(record, "previous")
+    if previous_at is None:
+        return candidate_at is not None and venv_layout.same_path(candidate_at, VENV_DIR)
+    if venv_layout.same_path(previous_at, VENV_DIR):
+        return True
+    if os.path.lexists(VENV_DIR) and not (candidate_at is not None and venv_layout.same_path(candidate_at, VENV_DIR)):
+        return False
+    return not (venv_layout.holds_environments(previous_at)
+                or (candidate_at is not None and venv_layout.holds_environments(candidate_at)))
 
 
 def recover_interrupted_replacement(log: SetupLog, *,
                                     require_tk: bool = True) -> str:
-    """Resolve a replacement that a previous run never finished.
+    """Settle a recorded transaction that a previous run never finished (v0.9.0 P02-B-R2: only a recorded, coherent one).
 
-    A repair can be interrupted at any point — the process killed, the machine
-    restarted — and it leaves evidence: an aside directory that was never
-    committed or rolled back. Two states are possible, and both get a
-    deterministic answer rather than a guess:
+    A repair can be interrupted at any point -- the process killed, the machine restarted -- on either side of every
+    rename and deletion. The record (:data:`OWNERSHIP_FILE`) names, by identity, the previous environment, the candidate
+    and anything being deleted, and recovery acts only on those folders, found by identity where each may stand:
 
-    * **aside only, no venv** — interrupted between the rename and a working
-      replacement. The aside *is* the last-known-good environment, so it goes
-      back. Without this the next launch would see no environment at all and
-      fall into a full first-run install, and the user's working environment
-      would have been thrown away by a repair that existed to protect it.
+    * **the previous environment never left** ``.venv`` -- the transaction stopped before it set it aside: a reserved
+      candidate is removed, and it is the environment again;
+    * **the previous environment waits at the aside and nothing is at .venv** -- it goes back. Without this the next
+      launch would see no environment at all and fall into a full first-run install;
+    * **the candidate is at .venv** -- it may only supersede the previous environment if recovery can establish the
+      *same* facts the transaction itself requires before committing: a current, interpreter-matching real-import proof
+      and the actual candidate passing ``assess_venv_health`` (the same ``can_launch`` meaning ``repair_venv`` uses).
+      Otherwise the candidate -- only that very folder -- is deleted and the previous environment goes back;
+    * **a deletion was cut short** -- only the recorded folder is finished off, never restored;
+    * **a creation was cut short** (first-run setup) -- the recorded, unfinished folder is removed, even before uv wrote
+      any ``pyvenv.cfg`` or interpreter into it.
 
-    * **both present** — a candidate exists but the transaction never committed.
-      It may only supersede the aside if recovery can establish the *same*
-      facts the transaction itself requires before committing.
+    Never acted on: a folder the record does not name (an unknown ``.venv.replaced``, ``.venv.discarded``, a reservation
+    or timestamped leftover, a folder put at ``.venv`` in place of the candidate), anything that holds something under
+    ``engines/`` (checked on both sides of every move and deletion), and a record that cannot be trusted. Both folders
+    are then kept exactly as they are and the record is kept until the filesystem confirms an outcome.
 
-    **The commit condition is not the import proof alone**, and treating it that
-    way was wrong: a real interruption window exists where pip succeeded, the
-    imports were proved, the proof was written — and the process died before the
-    final health check ever ran. Recovery would then have deleted a working
-    environment on the strength of a proof about a candidate nobody had yet
-    confirmed could launch. So both halves are re-established here, using the
-    same authority and the same ``can_launch`` meaning ``repair_venv`` uses
-    immediately before ``commit``:
-
-    1. a current, interpreter-matching real-import proof, and
-    2. the actual candidate environment passing ``assess_venv_health``.
-
-    ``require_tk`` carries the caller's context, because an interrupted headless
-    repair must not be judged against a GUI standard it never claimed to meet.
-
-    Nothing here deletes an aside that has not been positively superseded. When
-    an environment is there and either of the two holds anything under
-    ``engines/`` (v0.9.0 P02-A: only an earlier version put anything there),
-    both are left exactly as they are: this version never moves or deletes it.
-
-    What an earlier discard left (:func:`_venv_discard_path`) is only ever
-    finished off here, whether or not an environment exists: it was superseded
-    before its deletion began, so it is never put back.
-
-    Callers hold ``_take_engine_lease`` around this (v0.7.0 P04C): it
-    renames environments.
-
-    v0.9.0 P02-B-R1: an aside this app cannot show it set aside (a link, or not this copy's own environment by
-    :func:`ownership_problem`) is never restored, discarded or run, and never decides anything about ``.venv``: both are
-    left exactly as they are. Returns what it completed of an earlier repair, in words (``""`` when nothing), so that a
-    repair that then asks to download can say truthfully what a No leaves changed.
+    ``require_tk`` carries the caller's context, because an interrupted headless repair must not be judged against a
+    GUI standard it never claimed to meet. Callers hold ``_take_engine_lease`` around this (v0.7.0 P04C): it renames
+    environments. Returns what it completed of an earlier repair, in words (``""`` when nothing) -- including a deletion
+    that began and could not finish -- so a repair that then asks to download can say truthfully what a No leaves changed.
     """
     done: list[str] = []
-    if _finish_discarding(log):
-        done.append("removed what an earlier repair had left to delete")
+    record, problem = ownership_record()
+    if problem:
+        log.line(f"  [!!] {problem}")
+        return ""
+    pending = record["pending"] if record else None
+    if pending is None:
+        for place in (_venv_aside_path(), _venv_discard_path()):
+            if os.path.lexists(place):
+                log.line(f"  [!!] {place.name} is not a folder this copy of the app recorded, so it was neither restored "
+                         "nor deleted. Move it out of the app's folder if you want to keep it.")
+        return ""
+    if pending["operation"] == "discard":
+        gone, touched = _discard_recorded(record, log)
+        if gone:
+            done.append("removed what an earlier repair had left to delete")
+        elif touched:
+            done.append("deleted part of what an earlier repair had left to delete (the rest is still in use)")
+        return "; ".join(done)
+    if pending["operation"] == "create":
+        at = _find(record, "candidate")
+        if at is None:
+            _save_record(log, None, None)  # nothing of it is where it was recorded: only the record is cleared
+            return ""
+        log.line("An earlier setup stopped while it was making the app's environment -- removing what it had begun.")
+        gone, touched = _delete_identified(at, pending["candidate"]["id"], log, "unfinished environment")
+        if gone and _save_record(log, None, None):
+            done.append("removed an environment an earlier setup had only begun to make")
+        elif touched:
+            done.append("deleted part of an environment an earlier setup had only begun to make")
+        return "; ".join(done)
+    return _recover_replacement(record, log, require_tk, done)
+
+
+def _recover_replacement(record: dict, log: SetupLog, require_tk: bool, done: list) -> str:
+    """:func:`recover_interrupted_replacement` for a recorded replacement."""
+    pending = record["pending"]
+    previous, candidate = pending["previous"], pending["candidate"]
     aside = _venv_aside_path()
-    if not os.path.lexists(aside):
+    previous_at, candidate_at = _find(record, "previous"), _find(record, "candidate")
+    candidate_in_venv = candidate_at is not None and venv_layout.same_path(candidate_at, VENV_DIR)
+    if previous_at is not None and venv_layout.same_path(previous_at, VENV_DIR):
+        log.line("An earlier environment repair stopped before it set the environment aside; nothing needs putting back.")
+        if candidate_at is not None:  # only its empty reservation can be anywhere else
+            gone, touched = _delete_identified(candidate_at, candidate["id"], log, "unfinished environment")
+            if not gone:
+                if touched:
+                    done.append("deleted part of a folder an earlier repair had reserved")
+                return "; ".join(done)
+            done.append("removed a folder an earlier repair had reserved")
+        _save_record(log, previous, None)
         return "; ".join(done)
-
-    if venv_layout.is_link(aside) or ownership_problem(aside):
-        log.line(f"  [!!] An earlier environment repair seems to have left {aside.name}, but nothing shows this app set "
-                 "it aside (it is a link, or not this copy's own environment). It was neither restored nor deleted, "
-                 "and the app's environment was left as it is. Delete it yourself if it holds nothing you need.")
+    if previous_at is None:
+        if candidate_in_venv and not os.path.lexists(aside):
+            log.line("  [!!] The environment an earlier repair had set aside is gone; the new one it made is kept as the "
+                     "environment and checked like any other.")
+            _save_record(log, dict(candidate, reserved=None), None)
+        else:
+            log.line("  [!!] The environment an earlier repair had set aside is not where it was recorded, so nothing "
+                     "was restored or deleted and the record was kept.")
         return "; ".join(done)
-
-    if not os.path.lexists(VENV_DIR):
-        log.line("A previous environment repair was interrupted — restoring the "
-                 "environment it had set aside.")
-        if _restore_venv(aside, log):
-            done.append("put back the environment it had set aside")
+    # The previous environment waits at the aside. v0.9.0 P02-A, P02-B-R2 (finding D): what holds anything under
+    # engines/ -- on either side, with or without a candidate -- is never judged, moved or deleted.
+    if venv_layout.holds_environments(previous_at) or (candidate_in_venv and venv_layout.holds_environments(VENV_DIR)):
+        log.line("A previous environment repair could not be finished, and " + (
+            "one of the two environments" if candidate_in_venv else f"the environment it set aside ({aside.name})")
+            + " holds folders under engines/ that an earlier version of the app put there. This version never moves "
+            "or deletes those, so " + ("both were left exactly as they are." if candidate_in_venv else
+                                       "it was left exactly as it is."))
         return "; ".join(done)
-
-    if venv_layout.holds_environments(aside) or venv_layout.holds_environments(VENV_DIR):
-        log.line("A previous environment repair left the environment it replaced behind, and one of the two holds "
-                 "folders under engines/ that an earlier version of the app put there. This version never moves or "
-                 "deletes those, so both were left exactly as they are.")
+    if os.path.lexists(VENV_DIR) and not candidate_in_venv:
+        log.line(f"  [!!] An earlier repair set the environment aside ({aside.name}), and a folder it did not make is now "
+                 "at .venv. Both were kept exactly as they are. Move that .venv folder out of the app's folder if you "
+                 "want to keep it; the app then puts its environment back.")
         return "; ".join(done)
-
-    if import_proof_is_current():
-        health = assess_venv_health(require_tk=require_tk,
-                                    compatible_base_available=False)
-        if health.can_launch:
-            log.line("A previous environment repair had reached its commit "
-                     "condition — discarding the environment it replaced.")
-            if _discard_venv_aside(aside, log):
-                done.append("removed the environment it had replaced")
+    if candidate_in_venv:
+        health = None
+        if import_proof_is_current():
+            health = assess_venv_health(require_tk=require_tk, compatible_base_available=False)
+            if health.can_launch:
+                log.line("A previous environment repair had reached its commit condition -- discarding the environment "
+                         "it replaced.")
+                if not _save_record(log, dict(candidate, reserved=None),
+                                    {"operation": "discard", "previous": None, "candidate": None,
+                                     "discard": _entry(previous["id"])}):
+                    return "; ".join(done)
+                committed, _problem = ownership_record()
+                gone, touched = _discard_recorded(committed, log) if committed else (False, False)
+                if gone:
+                    done.append("removed the environment it had replaced")
+                elif touched:
+                    done.append("deleted part of the environment it had replaced (the rest is still in use)")
+                return "; ".join(done)
+        log.line("A previous environment repair " + (
+            f"proved its packages but left an environment that cannot run ({health.detail})" if health is not None else
+            "was interrupted before it finished") + " -- restoring the environment it had set aside.")
+        try:
+            import_proof_path().unlink(missing_ok=True)
+        except OSError:
+            pass
+        gone, touched = _delete_identified(VENV_DIR, candidate["id"], log, "unfinished environment")
+        if not gone:
+            if touched:
+                done.append("deleted part of the unfinished environment an earlier repair had made")
             return "; ".join(done)
-        log.line("A previous environment repair proved its packages but left an "
-                 f"environment that cannot run ({health.detail}) — restoring the "
-                 "environment it had set aside.")
-        if _restore_venv(aside, log):
-            done.append("put back the environment it had set aside")
-        return "; ".join(done)
-
-    log.line("A previous environment repair was interrupted before it finished — "
-             "restoring the environment it had set aside.")
-    if _restore_venv(aside, log):
+        done.append("removed the unfinished environment an earlier repair had made")
+    else:
+        log.line("A previous environment repair was interrupted -- restoring the environment it had set aside.")
+        if candidate_at is not None:  # still at its reservation
+            gone, touched = _delete_identified(candidate_at, candidate["id"], log, "unfinished environment")
+            if not gone:
+                if touched:
+                    done.append("deleted part of a folder an earlier repair had reserved")
+                return "; ".join(done)
+    if _move_identified(aside, VENV_DIR, previous["id"], log, "previous environment"):
+        _save_record(log, previous, None)
+        log.line("  Restored the previous environment; nothing was lost.")
         done.append("put back the environment it had set aside")
     return "; ".join(done)
 
@@ -2462,22 +3019,21 @@ def _create_validated_venv(py_argv: list[str], log: SetupLog, headless: bool,
     environment — one nothing better can replace — is deliberately left alone.
 
     **Nothing destroys an environment this function did not create.** The Tk
-    recreate step used to ``rmtree`` an existing venv outright, and because a
-    Tk-broken environment still passes ``venv_is_valid`` (interpreter + ssl) it
-    had never been set aside — so a CLI-capable environment could be destroyed
-    and, if the rebuild then failed, be unrecoverable. The recreate now only ever
-    discards a candidate created moments earlier.
+    recreate step only ever discards the candidate this transaction made moments
+    earlier -- v0.9.0 P02-B-R2: that very folder, by its recorded identity
+    (:meth:`VenvReplacement.recreate`), never whatever stands at ``.venv``.
 
-    ``txn`` lets the caller own commit and rollback, because the full proof a
-    replacement must pass — packages installed, real imports proved — happens
-    *after* this returns. Without a ``txn`` the transaction is owned here, which
-    is what first-run setup wants.
+    **It never commits.** The full proof a replacement must pass -- packages installed, every file against its
+    RECORD, real imports, the health check -- happens *after* this returns, so the caller owns commit and rollback
+    (v0.9.0 P02-B-R2: first-run setup too; it used to discard the previous environment as soon as the new interpreter
+    imported ssl). Without a ``txn`` a failure is rolled back here and a success leaves the replacement recorded and
+    unfinished, which recovery settles by the same proof and health meaning (:func:`recover_interrupted_replacement`).
     """
     own_txn = txn is None
     if txn is None:
         txn = VenvReplacement()
 
-    if VENV_DIR.exists():
+    if os.path.lexists(VENV_DIR):
         base_ver = _interp_version_argv(py_argv)
         health = assess_venv_health(
             require_tk=not headless,
@@ -2485,10 +3041,8 @@ def _create_validated_venv(py_argv: list[str], log: SetupLog, headless: bool,
         if health.state in (VENV_REPAIRABLE, VENV_ABSENT):
             # ABSENT *with the folder present* means it holds no interpreter (its python.exe was deleted or
             # quarantined, or an earlier creation was cut short): nothing in it can run, so it is replaced exactly
-            # like a repairable one -- set aside, never deleted until its replacement is proved. It used to be
-            # "kept", which left setup with no interpreter to probe and the same failure ("cannot import ssl after
-            # a recreate") on every start (found on a real test copy, 2026-11-13). v0.9.0 P02-A: an environment
-            # this app's uv did not build, or one holding anything under engines/, is never set aside at all.
+            # like a repairable one -- set aside, never deleted until its replacement is proved. v0.9.0 P02-A/P02-B-R2:
+            # a folder the record does not name, or one holding anything under engines/, is never set aside at all.
             refusal = replacement_refusal()
             if refusal:
                 log.line(f"  [!!] {REPLACE_REFUSED} {refusal}")
@@ -2496,12 +3050,10 @@ def _create_validated_venv(py_argv: list[str], log: SetupLog, headless: bool,
             detail = health.detail if health.state == VENV_REPAIRABLE else \
                 "the environment folder is there but it has no Python interpreter."
             log.line(f"  Replacing the existing environment: {detail}")
-            txn.aside = _move_venv_aside(log)
-            if txn.aside is None and VENV_DIR.exists():
-                # The environment that must be replaced is still in the way.
-                # Carrying on would keep it, install packages into it and then
-                # report a rebuild that never happened, so stop here with it
-                # exactly as it was.
+            if not txn.set_aside(log):
+                # The environment that must be replaced is still in the way. Carrying on would keep it, install
+                # packages into it and then report a rebuild that never happened, so stop here with it exactly as it
+                # was.
                 log.line("  [!!] The existing environment could not be set aside, "
                          "so it was left unchanged and nothing was rebuilt.")
                 return False
@@ -2509,8 +3061,8 @@ def _create_validated_venv(py_argv: list[str], log: SetupLog, headless: bool,
             log.line(f"  Keeping the existing environment ({health.state}).")
 
     created = False
-    if not VENV_DIR.exists():
-        if not create_venv(py_argv, log):
+    if not os.path.lexists(VENV_DIR):
+        if not txn.create(py_argv, log):
             if own_txn:
                 txn.rollback(log)
             return False
@@ -2519,12 +3071,11 @@ def _create_validated_venv(py_argv: list[str], log: SetupLog, headless: bool,
     caps = probe_capabilities(venv_python())
     needs_recreate = (not caps["ssl"]) or (not headless and not caps["tcl_tk_functional"])
     if needs_recreate and created:
-        # Only ever a candidate built moments ago: anything worth keeping is
+        # Only ever the candidate built moments ago: anything worth keeping is
         # already aside, and anything not worth replacing was left alone above.
         reason = "cannot import ssl" if not caps["ssl"] else "cannot initialize Tcl/Tk"
         log.line(f"  [!!] New venv {reason} — recreating once from scratch.")
-        shutil.rmtree(VENV_DIR, ignore_errors=True)
-        if not create_venv(py_argv, log):
+        if not txn.recreate(py_argv, log):
             if own_txn:
                 txn.rollback(log)
             return False
@@ -2534,7 +3085,7 @@ def _create_validated_venv(py_argv: list[str], log: SetupLog, headless: bool,
         log.line("  ERROR: the virtual environment still cannot import ssl after a "
                  "recreate. pip and Edge TTS will not work.")
         # A replacement that cannot import ssl is worse than what was there
-        # before, so hand the previous environment back rather than keeping it.
+        # before, so the previous environment is handed back rather than kept.
         if own_txn:
             txn.rollback(log)
         return False
@@ -2546,8 +3097,6 @@ def _create_validated_venv(py_argv: list[str], log: SetupLog, headless: bool,
                      "run Setup_and_Run-audiobook-creation-tool.command again: it replaces the app's own Python if "
                      "it cannot start Tk." if IS_MAC else
                      "install Tk support (macOS: brew install python-tk@3.12) and re-run to enable the GUI."))
-    if own_txn:
-        txn.commit(log)
     log.line(f"  venv ready (ssl={caps['ssl']}, tkinter={caps['tcl_tk_functional']}).")
     return True
 
@@ -2729,10 +3278,11 @@ REPAIR_DOWNLOAD_WHY = ("Repairing the app's Python environment needs the interne
 DOWNLOAD_DECLINED = ("The app's environment was not repaired: repairing it may need to download package files, and "
                      "that was not allowed. Nothing was changed.")
 #: v0.9.0 P02-B-R1: a No after recovery completed part of an earlier repair (one already agreed to, and asked about
-#: then) must not claim that nothing changed. ``{}`` is what recovery did, in words.
+#: then) must not claim that nothing changed. ``{}`` is what recovery did, in words -- v0.9.0 P02-B-R2: including a
+#: deletion it began and could not finish (finding F).
 DOWNLOAD_DECLINED_AFTER_RECOVERY = (
     "The app's environment was not repaired: repairing it may need to download package files, and that was not "
-    "allowed. Nothing was downloaded. Before asking, the app finished an earlier repair that had stopped part-way: {}.")
+    "allowed. Nothing was downloaded. Before asking, the app continued an earlier repair that had stopped part-way: {}.")
 
 
 def download_was_declined(message: str) -> bool:
@@ -2896,12 +3446,13 @@ def repair_venv(log: SetupLog, *, headless: bool = False) -> tuple[bool, str]:
 
         if txn.commit(log):
             kept = ""
+        elif not txn.committed:
+            # v0.9.0 P02-B-R2: the new environment was no longer the folder this repair made: nothing was accepted.
+            return False, ("The environment could not be rebuilt: the new environment changed before it could be "
+                           "accepted. The previous environment was kept and nothing was deleted; see the log.")
         elif txn.retained is not None and venv_layout.holds_environments(txn.retained):
             kept = (" The previous environment folder was kept because it holds folders under "
                     "engines/ that an earlier version of the app put there; nothing was deleted.")
-        elif txn.retained is not None and ownership_problem(txn.retained):
-            kept = (f" The previous environment folder ({txn.retained.name}) was kept because nothing shows that this "
-                    "app built it; nothing was deleted.")
         else:
             # Never a clean success: something of the old environment is still on disk.
             kept = (" The previous environment could not be deleted completely because a "
@@ -3478,6 +4029,12 @@ def launch_gui(log: SetupLog) -> bool:
     if not py.exists():
         log.line(f"  ERROR: venv interpreter missing at {py}.")
         return False
+    # v0.9.0 P02-B-R2: the environment's identity and interpreter are checked again immediately before the window's
+    # process is started on it.
+    refused = execution_problem()
+    if refused:
+        log.line(f"  ERROR: the app window was not started: {refused}")
+        return False
 
     # Make a bundled portable ffmpeg discoverable to the launched app.
     env = os.environ.copy()
@@ -3568,8 +4125,9 @@ def _has_console_window() -> bool:
 def hand_off_launch_only() -> Optional[int]:
     """Windows: run ``--launch-only`` in a process with a hidden console, so the batch file's window can close at once.
 
-    The ``.bat`` starts ``--launch-only`` on the venv's ``python.exe`` (a console program) and used to start it on
-    ``pythonw.exe`` so that nothing stayed on screen; Smart App Control refuses ``pythonw.exe``. Everything
+    The ``.bat`` starts ``--launch-only`` on a console ``python.exe`` -- since v0.9.0 P02-B-R2 the app's own managed
+    Python, never ``.venv``'s, so nothing in the environment runs before bootstrap has judged it -- and once started it
+    on ``pythonw.exe`` so that nothing stayed on screen; Smart App Control refuses ``pythonw.exe``. Everything
     ``--launch-only`` does (health check, FFmpeg, Kokoro, the repair dialogs, the GUI start) takes seconds, so doing it
     in the batch file's own console would leave a black window open for all of it. Instead this starts the same command
     again with ``CREATE_NO_WINDOW`` and returns, and the .bat's console ends with it, as it did before.
@@ -3622,10 +4180,12 @@ def run_setup(progress: Callable[[int, str], None], log: SetupLog,
 
     # v0.7.0 P04C: recovery and the environment's own replacement both rename
     # environments that may hold a voice engine, so the same lease as a repair
-    # is held across them (and released before the long package and FFmpeg steps).
+    # is held across them (and released before the long package and FFmpeg steps,
+    # unless a previous environment waits aside: v0.9.0 P02-B-R2 below).
     lease, refusal = _take_engine_lease(log, "Setup was not started.")
     if refusal is not None:
         return False, refusal
+    txn = VenvReplacement()
     try:
         # An interrupted repair can leave no ``.venv`` at all, which looks exactly
         # like a fresh machine and would land here. Put the environment it set aside
@@ -3666,31 +4226,54 @@ def run_setup(progress: Callable[[int, str], None], log: SetupLog,
         if _SETUP_STOP.is_set():
             return False, _stopped(log)
         progress(1, "Creating the virtual environment…")
-        if not _create_validated_venv(py_argv, log, headless):
+        if not _create_validated_venv(py_argv, log, headless, txn):
+            restored = txn.rollback(log)
             if _SETUP_STOP.is_set():
                 return False, _stopped(log)
-            return False, "Failed to create a working virtual environment (see the log)."
+            return False, "Failed to create a working virtual environment (see the log)." + (
+                " The previous environment was put back." if restored else "")
+        if txn.previous is None and lease is not None:
+            # Nothing was replaced: the new environment is already this copy's, and setup carries on from it next
+            # time if anything below fails (as it always has). The lease is not needed for the long steps.
+            lease.release()
+            lease = None
+        # v0.9.0 P02-B-R2: a previous environment waits aside. It stays recoverable, under the lease, until the new
+        # one has every package, file and import proof and passes the health check -- first-run setup used to discard
+        # it as soon as the new interpreter imported ssl.
+
+        # A stop is honoured between steps (v0.7.2, ACT72-039); the packages step's pip is also ended at once.
+        if _SETUP_STOP.is_set():
+            txn.rollback(log)
+            return False, _stopped(log)
+        progress(2, "Installing packages (largest step — please wait)…")
+        # One owner for pip → real import proof → stamp, shared with the drift path.
+        # The environment is bound to the pins it was just built from only once those
+        # pins are proved to import, so a later release that changes the lock
+        # is detected instead of ignored, and a broken install is never remembered as
+        # a success.
+        ok_req, reason = reconcile_requirements(log)
+        failure = ""
+        if not ok_req:
+            failure = ("Python packages installed but could not be imported (see the log). Setup did not complete."
+                       if reason == RECONCILE_IMPORT_FAILED else "Failed to install Python packages (see the log).")
+        elif txn.previous is not None:
+            health = assess_venv_health(require_tk=not headless, compatible_base_available=False)
+            if not health.can_launch:
+                failure = f"The new environment is still not usable: {health.detail}"
+        if txn.previous is not None:
+            if failure or _SETUP_STOP.is_set():
+                restored = txn.rollback(log)
+                if _SETUP_STOP.is_set():
+                    return False, _stopped(log)
+                return False, failure + (" The previous environment was put back." if restored else "")
+            txn.commit(log)
+        if _SETUP_STOP.is_set():
+            return False, _stopped(log)
+        if failure:
+            return False, failure
     finally:
         if lease is not None:
             lease.release()
-
-    # A stop is honoured between steps (v0.7.2, ACT72-039); the packages step's pip is also ended at once.
-    if _SETUP_STOP.is_set():
-        return False, _stopped(log)
-    progress(2, "Installing packages (largest step — please wait)…")
-    # One owner for pip → real import proof → stamp, shared with the drift path.
-    # The environment is bound to the pins it was just built from only once those
-    # pins are proved to import, so a later release that changes the lock
-    # is detected instead of ignored, and a broken install is never remembered as
-    # a success.
-    ok_req, reason = reconcile_requirements(log)
-    if _SETUP_STOP.is_set():
-        return False, _stopped(log)
-    if not ok_req:
-        if reason == RECONCILE_IMPORT_FAILED:
-            return False, ("Python packages installed but could not be imported "
-                           "(see the log). Setup did not complete.")
-        return False, "Failed to install Python packages (see the log)."
 
     progress(3, "Setting up ffmpeg…")
     if not ensure_ffmpeg(log):
@@ -4711,6 +5294,12 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.repair_venv:
         return _repair_and_launch(headless=args.headless)
 
+    if args.launch_only and _running_interpreter_problem():
+        # v0.9.0 P02-B-R2: both launchers start this on the app's own managed Python; one that is not exactly the
+        # pinned build is replaced by stage 0 on the repair route.
+        LOG.line(f"[launch] repairable: {_running_interpreter_problem()}.")
+        return EXIT_VENV_REPAIR_REQUIRED
+
     if args.launch_only:
         # Fast path from the .bat/.command. Bounded self-heal — environment,
         # packages, FFmpeg, Kokoro — before launching, so a broken or partial
@@ -4760,7 +5349,14 @@ def _venv_check() -> int:
     bootstrap start plus one probe, ~150 ms measured — and only then starts the
     real launch. macOS already runs its launch synchronously and reads the same
     codes straight from it.
+
+    v0.9.0 P02-B-R2: the launcher runs this on the app's own managed Python, chosen by its exact pinned folder; one that
+    is not exactly the pinned build answers "repair", which makes stage 0 prove and, if need be, reinstall it.
     """
+    running = _running_interpreter_problem()
+    if running:
+        LOG.line(f"[venv-check] repairable: {running}.")
+        return EXIT_VENV_REPAIR_REQUIRED
     if unfinished_replacement():
         LOG.line("[venv-check] repairable: an earlier environment repair did not finish; it is finished first.")
         return EXIT_VENV_REPAIR_REQUIRED
@@ -4781,8 +5377,20 @@ def _venv_check() -> int:
     return EXIT_VENV_REPAIR_REQUIRED
 
 
-#: Repairable reasons whose environment can still carry the app when the repair itself fails.
-_LAUNCHABLE_UNREPAIRED = ("foreign-python", "damaged-packages", "repair-requested")
+#: Repairable reasons whose environment can still carry the app when the repair itself fails. (v0.9.0 P02-B-R2: an
+#: environment this copy made with another pinned uv still runs; "interpreter-ineligible" never does.)
+_LAUNCHABLE_UNREPAIRED = ("foreign-python", "damaged-packages", "repair-requested", "tools-changed")
+
+
+def _running_interpreter_problem() -> str:
+    """When this process runs on what should be the app's own managed Python, why it is not exactly the pinned build;
+    ``""`` otherwise, including for any other interpreter (a developer's, a test's). One string compare and one
+    ``samefile``: the launchers already checked its folders for links and its uv ``BUILD`` stamp before running it."""
+    if not _is_app_python(sys.executable):
+        return ""
+    if sys.version != uv_runner.pins().python_sys_version:
+        return f"the app's own Python is not the pinned build ({sys.version.split()[0]})"
+    return ""
 
 
 def _repair_and_launch(headless: bool) -> int:

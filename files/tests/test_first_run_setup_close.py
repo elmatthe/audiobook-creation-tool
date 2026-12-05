@@ -497,7 +497,7 @@ def test_a_stop_during_the_packages_step_starts_no_later_step(monkeypatch, setup
     monkeypatch.setattr(bootstrap, "find_suitable_python", lambda log, prefer_tk: ["python"])
     monkeypatch.setattr(bootstrap, "_interp_version_argv", lambda argv: (3, 12))
     monkeypatch.setattr(bootstrap, "preflight_report", lambda argv, log: None)
-    monkeypatch.setattr(bootstrap, "_create_validated_venv", lambda argv, log, headless: True)
+    monkeypatch.setattr(bootstrap, "_create_validated_venv", lambda argv, log, headless, txn=None: True)
 
     def reconcile(log):
         calls.append("packages")

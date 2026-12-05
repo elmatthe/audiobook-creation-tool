@@ -89,7 +89,7 @@ def test_the_python_and_uv_live_only_inside_the_app_folder_and_nothing_is_instal
 
 
 def test_nothing_is_downloaded_without_a_yes_and_the_result_is_proven_by_running_it():
-    main = TEXT[TEXT.index("try {\n    $uvOk = Test-Uv"):]
+    main = TEXT[TEXT.index("try {\n    $linked = Get-LinkedPart"):]
     consent = main.index("if (-not (Ask-Consent $items))")
     assert consent < main.index("Get-Verified $UvArchivePath") < main.index("Install-Uv $zip")
     assert consent < main.index("Get-Verified $ArchivePath") < main.index("Save-Archive $archive")
@@ -154,7 +154,7 @@ def test_stage_zero_reports_the_interpreter_relative_to_the_app_folder_in_plain_
     """cmd.exe reads the answer in the console's code page; a relative ASCII path survives any folder name and the
     launcher runs it from the app's folder."""
     relative = f"files\\runtime-data\\uv\\python\\{PINS.python_key}\\python.exe"
-    write = TEXT[TEXT.index("function Write-Result"):TEXT.index("try {\n    $uvOk = Test-Uv")]
+    write = TEXT[TEXT.index("function Write-Result"):TEXT.index("try {\n    $linked = Get-LinkedPart")]
     assert '"files\\runtime-data\\uv\\python\\$PyKey\\python.exe"' in write and "ASCIIEncoding" in write
     assert '>"%OUTFILE%" echo(files\\runtime-data\\uv\\python\\%PY_KEY%\\python.exe' in CMD
     assert relative.isascii()

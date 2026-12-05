@@ -18,6 +18,11 @@ cd /d "%~dp0"
 
 set "BOOTSTRAP=scripts\shared\bootstrap.py"
 set "REPAIR="
+REM The app's own Python: exactly the pinned build's folder (keep in step with
+REM scripts\shared\uv_runner.py; a test holds them together).
+set "APP_PY_HOME=files\runtime-data\uv\python\cpython-3.12.15-windows-x86_64-none"
+set "APP_PY=%APP_PY_HOME%\python.exe"
+set "APP_PY_BUILD=20261009"
 
 REM ---------------------------------------------------------------------------
 REM  Fast path: the environment is already set up.
@@ -32,30 +37,38 @@ REM  So ask bootstrap first. It answers in about 150ms with an exit code:
 REM      0 = healthy enough to launch      3 = this environment needs rebuilding
 REM  The check runs on python.exe because cmd waits for a console program.
 REM
-REM  The launch runs on python.exe too. It used to run on pythonw.exe so that no
-REM  console stayed open, but Windows Smart App Control refuses that unsigned
-REM  launcher (WinError 4551) while python.exe runs. --launch-only therefore
+REM  The launch runs on a console python.exe too. It used to run on pythonw.exe
+REM  so that no console stayed open, but Windows Smart App Control refuses that
+REM  unsigned launcher (WinError 4551) while python.exe runs. --launch-only therefore
 REM  hands itself to a hidden-console process and returns at once (see
 REM  hand_off_launch_only in bootstrap.py), so this window closes right away and
 REM  the app starts with no console, as before. It exits non-zero only when that
 REM  hidden process could not even be started, and then says so below.
 REM
-REM  The check runs on the app's OWN Python (the one stage 0 below installs and
-REM  proves, in files\runtime-data\uv\python), never on .venv's interpreter:
-REM  bootstrap first judges from .venv's files whether this copy of the app built
-REM  it, and nothing in an environment nobody can vouch for is run to find out
-REM  whether to trust it (v0.9.0 P02-B-R1). Without that Python: repair, which
-REM  starts with stage 0.
+REM  Both steps run on the app's OWN Python (the one stage 0 below installs and
+REM  proves), never on .venv's interpreter: bootstrap runs that one only after
+REM  its record shows this copy of the app made that very folder and the
+REM  interpreter is still the file this copy's uv put there (v0.9.0 P02-B-R1 and
+REM  P02-B-R2). It is found at its exact pinned folder, never by a wildcard that
+REM  could pick another patch release, and only after cmd has checked that no
+REM  folder on the way to it, and neither it nor its uv BUILD stamp, is a link
+REM  (cmd shows a link's attributes with an "l"); the stamp must name the pinned
+REM  build. A link means somebody else's folder: the app says so and changes
+REM  nothing. Without that Python, or another build of it: repair, which starts
+REM  with stage 0. No PowerShell runs on this path.
 REM ---------------------------------------------------------------------------
 if not exist ".venv\Scripts\python.exe" goto firstrun
 
-set "APP_PY="
-for /d %%D in ("files\runtime-data\uv\python\cpython-*-windows-x86_64-none") do if exist "%%D\python.exe" set "APP_PY=%%D\python.exe"
-if not defined APP_PY goto needsrepair
+call :linkedpart "files" "files\runtime-data" "files\runtime-data\uv" "files\runtime-data\uv\python" "%APP_PY_HOME%" "%APP_PY%" "%APP_PY_HOME%\BUILD"
+if defined LINKED goto linkedrefusal
+if not exist "%APP_PY%" goto needsrepair
+set "BUILD="
+if exist "%APP_PY_HOME%\BUILD" set /p BUILD=<"%APP_PY_HOME%\BUILD"
+if not "%BUILD%"=="%APP_PY_BUILD%" goto needsrepair
 "%APP_PY%" "%BOOTSTRAP%" --venv-check >nul 2>nul
 if errorlevel 1 goto needsrepair
 
-".venv\Scripts\python.exe" "%BOOTSTRAP%" --launch-only
+"%APP_PY%" "%BOOTSTRAP%" --launch-only
 set "LRC=%errorlevel%"
 if "%LRC%"=="0" exit /b 0
 REM 3 = bootstrap asked for an environment repair after all (only seen when it ran here, not handed off).
@@ -65,6 +78,18 @@ if "%LRC%"=="3" goto needsrepair
 echo.
 echo The app could not be started ^(exit code %LRC%^).
 echo See the log under files\runtime-data\logs\ for details.
+echo.
+pause
+exit /b 1
+
+:linkedrefusal
+REM v0.9.0 P02-B-R2: never run the app's Python, nor let stage 0 write, through a link.
+echo.
+echo One of the app's own folders or files is a link to somewhere else:
+echo     %LINKED%
+echo The app uses and changes nothing through it, so it was not started and
+echo nothing was changed. Extract this version of the app into a new, empty
+echo folder and start it from there.
 echo.
 pause
 exit /b 1
@@ -103,6 +128,11 @@ REM  to this folder, to a file; exit 2 means the user said No, 3 means it could 
 REM  be done.
 REM ---------------------------------------------------------------------------
 :findpython
+REM v0.9.0 P02-B-R2: stage 0 (either one) writes the app's own uv and Python, its
+REM downloads, its scratch and cache folders and the file naming the interpreter
+REM in these places, and this file deletes that file first: none may be a link.
+call :linkedpart "files" "files\temp" "files\temp\bootstrap" "files\temp\bootstrap\selected-python.txt" "files\runtime-data" "files\runtime-data\uvc" "files\runtime-data\uv" "files\runtime-data\uv\uv.exe" "files\runtime-data\uv\mirror" "files\runtime-data\uv\t" "files\runtime-data\uv\home" "files\runtime-data\uv\python" "%APP_PY_HOME%" "%APP_PY%"
+if defined LINKED goto linkedrefusal
 echo Preparing the app's own Python (kept inside this folder)...
 set "PYCMD="
 set "PYFILE=files\temp\bootstrap\selected-python.txt"
@@ -196,3 +226,19 @@ if not "%RC%"=="0" (
     pause
 )
 exit /b %RC%
+
+:linkedpart
+REM Sets LINKED to the first of the given paths that is a link (a junction or a
+REM symbolic link, also one that leads nowhere), or clears it. %~a1 lists a
+REM link's attributes with an "l"; the leading "-" keeps the empty attributes of
+REM a path that does not exist from breaking the comparison.
+set "LINKED="
+:linkedpart_next
+if "%~1"=="" exit /b 0
+set "ATTR=-%~a1"
+if not "%ATTR:l=%"=="%ATTR%" (
+    set "LINKED=%~1"
+    exit /b 0
+)
+shift
+goto linkedpart_next

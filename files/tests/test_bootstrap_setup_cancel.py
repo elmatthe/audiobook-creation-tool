@@ -280,7 +280,8 @@ def test_the_daily_fast_path_launches_on_the_console_interpreter_never_pythonw()
     of executable. The .bat must not start ``pythonw.exe`` in any form.
     """
     text = _bat_text()
-    assert '".venv\\Scripts\\python.exe" "%BOOTSTRAP%" --launch-only' in text
+    # v0.9.0 P02-B-R2: on the app's own managed Python's console python.exe (never anything in .venv).
+    assert '"%APP_PY%" "%BOOTSTRAP%" --launch-only' in text
     assert not re.search(r'^\s*(start\b.*)?"?\.venv\\Scripts\\pythonw\.exe', text, re.IGNORECASE | re.MULTILINE), \
         "a command line in the .bat still starts pythonw.exe"
     assert "--venv-check" in text

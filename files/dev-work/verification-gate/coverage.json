@@ -24053,8 +24053,15 @@
             "show_warning_dialog",
             "SetupLog",
             "_append_following",
-            "show_repair_dialog.append"
+            "show_repair_dialog.append",
+            "execution_problem",
+            "_refuse_unowned_interpreter",
+            "_running_interpreter_problem"
           ]
+        },
+        {
+          "path": "scripts/shared/bootstrap_host.ps1",
+          "symbols": []
         }
       ],
       "contracts": [
@@ -24189,6 +24196,54 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_venv_recovery.py::test_without_the_app_s_own_python_the_launcher_repairs_and_runs_nothing_in_venv"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_another_patch_release_beside_the_pinned_python_is_never_chosen"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_the_pinned_folder_holding_another_build_goes_to_the_repair_route"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing[dangling-pinned-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing[pinned-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing[temp-bootstrap]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing[uv-python-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_folder_name_with_spaces_and_parentheses_still_launches"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_the_launchers_name_exactly_the_pinned_python_and_its_build"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_both_launchers_and_both_stage_zeros_check_every_place_they_run_or_write_through_for_links"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_the_app_window_is_never_started_on_an_unrecorded_environment"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_the_launch_runs_only_on_exactly_the_pinned_build_of_the_app_s_own_python"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_healthy_launch_beside_an_unrelated_aside_proceeds_and_leaves_it_alone"
           }
         ]
       },
@@ -24831,9 +24886,16 @@
             "environment_unowned",
             "ownership_problem",
             "UNOWNED_ENVIRONMENT",
-            "UNOWNED_ENVIRONMENT_DETAIL",
-            "UNPROVEN_ENVIRONMENT_DETAIL",
-            "_cfg_values"
+            "UNRECORDED_ENVIRONMENT_DETAIL",
+            "MOVED_INSTALLATION_DETAIL",
+            "OWNERSHIP_RECORD_DETAIL",
+            "_cfg_values",
+            "ownership_record",
+            "directory_identity",
+            "interpreter_problem",
+            "compatibility_problem",
+            "execution_problem",
+            "_running_interpreter_problem"
           ]
         },
         {
@@ -24982,6 +25044,46 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_venv_recovery.py::test_this_copy_s_own_environment_and_a_half_deleted_one_are_still_owned"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_ownership_survives_damage_but_the_interpreter_does_not_run"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_scripts_junction_never_redirects_the_interpreter"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interpreter_put_in_place_of_the_one_uv_made_never_runs"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python[dangling]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python[link-elsewhere]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python[linked-bin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python[plain-file]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python[uv-link]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_change_of_the_pinned_uv_is_incompatibility_never_foreignness"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_the_default_start_never_runs_an_interpreter_this_copy_did_not_make"
           }
         ]
       },
@@ -25014,10 +25116,12 @@
             "unfinished_replacement",
             "_create_validated_venv",
             "create_venv",
-            "_move_venv_aside",
-            "_restore_venv",
-            "_discard_venv_aside",
-            "_finish_discarding",
+            "VenvReplacement.set_aside",
+            "VenvReplacement.create",
+            "VenvReplacement.recreate",
+            "_move_identified",
+            "_discard_recorded",
+            "_delete_identified",
             "_replace_retrying",
             "_repair_damaged_packages_in_place",
             "repair_base_packages",
@@ -25026,12 +25130,21 @@
             "HELD_ENGINES_DETAIL",
             "FRESH_INSTALL_ADVICE",
             "ownership_problem",
-            "UNPROVEN_ENVIRONMENT_DETAIL",
+            "UNRECORDED_ENVIRONMENT_DETAIL",
+            "OWNERSHIP_RECORD_DETAIL",
+            "OBSTRUCTED_DETAIL",
+            "UNFINISHED_DETAIL",
             "_delete_environment",
             "DOWNLOAD_DECLINED",
             "REPAIR_DOWNLOAD_WHY",
             "_cfg_values",
-            "download_was_declined"
+            "download_was_declined",
+            "OWNERSHIP_FILE",
+            "_write_record",
+            "_record_problem",
+            "_recover_replacement",
+            "identity_problem",
+            "DOWNLOAD_DECLINED_AFTER_RECOVERY"
           ]
         },
         {
@@ -25143,7 +25256,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_venv_recovery.py::test_a_deletion_cut_short_still_shows_uv_built_it_so_it_is_finished_later"
+            "test": "files/tests/test_venv_recovery.py::test_a_deletion_cut_short_stays_recorded_so_it_is_finished_later"
           },
           {
             "kind": "behavior",
@@ -25151,7 +25264,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_venv_recovery.py::test_an_empty_folder_at_venv_holds_nothing_to_lose_and_is_still_replaced"
+            "test": "files/tests/test_venv_recovery.py::test_an_empty_folder_at_venv_is_no_evidence_of_ownership"
           },
           {
             "kind": "behavior",
@@ -25259,7 +25372,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_venv_recovery.py::test_interrupted_after_the_aside_the_parent_comes_back_with_its_engine"
+            "test": "files/tests/test_venv_recovery.py::test_interrupted_after_the_aside_a_parent_holding_an_engine_is_never_moved"
           },
           {
             "kind": "behavior",
@@ -25359,7 +25472,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_interrupted_with_the_parent_set_aside_the_next_launch_puts_it_back_with_both_engines"
+            "test": "files/tests/test_omnivoice_layout.py::test_interrupted_with_the_parent_set_aside_holding_engines_it_is_never_moved"
           },
           {
             "kind": "behavior",
@@ -25588,6 +25701,222 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_venv_recovery.py::test_a_declined_repair_with_nothing_to_finish_still_says_nothing_was_changed"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_copy_of_this_copy_s_own_environment_files_is_not_its_environment[copied-cfg-and-receipt]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_copy_of_this_copy_s_own_environment_files_is_not_its_environment[copied-cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_copy_of_this_copy_s_own_environment_files_is_not_its_environment[deleted-and-made-again]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_record_that_cannot_be_trusted_refuses_everything_and_changes_nothing[a-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_record_that_cannot_be_trusted_refuses_everything_and_changes_nothing[an-extra-field]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_record_that_cannot_be_trusted_refuses_everything_and_changes_nothing[another-name]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_record_that_cannot_be_trusted_refuses_everything_and_changes_nothing[another-schema]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_record_that_cannot_be_trusted_refuses_everything_and_changes_nothing[duplicate-key]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_record_that_cannot_be_trusted_refuses_everything_and_changes_nothing[not-a-number]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_record_that_cannot_be_trusted_refuses_everything_and_changes_nothing[not-json]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_record_that_cannot_be_trusted_refuses_everything_and_changes_nothing[one-folder-twice]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_record_that_cannot_be_trusted_refuses_everything_and_changes_nothing[pending-create-beside-an-environment]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_record_that_cannot_be_trusted_refuses_everything_and_changes_nothing[too-large]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_record_that_cannot_be_trusted_refuses_everything_and_changes_nothing[unknown-operation]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_record_reached_through_a_link_is_not_trusted"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_no_record_at_all_is_no_ownership_and_nothing_is_adopted"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_folder_keeps_its_identity_through_a_rename_and_in_another_process"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_candidate_put_in_place_of_the_one_the_transaction_made_is_never_deleted_or_accepted"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_creation_cut_short_before_uv_wrote_anything_is_removed_by_its_record"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_first_run_setup_keeps_the_previous_environment_until_every_proof_passed[proof-fails]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_first_run_setup_keeps_the_previous_environment_until_every_proof_passed[proof-passes]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_declined_repair_after_a_deletion_that_could_only_partly_finish_says_so"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_the_crash_points_are_every_change_the_transaction_makes[first-run-steps1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_the_crash_points_are_every_change_the_transaction_makes[repair-steps0]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[first-run-0-after]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[first-run-0-before]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[first-run-1-after]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[first-run-1-before]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[first-run-2-after]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[first-run-2-before]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[first-run-3-after]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[first-run-3-before]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[repair-0-after]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[repair-0-before]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[repair-1-after]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[repair-1-before]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[repair-2-after]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[repair-2-before]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[repair-3-after]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[repair-3-before]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[repair-4-after]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[repair-4-before]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[repair-5-after]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[repair-5-before]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[repair-6-after]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[repair-6-before]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[repair-7-after]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[repair-7-before]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[repair-8-after]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[repair-8-before]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[repair-9-after]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_record[repair-9-before]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_no_environment_is_made_on_a_drive_that_cannot_identify_folders"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_environment_uv_made_in_another_folder_than_the_one_reserved_is_never_used"
           }
         ]
       },
@@ -27801,6 +28130,10 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_bootstrap_setup_cancel.py::test_a_cancel_says_what_is_installed_and_names_no_log_folder[command]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_neither_launcher_runs_anything_in_venv"
           }
         ]
       },

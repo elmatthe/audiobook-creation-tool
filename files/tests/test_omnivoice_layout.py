@@ -58,7 +58,7 @@ from test_optional_tts_setup import (component, fig, probes_are_explicit, sandbo
 # The parent-repair layout these tests plant is an earlier version's: v0.7.0-v0.8.1 held voice engines inside .venv
 # (.venv/engines/omnivoice and .venv/engines/qwen3). v0.9.0 P02-A never replaces an environment that holds anything
 # under engines/, so a planted child is owner data a repair must leave exactly where it is.
-from test_venv_recovery import (_Log, _existing_venv, _probe, _protected,  # noqa: F401
+from test_venv_recovery import (_Log, _existing_venv, _live_txn, _probe, _protected,  # noqa: F401
                                 _protected_after, _reconcile_spy, _seed_interpreter, _successful_repair_fakes, _tree,
                                 env)
 
@@ -713,26 +713,31 @@ def test_a_rollback_never_deletes_a_candidate_holding_anything_under_engines(env
     candidate, previous = _tree(env.venv), _tree(aside)
     log = _Log()
 
-    assert bootstrap._restore_venv(aside, log) is False
+    assert _live_txn().rollback(log) is False  # v0.9.0 P02-B-R2: the recorded transaction's own rollback
 
-    assert "both were kept and nothing was deleted" in log.text
+    assert "both were kept" in log.text
     assert _tree(env.venv) == candidate and _tree(aside) == previous
 
 
-def test_interrupted_with_the_parent_set_aside_the_next_launch_puts_it_back_with_both_engines(env):
-    """M. The process died between the rename and a working replacement: there is no ``.venv`` at all. The aside is
-    the last-known-good environment and goes back whole, in one rename, with whatever it holds."""
+def test_interrupted_with_the_parent_set_aside_holding_engines_it_is_never_moved(env):
+    """M. The process died between the rename and a working replacement: there is no ``.venv`` at all. Until v0.9.0
+    P02-B-R2 the aside went back whole, engines and all. The P02-B-R1 review's finding D: the restore never looked for
+    ``engines/`` in the folder it moved. A folder holding anything there is now never moved, on either side, so the
+    aside is left exactly as it is -- and is never reported as unfinished, so it never becomes a repair on every
+    launch."""
     aside = bootstrap._venv_aside_path()
     _seed_interpreter(aside)
     (aside / "keepsake.txt").write_text("previous", encoding="utf-8")
     qwen3, omnivoice = both_engines(aside)
-    assert bootstrap.unfinished_replacement() is True and not env.venv.exists()
+    before = _tree(aside)
+    assert bootstrap.unfinished_replacement() is False and not env.venv.exists()
+    log = _Log()
 
-    bootstrap.recover_interrupted_replacement(_Log())
+    assert bootstrap.recover_interrupted_replacement(log) == ""
 
-    assert (env.venv / "keepsake.txt").read_text(encoding="utf-8") == "previous"
-    assert engines_of(env.venv) == (qwen3, omnivoice) and not aside.exists()
-    assert bootstrap.unfinished_replacement() is False
+    assert "it was left exactly as it is" in log.text
+    assert _tree(aside) == before and engines_of(aside) == (qwen3, omnivoice)
+    assert not os.path.lexists(env.venv)
 
 
 @pytest.mark.parametrize("proved", [False, True], ids=["not proved", "proved"])

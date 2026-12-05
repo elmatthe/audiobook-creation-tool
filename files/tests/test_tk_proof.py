@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from shared import bootstrap
+from ownership_support import record_environment
 from conftest import stand_in_for_setups_python_children  # noqa: E402  (v0.8.x P5-C: setup's child seam)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -35,6 +36,15 @@ BREAK_TK = (
     "    _real(self, screenName, baseName, className, useTk, *args, **kwargs)\n"
     "tkinter.Tk.__init__ = _init\n"
 )
+
+
+@pytest.fixture(autouse=True)
+def _not_the_checkouts_environment(monkeypatch, tmp_path):
+    """v0.9.0 P02-B-R2: these tests run this very interpreter (``sys.executable``, normally the checkout's own ``.venv``)
+    as a stand-in for the one setup judges. bootstrap never runs ``.venv``'s interpreter unless its ownership record
+    allows it (``_refuse_unowned_interpreter``), so ``.venv`` is pointed at a folder of the test's own; nothing is
+    recorded for the real one."""
+    monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / "no-environment" / ".venv")
 
 
 @pytest.fixture
@@ -128,6 +138,9 @@ def _assess(monkeypatch, tmp_path, tk_error: str, require_tk: bool = True):
     monkeypatch.setattr(bootstrap, "venv_python", lambda windowed=False: py)
     monkeypatch.setattr(bootstrap, "probe_venv",
                         lambda p: {"version": (3, 12), "ssl": True, "tk": False, "tk_error": tk_error})
+    # v0.9.0 P02-B-R2: one this copy recorded, whose interpreter may run (the subject here is Tk, not the interpreter).
+    record_environment()
+    monkeypatch.setattr(bootstrap, "interpreter_problem", lambda: "")
     return bootstrap.assess_venv_health(require_tk=require_tk)
 
 

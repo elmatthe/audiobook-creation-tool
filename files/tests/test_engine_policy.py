@@ -648,12 +648,17 @@ def test_an_environment_on_an_incompatible_python_names_only_kokoro(on_platform,
 
     python = tmp_path / "python3"
     python.write_text("")
+    (tmp_path / ".venv").mkdir()
+    monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / ".venv")
     monkeypatch.setattr(bootstrap, "venv_python", lambda: python)
     monkeypatch.setattr(bootstrap, "probe_venv", lambda _py: {"version": (3, 13), "ssl": True, "tk": True})
     monkeypatch.setattr(bootstrap.venv_integrity, "foreign_base_python", lambda *a, **k: None)
-    # An environment uv did not build is refused before its version is weighed (v0.9.0 P02-A: "unowned-environment"), so
-    # the wording is reached by one uv built on the copy's own managed home that nevertheless reports another version.
-    monkeypatch.setattr(bootstrap.uv_runner, "built_by_uv", lambda *a, **k: True)
+    # An environment this copy did not make is refused before its version is weighed (v0.9.0 P02-A, P02-B-R2:
+    # "unowned-environment"), so the wording is reached by one it recorded, whose interpreter may run and matches this
+    # version's tools, that nevertheless reports another version.
+    monkeypatch.setattr(bootstrap, "ownership_problem", lambda *a, **k: "")
+    monkeypatch.setattr(bootstrap, "interpreter_problem", lambda: "")
+    monkeypatch.setattr(bootstrap, "compatibility_problem", lambda: "")
     monkeypatch.setattr(bootstrap.uv_runner, "home_problem", lambda *a, **k: "")
 
     on_platform(MAC)

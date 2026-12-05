@@ -32,6 +32,7 @@ NATIVE_MACOS = "native macOS only (P1A): bash 3.2 stage 0, POSIX process groups,
 native = pytest.mark.skipif(sys.platform != "darwin", reason=NATIVE_MACOS)
 
 from shared import bootstrap, engine_env, ffmpeg_health, ffmpeg_portable, macho  # noqa: E402
+from ownership_support import make_interpreter, record_environment  # noqa: E402
 
 #: The real macOS own-build route, before conftest's _no_real_provisioning refuses it for every test.
 REAL_MAC_ROUTE = bootstrap._download_portable_ffmpeg_macos
@@ -514,8 +515,13 @@ def test_launcher_scripts_are_executable_lf_in_the_index(path):
 # --------------------------------------------------------------------------- #
 def _fake_venv(monkeypatch, tmp_path, *, site: bool, pip: bool):
     venv = tmp_path / ".venv"
+    # v0.9.0 P02-B-R2: a disposable copy with its own managed Python (a stand-in, never the real one), which uv's
+    # environment links to on macOS.
+    monkeypatch.setattr(bootstrap, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(bootstrap, "APP_PYTHON", bootstrap.uv_runner.managed_python(tmp_path))
+    monkeypatch.setattr(bootstrap, "APP_PYTHON_ROOT", tmp_path)
     (venv / "bin").mkdir(parents=True)
-    (venv / "bin" / "python").write_text("")
+    make_interpreter(venv / "bin" / "python", b"")
     if site:
         packages = venv / "lib" / "python3.12" / "site-packages"
         packages.mkdir(parents=True)
@@ -556,7 +562,7 @@ def test_an_environment_venv_built_is_unowned_never_incomplete_or_rebuilt(monkey
     _pip_built(venv)
     health = bootstrap.assess_venv_health()
     assert (health.state, health.reason) == (bootstrap.VENV_REPAIRABLE, bootstrap.UNOWNED_ENVIRONMENT)
-    assert not health.can_launch and bootstrap.replacement_refusal() == bootstrap.UNOWNED_ENVIRONMENT_DETAIL
+    assert not health.can_launch and bootstrap.replacement_refusal() == bootstrap.UNRECORDED_ENVIRONMENT_DETAIL
     assert not hasattr(bootstrap, "venv_creation_cut_short")
 
 
@@ -564,21 +570,25 @@ def test_a_uv_environment_has_no_pip_and_is_healthy(monkeypatch, tmp_path):
     venv = _fake_venv(monkeypatch, tmp_path, site=True, pip=False)
     monkeypatch.setattr(bootstrap, "IS_MAC", True)
     _uv_built(venv)
+    bootstrap.APP_PYTHON.parent.mkdir(parents=True, exist_ok=True)
+    bootstrap.APP_PYTHON.write_bytes(b"this copy's own managed Python")
+    record_environment()  # v0.9.0 P02-B-R2: only the record makes it this copy's own
     assert bootstrap.assess_venv_health().state == bootstrap.VENV_HEALTHY
 
 
 @pytest.mark.parametrize("is_mac", [True, False], ids=["mac", "windows"])
 def test_an_environment_without_pyvenv_cfg_is_unproven_never_run_or_replaced(monkeypatch, tmp_path, is_mac):
     """v0.9.0 P02-B (correcting P02-A, which called a missing ``pyvenv.cfg`` "no evidence either way" and sent the
-    folder to the ordinary rebuild, which set it aside and deleted it): without uv's own line nothing shows that this app
-    built the folder, so its interpreter is never run to find out, and it is never replaced."""
+    folder to the ordinary rebuild, which set it aside and deleted it): nothing shows that this app built the folder, so
+    its interpreter is never run to find out, and it is never replaced (since v0.9.0 P02-B-R2 only the ownership record
+    could show it)."""
     _fake_venv(monkeypatch, tmp_path, site=True, pip=False)
     monkeypatch.setattr(bootstrap, "IS_MAC", is_mac)
     monkeypatch.setattr(bootstrap, "probe_venv", lambda py: pytest.fail("an interpreter nobody vouches for was run"))
     health = bootstrap.assess_venv_health()
     assert (health.state, health.reason) == (bootstrap.VENV_REPAIRABLE, bootstrap.UNOWNED_ENVIRONMENT)
-    assert health.detail == bootstrap.UNPROVEN_ENVIRONMENT_DETAIL
-    assert bootstrap.replacement_refusal() == bootstrap.UNPROVEN_ENVIRONMENT_DETAIL
+    assert health.detail == bootstrap.UNRECORDED_ENVIRONMENT_DETAIL
+    assert bootstrap.replacement_refusal() == bootstrap.UNRECORDED_ENVIRONMENT_DETAIL
 
 
 def test_the_macos_download_names_the_app_not_python_and_never_waits_forever(monkeypatch):

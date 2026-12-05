@@ -76,6 +76,39 @@ cd "$HERE" || { echo "Could not enter the app folder."; exit 1; }
 
 BOOTSTRAP="scripts/shared/bootstrap.py"
 
+# The app's own Python: exactly the pinned build's folder (keep in step with scripts/shared/uv_runner.py; a test holds
+# them together).
+MANAGED_HOME="files/runtime-data/uv/python/cpython-3.12.15-macos-aarch64-none"
+MANAGED_PY="$MANAGED_HOME/bin/python3.12"
+MANAGED_BUILD="20261009"
+
+# v0.9.0 P02-B-R2: print the first of the given paths that is a symbolic link (also one that leads nowhere) and
+# succeed, or print nothing and fail. Nothing is run, written or deleted through a link: it leads into somebody else's
+# folder.
+linked_part() {
+    local part
+    for part in "$@"; do
+        if [ -L "$part" ]; then
+            printf '%s\n' "$part"
+            return 0
+        fi
+    done
+    return 1
+}
+
+refuse_linked() {
+    echo
+    echo "One of the app's own folders or files is a link to somewhere else:"
+    echo "    $1"
+    echo "The app uses and changes nothing through it, so it was not started and"
+    echo "nothing was changed. Extract this version of the app into a new, empty"
+    echo "folder and start it from there."
+    echo
+    read -n 1 -s -r -p "Press any key to close..."
+    echo
+    exit 1
+}
+
 # ---------------------------------------------------------------------------
 # Fast path: environment already set up.
 #
@@ -92,17 +125,33 @@ BOOTSTRAP="scripts/shared/bootstrap.py"
 # point at the log instead of closing silently (that silent close was the old
 # "Terminal flashes, no window" symptom).
 # ---------------------------------------------------------------------------
-# The executable bit is a necessary condition, never a sufficient one: an
-# environment whose Python no longer runs, that lost ssl, or that sits on an
-# incompatible version still has an executable file there. Bootstrap decides
-# what "healthy" means — this script deliberately knows nothing about Python
-# versions, ssl or Tk — and exit code 3 is it asking for the environment to be
-# rebuilt, which cannot be done from inside the environment being replaced.
+# Bootstrap decides what "healthy" means -- this script deliberately knows
+# nothing about Python versions, ssl or Tk -- and exit code 3 is it asking for
+# the environment to be rebuilt, which cannot be done from inside the
+# environment being replaced.
+#
+# v0.9.0 P02-B-R2: nothing in .venv runs here. --launch-only runs on the app's
+# own Python, found at its exact pinned folder once no folder on the way to it,
+# nor it or its uv BUILD stamp, is a link and the stamp names the pinned build;
+# bootstrap runs .venv's interpreter only after its record shows this copy of
+# the app made that very folder and the interpreter is still uv's link to this
+# copy's own Python. A .venv/bin/python that is there in any form (a link that
+# leads nowhere included: the environment's python is an absolute link to the
+# app's own Python, so it dangles once the app folder is moved or copied) sends
+# the launch here rather than to first-time setup. Without the app's own Python,
+# another build of it, or one that cannot be run at all (126, 127): repair,
+# which starts with stage 0.
 VENV_REPAIR_REQUIRED=3
 NEEDS_VENV_REPAIR=""
 
-if [ -x ".venv/bin/python" ]; then
-    if ".venv/bin/python" "$BOOTSTRAP" --launch-only; then
+if [ -e ".venv/bin/python" ] || [ -L ".venv/bin/python" ]; then
+    LINKED="$(linked_part files files/runtime-data files/runtime-data/uv files/runtime-data/uv/python \
+              "$MANAGED_HOME" "$MANAGED_HOME/bin" "$MANAGED_PY" "$MANAGED_HOME/BUILD")" && refuse_linked "$LINKED"
+    MANAGED_STAMP=""
+    [ -f "$MANAGED_HOME/BUILD" ] && MANAGED_STAMP="$(cat "$MANAGED_HOME/BUILD" 2>/dev/null)"
+    if [ ! -x "$MANAGED_PY" ] || [ "$MANAGED_STAMP" != "$MANAGED_BUILD" ]; then
+        NEEDS_VENV_REPAIR=1
+    elif "$MANAGED_PY" "$BOOTSTRAP" --launch-only; then
         # The GUI is up and detached. Auto-close THIS Terminal window WITHOUT the
         # "terminate running processes (bash, osascript)" prompt. Closing the
         # window from here directly would run osascript while bash + osascript are
@@ -111,7 +160,7 @@ if [ -x ".venv/bin/python" ]; then
         # helper detached into its own session waits for this bash to exit, then
         # closes the window (matched by our tty) when nothing is running in it.
         launcher_tty="$(tty 2>/dev/null || true)"
-        nohup ".venv/bin/python" "scripts/shared/close_terminal.py" "$launcher_tty" \
+        nohup "$MANAGED_PY" "scripts/shared/close_terminal.py" "$launcher_tty" \
             >/dev/null 2>&1 &
         disown 2>/dev/null || true
         exit 0
@@ -119,26 +168,18 @@ if [ -x ".venv/bin/python" ]; then
         # Capture bootstrap's status here: after `fi`, a failed condition with
         # no else branch has status zero and would hide its repair request.
         rc=$?
+        if [ "$rc" -eq "$VENV_REPAIR_REQUIRED" ] || [ "$rc" -eq 126 ] || [ "$rc" -eq 127 ]; then
+            NEEDS_VENV_REPAIR=1
+        else
+            echo
+            echo "The app window did not start. Details are in:"
+            echo "  files/runtime-data/logs/launch_$(date +%Y-%m-%d).log"
+            echo
+            read -n 1 -s -r -p "Press any key to close..."
+            echo
+            exit 1
+        fi
     fi
-    if [ "$rc" -eq "$VENV_REPAIR_REQUIRED" ]; then
-        NEEDS_VENV_REPAIR=1
-    else
-        echo
-        echo "The app window did not start. Details are in:"
-        echo "  files/runtime-data/logs/launch_$(date +%Y-%m-%d).log"
-        echo
-        read -n 1 -s -r -p "Press any key to close..."
-        echo
-        exit 1
-    fi
-elif [ -e ".venv/bin/python" ] || [ -L ".venv/bin/python" ]; then
-    # Present but not runnable at all. Bootstrap cannot report this from inside
-    # itself, because it never gets to start, so the launcher has to notice.
-    # A link counts even when it leads nowhere: the environment's python is an
-    # absolute link to the app's own Python, so after the app folder is moved
-    # or copied it dangles, and [ -e ] alone would send a moved install through
-    # first-time setup instead of the repair (v0.8.2 Phase 4, found natively).
-    NEEDS_VENV_REPAIR=1
 fi
 
 if [ -n "$NEEDS_VENV_REPAIR" ]; then
@@ -170,6 +211,12 @@ echo "============================================================"
 echo
 
 APP_PY_FILE="files/temp/bootstrap/selected-python.txt"
+# v0.9.0 P02-B-R2: stage 0 writes the app's own uv and Python, its downloads, its scratch and cache folders and the
+# file naming the interpreter in these places, and this file deletes that file first: none may be a link.
+LINKED="$(linked_part files files/temp files/temp/bootstrap "$APP_PY_FILE" files/runtime-data files/runtime-data/uvc \
+          files/runtime-data/uv files/runtime-data/uv/uv files/runtime-data/uv/mirror files/runtime-data/uv/t \
+          files/runtime-data/uv/home files/runtime-data/uv/python "$MANAGED_HOME" "$MANAGED_HOME/bin" \
+          "$MANAGED_PY")" && refuse_linked "$LINKED"
 rm -f "$APP_PY_FILE"
 /bin/bash "scripts/shared/bootstrap_host_macos.sh" --out-file "$APP_PY_FILE"
 STAGE0=$?

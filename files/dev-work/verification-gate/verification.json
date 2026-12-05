@@ -264,6 +264,12 @@
         "why": "v0.8.1 Checkpoint F1: test_macos_foundation.py::test_interrupted_macos_acquisitions_leave_only_what_the_next_run_removes probes a process id with os.kill(pid, 0), which on Windows is TerminateProcess; the test used its own parent's id, so on Windows it could end the process that started it. The code under test (ffmpeg_portable.recover_macos_staging) is reached only from the macOS install route."
       },
       {
+        "id": "macos-interpreter-link-chain-needs-symlinks",
+        "pattern": "^the macOS layout's bin/python is a symbolic link, which this Windows account may not create without the symbolic\\-link privilege$",
+        "max": 5,
+        "why": "v0.9.0 P02-B-R2: test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python (5 shapes: uv's link, a plain file, a link elsewhere, a dangling link, a linked bin folder) builds real symbolic links, which Windows allows only to an account with SeCreateSymbolicLinkPrivilege or Developer Mode, so it is skipped on Windows outright and runs natively on macOS. The Windows interpreter rules (a recorded file identity, no junction on the way) are the separate passing tests test_an_interpreter_put_in_place_of_the_one_uv_made_never_runs and test_a_scripts_junction_never_redirects_the_interpreter."
+      },
+      {
         "id": "posix-fcntl-simulation",
         "pattern": "^this macOS simulation imports fcntl, which only POSIX has$",
         "max": 8,
@@ -434,13 +440,13 @@
           "files/tests/test_root_lifetime.py::test_the_holder_is_the_launchers_own_and_set_before_the_window_is_built",
           "files/tests/test_root_lifetime.py::test_the_negative_control_crashes_once_the_application_holder_is_gone_too",
           "files/tests/test_root_lifetime.py::test_with_the_accidental_holders_emptied_the_application_still_holds_its_root",
-          "files/tests/test_venv_recovery.py::test_a_real_handle_on_the_held_engine_keeps_the_aside_whole_until_it_is_released",
+          "files/tests/test_venv_recovery.py::test_a_real_handle_in_the_aside_keeps_it_whole_until_it_is_released",
           "files/tests/test_venv_recovery.py::test_a_running_engine_holds_its_parent_in_place_and_nothing_is_lost"
         ]
       },
       {
         "id": "windows-filesystem-mechanics",
-        "max": 50,
+        "max": 52,
         "pattern": "^(junctions\\ are\\ a\\ Windows\\ mechanism|junctions\\ are\\ a\\ Windows\\-only\\ facility|a\\ junction\\ is\\ the\\ Windows\\ link\\ that\\ needs\\ no\\ privilege|a\\ directory\\ junction\\ is\\ a\\ Windows\\ link|junctions\\ are\\ a\\ Windows\\ construct|FILE_ATTRIBUTE_HIDDEN\\ is\\ a\\ Windows\\-only\\ facility|Windows\\ long\\ paths\\ exist\\ on\\ Windows\\ only|Windows\\ paths\\ compare\\ without\\ regard\\ to\\ case|only\\ Windows\\ can\\ bind\\ a\\ roll\\-back's\\ move\\ to\\ the\\ file\\ itself;\\ elsewhere\\ a\\ roll\\-back\\ moves\\ nothing.*|an\\ exclusive\\ open\\ is\\ how\\ Windows\\ reports\\ a\\ holder|a\\ junction\\ is\\ the\\ Windows\\ link\\ available\\ without\\ privilege|PurePath\\ is\\ only\\ the\\ Windows\\ flavour\\ on\\ Windows|NTFS\\ junctions|the\\ Windows\\ owner\\-only\\ DACL)$",
         "why": "Junctions, the hidden attribute, Windows long paths and case rules, and the handle-bound roll-back: Windows filesystem facilities. macOS's own (APFS and exFAT no-clobber, NFD names, case folding by the volume) are tested natively in test_macos_p1b_platform.py and test_macos_p1b_filesystem.py.",
         "nodeids": [
@@ -493,13 +499,15 @@
           "files/tests/test_venv_recovery.py::test_a_venv_that_is_a_junction_is_unproven_never_followed_or_replaced",
           "files/tests/test_venv_recovery.py::test_a_rollback_never_deletes_through_a_candidate_that_became_a_link",
           "files/tests/test_venv_recovery.py::test_an_aside_that_is_a_link_is_never_restored_and_never_followed",
-          "files/tests/test_venv_recovery.py::test_deleting_an_environment_never_goes_through_a_link"
+          "files/tests/test_venv_recovery.py::test_deleting_an_environment_never_goes_through_a_link",
+          "files/tests/test_venv_recovery.py::test_a_record_reached_through_a_link_is_not_trusted",
+          "files/tests/test_venv_recovery.py::test_a_scripts_junction_never_redirects_the_interpreter"
         ]
       },
       {
         "id": "windows-launch-layout",
-        "max": 18,
-        "pattern": "^(exercises\\ the\\ Windows\\ candidate\\ locations\\ \\(LOCALAPPDATA\\ /\\ ProgramFiles\\)|Windows\\ PowerShell\\ is\\ needed|exercises\\ the\\ Windows\\ \\.bat\\ launcher|the\\ app's\\ own\\ base\\ Python\\ is\\ the\\ Windows\\ layout|stage\\ 0\\ is\\ Windows\\ PowerShell)$",
+        "max": 26,
+        "pattern": "^(exercises\\ the\\ Windows\\ candidate\\ locations\\ \\(LOCALAPPDATA\\ /\\ ProgramFiles\\)|Windows\\ PowerShell\\ is\\ needed|exercises\\ the\\ Windows\\ \\.bat\\ launcher|the\\ app's\\ own\\ base\\ Python\\ is\\ the\\ Windows\\ layout|stage\\ 0\\ is\\ Windows\\ PowerShell|the\\ environment's\\ interpreter\\ is\\ a\\ file\\ only\\ on\\ Windows)$",
         "why": "The Windows first-run host (PowerShell, the .bat launcher, the Windows Python locations and venv layout). macOS stage 0 and its venv are P1A's native tests (test_bootstrap_host_macos.py, test_macos_foundation.py).",
         "nodeids": [
           "files/tests/test_bootstrap_host.py::test_a_broken_copy_of_the_apps_python_is_not_used",
@@ -519,7 +527,15 @@
           "files/tests/test_venv_recovery.py::test_an_interpreter_that_cannot_run_at_all_is_repaired",
           "files/tests/test_venv_recovery.py::test_the_windows_launcher_judges_the_environment_on_the_app_s_own_python",
           "files/tests/test_venv_recovery.py::test_an_environment_bootstrap_refuses_is_never_run_by_the_launcher",
-          "files/tests/test_venv_recovery.py::test_without_the_app_s_own_python_the_launcher_repairs_and_runs_nothing_in_venv"
+          "files/tests/test_venv_recovery.py::test_without_the_app_s_own_python_the_launcher_repairs_and_runs_nothing_in_venv",
+          "files/tests/test_venv_recovery.py::test_an_interpreter_put_in_place_of_the_one_uv_made_never_runs",
+          "files/tests/test_venv_recovery.py::test_another_patch_release_beside_the_pinned_python_is_never_chosen",
+          "files/tests/test_venv_recovery.py::test_the_pinned_folder_holding_another_build_goes_to_the_repair_route",
+          "files/tests/test_venv_recovery.py::test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing[uv-python-folder]",
+          "files/tests/test_venv_recovery.py::test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing[pinned-folder]",
+          "files/tests/test_venv_recovery.py::test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing[dangling-pinned-folder]",
+          "files/tests/test_venv_recovery.py::test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing[temp-bootstrap]",
+          "files/tests/test_venv_recovery.py::test_a_folder_name_with_spaces_and_parentheses_still_launches"
         ]
       },
       {

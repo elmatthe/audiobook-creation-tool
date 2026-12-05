@@ -445,7 +445,7 @@ def setup_steps(monkeypatch, fake_env):
     monkeypatch.setattr(bootstrap, "_interp_version_argv", lambda argv: (3, 12))
     monkeypatch.setattr(bootstrap, "preflight_report", lambda py, log: {})
     monkeypatch.setattr(bootstrap, "_create_validated_venv",
-                        lambda py, log, headless: True)
+                        lambda py, log, headless, txn=None: True)
     monkeypatch.setattr(bootstrap, "ensure_ffmpeg", lambda log: True)
     # The sentence-data step writes into the real checkout (files/runtime-data/nltk_data), which fake_env does not
     # redirect: on a fresh tree it created that folder and tripped the session's write guard (v0.8.x P1A D3).
@@ -557,13 +557,19 @@ def test_one_function_owns_pip_validation_and_the_stamp():
 # dominated by torch arriving through chatterbox. The real proof therefore stays
 # where its cost is justified -- setup, reconciliation and repair.
 # --------------------------------------------------------------------------- #
-def test_a_present_module_set_probes_clean(monkeypatch):
+def test_a_present_module_set_probes_clean(monkeypatch, tmp_path):
+    # v0.9.0 P02-B-R2: this interpreter is only a stand-in Python; it must not be the app environment's own
+    # (whose every run is refused unless this copy's ownership record names it).
+    monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / ".venv")
     monkeypatch.setattr(bootstrap, "REQUIRED_IMPORTS", ["json"])
     ok, detail = bootstrap.required_modules_present(Path(sys.executable))
     assert ok is True and detail == "ok"
 
 
-def test_a_missing_module_is_a_decisive_negative(monkeypatch):
+def test_a_missing_module_is_a_decisive_negative(monkeypatch, tmp_path):
+    # v0.9.0 P02-B-R2: this interpreter is only a stand-in Python; it must not be the app environment's own
+    # (whose every run is refused unless this copy's ownership record names it).
+    monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / ".venv")
     """find_spec proves absence even though it cannot prove importability."""
     monkeypatch.setattr(bootstrap, "REQUIRED_IMPORTS",
                         ["json", "definitely_not_installed_xyz"])

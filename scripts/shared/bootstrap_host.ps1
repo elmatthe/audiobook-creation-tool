@@ -130,6 +130,24 @@ function Test-File([string]$Path, [long]$Size, [string]$Sha256) {
     return $null
 }
 
+function Get-LinkedPart {
+    # v0.9.0 P02-B-R2: the first of the app's own folders and files this script reads, runs, writes or deletes in that
+    # is a link (a junction or symbolic link, also one that leads nowhere), relative to the app's folder; $null when
+    # there is none. Nothing is done through a link: it would lead into somebody else's folder. The attributes are read
+    # from the entry itself, never from what it leads to.
+    $parts = @('files', 'files\temp', 'files\temp\bootstrap', 'files\runtime-data', 'files\runtime-data\uvc',
+               'files\runtime-data\uv', 'files\runtime-data\uv\uv.exe', 'files\runtime-data\uv\mirror',
+               'files\runtime-data\uv\t', 'files\runtime-data\uv\home', 'files\runtime-data\uv\python',
+               "files\runtime-data\uv\python\$PyKey", "files\runtime-data\uv\python\$PyKey\python.exe")
+    if ($OutFile) { $parts += $OutFile }
+    foreach ($part in $parts) {
+        $path = if ([IO.Path]::IsPathRooted($part)) { $part } else { Join-Path $Repo $part }
+        try { $attributes = [IO.File]::GetAttributes($path) } catch { continue }
+        if ($attributes -band [IO.FileAttributes]::ReparsePoint) { return $part }
+    }
+    return $null
+}
+
 function Test-Uv {
     if (-not (Test-Path -LiteralPath $UvExe -PathType Leaf)) { return $false }
     return ((Get-Sha256 $UvExe) -eq $UvExeSha256)
@@ -286,6 +304,11 @@ function Write-Result([string]$Python) {
 }
 
 try {
+    $linked = Get-LinkedPart
+    if ($linked) {
+        Say "One of the app's own folders or files is a link to somewhere else: $linked. Nothing was run, written or deleted through it. Extract this version of the app into a new, empty folder and start it from there."
+        exit 3
+    }
     $uvOk = Test-Uv
     $python = Test-Python
     $stale = $false

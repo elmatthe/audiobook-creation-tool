@@ -593,8 +593,10 @@ def test_no_ffmpeg_repair_path_rebuilds_the_environment():
     for entry in ("repair_ffmpeg", "ensure_ffmpeg",
                   "ensure_ffmpeg_ready_for_launch", "_install_ffmpeg",
                   "_download_portable_ffmpeg_windows"):
+        # v0.9.0 P02-B-R2: _move_identified/_delete_identified are what moves or deletes an environment now.
         for target in ("repair_venv", "create_venv", "_create_validated_venv",
-                       "_move_venv_aside"):
+                       "_move_identified", "_delete_identified"):
+            assert target in _FUNCTIONS, f"{target} no longer exists: this guard would pass without guarding"
             assert not reaches(entry, target), f"{entry} can reach {target}"
 
 
