@@ -96,8 +96,8 @@ def earlier_receipts() -> dict[str, bytes]:
 
 
 def set_aside(omni) -> list[Path]:
-    """What the engine's set-aside folder holds (only ever a foreign or broken environment found in its own place)."""
-    root = ov.set_aside_root()
+    """What the set-aside folder earlier versions used holds: v0.9.0 P02-C never moves anything there."""
+    root = ov.runtime_dir() / "set-aside"
     return sorted(root.iterdir()) if root.is_dir() else []
 
 
@@ -345,7 +345,7 @@ def test_an_install_beside_an_earlier_version_s_engine_builds_its_own_and_leaves
     assert result["state"] == proto.SUCCEEDED and result["verified"] == [OV], result
     assert omni.fetched() == [] and omni.runner.kinds() == ["venv", "sync", "probe"]
     assert venv_layout.same_path(omni.runner.commands[0][2], ov.engine_venv_dir())  # built there, not moved there
-    assert ov.assess_engine().state == ov.ENGINE_READY and ov.read_receipt()["origin"] == ov.ORIGIN_INSTALLED
+    assert ov.assess_engine().state == ov.ENGINE_READY
     assert omni.tree(earlier) == before and earlier_receipts() == receipts and omni.tree(wheels) == wheels_before
     assert omni.tree(ov.parent_venv_dir()) == parent_before and set_aside(omni) == []
 
@@ -392,10 +392,10 @@ def test_a_failed_or_cancelled_install_beside_earlier_engines_never_touches_them
     assert set_aside(omni) == []
 
 
-def test_a_broken_engine_in_its_own_place_is_set_aside_by_its_repair_and_an_earlier_engine_beside_it_is_not(omni):
-    """The engine's place holds something broken this app did not build: it is said, never hidden, and its repair sets
-    it aside (kept, never deleted) and builds the engine again; the healthy earlier engine beside it is not named, used
-    or touched."""
+def test_a_broken_engine_of_its_own_is_rebuilt_and_an_earlier_engine_beside_it_is_untouched(omni):
+    """This copy's own engine is broken: it is said, never hidden, and its repair removes it and builds the engine
+    again; the healthy earlier engine beside it is not named, used or touched. (A broken folder this copy did not make
+    is refused instead: test_engine_ownership.)"""
     earlier = make_earlier(omni)
     omni.model()
     omni.env(pins=PINS[:2])  # a package is missing: not the pinned engine
@@ -411,8 +411,8 @@ def test_a_broken_engine_in_its_own_place_is_set_aside_by_its_repair_and_an_earl
     code, result = omni.install(plan=data)
     assert result["state"] == proto.SUCCEEDED, result
     assert omni.fetched() == [] and ov.assess_engine().state == ov.ENGINE_READY
-    (kept,) = set_aside(omni)  # the broken one, kept whole; the earlier engine is not moved there
-    assert omni.tree(kept) == broken_before and omni.tree(earlier) == earlier_before
+    assert set_aside(omni) == [] and omni.tree(ov.engine_venv_dir()) != broken_before
+    assert omni.tree(earlier) == earlier_before
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="a junction is the Windows link that needs no privilege")
@@ -1087,7 +1087,7 @@ def test_a_ready_engine_that_fails_at_use_is_recorded_broken_and_its_repair_buil
     assert report.completed, report.detail
     assert ov.assess_engine() == ov.EngineAssessment(ov.ENGINE_READY, "ok") and omni.fetched() == []
     assert omni.runner.kinds() == ["venv", "sync", "probe"], "this app's own engine is removed and built again"
-    assert not ov.set_aside_root().exists() and "rejected" not in ov.read_receipt()
+    assert set_aside(omni) == [] and "rejected" not in ov.read_receipt()
 
 
 def test_a_native_library_the_real_worker_cannot_load_makes_the_ready_engine_broken_and_offers_the_repair(

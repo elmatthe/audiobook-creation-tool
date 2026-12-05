@@ -1,7 +1,7 @@
 """v0.8.2 Phase 5C -- ``shared.kokoro_env``: building and judging the Kokoro engine's own environment.
 
-Everything ``shared.engine_env`` already does for every engine (place, identity, RECORD check, receipt, retirement) is
-held by test_engine_env.py; this module holds what Kokoro adds: its state from the receipt, the runtime-use lock (a
+Everything ``shared.engine_env`` already does for every engine (place, ownership, identity, RECORD check, receipt) is
+held by test_engine_env.py and test_engine_ownership.py; this module holds what Kokoro adds: its state from the receipt, the runtime-use lock (a
 build never changes an environment a worker is using), the offline-first sync from the app's shared package cache with
 a download only by the caller's consent, the RECORD-damage repair ladder, the kept spaCy model after every sync, and a
 receipt written only after the proof. uv, the proof and the folders' contents are stand-ins: nothing is installed.
@@ -16,6 +16,8 @@ from pathlib import Path
 import pytest
 
 from shared import engine_env, engine_lease, kokoro_env, uv_runner
+
+from engine_test_support import record_engine
 
 
 @pytest.fixture
@@ -91,6 +93,8 @@ def world(copy, monkeypatch):
 def test_no_folder_is_absent_and_anything_not_vouched_for_is_not_ready(copy, monkeypatch):
     assert kokoro_env.assess(copy) == kokoro_env.State(kokoro_env.ABSENT, "the Kokoro voices are not installed")
     kokoro_env.env_dir(copy).mkdir(parents=True)
+    assert kokoro_env.assess(copy).state == kokoro_env.REFUSED, "a folder this copy did not make"
+    record_engine(copy, kokoro_env.KEY)
     monkeypatch.setattr(engine_env, "identity_problem", lambda r, k, folder=None: "")
     monkeypatch.setattr(engine_env, "receipt_problem", lambda r, k: "no receipt")
     assert kokoro_env.assess(copy) == kokoro_env.State(kokoro_env.NOT_READY, "no receipt")
@@ -205,37 +209,14 @@ def test_an_environment_in_use_is_never_changed(world):
     assert world.build().ok
 
 
-def test_a_foreign_folder_is_set_aside_whole_never_deleted(world, monkeypatch):
+def test_only_its_own_environment_is_removed_and_rebuilt(world, monkeypatch):
+    """The one tree an engine build deletes: the folder this copy's record names, when it no longer fits."""
     folder = kokoro_env.env_dir(world.root)
     folder.mkdir(parents=True)
-    (folder / "something.txt").write_text("not the app's", encoding="utf-8")
-    monkeypatch.setattr(uv_runner, "built_by_uv", lambda f: False)
-    retired: list = []
-
-    def retire(root, key, path, *, label, note):
-        retired.append(label)
-        target = root / "set-aside" / "kokoro"
-        target.parent.mkdir(parents=True)
-        Path(path).rename(target)
-        return target / "x"
-
-    monkeypatch.setattr(engine_env, "retire", retire)
+    record_engine(world.root, kokoro_env.KEY)
+    (folder / "stale.txt").write_text("from before", encoding="utf-8")
     monkeypatch.setattr(engine_env, "identity_problem",
-                        lambda r, k, folder=None: "" if kokoro_env.python(r).is_file() else "not made by uv")
-    assert world.build().ok
-    assert retired == ["foreign-kokoro"] and (world.root / "set-aside" / "kokoro" / "something.txt").is_file()
-
-
-def test_only_its_own_uv_built_environment_is_removed_and_rebuilt(world, monkeypatch):
-    """The one tree kokoro_env deletes: its own uv-built environment that no longer fits (as uv would on recreate)."""
-    folder = kokoro_env.env_dir(world.root)
-    folder.mkdir(parents=True)
-    (folder / "pyvenv.cfg").write_text("home = elsewhere\nuv = 0.13.10\n", encoding="utf-8")
-    (folder / "stale.txt").write_text("from before the move", encoding="utf-8")
-    monkeypatch.setattr(uv_runner, "built_by_uv", lambda f: Path(f) == folder)
-    monkeypatch.setattr(engine_env, "retire", lambda *a, **k: pytest.fail("its own environment was set aside"))
-    monkeypatch.setattr(engine_env, "identity_problem",
-                        lambda r, k, folder=None: "" if kokoro_env.python(r).is_file() else "built for another place")
+                        lambda r, k, folder=None: "" if kokoro_env.python(r).is_file() else "its interpreter is missing")
     assert world.build().ok
     assert not (folder / "stale.txt").exists() and kokoro_env.python(world.root).is_file()
     assert world.steps()[0] == ("venv", True), "made again from the cache"

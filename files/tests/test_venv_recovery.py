@@ -42,6 +42,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from shared import env_ownership
 from shared import bootstrap  # noqa: E402
 from shared import child_ownership  # noqa: E402
 from shared import venv_layout  # noqa: E402
@@ -2874,7 +2875,7 @@ def test_an_interrupted_repair_holding_the_engine_is_recovered_only_under_the_le
     _never_rebuilt(monkeypatch)
     ok, message = bootstrap.repair_venv(_Log(), headless=True)  # released: recovery, then the refusal
     assert ok is False and message.startswith(bootstrap.REPLACE_REFUSED)
-    assert bootstrap.UNFINISHED_DETAIL in message
+    assert bootstrap.PROTECTED_ASIDE_DETAIL.format(".venv.replaced") in message  # P02-C: says which folder and why
     assert (aside / "keepsake.txt").read_text(encoding="utf-8") == "previous" and not os.path.lexists(env.venv)
     assert _tree(_engine_in(aside)) == engine
     assert lease_free(env.tmp) == all_lease_locks_free(env.tmp)
@@ -3154,7 +3155,7 @@ def test_an_unknown_folder_at_venv_is_unproven_and_never_run_to_find_out(env, mo
 
     assert (health.state, health.reason) == (bootstrap.VENV_REPAIRABLE, bootstrap.UNOWNED_ENVIRONMENT)
     assert health.detail == bootstrap.UNRECORDED_ENVIRONMENT_DETAIL and not health.can_launch
-    assert bootstrap.environment_unowned() is True
+    assert bootstrap.ownership_problem() != ""
     assert bootstrap.replacement_refusal() == bootstrap.UNRECORDED_ENVIRONMENT_DETAIL
 
 
@@ -3184,7 +3185,7 @@ def test_an_empty_folder_at_venv_is_no_evidence_of_ownership(env):
 
 def test_this_app_s_own_environment_is_still_owned(env):
     _existing_venv(env)
-    assert bootstrap.ownership_problem() == "" and bootstrap.environment_unowned() is False
+    assert bootstrap.ownership_problem() == ""
 
 
 @pytest.mark.parametrize("kind", _UNKNOWN)
@@ -3796,10 +3797,10 @@ def test_a_record_folder_turned_into_a_link_while_it_is_written_is_not_published
         _link_folder(above, elsewhere)
         swapped["tree"] = _tree(elsewhere)
 
-    monkeypatch.setattr(bootstrap, "open", swap_once_closed, raising=False)
+    monkeypatch.setattr(env_ownership, "open", swap_once_closed, raising=False)  # the record's writer
     with pytest.raises(OSError):
         bootstrap._write_record(_entry_for_test(), None)
-    monkeypatch.delattr(bootstrap, "open")
+    monkeypatch.delattr(env_ownership, "open")
 
     assert swapped, "the folder was never swapped: the write did not close its temporary file"
     assert (elsewhere / record.parent.name / record.name).read_bytes() == original  # not replaced through the link

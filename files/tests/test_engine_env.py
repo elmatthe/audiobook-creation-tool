@@ -1,8 +1,9 @@
 """v0.8.2 Phase 5A — ``shared.engine_env``: what every independent engine environment (``.venv-engines/<key>``) shares.
 
-Identity (this copy's own uv-built environment on its managed CPython, at its own place, through no link), the receipt
-that binds it to its project's lock and that interpreter, and the retirement of an earlier version's environment to the
-set-aside folder (a rename, never a delete). Every root here is ``tmp_path``; no process is started.
+Ownership (v0.9.0 P02-C: only this copy's record of the folder it made), identity (an owned uv-built environment on
+its managed CPython, at its own place, through no link) and the receipt that binds it to its project's lock and that
+interpreter. Every root here is ``tmp_path``; no process is started. (v0.9.0 P02-C retired ``retire``, which moved what
+the app did not make out of an engine's place: it is now refused and left exactly where it is.)
 
 v0.9.0 P01-C: the subject is OmniVoice's environment (``.venv-engines/omnivoice``), where it was Qwen3's; the stand-ins
 come from ``engine_test_support`` and the invariants are unchanged.
@@ -16,9 +17,10 @@ from pathlib import Path
 
 import pytest
 
-from shared import engine_env, uv_runner, venv_layout
+from shared import engine_env, env_ownership, uv_runner, venv_layout
 
-from engine_test_support import make_engine_project, make_managed_python, make_uv_engine
+from engine_test_support import (make_engine_project, make_managed_python, make_own_engine, make_uv_engine,
+                                 record_engine)
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="these tests build Windows-shaped stand-ins of an "
                                 ".venv-engines environment and of the managed CPython (Scripts/python.exe)")
@@ -33,7 +35,7 @@ def root(tmp_path, monkeypatch):
 
 
 def built(root: Path) -> Path:
-    return make_uv_engine(engine_env.env_dir(root, KEY), root)
+    return make_own_engine(root, KEY)
 
 
 def _cfg(folder: Path, **changes) -> None:
@@ -75,7 +77,7 @@ def test_a_uv_built_environment_on_the_managed_python_is_its_own(root):
 
 DAMAGES = {
     "not installed": (lambda r, f: None, "not installed"),
-    "a file, not a folder": (lambda r, f: f.write_bytes(b"x"), "not a folder"),
+    "a file, not a folder": (lambda r, f: f.write_bytes(b"x"), "was not made by this copy"),
     "no pyvenv.cfg": (lambda r, f: (make_uv_engine(f, r), (f / "pyvenv.cfg").unlink()), "no readable pyvenv.cfg"),
     "sees the system's packages": (lambda r, f: (make_uv_engine(f, r), _cfg(f, **{
         "include-system-site-packages": "true"})), "not isolated"),
@@ -95,6 +97,8 @@ def test_an_environment_that_cannot_be_shown_to_be_its_own_is_refused_with_a_rea
     folder = engine_env.env_dir(root, KEY)
     folder.parent.mkdir(parents=True, exist_ok=True)
     harm(root, folder)
+    if folder.is_dir():  # this copy made the folder; what it holds is what is wrong
+        record_engine(root, KEY)
     problem = engine_env.identity_problem(root, KEY)
     assert problem and words in problem, problem
 
@@ -154,51 +158,94 @@ def test_a_receipt_written_for_another_engine_or_schema_is_no_receipt(root):
     assert engine_env.read_receipt(root, KEY) is None
 
 
-def _earlier_engine(root: Path) -> Path:
-    nested = root / ".venv" / "engines" / KEY
-    (nested / "Lib" / "site-packages" / "torch").mkdir(parents=True)
-    (nested / "Lib" / "site-packages" / "torch" / "__init__.py").write_text("# torch", encoding="utf-8")
-    (nested / "pyvenv.cfg").write_text("home = C:/base\n", encoding="utf-8")
-    return nested
+# --------------------------------------------------------------------------------------------------------------------- #
+#  Ownership (v0.9.0 P02-C)
+# --------------------------------------------------------------------------------------------------------------------- #
+def _tree(folder: Path) -> list:
+    return sorted((p.relative_to(folder).as_posix(), p.read_bytes() if p.is_file() else None) for p in folder.rglob("*"))
 
 
-def test_retiring_an_earlier_environment_moves_it_whole_beside_a_note_and_deletes_nothing(root):
-    nested = _earlier_engine(root)
-    before = sorted(p.relative_to(nested).as_posix() for p in nested.rglob("*"))
-    moved = engine_env.retire(root, KEY, nested, label="nested-omnivoice", note="kept for you\n")
-
-    assert not os.path.lexists(nested)
-    holder = moved.parent
-    assert holder.parent == root / "files" / "runtime-data" / "omnivoice" / "set-aside"
-    assert holder.name.startswith("nested-omnivoice-") and moved.name == "omnivoice"
-    assert sorted(p.relative_to(moved).as_posix() for p in moved.rglob("*")) == before
-    assert (holder / engine_env.RETIRED_NOTE_NAME).read_text(encoding="utf-8") == "kept for you\n"
-    second = engine_env.retire(root, KEY, _earlier_engine(root), label="nested-omnivoice", note="x")
-    assert second.parent != holder  # each retirement gets its own folder; nothing is overwritten
-
-
-def test_a_folder_that_cannot_be_moved_stays_exactly_where_it_was(root, monkeypatch):
-    nested = _earlier_engine(root)
-    before = sorted(p.relative_to(nested).as_posix() for p in nested.rglob("*"))
-
-    def in_use(src, dst):
-        raise PermissionError(32, "The process cannot access the file because it is being used", str(src))
-
-    monkeypatch.setattr(engine_env.os, "replace", in_use)
+def test_a_new_environment_is_an_empty_folder_the_record_names(root):
+    engine_env.new_environment(root, KEY)
+    folder = engine_env.env_dir(root, KEY)
+    assert folder.is_dir() and list(folder.iterdir()) == []
+    assert engine_env.ownership_problem(root, KEY) == ""
+    assert not list(folder.parent.glob("*.candidate-*"))
+    assert engine_env.ownership_record_path(root, KEY).parent == root / "files" / "runtime-data" / KEY
     with pytest.raises(OSError):
-        engine_env.retire(root, KEY, nested, label="nested-omnivoice", note="x")
-    assert sorted(p.relative_to(nested).as_posix() for p in nested.rglob("*")) == before
-    aside = engine_env.set_aside_dir(root, KEY)
-    assert not aside.exists() or list(aside.iterdir()) == []  # no empty holder left behind
+        engine_env.new_environment(root, KEY)  # never over anything
 
 
-def test_nothing_that_is_not_a_real_folder_of_this_app_is_retired(root, tmp_path_factory):
+def test_a_folder_that_is_not_recorded_is_never_removed(root):
+    folder = make_uv_engine(engine_env.env_dir(root, KEY), root)
+    before = _tree(folder)
+    assert "was not made by this copy" in engine_env.ownership_problem(root, KEY)
     with pytest.raises(OSError):
-        engine_env.retire(root, KEY, root / ".venv" / "engines" / KEY, label="nested-omnivoice", note="x")  # absent
-    outside = tmp_path_factory.mktemp("outside")
+        engine_env.remove_environment(root, KEY)
+    assert _tree(folder) == before
+
+
+def test_a_folder_put_where_the_recorded_one_was_is_not_this_copys(root):
+    built(root)
+    engine_env.env_dir(root, KEY).rename(root / "moved-away")
+    folder = make_uv_engine(engine_env.env_dir(root, KEY), root)
+    assert "was not made by this copy" in engine_env.ownership_problem(root, KEY)
     with pytest.raises(OSError):
-        engine_env.retire(root, KEY, outside, label="nested-omnivoice", note="x")
-    assert outside.is_dir() and not engine_env.set_aside_dir(root, KEY).exists()
+        engine_env.remove_environment(root, KEY)
+    assert folder.is_dir()
+
+
+def test_a_removal_cut_short_stays_this_copys_to_finish_and_never_looks_installed(root, monkeypatch):
+    folder = built(root)
+    engine_env.write_receipt(root, KEY, health={})
+
+    def in_use(path, *args, **kwargs):
+        (Path(path) / "pyvenv.cfg").unlink()
+        raise PermissionError(32, "The process cannot access the file because it is being used", str(path))
+
+    monkeypatch.setattr(engine_env.shutil, "rmtree", in_use)
+    with pytest.raises(OSError):
+        engine_env.remove_environment(root, KEY)
+    monkeypatch.undo()
+    make_managed_python(root, monkeypatch)
+    assert folder.is_dir() and engine_env.ownership_problem(root, KEY) == ""
+    assert engine_env.read_receipt(root, KEY) is None
+    engine_env.remove_environment(root, KEY)
+    assert not os.path.lexists(folder)
+
+
+@pytest.mark.parametrize("change", [
+    {"schema": 2}, {"role": "base-environment"}, {"engine": "kokoro"}, {"name": ".venv-engines/kokoro"},
+    {"root": "C:/somewhere/else"}, {"environment": [1, 2]}, {"environment": "x"}, {"extra": 1}, {"written_at": ""},
+], ids=["schema", "role", "engine", "name", "root", "identity", "identity-shape", "extra-field", "no-date"])
+def test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing(root, change):
+    built(root)
+    path = engine_env.ownership_record_path(root, KEY)
+    data, problem = env_ownership.read_record(path, 3)
+    assert not problem and engine_env.ownership_problem(root, KEY) == ""
+    path.write_text(__import__("json").dumps({**data, **change}), encoding="utf-8")
+    assert engine_env.ownership_problem(root, KEY) != ""
+    assert engine_env.identity_problem(root, KEY) != ""
+
+
+@pytest.mark.parametrize("linked", ["files", "files/runtime-data", "files/runtime-data/omnivoice"])
+def test_a_record_folder_that_is_a_link_makes_nothing_and_writes_nothing_through_it(root, tmp_path_factory, linked):
+    from test_runtime_support import make_junction
+
+    elsewhere = tmp_path_factory.mktemp("elsewhere")
+    real = elsewhere / "real"
+    target = root.joinpath(*linked.split("/"))
+    if os.path.lexists(target):
+        os.rename(target, real)  # what is there already (the stand-in managed Python) goes behind the link with it
+    else:
+        real.mkdir()
+    (real / "sentinel.bin").write_bytes(b"somebody else's")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    make_junction(target, real)
+    before = _tree(elsewhere)
+    with pytest.raises(OSError):
+        engine_env.new_environment(root, KEY)
+    assert _tree(elsewhere) == before and not os.path.lexists(engine_env.env_dir(root, KEY))
 
 
 def test_the_commands_go_through_the_one_uv_wrapper_for_this_engine_only(root):

@@ -331,6 +331,9 @@ def mac_launch(monkeypatch, tmp_path, sandbox):
     monkeypatch.setattr(bootstrap, "required_modules_present",
                         lambda py: (True, "ok"))
     monkeypatch.setattr(bootstrap, "import_proof_is_current", lambda: True)
+    # v0.9.0 P02-C: never the checkout's own .venv-engines (this launch reads Kokoro's state; it is not its subject).
+    monkeypatch.setattr(bootstrap.kokoro_env, "assess",
+                        lambda root: bootstrap.kokoro_env.State(bootstrap.kokoro_env.ABSENT))
     monkeypatch.setattr(bootstrap, "kokoro_is_healthy", lambda py: (True, "ok"))
     monkeypatch.setattr(bootstrap, "show_repair_dialog",
                         lambda work, **kw: (events.append("repair-dialog")

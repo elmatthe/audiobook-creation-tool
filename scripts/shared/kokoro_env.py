@@ -7,7 +7,7 @@ approved A3). The voice worker (``tts.local_engine_worker``) runs in it on every
 Kokoro.
 
 This module is the one place that builds and judges that environment, for both of its callers: the launcher
-(``shared.bootstrap``: the offline self-heal after a move of the app folder or an update) and the voice setup (``tts.optional_setup_acquire``: Install & Continue, and Check and repair). It
+(``shared.bootstrap``: the offline self-heal of this copy's own environment after an update or damage) and the voice setup (``tts.optional_setup_acquire``: Install & Continue, and Check and repair). It
 reuses ``shared.engine_env`` for everything an engine environment shares (place, ``uv venv``/``uv sync`` through
 ``shared.uv_runner``, identity, the RECORD check, the receipt) and adds only what is Kokoro's own:
 
@@ -35,14 +35,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
-from shared import engine_env, spacy_store, uv_runner, venv_integrity, venv_layout
+from shared import engine_env, spacy_store, uv_runner, venv_integrity
 
 KEY = "kokoro"
 
 #: :func:`assess` answers.
 ABSENT = "absent"  # no environment: Kokoro is not installed (Edge and every other feature work without it)
 READY = "ready"  # this copy's own uv environment, on its managed CPython, with a current receipt
-NOT_READY = "not-ready"  # there, but not vouched for: unfinished, built for another lock or Python, moved, damaged
+NOT_READY = "not-ready"  # this copy's own, but unfinished, damaged or built for another lock or Python: repairable
+REFUSED = "refused"  # v0.9.0 P02-C: not shown to be this copy's own, or reached through a link: never used or changed
 
 #: What a person reads (the shared cache build's words, ``shared.engine_env.build_from_cache``).
 NAME = "Kokoro"
@@ -64,7 +65,7 @@ class State:
 
 
 def runtime_dir(root) -> Path:
-    """``files/runtime-data/kokoro``: the runtime-use lock and anything a retirement sets aside."""
+    """``files/runtime-data/kokoro``: the runtime-use lock and the record of the environment this copy made."""
     return Path(root) / "files" / "runtime-data" / KEY
 
 
@@ -108,12 +109,11 @@ def project_dir(root) -> Path:
 
 def assess(root) -> State:
     """Cheap (no process started): is ``.venv-engines/kokoro`` this copy's own environment, vouched for by a current
-    receipt? A link anywhere on the way is never used."""
-    folder = env_dir(root)
-    linked = venv_layout.unsafe_component(root, folder)
-    if linked is not None:
-        return State(NOT_READY, f"it is reached through a link or lies outside the app folder ({linked.name})")
-    if not os.path.lexists(folder):
+    receipt? A folder this copy did not make, or a link anywhere on the way, is :data:`REFUSED`."""
+    refusal = engine_env.ownership_problem(root, KEY)
+    if refusal:
+        return State(REFUSED, refusal)
+    if not os.path.lexists(env_dir(root)):
         return State(ABSENT, "the Kokoro voices are not installed")
     problem = engine_env.identity_problem(root, KEY) or engine_env.receipt_problem(root, KEY)
     return State(NOT_READY, problem) if problem else State(READY)
@@ -198,10 +198,9 @@ def build(root, run: Runner, *, prove: Prover, downloads: bool,
           check_cancel: Callable[[], None] = lambda: None) -> Result:
     """Make ``.venv-engines/kokoro`` the locked Kokoro environment and prove it; the receipt is written last.
 
-    An environment this copy's uv built that no longer fits (moved app folder, another Python) is removed and made
-    again from the cache (uv would delete it whole itself); anything else found there is moved aside whole to
-    ``files/runtime-data/kokoro/set-aside/`` (never deleted). An existing environment is synced in place: only what is
-    missing or named in *reinstall* is (re)installed. The caller holds the install lock and owns the processes *run*
+    A folder this copy did not make is refused with nothing changed; its own environment that no longer fits is removed
+    and made again from the cache; one that fits is synced in place: only what is missing or named in *reinstall* is
+    (re)installed. The caller holds the install lock and owns the processes *run*
     starts; *check_cancel* raises the caller's own cancellation between steps. *downloads*: whether the caller's consent
     lets uv fetch what the shared package cache lacks (False: only the files kept on this computer are used)."""
     root = Path(root)

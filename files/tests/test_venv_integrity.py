@@ -76,34 +76,10 @@ def healthy_numpy(tmp_path):
     return venv
 
 
-# --------------------------------------------------------------------------- #
-# D1 — whose Python is it?
-# --------------------------------------------------------------------------- #
+# (D1, "whose Python is it?": v0.9.0 P02-C retired ``venv_integrity.foreign_base_python``. A copied or moved folder is
+# refused because the environment record names the installation it was made in, below.)
 def _managed_home(root: Path) -> Path:
     return bootstrap.uv_runner.managed_venv_home(root)
-
-
-def test_another_installations_own_python_is_foreign(tmp_path):
-    original, copy = tmp_path / "ACT A1", tmp_path / "copies" / "ACT C1"
-    venv = make_venv(copy / ".venv", home=_managed_home(original), uv=True)
-    assert venv_integrity.foreign_base_python(venv, copy) == _managed_home(original)
-
-
-def test_this_installations_own_python_and_a_system_python_are_not_foreign(tmp_path):
-    root = tmp_path / "ACT"
-    own = make_venv(root / ".venv", home=_managed_home(root), uv=True)
-    assert venv_integrity.foreign_base_python(own, root) is None
-    system = make_venv(tmp_path / "dev" / ".venv", home=Path(r"C:\Users\someone\AppData\Local\Programs\Python\Python312"))
-    assert venv_integrity.foreign_base_python(system, tmp_path / "dev") is None, "a developer checkout's base"
-    assert venv_integrity.foreign_base_python(make_venv(tmp_path / "nohome" / ".venv"), tmp_path / "nohome") is None
-
-
-@pytest.mark.skipif(os.name != "nt", reason="Windows paths compare without regard to case")
-def test_the_same_folder_spelled_in_another_case_is_still_this_installation(tmp_path):
-    root = tmp_path / "ACT"
-    home = Path(str(_managed_home(root).relative_to(tmp_path)).upper())
-    venv = make_venv(root / ".venv", home=Path(str(tmp_path).upper()) / home, uv=True)
-    assert venv_integrity.foreign_base_python(venv, root) is None
 
 
 @pytest.fixture
@@ -183,7 +159,6 @@ def test_an_environment_from_an_earlier_version_is_neither_run_nor_replaced(env)
     assert bootstrap._venv_check() == bootstrap.EXIT_VENV_REPAIR_REQUIRED
     assert bootstrap.in_place_sync_problem() == "this copy of the app's record does not show that it made it"
     assert bootstrap.replacement_refusal() == bootstrap.UNRECORDED_ENVIRONMENT_DETAIL
-    assert venv_integrity.foreign_base_python(env.venv, env.root) is None, "an earlier interpreter is nobody's own"
     after = sorted((p.relative_to(env.root), p.read_bytes() if p.is_file() else None) for p in env.root.rglob("*"))
     assert after == before
 

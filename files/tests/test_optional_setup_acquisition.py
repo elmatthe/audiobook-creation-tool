@@ -41,7 +41,7 @@ from tts import setup_support
 from test_optional_tts_setup import (ALL, K, SESSION, WHEEL, as_json, component, facts,  # noqa: F401
                                      install_kokoro, install_request, make_venv, own_base_python, probes_are_explicit,
                                      kokoro_engine, relink, run_main, sandbox, tiny_assets, tripwire, unit, world)
-from engine_test_support import make_uv_engine
+from engine_test_support import make_own_engine, make_uv_engine, record_engine
 from test_setup_support import Hub, no_sleep, opener
 
 pytestmark = pytest.mark.usefixtures("production_writes_refused")
@@ -74,7 +74,7 @@ def server(world, monkeypatch):
     python = proto.main_console_python(world)  # the app console is distinct from Kokoro's uv target
     python.parent.mkdir(parents=True, exist_ok=True)
     python.write_bytes(b"")
-    make_uv_engine(kokoro_env.env_dir(world), world)
+    make_own_engine(world, "kokoro")
     yield hub
     hub.close()
 
@@ -584,6 +584,7 @@ def test_the_spacy_step_runs_pip_only_from_this_copys_venv_link(world, server, t
     shutil.rmtree(env)
     base = own_base_python(world)
     make_venv(base, env)
+    record_engine(world, "kokoro")  # this copy's own environment, laid out the way uv does on a Mac
     cfg = env / "pyvenv.cfg"
     cfg.write_text(cfg.read_text(encoding="utf-8") + f"uv = {uv_runner.UV_VERSION}\n", encoding="utf-8")
     python = kokoro_env.python(world)
@@ -644,7 +645,7 @@ def test_the_spacy_unit_refuses_invalid_or_changed_kokoro_identity(world, server
         outside = tmp_path / "interpreter-dir"
         python.parent.rename(outside)
         assert _junction(python.parent, outside)
-        assert engine_env.identity_problem(world, "kokoro") == ""
+        assert "interpreter is reached through a link" in engine_env.identity_problem(world, "kokoro")
     if selected is not None:
         assert selected.is_file() and engine_env.identity_problem(world, "kokoro") == ""
 

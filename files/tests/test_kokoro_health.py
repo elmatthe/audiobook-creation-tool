@@ -32,6 +32,8 @@ from pathlib import Path
 import pytest
 
 from shared import bootstrap, kokoro_env
+
+from engine_test_support import record_engine
 from conftest import stand_in_for_setups_python_children  # noqa: E402  (v0.8.x P5-C: setup's child seam)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -47,6 +49,7 @@ def venv(monkeypatch, tmp_path):
     # v0.8.2 Phase 5C: the proof record lives in the Kokoro environment of this temporary copy.
     copy = tmp_path / "copy"
     kokoro_env.env_dir(copy).mkdir(parents=True)
+    record_engine(copy, kokoro_env.KEY)  # v0.9.0 P02-C: the proof is only ever written into this copy's own engine
     monkeypatch.setattr(bootstrap, "REPO_ROOT", copy)
     return folder
 

@@ -48,7 +48,7 @@ from tts import setup_support
 from tts import voice_install
 from test_optional_tts_setup import (SESSION, K, component, fig, install_kokoro, probes_are_explicit,  # noqa: F401
                                      run_main, sandbox, tiny_assets, tripwire, unit, world)
-from engine_test_support import make_uv_engine
+from engine_test_support import make_uv_engine, record_engine
 from test_setup_support import Hub, no_sleep, opener
 
 pytestmark = pytest.mark.usefixtures("production_writes_refused")
@@ -246,7 +246,7 @@ def write_earlier_receipt(folder: Path, place: str, **over) -> Path:
     name, version = EARLIER_PLACES[place]
     record = {"schema": ov.RECEIPT_SCHEMA, "version": version, "stage": ov.STAGE_INSTALLED,
               "path": os.path.normpath(os.path.abspath(folder)), "packages_sha256": "6f0b2580a0d5" + "0" * 52,
-              "omnivoice": "0.2.1", "origin": ov.ORIGIN_INSTALLED, "base": venv_layout.base_identity(folder),
+              "omnivoice": "0.2.1", "origin": "installed", "base": venv_layout.base_identity(folder),
               "probe": {}, "probe_ok": True, **over}
     path = ov.runtime_dir() / name
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -261,8 +261,11 @@ class Omni:
 
     # -- state ---------------------------------------------------------------------------------------------------
     def env(self, pins=PINS) -> Path:
-        """``.venv-engines/omnivoice`` as uv builds it, holding *pins* (no receipt)."""
-        return make_env(ov.engine_venv_dir(), pins=pins)
+        """``.venv-engines/omnivoice`` as this copy's installer builds it (uv's, recorded as the folder this copy made),
+        holding *pins* (no receipt)."""
+        folder = make_env(ov.engine_venv_dir(), pins=pins)
+        record_engine(self.root, ov.ENGINE_KEY)
+        return folder
 
     def earlier(self, place: str = ".venv/engines/omnivoice", pins=PINS, *, receipt=True) -> Path:
         """An engine an earlier version installed and proved at *place* (pip, from the base Python), with its receipt."""
@@ -287,7 +290,7 @@ class Omni:
         environment that a RECORD check and a proof would have written."""
         if stage == ov.STAGE_INSTALLED:
             engine_env.write_receipt(self.root, ov.ENGINE_KEY, health={"record": "ok", "probe": {}})
-            fields = {"origin": ov.ORIGIN_INSTALLED, "probe": {}, "probe_ok": True, **fields}
+            fields = {"probe": {}, "probe_ok": True, **fields}
         return ov.write_receipt(stage, **fields)
 
     def tree(self, folder: Path) -> dict:
@@ -575,7 +578,7 @@ def test_an_existing_environment_without_a_receipt_is_planned_as_an_adoption_tha
                               "local_copy": fig(0, proto.EXACT), "disk": fig(0, proto.EXACT),
                               "temp": fig(0, proto.EXACT)}
     text = client.disclosure(data)
-    assert "Install - nothing to download" in text and "adopts it" in text
+    assert "Install - nothing to download" in text and "records it" in text
 
 
 @pytest.mark.parametrize("how, expected", [
@@ -592,6 +595,7 @@ def test_an_environment_that_is_not_the_pinned_one_is_damaged_never_adopted(omni
         other.parent.mkdir()
         other.write_bytes(b"x")
         make_env(ov.engine_venv_dir(), other)  # python -m venv from another interpreter, not uv on the managed one
+        record_engine(omni.root, ov.ENGINE_KEY)
     else:
         omni.env()
         cfg = ov.engine_venv_dir() / "pyvenv.cfg"
@@ -854,7 +858,7 @@ def test_a_fresh_install_fetches_the_model_builds_with_uv_proves_and_only_then_r
     assert omni.runner.kinds() == ["venv", "sync", "probe"]
     assert omni.runner.commands[0] == [str(c) for c in engine_env.venv_command(omni.root, ov.ENGINE_KEY)]
     receipt = ov.read_receipt()
-    assert receipt["stage"] == ov.STAGE_INSTALLED and receipt["origin"] == ov.ORIGIN_INSTALLED
+    assert receipt["stage"] == ov.STAGE_INSTALLED
     assert receipt["probe_ok"] is True and receipt["lock"] == ov.lock_identity()
     assert engine_env.receipt_problem(omni.root, ov.ENGINE_KEY) == "", "the environment's own receipt is current"
     assert ov.environment_status() == (True, "ok") and ov.model_status() == (True, "ok")
@@ -863,7 +867,7 @@ def test_a_fresh_install_fetches_the_model_builds_with_uv_proves_and_only_then_r
     assert job["kind"] == "probe" and job["device"] == "cuda" and job["model_dir"] == str(ov.model_dir())
     assert venv_layout.same_path(job["environment"], ov.engine_venv_dir())
     assert FakeGuard.held == 1, "the proof takes the machine-wide model guard"
-    assert not ov.set_aside_root().exists(), "nothing to move aside"
+    assert not (ov.runtime_dir() / "set-aside").exists(), "nothing to move aside"
 
 
 def test_relaunching_after_an_install_downloads_and_runs_nothing(omni):
@@ -953,7 +957,7 @@ def test_a_cancel_during_the_sync_leaves_an_unfinished_environment_that_a_repair
     assert len(omni.hub.requests) == fetched, "the verified model is never fetched twice"
     assert omni.runner.kinds()[-2:] == ["sync", "probe"] and "venv" not in omni.runner.kinds()[1:]
     assert omni.tree(ov.engine_venv_dir())["pyvenv.cfg"] == created, "synced again in place, never rebuilt"
-    assert not ov.set_aside_root().exists()
+    assert not (ov.runtime_dir() / "set-aside").exists()
 
 
 def test_a_cancel_during_the_proof_records_nothing(omni):
@@ -985,9 +989,9 @@ def test_a_healthy_unreceipted_environment_is_adopted_without_downloading_rebuil
     after = {k: v for k, v in omni.tree(ov.engine_venv_dir()).items() if not k.endswith(".act-environment.json")}
     assert after == env_before and omni.tree(ov.model_dir()) == model_before
     receipt = ov.read_receipt()
-    assert receipt["origin"] == ov.ORIGIN_ADOPTED and receipt["lock"] == ov.lock_identity()
+    assert receipt["lock"] == ov.lock_identity()
     assert ov.environment_status() == (True, "ok")
-    assert not ov.set_aside_root().exists() and not (ov.runtime_dir() / "cache" / "wheels").exists()
+    assert not (ov.runtime_dir() / "set-aside").exists() and not (ov.runtime_dir() / "cache" / "wheels").exists()
 
 
 def test_a_damaged_file_in_an_unreceipted_environment_is_found_before_the_proof_and_never_adopted(omni):
@@ -997,11 +1001,11 @@ def test_a_damaged_file_in_an_unreceipted_environment_is_found_before_the_proof_
     code, result = omni.install()
     assert result["state"] == proto.FAILED and "do not match their records" in result["error"]["message"]
     assert omni.runner.kinds() == [], "the proof never runs on files that are not the installed ones"
-    assert ov.read_receipt()["stage"] == ov.STAGE_REJECTED and ov.read_receipt()["origin"] == ov.ORIGIN_ADOPTED
+    assert ov.read_receipt()["stage"] == ov.STAGE_REJECTED
     assert (component(omni.plan(), OV)["readiness"], ov.assess_engine().state) == (proto.DAMAGED, ov.ENGINE_BROKEN)
 
 
-def test_a_genuinely_broken_unreceipted_environment_is_not_adopted_and_a_repair_is_offered_then_kept(omni):
+def test_a_genuinely_broken_unreceipted_environment_is_not_adopted_and_its_repair_builds_it_again(omni):
     omni.env()
     omni.model()
     omni.runner.probe_failure = ("import", "ImportError: DLL load failed while importing _C")
@@ -1012,13 +1016,12 @@ def test_a_genuinely_broken_unreceipted_environment_is_not_adopted_and_a_repair_
     entry = component(data, OV)
     assert (entry["readiness"], entry["consent_scope"]) == (proto.DAMAGED, proto.SCOPE_REPAIR)
     assert "checked and does not work" in entry["reason"]
-    old = omni.tree(ov.engine_venv_dir())
+    (ov.engine_venv_dir() / "left-over.bin").write_bytes(b"part of the broken engine")
     omni.runner.probe_failure = None
     code, result = omni.install(plan=data)
     assert result["state"] == proto.SUCCEEDED, result
-    (moved,) = list(ov.set_aside_root().iterdir())
-    assert omni.tree(moved) == old, "an environment this app did not build is kept whole, never deleted"
-    assert ov.read_receipt()["origin"] == ov.ORIGIN_INSTALLED and omni.runner.kinds()[-3:] == ["venv", "sync", "probe"]
+    assert not (ov.engine_venv_dir() / "left-over.bin").exists() and not (ov.runtime_dir() / "set-aside").exists()
+    assert ov.assess_engine().state == ov.ENGINE_READY and omni.runner.kinds()[-3:] == ["venv", "sync", "probe"]
 
 
 @pytest.mark.parametrize("stage", ["gpu", "load", "timeout"])
@@ -1066,14 +1069,14 @@ def test_an_engine_that_changed_after_the_plan_is_refused_and_unchanged(omni):
 
 
 def test_only_an_environment_this_app_built_is_ever_removed(omni):
-    omni.env()
-    with pytest.raises(ovs.OmniVoiceSetupError, match="did not build it"):
+    """v0.9.0 P02-C: only the folder this copy's record names, whatever any receipt says about another."""
+    folder = make_env(ov.engine_venv_dir())
+    omni.receipt(ov.STAGE_CREATING)  # a receipt naming this path is no ownership of what stands there
+    before = omni.tree(folder)
+    with pytest.raises(ovs.OmniVoiceSetupError, match="was not made by this copy"):
         ovs.remove_own_engine()
-    omni.receipt(ov.STAGE_REJECTED, origin=ov.ORIGIN_ADOPTED, reason="found broken")
-    with pytest.raises(ovs.OmniVoiceSetupError, match="did not build it"):
-        ovs.remove_own_engine()  # found and adopted, then proved broken: still not this app's to delete
-    assert ov.engine_venv_dir().is_dir()
-    omni.receipt(ov.STAGE_CREATING)
+    assert omni.tree(folder) == before and ov.read_receipt()["stage"] == ov.STAGE_CREATING
+    record_engine(omni.root, ov.ENGINE_KEY)
     ovs.remove_own_engine()
     assert not ov.engine_venv_dir().exists() and ov.read_receipt() == {}
 

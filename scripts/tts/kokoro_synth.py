@@ -276,6 +276,8 @@ def _kokoro_python() -> str:
 
     root = _repo_root()
     state = kokoro_env.assess(root)
+    if state.state == kokoro_env.REFUSED:  # v0.9.0 P02-C: never run, and installing changes nothing there
+        raise model_assets.AssetsUnavailable(f"The Kokoro voice engine cannot be used. {state.reason}")
     if state.state != kokoro_env.READY:
         raise model_assets.AssetsUnavailable(ENGINE_NOT_READY.format(detail=state.reason))
     return str(kokoro_env.python(root))

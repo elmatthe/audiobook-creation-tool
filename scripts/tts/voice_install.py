@@ -73,6 +73,8 @@ def models_status(backend: str, voice_id: str) -> tuple[bool, str]:
 
             root = runtime_support.repo_root()
             engine = kokoro_env.assess(root)
+            if engine.state == kokoro_env.REFUSED:  # v0.9.0 P02-C: installing changes nothing there
+                return False, f"The Kokoro voices cannot be used. {engine.reason}"
             if engine.state != kokoro_env.READY:
                 return False, ("The Kokoro voice engine is " + NOT_INSTALLED + " (or must be installed again) on this "
                                "computer. Choose Install & Continue to review it and install it; Edge voices work "
@@ -105,8 +107,8 @@ def installable(backend: str, voice_id: str, reason: str) -> Optional[str]:
     if backend == "omnivoice":
         # Offered through the existing optional setup (v0.8.0 Phase 3 added the component), and only when installing
         # could help: never without an NVIDIA GPU, never for a voice whose own recording is missing or changed, never
-        # through a link, nor once engine and model are ready. An unchecked existing engine is offered: installing
-        # adopts it without downloading.
+        # through a link or at a folder this copy did not make, nor once engine and model are ready. This copy's own
+        # unchecked engine is offered: installing checks it without downloading.
         if component not in proto.COMPONENTS:
             return None
         try:

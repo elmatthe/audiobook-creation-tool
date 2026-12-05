@@ -1,14 +1,9 @@
 """venv_integrity.py — cheap launch-time facts about the app's ``.venv`` that its interpreter cannot report itself
-(v0.7.0 acceptance D1 and D3).
+(v0.7.0 acceptance D3).
 
 Standard library only: ``bootstrap`` reads these on the launch path (``--venv-check``, ~150 ms in all) and before the
 app environment has any packages, and the GUI writes the repair request through the same module.
 
-* **Whose Python is it?** A venv runs on the base interpreter named by ``home`` in its ``pyvenv.cfg``. A copied app
-  folder keeps the original's absolute ``home``, so while the original exists the copy silently runs on the original's
-  Python -- and breaks the moment that folder is moved or deleted (D1). :func:`foreign_base_python` recognises a
-  ``home`` that is another installation's own managed Python (``<root>/files/runtime-data/uv/python/<versioned
-  folder>`` of a different root; ``shared.app_python``).
 * **Are the installed packages still whole?** A package whose files are gone while its metadata remains is "already
   satisfied" to pip and passes every cheap check, then fails at the first conversion (D3: ``numpy/__init__.py``
   removed). :func:`package_damage` compares what each installed distribution's own ``RECORD`` says must exist --
@@ -41,50 +36,6 @@ REPAIR_REQUEST_NAME = ".repair-requested"
 
 #: Library files a package cannot work without and that an antivirus or a partial delete typically takes.
 _NATIVE_SUFFIXES = (".pyd", ".dll", ".so", ".dylib")
-
-
-def _key(path) -> tuple[str, ...]:
-    absolute = os.path.abspath(str(path))
-    parts = Path(absolute).parts
-    # v0.8.x P1A (MAC-015): the volume decides on a Mac; Windows is always case-blind, as before.
-    from . import venv_layout
-
-    return tuple(p.casefold() for p in parts) if venv_layout.case_insensitive(absolute) else parts
-
-
-def pyvenv_home(venv_dir: Path) -> Optional[Path]:
-    """The ``home`` (base interpreter folder) named by ``venv_dir/pyvenv.cfg``, or None when unreadable/absent."""
-    try:
-        text = (Path(venv_dir) / "pyvenv.cfg").read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return None
-    for line in text.splitlines():
-        key, sep, value = line.partition("=")
-        if sep and key.strip().lower() == "home" and value.strip():
-            return Path(value.strip())
-    return None
-
-
-def app_python_owner(home: Path) -> Optional[Path]:
-    """The installation root whose own managed Python ``home`` is (``<root>/files/runtime-data/uv/python/<versioned
-    folder>``, ``shared.app_python``), else None. (v0.9.0 P02-A: the interpreter earlier versions kept in
-    ``files/runtime-data/python`` is no longer recognised as any installation's own.)"""
-    from shared import app_python
-
-    return app_python.owner_of_home(home)
-
-
-def foreign_base_python(venv_dir: Path, root: Path) -> Optional[Path]:
-    """``home`` of ``venv_dir`` when it is ANOTHER installation's own Python (a copied app folder), else None.
-
-    A system Python (a developer checkout's, or one a first run found before v0.7.0) is not foreign: it belongs to no
-    copy of the app, so moving or deleting a copy cannot take it away.
-    """
-    home = pyvenv_home(venv_dir)
-    owner = app_python_owner(home) if home is not None else None
-    if owner is None or _key(owner) == _key(root):
-        return None
-    return home
 
 
 def site_packages(venv_dir: Path) -> Optional[Path]:

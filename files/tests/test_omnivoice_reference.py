@@ -279,7 +279,7 @@ def sandbox(tmp_path, monkeypatch):
     """A repository root with its own runtime folder, managed CPython, engine project, three pinned packages and a
     two-file model manifest."""
     from test_omnivoice_setup import make_project
-    from engine_test_support import make_managed_python, make_uv_engine
+    from engine_test_support import make_managed_python, make_uv_engine, record_engine
 
     root = tmp_path / "repo"
     (root / "files").mkdir(parents=True)
@@ -310,6 +310,7 @@ def sandbox(tmp_path, monkeypatch):
     class Sandbox:
         def make_env(self, packages=(("omnivoice", "0.2.1"), ("torch", "2.8.0+cu128"), ("huggingface-hub", "1.7.2"))):
             env = make_uv_engine(ov.venv_dir(), root)  # as uv builds it on this copy's managed CPython
+            record_engine(root, ov.ENGINE_KEY)
             site = ov.site_packages(env)
             if site.exists():
                 shutil.rmtree(site)
@@ -322,7 +323,7 @@ def sandbox(tmp_path, monkeypatch):
             from shared import engine_env
 
             engine_env.write_receipt(root, ov.ENGINE_KEY, health={"record": "ok", "probe": {}})
-            ov.write_receipt(ov.STAGE_INSTALLED, origin=ov.ORIGIN_INSTALLED, probe={}, probe_ok=True)
+            ov.write_receipt(ov.STAGE_INSTALLED, probe={}, probe_ok=True)
 
         def make_model(self):
             for name, data in files.items():
@@ -382,7 +383,7 @@ def test_availability_says_why_in_order_and_never_offers_an_install_without_a_gp
     assert ov.verify_model_files() == []
     monkeypatch.setattr(ov, "reference_path", lambda voice: real_reference(voice.voice_id))
     assert ov.voice_availability("omnivoice-male-1") == (False, ov.UNCHECKED_MESSAGE)
-    assert ov.install_would_help("omnivoice-male-1") is True, "an unchecked engine is offered: installing adopts it"
+    assert ov.install_would_help("omnivoice-male-1") is True, "an unchecked engine is offered: installing checks it"
     sandbox.prove()
     assert ov.voice_availability("omnivoice-male-1") == (True, "ok")
     assert ov.install_would_help() is False

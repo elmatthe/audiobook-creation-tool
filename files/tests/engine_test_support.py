@@ -70,6 +70,27 @@ def make_uv_engine(env: Path, root: Path) -> Path:
     return env
 
 
+def record_engine(root: Path, key: str) -> None:
+    """Record the folder at *key*'s place as the one this copy made -- what ``engine_env.new_environment`` records
+    (v0.9.0 P02-C: nothing about a folder makes it this copy's own except that record)."""
+    from shared import engine_env, env_ownership
+    folder = engine_env.env_dir(root, key)
+    identity = env_ownership.directory_identity(folder, root)
+    assert identity is not None, f"{folder} cannot be identified"
+    env_ownership.write_record(engine_env.ownership_record_path(root, key), {
+        "schema": engine_env.OWNERSHIP_SCHEMA, "role": engine_env.OWNERSHIP_ROLE, "engine": key, "root": str(root),
+        "name": engine_env.definition(key).environment, "environment": identity,
+        "written_at": "2026-12-05T00:00:00"}, 3)
+
+
+def make_own_engine(root: Path, key: str) -> Path:
+    """:func:`make_uv_engine` at *key*'s own place, recorded as the one this copy made."""
+    from shared import engine_env
+    env = make_uv_engine(engine_env.env_dir(root, key), root)
+    record_engine(root, key)
+    return env
+
+
 def make_parent(root: Path) -> Path:
     """A stand-in for the app's ``.venv``: a folder with a ``pyvenv.cfg``, nothing held in it."""
     parent = root / ".venv"

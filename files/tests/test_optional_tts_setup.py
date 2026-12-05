@@ -1339,7 +1339,7 @@ FORBIDDEN_PRE_VENV = ("subprocess", "socket", "ssl", "urllib.request", "http.cli
 #: it, the one definition of ``files/runtime-data/locks``; standard library only (and ``shared.venv_layout``), as the
 #: bootstrap that runs it before any environment exists requires, and still held to FORBIDDEN_PRE_VENV here.
 ALLOWED_PROJECT = {"shared", "shared.engine_env", "shared.engine_lease", "shared.engine_policy", "shared.kokoro_env",
-                   "shared.optional_setup_protocol", "shared.record_access",
+                   "shared.env_ownership", "shared.optional_setup_protocol", "shared.record_access",
                    "shared.spacy_store", "shared.uv_runner", "shared.venv_integrity", "shared.venv_layout", "tts",
                    "tts.clone_references", "tts.engines", "tts.engines.registry", "tts.model_assets",
                    "tts.omnivoice_runtime", "tts.optional_setup", "tts.runtime_support",

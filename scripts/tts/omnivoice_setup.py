@@ -21,17 +21,18 @@ import (the first-run window never imports it).
   versions, isolation, imports, the GPU, an offline model load). Only then are the receipts written -- the one inside the
   environment (``shared.engine_env``) and, last, the install receipt (``omnivoice_runtime.receipt_path``) -- and only
   then is it the engine in use (``omnivoice_runtime.venv_dir``).
-* **Adoption.** An environment at ``.venv-engines/omnivoice`` that uv built on this copy's managed CPython and that holds
-  exactly the pinned set, but that no current receipt vouches for, is RECORD-checked and proved, never rebuilt or
-  downloaded again (:func:`adopt_engine`). A check that shows it genuinely broken is recorded as rejected, so the next
-  plan offers a repair -- under its own repair consent. A GPU, driver or memory problem rejects nothing.
+* **Ownership (v0.9.0 P02-C).** Only this copy's record of the folder it made (``shared.engine_env``) says the engine
+  is its own. Anything else at ``.venv-engines/omnivoice`` -- a matching uv environment, a copy with its receipts, an
+  empty or unknown folder, a link -- is refused with nothing changed: never adopted, run, moved or deleted.
+* **Checking again.** This copy's own environment holding exactly the pinned set but with no current receipt is
+  RECORD-checked and proved, never rebuilt or downloaded again (:func:`adopt_engine`). A check that shows it genuinely
+  broken is recorded as rejected, so the next plan offers a repair -- under its own repair consent. A GPU, driver or
+  memory problem rejects nothing.
 * **Earlier engines.** v0.9.0 P02-A retired every recognition of an earlier version's engine: the v0.8.0-v0.8.1 engine
   at ``.venv/engines/omnivoice`` and the early sibling ``.venv-omnivoice`` are never used, adopted, moved or deleted (v0.9.0
   is installed in a fresh folder), and the v0.8.0-v0.8.1 installer's wheel folder is no longer emptied.
-* **Repair.** An environment this app's own receipt says it built (unfinished, rejected or damaged) is removed and
-  built again; an unfinished one whose environment uv already made is synced again in place (only what is missing is
-  downloaded). Anything else at ``.venv-engines/omnivoice`` -- one it only adopted, or that no receipt names -- is moved
-  aside whole, never deleted.
+* **Repair.** This copy's own unfinished, rejected or damaged environment is removed and built again; an unfinished
+  one whose environment uv already made is synced again in place (only what is missing is downloaded).
 * **Locks.** ``setup.lock`` (every install and repair of this copy, and the repair of the app's own environment), then
   OmniVoice's ``inference.lock`` (every OmniVoice conversion holds it), and its ``engine.lock`` must be free (no worker
   left running), so no environment is changed while its worker is active. The proof also takes OmniVoice's machine-wide
@@ -45,7 +46,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import time
 import uuid
 from pathlib import Path
@@ -203,7 +203,7 @@ def acquire_model(*, opener, progress: Progress, cancel_check: CancelCheck, allo
 
 
 # --------------------------------------------------------------------------- #
-# The engine: adopt, build, or (under repair consent) clear and build -- always at .venv-engines/omnivoice
+# The engine: check, build, or (under repair consent) remove and build -- always at .venv-engines/omnivoice
 # --------------------------------------------------------------------------- #
 MODE_ADOPT, MODE_INSTALL, MODE_REPAIR = "adopt", "install", "repair"
 
@@ -215,69 +215,15 @@ def engine_mode(assessment: ov.EngineAssessment) -> Optional[str]:
             ov.ENGINE_BROKEN: MODE_REPAIR}.get(assessment.state)
 
 
-def _stamp() -> str:
-    return f"{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}-{uuid.uuid4().hex[:6]}"
-
-
-#: Windows refusals worth one more try when a whole environment folder is renamed: access denied and sharing
-#: violation, which a rename gets while an indexer or a scanner briefly has the folder open (``bootstrap`` measured
-#: every such refusal gone within 16 ms). Anything still refused after the last delay is real, and is reported.
-_RENAME_TRANSIENT_WINERRORS = (5, 32)
-_RENAME_RETRY_DELAYS_S = (0.01, 0.02, 0.04, 0.08, 0.16)
-
-
-def _rename_whole(source: Path, target: Path, *, sleep=time.sleep) -> None:
-    """``os.rename`` of a folder to a path that does not exist yet, with the bounded Windows retry. Never overwrites."""
-    for delay in (*_RENAME_RETRY_DELAYS_S, None):
-        if os.path.lexists(target):
-            raise FileExistsError(f"{target} already exists")
-        try:
-            os.rename(source, target)
-            return
-        except OSError as exc:
-            if delay is None or getattr(exc, "winerror", None) not in _RENAME_TRANSIENT_WINERRORS:
-                raise
-        sleep(delay)
-
-
-def set_aside_engine() -> Path:
-    """Move whatever is at ``.venv-engines/omnivoice`` -- something no receipt of this app names -- whole to
-    ``files/runtime-data/omnivoice/set-aside/``: kept, never deleted."""
-    folder = ov.engine_venv_dir()
-    if venv_layout.unsafe_component(ov.repo_root(), folder) is not None:
-        raise OmniVoiceSetupError(ov.LINKED_MESSAGE)
-    root = ov.ensure_runtime_dir(ov.set_aside_root())
-    target = root / f"venv-engines-omnivoice-{_stamp()}"
-    _require_inside(root, target)
-    try:
-        _rename_whole(folder, target)
-    except OSError as exc:
-        raise OmniVoiceSetupError(f"The existing OmniVoice environment could not be moved aside ({exc.strerror or exc}); "
-                                  "a program may still be using it. Nothing was deleted; close it and try again.") from exc
-    return target
-
-
-def built_here(receipt: dict) -> bool:
-    """Whether this app's receipt says it built the environment itself: an install it was making (``creating``,
-    ``created``), or one it installed (origin ``installed``) -- never one it only found and adopted."""
-    return receipt.get("stage") in (ov.STAGE_CREATING, ov.STAGE_CREATED) or (
-        receipt.get("stage") in ov.STAGES and receipt.get("origin") == ov.ORIGIN_INSTALLED)
-
-
 def remove_own_engine() -> None:
-    """Remove ``.venv-engines/omnivoice`` only when this app's own receipt says it built it (an install it left
-    unfinished, or an engine it built and that was proved damaged), it is reached through no link and it resolves
-    inside the app's folder: what this app did not make is never deleted."""
-    folder = ov.engine_venv_dir()
-    if not built_here(ov.read_receipt()):
-        raise OmniVoiceSetupError("Refused to remove the OmniVoice environment: this app did not build it.")
-    if venv_layout.unsafe_component(ov.repo_root(), folder) is not None or venv_layout.is_link(folder):
-        raise OmniVoiceSetupError(ov.LINKED_MESSAGE)
-    real_root = os.path.realpath(ov.repo_root())
-    if os.path.commonpath([real_root, os.path.realpath(folder)]) != real_root:
-        raise OmniVoiceSetupError("Refused to remove the OmniVoice environment: it resolves outside the app's folder.")
-    if os.path.lexists(folder):
-        shutil.rmtree(folder)
+    """Remove ``.venv-engines/omnivoice`` and its receipt -- only the very folder this copy's record names
+    (``engine_env.remove_environment``): what this copy did not make is never deleted."""
+    from shared import engine_env
+
+    try:
+        engine_env.remove_environment(ov.repo_root(), ov.ENGINE_KEY)
+    except OSError as exc:
+        raise OmniVoiceSetupError(f"The OmniVoice environment was not removed: {exc}") from None
     ov.clear_receipt()
 
 
@@ -318,7 +264,7 @@ def _record_problem(folder: Path) -> str:
     return "; ".join(f"{name}: {why}" for name, why in list(damaged.items())[:3])
 
 
-def _verify_installed(folder: Path, progress: Progress, *, built: bool) -> None:
+def _verify_installed(folder: Path, progress: Progress) -> None:
     """The listing is exactly the pinned set and every installed file matches its RECORD; otherwise the environment is
     recorded as rejected (so the next plan rebuilds it instead of syncing it again) and the reason raised."""
     progress({"unit": "omnivoice-engine", "step": "verify", "done": 0, "total": 0,
@@ -330,7 +276,7 @@ def _verify_installed(folder: Path, progress: Progress, *, built: bool) -> None:
         damaged = _record_problem(folder)
         problem = f"its installed files do not match their records ({damaged})" if damaged else ""
     if problem:
-        record_rejected(problem, built=built)
+        record_rejected(problem)
         raise OmniVoiceSetupError(f"The new OmniVoice environment is not the locked one: {problem}. Install & Continue "
                                   "offers to rebuild it.")
 
@@ -339,10 +285,10 @@ def build_engine(*, runner, progress: Progress, cancel_check: CancelCheck) -> No
     """Make ``.venv-engines/omnivoice`` with uv from the engine's locked project and check every installed file.
 
     Created at its final path on this copy's managed CPython (``uv venv``), then ``uv sync --locked --no-dev
-    --no-cache`` installs exactly the locked artifacts, downloading them. An unfinished install this app recorded after
-    uv made the environment (``created``) is synced again in place; any other install this app's receipt names is
-    removed first, and anything else there is moved aside whole (:func:`set_aside_engine`). Under :class:`InstallLock`
-    from start to end.
+    --no-cache`` installs exactly the locked artifacts, downloading them. A folder this copy did not make is refused
+    with nothing changed. This copy's own unfinished install, recorded after uv made the environment (``created``), is
+    synced again in place; any other environment of this copy's there is removed first. Under :class:`InstallLock` from
+    start to end.
 
     The receipt says ``creating`` from before the folder exists, ``created`` once uv made it at its place, and stays
     ``created`` -- a complete but unproved environment -- when this returns: only :func:`record_proved` makes it ready.
@@ -354,6 +300,9 @@ def build_engine(*, runner, progress: Progress, cancel_check: CancelCheck) -> No
     root, key, folder = ov.repo_root(), ov.ENGINE_KEY, ov.engine_venv_dir()
     if venv_layout.unsafe_component(root, folder) is not None:
         raise OmniVoiceSetupError(ov.LINKED_MESSAGE)
+    refusal = engine_env.ownership_problem(root, key)
+    if refusal:
+        raise OmniVoiceSetupError(refusal)
     problem = build_problem()
     if problem:
         raise OmniVoiceSetupError(problem)
@@ -374,17 +323,12 @@ def build_engine(*, runner, progress: Progress, cancel_check: CancelCheck) -> No
 
     resync = False
     if os.path.lexists(folder):
-        stage = ov.read_receipt().get("stage")
-        if stage == ov.STAGE_CREATED and not ov.engine_identity_problem(folder):
+        if ov.read_receipt().get("stage") == ov.STAGE_CREATED and not ov.engine_identity_problem(folder):
             resync = True  # uv made it here and the sync did not finish: synced again, only what is missing downloaded
-        elif built_here(ov.read_receipt()):
-            progress({"unit": "omnivoice-engine", "step": "install", "done": 0, "total": 0,
-                      "message": "Removing the OmniVoice environment this app could not finish or prove..."})
-            remove_own_engine()
         else:
-            moved = set_aside_engine()
             progress({"unit": "omnivoice-engine", "step": "install", "done": 0, "total": 0,
-                      "message": f"The existing OmniVoice environment was kept at {runtime_support.shown_path(moved)}"})
+                      "message": "Removing the app's OmniVoice environment that could not be finished or proved..."})
+            remove_own_engine()
     _check_cancel(cancel_check)
     cwd = ov.repo_root()
     with uv_runner.Operation(root) as operation:
@@ -393,6 +337,10 @@ def build_engine(*, runner, progress: Progress, cancel_check: CancelCheck) -> No
             ov.write_receipt(ov.STAGE_CREATING)
             progress({"unit": "omnivoice-engine", "step": "install", "done": 0, "total": 0,
                       "message": "Creating OmniVoice's own Python environment..."})
+            try:
+                engine_env.new_environment(root, key)
+            except (OSError, uv_runner.TargetRefused) as exc:
+                raise OmniVoiceSetupError(f"OmniVoice's Python environment could not be created ({exc}).") from None
             code = runner(engine_env.venv_command(root, key), env=env, cwd=cwd, on_line=on_line,
                           cancel_check=cancel_check)
             if code != 0 or not venv_layout.interpreter(folder).is_file():
@@ -415,14 +363,14 @@ def build_engine(*, runner, progress: Progress, cancel_check: CancelCheck) -> No
         if code != 0:
             raise OmniVoiceSetupError("Installing the OmniVoice packages failed. No package files are kept, so trying "
                                       "again downloads them again. " + _tail(tail))
-    _verify_installed(folder, progress, built=True)
+    _verify_installed(folder, progress)
 
 
 def adopt_engine(*, progress: Progress) -> None:
-    """An environment uv built here on the managed CPython, holding exactly the pinned set, that no current receipt
-    vouches for: every installed file is checked against its RECORD (nothing is downloaded, built or changed); the
-    proof and :func:`record_proved` follow."""
-    _verify_installed(ov.engine_venv_dir(), progress, built=False)
+    """This copy's own environment, holding exactly the pinned set, that no current receipt vouches for: every installed
+    file is checked against its RECORD (nothing is downloaded, built or changed); the proof and :func:`record_proved`
+    follow."""
+    _verify_installed(ov.engine_venv_dir(), progress)
 
 
 # --------------------------------------------------------------------------- #
@@ -541,7 +489,7 @@ def _probe_summary(probe: dict) -> dict:
     return summary
 
 
-def record_proved(origin: str, probe: dict) -> dict:
+def record_proved(probe: dict) -> dict:
     """Make ``.venv-engines/omnivoice`` ready: only after its RECORD check (:func:`build_engine`, :func:`adopt_engine`)
     and a successful :func:`prove`. Writes the receipt inside the environment (``shared.engine_env``: lock,
     interpreter, profile, installed distributions, this proof) and then, last, the install receipt -- from that moment
@@ -554,12 +502,11 @@ def record_proved(origin: str, probe: dict) -> dict:
     summary = _probe_summary(probe)
     engine_env.write_receipt(ov.repo_root(), ov.ENGINE_KEY,
                              health={"record": "ok", "probe": summary, "proved_at": time.time()})
-    return ov.write_receipt(ov.STAGE_INSTALLED, origin=origin, probe=summary, probe_ok=True,
+    return ov.write_receipt(ov.STAGE_INSTALLED, probe=summary, probe_ok=True,
                             model_manifest_sha256=ov.model_manifest_sha256())
 
 
-def record_rejected(reason: str, *, built: bool) -> dict:
-    """Record that ``.venv-engines/omnivoice`` was checked and does not work, so the next plan offers a repair. *built*
-    says whether this app built it (its repair removes it) or only found it (its repair moves it aside, kept)."""
-    return ov.write_receipt(ov.STAGE_REJECTED, reason=str(reason)[:300],
-                            origin=ov.ORIGIN_INSTALLED if built else ov.ORIGIN_ADOPTED)
+def record_rejected(reason: str) -> dict:
+    """Record that this copy's ``.venv-engines/omnivoice`` was checked and does not work, so the next plan offers a
+    repair."""
+    return ov.write_receipt(ov.STAGE_REJECTED, reason=str(reason)[:300])

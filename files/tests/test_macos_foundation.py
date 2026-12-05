@@ -531,7 +531,6 @@ def _fake_venv(monkeypatch, tmp_path, *, site: bool, pip: bool):
     monkeypatch.setattr(bootstrap, "VENV_DIR", venv)
     monkeypatch.setattr(bootstrap, "venv_python", lambda windowed=False: venv / "bin" / "python")
     monkeypatch.setattr(bootstrap, "probe_venv", lambda py: {"version": (3, 12), "ssl": True, "tk": True})
-    monkeypatch.setattr(bootstrap.venv_integrity, "foreign_base_python", lambda venv_dir, root: None)
     monkeypatch.setattr(bootstrap.venv_integrity, "repair_requested", lambda venv_dir: False)
     monkeypatch.setattr(bootstrap.venv_integrity, "package_damage", lambda venv_dir, required=(): [])
     return venv

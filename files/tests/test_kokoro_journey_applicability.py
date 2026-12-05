@@ -26,6 +26,7 @@ from pathlib import Path
 
 import pytest
 
+from engine_test_support import record_engine
 from gate_locator import GATE_DIR, REPO_ROOT
 
 
@@ -119,6 +120,9 @@ def test_a_foreign_relocated_or_unvouched_environment_is_not_ready(candidate, tm
 
     env = candidate / ".venv-engines" / "kokoro"
     env.mkdir(parents=True)
+    unowned = tts.kokoro_facts(candidate)["env"]  # v0.9.0 P02-C: a folder the candidate did not make is refused
+    assert unowned[0] == "refused" and "was not made by this copy" in unowned[1], unowned
+    record_engine(candidate, "kokoro")
     tts_facts = tts.kokoro_facts(candidate)
     assert tts_facts["env"][0] == "not-ready" and "pyvenv.cfg" in tts_facts["env"][1], tts_facts["env"]
     # Built by uv on ANOTHER copy's Python: a moved or copied environment is never used.
@@ -135,7 +139,7 @@ def test_a_foreign_relocated_or_unvouched_environment_is_not_ready(candidate, tm
         shutil.rmtree(env)
         env.symlink_to(tmp_path / "another-copy", target_is_directory=True)
         facts = tts.kokoro_facts(candidate)
-        assert facts["env"][0] == "not-ready" and "link" in facts["env"][1], facts["env"]
+        assert facts["env"][0] == "refused" and "link" in facts["env"][1], facts["env"]
 
 
 def test_a_partial_or_wrong_model_is_reported_file_by_file(candidate):

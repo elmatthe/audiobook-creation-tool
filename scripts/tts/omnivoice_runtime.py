@@ -30,8 +30,8 @@ that loads the model for narration.
 
 **Readiness of the environment (v0.8.0 Phase 3).** The environment is used only when this app's installer has
 proved it and recorded that proof: the exact pinned package set, its own isolated interpreter, the base Python it was
-built from unchanged since, and an install-time load proof. An environment at its place, built by uv and holding
-exactly the pinned set, that no receipt vouches for -- one whose proof was interrupted -- is *unchecked*, never ready and never
+built from unchanged since, and an install-time load proof. This copy's own environment (its record,
+``shared.engine_env``), holding exactly the pinned set, that no receipt vouches for -- one whose proof was interrupted -- is *unchecked*, never ready and never
 broken: the installer adopts it after the same proof, without downloading or replacing anything
 (:func:`assess_engine`).
 
@@ -233,13 +233,6 @@ def receipt_path() -> Path:
     is made, ``installed`` only after the installer proved it (and the model) work, ``rejected`` once proved not to.
     Outside the environment, so an interrupted build is always known to be this app's own."""
     return runtime_dir() / "uv-engine-receipt.json"
-
-
-def set_aside_root() -> Path:
-    """Where an install moves something this app did not make that stood at ``.venv-engines/omnivoice``
-    (``tts.omnivoice_setup.set_aside_engine``) -- never deleted, for the owner to remove. Nothing is ever run from
-    here: an environment moved off its own path is not an environment any more (``venv_layout.assess_child``)."""
-    return runtime_dir() / "set-aside"
 
 
 def worker_script() -> Path:
@@ -707,9 +700,8 @@ def device_policy(*, system: Optional[str] = None, choice: Optional[str] = None)
 INSTALL_ACTION = "Install it from the app's optional voice setup (Install & Continue)"
 NOT_INSTALLED_MESSAGE = ("The OmniVoice voice engine is not installed on this computer. " + INSTALL_ACTION
                          + "; every other voice is unaffected.")
-UNCHECKED_MESSAGE = ("An OmniVoice voice engine is on this computer, but this version of the app has not checked it "
-                     "yet, so it is not used. Install & Continue checks it and adopts it; nothing is downloaded or "
-                     "replaced when it is complete.")
+UNCHECKED_MESSAGE = ("The app's OmniVoice voice engine has no current check on record, so it is not used yet. "
+                     "Install & Continue checks it; nothing is downloaded or replaced when it is complete.")
 INCOMPLETE_MESSAGE = "The OmniVoice voice engine was not installed completely. " + INSTALL_ACTION + " to repair it."
 LINKED_MESSAGE = ("The OmniVoice environment is reached through a link to another folder, so the app will not use it. "
                   "Remove the link (not its target).")
@@ -796,8 +788,6 @@ STAGE_CREATED = "created"
 STAGE_INSTALLED = "installed"
 STAGE_REJECTED = "rejected"
 STAGES = (STAGE_CREATING, STAGE_CREATED, STAGE_INSTALLED, STAGE_REJECTED)
-ORIGIN_INSTALLED = "installed"  # built by this app's installer from the locked packages
-ORIGIN_ADOPTED = "adopted"  # found already holding exactly the locked set, then RECORD-checked and proved the same way
 
 
 def _read_receipt_file(path: Path, version: int, folder: Path) -> dict:
@@ -892,10 +882,10 @@ def reject_ready_engine(reason: str) -> bool:
 # --------------------------------------------------------------------------- #
 ENGINE_READY = "ready"  # proved and recorded by this app's installer, unchanged since
 ENGINE_ABSENT = "absent"  # nothing installed
-ENGINE_UNCHECKED = "unchecked"  # .venv-engines/omnivoice built by uv here, exactly the pinned set, no receipt vouches
+ENGINE_UNCHECKED = "unchecked"  # this copy's own environment with exactly the pinned set, no current receipt vouches
 ENGINE_INCOMPLETE = "incomplete"  # this app's own install of it did not finish
 ENGINE_BROKEN = "broken"  # present, and provably not the pinned engine (or checked and proved not to work)
-ENGINE_UNVERIFIED = "unverified"  # reached through a link, or unreadable: nothing here can vouch for it, or change it
+ENGINE_UNVERIFIED = "unverified"  # not this copy's own, linked or unreadable: never used or changed
 ENGINE_STATES = (ENGINE_READY, ENGINE_ABSENT, ENGINE_UNCHECKED, ENGINE_INCOMPLETE, ENGINE_BROKEN, ENGINE_UNVERIFIED)
 
 
@@ -945,15 +935,21 @@ def assess_install() -> EngineAssessment:
 
 
 def _assess_canonical() -> EngineAssessment:
-    """``.venv-engines/omnivoice``: absent, unfinished (this app's own receipt says it was being made), broken, unchecked
-    (uv-built here on the managed CPython and exactly the pinned set, but no current receipt: adopted after a RECORD
-    check and a proof, never downloaded again), or ready."""
+    """``.venv-engines/omnivoice``: absent; unverified (a link, or a folder this copy's record does not name -- v0.9.0
+    P02-C: never used, adopted, moved or deleted); or this copy's own: unfinished (its receipt says it was being made),
+    broken, unchecked (exactly the pinned set but no current receipt: checked and proved, never downloaded again) or
+    ready."""
     folder = engine_venv_dir()
     try:
         if venv_layout.unsafe_component(repo_root(), folder) is not None:
             return EngineAssessment(ENGINE_UNVERIFIED, LINKED_MESSAGE)
         if not os.path.lexists(folder):
             return EngineAssessment(ENGINE_ABSENT, install_depth_problem() or NOT_INSTALLED_MESSAGE)
+        from shared import engine_env
+
+        refusal = engine_env.ownership_problem(repo_root(), ENGINE_KEY)
+        if refusal:
+            return EngineAssessment(ENGINE_UNVERIFIED, refusal)
         receipt = read_receipt()
         stage = receipt.get("stage")
         if stage in (STAGE_CREATING, STAGE_CREATED):
@@ -973,8 +969,6 @@ def _assess_canonical() -> EngineAssessment:
                                                    f"({str(why or 'it did not start')[:300]}). " + INSTALL_ACTION
                                                    + " to repair it.")
         if same_lock and stage == STAGE_INSTALLED and receipt.get("probe_ok") is True:
-            from shared import engine_env
-
             problem = engine_env.receipt_problem(repo_root(), ENGINE_KEY)
             if problem:
                 return EngineAssessment(ENGINE_BROKEN, f"The OmniVoice voice engine's installation cannot be confirmed "
@@ -1340,8 +1334,9 @@ def install_would_help(voice_id: Optional[str] = None) -> bool:
     """Whether installing the component could make an unavailable OmniVoice voice usable (Install & Continue).
 
     Never on another platform or a computer without an NVIDIA GPU; never for a voice whose own approved recording is
-    missing or changed (installing cannot restore a recording); never through a link (installing cannot remove one);
-    and not once the engine and the model are both ready. An unchecked existing engine counts: installing adopts it."""
+    missing or changed (installing cannot restore a recording); never through a link or at a folder this copy did not
+    make (installing changes neither); and not once the engine and the model are both ready. This copy's own unchecked
+    engine counts: installing checks it."""
     if not platform_supported() or detect_gpu() is None:
         return False
     if voice_id is not None:

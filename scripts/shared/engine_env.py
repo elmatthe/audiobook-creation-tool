@@ -12,17 +12,21 @@ health probe and synthesis:
 * **Commands.** :func:`venv_command` (``uv venv`` on exactly the managed interpreter) and :func:`sync_command`
   (``uv sync --locked --no-dev``, bytecode compiled, Windows copy / macOS clone; ``--no-cache`` by default: no GPU
   engine keeps a package cache, approved A4/D-8), both through ``shared.uv_runner``, the one uv wrapper.
-* **Interpreter validation.** :func:`identity_problem`: at its own place, no link, isolated, built by uv, on this
-  copy's managed interpreter folder with the pinned build stamp. (A size/mtime stamp of ``python.exe`` is deliberately
-  not part of it: a byte-identical ``uv python install --reinstall`` must not cost a multi-gigabyte download.)
+* **Ownership** (v0.9.0 P02-C). Only this copy's record of the very folder it made
+  (``files/runtime-data/<key>/environment.json``, the mechanism of ``shared.env_ownership`` the base ``.venv`` uses)
+  says an environment is this copy's. :func:`ownership_problem` refuses everything else -- another program's or copy's
+  environment, one made by hand, an empty or unknown folder, a copy of its own environment and receipt, a link, a
+  record that cannot be trusted. What is refused is never run, synced, moved or deleted, and nothing is adopted. A new
+  environment is reserved empty, recorded, then published (:func:`new_environment`); only a recorded one is ever deleted
+  (:func:`remove_environment`), so a damaged, unfinished or half-deleted environment stays this copy's to repair.
+* **Interpreter validation.** :func:`identity_problem`: owned, at its own place, no link, isolated, built by uv, on
+  this copy's managed interpreter folder with the pinned build stamp, its interpreter reached through no link. (A
+  size/mtime stamp of ``python.exe`` is deliberately not part of it: a byte-identical ``uv python install --reinstall``
+  must not cost a multi-gigabyte download.)
 * **Receipts.** :func:`write_receipt` -- only after the sync, a direct RECORD check (:func:`record_damage`,
   ``shared.venv_integrity``) and the engine's own health proof -- binds the environment to its project's lock, the
   interpreter, the profile and that proof; :func:`receipt_problem` says why a receipt is not current. A missing or
   stale receipt is never success.
-* **Setting aside.** :func:`retire` moves something this app did not make that stands at an engine's place, whole and
-  on the same volume, to ``files/runtime-data/<key>/set-aside/`` with a ``RETIRED-READ-ME.txt`` (the convention
-  OmniVoice set in v0.8.0): kept for the owner to delete, never deleted here. (v0.9.0 P02-A retired its other use,
-  moving an earlier version's OmniVoice engine out of ``.venv/engines``.)
 * **Building from the shared package cache** (v0.8.2 Phase 5D: :func:`build_from_cache`, :func:`sync_from_cache`,
   :func:`cache_download_bytes`). Kokoro (5C; Chatterbox Turbo too, 5D until v0.9.0 P01-D) starts from packages the
   base environment qualified, so unlike OmniVoice it syncs through the app's repair cache (``uv_runner.cache_dir``): one
@@ -47,18 +51,23 @@ import json
 import os
 import re
 import shutil
+import sys
 import time
-import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
-from shared import record_access, uv_runner, venv_integrity, venv_layout
+from shared import env_ownership, record_access, uv_runner, venv_integrity, venv_layout
 from tts.engines import registry
 
 RECEIPT_NAME = ".act-environment.json"
 RECEIPT_SCHEMA = 1
-RETIRED_NOTE_NAME = "RETIRED-READ-ME.txt"
+#: This copy's record of the folder it made for an engine, in ``files/runtime-data/<key>/``, outside the environment.
+OWNERSHIP_NAME = "environment.json"
+OWNERSHIP_SCHEMA = 1
+OWNERSHIP_ROLE = "engine-environment"
+#: ``files``, ``runtime-data`` and the engine's folder: judged for links (``env_ownership``).
+_RECORD_FOLDERS = 3
 #: The app's own project (the root ``pyproject.toml`` + ``uv.lock`` of ``ACT_ROOT/.venv``), named for the lock reader
 #: only (v0.8.2 Phase 8: the first-run window's download size). No engine function builds, syncs or proves it.
 BASE_KEY = "base"
@@ -118,11 +127,123 @@ def environment(root, operation: "uv_runner.Operation", key: str, *, offline: bo
 
 
 # --------------------------------------------------------------------------------------------------------------------
+#  Ownership (v0.9.0 P02-C): only this copy's record of the very folder it made
+# --------------------------------------------------------------------------------------------------------------------
+#: What a person reads when an engine's place holds something this copy cannot show it made. ``{folder}`` is the place,
+#: ``{name}`` the engine. Never asks for unknown contents to be deleted.
+_INSTALL_AGAIN = (" Nothing in it was changed. To install the {name} voices, move that folder out of the app's folder "
+                  "(keep it if you want what it holds), then choose Install & Continue.")
+FOREIGN_ENGINE_DETAIL = ("The folder {folder} was not made by this copy of the app (its record of the {name} engine it "
+                         "made does not name this folder), so it is not used." + _INSTALL_AGAIN)
+ENGINE_RECORD_DETAIL = ("The app's record of the {name} engine it made ({record}) cannot be read or does not make "
+                        "sense, so the folder {folder} is not used." + _INSTALL_AGAIN)
+MOVED_ENGINE_DETAIL = ("This copy of the app's folder was moved, copied or renamed after its {name} engine was made, so "
+                       "the folder {folder} is not used." + _INSTALL_AGAIN)
+LINKED_ENGINE_DETAIL = ("The folder {folder} is reached through a link ({link}) or lies outside the app's folder, so the "
+                        "app will not use or change it. Remove the link itself, never what it leads to.")
+_ENGINE_NAMES = {"kokoro": "Kokoro", "omnivoice": "OmniVoice"}
+
+
+def ownership_record_path(root, key: str) -> Path:
+    definition(key)
+    return Path(root) / "files" / "runtime-data" / key / OWNERSHIP_NAME
+
+
+def _words(root, key: str, detail: str, **extra) -> str:
+    return venv_layout.shown(detail.format(
+        folder=definition(key).environment.replace("/", "\\"), name=_ENGINE_NAMES.get(key, key),
+        record=f"files\\runtime-data\\{key}\\{OWNERSHIP_NAME}", **extra))
+
+
+def _record_ok(data, key: str) -> bool:
+    return (isinstance(data, dict)
+            and set(data) == {"schema", "role", "engine", "root", "name", "environment", "written_at"}
+            and data["schema"] == OWNERSHIP_SCHEMA and data["role"] == OWNERSHIP_ROLE and data["engine"] == key
+            and all(isinstance(data[field_], str) and data[field_] for field_ in ("root", "name", "written_at"))
+            and isinstance(data["environment"], list) and len(data["environment"]) == 2
+            and all(type(part) is int and part >= 0 for part in data["environment"]))
+
+
+def ownership_problem(root, key: str) -> str:
+    """Why whatever stands at *key*'s place must not be run, changed or deleted, or ``""``: nothing is there, or it is
+    the very folder this copy's record says it made. Nothing about the folder itself is evidence -- not its name,
+    emptiness, ``pyvenv.cfg``, uv line, versions, receipts or a working interpreter. Reads metadata and the record only."""
+    folder = env_dir(root, key)
+    linked = venv_layout.unsafe_component(root, folder)
+    if linked is not None:
+        return _words(root, key, LINKED_ENGINE_DETAIL, link=linked.name)
+    if not os.path.lexists(folder):
+        return ""
+    data, problem = env_ownership.read_record(ownership_record_path(root, key), _RECORD_FOLDERS)
+    if problem or (data is not None and not _record_ok(data, key)):
+        return _words(root, key, ENGINE_RECORD_DETAIL)
+    if data is None:
+        return _words(root, key, FOREIGN_ENGINE_DETAIL)
+    if data["name"] != definition(key).environment or not venv_layout.same_path(data["root"], root):
+        return _words(root, key, MOVED_ENGINE_DETAIL)
+    if env_ownership.directory_identity(folder, root) != data["environment"]:
+        return _words(root, key, FOREIGN_ENGINE_DETAIL)
+    return ""
+
+
+def new_environment(root, key: str) -> None:
+    """Make *key*'s place a new, empty folder that this copy's record names: reserved exclusively under a name of its
+    own, recorded, then renamed into place -- so no interruption leaves a folder at the place that nobody can vouch for.
+    The caller runs ``uv venv`` into it (the pinned uv keeps the folder). Raises ``OSError`` (nothing at the place is
+    ever replaced) or ``uv_runner.TargetRefused``. (A process killed before the record is written leaves an empty
+    ``<key>.candidate-<token>``, never used or deleted.)"""
+    root = Path(root)
+    check(root, key)
+    folder = env_dir(root, key)
+    if os.path.lexists(folder):
+        raise OSError(f"something is at {definition(key).environment} already")
+    if sys.platform == "win32":
+        volume = env_ownership.filesystem_name(root)
+        if volume not in env_ownership.IDENTITY_FILESYSTEMS:
+            raise OSError(f"the app's folder is on a drive ({volume or 'unknown'}) that cannot identify folders "
+                          "reliably; use an NTFS drive")
+    folder.parent.mkdir(exist_ok=True)
+    reserved = folder.with_name(f"{folder.name}.candidate-{os.urandom(4).hex()}")
+    if venv_layout.unsafe_component(root, reserved) is not None:
+        raise OSError(f"{folder.parent} is reached through a link")
+    os.mkdir(reserved)
+    identity = env_ownership.directory_identity(reserved, root)
+    if identity is None:
+        raise OSError(f"the new folder {reserved.name} cannot be identified")
+    env_ownership.write_record(ownership_record_path(root, key), {
+        "schema": OWNERSHIP_SCHEMA, "role": OWNERSHIP_ROLE, "engine": key, "root": str(root),
+        "name": definition(key).environment, "environment": identity,
+        "written_at": time.strftime("%Y-%m-%dT%H:%M:%S")}, _RECORD_FOLDERS)
+    env_ownership.rename_new(reserved, folder)
+    if env_ownership.directory_identity(folder, root) != identity:
+        raise OSError(f"{definition(key).environment} is not the folder that was made for it")
+
+
+def remove_environment(root, key: str) -> None:
+    """Delete *key*'s environment -- only while it is the very folder this copy's record names (``OSError`` otherwise,
+    nothing touched). Its receipt goes first, so a deletion cut short (a program has a file open) never leaves a folder
+    that still looks installed; the folder keeps its identity, so it stays this copy's to remove or rebuild. Links
+    inside are removed, never followed."""
+    problem = ownership_problem(root, key)
+    if problem:
+        raise OSError(problem)
+    folder = env_dir(root, key)
+    if not os.path.lexists(folder):
+        return
+    invalidate_receipt(root, key)
+    if folder.is_dir():
+        shutil.rmtree(folder)
+    else:
+        folder.unlink()
+
+
+# --------------------------------------------------------------------------------------------------------------------
 #  Interpreter validation
 # --------------------------------------------------------------------------------------------------------------------
 def identity_problem(root, key: str, folder=None) -> str:
-    """Why *folder* (default: the engine's environment) is not provably this copy's own uv-built environment on the
-    managed interpreter, or ``""``. Identity is necessary, never sufficient: the engine's own health proof follows."""
+    """Why *folder* (default: the engine's environment) cannot be used as this copy's own environment on the managed
+    interpreter, or ``""``: ownership first (:func:`ownership_problem`), then the interpreter's own facts. Necessary,
+    never sufficient: the engine's own health proof follows."""
     target = env_dir(root, key)
     folder = target if folder is None else Path(folder)
     if not venv_layout.same_path(folder, target):
@@ -132,22 +253,37 @@ def identity_problem(root, key: str, folder=None) -> str:
         return f"it is reached through a link or lies outside the app folder ({linked.name})"
     if not os.path.lexists(folder):
         return "it is not installed"
+    unowned = ownership_problem(root, key)
+    if unowned:
+        return unowned
     if not folder.is_dir():
         return "it is not a folder"
-    cfg = venv_layout.read_pyvenv_cfg(folder)
+    cfg = None if venv_layout.is_link(folder / "pyvenv.cfg") else venv_layout.read_pyvenv_cfg(folder)
     if cfg is None:
         return "it has no readable pyvenv.cfg"
     if cfg.get("include-system-site-packages", "").lower() != "false":
         return "it is not isolated (include-system-site-packages is not false)"
     if not uv_runner.built_by_uv(folder):
         return "it was not built by uv"
-    if not uv_runner.venv_python(folder).is_file():
+    python = uv_runner.venv_python(folder)
+    if venv_layout.unsafe_component(root, python.parent) is not None:
+        return "its interpreter is reached through a link"
+    if not python.is_file():
         return "its interpreter is missing"
     problem = uv_runner.home_problem(root, folder)
     if problem:
         return problem
-    if not uv_runner.managed_python(root).is_file():
+    managed = uv_runner.managed_python(root)
+    if not managed.is_file():
         return "this copy's own Python is missing"
+    if venv_layout.is_link(python):
+        # uv's interpreter is a regular launcher on Windows and a link to the managed Python on a Mac.
+        try:
+            own = sys.platform != "win32" and os.path.samefile(python, managed)
+        except OSError:
+            own = False
+        if not own:
+            return "its interpreter is a link that does not lead to this copy's own Python"
     if uv_runner.interpreter_build(root) != uv_runner.PYTHON_BUILD:
         return "this copy's own Python is not the pinned build"
     return ""
@@ -246,36 +382,6 @@ def receipt_payload_problem(root, key: str, receipt: Optional[dict]) -> str:
 
 
 # --------------------------------------------------------------------------------------------------------------------
-#  Setting aside what stands at an engine's place
-# --------------------------------------------------------------------------------------------------------------------
-def set_aside_dir(root, key: str) -> Path:
-    return Path(root) / "files" / "runtime-data" / key / "set-aside"
-
-
-def retire(root, key: str, folder, *, label: str, note: str) -> Path:
-    """Move *folder* (something this app did not make, at an engine's place) whole into
-    ``files/runtime-data/<key>/set-aside/<label>-<UTC>-<id>/`` with a note, on the same volume (a rename: nothing is
-    copied). Kept for the owner to delete; nothing is deleted here. Raises ``OSError`` when it cannot be moved
-    (a file in use), leaving it exactly where it was."""
-    folder = Path(folder)
-    if venv_layout.unsafe_component(root, folder) is not None or not folder.is_dir():
-        raise OSError(f"{folder} is not a folder of this app reached through no link")
-    holder = set_aside_dir(root, key) / f"{label}-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}-{uuid.uuid4().hex[:6]}"
-    holder.mkdir(parents=True)
-    destination = holder / folder.name
-    try:
-        os.replace(folder, destination)
-    except OSError:
-        try:
-            holder.rmdir()
-        except OSError:
-            pass
-        raise
-    (holder / RETIRED_NOTE_NAME).write_text(note, encoding="utf-8")
-    return destination
-
-
-# --------------------------------------------------------------------------------------------------------------------
 #  Engines that sync through the app's shared package cache (Kokoro since 5C; Chatterbox Turbo 5D to v0.9.0 P01-D)
 # --------------------------------------------------------------------------------------------------------------------
 #: A first load of a new unsigned native file can be refused by Windows Smart App Control while it is evaluated;
@@ -343,30 +449,34 @@ def build_from_cache(root, key: str, name: str, run: Runner, *, prove: Prover, d
     raises its cancellation between steps. *downloads*: whether the caller's consent lets uv fetch what the shared
     package cache lacks (:func:`sync_from_cache`).
 
-    An environment this copy's uv built that no longer fits (moved app folder, another Python) is removed and made
-    again from the cache (uv would delete it whole itself); anything else found there is moved aside whole to
-    ``files/runtime-data/<key>/set-aside/`` (never deleted). An existing environment is synced in place: only what is
-    missing or named in *reinstall* is (re)installed. *after_sync* (Kokoro: its kept spaCy model) runs once the files
-    are proved and before the engine proof; its answer is the result's ``english_model``."""
+    A folder this copy did not make is refused before anything changes (:func:`ownership_problem`). Its own environment
+    that no longer fits (another Python, a damaged or unfinished one) is removed and made again from the cache; one that
+    fits is synced in place: only what is missing or named in *reinstall* is (re)installed. *after_sync* (Kokoro: its
+    kept spaCy model) runs once the files are proved and before the engine proof; its answer is the result's
+    ``english_model``."""
     root = Path(root)
     folder = env_dir(root, key)
+    refusal = ownership_problem(root, key)
+    if refusal:
+        return Result(False, refusal)
     invalidate_receipt(root, key)  # an interrupted build never leaves a receipt behind
     uv_runner.clear_stale_scratch(root)
-    if os.path.lexists(folder) and identity_problem(root, key):
-        if uv_runner.built_by_uv(folder) and not venv_layout.is_link(folder):
-            log(f"Making the {name} environment again ({identity_problem(root, key)})...")
-            shutil.rmtree(folder)
-        else:
-            moved = retire(root, key, folder, label=f"foreign-{key}",
-                           note=f"This folder stood where the app keeps the {name} voice engine "
-                                f"({registry.ENGINE_ENVS_DIR}/{key}) but was not made by the app. It was moved here "
-                                "whole and never deleted; delete it when you no longer need it.\n")
-            log(f"Something the app did not make stood at {registry.ENGINE_ENVS_DIR}/{key}; it was moved to "
-                f"{moved.parent}.")
+    problem = identity_problem(root, key) if os.path.lexists(folder) else ""
+    if problem:
+        log(f"Making the {name} environment again ({problem})...")
+        try:
+            remove_environment(root, key)
+        except OSError as exc:
+            return Result(False, f"{name}'s damaged Python environment could not be removed completely ({exc}); close "
+                                 "any program using it and try again")
     check_cancel()
     python = env_python(root, key)
     if not os.path.lexists(folder):
         log(f"Creating {name}'s own Python environment...")
+        try:
+            new_environment(root, key)
+        except (OSError, uv_runner.TargetRefused) as exc:
+            return Result(False, f"{name}'s Python environment could not be created ({exc})")
         code, lines = run(venv_command(root, key), True)
         if code != 0 or not python.is_file():
             return Result(False, f"{name}'s Python environment could not be created. {tail(lines)}".strip())
@@ -405,6 +515,9 @@ def build_from_cache(root, key: str, name: str, run: Runner, *, prove: Prover, d
     if proved is not True:
         return Result(False, f"the {name} packages were installed but did not prove to work ({detail})",
                       english_model=extra, facts=dict(facts or {}), installed=True, proved=proved)
+    refusal = ownership_problem(root, key)  # checked again: a receipt is only ever written into the recorded folder
+    if refusal:
+        return Result(False, refusal)
     write_receipt(root, key, health={"proof": "ok", **dict(facts or {})})
     return Result(True, "ok", english_model=extra, facts=dict(facts or {}), installed=True, proved=True)
 

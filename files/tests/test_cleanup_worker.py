@@ -897,15 +897,11 @@ def test_deletion_of_a_catalog_target_is_reachable_only_from_the_coordinator():
     created a moment before and removes when it ends -- only that folder, only directly under ``t``, never through a
     link. ``test_uv_provisioning.py::test_an_operations_scratch_is_its_own_and_is_removed_alone`` pins it.
 
-    (v0.8.2 Phase 5C) ``kokoro_env.py`` is the tenth: it removes ``.venv-engines/kokoro`` only when that folder is this
-    copy's own uv-built Kokoro environment (uv's ``pyvenv.cfg``, not a link) that no longer fits -- moved app folder,
-    another Python -- which uv itself would delete whole to recreate it; anything else found there is moved aside whole,
-    never deleted. ``test_kokoro_env.py::test_only_its_own_uv_built_environment_is_removed_and_rebuilt`` pins it.
-    (v0.8.2 Phase 5D) That step moved, unchanged, into ``engine_env.py``'s shared cache build (``build_from_cache``),
-    which Kokoro's environment uses (and Chatterbox Turbo's did until v0.9.0 P01-D removed it with
-    ``chatterbox_env.py``): it holds the tenth place now, with the same single target -- ``.venv-engines/<engine>``,
-    only this copy's own uv-built environment of that engine -- pinned by the same test through Kokoro;
-    ``kokoro_env.py`` deletes nothing itself.
+    (v0.8.2 Phase 5C, 5D; v0.9.0 P02-C) ``engine_env.py`` is the tenth: ``remove_environment`` deletes
+    ``.venv-engines/<engine>`` only while it is the very folder this copy's ownership record names (not a link, whatever
+    it holds) -- to rebuild this copy's own damaged or unfinished engine. Anything else there is refused and never
+    moved or deleted. ``test_engine_env.py::test_a_folder_that_is_not_recorded_is_never_removed`` and
+    ``test_engine_ownership.py`` pin it; ``kokoro_env.py`` deletes nothing itself.
 
     (v0.8.2 Phase 6 added ``legacy_cleanup.py`` as the eleventh -- Preferences & Data's removal of what earlier versions
     left behind. v0.9.0 P02-A retired it with the control (owner decision D-90-2), so the place is closed again.)

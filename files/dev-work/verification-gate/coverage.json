@@ -6428,7 +6428,23 @@
           "symbols": [
             "build_from_cache",
             "sync_from_cache",
-            "cache_download_bytes"
+            "cache_download_bytes",
+            "ownership_problem",
+            "ownership_record_path",
+            "new_environment",
+            "remove_environment",
+            "identity_problem"
+          ]
+        },
+        {
+          "path": "scripts/shared/env_ownership.py",
+          "symbols": [
+            "directory_identity",
+            "filesystem_name",
+            "record_link",
+            "read_record",
+            "write_record",
+            "rename_new"
           ]
         }
       ],
@@ -6436,7 +6452,8 @@
         "v0.8.2 Phase 5C: Kokoro's packages live in their own environment, .venv-engines/kokoro, built by uv on this copy's managed CPython 3.12.15 from scripts/tts/engines/kokoro/pyproject.toml + uv.lock: exactly the 99 (Windows) / 97 (Apple Silicon) releases, files and SHA-256s the frozen v0.8.1 base locks pinned for them; the app's .venv no longer carries them.",
         "Every build syncs through the app's shared package cache, reusing every file it holds, in one locked sync: with the caller's consent (Install & Continue: its confirmed plan) uv downloads what the cache lacks, with no offline trial first (v0.9.0 P02-B); without it (the launch) the sync runs offline and never downloads, and a failure is reported as one, never retried online; the RECORD check, the kept spaCy model and the offline proof in the environment's own interpreter come before its receipt.",
         "v0.9.0 P02-A: an update never moves Kokoro out of the base (the v0.8.2 move out of a v0.8.1 pip-built base is retired with every cross-version migration); the base sync runs as it is, and a missing Kokoro environment offers Install & Continue.",
-        "An environment in use by a Kokoro worker is never changed; a cancelled or failed install leaves no receipt and is retried; a receipt that no longer applies is made whole offline by the next launch."
+        "An environment in use by a Kokoro worker is never changed; a cancelled or failed install leaves no receipt and is retried; a receipt that no longer applies is made whole offline by the next launch.",
+        "v0.9.0 P02-C: an engine's environment is this copy's only when files/runtime-data/kokoro/environment.json records the very folder at .venv-engines/kokoro (its file id and birth time, for this installation, engine and place). The folder is recorded while still empty, before uv fills it, so an interrupted install stays this copy's and is finished or rebuilt. Anything else there -- unrecorded (an empty folder, another program's or another copy's environment, one an earlier build of this app made), a copy of its own folder and receipts, a damaged or unreadable record, a file or a link -- is never run, synced, adopted, moved, renamed or deleted: install, repair and the launch refuse it before anything is changed or downloaded, and say to move it out of the app's folder and keep it"
       ],
       "selection": [
         "files/tests/test_kokoro_env.py",
@@ -6444,7 +6461,9 @@
         "files/tests/test_launch_self_heal.py",
         "files/tests/test_kokoro_health.py",
         "files/tests/test_optional_setup_acquisition.py",
-        "files/tests/test_optional_tts_setup.py"
+        "files/tests/test_optional_tts_setup.py",
+        "files/tests/test_engine_ownership.py",
+        "files/tests/test_engine_env.py"
       ],
       "journeys": [],
       "verification": {
@@ -6476,6 +6495,174 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_launch_self_heal.py::test_an_update_syncs_the_base_and_never_moves_kokoro_out_of_it"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_a_kokoro_build_refuses_what_this_copy_did_not_make_and_changes_nothing[another-programs-uv-environment]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_a_kokoro_build_refuses_what_this_copy_did_not_make_and_changes_nothing[hand-made-on-this-python]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_a_kokoro_build_refuses_what_this_copy_did_not_make_and_changes_nothing[copied-environment-and-receipt]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_a_kokoro_build_refuses_what_this_copy_did_not_make_and_changes_nothing[empty-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_a_kokoro_build_refuses_what_this_copy_did_not_make_and_changes_nothing[unknown-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_a_kokoro_build_refuses_what_this_copy_did_not_make_and_changes_nothing[a-file]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_a_kokoro_build_refuses_what_this_copy_did_not_make_and_changes_nothing[damaged-record]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_the_launch_check_never_runs_or_changes_what_this_copy_did_not_make[another-programs-uv-environment]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_the_launch_check_never_runs_or_changes_what_this_copy_did_not_make[hand-made-on-this-python]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_the_launch_check_never_runs_or_changes_what_this_copy_did_not_make[copied-environment-and-receipt]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_the_launch_check_never_runs_or_changes_what_this_copy_did_not_make[empty-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_the_launch_check_never_runs_or_changes_what_this_copy_did_not_make[unknown-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_the_launch_check_never_runs_or_changes_what_this_copy_did_not_make[a-file]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_the_launch_check_never_runs_or_changes_what_this_copy_did_not_make[damaged-record]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_a_link_on_the_way_is_never_followed[environment]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_a_link_on_the_way_is_never_followed[environments-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_a_first_build_makes_the_environment_and_a_second_keeps_that_folder"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_its_own_damaged_environment_is_made_again[no-pyvenv-cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_its_own_damaged_environment_is_made_again[no-interpreter]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_its_own_damaged_environment_is_made_again[emptied]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_a_redirected_interpreter_folder_is_never_run_and_the_rebuild_leaves_its_target_alone"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_an_interrupted_first_build_is_this_copys_own_and_is_finished[before-uv-venv]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_an_interrupted_first_build_is_this_copys_own_and_is_finished[before-the-sync]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_a_build_interrupted_while_uv_makes_the_environment_is_finished"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_repairing_one_engine_leaves_the_other_engines_folder_alone"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_an_unknown_folder_that_is_moved_out_of_the_way_by_the_person_lets_kokoro_be_installed"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_env.py::test_a_new_environment_is_an_empty_folder_the_record_names"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_env.py::test_a_folder_that_is_not_recorded_is_never_removed"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_env.py::test_a_folder_put_where_the_recorded_one_was_is_not_this_copys"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_env.py::test_a_removal_cut_short_stays_this_copys_to_finish_and_never_looks_installed"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[schema]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[role]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[engine]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[name]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[root]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[identity]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[identity-shape]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[extra-field]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[no-date]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_env.py::test_a_record_folder_that_is_a_link_makes_nothing_and_writes_nothing_through_it[files]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_env.py::test_a_record_folder_that_is_a_link_makes_nothing_and_writes_nothing_through_it[files/runtime-data]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_env.py::test_a_record_folder_that_is_a_link_makes_nothing_and_writes_nothing_through_it[files/runtime-data/omnivoice]"
           }
         ]
       },
@@ -6502,7 +6689,6 @@
             "proof_job",
             "record_proved",
             "record_rejected",
-            "set_aside_engine",
             "engine_mode",
             "InstallLock",
             "speaks_against_environment",
@@ -6510,9 +6696,7 @@
             "ProofFailed",
             "build_problem",
             "foreign_environments",
-            "_rename_whole",
             "uv_problem",
-            "built_here",
             "remove_own_engine",
             "adopt_engine",
             "_verify_installed",
@@ -6591,23 +6775,46 @@
           "symbols": [
             "gpu_present"
           ]
+        },
+        {
+          "path": "scripts/shared/engine_env.py",
+          "symbols": [
+            "ownership_problem",
+            "ownership_record_path",
+            "new_environment",
+            "remove_environment",
+            "identity_problem"
+          ]
+        },
+        {
+          "path": "scripts/shared/env_ownership.py",
+          "symbols": [
+            "directory_identity",
+            "filesystem_name",
+            "record_link",
+            "read_record",
+            "write_record",
+            "rename_new"
+          ]
         }
       ],
       "contracts": [
         "OmniVoice - Six Cloned Voices is the fifth optional component, last and unchecked; the other four keep their order, labels and defaults; it is offered by the existing first-run window and Install & Continue, never by a separate installer, launcher or button.",
         "Its licence and hardware terms are shown on the review screen before any consent -- Apache-2.0 engine code, CC-BY-NC non-commercial model weights, and the audio tokenizer's Boson Higgs Audio 2 Community License with its attribution, Notice-file and acceptable-use terms and its 100,000 annual active-user threshold -- and a View licence terms window opens each text at its pinned revision; reading them is never a consent.",
         "A fresh install (v0.8.2 Phase 5B) downloads only the pinned model's 11 files, each by URL, size and SHA-256, within the consented byte budget, then builds .venv-engines/omnivoice with uv at its final place beside the app's environment, never inside it: uv venv on this copy's managed CPython 3.12.15, then uv sync --locked --no-dev --no-cache --compile-bytecode of scripts/tts/engines/omnivoice (exactly the 88 v0.8.1 Windows artifacts, torch and torchaudio 2.8.0+cu128 only from the explicit CUDA 12.8 index; the 86 PyPI artifacts on an Apple Silicon Mac); it checks every installed file against its RECORD, proves the engine (versions, isolation, imports, a CUDA kernel and an offline model load) and only then writes the environment's own receipt and, last, the install receipt (uv-engine-receipt.json, version 3, bound to that folder and the engine's lock); readiness requires both. The model and its licences are pinned in omnivoice_manifest.json; since v0.8.2 Phase 6 the lock is the one package list: what an engine is judged by and the download shown before an install are read from it (shared.engine_env), with the two Windows sizes it cannot state named in omnivoice_runtime.UNSIZED_BYTES; omnivoice_packages.json is retired (and, since v0.9.0 P02-A, the v0.8.1 package-set identity an earlier engine was judged by).",
-        "An environment at .venv-engines/omnivoice that uv built on this copy's managed CPython and that holds exactly the locked set is adopted after a RECORD check and the same proof, without downloading, rebuilding or changing it; a damaged file is found before the proof and nothing is adopted. A broken environment is replaced only under repair consent: one this app's own receipt says it built is removed and built again, anything else is moved aside whole to files/runtime-data/omnivoice/set-aside (never deleted). No package cache is kept: a cancelled or failed sync leaves an unfinished environment that the next repair syncs again in place, and a killed operation's partial downloads are cleared by the next install.",
+        "This copy's own environment at .venv-engines/omnivoice that holds exactly the locked set but has no receipt is checked (RECORD) and given the same proof without downloading, rebuilding or changing it; a damaged file is found before the proof and nothing is recorded. A broken environment of its own is replaced only under repair consent: removed (its receipt first) and built again. No package cache is kept: a cancelled or failed sync leaves an unfinished environment that the next repair syncs again in place, and a killed operation's partial downloads are cleared by the next install.",
         "No NVIDIA GPU makes it unsupported and an unchecked GPU unverified, and neither can be consented; Cancel at any step records nothing; a GPU, memory, timeout or busy failure rejects nothing, and Smart App Control first-load refusals are retried.",
         "v0.9.0 P02-A (D-90-2, fresh-install policy): an engine an earlier version left -- v0.8.0-v0.8.1's .venv/engines/omnivoice or the first v0.8.0 builds' sibling .venv-omnivoice -- is never used, adopted, proved, repaired, moved, retired or deleted, whatever its receipt says, and no earlier receipt or wheel cache is read, rewritten or removed; an install beside it is an ordinary fresh install that builds and proves .venv-engines/omnivoice, and a failure, cancel or interruption leaves it and its receipt byte-identical; a link in its place is never followed. On a copy whose only OmniVoice engine is such an earlier one, the voices are unavailable until OmniVoice is installed (Install & Continue).",
         "The engine is never built through a link at or above .venv-engines/omnivoice, without its lock, the pinned uv or the managed CPython, nor in a copy so deep that its deepest native library would pass Windows' 259-character loader limit (.venv-engines/omnivoice is exactly as deep as the earlier .venv/engines/omnivoice); that refusal is for this component alone and is made before anything is downloaded. The engine does not depend on the app's own .venv: a missing or half-repaired one neither blocks nor is touched by it.",
-        "An engine the receipt calls ready that turns out damaged -- its packages do not import during a conversion, or its re-proof fails that way -- is recorded as rejected, so the next plan offers its repair; a GPU, memory, generation, isolation or Smart App Control failure records nothing."
+        "An engine the receipt calls ready that turns out damaged -- its packages do not import during a conversion, or its re-proof fails that way -- is recorded as rejected, so the next plan offers its repair; a GPU, memory, generation, isolation or Smart App Control failure records nothing.",
+        "v0.9.0 P02-C: an engine's environment is this copy's only when files/runtime-data/omnivoice/environment.json records the very folder at .venv-engines/omnivoice (its file id and birth time, for this installation, engine and place). The folder is recorded while still empty, before uv fills it, so an interrupted install stays this copy's and is finished or rebuilt. Anything else there -- unrecorded (an empty folder, another program's or another copy's environment, one an earlier build of this app made), a copy of its own folder and receipts, a damaged or unreadable record, a file or a link -- is never run, synced, adopted, moved, renamed or deleted: install, repair and the launch refuse it before anything is changed or downloaded, and say to move it out of the app's folder and keep it"
       ],
       "selection": [
         "files/tests/test_omnivoice_setup.py",
         "files/tests/test_omnivoice_layout.py",
         "files/tests/test_omnivoice_uv_project.py",
-        "files/tests/test_dependency_locks.py"
+        "files/tests/test_dependency_locks.py",
+        "files/tests/test_engine_ownership.py"
       ],
       "journeys": [],
       "verification": {
@@ -6638,7 +6845,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_setup.py::test_a_genuinely_broken_unreceipted_environment_is_not_adopted_and_a_repair_is_offered_then_kept"
+            "test": "files/tests/test_omnivoice_setup.py::test_a_genuinely_broken_unreceipted_environment_is_not_adopted_and_its_repair_builds_it_again"
           },
           {
             "kind": "behavior",
@@ -6722,7 +6929,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_a_broken_engine_in_its_own_place_is_set_aside_by_its_repair_and_an_earlier_engine_beside_it_is_not"
+            "test": "files/tests/test_omnivoice_layout.py::test_a_broken_engine_of_its_own_is_rebuilt_and_an_earlier_engine_beside_it_is_untouched"
           },
           {
             "kind": "behavior",
@@ -6855,6 +7062,34 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_omnivoice_layout.py::test_folder_names_in_messages_a_mac_reads_use_its_separator"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_omnivoice_never_adopts_moves_or_deletes_what_this_copy_did_not_make[pinned-set]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_omnivoice_never_adopts_moves_or_deletes_what_this_copy_did_not_make[broken]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_omnivoice_never_adopts_moves_or_deletes_what_this_copy_did_not_make[empty-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_omnivoice_never_adopts_moves_or_deletes_what_this_copy_did_not_make[unknown-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_omnivoice_never_adopts_moves_or_deletes_what_this_copy_did_not_make[copy-with-receipts]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_omnivoice_never_adopts_moves_or_deletes_what_this_copy_did_not_make[replaced-unfinished-install]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_omnivoice_repairs_its_own_damaged_engine_in_place_of_itself"
           }
         ]
       },
@@ -6890,7 +7125,7 @@
         }
       ],
       "contracts": [
-        "For each of the two components (Kokoro and, since v0.8.0, OmniVoice; the two Qwen3 components were removed in v0.9.0 P01-C and Chatterbox Turbo's in P01-D) the plan states one readiness: ready, missing, damaged, unsupported, busy, bad bundle or unverified; only missing (install) and damaged (repair) plan any acquisition, and an OmniVoice environment found without a receipt is planned as a check-and-adopt that downloads nothing.",
+        "For each of the two components (Kokoro and, since v0.8.0, OmniVoice; the two Qwen3 components were removed in v0.9.0 P01-C and Chatterbox Turbo's in P01-D) the plan states one readiness: ready, missing, damaged, unsupported, busy, bad bundle or unverified; only missing (install) and damaged (repair) plan any acquisition, and this copy's own OmniVoice environment found without a receipt is planned as a check that downloads nothing; an engine folder this copy did not make is unverified, with the reason, and plans nothing (v0.9.0 P02-C).",
         "It lists what would be downloaded, reused, copied, occupied and needed as temporary space, counting a unit two components share once, and says how each figure is known (manifest, approximate, at least, unknown).",
         "Planning is read-only: it writes nothing into the installation and starts no process (except an optional bounded nvidia-smi query).",
         "The pre-venv estimate used by the first-run wizard is a manifest upper bound that proves nothing (every component unverified)."
@@ -24726,7 +24961,6 @@
           "path": "scripts/shared/app_python.py",
           "symbols": [
             "is_own_base",
-            "owner_of_home",
             "managed"
           ]
         },
@@ -24758,7 +24992,7 @@
         "uv and the Python archive are downloaded only after the person says yes; declining exits 2, downloads nothing and changes nothing",
         "Both downloads are checked against their pinned size and SHA-256 before use, and the interpreter is accepted only by running it at its final place (the exact sys.version, ssl, venv, ensurepip and a real Tk root), its own path compared inside it so a folder with spaces or any Unicode name works; stage 0 reports it as a relative ASCII path",
         "When PowerShell cannot run, the launcher does the same with Windows' own curl.exe, certutil and tar.exe (bootstrap_host_fallback.cmd, owner decision D-6), and never uses a Python that happens to be on the computer",
-        "The only base candidate is the app's own managed Python, and one resolver (shared/app_python.py) names it and recognises another copy's managed Python; v0.9.0 P02-A: the interpreter of v0.8.1 and earlier (files/runtime-data/python) is never used, recognised as the app's, moved or deleted",
+        "The only base candidate is the app's own managed Python, and one resolver (shared/app_python.py) names it; v0.9.0 P02-A: the interpreter of v0.8.1 and earlier (files/runtime-data/python) is never used, recognised as the app's, moved or deleted",
         "A Python whose Tk cannot initialise is rejected; a moved or copied folder has uv's minor-version link refreshed"
       ],
       "selection": [
@@ -24835,14 +25069,6 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_uv_provisioning.py::test_another_copys_managed_python_is_recognised_and_a_historical_one_is_not[win32]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_uv_provisioning.py::test_another_copys_managed_python_is_recognised_and_a_historical_one_is_not[darwin]"
-          },
-          {
-            "kind": "behavior",
             "test": "files/tests/test_uv_provisioning.py::test_every_remaining_base_interpreter_user_asks_the_one_resolver"
           },
           {
@@ -24883,7 +25109,6 @@
             "venv_is_valid",
             "_locked_distributions",
             "_venv_check",
-            "environment_unowned",
             "ownership_problem",
             "UNOWNED_ENVIRONMENT",
             "UNRECORDED_ENVIRONMENT_DETAIL",
@@ -24901,9 +25126,6 @@
         {
           "path": "scripts/shared/venv_integrity.py",
           "symbols": [
-            "pyvenv_home",
-            "app_python_owner",
-            "foreign_base_python",
             "site_packages",
             "package_damage",
             "record_damage",
@@ -24912,7 +25134,7 @@
         }
       ],
       "contracts": [
-        "An interpreter that does not run, has no ssl, runs on another copy's Python, or has package files missing under intact metadata is repairable (exit 3 to the launcher)",
+        "An interpreter that does not run, has no ssl, or has package files missing under intact metadata is repairable (exit 3 to the launcher)",
         "v0.9.0 P02-A: an environment this app's uv did not build (its pyvenv.cfg has no uv line: pip or venv made it -- v0.8.1 and earlier, or someone else) is unowned: it is never run, synced, set aside, replaced or deleted, and its repair is refused with the advice to install this version in a new, empty folder. v0.9.0 P02-B: ownership is positive evidence only, judged from its files before its interpreter is ever run -- a .venv with no readable pyvenv.cfg, or that is (or whose pyvenv.cfg is) a link, is unproven and refused the same way, with the advice to delete it if it holds nothing needed; an empty folder holds nothing to lose. One uv built on anything but this copy's exact managed CPython is repairable and rebuilt through the set-aside transaction, never synced where it stands",
         "An out-of-range Python or broken Tk is repairable only when a better base Python exists; otherwise the environment launches degraded (exit 0)",
         "No display is reported as degraded, never as a broken environment, so it cannot trigger a rebuild loop",
@@ -25144,7 +25366,8 @@
             "_record_problem",
             "_recover_replacement",
             "identity_problem",
-            "DOWNLOAD_DECLINED_AFTER_RECOVERY"
+            "DOWNLOAD_DECLINED_AFTER_RECOVERY",
+            "PROTECTED_ASIDE_DETAIL"
           ]
         },
         {
@@ -25156,6 +25379,15 @@
             "is_link",
             "assess_child",
             "base_identity"
+          ]
+        },
+        {
+          "path": "scripts/shared/env_ownership.py",
+          "symbols": [
+            "directory_identity",
+            "filesystem_name",
+            "read_record",
+            "write_record"
           ]
         }
       ],
@@ -26626,12 +26858,14 @@
         "The Kokoro proof imports the synthesis chain offline and builds no model; it never downloads weights or spaCy's model",
         "A broken Kokoro install gets one in-environment repair through the one package installer; a repair whose proof still fails is recorded and not rerun the same day",
         "A proof that cannot finish is 'unverified': no repair, an honest notice, nothing recorded as healthy",
-        "Missing Kokoro weights are reported, not downloaded, and are not a failure (read from the app's own verified model store since v0.8.2 Phase 6; the Hugging Face refs/ lookup before it called installed weights missing); an Application Control block is explained in plain words"
+        "Missing Kokoro weights are reported, not downloaded, and are not a failure (read from the app's own verified model store since v0.8.2 Phase 6; the Hugging Face refs/ lookup before it called installed weights missing); an Application Control block is explained in plain words",
+        "v0.9.0 P02-C: a Kokoro folder this copy cannot show it made is never run or repaired by the launch; the app opens and the notice says why and what to do"
       ],
       "selection": [
         "files/tests/test_kokoro_health.py",
         "files/tests/test_launch_self_heal.py",
-        "files/tests/test_bootstrap_base_setup.py"
+        "files/tests/test_bootstrap_base_setup.py",
+        "files/tests/test_engine_ownership.py"
       ],
       "journeys": [],
       "verification": {
@@ -26659,6 +26893,34 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_kokoro_health.py::test_the_real_proof_passes_on_the_qualified_environment"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_the_launch_check_never_runs_or_changes_what_this_copy_did_not_make[another-programs-uv-environment]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_the_launch_check_never_runs_or_changes_what_this_copy_did_not_make[hand-made-on-this-python]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_the_launch_check_never_runs_or_changes_what_this_copy_did_not_make[copied-environment-and-receipt]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_the_launch_check_never_runs_or_changes_what_this_copy_did_not_make[empty-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_the_launch_check_never_runs_or_changes_what_this_copy_did_not_make[unknown-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_the_launch_check_never_runs_or_changes_what_this_copy_did_not_make[a-file]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_engine_ownership.py::test_the_launch_check_never_runs_or_changes_what_this_copy_did_not_make[damaged-record]"
           }
         ]
       },

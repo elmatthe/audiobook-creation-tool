@@ -258,16 +258,6 @@ def test_the_resolver_names_only_the_managed_interpreter(tmp_path, platform):
         assert not hasattr(app_python, retired), retired
 
 
-@pytest.mark.parametrize("platform", PLATFORMS)
-def test_another_copys_managed_python_is_recognised_and_a_historical_one_is_not(tmp_path, platform):
-    other = tmp_path / "ACT A1"
-    managed_home = uv_runner.managed_venv_home(other, platform)
-    historical_home = _historical_python(other, platform).parent
-    assert app_python.owner_of_home(managed_home, platform) == other
-    assert app_python.owner_of_home(historical_home, platform) is None, "v0.9.0 P02-A: no installation's own"
-    assert app_python.owner_of_home(tmp_path / "Python312", platform) is None
-
-
 def test_every_remaining_base_interpreter_user_asks_the_one_resolver():
     """The engines are built by uv on the managed CPython (OmniVoice since 5B); what still needs the app's base
     interpreter (cleanup, the setup protocol) asks app_python. (v0.9.0 P01-C: Qwen3's sealed-package seam, the third
@@ -611,7 +601,7 @@ def test_a_targeted_repair_that_does_not_make_it_whole_falls_back_to_the_rebuild
     assert ok is False and repair_route.repaired == [()] and repair_route.rebuilt == ["rebuild"]
 
 
-@pytest.mark.parametrize("reason", ["repair-requested", "interpreter-dead", "interpreter-mismatch"])
+@pytest.mark.parametrize("reason", ["repair-requested", "interpreter-dead", "interpreter-ineligible"])
 def test_other_reasons_go_straight_to_the_rebuild(repair_route, monkeypatch, reason):
     monkeypatch.setattr(bootstrap, "find_suitable_python", lambda log, prefer_tk=True: [str(bootstrap.APP_PYTHON)])
     monkeypatch.setattr(bootstrap, "_interp_version_argv", lambda argv: (3, 12))
@@ -684,17 +674,17 @@ def test_a_pip_built_environment_is_unowned_never_legacy_and_is_not_synced_in_pl
     (ownership survives damage), but is never synced in place until its files match this version's tools again."""
     bootstrap.OWNERSHIP_FILE.unlink()
     _cfg(bootstrap.VENV_DIR, uv_runner.managed_venv_home(bootstrap.REPO_ROOT), uv=False)
-    assert bootstrap.environment_unowned() is True
+    assert bootstrap.ownership_problem() == bootstrap.UNRECORDED_ENVIRONMENT_DETAIL
     assert bootstrap.in_place_sync_problem() == "this copy of the app's record does not show that it made it"
     assert bootstrap.replacement_refusal() == bootstrap.UNRECORDED_ENVIRONMENT_DETAIL
     _cfg(bootstrap.VENV_DIR, uv_runner.managed_venv_home(bootstrap.REPO_ROOT), uv=True)
-    assert bootstrap.environment_unowned() is True, "uv's line in pyvenv.cfg is no evidence of ownership"
+    assert bootstrap.ownership_problem(), "uv's line in pyvenv.cfg is no evidence of ownership"
     record_environment()
     _cfg(bootstrap.VENV_DIR, uv_runner.managed_venv_home(bootstrap.REPO_ROOT), uv=False)
-    assert bootstrap.environment_unowned() is False and bootstrap.replacement_refusal() == ""
+    assert bootstrap.ownership_problem() == "" and bootstrap.replacement_refusal() == ""
     assert bootstrap.in_place_sync_problem().startswith("it was made by uv of no stated version")
     (bootstrap.VENV_DIR / "pyvenv.cfg").unlink()
-    assert bootstrap.environment_unowned() is False, "ownership survives a damaged or missing pyvenv.cfg"
+    assert bootstrap.ownership_problem() == "", "ownership survives a damaged or missing pyvenv.cfg"
     assert bootstrap.in_place_sync_problem() == "it has no readable pyvenv.cfg"
     _cfg(bootstrap.VENV_DIR, uv_runner.managed_venv_home(bootstrap.REPO_ROOT), uv=True)
     assert bootstrap.in_place_sync_problem() == "" and bootstrap.replacement_refusal() == ""

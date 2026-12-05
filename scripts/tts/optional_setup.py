@@ -302,6 +302,8 @@ def _engine_env_unit(facts: Facts, env, unit_id: str, label: str, component: str
     the app's packages would download."""
     root = runtime_support.repo_root()
     state = env.assess(root)
+    if state.state == env.REFUSED:  # v0.9.0 P02-C: not this copy's own: nothing is acquired or changed for it
+        return Unit(unit_id, label, [component], UNVERIFIED, note=state.reason, source=source)
     environment = Figure(env.environment_bytes(), APPROXIMATE)
     if state.state == env.READY and facts.health.get(component) is not False:
         return Unit(unit_id, label, [component], READY, reused=environment, source=source)
@@ -322,6 +324,9 @@ def _spacy_unit(facts: Facts, engine: Unit) -> Unit:
     """spaCy's English model, in the Kokoro engine's environment (v0.8.2 Phase 5C). Until that environment is ready it
     is installed with it: from the verified wheel kept on this computer (nothing downloaded), or downloaded."""
     kept = assets.kept_spacy_wheel() is not None
+    if engine.state == UNVERIFIED:  # nothing is installed into an environment that is not this copy's own
+        return Unit("spacy-english", "spaCy English model", [KOKORO], UNVERIFIED, source=assets.spacy_source(),
+                    note="installed into the Kokoro voice engine's environment once that can be used")
     if engine.state != READY:
         state, detail = MISSING, "installed into the Kokoro voice engine's environment once it is ready"
     else:
@@ -360,13 +365,13 @@ def _kokoro_units(facts: Facts) -> list[Unit]:
 # --------------------------------------------------------------------------- #
 OMNIVOICE_ENGINE_LABEL = "OmniVoice voice engine (its own Python packages)"
 OMNIVOICE_MODEL_LABEL = "OmniVoice model and audio tokenizer"
-ADOPT_NOTE = venv_layout.shown("An OmniVoice environment holding exactly the locked packages is already in .venv-engines\\omnivoice, but "
-              "this version of the app has not checked it. Installing checks it -- every installed file against its "
-              "record, its packages, its isolation, the GPU and a model load -- and adopts it: nothing is downloaded, "
-              "replaced or removed.")
-REBUILD_NOTE = venv_layout.shown("Repairing builds a fresh environment in .venv-engines\\omnivoice from the locked packages, downloading "
-                "them again (no package files are kept). An environment this app did not make is not deleted: it is moved "
-                "to files\\runtime-data\\omnivoice\\set-aside for you to remove once the new one works.")
+ADOPT_NOTE = venv_layout.shown(
+    "The app's OmniVoice environment in .venv-engines\\omnivoice holds exactly the locked packages, but has no current "
+    "check on record. Installing checks it -- every installed file against its record, its packages, its isolation, the "
+    "GPU and a model load -- and records it: nothing is downloaded, replaced or removed.")
+REBUILD_NOTE = venv_layout.shown(
+    "Repairing removes the app's OmniVoice environment in .venv-engines\\omnivoice and builds it again from the locked "
+    "packages, downloading them again (no package files are kept).")
 UNFINISHED_NOTE = ("This app's own earlier install of it did not finish; repairing completes it (or removes it and builds "
                    "it again) from the locked packages, downloading what is missing.")
 
@@ -384,7 +389,7 @@ def _omnivoice_engine_unit() -> Unit:
     if assessment.state == ov.ENGINE_UNVERIFIED:
         return Unit(OMNIVOICE_ENGINE_UNIT, OMNIVOICE_ENGINE_LABEL, [OMNIVOICE], UNVERIFIED, note=assessment.reason,
                     source=source)
-    if assessment.state == ov.ENGINE_UNCHECKED:  # adopted after a proof: an install that downloads nothing
+    if assessment.state == ov.ENGINE_UNCHECKED:  # checked and proved: an install that downloads nothing
         return Unit(OMNIVOICE_ENGINE_UNIT, OMNIVOICE_ENGINE_LABEL, [OMNIVOICE], MISSING, reused=environment,
                     note=ADOPT_NOTE, source=source)
     fetch = ov.wheels_total_bytes()  # uv downloads every locked package: no package cache is kept (approved A4/D-8)

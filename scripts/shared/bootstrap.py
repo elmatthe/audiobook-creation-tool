@@ -108,6 +108,7 @@ from shared import app_python  # noqa: E402
 from tts.engines import registry as _engine_registry  # noqa: E402
 # v0.8.2 Phase 5C: the Kokoro engine's own environment (standard library only): the launch moves, proves and heals it.
 from shared import engine_env  # noqa: E402
+from shared import env_ownership  # noqa: E402
 from shared import kokoro_env  # noqa: E402
 
 IS_WINDOWS = sys.platform.startswith("win")
@@ -294,7 +295,7 @@ def venv_python(windowed: bool = False) -> Path:
 #: lock identity (pyproject.toml + uv.lock), the interpreter identity, the installation profile, the distributions the
 #: sync installed and the health it proved -- written only after the RECORD check and the real import proof. (Until
 #: v0.8.1 it was ``.requirements-state.json``; v0.9.0 P02-A retired every reading of that pip-era stamp: an environment
-#: uv did not build is not this app's, and is neither used nor replaced -- :func:`assess_venv_health`.)
+#: this copy's record does not name is neither used nor replaced -- :func:`assess_venv_health`.)
 REQUIREMENTS_STATE_NAME = ".act-environment.json"
 RECEIPT_SCHEMA = 1
 #: The installation profile chosen for this copy, outside .venv so a rebuilt environment keeps it. Absent means the
@@ -748,9 +749,9 @@ def in_place_sync_problem() -> str:
     """Why uv must not sync ``.venv`` where it stands, or ``""``.
 
     uv deletes the whole environment when it decides to recreate it (an interpreter it cannot use), and with it anything
-    else kept in that folder (Phase 3A/3B). It is therefore only ever run on an environment proved to be uv's own, on
-    exactly this copy's managed interpreter, whose interpreter is there; a uv environment of this app that is not is
-    rebuilt through the set-aside transaction (:class:`VenvReplacement`), and one uv did not build is never changed
+    else kept in that folder (Phase 3A/3B). It is therefore only ever run on the folder this copy's record names, whose
+    interpreter may run and which this version's uv made; one of this copy's that does not is rebuilt through the
+    recorded replacement (:class:`VenvReplacement`), and a folder the record does not name is never changed
     (:func:`replacement_refusal`)."""
     if not os.path.lexists(VENV_DIR):
         return ""
@@ -758,12 +759,7 @@ def in_place_sync_problem() -> str:
     # before uv may touch it; then whether its interpreter may run, then whether it is this version's uv's.
     if ownership_problem(VENV_DIR):
         return "this copy of the app's record does not show that it made it"
-    problem = interpreter_problem() or compatibility_problem()
-    if problem:
-        return problem
-    if not APP_PYTHON.is_file():
-        return "its interpreter is missing"
-    return ""
+    return interpreter_problem() or compatibility_problem()
 
 
 #: How many targeted reinstalls this process has run (so a proof knows when files changed under it).
@@ -1007,12 +1003,21 @@ OBSTRUCTED_DETAIL = (
     "A folder this copy of the app did not make ({}) stands where a repair keeps the previous environment, so the "
     "environment was not replaced and nothing was changed or deleted. Move that folder out of the app's folder if you "
     "want to keep it, then start the app again.")
-#: v0.9.0 P02-B-R2: an earlier repair's recorded transaction that recovery could not settle on its own.
-UNFINISHED_DETAIL = (
-    "An earlier repair of the app's environment could not be finished (see the log), so no new repair was started and "
-    "nothing more was changed.")
+#: v0.9.0 P02-B-R2: an earlier repair's recorded transaction that recovery could not settle on its own. P02-C: says
+#: what to do, and never to delete either folder.
+UNFINISHED_DETAIL = venv_layout.shown(
+    "An earlier repair of the app's environment is not finished, so no new repair was started and nothing more was "
+    "changed. Close every other program that is using files in the app's folder and start the app again, which tries to "
+    "finish it. Do not delete .venv or .venv.replaced yourself; the reason is in the log (files\\runtime-data\\logs).")
+#: v0.9.0 P02-C: the environment a repair replaced holds an earlier version's engines, so it is neither restored nor
+#: deleted, and it stands where the next repair would set the environment aside. ``{}`` is its folder name.
+PROTECTED_ASIDE_DETAIL = (
+    "The folder {} keeps an environment that an earlier repair replaced. It holds folders under engines/ that an earlier "
+    "version of the app put there, which this version never uses, moves or deletes, so the app's environment cannot be "
+    "repaired while it is there. Nothing was changed. If you want repairs to work again, move that folder out of the "
+    "app's folder and keep it.")
 #: v0.9.0 P02-B-R2: Windows file systems whose folder ids are kept through a rename and a restart.
-IDENTITY_FILESYSTEMS = ("NTFS", "ReFS")
+IDENTITY_FILESYSTEMS = env_ownership.IDENTITY_FILESYSTEMS
 IDENTITY_UNAVAILABLE_DETAIL = (
     "The app's folder is on a drive whose file system ({}) cannot identify folders reliably, so the app does not build "
     "or change its environment there. Extract the app into a folder on a drive formatted NTFS (the computer's own "
@@ -1050,10 +1055,11 @@ def _cfg_values(text: str) -> dict[str, list[str]]:
 OWNERSHIP_FILE = RESOURCES_DIR / "base-environment.json"
 OWNERSHIP_SCHEMA = 1
 OWNERSHIP_ROLE = "base-environment"
-_OWNERSHIP_MAX_BYTES = 64 * 1024
 _OPERATIONS = ("create", "replace", "discard")
 _PENDING_ROLES = ("previous", "candidate", "discard")
 _REPARSE_POINT = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+#: ``files`` and ``runtime-data``: the record's folders, judged for links (``env_ownership``).
+_RECORD_FOLDERS = 2
 
 
 def _reserved_path(token: str) -> Path:
@@ -1066,29 +1072,8 @@ def _is_token(text) -> bool:
 
 
 def directory_identity(path) -> Optional[list]:
-    """``[file id, birth time in ns]`` of the real folder at *path*, or None when it cannot be told.
-
-    None for: nothing there, a link or any other reparse point, a file, a folder on another volume than the installation
-    folder (something mounted there), or a file system that gives no id or no birth time. NTFS keeps both through a
-    rename and a restart, and a folder deleted and made again gets a new id (measured on HOME-PC with the pinned Python,
-    2026-12-04); APFS and HFS+ keep the inode and the creation date the same way. The volume is compared with the
-    installation folder's at the moment of use instead of being recorded, because macOS numbers volumes as it mounts
-    them. Reads metadata only."""
-    try:
-        info = os.lstat(path)
-        parent = os.stat(VENV_DIR.parent)
-    except (OSError, ValueError):
-        return None
-    if (stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & _REPARSE_POINT
-            or not stat.S_ISDIR(info.st_mode) or info.st_dev != parent.st_dev or not info.st_ino):
-        return None
-    birth = getattr(info, "st_birthtime_ns", None)
-    if birth is None:
-        seconds = getattr(info, "st_birthtime", None)
-        if seconds is None:
-            return None
-        birth = int(seconds * 1_000_000_000)
-    return [int(info.st_ino), int(birth)]
+    """``env_ownership.directory_identity`` of *path*, on the installation folder's volume."""
+    return env_ownership.directory_identity(path, VENV_DIR.parent)
 
 
 def _file_identity(path) -> Optional[list]:
@@ -1104,24 +1089,7 @@ def _file_identity(path) -> Optional[list]:
     return [int(info.st_ino), int(info.st_size), int(info.st_mtime_ns)]
 
 
-def _filesystem_name(path) -> Optional[str]:
-    """Windows: the file system of the volume *path* is on ("NTFS", "ReFS", "exFAT", ...), or None when it cannot be
-    told. Two kernel32 calls, no process."""
-    if not IS_WINDOWS:
-        return None
-    try:
-        import ctypes
-
-        kernel32 = ctypes.windll.kernel32
-        volume = ctypes.create_unicode_buffer(1024)
-        if not kernel32.GetVolumePathNameW(str(path), volume, len(volume)):
-            return None
-        name = ctypes.create_unicode_buffer(261)
-        if not kernel32.GetVolumeInformationW(volume.value, None, 0, None, None, None, name, len(name)):
-            return None
-        return name.value or None
-    except Exception:  # noqa: BLE001 - not knowing is "cannot be told"
-        return None
+_filesystem_name = env_ownership.filesystem_name
 
 
 def identity_problem() -> str:
@@ -1138,23 +1106,6 @@ def identity_problem() -> str:
     if name in IDENTITY_FILESYSTEMS:
         return ""
     return IDENTITY_UNAVAILABLE_DETAIL.format(name or "unknown")
-
-
-class _Duplicate(ValueError):
-    pass
-
-
-def _strict_pairs(pairs) -> dict:
-    seen: dict = {}
-    for key, value in pairs:
-        if key in seen:
-            raise _Duplicate(f"duplicate key {key!r}")
-        seen[key] = value
-    return seen
-
-
-def _refuse_constant(name):
-    raise ValueError(f"{name} is not a number")
 
 
 def _ids_ok(value, length: int) -> bool:
@@ -1213,31 +1164,11 @@ def _record_problem(data) -> str:
     return ""
 
 
-def _record_link(path: Path) -> Optional[Path]:
-    """The first of the record's two folders (``files``, ``runtime-data``) or the record itself that is a link, or None.
-    The installation folder above them is trusted, as everywhere (``venv_layout.unsafe_component``)."""
-    for part in (path.parent.parent, path.parent, path):
-        if venv_layout.is_link(part):
-            return part
-    return None
-
-
 def _read_record() -> tuple[Optional[dict], str]:
     """The record as written, or why it cannot be trusted; ``(None, "")`` when there is none."""
-    path = Path(OWNERSHIP_FILE)
-    linked = _record_link(path)
-    if linked is not None:
-        return None, f"{linked} is a link"
-    try:
-        if not os.path.lexists(path):
-            return None, ""
-        info = os.lstat(path)
-        if not stat.S_ISREG(info.st_mode) or info.st_size > _OWNERSHIP_MAX_BYTES:
-            return None, "it is not a small file"
-        data = json.loads(path.read_bytes().decode("utf-8"), object_pairs_hook=_strict_pairs,
-                          parse_constant=_refuse_constant)
-    except (OSError, ValueError, UnicodeDecodeError, RecursionError) as exc:  # RecursionError: nested deeper than json reads
-        return None, f"it cannot be read ({exc.__class__.__name__})"
+    data, problem = env_ownership.read_record(Path(OWNERSHIP_FILE), _RECORD_FOLDERS)
+    if problem or data is None:
+        return None, problem
     problem = _record_problem(data)
     return (None, problem) if problem else (data, "")
 
@@ -1259,47 +1190,14 @@ def ownership_record() -> tuple[Optional[dict], str]:
 
 
 def _write_record(environment: Optional[dict], pending: Optional[dict]) -> None:
-    """Replace the record atomically: a new temporary file beside it, flushed, then one rename. Raises ``OSError``; on
-    any failure the previous record is still the one in place. Neither the file nor its folders may be links: each folder
-    is judged before it is made (one at a time, so none is ever made through a link) and all are judged again just
-    before the rename that publishes the record."""
-    path = Path(OWNERSHIP_FILE)
-    folder = path.parent
-    for part in (folder.parent, folder):
-        if venv_layout.is_link(part):
-            raise OSError(f"{part} is a link")
-        if not os.path.lexists(part):
-            try:
-                os.mkdir(part)
-            except FileExistsError:
-                pass
-        if venv_layout.is_link(part) or not part.is_dir():
-            raise OSError(f"{part} is a link or not a folder")
-    linked = _record_link(path)
-    if linked is not None:
-        raise OSError(f"{linked} is a link")
+    """Replace the record atomically, never through a link (``env_ownership.write_record``), refusing an incoherent
+    one. Raises ``OSError``; on any failure the previous record is still the one in place."""
     data = {"schema": OWNERSHIP_SCHEMA, "role": OWNERSHIP_ROLE, "root": str(VENV_DIR.parent), "name": VENV_DIR.name,
             "environment": environment, "pending": pending, "written_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
     problem = _record_problem(data)
     if problem:
         raise OSError(f"refusing to write an incoherent ownership record: {problem}")
-    temporary = folder / f".{path.name}.{os.getpid()}-{os.urandom(4).hex()}.tmp"
-    try:
-        with open(temporary, "x", encoding="utf-8") as handle:
-            json.dump(data, handle, indent=2)
-            handle.flush()
-            os.fsync(handle.fileno())
-        linked = _record_link(path)
-        if linked is not None:
-            raise OSError(f"{linked} became a link while the record was written; it was not published")
-        os.replace(temporary, path)
-    finally:
-        # nothing is deleted through a link: a temporary file left behind a folder swapped for one stays where it is
-        if _record_link(path) is None and os.path.lexists(temporary):
-            try:
-                os.unlink(temporary)
-            except OSError:
-                pass
+    env_ownership.write_record(Path(OWNERSHIP_FILE), data, _RECORD_FOLDERS)
 
 
 def _entry(identity: list, *, interpreter: Optional[list] = None, reserved: Optional[str] = None) -> dict:
@@ -1363,12 +1261,6 @@ def ownership_problem(venv_dir: Optional[Path] = None) -> str:
     if record is None or _role_at(venv_dir, record) is None:
         return UNRECORDED_ENVIRONMENT_DETAIL
     return ""
-
-
-def environment_unowned(venv_dir: Optional[Path] = None) -> bool:
-    """True when something is at *venv_dir* (default ``.venv``) that this copy cannot show it made
-    (:func:`ownership_problem`)."""
-    return bool(ownership_problem(venv_dir))
 
 
 def compatibility_problem() -> str:
@@ -1473,6 +1365,9 @@ def _obstruction_problem() -> str:
         return problem
     pending = record["pending"] if record else None
     if pending is not None:
+        for place in (_venv_aside_path(), _venv_discard_path()):
+            if os.path.lexists(place) and venv_layout.holds_environments(place):
+                return PROTECTED_ASIDE_DETAIL.format(place.name)
         return UNFINISHED_DETAIL
     for place in (_venv_aside_path(), _venv_discard_path()):
         if os.path.lexists(place):
@@ -1642,29 +1537,6 @@ def assess_venv_health(*, require_tk: bool = True,
             "The environment's Python cannot run. It has to be rebuilt.")
 
     version, has_ssl, has_tk = caps["version"], caps["ssl"], caps["tk"]
-
-    # v0.9.0 P02-B-R1, P02-B-R2: interpreter_problem() above refuses, before anything runs, every environment the next
-    # two branches describe (its ``home`` must be exactly this copy's managed Python), so they are no longer reached.
-    # Their removal is left to a later cleanup (Handoff), not done in this bounded correction.
-    foreign = venv_integrity.foreign_base_python(VENV_DIR, REPO_ROOT)
-    if foreign is not None:
-        # v0.7.0 acceptance D1: a copied app folder still runs on the original's Python (pyvenv.cfg ``home``), so it
-        # breaks when that folder is moved or deleted. Rebuilt on this copy's own Python from its own package store.
-        return VenvHealth(
-            VENV_REPAIRABLE, "foreign-python",
-            f"This environment runs on the Python of another copy of the app ({foreign}). It is rebuilt on this "
-            "copy's own Python (package files already kept in this folder are "
-            "reused, and anything missing is downloaded only if you allow it).",
-            version=version, ssl=has_ssl, tk=has_tk, executes=True)
-
-    mismatch = uv_runner.home_problem(REPO_ROOT, VENV_DIR)
-    if mismatch:
-        # Built by uv, but not on exactly this copy's managed interpreter (a moved or copied folder, a link-recorded
-        # home): rebuilt, never synced in place (uv would recreate it and take any held engine with it).
-        return VenvHealth(
-            VENV_REPAIRABLE, "interpreter-mismatch",
-            f"The environment does not run on the app's own Python ({mismatch}). It is rebuilt.",
-            version=version, ssl=has_ssl, tk=has_tk, executes=True)
 
     if not has_ssl:
         # pip and Edge TTS both need ssl; this is a real failure, not a nuisance.
@@ -1919,6 +1791,8 @@ def _kokoro_interpreter_identity() -> Optional[list]:
 
 def record_kokoro_proof(ok: bool, detail: str, *, after_repair: bool = False) -> None:
     """Remember a completed proof (success or failure) for these pins and this interpreter. Never fatal."""
+    if engine_env.ownership_problem(REPO_ROOT, kokoro_env.KEY):
+        return  # the proof is kept inside the environment: nothing is written into a folder this copy did not make
     try:
         if not kokoro_proof_path().parent.is_dir():
             return  # no Kokoro environment: nothing to vouch for (never creates the folder)
@@ -2386,8 +2260,8 @@ def install_python(log: SetupLog, prefer_tk: bool = True) -> Optional[list[str]]
 #  Setup steps
 # ===========================================================================
 # (v0.9.0 P02-A retired ``venv_creation_cut_short``, the v0.8.x P1A check for a ``python -m venv`` creation cut short
-# before pip was installed: since v0.8.2 Phase 4 ``.venv`` is made by uv only, and an environment uv did not build is
-# never run or replaced -- UNOWNED_ENVIRONMENT.)
+# before pip was installed: since v0.8.2 Phase 4 ``.venv`` is made by uv only, and a folder this copy's record does not
+# name is never run or replaced -- UNOWNED_ENVIRONMENT.)
 
 
 def create_venv(py_argv: list[str], log: SetupLog) -> bool:
@@ -3353,8 +3227,8 @@ def repair_venv(log: SetupLog, *, headless: bool = False) -> tuple[bool, str]:
     :func:`assess_venv_health` says the venv is repairable. It is deliberately
     *not* ``run_setup``, which owns general first-run installation: this
     function locates a base interpreter, replaces the venv, reconciles the
-    Python packages, and stops. It never looks at FFmpeg. (v0.9.0 P02-A: an
-    environment this app's uv did not build, or one that holds anything under
+    Python packages, and stops. It never looks at FFmpeg. (v0.9.0 P02-A, P02-B-R2: a
+    folder this copy's record does not name, or one that holds anything under
     ``engines/``, is never replaced: :func:`replacement_refusal`.)
 
     FFmpeg is not left unrepaired by a repair run, though. ``--repair-venv``
@@ -3466,8 +3340,10 @@ def repair_venv(log: SetupLog, *, headless: bool = False) -> tuple[bool, str]:
                 return False, (f"{failure} The previous environment was put back, and "
                                "this will be retried next time.")
             if txn.aside is not None:
-                return False, (f"{failure} The previous environment could not be put "
-                               "back either — see the log.")
+                return False, (f"{failure} The previous environment could not be put back either. It is kept in "
+                               f"{txn.aside.name} in the app's folder; do not delete it. Close every other program that "
+                               "is using files in the app's folder and start the app again, which tries to put it back. "
+                               + venv_layout.shown("The reason is in the log (files\\runtime-data\\logs)."))
             return False, f"{failure} It will be retried next time."
 
         if txn.commit(log):
@@ -5201,6 +5077,12 @@ def _check_kokoro_engine(notices: list[str]) -> None:
     if state.state == kokoro_env.ABSENT:
         LOG.line("Kokoro voices: not installed (the voice setup offers them; Edge TTS works without them).")
         return
+    if state.state == kokoro_env.REFUSED:
+        # v0.9.0 P02-C: not this copy's own: never repaired, run or changed.
+        LOG.line(f"Kokoro environment: {state.reason}")
+        notices.append(f"The local Kokoro AI voices are unavailable. {state.reason} Edge TTS and the other voices still "
+                       "work.")
+        return
     if state.state != kokoro_env.READY:
         LOG.line(f"Kokoro environment: {state.reason} — making it whole again from the files kept on this computer…")
         rebuilt: dict = {}
@@ -5405,7 +5287,7 @@ def _venv_check() -> int:
 
 #: Repairable reasons whose environment can still carry the app when the repair itself fails. (v0.9.0 P02-B-R2: an
 #: environment this copy made with another pinned uv still runs; "interpreter-ineligible" never does.)
-_LAUNCHABLE_UNREPAIRED = ("foreign-python", "damaged-packages", "repair-requested", "tools-changed")
+_LAUNCHABLE_UNREPAIRED = ("damaged-packages", "repair-requested", "tools-changed")
 
 
 def _running_interpreter_problem() -> str:

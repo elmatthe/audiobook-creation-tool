@@ -46,7 +46,7 @@ from shared import venv_layout as vl
 
 from engine_test_support import (
     SCRIPTS, all_lease_locks_free, held_by_another_process, lease_free, lease_locks, make_engine, make_engine_project,
-    make_managed_python, make_uv_engine, omnivoice_lock_dir, setup_lock_dir,
+    make_managed_python, make_uv_engine, omnivoice_lock_dir, record_engine, setup_lock_dir,
 )
 from test_cleanup_worker import (
     base_python, disposable_copy, exits_immediately, fake_root, make_junction, outcomes_by_id, scheduled, snapshot,
@@ -559,6 +559,7 @@ def test_the_engine_beside_the_environment_is_never_reached_and_stays_in_use(cop
     make_managed_python(root, monkeypatch)
     make_engine_project(root, "omnivoice")
     make_uv_engine(engine_env.env_dir(root, "omnivoice"), root)
+    record_engine(root, "omnivoice")
     engine = region(root, ".venv-engines/")
     assert engine and engine_env.identity_problem(root, "omnivoice") == ""
     assert worker.process_asset("virtual_environment", root).status == "removed" and not os.path.lexists(root / ".venv")

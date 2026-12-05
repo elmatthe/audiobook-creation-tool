@@ -44,15 +44,14 @@ lifecycle then decides, by a fresh plan and health proof, what actually works.
 v0.8.0 Phase 3: OmniVoice (``omnivoice-engine``, ``omnivoice-model``) goes through ``tts.omnivoice_setup`` -- the same
 opener and byte budget, its own locks (``setup.lock`` then OmniVoice's ``inference.lock``, no engine running). Its model
 files may come only from the URLs of the shipped manifest; since v0.8.2 Phase 5B uv installs its locked packages into
-``.venv-engines/omnivoice`` itself. An environment there that uv built and that holds exactly the pinned set is adopted
-after a RECORD check and a proof, never downloaded again; a broken one is rebuilt only under repair consent; an earlier
-version's engine is moved aside once the new one is proved, never deleted.
+``.venv-engines/omnivoice`` itself. This copy's own environment there that holds exactly the pinned set but has no
+current receipt is RECORD-checked and proved, never downloaded again; a broken one is rebuilt only under repair consent.
+v0.9.0 P02-C: a folder at an engine's place that this copy did not make is refused with nothing changed.
 """
 
 from __future__ import annotations
 
 import os
-import sys
 import time
 from pathlib import Path
 from typing import Callable, Iterable, Optional
@@ -424,19 +423,9 @@ class RealAcquirer:
         if problem:
             raise AcquisitionError(f"the Kokoro environment cannot receive its English model: {problem}")
         python = kokoro_env.python(root)
-        base = uv_runner.managed_python(root)
         if ((self.python is not None and not venv_layout.same_path(self.python, python))
-                or venv_layout.unsafe_component(root, python.parent) is not None
-                or venv_layout.unsafe_component(root, base) is not None):
+                or venv_layout.unsafe_component(root, uv_runner.managed_python(root)) is not None):
             raise AcquisitionError("the Kokoro interpreter must belong to this copy's own environment")
-        if venv_layout.is_link(python):
-            # uv uses a regular launcher on Windows and a link to the managed Python on POSIX.
-            try:
-                if sys.platform != "win32" and venv_layout.same_path(python.resolve(strict=True), base.resolve(strict=True)):
-                    return python
-            except (OSError, RuntimeError):
-                pass
-            raise AcquisitionError("the Kokoro interpreter link must lead to this copy's managed Python")
         return python
 
     def _acquire_spacy(self, root: Path, progress, cancel_check) -> None:
@@ -594,12 +583,12 @@ class RealAcquirer:
                 # ready -- is recorded as such, so the next plan offers its repair.
                 if ovs.speaks_against_environment(exc):
                     if engine_unit in wanted:
-                        ovs.record_rejected(str(exc), built=mode != ovs.MODE_ADOPT)
+                        ovs.record_rejected(str(exc))
                     else:
                         ov.reject_ready_engine(str(exc))
                 raise
             if engine_unit in wanted:
-                ovs.record_proved(ov.ORIGIN_ADOPTED if mode == ovs.MODE_ADOPT else ov.ORIGIN_INSTALLED, probe)
+                ovs.record_proved(probe)
                 done.append(engine_unit)
             # (v0.9.0 P02-A retired what followed here: moving an earlier version's OmniVoice engine -- the nested
             # .venv/engines/omnivoice and the sibling .venv-omnivoice -- to set-aside, and emptying the v0.8.0-v0.8.1

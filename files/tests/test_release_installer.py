@@ -303,7 +303,7 @@ def test_every_installer_location_is_inside_the_approved_environment_folders_or_
     assert kokoro_env.env_dir(root) == root / ".venv-engines" / "kokoro"
     assert ov.engine_venv_dir() == root / ".venv-engines" / "omnivoice"  # never engines/ or a new top-level folder
     for folder in (assets.hf_hub_root(), assets.record_dir(), ov.runtime_dir(), ov.cache_root(), ov.tmp_root(),
-                   ov.set_aside_root(), ov.model_dir(), runtime_support.setup_lock_path().parent,
+                   ov.model_dir(), runtime_support.setup_lock_path().parent,
                    proto.exchange_root(root)):
         assert folder.is_relative_to(root / "files"), folder
 

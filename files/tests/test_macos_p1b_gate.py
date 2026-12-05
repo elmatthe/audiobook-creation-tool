@@ -226,10 +226,11 @@ def test_windows_excuses_only_the_dev_work_local_fixture_absence_and_nothing_wid
     assert not any(re.search(rule["pattern"], QWEN3_REASON) for rule in darwin)
     darwin_rules = {rule["id"]: rule for rule in darwin}
     assert "qwen3-windows-only" not in darwin_rules
-    # test_engine_env.py's 19 module skips plus test_runtime_support.py's two named-mutex tests (v0.9.0 P01-C: the
-    # eight Qwen3 reasons went with that engine; the rule was qwen3-windows-only, 27).
+    # test_engine_env.py's 32 module skips plus test_runtime_support.py's two named-mutex tests (v0.9.0 P01-C: the
+    # eight Qwen3 reasons went with that engine; the rule was qwen3-windows-only, 27; v0.9.0 P02-C: the set-aside
+    # tests left and the engine ownership-record tests joined, 21 -> 34).
     stand_ins = darwin_rules["windows-engine-stand-ins-and-named-mutex"]
-    assert stand_ins["max"] == 21 and re.search(stand_ins["pattern"], ENGINE_ENV_REASON)
+    assert stand_ins["max"] == 34 and re.search(stand_ins["pattern"], ENGINE_ENV_REASON)
     assert re.search(stand_ins["pattern"], GUARD_REASON)
     # Revision 51: 8, the whole partition's (the Jack Ryan, A4 listening and sealed e12e owner fixtures joined it)
     assert darwin_rules["local-fixture-absent"]["max"] == 8 and re.search(darwin_rules["local-fixture-absent"]["pattern"], DEV_WORK_REASON)
