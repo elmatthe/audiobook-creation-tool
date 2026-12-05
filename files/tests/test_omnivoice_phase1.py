@@ -1,8 +1,9 @@
 """ACT v0.8.0 Phase 1: the OmniVoice qualification tools (``files/dev-tools/omnivoice_p1*.py``) and their pins.
 
 Offline and model-free: synthetic WAVs, fake folders, the audit hook driven by ``sys.audit`` (no packet is ever sent).
-The one real clone, ``test_real_clone_proof``, runs only with ``ACT_OMNIVOICE_P1_REAL=1`` on a computer where
-``.venv-omnivoice`` and the pinned model are installed; it loads the multi-gigabyte model once.
+The one real clone, ``test_real_clone_proof``, runs nowhere today (v0.9.0 P02-D): its skip is decided when the
+module is imported, where nothing is admitted, so every gate mode and every direct run skips it, and its developer
+tool still names the retired ``.venv-omnivoice`` layout. Native OmniVoice synthesis is owed at plan P03-D, P08 and P09.
 """
 
 from __future__ import annotations
@@ -24,11 +25,12 @@ import pytest
 
 import routine_effects
 
-#: v0.8.2 Phase 1A-1: the one real clone is a real-engine test, never routine. The ambient ACT_OMNIVOICE_P1_REAL opt-in is scrubbed and
-#: grants nothing; it is granted only to a gate full run (routine_effects.admitted, v0.9.0 P01-A), and routine plans list it as an obligation.
+#: v0.8.2 Phase 1A-1: the one real clone is a real-engine test, never routine, and routine plans list it as an obligation.
+#: The ambient ACT_OMNIVOICE_P1_REAL opt-in is scrubbed and grants nothing. v0.9.0 P02-D: the skipif below is evaluated at
+#: import, before any test node exists, so a full run's grant never reaches it (full run 2026-12-04 86f5 recorded the skip).
 ACT_EFFECTS = {"test_real_clone_proof": ("real-engine",)}
-REAL_CLONE_REASON = ("loads the multi-gigabyte model: a real-engine test, never routine; it runs only in a gate full run "
-                     "(ACT_OMNIVOICE_P1_REAL alone grants nothing)")
+REAL_CLONE_REASON = ("loads the multi-gigabyte model: a real-engine test, never routine; skipped at collection, so no gate "
+                     "mode runs it (ACT_OMNIVOICE_P1_REAL grants nothing)")
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEV_TOOLS = REPO_ROOT / "files" / "dev-tools"

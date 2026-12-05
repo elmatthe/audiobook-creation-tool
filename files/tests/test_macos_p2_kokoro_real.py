@@ -1,8 +1,8 @@
 """v0.8.x P2 -- Kokoro-82M on macOS, for real: the model in the local-engine worker (plan 11.2.1, 11.2.3, 12.B).
 
-Opt-in: ``ACT_KOKORO_P2_REAL=1`` on a Mac where Kokoro is installed in this checkout (the pinned model, its nine voices
-and spaCy's English model, each verified by ``tts.model_assets``); the routine gate never sets it, and an opted-in run
-without the files FAILS rather than skips. Every Cancel here interrupts real inference -- never a sleeping stand-in.
+These need a Mac where Kokoro is installed in this checkout (the pinned model, its nine voices and spaCy's English
+model, each verified by ``tts.model_assets``). v0.9.0 P02-D: no run executes them today (the skip below is decided at
+collection; ``ACT_KOKORO_P2_REAL`` grants nothing). Every Cancel here interrupts real inference -- never a sleeping stand-in.
 
 * E-B1 (in the worker): the model loads on the CPU in float32, offline, from the verified files, with the pinned
   packages; eSpeak NG's data path is reported (MAC-035).
@@ -36,8 +36,10 @@ import pytest
 import routine_effects
 
 NATIVE_P2 = "native macOS only (P2): the local-engine worker, POSIX containment and real Kokoro"
-OPT_IN = ("loads the Kokoro model: a real-engine test, never routine; it runs only in a gate full run "
-          "(ACT_KOKORO_P2_REAL alone grants nothing)")
+# v0.9.0 P02-D: the module-level skipif below is evaluated at import, before any test node exists, so no gate mode runs
+# these tests today. Native Kokoro synthesis is owed at plan P03-D, P08 and P09.
+OPT_IN = ("loads the Kokoro model: a real-engine test, never routine; skipped at collection, so no gate mode runs it "
+          "(ACT_KOKORO_P2_REAL grants nothing)")
 pytestmark = [pytest.mark.skipif(sys.platform != "darwin", reason=NATIVE_P2),
               pytest.mark.skipif(not routine_effects.admitted("real-engine"), reason=OPT_IN)]
 #: v0.8.2 Phase 1A-1: every test here loads and interrupts the real Kokoro model (helpers/effects.py).

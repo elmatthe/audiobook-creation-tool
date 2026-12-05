@@ -82,6 +82,12 @@ process of this checkout (gate stage or direct run):
   `ACT_MAC_FFMPEG` are removed.
 - **In-process refusals** (one audit hook): a non-loopback network connection or lookup, a model library reading a weight
   file outside the session's basetemp, resolving a native input function outside the gate's input adapter, `os.startfile`.
+- **Two real-engine skips are unreachable (v0.9.0 P02-D).** `test_omnivoice_phase1.py::test_real_clone_proof` and the 12
+  tests of `test_macos_p2_kokoro_real.py` decide their skip at collection, where nothing is admitted, so no mode executes
+  them, a full run included. Their skip is evidence of nothing; native synthesis is owed at plan P03-D, P08 and P09.
+- **Missing historical evidence is not excused on Windows.** `test_r3_privacy.py`'s sealed `e12e` run is no longer in
+  `outputs/`; a Windows full run records its skip as unexpected (`skips` FAIL). It is never recreated. Its disposition
+  is owner decision D-90-6 (plan section 15).
 - **Declared boundaries.** A test calls `routine_effects.require(effect, ...)` immediately before real heavyweight work;
   `admitted()` is False everywhere except inside a test of a full run's pytest stage whose own module declares that effect
   for it in `ACT_EFFECTS` (v0.9.0 P01-A: `verify.py` sets `ACT_VERIFY_GRANTED_EFFECTS` on that stage alone and scrubs it

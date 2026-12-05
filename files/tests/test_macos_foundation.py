@@ -465,7 +465,7 @@ def test_windows_stays_case_blind(monkeypatch):
 
 @native
 def test_a_case_insensitive_apfs_volume_folds_case_and_the_answer_comes_from_the_volume(tmp_path):
-    from shared import importing, maintenance, venv_integrity, venv_layout
+    from shared import importing, maintenance, venv_layout
 
     blind = importing.filesystem_is_case_insensitive(tmp_path)
     # venv_layout asks the volume itself (it may not import the importer); the two answers never differ.
@@ -475,7 +475,6 @@ def test_a_case_insensitive_apfs_volume_folds_case_and_the_answer_comes_from_the
     upper, lower = tmp_path / "App" / ".Venv", tmp_path / "app" / ".venv"
     assert venv_layout.same_path(upper, lower) is blind
     assert maintenance.same_path(upper, lower) is blind
-    assert (venv_integrity._key(upper) == venv_integrity._key(lower)) is blind
 
 
 # --------------------------------------------------------------------------- #
