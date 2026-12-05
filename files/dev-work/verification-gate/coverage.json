@@ -25716,7 +25716,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_uv_provisioning.py::test_other_reasons_go_straight_to_the_rebuild[interpreter-mismatch]"
+            "test": "files/tests/test_uv_provisioning.py::test_other_reasons_go_straight_to_the_rebuild[interpreter-ineligible]"
           },
           {
             "kind": "behavior",
