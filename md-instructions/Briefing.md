@@ -20,7 +20,7 @@ setup/launch file and use one window. No terminal, no console flashes, no manual
 **v0.8.2** (published 2026-12-02, Windows and macOS ZIPs; tag `v0.8.2` at `7f7ffc9`, archives built from `2aadeaa`; merged into `master`).
 **v0.9.0 is in progress on branch `0.9.0`** (P00 planning and P01-A verification diet done 2026-12-02; P01-B moved Qwen3's shared infrastructure into engine-neutral
 modules 2026-12-03, no behaviour change; **P01-C removed Qwen3-TTS completely 2026-12-03 and P01-D Chatterbox Turbo 2026-12-04;
-P01-E, 2026-12-04, consolidated the three remaining engines, completing P01 (QUALIFIED PASS on review); P02-A, 2026-12-04, retired cross-version migration (QUALIFIED PASS on review); P02-B, 2026-12-04, retired mandatory offline-first installation gating (awaiting review); P02 paused 2026-12-04 for two corrective checkpoints, FIX-MP3-01 (MP3 length checks; no defect in real outputs) and P02-B-R1 (installation ownership made specific to this copy), both done; P02-B-R1's review findings A-K corrected by P02-B-R2 (2026-12-05: one external ownership record by directory identity; both launchers on the app's own exact managed Python); qualified natively on macOS and Windows the same day; P02-B accepted with qualifications, FIX-MP3-01 and P02-B-R2 accepted; P02-C, 2026-12-05, simplified current-version repair: a voice engine's folder is the app's only by its ownership record (`files/runtime-data/<engine>/environment.json`), anything else there is preserved and refused (awaiting review)**; see §11): this Briefing describes the branch's code
+P01-E, 2026-12-04, consolidated the three remaining engines, completing P01 (QUALIFIED PASS on review); P02-A, 2026-12-04, retired cross-version migration (QUALIFIED PASS on review); P02-B, 2026-12-04, retired mandatory offline-first installation gating (awaiting review); P02 paused 2026-12-04 for two corrective checkpoints, FIX-MP3-01 (MP3 length checks; no defect in real outputs) and P02-B-R1 (installation ownership made specific to this copy), both done; P02-B-R1's review findings A-K corrected by P02-B-R2 (2026-12-05: one external ownership record by directory identity; both launchers on the app's own exact managed Python); qualified natively on macOS and Windows the same day; P02-B accepted with qualifications, FIX-MP3-01 and P02-B-R2 accepted; P02-C, 2026-12-05, simplified current-version repair: a voice engine's folder is the app's only by its ownership record (`files/runtime-data/<engine>/environment.json`), anything else there is preserved and refused (accepted with qualifications); P02-D, 2026-12-05, closed the installation phase (awaiting review)**; see §11): this Briefing describes the branch's code
 where a checkpoint has landed (the engine roster, §§3-6) and otherwise the v0.8.2 code, which is the v0.9.0 baseline. The source is GPL-3.0; it credits epub2tts-edge, edge-tts and Kokoro-82M.
 
 Owner ground rules: every dependency exactly pinned; the repository root stays minimal; Tkinter/ttk is the only GUI toolkit; commits carry no AI
@@ -80,7 +80,7 @@ scripts/        all program code (the single import root): launcher.py, shared/,
                 artwork/; since v0.8.2 Phase 6 each pyproject.toml + uv.lock is the only package list
 md-instructions/  exactly five permanent documents (below)
 files/
-  plans/                    active implementation plans (current: Developer-Experience-Upgrade.md)
+  plans/                    implementation plans (current: ACT-v0.9.0-Architecture-and-Codebase-Simplification.md)
   release-history/          durable release qualification records
   tests/                    the test suite (never shipped)
   dev-work/                 local development workspace: verification-gate/ (verify.py, GATE.md, coverage.json), feature-map/
@@ -98,6 +98,15 @@ files/
 
 ## 5. Runtime, setup, launch and repair (Implemented)
 
+**v0.9.0 installation behaviour (branch `0.9.0`, P02 closed 2026-12-05, awaiting review):**
+- A fresh installation. Nothing is adopted or migrated from an earlier version or another folder.
+- An environment is this copy's only when its ownership record names that very folder: `files/runtime-data/base-environment.json`
+  for `.venv`, `files/runtime-data/<engine>/environment.json` for each engine.
+- An unknown, foreign, moved or copied environment folder is preserved and refused; nothing deletes or moves it automatically.
+- The base and each engine are installed and repaired independently, to the current version only.
+- An install or repair may need the internet; the app asks first and downloads nothing without that consent.
+- A healthy installation launches offline. Installed local voices (Kokoro, OmniVoice) work offline; Edge needs the internet.
+
 - **Entry.** `Setup_and_Run-audiobook-creation-tool.bat/.command` runs a fast health check (about 150 ms) and launches the GUI; an unhealthy
   environment goes to repair. Windows launches on the venv's `python.exe` with a hidden console; `pythonw.exe` is never started because Smart App
   Control blocks it (Decisions 2026-11-18).
@@ -113,7 +122,8 @@ files/
   trial: first-run setup's Begin is the consent, a repair asks before it changes anything and a No changes nothing; a healthy launch
   never syncs or downloads), link mode copy on Windows and clone on macOS, bytecode at install. The receipt `.venv/.act-environment.json`
   is written only after every installed file matches its RECORD and every required module imports. Damaged packages are reinstalled in
-  place; anything uv could only recreate (a moved copy, another interpreter) is rebuilt through the set-aside transaction. **Since
+  place; this app's own environment that uv could only recreate is rebuilt through the set-aside transaction (a moved or copied
+  folder is refused instead, since P02-B-R2). **Since
   v0.9.0 P02-A nothing migrates:** a `.venv` uv did not build (pip or `venv`: an earlier version's, or someone else's) is
   `unowned-environment` and one holding anything under `engines/` is never replaced; the repair and first-run setup refuse with
   nothing changed and say this version is installed in a new, empty folder (`bootstrap.replacement_refusal`). Nothing is carried
@@ -156,14 +166,15 @@ files/
   Chatterbox packages still inside an earlier base `.venv` go with that environment when it is rebuilt.
 - **Engine environments (v0.8.2 Phases 5A and 5B).** OmniVoice is installed by uv into `.venv-engines/omnivoice` (`uv venv`
   on the managed CPython, then `uv sync --locked --no-dev --no-cache --compile-bytecode` of `scripts/tts/engines/omnivoice/`, no package
-  cache kept) through `scripts/shared/engine_env.py` (identity, RECORD check, receipt, retirement); Qwen3 was too, until v0.9.0 P01-C
+  cache kept) through `scripts/shared/engine_env.py` (ownership record, identity, RECORD check, receipt); Qwen3 was too, until v0.9.0 P01-C
   removed it. OmniVoice: the v0.8.1 88 Windows packages exactly (torch
   2.8.0+cu128 from the same index, CUDA float16) and, on an Apple Silicon Mac, its 86 PyPI packages (torch 2.8.0, MPS or CPU float32);
   `omnivoice_manifest.json` pins only the model and its licences. Each engine is the one in use only once its install record is written,
   last, after a RECORD check and the worker's proof. Since v0.9.0 P02-A an earlier version's engine (OmniVoice's nested
   `.venv/engines/omnivoice` or sibling `.venv-omnivoice`, every Qwen3 place, Chatterbox's) and its receipts are never used,
-  adopted, moved or deleted; a foreign or broken environment at an engine's own place is still set aside whole under
-  `files/runtime-data/<engine>/set-aside/` by its repair (P02-C decides that policy). A base repair never
+  adopted, moved or deleted. **Since v0.9.0 P02-C** an engine's own place is used only when its ownership record names that very
+  folder; anything else there is left exactly as it is and refused (nothing is set aside), and this copy's own damaged
+  environment is repaired in place or made again. A base repair never
   touches `.venv-engines`; an install and a repair still refuse each other through the common setup lock,
   `files/runtime-data/locks/setup.lock` since v0.9.0 P01-E (one definition, `engine_lease.setup_lock_dir`, every holder resolves it;
   `files/runtime-data/qwen3/setup.lock` until then, an earlier version's file left untouched and no longer taken).
@@ -283,8 +294,9 @@ that one engine policy, refused every identity that is not a registered voice an
 decision D-90-2, Remove Earlier-Version Files… -- reviewed: QUALIFIED PASS; P02-B, 2026-12-04, retired mandatory offline-first
 installation gating and closed the review's unknown-folder finding; then two corrective checkpoints, FIX-MP3-01 (MP3 length
 checks, the timestamp sheet's carry; the owner's real outputs were correct) and P02-B-R1 (installation ownership specific to this
-copy, restore-side ownership, the Windows launcher's order; macOS launcher open) -- all three awaiting review; P02-C only after
-it).** The active plan is
+copy, restore-side ownership, the Windows launcher's order; macOS launcher open), whose findings P02-B-R2 corrected; P02-B accepted
+with qualifications, FIX-MP3-01 and P02-B-R2 accepted; P02-C accepted with qualifications; P02-D, 2026-12-05, closed the
+installation phase -- awaiting review; P03-A only after P02-D and P02 are accepted).** The active plan is
 `files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md` (Decisions, 2026-12-02 "v0.9.0 approved direction"). A
 structural refactor and simplification, not a feature release: Chatterbox Turbo and Qwen3-TTS removed (both platforms then offer Edge,
 Kokoro and OmniVoice, 20 voices); the six tools and the v0.8.2 user experience kept; **fresh installation only** (no migration from

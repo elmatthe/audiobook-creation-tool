@@ -31,6 +31,12 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P02-D installation phase closeout (2026-12-05).** Decisions: 2026-12-05 "v0.9.0 P02-D".
+
+**Fixed**
+- On the smallest window, the message about a voice engine folder the app did not make no longer pushes Start, Pause,
+  Cancel and the output controls off screen. The message is shorter; what happens to the folder is unchanged.
+
 **P02-C current-version setup and repair (2026-12-05).** Decisions: 2026-12-05 "v0.9.0 P02-C unknown engine folders".
 
 **Changed**

@@ -93,6 +93,10 @@ publish, identity checks, first-run ordering, recovery of recorded folders only;
 `_discard_recorded`), `ACT.SETUP.LAUNCH` (the exact managed Python, cmd link checks, stage 0's link refusal) and
 `ACT.SETUP.MACOS-LAUNCH` (the `.command` never runs `.venv/bin/python`). 77 required test ids added, 4 renamed.
 
+**v0.9.0 P02-D (2026-12-05):** no feature added or removed (269). Installation phase closeout: verification data
+corrected (stale darwin skip ids, real-engine skip reasons) and the refused-engine-folder message shortened so the TTS
+controls stay on screen.
+
 ## Detailed maps
 
 | Map | Covers |

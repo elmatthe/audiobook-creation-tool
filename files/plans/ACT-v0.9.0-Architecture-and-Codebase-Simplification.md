@@ -2,9 +2,9 @@
 
 Status: **P00, P01 (QUALIFIED PASS on review; its full gate stays a recorded FAIL) and P02-A (reviewed: QUALIFIED PASS)
 complete. P02-B independently ACCEPTED WITH QUALIFICATIONS, FIX-MP3-01 and P02-B-R2 accepted, both native base
-environment lifecycles qualified (as recorded in the P02-C assignment, 2026-12-05). P02-C (current-version setup and
-targeted repair; unknown engine folders preserved and refused) complete and awaits review (16.25).** Next: STOP for
-review (16.26); P02-D has not started.
+environment lifecycles qualified (as recorded in the P02-C assignment, 2026-12-05); P02-C accepted with qualifications
+(as recorded in the P02-D assignment, 2026-12-05). P02-D (installation phase closeout) done 2026-12-05 and awaits review
+(16.27).** Next: P03-A, only after an independent review accepts P02-D and P02 (16.28).
 
 | | |
 |---|---|
@@ -497,6 +497,9 @@ the import/engine proof; current-version interruption recovery (`VenvReplacement
 under `env/`); engine runtime-use locks; healthy installs launch offline; installed environments are **not** assumed
 portable when their location or interpreter home changes (the existing foreign-base-Python check and repair route stay).
 
+*Superseded by P02-B-R2 and P02-C (16.19, 16.25): an environment is this copy's only when its ownership record names that
+very folder. A moved or copied app folder is refused, not repaired. P03 carries that rule to the `env/` paths.*
+
 ### 8.2 What P02 retires and what stays
 
 | Retire (P02) | Keep |
@@ -713,7 +716,7 @@ inventory, E this plan and the permanent documents.
 - **P02-C Simplify current-version setup and targeted repair** (DONE 2026-12-05: 16.25): base repair, Kokoro repair, OmniVoice repair, interrupted
   repair recovery; foreign/unknown folder handling at an environment path (never delete unknown data).
 - **P02-D Retire obsolete tests and requirements** for the removed paths; amend `AGENTS.md` §10 wording if approved
-  (D-90-5).
+  (D-90-5). (DONE 2026-12-05: 16.27; D-90-5 not approved, `AGENTS.md` unchanged.)
 
 ### P03 — Environment consolidation
 
@@ -791,6 +794,11 @@ A VERSION 0.9.0 (code, `env/pyproject.toml`, config); B deterministic Windows/ma
 allowlist (`src/act`, `env` manifests and locks, `files/config/config.toml`, the platform launcher, README, LICENSE) and
 archive integrity; C fresh-install acceptance from the final extracted ZIPs on both platforms; D README, Changelog,
 release notes, final review; E integration into `master`, tag and publication only with separate owner authorization.
+
+README work recorded by P02-D for P09 D (the body still describes v0.8.2): "Do not move an app folder…" (a v0.9.0 copy
+that was moved or copied is refused, not repaired; Qwen3 is gone), the update path that extracts over a v0.8.1 or later
+copy (v0.9.0 is installed in a new, empty folder), the Remove Earlier-Version Files… entry (removed), the retired engines'
+rows and the v0.8.2 download names.
 
 ### 12.1 Checkpoint dependencies
 
@@ -892,7 +900,8 @@ baseline (`files/dev-work/v0.9.0-baseline/`) on the same machine and the same wo
 | D-90-2 | Preferences & Data "Remove Earlier-Version Files…" exists only for migration. Remove the control with migration? | Remove (consistent with fresh install; a visible but retired-feature change). **APPROVED by the owner 2026-12-04, Option A:** the control and its exclusive implementation removed; existing local files untouched. Done in P02-A (16.11) | P02-A |
 | D-90-3 | The canonical checkout's old `.venv` (14 GB), `.venv-engines/{chatterbox,kokoro}` (4.1 GB), `files/runtime-data/uv`, `uvc` (2.2 GB) and Qwen3 models: delete after `env/` works? | Yes, after P03-D passes, listed with sizes, only with explicit approval | P03-D |
 | D-90-4 | The owner's untracked `scripts/project-status.py`: where should it live when `scripts/` disappears? | `files/dev-tools/project-status.py` (left untracked unless the owner says otherwise) | P04-E |
-| D-90-5 | Amend `AGENTS.md` §10 ("…install, repair and migration mechanisms and its offline repair cache") to the v0.9.0 policy | Approve a one-line amendment. **Recorded 2026-12-04 (P02-A) and scheduled for P02-D;** `AGENTS.md` not amended | P02-D |
+| D-90-5 | Amend `AGENTS.md` §10 ("…install, repair and migration mechanisms and its offline repair cache") to the v0.9.0 policy | Approve a one-line amendment. **Recorded 2026-12-04 (P02-A) and scheduled for P02-D. PENDING after P02-D:** submitting that assignment was not approval, so `AGENTS.md` is unchanged. Proposed sentence (P02-D assignment): "Use the application's own supported installation and current-version repair mechanisms, preserve useful package and model caches, and obtain the required consent before downloads or other resource-changing operations." | Owner |
+| D-90-6 | `test_r3_privacy.py::test_r3_a_sealed_historical_run_still_reads_back_and_its_own_identity_is_current` reads a sealed v0.8.2 run folder that no longer exists, so it skips; on Windows no rule excuses that skip and a full gate fails on it. Retire the test, or keep it failing the gate? | Retire that one test: it checks the integrity of historical evidence only, and the reading and identity mechanisms keep synthetic tests. Never recreate the folder. Opened by P02-D; nothing retired | Owner, before the next full gate |
 
 Still pending from v0.8.2 (unchanged by P00): D-2 external scratch, D-3 ACL-locked folders, D-4 the owner's
 uncommitted plan/release-history archiving (the current owner-local deletions and `files/plans/archived-plans/` are D-4's
@@ -900,7 +909,7 @@ work and are never absorbed into an agent commit).
 
 ---
 
-## 16. P01-A to P02-B outcomes and next action — P02-C
+## 16. Checkpoint outcomes (P01-A to P02-D) and next action
 
 ### 16.1 P01-A outcome (DONE 2026-12-02, HOME-PC, Claude Code)
 
@@ -2004,3 +2013,66 @@ folders under `files/runtime-data` are left where they are.
 
 STOP for the planning/review agent's review of P02-C. P02-D (obsolete tests and requirements for the removed paths, the
 two stale darwin skip-rule ids, D-90-5) does not start before it. D-90-3 stays deferred to P03.
+
+### 16.27 P02-D outcome — installation phase closeout (DONE 2026-12-05, HOME-PC, Claude Code)
+
+Agent-run, not independently reviewed. Recommended: P02-D **QUALIFIED PASS**; P02 **QUALIFIED PASS**. Starting commit
+`1279777`; commits `178a0c2` (verification data), `bc9f9eb` (one layout defect) and a documents commit.
+
+**Retirement.** No installation test or requirement was retired: P02-A to P02-C had already rewritten the setup tests
+with their own changes, and what still names a removed path is a protection or a "stays retired" guard. One dead
+reference was removed: a macOS-only assertion called `venv_integrity._key`, deleted by P02-C, and would have failed on
+the next Mac run.
+
+**Verification data.**
+- The two stale darwin ids were replaced by the four ids that are collected (P01-C `3c3afc4` split the case); that rule's
+  maximum went 51 to 53.
+- P02-C changed two skip rules only: darwin `windows-filesystem-mechanics` 52 to 51 and
+  `windows-engine-stand-ins-and-named-mutex` 21 to 34. The 34 are all 32 `test_engine_env.py` tests (Windows-shaped
+  fixtures) and 2 named-mutex tests; all collect. The 33 cross-platform tests of `test_engine_ownership.py` are in no
+  darwin rule. `local-fixture-absent` darwin 4 to 8 was v0.8.2 `c5bdef8`, not P02-C.
+- Real-engine verification is **not reachable in any gate mode**: the OmniVoice clone proof and the 12 real-Kokoro macOS
+  tests are decided at collection and skip even in a full run with the real-engine grant (`2026-12-04_180441_full_86f5`).
+  Their reasons, patterns and `GATE.md` now say so. Native synthesis is owed at P03-D, P08 and P09.
+- The sealed e12e test is kept unchanged and not excused on Windows (owner decision D-90-6).
+
+**Application defect (introduced by P02-C, fixed in `bc9f9eb`).** At the 920x600 minimum, the refused-engine-folder text
+in the TTS status line pushed Start, Pause, Resume, Cancel, Retry and the output controls off screen (all four messages
+for Kokoro, three for OmniVoice). The messages are shorter; 8 test cases hold them on screen (7 failed before the fix).
+Policy and behaviour are unchanged.
+
+**Installation behaviour closed by P02** (assertions retained): fresh installation; no adoption or migration; unknown
+environment folders preserved and refused; ownership records for the base and each engine; each environment repaired
+independently to the current version; consent before an install or repair that may need the internet; a healthy install
+launches offline; no download without consent; no automatic deletion or moving of unknown folders.
+
+**Verification.**
+- Collection 15,732. `inventory.py check` 0 problems, 269 features.
+- Gate focused, all 32 `ACT.SETUP.*` and `ACT.TTS.SETUP.*` features: `2026-12-05_145837_focused_f63c` on `178a0c2`
+  **FAIL** (2,930 passed, 220 skipped, 1 failed: the defect above); `2026-12-05_151204_focused_3441` on `bc9f9eb`
+  **PASS** (2,939 passed, 220 skipped, 838 scope items).
+- Whole retained suite, direct pytest with no effect granted, on `bc9f9eb`: 15,100 passed, 630 skipped, 0 failed, 2
+  real-window `test_root_lifetime.py` arms deselected. Judged afterwards against the Windows skip policy, 628 skips are
+  within their rules and **2 are not**: the e12e test (D-90-6) and
+  `test_the_verbalizer_agrees_with_num2words_where_installed` (`num2words` is not installed here; not installed without
+  permission). A Windows full gate in this checkout would fail on them.
+- The documents commit's quick gate run is recorded below.
+
+**Evidence kinds.** Native Windows: the runs above. Simulated: darwin skip-rule matching was judged on Windows. Source
+inspection: skip-rule history, real-engine reachability. Native macOS: none.
+
+**Not run / owed.** Full gate (it drives the real mouse and keyboard through 56 journeys on the owner's desktop, against a
+checkout whose `.venv` is refused); journeys; MP3/M4B workloads; real package installs, model downloads and synthesis;
+the refusal text in a real app launch; native macOS, carrying to P03-D the corrected record-folder test, the Windows-only
+open-handle rule and the engine ownership paths (the link cases for engine record folders are Windows-only).
+
+**Performance.** Not measured. The warm-startup cost from P02-B-R2 (about 60 ms) and P02-C's unmeasured cost stay with
+P03/P05 under 13.3.
+
+**Owner-local.** `.venv` and engine environments, records, models, caches, retired-engine resources, settings, locks,
+`.gitignore`, the archived and deleted documents and untracked files were not touched.
+
+### 16.28 Next action — STOP for review
+
+STOP for the planning/review agent's review of P02-D and of P02 as a whole. If both are accepted, the next assignment is
+**P03-A** (section 12). It is not started.

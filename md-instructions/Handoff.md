@@ -6,6 +6,17 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P02-D (installation phase closeout) DONE — 2026-12-05, Claude Code on HOME-PC, branch `0.9.0`. Recommended
+  QUALIFIED PASS for P02-D and for P02. STOP: awaits the planning/review agent's review; P03-A does not start before
+  both are accepted.** Recorded from the assignment: P02-C accepted with qualifications. Commits `178a0c2`, `bc9f9eb`
+  plus a documents commit. Plan §16.27 (outcome) and §16.28 (next); Decisions 2026-12-05 "v0.9.0 P02-D".
+  - **Changed:** stale verification data corrected; one P02-C layout defect fixed (a refused engine folder's message
+    pushed Start/Pause/Cancel off the smallest window). No installation test retired.
+  - **Verification:** gate focused (32 setup features) `2026-12-05_145837_focused_f63c` FAIL (that defect),
+    `2026-12-05_151204_focused_3441` PASS; whole retained suite 15,100 passed, 630 skipped, 0 failed, 2 real-window arms
+    deselected. Full gate NOT RUN.
+  - **Owner:** D-90-5 (the `AGENTS.md` sentence) and D-90-6 (the sealed e12e test) are pending.
+  - **Next action:** STOP for review (plan §16.28).
 - **v0.9.0 P02-C (current-version setup and targeted repair) DONE — 2026-12-05, Claude Code on HOME-PC, branch
   `0.9.0`. Recommended QUALIFIED PASS. STOP: awaits the planning/review agent's review; P02-D does not start before
   it.** Recorded from the assignment: P02-B accepted with qualifications, FIX-MP3-01 and P02-B-R2 accepted. Commits
@@ -571,12 +582,22 @@ layouts (neither engine's production installer uses it any more: Qwen3 since 5A,
 Status words: **FAIL**, **BLOCKED** (could not run), **NOT RUN**, **PENDING** (owner), **UNVERIFIED**. Agent-reported verification is not independent
 review. Items marked (?) could not be proven closed from the record and are kept on purpose.
 
+**v0.9.0 P02-D (HOME-PC, agent-run, not independently reviewed; plan §16.27)**
+- **A Windows full gate would fail its skip check on 2 skips:** the sealed e12e test (D-90-6) and the `num2words`
+  comparison (not installed here; install only with permission).
+- **No gate mode reaches real-engine verification** (OmniVoice clone proof, 12 macOS real-Kokoro tests): native
+  synthesis is owed at P03-D, P08 and P09.
+- **NOT RUN:** full gate; journeys; real installs, downloads and synthesis; native macOS (carried to P03-D: the
+  corrected record-folder test, the Windows-only open-handle rule, the engine ownership paths).
+- **Carried:** the launch cost of the ownership checks (about 60 ms warm from P02-B-R2, P02-C's unmeasured; P03/P05);
+  ACT72-082 (P03-D, P08, P09); the M4B Converter drift guard (P06-D); README release text (P09, listed in plan §12).
+
 **v0.9.0 P02-C (HOME-PC, agent-run, not independently reviewed; plan §16.25)**
 - **Unrecorded engine environments are now refused**, including HOME-PC's `.venv-engines/kokoro` (untouched; P03 with
   D-90-3) and any a v0.9.0 development build made before this change. The retired `.venv-engines/chatterbox` is not read.
 - **NOT RUN:** real Kokoro/OmniVoice package installs and synthesis; the refusal text seen in the app's windows; native
   macOS for P02-C (new engine-ownership tests never run on a Mac), with the two carried Mac items below; full gate.
-- **For P02-D:** obsolete tests and requirements, the two stale darwin skip-rule ids in `verification.json`, D-90-5.
+- **For P02-D (done 2026-12-05, plan §16.27):** the two stale darwin skip-rule ids are corrected; D-90-5 stays pending.
 
 **v0.9.0 P02-B-R2 native macOS (HOME-MacOS, agent-run, not independently reviewed)**
 - **The Windows-only open-handle id now has its own darwin rule** (`910901d`, owner-authorized); the macOS gate has not
@@ -1256,8 +1277,9 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 
 - **v0.9.0 (plan §15).** **D-90-2 DECIDED 2026-12-04, Option A, and implemented:** Remove Earlier-Version Files… and its exclusive
   implementation removed in P02-A; files an earlier version left are untouched ([Decision](Decisions.md)). **D-90-5**
-  (amend `AGENTS.md` §10's "install, repair and migration mechanisms" wording to the v0.9.0 policy) is recorded and
-  scheduled for P02-D; `AGENTS.md` is not amended yet. **Open:** D-90-1 (native journeys and `m4b-scaling`, before P04),
+  (the `AGENTS.md` §10 sentence about "install, repair and migration mechanisms"; proposed wording in plan §15) is
+  PENDING after P02-D: not approved, `AGENTS.md` unchanged. **D-90-6** (new): retire the one test that reads the missing
+  sealed e12e run (recommended), or leave it failing a Windows full gate's skip check. **Open:** D-90-1 (native journeys and `m4b-scaling`, before P04),
   D-90-3 (the canonical checkout's old environments and models, after P03-D), D-90-4 (`scripts/project-status.py`, P04-E);
   The foreign-folder policy at an engine's own path was decided and implemented in P02-C (refuse). **P02-B-R2:** the canonical
   checkout's `.venv` has no ownership record, so the app launched from it is refused; whether to keep developing with it

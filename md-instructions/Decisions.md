@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-05 — v0.9.0 P02-D installation phase closeout: a refused engine folder's message stays short enough for the smallest window; no gate mode runs the real-engine tests; the missing e12e evidence is neither recreated nor excused.
 - 2026-12-05 — v0.9.0 P02-C unknown engine folders: preserved and refused; an engine environment is this copy's only when its ownership record names that very folder (supersedes setting aside and adoption at an engine's place).
 - 2026-12-05 — v0.9.0 P02-B-R2 native Windows qualification: one Windows-only open-handle test is excused on macOS by its own exact-id, exact-reason darwin rule (owner-authorized); a test that swaps a folder must not hold a file in it open, or Windows refuses the swap and the guard under test is never reached.
 - 2026-12-05 — v0.9.0 P02-B-R2 native macOS qualification: a record field of another type or a record nested too deeply is a malformed record, never an exception; the record's folders are judged before each is made and again before the record is published (never through a link); APFS identity and the real uv transaction qualified natively
@@ -142,6 +143,20 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-05 — v0.9.0 P02-D installation phase closeout: a message in a fixed-height line stays short; real-engine skips are recorded as unreachable; historical evidence is neither recreated nor excused
+
+**Decision.** (1) A refused engine folder's message names the folder, says it is left unchanged and says what to do, and
+must leave the TTS controls on screen at the 920x600 minimum; a test holds each message there. (2) The two real-engine
+tests stay as they are, and the policy and `GATE.md` say that no gate mode runs them; no new route was built. (3) The
+missing sealed e12e run is not recreated and its Windows skip is not excused; whether to retire that test is the owner's
+(D-90-6). (4) `AGENTS.md` §10 keeps its wording until the owner approves D-90-5.
+
+**Why.** The longer P02-C text pushed Start, Pause and Cancel off screen. A skip is not evidence, and an excuse added to
+turn a gate green would hide that.
+
+**Consequences.** Native synthesis is owed at P03-D, P08 and P09. A Windows full gate fails on the e12e and `num2words`
+skips in this checkout. Outcome: plan §16.27. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-05 — v0.9.0 P02-C unknown engine folders: preserve and refuse; an engine environment is this copy's only by its ownership record
 
