@@ -1,26 +1,21 @@
-"""Environments held inside the app's environment: where they may be, and what keeps them safe.
+"""Paths, links and environment identity for the app's environments, and what keeps ``.venv`` safe to replace.
 
-v0.7.0 P04A (plan Revision 2 §5.5); adopted in P04C Stage 2. The app runs in ``.venv``; from v0.7.0 to v0.8.1 voice
-engines ran in second, independent environments held inside it (``.venv/engines/<engine>``: Qwen3-TTS, then OmniVoice
-too), and a copy updated from such a version may still hold one there. This module is the vocabulary the parent's own lifecycle needs so that replacing, restoring or clearing the parent can never
-delete what is held there, strand it in a backup, or run it from a place it was not built.
+v0.7.0 P04A (plan Revision 2 §5.5). The app runs in ``.venv``; every voice engine runs in its own independent
+environment beside it, ``.venv-engines/<engine>`` (v0.8.2 Phase 5B, approved A1). From v0.7.0 to v0.8.1 engines were held
+*inside* the app's environment (``.venv/engines/<engine>``), and the first v0.8.0 builds put OmniVoice in a sibling
+``.venv-omnivoice``. v0.9.0 P02-A retired every recognition of those earlier places: v0.9.0 is installed in a fresh folder,
+and nothing uses, adopts, moves or deletes an earlier version's environment.
 
 The rules it encodes:
 
-* **Anything under ``engines/`` is held.** A folder, a file or a link: only the installer that put it there may
-  decide what it is, so nothing here guesses. A folder that cannot be read counts as holding something.
-* **A child is identified, never assumed.** It must be at its own final path, reached through no link, not see the
-  system's packages, not be built from the parent's interpreter, still be where it was created (``pyvenv.cfg``
-  ``command``), and match a recorded base-interpreter identity. Missing, changed or unrecorded evidence is
-  *unverified*, never healthy. Identity is necessary, not sufficient: the engine's own import probe is still needed.
-* **Qwen3-TTS was removed in v0.9.0 P01-C.** Its three earlier places are still named exactly
-  (:data:`RETIRED_QWEN3_ENVIRONMENTS`), never used, created or removed: anything at the nested one is held like any
-  other engine (the rule above), and OmniVoice's worker keeps apart from all three. P02 retires the earlier layouts.
-* **So are the two OmniVoice locations** (v0.8.0, owner decision 2026-11-13: one ``.venv`` holding three independent
-  environments). ``.venv/engines/omnivoice`` held the OmniVoice engine from v0.8.0 to v0.8.1; since v0.8.2 Phase 5B new
-  installs go to ``.venv-engines/omnivoice`` (outside the parent) and a nested engine is only used until that one is
-  proved (``tts.omnivoice_runtime.venv_dir``); the earlier ``.venv-omnivoice`` beside the parent is never a runtime
-  target -- it is only recognised so that a proved replacement can retire it, kept, to a set-aside folder.
+* **Anything under ``engines/`` is held.** A folder, a file or a link: only an earlier version ever put anything there,
+  so nothing here guesses what it is. A folder that cannot be read counts as holding something. The bootstrap never
+  replaces, restores over or deletes an environment that holds something there (``shared.bootstrap``), and Clear
+  Downloaded Data never removes one (``shared.maintenance``).
+* **An environment is identified, never assumed** (:func:`assess_child`). It must be at its own final path, reached
+  through no link, not see the system's packages, not be built from another environment's interpreter, still be where
+  it was created (``pyvenv.cfg`` ``command``), and match a recorded base-interpreter identity. Missing, changed or
+  unrecorded evidence is *unverified*, never healthy.
 
 Read-only and standard-library only, because the bootstrap (a base interpreter) and the cleanup coordinator (a
 non-venv interpreter) both import it. It removes and renames nothing; the bootstrap owns those transactions.
@@ -37,24 +32,11 @@ from typing import Optional
 
 from tts.engines import registry as _engines
 
-#: The one folder inside a parent environment where an independent child environment may be held.
+#: The folder inside the app's ``.venv`` where v0.7.0 to v0.8.1 held voice engines. Nothing of this version is ever
+#: put there; anything found there is held (:func:`holds_environments`).
 ENGINES_DIRNAME = "engines"
-#: Where earlier versions put the Qwen3-TTS engine, relative to the repository root (v0.9.0 P01-C removed the engine and
-#: its registry entry, so these are literal now): v0.8.2's ``.venv-engines/qwen3``, v0.7.0 P04C-v0.8.1's nested
-#: ``.venv/engines/qwen3`` and the older sibling ``.venv-qwen3``. Never used, created or removed by this version; named
-#: only so that the environments that remain keep apart from them (``tts.omnivoice_setup.foreign_environments``).
-#: Historical compatibility until P02.
-ENGINE_QWEN3 = ".venv-engines/qwen3"
-NESTED_QWEN3 = ".venv/engines/qwen3"
-LEGACY_QWEN3 = ".venv-qwen3"
-RETIRED_QWEN3_ENVIRONMENTS = (ENGINE_QWEN3, NESTED_QWEN3, LEGACY_QWEN3)
-#: The OmniVoice locations, from the engine registry (v0.8.2 Phase 5B). New installs go to ``.venv-engines/omnivoice``
-#: only (uv, approved A1); the nested one (v0.8.0 to v0.8.1) is still used while nothing newer is installed
-#: (``tts.omnivoice_runtime.venv_dir``); the sibling is where the first v0.8.0 development builds put it, and is only
-#: ever retired (moved aside, kept), never used or deleted.
+#: OmniVoice's environment, from the engine registry (v0.8.2 Phase 5B, approved A1): ``.venv-engines/omnivoice``.
 ENGINE_OMNIVOICE = _engines.OMNIVOICE.environment
-LEGACY_OMNIVOICE = _engines.OMNIVOICE.sibling_environment
-NESTED_OMNIVOICE = _engines.OMNIVOICE.nested_environment  # canonical (owner decision 2026-11-13) until Phase 5B
 
 IDENTITY_OK = "identity-ok"
 UNVERIFIED = "unverified"
@@ -277,37 +259,3 @@ def assess_child(env, *, final_path, root, parent=None, recorded_base: Optional[
     if current != recorded_base:
         return ChildAssessment(UNVERIFIED, "the Python it was built from has changed since it was installed")
     return ChildAssessment(IDENTITY_OK, "identity matches; the engine's own import check is still required")
-
-
-# --------------------------------------------------------------------------- #
-# The two locations of each separately installed engine
-# --------------------------------------------------------------------------- #
-@dataclass(frozen=True)
-class EngineLayouts:
-    legacy: Optional[Path]
-    nested: Optional[Path]
-
-    @property
-    def both(self) -> bool:
-        return self.legacy is not None and self.nested is not None
-
-
-def _layouts(repo_root, legacy: str, nested: str) -> EngineLayouts:
-    root = Path(os.path.abspath(str(repo_root)))
-    found = []
-    for relative in (legacy, nested):
-        path = root.joinpath(*relative.split("/"))
-        try:
-            found.append(path if os.path.lexists(path) else None)
-        except OSError:
-            found.append(path)
-    return EngineLayouts(legacy=found[0], nested=found[1])
-
-
-def omnivoice_layouts(repo_root) -> EngineLayouts:
-    """Which of the two exact OmniVoice locations have something at them (anything, even a link or a stray file).
-
-    Two exact names, no search, and presence is not health: when both are present that is a decision to report, not
-    to take. The sibling is never used -- what is at the nested path is the only thing ever judged or run.
-    """
-    return _layouts(repo_root, LEGACY_OMNIVOICE, NESTED_OMNIVOICE)

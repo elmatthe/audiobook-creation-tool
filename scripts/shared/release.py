@@ -137,9 +137,9 @@ CRLF_SUFFIXES = (".bat", ".cmd")
 CRLF_ATTRIBUTE_LINES = ("*.bat text eol=crlf", "*.cmd text eol=crlf")
 
 # What must never be committed under ``scripts/`` for a release: a committed one stops the build. Every Python
-# environment lives at the repository root -- the app's ``.venv``, the engines' ``.venv-engines``, the earlier versions'
-# ``.venv-omnivoice`` (from the engine registry; ``.venv-qwen3`` and every other ``.venv-*`` by the prefix rule below)
-# and the bootstrap's set-aside ``.venv.*`` -- so none
+# environment lives at the repository root -- the app's ``.venv`` and the engines' ``.venv-engines`` (from the engine
+# registry), any earlier version's ``.venv-*`` (by the prefix rule below) and the bootstrap's set-aside ``.venv.*`` --
+# so none
 # is reached by the walk in the first place; they are named here so that a copy force-committed under ``scripts/`` can
 # never package a multi-gigabyte environment by accident.
 EXCLUDED_DIR_NAMES = {*_engines.TABLES.environment_folders, "__pycache__", ".pytest_cache"}

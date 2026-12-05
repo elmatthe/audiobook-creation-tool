@@ -510,7 +510,7 @@ def test_launcher_scripts_are_executable_lf_in_the_index(path):
 
 
 # --------------------------------------------------------------------------- #
-#  An environment whose creation was interrupted is rebuilt (P1A SIMULATED finding)
+#  An environment uv did not build is never run or replaced (v0.9.0 P02-A; it retired the P1A "incomplete" rule)
 # --------------------------------------------------------------------------- #
 def _fake_venv(monkeypatch, tmp_path, *, site: bool, pip: bool):
     venv = tmp_path / ".venv"
@@ -531,11 +531,11 @@ def _fake_venv(monkeypatch, tmp_path, *, site: bool, pip: bool):
     return venv
 
 
-def test_on_a_mac_an_environment_whose_creation_was_cut_short_is_rebuilt(monkeypatch, tmp_path):
-    _fake_venv(monkeypatch, tmp_path, site=True, pip=False)
-    monkeypatch.setattr(bootstrap, "IS_MAC", True)
-    health = bootstrap.assess_venv_health()
-    assert (health.state, health.reason) == (bootstrap.VENV_REPAIRABLE, "incomplete")
+def _pip_built(venv: Path) -> None:
+    """What ``python -m venv`` writes (v0.8.1 and earlier on a Mac): no ``uv`` line."""
+    (venv / "pyvenv.cfg").write_text(
+        f"home = {bootstrap.uv_runner.managed_venv_home(bootstrap.REPO_ROOT)}\nversion = 3.12.15\n"
+        "include-system-site-packages = false\n", encoding="utf-8")
 
 
 def _uv_built(venv: Path) -> None:
@@ -545,38 +545,37 @@ def _uv_built(venv: Path) -> None:
         "version_info = 3.12.15\ninclude-system-site-packages = false\n", encoding="utf-8")
 
 
-def test_a_finished_mac_environment_and_one_without_evidence_are_not_called_incomplete(monkeypatch, tmp_path):
-    venv = _fake_venv(monkeypatch, tmp_path, site=True, pip=True)
-    monkeypatch.setattr(bootstrap, "IS_MAC", True)
-    assert bootstrap.assess_venv_health().reason == "legacy-environment", "pip-built: rebuilt by uv, not 'incomplete'"
-    _uv_built(venv)
-    assert bootstrap.assess_venv_health().state == bootstrap.VENV_HEALTHY
-    assert bootstrap.venv_creation_cut_short(tmp_path / "no-such-venv") is False
+@pytest.mark.parametrize("is_mac", [True, False], ids=["mac", "windows"])
+@pytest.mark.parametrize("pip", [True, False], ids=["pip-installed", "creation-cut-short"])
+def test_an_environment_venv_built_is_unowned_never_incomplete_or_rebuilt(monkeypatch, tmp_path, is_mac, pip):
+    """v0.9.0 P02-A: a ``python -m venv`` environment -- finished, or cut short before pip was installed (the P1A
+    "incomplete" rule, retired with it) -- is not this app's: unowned on both platforms, so it is never run, and its
+    repair refuses to replace it."""
+    venv = _fake_venv(monkeypatch, tmp_path, site=True, pip=pip)
+    monkeypatch.setattr(bootstrap, "IS_MAC", is_mac)
+    _pip_built(venv)
+    health = bootstrap.assess_venv_health()
+    assert (health.state, health.reason) == (bootstrap.VENV_REPAIRABLE, bootstrap.UNOWNED_ENVIRONMENT)
+    assert not health.can_launch and bootstrap.replacement_refusal() == bootstrap.UNOWNED_ENVIRONMENT_DETAIL
+    assert not hasattr(bootstrap, "venv_creation_cut_short")
 
 
-def test_a_uv_environment_has_no_pip_and_is_never_called_incomplete(monkeypatch, tmp_path):
+def test_a_uv_environment_has_no_pip_and_is_healthy(monkeypatch, tmp_path):
     venv = _fake_venv(monkeypatch, tmp_path, site=True, pip=False)
     monkeypatch.setattr(bootstrap, "IS_MAC", True)
     _uv_built(venv)
     assert bootstrap.assess_venv_health().state == bootstrap.VENV_HEALTHY
 
 
-def test_windows_health_does_not_apply_the_mac_rule(monkeypatch, tmp_path):
+@pytest.mark.parametrize("is_mac", [True, False], ids=["mac", "windows"])
+def test_an_environment_without_pyvenv_cfg_is_rebuilt_for_its_missing_home(monkeypatch, tmp_path, is_mac):
+    """No ``pyvenv.cfg`` is no evidence of who built it (an interrupted creation of this app's own can look so): it is
+    not called unowned, and the interpreter check that follows sends it to the ordinary rebuild."""
     _fake_venv(monkeypatch, tmp_path, site=True, pip=False)
-    monkeypatch.setattr(bootstrap, "IS_MAC", False)
-    assert bootstrap.assess_venv_health().reason == "legacy-environment", "rebuilt, for the general reason"
-
-
-@native
-def test_a_real_venv_is_complete_and_the_same_venv_without_pip_is_not(tmp_path):
-    venv = tmp_path / "real-venv"
-    subprocess.run([sys.executable, "-m", "venv", str(venv)], check=True, capture_output=True, timeout=300)
-    assert bootstrap.venv_creation_cut_short(venv) is False
-    import shutil
-
-    for record in (venv / "lib").glob("python3*/site-packages/pip-*.dist-info"):
-        shutil.rmtree(record)
-    assert bootstrap.venv_creation_cut_short(venv) is True
+    monkeypatch.setattr(bootstrap, "IS_MAC", is_mac)
+    health = bootstrap.assess_venv_health()
+    assert (health.state, health.reason) == (bootstrap.VENV_REPAIRABLE, "interpreter-mismatch")
+    assert bootstrap.replacement_refusal() == ""
 
 
 def test_the_macos_download_names_the_app_not_python_and_never_waits_forever(monkeypatch):

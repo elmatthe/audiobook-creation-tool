@@ -2512,8 +2512,8 @@ def test_a_job_run_keeps_the_workers_own_success_on_every_platform(plain_app, mo
 #: ``python -m venv`` makes ``.venv/bin/python`` a symlink only off Windows; Windows' rule is pinned further below.
 POSIX_ONLY = pytest.mark.skipif(os.name == "nt", reason="python -m venv makes interpreter links only off Windows")
 #: Where setup's stage 0 puts a fresh copy's own base CPython, relative to the copy (v0.8.2 Phase 9, finding 9A-03):
-#: the uv-managed folder, ``shared.app_python.managed``. A fresh copy has no ``files/runtime-data/python``
-#: (``APP_PYTHON_PARTS``, the interpreter of v0.8.1 and earlier), so ``proto.app_python`` never resolves there for one.
+#: the uv-managed folder, ``shared.app_python.managed``. ``proto.app_python`` never resolves to the interpreter of v0.8.1
+#: and earlier (``files/runtime-data/python``, retired in v0.9.0 P02-A).
 BASE_HOME = app_python_paths.managed(Path(), "darwin").parent.parent
 BASE = BASE_HOME.as_posix()
 
@@ -2601,7 +2601,10 @@ def request_names(root: Path) -> set:
 def test_the_app_python_location_agrees_with_setup_and_the_integrity_check():
     from shared import bootstrap, venv_integrity
 
-    assert proto.APP_PYTHON_PARTS == venv_integrity.APP_PYTHON_PARTS
+    # v0.9.0 P02-A: the historical place both named (files/runtime-data/python) is gone from both; the one resolver
+    # names the managed interpreter, whatever the copy's .venv says.
+    assert not hasattr(proto, "APP_PYTHON_PARTS") and not hasattr(venv_integrity, "APP_PYTHON_PARTS")
+    assert proto.app_python(Path("ROOT")) == app_python_paths.managed(Path("ROOT"), "darwin")
     assert proto.POSIX_APP_PYTHON == "python%d.%d" % proto.MAIN_PYTHON
     if os.name != "nt":
         assert proto.app_python(bootstrap.FILES_DIR.parent) == bootstrap.APP_PYTHON

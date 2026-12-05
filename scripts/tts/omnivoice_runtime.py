@@ -7,18 +7,14 @@ intact, and what a person should be told when they are not. It imports nothing h
 never downloads, and never raises for a missing asset -- a missing asset is a status with a sentence fit for a
 non-technical user.
 
-**Where the environment is (v0.8.2 Phase 5B, approved A1).** New installs go to ``.venv-engines/omnivoice``
-(:func:`engine_venv_dir`), an independent environment beside the app's ``.venv``, built by uv on this copy's managed
-CPython 3.12.15 from the engine's locked project ``scripts/tts/engines/omnivoice`` (``shared.engine_env`` through
-``shared.uv_runner``; ``tts.omnivoice_setup``). From v0.8.0 to v0.8.1 the engine lived inside the app's ``.venv``, at
-``.venv/engines/omnivoice`` (:func:`nested_venv_dir`, pip-built from the base Python, carried through the parent's
-repairs by ``shared.venv_layout``/``shared.engine_lease``): such an engine keeps working, untouched, until a new one has
-been installed and proved, and is then moved whole to ``files/runtime-data/omnivoice/set-aside/`` (never deleted).
-:func:`venv_dir` names the engine in use. The earlier sibling ``.venv-omnivoice`` (:func:`legacy_venv_dir`) is only
-*recognised* (:func:`assess_legacy`): never a runtime target, never adopted and never moved to a new path -- a Windows
-environment cannot be relocated -- and retired, whole, once a new engine is proved
-(``tts.omnivoice_setup.retire_legacy``). Each place has its own receipt file (:func:`receipt_path`,
-:func:`nested_receipt_path`, :func:`legacy_receipt_path`), so a receipt can never vouch for another place's engine.
+**Where the environment is (v0.8.2 Phase 5B, approved A1).** The engine is installed in ``.venv-engines/omnivoice``
+(:func:`engine_venv_dir`, which :func:`venv_dir` always names), an independent environment beside the app's ``.venv``,
+built by uv on this copy's managed CPython 3.12.15 from the engine's locked project ``scripts/tts/engines/omnivoice``
+(``shared.engine_env`` through ``shared.uv_runner``; ``tts.omnivoice_setup``), with its own receipt
+(:func:`receipt_path`). v0.9.0 P02-A retired every earlier place: the v0.8.0-v0.8.1 engine inside the app's environment
+(``.venv/engines/omnivoice``) and the first builds' sibling ``.venv-omnivoice`` are no longer recognised, used, adopted,
+moved or deleted, and their receipts are never read. v0.9.0 is installed in a fresh folder, where OmniVoice is installed
+by the voice setup.
 
 The six voices are conditioned on **their own** owner-curated recordings, ``files/Cloned-Voice-Uploads/OmniVoice/
 OmniVoice - <Voice>.wav``, used whole -- never cropped again -- with the owner-written transcripts as reference text
@@ -34,8 +30,8 @@ that loads the model for narration.
 
 **Readiness of the environment (v0.8.0 Phase 3).** The environment is used only when this app's installer has
 proved it and recorded that proof: the exact pinned package set, its own isolated interpreter, the base Python it was
-built from unchanged since, and an install-time load proof. An environment at the nested path holding exactly the
-pinned set that no receipt vouches for -- one whose proof was interrupted -- is *unchecked*, never ready and never
+built from unchanged since, and an install-time load proof. An environment at its place, built by uv and holding
+exactly the pinned set, that no receipt vouches for -- one whose proof was interrupted -- is *unchecked*, never ready and never
 broken: the installer adopts it after the same proof, without downloading or replacing anything
 (:func:`assess_engine`).
 
@@ -57,7 +53,6 @@ import json
 import os
 import platform as host_platform
 import re
-import stat
 import sys
 import tempfile
 import time
@@ -157,7 +152,7 @@ def runtime_dir() -> Path:
 
 
 def parent_venv_dir() -> Path:
-    """The application's own environment, ``.venv`` (which held the engine from v0.8.0 to v0.8.1)."""
+    """The application's own environment, ``.venv``: never the engine's (its packages are never OmniVoice's)."""
     return repo_root() / ".venv"
 
 
@@ -178,54 +173,15 @@ def project_dir() -> Path:
     return repo_root().joinpath(*registry.OMNIVOICE.project.split("/"))
 
 
-def nested_venv_dir() -> Path:
-    """``.venv/engines/omnivoice``: where v0.8.0 to v0.8.1 installed the engine (pip, inside the app's ``.venv``). Used
-    while no newer engine is installed; never installed into by this version's installer. Once a new engine has passed
-    its checks it is moved, whole, to ``files/runtime-data/omnivoice/set-aside/`` (kept for the owner to delete)."""
-    return repo_root().joinpath(*venv_layout.NESTED_OMNIVOICE.split("/"))
-
-
-def legacy_venv_dir() -> Path:
-    """``.venv-omnivoice``: where the first v0.8.0 development builds installed the engine. Never used, never installed
-    into, never deleted; only recognised (:func:`assess_legacy`) and, once a new engine is proved, retired."""
-    return repo_root() / venv_layout.LEGACY_OMNIVOICE
-
-
 def engine_installed() -> bool:
     """Whether the receipt says ``.venv-engines/omnivoice`` finished installing (its last step, after every check)."""
     return read_receipt().get("stage") == STAGE_INSTALLED
 
 
 def venv_dir() -> Path:
-    """The engine environment the app uses.
-
-    * ``.venv-engines/omnivoice`` once its install has finished (its receipt says so) -- whatever state it is in later,
-      so a damaged engine is reported as damaged instead of being hidden behind an older one -- and whenever no earlier
-      engine is at ``.venv/engines/omnivoice``;
-    * otherwise that earlier engine: a working engine keeps working while its replacement is being built, and when that
-      build fails or is interrupted.
-
-    The sibling ``.venv-omnivoice`` is never chosen."""
-    canonical, nested = engine_venv_dir(), nested_venv_dir()
-    try:
-        earlier = os.path.lexists(nested)
-        present = os.path.lexists(canonical)
-    except OSError:
-        return canonical
-    if not earlier or (present and engine_installed()):
-        return canonical
-    return nested
-
-
-def is_canonical(folder: Optional[Path] = None) -> bool:
-    """Whether *folder* (default: the one in use) is the engine's own place, ``.venv-engines/omnivoice``."""
-    return venv_layout.same_path(venv_dir() if folder is None else folder, engine_venv_dir())
-
-
-def judges_nested() -> bool:
-    """Whether :func:`assess_install` is judging an earlier nested engine: one is in use and nothing of this version's
-    own (no folder, no receipt) is in ``.venv-engines/omnivoice`` yet."""
-    return not is_canonical() and _assess_canonical().state == ENGINE_ABSENT
+    """The engine environment the app uses: always ``.venv-engines/omnivoice`` (v0.9.0 P02-A retired the earlier places;
+    a damaged engine there is reported as damaged, never hidden behind another)."""
+    return engine_venv_dir()
 
 
 def shown_path(folder: Path) -> str:
@@ -279,29 +235,10 @@ def receipt_path() -> Path:
     return runtime_dir() / "uv-engine-receipt.json"
 
 
-def nested_receipt_path() -> Path:
-    """The receipt v0.8.0 to v0.8.1 wrote for the nested engine ``.venv/engines/omnivoice`` (version 2). Read to judge
-    that engine while it is still the one in use; written only to record that it was proved broken."""
-    return runtime_dir() / "engine-receipt.json"
-
-
-def legacy_receipt_path() -> Path:
-    """The receipt the earlier sibling ``.venv-omnivoice`` was recorded with (receipt version 1). Only ever read, to say
-    what that folder was; it is retired together with the folder and never vouches for the nested engine."""
-    return runtime_dir() / "install-receipt.json"
-
-
-def wheel_cache_dir() -> Path:
-    """Where the v0.8.0-v0.8.1 installer kept its verified wheels while it installed. Not used since v0.8.2 Phase 5B
-    (uv downloads the locked packages itself, keeping none); a leftover of an interrupted earlier install is removed once
-    a new engine is proved (``tts.omnivoice_setup.discard_wheels``)."""
-    return runtime_dir() / "cache" / "wheels"
-
-
 def set_aside_root() -> Path:
-    """Where a repair moves an environment it replaces, and where a retired ``.venv-omnivoice`` is kept -- never
-    deleted, for the owner to remove. Nothing is ever run from here: an environment moved off its own path is not an
-    environment any more (``venv_layout.assess_child``)."""
+    """Where an install moves something this app did not make that stood at ``.venv-engines/omnivoice``
+    (``tts.omnivoice_setup.set_aside_engine``) -- never deleted, for the owner to remove. Nothing is ever run from
+    here: an environment moved off its own path is not an environment any more (``venv_layout.assess_child``)."""
     return runtime_dir() / "set-aside"
 
 
@@ -497,32 +434,6 @@ def wheels_total_bytes() -> int:
         return engine_env.lock_download_bytes(repo_root(), ENGINE_KEY, lock_platform(), UNSIZED_BYTES)
     except engine_env.LockUnreadable as exc:
         raise OmniVoiceUnavailable(f"The OmniVoice engine's package lock could not be read ({exc}).") from exc
-
-
-#: The v0.8.0-v0.8.1 installer's record of the wheels it verified (removed with them, ``omnivoice_setup.discard_wheels``).
-WHEEL_RECORD_NAME = "verified.json"
-
-
-def regular_file_stat(path: Path) -> Optional[os.stat_result]:
-    try:
-        info = os.lstat(path)
-    except OSError:
-        return None
-    return info if stat.S_ISREG(info.st_mode) else None
-
-
-#: The identity of each platform's v0.8.1 pinned package set (every wheel's name, version, file name, size and
-#: SHA-256), which the version-2 receipt of an earlier version's nested engine is bound to. v0.8.2 Phase 6 retired the
-#: list it was computed from (``omnivoice_packages.json``); the lock installs exactly that set, so the values are kept.
-V081_PACKAGES_SHA256 = {
-    "win32": "6f0b2580a0d5d169f225553c3051d9d89b834dba93ceb9fc9f350e181dff39ac",
-    "darwin": "3d98081ba232cc81ec3a08d622f575032037a558ea6456a80566c08643bc1853",
-}
-
-
-def packages_sha256() -> str:
-    """This platform's :data:`V081_PACKAGES_SHA256`: what a nested engine's (version 2) receipt must name."""
-    return V081_PACKAGES_SHA256[lock_platform()]
 
 
 def lock_identity() -> Optional[dict]:
@@ -800,38 +711,8 @@ UNCHECKED_MESSAGE = ("An OmniVoice voice engine is on this computer, but this ve
                      "yet, so it is not used. Install & Continue checks it and adopts it; nothing is downloaded or "
                      "replaced when it is complete.")
 INCOMPLETE_MESSAGE = "The OmniVoice voice engine was not installed completely. " + INSTALL_ACTION + " to repair it."
-#: An engine at the v0.8.0-v0.8.1 place that no receipt of that version vouches for: this version never adopts one there.
-NESTED_UNPROVED_MESSAGE = venv_layout.shown(
-    "The OmniVoice voice engine in .venv\\engines\\omnivoice was never checked by this app, so it is not used. "
-    + INSTALL_ACTION + ": a new engine is built in .venv-engines\\omnivoice and checked; the old folder is then moved "
-    "to files\\runtime-data\\omnivoice\\set-aside -- kept, never deleted.")
 LINKED_MESSAGE = ("The OmniVoice environment is reached through a link to another folder, so the app will not use it. "
                   "Remove the link (not its target).")
-#: Nothing installed by this version, an earlier environment beside the app's: said instead of "not installed", because
-#: the person did install it. Installing builds it again where it now belongs; nothing of the old one is reused or
-#: deleted.
-LEGACY_MOVE_MESSAGE = venv_layout.shown(
-    "The OmniVoice voice engine on this computer is in a folder this version of the app no longer uses "
-    "(.venv-omnivoice). " + INSTALL_ACTION + ": it is built again in its own environment (.venv-engines\\omnivoice) "
-    "from its locked packages and checked there; a model that is already on this computer is reused. Only once the "
-    "new engine works is the old folder moved to files\\runtime-data\\omnivoice\\set-aside -- kept, never deleted.")
-#: Appended when the engine in use is present but not usable and the earlier sibling is still there: it is said, never
-#: silently preferred and never silently ignored.
-LEGACY_NOT_USED_NOTE = (" (The earlier environment in .venv-omnivoice is not used in its place; it is kept as it is "
-                        "until the new one works.)")
-#: A sibling still beside an engine that is ready (it could not be moved when the engine was proved, or it was put
-#: back by hand). It promises only what is true: nothing moves it while the engine stays ready -- the acquirer runs
-#: only when something has to be installed or repaired, and tries the move again then.
-LEGACY_LEFTOVER_NOTE = venv_layout.shown(
-    "The earlier OmniVoice environment in .venv-omnivoice is no longer used by the app and is still in the app's "
-    "folder (about 8 GB). You may move or delete that folder yourself; the app will not use it, and moves it to "
-    "files\\runtime-data\\omnivoice\\set-aside itself only if OmniVoice ever has to be installed or repaired again.")
-#: The v0.8.0-v0.8.1 engine inside .venv still there beside a new engine that is ready (it could not be moved aside when
-#: the new one was proved: a file in it was open). Same promise as above.
-NESTED_LEFTOVER_NOTE = venv_layout.shown(
-    "The earlier OmniVoice environment in .venv\\engines\\omnivoice is no longer used by the app (the engine now lives "
-    "in .venv-engines\\omnivoice) and is still in the app's folder (about 8 GB). The app moves it to "
-    "files\\runtime-data\\omnivoice\\set-aside the next time OmniVoice is installed or repaired; it never deletes it.")
 
 
 # --------------------------------------------------------------------------- #
@@ -902,12 +783,10 @@ def install_depth_problem(root: Optional[Path] = None, *, long_paths: Optional[b
 # --------------------------------------------------------------------------- #
 RECEIPT_SCHEMA = "act-omnivoice-install-receipt"
 #: Version 3 (v0.8.2 Phase 5B) names ``.venv-engines/omnivoice`` and lives in :func:`receipt_path`; it binds the engine
-#: to its project's lock. Version 2 was written for the nested ``.venv/engines/omnivoice`` into
-#: :func:`nested_receipt_path`, version 1 for the sibling ``.venv-omnivoice`` into :func:`legacy_receipt_path`. Another
-#: file, another version and another path each: no receipt can make another place's engine ready.
+#: to its project's lock. (Versions 2 and 1, the receipts of the nested ``.venv/engines/omnivoice`` and of the sibling
+#: ``.venv-omnivoice``, were written to other files; v0.9.0 P02-A retired every reading of them.) A receipt of another
+#: version, or of another path, never makes an engine ready.
 RECEIPT_VERSION = 3
-NESTED_RECEIPT_VERSION = 2
-LEGACY_RECEIPT_VERSION = 1
 #: ``creating`` is written before the installer makes the environment and ``created`` once uv made it at its place, so
 #: an interruption is known to be the app's own, unfinished; ``installed`` only after a proof succeeded (the only stage
 #: that makes the engine ready, and the step after which it is the engine in use); ``rejected`` after an existing
@@ -942,16 +821,6 @@ def read_receipt() -> dict:
     return _read_receipt_file(receipt_path(), RECEIPT_VERSION, engine_venv_dir())
 
 
-def read_nested_receipt() -> dict:
-    """What the nested engine ``.venv/engines/omnivoice`` was recorded with (version 2), or ``{}``."""
-    return _read_receipt_file(nested_receipt_path(), NESTED_RECEIPT_VERSION, nested_venv_dir())
-
-
-def read_legacy_receipt() -> dict:
-    """What the earlier sibling ``.venv-omnivoice`` was recorded with, or ``{}``. Evidence about that folder only."""
-    return _read_receipt_file(legacy_receipt_path(), LEGACY_RECEIPT_VERSION, legacy_venv_dir())
-
-
 def write_receipt(stage: str, **fields) -> dict:
     """Publish ``.venv-engines/omnivoice``'s receipt at *stage* (atomically, never through a link), bound to the engine
     project's current lock."""
@@ -962,19 +831,6 @@ def write_receipt(stage: str, **fields) -> dict:
               "omnivoice": load_manifest()["engine"]["omnivoice"],
               "recorded_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **fields}
     atomic_write_json(receipt_path(), record)
-    return record
-
-
-def write_nested_receipt(stage: str, **fields) -> dict:
-    """Publish the nested engine's (version 2) receipt -- since v0.8.2 Phase 5B only ever to record that the engine in
-    use there was proved broken (:func:`reject_ready_engine`); nothing is installed there any more."""
-    if stage != STAGE_REJECTED:
-        raise ValueError("the nested engine is never installed into any more; only its rejection is recorded")
-    record = {"schema": RECEIPT_SCHEMA, "version": NESTED_RECEIPT_VERSION, "stage": stage,
-              "path": os.path.normpath(os.path.abspath(nested_venv_dir())), "packages_sha256": packages_sha256(),
-              "omnivoice": load_manifest()["engine"]["omnivoice"],
-              "recorded_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **fields}
-    atomic_write_json(nested_receipt_path(), record)
     return record
 
 
@@ -1014,25 +870,18 @@ def reject_ready_engine(reason: str) -> bool:
     """Record that the engine in use, which its receipt calls ready, failed at use in a way only a rebuild can mend.
     True if recorded.
 
-    Found on the real nested engine (2026-11-13): with one package file deleted, the folder listing and the receipt
-    still said "ready", every conversion failed, and nothing offered a repair. The conversion that meets such a failure
+    Found on the real engine (2026-11-13): with one package file deleted, the folder listing and the receipt still
+    said "ready", every conversion failed, and nothing offered a repair. The conversion that meets such a failure
     (:func:`failure_needs_rebuild`) records it here -- it holds ``inference.lock``, so no installer is changing the
-    engine -- and the next look therefore says *broken*, the voices say why, and Install & Continue offers the repair
-    (a fresh engine is built in ``.venv-engines/omnivoice`` and proved). Only a READY engine is ever rejected this way;
-    never raises. An installed ``.venv-engines/omnivoice`` keeps its ``installed`` stage (it stays the engine in use, so
-    a damaged engine is never hidden behind an older one) and gains the rejection."""
+    engine -- and the next look therefore says *broken*, the voices say why, and Install & Continue offers the repair.
+    Only a READY engine is ever rejected this way; never raises. The engine keeps its ``installed`` stage and gains the
+    rejection."""
     try:
-        if is_canonical():
-            if _assess_canonical().state != ENGINE_READY:
-                return False
-            kept = {k: v for k, v in read_receipt().items()
-                    if k not in ("schema", "version", "stage", "path", "lock", "omnivoice", "recorded_utc")}
-            write_receipt(STAGE_INSTALLED, **{**kept, "rejected": str(reason)[:300], "rejected_at": "conversion"})
-            return True
-        if _assess_nested().state != ENGINE_READY:
+        if _assess_canonical().state != ENGINE_READY:
             return False
-        write_nested_receipt(STAGE_REJECTED, base=venv_layout.base_identity(nested_venv_dir()), reason=str(reason)[:300],
-                             rejected_at="conversion")
+        kept = {k: v for k, v in read_receipt().items()
+                if k not in ("schema", "version", "stage", "path", "lock", "omnivoice", "recorded_utc")}
+        write_receipt(STAGE_INSTALLED, **{**kept, "rejected": str(reason)[:300], "rejected_at": "conversion"})
         return True
     except (OSError, ValueError, OmniVoiceUnavailable):
         return False
@@ -1042,7 +891,7 @@ def reject_ready_engine(reason: str) -> bool:
 # The environment: assessed cheaply (a folder listing and two small files; no process, no import)
 # --------------------------------------------------------------------------- #
 ENGINE_READY = "ready"  # proved and recorded by this app's installer, unchanged since
-ENGINE_ABSENT = "absent"  # nothing installed (whatever is, or is not, at the earlier sibling)
+ENGINE_ABSENT = "absent"  # nothing installed
 ENGINE_UNCHECKED = "unchecked"  # .venv-engines/omnivoice built by uv here, exactly the pinned set, no receipt vouches
 ENGINE_INCOMPLETE = "incomplete"  # this app's own install of it did not finish
 ENGINE_BROKEN = "broken"  # present, and provably not the pinned engine (or checked and proved not to work)
@@ -1064,34 +913,6 @@ def engine_identity_problem(folder: Optional[Path] = None) -> str:
     return engine_env.identity_problem(repo_root(), ENGINE_KEY, engine_venv_dir() if folder is None else folder)
 
 
-def structure_problem(folder: Path, *, parent: Optional[Path] = None) -> str:
-    """Why *folder* is not an isolated CPython 3.12 environment at its own place, or ``""``.
-
-    *parent* is the environment it is held in, when there is one: an engine built from that environment's interpreter
-    is not independent (the parent's repair would break it), so it is refused."""
-    folder = Path(folder)
-    if not folder.is_dir():
-        return "it is not a folder"
-    config = venv_layout.read_pyvenv_cfg(folder)
-    if config is None:
-        return "it has no readable pyvenv.cfg"
-    if config.get("include-system-site-packages", "").lower() != "false":
-        return "it is not isolated from the system's packages"
-    if not venv_layout.interpreter(folder).is_file():
-        return "its Python interpreter is missing"
-    if parent is not None and any(config.get(key) and venv_layout.is_within(parent, config[key])
-                                  for key in ("home", "executable")):
-        return "it was built from the app's own environment instead of the app's base Python"
-    command = config.get("command")
-    if command and not os.path.normcase(command.rstrip().rstrip("\\/")).endswith(os.path.normcase(os.path.abspath(folder))):
-        return "it was created in another folder and moved (environments cannot be moved)"
-    if not str(config.get("version", config.get("version_info", ""))).startswith("3.12."):
-        return "it was not made with Python 3.12, the version it is pinned to"
-    if venv_layout.base_identity(folder) is None:
-        return "the Python it was built from is missing"
-    return ""
-
-
 def listing_problem(folder: Path) -> str:
     """Why the environment's installed distributions are not exactly the pinned set (pip aside), or ``""``."""
     pins = pinned_packages()
@@ -1106,116 +927,21 @@ def listing_problem(folder: Path) -> str:
     return f"{detail}: {', '.join((missing or wrong or extra)[:3])}"
 
 
-LEGACY_ABSENT = "absent"  # nothing at .venv-omnivoice
-LEGACY_LINK = "link"  # a link or junction, or reached through one: never read into, never moved
-LEGACY_OCCUPIED = "occupied"  # something is there that is not an environment folder: never touched
-LEGACY_HEALTHY = "healthy"  # the pinned engine, as the earlier build's own receipt recorded it
-LEGACY_UNVERIFIED = "unverified"  # the pinned engine by its listing, but no receipt vouches for it
-LEGACY_BROKEN = "broken"  # an environment folder that is not the pinned engine
-LEGACY_STATES = (LEGACY_ABSENT, LEGACY_LINK, LEGACY_OCCUPIED, LEGACY_HEALTHY, LEGACY_UNVERIFIED, LEGACY_BROKEN)
-
-
-@dataclass(frozen=True)
-class LegacyAssessment:
-    """What is at the earlier sibling ``.venv-omnivoice``. It is never used in any state; the state only decides what is
-    said about it and whether it is something this app may move aside once the nested engine is proved."""
-    state: str
-    reason: str
-
-    @property
-    def present(self) -> bool:
-        return self.state != LEGACY_ABSENT
-
-    @property
-    def retirable(self) -> bool:
-        """A real environment folder at exactly that path, reached through no link: the only thing ever moved aside."""
-        return self.state in (LEGACY_HEALTHY, LEGACY_UNVERIFIED, LEGACY_BROKEN)
-
-
-def assess_legacy() -> LegacyAssessment:
-    """What the earlier sibling ``.venv-omnivoice`` is, from the folder and its own old receipt. Read-only; never
-    raises; never the answer to "can OmniVoice run" (:func:`assess_engine` is, about the nested path alone)."""
-    folder = legacy_venv_dir()
-    try:
-        linked = venv_layout.unsafe_component(repo_root(), folder)
-        if linked is not None:
-            return LegacyAssessment(LEGACY_LINK, f"{venv_layout.LEGACY_OMNIVOICE} is a link, or is reached through "
-                                                 "one; it is left exactly as it is")
-        if not os.path.lexists(folder):
-            return LegacyAssessment(LEGACY_ABSENT, "there is no earlier environment")
-        if not folder.is_dir() or venv_layout.read_pyvenv_cfg(folder) is None:
-            return LegacyAssessment(LEGACY_OCCUPIED, f"{venv_layout.LEGACY_OMNIVOICE} is not a Python environment; it "
-                                                     "is left exactly as it is")
-        problem = structure_problem(folder) or listing_problem(folder)
-        if problem:
-            return LegacyAssessment(LEGACY_BROKEN, f"the earlier environment is not the pinned engine ({problem})")
-        receipt = read_legacy_receipt()
-        if receipt.get("stage") == STAGE_INSTALLED and receipt.get("probe_ok") is True \
-                and receipt.get("packages_sha256") == packages_sha256() \
-                and receipt.get("base") == venv_layout.base_identity(folder):
-            return LegacyAssessment(LEGACY_HEALTHY, "the earlier environment is complete and was proved where it is")
-        return LegacyAssessment(LEGACY_UNVERIFIED, "the earlier environment holds the pinned packages, but nothing "
-                                                   "records that it was proved")
-    except OmniVoiceUnavailable as exc:
-        return LegacyAssessment(LEGACY_OCCUPIED, str(exc))
-    except OSError as exc:
-        return LegacyAssessment(LEGACY_LINK, f"{venv_layout.LEGACY_OMNIVOICE} could not be read "
-                                             f"({exc.strerror or exc}); it is left exactly as it is")
-
-
-def legacy_leftover_note() -> str:
-    """What to say about an earlier environment still present beside an engine that is ready, or ``""``."""
-    if assess_legacy().retirable:
-        return LEGACY_LEFTOVER_NOTE
-    try:
-        if is_canonical() and os.path.lexists(nested_venv_dir()):
-            return NESTED_LEFTOVER_NOTE
-    except OSError:
-        pass
-    return ""
-
-
 def assess_engine() -> EngineAssessment:
-    """What the engine in use (:func:`venv_dir`) is, from the folder and its receipt alone. Read-only; never raises.
+    """What the engine (``.venv-engines/omnivoice``) is, from the folder and its receipt alone. Read-only; never raises.
 
-    ``.venv-engines/omnivoice`` is ready only with a receipt of a proved install for this folder and this version's lock,
-    this copy's own uv-built environment on its managed CPython, exactly the pinned packages, and a current
-    ``shared.engine_env`` receipt inside it (:func:`_assess_canonical`). An earlier nested engine keeps its own v0.8.1
-    checks (:func:`_assess_nested`). An earlier sibling ``.venv-omnivoice`` changes the *words* -- it is named, so a
-    damaged engine is never quietly preferred over, or hidden behind, a healthy one there -- and never the state.
+    Ready only with a receipt of a proved install for this folder and this version's lock, this copy's own uv-built
+    environment on its managed CPython, exactly the pinned packages, and a current ``shared.engine_env`` receipt inside it
+    (:func:`_assess_canonical`).
     """
-    assessment = _assess_canonical() if is_canonical() else _assess_nested()
-    if assessment.state == ENGINE_READY:
-        return assessment
-    return _with_sibling(assessment)
+    return _assess_canonical()
 
 
 def assess_install() -> EngineAssessment:
     """What an install or repair has to do (the planner's and the acquirer's question): the state of
-    ``.venv-engines/omnivoice`` -- every install and repair builds or proves the engine there -- except that, while
-    nothing is there, an earlier nested engine that is ready needs nothing and one that is not needs a repair."""
-    canonical = _assess_canonical()
-    if canonical.state != ENGINE_ABSENT or is_canonical():
-        return canonical if canonical.state == ENGINE_READY else _with_sibling(canonical)
-    earlier = _assess_nested()  # nothing installed by this version, an earlier engine in use
-    if earlier.state in (ENGINE_READY, ENGINE_UNVERIFIED):
-        return earlier
-    return _with_sibling(EngineAssessment(ENGINE_INCOMPLETE if earlier.state == ENGINE_INCOMPLETE else ENGINE_BROKEN,
-                                          earlier.reason))
-
-
-def _with_sibling(assessment: EngineAssessment) -> EngineAssessment:
-    try:
-        legacy = assess_legacy()
-    except Exception:  # noqa: BLE001 - the sibling is commentary; it never stops the engine being judged
-        return assessment
-    if not legacy.retirable:  # nothing there, or a link or a stray entry this app says nothing about and never touches
-        return assessment
-    if assessment.state == ENGINE_ABSENT:
-        if assessment.reason == NOT_INSTALLED_MESSAGE:
-            return EngineAssessment(ENGINE_ABSENT, LEGACY_MOVE_MESSAGE)
-        return assessment
-    return EngineAssessment(assessment.state, assessment.reason + LEGACY_NOT_USED_NOTE)
+    ``.venv-engines/omnivoice``, where every install and repair builds or proves the engine. The same answer as
+    :func:`assess_engine` since v0.9.0 P02-A retired the earlier places."""
+    return _assess_canonical()
 
 
 def _assess_canonical() -> EngineAssessment:
@@ -1255,44 +981,6 @@ def _assess_canonical() -> EngineAssessment:
                                                        f"({problem}). " + INSTALL_ACTION + " to repair it.")
             return EngineAssessment(ENGINE_READY, "ok")
         return EngineAssessment(ENGINE_UNCHECKED, UNCHECKED_MESSAGE)
-    except OmniVoiceUnavailable as exc:
-        return EngineAssessment(ENGINE_UNVERIFIED, str(exc))
-    except OSError as exc:
-        return EngineAssessment(ENGINE_UNVERIFIED, f"The OmniVoice environment could not be read ({exc.strerror or exc}).")
-
-
-def _assess_nested() -> EngineAssessment:
-    """The v0.8.0-v0.8.1 engine at ``.venv/engines/omnivoice``, judged as v0.8.1 judged it: ready only with its own
-    (version 2) receipt of a proved install for this folder, the pinned set and the base Python it is still built from.
-    It is never adopted or installed into any more: anything else there is unfinished or broken, and a repair builds a
-    new engine in ``.venv-engines/omnivoice``."""
-    folder = nested_venv_dir()
-    try:
-        if venv_layout.unsafe_component(repo_root(), folder) is not None:
-            return EngineAssessment(ENGINE_UNVERIFIED, LINKED_MESSAGE)
-        if not os.path.lexists(folder):
-            return EngineAssessment(ENGINE_ABSENT, install_depth_problem() or NOT_INSTALLED_MESSAGE)
-        receipt = read_nested_receipt()
-        stage = receipt.get("stage")
-        if stage == STAGE_CREATING:
-            return EngineAssessment(ENGINE_INCOMPLETE, INCOMPLETE_MESSAGE)
-        problem = structure_problem(folder, parent=parent_venv_dir())
-        if problem:
-            return EngineAssessment(ENGINE_BROKEN, f"The OmniVoice environment cannot be used: {problem}. "
-                                                   + INSTALL_ACTION + " to repair it.")
-        listing = listing_problem(folder)
-        if listing:
-            return EngineAssessment(ENGINE_BROKEN, f"The OmniVoice environment does not hold its pinned packages "
-                                                   f"({listing}). " + INSTALL_ACTION + " to repair it.")
-        same = receipt.get("packages_sha256") == packages_sha256() and \
-            receipt.get("base") == venv_layout.base_identity(folder)
-        if stage == STAGE_INSTALLED and receipt.get("probe_ok") is True and same:
-            return EngineAssessment(ENGINE_READY, "ok")
-        if stage == STAGE_REJECTED and same:
-            why = str(receipt.get("reason") or "it did not start")[:300]
-            return EngineAssessment(ENGINE_BROKEN, f"The OmniVoice environment was checked and does not work ({why}). "
-                                                   + INSTALL_ACTION + " to repair it.")
-        return EngineAssessment(ENGINE_BROKEN, NESTED_UNPROVED_MESSAGE)
     except OmniVoiceUnavailable as exc:
         return EngineAssessment(ENGINE_UNVERIFIED, str(exc))
     except OSError as exc:

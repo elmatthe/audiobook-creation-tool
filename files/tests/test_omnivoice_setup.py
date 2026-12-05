@@ -234,15 +234,24 @@ class FakeGuard:
         pass
 
 
-def write_nested_receipt(folder: Path, **over) -> dict:
-    """The version-2 receipt v0.8.0-v0.8.1 wrote for a proved nested engine (``.venv/engines/omnivoice``)."""
-    record = {"schema": ov.RECEIPT_SCHEMA, "version": ov.NESTED_RECEIPT_VERSION, "stage": ov.STAGE_INSTALLED,
-              "path": os.path.normpath(os.path.abspath(folder)), "packages_sha256": ov.packages_sha256(),
+#: Where earlier versions put the OmniVoice engine, and the file and version of the receipt each wrote beside the model
+#: (v0.8.0-v0.8.1's nested engine; the first v0.8.0 builds' sibling). v0.9.0 P02-A retired every name the app had for
+#: them, so the tests name them literally: owner data the app never reads, uses, adopts, moves or deletes.
+EARLIER_PLACES = {".venv/engines/omnivoice": ("engine-receipt.json", 2), ".venv-omnivoice": ("install-receipt.json", 1)}
+
+
+def write_earlier_receipt(folder: Path, place: str, **over) -> Path:
+    """The receipt an earlier version wrote for a proved engine at *place* -- a perfect one, which still vouches for
+    nothing in this version."""
+    name, version = EARLIER_PLACES[place]
+    record = {"schema": ov.RECEIPT_SCHEMA, "version": version, "stage": ov.STAGE_INSTALLED,
+              "path": os.path.normpath(os.path.abspath(folder)), "packages_sha256": "6f0b2580a0d5" + "0" * 52,
               "omnivoice": "0.2.1", "origin": ov.ORIGIN_INSTALLED, "base": venv_layout.base_identity(folder),
               "probe": {}, "probe_ok": True, **over}
-    ov.nested_receipt_path().parent.mkdir(parents=True, exist_ok=True)
-    ov.nested_receipt_path().write_text(json.dumps(record), encoding="utf-8")
-    return record
+    path = ov.runtime_dir() / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record), encoding="utf-8")
+    return path
 
 
 class Omni:
@@ -255,11 +264,11 @@ class Omni:
         """``.venv-engines/omnivoice`` as uv builds it, holding *pins* (no receipt)."""
         return make_env(ov.engine_venv_dir(), pins=pins)
 
-    def nested(self, pins=PINS, *, receipt=True) -> Path:
-        """An engine v0.8.0-v0.8.1 installed and proved at ``.venv/engines/omnivoice`` (pip, from the base Python)."""
-        folder = make_env(ov.nested_venv_dir(), self.base, pins)
+    def earlier(self, place: str = ".venv/engines/omnivoice", pins=PINS, *, receipt=True) -> Path:
+        """An engine an earlier version installed and proved at *place* (pip, from the base Python), with its receipt."""
+        folder = make_env(self.root.joinpath(*place.split("/")), self.base, pins)
         if receipt:
-            write_nested_receipt(folder)
+            write_earlier_receipt(folder, place)
         return folder
 
     def model(self, *, without=(), record=True, wrong=()) -> Path:
@@ -452,11 +461,8 @@ def test_the_shipped_manifest_pins_every_wheel_and_model_file_exactly_as_phase_1
         assert "dev-tools" not in text, "a customer install never depends on developer-only files"
     assert "annual active users" in manifest["licenses"]["audio_tokenizer"]  # what audio_tokenizer/LICENSE says
     assert manifest["engine"]["omnivoice"] == ov.pinned_packages()["omnivoice"] == "0.2.1"
-    # the identities receipts and consents were bound to before the move are unchanged by it: each platform's own set
-    # (the Mac's is the one a real v0.8.1 nested engine's receipt on HOME-MacOS carries)
-    for system, identity in (("win32", "6f0b2580a0d5"), ("darwin", "3d98081ba232")):
-        monkeypatch.setattr(ov, "_system", lambda system=system: system)
-        assert ov.packages_sha256()[:12] == identity
+    # (v0.9.0 P02-A retired the v0.8.1 package-set identities a nested engine's receipt was bound to.)
+    assert not hasattr(ov, "packages_sha256")
     assert ov.model_manifest_sha256().startswith("1fda8c175cb3")
 
 
@@ -852,7 +858,7 @@ def test_a_fresh_install_fetches_the_model_builds_with_uv_proves_and_only_then_r
     assert receipt["probe_ok"] is True and receipt["lock"] == ov.lock_identity()
     assert engine_env.receipt_problem(omni.root, ov.ENGINE_KEY) == "", "the environment's own receipt is current"
     assert ov.environment_status() == (True, "ok") and ov.model_status() == (True, "ok")
-    assert ov.venv_dir() == ov.engine_venv_dir() and not os.path.lexists(ov.nested_venv_dir())
+    assert ov.venv_dir() == ov.engine_venv_dir() and not os.path.lexists(omni.root / ".venv" / "engines")
     job = omni.runner.probe_jobs[0]
     assert job["kind"] == "probe" and job["device"] == "cuda" and job["model_dir"] == str(ov.model_dir())
     assert venv_layout.same_path(job["environment"], ov.engine_venv_dir())
@@ -981,7 +987,7 @@ def test_a_healthy_unreceipted_environment_is_adopted_without_downloading_rebuil
     receipt = ov.read_receipt()
     assert receipt["origin"] == ov.ORIGIN_ADOPTED and receipt["lock"] == ov.lock_identity()
     assert ov.environment_status() == (True, "ok")
-    assert not ov.set_aside_root().exists() and not ov.wheel_cache_dir().exists()
+    assert not ov.set_aside_root().exists() and not (ov.runtime_dir() / "cache" / "wheels").exists()
 
 
 def test_a_damaged_file_in_an_unreceipted_environment_is_found_before_the_proof_and_never_adopted(omni):

@@ -78,15 +78,19 @@ def healthy_numpy(tmp_path):
 # --------------------------------------------------------------------------- #
 # D1 — whose Python is it?
 # --------------------------------------------------------------------------- #
+def _managed_home(root: Path) -> Path:
+    return bootstrap.uv_runner.managed_venv_home(root)
+
+
 def test_another_installations_own_python_is_foreign(tmp_path):
     original, copy = tmp_path / "ACT A1", tmp_path / "copies" / "ACT C1"
-    venv = make_venv(copy / ".venv", home=original / "files" / "runtime-data" / "python")
-    assert venv_integrity.foreign_base_python(venv, copy) == original / "files" / "runtime-data" / "python"
+    venv = make_venv(copy / ".venv", home=_managed_home(original), uv=True)
+    assert venv_integrity.foreign_base_python(venv, copy) == _managed_home(original)
 
 
 def test_this_installations_own_python_and_a_system_python_are_not_foreign(tmp_path):
     root = tmp_path / "ACT"
-    own = make_venv(root / ".venv", home=root / "files" / "runtime-data" / "python")
+    own = make_venv(root / ".venv", home=_managed_home(root), uv=True)
     assert venv_integrity.foreign_base_python(own, root) is None
     system = make_venv(tmp_path / "dev" / ".venv", home=Path(r"C:\Users\someone\AppData\Local\Programs\Python\Python312"))
     assert venv_integrity.foreign_base_python(system, tmp_path / "dev") is None, "a developer checkout's base"
@@ -96,7 +100,8 @@ def test_this_installations_own_python_and_a_system_python_are_not_foreign(tmp_p
 @pytest.mark.skipif(os.name != "nt", reason="Windows paths compare without regard to case")
 def test_the_same_folder_spelled_in_another_case_is_still_this_installation(tmp_path):
     root = tmp_path / "ACT"
-    venv = make_venv(root / ".venv", home=Path(str(root).upper()) / "FILES" / "Runtime-Data" / "PYTHON")
+    home = Path(str(_managed_home(root).relative_to(tmp_path)).upper())
+    venv = make_venv(root / ".venv", home=Path(str(tmp_path).upper()) / home, uv=True)
     assert venv_integrity.foreign_base_python(venv, root) is None
 
 
@@ -117,7 +122,7 @@ def env(monkeypatch, tmp_path):
 
 
 def test_a_copy_running_on_the_originals_python_is_repaired_not_launched(env, tmp_path):
-    make_venv(env.venv, home=tmp_path / "ACT A1" / "files" / "runtime-data" / "python")
+    make_venv(env.venv, home=_managed_home(tmp_path / "ACT A1"), uv=True)
     health = bootstrap.assess_venv_health()
     assert (health.state, health.reason) == (bootstrap.VENV_REPAIRABLE, "foreign-python")
     assert "another copy of the app" in health.detail and health.executes
@@ -130,15 +135,24 @@ def test_a_copy_on_its_own_python_launches(env):
     assert bootstrap._venv_check() == 0
 
 
-def test_an_environment_from_an_earlier_version_is_rebuilt_on_the_managed_python(env):
-    """v0.8.2 Phase 4: a pip-built environment (no ``uv`` line), even on this copy's own legacy Python, is rebuilt
-    once through the set-aside transaction -- never synced in place, where uv would delete the engines inside it."""
-    make_venv(env.venv, home=env.root / "files" / "runtime-data" / "python")
+def test_an_environment_from_an_earlier_version_is_neither_run_nor_replaced(env):
+    """v0.9.0 P02-A: a pip-built environment (no ``uv`` line) on the interpreter v0.7.0 to v0.8.1 kept in
+    ``files/runtime-data/python`` is not this app's: never launched, never synced in place and never set aside -- its
+    repair refuses (replacement_refusal), and nothing in it or in that interpreter's folder is changed."""
+    historical = env.root / "files" / "runtime-data" / "python"
+    historical.mkdir(parents=True)
+    (historical / "python.exe").write_bytes(b"an earlier version's interpreter")
+    make_venv(env.venv, home=historical)
+    before = sorted((p.relative_to(env.root), p.read_bytes() if p.is_file() else None) for p in env.root.rglob("*"))
     health = bootstrap.assess_venv_health()
-    assert (health.state, health.reason) == (bootstrap.VENV_REPAIRABLE, "legacy-environment")
-    assert health.executes
+    assert (health.state, health.reason) == (bootstrap.VENV_REPAIRABLE, bootstrap.UNOWNED_ENVIRONMENT)
+    assert health.executes and not health.can_launch
     assert bootstrap._venv_check() == bootstrap.EXIT_VENV_REPAIR_REQUIRED
-    assert bootstrap.in_place_sync_problem().startswith("it was not built by uv")
+    assert bootstrap.in_place_sync_problem() == "it was not built by this app's package tool (uv)"
+    assert bootstrap.replacement_refusal() == bootstrap.UNOWNED_ENVIRONMENT_DETAIL
+    assert venv_integrity.foreign_base_python(env.venv, env.root) is None, "an earlier interpreter is nobody's own"
+    after = sorted((p.relative_to(env.root), p.read_bytes() if p.is_file() else None) for p in env.root.rglob("*"))
+    assert after == before
 
 
 def test_a_uv_environment_on_another_interpreter_is_rebuilt(env, tmp_path):

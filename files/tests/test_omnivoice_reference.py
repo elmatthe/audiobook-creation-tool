@@ -401,7 +401,7 @@ def test_on_a_mac_the_package_set_is_the_mac_s_own_and_only_apple_silicon_is_sup
         for entry in [*package.get("wheels", []), *([package["sdist"]] if "sdist" in package else [])]:
             urls[unquote(entry["url"].rsplit("/", 1)[-1])] = entry["url"]
     monkeypatch.setattr(ov, "_system", lambda: "win32")
-    windows, windows_digest = ov.pinned_packages(), ov.packages_sha256()
+    windows = ov.pinned_packages()
     assert len(windows) == 88 and windows["torch"] == "2.8.0+cu128" and "colorama" in windows
     assert ov.engine_installed_bytes() == 8_346_271_361  # measured from the 88 wheels on HOME-PC
     monkeypatch.setattr(ov, "_system", lambda: "darwin")
@@ -411,7 +411,7 @@ def test_on_a_mac_the_package_set_is_the_mac_s_own_and_only_apple_silicon_is_sup
     assert len(ov.locked_filenames()) == 86
     assert all(urls[name].startswith("https://files.pythonhosted.org/packages/") for name in ov.locked_filenames()), \
         "never PyTorch's CUDA index on a Mac"
-    assert ov.packages_sha256() != windows_digest
+    assert not hasattr(ov, "packages_sha256") and not hasattr(ov, "V081_PACKAGES_SHA256")  # v0.9.0 P02-A
     assert ov.engine_installed_bytes() == 1_221_103_674  # measured from the 86 wheels on HOME-MacOS
     monkeypatch.setattr(ov, "_machine", lambda: "arm64")
     assert ov.platform_supported() is True

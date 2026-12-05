@@ -25,11 +25,9 @@ import (the first-run window never imports it).
   exactly the pinned set, but that no current receipt vouches for, is RECORD-checked and proved, never rebuilt or
   downloaded again (:func:`adopt_engine`). A check that shows it genuinely broken is recorded as rejected, so the next
   plan offers a repair -- under its own repair consent. A GPU, driver or memory problem rejects nothing.
-* **Earlier engines.** An engine v0.8.0-v0.8.1 installed at ``.venv/engines/omnivoice`` keeps working, untouched, until
-  the new one is proved and recorded; it is then moved whole to ``files/runtime-data/omnivoice/set-aside/`` with a note
-  (:func:`retire_nested`, ``shared.engine_env.retire``). The early sibling ``.venv-omnivoice`` is retired the same way
-  (:func:`retire_legacy`). Moved, never deleted, never copied; a folder that cannot be moved now stays where it is,
-  unused. A Python environment cannot be relocated, so nothing is ever adopted from either place.
+* **Earlier engines.** v0.9.0 P02-A retired every recognition of an earlier version's engine: the v0.8.0-v0.8.1 engine
+  at ``.venv/engines/omnivoice`` and the early sibling ``.venv-omnivoice`` are never used, adopted, moved or deleted (v0.9.0
+  is installed in a fresh folder), and the v0.8.0-v0.8.1 installer's wheel folder is no longer emptied.
 * **Repair.** An environment this app's own receipt says it built (unfinished, rejected or damaged) is removed and
   built again; an unfinished one whose environment uv already made is synced again in place (only what is missing is
   downloaded). Anything else at ``.venv-engines/omnivoice`` -- one it only adopted, or that no receipt names -- is moved
@@ -61,9 +59,6 @@ from tts import setup_support
 CancelCheck = Callable[[], bool]
 Progress = Callable[[dict], None]
 
-#: The v0.8.0-v0.8.1 installer's files in its wheel folder (removed by :func:`discard_wheels`).
-RECORD_NAME = ov.WHEEL_RECORD_NAME
-LOCK_NAME = "requirements.txt"
 #: How long one proof may take: a first torch import in a cold environment, Smart App Control's first look at each
 #: new native file, and a model load (Phase 1 measured about 1.7 s for the load itself).
 PROOF_TIMEOUT_S = 900.0
@@ -101,22 +96,6 @@ def _require_inside(folder: Path, path: Path) -> None:
     unsafe = venv_layout.unsafe_component(ov.repo_root(), path)
     if unsafe is not None:
         raise OmniVoiceSetupError(f"Refused to write {path}: {unsafe} is a link or lies outside the app's folder.")
-
-
-def discard_wheels() -> None:
-    """Give back the space of the v0.8.0-v0.8.1 installer's verified wheels, which an interrupted earlier install could
-    leave behind (uv keeps none): only the pinned files, its lock and its record. Best effort; nothing else in the
-    folder is touched, and nothing is followed through a link."""
-    folder = ov.wheel_cache_dir()
-    if venv_layout.unsafe_component(ov.repo_root(), folder) is not None or not folder.is_dir():
-        return
-    for name in sorted(ov.locked_filenames()) + [LOCK_NAME, RECORD_NAME]:
-        path = folder / name
-        try:
-            if ov.regular_file_stat(path) is not None:
-                path.unlink()
-        except OSError:
-            pass
 
 
 # --------------------------------------------------------------------------- #
@@ -447,165 +426,18 @@ def adopt_engine(*, progress: Progress) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# Earlier engines: retired only after the new engine is proved, and never deleted
-# --------------------------------------------------------------------------- #
-#: The note left beside the v0.8.0-v0.8.1 nested engine once a new one has passed its checks.
-RETIRED_NESTED_NOTE = venv_layout.shown(
-    "This is the OmniVoice voice engine an earlier version of the Audiobook Creation Tool installed in "
-    ".venv\\engines\\omnivoice.\nSince v0.8.2 the engine is installed in .venv-engines\\omnivoice, and the new one passed "
-    "its checks before this folder was moved here,\nwhole and unchanged. The app no longer uses it and never runs anything "
-    "from here. It is kept so nothing is lost;\nyou may delete this folder to give its disk space back (about 8 GB). If "
-    "Windows says a path is too long, first move\nthe folder to the top of the drive and give it a short name, then delete "
-    "it there.\n")
-
-
-def retire_nested(progress: Progress) -> Optional[Path]:
-    """Once ``.venv-engines/omnivoice`` is the engine in use, move the engine v0.8.0-v0.8.1 installed at
-    ``.venv/engines/omnivoice`` -- only that exact folder, a real environment reached through no link -- whole into
-    ``files/runtime-data/omnivoice/set-aside/`` with a note (``shared.engine_env.retire``: a rename, nothing copied,
-    nothing deleted). Under :class:`InstallLock`, so no worker runs from it. A folder that cannot be moved now (a file in
-    use) stays where it is, unused, and is said; nothing fails because of it."""
-    from shared import engine_env
-
-    nested = ov.nested_venv_dir()
-    if not ov.is_canonical() or ov.assess_engine().state != ov.ENGINE_READY or not os.path.lexists(nested):
-        return None
-    if venv_layout.unsafe_component(ov.repo_root(), nested) is not None or not (nested / "pyvenv.cfg").is_file():
-        return None
-    try:
-        moved = engine_env.retire(ov.repo_root(), ov.ENGINE_KEY, nested, label="nested-omnivoice",
-                                  note=RETIRED_NESTED_NOTE)
-    except OSError as exc:
-        progress({"unit": "omnivoice-engine", "step": "install", "done": 0, "total": 0,
-                  "message": f"The earlier engine in {runtime_support.shown_path(nested)} is no longer used; it could not be moved "
-                             f"aside now ({exc}), and is left where it is."})
-        return None
-    receipt = ov.nested_receipt_path()
-    try:
-        if ov.regular_file_stat(receipt) is not None and venv_layout.unsafe_component(ov.repo_root(), receipt) is None:
-            os.replace(receipt, moved.parent / receipt.name)  # its receipt goes with it; it vouches for nothing here
-    except OSError:
-        pass
-    progress({"unit": "omnivoice-engine", "step": "install", "done": 0, "total": 0,
-              "message": f"The earlier engine is no longer used; it was moved, unchanged, to {runtime_support.shown_path(moved.parent)}."})
-    return moved
-
-
-#: The folder a retired sibling is kept in, under ``set-aside/``: ``legacy-venv-omnivoice-<UTC>-<id>``.
-RETIRED_PREFIX = "legacy-venv-omnivoice-"
-#: Inside it: the environment under its own old name, its old receipt, and this note.
-RETIRED_NOTE_NAME = "RETIRED-READ-ME.txt"
-RETIRED_RECORD_NAME = "retired.json"
-RETIRED_NOTE = venv_layout.shown("""This folder holds an OmniVoice environment that the Audiobook Creation Tool no longer uses.
-
-It was installed beside the app's own environment, as  {original}
-The app now keeps the OmniVoice engine in its own environment, at  {engine}
-That engine was built again there from its locked packages and proved to work before this folder was moved here
-({moved_utc}). Nothing was deleted, and the app never runs anything from this folder.
-
-A Python environment cannot be used from another place than the one it was created in, so the folder
-"{name}" in here is NOT a working environment while it is here. It is kept only so nothing of yours is lost.
-
-You may delete this whole folder to give its disk space back (about {size}).
-Some files in it have very long names. If Windows says a path is too long when you delete it, first move the folder
-"{name}" to the top of the drive and give it a short name (for example "x"), then delete it there.
-To put it back exactly as it was, move "{name}" back to the app's folder (and "install-receipt.json", if present,
-back to files\\runtime-data\\omnivoice\\); the app still will not use it.
-""")
-
-
-def retire_legacy() -> Optional[Path]:
-    """Move the earlier sibling ``.venv-omnivoice`` -- whole, with its own old receipt -- to a labelled folder under
-    ``files/runtime-data/omnivoice/set-aside/``. Returns that folder, or ``None`` when there was nothing to retire.
-
-    Only ever called under :class:`InstallLock`, and only once the engine in use is ready (proved, and recorded as
-    proved): otherwise it refuses, so no failure before that point can cost the earlier environment its place. Moved,
-    never deleted and never copied; a link, or anything there that is not an environment folder, is left exactly as it
-    is (``None``). One rename on one volume, so the environment is whole in exactly one of the two places at every
-    instant; if it cannot be moved it stays where it was and the reason is raised."""
-    if ov.assess_engine().state != ov.ENGINE_READY:
-        raise OmniVoiceSetupError("Refused to move the earlier OmniVoice environment aside: the new one is not proved "
-                                  "yet. Nothing was changed.")
-    legacy = ov.assess_legacy()
-    if not legacy.retirable:
-        return None
-    folder = ov.legacy_venv_dir()
-    if venv_layout.unsafe_component(ov.repo_root(), folder) is not None or venv_layout.is_link(folder):
-        return None
-    try:
-        root = ov.ensure_runtime_dir(ov.set_aside_root())
-        container = root / f"{RETIRED_PREFIX}{_stamp()}"
-        _require_inside(root, container)
-        ov.ensure_runtime_dir(container)
-    except ov.OmniVoiceUnavailable as exc:  # the set-aside folder is a link, or cannot be made
-        raise OmniVoiceSetupError(f"The earlier OmniVoice environment ({venv_layout.LEGACY_OMNIVOICE}) was not moved "
-                                  f"aside: {exc} It was left where it is, it is not used, and nothing was "
-                                  "deleted.") from exc
-    target = container / folder.name
-    _require_inside(container, target)
-    size = _tree_bytes(folder)
-    try:
-        _rename_whole(folder, target)
-    except OSError as exc:
-        try:
-            container.rmdir()  # empty: nothing was moved into it
-        except OSError:
-            pass
-        raise OmniVoiceSetupError(f"The earlier OmniVoice environment ({venv_layout.LEGACY_OMNIVOICE}) could not be "
-                                  f"moved aside ({exc.strerror or exc}); a program may still have a file in it open. "
-                                  "It was left where it is, it is not used, and nothing was deleted.") from exc
-    moved_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    receipt = ov.legacy_receipt_path()
-    kept_receipt = False
-    try:
-        if ov.regular_file_stat(receipt) is not None and venv_layout.unsafe_component(ov.repo_root(), receipt) is None:
-            os.replace(receipt, container / receipt.name)
-            kept_receipt = True
-    except OSError:
-        pass  # the old receipt stays where it was; it names a folder that is gone, so it vouches for nothing
-    engine = ov.venv_dir()
-    record = {"schema": "act-omnivoice-retired-environment", "version": 1, "moved_utc": moved_utc,
-              "original_path": os.path.normpath(os.path.abspath(folder)),
-              "kept_as": os.path.normpath(os.path.abspath(target)), "state_when_moved": legacy.state,
-              "old_receipt_kept": kept_receipt, "bytes": size,
-              "replaced_by": os.path.normpath(os.path.abspath(engine)), "runnable_here": False}
-    try:
-        ov.atomic_write_json(container / RETIRED_RECORD_NAME, record)
-        (container / RETIRED_NOTE_NAME).write_text(RETIRED_NOTE.format(
-            original=record["original_path"], engine=record["replaced_by"], moved_utc=moved_utc, name=folder.name,
-            size=runtime_support.format_bytes(size)), encoding="utf-8")
-    except (OSError, ov.OmniVoiceUnavailable):
-        pass  # the label is a courtesy; the environment is already safely kept
-    return container
-
-
-def _tree_bytes(folder: Path) -> int:
-    total = 0
-    try:
-        for top, _dirs, files in os.walk(folder):
-            for name in files:
-                try:
-                    total += os.lstat(os.path.join(top, name)).st_size
-                except OSError:
-                    pass
-    except OSError:
-        pass
-    return total
-
-
-# --------------------------------------------------------------------------- #
 # The proof: the engine imports, is isolated, holds the pinned versions, sees the GPU and loads the model, offline
 # --------------------------------------------------------------------------- #
 def foreign_environments() -> list[str]:
     """Every other environment of this copy the engine must stay apart from: the app's ``.venv`` (whose packages are
-    never its own; the v0.8.0-v0.8.1 nested engine lies inside it), every place an earlier version gave the Qwen3-TTS
-    engine (removed in v0.9.0 P01-C; ``venv_layout.RETIRED_QWEN3_ENVIRONMENTS``, kept until P02) and the earlier
-    OmniVoice sibling. The worker treats what lies inside its own environment as its own, so an earlier nested engine still in use
-    is not refused for lying inside the first of these."""
+    never its own) and every other registered engine's environment. (v0.9.0 P02-A retired the earlier places this list
+    also named -- Qwen3-TTS's three and OmniVoice's sibling; the worker refuses any ``site-packages`` outside its own
+    environment whatever its name.)"""
+    from tts.engines import registry
+
     root = ov.repo_root()
-    return [str(ov.parent_venv_dir()), str(root.joinpath(*venv_layout.NESTED_QWEN3.split("/"))),
-            str(root / venv_layout.LEGACY_QWEN3), str(ov.legacy_venv_dir()),
-            str(root.joinpath(*venv_layout.ENGINE_QWEN3.split("/")))]
+    return [str(ov.parent_venv_dir())] + [str(root.joinpath(*d.environment.split("/"))) for d in registry.DEFINITIONS
+                                          if d.environment and d.key != ov.ENGINE_KEY]
 
 
 def proof_job(folder: Optional[Path] = None) -> dict:

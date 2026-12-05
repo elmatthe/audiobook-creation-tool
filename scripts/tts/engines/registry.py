@@ -36,8 +36,8 @@ from typing import Iterable, Optional
 PLACEMENT_BASE = "base"  # in the app's own environment ``.venv`` (Edge; Kokoro until 5C)
 #: Its own uv project and environment at ``.venv-engines/<key>`` (OmniVoice 5B, Kokoro 5C; Qwen3-TTS from 5A until
 #: v0.9.0 P01-C and Chatterbox Turbo from 5D until v0.9.0 P01-D removed them).
-#: (v0.7.0-v0.8.1 also had a "nested" placement, ``.venv/engines/<key>``; nothing is installed there since 5B, so v0.8.2
-#: Phase 6 retired it. An engine of an earlier version may still be found there: ``nested_environment`` names that place.)
+#: (v0.7.0-v0.8.1 also had a "nested" placement, ``.venv/engines/<key>``, and the first v0.8.0 builds a sibling
+#: ``.venv-<key>``; v0.8.2 Phase 6 retired the placement and v0.9.0 P02-A every recognition of those earlier places.)
 PLACEMENT_ENGINE = "engine"
 PLACEMENTS = (PLACEMENT_BASE, PLACEMENT_ENGINE)
 
@@ -72,8 +72,6 @@ class EngineDefinition:
     components: tuple[Component, ...] = ()
     short_name: str = ""  # the local worker's shorter name, where it differs
     project: str = ""  # repo-relative folder of its uv project (``pyproject.toml`` + ``uv.lock``), engine placement
-    nested_environment: str = ""  # repo-relative ``.venv/engines/<key>`` an earlier version used (still run until replaced)
-    sibling_environment: str = ""  # repo-relative ``.venv-<key>`` an earlier version used (never installed into)
     model_manifest: str = ""  # repo-relative model integrity manifest, when it has one of its own
     installer: str = ""  # the module that provisions it
     worker: str = ""  # the module its worker process runs
@@ -93,12 +91,6 @@ class EngineDefinition:
             return f"{ENGINE_ENVS_DIR}/{self.key}"
         return ""
 
-    @property
-    def legacy_environments(self) -> tuple[str, ...]:
-        """Repo-relative folders earlier versions put this engine's environment in (never the current one)."""
-        found = [self.nested_environment] if self.placement == PLACEMENT_ENGINE and self.nested_environment else []
-        return tuple(found + ([self.sibling_environment] if self.sibling_environment else []))
-
 
 # --------------------------------------------------------------------------------------------------------------------
 #  The engines, in registry order (the order of voice_registry.BACKENDS and of the first-run choices)
@@ -114,8 +106,7 @@ KOKORO = EngineDefinition(
 )
 OMNIVOICE = EngineDefinition(
     key="omnivoice", name="OmniVoice", placement=PLACEMENT_ENGINE,
-    project="scripts/tts/engines/omnivoice", nested_environment=".venv/engines/omnivoice",
-    sibling_environment=".venv-omnivoice",
+    project="scripts/tts/engines/omnivoice",
     model_manifest="scripts/tts/omnivoice_manifest.json", installer="tts.omnivoice_setup",
     worker="tts.omnivoice_worker",
     components=(Component("omnivoice", "OmniVoice — Six Cloned Voices", "OmniVoice — Six Cloned Voices",
@@ -160,9 +151,8 @@ def tables(definitions: Iterable[EngineDefinition] = DEFINITIONS) -> Tables:
         raise ValueError("component ids must be unique")
     folders = {BASE_ENV_DIR}
     for d in defs:
-        for path in (d.environment, *d.legacy_environments):
-            if path:
-                folders.add(path.split("/", 1)[0])
+        if d.environment:
+            folders.add(d.environment.split("/", 1)[0])
     return Tables(
         engines=tuple(keys),
         names={d.key: d.name for d in defs},

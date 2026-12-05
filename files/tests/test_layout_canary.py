@@ -5,8 +5,8 @@ The relocation changed no behaviour, only where the application's packages live:
 from its own location (several must, because they run before the virtual environment exists) lost one ``.parent``.
 These canaries make that class of mistake loud: every derivation has to land on the same folder, the entry point and the
 launchers have to name files that exist, no tracked file may name the old layout, and the module maps in the READMEs
-have to match the tree. They also pin the one new behaviour B1 added — a warning-only notice about a leftover
-``scripts/Universal`` — including that it never deletes or touches anything.
+have to match the tree. (B1 also added a warning-only notice about a leftover ``scripts/Universal``; v0.9.0 P02-A
+retired it, and the canaries below now pin that a launch never looks at, reports or touches such a folder.)
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ OLD_LAYOUT_ALLOWED = {
     "files/dev-tools/speech_characterization.py",   # discovers whichever layout it is run against
     "files/tests/test_speech_characterization.py",  # its docstring says the goldens predate the move
     "files/tests/test_layout_canary.py",            # this file
-    "scripts/shared/bootstrap.py",                  # the leftover-folder warning names it on purpose
+    "scripts/shared/bootstrap.py",                  # the note on the retired leftover-folder warning names it
 }
 CODE_SUFFIXES = {".py", ".toml", ".bat", ".command", ".txt", ".cfg", ".ini"}
 #: v0.8.2 Phase 6 retired the pip-era package lists that also stood here (requirements.txt and its two hash locks,
@@ -198,198 +198,52 @@ def test_no_tracked_code_or_configuration_file_names_the_old_layout():
 
 
 # --------------------------------------------------------------------------- #
-# The warning-only notice about a leftover scripts/Universal
+# The leftover scripts/Universal notice, retired in v0.9.0 P02-A
 # --------------------------------------------------------------------------- #
-@pytest.fixture()
-def bootstrap_module():
-    from shared import bootstrap
-
-    return bootstrap
-
-
-def make_tree(tmp_path: Path, files: dict[str, bytes]) -> Path:
-    root = tmp_path / "repo"
-    for relative, data in files.items():
-        target = root / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data)
-    (root / "scripts").mkdir(parents=True, exist_ok=True)
-    return root
-
-
 def snapshot(root: Path) -> dict[str, tuple[int, int]]:
     return {p.relative_to(root).as_posix(): (p.stat().st_size, p.stat().st_mtime_ns)
             for p in sorted(root.rglob("*")) if p.is_file()}
 
 
-def test_no_notice_when_the_old_folder_is_absent(bootstrap_module, tmp_path):
-    assert bootstrap_module.stale_layout_warning(make_tree(tmp_path, {"scripts/launcher.py": b"#"})) is None
+def test_the_leftover_folder_notice_is_gone_and_a_launch_neither_reports_nor_touches_the_folder(monkeypatch, tmp_path):
+    """v0.9.0 is installed in a fresh folder: nothing looks for a pre-v0.6.7 ``scripts/Universal`` any more. A launch
+    with one present hands no notice to the window, writes nothing about it, and never deletes, moves or changes it."""
+    from shared import bootstrap
 
-
-def test_no_notice_when_the_old_folder_holds_only_ignored_bytecode_caches(bootstrap_module, tmp_path):
-    """What a ``git pull`` across the move leaves behind: caches, no source."""
-    root = make_tree(tmp_path, {"scripts/Universal/__pycache__/launcher.cpython-312.pyc": b"x",
-                                "scripts/Universal/tests/__pycache__/test_x.cpython-312.pyc": b"x"})
-    before = snapshot(root)
-    assert bootstrap_module.stale_layout_warning(root) is None
-    assert snapshot(root) == before
-
-
-def test_a_notice_names_the_folder_counts_python_files_and_promises_not_to_delete(bootstrap_module, tmp_path):
-    root = make_tree(tmp_path, {"scripts/Universal/launcher.py": b"x = 1\n", "scripts/Universal/shared/paths.py": b"y = 2\n",
-                                "scripts/Universal/__pycache__/launcher.cpython-312.pyc": b"x", "scripts/Universal/notes.txt": b"n"})
-    message = bootstrap_module.stale_layout_warning(root)
-    assert message and "scripts" in message and "Universal" in message and "2 Python file" in message
-    assert "never deletes" in message and "by hand" in message
-
-
-def test_the_notice_never_changes_anything(bootstrap_module, tmp_path):
-    root = make_tree(tmp_path, {"scripts/Universal/launcher.py": b"x = 1\n", "scripts/Universal/local-notes.py": b"mine\n",
-                                "scripts/Universal/__pycache__/a.cpython-312.pyc": b"x", "scripts/launcher.py": b"new"})
-    before = snapshot(root)
-    assert bootstrap_module.stale_layout_warning(root)
-    assert snapshot(root) == before  # nothing deleted, moved, rewritten or touched
-
-
-def test_the_notice_is_bounded_and_says_at_least_when_it_stops_early(bootstrap_module, tmp_path):
-    files = {f"scripts/Universal/pkg/mod{n}.py": b"#" for n in range(40)}
-    message = bootstrap_module.stale_layout_warning(make_tree(tmp_path, files), limit=10)
-    assert message and "at least" in message
-
-
-def test_the_notice_never_raises(bootstrap_module, tmp_path, monkeypatch):
-    root = make_tree(tmp_path, {"scripts/Universal/launcher.py": b"x"})
-
-    def boom(*args, **kwargs):
-        raise OSError("unreadable")
-
-    monkeypatch.setattr(bootstrap_module.os, "walk", boom)
-    assert bootstrap_module.stale_layout_warning(root) is None
-    (tmp_path / "file-repo" / "scripts").mkdir(parents=True)
-    (tmp_path / "file-repo" / "scripts" / "Universal").write_bytes(b"a file, not a folder")
-    assert bootstrap_module.stale_layout_warning(tmp_path / "file-repo") is None
-
-
-@pytest.mark.parametrize("files, expected", [
-    ({"scripts/Universal/a.py": b"#"}, "1 Python file"),
-    ({"scripts/Universal/a.json": b"{}"}, "1 JSON file"),
-    ({"scripts/Universal/a.py": b"#", "scripts/Universal/b.py": b"#", "scripts/Universal/c.json": b"{}"}, "2 Python and 1 JSON file"),
-    ({"scripts/Universal/tts/qwen3_models.json": b"{}", "scripts/Universal/__pycache__/x.cpython-312.pyc": b"x"}, "1 JSON file"),
-])
-def test_python_json_and_mixed_leftovers_each_raise_an_accurate_notice(bootstrap_module, tmp_path, files, expected):
-    root = make_tree(tmp_path, files)
-    before = snapshot(root)
-    warning = bootstrap_module.stale_layout_warning(root)
-    notice = bootstrap_module.stale_layout_notice(root)
-    assert warning and expected in warning and notice and expected in notice
-    assert "never deletes" in warning and "never deletes" in notice
-    assert snapshot(root) == before  # byte-for-byte: nothing moved, deleted or rewritten
-
-
-@pytest.mark.parametrize("files", [
-    {"scripts/Universal/__pycache__/a.cpython-312.pyc": b"x"},
-    {"scripts/Universal/__pycache__/data.json": b"{}", "scripts/Universal/tests/__pycache__/b.py": b"#"},
-    {"scripts/Universal/notes.txt": b"hello", "scripts/Universal/image.png": b"x"},
-])
-def test_bytecode_only_and_irrelevant_leftovers_stay_silent(bootstrap_module, tmp_path, files):
-    root = make_tree(tmp_path, files)
-    assert bootstrap_module.stale_layout_warning(root) is None and bootstrap_module.stale_layout_notice(root) is None
-
-
-def test_the_short_notice_fits_a_status_bar_and_uses_no_absolute_path(bootstrap_module, tmp_path):
-    notice = bootstrap_module.stale_layout_notice(make_tree(tmp_path, {"scripts/Universal/a.py": b"#"}))
-    assert len(notice) < 160 and str(tmp_path) not in notice and "scripts\\Universal" in notice
-
-
-def test_main_no_longer_looks_for_the_leftover_so_check_and_launch_only_cannot_report_it(bootstrap_module, monkeypatch):
-    """A notice raised in --venv-check (no output) or --launch-only could only be lost or shown twice."""
-    def forbidden(*args, **kwargs):
-        raise AssertionError("main() must not evaluate the leftover-folder notice")
-
-    monkeypatch.setattr(bootstrap_module, "stale_layout_warning", forbidden)
-    monkeypatch.setattr(bootstrap_module, "stale_layout_notice", forbidden)
-    monkeypatch.setattr(bootstrap_module, "_platform_sane", lambda: True)
-    monkeypatch.setattr(bootstrap_module, "_configure_hf_cache", lambda: None)
-    monkeypatch.setattr(bootstrap_module, "_self_test", lambda: 0)
-    assert bootstrap_module.main(["--self-test"]) == 0
-
-
-# ----- the notice reaches the window the launch starts
-class FakeProcess:
-    def poll(self):
-        return None
-
-
-@pytest.fixture()
-def launch(bootstrap_module, monkeypatch, tmp_path):
-    """``launch_gui`` with a stub interpreter and a recording ``Popen``; returns (call, spawned, log)."""
+    for retired in ("stale_layout_warning", "stale_layout_notice", "_scan_stale_layout", "STALE_LAYOUT_SCAN_LIMIT",
+                    "STARTUP_NOTICE_ENV"):
+        assert not hasattr(bootstrap, retired), retired
+    old = tmp_path / "repo" / "scripts" / "Universal"
+    for relative, data in {"launcher.py": b"x = 1\n", "shared/paths.py": b"y = 2\n", "data.json": b"{}"}.items():
+        (old / relative).parent.mkdir(parents=True, exist_ok=True)
+        (old / relative).write_bytes(data)
+    before = snapshot(tmp_path / "repo")
     interpreter = tmp_path / "python.exe"
     interpreter.write_bytes(b"")
     target = tmp_path / "launcher.py"
     target.write_text("#", encoding="utf-8")
-    spawned = []
-    log_lines = []
+    spawned, lines = [], []
 
     class Log:
         def line(self, text):
-            log_lines.append(text)
+            lines.append(text)
 
-    monkeypatch.setattr(bootstrap_module, "venv_python", lambda windowed=False: interpreter)
-    monkeypatch.setattr(bootstrap_module, "_launch_target", lambda: target)
-    monkeypatch.setattr(bootstrap_module, "LOGS_DIR", tmp_path / "logs")
-    monkeypatch.setattr(bootstrap_module, "_LAUNCH_GRACE_SECONDS", 0)
-    monkeypatch.setattr(bootstrap_module, "_ffmpeg_in_bin", lambda: None)
-    monkeypatch.setattr(bootstrap_module.subprocess, "Popen",
-                        lambda argv, **kwargs: spawned.append((argv, kwargs)) or FakeProcess())
-    return (lambda: bootstrap_module.launch_gui(Log())), spawned, log_lines
+    class Running:
+        def poll(self):
+            return None
 
-
-def test_a_real_launch_hands_the_notice_to_the_window_it_starts(bootstrap_module, monkeypatch, launch):
-    call, spawned, log_lines = launch
-    monkeypatch.setattr(bootstrap_module, "stale_layout_notice", lambda *a, **k: "Old folder X is no longer used.")
-    monkeypatch.setattr(bootstrap_module, "stale_layout_warning", lambda *a, **k: "WARNING: long form")
-    assert call() is True
-    env = spawned[0][1]["env"]
-    assert env[bootstrap_module.STARTUP_NOTICE_ENV] == "Old folder X is no longer used."
-    assert "WARNING: long form" in log_lines  # the console/log copy is kept too
-
-
-def test_a_clean_launch_sets_no_notice_and_drops_an_inherited_one(bootstrap_module, monkeypatch, launch):
-    call, spawned, log_lines = launch
-    monkeypatch.setenv(bootstrap_module.STARTUP_NOTICE_ENV, "stale text from an outer process")
-    monkeypatch.setattr(bootstrap_module, "stale_layout_notice", lambda *a, **k: None)
-    assert call() is True
-    assert bootstrap_module.STARTUP_NOTICE_ENV not in spawned[0][1]["env"]
-    assert not any("WARNING" in line for line in log_lines)
-
-
-def test_a_failing_detection_never_prevents_the_launch(bootstrap_module, monkeypatch, launch):
-    call, spawned, _ = launch
-
-    def boom(*args, **kwargs):
-        raise RuntimeError("detection exploded")
-
-    monkeypatch.setattr(bootstrap_module, "stale_layout_notice", boom)
-    assert call() is True and len(spawned) == 1
-    assert bootstrap_module.STARTUP_NOTICE_ENV not in spawned[0][1]["env"]
-
-
-def test_the_real_tree_launch_environment_is_silent_when_only_bytecode_remains(bootstrap_module, launch):
-    call, spawned, _ = launch
-    assert call() is True
-    assert bootstrap_module.STARTUP_NOTICE_ENV not in spawned[0][1]["env"]
-
-
-def test_the_notice_variable_name_is_the_same_in_bootstrap_and_the_launcher():
-    import launcher
-    from shared import bootstrap
-
-    assert launcher.STARTUP_NOTICE_ENV == bootstrap.STARTUP_NOTICE_ENV == "ACT_STARTUP_NOTICE"
-
-
-def test_a_healthy_tree_produces_no_notice(bootstrap_module):
-    """The real repository after the move: no source left in scripts/Universal, so a launch stays silent."""
-    assert not (SCRIPTS / "Universal").exists() or bootstrap_module.stale_layout_warning(REPO_ROOT) is None
+    monkeypatch.setattr(bootstrap, "REPO_ROOT", tmp_path / "repo")
+    monkeypatch.setattr(bootstrap, "venv_python", lambda windowed=False: interpreter)
+    monkeypatch.setattr(bootstrap, "_launch_target", lambda: target)
+    monkeypatch.setattr(bootstrap, "LOGS_DIR", tmp_path / "logs")
+    monkeypatch.setattr(bootstrap, "_LAUNCH_GRACE_SECONDS", 0)
+    monkeypatch.setattr(bootstrap, "_ffmpeg_in_bin", lambda: None)
+    monkeypatch.delenv("ACT_STARTUP_NOTICE", raising=False)
+    monkeypatch.setattr(bootstrap.subprocess, "Popen", lambda argv, **kwargs: spawned.append((argv, kwargs)) or Running())
+    assert bootstrap.launch_gui(Log()) is True
+    assert "ACT_STARTUP_NOTICE" not in spawned[0][1]["env"]
+    assert not any("Universal" in line for line in lines)
+    assert snapshot(tmp_path / "repo") == before, "the leftover folder was touched"
 
 
 # --------------------------------------------------------------------------- #

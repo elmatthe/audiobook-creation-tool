@@ -4339,7 +4339,7 @@
       ],
       "contracts": [
         "Each file is prepared once in the app with the run's frozen speech-preparation snapshot (v1 by default, or off), planned into whole-sentence chunks of at most 300 characters that never cross a paragraph, and the worker speaks exactly that text with OmniVoice's own text normalization off.",
-        "The model runs only in the isolated OmniVoice worker, offline: in .venv-engines/omnivoice since v0.8.2 Phase 5B (an earlier .venv/engines/omnivoice while it is still the one in use, whose own paths are its own although they lie inside the app's environment), while the app's packages, every place an earlier version gave the removed Qwen3 engine and any sibling environment on its path fail its isolation; an audit hook refuses any network access, the Hugging Face hub is never asked and no speech recognizer (Whisper) is loaded; a worker renders at most 48 chunks and a long book uses fresh workers, so GPU memory cannot accumulate over a book; the panel process never imports torch or OmniVoice.",
+        "The model runs only in the isolated OmniVoice worker, offline: in .venv-engines/omnivoice since v0.8.2 Phase 5B (v0.9.0 P02-A: never an earlier version's engine), while the app's .venv (everything inside it, an earlier version's engines included), every other engine's environment and any site-packages outside its own on its path fail its isolation; an audit hook refuses any network access, the Hugging Face hub is never asked and no speech recognizer (Whisper) is loaded; a worker renders at most 48 chunks and a long book uses fresh workers, so GPU memory cannot accumulate over a book; the panel process never imports torch or OmniVoice.",
         "Chunk audio is read back in plan order, validated, joined with the voice preset's paragraph pause between chunks only, encoded once and published atomically; a failure (load, generation, out of GPU memory, a dead or stalled worker) fails that file with a plain sentence and leaves any existing destination untouched.",
         "Cancel asks the worker to stop and kills its contained process tree after a short grace period, during inference or the encode, and wins until the instant of the move; no partial MP3 is published and the job folder (which holds the person's text) is always removed.",
         "No GPU, no installed engine or model, or a changed recording makes only the OmniVoice voices unavailable with one next step; nothing falls back to another voice or engine, and one OmniVoice file converts at a time.",
@@ -4417,11 +4417,19 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_the_engine_s_own_paths_are_its_own_and_an_earlier_nested_one_s_too_although_they_lie_inside_the_parent[engine]"
+            "test": "files/tests/test_omnivoice_layout.py::test_the_engine_s_own_paths_are_its_own"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_the_engine_s_own_paths_are_its_own_and_an_earlier_nested_one_s_too_although_they_lie_inside_the_parent[nested]"
+            "test": "files/tests/test_omnivoice_layout.py::test_any_other_environment_on_the_path_is_an_isolation_failure[kokoro's packages-another environment]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_omnivoice_layout.py::test_any_other_environment_on_the_path_is_an_isolation_failure[the sibling's packages-a site-packages outside the OmniVoice environment]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_omnivoice_layout.py::test_any_other_environment_on_the_path_is_an_isolation_failure[the earlier nested engine-another environment]"
           },
           {
             "kind": "behavior",
@@ -6380,7 +6388,6 @@
           "symbols": [
             "assess",
             "build",
-            "base_carries_kokoro",
             "uv_problem",
             "engine_lock_path",
             "download_bytes",
@@ -6393,7 +6400,6 @@
         {
           "path": "scripts/shared/bootstrap.py",
           "symbols": [
-            "migrate_kokoro_out_of_base",
             "rebuild_kokoro_engine",
             "ensure_kokoro_installed",
             "_check_kokoro_engine",
@@ -6429,7 +6435,7 @@
       "contracts": [
         "v0.8.2 Phase 5C: Kokoro's packages live in their own environment, .venv-engines/kokoro, built by uv on this copy's managed CPython 3.12.15 from scripts/tts/engines/kokoro/pyproject.toml + uv.lock: exactly the 99 (Windows) / 97 (Apple Silicon) releases, files and SHA-256s the frozen v0.8.1 base locks pinned for them; the app's .venv no longer carries them.",
         "Every build syncs from the app's shared package cache offline first; a file the cache lacks is downloaded only with the caller's consent (Install & Continue; never at launch); the RECORD check, the kept spaCy model and the offline proof in the environment's own interpreter come before its receipt.",
-        "An update moves Kokoro out of the base before the base sync removes it (offline from the cache); a failed move never stops the base update, and the voice then offers Install & Continue.",
+        "v0.9.0 P02-A: an update never moves Kokoro out of the base (the v0.8.2 move out of a v0.8.1 pip-built base is retired with every cross-version migration); the base sync runs as it is, and a missing Kokoro environment offers Install & Continue.",
         "An environment in use by a Kokoro worker is never changed; a cancelled or failed install leaves no receipt and is retried; a receipt that no longer applies is made whole offline by the next launch."
       ],
       "selection": [
@@ -6461,11 +6467,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_launch_self_heal.py::test_an_update_moves_kokoro_out_of_the_base_before_the_base_sync"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_launch_self_heal.py::test_a_failed_move_still_lets_the_base_update_and_says_so_once"
+            "test": "files/tests/test_launch_self_heal.py::test_an_update_syncs_the_base_and_never_moves_kokoro_out_of_it"
           }
         ]
       },
@@ -6495,11 +6497,9 @@
             "set_aside_engine",
             "engine_mode",
             "InstallLock",
-            "discard_wheels",
             "speaks_against_environment",
             "OmniVoiceSetupError",
             "ProofFailed",
-            "retire_legacy",
             "build_problem",
             "foreign_environments",
             "_rename_whole",
@@ -6507,7 +6507,6 @@
             "built_here",
             "remove_own_engine",
             "adopt_engine",
-            "retire_nested",
             "_verify_installed",
             "_record_problem"
           ]
@@ -6538,7 +6537,6 @@
             "read_receipt",
             "write_receipt",
             "clear_receipt",
-            "structure_problem",
             "listing_problem",
             "disclosure",
             "license_documents",
@@ -6551,15 +6549,8 @@
             "load_manifest",
             "manifest_problems",
             "venv_dir",
-            "nested_venv_dir",
-            "legacy_venv_dir",
             "parent_venv_dir",
             "receipt_path",
-            "legacy_receipt_path",
-            "read_legacy_receipt",
-            "assess_legacy",
-            "LegacyAssessment",
-            "legacy_leftover_note",
             "install_depth_problem",
             "windows_long_paths_enabled",
             "reject_ready_engine",
@@ -6570,18 +6561,12 @@
             "pinned_packages",
             "engine_identity_problem",
             "assess_install",
-            "judges_nested",
-            "is_canonical",
-            "nested_receipt_path",
-            "read_nested_receipt",
-            "write_nested_receipt",
             "engine_installed_bytes",
             "install_temp_bytes",
             "lock_platform",
             "locked_filenames",
             "UNSIZED_BYTES",
-            "wheels_total_bytes",
-            "packages_sha256"
+            "wheels_total_bytes"
           ]
         },
         {
@@ -6598,22 +6583,15 @@
           "symbols": [
             "gpu_present"
           ]
-        },
-        {
-          "path": "scripts/shared/venv_layout.py",
-          "symbols": [
-            "omnivoice_layouts",
-            "EngineLayouts"
-          ]
         }
       ],
       "contracts": [
         "OmniVoice - Six Cloned Voices is the fifth optional component, last and unchecked; the other four keep their order, labels and defaults; it is offered by the existing first-run window and Install & Continue, never by a separate installer, launcher or button.",
         "Its licence and hardware terms are shown on the review screen before any consent -- Apache-2.0 engine code, CC-BY-NC non-commercial model weights, and the audio tokenizer's Boson Higgs Audio 2 Community License with its attribution, Notice-file and acceptable-use terms and its 100,000 annual active-user threshold -- and a View licence terms window opens each text at its pinned revision; reading them is never a consent.",
-        "A fresh install (v0.8.2 Phase 5B) downloads only the pinned model's 11 files, each by URL, size and SHA-256, within the consented byte budget, then builds .venv-engines/omnivoice with uv at its final place beside the app's environment, never inside it: uv venv on this copy's managed CPython 3.12.15, then uv sync --locked --no-dev --no-cache --compile-bytecode of scripts/tts/engines/omnivoice (exactly the 88 v0.8.1 Windows artifacts, torch and torchaudio 2.8.0+cu128 only from the explicit CUDA 12.8 index; the 86 PyPI artifacts on an Apple Silicon Mac); it checks every installed file against its RECORD, proves the engine (versions, isolation, imports, a CUDA kernel and an offline model load) and only then writes the environment's own receipt and, last, the install receipt (uv-engine-receipt.json, version 3, bound to that folder and the engine's lock); readiness requires both. The model and its licences are pinned in omnivoice_manifest.json; since v0.8.2 Phase 6 the lock is the one package list: what an engine is judged by and the download shown before an install are read from it (shared.engine_env), with the two Windows sizes it cannot state named in omnivoice_runtime.UNSIZED_BYTES; omnivoice_packages.json is retired and an earlier engine is still judged by its v0.8.1 package-set identity (omnivoice_runtime.V081_PACKAGES_SHA256).",
+        "A fresh install (v0.8.2 Phase 5B) downloads only the pinned model's 11 files, each by URL, size and SHA-256, within the consented byte budget, then builds .venv-engines/omnivoice with uv at its final place beside the app's environment, never inside it: uv venv on this copy's managed CPython 3.12.15, then uv sync --locked --no-dev --no-cache --compile-bytecode of scripts/tts/engines/omnivoice (exactly the 88 v0.8.1 Windows artifacts, torch and torchaudio 2.8.0+cu128 only from the explicit CUDA 12.8 index; the 86 PyPI artifacts on an Apple Silicon Mac); it checks every installed file against its RECORD, proves the engine (versions, isolation, imports, a CUDA kernel and an offline model load) and only then writes the environment's own receipt and, last, the install receipt (uv-engine-receipt.json, version 3, bound to that folder and the engine's lock); readiness requires both. The model and its licences are pinned in omnivoice_manifest.json; since v0.8.2 Phase 6 the lock is the one package list: what an engine is judged by and the download shown before an install are read from it (shared.engine_env), with the two Windows sizes it cannot state named in omnivoice_runtime.UNSIZED_BYTES; omnivoice_packages.json is retired (and, since v0.9.0 P02-A, the v0.8.1 package-set identity an earlier engine was judged by).",
         "An environment at .venv-engines/omnivoice that uv built on this copy's managed CPython and that holds exactly the locked set is adopted after a RECORD check and the same proof, without downloading, rebuilding or changing it; a damaged file is found before the proof and nothing is adopted. A broken environment is replaced only under repair consent: one this app's own receipt says it built is removed and built again, anything else is moved aside whole to files/runtime-data/omnivoice/set-aside (never deleted). No package cache is kept: a cancelled or failed sync leaves an unfinished environment that the next repair syncs again in place, and a killed operation's partial downloads are cleared by the next install.",
         "No NVIDIA GPU makes it unsupported and an unchecked GPU unverified, and neither can be consented; Cancel at any step records nothing; a GPU, memory, timeout or busy failure rejects nothing, and Smart App Control first-load refusals are retried.",
-        "An earlier sibling .venv-omnivoice is recognised and named, and never used, adopted, repaired, moved into place or deleted; its version-1 receipt never vouches for the new engine. The engine is built again in .venv-engines/omnivoice and proved first; only then is the sibling moved whole, with its old receipt and a note, to files/runtime-data/omnivoice/set-aside. A failure, cancel or interruption before that, a link, or a sibling that cannot be moved leaves it exactly where it was, and the install still stands. v0.8.2 Phase 5B: an engine v0.8.0-v0.8.1 installed at .venv/engines/omnivoice stays the one in use, untouched, until the new engine is installed to the end; only then is it moved whole, with its version-2 receipt and RETIRED-READ-ME.txt, to set-aside/nested-omnivoice-*; an interrupted or failed replacement leaves it in use and byte-identical, and one that cannot be moved stays, unused, and is said.",
+        "v0.9.0 P02-A (D-90-2, fresh-install policy): an engine an earlier version left -- v0.8.0-v0.8.1's .venv/engines/omnivoice or the first v0.8.0 builds' sibling .venv-omnivoice -- is never used, adopted, proved, repaired, moved, retired or deleted, whatever its receipt says, and no earlier receipt or wheel cache is read, rewritten or removed; an install beside it is an ordinary fresh install that builds and proves .venv-engines/omnivoice, and a failure, cancel or interruption leaves it and its receipt byte-identical; a link in its place is never followed. On a copy whose only OmniVoice engine is such an earlier one, the voices are unavailable until OmniVoice is installed (Install & Continue).",
         "The engine is never built through a link at or above .venv-engines/omnivoice, without its lock, the pinned uv or the managed CPython, nor in a copy so deep that its deepest native library would pass Windows' 259-character loader limit (.venv-engines/omnivoice is exactly as deep as the earlier .venv/engines/omnivoice); that refusal is for this component alone and is made before anything is downloaded. The engine does not depend on the app's own .venv: a missing or half-repaired one neither blocks nor is touched by it.",
         "An engine the receipt calls ready that turns out damaged -- its packages do not import during a conversion, or its re-proof fails that way -- is recorded as rejected, so the next plan offers its repair; a GPU, memory, generation, isolation or Smart App Control failure records nothing."
       ],
@@ -6676,11 +6654,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_the_engine_has_one_place_of_its_own_and_an_earlier_nested_engine_is_used_only_until_then"
+            "test": "files/tests/test_omnivoice_layout.py::test_the_engine_has_one_place_of_its_own_and_an_earlier_version_s_engine_is_never_used"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_each_place_has_its_own_receipt_file_and_version_and_none_lies_inside_an_environment"
+            "test": "files/tests/test_omnivoice_layout.py::test_the_engine_s_receipt_is_its_own_file_and_version_and_an_earlier_one_is_never_read_or_rewritten"
           },
           {
             "kind": "behavior",
@@ -6712,51 +6690,43 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_the_sibling_s_states_are_told_apart_and_none_of_them_is_ever_ready"
+            "test": "files/tests/test_omnivoice_layout.py::test_an_install_beside_an_earlier_version_s_engine_builds_its_own_and_leaves_the_earlier_one_byte_identical[nested]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_a_healthy_sibling_is_built_again_in_its_new_place_and_then_retired_whole"
+            "test": "files/tests/test_omnivoice_layout.py::test_an_install_beside_an_earlier_version_s_engine_builds_its_own_and_leaves_the_earlier_one_byte_identical[sibling]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_an_interrupted_migration_leaves_the_sibling_untouched_and_the_retry_finishes_it"
+            "test": "files/tests/test_omnivoice_layout.py::test_a_failed_or_cancelled_install_beside_earlier_engines_never_touches_them_or_claims_readiness[sync]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_a_failed_migration_keeps_the_sibling_and_never_claims_readiness[sync]"
+            "test": "files/tests/test_omnivoice_layout.py::test_a_failed_or_cancelled_install_beside_earlier_engines_never_touches_them_or_claims_readiness[sync cancelled]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_a_failed_migration_keeps_the_sibling_and_never_claims_readiness[proof]"
+            "test": "files/tests/test_omnivoice_layout.py::test_a_failed_or_cancelled_install_beside_earlier_engines_never_touches_them_or_claims_readiness[proof]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_a_failed_migration_keeps_the_sibling_and_never_claims_readiness[proof cancelled]"
+            "test": "files/tests/test_omnivoice_layout.py::test_a_failed_or_cancelled_install_beside_earlier_engines_never_touches_them_or_claims_readiness[proof cancelled]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_a_sibling_that_cannot_be_moved_stays_whole_and_unused_and_the_new_engine_still_stands"
+            "test": "files/tests/test_omnivoice_layout.py::test_a_broken_engine_in_its_own_place_is_set_aside_by_its_repair_and_an_earlier_engine_beside_it_is_not"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_the_sibling_is_never_retired_before_the_new_engine_is_proved"
+            "test": "files/tests/test_omnivoice_layout.py::test_a_link_in_an_earlier_version_s_place_is_never_read_into_moved_or_mentioned[nested]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_a_broken_engine_is_never_preferred_over_or_hidden_behind_a_healthy_sibling"
+            "test": "files/tests/test_omnivoice_layout.py::test_a_link_in_an_earlier_version_s_place_is_never_read_into_moved_or_mentioned[sibling]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_an_earlier_nested_engine_keeps_working_until_a_new_one_is_proved_and_is_then_retired_whole"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_a_new_engine_left_half_built_beside_a_working_nested_one_never_stops_the_voices"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_a_nested_engine_that_cannot_be_moved_aside_stays_whole_and_unused_and_is_said"
+            "test": "files/tests/test_omnivoice_layout.py::test_the_installer_keeps_apart_from_the_app_s_environment_and_every_other_engine_s_and_names_no_earlier_place"
           },
           {
             "kind": "behavior",
@@ -6769,14 +6739,6 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_omnivoice_layout.py::test_an_omnivoice_only_repair_changes_nothing_of_qwen3_or_of_the_app_s_own_packages"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_a_set_aside_folder_that_is_a_link_keeps_the_sibling_and_never_fails_the_finished_install"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_the_leftover_note_promises_only_what_happens"
           },
           {
             "kind": "behavior",
@@ -20474,7 +20436,6 @@
             "LauncherApp.__init__",
             "LauncherApp.present_configuration_warnings",
             "LauncherApp.present_downloaded_data_report",
-            "LauncherApp.present_startup_notice",
             "_open_session_log",
             "unwritable_folder_message",
             "_show_startup_error",
@@ -20488,8 +20449,8 @@
         }
       ],
       "contracts": [
-        "Configuration warnings, the last cleanup's result and the start-up notice are each presented once, after the window exists; any error while presenting them is logged and the launch continues.",
-        "A start-up notice handed over by the launch appears once in the status bar, never as a dialog, and is removed from the environment.",
+        "Configuration warnings and the last cleanup's result are each presented once, after the window exists; any error while presenting them is logged and the launch continues.",
+        "v0.9.0 P02-A: the window takes no start-up notice from the launch (ACT_STARTUP_NOTICE, which reported a leftover scripts/Universal folder, is retired): the status bar opens on the ordinary ready line.",
         "Fatal-fault diagnostics are armed and pydub is pointed at the proven FFmpeg before any tool panel is built.",
         "The HuggingFace model cache is redirected into files/runtime-data/models/huggingface before any engine import.",
         "Starting the app creates no output folder.",
@@ -20506,11 +20467,7 @@
         "all_of": [
           {
             "kind": "behavior",
-            "test": "files/tests/test_launcher_smoke.py::test_a_startup_notice_appears_in_the_status_bar_once_and_never_as_a_dialog"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_launcher_smoke.py::test_a_notice_failure_cannot_break_the_launcher"
+            "test": "files/tests/test_launcher_smoke.py::test_the_status_bar_opens_on_the_ordinary_ready_line_and_takes_no_handed_over_notice"
           },
           {
             "kind": "behavior",
@@ -23147,7 +23104,7 @@
         }
       ],
       "contracts": [
-        "Every approved button takes one of four outlined colour roles from its stable action: red (stop, discard, clear, remove, reset), green (start, build, save, install), yellow (pause, resume, retry) or blue (Book Previous, Next, Add and Duplicate, repair, review and developer tools); every other button, and the application's own navigation, stays normal. The roles are the owner's 146-control matrix and v0.8.2 Phase 6's one addition (Remove Earlier-Version Files…, red like its neighbour Clear Downloaded Data): 147, and the ten blue Book controls are MP3 Tool and M4B Maker Previous, Next, Add Book and Duplicate Book, and M4B Metadata Previous and Next.",
+        "Every approved button takes one of four outlined colour roles from its stable action: red (stop, discard, clear, remove, reset), green (start, build, save, install), yellow (pause, resume, retry) or blue (Book Previous, Next, Add and Duplicate, repair, review and developer tools); every other button, and the application's own navigation, stays normal. The roles are the owner's 146-control matrix and v0.8.2 Phase 6's one addition (Remove Earlier-Version Files…, red like its neighbour Clear Downloaded Data), which v0.9.0 P02-A (D-90-2) removed again with the control, and the ten blue Book controls are MP3 Tool and M4B Maker Previous, Next, Add Book and Duplicate Book, and M4B Metadata Previous and Next.",
         "A role colours only the text and the border. Its background is a neutral grey in every state (resting, hover, pressed, focused, selected, default and disabled), in Light and in Dark; nothing ever fills with red, green, yellow or blue.",
         "Role text meets 4.5:1 on its own background in every live state; a disabled button shows the neutral disabled text and border, never its role colour; a keyboard-focused button keeps its role border and shows the focus ring.",
         "A button keeps its role through a live Light/Dark switch, with no widget rebuilt.",
@@ -23170,7 +23127,7 @@
         "all_of": [
           {
             "kind": "behavior",
-            "test": "files/tests/test_button_roles.py::test_the_inventory_is_138_controls_with_appendix_a_counts_phase_6_s_one_and_no_qwen3"
+            "test": "files/tests/test_button_roles.py::test_the_inventory_is_137_controls_with_appendix_a_counts_and_no_qwen3_or_earlier_version_control"
           },
           {
             "kind": "behavior",
@@ -23985,9 +23942,6 @@
             "_tail_text",
             "_configure_hf_cache",
             "_platform_sane",
-            "_scan_stale_layout",
-            "stale_layout_warning",
-            "stale_layout_notice",
             "show_repair_dialog",
             "show_warning_dialog",
             "SetupLog",
@@ -24002,7 +23956,7 @@
         "Every launch runs one bounded self-heal (environment, packages, FFmpeg, Kokoro) and never runs the full first-run install",
         "Recoverable problems are collected and shown as exactly one warning, and only after launch_gui reports the window started; a fatal environment still reports before any GUI",
         "launch_gui starts scripts/launcher.py on the venv's python.exe (never pythonw.exe) with CREATE_NO_WINDOW alone on Windows, with its output captured in files/runtime-data/logs/launch_<date>.log, without leaking the hand-off marker into the window, and reports failure if the child exits non-zero inside a 1.5 s grace window",
-        "A leftover pre-v0.6.7 scripts/Universal folder is reported once through ACT_STARTUP_NOTICE and never deleted",
+        "v0.9.0 P02-A: a leftover pre-v0.6.7 application folder (scripts/Universal) is no longer looked for or reported (the ACT_STARTUP_NOTICE hand-over is retired); a launch neither reports nor touches it, and it is never deleted",
         "The repair window's live log follows new lines while its reader is at the bottom, keeps a reader who scrolled up in place and follows again once back at the bottom",
         "v0.8.2 Phase 8: a log folder that cannot be made or a launch log that cannot be opened never stops the launch (the window is started and says why it cannot run); a failed start then names the launch log only when that file exists"
       ],
@@ -24038,7 +23992,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_layout_canary.py::test_a_real_launch_hands_the_notice_to_the_window_it_starts"
+            "test": "files/tests/test_layout_canary.py::test_the_leftover_folder_notice_is_gone_and_a_launch_neither_reports_nor_touches_the_folder"
           },
           {
             "kind": "behavior",
@@ -24596,13 +24550,9 @@
         {
           "path": "scripts/shared/app_python.py",
           "symbols": [
-            "app_env_base",
             "is_own_base",
             "owner_of_home",
-            "legacy",
-            "legacy_home",
-            "managed",
-            "own_homes"
+            "managed"
           ]
         },
         {
@@ -24633,7 +24583,7 @@
         "uv and the Python archive are downloaded only after the person says yes; declining exits 2, downloads nothing and changes nothing",
         "Both downloads are checked against their pinned size and SHA-256 before use, and the interpreter is accepted only by running it at its final place (the exact sys.version, ssl, venv, ensurepip and a real Tk root), its own path compared inside it so a folder with spaces or any Unicode name works; stage 0 reports it as a relative ASCII path",
         "When PowerShell cannot run, the launcher does the same with Windows' own curl.exe, certutil and tar.exe (bootstrap_host_fallback.cmd, owner decision D-6), and never uses a Python that happens to be on the computer",
-        "The only base candidate is the app's own managed Python; one resolver (shared/app_python.py) names it, or the legacy files/runtime-data/python only while .venv and the engines built on it still run on it (never deleted)",
+        "The only base candidate is the app's own managed Python, and one resolver (shared/app_python.py) names it and recognises another copy's managed Python; v0.9.0 P02-A: the interpreter of v0.8.1 and earlier (files/runtime-data/python) is never used, recognised as the app's, moved or deleted",
         "A Python whose Tk cannot initialise is rejected; a moved or copied folder has uv's minor-version link refreshed"
       ],
       "selection": [
@@ -24702,11 +24652,19 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_uv_provisioning.py::test_the_resolver_keeps_a_migrated_copys_engines_on_their_own_interpreter[darwin]"
+            "test": "files/tests/test_uv_provisioning.py::test_the_resolver_names_only_the_managed_interpreter[win32]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_uv_provisioning.py::test_the_resolver_keeps_a_migrated_copys_engines_on_their_own_interpreter[win32]"
+            "test": "files/tests/test_uv_provisioning.py::test_the_resolver_names_only_the_managed_interpreter[darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_uv_provisioning.py::test_another_copys_managed_python_is_recognised_and_a_historical_one_is_not[win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_uv_provisioning.py::test_another_copys_managed_python_is_recognised_and_a_historical_one_is_not[darwin]"
           },
           {
             "kind": "behavior",
@@ -24750,7 +24708,9 @@
             "venv_is_valid",
             "_locked_distributions",
             "_venv_check",
-            "venv_creation_cut_short"
+            "environment_unowned",
+            "UNOWNED_ENVIRONMENT",
+            "UNOWNED_ENVIRONMENT_DETAIL"
           ]
         },
         {
@@ -24768,7 +24728,7 @@
       ],
       "contracts": [
         "An interpreter that does not run, has no ssl, runs on another copy's Python, or has package files missing under intact metadata is repairable (exit 3 to the launcher)",
-        "An environment pip built (v0.8.1 and earlier), or one uv built on anything but this copy's exact managed CPython, is repairable and rebuilt through the set-aside transaction, never synced where it stands",
+        "v0.9.0 P02-A: an environment this app's uv did not build (its pyvenv.cfg has no uv line: pip or venv made it -- v0.8.1 and earlier, or someone else) is unowned: it is never run, synced, set aside, replaced or deleted, and its repair is refused with the advice to install this version in a new, empty folder (a missing pyvenv.cfg is not that evidence). One uv built on anything but this copy's exact managed CPython is repairable and rebuilt through the set-aside transaction, never synced where it stands",
         "An out-of-range Python or broken Tk is repairable only when a better base Python exists; otherwise the environment launches degraded (exit 0)",
         "No display is reported as degraded, never as a broken environment, so it cannot trigger a rebuild loop",
         "A healthy assessment costs one subprocess and never installs anything"
@@ -24777,7 +24737,8 @@
         "files/tests/test_tk_proof.py",
         "files/tests/test_uv_provisioning.py",
         "files/tests/test_venv_integrity.py",
-        "files/tests/test_venv_recovery.py"
+        "files/tests/test_venv_recovery.py",
+        "files/tests/test_macos_foundation.py"
       ],
       "journeys": [],
       "verification": {
@@ -24808,7 +24769,35 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_venv_integrity.py::test_an_environment_from_an_earlier_version_is_rebuilt_on_the_managed_python"
+            "test": "files/tests/test_venv_integrity.py::test_an_environment_from_an_earlier_version_is_neither_run_nor_replaced"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_uv_provisioning.py::test_a_pip_built_environment_is_unowned_never_legacy_and_is_not_synced_in_place"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_macos_foundation.py::test_an_environment_venv_built_is_unowned_never_incomplete_or_rebuilt[pip-installed-mac]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_macos_foundation.py::test_an_environment_venv_built_is_unowned_never_incomplete_or_rebuilt[pip-installed-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_macos_foundation.py::test_an_environment_venv_built_is_unowned_never_incomplete_or_rebuilt[creation-cut-short-mac]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_macos_foundation.py::test_an_environment_venv_built_is_unowned_never_incomplete_or_rebuilt[creation-cut-short-windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_macos_foundation.py::test_an_environment_without_pyvenv_cfg_is_rebuilt_for_its_missing_home[mac]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_macos_foundation.py::test_an_environment_without_pyvenv_cfg_is_rebuilt_for_its_missing_home[windows]"
           },
           {
             "kind": "behavior",
@@ -24857,11 +24846,13 @@
             "_restore_venv",
             "_discard_venv_aside",
             "_finish_discarding",
-            "_carry_held_environments",
             "_replace_retrying",
             "_repair_damaged_packages_in_place",
             "repair_base_packages",
-            "_move_engines_out_of_base"
+            "replacement_refusal",
+            "REPLACE_REFUSED",
+            "HELD_ENGINES_DETAIL",
+            "FRESH_INSTALL_ADVICE"
           ]
         },
         {
@@ -24872,23 +24863,22 @@
             "unsafe_component",
             "is_link",
             "assess_child",
-            "base_identity",
-            "omnivoice_layouts"
+            "base_identity"
           ]
         }
       ],
       "contracts": [
         "A repair runs from a base interpreter (never the venv's own) and rebuilds only the Python environment and its packages; it never runs full setup and never installs FFmpeg itself",
         "The old .venv is renamed aside and put back if the new one fails to build, install, import or launch",
-        "Every voice engine held under .venv/engines (an earlier version's Qwen3 and OmniVoice -- new installs go to .venv-engines since v0.8.2 Phases 5A and 5B and a base repair never reaches them -- and any entry the app does not know) is carried to the new environment at the same path, byte for byte, and never deleted: on success, on a failed build or failed packages, on a refused carry, and after an interruption at any step",
-        "An interrupted repair is finished first on the next start before anything else touches the environment",
+        "v0.9.0 P02-A (fresh-install policy): nothing is carried between environments. An environment that holds anything under .venv/engines (where v0.7.0-v0.8.1 kept voice engines; any entry, known or not, a stray file, a link, or an engines folder that is a file or cannot be read) is never set aside, replaced or deleted: the repair and first-run setup refuse it with nothing renamed, created or deleted, and say this version is installed in a new, empty folder; a replacement or a replaced environment holding anything there is never deleted (both are kept)",
+        "An interrupted repair is finished first on the next start before anything else touches the environment: an aside with no .venv is put back whole; when either environment holds anything under engines/, both are left exactly as they are and it is never reported as unfinished, so it can never become a repair on every launch",
         "After a repair the launch never asks for a second repair; a still-running environment whose repair failed opens with a notice: a repair refused because another install, repair or voice of this copy holds the environment says to start again once that has finished, never to connect to the internet",
         "What setup says about FFmpeg is what it does: the environment rebuild never touches FFmpeg, and the launch that follows a repair run checks it and repairs it like every launch; the --repair-venv help and repair_venv's docstring say exactly that.",
-        "A .venv folder that is present but holds no Python interpreter is replaced like any environment that cannot run -- set aside, rebuilt, its engines carried home byte for byte -- by first-run setup and by the repair alike; it is never kept as it is, and it comes back whole when the rebuild fails",
+        "A .venv folder that is present but holds no Python interpreter is replaced like any environment that cannot run -- set aside, rebuilt, put back whole when the rebuild fails -- by first-run setup and by the repair alike, unless it holds anything under engines/ (or is unowned), when it is refused as in C2; it is never kept as it is",
         "Package damage in a uv environment on the exact managed Python is first repaired in place (the damaged distributions reinstalled from the repair cache, then RECORD and import proof); only if that does not make it whole is the environment rebuilt",
-        "uv never syncs an environment it could recreate (and so delete a voice engine held in it): anything else is rebuilt through the set-aside transaction, which carries .venv/engines across byte for byte",
+        "uv never syncs an environment it could recreate (and so delete what it holds): anything else is rebuilt through the set-aside transaction, which carries nothing and is refused for an environment holding anything under engines/ or one this app's uv did not build",
         "v0.8.2 Phase 5A: the independent engine environments beside .venv (.venv-engines: Kokoro, OmniVoice; an earlier version's Chatterbox Turbo environment is never used or touched since v0.9.0 P01-D) are outside every repair and are never touched by it; an optional install and a repair of the app's environment still refuse each other, whichever starts first (the install holds setup.lock, which the repair's lease takes first).",
-        "Before a repair replaces an environment an earlier version built, a Kokoro it still carries is moved to its own environment from the files kept on this computer, before the environment lease is taken (v0.8.2 Phase 6: a v0.8.1 pip-built .venv is repaired before the launch path runs; Chatterbox Turbo was moved the same way until v0.9.0 P01-D removed it); a move that cannot be made now never stops the repair"
+        "v0.9.0 P02-A: nothing is moved out of an environment before a repair or an update (the v0.8.2 move of Kokoro, and until P01-D of Chatterbox Turbo, out of a v0.8.1 pip-built base is retired with every cross-version migration); such a base is unowned and its repair is refused (ACT.SETUP.VENV-HEALTH)"
       ],
       "selection": [
         "files/tests/test_omnivoice_layout.py",
@@ -24908,7 +24898,99 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_venv_recovery.py::test_a_repair_brings_a_held_engine_home_to_the_same_absolute_path"
+            "test": "files/tests/test_venv_recovery.py::test_a_repair_of_an_environment_holding_anything_under_engines_is_refused_before_anything_changes[omnivoice]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_repair_of_an_environment_holding_anything_under_engines_is_refused_before_anything_changes[leftover-qwen3]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_repair_of_an_environment_holding_anything_under_engines_is_refused_before_anything_changes[a-single-file]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_repair_of_an_environment_holding_anything_under_engines_is_refused_before_anything_changes[engines-is-a-file]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_repair_of_an_environment_whose_engines_cannot_be_read_is_refused"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_first_run_setup_refuses_to_replace_an_environment_holding_an_engine[repairable]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_first_run_setup_refuses_to_replace_an_environment_holding_an_engine[no-interpreter]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_the_lease_is_taken_before_the_held_engine_refusal_and_given_back_after_it"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_parent_holding_an_engine_is_never_even_tried_to_be_set_aside"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_rollback_never_deletes_a_candidate_holding_an_engine"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_repair_of_an_environment_whose_engines_is_a_junction_is_refused_and_never_follows_it"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_the_retired_cross_version_migration_is_gone"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interrupted_replacement_where_either_side_holds_an_engine_is_left_exactly_alone[aside-proved]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interrupted_replacement_where_either_side_holds_an_engine_is_left_exactly_alone[aside-unproved]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interrupted_replacement_where_either_side_holds_an_engine_is_left_exactly_alone[aside-proved-but-cannot-run]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interrupted_replacement_where_either_side_holds_an_engine_is_left_exactly_alone[candidate-proved]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interrupted_replacement_where_either_side_holds_an_engine_is_left_exactly_alone[candidate-unproved]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interrupted_replacement_where_either_side_holds_an_engine_is_left_exactly_alone[candidate-proved-but-cannot-run]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interrupted_replacement_where_either_side_holds_an_engine_is_left_exactly_alone[both-proved]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interrupted_replacement_where_either_side_holds_an_engine_is_left_exactly_alone[both-unproved]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_interrupted_replacement_where_either_side_holds_an_engine_is_left_exactly_alone[both-proved-but-cannot-run]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_left_alone_held_engine_state_never_becomes_a_repair_on_every_launch[aside]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_left_alone_held_engine_state_never_becomes_a_repair_on_every_launch[candidate]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_left_alone_held_engine_state_never_becomes_a_repair_on_every_launch[both]"
           },
           {
             "kind": "behavior",
@@ -24952,79 +25034,67 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_a_repair_brings_both_engines_home_to_their_own_paths_byte_identical"
+            "test": "files/tests/test_omnivoice_layout.py::test_a_repair_never_replaces_an_environment_that_holds_anything_under_engines[both engines]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_a_repair_with_only_one_engine_installed_keeps_it_and_invents_no_other[only0]"
+            "test": "files/tests/test_omnivoice_layout.py::test_a_repair_never_replaces_an_environment_that_holds_anything_under_engines[qwen3 only]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_a_repair_with_only_one_engine_installed_keeps_it_and_invents_no_other[only1]"
+            "test": "files/tests/test_omnivoice_layout.py::test_a_repair_never_replaces_an_environment_that_holds_anything_under_engines[omnivoice only]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_a_failed_repair_restores_the_previous_environment_with_both_engines[the replacement cannot be created-could not be rebuilt]"
+            "test": "files/tests/test_omnivoice_layout.py::test_a_repair_never_replaces_an_environment_that_holds_anything_under_engines[an unknown folder]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_a_failed_repair_restores_the_previous_environment_with_both_engines[the replacement has no ssl-could not be rebuilt]"
+            "test": "files/tests/test_omnivoice_layout.py::test_a_repair_never_replaces_an_environment_that_holds_anything_under_engines[a stray file]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_a_failed_repair_restores_the_previous_environment_with_both_engines[the packages do not install-could not be installed]"
+            "test": "files/tests/test_omnivoice_layout.py::test_a_parent_folder_that_lost_its_interpreter_is_never_replaced_while_it_holds_earlier_engines[first-run setup]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_a_failed_repair_restores_the_previous_environment_with_both_engines[the packages do not import-could not be imported]"
+            "test": "files/tests/test_omnivoice_layout.py::test_a_parent_folder_that_lost_its_interpreter_is_never_replaced_while_it_holds_earlier_engines[repair]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_a_failed_repair_restores_the_previous_environment_with_both_engines[the rebuilt environment cannot launch-still not usable]"
+            "test": "files/tests/test_omnivoice_layout.py::test_a_rollback_never_deletes_a_candidate_holding_anything_under_engines"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_if_the_engines_cannot_be_carried_home_the_old_folder_is_kept_with_both_never_deleted"
+            "test": "files/tests/test_omnivoice_layout.py::test_an_interrupted_repair_with_an_earlier_engine_in_either_folder_is_left_exactly_as_it_is[the replaced environment-not proved]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_a_rollback_never_deletes_a_candidate_holding_an_engine_it_cannot_take_back"
+            "test": "files/tests/test_omnivoice_layout.py::test_an_interrupted_repair_with_an_earlier_engine_in_either_folder_is_left_exactly_as_it_is[the replaced environment-proved]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_omnivoice_layout.py::test_an_interrupted_repair_with_an_earlier_engine_in_either_folder_is_left_exactly_as_it_is[the candidate-not proved]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_omnivoice_layout.py::test_an_interrupted_repair_with_an_earlier_engine_in_either_folder_is_left_exactly_as_it_is[the candidate-proved]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_omnivoice_layout.py::test_an_interrupted_repair_with_an_earlier_engine_in_either_folder_is_left_exactly_as_it_is[each-not proved]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_omnivoice_layout.py::test_an_interrupted_repair_with_an_earlier_engine_in_either_folder_is_left_exactly_as_it_is[each-proved]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_omnivoice_layout.py::test_a_junction_under_engines_is_never_followed_and_the_environment_holding_it_is_never_replaced"
           },
           {
             "kind": "behavior",
             "test": "files/tests/test_omnivoice_layout.py::test_interrupted_with_the_parent_set_aside_the_next_launch_puts_it_back_with_both_engines"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_interrupted_after_the_candidate_was_created_but_before_commit[False]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_interrupted_after_the_candidate_was_created_but_before_commit[True]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_an_interrupted_rollback_is_finished_on_the_next_launch_without_losing_an_engine"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_an_unknown_entry_under_engines_is_protected_exactly_like_a_known_engine"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_a_junction_planted_as_the_omnivoice_engine_is_carried_as_a_link_and_never_followed"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_a_parent_folder_that_lost_its_interpreter_is_replaced_and_both_engines_come_home[first-run setup]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_a_parent_folder_that_lost_its_interpreter_is_replaced_and_both_engines_come_home[repair]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_omnivoice_layout.py::test_a_parent_folder_without_an_interpreter_that_cannot_be_rebuilt_is_put_back_with_both_engines"
           },
           {
             "kind": "behavior",
@@ -25040,7 +25110,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_uv_provisioning.py::test_other_reasons_go_straight_to_the_rebuild[legacy-environment]"
+            "test": "files/tests/test_uv_provisioning.py::test_other_reasons_go_straight_to_the_rebuild[interpreter-dead]"
           },
           {
             "kind": "behavior",
@@ -25080,15 +25150,15 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_venv_recovery.py::test_an_earlier_versions_engines_are_moved_out_before_the_repair_replaces_their_base[moved]"
+            "test": "files/tests/test_uv_provisioning.py::test_a_repair_never_replaces_an_environment_it_cannot_own[unowned]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_venv_recovery.py::test_an_earlier_versions_engines_are_moved_out_before_the_repair_replaces_their_base[not-moved-now]"
+            "test": "files/tests/test_uv_provisioning.py::test_a_repair_never_replaces_an_environment_it_cannot_own[held-engines]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_venv_recovery.py::test_a_base_that_carries_no_engine_moves_nothing_before_a_repair"
+            "test": "files/tests/test_uv_provisioning.py::test_a_repair_never_replaces_an_environment_it_cannot_own[engines-is-a-file]"
           }
         ]
       },
@@ -28389,140 +28459,6 @@
         ]
       },
       "exceptions": []
-    },
-    {
-      "id": "ACT.SETUP.EARLIER-VERSION-CLEANUP",
-      "tool": "setup",
-      "title": "Remove what earlier versions left behind (Preferences & Data, with consent)",
-      "release_required": true,
-      "applicability": {
-        "platforms": [
-          "windows"
-        ]
-      },
-      "source": [
-        {
-          "path": "scripts/shared/legacy_cleanup.py",
-          "symbols": [
-            "Item",
-            "Outcome",
-            "survey",
-            "offered",
-            "describe",
-            "remove",
-            "summary",
-            "interpreter_users",
-            "APP_RETIRED_PREFIXES",
-            "UNOWNED_SCRATCH_AGE_S"
-          ]
-        },
-        {
-          "path": "scripts/shared/preferences_ui.py",
-          "symbols": [
-            "PreferencesDialog.review_earlier_files",
-            "PreferencesDialog._off_tk",
-            "PreferencesDialog._earlier_surveyed",
-            "PreferencesDialog._earlier_removed",
-            "EARLIER_BUTTON_LABEL"
-          ]
-        }
-      ],
-      "contracts": [
-        "Remove Earlier-Version Files… in Preferences & Data surveys this copy off the Tk thread and lists, with every size, only fixed places earlier versions used: the v0.8.1 package store and pip cache, the earlier Qwen3 and OmniVoice wheel stores, engines the app itself retired to a set-aside folder (named and noted by the app), uv scratch older than a day with no owner record, and the earlier interpreter files/runtime-data/python",
-        "Nothing is removed without the person's Yes to that list; with nothing to offer nothing is asked",
-        "The earlier interpreter is offered only when no environment of this copy names it in pyvenv.cfg (the app's .venv, an earlier engine still in use, a new engine, a repair's set-aside and the engines it holds), or only the retired engines being removed with it do; it is removed last and re-checked first",
-        "An environment folder or pyvenv.cfg that cannot be read, or one that names no home, keeps the earlier interpreter and the question says which: an incomplete inventory is never proof that nothing runs on it (v0.8.2 Phase 6 macOS acceptance, planning review finding A); everything unrelated stays offered",
-        "Removal holds the copy's environment lease and surveys again under it: an install, a repair or an OmniVoice conversion refuses it and nothing is removed; only what is still offered then is removed",
-        "Nothing that is, or is reached through, a link is offered or followed, nor anything holding a junction or a link to a folder; off Windows a Python layout's own file links (a Mac interpreter's bin/python3 -> python3.12, an environment's bin/python) are removed as names, never followed, and a failed removal never changes what a link points at; a set-aside the app did not make, models, voices, settings, outputs and audio are never candidates"
-      ],
-      "selection": [
-        "files/tests/test_legacy_cleanup.py",
-        "files/tests/test_preferences_ui.py"
-      ],
-      "journeys": [
-        "inventory.live-surfaces"
-      ],
-      "verification": {
-        "all_of": [
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_legacy_cleanup.py::test_the_survey_offers_only_superseded_app_owned_things_with_their_sizes"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_legacy_cleanup.py::test_the_interpreter_is_never_offered_while_a_working_environment_runs_on_it"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_legacy_cleanup.py::test_a_recent_unowned_scratch_folder_is_not_offered"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_legacy_cleanup.py::test_nothing_reached_through_or_holding_a_link_to_a_folder_is_offered_or_followed"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_legacy_cleanup.py::test_an_environment_inventory_that_cannot_be_read_keeps_the_interpreter_and_says_why"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_legacy_cleanup.py::test_an_environment_whose_pyvenv_cfg_cannot_be_read_keeps_the_interpreter[cannot be read]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_legacy_cleanup.py::test_an_environment_whose_pyvenv_cfg_cannot_be_read_keeps_the_interpreter[names no home]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_legacy_cleanup.py::test_eligibility_is_decided_again_under_the_lease_before_anything_is_deleted"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_legacy_cleanup.py::test_a_python_layouts_own_file_links_are_removed_as_names_and_what_they_point_at_is_kept"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_legacy_cleanup.py::test_a_failed_removal_never_changes_what_a_link_points_at"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_legacy_cleanup.py::test_removal_takes_only_what_was_accepted_and_keeps_everything_else"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_legacy_cleanup.py::test_the_interpreter_is_kept_when_its_retired_engine_is_not_removed_with_it"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_legacy_cleanup.py::test_something_that_is_not_offered_is_never_removed_even_when_asked"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_legacy_cleanup.py::test_an_install_repair_or_running_engine_refuses_the_removal_and_nothing_is_removed"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_preferences_ui.py::test_earlier_version_files_are_listed_with_sizes_and_removed_only_after_a_yes[yes]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_preferences_ui.py::test_earlier_version_files_are_listed_with_sizes_and_removed_only_after_a_yes[no]"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_preferences_ui.py::test_with_nothing_left_by_earlier_versions_nothing_is_asked"
-          },
-          {
-            "kind": "behavior",
-            "test": "files/tests/test_preferences_ui.py::test_every_primary_action_is_reachable_at_the_minimum"
-          },
-          {
-            "kind": "native",
-            "scenario": "inventory.live-surfaces"
-          }
-        ]
-      },
-      "exceptions": []
     }
   ],
   "surfaces": {
@@ -28818,7 +28754,6 @@
       "widget:scripts/shared/preferences_ui.py::ConfigWarningDialog.__init__::Button:Continue": "ACT.SHARED.CONFIG",
       "widget:scripts/shared/preferences_ui.py::PreferencesDialog._build::Button:Close": "ACT.SHARED.PREFERENCES",
       "widget:scripts/shared/preferences_ui.py::PreferencesDialog._build_cleanup_section::Button:text=CLEANUP_BUTTON_LABEL": "ACT.SETUP.CLEAR-DOWNLOADED-DATA",
-      "widget:scripts/shared/preferences_ui.py::PreferencesDialog._build_cleanup_section::Button:text=EARLIER_BUTTON_LABEL": "ACT.SETUP.EARLIER-VERSION-CLEANUP",
       "widget:scripts/shared/preferences_ui.py::PreferencesDialog._build_cleanup_section::Button:text=REPAIR_BUTTON_LABEL": "ACT.SETUP.REPAIR",
       "widget:scripts/shared/preferences_ui.py::PreferencesDialog._build_output_section::Button:Browse…": "ACT.SHARED.PREFERENCES.OUTPUT-LOCATION",
       "widget:scripts/shared/preferences_ui.py::PreferencesDialog._build_output_section::Button:Save": "ACT.SHARED.PREFERENCES.OUTPUT-LOCATION",
@@ -28892,7 +28827,6 @@
         "preferences_dialog.button_browse": "ACT.SHARED.PREFERENCES.OUTPUT-LOCATION",
         "preferences_dialog.button_cleanup": "ACT.SETUP.CLEAR-DOWNLOADED-DATA",
         "preferences_dialog.button_close": "ACT.SHARED.PREFERENCES",
-        "preferences_dialog.button_earlier": "ACT.SETUP.EARLIER-VERSION-CLEANUP",
         "preferences_dialog.button_repair": "ACT.SETUP.REPAIR",
         "preferences_dialog.button_reset": "ACT.SHARED.PREFERENCES.RESET",
         "preferences_dialog.button_save": "ACT.SHARED.PREFERENCES.OUTPUT-LOCATION",
@@ -32999,15 +32933,6 @@
         "phase": "P7",
         "source": "owner decision, not the census",
         "why": "Not in the census: added on Windows in v0.8.2 Checkpoint 6 after the census SHA; no macOS test of it has run. Native macOS qualification is PENDING by owner decision (2026-11-21), owned by the macOS release qualification (P7); its Windows standing is unaffected."
-      },
-      "ACT.SETUP.EARLIER-VERSION-CLEANUP": {
-        "tests": {},
-        "skipped_by": {},
-        "journeys": {},
-        "class": "pending",
-        "phase": "P7",
-        "source": "the owner's Phase 6 prompt (section 14), not the census",
-        "why": "Not in the census: added on Windows in v0.8.2 Phase 6 after the census SHA; no macOS test of it has run. Its native macOS acceptance is owed (Handoff, the Phase 6 macOS checklist) and the macOS release qualification (P7) owns it; its Windows standing is unaffected."
       }
     }
   }

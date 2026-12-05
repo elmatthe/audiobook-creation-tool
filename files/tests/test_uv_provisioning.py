@@ -239,28 +239,31 @@ def test_an_environment_on_the_exact_managed_folder_passes_and_nothing_else_does
     assert not uv_runner.built_by_uv(env)
 
 
+def _historical_python(root: Path, platform: str) -> Path:
+    """Where v0.7.0 to v0.8.1 placed the app's interpreter (``files/runtime-data/python``), retired in v0.9.0 P02-A."""
+    home = root / "files" / "runtime-data" / "python"
+    return home / "python.exe" if platform == "win32" else home / "bin" / "python3.12"
+
+
 @pytest.mark.parametrize("platform", PLATFORMS)
-def test_the_resolver_keeps_a_migrated_copys_engines_on_their_own_interpreter(tmp_path, platform):
+def test_the_resolver_names_only_the_managed_interpreter(tmp_path, platform):
+    """v0.9.0 P02-A: the one base interpreter is the managed one, whatever ``.venv`` names; the historical
+    ``files/runtime-data/python`` is never this copy's own any more, and the resolver's legacy half is gone."""
     root = tmp_path / "ACT C1"
-    managed_home, legacy_home = app_python.own_homes(root, platform)
-    assert app_python.app_env_base(root, platform) == app_python.managed(root, platform), "a fresh copy"
-    _cfg(root / ".venv", legacy_home, uv=False)
-    assert app_python.app_env_base(root, platform) == app_python.legacy(root, platform), "not yet migrated"
-    _cfg(root / ".venv", managed_home, uv=True)
-    assert app_python.app_env_base(root, platform) == app_python.managed(root, platform), "migrated"
-    _cfg(root / ".venv", tmp_path / "elsewhere" / "python", uv=False)
-    assert app_python.app_env_base(root, platform) == app_python.managed(root, platform), "never another's"
-    assert app_python.is_own_base(root, app_python.legacy(root, platform), platform)
     assert app_python.is_own_base(root, app_python.managed(root, platform), platform)
+    assert not app_python.is_own_base(root, _historical_python(root, platform), platform)
     assert not app_python.is_own_base(root, tmp_path / "python.exe", platform)
+    for retired in ("LEGACY_PARTS", "legacy", "legacy_home", "own_homes", "app_env_base"):
+        assert not hasattr(app_python, retired), retired
 
 
 @pytest.mark.parametrize("platform", PLATFORMS)
-def test_another_copys_python_is_recognised_in_either_layout(tmp_path, platform):
+def test_another_copys_managed_python_is_recognised_and_a_historical_one_is_not(tmp_path, platform):
     other = tmp_path / "ACT A1"
-    managed_home, legacy_home = app_python.own_homes(other, platform)
+    managed_home = uv_runner.managed_venv_home(other, platform)
+    historical_home = _historical_python(other, platform).parent
     assert app_python.owner_of_home(managed_home, platform) == other
-    assert app_python.owner_of_home(legacy_home, platform) == other
+    assert app_python.owner_of_home(historical_home, platform) is None, "v0.9.0 P02-A: no installation's own"
     assert app_python.owner_of_home(tmp_path / "Python312", platform) is None
 
 
@@ -274,7 +277,7 @@ def test_every_remaining_base_interpreter_user_asks_the_one_resolver():
     from tts import omnivoice_runtime
 
     for function in (cleanup_state.app_base_python, optional_setup_protocol.app_python):
-        assert "app_env_base" in inspect.getsource(function), function.__qualname__
+        assert "managed" in inspect.getsource(function), function.__qualname__
     assert not hasattr(omnivoice_runtime, "app_owned_python") and not hasattr(omnivoice_runtime, "app_base_python")
 
 
@@ -598,13 +601,62 @@ def test_a_targeted_repair_that_does_not_make_it_whole_falls_back_to_the_rebuild
     assert ok is False and repair_route.repaired == [()] and repair_route.rebuilt == ["rebuild"]
 
 
-@pytest.mark.parametrize("reason", ["repair-requested", "legacy-environment", "interpreter-mismatch"])
+@pytest.mark.parametrize("reason", ["repair-requested", "interpreter-dead", "interpreter-mismatch"])
 def test_other_reasons_go_straight_to_the_rebuild(repair_route, monkeypatch, reason):
     monkeypatch.setattr(bootstrap, "find_suitable_python", lambda log, prefer_tk=True: [str(bootstrap.APP_PYTHON)])
     monkeypatch.setattr(bootstrap, "_interp_version_argv", lambda argv: (3, 12))
     repair_route.verdicts.append(bootstrap.VenvHealth(bootstrap.VENV_REPAIRABLE, reason, "x", executes=True))
     bootstrap.repair_venv(_Log(), headless=True)
     assert repair_route.repaired == [] and repair_route.rebuilt == ["rebuild"]
+
+
+def _tree_state(folder: Path) -> dict:
+    return {str(p.relative_to(folder)): (p.is_dir(), None if p.is_dir() else p.read_bytes())
+            for p in sorted(folder.rglob("*"))}
+
+
+@pytest.mark.parametrize("held", ["unowned", "held-engines", "engines-is-a-file"])
+def test_a_repair_never_replaces_an_environment_it_cannot_own(repair_route, monkeypatch, held):
+    """v0.9.0 P02-A: an environment this app's uv did not build (pip/venv: an earlier version's, or someone else's) and
+    one holding anything under ``engines/`` (an earlier version's engines) are refused before anything is set aside:
+    nothing is rebuilt, moved or deleted, and the refusal says why -- never the pip-era "rebuilt" route."""
+    venv = bootstrap.VENV_DIR
+    if held == "unowned":
+        _cfg(venv, venv.parent / "files" / "runtime-data" / "python", uv=False)  # a pip-era home: never trusted
+        expected = bootstrap.UNOWNED_ENVIRONMENT_DETAIL
+    else:
+        engines = venv / "engines"
+        if held == "held-engines":
+            (engines / "omnivoice" / "Lib").mkdir(parents=True)
+            (engines / "omnivoice" / "pyvenv.cfg").write_text("home = x\n", encoding="utf-8")
+        else:
+            engines.write_bytes(b"not a folder")  # a file in its place is held too
+        expected = bootstrap.HELD_ENGINES_DETAIL
+    monkeypatch.setattr(bootstrap, "find_suitable_python",
+                        lambda *a, **k: pytest.fail("no interpreter is looked for once the replacement is refused"))
+    before = _tree_state(venv)
+    repair_route.verdicts.append(bootstrap.VenvHealth(bootstrap.VENV_REPAIRABLE, "repair-requested", "x",
+                                                      executes=True, ssl=True))
+    ok, message = bootstrap.repair_venv(_Log(), headless=True)
+    assert ok is False and message == f"{bootstrap.REPLACE_REFUSED} {expected}"
+    assert "new, empty folder" in message and "not replaced" in message
+    assert repair_route.rebuilt == [] and repair_route.repaired == []
+    assert _tree_state(venv) == before, "the environment was changed"
+    assert not (venv.parent / ".venv.replaced").exists() and not (venv.parent / ".venv.discarded").exists()
+
+
+def test_a_pip_built_environment_is_unowned_never_legacy_and_is_not_synced_in_place(uv_env):
+    """v0.9.0 P02-A retired the pip-era "legacy-environment" classification: an environment without uv's own line is
+    *unowned* -- repairable in name only, since its repair refuses -- and uv never syncs into it."""
+    _cfg(bootstrap.VENV_DIR, uv_runner.managed_venv_home(bootstrap.REPO_ROOT), uv=False)
+    assert bootstrap.environment_unowned() is True
+    assert bootstrap.in_place_sync_problem() == "it was not built by this app's package tool (uv)"
+    assert bootstrap.replacement_refusal() == bootstrap.UNOWNED_ENVIRONMENT_DETAIL
+    (bootstrap.VENV_DIR / "pyvenv.cfg").unlink()
+    assert bootstrap.environment_unowned() is False, "no pyvenv.cfg is no evidence either way: judged further on"
+    _cfg(bootstrap.VENV_DIR, uv_runner.managed_venv_home(bootstrap.REPO_ROOT), uv=True)
+    assert bootstrap.environment_unowned() is False and bootstrap.replacement_refusal() == ""
+    assert "legacy-environment" not in Path(bootstrap.__file__).read_text(encoding="utf-8")
 
 
 # --------------------------------------------------------------------------- #

@@ -20,9 +20,10 @@ health probe and synthesis:
   interpreter, the profile and that proof; :func:`receipt_problem` says why a receipt is not current. A missing or
   stale receipt is never success.
 * **Offline reporting.** :func:`offline_miss` recognises uv's "not in the cache" answers.
-* **Retirement.** :func:`retire` moves a superseded environment of an earlier version, whole and on the same volume,
-  to ``files/runtime-data/<key>/set-aside/`` with a ``RETIRED-READ-ME.txt`` (the convention OmniVoice set in v0.8.0):
-  kept for the owner to delete, never deleted here.
+* **Setting aside.** :func:`retire` moves something this app did not make that stands at an engine's place, whole and
+  on the same volume, to ``files/runtime-data/<key>/set-aside/`` with a ``RETIRED-READ-ME.txt`` (the convention
+  OmniVoice set in v0.8.0): kept for the owner to delete, never deleted here. (v0.9.0 P02-A retired its other use,
+  moving an earlier version's OmniVoice engine out of ``.venv/engines``.)
 * **Building from the shared package cache** (v0.8.2 Phase 5D: :func:`build_from_cache`, :func:`sync_from_cache`,
   :func:`cache_download_bytes`). Kokoro (5C; Chatterbox Turbo too, 5D until v0.9.0 P01-D) starts from packages the
   base environment qualified, so unlike OmniVoice it syncs through the app's repair cache (``uv_runner.cache_dir``): offline
@@ -247,14 +248,14 @@ def receipt_payload_problem(root, key: str, receipt: Optional[dict]) -> str:
 
 
 # --------------------------------------------------------------------------------------------------------------------
-#  Retirement of an earlier version's environment
+#  Setting aside what stands at an engine's place
 # --------------------------------------------------------------------------------------------------------------------
 def set_aside_dir(root, key: str) -> Path:
     return Path(root) / "files" / "runtime-data" / key / "set-aside"
 
 
 def retire(root, key: str, folder, *, label: str, note: str) -> Path:
-    """Move *folder* (an environment an earlier version made, already proved superseded by the caller) whole into
+    """Move *folder* (something this app did not make, at an engine's place) whole into
     ``files/runtime-data/<key>/set-aside/<label>-<UTC>-<id>/`` with a note, on the same volume (a rename: nothing is
     copied). Kept for the owner to delete; nothing is deleted here. Raises ``OSError`` when it cannot be moved
     (a file in use), leaving it exactly where it was."""

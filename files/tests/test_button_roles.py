@@ -2,8 +2,9 @@
 
 Pins, without any one tool panel, that
 
-* the approved inventory is 138 controls (Appendix A's 146 and v0.8.2 Phase 6's one, less the nine Qwen3-TTS
-  controls v0.9.0 P01-C removed) with its per-surface counts and
+* the approved inventory is 137 controls (Appendix A's 146, less the nine Qwen3-TTS controls v0.9.0 P01-C removed;
+  v0.8.2 Phase 6's one addition, Remove Earlier-Version Files…, was retired in v0.9.0 P02-A) with its per-surface
+  counts and
   the ten blue Book controls (the live per-surface audits live in each panel's own
   test file and call ``button_role_inventory.audit``; the last test here proves
   every surface is audited);
@@ -91,11 +92,12 @@ def _hex(root, color) -> str:
 # --------------------------------------------------------------------------- #
 
 
-def test_the_inventory_is_138_controls_with_appendix_a_counts_phase_6_s_one_and_no_qwen3():
+def test_the_inventory_is_137_controls_with_appendix_a_counts_and_no_qwen3_or_earlier_version_control():
     assert {surface: len(rows) for surface, rows in inventory.INVENTORY.items()} \
         == inventory.APPROVED_COUNTS
-    assert sum(len(rows) for rows in inventory.INVENTORY.values()) == 138
+    assert sum(len(rows) for rows in inventory.INVENTORY.values()) == 137
     assert not any("Qwen" in label for rows in inventory.INVENTORY.values() for label, _letter in rows)
+    assert not any("Earlier-Version" in label for rows in inventory.INVENTORY.values() for label, _letter in rows)
     for surface, rows in inventory.INVENTORY.items():
         labels = [label for label, _letter in rows]
         assert len(labels) == len(set(labels)), f"{surface} repeats a row"

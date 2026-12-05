@@ -7,7 +7,8 @@ app environment has any packages, and the GUI writes the repair request through 
 * **Whose Python is it?** A venv runs on the base interpreter named by ``home`` in its ``pyvenv.cfg``. A copied app
   folder keeps the original's absolute ``home``, so while the original exists the copy silently runs on the original's
   Python -- and breaks the moment that folder is moved or deleted (D1). :func:`foreign_base_python` recognises a
-  ``home`` that is another installation's own Python (``<root>/files/runtime-data/python`` of a different root).
+  ``home`` that is another installation's own managed Python (``<root>/files/runtime-data/uv/python/<versioned
+  folder>`` of a different root; ``shared.app_python``).
 * **Are the installed packages still whole?** A package whose files are gone while its metadata remains is "already
   satisfied" to pip and passes every cheap check, then fails at the first conversion (D3: ``numpy/__init__.py``
   removed). :func:`package_damage` compares what each installed distribution's own ``RECORD`` says must exist --
@@ -40,8 +41,6 @@ REPAIR_REQUEST_NAME = ".repair-requested"
 
 #: Library files a package cannot work without and that an antivirus or a partial delete typically takes.
 _NATIVE_SUFFIXES = (".pyd", ".dll", ".so", ".dylib")
-#: The installation-relative parts of an app's own base Python (``bootstrap.APP_PYTHON_DIR``).
-APP_PYTHON_PARTS = ("files", "runtime-data", "python")
 
 
 def _key(path) -> tuple[str, ...]:
@@ -67,9 +66,9 @@ def pyvenv_home(venv_dir: Path) -> Optional[Path]:
 
 
 def app_python_owner(home: Path) -> Optional[Path]:
-    """The installation root whose own base Python ``home`` is, else None: ``<root>/files/runtime-data/python`` (the
-    legacy layout) or, since v0.8.2 Phase 4, the managed ``<root>/files/runtime-data/uv/python/<versioned folder>``
-    (``shared.app_python``, the one resolver of both)."""
+    """The installation root whose own managed Python ``home`` is (``<root>/files/runtime-data/uv/python/<versioned
+    folder>``, ``shared.app_python``), else None. (v0.9.0 P02-A: the interpreter earlier versions kept in
+    ``files/runtime-data/python`` is no longer recognised as any installation's own.)"""
     from shared import app_python
 
     return app_python.owner_of_home(home)

@@ -198,7 +198,6 @@ def test_every_preferences_and_cleanup_button_takes_its_approved_outline_role(fr
             "Reset Preferences…": prefs.button_reset,
             "Clear Downloaded Data": prefs.button_cleanup,
             "Repair App Environment…": prefs.button_repair, "Close": prefs.button_close,
-            "Remove Earlier-Version Files…": prefs.button_earlier,
         }, container=prefs)
         cleanup = make_cleanup(fresh_root, fake_root(tmp_path), theme=bundle)
         confirm = preferences_ui.CleanupConfirmationDialog(fresh_root, "body", 2, bundle)
@@ -945,11 +944,9 @@ def test_the_preferences_module_calls_no_destructive_or_process_primitive():
     still may not delete, spawn, persist or close anything itself.
     """
     tree = ui_tree()
-    # v0.8.2 Phase 6: the one removal Preferences may ask for is ``legacy_cleanup.remove`` (earlier versions' leftovers
-    # that nothing uses, after a Yes, under the environment lease); the deleting is that module's, not this one's.
+    # (v0.8.2 Phase 6 excused ``legacy_cleanup.remove`` here; v0.9.0 P02-A retired it, so no call is excused.)
     called = {n.func.attr for n in ast.walk(tree)
-              if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-              and not (isinstance(n.func.value, ast.Name) and n.func.value.id == "legacy_cleanup")}
+              if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)}
     called |= {n.func.id for n in ast.walk(tree)
                if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
     for destructive in ("rmtree", "unlink", "remove", "rmdir", "removedirs",

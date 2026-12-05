@@ -1,7 +1,8 @@
 """The owner-approved v0.8.1 button-role inventory (Roadmap Appendix A, 146 controls), plus v0.8.2 Phase 6's one
 addition: Preferences & Data's Remove Earlier-Version Files… (role A, red, as its neighbour Clear Downloaded Data): 147.
 v0.9.0 P01-C removed the Qwen3-TTS voices and with them nine controls: the TTS panel's two Qwen3 rows (Install / repair
-Qwen3 voices…, Qwen3 details / disclosure) and the Qwen3 install dialog's seven: 138.
+Qwen3 voices…, Qwen3 details / disclosure) and the Qwen3 install dialog's seven: 138. v0.9.0 P02-A retired Remove
+Earlier-Version Files… again (owner decision D-90-2): 137.
 
 A helper, not a test module: ``test_button_roles`` pins the table itself, and each
 surface's own test file builds the real widgets and hands them to :func:`audit`.
@@ -68,7 +69,7 @@ INVENTORY: dict[str, list[tuple[str, str]]] = {
     "preferences": [
         ("Output Location — Browse…", "E"), ("Save", "B"),
         ("Reset Preferences…", "A"), ("Clear Downloaded Data", "A"),
-        ("Repair App Environment…", "D"), ("Remove Earlier-Version Files…", "A"), ("Close", "E"),
+        ("Repair App Environment…", "D"), ("Close", "E"),
     ],
     "navigation": [
         ("TTS Audiobook navigation", "E"), ("M4B Converter navigation", "E"),
@@ -96,10 +97,10 @@ INVENTORY: dict[str, list[tuple[str, str]]] = {
 }
 
 #: Appendix A's own per-surface totals (146), with Preferences at 7 since v0.8.2 Phase 6 (147), and since v0.9.0 P01-C
-#: TTS at 14 and no Qwen3 dialog: the grand total is 138.
+#: TTS at 14 and no Qwen3 dialog (138), and since v0.9.0 P02-A Preferences at 6 again: the grand total is 137.
 APPROVED_COUNTS = {
     "tts": 14, "converter": 14, "mp3": 23, "maker": 23, "cover": 13,
-    "metadata": 20, "preferences": 7, "navigation": 9,
+    "metadata": 20, "preferences": 6, "navigation": 9,
     "setup": 9, "cleanup": 4, "cover_replacement": 2,
 }
 

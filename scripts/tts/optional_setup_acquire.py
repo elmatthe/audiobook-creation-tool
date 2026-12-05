@@ -599,21 +599,9 @@ class RealAcquirer:
             if engine_unit in wanted:
                 ovs.record_proved(ov.ORIGIN_ADOPTED if mode == ovs.MODE_ADOPT else ov.ORIGIN_INSTALLED, probe)
                 done.append(engine_unit)
-            # The earlier engines are retired only here -- the new one is proved and recorded, still under the install
-            # lock -- and are moved, whole, to set-aside, never deleted. Failing to move one undoes nothing: it is not
-            # used either way, and it is said.
-            if ov.is_canonical() and ov.assess_engine().state == ov.ENGINE_READY:
-                ovs.retire_nested(progress)
-                ovs.discard_wheels()
-            try:
-                retired = ovs.retire_legacy()
-            except (ovs.OmniVoiceSetupError, ov.OmniVoiceUnavailable, OSError) as exc:
-                progress({"unit": engine_unit, "step": "install", "done": 0, "total": 0, "message": str(exc)[:400]})
-            else:
-                if retired is not None:
-                    progress({"unit": engine_unit, "step": "install", "done": 0, "total": 0,
-                              "message": "The earlier OmniVoice environment (.venv-omnivoice) is no longer used; it "
-                                         f"was kept at {runtime_support.shown_path(retired)}"})
+            # (v0.9.0 P02-A retired what followed here: moving an earlier version's OmniVoice engine -- the nested
+            # .venv/engines/omnivoice and the sibling .venv-omnivoice -- to set-aside, and emptying the v0.8.0-v0.8.1
+            # wheel folder. Nothing of an earlier version is moved or deleted.)
         except setup_support.SetupCancelled:
             raise
         except (ovs.OmniVoiceSetupError, ov.OmniVoiceUnavailable, AcquisitionRefused, setup_support.SetupError,

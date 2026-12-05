@@ -61,7 +61,9 @@ def test_every_derived_table_is_exactly_what_v0_8_1_released():
     assert t.local_host_names == {"kokoro": "Kokoro"}  # Chatterbox's worker went with it in v0.9.0 P01-D
     # v0.8.2 Phase 5B: OmniVoice has its own uv project and environment too; Phase 5C: Kokoro as well.
     assert t.engine_projects == {"kokoro": "scripts/tts/engines/kokoro", "omnivoice": "scripts/tts/engines/omnivoice"}
-    assert t.environment_folders == {".venv", ".venv-engines", ".venv-omnivoice"}
+    # v0.9.0 P02-A: the earlier sibling .venv-omnivoice is no longer an environment folder of the registry (the
+    # release still excludes every .venv-* by its prefix rule).
+    assert t.environment_folders == {".venv", ".venv-engines"}
 
 
 def test_every_consumer_holds_the_registry_s_table_not_a_copy_of_its_own():
@@ -73,15 +75,15 @@ def test_every_consumer_holds_the_registry_s_table_not_a_copy_of_its_own():
     assert proto.WIZARD_DEFAULTS == t.wizard_defaults and not hasattr(proto, "QWEN3_MODEL_KEYS")
     assert bootstrap.WINDOWS_OPTIONAL_CHOICES == t.optional_choices
     assert local_engine_host.ENGINE_NAMES == t.local_host_names
-    # v0.9.0 P01-C: the removed engine's folders are literal historical constants, no longer read from a definition.
     assert not hasattr(registry, "QWEN3") and registry.get("qwen3") is None
     assert not hasattr(registry, "CHATTERBOX") and registry.get("chatterbox") is None  # v0.9.0 P01-D
-    assert venv_layout.ENGINE_QWEN3 == ".venv-engines/qwen3"
-    assert venv_layout.NESTED_QWEN3 == ".venv/engines/qwen3" and venv_layout.LEGACY_QWEN3 == ".venv-qwen3"
-    assert venv_layout.RETIRED_QWEN3_ENVIRONMENTS == (".venv-engines/qwen3", ".venv/engines/qwen3", ".venv-qwen3")
     assert venv_layout.ENGINE_OMNIVOICE == ".venv-engines/omnivoice" == registry.OMNIVOICE.environment
-    assert venv_layout.NESTED_OMNIVOICE == ".venv/engines/omnivoice" == registry.OMNIVOICE.nested_environment
-    assert venv_layout.LEGACY_OMNIVOICE == ".venv-omnivoice"
+    # v0.9.0 P02-A: no earlier place of any engine is named any more -- not Qwen3's three (literal since P01-C), not
+    # OmniVoice's nested or sibling one -- so nothing can use, adopt or move them.
+    for retired in ("ENGINE_QWEN3", "NESTED_QWEN3", "LEGACY_QWEN3", "RETIRED_QWEN3_ENVIRONMENTS", "NESTED_OMNIVOICE",
+                    "LEGACY_OMNIVOICE", "EngineLayouts", "omnivoice_layouts"):
+        assert not hasattr(venv_layout, retired), retired
+    assert t.environment_folders == frozenset({".venv", ".venv-engines"})
     assert t.environment_folders <= release.EXCLUDED_DIR_NAMES
     assert release.ENGINE_PROJECT_FILES == ("scripts/tts/engines/kokoro/pyproject.toml",
                                             "scripts/tts/engines/kokoro/uv.lock",
@@ -125,7 +127,8 @@ def test_the_omnivoice_definition_names_files_that_exist():
         assert (REPO / relative).is_file(), relative
     for module in (o.installer, o.worker):
         assert (SCRIPTS / (module.replace(".", "/") + ".py")).is_file(), module
-    assert o.legacy_environments == (".venv/engines/omnivoice", ".venv-omnivoice")
+    for retired in ("legacy_environments", "nested_environment", "sibling_environment"):  # v0.9.0 P02-A
+        assert not hasattr(o, retired), retired
     assert not (SCRIPTS / "tts" / "engines" / "qwen3").exists(), "the removed engine's project went with it"
     for nothing in ("nothing", "qwen3"):
         assert registry.get(nothing) is None
@@ -190,7 +193,7 @@ def test_removing_an_engine_is_deleting_its_definition_and_nothing_refers_to_it_
     (dict(placement="elsewhere"), "unknown placement"),
     (dict(project=""), "dependency project"),
     (dict(placement=registry.PLACEMENT_BASE), "dependency project"),
-    (dict(placement="nested", project="", nested_environment=".venv/engines/demo"), "unknown placement"),
+    (dict(placement="nested", project=""), "unknown placement"),
 ])
 def test_a_definition_that_contradicts_itself_is_refused(change, words):
     fields = dict(key="demo", name="Demo", placement=registry.PLACEMENT_ENGINE,

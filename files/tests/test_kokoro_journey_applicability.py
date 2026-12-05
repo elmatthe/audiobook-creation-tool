@@ -65,7 +65,7 @@ def candidate(tmp_path):
 def _ready(copy: Path, **changes) -> dict:
     """What the child reports for a candidate whose managed environment and pinned files are ready."""
     facts = {"root": str(copy), "modules": [str(copy / "scripts" / "shared" / "kokoro_env.py"), str(copy / "scripts" / "tts" / "model_assets.py")],
-             "env": ["ready", ""], "base_kokoro": False, "files": {name: ["ready", ""] for name in NAMES}, "spacy": ["ready", ""], "imported": []}
+             "env": ["ready", ""], "files": {name: ["ready", ""] for name in NAMES}, "spacy": ["ready", ""], "imported": []}
     facts.update(changes)
     return facts
 
@@ -93,7 +93,7 @@ def test_a_bare_candidate_is_not_applicable_reports_its_missing_model_and_the_pr
     facts = tts.kokoro_facts(candidate)
     assert _tree(candidate) == before, "the probe wrote, fetched or installed something"
     assert Path(facts["root"]) == candidate.resolve() and facts["imported"] == [], facts
-    assert facts["env"][0] == "absent" and facts["base_kokoro"] is False and facts["spacy"] is None
+    assert facts["env"][0] == "absent" and "base_kokoro" not in facts and facts["spacy"] is None
     assert {name: state for name, (state, _detail) in facts["files"].items()} == dict.fromkeys(NAMES, "missing"), facts["files"]
     applicable, why = tts.kokoro_judgement(facts, candidate)
     assert not applicable and "managed Kokoro environment (.venv-engines/kokoro) is not installed" in why
@@ -102,9 +102,13 @@ def test_a_bare_candidate_is_not_applicable_reports_its_missing_model_and_the_pr
 def test_kokoro_only_in_the_app_base_environment_or_the_gate_interpreter_is_never_enough(candidate, monkeypatch):
     site = candidate / ".venv" / ("Lib" if sys.platform == "win32" else "lib/python3.12") / "site-packages"
     (site / "kokoro-0.9.4.dist-info").mkdir(parents=True)
+    # v0.9.0 P02-A: a Kokoro in the app's base .venv (the layout before v0.8.2 Phase 5C) is not recognised at all.
+    _without_gate_kokoro(monkeypatch)
+    applicable, why = tts.kokoro_applicable(candidate)
+    assert not applicable and "managed Kokoro environment (.venv-engines/kokoro) is not installed" in why, why
     _with_gate_kokoro(monkeypatch)
     applicable, why = tts.kokoro_applicable(candidate)
-    assert not applicable and "only in the app's own .venv" in why, why
+    assert not applicable and "importable only by the gate's own interpreter" in why, why
     shutil.rmtree(candidate / ".venv")
     applicable, why = tts.kokoro_applicable(candidate)
     assert not applicable and "importable only by the gate's own interpreter" in why, why

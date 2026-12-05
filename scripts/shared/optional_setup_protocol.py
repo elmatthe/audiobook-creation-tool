@@ -871,10 +871,8 @@ def main_console_python(repo_root: Path) -> Path:
     return venv_layout.interpreter(main_venv(repo_root))
 
 
-#: This copy's own base CPython, relative to the copy (``bootstrap.APP_PYTHON_DIR`` and
-#: ``venv_integrity.APP_PYTHON_PARTS``; a test pins that they agree). Setup builds ``.venv`` from it with
-#: ``python -m venv``, which on POSIX makes ``.venv/bin/python`` a symlink to it (v0.8.x P4C remediation).
-APP_PYTHON_PARTS = ("files", "runtime-data", "python")
+#: The file name of this copy's own base CPython on POSIX (``bootstrap.APP_PYTHON``, the uv-managed interpreter).
+#: ``.venv/bin/python`` is a symlink chain ending at it (v0.8.x P4C remediation).
 POSIX_APP_PYTHON = "python3.12"
 #: The only links a POSIX interpreter chain may pass through, by folder: the names ``-m venv`` makes in ``.venv/bin``,
 #: and the standalone build's own aliases beside its ``python3.12``.
@@ -888,12 +886,12 @@ _MISSING_OR_LINKED = "the app environment's console Python is missing or reached
 def app_python(repo_root: Path) -> Path:
     """This copy's own base interpreter on POSIX (``bootstrap.APP_PYTHON``): what its ``.venv`` is built from.
 
-    v0.8.2 Phase 4: the one resolver decides (``shared.app_python.app_env_base``): the uv-managed interpreter in
-    ``files/runtime-data/uv/python/<versioned folder>/bin/python3.12``, or the legacy ``files/runtime-data/python``
-    one while ``.venv`` still runs on it (``APP_PYTHON_PARTS``, transitional rule 2)."""
+    The one resolver decides (``shared.app_python.managed``): the uv-managed interpreter in
+    ``files/runtime-data/uv/python/<versioned folder>/bin/python3.12`` (v0.9.0 P02-A retired the earlier
+    ``files/runtime-data/python`` one, which nothing uses or trusts any more)."""
     from shared import app_python as resolver
 
-    return resolver.app_env_base(Path(repo_root), "darwin")
+    return resolver.managed(Path(repo_root), "darwin")
 
 
 def _base_dir(repo_root: Path) -> Path:
@@ -921,7 +919,7 @@ def _venv_link_problem(root: Path, python: Path) -> str:
     """The POSIX venv link rule (v0.8.x P4C remediation): ``""`` only when every one of these is proved.
 
     1. *python* is exactly ``.venv/bin/python`` of this copy, and nothing from the copy down to ``.venv/bin``, or down
-       to this copy's own ``files/runtime-data/python/bin/python3.12``, is a link (the copy's own folder may be
+       to this copy's own managed ``bin/python3.12``, is a link (the copy's own folder may be
        reached through one, as everywhere: ``venv_layout.unsafe_component``).
     2. Each link of the chain sits in ``.venv/bin`` or beside the base Python, under a name ``-m venv`` or the
        standalone build gives it, and points to a plain name beside it or to a normalised absolute path; at most

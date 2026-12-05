@@ -434,13 +434,13 @@
           "files/tests/test_root_lifetime.py::test_the_holder_is_the_launchers_own_and_set_before_the_window_is_built",
           "files/tests/test_root_lifetime.py::test_the_negative_control_crashes_once_the_application_holder_is_gone_too",
           "files/tests/test_root_lifetime.py::test_with_the_accidental_holders_emptied_the_application_still_holds_its_root",
-          "files/tests/test_venv_recovery.py::test_a_real_handle_on_the_held_engine_keeps_it_in_the_aside_until_it_is_released",
+          "files/tests/test_venv_recovery.py::test_a_real_handle_on_the_held_engine_keeps_the_aside_whole_until_it_is_released",
           "files/tests/test_venv_recovery.py::test_a_running_engine_holds_its_parent_in_place_and_nothing_is_lost"
         ]
       },
       {
         "id": "windows-filesystem-mechanics",
-        "max": 42,
+        "max": 46,
         "pattern": "^(junctions\\ are\\ a\\ Windows\\ mechanism|junctions\\ are\\ a\\ Windows\\-only\\ facility|a\\ junction\\ is\\ the\\ Windows\\ link\\ that\\ needs\\ no\\ privilege|a\\ directory\\ junction\\ is\\ a\\ Windows\\ link|junctions\\ are\\ a\\ Windows\\ construct|FILE_ATTRIBUTE_HIDDEN\\ is\\ a\\ Windows\\-only\\ facility|Windows\\ long\\ paths\\ exist\\ on\\ Windows\\ only|Windows\\ paths\\ compare\\ without\\ regard\\ to\\ case|only\\ Windows\\ can\\ bind\\ a\\ roll\\-back's\\ move\\ to\\ the\\ file\\ itself;\\ elsewhere\\ a\\ roll\\-back\\ moves\\ nothing.*|an\\ exclusive\\ open\\ is\\ how\\ Windows\\ reports\\ a\\ holder|a\\ junction\\ is\\ the\\ Windows\\ link\\ available\\ without\\ privilege|PurePath\\ is\\ only\\ the\\ Windows\\ flavour\\ on\\ Windows|NTFS\\ junctions|the\\ Windows\\ owner\\-only\\ DACL)$",
         "why": "Junctions, the hidden attribute, Windows long paths and case rules, and the handle-bound roll-back: Windows filesystem facilities. macOS's own (APFS and exFAT no-clobber, NFD names, case folding by the volume) are tested natively in test_macos_p1b_platform.py and test_macos_p1b_filesystem.py.",
         "nodeids": [
@@ -474,10 +474,11 @@
           "files/tests/test_mp3_plan.py::test_a_competitor_acting_after_the_rollbacks_identity_check_keeps_its_file_and_only_ours_comes_back",
           "files/tests/test_mp3_plan.py::test_a_competitor_at_a_later_outputs_name_rolls_back_only_this_attempts_outputs_and_a_retry_then_lands",
           "files/tests/test_mp3_staging_release.py::test_a_junction_planted_in_the_kept_staging_never_exposes_what_it_points_at",
-          "files/tests/test_omnivoice_layout.py::test_a_junction_planted_as_the_omnivoice_engine_is_carried_as_a_link_and_never_followed",
           "files/tests/test_omnivoice_layout.py::test_a_link_at_or_above_the_engine_s_place_is_unverified_and_nothing_is_built_through_it[engine]",
           "files/tests/test_omnivoice_layout.py::test_a_link_at_or_above_the_engine_s_place_is_unverified_and_nothing_is_built_through_it[engines folder]",
-          "files/tests/test_omnivoice_layout.py::test_a_linked_sibling_is_never_read_into_moved_or_mentioned",
+          "files/tests/test_omnivoice_layout.py::test_a_junction_under_engines_is_never_followed_and_the_environment_holding_it_is_never_replaced",
+          "files/tests/test_omnivoice_layout.py::test_a_link_in_an_earlier_version_s_place_is_never_read_into_moved_or_mentioned[nested]",
+          "files/tests/test_omnivoice_layout.py::test_a_link_in_an_earlier_version_s_place_is_never_read_into_moved_or_mentioned[sibling]",
           "files/tests/test_venv_layout_nested.py::test_a_child_reached_through_a_linked_ancestor_is_unverified",
           "files/tests/test_venv_layout_nested.py::test_an_engines_junction_is_held_and_never_listed_through",
           "files/tests/test_engine_lease_locks.py::test_a_linked_runtime_folder_is_refused_not_followed",
@@ -485,7 +486,10 @@
           "files/tests/test_sentence_data.py::test_a_junction_below_the_app_folder_is_refused",
           "files/tests/test_suite_isolation.py::test_the_engine_walks_do_not_follow_a_junction_out_of_the_engine",
           "files/tests/test_venv_integrity.py::test_the_same_folder_spelled_in_another_case_is_still_this_installation",
-          "files/tests/test_venv_recovery.py::test_an_engines_junction_is_neither_followed_nor_moved_nor_deleted_through"
+          "files/tests/test_venv_recovery.py::test_an_engines_junction_is_neither_followed_nor_moved_nor_deleted_through",
+          "files/tests/test_venv_recovery.py::test_a_leftover_that_is_or_holds_a_link_is_never_deleted_or_followed[discarded-is-a-junction]",
+          "files/tests/test_venv_recovery.py::test_a_leftover_that_is_or_holds_a_link_is_never_deleted_or_followed[its-engines-is-a-junction]",
+          "files/tests/test_venv_recovery.py::test_a_repair_of_an_environment_whose_engines_is_a_junction_is_refused_and_never_follows_it"
         ]
       },
       {

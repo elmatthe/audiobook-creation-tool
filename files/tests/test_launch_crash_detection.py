@@ -51,7 +51,6 @@ def launch(monkeypatch, tmp_path):
     monkeypatch.setattr(bootstrap, "LOGS_DIR", logs)
     monkeypatch.setattr(bootstrap, "SCRIPTS_DIR", tmp_path)
     monkeypatch.setattr(bootstrap, "_ffmpeg_in_bin", lambda: None)
-    monkeypatch.setattr(bootstrap, "stale_layout_notice", lambda *a, **k: None)
     monkeypatch.setattr(bootstrap.subprocess, "Popen", recording_popen)
     log = _Log()
 
@@ -209,7 +208,6 @@ def fake_windows(monkeypatch, tmp_path):
     monkeypatch.setattr(bootstrap, "SCRIPTS_DIR", tmp_path)
     monkeypatch.setattr(bootstrap, "_LAUNCH_GRACE_SECONDS", 0)
     monkeypatch.setattr(bootstrap, "_ffmpeg_in_bin", lambda: None)
-    monkeypatch.setattr(bootstrap, "stale_layout_notice", lambda *a, **k: None)
     monkeypatch.setattr(subprocess, "CREATE_NO_WINDOW", NO_WINDOW, raising=False)
     monkeypatch.setattr(subprocess, "DETACHED_PROCESS", DETACHED, raising=False)
     monkeypatch.setattr(bootstrap.subprocess, "Popen",
@@ -272,7 +270,6 @@ def test_the_mac_launch_is_unchanged(monkeypatch, tmp_path):
     monkeypatch.setattr(bootstrap, "SCRIPTS_DIR", tmp_path)
     monkeypatch.setattr(bootstrap, "_LAUNCH_GRACE_SECONDS", 0)
     monkeypatch.setattr(bootstrap, "_ffmpeg_in_bin", lambda: None)
-    monkeypatch.setattr(bootstrap, "stale_layout_notice", lambda *a, **k: None)
     monkeypatch.setattr(bootstrap.subprocess, "Popen", lambda argv, **kw: spawned.append((argv, kw)) or _Alive())
     assert bootstrap.launch_gui(_Log()) is True
     (argv, kwargs), = spawned

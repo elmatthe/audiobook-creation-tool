@@ -291,7 +291,7 @@ spacy = (assets.spacy_english_state(lambda name: kokoro_env.package_version(root
          if state.state == kokoro_env.READY else None)
 print(json.dumps({
     "root": str(rs.repo_root()), "modules": [kokoro_env.__file__, assets.__file__],
-    "env": [state.state, state.reason], "base_kokoro": kokoro_env.base_carries_kokoro(root),
+    "env": [state.state, state.reason],
     "files": {name: list(found) for name, found in assets.assess(assets.kokoro_set(), names).items()},
     "spacy": None if spacy is None else list(spacy),
     "imported": sorted({name.split(".")[0] for name in sys.modules} - set(sys.stdlib_module_names) - {"__main__", "shared", "tts"}),
@@ -315,7 +315,8 @@ def kokoro_facts(root: Path = REPO_ROOT, *, timeout: float = 120.0) -> dict:
 def kokoro_judgement(facts: dict, root: Path = REPO_ROOT, *, gate_has_kokoro: bool = False) -> tuple[bool, str]:
     """Applicable only when the candidate at ``root`` would really synthesize offline with what it holds: its own managed Kokoro
     environment READY, the pinned model and Heart voice READY, spaCy's English model READY. A ``kokoro`` package in the gate's own
-    interpreter or in the app's base ``.venv`` (the layout before v0.8.2 Phase 5C) never counts: the application never runs Kokoro there."""
+    interpreter never counts: the application never runs Kokoro there. (v0.9.0 P02-A: a Kokoro in the app's base ``.venv``, the layout
+    before v0.8.2 Phase 5C, is no longer recognised by the application, so the probe no longer reports it.)"""
     root = Path(root).resolve()
     scripts = root / "scripts"
     if Path(facts.get("root", "")).resolve() != root or not all(Path(path).resolve().is_relative_to(scripts) for path in facts.get("modules", [])):
@@ -325,9 +326,6 @@ def kokoro_judgement(facts: dict, root: Path = REPO_ROOT, *, gate_has_kokoro: bo
     state, reason = facts.get("env") or ["", "no answer"]
     where = ".venv-engines/kokoro"
     if state == "absent":
-        if facts.get("base_kokoro"):
-            return False, (f"Kokoro is installed only in the app's own .venv (the layout before v0.8.2 Phase 5C); the candidate's managed {where} "
-                           "is not installed, and the application never synthesizes from the base environment")
         if gate_has_kokoro:
             return False, (f"the kokoro package is importable only by the gate's own interpreter; the candidate's managed {where} is not "
                            "installed, and the application never synthesizes from the gate's interpreter")

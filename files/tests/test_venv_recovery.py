@@ -1447,8 +1447,10 @@ def test_a_degraded_environment_answers_the_check_with_zero(env, monkeypatch):
     assert bootstrap._venv_check() == 0
 
 
-def _interrupted_repair(env, *, aside_engine=True, candidate_engine=False) -> Path:
-    """What a repair killed during pip leaves: a candidate whose interpreter runs, and the aside it replaced."""
+def _interrupted_repair(env, *, aside_engine=False, candidate_engine=False) -> Path:
+    """What a repair killed during pip leaves: a candidate whose interpreter runs, and the aside it replaced.
+
+    ``aside_engine``/``candidate_engine`` put something under that side's ``engines/`` (only an earlier version did)."""
     _fake_interpreter(env)
     aside = bootstrap._venv_aside_path()
     _seed_interpreter(aside)
@@ -1461,7 +1463,8 @@ def _interrupted_repair(env, *, aside_engine=True, candidate_engine=False) -> Pa
 
 def test_an_unfinished_repair_is_a_repair_request_even_when_the_candidate_runs(env, monkeypatch):
     """HOME-PC 2026-10-30: the candidate's interpreter already ran, so the health check called it healthy and the
-    launcher used it, while the replaced environment and its Qwen3 engine stayed set aside."""
+    launcher used it, while the replaced environment stayed set aside. (Since v0.9.0 P02-A this holds when neither side
+    holds anything under ``engines/``; the state where one does is left alone, below.)"""
     _interrupted_repair(env)
     monkeypatch.setattr(bootstrap, "probe_venv", lambda py: _probe())  # healthy on its own
     assert bootstrap.unfinished_replacement() is True
@@ -1477,9 +1480,11 @@ def test_the_launch_path_hands_an_unfinished_repair_back_before_touching_package
     assert bootstrap._launch_with_kokoro_healthcheck() == bootstrap.EXIT_VENV_REPAIR_REQUIRED
 
 
-def test_the_unresolvable_both_hold_an_engine_state_never_becomes_a_repair_on_every_launch(env, monkeypatch):
-    """Recovery leaves this one alone on purpose (it chooses neither engine); asking for a repair would loop."""
-    _interrupted_repair(env, candidate_engine=True)
+@pytest.mark.parametrize("holder", ["aside", "candidate", "both"])
+def test_a_left_alone_held_engine_state_never_becomes_a_repair_on_every_launch(env, monkeypatch, holder):
+    """v0.9.0 P02-A: recovery leaves an interrupted replacement alone on purpose when either side holds anything under
+    ``engines/`` (it never moves or deletes those); asking for a repair would loop."""
+    _interrupted_repair(env, aside_engine=holder in ("aside", "both"), candidate_engine=holder in ("candidate", "both"))
     monkeypatch.setattr(bootstrap, "probe_venv", lambda py: _probe())
     assert bootstrap.unfinished_replacement() is False
     assert bootstrap._venv_check() == 0
@@ -1537,7 +1542,8 @@ def _controlled_time(monkeypatch, **kwargs) -> _Clock:
 
 def _windows_rename_retry(monkeypatch) -> None:
     """Windows' bounded retry of a refused rename (WinError 5 or 32), applied where it acts: ``_replace_retrying``, which
-    both setting the venv aside and carrying held engines use, runs with ``bootstrap.IS_WINDOWS`` answering True.
+    both setting the venv aside and moving a superseded one to its discard name use, runs with ``bootstrap.IS_WINDOWS``
+    answering True.
 
     ``IS_WINDOWS`` also chooses the venv's layout (``Scripts/python.exe`` or ``bin/python``) and switches on the repair's
     long-path preflight, which reads this copy's real folder depth and the machine's registry (``winreg``; proved in
@@ -1792,32 +1798,31 @@ def test_a_degraded_environment_is_still_kept_without_any_rename(env, monkeypatc
 
 
 # --------------------------------------------------------------------------- #
-# K. An engine held inside the venv survives every step of the venv's own
-#    replacement (v0.7.0 P04A, plan Revision 2 §5.5)
+# K. Anything held under ``.venv/engines`` is never moved, deleted or replaced with its environment
+#    (v0.7.0 P04A, plan Revision 2 §5.5; v0.9.0 P02-A)
 #
-# The candidate layout kept an independent engine environment at
-# ``.venv/engines/<engine>`` (Qwen3 v0.7.0-v0.8.1, OmniVoice v0.8.0-v0.8.1; a
-# copy may still hold one). It is not adopted, but the parent's transaction
-# already had to be safe for it, and was not: setting ``.venv`` aside carries
-# the child into ``.venv.replaced``, and ``commit`` then ``rmtree``'d that whole
-# folder — a multi-gigabyte engine gone with the old app environment, never
-# rebuilt with it. Now commit moves ``engines/`` home first (one rename, so it
-# is in exactly one place at every instant, at the same absolute path as
-# before), an aside still holding anything is never deleted, a rollback takes
-# the engine back before the candidate goes, and recovery uses the same rules.
+# v0.7.0 to v0.8.1 kept independent engine environments at ``.venv/engines/<engine>`` (Qwen3 v0.7.0-v0.8.1,
+# OmniVoice v0.8.0-v0.8.1); a copy may still hold one. Setting ``.venv`` aside carries such a child into
+# ``.venv.replaced``, and ``commit`` then ``rmtree``'d that whole folder -- a multi-gigabyte engine gone with the old app
+# environment. Until v0.9.0 P02-A the repair carried ``engines/`` home across the replacement. P02-A retired that
+# cross-version migration: this version never uses, moves or deletes anything under ``engines/``, so it fails closed.
 #
-# The matrix: before the parent is set aside; after; before the engine is
-# reattached; after, but before commit; after commit, before cleanup; during the
-# rollback; during cleanup; and with each rename or delete refused. Every engine
-# here is a synthetic folder whose bytes are hashed before and after.
+# * A repair, or first-run setup's own replacement, of a ``.venv`` holding anything under ``engines/`` (an engine, a
+#   file, an ``engines`` that is a file or a link, or one that cannot be read) is refused before anything changes:
+#   ``.venv`` byte-identical, nothing set aside or discarded, the lease still taken first and given back.
+# * An interrupted replacement where either side holds something there is left exactly as it is, and is never reported
+#   as unfinished (that would be a repair on every launch). An aside holding one with no ``.venv`` is restored whole.
+# * Nothing deletes a folder that holds something there: not the discard, not the rollback, not the cleanup of a
+#   ``.venv.discarded`` (which is also never deleted when it is a link). A link is never followed.
 #
-# v0.9.0 P01-C: the held engine is OmniVoice's nested one (``.venv/engines/omnivoice``); a Qwen3 engine an earlier
-# version left there is owner data and is carried the same way (``test_a_leftover_qwen3_engine_...`` below).
+# Every engine here is a synthetic folder whose bytes are hashed before and after.
 # --------------------------------------------------------------------------- #
 _ENGINE = ("engines", "omnivoice")
-#: Where v0.7.0 P04C to v0.8.1 built the Qwen3 engine (``venv_layout.NESTED_QWEN3``): the engine is gone, a copy may
-#: still hold one, and it is held like anything else under ``engines/``.
+#: Where v0.7.0 P04C to v0.8.1 built the Qwen3 engine (``.venv/engines/qwen3``): the engine is gone from the app, a copy
+#: may still hold one, and it is owner data held like anything else under ``engines/``.
 _LEFTOVER_QWEN3 = ("engines", "qwen3")
+#: What ``.venv/engines`` may hold on a copy an earlier version used; each one refuses a replacement on its own.
+_HELD = ("omnivoice", "leftover-qwen3", "a-single-file", "engines-is-a-file")
 
 
 def _tree(root: Path) -> dict[str, str]:
@@ -1839,6 +1844,23 @@ def _plant_engine(parent: Path, marker: str = "engine", engine: tuple[str, str] 
     (child / "Scripts" / "python.exe").write_bytes(b"child interpreter " + marker.encode())
     (child / "Lib" / "site-packages" / "torch" / "weights.bin").write_bytes(marker.encode() * 4096)
     return _tree(child)
+
+
+def _hold(parent: Path, what: str) -> None:
+    """Put one of :data:`_HELD` under ``parent/engines``."""
+    engines = parent / venv_layout.ENGINES_DIRNAME
+    if what == "omnivoice":
+        _plant_engine(parent)
+    elif what == "leftover-qwen3":
+        _plant_engine(parent, "qwen3", _LEFTOVER_QWEN3)
+    elif what == "a-single-file":
+        engines.mkdir(parents=True)
+        (engines / "notes.txt").write_text("the owner's", encoding="utf-8")
+    elif what == "engines-is-a-file":
+        parent.mkdir(parents=True, exist_ok=True)
+        engines.write_text("not a folder", encoding="utf-8")
+    else:
+        raise AssertionError(what)
 
 
 def _protected(env) -> dict[str, str]:
@@ -1882,14 +1904,30 @@ def _successful_repair_fakes(monkeypatch, *, reconcile=None):
                         lambda py: _probe() if (bootstrap.VENV_DIR / "candidate.txt").exists() else None)
 
 
-def _refusing_engine_rename(monkeypatch, refusals) -> list:
-    """``os.replace`` that refuses to move an ``engines`` folder, then really moves it."""
+def _never_rebuilt(monkeypatch) -> None:
+    """A refused replacement searches for no interpreter, sets nothing aside and builds nothing."""
+    monkeypatch.setattr(bootstrap, "find_suitable_python",
+                        lambda log, prefer_tk=True: pytest.fail("an interpreter was searched for"))
+    monkeypatch.setattr(bootstrap, "install_python", lambda log, prefer_tk=True: pytest.fail("a Python was installed"))
+    monkeypatch.setattr(bootstrap, "_move_venv_aside", lambda log: pytest.fail("the environment was set aside"))
+    monkeypatch.setattr(bootstrap, "create_venv", lambda argv, log: pytest.fail("an environment was built"))
+
+
+def _assert_refused_and_untouched(env, ok: bool, message: str, before: dict[str, str]) -> None:
+    assert ok is False
+    assert message.startswith(bootstrap.REPLACE_REFUSED) and bootstrap.HELD_ENGINES_DETAIL in message
+    assert _tree(env.venv) == before  # byte-identical, engines/ included
+    assert _no_aside_exists(env) and not os.path.lexists(bootstrap._venv_discard_path())
+
+
+def _refusing_rename_of(monkeypatch, name: str, refusals) -> list:
+    """``os.replace`` that refuses to move the folder called ``name``, then really moves it."""
     real_replace = os.replace
     pending = iter(refusals)
     attempts: list = []
 
     def fake_replace(src, dst, *args, **kwargs):
-        if Path(src).name == venv_layout.ENGINES_DIRNAME:
+        if Path(src).name == name:
             attempts.append(str(dst))
             exc = next(pending, None)
             if exc is not None:
@@ -1900,91 +1938,128 @@ def _refusing_engine_rename(monkeypatch, refusals) -> list:
     return attempts
 
 
-# --- the whole repair ------------------------------------------------------ #
-def test_a_repair_brings_a_held_engine_home_to_the_same_absolute_path(env, monkeypatch):
-    keepsake = _existing_venv(env)
-    engine = _plant_engine(env.venv)
-    final = _engine_in(env.venv)
+# --- the whole repair: refused before anything changes ---------------------- #
+@pytest.mark.parametrize("held", _HELD)
+def test_a_repair_of_an_environment_holding_anything_under_engines_is_refused_before_anything_changes(
+        env, monkeypatch, held):
+    _existing_venv(env)
+    _hold(env.venv, held)
+    before = _tree(env.venv)
     protected = _protected(env)
     _successful_repair_fakes(monkeypatch)
+    _never_rebuilt(monkeypatch)
+    log = _Log()
 
-    ok, message = bootstrap.repair_venv(_Log())
+    ok, message = bootstrap.repair_venv(log)
 
-    assert ok is True and "repaired" in message and "kept" not in message
-    assert not keepsake.exists() and (env.venv / "candidate.txt").exists()  # really replaced
-    assert _engine_in(env.venv) == final and _tree(final) == engine  # home, at its own path, byte-identical
-    assert not bootstrap._venv_aside_path().exists()
+    _assert_refused_and_untouched(env, ok, message, before)
+    assert f"[!!] {bootstrap.REPLACE_REFUSED}" in log.text
+    assert not (env.venv / "candidate.txt").exists()
     assert _protected_after(env) == protected
 
 
-def test_a_leftover_qwen3_engine_from_an_earlier_version_is_carried_home_too(env, monkeypatch):
-    """v0.9.0 P01-C: the Qwen3 engine is gone from the app, but a copy may still hold the one an earlier version built at
-    ``.venv/engines/qwen3``. It is owner data: a repair carries it home byte-identical, beside OmniVoice's."""
-    keepsake = _existing_venv(env)
-    leftover = _plant_engine(env.venv, "qwen3", _LEFTOVER_QWEN3)
-    engine = _plant_engine(env.venv)
-    protected = _protected(env)
-    _successful_repair_fakes(monkeypatch)
-
-    ok, message = bootstrap.repair_venv(_Log())
-
-    assert ok is True and not keepsake.exists() and (env.venv / "candidate.txt").exists()
-    assert _tree(_engine_in(env.venv, _LEFTOVER_QWEN3)) == leftover and _tree(_engine_in(env.venv)) == engine
-    assert not bootstrap._venv_aside_path().exists() and _protected_after(env) == protected
-
-
-def test_a_leftover_qwen3_engine_alone_in_a_backup_is_never_deleted(env):
-    leftover = env.tmp / ".venv.discarded"
-    engine = _plant_engine(leftover, engine=_LEFTOVER_QWEN3)
-    log = _Log()
-    bootstrap.recover_interrupted_replacement(log)
-    assert _tree(_engine_in(leftover, _LEFTOVER_QWEN3)) == engine and "[!!]" in log.text
-
-
-def test_if_the_engine_cannot_be_moved_home_the_old_folder_is_kept_not_deleted(env, monkeypatch):
-    """Defence in depth: the discard refuses on its own, whatever the carry did."""
+def test_a_repair_of_an_environment_whose_engines_cannot_be_read_is_refused(env, monkeypatch):
+    """An unreadable ``engines`` counts as holding something (fail closed)."""
     _existing_venv(env)
-    engine = _plant_engine(env.venv)
+    _plant_engine(env.venv)
+    before = _tree(env.venv)
     _successful_repair_fakes(monkeypatch)
-    monkeypatch.setattr(bootstrap, "_carry_held_environments", lambda source, destination, log: False)
+    _never_rebuilt(monkeypatch)
+    real_scandir = os.scandir
+
+    def refused(path):
+        if Path(path).name == venv_layout.ENGINES_DIRNAME:
+            raise PermissionError(13, "Access is denied", str(path))
+        return real_scandir(path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(venv_layout.os, "scandir", refused)
+        ok, message = bootstrap.repair_venv(_Log())
+
+    _assert_refused_and_untouched(env, ok, message, before)
+
+
+@pytest.mark.parametrize("state", ["repairable", "no-interpreter"])
+def test_first_run_setup_refuses_to_replace_an_environment_holding_an_engine(env, monkeypatch, state):
+    """``_create_validated_venv`` owning the transaction (first-run setup) refuses the same way, whether the environment
+    cannot run (repairable) or its folder holds no interpreter at all (absent, folder present)."""
+    if state == "repairable":
+        _existing_venv(env)
+    _plant_engine(env.venv)
+    before = _tree(env.venv)
+    monkeypatch.setattr(bootstrap, "_interp_version_argv", lambda argv: (3, 12))
+    monkeypatch.setattr(bootstrap, "probe_venv", lambda py: None)  # nothing in it runs
+    monkeypatch.setattr(bootstrap, "probe_capabilities", lambda py: _caps())
+    _never_rebuilt(monkeypatch)
+    log = _Log()
+
+    assert bootstrap._create_validated_venv(["py", "-3.12"], log, False) is False
+
+    assert f"[!!] {bootstrap.REPLACE_REFUSED} {bootstrap.HELD_ENGINES_DETAIL}" in log.text
+    assert _tree(env.venv) == before
+    assert _no_aside_exists(env) and not os.path.lexists(bootstrap._venv_discard_path())
+
+
+def test_the_lease_is_taken_before_the_held_engine_refusal_and_given_back_after_it(env, monkeypatch):
+    """The order every repair keeps: the lease, then recovery, then the question whether ``.venv`` may be replaced."""
+    _existing_venv(env)
+    _plant_engine(env.venv)
+    before = _tree(env.venv)
+    _successful_repair_fakes(monkeypatch)
+    _never_rebuilt(monkeypatch)
+    order = []
+    real_lease = bootstrap._take_engine_lease
+    real_recover = bootstrap.recover_interrupted_replacement
+    real_refusal = bootstrap.replacement_refusal
+    monkeypatch.setattr(bootstrap, "_take_engine_lease", lambda log, what: order.append("lease") or real_lease(log, what))
+    monkeypatch.setattr(bootstrap, "recover_interrupted_replacement",
+                        lambda log, require_tk=True: order.append("recover") or real_recover(log, require_tk=require_tk))
+    monkeypatch.setattr(bootstrap, "replacement_refusal", lambda: order.append("refusal") or real_refusal())
+
+    ok, message = bootstrap.repair_venv(_Log(), headless=True)
+
+    assert order == ["lease", "recover", "refusal"]
+    _assert_refused_and_untouched(env, ok, message, before)
+    assert lease_free(env.tmp) == all_lease_locks_free(env.tmp)  # given back on the refusal path too
+
+
+def test_something_that_lands_in_the_previous_environment_mid_repair_is_kept_not_deleted(env, monkeypatch):
+    """Defence in depth: the repair refuses to start on a parent holding anything under ``engines/``, and the discard
+    still refuses on its own, whatever got there afterwards."""
+    keepsake = _existing_venv(env)
+    planted: dict = {}
+
+    def reconcile_while_something_lands_in_the_aside(log):
+        planted.update(_plant_engine(bootstrap._venv_aside_path()))
+        return True, bootstrap.RECONCILE_OK
+
+    _successful_repair_fakes(monkeypatch, reconcile=reconcile_while_something_lands_in_the_aside)
 
     ok, message = bootstrap.repair_venv(_Log())
 
     aside = bootstrap._venv_aside_path()
     assert ok is True  # the app environment itself was repaired
     assert "kept" in message and "nothing was deleted" in message
-    assert _tree(_engine_in(aside)) == engine
-    assert not _engine_in(env.venv).exists()  # and it is not pretended to be installed
-
-
-def test_first_run_setup_carries_a_held_engine_through_its_own_replacement(env, monkeypatch):
-    """``_create_validated_venv`` owning the transaction (first-run setup) commits the same way."""
-    _existing_venv(env)
-    engine = _plant_engine(env.venv)
-    monkeypatch.setattr(bootstrap, "_interp_version_argv", lambda argv: (3, 12))
-    monkeypatch.setattr(bootstrap, "probe_venv",
-                        lambda py: _probe() if (bootstrap.VENV_DIR / "candidate.txt").exists() else None)
-    _creates_venv(monkeypatch)
-    monkeypatch.setattr(bootstrap, "probe_capabilities", lambda py: _caps())
-
-    assert bootstrap._create_validated_venv(["py", "-3.12"], _Log(), False) is True
-
-    assert (env.venv / "candidate.txt").exists() and _tree(_engine_in(env.venv)) == engine
-    assert not bootstrap._venv_aside_path().exists()
+    assert _tree(_engine_in(aside)) == planted and (aside / keepsake.name).read_text(encoding="utf-8") == "previous"
+    assert not _engine_in(env.venv).exists()  # never carried over, never pretended to be installed
+    assert not os.path.lexists(bootstrap._venv_discard_path())
+    assert bootstrap.unfinished_replacement() is False  # and never a repair on every launch
 
 
 # --- 1. before the parent is replaced -------------------------------------- #
-def test_a_refused_aside_leaves_the_parent_and_its_engine_exactly_where_they_were(env, monkeypatch):
+def test_a_parent_holding_an_engine_is_never_even_tried_to_be_set_aside(env, monkeypatch):
+    """The refusal comes before any rename: none is attempted, so none can half-happen."""
     keepsake = _existing_venv(env)
     engine = _plant_engine(env.venv)
     _successful_repair_fakes(monkeypatch)
     _windows_rename_retry(monkeypatch)
     _controlled_time(monkeypatch)
-    _refusing_rename(monkeypatch, _always(5))
+    attempts = _refusing_rename(monkeypatch, _always(5))
 
     ok, message = bootstrap.repair_venv(_Log())
 
-    assert ok is False and "could not be rebuilt" in message
+    assert ok is False and message.startswith(bootstrap.REPLACE_REFUSED)
+    assert attempts == []
     assert keepsake.read_text(encoding="utf-8") == "previous"
     assert _tree(_engine_in(env.venv)) == engine
     assert _no_aside_exists(env)
@@ -2006,6 +2081,7 @@ def test_a_running_engine_holds_its_parent_in_place_and_nothing_is_lost(env):
 
 # --- 2. after the parent was set aside ------------------------------------- #
 def test_interrupted_after_the_aside_the_parent_comes_back_with_its_engine(env):
+    """No ``.venv``: the aside is the last-known-good environment and goes back whole, ``engines/`` included."""
     aside = bootstrap._venv_aside_path()
     _seed_interpreter(aside)
     (aside / "keepsake.txt").write_text("previous", encoding="utf-8")
@@ -2017,80 +2093,76 @@ def test_interrupted_after_the_aside_the_parent_comes_back_with_its_engine(env):
     assert not aside.exists()
 
 
-# --- 3. before the engine is reattached ------------------------------------ #
-def test_interrupted_before_reattachment_a_proved_candidate_receives_the_engine(env, monkeypatch):
-    aside = _interrupted_both(env)
+@pytest.mark.skipif(not bootstrap.IS_WINDOWS, reason="an open handle only blocks a rename on Windows")
+def test_a_real_handle_on_the_held_engine_keeps_the_aside_whole_until_it_is_released(env):
+    """The restore is one rename of the whole aside; a program with a file of the engine open refuses it, and the
+    aside stays whole under its own name until the next run."""
+    aside = bootstrap._venv_aside_path()
+    _seed_interpreter(aside)
+    (aside / "keepsake.txt").write_text("previous", encoding="utf-8")
     engine = _plant_engine(aside)
-    monkeypatch.setattr(bootstrap, "probe_venv", lambda py: _probe())
+    weights = _engine_in(aside) / "Lib" / "site-packages" / "torch" / "weights.bin"
+    log = _Log()
+    with open(weights, "rb"):
+        bootstrap.recover_interrupted_replacement(log)
+    assert "Could not restore the previous environment" in log.text
+    assert not env.venv.exists() and _tree(_engine_in(aside)) == engine
 
     bootstrap.recover_interrupted_replacement(_Log())
 
-    assert (env.venv / "candidate.txt").exists() and _tree(_engine_in(env.venv)) == engine
+    assert (env.venv / "keepsake.txt").exists() and _tree(_engine_in(env.venv)) == engine
     assert not aside.exists()
 
 
-def test_interrupted_before_reattachment_an_unproved_candidate_loses_and_the_engine_is_intact(env, monkeypatch):
-    aside = _interrupted_both(env, proved=False)
-    engine = _plant_engine(aside)
-    monkeypatch.setattr(bootstrap, "probe_venv", lambda py: _probe())
+# --- 3. both present and either holds something: left exactly alone -------- #
+@pytest.mark.parametrize("proof", ["proved", "unproved", "proved-but-cannot-run"])
+@pytest.mark.parametrize("holder", ["aside", "candidate", "both"])
+def test_an_interrupted_replacement_where_either_side_holds_an_engine_is_left_exactly_alone(
+        env, monkeypatch, holder, proof):
+    """Neither is restored, discarded or even judged, whatever the candidate's proof says."""
+    aside = _interrupted_both(env, proved=proof != "unproved")
+    if holder in ("aside", "both"):
+        _plant_engine(aside, "old")
+    if holder in ("candidate", "both"):
+        _plant_engine(env.venv, "new")
+    before_aside, before_venv = _tree(aside), _tree(env.venv)
+    monkeypatch.setattr(bootstrap, "probe_venv", lambda py: _probe(ssl=proof != "proved-but-cannot-run"))
+    monkeypatch.setattr(bootstrap, "assess_venv_health",
+                        lambda **kwargs: pytest.fail("recovery judged a candidate it must leave alone"))
+    log = _Log()
 
-    bootstrap.recover_interrupted_replacement(_Log())
+    bootstrap.recover_interrupted_replacement(log)
 
-    assert (env.venv / "keepsake.txt").exists() and not (env.venv / "candidate.txt").exists()
-    assert _tree(_engine_in(env.venv)) == engine
-    assert not aside.exists()
-
-
-# --- 4. after reattachment, before commit ----------------------------------- #
-def test_interrupted_after_reattachment_a_proved_candidate_keeps_the_engine(env, monkeypatch):
-    aside = _interrupted_both(env)
-    engine = _plant_engine(env.venv)
-    monkeypatch.setattr(bootstrap, "probe_venv", lambda py: _probe())
-
-    bootstrap.recover_interrupted_replacement(_Log())
-
-    assert (env.venv / "candidate.txt").exists() and _tree(_engine_in(env.venv)) == engine
-    assert not aside.exists()
-
-
-def test_interrupted_after_reattachment_a_losing_candidate_hands_the_engine_back(env, monkeypatch):
-    """The candidate holds the engine and is about to be deleted: the engine must leave with the restore."""
-    aside = _interrupted_both(env)
-    engine = _plant_engine(env.venv)
-    monkeypatch.setattr(bootstrap, "probe_venv", lambda py: _probe(ssl=False))  # proved, but cannot run
-
-    bootstrap.recover_interrupted_replacement(_Log())
-
-    assert (env.venv / "keepsake.txt").exists() and not (env.venv / "candidate.txt").exists()
-    assert _tree(_engine_in(env.venv)) == engine
-    assert not aside.exists()
+    assert "both were left exactly as they are" in log.text
+    assert _tree(aside) == before_aside and _tree(env.venv) == before_venv
+    assert not os.path.lexists(bootstrap._venv_discard_path())
+    assert bootstrap.unfinished_replacement() is False
 
 
-# --- 5. after commit, before / during cleanup ------------------------------- #
+# --- 4. after commit, before / during cleanup ------------------------------- #
 def test_interrupted_during_cleanup_a_half_deleted_aside_is_finished_off(env, monkeypatch):
-    """Commit had moved the engine home; the aside's deletion was cut short."""
+    """Commit had begun deleting the aside (it held nothing under ``engines/``) and was cut short."""
     aside = bootstrap._venv_aside_path()
     (aside / "Lib" / "leftover").mkdir(parents=True)
     (aside / "Lib" / "leftover" / "half.pyc").write_bytes(b"x")
     _fake_interpreter(env)
     (env.venv / "candidate.txt").write_text("candidate", encoding="utf-8")
     bootstrap.record_import_proof("3.12.10")
-    engine = _plant_engine(env.venv)
     monkeypatch.setattr(bootstrap, "probe_venv", lambda py: _probe())
 
     bootstrap.recover_interrupted_replacement(_Log())
 
-    assert not aside.exists() and _tree(_engine_in(env.venv)) == engine
+    assert not aside.exists() and not os.path.lexists(bootstrap._venv_discard_path())
+    assert (env.venv / "candidate.txt").read_text(encoding="utf-8") == "candidate"
 
 
-# --- 6. during the rollback ------------------------------------------------- #
+# --- 5. during the rollback ------------------------------------------------- #
 class _Killed(BaseException):
     """The process dying mid-step: not an error anything may catch."""
 
 
 def test_a_rollback_killed_while_deleting_the_candidate_is_not_mistaken_for_a_finished_repair(env, monkeypatch):
     aside = _interrupted_both(env)  # the candidate carries a current proof
-    engine = _plant_engine(env.venv)
     monkeypatch.setattr(bootstrap, "probe_venv", lambda py: _probe())
 
     def killed(*args, **kwargs):
@@ -2101,20 +2173,33 @@ def test_a_rollback_killed_while_deleting_the_candidate_is_not_mistaken_for_a_fi
         with pytest.raises(_Killed):
             bootstrap._restore_venv(aside, _Log())
 
-    # The engine went back to the aside first, and the candidate's proof went before any deletion began.
-    assert _tree(_engine_in(aside)) == engine and not _engine_in(env.venv).exists()
+    # The candidate's proof went before any deletion began, and the aside is still whole.
     assert not bootstrap.import_proof_is_current()
+    assert (aside / "keepsake.txt").read_text(encoding="utf-8") == "previous"
 
     bootstrap.recover_interrupted_replacement(_Log())  # the next run: a healthy-looking candidate must not win
 
-    assert (env.venv / "keepsake.txt").exists() and _tree(_engine_in(env.venv)) == engine
+    assert (env.venv / "keepsake.txt").exists() and not (env.venv / "candidate.txt").exists()
     assert not aside.exists()
 
 
-def test_a_rollback_never_deletes_a_candidate_whose_engine_cannot_go_back(env, monkeypatch):
-    """Both hold an engine (one was installed into the candidate meanwhile): nothing is chosen or deleted."""
+@pytest.mark.parametrize("held", _HELD)
+def test_restoring_never_deletes_a_candidate_holding_anything_under_engines(env, held):
+    aside = _interrupted_both(env)
+    _hold(env.venv, held)
+    before_aside, before_venv = _tree(aside), _tree(env.venv)
+    log = _Log()
+
+    assert bootstrap._restore_venv(aside, log) is False
+
+    assert "both were kept and nothing was deleted" in log.text
+    assert _tree(aside) == before_aside and _tree(env.venv) == before_venv
+
+
+def test_a_rollback_never_deletes_a_candidate_holding_an_engine(env, monkeypatch):
+    """Something was put under the candidate's ``engines/`` while it was being proved, and the proof failed: the
+    rollback deletes neither environment."""
     keepsake = _existing_venv(env)
-    old_engine = _plant_engine(env.venv, "old")
     protected = _protected(env)
     new_engine: dict = {}
 
@@ -2123,83 +2208,49 @@ def test_a_rollback_never_deletes_a_candidate_whose_engine_cannot_go_back(env, m
         return False, "pip failed"
 
     _successful_repair_fakes(monkeypatch, reconcile=reconcile_installs_an_engine_then_fails)
+    log = _Log()
 
-    ok, message = bootstrap.repair_venv(_Log())
+    ok, message = bootstrap.repair_venv(log)
 
     aside = bootstrap._venv_aside_path()
     assert ok is False and "could not be put back either" in message
-    assert _tree(_engine_in(aside)) == old_engine and (aside / keepsake.name).exists()
-    assert _tree(_engine_in(env.venv)) == new_engine
+    assert "both were kept and nothing was deleted" in log.text
+    assert (aside / keepsake.name).read_text(encoding="utf-8") == "previous"
+    assert _tree(_engine_in(env.venv)) == new_engine and (env.venv / "candidate.txt").exists()
     assert _protected_after(env) == protected
+    assert bootstrap.unfinished_replacement() is False
 
 
-# --- 7. refused renames and deletes ---------------------------------------- #
-def test_a_refused_carry_keeps_the_old_folder_and_the_next_run_brings_the_engine_home(env, monkeypatch):
-    _existing_venv(env)
-    engine = _plant_engine(env.venv)
-    protected = _protected(env)
-    _successful_repair_fakes(monkeypatch)
-    _windows_rename_retry(monkeypatch)
-    _controlled_time(monkeypatch)
-    with monkeypatch.context() as patch:
-        attempts = _refusing_engine_rename(patch, _always(32))
-        ok, message = bootstrap.repair_venv(_Log())
-
-    aside = bootstrap._venv_aside_path()
-    assert ok is True and "kept" in message
-    assert 1 < len(attempts) <= 1 + len(bootstrap._ASIDE_RETRY_DELAYS_S)  # retried inside the bounded window
-    assert _tree(_engine_in(aside)) == engine and not _engine_in(env.venv).exists()
-
-    bootstrap.recover_interrupted_replacement(_Log())  # the rename works again
-
-    assert _tree(_engine_in(env.venv)) == engine and not aside.exists()
-    assert _protected_after(env) == protected
-
-
-def test_a_momentary_carry_refusal_is_retried_and_the_engine_still_comes_home(env, monkeypatch):
+# --- 6. refused renames and deletes ---------------------------------------- #
+def test_a_momentary_discard_refusal_is_retried_and_the_replaced_environment_still_goes(env, monkeypatch):
+    """The bounded Windows retry also covers moving a superseded environment to its discard name."""
     aside = _interrupted_both(env)
-    engine = _plant_engine(aside)
     monkeypatch.setattr(bootstrap, "probe_venv", lambda py: _probe())
     _windows_rename_retry(monkeypatch)
-    _controlled_time(monkeypatch)
-    attempts = _refusing_engine_rename(monkeypatch, [_win_error(5)])
+    clock = _controlled_time(monkeypatch)
+    attempts = _refusing_rename_of(monkeypatch, aside.name, [_win_error(5)])
+
+    bootstrap.recover_interrupted_replacement(_Log())
+
+    assert len(attempts) == 2 and len(clock.sleeps) == 1
+    assert not aside.exists() and not os.path.lexists(bootstrap._venv_discard_path())
+    assert (env.venv / "candidate.txt").exists()
+
+
+def test_a_discard_refusal_that_is_not_transient_is_not_retried_and_keeps_it_whole(env, monkeypatch):
+    aside = _interrupted_both(env)
+    monkeypatch.setattr(bootstrap, "probe_venv", lambda py: _probe())
+    _windows_rename_retry(monkeypatch)
+    clock = _controlled_time(monkeypatch)
+    attempts = _refusing_rename_of(monkeypatch, aside.name, _always(1392))  # ERROR_FILE_CORRUPT
     log = _Log()
 
     bootstrap.recover_interrupted_replacement(log)
 
-    assert len(attempts) == 2 and _tree(_engine_in(env.venv)) == engine and not aside.exists()
-
-
-def test_a_carry_refusal_that_is_not_transient_is_not_retried(env, monkeypatch):
-    aside = _interrupted_both(env)
-    engine = _plant_engine(aside)
-    monkeypatch.setattr(bootstrap, "probe_venv", lambda py: _probe())
-    _windows_rename_retry(monkeypatch)
-    _controlled_time(monkeypatch)
-    attempts = _refusing_engine_rename(monkeypatch, _always(1392))  # ERROR_FILE_CORRUPT
-
-    bootstrap.recover_interrupted_replacement(_Log())
-
-    assert len(attempts) == 1
-    assert _tree(_engine_in(aside)) == engine and (env.venv / "candidate.txt").exists()
-
-
-@pytest.mark.skipif(not bootstrap.IS_WINDOWS, reason="an open handle only blocks a rename on Windows")
-def test_a_real_handle_on_the_held_engine_keeps_it_in_the_aside_until_it_is_released(env, monkeypatch):
-    aside = _interrupted_both(env)
-    engine = _plant_engine(aside)
-    monkeypatch.setattr(bootstrap, "probe_venv", lambda py: _probe())
-    weights = _engine_in(aside) / "Lib" / "site-packages" / "torch" / "weights.bin"
-    log = _Log()
-    with open(weights, "rb"):
-        bootstrap.recover_interrupted_replacement(log)
-    assert "Could not move the separately installed voice engines" in log.text
-    assert "Kept .venv.replaced" in log.text
-    assert _tree(_engine_in(aside)) == engine
-
-    bootstrap.recover_interrupted_replacement(_Log())
-
-    assert _tree(_engine_in(env.venv)) == engine and not aside.exists()
+    assert len(attempts) == 1 and clock.sleeps == []
+    assert "Could not delete the previous environment" in log.text
+    assert (aside / "keepsake.txt").read_text(encoding="utf-8") == "previous"  # whole, under its own name
+    assert (env.venv / "candidate.txt").exists()
 
 
 def test_a_backup_holding_the_only_copy_of_an_engine_is_never_deleted(env):
@@ -2208,26 +2259,21 @@ def test_a_backup_holding_the_only_copy_of_an_engine_is_never_deleted(env):
     engine = _plant_engine(aside)
     txn = bootstrap.VenvReplacement(aside)
     _fake_interpreter(env)
-    (env.venv / "engines").mkdir()
-    (env.venv / "engines" / "something").write_text("already here", encoding="utf-8")  # the carry must refuse
+    log = _Log()
 
-    assert txn.commit(_Log()) is False
+    assert txn.commit(log) is False
     assert txn.retained == aside and txn.committed
+    assert "Kept .venv.replaced" in log.text
     assert _tree(_engine_in(aside)) == engine
     assert bootstrap._discard_venv_aside(aside, _Log()) is False and _tree(_engine_in(aside)) == engine
 
 
-def test_when_both_hold_an_engine_recovery_keeps_both_and_chooses_neither(env, monkeypatch):
-    aside = _interrupted_both(env)
-    old_engine = _plant_engine(aside, "old")
-    new_engine = _plant_engine(env.venv, "new")
-    monkeypatch.setattr(bootstrap, "probe_venv", lambda py: _probe())
+def test_a_leftover_qwen3_engine_alone_in_a_backup_is_never_deleted(env):
+    leftover = env.tmp / ".venv.discarded"
+    engine = _plant_engine(leftover, engine=_LEFTOVER_QWEN3)
     log = _Log()
-
     bootstrap.recover_interrupted_replacement(log)
-
-    assert "both hold separately installed voice engines" in log.text
-    assert _tree(_engine_in(aside)) == old_engine and _tree(_engine_in(env.venv)) == new_engine
+    assert _tree(_engine_in(leftover, _LEFTOVER_QWEN3)) == engine and "[!!]" in log.text
 
 
 def test_an_unreadable_engines_folder_is_never_deleted_with_its_parent(env, monkeypatch):
@@ -2259,8 +2305,54 @@ def test_an_engines_junction_is_neither_followed_nor_moved_nor_deleted_through(e
 
     bootstrap.recover_interrupted_replacement(log)
 
-    assert "is a link or cannot be read" in log.text
+    assert "both were left exactly as they are" in log.text
     assert venv_layout.is_link(aside / "engines") and not (env.venv / "engines").exists()
+    assert (aside / "keepsake.txt").read_text(encoding="utf-8") == "previous"
+    assert [p.name for p in elsewhere.iterdir()] == ["precious.txt"]
+    assert (elsewhere / "precious.txt").read_text(encoding="utf-8") == "keep"
+    assert bootstrap.unfinished_replacement() is False
+
+
+@pytest.mark.skipif(not bootstrap.IS_WINDOWS, reason="junctions are a Windows mechanism")
+def test_a_repair_of_an_environment_whose_engines_is_a_junction_is_refused_and_never_follows_it(env, monkeypatch):
+    from test_runtime_support import make_junction
+
+    elsewhere = env.tmp / "somebody-elses-folder"
+    elsewhere.mkdir()
+    (elsewhere / "precious.txt").write_text("keep", encoding="utf-8")
+    keepsake = _existing_venv(env)
+    make_junction(env.venv / "engines", elsewhere)
+    _successful_repair_fakes(monkeypatch)
+    _never_rebuilt(monkeypatch)
+
+    ok, message = bootstrap.repair_venv(_Log())
+
+    assert ok is False
+    assert message.startswith(bootstrap.REPLACE_REFUSED) and bootstrap.HELD_ENGINES_DETAIL in message
+    assert venv_layout.is_link(env.venv / "engines") and keepsake.read_text(encoding="utf-8") == "previous"
+    assert [p.name for p in elsewhere.iterdir()] == ["precious.txt"]
+    assert (elsewhere / "precious.txt").read_text(encoding="utf-8") == "keep"
+    assert _no_aside_exists(env) and not os.path.lexists(bootstrap._venv_discard_path())
+
+
+@pytest.mark.skipif(not bootstrap.IS_WINDOWS, reason="junctions are a Windows mechanism")
+@pytest.mark.parametrize("link", ["discarded-is-a-junction", "its-engines-is-a-junction"])
+def test_a_leftover_that_is_or_holds_a_link_is_never_deleted_or_followed(env, link):
+    from test_runtime_support import make_junction
+
+    elsewhere = env.tmp / "somebody-elses-folder"
+    elsewhere.mkdir()
+    (elsewhere / "precious.txt").write_text("keep", encoding="utf-8")
+    leftover = bootstrap._venv_discard_path()
+    linked = leftover if link == "discarded-is-a-junction" else leftover / "engines"
+    make_junction(linked, elsewhere)
+    log = _Log()
+
+    bootstrap.recover_interrupted_replacement(log)
+
+    assert "[!!] Kept .venv.discarded" in log.text
+    assert venv_layout.is_link(linked)
+    assert [p.name for p in elsewhere.iterdir()] == ["precious.txt"]
     assert (elsewhere / "precious.txt").read_text(encoding="utf-8") == "keep"
 
 
@@ -2299,10 +2391,11 @@ def test_the_app_environment_repair_can_never_reach_an_engine_installer():
 
 
 def test_every_delete_of_a_whole_environment_is_guarded_by_the_held_engine_check():
-    """The two places that delete a set-aside or replaced parent ask first; the recreate deletes only its own candidate."""
+    """Every place that deletes a set-aside, replaced or discarded parent asks first; the recreate deletes only its own
+    candidate."""
     from source_probe import function
 
-    for name in ("_discard_venv_aside", "_restore_venv"):
+    for name in ("_discard_venv_aside", "_restore_venv", "_finish_discarding"):
         node = function("shared/bootstrap.py", name)
         calls = [n for n in ast.walk(node) if isinstance(n, ast.Call)]
         asks = [n.lineno for n in calls
@@ -2311,42 +2404,16 @@ def test_every_delete_of_a_whole_environment_is_guarded_by_the_held_engine_check
         assert asks and deletes and min(asks) < min(deletes), name
 
 
-# --- v0.8.2 Phase 6: an earlier version's engines leave its base before the repair replaces it ---------------- #
-@pytest.mark.parametrize("move_ok", [True, False], ids=["moved", "not-moved-now"])
-def test_an_earlier_versions_engines_are_moved_out_before_the_repair_replaces_their_base(env, monkeypatch, move_ok):
-    """Found by the Phase 6 rehearsal from a genuine v0.8.1 copy: its pip-built ``.venv`` is repaired before the launch
-    path runs, and the rebuilt base no longer carries the engine, so the move must come first here too. A move that
-    cannot be made now never stops the repair. (Until v0.9.0 P01-D Chatterbox Turbo was moved out the same way, after
-    Kokoro; with the engine removed its packages in an earlier base are simply replaced, and nothing moves them.)"""
+def test_the_retired_cross_version_migration_is_gone():
+    """v0.9.0 P02-A: nothing moves an earlier version's engines -- not across a replacement, not out of the base. (Until
+    then the carry, the Kokoro move out of the base and Chatterbox Turbo's before it were proved here.)"""
     from shared import kokoro_env
 
-    keepsake = _existing_venv(env)
-    _successful_repair_fakes(monkeypatch)
-    order = []
-    monkeypatch.setattr(kokoro_env, "base_carries_kokoro", lambda root: True)
-    monkeypatch.setattr(bootstrap, "migrate_kokoro_out_of_base",
-                        lambda log: order.append("kokoro") or SimpleNamespace(ok=move_ok, message="no consent"))
-    for gone in ("chatterbox_migration_due", "migrate_chatterbox_out_of_base"):
-        assert not hasattr(bootstrap, gone), gone
-    real_lease = bootstrap._take_engine_lease
-    monkeypatch.setattr(bootstrap, "_take_engine_lease", lambda log, what: order.append("lease") or real_lease(log, what))
-    log = _Log()
-    ok, message = bootstrap.repair_venv(log)
-    assert ok, message
-    assert order == ["kokoro", "lease"], "moved before the repair takes the lease and replaces the base"
-    assert not keepsake.exists(), "the repair still replaced the base"
-    assert any("could not be moved now: no consent" in line for line in log.lines) is (not move_ok)
-
-
-def test_a_base_that_carries_no_engine_moves_nothing_before_a_repair(env, monkeypatch):
-    from shared import kokoro_env
-
-    _existing_venv(env)
-    _successful_repair_fakes(monkeypatch)
-    monkeypatch.setattr(kokoro_env, "base_carries_kokoro", lambda root: False)
-    monkeypatch.setattr(bootstrap, "migrate_kokoro_out_of_base", lambda log: pytest.fail("nothing to move"))
-    # (Chatterbox Turbo's due-check and move were stubbed here too until v0.9.0 P01-D removed them)
-    assert bootstrap.repair_venv(_Log())[0]
+    for owner, name in ((bootstrap, "_carry_held_environments"), (bootstrap, "migrate_kokoro_out_of_base"),
+                        (bootstrap, "_move_engines_out_of_base"), (bootstrap, "chatterbox_migration_due"),
+                        (bootstrap, "migrate_chatterbox_out_of_base"), (kokoro_env, "base_carries_kokoro"),
+                        (venv_layout, "NESTED_QWEN3")):
+        assert not hasattr(owner, name), f"{owner.__name__}.{name}"
 
 
 # --------------------------------------------------------------------------- #
@@ -2359,6 +2426,10 @@ def test_a_base_that_carries_no_engine_moves_nothing_before_a_repair(env, monkey
 # real separate processes (``engine_test_support.held_by_another_process``) on this test's own copy (``env.tmp``).
 # The Qwen3 worker's own claim (its ``engine.lock`` and set-aside refusal) left with that worker. The machine-wide GPU
 # guard is not part of the lease, and the repair cannot reach it: it imports no engine runtime (the boundary above).
+#
+# v0.9.0 P02-A: a parent holding anything under ``engines/`` is never replaced (section K), but the lease comes first:
+# such a parent with a busy or unusable lock is refused for the lock (``_nested_parent``). Wherever a repair is expected
+# to succeed, the parent holds nothing there (``_plain_parent``).
 # --------------------------------------------------------------------------- #
 import time  # noqa: E402
 
@@ -2384,11 +2455,19 @@ def _none_free(root: Path) -> dict[str, bool]:
 
 
 def _nested_parent(env, monkeypatch) -> tuple[Path, dict]:
-    """A repairable parent holding OmniVoice's nested engine, with everything a successful repair calls faked."""
+    """A repairable parent holding OmniVoice's nested engine (an earlier version's), with everything a successful repair
+    calls faked. Only ever used where the repair is refused for the lease before anything else is asked."""
     keepsake = _existing_venv(env)
     engine = _plant_engine(env.venv)
     _successful_repair_fakes(monkeypatch)
     return keepsake, engine
+
+
+def _plain_parent(env, monkeypatch) -> Path:
+    """A repairable parent holding nothing under ``engines/``, with everything a successful repair calls faked."""
+    keepsake = _existing_venv(env)
+    _successful_repair_fakes(monkeypatch)
+    return keepsake
 
 
 def _assert_nothing_changed(env, keepsake: Path, engine: dict) -> None:
@@ -2434,23 +2513,24 @@ def test_a_second_repair_of_the_same_copy_refuses_while_one_runs(env, monkeypatc
 
 @pytest.mark.parametrize("mode", ["omnivoice-worker", "install"])
 def test_a_killed_holder_does_not_block_the_next_repair(env, monkeypatch, mode):
-    keepsake, engine = _nested_parent(env, monkeypatch)
+    keepsake = _plain_parent(env, monkeypatch)
     with held_by_another_process(mode, env.tmp, kill=True):
         ok, message = bootstrap.repair_venv(_Log(), headless=True)
         assert ok is False  # refused while it was alive
+        assert keepsake.read_text(encoding="utf-8") == "previous" and _no_aside_exists(env)
     assert _wait_lease_free(env.tmp) == all_lease_locks_free(env.tmp)
     ok, message = bootstrap.repair_venv(_Log(), headless=True)
-    assert ok is True and (env.venv / "candidate.txt").exists()
-    assert _tree(_engine_in(env.venv)) == engine
+    assert ok is True and (env.venv / "candidate.txt").exists() and not keepsake.exists()
 
 
 def test_a_repair_goes_ahead_once_the_holder_has_ended(env, monkeypatch):
-    keepsake, engine = _nested_parent(env, monkeypatch)
+    keepsake = _plain_parent(env, monkeypatch)
     with held_by_another_process("omnivoice-conversion", env.tmp):
         assert bootstrap.repair_venv(_Log(), headless=True)[0] is False
+    assert keepsake.read_text(encoding="utf-8") == "previous" and _no_aside_exists(env)
     assert _wait_lease_free(env.tmp) == all_lease_locks_free(env.tmp)
     ok, message = bootstrap.repair_venv(_Log(), headless=True)
-    assert ok is True and not keepsake.exists() and _tree(_engine_in(env.venv)) == engine
+    assert ok is True and not keepsake.exists() and (env.venv / "candidate.txt").exists()
 
 
 def test_first_run_setup_refuses_the_same_way_before_it_recovers_anything(env, monkeypatch):
@@ -2467,7 +2547,10 @@ def test_first_run_setup_refuses_the_same_way_before_it_recovers_anything(env, m
 
 
 def test_an_interrupted_repair_holding_the_engine_is_recovered_only_under_the_lease(env, monkeypatch):
-    """The aside holds the only copy of the engine and no parent exists: recovery would rename it; it must wait."""
+    """The aside holds the only copy of the engine and no parent exists: recovery would rename it; it must wait.
+
+    v0.9.0 P02-A: once the lease is free, recovery puts the aside back whole, engine included, and the repair then
+    refuses to replace the environment it restored (it holds something under ``engines/``)."""
     aside = bootstrap._venv_aside_path()
     _seed_interpreter(aside)
     (aside / "keepsake.txt").write_text("previous", encoding="utf-8")
@@ -2477,9 +2560,13 @@ def test_an_interrupted_repair_holding_the_engine_is_recovered_only_under_the_le
         ok, message = bootstrap.repair_venv(_Log(), headless=True)
         assert ok is False and not env.venv.exists() and _tree(_engine_in(aside)) == engine
     assert _wait_lease_free(env.tmp) == all_lease_locks_free(env.tmp)
-    ok, message = bootstrap.repair_venv(_Log(), headless=True)  # released: recovery then the repair proceed
-    assert ok is True and (env.venv / "candidate.txt").exists() and not aside.exists()
-    assert _tree(_engine_in(env.venv)) == engine
+    _never_rebuilt(monkeypatch)
+    ok, message = bootstrap.repair_venv(_Log(), headless=True)  # released: recovery, then the refusal
+    assert ok is False and message.startswith(bootstrap.REPLACE_REFUSED)
+    assert bootstrap.HELD_ENGINES_DETAIL in message
+    assert (env.venv / "keepsake.txt").read_text(encoding="utf-8") == "previous" and not aside.exists()
+    assert not (env.venv / "candidate.txt").exists() and _tree(_engine_in(env.venv)) == engine
+    assert lease_free(env.tmp) == all_lease_locks_free(env.tmp)
 
 
 def _deny_lock(monkeypatch, name: str) -> None:
@@ -2531,14 +2618,14 @@ def test_the_lease_is_held_for_the_whole_replacement_and_refuses_every_newcomer(
     from tts import omnivoice_runtime as ov
     from tts import runtime_support, setup_support
 
-    keepsake, engine = _nested_parent(env, monkeypatch)
+    keepsake = _plain_parent(env, monkeypatch)
     monkeypatch.setattr(runtime_support, "repo_root", lambda: env.tmp)
     monkeypatch.setattr(ov, "MACHINE_GUARD_NAME", f"ACT-test-guard-{os.getpid()}-{env.tmp.name}")
     observed = {}
 
     def reconcile_mid_transaction(log):
         aside = bootstrap._venv_aside_path()
-        observed["engine_in_aside"] = _engine_in(aside).is_dir()
+        observed["previous_in_aside"] = (aside / keepsake.name).is_file()
         observed["free"] = lease_free(env.tmp)
         with pytest.raises(ov.OmniVoiceUnavailable):  # an OmniVoice conversion of this copy cannot start
             with ov.inference_lease():
@@ -2550,13 +2637,14 @@ def test_the_lease_is_held_for_the_whole_replacement_and_refuses_every_newcomer(
     monkeypatch.setattr(bootstrap, "reconcile_requirements", reconcile_mid_transaction)
     ok, message = bootstrap.repair_venv(_Log(), headless=True)
 
-    assert ok is True and observed["engine_in_aside"] is True
+    assert ok is True and observed["previous_in_aside"] is True
     assert observed["free"] == _none_free(env.tmp)
-    assert _tree(_engine_in(env.venv)) == engine and lease_free(env.tmp) == all_lease_locks_free(env.tmp)
+    assert not keepsake.exists() and (env.venv / "candidate.txt").exists()
+    assert lease_free(env.tmp) == all_lease_locks_free(env.tmp)
 
 
 def test_the_lease_is_held_through_a_rollback_too(env, monkeypatch):
-    keepsake, engine = _nested_parent(env, monkeypatch)
+    keepsake = _plain_parent(env, monkeypatch)
     during = {}
     real_restore = bootstrap._restore_venv
 
@@ -2569,12 +2657,13 @@ def test_the_lease_is_held_through_a_rollback_too(env, monkeypatch):
     ok, message = bootstrap.repair_venv(_Log(), headless=True)
     assert ok is False and "put back" in message
     assert during["free"] == _none_free(env.tmp)
-    assert keepsake.exists() and _tree(_engine_in(env.venv)) == engine
+    assert keepsake.read_text(encoding="utf-8") == "previous" and not (env.venv / "candidate.txt").exists()
+    assert _no_aside_exists(env)
     assert lease_free(env.tmp) == all_lease_locks_free(env.tmp)
 
 
 def test_a_repair_that_crashes_mid_transaction_releases_the_lease(env, monkeypatch):
-    _nested_parent(env, monkeypatch)
+    _plain_parent(env, monkeypatch)
 
     def crash(log):
         raise RuntimeError("pip exploded")

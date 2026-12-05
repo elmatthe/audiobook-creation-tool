@@ -70,7 +70,8 @@ STATES = {
     "omnivoice-no-gpu": (OMNIVOICE, (False, ov.NO_GPU_MESSAGE)),
     "omnivoice-unchecked": (OMNIVOICE, (False, ov.UNCHECKED_MESSAGE)),
     # v0.9.0 P01-E: the longest messages a current install can show (the layout finding of P01-C concerned only the two
-    # historical-migration states, NESTED_UNPROVED_MESSAGE and LEGACY_MOVE_MESSAGE, which P02 retires with migration).
+    # historical-migration states, NESTED_UNPROVED_MESSAGE and LEGACY_MOVE_MESSAGE, which v0.9.0 P02-A retired with
+    # migration: neither message exists any more).
     "omnivoice-machine-denied": (OMNIVOICE, (False, ov.MACHINE_DENIED_MESSAGE)),
     "omnivoice-model-unverified": (OMNIVOICE, (False, "The OmniVoice model files are present but have not been verified "
                                                       "for this version of the app. " + ov.INSTALL_ACTION

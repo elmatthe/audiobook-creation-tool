@@ -133,10 +133,8 @@ def package_version(root, distribution: str) -> Optional[str]:
     return installed(root).get(venv_integrity._canonical(distribution))
 
 
-def base_carries_kokoro(root) -> bool:
-    """True while the app's own ``.venv`` still holds the Kokoro engine an earlier version installed there."""
-    return any(entry.startswith("kokoro==")
-               for entry in venv_integrity.installed_distributions(Path(root) / uv_runner.BASE_ENV_NAME))
+# (v0.9.0 P02-A retired ``base_carries_kokoro``: a Kokoro an earlier version installed in the app's own ``.venv`` is no
+# longer recognised or moved; the engine is only ever installed in ``.venv-engines/kokoro``.)
 
 
 def uv_problem(root) -> str:

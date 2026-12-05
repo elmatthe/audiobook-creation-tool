@@ -1774,8 +1774,13 @@ def test_the_readme_engine_table_follows_the_registry_and_its_platform_policy():
 def test_the_readme_names_the_real_controls_for_repair_and_cleanup():
     from shared import preferences_ui as prefs
 
-    for label in (prefs.CLEANUP_BUTTON_LABEL, prefs.EARLIER_BUTTON_LABEL, prefs.REPAIR_BUTTON_LABEL):
+    for label in (prefs.CLEANUP_BUTTON_LABEL, prefs.REPAIR_BUTTON_LABEL):
         assert f"**Preferences & Data › {label}**" in README_TEXT, label
+    # v0.9.0 P02-A (D-90-2): the branch note says the earlier-version control is gone (the v0.8.2 text below it still
+    # describes the published release until v0.9.0's README is written).
+    assert not hasattr(prefs, "EARLIER_BUTTON_LABEL")
+    note = next(line for line in README_TEXT.splitlines() if line.startswith("> **In development (branch `0.9.0`"))
+    assert "no longer offers Remove Earlier-Version Files" in note and "new, empty folder" in note
     assert "double-click the launcher again" in README_TEXT and "`files/runtime-data/logs`" in README_TEXT
     # offline repair is described as it is: not for an engine whose packages are not kept
     assert re.search(r"OmniVoice engines? do(?:es)? not keep (?:their|its) packages", README_TEXT)

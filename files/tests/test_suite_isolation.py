@@ -59,13 +59,14 @@ def test_the_guard_watches_the_real_uv_receipt_and_profile_choice_every_test():
 
 def test_the_guard_watches_the_real_independent_engine_environments_every_test():
     """v0.8.2 Phase 5A: ``.venv-engines`` (a one-level listing), and OmniVoice's engine marker and receipt. v0.9.0 P01-C:
-    the Qwen3 engine an earlier version built there (``venv_layout.ENGINE_QWEN3``) is owner data and stays watched."""
-    from shared import engine_env, venv_layout
+    the Qwen3 engine an earlier version built there (``.venv-engines/qwen3``) is owner data and stays watched (v0.9.0
+    P02-A: named literally, since nothing in the app names that place any more)."""
+    from shared import engine_env
 
     watched = {conftest._GUARDED_PATHS[name] for name in conftest._PER_TEST_GUARDED}
     assert {REPO_ROOT / ".venv-engines", engine_env.env_dir(REPO_ROOT, "omnivoice") / "pyvenv.cfg",
             engine_env.receipt_path(REPO_ROOT, "omnivoice")} <= watched
-    leftover = REPO_ROOT.joinpath(*venv_layout.ENGINE_QWEN3.split("/"))
+    leftover = REPO_ROOT / ".venv-engines" / "qwen3"
     assert {leftover / "pyvenv.cfg", leftover / engine_env.RECEIPT_NAME} <= watched
     assert "the real independent engine environments" in conftest._SHALLOW_GUARDED
 

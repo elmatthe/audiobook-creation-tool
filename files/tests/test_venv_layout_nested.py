@@ -5,10 +5,11 @@ Moved here, unchanged in what they assert, from ``test_qwen3_environment_layout.
 layout module with tiny real environments (``--without-pip``) and synthetic folders in ``tmp_path``, and need no
 engine.
 
-v0.9.0 P01-C: the child is built at OmniVoice's nested path (``venv_layout.NESTED_OMNIVOICE``) and the legacy one is
-OmniVoice's (``LEGACY_OMNIVOICE``), where they were Qwen3's; the invariants are the same. The three historical Qwen3
-constants stay as literal paths (a copy may still hold one), and ``qwen3_layouts``/``Qwen3Layouts`` are gone. Nothing
-touches the real ``.venv`` or any engine environment.
+v0.9.0 P01-C: the child is built at OmniVoice's nested path (``.venv/engines/omnivoice``) and the legacy one is
+OmniVoice's (``.venv-omnivoice``), where they were Qwen3's; the invariants are the same. v0.9.0 P02-A retired every name
+``venv_layout`` had for an earlier version's places (OmniVoice's two, Qwen3-TTS's three and ``omnivoice_layouts``), so
+these tests name the two paths literally: the generic nested-child contract they prove is unchanged. Nothing touches
+the real ``.venv`` or any engine environment.
 """
 
 from __future__ import annotations
@@ -85,12 +86,16 @@ def site_packages(env_dir: Path) -> Path:
         / "site-packages"
 
 
+#: The earlier places these tests build at (v0.9.0 P02-A: no longer named by ``venv_layout``).
+NESTED_OMNIVOICE, LEGACY_OMNIVOICE = ".venv/engines/omnivoice", ".venv-omnivoice"
+
+
 @pytest.fixture()
 def nested(tmp_path):
     """A disposable repository root holding a real parent and a real child at the candidate path."""
     root = tmp_path / "repo"
     parent = make_venv(root / ".venv")
-    child = make_venv(root.joinpath(*vl.NESTED_OMNIVOICE.split("/")))
+    child = make_venv(root.joinpath(*NESTED_OMNIVOICE.split("/")))
     # A marker package only the parent has: the probe that the child cannot see it.
     (site_packages(parent) / "parent_only_marker.py").write_text("WHO = 'parent'\n", encoding="utf-8")
     return root, parent, child
@@ -172,8 +177,8 @@ def test_an_environment_renamed_into_the_nested_path_is_not_accepted(tmp_path):
     """What migrating ``.venv-omnivoice`` by rename would produce. Environments are created at their destination."""
     root = tmp_path / "repo"
     make_venv(root / ".venv")
-    legacy = make_venv(root / vl.LEGACY_OMNIVOICE)
-    final = root.joinpath(*vl.NESTED_OMNIVOICE.split("/"))
+    legacy = make_venv(root / LEGACY_OMNIVOICE)
+    final = root.joinpath(*NESTED_OMNIVOICE.split("/"))
     final.parent.mkdir(parents=True)
     rename(legacy, final)
     verdict = _assess(final, root, root / ".venv")
@@ -255,7 +260,7 @@ def test_a_child_reached_through_a_linked_ancestor_is_unverified(tmp_path):
     make_venv(real_parent / "engines" / "omnivoice")
     root.mkdir()
     make_junction(root / ".venv", real_parent)
-    final = root.joinpath(*vl.NESTED_OMNIVOICE.split("/"))
+    final = root.joinpath(*NESTED_OMNIVOICE.split("/"))
     verdict = vl.assess_child(final, final_path=final, root=root, recorded_base=vl.base_identity(final))
     assert verdict.state == vl.UNVERIFIED and "through a link" in verdict.reason
     assert vl.unsafe_component(root, final) == root / ".venv"
@@ -322,23 +327,12 @@ def test_an_unreadable_engines_folder_counts_as_holding_something(tmp_path, monk
 
 
 # --------------------------------------------------------------------------- #
-# v0.9.0 P01-C: the Qwen3 places are historical constants only
+# v0.9.0 P02-A: venv_layout names no earlier version's place
 # --------------------------------------------------------------------------- #
-def test_the_historical_qwen3_places_are_literal_paths_and_its_layout_helpers_are_gone():
-    assert vl.ENGINE_QWEN3 == ".venv-engines/qwen3"
-    assert vl.NESTED_QWEN3 == ".venv/engines/qwen3"
-    assert vl.LEGACY_QWEN3 == ".venv-qwen3"
-    assert vl.RETIRED_QWEN3_ENVIRONMENTS == (vl.ENGINE_QWEN3, vl.NESTED_QWEN3, vl.LEGACY_QWEN3)
-    assert not hasattr(vl, "qwen3_layouts") and not hasattr(vl, "Qwen3Layouts")
-
-
-def test_the_pair_these_tests_use_is_the_one_omnivoice_s_layouts_find(tmp_path):
-    root = tmp_path / "repo"
-    assert vl.NESTED_OMNIVOICE == ".venv/engines/omnivoice" and vl.LEGACY_OMNIVOICE == ".venv-omnivoice"
-    assert not vl.omnivoice_layouts(root).both
-    root.joinpath(*vl.NESTED_OMNIVOICE.split("/")).mkdir(parents=True)
-    (root / vl.LEGACY_OMNIVOICE).mkdir()
-    layouts = vl.omnivoice_layouts(root)
-    assert layouts.both
-    assert vl.same_path(layouts.nested, root.joinpath(*vl.NESTED_OMNIVOICE.split("/")))
-    assert vl.same_path(layouts.legacy, root / vl.LEGACY_OMNIVOICE)
+def test_venv_layout_names_no_earlier_version_s_place_and_its_layout_helpers_are_gone():
+    """The three Qwen3-TTS places (literal constants since P01-C) and OmniVoice's nested and sibling places went with
+    the cross-version migration (v0.9.0 P02-A); only the engine's own place is named."""
+    for name in ("ENGINE_QWEN3", "NESTED_QWEN3", "LEGACY_QWEN3", "RETIRED_QWEN3_ENVIRONMENTS", "NESTED_OMNIVOICE",
+                 "LEGACY_OMNIVOICE", "omnivoice_layouts", "EngineLayouts", "qwen3_layouts", "Qwen3Layouts"):
+        assert not hasattr(vl, name), name
+    assert vl.ENGINE_OMNIVOICE == ".venv-engines/omnivoice" and vl.ENGINES_DIRNAME == "engines"

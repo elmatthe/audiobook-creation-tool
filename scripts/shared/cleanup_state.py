@@ -590,9 +590,9 @@ APP_BASE_PYTHON_PARTS = tuple(_uv_runner.managed_python(Path("ROOT")).relative_t
 
 
 def app_base_python(repo_root) -> Path:
-    """The base interpreter the copy's ``.venv`` runs on (``shared.app_python``): the managed one above, or the legacy
-    ``files/runtime-data/python`` while ``.venv`` still runs on it (transitional rule 2)."""
-    return _app_python.app_env_base(maintenance.absolute(repo_root))
+    """The base interpreter the copy's ``.venv`` runs on (``shared.app_python``): the managed one above. (v0.9.0 P02-A
+    retired the earlier ``files/runtime-data/python``; the coordinator never runs on it.)"""
+    return _app_python.managed(maintenance.absolute(repo_root))
 
 
 def find_non_venv_python(repo_root, *, candidates=None, probe=None):

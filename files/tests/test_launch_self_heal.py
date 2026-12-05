@@ -643,7 +643,6 @@ def launch(monkeypatch, tmp_path, sandbox):
     from shared import kokoro_env
 
     monkeypatch.setattr(kokoro_env, "assess", lambda root: kokoro_env.State(kokoro_env.READY, ""))
-    monkeypatch.setattr(kokoro_env, "base_carries_kokoro", lambda root: False)
     monkeypatch.setattr(bootstrap, "rebuild_kokoro_engine",
                         lambda log, reinstall=(): pytest.fail("the Kokoro environment was rebuilt"))
 
@@ -1138,53 +1137,25 @@ def test_a_rebuild_that_needs_a_download_launches_with_one_honest_notice(
     assert "Install & Continue" in message and "Kokoro" in message and "Edge TTS" in message
 
 
-def test_an_update_moves_kokoro_out_of_the_base_before_the_base_sync(
+def test_an_update_syncs_the_base_and_never_moves_kokoro_out_of_it(
         launch, windows, tools, commands, ffmpeg_ready, monkeypatch):
+    """v0.9.0 P02-A retired the v0.8.2 Phase 5C move of a Kokoro an earlier version kept in the base ``.venv``: an
+    update syncs the base only. The Kokoro engine is never built by the launch from what the base holds; while its own
+    environment is absent the voice setup offers it, and the launch says nothing about it."""
     kokoro_env = _kokoro_state(monkeypatch, "absent", "not installed")
     order: list = []
-    carried = {"base": True}
-    monkeypatch.setattr(kokoro_env, "base_carries_kokoro", lambda root: carried["base"])
-    monkeypatch.setattr(bootstrap, "requirements_are_current", lambda: order.count("base-sync") > 0)
-
-    def rebuild(log, reinstall=()):
-        order.append("kokoro-built")
-        monkeypatch.setattr(kokoro_env, "assess", lambda root: kokoro_env.State(kokoro_env.READY, ""))
-        return kokoro_env.Result(True, "ok")
-
-    def base_sync(log):
-        order.append("base-sync")
-        carried["base"] = False
-        return True, "ok"
-
-    monkeypatch.setattr(bootstrap, "rebuild_kokoro_engine", rebuild)
-    monkeypatch.setattr(bootstrap, "ensure_requirements_current", base_sync)
-
-    assert launch.run() == 0
-
-    assert order == ["kokoro-built", "base-sync"], "the replacement is built before the old packages are removed"
-    assert launch.warnings == []
-
-
-def test_a_failed_move_still_lets_the_base_update_and_says_so_once(
-        launch, windows, tools, commands, ffmpeg_ready, monkeypatch):
-    kokoro_env = _kokoro_state(monkeypatch, "absent", "not installed")
-    order: list = []
-    carried = {"base": True}
-    monkeypatch.setattr(kokoro_env, "base_carries_kokoro", lambda root: carried["base"])
+    assert not hasattr(kokoro_env, "base_carries_kokoro") and not hasattr(bootstrap, "migrate_kokoro_out_of_base")
     monkeypatch.setattr(bootstrap, "requirements_are_current", lambda: order.count("base-sync") > 0)
     monkeypatch.setattr(bootstrap, "rebuild_kokoro_engine",
-                        lambda log, reinstall=(): order.append("kokoro-failed") or kokoro_env.Result(
-                            False, "offline", needs_download=True))
+                        lambda log, reinstall=(): pytest.fail("the launch built the Kokoro engine"))
 
     def base_sync(log):
         order.append("base-sync")
-        carried["base"] = False
         return True, "ok"
 
     monkeypatch.setattr(bootstrap, "ensure_requirements_current", base_sync)
 
     assert launch.run() == 0
 
-    assert order == ["kokoro-failed", "base-sync"], "the app stays current and launchable"
-    assert launch.events.count("warning") == 1
-    assert "Install & Continue" in launch.warnings[0][1]
+    assert order == ["base-sync"]
+    assert launch.warnings == []

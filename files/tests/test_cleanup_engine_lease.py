@@ -461,7 +461,11 @@ def test_a_lock_that_cannot_be_checked_leaves_the_item_whole(copy, tmp_path, mon
 # E. What is held in .venv: an earlier version's nested engine (OmniVoice's, or a Qwen3 one left behind) healthy /
 #    damaged / partial, legacy-only, both, unexpected entries; and the engine beside .venv, which the item never reaches
 # --------------------------------------------------------------------------- #
-NESTED = {"OmniVoice": vl.NESTED_OMNIVOICE, "a leftover Qwen3": vl.NESTED_QWEN3}
+#: Where earlier versions put voice engines, named literally: v0.9.0 P02-A retired every name the app had for them, and
+#: Clear Downloaded Data must still never reach into, or remove, what is there (owner data).
+NESTED_OMNIVOICE, NESTED_QWEN3 = ".venv/engines/omnivoice", ".venv/engines/qwen3"
+LEGACY_OMNIVOICE, LEGACY_QWEN3 = ".venv-omnivoice", ".venv-qwen3"
+NESTED = {"OmniVoice": NESTED_OMNIVOICE, "a leftover Qwen3": NESTED_QWEN3}
 
 
 def _install_nested(root: Path, nested: str) -> Path:
@@ -527,7 +531,7 @@ def test_an_engine_left_half_made_by_a_killed_install_is_never_removed(copy):
     assert outcome.status == "removed" and region(root, ".venv-engines/") == before
 
 
-@pytest.mark.parametrize("legacy", [vl.LEGACY_OMNIVOICE, vl.LEGACY_QWEN3])
+@pytest.mark.parametrize("legacy", [LEGACY_OMNIVOICE, LEGACY_QWEN3])
 def test_with_only_a_legacy_engine_the_environment_clears_and_the_legacy_engine_is_untouched(copy, legacy):
     root = copy
     make_engine(root / legacy, root.parent / f"{root.name}-base")
@@ -541,11 +545,11 @@ def test_with_only_a_legacy_engine_the_environment_clears_and_the_legacy_engine_
 
 def test_with_both_engines_present_neither_is_removed(copy):
     root = copy
-    make_engine(root / vl.LEGACY_OMNIVOICE, root.parent / f"{root.name}-base")
-    _install_nested(root, vl.NESTED_OMNIVOICE)
-    before = {**region(root, ".venv/"), **region(root, f"{vl.LEGACY_OMNIVOICE}/")}
+    make_engine(root / LEGACY_OMNIVOICE, root.parent / f"{root.name}-base")
+    _install_nested(root, NESTED_OMNIVOICE)
+    before = {**region(root, ".venv/"), **region(root, f"{LEGACY_OMNIVOICE}/")}
     assert worker.process_asset("virtual_environment", root).status == "refused"
-    assert {**region(root, ".venv/"), **region(root, f"{vl.LEGACY_OMNIVOICE}/")} == before
+    assert {**region(root, ".venv/"), **region(root, f"{LEGACY_OMNIVOICE}/")} == before
 
 
 def test_the_engine_beside_the_environment_is_never_reached_and_stays_in_use(copy, monkeypatch):

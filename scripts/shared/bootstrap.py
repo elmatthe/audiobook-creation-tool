@@ -126,9 +126,8 @@ for _stream in (sys.stdout, sys.stderr):
 #: interpreter runs the repair. It is the only Python the app's environment is ever built on, on both platforms.
 APP_PYTHON_DIR = uv_runner.managed_python_home(REPO_ROOT)
 APP_PYTHON = uv_runner.managed_python(REPO_ROOT)
-#: The interpreter v0.7.0 to v0.8.1 placed in files/runtime-data/python (the same build). Never deleted or moved here:
-#: voice engines installed before Phase 4 run on it (transitional rule 2, ``shared.app_python``).
-LEGACY_APP_PYTHON = app_python.legacy(REPO_ROOT)
+#: (v0.9.0 P02-A: the interpreter v0.7.0 to v0.8.1 placed in files/runtime-data/python is no longer recognised, used or
+#: trusted; nothing here moves or deletes it.)
 
 # The project's full-feature range, in one place. 3.11 is the floor the project
 # supports; 3.13 is excluded because the pinned Kokoro wheels require
@@ -290,8 +289,8 @@ def venv_python(windowed: bool = False) -> Path:
 #: Filename of the per-environment receipt, inside the venv. v0.8.2 Phase 4: it is uv's environment receipt -- the
 #: lock identity (pyproject.toml + uv.lock), the interpreter identity, the installation profile, the distributions the
 #: sync installed and the health it proved -- written only after the RECORD check and the real import proof. (Until
-#: v0.8.1 it was ``.requirements-state.json``, a hash of the retired requirements.txt; an environment pip built is not
-#: uv's, so it is rebuilt through the set-aside transaction, and the old stamp goes with it.)
+#: v0.8.1 it was ``.requirements-state.json``; v0.9.0 P02-A retired every reading of that pip-era stamp: an environment
+#: uv did not build is not this app's, and is neither used nor replaced -- :func:`assess_venv_health`.)
 REQUIREMENTS_STATE_NAME = ".act-environment.json"
 RECEIPT_SCHEMA = 1
 #: The installation profile chosen for this copy, outside .venv so a rebuilt environment keeps it. Absent means the
@@ -743,14 +742,15 @@ def _uv(command: list[str], *, offline: bool, log: Callable[[str], None], env_di
 def in_place_sync_problem() -> str:
     """Why uv must not sync ``.venv`` where it stands, or ``""``.
 
-    uv deletes the whole environment when it decides to recreate it (an interpreter it cannot use), and with it every
-    voice engine still held in ``.venv/engines`` (Phase 3A/3B). It is therefore only ever run on an environment proved
-    to be uv's own, on exactly this copy's managed interpreter, whose interpreter is there; anything else is rebuilt
-    through the set-aside transaction (:class:`VenvReplacement`), which carries the engines across."""
+    uv deletes the whole environment when it decides to recreate it (an interpreter it cannot use), and with it anything
+    else kept in that folder (Phase 3A/3B). It is therefore only ever run on an environment proved to be uv's own, on
+    exactly this copy's managed interpreter, whose interpreter is there; a uv environment of this app that is not is
+    rebuilt through the set-aside transaction (:class:`VenvReplacement`), and one uv did not build is never changed
+    (:func:`replacement_refusal`)."""
     if not VENV_DIR.exists():
         return ""
     if not uv_runner.built_by_uv(VENV_DIR):
-        return "it was not built by uv (an environment from an earlier version)"
+        return "it was not built by this app's package tool (uv)"
     problem = uv_runner.home_problem(REPO_ROOT, VENV_DIR)
     if problem:
         return problem
@@ -959,6 +959,57 @@ VENV_DEGRADED = "degraded"
 #: There is no venv at all. First run.
 VENV_ABSENT = "absent"
 
+#: v0.9.0 P02-A: the reason given for a ``.venv`` this app's uv did not build (``pyvenv.cfg`` has no ``uv`` line: pip or
+#: ``venv`` made it -- an earlier version of the app, or someone else). Its ownership cannot be established, so it is
+#: never run, synced into, set aside or deleted; a repair refuses (:func:`replacement_refusal`). v0.9.0 is installed in a
+#: fresh folder (README) and never migrates an earlier version's environment.
+UNOWNED_ENVIRONMENT = "unowned-environment"
+FRESH_INSTALL_ADVICE = ("This version of the app is installed in a new, empty folder: extract it there and start it "
+                        "from there. Keep or delete this folder yourself once you have saved your files.")
+UNOWNED_ENVIRONMENT_DETAIL = (
+    "The app's environment folder (.venv) holds a Python environment this version of the app did not build (an "
+    "earlier version's, or someone else's), so it is not used, and nothing in it is changed or deleted. "
+    + FRESH_INSTALL_ADVICE)
+#: v0.9.0 P02-A: what a base repair says when ``.venv`` holds something under ``engines/`` -- where v0.7.0 to v0.8.1 kept
+#: voice engines inside the app's environment. This version never uses, moves or deletes it, so the environment that
+#: holds it is never replaced (a replacement would set it aside and then delete it with the old environment).
+HELD_ENGINES_DETAIL = venv_layout.shown(
+    "The app's environment folder (.venv) holds folders in .venv\\engines that an earlier version of the app put there. "
+    "This version does not use them, and replacing the environment would remove them with it, so it was not replaced "
+    "and nothing in it was changed or deleted. " + FRESH_INSTALL_ADVICE)
+#: The first words of a repair that refused to replace ``.venv`` for one of the two reasons above.
+REPLACE_REFUSED = "The app's environment was not replaced."
+
+
+def environment_unowned(venv_dir: Optional[Path] = None) -> bool:
+    """True when *venv_dir* (default ``.venv``) has a readable ``pyvenv.cfg`` without uv's own ``uv = <version>`` line:
+    positive evidence that something other than this app's uv built it. A missing or unreadable ``pyvenv.cfg`` is not
+    that evidence (an interrupted creation of this app's own can look so) and is judged by the checks that follow."""
+    venv_dir = VENV_DIR if venv_dir is None else Path(venv_dir)
+    try:
+        (venv_dir / "pyvenv.cfg").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return not uv_runner.built_by_uv(venv_dir)
+
+
+def replacement_refusal() -> str:
+    """Why ``.venv`` must not be set aside and replaced, or ``""`` (v0.9.0 P02-A).
+
+    * It was not built by this app's uv (:func:`environment_unowned`): whose it is cannot be established, so it is
+      never treated as disposable.
+    * It holds something under ``engines/`` (``shared.venv_layout.holds_environments``; an unreadable ``engines`` counts
+      as holding something): an earlier version's voice engines, which this version never uses, moves or deletes.
+
+    Read-only; asked before anything is renamed."""
+    if not os.path.lexists(VENV_DIR):
+        return ""
+    if environment_unowned():
+        return UNOWNED_ENVIRONMENT_DETAIL
+    if venv_layout.holds_environments(VENV_DIR):
+        return HELD_ENGINES_DETAIL
+    return ""
+
 
 class VenvHealth:
     """What is actually true about the virtual environment.
@@ -1098,23 +1149,12 @@ def assess_venv_health(*, require_tk: bool = True,
             "copy's own Python, from the package files kept in this folder.",
             version=version, ssl=has_ssl, tk=has_tk, executes=True)
 
-    if IS_MAC and not uv_runner.built_by_uv(VENV_DIR) and venv_creation_cut_short():
-        # v0.8.x P1A: its creation was interrupted before pip was installed: rebuilt, never filled in place. (Checked
-        # before the general rule below, which rebuilds it too, so the person is told the more precise reason.)
+    if environment_unowned():
+        # v0.9.0 P02-A: an environment this app's uv did not build (pip/venv built it: an earlier version's, or someone
+        # else's). v0.9.0 needs a fresh installation folder and never migrates one: the environment is not run, and
+        # the repair it hands over to refuses to replace it (replacement_refusal), so nothing in it is changed.
         return VenvHealth(
-            VENV_REPAIRABLE, "incomplete",
-            "The environment's creation was interrupted before it finished (pip was never installed into it). It is "
-            "rebuilt on the app's own Python.",
-            version=version, ssl=has_ssl, tk=has_tk, executes=True)
-
-    if not uv_runner.built_by_uv(VENV_DIR):
-        # v0.8.2 Phase 4: an environment pip built (v0.8.1 and earlier). Rebuilt by uv through the set-aside
-        # transaction, which carries any voice engine held in it across at the same path; models, settings and books
-        # are outside the environment and are not touched.
-        return VenvHealth(
-            VENV_REPAIRABLE, "legacy-environment",
-            "This environment was built by an earlier version of the app. It is rebuilt with the app's own pinned "
-            "tools; voice engines, models, settings and books are kept.",
+            VENV_REPAIRABLE, UNOWNED_ENVIRONMENT, UNOWNED_ENVIRONMENT_DETAIL,
             version=version, ssl=has_ssl, tk=has_tk, executes=True)
 
     mismatch = uv_runner.home_problem(REPO_ROOT, VENV_DIR)
@@ -1501,23 +1541,9 @@ def ensure_kokoro_installed(venv_py: Path, log: Callable[[str], None]) -> Option
         return False
 
 
-def migrate_kokoro_out_of_base(log: Callable[[str], None]) -> Optional["kokoro_env.Result"]:
-    """v0.8.2 Phase 5C, before an update's base sync removes the Kokoro packages an earlier version kept in ``.venv``:
-    build the Kokoro engine's own environment first, offline from the app's package cache (which holds exactly those
-    packages, so nothing is downloaded). ``None`` when there is nothing to move (no Kokoro in the base, or its own
-    environment is already ready). A failure leaves the package cache, the Kokoro model files and the kept spaCy wheel
-    as they are; the base sync then goes ahead (the app must stay current and launchable). A half-built environment is
-    made whole by the next launch's offline Kokoro check; without one, the Kokoro voices say they need installing and
-    Install & Continue builds the environment from the cache (downloading, with consent, only what it lacks)."""
-    if kokoro_env.assess(REPO_ROOT).state == kokoro_env.READY or not kokoro_env.base_carries_kokoro(REPO_ROOT):
-        return None
-    log(venv_layout.shown("Moving the Kokoro voice engine into its own environment (.venv-engines\\kokoro), from the "
-                          "files kept on this computer…"))
-    return rebuild_kokoro_engine(log)
-
-
-
-
+# (v0.9.0 P02-A retired ``migrate_kokoro_out_of_base``, which moved a Kokoro an earlier version had installed in the
+# base ``.venv`` into its own environment: v0.9.0 needs a fresh installation folder, so the Kokoro engine is only ever
+# installed in ``.venv-engines/kokoro`` by the voice setup.)
 
 
 # ===========================================================================
@@ -1845,19 +1871,9 @@ def install_python(log: SetupLog, prefer_tk: bool = True) -> Optional[list[str]]
 # ===========================================================================
 #  Setup steps
 # ===========================================================================
-def venv_creation_cut_short(venv_dir: Optional[Path] = None) -> bool:
-    """v0.8.x P1A (macOS): True when an environment's creation was cut short.
-
-    ``python -m venv`` makes ``lib/python3.X/site-packages`` first and installs pip into it last (ensurepip), and pip
-    writes its own ``RECORD`` only once it is installed. A setup killed in between leaves an interpreter with ssl and
-    Tk and no pip -- every other check passes, the package reconcile then fails, and every later launch repeats it
-    (found by the P1A SIMULATED interruption run). The existing authority, pip's own record, decides; nothing new is
-    written. Without that folder there is no evidence either way, and the answer is False."""
-    venv_dir = VENV_DIR if venv_dir is None else Path(venv_dir)
-    sites = sorted((venv_dir / "lib").glob("python3*/site-packages"))
-    if not sites:
-        return False
-    return not any(sites[-1].glob("pip-*.dist-info/RECORD"))
+# (v0.9.0 P02-A retired ``venv_creation_cut_short``, the v0.8.x P1A check for a ``python -m venv`` creation cut short
+# before pip was installed: since v0.8.2 Phase 4 ``.venv`` is made by uv only, and an environment uv did not build is
+# never run or replaced -- UNOWNED_ENVIRONMENT.)
 
 
 def create_venv(py_argv: list[str], log: SetupLog) -> bool:
@@ -1907,21 +1923,22 @@ def unfinished_replacement() -> bool:
     Only a repair, on a base interpreter and never this environment's own, can settle that
     (:func:`recover_interrupted_replacement`). A candidate interrupted after its interpreter was built but before its
     packages were proved can already run, so the health check alone called it healthy, and the launch path then ran
-    and reconciled packages into it while the environment it replaced -- and any Qwen3 engine it held -- stayed set
-    aside (found on HOME-PC 2026-10-30 by a real interrupted repair). The launch paths hand over instead.
+    and reconciled packages into it while the environment it replaced stayed set aside (found on HOME-PC 2026-10-30 by
+    a real interrupted repair). The launch paths hand over instead.
 
-    The one state recovery deliberately leaves alone (both environments hold a separately installed engine) is not
-    reported, so it can never become a repair on every launch.
+    The one state recovery deliberately leaves alone (v0.9.0 P02-A: an environment is there and one of the two holds
+    something under ``engines/``, which only an earlier version put there and this version never moves or deletes) is
+    not reported, so it can never become a repair on every launch.
     """
     aside = _venv_aside_path()
     if not os.path.lexists(aside):
         return False
-    return not (VENV_DIR.exists() and venv_layout.holds_environments(aside)
-                and venv_layout.holds_environments(VENV_DIR))
+    return not (VENV_DIR.exists() and (venv_layout.holds_environments(aside)
+                                       or venv_layout.holds_environments(VENV_DIR)))
 
 
 def _take_engine_lease(log, refused_prefix: str) -> tuple[Optional[engine_lease.EnvironmentLease], Optional[str]]:
-    """Before ANY change to the environment: the right to move what it holds, or will hold, under ``engines/``.
+    """Before ANY change to the environment: the locks every install, repair and OmniVoice user of this copy shares.
 
     (lease, refusal). v0.7.0 P04C. P04B proved that a running engine does not stop its parent being renamed aside
     (Windows allows that while its programs are mapped), so the engine's own locks are the only protection. All of
@@ -1933,11 +1950,10 @@ def _take_engine_lease(log, refused_prefix: str) -> tuple[Optional[engine_lease.
     anything, so taking ``setup.lock`` first is what stops a repair setting the parent aside under an install that has
     just begun -- and stops an install starting under a repair.
 
-    v0.8.0: an OmniVoice engine may be held in the same folder (``.venv/engines/omnivoice``, v0.8.0-v0.8.1), so the
-    lease is ``engine_lease.EnvironmentLease``: the ``setup.lock`` every install takes first, then OmniVoice's own
+    The lease is ``engine_lease.EnvironmentLease``: the ``setup.lock`` every install takes first, then OmniVoice's own
     ``inference.lock`` and ``engine.lock``. A running OmniVoice conversion or worker therefore refuses a repair.
-    (Until v0.9.0 P01-C the Qwen3 engine's own two locks were taken too; that engine is gone. An engine an earlier
-    version left under ``engines/`` is still kept by every repair: ``shared.venv_layout``.)
+    (Until v0.9.0 P01-C the Qwen3 engine's own two locks were taken too; that engine is gone. Since v0.9.0 P02-A an
+    environment that holds anything under ``engines/`` is never replaced at all: :func:`replacement_refusal`.)
     """
     lease = engine_lease.EnvironmentLease(VENV_DIR.parent)
     try:
@@ -2020,8 +2036,8 @@ def _replace_retrying(source: Path, destination: Path, *,
 
     Retries only on Windows, only for :data:`_ASIDE_TRANSIENT_WINERRORS`, inside
     :data:`_ASIDE_RETRY_BUDGET_S`, and stops as soon as ``appeared()`` says the
-    destination now exists. Shared by setting a venv aside and by carrying held
-    voice engines between environments, which meet the same brief refusals.
+    destination now exists. Shared by setting a venv aside and by moving a
+    superseded one to its discard name, which meet the same brief refusals.
     """
     deadline = _aside_monotonic() + _ASIDE_RETRY_BUDGET_S
     delays = iter(_ASIDE_RETRY_DELAYS_S)
@@ -2050,52 +2066,24 @@ class _NoLog:
         pass
 
 
-def _carry_held_environments(source: Path, destination: Path, log) -> bool:
-    """Move everything ``source`` holds under ``engines/`` to ``destination/engines`` in one rename.
-
-    How an independent child environment kept inside the venv (``shared.venv_layout``; a candidate layout, not
-    adopted) survives its parent being replaced: it is renamed back into the environment that will hold it, so it is
-    only ever *used* at its one final absolute path. One ``os.replace`` of the whole folder, so the children are in
-    exactly one of the two places at every instant. Refused, leaving both sides exactly as they were, when the source
-    folder is a link, the destination already holds something (two copies are never merged or chosen between), or the
-    rename fails (after the same bounded Windows retry as setting a venv aside). Returns True when ``source`` holds
-    nothing afterwards.
-    """
-    if not venv_layout.holds_environments(source):
-        return True
-    held, target = venv_layout.engines_dir(source), venv_layout.engines_dir(destination)
-    if venv_layout.is_link(held) or venv_layout.held_entries(source) is None:
-        log.line(f"  [!!] {source.name}/{held.name} is a link or cannot be read, so it was left exactly where it is.")
-        return False
-    if os.path.lexists(target):
-        log.line(f"  [!!] {source.name} and {destination.name} both hold separately installed voice engines; "
-                 "neither was moved or deleted.")
-        return False
-    if venv_layout.is_link(destination) or not destination.is_dir():
-        log.line(f"  [!!] {destination.name} is not a folder that can hold the voice engines; they were left in "
-                 f"{source.name}.")
-        return False
-    attempts, error = _replace_retrying(held, target, appeared=lambda: os.path.lexists(target))
-    if error is not None:
-        log.line(f"  [!!] Could not move the separately installed voice engines from {source.name} to "
-                 f"{destination.name} (attempts: {attempts}): {error}; they were left where they were.")
-        return False
-    log.line(f"  Moved the separately installed voice engines from {source.name} to {destination.name}.")
-    return True
+# (v0.9.0 P02-A retired ``_carry_held_environments``, which moved voice engines an earlier version kept under
+# ``.venv/engines`` from a replaced environment into its replacement. This version never moves, uses or deletes them:
+# an environment that holds anything there is never replaced (:func:`replacement_refusal`), and neither of the two
+# environments of a replacement is ever deleted while it holds something there.)
 
 
 def _restore_venv(aside: Optional[Path], log: SetupLog) -> bool:
     """Put a set-aside environment back. Returns True if the venv is restored.
 
-    Whatever the replacement holds under ``engines/`` goes back with the environment being restored before the
-    replacement is deleted; if it cannot, nothing is deleted and both are kept. The replacement's import proof is
-    removed first, so a rollback that is itself interrupted is never mistaken for a finished repair.
+    The replacement is deleted to make room, so it must hold nothing under ``engines/``; if it does (only an earlier
+    version put anything there), nothing is deleted and both are kept. The replacement's import proof is removed first,
+    so a rollback that is itself interrupted is never mistaken for a finished repair.
     """
     if aside is None or not aside.exists():
         return False
-    if venv_layout.holds_environments(VENV_DIR) and not _carry_held_environments(VENV_DIR, aside, log):
-        log.line("  [!!] Could not restore the previous environment without deleting a separately installed voice "
-                 "engine held in the replacement, so both were kept and nothing was deleted.")
+    if venv_layout.holds_environments(VENV_DIR):
+        log.line("  [!!] The replacement environment holds folders under engines/ that an earlier version of the app put "
+                 "there, so it was not deleted to restore the previous one; both were kept and nothing was deleted.")
         return False
     try:
         import_proof_path().unlink(missing_ok=True)
@@ -2112,9 +2100,10 @@ def _restore_venv(aside: Optional[Path], log: SetupLog) -> bool:
 
 
 def _discard_venv_aside(aside: Optional[Path], log=None) -> bool:
-    """Delete a superseded environment, never one that still holds a separately installed voice engine.
+    """Delete a superseded environment, never one that holds anything under ``engines/`` (v0.9.0 P02-A: only an earlier
+    version put anything there, and this version never deletes it).
 
-    Returns False when it had to be kept: it may hold the only copy of that engine.
+    Returns False when it had to be kept.
 
     It is first renamed to :func:`_venv_discard_path`, a name recovery never restores, so a deletion cut short -- a
     program still has one of its DLLs mapped, the process dies -- can only ever be finished off, never mistaken for
@@ -2126,8 +2115,8 @@ def _discard_venv_aside(aside: Optional[Path], log=None) -> bool:
         return True
     log = log or _NoLog()
     if venv_layout.holds_environments(aside):
-        log.line(f"  [!!] Kept {aside.name}: it still holds a separately installed voice engine "
-                 "that could not be moved back, so it was not deleted.")
+        log.line(f"  [!!] Kept {aside.name}: it holds folders under engines/ that an earlier version of the app put "
+                 "there, so it was not deleted.")
         return False
     doomed = _venv_discard_path()
     if os.path.lexists(doomed):
@@ -2155,8 +2144,8 @@ def _finish_discarding(log) -> None:
     if not os.path.lexists(doomed):
         return
     if venv_layout.is_link(doomed) or venv_layout.holds_environments(doomed):
-        log.line(f"  [!!] Kept {doomed.name}: it is a link or holds a separately installed voice engine, so it was "
-                 "not deleted.")
+        log.line(f"  [!!] Kept {doomed.name}: it is a link or holds folders under engines/ that an earlier version of "
+                 "the app put there, so it was not deleted.")
         return
     shutil.rmtree(doomed, ignore_errors=True)
     if os.path.lexists(doomed):
@@ -2187,7 +2176,8 @@ class VenvReplacement:
     def __init__(self, aside: Optional[Path] = None) -> None:
         self.aside = aside
         self.committed = False
-        #: The previous environment, when commit had to keep it because it still holds a voice engine.
+        #: The previous environment, when commit had to keep it (it holds something under ``engines/``, or a program
+        #: still had a file in it open).
         self.retained: Optional[Path] = None
 
     @property
@@ -2197,14 +2187,11 @@ class VenvReplacement:
     def commit(self, log=None) -> bool:
         """Accept the replacement and discard the environment it replaced.
 
-        Anything the previous environment held under ``engines/`` is first moved into the replacement, at the same
-        absolute path it had before. If that cannot be done the previous environment is kept (``retained``) rather
-        than deleted with it, and False is returned; the replacement itself stands either way, and
-        :func:`recover_interrupted_replacement` tries again next time.
+        A previous environment that holds anything under ``engines/`` (only an earlier version put anything there; a
+        repair refuses to start on one, :func:`replacement_refusal`) is kept (``retained``) rather than deleted, and
+        False is returned; the replacement itself stands either way.
         """
         log = log or _NoLog()
-        if self.has_previous:
-            _carry_held_environments(self.aside, VENV_DIR, log)
         discarded = _discard_venv_aside(self.aside, log)
         self.retained = None if discarded else self.aside
         self.aside = None
@@ -2259,17 +2246,17 @@ def recover_interrupted_replacement(log: SetupLog, *,
     ``require_tk`` carries the caller's context, because an interrupted headless
     repair must not be judged against a GUI standard it never claimed to meet.
 
-    Nothing here deletes an aside that has not been positively superseded, nor
-    one that still holds a separately installed voice engine (``engines/``,
-    see :func:`_carry_held_environments`): a superseded aside hands it to the
-    candidate first, and a restore takes back whatever the candidate holds.
+    Nothing here deletes an aside that has not been positively superseded. When
+    an environment is there and either of the two holds anything under
+    ``engines/`` (v0.9.0 P02-A: only an earlier version put anything there),
+    both are left exactly as they are: this version never moves or deletes it.
 
     What an earlier discard left (:func:`_venv_discard_path`) is only ever
     finished off here, whether or not an environment exists: it was superseded
     before its deletion began, so it is never put back.
 
     Callers hold ``_take_engine_lease`` around this (v0.7.0 P04C): it
-    renames environments that may hold an engine.
+    renames environments.
     """
     _finish_discarding(log)
     aside = _venv_aside_path()
@@ -2282,13 +2269,18 @@ def recover_interrupted_replacement(log: SetupLog, *,
         _restore_venv(aside, log)
         return
 
+    if venv_layout.holds_environments(aside) or venv_layout.holds_environments(VENV_DIR):
+        log.line("A previous environment repair left the environment it replaced behind, and one of the two holds "
+                 "folders under engines/ that an earlier version of the app put there. This version never moves or "
+                 "deletes those, so both were left exactly as they are.")
+        return
+
     if import_proof_is_current():
         health = assess_venv_health(require_tk=require_tk,
                                     compatible_base_available=False)
         if health.can_launch:
             log.line("A previous environment repair had reached its commit "
                      "condition — discarding the environment it replaced.")
-            _carry_held_environments(aside, VENV_DIR, log)
             _discard_venv_aside(aside, log)
             return
         log.line("A previous environment repair proved its packages but left an "
@@ -2341,10 +2333,14 @@ def _create_validated_venv(py_argv: list[str], log: SetupLog, headless: bool,
         if health.state in (VENV_REPAIRABLE, VENV_ABSENT):
             # ABSENT *with the folder present* means it holds no interpreter (its python.exe was deleted or
             # quarantined, or an earlier creation was cut short): nothing in it can run, so it is replaced exactly
-            # like a repairable one -- set aside, never deleted, and whatever it holds under engines/ is carried
-            # into its replacement. It used to be "kept", which left setup with no interpreter to probe and the
-            # same failure ("cannot import ssl after a recreate") on every start, with both voice engines inside
-            # a folder the person would then be tempted to delete (found on a real test copy, 2026-11-13).
+            # like a repairable one -- set aside, never deleted until its replacement is proved. It used to be
+            # "kept", which left setup with no interpreter to probe and the same failure ("cannot import ssl after
+            # a recreate") on every start (found on a real test copy, 2026-11-13). v0.9.0 P02-A: an environment
+            # this app's uv did not build, or one holding anything under engines/, is never set aside at all.
+            refusal = replacement_refusal()
+            if refusal:
+                log.line(f"  [!!] {REPLACE_REFUSED} {refusal}")
+                return False
             detail = health.detail if health.state == VENV_REPAIRABLE else \
                 "the environment folder is there but it has no Python interpreter."
             log.line(f"  Replacing the existing environment: {detail}")
@@ -2592,27 +2588,8 @@ def _repair_damaged_packages_in_place(log: SetupLog, headless: bool) -> Optional
     return "The app's damaged Python packages were reinstalled; the rest of the environment was kept."
 
 
-def _move_engines_out_of_base(log: SetupLog) -> None:
-    """Before an environment an earlier version built is replaced, move Kokoro out of it into its own environment,
-    from the files kept on this computer, as the launch path does before a sync. (Chatterbox Turbo was moved the same
-    way until v0.9.0 P01-D removed the engine; its packages in an earlier base are then simply replaced.)
-
-    v0.8.2 Phase 6, found by the migration rehearsal from a genuine v0.8.1 copy: an environment pip built is judged
-    repairable, so the launcher repairs it before the launch path ever runs, and the rebuilt base no longer carries
-    either engine -- the launch path's move never happened and working voices were left to be installed again. Taken
-    before the repair takes the environment lease (each build takes its own locks). A move that cannot be made now (a
-    file the cache lacks and no consent) changes nothing and the repair goes ahead, as on the launch path: those voices
-    then offer Install & Continue."""
-    for name, due, move in (("Kokoro", lambda: kokoro_env.base_carries_kokoro(REPO_ROOT), migrate_kokoro_out_of_base),):
-        try:
-            if not due():
-                continue
-            result = move(log.line)
-        except Exception as exc:  # noqa: BLE001 - the repair itself must still run
-            log.line(f"  The {name} voices could not be moved now: {exc!r}")
-            continue
-        if result is not None and not result.ok:
-            log.line(f"  The {name} voices could not be moved now: {result.message}")
+# (v0.9.0 P02-A retired ``_move_engines_out_of_base``, which moved a Kokoro an earlier version had installed in the
+# base environment into its own before that environment was replaced.)
 
 
 #: The first words of a repair refused because another install, repair or voice of this copy holds the environment.
@@ -2626,9 +2603,9 @@ def repair_venv(log: SetupLog, *, headless: bool = False) -> tuple[bool, str]:
     :func:`assess_venv_health` says the venv is repairable. It is deliberately
     *not* ``run_setup``, which owns general first-run installation: this
     function locates a base interpreter, replaces the venv, reconciles the
-    Python packages, and stops. It never looks at FFmpeg. (v0.8.2 Phase 6: first,
-    a Kokoro an earlier version installed in that environment is moved to its
-    own, :func:`_move_engines_out_of_base`.)
+    Python packages, and stops. It never looks at FFmpeg. (v0.9.0 P02-A: an
+    environment this app's uv did not build, or one that holds anything under
+    ``engines/``, is never replaced: :func:`replacement_refusal`.)
 
     FFmpeg is not left unrepaired by a repair run, though. ``--repair-venv``
     (:func:`_repair_and_launch`) goes on to the normal launch path,
@@ -2647,12 +2624,11 @@ def repair_venv(log: SetupLog, *, headless: bool = False) -> tuple[bool, str]:
     if too_deep:
         log.line(too_deep)
         return False, too_deep
-    _move_engines_out_of_base(log)
 
     # v0.7.0 P04C: before anything below can rename this environment -- recovery
-    # included -- take the right to move what it holds, or is about to hold,
-    # under engines/. A busy engine or an install under way is a refusal with
-    # nothing changed, never a repair around it.
+    # included -- take the locks every install, repair and OmniVoice user shares.
+    # A busy engine or an install under way is a refusal with nothing changed,
+    # never a repair around it.
     lease, refusal = _take_engine_lease(log, REPAIR_REFUSED)
     if refusal is not None:
         return False, refusal
@@ -2668,6 +2644,13 @@ def repair_venv(log: SetupLog, *, headless: bool = False) -> tuple[bool, str]:
         targeted = _repair_damaged_packages_in_place(log, headless)
         if targeted is not None:
             return True, targeted
+
+        # v0.9.0 P02-A: an environment whose owner cannot be established, or that holds an earlier version's engines,
+        # is never set aside: a refusal with nothing changed.
+        refusal = replacement_refusal()
+        if refusal:
+            log.line(f"  [!!] {REPLACE_REFUSED} {refusal}")
+            return False, f"{REPLACE_REFUSED} {refusal}"
 
         py_argv = find_suitable_python(log, prefer_tk=not headless)
         if py_argv is not None and not is_full_feature_python(_interp_version_argv(py_argv)):
@@ -2724,9 +2707,8 @@ def repair_venv(log: SetupLog, *, headless: bool = False) -> tuple[bool, str]:
         if txn.commit(log):
             kept = ""
         elif txn.retained is not None and venv_layout.holds_environments(txn.retained):
-            kept = (" The previous environment folder was kept because it still holds a "
-                    "separately installed voice engine that could not be moved back; nothing "
-                    "was deleted, and this is retried next time.")
+            kept = (" The previous environment folder was kept because it holds folders under "
+                    "engines/ that an earlier version of the app put there; nothing was deleted.")
         else:
             # Never a clean success: something of the old environment is still on disk.
             kept = (" The previous environment could not be deleted completely because a "
@@ -3306,18 +3288,7 @@ def launch_gui(log: SetupLog) -> bool:
 
     # Make a bundled portable ffmpeg discoverable to the launched app.
     env = os.environ.copy()
-    # A leftover scripts/Universal is reported where a person can see it: one status-bar line in the window being
-    # started (this process has no console on Windows). Only a real GUI launch sets it, so --venv-check and
-    # --launch-only cannot report it twice, and nothing here may stop the launch.
-    env.pop(STARTUP_NOTICE_ENV, None)
     env.pop(HIDDEN_LAUNCH_ENV, None)  # a marker for the hand-off only; the window and its workers never see it
-    try:
-        notice = stale_layout_notice()
-        if notice:
-            env[STARTUP_NOTICE_ENV] = notice
-            log.line(stale_layout_warning() or notice)
-    except Exception:  # noqa: BLE001 - a notice is never worth a failed launch
-        pass
     if _ffmpeg_in_bin():
         env["PATH"] = str(BIN_DIR) + os.pathsep + env.get("PATH", "")
 
@@ -4323,26 +4294,6 @@ def _launch_with_kokoro_healthcheck(*, allow_repair_handoff: bool = True,
 
     venv_py = venv_python()
 
-    if not requirements_are_current() and kokoro_env.base_carries_kokoro(REPO_ROOT):
-        # v0.8.2 Phase 5C: the update's base sync is about to remove the Kokoro packages an earlier version kept in
-        # .venv. The Kokoro engine's own environment is built first, offline from the app's package cache (which the
-        # base sync never empties), so the old packages are removed only after their replacement was installed or at
-        # least attempted from the same kept files.
-        moved: dict = {}
-
-        def _move_kokoro() -> bool:
-            moved["result"] = migrate_kokoro_out_of_base(LOG.line)
-            return moved["result"] is None or moved["result"].ok
-
-        show_repair_dialog(_move_kokoro, title="Moving the Kokoro voices…",
-                           detail="The Kokoro voices now have an environment of their own. It is being built from "
-                                  "the files already on this computer; nothing is deleted and your settings are "
-                                  "untouched.")
-        result = moved.get("result")
-        if result is not None and not result.ok:
-            LOG.line(f"  The Kokoro voices could not be moved now: {result.message}")
-            notices.append(kokoro_offline_hint(result))
-
     if not requirements_are_current():
         LOG.line("Requirements changed since this environment was set up.")
         outcome: dict = {}
@@ -4507,79 +4458,9 @@ def _platform_sane() -> bool:
     return IS_WINDOWS or IS_MAC or sys.platform.startswith("linux")
 
 
-#: How many directory entries the leftover-layout check looks at before it stops. The folder it examines is normally
-#: absent and otherwise small; the bound only keeps a pathological leftover from slowing a launch.
-STALE_LAYOUT_SCAN_LIMIT = 4000
-
-#: The environment variable through which a launch hands a one-line notice to the launcher window it starts. The
-#: launcher shows it once in its status bar and removes it; ``--venv-check`` and ``--launch-only`` therefore cannot
-#: show it twice, because only an actual GUI launch sets it. (Keep the name in step with ``scripts/launcher.py``.)
-STARTUP_NOTICE_ENV = "ACT_STARTUP_NOTICE"
-
-#: File types that mark a leftover ``scripts/Universal`` as the old application tree rather than debris.
-_STALE_SUFFIXES = {".py": "Python", ".json": "JSON"}
-
-
-def _scan_stale_layout(repo_root: Optional[Path] = None, *,
-                       limit: int = STALE_LAYOUT_SCAN_LIMIT) -> Optional[tuple[Path, dict, bool]]:
-    """``(folder, {kind: count}, capped)`` for a leftover ``scripts/Universal`` holding Python or JSON files, else ``None``.
-
-    Bytecode caches (``__pycache__``) are ignored, so what a ``git pull`` across the move leaves behind stays silent. The
-    scan is bounded by ``limit`` directory entries, only reads names, and never raises.
-    """
-    old = (Path(repo_root) if repo_root is not None else REPO_ROOT) / "scripts" / "Universal"
-    try:
-        if not old.is_dir():
-            return None
-        counts: dict[str, int] = {}
-        seen = 0
-        capped = False
-        for _directory, directories, files in os.walk(old):
-            directories[:] = [d for d in directories if d != "__pycache__"]
-            for name in files:
-                kind = _STALE_SUFFIXES.get(os.path.splitext(name)[1].lower())
-                if kind:
-                    counts[kind] = counts.get(kind, 0) + 1
-            seen += len(files) + len(directories)
-            if seen >= limit:
-                capped = True
-                break
-    except OSError:
-        return None
-    return (old, counts, capped) if counts else None
-
-
-def _describe_stale(counts: dict, capped: bool) -> str:
-    parts = [f"{counts[kind]} {kind}" for kind in ("Python", "JSON") if kind in counts]
-    text = " and ".join(parts)
-    return f"at least {text}" if capped else text
-
-
-def stale_layout_warning(repo_root: Optional[Path] = None, *,
-                         limit: int = STALE_LAYOUT_SCAN_LIMIT) -> Optional[str]:
-    """A one-line warning when the pre-v0.6.7 ``scripts/Universal`` folder still holds Python or JSON files, else ``None``.
-
-    Until v0.6.7 the application lived under ``scripts/Universal``. Extracting a release over an old copy leaves that
-    folder behind. Nothing imports from it, so it is harmless, but it can mislead a person reading the tree. This only
-    *reports*: it never deletes, moves or edits anything.
-    """
-    scan = _scan_stale_layout(repo_root, limit=limit)
-    if scan is None:
-        return None
-    old, counts, capped = scan
-    return (f"WARNING: the old folder {old} (used before v0.6.7) still contains {_describe_stale(counts, capped)} "
-            "file(s). This version does not use it. It is safe to delete by hand; the app never deletes it for you.")
-
-
-def stale_layout_notice(repo_root: Optional[Path] = None, *,
-                        limit: int = STALE_LAYOUT_SCAN_LIMIT) -> Optional[str]:
-    """The same finding as a short sentence for the launcher window's status bar, else ``None``."""
-    scan = _scan_stale_layout(repo_root, limit=limit)
-    if scan is None:
-        return None
-    _old, counts, capped = scan
-    return (f"Old folder scripts\\Universal is no longer used (it still holds {_describe_stale(counts, capped)} file(s)). "
-            "Delete it by hand if you like; the app never deletes it.")
+# (v0.9.0 P02-A retired the leftover-layout notice: until v0.6.7 the application lived in ``scripts/Universal``, and a
+# launch reported such a folder in the launcher window's status bar. v0.9.0 is installed in a fresh folder; nothing
+# looks for, reports, moves or deletes a ``scripts/Universal`` any more.)
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -4726,12 +4607,13 @@ def _repair_and_launch(headless: bool) -> int:
             # (v0.7.0 D3). It opens with limits, says why, and the repair is tried again on the next start.
             LOG.line("  The environment that was kept still runs; launching it with limits.")
             # v0.8.2 Phase 6: a refusal is not a missing file, so it is never answered with the internet.
+            # v0.9.0 P02-A: a replacement refused to keep what is not this version's already says what to do.
             advice = ("Start the app again once the other install, repair or voice at work in this copy has finished."
-                      if message.startswith(REPAIR_REFUSED) else
+                      if message.startswith(REPAIR_REFUSED) else "" if message.startswith(REPLACE_REFUSED) else
                       "If this keeps happening, connect to the internet and start the app again: a package file that "
                       "is missing or damaged on this computer is then downloaded again.")
             return _launch_with_kokoro_healthcheck(allow_repair_handoff=False, notices=[
-                f"The app's environment could not be repaired: {message} {advice}"])
+                f"The app's environment could not be repaired: {message} {advice}".rstrip()])
         show_warning_dialog("The app's environment could not be repaired",
                             f"{message}\n\nSee log: {LOG.path}")
         return 1
