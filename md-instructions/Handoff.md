@@ -1549,6 +1549,8 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 - **v0.9.0 P02-C (HOME-PC, agent-run, not independent; no full gate, as assigned).** Full results: plan §16.25.
   Evidence kept (ignored): `files/dev-work/verification-gate/outputs/2026-12-05_140201_focused_d885` (FAIL) and
   `2026-12-05_140629_focused_907a` (PASS). The native check's disposable copy `dist/p2cq` was removed.
+  Quick gate on the documents commit `3d5d8d6`: `2026-12-05_141232_quick_81f8` FAIL on `doc-links` only (links to two
+  plan files that are the owner's unstaged deletions, as in `877f`); every other check passed.
 
 - **v0.9.0 P02-B-R2 native Windows qualification (HOME-PC, agent-run, not independent; disposable copy `dist/r2`, network
   denied, no download, nothing adopted; no full gate, as assigned).** Full results: plan §16.23. Gate focused (four setup
