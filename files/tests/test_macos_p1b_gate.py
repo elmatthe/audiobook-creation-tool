@@ -687,3 +687,36 @@ def test_the_revision_51_rules_excuse_their_own_nodes_and_reasons_only():
         stranger = {"id": "files/tests/test_elsewhere.py::test_x", "reason": re.sub(r"\\(.)", r"\1", reasons[0])}
         problems, _ = pytest_reports.skip_policy_problems([stranger], [], darwin)
         assert problems and problems[0].startswith("unexpected skip"), rule_id
+
+
+#: v0.9.0 P02-B-R2 (owner-authorized 2026-12-05): one Windows-only open-handle test that the native macOS focused gate on
+#: 954c5c4 (2026-12-05_095652_focused_623a) reported as its only unexpected skip.
+OPEN_HANDLE_SKIP_ID = ("files/tests/test_venv_recovery.py::"
+                       "test_a_real_open_handle_in_the_previous_environment_keeps_it_whole_and_is_reported")
+OPEN_HANDLE_SKIP_REASON = "an open handle only blocks a rename on Windows"
+
+
+def test_the_open_handle_skip_is_excused_on_darwin_for_exactly_one_test_and_one_reason():
+    darwin = POLICY["skip_policy"]["darwin"]
+    rule_id = "venv-previous-environment-open-handle-windows-only"
+    rule = next((item for item in darwin if item["id"] == rule_id), None)
+    assert rule is not None
+    assert rule["max"] == 1 and rule["nodeids"] == [OPEN_HANDLE_SKIP_ID]
+    assert not any(item["id"] == rule_id for item in POLICY["skip_policy"]["win32"])
+
+    recorded = {"id": OPEN_HANDLE_SKIP_ID, "reason": OPEN_HANDLE_SKIP_REASON}
+    assert pytest_reports.skip_policy_problems([recorded], [], darwin) == ([], {rule_id: 1})
+    assert len(pytest_reports.skip_policy_problems([recorded], [], POLICY["skip_policy"]["win32"])[0]) == 1
+    problems, _ = pytest_reports.skip_policy_problems([recorded, recorded], [], darwin)
+    assert len(problems) == 1 and rule_id in problems[0] and "more than" in problems[0]
+
+    for skip in (
+        {"id": OPEN_HANDLE_SKIP_ID + "[extra]", "reason": OPEN_HANDLE_SKIP_REASON},
+        {"id": "files/tests/test_other.py::" + OPEN_HANDLE_SKIP_ID.split("::")[1], "reason": OPEN_HANDLE_SKIP_REASON},
+        {"id": "files/tests/test_venv_recovery.py::test_an_unreviewed_test", "reason": OPEN_HANDLE_SKIP_REASON},
+        {"id": OPEN_HANDLE_SKIP_ID, "reason": OPEN_HANDLE_SKIP_REASON + " (unreviewed)"},
+        {"id": OPEN_HANDLE_SKIP_ID, "reason": "an open handle only blocks deletion on Windows"},
+        {"id": OPEN_HANDLE_SKIP_ID, "reason": "Job Objects are a Windows mechanism"},
+    ):
+        problems, tally = pytest_reports.skip_policy_problems([skip], [], darwin)
+        assert len(problems) == 1 and problems[0].startswith("unexpected skip:") and tally == {}, skip

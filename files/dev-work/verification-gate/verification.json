@@ -304,6 +304,15 @@
         "why": "Owner-approved in v0.8.2 Phase 9 Revision 44. These two tests distinguish process identities through Windows GetProcessTimes. Darwin leaves unverifiable owners' scratch alone (ACT72-076)."
       },
       {
+        "id": "venv-previous-environment-open-handle-windows-only",
+        "max": 1,
+        "pattern": "\\Aan open handle only blocks a rename on Windows\\Z",
+        "nodeids": [
+          "files/tests/test_venv_recovery.py::test_a_real_open_handle_in_the_previous_environment_keeps_it_whole_and_is_reported"
+        ],
+        "why": "v0.9.0 P02-B-R2, owner-authorized exact scope (2026-12-05). The test holds a real Windows file handle inside the previous environment while a repair commits and asserts that Windows refuses the rename, so the aside stays whole and the repair says so. macOS renames a folder with open files in it, so the behaviour does not exist there; the transaction it sits in is covered on macOS by the portable repair tests. Windows still runs it with every assertion. It has its own rule so that it admits this one ID with this one reason only. The native macOS focused gate on 954c5c4 that reported it (2026-12-05_095652_focused_623a) stays a recorded FAIL."
+      },
+      {
         "id": "m4b-continuous-darwin-build-deferred",
         "max": 17,
         "pattern": "\\AmacOS continuous\\-route FFmpeg build qualification is deferred to v0\\.9\\.0\\Z",
