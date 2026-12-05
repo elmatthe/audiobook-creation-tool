@@ -1,12 +1,10 @@
 # ACT v0.9.0 — Architecture and Codebase Simplification (master implementation plan)
 
-Status: **P00 (planning), P01-A (verification diet and performance baseline, tooling and documents only), P01-B
-(shared infrastructure extracted from the four `qwen3_*` modules, no behaviour change), P01-C (Qwen3-TTS removed) and
-P01-D (Chatterbox Turbo removed: Windows and macOS both 20 voices on three engines) and P01-E (one engine policy, every
-unregistered identity refused, the setup lock re-homed) complete; P01 reviewed by the planning/review agent: QUALIFIED
-PASS (its full gate stays a recorded FAIL). P02-A (cross-version migration retired; D-90-2 approved) reviewed: QUALIFIED
-PASS. P02-B (mandatory offline-first installation gating retired; the review's unknown-folder finding closed) complete
-and awaits review (not independently accepted).** Next: P02-C (section 16.14), after that review.
+Status: **P00, P01 (QUALIFIED PASS on review; its full gate stays a recorded FAIL) and P02-A (reviewed: QUALIFIED PASS)
+complete. P02-B independently ACCEPTED WITH QUALIFICATIONS, FIX-MP3-01 and P02-B-R2 accepted, both native base
+environment lifecycles qualified (as recorded in the P02-C assignment, 2026-12-05). P02-C (current-version setup and
+targeted repair; unknown engine folders preserved and refused) complete and awaits review (16.25).** Next: STOP for
+review (16.26); P02-D has not started.
 
 | | |
 |---|---|
@@ -712,7 +710,7 @@ inventory, E this plan and the permanent documents.
 - **P02-A Retire cross-version migration** (section 8.2 left column), the Earlier-Version control (D-90-2) and the
   `scripts/Universal` notice.
 - **P02-B Retire mandatory offline-first gating**; downloads with consent; cache kept as an efficiency.
-- **P02-C Simplify current-version setup and targeted repair**: base repair, Kokoro repair, OmniVoice repair, interrupted
+- **P02-C Simplify current-version setup and targeted repair** (DONE 2026-12-05: 16.25): base repair, Kokoro repair, OmniVoice repair, interrupted
   repair recovery; foreign/unknown folder handling at an environment path (never delete unknown data).
 - **P02-D Retire obsolete tests and requirements** for the removed paths; amend `AGENTS.md` §10 wording if approved
   (D-90-5).
@@ -1907,3 +1905,102 @@ P02-D and P03 do not start until it is accepted. Then P02-C resumes as 16.14 and
 of the corrected record-folder test and of the skip rule (at the next appropriate macOS checkpoint, not a run of its own);
 the startup cost in 16.23 (planner's call); the canonical checkouts' unrecorded `.venv` (owner, with D-90-3, at P03; never
 an agent's adoption); full native installation, local-engine installation and synthesis at P03-D/P08/P09.
+
+### 16.25 P02-C outcome — current-version setup and targeted repair (DONE 2026-12-05, HOME-PC, Claude Code)
+
+**Starting state (recorded from the assignment).** P02-B: independently ACCEPTED WITH QUALIFICATIONS. FIX-MP3-01 and
+P02-B-R2: accepted. Real base-environment lifecycles qualified on both systems. P02 50 % complete. Qualifications carried,
+not reopened: the +60 ms Windows warm launch is accepted, not a regression allowance; the macOS bootstrap exit delay and
+the Windows depth rule against the live long-path probe belong to P05; the macOS open-handle skip rule and the corrected
+record-folder test need native confirmation at the next Mac checkpoint. Start `815e1bb`.
+
+**Commits.** `74eacb0` (code, tests, gate data), `e955127` (one coverage id), then the documents commit.
+
+**Repair paths found.** Base: `bootstrap` (health, in-place package repair, recorded replacement, recovery). Kokoro:
+`kokoro_env` + `engine_env.build_from_cache` (launch self-heal offline; Install & Continue under consent). OmniVoice:
+`omnivoice_setup.build_engine`/`adopt_engine`/`remove_own_engine` (consent only). Consumers of the removed pieces:
+`engine_env.retire` (the Kokoro and OmniVoice builds), `uv_runner.built_by_uv` (engine identity and "may I delete it").
+
+**Foreign-folder policy (owner-authorized): preserve and refuse.** An engine's environment is this copy's only when
+`files/runtime-data/<engine>/environment.json` records that very folder (`schema, role, engine, root, name, environment`
+= file id and birth time, `written_at`). Anything else at `.venv-engines/<engine>` -- an unrecorded folder (empty, another
+program's or copy's environment, one built before this change), a copy of its own folder and receipts, a damaged record,
+a moved app folder, a file, a link on the way -- is never run, synced, adopted, moved, renamed or deleted. Install,
+repair, the launch check, the planner and the voice list refuse it before any uv command or download, and say to move the
+folder out of the app's folder and keep it. A folder the person has moved away is simply absent: the next install makes
+the app's own.
+
+**Authorities and records** (identity and record mechanics shared, `shared/env_ownership.py`, standard library only):
+
+| Environment | Record | Authority | Interrupted work |
+|---|---|---|---|
+| `.venv` | `files/runtime-data/base-environment.json` (unchanged) | `bootstrap` | recorded transaction, previous environment kept until the replacement is proved (unchanged) |
+| Kokoro, OmniVoice | `files/runtime-data/<engine>/environment.json` (new) | `engine_env` | none recorded: the folder is reserved, recorded, renamed into place, then filled by `uv venv`, so it is this copy's from the start and is finished or rebuilt |
+
+No transaction was copied to the engines: an engine environment holds nothing of the person's and is rebuilt from the
+cache, so there is nothing to keep until a replacement is proved. A removal drops the receipt first and keeps the folder's
+identity if it stops part-way. No engine interpreter file identity is recorded (the existing choice for
+`uv python install --reinstall`); a linked `pyvenv.cfg`, `Scripts` folder or foreign interpreter link is refused. P03 can
+move a record with its engine: it names the environment's registry path, which a relocation rewrites.
+
+**`engine_env.retire`: removed**, with the set-aside folders' creation and OmniVoice's own mover and adoption of folders
+it had not made. No legitimate owned-environment recovery needed a rename. `built_by_uv` remains only a health check
+inside `identity_problem`, after ownership; it is never evidence of ownership.
+
+**Removed (reachability checked first).** `foreign-python` and `interpreter-mismatch` health branches (the ownership gate
+and `interpreter_problem` already decide both), `venv_integrity.foreign_base_python`/`app_python_owner`/`pyvenv_home`,
+`app_python.owner_of_home`, `bootstrap.environment_unowned` and a dead interpreter check, `engine_env.set_aside_dir`,
+OmniVoice's set-aside root, rename retry (moved to `env_ownership.rename_new`) and install-origin values.
+`incompatible-python`/`no-tk` were left: not proved unreachable. `_restore_venv`'s retry item of 16.14 was already closed
+by P02-B-R2. Messages: a rollback that could not be undone now names where the previous environment is and says not to
+delete it; an aside holding `engines/` that blocks a replacement now has its own explanation.
+
+**Preserved.** The base record schema and transaction, intent ordering, identity revalidation, `engines/` protection,
+bounded retries; engine-specific manifests, locks, consent, platform and GPU rules, runtime and install locks, workers,
+model integrity, cancel/retry, Kokoro's offline-only launch repair, Install & Continue's consent; targeted repair (a
+healthy-enough own environment is synced in place; only an unusable one is made again). Rosters unchanged.
+
+**Compatibility change.** Engine environments built before this change have no record and are refused, including ones
+earlier v0.9.0 development builds made (and HOME-PC's canonical `.venv-engines/kokoro`). A moved or copied app folder's
+engines are refused instead of being rebuilt, as its `.venv` already is since P02-B-R2. v0.8.2 users are unaffected
+(v0.9.0 is a fresh installation).
+
+**Verification (no full gate, as assigned).**
+- Red first: 33 sentinel tests on the previous code, 25 failed (it accepted or rebuilt over foreign, empty and unknown
+  folders, ran their interpreter at launch, moved them aside, adopted them, deleted a replacement of an unfinished
+  install). All pass now, with positive controls (own damage, interrupted builds, independence, install after the person
+  moves a folder).
+- Direct pytest on the 110 affected modules before the commit: 6,328 tests, 5,930 passed, 398 skipped, 0 failed. After
+  it, two skipped link cases in `test_engine_env.py` were made to run (32 passed). Release installer and packaging on
+  `74eacb0`: 236 passed. Collection 15,724. `inventory.py check` 0 problems.
+- Gate focused on six setup features: `2026-12-05_140201_focused_d885` on `74eacb0` **FAIL** (1,364 passed, 86 skipped; one
+  coverage entry named a renamed parameter id); `2026-12-05_140629_focused_907a` on `e955127` **PASS** (1,364 passed, 86
+  skipped, 396 scope items). The documents commit adds only a docstring clause to code after that run.
+- Native, real, disposable copy `dist/p2cq` (copied pinned uv 0.13.10 and CPython 3.12.15, `UV_OFFLINE`, no package):
+  21 of 21 checks. Real `uv venv` filled the recorded folder and kept its identity (Kokoro and OmniVoice); the offline
+  `uv sync` failed as expected and the retry synced the same folder; owned damage rebuilt; a byte copy and another real
+  uv environment refused with no uv command and unchanged bytes, ids and times; launch check, voice list and planner
+  gave the refusal; install after the person moved the folder; owner environments unchanged. Copy removed.
+
+**Performance.** On that copy: `ownership_problem` median 0.35 ms (p95 0.53), `kokoro_env.assess` 1.44 ms (p95 2.10).
+No earlier figure for the same structure and no launch re-measurement, so no change in startup is claimed; the
+obligation stays with P03/P05. No cheap redundancy was removed.
+
+**Code size** (`scripts/`, `815e1bb`..`e955127`): +517 / -461 lines. The removals are largely offset by the engine
+ownership authority and its messages; this checkpoint simplifies behaviour more than it shrinks the code.
+
+**Not run / owed.** Full gate and retained suite; MP3/M4B workloads; mutation campaigns; real Kokoro or OmniVoice package
+installs, model downloads and synthesis (P03-D/P08/P09; stand-ins and a package-less real environment do not qualify
+them); the refusal text seen in the app's own windows (the functions that produce it ran for real, no window was
+driven); native macOS for all of P02-C (`test_engine_ownership.py` and the Windows-only `test_engine_env.py` have never
+run on a Mac) together with the two carried Mac items; the two stale darwin skip-rule ids (P02-D).
+
+**Limits.** A process killed between reserving an engine folder and recording it leaves an empty
+`<engine>.candidate-<token>` (never used or deleted). Windows drives that cannot identify folders make no engine
+environment. A lost or damaged engine record makes the copy refuse its own engine (fail closed). Earlier set-aside
+folders under `files/runtime-data` are left where they are.
+
+### 16.26 Next action — STOP for review
+
+STOP for the planning/review agent's review of P02-C. P02-D (obsolete tests and requirements for the removed paths, the
+two stale darwin skip-rule ids, D-90-5) does not start before it. D-90-3 stays deferred to P03.

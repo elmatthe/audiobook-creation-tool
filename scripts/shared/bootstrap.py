@@ -5071,7 +5071,7 @@ def _launch_with_kokoro_healthcheck(*, allow_repair_handoff: bool = True,
 def _check_kokoro_engine(notices: list[str]) -> None:
     """The launch's Kokoro check (v0.8.2 Phase 5C: of its own environment, ``shared.kokoro_env``). Not installed is
     no finding (Edge and everything else work; the voice setup offers Kokoro). An environment its receipt does not
-    vouch for (the app folder moved, an update changed Kokoro's lock, an unfinished install) is made whole again
+    vouch for (an update changed Kokoro's lock, an unfinished install) is made whole again
     offline from the kept files; then the released proof-and-self-heal applies to it. Never blocks the launch."""
     state = kokoro_env.assess(REPO_ROOT)
     if state.state == kokoro_env.ABSENT:

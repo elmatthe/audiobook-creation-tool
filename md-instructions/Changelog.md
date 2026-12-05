@@ -31,6 +31,18 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P02-C current-version setup and repair (2026-12-05).** Decisions: 2026-12-05 "v0.9.0 P02-C unknown engine folders".
+
+**Changed**
+- A folder where a voice engine belongs (Kokoro, OmniVoice) that this copy of the app did not make is no longer moved
+  aside, adopted or run. It is left exactly as it is, and the app says to move it out of the app's folder (keep it) and
+  choose Install & Continue. This includes engines installed by earlier v0.9.0 development builds, and engines in an app
+  folder that was moved or copied.
+- If a failed repair cannot put the previous environment back, the message now says where it is and not to delete it.
+
+**Removed**
+- Unused checks and helpers for situations the ownership record already decides.
+
 **P02-B-R2 native Windows qualification (2026-12-05).** Decisions: 2026-12-05 "v0.9.0 P02-B-R2 native Windows
 qualification". No change you would notice: real setup, repair, a failed repair, an interrupted repair, recovery and
 launch were checked on Windows; only tests and the developer verification policy changed.

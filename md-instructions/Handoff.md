@@ -6,6 +6,17 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P02-C (current-version setup and targeted repair) DONE — 2026-12-05, Claude Code on HOME-PC, branch
+  `0.9.0`. Recommended QUALIFIED PASS. STOP: awaits the planning/review agent's review; P02-D does not start before
+  it.** Recorded from the assignment: P02-B accepted with qualifications, FIX-MP3-01 and P02-B-R2 accepted. Commits
+  `74eacb0`, `e955127` plus a documents commit. Plan §16.25 (outcome) and §16.26 (next); Decisions 2026-12-05 "v0.9.0
+  P02-C unknown engine folders".
+  - **Policy:** anything at an engine's path that this copy's record does not name is preserved and refused;
+    `engine_env.retire` and engine adoption of unrecorded folders are gone.
+  - **Verification:** 110 affected modules 5,930 passed, 0 failed; gate focused (six setup features)
+    `2026-12-05_140201_focused_d885` FAIL (stale coverage id), `2026-12-05_140629_focused_907a` PASS; native isolated
+    check 21 of 21 with the real pinned uv, no packages.
+  - **Next action:** STOP for review (plan §16.26).
 - **v0.9.0 P02-B-R2 native Windows qualification DONE — 2026-12-05, Claude Code on HOME-PC, branch `0.9.0`.
   Recommended QUALIFIED PASS. STOP: awaits the planning/review agent's review; P02-C does not start before it.** Commits
   `910901d` (macOS skip rule, owner-authorized) and `6e0307d` (one test's Windows portability) plus a documents commit.
@@ -559,6 +570,13 @@ layouts (neither engine's production installer uses it any more: Qwen3 since 5A,
 
 Status words: **FAIL**, **BLOCKED** (could not run), **NOT RUN**, **PENDING** (owner), **UNVERIFIED**. Agent-reported verification is not independent
 review. Items marked (?) could not be proven closed from the record and are kept on purpose.
+
+**v0.9.0 P02-C (HOME-PC, agent-run, not independently reviewed; plan §16.25)**
+- **Unrecorded engine environments are now refused**, including HOME-PC's `.venv-engines/kokoro` (untouched; P03 with
+  D-90-3) and any a v0.9.0 development build made before this change. The retired `.venv-engines/chatterbox` is not read.
+- **NOT RUN:** real Kokoro/OmniVoice package installs and synthesis; the refusal text seen in the app's windows; native
+  macOS for P02-C (new engine-ownership tests never run on a Mac), with the two carried Mac items below; full gate.
+- **For P02-D:** obsolete tests and requirements, the two stale darwin skip-rule ids in `verification.json`, D-90-5.
 
 **v0.9.0 P02-B-R2 native macOS (HOME-MacOS, agent-run, not independently reviewed)**
 - **The Windows-only open-handle id now has its own darwin rule** (`910901d`, owner-authorized); the macOS gate has not
@@ -1241,7 +1259,7 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
   (amend `AGENTS.md` §10's "install, repair and migration mechanisms" wording to the v0.9.0 policy) is recorded and
   scheduled for P02-D; `AGENTS.md` is not amended yet. **Open:** D-90-1 (native journeys and `m4b-scaling`, before P04),
   D-90-3 (the canonical checkout's old environments and models, after P03-D), D-90-4 (`scripts/project-status.py`, P04-E);
-  P02-C decides the foreign-folder policy at an engine's own path (set aside vs. refuse). **P02-B-R2:** the canonical
+  The foreign-folder policy at an engine's own path was decided and implemented in P02-C (refuse). **P02-B-R2:** the canonical
   checkout's `.venv` has no ownership record, so the app launched from it is refused; whether to keep developing with it
   as is, or how to give this checkout an environment the app made, is the owner's (with D-90-3; never an agent's
   adoption). The canonical HOME-MacOS checkout is in the same state (verified read-only 2026-12-05: refused, no record
@@ -1527,6 +1545,10 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 - Historical (Phase 1A-1, superseded by the owner's cleanup above): Phase 1A-1 left two folders of its own that it was not permitted to delete: `%TEMP%\act-gate\fd57` (1.06 GiB, the retained scratch of its failed iteration run `2026-11-25_192340_focused_5fd4`; `--audit-scratch` reports it abandoned and owned by that run) and `C:\t\p1a1` (about 0.46 GB of direct-run basetemps). Both are disposable; the owner may remove them. Free space on C: was about 6 GiB at the end of Phase 1A-1: check it before any expensive run.
 
 ## Verification and Evidence
+
+- **v0.9.0 P02-C (HOME-PC, agent-run, not independent; no full gate, as assigned).** Full results: plan §16.25.
+  Evidence kept (ignored): `files/dev-work/verification-gate/outputs/2026-12-05_140201_focused_d885` (FAIL) and
+  `2026-12-05_140629_focused_907a` (PASS). The native check's disposable copy `dist/p2cq` was removed.
 
 - **v0.9.0 P02-B-R2 native Windows qualification (HOME-PC, agent-run, not independent; disposable copy `dist/r2`, network
   denied, no download, nothing adopted; no full gate, as assigned).** Full results: plan §16.23. Gate focused (four setup
@@ -2178,6 +2200,7 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- v0.9.0 P02-C current-version setup and targeted repair (Claude Code, 2026-12-05): unknown engine folders preserved and refused by an engine ownership record; `engine_env.retire` and unreachable base health branches removed (plan §16.25)
 - v0.9.0 P02-B-R2 native macOS qualification (Claude Code, HOME-MacOS, 2026-12-05): two record-handling review findings fixed red-first (`d2a733d`); native test portability (`954c5c4`); APFS identity, the real uv transaction, recovery, launcher and launch timing qualified natively (plan §16.21)
 - v0.9.0 P02-B-R2 environment ownership record (Claude Code, 2026-12-05): one external record names the base environment this copy made by directory identity (nothing about a folder is evidence; nothing existing adopted); the replacement transaction is recorded first and keeps the previous environment until every proof passes (first-run setup too); recovery acts only on recorded folders; both launchers run only the app's own exact managed Python, the macOS one never `.venv/bin/python`; findings A-K fixed; focused verification PASS on the committed candidate (`2026-12-05_002646_focused_8493`); no full gate (as assigned); awaiting review.
 - v0.9.0 P02-B-R1 installation ownership safety correction (Claude Code, 2026-12-04): `.venv` is the app's only when this copy's pinned uv built it on this copy's exact managed Python (uv's line alone is not); an aside that is a link or not provably the app's is never restored or allowed to cost `.venv`; no deletion through a link; the Windows launcher judges `.venv` on the app's own Python before running anything in it (macOS open); a declined download says what recovery finished; focused verification PASS on the committed candidate, no full gate (as assigned); awaiting review.

@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-05 — v0.9.0 P02-C unknown engine folders: preserved and refused; an engine environment is this copy's only when its ownership record names that very folder (supersedes setting aside and adoption at an engine's place).
 - 2026-12-05 — v0.9.0 P02-B-R2 native Windows qualification: one Windows-only open-handle test is excused on macOS by its own exact-id, exact-reason darwin rule (owner-authorized); a test that swaps a folder must not hold a file in it open, or Windows refuses the swap and the guard under test is never reached.
 - 2026-12-05 — v0.9.0 P02-B-R2 native macOS qualification: a record field of another type or a record nested too deeply is a malformed record, never an exception; the record's folders are judged before each is made and again before the record is published (never through a link); APFS identity and the real uv transaction qualified natively
 - 2026-12-05 — v0.9.0 P02-B-R2 environment ownership record: `.venv` is this app's only when its ownership record names that very folder by directory identity (nothing about a folder is evidence; nothing existing is adopted); the replacement transaction is recorded first and keeps the previous environment until every proof passes; recovery acts only on recorded folders; both launchers run only the app's own exact managed Python; supersedes P02-B-R1's file-evidence ownership rule.
@@ -141,6 +142,27 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-05 — v0.9.0 P02-C unknown engine folders: preserve and refuse; an engine environment is this copy's only by its ownership record
+
+**Decision (policy owner-authorized in the P02-C assignment).** **PRESERVE AND REFUSE UNKNOWN OR FOREIGN
+DIRECTORIES.** Unknown data is not moved aside to clear an engine's path. Directory names, empty folders, `pyvenv.cfg`,
+uv provenance, version numbers, copied receipts and a working interpreter are not proof that the app made a folder.
+
+**Implementation (agent's choice within that policy).** `files/runtime-data/<engine>/environment.json` records the very
+folder by file id and birth time, with the mechanics P02-B-R2 introduced for `.venv`, now `shared/env_ownership.py`.
+The folder is recorded while empty and then filled, so engines need no replacement transaction. `engine_env.retire` is
+removed. Anything unrecorded is never run, synced, adopted, moved or deleted; the message says to move it out of the
+app's folder and keep it, never to delete it.
+
+**Why.** Receipts and `pyvenv.cfg` travel with a copied folder; only the folder's own identity says which one was made.
+A rename-aside moved other programs' data without asking and ran their interpreter first.
+
+**Consequences.** Environments built before this change, and the engines of a moved or copied app folder, are refused,
+not rebuilt; existing unrecorded environments are not declared owned. HOME-PC's `.venv-engines/kokoro` is one of them and
+is untouched (transition: P03, with D-90-3). Supersedes the P02-A note that kept `engine_env.retire`, and any earlier
+entry that sets aside or adopts a folder at an engine's place. Outcome: plan §16.25. Signed: Claude Code (agent-run, not
+independently reviewed).
 
 ## 2026-12-05 — v0.9.0 P02-B-R2 native Windows qualification: one Windows-only open-handle test is excused on macOS by a rule of its own; the real uv transaction is qualified on NTFS; no production change
 
