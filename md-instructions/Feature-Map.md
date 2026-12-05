@@ -68,6 +68,14 @@ aside, restored over or deleted; `pyvenv.cfg` deleted last) and `ACT.SETUP.VENV-
 judged before any interpreter runs; `ownership_problem`, `UNPROVEN_ENVIRONMENT_DETAIL`). The detailed maps' repair-cache,
 repair, spaCy and Kokoro-environment passages were rewritten.
 
+**v0.9.0 FIX-MP3-01 (2026-12-04): MP3 length checks tightened; the timestamp sheet's minute and hour carry.** No feature
+added or removed. `ACT.MP3.WRITE-ID3`, `ACT.MP3.COMBINE` and `ACT.MP3.UNREADABLE` now hold that a staged track or a prepared
+Combine constituent is its source's length plus the Time within one MPEG frame, that a combined Book is the sum of its
+constituents within a frame plus a sample per constituent, that a published file's Info/Xing length agrees with its audio,
+and that every sheet start is where that track's audio begins (marker-located tests); `_declared_timing` and
+`_require_length` are mapped. The investigation found no defect in the owner's real outputs; players' seeking of long
+MP3s is listed under the MP3 map's "Not verified here".
+
 ## Detailed maps
 
 | Map | Covers |

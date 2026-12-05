@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-04 — v0.9.0 FIX-MP3-01 MP3 timing: the audio, its headers and the timestamp sheets were right; a combined MP3's Xing seek table is coarse; duration validation is one MPEG frame, never a proportion (supersedes the 2 % MP3 Tool allowances).
 - 2026-12-04 — v0.9.0 P02-B mandatory offline-first installation gating retired: ask first, then one locked sync through the package cache (a launch never downloads); ownership of `.venv` is positive evidence only (the P02-A review's unknown-folder finding); supersedes P02-A's "a missing `pyvenv.cfg` is not that evidence".
 - 2026-12-04 — v0.9.0 P02-A cross-version migration retired: an environment, engine or interpreter an earlier version left is never used, moved, replaced or deleted (an unowned `.venv` or one holding anything under `engines/` is refused a replacement with the fresh-install advice); Remove Earlier-Version Files… removed (owner decision D-90-2, Option A); D-90-5 (the `AGENTS.md` §10 wording) scheduled for P02-D.
 - 2026-12-04 — v0.9.0 P01-E retained-engine consolidation: one engine policy (the same 3 engines and 20 voices on Windows and macOS, no per-platform roster or substitution); every identity that is not a registered voice refused at every entry point; setup components strict; the common setup lock moved to `files/runtime-data/locks/setup.lock` for every holder (the old file left untouched).
@@ -136,6 +137,45 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-04 — v0.9.0 FIX-MP3-01 MP3 timing: the audio, its headers and the timestamp sheets were right; a combined MP3's Xing seek table is coarse; duration validation is one MPEG frame, never a proportion (owner assignment; recorded by Claude Code)
+
+**Report.** Released v0.8.2: some individual chapter MP3s seemed to keep playing after iTunes' clock reached the end; in
+Windows Media Player the 50-chapter combined MP3 showed Chapter 1 ending at 16:42, not the sheet's 15:59.020.
+
+**What was measured (read-only, HOME-PC, the pinned FFmpeg 9.0.1; plan section 16.15).** 200 individual chapters, four
+combined Books of 50 and their four sheets (the owner's `files/test-files/reverend-insanity-mp3s`, ignored). All 204 MP3s:
+MPEG-1 44.1 kHz VBR, Info/Xing frame and byte counts equal to a physical frame count, no TLEN, no anomalies, decoded samples
+equal to the header's gapless count. The four Books were made by FAST (run `mp3-run-002434`, 2026-12-02). Each Book's
+decoded total equals the sum of its 50 sources (Book 4: 34 more samples, digital silence at the very end). Every chapter's
+start, middle and end, found in one sequential decode of each Book by cross-correlation with its own source (600 points,
+NCC at least 0.9995, runner-up at most 0.108), sits at exactly the cumulative source sample count: 0 samples of error at all
+200 boundaries. The sheets' arithmetic is exact and every listed start is within 0.5 ms (its rounding) of the real
+boundary. Chapter 2 begins in Book 1 at decoded sample 42,292,782 = 959.020000 s. FFmpeg's own seek lands exactly; a seek
+through the Xing table (`-usetoc 1`) lands 150 s early to 130 s late: 100 one-byte steps over 500-580 MB are 163-190 s
+of audio each. The displayed 16:42 fits a seek through that table (a seek aimed at 15:27 resumes at about 14:44 of audio,
+so the clock reads 16:42 when Chapter 2 begins), not uninterrupted playback; Windows Media Player and iTunes were not
+tested, so this is inference.
+
+**Decision.** No ACT defect caused the reported symptoms, so encoding, seek tables, CBR, TLEN and chapter frames are not
+changed and no existing output needs rebuilding. The confirmed validation weaknesses are corrected (code `scripts/mp3/
+mp3_processing.py`): (1) a staged track's decoded length may differ from its source's plus the Time by at most one MPEG
+frame of that file (1,152 samples for MPEG-1, 576 for MPEG-2/2.5: 26.1 ms at 44.1 kHz, never above 72 ms) instead of
+max(0.25 s, 2 %), which let 19 s pass on a 16-minute chapter; (2) Combine now compares each prepared constituent with its
+source plus the Time (it computed that and discarded it); (3) a combined Book's decoded length may differ from the sum of
+its constituents by one frame plus one sample and 1 us per constituent instead of 2 % + 50 ms per track; (4) a published
+file's Info/Xing length (what players show) must agree with its decoded audio within one frame; (5) `seconds_to_hms`
+rounds once to whole milliseconds, so 959.9996 s is `16:00.000`, never `15:60.000` (only such carries change).
+
+**Why one frame.** Every legitimate difference measured is smaller: a stream copy of a source with no gapless header loses
+only the 529-sample decoder delay; an output-side trim can end inside a frame (29 samples measured); resampling and
+silence rounding move one sample. FAST and Safe joins are sample-exact (0 or 1 sample, eleven source shapes, signed
+Time, and a constituent whose header claimed 10 s over 5.98 s of audio). Anything larger is audio that was added or lost.
+
+**Not changed (for review).** The Xing table's precision is the format's (FFmpeg floors each byte; rounding would
+not remove the error); the M4B Converter's separate 3 % drift guard (`m4b_execution.DRIFT_TOLERANCE`, conversion of
+arbitrary codecs) is a different guard, not this defect. Owner test, optional: play combined Book 1 from 00:00 at 1x with
+no seeking and confirm Chapter 2 begins at 15:59; then seek to about 15:27 and note whether the clock leads the audio.
 
 ## 2026-12-04 — v0.9.0 P02-B mandatory offline-first installation gating retired: ask first, then one locked sync through the package cache; ownership of `.venv` is positive evidence only (owner assignment; recorded by Claude Code)
 

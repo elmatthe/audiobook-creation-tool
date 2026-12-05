@@ -6,6 +6,25 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 FIX-MP3-01 (MP3 timing investigation and length checks) DONE — 2026-12-04, Claude Code on HOME-PC, branch
+  `0.9.0`. P02 is paused for two corrective checkpoints (owner assignment); P02-B-R1 is next, then STOP for review.**
+  Decisions: 2026-12-04 "v0.9.0 FIX-MP3-01 MP3 timing"; plan §16.15 (outcome, per-Book table) and §16.16 (next).
+  - **Finding (read-only, owner dataset `files/test-files/reverend-insanity-mp3s`, ignored):** the owner's 200 chapters and
+    four 50-chapter combined MP3s are correct. All 200 boundaries sit at exactly the cumulative source sample count (0
+    samples); every sheet start is within its 0.5 ms rounding; Info/Xing lengths match the audio; FFmpeg seeks exactly.
+    Chapter 2 of Book 1 begins at 959.020000 s. The Xing seek table is coarse at 11.6-13.5 h (one step 163-190 s; table
+    seeks land -150 to +130 s off), which fits the 16:42 seen after a seek (inference: Media Player and iTunes not run).
+  - **Corrected (validation only; audio and sheets unchanged):** per-track and combined allowances are one MPEG frame
+    (+1 sample per constituent) instead of 2 % (+50 ms per track); Combine now checks each prepared constituent; a
+    published file's Info/Xing length must match its audio; `seconds_to_hms` carries (`16:00.000`, never `15:60.000`).
+  - **Verification:** 30 new test ids (red on the old code, green now; 5 mutants caught); focused pytest 1,395 tests,
+    1,372 passed, 23 skipped, 0 failed; engine A/B on owner chapters identical to the released code and to the owner's
+    own Book 1; real MP3 Tool panel run (FAST ±Time, artwork, Safe, failure + Retry Failed, Cancel) on owner chapters,
+    0-sample boundaries; all 208 owner files byte-identical. Gate on code commit `48612d5`: focused (four MP3 features)
+    PASS, 283 passed; quick FAIL on `doc-links` only (links to the two plan files the owner deleted locally). No full gate
+    (as assigned); native journeys, native macOS, OmniVoice, players NOT RUN.
+  - **Next action:** P02-B-R1 (plan §16.16), committed separately; then STOP for the planning/review agent's review of
+    FIX-MP3-01, P02-B and P02-B-R1. P02-C does not start before that review.
 - **v0.9.0 P02-B (retire mandatory offline-first installation gating) DONE — 2026-12-04, Claude Code on HOME-PC, branch
   `0.9.0`. Awaits the planning/review agent's review (not independently accepted).** P02-A was reviewed: **QUALIFIED PASS**
   (its full gate stays a recorded FAIL), with one unknown-folder safety finding, closed here. Code commit `6d5b110`
@@ -461,6 +480,16 @@ layouts (neither engine's production installer uses it any more: Qwen3 since 5A,
 
 Status words: **FAIL**, **BLOCKED** (could not run), **NOT RUN**, **PENDING** (owner), **UNVERIFIED**. Agent-reported verification is not independent
 review. Items marked (?) could not be proven closed from the record and are kept on purpose.
+
+**v0.9.0 FIX-MP3-01 (HOME-PC, agent-run, not independently reviewed)**
+- **Player behaviour NOT TESTED:** Windows Media Player's 16:42 and the iTunes individual-file symptom were not reproduced
+  (owner software untouched). The files are correct; the Media Player figure fits a seek through the coarse Xing table.
+  Optional owner test (plan §16.15): play combined Book 1 from 00:00 at 1x, no seeking, crossfade off; Chapter 2 should
+  begin at 15:59; then seek to about 15:27 and see whether the clock runs ahead of the audio.
+- **For review, not changed:** the Xing table's precision on very long MP3s is the format's (no ACT change proposed); the
+  M4B Converter's separate 3 % drift guard (`m4b_execution.DRIFT_TOLERANCE`) has the same proportional shape for a
+  different job (converting arbitrary codecs) and was left as it is.
+- Memory of the corrected path was not measured (the probe's counter failed); by inspection it adds one header read.
 
 **v0.9.0 P02-B (HOME-PC, agent-run, not independently reviewed)**
 - **No full gate was run (as assigned):** the P01 and P02-A full-gate results stay FAIL (`tts.kokoro-local` at Low

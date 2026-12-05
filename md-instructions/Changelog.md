@@ -31,6 +31,23 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**FIX-MP3-01 — MP3 timing investigation and stricter length checks (2026-12-04).** Decisions: 2026-12-04 "v0.9.0
+FIX-MP3-01 MP3 timing".
+
+**Fixed**
+- MP3 Tool: a track whose length differs from its source's (plus the Time you set) by more than one MP3 frame (about
+  26 ms) is no longer published. Before, up to 2 % was accepted: 19 seconds on a 16-minute chapter. Combine now checks
+  every prepared track the same way, and the combined file's total to within a frame plus a sample per track.
+- MP3 Tool: an output whose length header (the length players show) disagrees with its audio is not published.
+- `combined_time-stamps.txt`: a time that rounds up to a whole minute or hour now carries (`16:00.000`, never
+  `15:60.000`). Every other time is written exactly as before.
+
+**Investigated, nothing to change**
+- Combined MP3s and their timestamp sheets were already correct: in four real 50-chapter Books every chapter starts
+  exactly where its sheet says. Existing files do not need rebuilding. Some players seek in a very long MP3 with its
+  built-in seek table, which is coarse at that length (one step is about three minutes of audio), so after a seek such a
+  player can show a time tens of seconds away from the audio it plays.
+
 **P02-B — mandatory offline-first installation gating retired (2026-12-04).** Decisions: 2026-12-04 "v0.9.0 P02-B
 mandatory offline-first installation gating retired".
 

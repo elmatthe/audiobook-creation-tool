@@ -1510,7 +1510,11 @@ source-level unknown-folder safety finding, closed here first. Code commit `6d5b
   work or network access at launch. Narration, media and the MP3/M4B benchmarks were not repeated (nothing on those paths
   changed). No regression.
 
-### 16.14 Next action — P02-C: simplify current-version setup and targeted repair
+### 16.14 Next action — P02-C: simplify current-version setup and targeted repair (PAUSED 2026-12-04, see 16.15)
+
+**Paused by owner assignment (2026-12-04):** P02-B's review held final acceptance on residual ownership gaps, and an MP3
+timing report came in. Two corrective checkpoints come first, each committed on its own: FIX-MP3-01 (16.15) and P02-B-R1
+(16.16). Then STOP for the planning/review agent's review; P02-C starts only after that review accepts them.
 
 STOP for the planning/review agent's review of P02-B. Then, on branch `0.9.0`, P02-C as section 12: base repair, Kokoro
 repair, OmniVoice repair and interrupted-repair recovery simplified; the foreign/unknown-folder policy at an engine's own
@@ -1520,3 +1524,75 @@ rollback message that says only "see the log"; a `.venv.replaced` holding engine
 tests and requirements; the two stale darwin skip-rule ids; D-90-5) follows. D-90-1, D-90-3 and D-90-4 stay as listed in
 section 15. Owed outside P02-B: native macOS acceptance (P01-C to P02-B), OmniVoice synthesis, the native journeys and
 the `tts.kokoro-local` journey at a containment that can check the owner's lock, the two environmental skips.
+
+### 16.15 FIX-MP3-01 outcome — MP3 timing investigation (DONE 2026-12-04, HOME-PC, Claude Code)
+
+Owner report (released v0.8.2): individual chapters seemed to play past iTunes' clock; in Windows Media Player the
+50-chapter combined MP3 showed Chapter 1 ending at 16:42, not the sheet's 15:59.020. Decisions: 2026-12-04 "v0.9.0
+FIX-MP3-01 MP3 timing". Raw evidence (per file, per boundary) stays in `files/dev-work/fix-mp3-01/` (ignored).
+
+- **Inventory (read-only, pinned FFmpeg 9.0.1).** 200 individual MP3s, 4 combined MP3s, 4 TXT sheets; all 204 MP3s
+  fully decoded and structure-scanned (one mmap pass each: SHA-256, ID3, Info/Xing/LAME, physical frame count). All:
+  MPEG-1 Layer III 44.1 kHz joint stereo VBR, `Lavc63.1.` LAME tag (delay 576), Xing frames and bytes equal to the
+  physical count, no TLEN, no anomalies or trailing bytes; decoded samples equal frames x 1152 - delay - padding. The
+  individual files carry exactly the Write ID3 whitelist (made 2026-11-21); the Books are FAST outputs of run
+  `mp3-run-002434` (2026-12-02; per-Book "trying FAST" events and no Safe fallback in the session log; mtimes match).
+  Signed Time 0 (every sheet length equals its source's decoded length). Original TTS files and settings: not recoverable.
+- **Per Book** (boundaries: start, middle and end of every chapter, 150 per Book, found by normalised cross-correlation
+  in one sequential decode; seek: FFmpeg default vs. Xing table at 60 s, 10 %, 50 %, 90 %):
+
+  | Book | Source sum (decoded) | TXT total | Reported (ffprobe) | Decoded total | Boundaries | Largest boundary error | Xing-table seek error | Notes |
+  |---|---|---|---|---|---|---|---|---|
+  | 1-50 | 42,181.410499 s | 11:43:01.410 | 42,181.410499 s | 42,181.410499 s | 50 (150 points) | 0 samples | -150 to 0 s | TOC step 164.8 s |
+  | 51-100 | 41,782.521111 s | 11:36:22.521 | same | 41,782.521111 s | 50 (150) | 0 samples | -44 to +72 s | TOC step 163.2 s |
+  | 101-150 | 47,321.480091 s | 13:08:41.480 | same | 47,321.480091 s | 50 (150) | 0 samples | -10 to +69 s | TOC step 184.8 s |
+  | 151-200 | 48,643.161111 s | 13:30:43.161 | same | 48,643.161882 s | 50 (150) | 0 samples | -111 to +130 s | +34 samples of silence at the end |
+
+  Pattern: no drift of any kind (constant, proportional, cumulative or local); every TXT start within its 0.5 ms
+  rounding of the real boundary; FFmpeg's default seek exact at every probe; the Xing table's error depends on position.
+- **Chapter 1/2 (Book 1, sequential decode from 0, no input seek):** Chapter 2 begins at decoded sample 42,292,782 =
+  959.020000 s (NCC 0.9997, runner-up 0.10), exactly the sheet's 15:59.020; Chapter 1 shows no drift at 0, 4, 8, 12 min
+  and its end. At that boundary a byte-proportional clock would read 16:03.7 and an inverse-TOC clock 17:02.7, so
+  uninterrupted playback does not explain 16:42; a seek through the Xing table does (aimed at about 15:27, it resumes at
+  about 14:44 of audio, and the clock then reads 16:42 when Chapter 2 starts). Inference: Windows Media Player and iTunes
+  were not run (owner software and libraries untouched); the iTunes individual-file symptom is not explained by the
+  files (their headers, frames and decoded lengths all agree) and is not reproduced.
+- **Root cause.** No ACT defect in TTS output, Combine, metadata or the sheets for the reported symptoms. Confirmed,
+  separate validation weaknesses, corrected: the per-track 2 % and combined 2 % + 50 ms-per-track allowances; Combine
+  never compared a prepared constituent with its source plus Time; nothing checked a published Info/Xing length against
+  the audio; `seconds_to_hms` could write `MM:60.000`. Allowances are now one MPEG frame of the file (plus one sample and
+  1 us per constituent for a Book) -- every legitimate difference measured is smaller (529-sample decoder delay of a
+  headerless source's stream copy, a trim ending inside a frame, one sample of resampling); FAST and Safe joins are
+  sample-exact for eleven source shapes. Not changed: encoding, CBR, TLEN, seek tables, chapter frames, the M4B
+  Converter's own 3 % drift guard (a different guard; noted for review).
+- **Verification.** New tests in `test_mp3_duration_authority.py` (30 collected ids): marker-located boundaries for
+  FAST and Safe at Time 0/+0.25/-0.2, a 64-minute Book (starts past the hour), codec quanta that must still publish,
+  the one-frame allowance both ways, a 1.5 % loss, lost constituent audio, audio inserted at a join, misstated headers
+  (track and Book), and the minute/hour carry. Red on the unchanged code (9), green after; 5 mutants all caught, control
+  passed. Formatting: 7.7 million values identical to the old function except 36 carries. Focused direct pytest (all 20
+  `test_mp3_*` modules, FFmpeg cancel, publication cancel, tool output, source boundary, Plan 3/6 boundaries,
+  cross-tool, coverage, close, cancel semantics, real-media acceptance): 1,395 tests, 1,372 passed, 23 skipped (macOS-only
+  and symlink-privilege skips), 0 failed. `inventory.py check` 0 problems. Gate on the code commit `48612d5`: focused
+  (`ACT.MP3.COMBINE`, `-WRITE-ID3`, `-UNREADABLE`, `-TIME-DELTA`) PASS, 283 passed, 0 skips
+  (`2026-12-04_214729_focused_c77f`; journeys `mp3.write-id3-then-combine` and `mp3.unreadable-track` NOT RUN, full run
+  only); quick FAIL on `doc-links` only -- every broken link targets one of the two plan files the owner deleted locally
+  (`ACT-v0.8.2-Phase9A-Review.md`, `ACT-v0.8.2-Application-Closeout.md`; the recorded owner-local obligation), all other
+  quick checks PASS (`2026-12-04_214651_quick_bcec`).
+- **Real data.** Released vs corrected code on owner chapters 1-3 (engine A/B, two interleaved rounds): identical PCM and
+  sheets, every one of 223,636,392 samples equal to the owner's own Book 1 prefix, 13.9 s vs 13.8 s (no regression;
+  memory not measured -- the change adds one read of a frame header). The real MP3 Tool panel with real worker threads
+  (owner chapters imported read-only through Add Files): FAST +0.5 s with Book artwork, -0.25 s across the 50/51 seam,
+  a damaged Book that published nothing until Retry Failed, Safe, and Cancel during the FAST encode (idle in 0.02 s,
+  nothing published, staging gone); every published boundary 0 samples from its sheet, headers coherent. All 208 owner
+  files byte-identical (SHA-256, size, mtime) at the end. Not run: TTS engines (not on this path), OmniVoice, native
+  macOS, Windows Media Player, iTunes, the full gate.
+- **Owner.** Nothing needs regenerating or rebuilding. Optional 2-minute test: play combined Book 1 from 00:00 at 1x with
+  crossfade off and no seeking; Chapter 2 should begin at 15:59. Then seek to about 15:27 and note whether the clock
+  runs ahead of the audio.
+
+### 16.16 Next action — P02-B-R1, then STOP
+
+P02-B-R1 (bounded installation ownership safety correction: uv provenance is not ACT ownership; restore-side ownership
+of an aside; the launchers' execution of `.venv`'s interpreter before ownership is shown), committed separately. Then
+STOP for the planning/review agent's review of FIX-MP3-01, P02-B and P02-B-R1. P02-C, P02-D and P03 do not start until
+that review accepts them.
