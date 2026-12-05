@@ -2056,7 +2056,10 @@ launches offline; no download without consent; no automatic deletion or moving o
   within their rules and **2 are not**: the e12e test (D-90-6) and
   `test_the_verbalizer_agrees_with_num2words_where_installed` (`num2words` is not installed here; not installed without
   permission). A Windows full gate in this checkout would fail on them.
-- The documents commit's quick gate run is recorded below.
+- Gate quick on the documents commit `85ab145`: `2026-12-05_162322_quick_b51a` **FAIL** on `doc-links` only. In this
+  working tree `Briefing.md` links to `files/plans/ACT-v0.8.2-Phase9A-Review.md`, one of the owner's unstaged
+  deletions; the file is in the committed tree. The other checks passed, `deps`, `coverage-inventory` and `tree` among
+  them.
 
 **Evidence kinds.** Native Windows: the runs above. Simulated: darwin skip-rule matching was judged on Windows. Source
 inspection: skip-rule history, real-engine reachability. Native macOS: none.

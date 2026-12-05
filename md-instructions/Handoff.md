@@ -14,7 +14,8 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
     pushed Start/Pause/Cancel off the smallest window). No installation test retired.
   - **Verification:** gate focused (32 setup features) `2026-12-05_145837_focused_f63c` FAIL (that defect),
     `2026-12-05_151204_focused_3441` PASS; whole retained suite 15,100 passed, 630 skipped, 0 failed, 2 real-window arms
-    deselected. Full gate NOT RUN.
+    deselected. Full gate NOT RUN. Quick on `85ab145`: `2026-12-05_162322_quick_b51a` FAIL, `doc-links` only (a link to an
+    owner-deleted file that is still committed).
   - **Owner:** D-90-5 (the `AGENTS.md` sentence) and D-90-6 (the sealed e12e test) are pending.
   - **Next action:** STOP for review (plan §16.28).
 - **v0.9.0 P02-C (current-version setup and targeted repair) DONE — 2026-12-05, Claude Code on HOME-PC, branch
