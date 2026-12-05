@@ -31,6 +31,15 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P02-B-R2 native macOS qualification (2026-12-05).** Decisions: 2026-12-05 "v0.9.0 P02-B-R2 native macOS
+qualification".
+
+**Fixed**
+- A damaged record of the app's environment (a value of an unexpected kind in it, or one nested far too deeply) is
+  refused with the usual message instead of stopping the start with an error.
+- The app never makes its runtime-data folder, nor writes its environment record, through a folder that is a link to
+  somewhere else.
+
 **P02-B-R2 — environment ownership, recovery and launcher correction (2026-12-05).** Decisions: 2026-12-05 "v0.9.0
 P02-B-R2 environment ownership record".
 

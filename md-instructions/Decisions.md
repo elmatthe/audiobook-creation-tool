@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-05 — v0.9.0 P02-B-R2 native macOS qualification: a record field of another type or a record nested too deeply is a malformed record, never an exception; the record's folders are judged before each is made and again before the record is published (never through a link); APFS identity and the real uv transaction qualified natively
 - 2026-12-05 — v0.9.0 P02-B-R2 environment ownership record: `.venv` is this app's only when its ownership record names that very folder by directory identity (nothing about a folder is evidence; nothing existing is adopted); the replacement transaction is recorded first and keeps the previous environment until every proof passes; recovery acts only on recorded folders; both launchers run only the app's own exact managed Python; supersedes P02-B-R1's file-evidence ownership rule.
 - 2026-12-04 — v0.9.0 P02-B-R1 installation ownership: `.venv` is this app's only when this copy's pinned uv built it on this copy's exact managed Python (uv's line alone is not); an aside is restored only when it is provably this app's; the Windows launcher judges `.venv` on the app's own Python before running anything in it (macOS open); supersedes P02-B's "uv's own line" as ownership evidence.
 - 2026-12-04 — v0.9.0 FIX-MP3-01 MP3 timing: the audio, its headers and the timestamp sheets were right; a combined MP3's Xing seek table is coarse; duration validation is one MPEG frame, never a proportion (supersedes the 2 % MP3 Tool allowances).
@@ -140,6 +141,32 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
 
+## 2026-12-05 — v0.9.0 P02-B-R2 native macOS qualification: a record field of another type or a record nested too deeply is a malformed record, never an exception; the record's folders are judged before each is made and again before it is published
+
+**Review findings.** The independent review of P02-B-R2 (QUALIFIED PASS) held final P02-B acceptance for native macOS
+and named two narrow ownership-record findings: `_record_problem` used the pending `operation` as a dictionary key (an
+array or object raised `TypeError`), and `_write_record` made `runtime-data/` with `mkdir(parents=True)` before its link
+checks. Both were reproduced red first on `3306d13`; the field audit found one more directly reachable exception of the
+same class, the JSON reader's `RecursionError` for a deeply nested record within the size limit.
+
+**Decision.** A record whose pending operation is not text is "malformed" before any lookup, and an unreadable record
+includes one nested beyond the reader (`RecursionError`); both refuse as every untrusted record does. The writer judges
+`files/` and `runtime-data/` before making each (one `os.mkdir` at a time, never `parents=True`), judges all three places
+again just before the one rename that publishes the record, and never deletes its temporary file through a link (a file
+left behind a folder swapped for a link stays where it is). No second transaction framework; the record's format is
+unchanged.
+
+**Native qualification.** On HOME-MacOS (APFS, pinned CPython 3.12.15 and uv 0.13.10) the directory identity, the real
+uv transaction (first run, replacement, failed replacement, crash and idempotent recovery), interpreter eligibility,
+the `.command` and the Finder launch were qualified natively; results in plan §16.21. HOME-PC's tests had three native
+portability defects (Windows interpreter bytes, a stand-in without uv's `BUILD` stamp, a lock-folder test skipped on
+macOS); they were corrected in the tests only.
+
+**Open.** The macOS skip rule for the one Windows-only open-handle test (owner); the Windows real uv transaction; the
+canonical checkouts' unrecorded `.venv` (owner, with D-90-3).
+
+Signed: owner (the P02-B-R2 native macOS assignment), recorded by Claude Code.
+
 ## 2026-12-05 — v0.9.0 P02-B-R2 environment ownership record: one external record names, by directory identity, the base environment this copy made and any replacement in progress; nothing about a folder is ownership; the previous environment stays until every proof passes; both launchers run only the app's own exact managed Python (owner assignment; recorded by Claude Code)
 
 **Review finding.** The Codex Astra investigation of P02-B-R1 (relayed by the owner's P02-B-R2 assignment) confirmed eleven
@@ -200,7 +227,7 @@ app is exercised from a fresh copy). A process killed in the instant between res
 leaves an empty `.venv.candidate-<token>` that is never used or deleted. An installation on a FAT or exFAT drive (Windows)
 can no longer make its environment.
 
-**Open.** Native macOS: NOT RUN (the link-chain tests skip on Windows; the `.command` and `bootstrap_host_macos.sh`
+**Open.** Native macOS: NOT RUN here (qualified since: the native macOS entry above; the link-chain tests skip on Windows; the `.command` and `bootstrap_host_macos.sh`
 changes are checked by `bash -n` and text tests only). P02-C keeps the optional-engine foreign-folder policy, the
 unreachable `foreign-python`/`interpreter-mismatch` branches and `engine_env`'s `built_by_uv`. P06-D carries the M4B
 Converter's 3 % drift guard (`m4b_execution.DRIFT_TOLERANCE`), unchanged.

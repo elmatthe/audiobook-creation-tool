@@ -123,7 +123,8 @@ files/
   ownership is positive evidence only** (`bootstrap.ownership_problem`), judged before any interpreter in it runs. **Since
   P02-B-R2 that evidence is one external record**, `files/runtime-data/base-environment.json`: this installation folder,
   `.venv`'s directory identity (file id and birth time), its interpreter file's identity (Windows) and any pending
-  create/replace/discard, by identity; written atomically, read strictly, fail closed. Nothing about a folder counts (not
+  create/replace/discard, by identity; written atomically and never through a link, read strictly, fail closed (identity and
+  the real uv transaction qualified natively on APFS, 2026-12-05). Nothing about a folder counts (not
   `pyvenv.cfg`, uv or Python versions, a receipt, an empty folder, a running interpreter, imports), nothing existing is ever
   adopted (the canonical development checkout's own `.venv` included, so the app launched from that checkout refuses it),
   and a record naming another folder means a moved or copied installation; each is refused with the fresh-install advice.

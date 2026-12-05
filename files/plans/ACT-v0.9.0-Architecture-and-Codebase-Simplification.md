@@ -1715,10 +1715,106 @@ Decisions: 2026-12-05 "v0.9.0 P02-B-R2 environment ownership record".
 - **Verification (bounded; no full gate, as assigned).** Tests: section P of `test_venv_recovery.py` and new launcher tests; 77 required ids added to `coverage.json` and 4 renamed (no dead id from this work; the 20 older dead ids in historical sections are untouched); the affected modules read the record through `files/tests/ownership_support.py`. Red-before, the new and changed ids against `d55ac46`'s production files (every byte restored): 13 fail on assertions (launchers, stage 0, contracts), 67 cannot start because the old module lacks the interfaces they drive (not counted as behavioural red), 1 passes on both (the control: a folder name with spaces and parentheses launches), 5 macOS-only skip. Behavioural reproduction through what both versions share: findings A-F and I-K reproduce on `d55ac46` (10 of 10) and none with P02-B-R2; G and H are the launcher tests above. Mutants (control 419 passed): 12 of 12 caught. Crash points: both sides of all 10 repair and 4 first-run changes settle once by the record (the previous environment back before the commit record, the proved new one from it on; nothing left over but the disclosed empty reservation). `inventory.py check` 0 problems, 269 features; source boundary, deletion allowlist, layout canary, macOS skip rules and coverage tests pass. Direct pytest on the code tree (62 setup modules): 3,535 tests, 3,313 passed, 222 skipped (platform and fixture reasons within policy), 0 failed, counted from JUnit (one later guard fix in `test_launch_self_heal.py` passed on its own and in the gate). Gate focused on `4d7970f` (`ACT.SETUP.VENV-HEALTH`, `-VENV-REPAIR`, `-LAUNCH`, `-DEPENDENCY-LOCK`): PASS, 884 passed, 46 skipped within policy, all 309 requested items executed, tree unchanged (`2026-12-05_002646_focused_8493`). Performance, offline: importing bootstrap 78.6 ms before vs 78.5 ms after (medians of 15, interleaved); the decision's new checks 0.9 ms (`execution_problem`) and 1.4 ms (`assess_venv_health` without its probe); the Windows launcher to its two bootstrap starts 65 -> 78 ms (+13 ms of cmd link checks; medians of 12, interleaved, stand-in bootstrap); 0 network events. Real checkout, read-only: `--venv-check` on the managed Python 5 times: exit 3 (unrecorded `.venv`), 0 network events, no record written, nothing changed outside the logs (66 ms in-process). Warm launch to the window: NOT MEASURED (it needs an environment this copy recorded: adopting the owner's or building a duplicate, both excluded). NOT RUN: full gate, native journeys, native macOS.
 - **Limits.** The canonical HOME-PC checkout's `.venv` has no record, so the app launched from that checkout is refused (owner decision, with D-90-3; never adopted). A process killed between reserving the new folder and recording it leaves an empty `.venv.candidate-<token>` (never used or deleted). Windows drives that cannot identify folders (FAT, exFAT) make or change no environment. Any reparse point on the way counts as a link (cloud-file placeholders not examined). A deleted or damaged record makes this copy refuse its own `.venv` (fail closed). Native macOS: NOT RUN (the 5 link-chain tests skip on Windows; the `.command` and macOS stage 0 were checked by `bash -n` and text tests). README's move/copy text is stale until release. Left for P02-C: the optional-engine foreign-folder policy, the unreachable `foreign-python`/`interpreter-mismatch` branches, `engine_env`'s `built_by_uv`.
 
-### 16.20 Next action — STOP for review
+### 16.20 Next action — STOP for review (native macOS qualification assigned and done: 16.21)
 
 STOP for the planning/review agent's review of P02-B-R2 (16.19), with FIX-MP3-01, P02-B and P02-B-R1 still awaiting it.
 P02-C, P02-D and P03 do not start until that review accepts them. When P02-C starts, 16.14's list applies, without the
 macOS `.command` item (done here) and without the uv pin change (now compatibility, 16.19), plus: the optional-engine
 foreign-folder policy, the unreachable `foreign-python`/`interpreter-mismatch` branches, `engine_env`'s `built_by_uv`, and
 how the canonical HOME-PC checkout's unrecorded `.venv` is to be handled (owner decision; never adopted by an agent).
+
+### 16.21 P02-B-R2 native macOS qualification (DONE 2026-12-05, HOME-MacOS, Claude Code)
+
+HOME-MacOS: macOS 27.0.1 (26A434), Apple Silicon (arm64, no Rosetta), APFS; the pinned CPython 3.12.15 (PBS 20261009) and
+uv 0.13.10. Commits `d2a733d` (the two review findings, their tests, `coverage.json`, the setup feature map) and `954c5c4`
+(test-only native portability), plus a documents commit. Decisions: 2026-12-05 "v0.9.0 P02-B-R2 native macOS
+qualification". Recommended: **QUALIFIED PASS** (the open items below).
+
+- **Review findings (both reproduced red first, fixed).** (A) `_record_problem` used `pending["operation"]` as a key, so
+  an array or object there raised `TypeError` out of `ownership_problem` instead of refusing; any operation that is not
+  text is now "malformed". The related fields were audited: every other field is type-checked before it is used; the one
+  other directly reachable exception was the JSON reader's `RecursionError` for a record nested about 30,000 deep (60 KB,
+  under the 64 KB limit), now "cannot be read". (B) `_write_record` ran `mkdir(parents=True)` before its link checks:
+  with `files/` a link and `runtime-data/` missing, `runtime-data/` was made inside the link's target before the refusal
+  (a sentinel folder showed it). Now `files/` and `runtime-data/` are judged before each is made, one at a time, all
+  three places are judged again just before the rename that publishes the record, and the temporary file is never
+  deleted through a link. 7 new required ids: 6 red on `3306d13` for the intended reasons (`TypeError` x2,
+  `RecursionError`, the folder made through the link, a record published through a folder swapped for a link mid-write,
+  the direct type test), 1 control (`runtime-data` itself a link) green on both.
+- **Native test portability (test-only; failures HOME-PC could not see).** Two `test_venv_recovery.py` assertions read
+  `Scripts/python.exe` bytes where macOS has uv's link (failed natively on `3306d13`; now compare the link or the bytes);
+  `test_release_packaging.py::test_packaged_macos_launcher_routes_bootstrap_exit_code` (2 ids) gave its stand-in managed
+  Python no uv `BUILD` stamp, so the R2 `.command` rightly sent it to repair (the stand-in now has the stamp);
+  `test_a_linked_lock_folder_refuses_the_repair_and_nothing_is_created_behind_it` (2 ids) skipped on macOS with no
+  darwin rule since P01-C and now runs there with a symbolic link. No assertion weakened; skip policy untouched.
+- **APFS directory identity (production code; fixtures in the ignored `files/dev-work/p2r2m`): 23 of 23.** Identity is
+  `[st_ino, int(st_birthtime * 1e9)]` (3.12 has no `st_birthtime_ns` on macOS; the float birth time has sub-microsecond
+  resolution and converts identically in every process); `st_dev` is compared with the installation folder's at use.
+  Two renames keep it; three independent processes agree; delete-and-recreate gives a new inode and birth time
+  (consecutive folders got increasing inodes: APFS does not reuse them); a link to the very recorded folder, an APFS
+  image mounted at `.venv` (`st_dev` 16777239 vs 16777233) and a `.venv` redirected to another volume are refused; the
+  identity survives an unmount and remount of an APFS volume, also read by a new process; copies by `cp -R`, `cp -c -R`
+  (APFS clone) and `ditto` and a moved installation are refused by the root binding (moved back: owned again); four
+  unknown folders are not owned and are untouched. Other file systems were not examined.
+- **Real uv lifecycle (a disposable copy, `files/dev-work/p2r2m/A (1), & b`, from `d2a733d`; removed afterwards).**
+  Real stage 0 from the verified local archives (2.2 s); the repair cache, FFmpeg and sentence data APFS-cloned from the
+  canonical checkout (no download, no new physical copy); every run in a deny-network sandbox; a 20 ms observer logged
+  every record version and folder identity. First-run setup (`bootstrap.py --headless`, 7.8 s): the reservation recorded
+  as pending `create`, published at `.venv`; `uv venv` and `uv sync` kept the reserved identity to the end; the record
+  committed by the production lifecycle. `.venv/bin/python` is uv's one absolute link to this copy's exact
+  `cpython-3.12.15-macos-aarch64-none/bin/python3.12` (not through uv's `cpython-3.12-...` minor link) and is accepted
+  (`samefile` with the app's Python); `--venv-check` 0, healthy. Genuine replacement (interpreter link removed; the
+  real `repair_venv`, consent pre-answered Yes): the previous environment kept at `.venv.replaced` under a pending
+  `replace` until packages, RECORD, imports and health passed (4.7 s), then the discard recorded before the rename and
+  deletion. Failed replacement (cache hidden; uv's fetch refused by the sandbox, "Operation not permitted"): candidate
+  removed, previous restored and recorded. Crash (SIGKILL of the repair's whole process group mid-sync, no uv left):
+  `--venv-check` 3 ("an earlier environment repair did not finish"); recovery removed the candidate and put the previous
+  back; a second recovery returned "" and changed nothing (folders, inodes and record identical). Healthy beside unknown
+  `.venv.replaced`, `.venv.discarded` and `.venv.candidate-*`: 0, all untouched. Copied (APFS clone) and moved copies:
+  exit 3 (moved or copied), nothing changed; moved back: 0. This is real-transaction qualification of the base
+  environment, not full application installation acceptance (no voice installs, no stage-0 download, no Tk consent).
+- **Interpreter eligibility (real bootstrap; inert sentinel targets that leave a marker if run).** Wrong target,
+  dangling target, linked `bin`, unrecorded (record moved away), byte-copied foreign `.venv`: `--launch-only` and
+  `--venv-check` 3, the sentinel never ran. The default entry (`bootstrap.py`, no arguments) with the wrong target opened
+  the first-run window (Begin Setup / Cancel) without running it; Cancel (a real click): exit 2, `.venv` unchanged.
+- **`.command` (the committed file under `/bin/bash`, inert recording shims, fixture paths with spaces, parentheses, a
+  comma and an ampersand): 24 of 24.** Healthy: only the pinned `python3.12 --launch-only`, then `close_terminal.py`;
+  3.12.14, 3.12.16 and 3.13.1 folders beside it never run; the pinned folder missing, its `BUILD` wrong or missing, its
+  `python3.12` not executable or of the wrong architecture (an x86_64 slice: 126 without Rosetta) go to stage 0 and the
+  repair route; a link at `files`, `runtime-data`, `uv/python`, the pinned folder, its `bin`, `python3.12` or `BUILD` is
+  refused with nothing run; `--launch-only` 3, 126 or 127 repairs, 1 or 2 keeps the window with "The app window did not
+  start"; a dangling `.venv/bin/python` still launches; no `.venv` runs first-time setup; stage 0's 2 and 3 give their
+  messages; no `scripts/` beside it (translocation) gives the help. `.venv/bin/python` and Pythons on PATH never ran.
+- **Finder/Terminal and performance (the real window; one recorded `.venv`; `open` of the `.command`, the LaunchServices
+  route of a double-click; interleaved with pre-R2 `d55ac46`'s launcher and scripts, 6 measured each after a warm-up).**
+  Time to the window: median R2 1,529 ms (1,487-1,569) vs pre-R2 1,510 ms (1,473-1,643), within run-to-run spread. Every
+  launch: the initiating Terminal window closed by itself (about 4.7 s), a pre-existing witness Terminal window stayed,
+  no termination prompt, the GUI detached (ppid 1, its own group, no tty) and alive, nothing abandoned. In process:
+  `ownership_record` 0.044 ms, `ownership_problem` 0.059 ms, `interpreter_problem` 0.203 ms, `execution_problem`
+  0.262 ms; `assess_venv_health` with its probe 232 ms. The healthy `--launch-only` (audit hook): the guardian, 2 `.venv`
+  interpreter probes (after the gate), 3 FFmpeg checks, the GUI; 0 socket connects; the GUI then 10 s with 0 DNS lookups
+  or connects. Observation, not R2's (unchanged since `9c727c7`): a bootstrap process spends about 1.1 s at exit in the
+  child-ownership shutdown (`--venv-check` 1.37 s wall, 0.29 s in `main`, pre-R2 the same), which delays the
+  `.command`'s return, not the window.
+- **Canonical HOME-MacOS checkout (read-only).** Its existing `.venv` has no record and is refused (`--venv-check` 3,
+  unrecorded), no record written, nothing changed but the log: the same owner decision as HOME-PC (with D-90-3).
+- **Gate** (focused: `ACT.SETUP.VENV-HEALTH`, `-VENV-REPAIR`, `-LAUNCH`, `-DEPENDENCY-LOCK`, `-MACOS-LAUNCH`; run with
+  the existing dev interpreter `files/dev-work/p9r48/c/.venv`, pinned 3.12.15 and pytest 9.1.1, as a test interpreter
+  only). On `d2a733d`: FAIL (`2026-12-05_095250_focused_8fea`: the 2 packaging failures and 3 unexpected skips above). On
+  `954c5c4`: pytest PASS, 1,162 passed, 44 skipped, all 326 requested items executed, tree unchanged; FAIL on `skips`
+  for one id, `test_venv_recovery.py::test_a_real_open_handle_in_the_previous_environment_keeps_it_whole_and_is_reported`
+  ("an open handle only blocks a rename on Windows"), genuinely Windows-only and named by no darwin rule since P01-C
+  (`2026-12-05_095652_focused_623a`); adding it to a darwin rule is the owner's. The 5 macOS link-chain ids ran and passed.
+  `inventory.py check` 0 problems (269 features); coverage, source-boundary and canary tests 68 passed.
+- **Not run:** full gate, full pytest, native journeys, voice installs, stage-0 downloads, a real quarantined download
+  (Gatekeeper; the translocation branch ran through the missing-`scripts/` case), the repair's Tk consent dialog on macOS
+  (unit tests only), a real restart (optional: `files/dev-work/p2r2m/tools/reboot_check.py`, fixture prepared; the APFS
+  remount exercised the on-disk mechanism). Still owed on Windows: a real uv-made environment through the transaction.
+
+### 16.22 Next action — STOP for review
+
+STOP for the planning/review agent's review of P02-B-R2 with its native macOS qualification (16.19, 16.21). P02-C, P02-D
+and P03 do not start until it is accepted. Final P02-B acceptance also needs: the owner's decision on the open-handle
+test's darwin skip rule (so a macOS focused gate over `ACT.SETUP.VENV-REPAIR` can pass); the Windows real uv transaction
+qualification (as 16.21 did natively on macOS); the owner's decision on the canonical checkouts' unrecorded `.venv` (with
+D-90-3; never an agent's adoption); optionally the restart check.
