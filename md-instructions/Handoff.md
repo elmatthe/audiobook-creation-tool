@@ -1534,7 +1534,9 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
   `test_macos_p1b_gate.py` 37 passed; `inventory.py check` 0 problems. Evidence kept (ignored, under 1 MB):
   `files/dev-work/r2w/evidence` (audit and proxy logs, setup log, gate output) and `files/dev-work/r2w/tools`. The copy
   was removed. One driver mistake ran the canonical checkout's stage 0 once: only
-  `files/temp/bootstrap/selected-python.txt` was rewritten.
+  `files/temp/bootstrap/selected-python.txt` was rewritten. Gate quick on the documents commit `cd84985`
+  (`2026-12-05_114341_quick_877f`) FAIL on `doc-links` only: links in Briefing and Changelog to two plan files that are
+  in HEAD and missing only because of the owner's unstaged deletions.
 - **v0.9.0 P02-B-R2 native macOS (HOME-MacOS, macOS 27.0.1 arm64 APFS, agent-run, not independent; disposable copy
   and fixtures only, offline, no download, nothing adopted; no full gate, as assigned).** Full results: plan §16.21.
   Gate focused (five setup features, dev interpreter `files/dev-work/p9r48/c/.venv`): `2026-12-05_095250_focused_8fea`
