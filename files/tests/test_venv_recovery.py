@@ -2904,16 +2904,15 @@ def test_a_denied_lock_refuses_the_repair_and_gives_back_what_it_took(env, monke
     assert lease_free(env.tmp) == all_lease_locks_free(env.tmp)
 
 
-@pytest.mark.skipif(not bootstrap.IS_WINDOWS, reason="junctions are a Windows mechanism")
 @pytest.mark.parametrize("which", ["setup", "omnivoice"])
 def test_a_linked_lock_folder_refuses_the_repair_and_nothing_is_created_behind_it(env, monkeypatch, which):
-    from test_runtime_support import make_junction
-
+    """A junction on Windows, a symbolic link on macOS (native macOS checkpoint: it ran on Windows only)."""
     keepsake, engine = _nested_parent(env, monkeypatch)
     elsewhere = env.tmp / "somebody-elses-folder"
     elsewhere.mkdir()
     folder = setup_lock_dir(env.tmp) if which == "setup" else omnivoice_lock_dir(env.tmp)
-    make_junction(folder, elsewhere)
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    _link_folder(folder, elsewhere)
     ok, message = bootstrap.repair_venv(_Log(), headless=True)
     assert ok is False and "link" in message and "Nothing was changed" in message
     _assert_nothing_changed(env, keepsake, engine)

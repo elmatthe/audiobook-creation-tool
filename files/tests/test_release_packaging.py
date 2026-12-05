@@ -863,6 +863,11 @@ def test_packaged_macos_launcher_routes_bootstrap_exit_code(
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(shim, encoding="utf-8", newline="\n")
         path.chmod(0o755)
+    # v0.9.0 P02-B-R2: the launcher runs only the pinned build, read from the BUILD stamp uv writes into its install
+    # (native macOS checkpoint: without it the stand-in was, rightly, routed to repair before --launch-only).
+    from shared import uv_runner
+
+    (root / managed).parent.parent.joinpath("BUILD").write_text(uv_runner.PYTHON_BUILD, encoding="utf-8")
     stage0 = root / "scripts" / "shared" / "bootstrap_host_macos.sh"
     stage0.write_text(
         '#!/bin/bash\nprintf "stage0 %s\\n" "$*" >> "$RC_CALLS"\n'
