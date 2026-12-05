@@ -25760,7 +25760,35 @@
           },
           {
             "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_record_that_cannot_be_trusted_refuses_everything_and_changes_nothing[nested-too-deeply]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_record_that_cannot_be_trusted_refuses_everything_and_changes_nothing[operation-an-array]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_record_that_cannot_be_trusted_refuses_everything_and_changes_nothing[operation-an-object]"
+          },
+          {
+            "kind": "behavior",
             "test": "files/tests/test_venv_recovery.py::test_a_record_reached_through_a_link_is_not_trusted"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_pending_operation_that_is_not_text_is_a_malformed_record_never_an_error"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_the_record_is_never_written_through_a_link_and_no_folder_is_made_through_one[above-a-missing-runtime-data]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_the_record_is_never_written_through_a_link_and_no_folder_is_made_through_one[runtime-data]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_record_folder_turned_into_a_link_while_it_is_written_is_not_published_through_it"
           },
           {
             "kind": "behavior",

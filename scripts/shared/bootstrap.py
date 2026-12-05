@@ -1192,6 +1192,8 @@ def _record_problem(data) -> str:
     if pending is not None:
         if not isinstance(pending, dict) or set(pending) != {"operation", *_PENDING_ROLES}:
             return "its pending operation is malformed"
+        if not isinstance(pending["operation"], str):
+            return "its pending operation is malformed"  # never used as a key: an array or object there is malformed
         shape = _PENDING_SHAPES.get(pending["operation"])
         if shape is None:
             return "its pending operation is unknown"
@@ -1211,12 +1213,21 @@ def _record_problem(data) -> str:
     return ""
 
 
+def _record_link(path: Path) -> Optional[Path]:
+    """The first of the record's two folders (``files``, ``runtime-data``) or the record itself that is a link, or None.
+    The installation folder above them is trusted, as everywhere (``venv_layout.unsafe_component``)."""
+    for part in (path.parent.parent, path.parent, path):
+        if venv_layout.is_link(part):
+            return part
+    return None
+
+
 def _read_record() -> tuple[Optional[dict], str]:
     """The record as written, or why it cannot be trusted; ``(None, "")`` when there is none."""
     path = Path(OWNERSHIP_FILE)
-    for part in (path, path.parent, path.parent.parent):
-        if venv_layout.is_link(part):
-            return None, f"{part} is a link"
+    linked = _record_link(path)
+    if linked is not None:
+        return None, f"{linked} is a link"
     try:
         if not os.path.lexists(path):
             return None, ""
@@ -1225,7 +1236,7 @@ def _read_record() -> tuple[Optional[dict], str]:
             return None, "it is not a small file"
         data = json.loads(path.read_bytes().decode("utf-8"), object_pairs_hook=_strict_pairs,
                           parse_constant=_refuse_constant)
-    except (OSError, ValueError, UnicodeDecodeError) as exc:
+    except (OSError, ValueError, UnicodeDecodeError, RecursionError) as exc:  # RecursionError: nested deeper than json reads
         return None, f"it cannot be read ({exc.__class__.__name__})"
     problem = _record_problem(data)
     return (None, problem) if problem else (data, "")
@@ -1249,13 +1260,24 @@ def ownership_record() -> tuple[Optional[dict], str]:
 
 def _write_record(environment: Optional[dict], pending: Optional[dict]) -> None:
     """Replace the record atomically: a new temporary file beside it, flushed, then one rename. Raises ``OSError``; on
-    any failure the previous record is still the one in place. Neither the file nor its folders may be links."""
+    any failure the previous record is still the one in place. Neither the file nor its folders may be links: each folder
+    is judged before it is made (one at a time, so none is ever made through a link) and all are judged again just
+    before the rename that publishes the record."""
     path = Path(OWNERSHIP_FILE)
     folder = path.parent
-    folder.mkdir(parents=True, exist_ok=True)
-    for part in (path, folder, folder.parent):
+    for part in (folder.parent, folder):
         if venv_layout.is_link(part):
             raise OSError(f"{part} is a link")
+        if not os.path.lexists(part):
+            try:
+                os.mkdir(part)
+            except FileExistsError:
+                pass
+        if venv_layout.is_link(part) or not part.is_dir():
+            raise OSError(f"{part} is a link or not a folder")
+    linked = _record_link(path)
+    if linked is not None:
+        raise OSError(f"{linked} is a link")
     data = {"schema": OWNERSHIP_SCHEMA, "role": OWNERSHIP_ROLE, "root": str(VENV_DIR.parent), "name": VENV_DIR.name,
             "environment": environment, "pending": pending, "written_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
     problem = _record_problem(data)
@@ -1267,9 +1289,13 @@ def _write_record(environment: Optional[dict], pending: Optional[dict]) -> None:
             json.dump(data, handle, indent=2)
             handle.flush()
             os.fsync(handle.fileno())
+        linked = _record_link(path)
+        if linked is not None:
+            raise OSError(f"{linked} became a link while the record was written; it was not published")
         os.replace(temporary, path)
     finally:
-        if os.path.lexists(temporary):
+        # nothing is deleted through a link: a temporary file left behind a folder swapped for one stays where it is
+        if _record_link(path) is None and os.path.lexists(temporary):
             try:
                 os.unlink(temporary)
             except OSError:

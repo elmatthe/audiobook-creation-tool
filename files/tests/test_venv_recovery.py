@@ -135,6 +135,12 @@ def _fake_interpreter(env) -> Path:
     return py
 
 
+def _interpreter_state(py: Path):
+    """What identifies the interpreter uv made at *py* on this host: Windows, the file's bytes; macOS, uv's link (its
+    target), never the bytes of this copy's own Python behind it (native macOS checkpoint: the bytes are the target's)."""
+    return os.readlink(py) if os.path.islink(py) else py.read_bytes()
+
+
 def _seed_interpreter(root: Path) -> Path:
     """Put an interpreter under ``root`` at the layout *this* platform uses.
 
@@ -1889,6 +1895,7 @@ def test_a_refused_aside_stops_the_replacement_before_anything_is_built(
         env, monkeypatch):
     """Scenario A, first-run ownership: the replace decision stands or nothing happens."""
     keepsake = _existing_venv(env)
+    interpreter = _interpreter_state(bootstrap.venv_python())
     _windows_rename_retry(monkeypatch)
     monkeypatch.setattr(bootstrap, "venv_is_valid", lambda: True)
     monkeypatch.setattr(bootstrap, "probe_venv", lambda py: _probe(tk=False))
@@ -1905,7 +1912,7 @@ def test_a_refused_aside_stops_the_replacement_before_anything_is_built(
 
     assert ok is False
     assert keepsake.read_text(encoding="utf-8") == "previous"
-    assert bootstrap.venv_python().read_bytes() == b"not a real interpreter"
+    assert _interpreter_state(bootstrap.venv_python()) == interpreter
     assert _no_aside_exists(env)
     assert "Could not set the existing environment aside" in log.text
     assert "venv ready" not in log.text
@@ -3323,7 +3330,8 @@ def test_a_rollback_still_removes_a_candidate_this_repair_made_before_uv_wrote_i
     assert bootstrap._create_validated_venv(["py", "-3.12"], _Log(), True) is False
 
     assert keepsake.read_text(encoding="utf-8") == "previous"
-    assert not (env.venv / "Scripts" / "python.exe").read_bytes() == b"half"
+    half = env.venv / "Scripts" / "python.exe"  # the previous environment has one only on Windows
+    assert not (os.path.lexists(half) and half.read_bytes() == b"half")
     assert _no_aside_exists(env)
 
 
@@ -3647,7 +3655,9 @@ def _valid_record() -> dict:
 
 
 _BROKEN_RECORDS = ["not-json", "duplicate-key", "not-a-number", "another-schema", "an-extra-field", "another-name",
-                   "pending-create-beside-an-environment", "one-folder-twice", "unknown-operation", "too-large", "a-folder"]
+                   "pending-create-beside-an-environment", "one-folder-twice", "unknown-operation", "too-large", "a-folder",
+                   # P02-B-R2 native macOS checkpoint: these raised (TypeError, RecursionError) instead of refusing
+                   "operation-an-array", "operation-an-object", "nested-too-deeply"]
 
 
 @pytest.mark.parametrize("broken", _BROKEN_RECORDS)
@@ -3672,6 +3682,12 @@ def test_a_record_that_cannot_be_trusted_refuses_everything_and_changes_nothing(
             "operation": "adopt", "previous": None, "candidate": None, "discard": None})),
         "too-large": json.dumps(dict(data, written_at="x" * (70 * 1024))),
         "a-folder": None,
+        "operation-an-array": json.dumps(dict(data, environment=None, pending={
+            "operation": ["create"], "previous": None, "candidate": entry, "discard": None})),
+        "operation-an-object": json.dumps(dict(data, environment=None, pending={
+            "operation": {"create": True}, "previous": None, "candidate": entry, "discard": None})),
+        # well under the size limit, deeper than the JSON reader recurses
+        "nested-too-deeply": "[" * 30000 + "]" * 30000,
     }[broken]
     if text is None:
         bootstrap.OWNERSHIP_FILE.unlink()
@@ -3707,6 +3723,86 @@ def test_a_record_reached_through_a_link_is_not_trusted(env, monkeypatch):
     with pytest.raises(OSError):
         bootstrap._write_record(None, None)
     assert bootstrap.assess_venv_health().reason == bootstrap.UNOWNED_ENVIRONMENT
+
+
+def test_a_pending_operation_that_is_not_text_is_a_malformed_record_never_an_error():
+    """The operation names a shape by text; an array, object, number, Boolean or null there is a malformed record
+    (refused like any other), not an exception from using it as a key."""
+    entry = {"id": [7, 8], "interpreter": None, "reserved": None}
+    base = {"schema": bootstrap.OWNERSHIP_SCHEMA, "role": bootstrap.OWNERSHIP_ROLE, "root": "r", "name": ".venv",
+            "environment": None, "written_at": "t"}
+    for operation in ([], ["create"], {}, {"create": True}, 1, True, None):
+        pending = {"operation": operation, "previous": None, "candidate": entry, "discard": None}
+        assert bootstrap._record_problem(dict(base, pending=pending)) == "its pending operation is malformed", operation
+    pending = {"operation": "create", "previous": None, "candidate": entry, "discard": None}
+    assert bootstrap._record_problem(dict(base, pending=pending)) == ""  # the control: text still names its shape
+
+
+def _link_folder(link: Path, target: Path) -> None:
+    if bootstrap.IS_WINDOWS:
+        from test_runtime_support import make_junction
+
+        make_junction(link, target)
+    else:
+        os.symlink(target, link, target_is_directory=True)
+
+
+@pytest.mark.parametrize("linked", ["above-a-missing-runtime-data", "runtime-data"])
+def test_the_record_is_never_written_through_a_link_and_no_folder_is_made_through_one(env, linked):
+    """The record's folders are judged before any is made: a linked folder above a missing ``runtime-data`` must not
+    get one made inside the link's target before the refusal (an isolated sentinel shows nothing was added there)."""
+    record = bootstrap.OWNERSHIP_FILE
+    above = record.parent.parent
+    elsewhere = env.tmp / "someone-elses-folder"
+    elsewhere.mkdir()
+    (elsewhere / "sentinel.bin").write_bytes(_SENTINEL)
+    if os.path.lexists(above):
+        shutil.rmtree(above)
+    if linked == "runtime-data":
+        above.mkdir(parents=True)
+        _link_folder(record.parent, elsewhere)
+    else:
+        above.parent.mkdir(parents=True, exist_ok=True)
+        _link_folder(above, elsewhere)
+    before = _tree(elsewhere)
+
+    with pytest.raises(OSError):
+        bootstrap._write_record(None, None)
+
+    assert _tree(elsewhere) == before and sorted(p.name for p in elsewhere.iterdir()) == ["sentinel.bin"]
+
+
+def test_a_record_folder_turned_into_a_link_while_it_is_written_is_not_published_through_it(env, monkeypatch):
+    """Judged again just before the one rename that publishes it: a folder replaced by a link after the temporary file
+    was written gets no record through the link (its target is a sentinel copy of the real folder)."""
+    record = bootstrap.OWNERSHIP_FILE
+    above = record.parent.parent
+    bootstrap._write_record(None, None)  # the folders exist; a first record is in place
+    original = record.read_bytes()
+    elsewhere, moved = env.tmp / "someone-elses-copy", env.tmp / "the-real-folder-moved"
+    real_fsync, swapped = os.fsync, {}
+
+    def swap_after_flush(fd):
+        real_fsync(fd)
+        shutil.copytree(above, elsewhere, symlinks=True)  # the temporary file too: a publish through the link could work
+        (elsewhere / "sentinel.bin").write_bytes(_SENTINEL)
+        os.replace(above, moved)
+        _link_folder(above, elsewhere)
+        swapped["tree"] = _tree(elsewhere)
+
+    monkeypatch.setattr(bootstrap.os, "fsync", swap_after_flush)
+    with pytest.raises(OSError):
+        bootstrap._write_record(_entry_for_test(), None)
+    monkeypatch.setattr(bootstrap.os, "fsync", real_fsync)
+
+    assert swapped, "the folder was never swapped: the write did not reach its flush"
+    assert (elsewhere / record.parent.name / record.name).read_bytes() == original  # not replaced through the link
+    assert _tree(elsewhere) == swapped["tree"]  # nothing written, renamed or deleted through the link
+    assert (moved / record.parent.name / record.name).read_bytes() == original
+
+
+def _entry_for_test() -> dict:
+    return {"id": [11, 12], "interpreter": None, "reserved": None}
 
 
 def test_no_record_at_all_is_no_ownership_and_nothing_is_adopted(env, monkeypatch):
