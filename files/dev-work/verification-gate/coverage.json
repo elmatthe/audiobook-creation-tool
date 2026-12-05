@@ -24065,7 +24065,8 @@
         "launch_gui starts scripts/launcher.py on the venv's python.exe (never pythonw.exe) with CREATE_NO_WINDOW alone on Windows, with its output captured in files/runtime-data/logs/launch_<date>.log, without leaking the hand-off marker into the window, and reports failure if the child exits non-zero inside a 1.5 s grace window",
         "v0.9.0 P02-A: a leftover pre-v0.6.7 application folder (scripts/Universal) is no longer looked for or reported (the ACT_STARTUP_NOTICE hand-over is retired); a launch neither reports nor touches it, and it is never deleted",
         "The repair window's live log follows new lines while its reader is at the bottom, keeps a reader who scrolled up in place and follows again once back at the bottom",
-        "v0.8.2 Phase 8: a log folder that cannot be made or a launch log that cannot be opened never stops the launch (the window is started and says why it cannot run); a failed start then names the launch log only when that file exists"
+        "v0.8.2 Phase 8: a log folder that cannot be made or a launch log that cannot be opened never stops the launch (the window is started and says why it cannot run); a failed start then names the launch log only when that file exists",
+        "On Windows the launcher runs --venv-check on the app's own Python (stage 0's, in files/runtime-data/uv/python), never on .venv's interpreter, and goes to the repair path without it, so nothing in .venv runs before bootstrap has judged from its files that this app built it (v0.9.0 P02-B-R1). The macOS launcher still starts --launch-only on .venv's interpreter (an open, recorded gap)."
       ],
       "selection": [
         "files/tests/test_launch_self_heal.py",
@@ -24176,6 +24177,18 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_launch_crash_detection.py::test_a_log_folder_that_cannot_be_made_is_no_crash_of_the_launch_and_no_missing_log_is_named"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_the_windows_launcher_judges_the_environment_on_the_app_s_own_python"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_environment_bootstrap_refuses_is_never_run_by_the_launcher"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_without_the_app_s_own_python_the_launcher_repairs_and_runs_nothing_in_venv"
           }
         ]
       },
@@ -24819,7 +24832,8 @@
             "ownership_problem",
             "UNOWNED_ENVIRONMENT",
             "UNOWNED_ENVIRONMENT_DETAIL",
-            "UNPROVEN_ENVIRONMENT_DETAIL"
+            "UNPROVEN_ENVIRONMENT_DETAIL",
+            "_cfg_values"
           ]
         },
         {
@@ -24840,7 +24854,8 @@
         "v0.9.0 P02-A: an environment this app's uv did not build (its pyvenv.cfg has no uv line: pip or venv made it -- v0.8.1 and earlier, or someone else) is unowned: it is never run, synced, set aside, replaced or deleted, and its repair is refused with the advice to install this version in a new, empty folder. v0.9.0 P02-B: ownership is positive evidence only, judged from its files before its interpreter is ever run -- a .venv with no readable pyvenv.cfg, or that is (or whose pyvenv.cfg is) a link, is unproven and refused the same way, with the advice to delete it if it holds nothing needed; an empty folder holds nothing to lose. One uv built on anything but this copy's exact managed CPython is repairable and rebuilt through the set-aside transaction, never synced where it stands",
         "An out-of-range Python or broken Tk is repairable only when a better base Python exists; otherwise the environment launches degraded (exit 0)",
         "No display is reported as degraded, never as a broken environment, so it cannot trigger a rebuild loop",
-        "A healthy assessment costs one subprocess and never installs anything"
+        "A healthy assessment costs one subprocess and never installs anything",
+        "An environment is this app's own only when its pyvenv.cfg (no link, in a folder that is no link) shows this copy's pinned uv built it on this copy's managed Python: exactly one uv line with the pinned version and one home line naming that interpreter. uv's line alone (another program's or another copy's environment, a copied or malformed marker) is not ownership: it is never run, synced in place, set aside or deleted (v0.9.0 P02-B-R1)."
       ],
       "selection": [
         "files/tests/test_tk_proof.py",
@@ -24866,7 +24881,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_venv_integrity.py::test_a_copy_running_on_the_originals_python_is_repaired_not_launched"
+            "test": "files/tests/test_venv_integrity.py::test_a_copy_running_on_the_originals_python_is_refused_never_run_or_replaced"
           },
           {
             "kind": "behavior",
@@ -24930,7 +24945,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_venv_integrity.py::test_a_uv_environment_on_another_interpreter_is_rebuilt"
+            "test": "files/tests/test_venv_integrity.py::test_a_uv_environment_on_another_interpreter_is_refused_never_run_or_synced"
           },
           {
             "kind": "behavior",
@@ -24939,6 +24954,34 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_uv_provisioning.py::test_an_environment_on_the_exact_managed_folder_passes_and_nothing_else_does[win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_uv_provenance_alone_is_not_this_app_s_ownership[foreign-uv]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_uv_provenance_alone_is_not_this_app_s_ownership[another-copy]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_uv_provenance_alone_is_not_this_app_s_ownership[uv-without-version]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_uv_provenance_alone_is_not_this_app_s_ownership[other-uv-version]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_uv_provenance_alone_is_not_this_app_s_ownership[marker-only]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_uv_provenance_alone_is_not_this_app_s_ownership[two-homes]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_this_copy_s_own_environment_and_a_half_deleted_one_are_still_owned"
           }
         ]
       },
@@ -24986,7 +25029,9 @@
             "UNPROVEN_ENVIRONMENT_DETAIL",
             "_delete_environment",
             "DOWNLOAD_DECLINED",
-            "REPAIR_DOWNLOAD_WHY"
+            "REPAIR_DOWNLOAD_WHY",
+            "_cfg_values",
+            "download_was_declined"
           ]
         },
         {
@@ -25013,7 +25058,8 @@
         "v0.9.0 P02-B (the P02-A review's unknown-folder finding): ownership is positive evidence only -- a .venv that is no link whose pyvenv.cfg (no link either) carries uv's own line, or an empty folder. Anything else at .venv (no readable pyvenv.cfg, a link) is never run to judge it, set aside, replaced or deleted by a repair or first-run setup; recovery never deletes an unproven .venv to restore an aside, never discards an unproven aside, and never deletes an unproven .venv.discarded; within one transaction the candidate it made is its own and is rolled back as before; every deletion removes pyvenv.cfg last, so what a deletion cut short leaves stays provable and is finished later",
         "uv never syncs an environment it could recreate (and so delete what it holds): anything else is rebuilt through the set-aside transaction, which carries nothing and is refused for an environment holding anything under engines/ or one this app's uv did not build",
         "v0.8.2 Phase 5A: the independent engine environments beside .venv (.venv-engines: Kokoro, OmniVoice; an earlier version's Chatterbox Turbo environment is never used or touched since v0.9.0 P01-D) are outside every repair and are never touched by it; an optional install and a repair of the app's environment still refuse each other, whichever starts first (the install holds setup.lock, which the repair's lease takes first).",
-        "v0.9.0 P02-A: nothing is moved out of an environment before a repair or an update (the v0.8.2 move of Kokoro, and until P01-D of Chatterbox Turbo, out of a v0.8.1 pip-built base is retired with every cross-version migration); such a base is unowned and its repair is refused (ACT.SETUP.VENV-HEALTH)"
+        "v0.9.0 P02-A: nothing is moved out of an environment before a repair or an update (the v0.8.2 move of Kokoro, and until P01-D of Chatterbox Turbo, out of a v0.8.1 pip-built base is retired with every cross-version migration); such a base is unowned and its repair is refused (ACT.SETUP.VENV-HEALTH)",
+        "Recovery restores an interrupted repair's aside only when it is this app's own environment and no link; an unknown aside is never restored, discarded or run and decides nothing about .venv; a rollback never deletes through a link, and no environment is ever deleted through one. A No to a repair's download question says what recovery had already completed of an earlier repair instead of claiming nothing changed (v0.9.0 P02-B-R1)."
       ],
       "selection": [
         "files/tests/test_omnivoice_layout.py",
@@ -25378,6 +25424,170 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_uv_provisioning.py::test_a_repair_never_replaces_an_environment_it_cannot_own[engines-is-a-file]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_repair_never_replaces_a_uv_environment_this_copy_did_not_build[foreign-uv]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_repair_never_replaces_a_uv_environment_this_copy_did_not_build[another-copy]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_repair_never_replaces_a_uv_environment_this_copy_did_not_build[uv-without-version]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_repair_never_replaces_a_uv_environment_this_copy_did_not_build[other-uv-version]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_repair_never_replaces_a_uv_environment_this_copy_did_not_build[marker-only]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_repair_never_replaces_a_uv_environment_this_copy_did_not_build[two-homes]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_first_run_setup_never_replaces_a_uv_environment_this_copy_did_not_build[foreign-uv]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_first_run_setup_never_replaces_a_uv_environment_this_copy_did_not_build[another-copy]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_first_run_setup_never_replaces_a_uv_environment_this_copy_did_not_build[uv-without-version]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_first_run_setup_never_replaces_a_uv_environment_this_copy_did_not_build[other-uv-version]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_first_run_setup_never_replaces_a_uv_environment_this_copy_did_not_build[marker-only]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_first_run_setup_never_replaces_a_uv_environment_this_copy_did_not_build[two-homes]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_recovery_never_restores_an_aside_this_app_cannot_show_it_made[no-cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_recovery_never_restores_an_aside_this_app_cannot_show_it_made[no-cfg-with-interpreter]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_recovery_never_restores_an_aside_this_app_cannot_show_it_made[unreadable-cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_recovery_never_restores_an_aside_this_app_cannot_show_it_made[foreign-uv]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_recovery_never_restores_an_aside_this_app_cannot_show_it_made[another-copy]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_recovery_never_restores_an_aside_this_app_cannot_show_it_made[uv-without-version]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_recovery_never_restores_an_aside_this_app_cannot_show_it_made[other-uv-version]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_recovery_never_restores_an_aside_this_app_cannot_show_it_made[marker-only]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_recovery_never_restores_an_aside_this_app_cannot_show_it_made[two-homes]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_recovery_never_deletes_this_app_s_environment_to_restore_an_unknown_aside[no-cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_recovery_never_deletes_this_app_s_environment_to_restore_an_unknown_aside[no-cfg-with-interpreter]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_recovery_never_deletes_this_app_s_environment_to_restore_an_unknown_aside[unreadable-cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_recovery_never_deletes_this_app_s_environment_to_restore_an_unknown_aside[foreign-uv]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_recovery_never_deletes_this_app_s_environment_to_restore_an_unknown_aside[another-copy]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_recovery_never_deletes_this_app_s_environment_to_restore_an_unknown_aside[uv-without-version]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_recovery_never_deletes_this_app_s_environment_to_restore_an_unknown_aside[other-uv-version]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_recovery_never_deletes_this_app_s_environment_to_restore_an_unknown_aside[marker-only]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_recovery_never_deletes_this_app_s_environment_to_restore_an_unknown_aside[two-homes]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_genuine_interrupted_repair_is_still_put_back_and_says_so"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_rollback_never_deletes_through_a_candidate_that_became_a_link"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_rollback_never_moves_an_aside_this_app_cannot_show_it_made_into_venv[no-cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_rollback_never_moves_an_aside_this_app_cannot_show_it_made_into_venv[foreign-uv]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_rollback_never_moves_an_aside_this_app_cannot_show_it_made_into_venv[marker-only]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_unknown_aside_never_has_the_app_s_environment_run_or_judged_for_it[no-cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_unknown_aside_never_has_the_app_s_environment_run_or_judged_for_it[foreign-uv]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_aside_that_is_a_link_is_never_restored_and_never_followed"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_deleting_an_environment_never_goes_through_a_link"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_declined_repair_never_claims_nothing_changed_after_recovery_finished_earlier_work"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_declined_repair_with_nothing_to_finish_still_says_nothing_was_changed"
           }
         ]
       },
@@ -25660,6 +25870,14 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_dependency_locks.py::test_the_retired_frozen_lists_and_their_tools_are_gone"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_uv_provenance_alone_is_not_this_app_s_ownership[foreign-uv]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_uv_provenance_alone_is_not_this_app_s_ownership[other-uv-version]"
           }
         ]
       },

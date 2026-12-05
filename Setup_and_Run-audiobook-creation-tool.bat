@@ -39,10 +39,20 @@ REM  hands itself to a hidden-console process and returns at once (see
 REM  hand_off_launch_only in bootstrap.py), so this window closes right away and
 REM  the app starts with no console, as before. It exits non-zero only when that
 REM  hidden process could not even be started, and then says so below.
+REM
+REM  The check runs on the app's OWN Python (the one stage 0 below installs and
+REM  proves, in files\runtime-data\uv\python), never on .venv's interpreter:
+REM  bootstrap first judges from .venv's files whether this copy of the app built
+REM  it, and nothing in an environment nobody can vouch for is run to find out
+REM  whether to trust it (v0.9.0 P02-B-R1). Without that Python: repair, which
+REM  starts with stage 0.
 REM ---------------------------------------------------------------------------
 if not exist ".venv\Scripts\python.exe" goto firstrun
 
-".venv\Scripts\python.exe" "%BOOTSTRAP%" --venv-check >nul 2>nul
+set "APP_PY="
+for /d %%D in ("files\runtime-data\uv\python\cpython-*-windows-x86_64-none") do if exist "%%D\python.exe" set "APP_PY=%%D\python.exe"
+if not defined APP_PY goto needsrepair
+"%APP_PY%" "%BOOTSTRAP%" --venv-check >nul 2>nul
 if errorlevel 1 goto needsrepair
 
 ".venv\Scripts\python.exe" "%BOOTSTRAP%" --launch-only

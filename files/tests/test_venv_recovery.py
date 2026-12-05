@@ -597,8 +597,13 @@ def test_the_proof_window_is_still_one_named_constant():
 # --------------------------------------------------------------------------- #
 # F. The launchers, run for real in a sandbox
 # --------------------------------------------------------------------------- #
+#: Where stage 0 keeps the app's own Python (v0.9.0 P02-B-R1: the launcher runs ``--venv-check`` on it, never on
+#: ``.venv``'s interpreter). The sandbox's stand-in is a venv launcher copied to that folder's root.
+_MANAGED_STAND_IN = Path("files") / "runtime-data" / "uv" / "python" / "cpython-3.12.15-windows-x86_64-none"
+
+
 def _sandbox(tmp_path: Path, *, exit_code: int | None, runnable: bool = True,
-             venv_present: bool = True, launch_exit_code: int | None = None) -> Path:
+             venv_present: bool = True, launch_exit_code: int | None = None, managed: bool = True) -> Path:
     """A copy of the real launcher beside a stub bootstrap that answers as told.
 
     ``exit_code`` is what the stub returns for ``--venv-check`` (and everything else); ``launch_exit_code``, when
@@ -620,14 +625,27 @@ def _sandbox(tmp_path: Path, *, exit_code: int | None, runnable: bool = True,
     # here would find nothing and fail these tests (as Smart App Control makes it fail on a real machine).
     if venv_present:
         (root / ".venv" / "Scripts" / "pythonw.exe").unlink(missing_ok=True)
+    if managed:
+        home = root / _MANAGED_STAND_IN
+        subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(home)], capture_output=True, check=True)
+        shutil.copy2(home / "Scripts" / "python.exe", home / "python.exe")
     base = exit_code if exit_code is not None else 0
     launch = launch_exit_code if launch_exit_code is not None else base
     stub = root / "scripts" / "shared" / "bootstrap.py"
+    # --venv-check stands in for assess_venv_health: like the real one it probes .venv's interpreter (only that probe
+    # runs it) and asks for a repair when it cannot run. Every start records which interpreter ran bootstrap.
     stub.write_text(
-        "import sys, pathlib\n"
-        "log = pathlib.Path(__file__).resolve().parents[2] / 'calls.log'\n"
-        "with log.open('a', encoding='utf-8') as fh:\n"
+        "import subprocess, sys, pathlib\n"
+        "root = pathlib.Path(__file__).resolve().parents[2]\n"
+        "with (root / 'calls.log').open('a', encoding='utf-8') as fh:\n"
         "    fh.write(' '.join(sys.argv[1:]) + '\\n')\n"
+        "with (root / 'interpreters.log').open('a', encoding='utf-8') as fh:\n"
+        "    fh.write(sys.argv[1:][-1] + ' ' + sys.executable + '\\n')\n"
+        "if '--venv-check' in sys.argv:\n"
+        "    try:\n"
+        "        subprocess.run([str(root / '.venv' / 'Scripts' / 'python.exe'), '-c', 'pass'], check=True)\n"
+        "    except (OSError, subprocess.CalledProcessError):\n"
+        f"        sys.exit({bootstrap.EXIT_VENV_REPAIR_REQUIRED})\n"
         f"sys.exit({launch} if '--launch-only' in sys.argv else {base})\n",
         encoding="utf-8")
     # v0.8.2 Phase 4 (D-6): a launcher never falls back to a Python found on PATH any more, so the sandbox carries a
@@ -643,6 +661,13 @@ def _sandbox(tmp_path: Path, *, exit_code: int | None, runnable: bool = True,
 def _calls(root: Path) -> list[str]:
     log = root / "calls.log"
     return log.read_text(encoding="utf-8").split("\n") if log.exists() else []
+
+
+def _interpreters(root: Path) -> list[tuple[str, Path]]:
+    """``(last argument, interpreter that ran bootstrap)`` for every bootstrap start in the sandbox."""
+    log = root / "interpreters.log"
+    lines = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+    return [(line.split(" ", 1)[0], Path(line.split(" ", 1)[1])) for line in lines]
 
 
 @WINDOWS_ONLY
@@ -710,7 +735,8 @@ def test_an_environment_bootstrap_calls_unhealthy_is_repaired(tmp_path):
 
 @WINDOWS_ONLY
 def test_an_interpreter_that_cannot_run_at_all_is_repaired(tmp_path):
-    """Bootstrap cannot report this: it never gets to start."""
+    """Since v0.9.0 P02-B-R1 bootstrap judges it on the app's own Python, so it does get to start, and its probe of
+    ``.venv``'s interpreter (the stub's stand-in for assess_venv_health) is what finds that it cannot run."""
     root = _sandbox(tmp_path, exit_code=0, runnable=False)
 
     r = subprocess.run(["cmd", "/c", str(root / BAT.name)], cwd=root,
@@ -731,6 +757,45 @@ def test_a_missing_environment_still_runs_first_time_setup(tmp_path):
     calls = _calls(root)
     assert not any("--venv-check" in c for c in calls)
     assert not any("--repair-venv" in c for c in calls)
+
+
+@WINDOWS_ONLY
+def test_the_windows_launcher_judges_the_environment_on_the_app_s_own_python(tmp_path):
+    """v0.9.0 P02-B-R1: nothing in ``.venv`` runs before bootstrap has judged, from its files, that this app built it."""
+    root = _sandbox(tmp_path, exit_code=0)
+
+    r = subprocess.run(["cmd", "/c", str(root / BAT.name)], cwd=root, capture_output=True, text=True, timeout=120)
+
+    assert r.returncode == 0, r.stdout + r.stderr
+    starts = _interpreters(root)
+    assert [step for step, _ in starts] == ["--venv-check", "--launch-only"]
+    assert starts[0][1].parent == root / _MANAGED_STAND_IN, "the check ran on .venv's interpreter"
+    assert starts[1][1] == root / ".venv" / "Scripts" / "python.exe"
+
+
+@WINDOWS_ONLY
+def test_an_environment_bootstrap_refuses_is_never_run_by_the_launcher(tmp_path):
+    """An environment the check refuses (an unowned one answers 3) goes to the repair path; its interpreter never runs
+    bootstrap. (The stand-in check probes it, as assess_venv_health does only for an environment it has judged owned.)"""
+    root = _sandbox(tmp_path, exit_code=bootstrap.EXIT_VENV_REPAIR_REQUIRED)
+
+    subprocess.run(["cmd", "/c", str(root / BAT.name)], cwd=root, capture_output=True, text=True, timeout=180)
+
+    starts = _interpreters(root)
+    assert starts and starts[0][0] == "--venv-check"
+    assert not any(exe == root / ".venv" / "Scripts" / "python.exe" for _, exe in starts)
+    assert any(step == "--repair-venv" for step, _ in starts)
+
+
+@WINDOWS_ONLY
+def test_without_the_app_s_own_python_the_launcher_repairs_and_runs_nothing_in_venv(tmp_path):
+    root = _sandbox(tmp_path, exit_code=0, managed=False)
+
+    r = subprocess.run(["cmd", "/c", str(root / BAT.name)], cwd=root, capture_output=True, text=True, timeout=180)
+
+    starts = _interpreters(root)
+    assert not any(exe == root / ".venv" / "Scripts" / "python.exe" for _, exe in starts)
+    assert [step for step, _ in starts] == ["--repair-venv"], r.stdout
 
 
 # --------------------------------------------------------------------------- #
@@ -1125,6 +1190,7 @@ def test_an_aside_left_with_no_environment_is_restored(env, monkeypatch):
     """Interruption A: renamed aside, killed before a candidate existed."""
     aside = bootstrap._venv_aside_path()
     (aside / "Scripts").mkdir(parents=True)
+    _uv_pyvenv_cfg(aside)  # v0.9.0 P02-B-R1: what a repair sets aside is this copy's own environment
     (aside / "keepsake.txt").write_text("previous", encoding="utf-8")
 
     bootstrap.recover_interrupted_replacement(_Log())
@@ -1138,6 +1204,7 @@ def test_an_unproven_candidate_loses_to_the_preserved_environment(env, monkeypat
     """Interruption B: both present, candidate never finished its proof."""
     aside = bootstrap._venv_aside_path()
     (aside / "Scripts").mkdir(parents=True)
+    _uv_pyvenv_cfg(aside)  # v0.9.0 P02-B-R1: what a repair sets aside is this copy's own environment
     (aside / "keepsake.txt").write_text("previous", encoding="utf-8")
     (env.venv / "Scripts").mkdir(parents=True)
     (env.venv / "candidate.txt").write_text("unproven", encoding="utf-8")
@@ -3024,3 +3091,249 @@ def test_a_rollback_still_removes_a_candidate_this_repair_made_before_uv_wrote_i
     assert keepsake.read_text(encoding="utf-8") == "previous"
     assert not (env.venv / "Scripts" / "python.exe").read_bytes() == b"half"
     assert _no_aside_exists(env)
+
+
+
+# --------------------------------------------------------------------------- #
+# O. v0.9.0 P02-B-R1: uv's line in pyvenv.cfg is uv's provenance, not this app's ownership
+#
+# The P02-B review's finding: ``built_by_uv`` accepted any ``pyvenv.cfg`` line whose key is ``uv`` -- a uv environment
+# built by someone else, another copy's, or a folder holding a copied or malformed marker passed the checks that let a
+# repair, first-run setup or recovery set it aside and delete it, and an aside was restored by its name alone. This
+# app's own environment is one this copy's pinned uv built on this copy's managed Python: exactly one ``uv`` line with
+# the pinned version and exactly one ``home`` line naming that interpreter, in a folder (and file) that is no link.
+# --------------------------------------------------------------------------- #
+_NOT_OURS = ["foreign-uv", "another-copy", "uv-without-version", "other-uv-version", "marker-only", "two-homes"]
+
+
+def _uv_but_not_ours(root: Path, kind: str, tmp: Path) -> None:
+    """A uv-style environment at ``root`` that this copy did not build, with a sentinel and an interpreter file."""
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "sentinel.bin").write_bytes(_SENTINEL)
+    interpreter = root / bootstrap.venv_python().relative_to(bootstrap.VENV_DIR)
+    interpreter.parent.mkdir(parents=True, exist_ok=True)
+    interpreter.write_bytes(b"somebody's program")
+    ours = bootstrap.uv_runner.managed_venv_home(bootstrap.REPO_ROOT)
+    pinned = bootstrap.uv_runner.UV_VERSION
+    other_copy = tmp / "Another-Copy" / Path(ours).relative_to(bootstrap.REPO_ROOT)
+    lines = {
+        "foreign-uv": [f"home = {tmp / 'someone-else' / 'python'}", "implementation = CPython", f"uv = {pinned}",
+                       "version_info = 3.12.15", "include-system-site-packages = false"],
+        "another-copy": [f"home = {other_copy}", "implementation = CPython", f"uv = {pinned}"],
+        "uv-without-version": [f"home = {ours}", "uv ="],
+        "other-uv-version": [f"home = {ours}", "uv = 0.4.0"],
+        "marker-only": [f"uv = {pinned}"],
+        "two-homes": [f"home = {tmp / 'elsewhere'}", f"home = {ours}", f"uv = {pinned}"],
+    }[kind]
+    (root / "pyvenv.cfg").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize("kind", _NOT_OURS)
+def test_uv_provenance_alone_is_not_this_app_s_ownership(env, monkeypatch, kind):
+    _uv_but_not_ours(env.venv, kind, env.tmp)
+    monkeypatch.setattr(bootstrap, "probe_venv", lambda py: pytest.fail("an interpreter nobody vouches for was run"))
+    monkeypatch.setattr(bootstrap, "_child_run", lambda *a, **k: pytest.fail("a process was started"))
+
+    health = bootstrap.assess_venv_health()
+
+    assert (health.reason, health.can_launch) == (bootstrap.UNOWNED_ENVIRONMENT, False)
+    assert health.detail == bootstrap.ownership_problem() != ""
+    assert bootstrap.replacement_refusal() == health.detail
+    assert bootstrap.in_place_sync_problem() != "", "uv must never sync (and so maybe recreate) it in place"
+
+
+@pytest.mark.parametrize("kind", _NOT_OURS)
+def test_a_repair_never_replaces_a_uv_environment_this_copy_did_not_build(env, monkeypatch, kind):
+    _uv_but_not_ours(env.venv, kind, env.tmp)
+    before = _tree(env.venv)
+    _successful_repair_fakes(monkeypatch)
+    _never_rebuilt(monkeypatch)
+
+    ok, message = bootstrap.repair_venv(_Log(), headless=True)
+
+    assert ok is False and message.startswith(bootstrap.REPLACE_REFUSED)
+    assert "delete the .venv folder yourself" in message
+    assert _tree(env.venv) == before and _no_aside_exists(env)
+    assert not os.path.lexists(bootstrap._venv_discard_path())
+
+
+@pytest.mark.parametrize("kind", _NOT_OURS)
+def test_first_run_setup_never_replaces_a_uv_environment_this_copy_did_not_build(env, monkeypatch, kind):
+    _uv_but_not_ours(env.venv, kind, env.tmp)
+    before = _tree(env.venv)
+    monkeypatch.setattr(bootstrap, "_interp_version_argv", lambda argv: (3, 12))
+    monkeypatch.setattr(bootstrap, "probe_venv", lambda py: pytest.fail("an interpreter nobody vouches for was run"))
+    _never_rebuilt(monkeypatch)
+    log = _Log()
+
+    assert bootstrap._create_validated_venv(["py", "-3.12"], log, True) is False
+
+    assert f"[!!] {bootstrap.REPLACE_REFUSED}" in log.text
+    assert _tree(env.venv) == before and _no_aside_exists(env)
+
+
+def test_this_copy_s_own_environment_and_a_half_deleted_one_are_still_owned(env):
+    _existing_venv(env)
+    assert bootstrap.ownership_problem() == "" and bootstrap.in_place_sync_problem() == ""
+    leftover = bootstrap._venv_discard_path()
+    leftover.mkdir()
+    _uv_pyvenv_cfg(leftover)  # what _delete_environment leaves last: pyvenv.cfg alone
+    assert bootstrap.ownership_problem(leftover) == ""
+
+
+def _unknown_aside(env, kind: str) -> Path:
+    aside = bootstrap._venv_aside_path()
+    if kind in _NOT_OURS:
+        _uv_but_not_ours(aside, kind, env.tmp)
+    else:
+        _unknown_folder(aside, kind)
+    return aside
+
+
+@pytest.mark.parametrize("kind", _UNKNOWN + _NOT_OURS)
+def test_recovery_never_restores_an_aside_this_app_cannot_show_it_made(env, kind):
+    """With no environment at all, an interrupted repair's aside goes back -- but only one this app's own."""
+    aside = _unknown_aside(env, kind)
+    kept = _tree(aside)
+    log = _Log()
+
+    bootstrap.recover_interrupted_replacement(log)
+
+    assert not os.path.lexists(env.venv), "an unknown folder was moved into .venv by its name"
+    assert _tree(aside) == kept and (aside / "sentinel.bin").read_bytes() == _SENTINEL
+    assert "[!!]" in log.text
+
+
+@pytest.mark.parametrize("kind", _UNKNOWN + _NOT_OURS)
+def test_recovery_never_deletes_this_app_s_environment_to_restore_an_unknown_aside(env, monkeypatch, kind):
+    """The candidate is this app's own but unproved; the aside is not: neither is deleted, renamed or run."""
+    aside = _unknown_aside(env, kind)
+    keepsake = _existing_venv(env, marker="candidate")
+    monkeypatch.setattr(bootstrap, "import_proof_is_current", lambda: False)
+    kept, candidate = _tree(aside), _tree(env.venv)
+    log = _Log()
+
+    bootstrap.recover_interrupted_replacement(log)
+
+    assert _tree(env.venv) == candidate and keepsake.read_text(encoding="utf-8") == "candidate"
+    assert _tree(aside) == kept and "[!!]" in log.text
+
+
+def test_a_genuine_interrupted_repair_is_still_put_back_and_says_so(env):
+    aside = bootstrap._venv_aside_path()
+    _seed_interpreter(aside)
+    (aside / "keepsake.txt").write_text("previous", encoding="utf-8")
+    log = _Log()
+
+    finished = bootstrap.recover_interrupted_replacement(log)
+
+    assert (env.venv / "keepsake.txt").read_text(encoding="utf-8") == "previous" and not aside.exists()
+    assert finished, "recovery reports what it completed"
+
+
+@pytest.mark.skipif(not bootstrap.IS_WINDOWS, reason="junctions are a Windows mechanism")
+def test_a_rollback_never_deletes_through_a_candidate_that_became_a_link(env, monkeypatch):
+    """``candidate_is_ours`` vouches for what the transaction made, never for a link found at its place."""
+    from test_runtime_support import make_junction
+
+    aside = bootstrap._venv_aside_path()
+    _seed_interpreter(aside)
+    elsewhere = env.tmp / "elsewhere"
+    _seed_interpreter(elsewhere)
+    (elsewhere / "sentinel.bin").write_bytes(_SENTINEL)
+    make_junction(env.venv, elsewhere)
+    before, kept = _tree(elsewhere), _tree(aside)
+    real_delete = bootstrap._delete_environment
+
+    def never_the_link(path):
+        assert Path(path) != env.venv, "the link at .venv was handed to deletion"
+        return real_delete(path)
+
+    monkeypatch.setattr(bootstrap, "_delete_environment", never_the_link)
+
+    assert bootstrap.VenvReplacement(aside).rollback(_Log()) is False
+
+    assert _tree(elsewhere) == before and _tree(aside) == kept and venv_layout.is_link(env.venv)
+
+
+@pytest.mark.parametrize("kind", ["no-cfg", "foreign-uv", "marker-only"])
+def test_a_rollback_never_moves_an_aside_this_app_cannot_show_it_made_into_venv(env, kind):
+    """``candidate_is_ours`` vouches for the candidate only; the aside being restored must still be this app's own."""
+    aside = _unknown_aside(env, kind)
+    kept = _tree(aside)
+
+    assert bootstrap.VenvReplacement(aside).rollback(_Log()) is False
+
+    assert not os.path.lexists(env.venv) and _tree(aside) == kept
+
+
+@pytest.mark.parametrize("kind", ["no-cfg", "foreign-uv"])
+def test_an_unknown_aside_never_has_the_app_s_environment_run_or_judged_for_it(env, monkeypatch, kind):
+    """An aside nothing shows this app set aside decides nothing: the candidate is neither probed, discarded for it,
+    nor kept because of it -- recovery leaves both and the normal health check takes over."""
+    aside = _unknown_aside(env, kind)
+    _existing_venv(env, marker="candidate")
+    monkeypatch.setattr(bootstrap, "import_proof_is_current", lambda: True)
+    monkeypatch.setattr(bootstrap, "probe_venv", lambda py: pytest.fail("the candidate was run for an unknown aside"))
+    kept, candidate = _tree(aside), _tree(env.venv)
+
+    assert bootstrap.recover_interrupted_replacement(_Log()) == ""
+
+    assert _tree(aside) == kept and _tree(env.venv) == candidate
+
+
+@pytest.mark.skipif(not bootstrap.IS_WINDOWS, reason="junctions are a Windows mechanism")
+def test_an_aside_that_is_a_link_is_never_restored_and_never_followed(env):
+    from test_runtime_support import make_junction
+
+    elsewhere = env.tmp / "elsewhere"
+    _seed_interpreter(elsewhere)  # even this app's own environment, reached through a link
+    (elsewhere / "sentinel.bin").write_bytes(_SENTINEL)
+    aside = bootstrap._venv_aside_path()
+    make_junction(aside, elsewhere)
+    before = _tree(elsewhere)
+
+    bootstrap.recover_interrupted_replacement(_Log())
+
+    assert not os.path.lexists(env.venv) and venv_layout.is_link(aside) and _tree(elsewhere) == before
+
+
+@pytest.mark.skipif(not bootstrap.IS_WINDOWS, reason="junctions are a Windows mechanism")
+def test_deleting_an_environment_never_goes_through_a_link(env):
+    from test_runtime_support import make_junction
+
+    elsewhere = env.tmp / "elsewhere"
+    _seed_interpreter(elsewhere)
+    (elsewhere / "sentinel.bin").write_bytes(_SENTINEL)
+    link = env.tmp / "linked-environment"
+    make_junction(link, elsewhere)
+    before = _tree(elsewhere)
+
+    bootstrap._delete_environment(link)
+
+    assert _tree(elsewhere) == before
+
+
+def test_a_declined_repair_never_claims_nothing_changed_after_recovery_finished_earlier_work(env, monkeypatch):
+    """Recovery completes an earlier, already-agreed repair before the new download question; a No must say so."""
+    _existing_venv(env)
+    leftover = bootstrap._venv_discard_path()
+    _seed_interpreter(leftover)  # what an earlier repair's interrupted discard left
+    monkeypatch.setattr(bootstrap, "probe_venv", lambda py: None)  # the environment cannot run: it needs a rebuild
+    monkeypatch.setattr(bootstrap, "_ask_download_consent", lambda *a, **k: False)
+    _never_rebuilt(monkeypatch)
+
+    ok, message = bootstrap.repair_venv(_Log(), headless=True)
+
+    assert ok is False and not os.path.lexists(leftover)
+    assert "Nothing was changed" not in message and "Nothing was downloaded" in message
+    assert "earlier repair" in message
+
+
+def test_a_declined_repair_with_nothing_to_finish_still_says_nothing_was_changed(env, monkeypatch):
+    _existing_venv(env)
+    monkeypatch.setattr(bootstrap, "probe_venv", lambda py: None)
+    monkeypatch.setattr(bootstrap, "_ask_download_consent", lambda *a, **k: False)
+    _never_rebuilt(monkeypatch)
+
+    assert bootstrap.repair_venv(_Log(), headless=True) == (False, bootstrap.DOWNLOAD_DECLINED)

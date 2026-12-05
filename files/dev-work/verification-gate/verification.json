@@ -440,7 +440,7 @@
       },
       {
         "id": "windows-filesystem-mechanics",
-        "max": 47,
+        "max": 50,
         "pattern": "^(junctions\\ are\\ a\\ Windows\\ mechanism|junctions\\ are\\ a\\ Windows\\-only\\ facility|a\\ junction\\ is\\ the\\ Windows\\ link\\ that\\ needs\\ no\\ privilege|a\\ directory\\ junction\\ is\\ a\\ Windows\\ link|junctions\\ are\\ a\\ Windows\\ construct|FILE_ATTRIBUTE_HIDDEN\\ is\\ a\\ Windows\\-only\\ facility|Windows\\ long\\ paths\\ exist\\ on\\ Windows\\ only|Windows\\ paths\\ compare\\ without\\ regard\\ to\\ case|only\\ Windows\\ can\\ bind\\ a\\ roll\\-back's\\ move\\ to\\ the\\ file\\ itself;\\ elsewhere\\ a\\ roll\\-back\\ moves\\ nothing.*|an\\ exclusive\\ open\\ is\\ how\\ Windows\\ reports\\ a\\ holder|a\\ junction\\ is\\ the\\ Windows\\ link\\ available\\ without\\ privilege|PurePath\\ is\\ only\\ the\\ Windows\\ flavour\\ on\\ Windows|NTFS\\ junctions|the\\ Windows\\ owner\\-only\\ DACL)$",
         "why": "Junctions, the hidden attribute, Windows long paths and case rules, and the handle-bound roll-back: Windows filesystem facilities. macOS's own (APFS and exFAT no-clobber, NFD names, case folding by the volume) are tested natively in test_macos_p1b_platform.py and test_macos_p1b_filesystem.py.",
         "nodeids": [
@@ -490,12 +490,15 @@
           "files/tests/test_venv_recovery.py::test_a_leftover_that_is_or_holds_a_link_is_never_deleted_or_followed[discarded-is-a-junction]",
           "files/tests/test_venv_recovery.py::test_a_leftover_that_is_or_holds_a_link_is_never_deleted_or_followed[its-engines-is-a-junction]",
           "files/tests/test_venv_recovery.py::test_a_repair_of_an_environment_whose_engines_is_a_junction_is_refused_and_never_follows_it",
-          "files/tests/test_venv_recovery.py::test_a_venv_that_is_a_junction_is_unproven_never_followed_or_replaced"
+          "files/tests/test_venv_recovery.py::test_a_venv_that_is_a_junction_is_unproven_never_followed_or_replaced",
+          "files/tests/test_venv_recovery.py::test_a_rollback_never_deletes_through_a_candidate_that_became_a_link",
+          "files/tests/test_venv_recovery.py::test_an_aside_that_is_a_link_is_never_restored_and_never_followed",
+          "files/tests/test_venv_recovery.py::test_deleting_an_environment_never_goes_through_a_link"
         ]
       },
       {
         "id": "windows-launch-layout",
-        "max": 15,
+        "max": 18,
         "pattern": "^(exercises\\ the\\ Windows\\ candidate\\ locations\\ \\(LOCALAPPDATA\\ /\\ ProgramFiles\\)|Windows\\ PowerShell\\ is\\ needed|exercises\\ the\\ Windows\\ \\.bat\\ launcher|the\\ app's\\ own\\ base\\ Python\\ is\\ the\\ Windows\\ layout|stage\\ 0\\ is\\ Windows\\ PowerShell)$",
         "why": "The Windows first-run host (PowerShell, the .bat launcher, the Windows Python locations and venv layout). macOS stage 0 and its venv are P1A's native tests (test_bootstrap_host_macos.py, test_macos_foundation.py).",
         "nodeids": [
@@ -513,7 +516,10 @@
           "files/tests/test_venv_recovery.py::test_a_launch_that_did_not_start_is_reported_and_fails_the_launcher",
           "files/tests/test_venv_recovery.py::test_a_missing_environment_still_runs_first_time_setup",
           "files/tests/test_venv_recovery.py::test_an_environment_bootstrap_calls_unhealthy_is_repaired",
-          "files/tests/test_venv_recovery.py::test_an_interpreter_that_cannot_run_at_all_is_repaired"
+          "files/tests/test_venv_recovery.py::test_an_interpreter_that_cannot_run_at_all_is_repaired",
+          "files/tests/test_venv_recovery.py::test_the_windows_launcher_judges_the_environment_on_the_app_s_own_python",
+          "files/tests/test_venv_recovery.py::test_an_environment_bootstrap_refuses_is_never_run_by_the_launcher",
+          "files/tests/test_venv_recovery.py::test_without_the_app_s_own_python_the_launcher_repairs_and_runs_nothing_in_venv"
         ]
       },
       {
