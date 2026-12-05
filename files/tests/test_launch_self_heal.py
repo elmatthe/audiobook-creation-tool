@@ -1127,7 +1127,9 @@ def test_a_rebuild_that_needs_a_download_launches_with_one_honest_notice(
         launch, windows, tools, commands, ffmpeg_ready, monkeypatch):
     kokoro_env = _kokoro_state(monkeypatch, "not-ready", "no receipt")
     monkeypatch.setattr(bootstrap, "rebuild_kokoro_engine",
-                        lambda log, reinstall=(): kokoro_env.Result(False, "offline", needs_download=True))
+                        lambda log, reinstall=(): kokoro_env.Result(
+                            False, "uv could not install the Kokoro packages from the files kept on this computer "
+                                   "(nothing was downloaded) (exit 2)"))
     monkeypatch.setattr(bootstrap, "kokoro_is_healthy", lambda py: pytest.fail("a failed rebuild was probed"))
 
     assert launch.run() == 0

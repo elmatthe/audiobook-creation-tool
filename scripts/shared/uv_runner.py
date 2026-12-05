@@ -339,10 +339,9 @@ def lock_identity(root, project=None) -> Optional[dict]:
 # --------------------------------------------------------------------------------------------------------------------
 #  Environment and scratch
 # --------------------------------------------------------------------------------------------------------------------
-#: What uv prints (lower-cased here) when an offline run needed a file its cache does not hold. uv 0.13.10, seen on the
-#: Phase 4 fresh-copy run: "Network connectivity is disabled, but the requested data wasn't found in the cache: <url>";
-#: and, for metadata, "<package> was not found in the cache". Shared by the base setup and the engine installers.
-OFFLINE_MISSING_MARKERS = ("network connectivity is disabled", "wasn't found in the cache", "not found in the cache")
+# (v0.9.0 P02-B retired ``OFFLINE_MISSING_MARKERS``, uv's "not in the cache" answers, which the base setup and the
+# engine installers read after an offline trial as the gate to a download. A consented sync now runs once, reusing what
+# the cache holds; a launch syncs ``--offline`` and never downloads.)
 
 _DROPPED_PREFIXES = ("UV_", "PIP_", "XDG_", "CONDA_", "PYTHON", "SSL_CERT_")
 _DROPPED_NAMES = frozenset({"VIRTUAL_ENV", "VIRTUAL_ENV_PROMPT", "__PYVENV_LAUNCHER__"})

@@ -6434,7 +6434,7 @@
       ],
       "contracts": [
         "v0.8.2 Phase 5C: Kokoro's packages live in their own environment, .venv-engines/kokoro, built by uv on this copy's managed CPython 3.12.15 from scripts/tts/engines/kokoro/pyproject.toml + uv.lock: exactly the 99 (Windows) / 97 (Apple Silicon) releases, files and SHA-256s the frozen v0.8.1 base locks pinned for them; the app's .venv no longer carries them.",
-        "Every build syncs from the app's shared package cache offline first; a file the cache lacks is downloaded only with the caller's consent (Install & Continue; never at launch); the RECORD check, the kept spaCy model and the offline proof in the environment's own interpreter come before its receipt.",
+        "Every build syncs through the app's shared package cache, reusing every file it holds, in one locked sync: with the caller's consent (Install & Continue: its confirmed plan) uv downloads what the cache lacks, with no offline trial first (v0.9.0 P02-B); without it (the launch) the sync runs offline and never downloads, and a failure is reported as one, never retried online; the RECORD check, the kept spaCy model and the offline proof in the environment's own interpreter come before its receipt.",
         "v0.9.0 P02-A: an update never moves Kokoro out of the base (the v0.8.2 move out of a v0.8.1 pip-built base is retired with every cross-version migration); the base sync runs as it is, and a missing Kokoro environment offers Install & Continue.",
         "An environment in use by a Kokoro worker is never changed; a cancelled or failed install leaves no receipt and is retried; a receipt that no longer applies is made whole offline by the next launch."
       ],
@@ -6459,7 +6459,15 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_kokoro_env.py::test_a_cache_miss_downloads_only_with_consent_and_a_refusal_downloads_nothing"
+            "test": "files/tests/test_kokoro_env.py::test_a_consented_build_syncs_once_through_the_cache_with_no_offline_trial_first"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_kokoro_env.py::test_without_consent_a_build_never_downloads_and_says_so"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_kokoro_env.py::test_damaged_kept_files_are_never_removed_or_fetched_again_without_consent"
           },
           {
             "kind": "behavior",
@@ -24709,8 +24717,10 @@
             "_locked_distributions",
             "_venv_check",
             "environment_unowned",
+            "ownership_problem",
             "UNOWNED_ENVIRONMENT",
-            "UNOWNED_ENVIRONMENT_DETAIL"
+            "UNOWNED_ENVIRONMENT_DETAIL",
+            "UNPROVEN_ENVIRONMENT_DETAIL"
           ]
         },
         {
@@ -24728,7 +24738,7 @@
       ],
       "contracts": [
         "An interpreter that does not run, has no ssl, runs on another copy's Python, or has package files missing under intact metadata is repairable (exit 3 to the launcher)",
-        "v0.9.0 P02-A: an environment this app's uv did not build (its pyvenv.cfg has no uv line: pip or venv made it -- v0.8.1 and earlier, or someone else) is unowned: it is never run, synced, set aside, replaced or deleted, and its repair is refused with the advice to install this version in a new, empty folder (a missing pyvenv.cfg is not that evidence). One uv built on anything but this copy's exact managed CPython is repairable and rebuilt through the set-aside transaction, never synced where it stands",
+        "v0.9.0 P02-A: an environment this app's uv did not build (its pyvenv.cfg has no uv line: pip or venv made it -- v0.8.1 and earlier, or someone else) is unowned: it is never run, synced, set aside, replaced or deleted, and its repair is refused with the advice to install this version in a new, empty folder. v0.9.0 P02-B: ownership is positive evidence only, judged from its files before its interpreter is ever run -- a .venv with no readable pyvenv.cfg, or that is (or whose pyvenv.cfg is) a link, is unproven and refused the same way, with the advice to delete it if it holds nothing needed; an empty folder holds nothing to lose. One uv built on anything but this copy's exact managed CPython is repairable and rebuilt through the set-aside transaction, never synced where it stands",
         "An out-of-range Python or broken Tk is repairable only when a better base Python exists; otherwise the environment launches degraded (exit 0)",
         "No display is reported as degraded, never as a broken environment, so it cannot trigger a rebuild loop",
         "A healthy assessment costs one subprocess and never installs anything"
@@ -24793,11 +24803,31 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_macos_foundation.py::test_an_environment_without_pyvenv_cfg_is_rebuilt_for_its_missing_home[mac]"
+            "test": "files/tests/test_macos_foundation.py::test_an_environment_without_pyvenv_cfg_is_unproven_never_run_or_replaced[mac]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_macos_foundation.py::test_an_environment_without_pyvenv_cfg_is_rebuilt_for_its_missing_home[windows]"
+            "test": "files/tests/test_macos_foundation.py::test_an_environment_without_pyvenv_cfg_is_unproven_never_run_or_replaced[windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_unknown_folder_at_venv_is_unproven_and_never_run_to_find_out[no-cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_unknown_folder_at_venv_is_unproven_and_never_run_to_find_out[no-cfg-with-interpreter]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_unknown_folder_at_venv_is_unproven_and_never_run_to_find_out[unreadable-cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_environment_another_tool_built_is_judged_before_its_interpreter_runs"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_this_app_s_own_environment_is_still_owned"
           },
           {
             "kind": "behavior",
@@ -24852,7 +24882,12 @@
             "replacement_refusal",
             "REPLACE_REFUSED",
             "HELD_ENGINES_DETAIL",
-            "FRESH_INSTALL_ADVICE"
+            "FRESH_INSTALL_ADVICE",
+            "ownership_problem",
+            "UNPROVEN_ENVIRONMENT_DETAIL",
+            "_delete_environment",
+            "DOWNLOAD_DECLINED",
+            "REPAIR_DOWNLOAD_WHY"
           ]
         },
         {
@@ -24875,7 +24910,8 @@
         "After a repair the launch never asks for a second repair; a still-running environment whose repair failed opens with a notice: a repair refused because another install, repair or voice of this copy holds the environment says to start again once that has finished, never to connect to the internet",
         "What setup says about FFmpeg is what it does: the environment rebuild never touches FFmpeg, and the launch that follows a repair run checks it and repairs it like every launch; the --repair-venv help and repair_venv's docstring say exactly that.",
         "A .venv folder that is present but holds no Python interpreter is replaced like any environment that cannot run -- set aside, rebuilt, put back whole when the rebuild fails -- by first-run setup and by the repair alike, unless it holds anything under engines/ (or is unowned), when it is refused as in C2; it is never kept as it is",
-        "Package damage in a uv environment on the exact managed Python is first repaired in place (the damaged distributions reinstalled from the repair cache, then RECORD and import proof); only if that does not make it whole is the environment rebuilt",
+        "Package damage in a uv environment on the exact managed Python is first repaired in place (the damaged distributions reinstalled, reusing the repair cache, then RECORD and import proof); only if that does not make it whole is the environment rebuilt. v0.9.0 P02-B: a repair asks before it may download, before any package is touched or anything is set aside, and a no changes nothing and says so",
+        "v0.9.0 P02-B (the P02-A review's unknown-folder finding): ownership is positive evidence only -- a .venv that is no link whose pyvenv.cfg (no link either) carries uv's own line, or an empty folder. Anything else at .venv (no readable pyvenv.cfg, a link) is never run to judge it, set aside, replaced or deleted by a repair or first-run setup; recovery never deletes an unproven .venv to restore an aside, never discards an unproven aside, and never deletes an unproven .venv.discarded; within one transaction the candidate it made is its own and is rolled back as before; every deletion removes pyvenv.cfg last, so what a deletion cut short leaves stays provable and is finished later",
         "uv never syncs an environment it could recreate (and so delete what it holds): anything else is rebuilt through the set-aside transaction, which carries nothing and is refused for an environment holding anything under engines/ or one this app's uv did not build",
         "v0.8.2 Phase 5A: the independent engine environments beside .venv (.venv-engines: Kokoro, OmniVoice; an earlier version's Chatterbox Turbo environment is never used or touched since v0.9.0 P01-D) are outside every repair and are never touched by it; an optional install and a repair of the app's environment still refuse each other, whichever starts first (the install holds setup.lock, which the repair's lease takes first).",
         "v0.9.0 P02-A: nothing is moved out of an environment before a repair or an update (the v0.8.2 move of Kokoro, and until P01-D of Chatterbox Turbo, out of a v0.8.1 pip-built base is retired with every cross-version migration); such a base is unowned and its repair is refused (ACT.SETUP.VENV-HEALTH)"
@@ -24895,6 +24931,90 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_venv_recovery.py::test_a_failed_rebuild_restores_the_previous_environment"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_repair_never_sets_aside_or_deletes_an_unknown_folder[no-cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_repair_never_sets_aside_or_deletes_an_unknown_folder[no-cfg-with-interpreter]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_repair_never_sets_aside_or_deletes_an_unknown_folder[unreadable-cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_first_run_setup_never_sets_aside_or_deletes_an_unknown_folder[no-cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_first_run_setup_never_sets_aside_or_deletes_an_unknown_folder[no-cfg-with-interpreter]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_first_run_setup_never_sets_aside_or_deletes_an_unknown_folder[unreadable-cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_recovery_never_deletes_an_unknown_folder_to_put_the_previous_environment_back[no-cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_recovery_never_deletes_an_unknown_folder_to_put_the_previous_environment_back[no-cfg-with-interpreter]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_recovery_never_deletes_an_unknown_folder_to_put_the_previous_environment_back[unreadable-cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_recovery_never_discards_an_unknown_aside_even_behind_a_proved_environment[no-cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_recovery_never_discards_an_unknown_aside_even_behind_a_proved_environment[no-cfg-with-interpreter]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_recovery_never_discards_an_unknown_aside_even_behind_a_proved_environment[unreadable-cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_unknown_leftover_under_the_discard_name_is_never_deleted[no-cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_unknown_leftover_under_the_discard_name_is_never_deleted[no-cfg-with-interpreter]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_unknown_leftover_under_the_discard_name_is_never_deleted[unreadable-cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_venv_that_is_a_junction_is_unproven_never_followed_or_replaced"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_deletion_cut_short_still_shows_uv_built_it_so_it_is_finished_later"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_rollback_still_removes_a_candidate_this_repair_made_before_uv_wrote_its_cfg"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_an_empty_folder_at_venv_holds_nothing_to_lose_and_is_still_replaced"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_uv_provisioning.py::test_a_repair_asks_before_it_changes_anything_and_a_no_changes_nothing[in-place]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_uv_provisioning.py::test_a_repair_asks_before_it_changes_anything_and_a_no_changes_nothing[rebuild]"
           },
           {
             "kind": "behavior",
@@ -25302,7 +25422,7 @@
         "The base environment is installed only by `uv sync --locked` of the root pyproject.toml and uv.lock (one lock for Windows x86-64 and Apple Silicon macOS), with the pinned uv 0.13.10 on exactly the managed CPython 3.12.15, an explicit user or dev profile, link mode copy on Windows and clone on macOS (never a hard link), and bytecode compiled at install",
         "Every locked artifact carries its SHA-256, the two source-only builds are hash-pinned too, and uv refuses a file whose hash differs; the lock is a parity translation of the v0.8.1 hash locks (same releases, same hashes; held since Phase 6 by the qualified-set digests)",
         "Every uv call runs through scripts/shared/uv_runner.py: inherited UV_/PIP_/PYTHON*/SSL_CERT_ and activation settings are dropped, uv's cache, Python downloads and scratch stay inside the app folder, and a sync targets only .venv or an engine environment under .venv-engines",
-        "A sync runs offline from the persistent repair cache (files/runtime-data/uvc) first; only when the cache lacks a file is the person asked, once and on the main thread (a person's answer stands for the rest of that process), and a yes syncs online once; a no, no one to ask, or any other failure downloads nothing",
+        "v0.9.0 P02-B retired the mandatory offline trial: installing or repairing may need the internet, so the person is asked first, once and on the main thread (a person's answer stands for the rest of that process; starting first-run setup is that consent), and then one locked sync runs, reusing every package file the persistent repair cache (files/runtime-data/uvc) holds and downloading only the rest; a no or no one to ask runs and downloads nothing, and a failed sync is reported as one, never retried or read as a reason to go online",
         "A package whose kept files are themselves damaged is fetched again only after consent, and only after its cache entries are removed (uv cache clean <package>), since a revalidation alone reinstalls the same damaged unpacked files; a no removes and downloads nothing",
         "The cache is tidied (uv cache prune) only after a real successful sync, never after a failed one",
         "The dev profile adds the dev group, whose one pytest pin is the gate's only pytest pin; a chosen profile is kept by every sync and never inferred from pytest",
@@ -25348,7 +25468,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_uv_provisioning.py::test_a_sync_runs_offline_from_the_repair_cache_first_and_asks_nothing"
+            "test": "files/tests/test_uv_provisioning.py::test_a_sync_asks_first_and_then_runs_once_through_the_repair_cache_with_no_offline_trial"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_uv_provisioning.py::test_a_no_runs_nothing_and_downloads_nothing"
           },
           {
             "kind": "behavior",
@@ -25356,7 +25480,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_uv_provisioning.py::test_any_other_failure_is_not_a_reason_to_go_online"
+            "test": "files/tests/test_uv_provisioning.py::test_any_other_failure_is_not_a_reason_to_go_online[build-failure]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_uv_provisioning.py::test_any_other_failure_is_not_a_reason_to_go_online[not-in-the-cache]"
           },
           {
             "kind": "behavior",

@@ -568,14 +568,17 @@ def test_a_uv_environment_has_no_pip_and_is_healthy(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("is_mac", [True, False], ids=["mac", "windows"])
-def test_an_environment_without_pyvenv_cfg_is_rebuilt_for_its_missing_home(monkeypatch, tmp_path, is_mac):
-    """No ``pyvenv.cfg`` is no evidence of who built it (an interrupted creation of this app's own can look so): it is
-    not called unowned, and the interpreter check that follows sends it to the ordinary rebuild."""
+def test_an_environment_without_pyvenv_cfg_is_unproven_never_run_or_replaced(monkeypatch, tmp_path, is_mac):
+    """v0.9.0 P02-B (correcting P02-A, which called a missing ``pyvenv.cfg`` "no evidence either way" and sent the
+    folder to the ordinary rebuild, which set it aside and deleted it): without uv's own line nothing shows that this app
+    built the folder, so its interpreter is never run to find out, and it is never replaced."""
     _fake_venv(monkeypatch, tmp_path, site=True, pip=False)
     monkeypatch.setattr(bootstrap, "IS_MAC", is_mac)
+    monkeypatch.setattr(bootstrap, "probe_venv", lambda py: pytest.fail("an interpreter nobody vouches for was run"))
     health = bootstrap.assess_venv_health()
-    assert (health.state, health.reason) == (bootstrap.VENV_REPAIRABLE, "interpreter-mismatch")
-    assert bootstrap.replacement_refusal() == ""
+    assert (health.state, health.reason) == (bootstrap.VENV_REPAIRABLE, bootstrap.UNOWNED_ENVIRONMENT)
+    assert health.detail == bootstrap.UNPROVEN_ENVIRONMENT_DETAIL
+    assert bootstrap.replacement_refusal() == bootstrap.UNPROVEN_ENVIRONMENT_DETAIL
 
 
 def test_the_macos_download_names_the_app_not_python_and_never_waits_forever(monkeypatch):

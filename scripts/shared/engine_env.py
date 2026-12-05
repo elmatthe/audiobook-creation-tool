@@ -19,16 +19,16 @@ health probe and synthesis:
   ``shared.venv_integrity``) and the engine's own health proof -- binds the environment to its project's lock, the
   interpreter, the profile and that proof; :func:`receipt_problem` says why a receipt is not current. A missing or
   stale receipt is never success.
-* **Offline reporting.** :func:`offline_miss` recognises uv's "not in the cache" answers.
 * **Setting aside.** :func:`retire` moves something this app did not make that stands at an engine's place, whole and
   on the same volume, to ``files/runtime-data/<key>/set-aside/`` with a ``RETIRED-READ-ME.txt`` (the convention
   OmniVoice set in v0.8.0): kept for the owner to delete, never deleted here. (v0.9.0 P02-A retired its other use,
   moving an earlier version's OmniVoice engine out of ``.venv/engines``.)
 * **Building from the shared package cache** (v0.8.2 Phase 5D: :func:`build_from_cache`, :func:`sync_from_cache`,
   :func:`cache_download_bytes`). Kokoro (5C; Chatterbox Turbo too, 5D until v0.9.0 P01-D) starts from packages the
-  base environment qualified, so unlike OmniVoice it syncs through the app's repair cache (``uv_runner.cache_dir``): offline
-  first, a download only with the caller's consent, the RECORD-damage ladder, a bounded proof in the engine's own
-  interpreter, the receipt last. Kokoro's steps, moved here unchanged (Chatterbox reused them until P01-D); the
+  base environment qualified, so unlike OmniVoice it syncs through the app's repair cache (``uv_runner.cache_dir``): one
+  locked sync that reuses what the cache holds and downloads the rest only with the caller's consent (a launch never
+  downloads: it syncs ``--offline``; v0.9.0 P02-B retired the offline trial a consented build made first), the
+  RECORD-damage ladder, a bounded proof in the engine's own interpreter, the receipt last. Kokoro's steps, moved here unchanged (Chatterbox reused them until P01-D); the
   engine module keeps its own lock, words and extras (Kokoro's spaCy model).
 * **What a lock installs** (v0.8.2 Phase 6: :func:`locked_artifacts`, :func:`lock_download_bytes`). The engine's
   ``uv.lock`` is the one source of its packages: the dependency graph walked from the project under one platform's
@@ -114,9 +114,7 @@ def environment(root, operation: "uv_runner.Operation", key: str, *, offline: bo
     return uv_runner.environment(root, operation, offline=offline, env_dir=env_dir(root, key))
 
 
-def offline_miss(lines: Iterable[str]) -> bool:
-    """Whether uv's output says an offline run lacked a file (so a download would be needed)."""
-    return any(marker in line.lower() for line in lines for marker in uv_runner.OFFLINE_MISSING_MARKERS)
+# (v0.9.0 P02-B retired ``offline_miss``, which read uv's "not in the cache" answers as the gate to a download.)
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -295,8 +293,6 @@ Prover = Callable[[Path], tuple]
 class Result:
     ok: bool
     message: str = ""
-    #: the cache lacked a file and the caller did not allow a download (nothing was downloaded)
-    needs_download: bool = False
     #: Kokoro only: whether spaCy's English model is installed in the environment afterwards (``None`` elsewhere)
     english_model: Optional[bool] = None
     facts: dict = field(default_factory=dict)
@@ -311,40 +307,41 @@ def tail(lines: Iterable[str], count: int = 3) -> str:
     return " ".join(shown[-count:])
 
 
-def sync_from_cache(root, key: str, name: str, run: Runner, ask_download: Callable[[str], bool], log, *,
+def sync_from_cache(root, key: str, name: str, run: Runner, log, *, downloads: bool,
                     reinstall: Iterable[str] = (), refresh: Iterable[str] = ()) -> Result:
-    """``uv sync --locked`` of *key*'s environment from the shared cache: offline first; online only when the cache
-    lacks a file (or *refresh* names damaged cached files) and *ask_download* allows it. *name* is what a person reads."""
+    """``uv sync --locked`` of *key*'s environment through the app's shared package cache: one sync, and every package
+    file the cache already holds is reused. *name* is what a person reads.
+
+    *downloads* is the caller's authority, decided before anything runs: True when its consent covers this engine's
+    download (the voice setup's confirmed plan), so uv fetches what the cache lacks, each file checked against the lock;
+    False for a launch, which never downloads, so the sync runs ``--offline`` and can only use what is kept on this
+    computer. (v0.9.0 P02-B retired the offline trial every consented build made first, and the reading of uv's "not in
+    the cache" output as the gate to a download.) *refresh* names damaged cached files to fetch again: only with
+    *downloads*, and their cache entries are removed only then."""
     reinstall, refresh = tuple(reinstall), tuple(refresh)
-    if not refresh:
-        code, lines = run(sync_command(root, key, offline=True, no_cache=False, reinstall=reinstall), True)
-        if code == 0:
-            return Result(True)
-        if not offline_miss(lines):
-            return Result(False, f"uv could not install the {name} packages (exit {code}). {tail(lines)}".strip())
-        why = (f"Some of the {name} voice engine's packages are not kept on this computer yet, so they cannot be "
-               "installed offline.")
-    else:
-        why = f"Some kept {name} package files are damaged and must be downloaded again."
-    if not ask_download(why):
-        return Result(False, why + " Nothing was downloaded.", needs_download=True)
     if refresh:
+        if not downloads:
+            return Result(False, f"some kept {name} package files are damaged and must be downloaded again; nothing "
+                                 "was downloaded")
         code, lines = run(uv_runner.cache_clean_command(root, refresh), True)
         if code != 0:
             return Result(False, f"the damaged kept files could not be removed (exit {code}); nothing was downloaded")
-    log(f"Downloading the {name} packages the app's package cache does not hold yet (each checked against the lock)...")
-    code, lines = run(sync_command(root, key, offline=False, no_cache=False, reinstall=reinstall + refresh), False)
+        log(f"Downloading the damaged {name} package files again (each checked against the lock)...")
+    code, lines = run(sync_command(root, key, offline=not downloads, no_cache=False, reinstall=reinstall + refresh),
+                      not downloads)
     if code != 0:
-        return Result(False, f"uv could not install the {name} packages (exit {code}). {tail(lines)}".strip())
+        kept_only = "" if downloads else " from the files kept on this computer (nothing was downloaded)"
+        return Result(False, f"uv could not install the {name} packages{kept_only} (exit {code}). {tail(lines)}".strip())
     return Result(True)
 
 
-def build_from_cache(root, key: str, name: str, run: Runner, *, prove: Prover, ask_download: Callable[[str], bool],
+def build_from_cache(root, key: str, name: str, run: Runner, *, prove: Prover, downloads: bool,
                      log: Callable[[str], None], reinstall: tuple = (), check_cancel: Callable[[], None],
                      after_sync: Optional[Callable[[], Optional[bool]]] = None) -> Result:
     """Make ``.venv-engines/<key>`` the locked environment and prove it; the receipt is written last. **The caller
     holds the engine's runtime-use lock** (and the install lock) and owns the processes *run* starts; *check_cancel*
-    raises its cancellation between steps.
+    raises its cancellation between steps. *downloads*: whether the caller's consent lets uv fetch what the shared
+    package cache lacks (:func:`sync_from_cache`).
 
     An environment this copy's uv built that no longer fits (moved app folder, another Python) is removed and made
     again from the cache (uv would delete it whole itself); anything else found there is moved aside whole to
@@ -378,7 +375,7 @@ def build_from_cache(root, key: str, name: str, run: Runner, *, prove: Prover, a
             return Result(False, f"{name}'s Python environment could not be verified ({problem})")
     check_cancel()
     log(f"Installing the {name} voice engine's packages (from the app's package cache when it holds them)...")
-    result = sync_from_cache(root, key, name, run, ask_download, log, reinstall=reinstall)
+    result = sync_from_cache(root, key, name, run, log, downloads=downloads, reinstall=reinstall)
     if not result.ok:
         return result
     check_cancel()
@@ -391,8 +388,9 @@ def build_from_cache(root, key: str, name: str, run: Runner, *, prove: Prover, a
             return Result(False, f"installed {name} files do not match their records ({shown})")
         log(f"Installed {name} files do not match their records ({shown}); reinstalling them...")
         names = tuple(sorted(damaged))
-        result = (sync_from_cache(root, key, name, run, ask_download, log, reinstall=names) if attempt == "cache"
-                  else sync_from_cache(root, key, name, run, ask_download, log, refresh=names))
+        result = (sync_from_cache(root, key, name, run, log, downloads=downloads, reinstall=names)
+                  if attempt == "cache" else sync_from_cache(root, key, name, run, log, downloads=downloads,
+                                                             refresh=names))
         if not result.ok:
             return result
     check_cancel()

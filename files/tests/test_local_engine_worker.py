@@ -658,7 +658,7 @@ def test_a_build_is_refused_while_a_worker_uses_the_environment(stub, tmp_path, 
     host = stub("ok", root=tmp_path)
     host.load({"lang_code": "a"})
     result = kokoro_env.build(tmp_path, lambda command, offline: pytest.fail(f"uv ran: {command}"),
-                              prove=lambda python: pytest.fail("proved"), ask_download=lambda why: False,
+                              prove=lambda python: pytest.fail("proved"), downloads=False,
                               log=lambda line: None)
     assert not result.ok and result.message == kokoro_env.IN_USE_MESSAGE
     assert host.synthesize(_request()).pcm.size > 0, "the worker was not disturbed"

@@ -7,19 +7,19 @@ approved A3). The voice worker (``tts.local_engine_worker``) runs in it on every
 Kokoro.
 
 This module is the one place that builds and judges that environment, for both of its callers: the launcher
-(``shared.bootstrap``: the move out of an earlier version's ``.venv``, and the offline self-heal after a move of the app
-folder or an update) and the voice setup (``tts.optional_setup_acquire``: Install & Continue, and Check and repair). It
+(``shared.bootstrap``: the offline self-heal after a move of the app folder or an update) and the voice setup (``tts.optional_setup_acquire``: Install & Continue, and Check and repair). It
 reuses ``shared.engine_env`` for everything an engine environment shares (place, ``uv venv``/``uv sync`` through
 ``shared.uv_runner``, identity, the RECORD check, the receipt) and adds only what is Kokoro's own:
 
 * **The shared package cache.** Unlike OmniVoice (``--no-cache``, approved A4/D-8), Kokoro syncs through the
-  app's repair cache (``uv_runner.cache_dir``): Kokoro's packages are the ones the base environment qualified, so they
-  are usually already there, and a rebuild or a repair is then fully offline. Every build tries offline first; a
-  download happens only when the cache lacks a file and the caller says it may (its consent).
+  app's repair cache (``uv_runner.cache_dir``), so every package file the cache already holds is reused. The caller
+  decides before anything runs whether uv may download what the cache lacks (``downloads``): the voice setup may, under
+  its confirmed plan's consent; the launcher's self-heal never does (it syncs ``--offline``). (v0.9.0 P02-B retired
+  the offline trial every build made first.)
 * **spaCy's English model** is not in the lock. It stays the consented, size- and SHA-256-verified wheel kept in
   ``files/runtime-data/models/spacy`` (``shared.spacy_store``), installed into this environment after each sync with no
   index and no dependencies, so a copy the person already has is never downloaded again. Without a kept wheel nothing
-  is installed and the voice setup offers it.
+  is installed here, and the voice setup's own spaCy unit downloads and verifies it (with its consent).
 * **The proof** (the launcher's own Kokoro dependency proof: the synthesis chain imports and the English G2P builds,
   offline) runs in this environment's interpreter after every sync; the receipt is written only after the RECORD check
   and the proof, never because uv exited 0.
@@ -186,13 +186,14 @@ def install_kept_spacy_model(root, run: Runner, log: Callable[[str], None]) -> O
     return code == 0 and package_version(root, spacy_store.SPACY_ENGLISH) == spacy_store.SPACY_ENGLISH_VERSION
 
 
-def _sync(root, run: Runner, ask_download: Callable[[str], bool], log, *, reinstall=(), refresh=()) -> Result:
-    """``uv sync --locked`` of the Kokoro environment from the shared cache: offline first; online only when the cache
-    lacks a file (or *refresh* names damaged cached files) and *ask_download* allows it (``engine_env.sync_from_cache``)."""
-    return engine_env.sync_from_cache(root, KEY, NAME, run, ask_download, log, reinstall=reinstall, refresh=refresh)
+def _sync(root, run: Runner, log, *, downloads: bool, reinstall=(), refresh=()) -> Result:
+    """``uv sync --locked`` of the Kokoro environment through the shared cache; uv downloads what the cache lacks only
+    when *downloads* (the caller's consent) says it may (``engine_env.sync_from_cache``)."""
+    return engine_env.sync_from_cache(root, KEY, NAME, run, log, downloads=downloads, reinstall=reinstall,
+                                      refresh=refresh)
 
 
-def build(root, run: Runner, *, prove: Prover, ask_download: Callable[[str], bool],
+def build(root, run: Runner, *, prove: Prover, downloads: bool,
           log: Callable[[str], None] = print, reinstall: Iterable[str] = (),
           check_cancel: Callable[[], None] = lambda: None) -> Result:
     """Make ``.venv-engines/kokoro`` the locked Kokoro environment and prove it; the receipt is written last.
@@ -201,7 +202,8 @@ def build(root, run: Runner, *, prove: Prover, ask_download: Callable[[str], boo
     again from the cache (uv would delete it whole itself); anything else found there is moved aside whole to
     ``files/runtime-data/kokoro/set-aside/`` (never deleted). An existing environment is synced in place: only what is
     missing or named in *reinstall* is (re)installed. The caller holds the install lock and owns the processes *run*
-    starts; *check_cancel* raises the caller's own cancellation between steps."""
+    starts; *check_cancel* raises the caller's own cancellation between steps. *downloads*: whether the caller's consent
+    lets uv fetch what the shared package cache lacks (False: only the files kept on this computer are used)."""
     root = Path(root)
     try:
         engine_env.check(root, KEY)
@@ -217,16 +219,16 @@ def build(root, run: Runner, *, prove: Prover, ask_download: Callable[[str], boo
     except engine_lease.Refused as exc:
         return Result(False, str(exc))
     try:
-        return _build(root, run, prove=prove, ask_download=ask_download, log=log, reinstall=tuple(reinstall),
+        return _build(root, run, prove=prove, downloads=downloads, log=log, reinstall=tuple(reinstall),
                       check_cancel=check_cancel)
     finally:
         lock.release()
 
 
-def _build(root: Path, run: Runner, *, prove: Prover, ask_download, log, reinstall: tuple, check_cancel) -> Result:
+def _build(root: Path, run: Runner, *, prove: Prover, downloads: bool, log, reinstall: tuple, check_cancel) -> Result:
     """The shared cache build (``engine_env.build_from_cache``, under :func:`build`'s lock) with Kokoro's own extra:
     spaCy's English model from the kept, verified wheel, installed after the files are proved, before the proof."""
-    return engine_env.build_from_cache(root, KEY, NAME, run, prove=prove, ask_download=ask_download, log=log,
+    return engine_env.build_from_cache(root, KEY, NAME, run, prove=prove, downloads=downloads, log=log,
                                        reinstall=reinstall, check_cancel=check_cancel,
                                        after_sync=lambda: install_kept_spacy_model(root, run, log))
 

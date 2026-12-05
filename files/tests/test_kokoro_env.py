@@ -37,7 +37,7 @@ class World:
     def __init__(self, root: Path, monkeypatch) -> None:
         self.root = root
         self.commands: list[tuple] = []
-        self.offline_sync = (0, [])  # what an offline sync answers
+        self.sync_answer = (0, [])  # what a sync answers, offline or not (v0.9.0 P02-B: there is only one)
         self.damage: list[dict] = []  # what each RECORD check finds, in order (then nothing)
         self.proofs: list[tuple] = []  # what each proof answers, in order (then success)
         self.receipts: list[dict] = []
@@ -64,16 +64,16 @@ class World:
             python.parent.mkdir(parents=True, exist_ok=True)
             python.write_bytes(b"")
             return 0, []
-        if command[1] == "sync" and "--offline" in command:
-            return self.offline_sync
+        if command[1] == "sync":
+            return self.sync_answer
         return 0, []
 
     def prove(self, python):
         assert Path(python) == kokoro_env.python(self.root), "proved in the Kokoro environment's own interpreter"
         return self.proofs.pop(0) if self.proofs else (True, "ok", {"english_model": True, "weights": True})
 
-    def build(self, *, ask=lambda why: pytest.fail(f"a download was asked for: {why}"), reinstall=()):
-        return kokoro_env.build(self.root, self.run, prove=self.prove, ask_download=ask, log=lambda line: None,
+    def build(self, *, downloads=False, reinstall=()):
+        return kokoro_env.build(self.root, self.run, prove=self.prove, downloads=downloads, log=lambda line: None,
                                 reinstall=reinstall)
 
     def steps(self) -> list[tuple]:
@@ -102,6 +102,7 @@ def test_no_folder_is_absent_and_anything_not_vouched_for_is_not_ready(copy, mon
 # Build
 # --------------------------------------------------------------------------- #
 def test_a_first_build_is_offline_from_the_cache_then_proved_and_only_then_receipted(world):
+    """Without the caller's consent (the launcher's self-heal) only the files kept on this computer are used."""
     result = world.build()
     assert result.ok and result.installed and result.proved is True and result.english_model is True
     assert world.steps() == [("venv", True), ("sync", True)], "nothing was asked of the network"
@@ -110,33 +111,51 @@ def test_a_first_build_is_offline_from_the_cache_then_proved_and_only_then_recei
     assert world.invalidated == 1 and world.receipts == [{"proof": "ok", "english_model": True, "weights": True}]
 
 
-def test_a_cache_miss_downloads_only_with_consent_and_a_refusal_downloads_nothing(world):
-    world.offline_sync = (2, ["error: Network connectivity is disabled, but the requested data wasn't found in the "
-                              "cache for `misaki==0.9.4`"])
-    refused = world.build(ask=lambda why: False)
-    assert not refused.ok and refused.needs_download and "Nothing was downloaded" in refused.message
+def test_a_consented_build_syncs_once_through_the_cache_with_no_offline_trial_first(world):
+    """v0.9.0 P02-B: the voice setup's confirmed plan is the consent, so one locked sync runs online straight away
+    (uv reuses what the shared cache holds and downloads the rest); nothing is tried offline first."""
+    result = world.build(downloads=True)
+    assert result.ok and world.receipts == [{"proof": "ok", "english_model": True, "weights": True}]
+    assert world.steps() == [("venv", True), ("sync", False)]
+    sync = next(cmd for step, _o, _f, cmd in world.commands if step == "sync")
+    assert "--offline" not in sync and "--no-cache" not in sync and "--locked" in sync
+
+
+def test_without_consent_a_build_never_downloads_and_says_so(world):
+    """A launch may not download: a sync the kept files cannot satisfy fails as it is, once, and says nothing was
+    downloaded (v0.9.0 P02-B: whatever uv printed, it is never read as a reason to go online)."""
+    world.sync_answer = (2, ["error: Network connectivity is disabled, but the requested data wasn't found in the "
+                             "cache for `misaki==0.9.4`"])
+    refused = world.build()
+    assert not refused.ok and "nothing was downloaded" in refused.message
     assert [s for s in world.steps() if s[0] == "sync"] == [("sync", True)] and world.receipts == []
-    asked: list[str] = []
-    allowed = world.build(ask=lambda why: asked.append(why) or True)
-    assert allowed.ok and asked and [s for s in world.steps() if s[0] == "sync"][-1] == ("sync", False)
+    assert not hasattr(refused, "needs_download") and not hasattr(engine_env, "offline_miss")
 
 
-def test_any_other_sync_failure_is_reported_and_never_turned_into_a_download(world):
-    world.offline_sync = (2, ["error: the lock file needs to be updated"])
-    result = world.build()
-    assert not result.ok and not result.needs_download and "uv could not install" in result.message
+@pytest.mark.parametrize("downloads", [False, True], ids=["launch", "consented"])
+def test_any_other_sync_failure_is_reported_and_never_turned_into_a_download(world, downloads):
+    world.sync_answer = (2, ["error: the lock file needs to be updated"])
+    result = world.build(downloads=downloads)
+    assert not result.ok and "uv could not install" in result.message and "lock file" in result.message
+    assert len([s for s in world.steps() if s[0] == "sync"]) == 1, "a failed sync is reported, never retried"
     assert world.receipts == []
 
 
 def test_files_that_fail_their_record_are_reinstalled_from_the_cache_then_fetched_again_with_consent(world):
     world.damage = [{"torch": "a file changed"}, {"torch": "still changed"}]
-    asked: list[str] = []
-    result = world.build(ask=lambda why: asked.append(why) or True)
+    result = world.build(downloads=True)
     assert result.ok
     syncs = [cmd for step, _o, _f, cmd in world.commands if step == "sync"]
     assert "--reinstall-package" in syncs[1] and "torch" in syncs[1], "first: the kept copy, reinstalled"
     assert [cmd[1] for _s, _o, _f, cmd in world.commands][-2:] == ["cache", "sync"], "then: removed and fetched"
-    assert asked == ["Some kept Kokoro package files are damaged and must be downloaded again."]
+
+
+def test_damaged_kept_files_are_never_removed_or_fetched_again_without_consent(world):
+    world.damage = [{"torch": "a file changed"}, {"torch": "still changed"}]
+    result = world.build()
+    assert not result.ok and "nothing was downloaded" in result.message and world.receipts == []
+    assert "cache" not in [cmd[1] for _s, _o, _f, cmd in world.commands], "no cache entry was removed"
+    assert all(offline for step, offline in world.steps() if step == "sync")
 
 
 def test_a_proof_that_fails_or_cannot_finish_leaves_no_receipt(world):

@@ -146,7 +146,7 @@ def test_an_environment_from_an_earlier_version_is_neither_run_nor_replaced(env)
     before = sorted((p.relative_to(env.root), p.read_bytes() if p.is_file() else None) for p in env.root.rglob("*"))
     health = bootstrap.assess_venv_health()
     assert (health.state, health.reason) == (bootstrap.VENV_REPAIRABLE, bootstrap.UNOWNED_ENVIRONMENT)
-    assert health.executes and not health.can_launch
+    assert not health.executes and not health.can_launch  # v0.9.0 P02-B: judged before its interpreter is ever run
     assert bootstrap._venv_check() == bootstrap.EXIT_VENV_REPAIR_REQUIRED
     assert bootstrap.in_place_sync_problem() == "it was not built by this app's package tool (uv)"
     assert bootstrap.replacement_refusal() == bootstrap.UNOWNED_ENVIRONMENT_DETAIL
@@ -288,7 +288,7 @@ def test_a_damaged_environment_is_repaired_by_the_launcher(env, healthy_numpy, m
     (healthy_numpy / "Lib" / "site-packages" / "numpy" / "__init__.py").unlink()
     health = bootstrap.assess_venv_health()
     assert (health.state, health.reason) == (bootstrap.VENV_REPAIRABLE, "damaged-packages")
-    assert "numpy/__init__.py is missing" in health.detail and "package files kept in this folder" in health.detail
+    assert "numpy/__init__.py is missing" in health.detail and "files already kept in this folder" in health.detail
     assert bootstrap._venv_check() == bootstrap.EXIT_VENV_REPAIR_REQUIRED
 
 

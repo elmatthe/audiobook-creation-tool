@@ -1022,6 +1022,31 @@ _ADVICE = ("\nRedirect the writer to tmp_path before it runs — "
 
 
 @pytest.fixture(autouse=True)
+def _no_real_download_question(monkeypatch):
+    """v0.9.0 P02-B: every base install or repair asks before it may download (``bootstrap._ask_download_consent``), and
+    on the main thread that question is a modal window. A test that reaches it unanswered fails here, loudly, instead
+    of opening that window on the desktop and hanging the run. Tests of the question itself answer it first
+    (``bootstrap._DOWNLOAD_ALLOWED``, a ``_CONSENT_ASKER`` or a worker thread) or stand in for it."""
+    import threading
+
+    bootstrap = sys.modules.get("shared.bootstrap")
+    real = getattr(bootstrap, "_ask_download_consent", None)
+    if real is None:
+        yield
+        return
+
+    def guarded(log, why):
+        if (bootstrap._DOWNLOAD_ALLOWED is None and bootstrap._CONSENT_ASKER is None
+                and threading.current_thread() is threading.main_thread()):
+            raise AssertionError("a test reached the real download question (a modal window): answer it first with "
+                                 "bootstrap._DOWNLOAD_ALLOWED, or stand in for bootstrap._ask_download_consent")
+        return real(log, why)
+
+    monkeypatch.setattr(bootstrap, "_ask_download_consent", guarded)
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _tk_objects_finalised_before_a_thread(request):
     """No worker thread starts while an armed Tk object waits to be collected.
 

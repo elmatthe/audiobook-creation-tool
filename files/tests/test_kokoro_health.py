@@ -64,9 +64,9 @@ class Child:
         monkeypatch.setattr(kokoro_env, "build", self.build)
         self.builds: list[dict] = []
 
-    def build(self, root, run, *, prove, ask_download, log=print, reinstall=(), check_cancel=lambda: None):
+    def build(self, root, run, *, prove, downloads, log=print, reinstall=(), check_cancel=lambda: None):
         self.calls.append(["<kokoro_env.build>", "pip", *reinstall])
-        self.builds.append({"root": root, "downloads": ask_download("a test asks"), "reinstall": tuple(reinstall)})
+        self.builds.append({"root": root, "downloads": downloads, "reinstall": tuple(reinstall)})
         proved, detail, facts = prove(kokoro_env.python(root))
         if proved is not True:
             return kokoro_env.Result(False, f"the Kokoro packages were installed but did not prove to work ({detail})",

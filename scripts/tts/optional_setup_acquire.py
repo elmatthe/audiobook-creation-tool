@@ -391,9 +391,10 @@ class RealAcquirer:
         return run
 
     def _acquire_kokoro_engine(self, root: Path, progress, cancel_check) -> None:
-        """v0.8.2 Phase 5C: ``.venv-engines/kokoro`` built (or repaired) by ``shared.kokoro_env`` from the app's
-        package cache -- online only for what the cache lacks, which this consent covers -- then proved in its own
-        interpreter (bounded, cancellable) before its receipt is written."""
+        """v0.8.2 Phase 5C: ``.venv-engines/kokoro`` built (or repaired) by ``shared.kokoro_env`` through the app's
+        package cache -- one locked sync that reuses what the cache holds and downloads the rest, which this consent
+        covers (v0.9.0 P02-B: no offline trial first) -- then proved in its own interpreter (bounded, cancellable)
+        before its receipt is written."""
         from shared import bootstrap, kokoro_env
         from tts import optional_setup_health as health
 
@@ -407,7 +408,7 @@ class RealAcquirer:
 
         build = self.kokoro_build or kokoro_env.build
         result = build(root, self._uv_runner(root, progress, cancel_check, unit), prove=prove,
-                       ask_download=lambda why: True,  # the confirmed plan named this unit and its download
+                       downloads=True,  # the confirmed plan named this unit and its download
                        log=lambda message: progress({"unit": unit, "step": "install", "done": 0, "total": 0,
                                                      "message": message}),
                        check_cancel=lambda: setup_support._check_cancel(cancel_check))
@@ -511,7 +512,8 @@ class RealAcquirer:
         except OSError:
             pass
         if kept is None:
-            # Kept beside the other models (12.8 MB) so a rebuilt .venv gets it back offline; best effort only.
+            # Kept beside the other models (12.8 MB) so a rebuilt Kokoro environment reuses it instead of downloading it
+            # again (a cache, not a requirement); best effort only.
             store = assets.spacy_store_dir()
             try:
                 store.mkdir(parents=True, exist_ok=True)

@@ -335,43 +335,49 @@ def uv_env(monkeypatch, tmp_path):
     return SimpleNamespace(root=root, calls=calls, outcomes=outcomes, asked=asked, allowed=allowed)
 
 
-def test_a_sync_runs_offline_from_the_repair_cache_first_and_asks_nothing(uv_env):
+def test_a_sync_asks_first_and_then_runs_once_through_the_repair_cache_with_no_offline_trial(uv_env):
+    """v0.9.0 P02-B retired the mandatory offline trial: the person is asked first, then one locked sync runs that may
+    use the internet; uv reuses every package file the repair cache holds (no ``--no-cache``)."""
+    uv_env.allowed[0] = True
     assert bootstrap.sync_base_packages(_Log()) is True
     [call] = uv_env.calls
-    assert call.offline is True and "--offline" in call.command and "--no-dev" in call.command
-    assert call.env_dir == bootstrap.VENV_DIR and uv_env.asked == []
+    assert call.offline is False and "--offline" not in call.command and "--no-cache" not in call.command
+    assert "--locked" in call.command and "--no-dev" in call.command
+    assert call.env_dir == bootstrap.VENV_DIR and len(uv_env.asked) == 1
 
 
-@pytest.mark.parametrize("said", [
-    # uv 0.13.10, verbatim from the Phase 4 fresh-copy run (a cold cache):
-    "  cause: Network connectivity is disabled, but the requested data wasn't found in the cache: "
-    "https://files.pythonhosted.org/packages/18/cf/ae99bd066571656185be0d88ee70abc58467b76f2f7c8bfeb48735a71fe6/"
-    "torch-2.6.0-cp312-cp312-win_amd64.whl",
-    "error: `tqdm` was not found in the cache",
-])
-def test_a_cache_that_lacks_a_file_asks_once_and_a_no_downloads_nothing(uv_env, said):
-    uv_env.outcomes.append((1, ["Resolved 171 packages in 1ms", "error: Failed to download `torch==2.6.0`", said]))
+def test_a_no_runs_nothing_and_downloads_nothing(uv_env):
     log = _Log()
     assert bootstrap.sync_base_packages(log) is False
-    assert len(uv_env.calls) == 1 and len(uv_env.asked) == 1
-    assert "downloading them was not allowed" in log.text
+    assert uv_env.calls == [] and len(uv_env.asked) == 1
+    assert "downloading them was not allowed, so nothing was installed or downloaded" in log.text
 
 
 def test_a_yes_syncs_online_once(uv_env):
-    uv_env.outcomes.append((2, ["was not found in the cache"]))
     uv_env.allowed[0] = True
     assert bootstrap.sync_base_packages(_Log()) is True
-    offline, online = uv_env.calls
-    assert offline.offline and not online.offline and "--offline" not in online.command
+    [online] = uv_env.calls
+    assert not online.offline and "--offline" not in online.command
 
 
-def test_any_other_failure_is_not_a_reason_to_go_online(uv_env):
-    uv_env.outcomes.append((1, ["error: Failed to build `something`"]))
-    assert bootstrap.sync_base_packages(_Log()) is False
-    assert len(uv_env.calls) == 1 and uv_env.asked == []
+@pytest.mark.parametrize("said", [
+    "error: Failed to build `something`",
+    # uv 0.13.10's "not in the cache" answer (Phase 4 fresh-copy run): since v0.9.0 P02-B it is never read as a reason
+    # to try again or to go online -- the one consented sync already was online.
+    "error: `tqdm` was not found in the cache",
+], ids=["build-failure", "not-in-the-cache"])
+def test_any_other_failure_is_not_a_reason_to_go_online(uv_env, said):
+    uv_env.allowed[0] = True
+    uv_env.outcomes.append((1, [said]))
+    log = _Log()
+    assert bootstrap.sync_base_packages(log) is False
+    assert len(uv_env.calls) == 1 and len(uv_env.asked) == 1, "a failed sync is reported, never retried"
+    assert "[!!] uv could not install the packages (exit 1)" in log.text
+    assert not hasattr(bootstrap, "_OFFLINE_MISSING_MARKERS")
 
 
 def test_the_developer_profile_is_kept_by_every_sync(uv_env):
+    uv_env.allowed[0] = True
     bootstrap.select_profile("dev")
     bootstrap.sync_base_packages(_Log(), reinstall=("kokoro",))
     command = uv_env.calls[-1].command
@@ -400,20 +406,19 @@ def test_damaged_files_are_reinstalled_from_the_cache_then_fetched_again_then_re
     uv_env.allowed[0] = True
     assert bootstrap.prove_installed_files(_Log()) is False
     cache, clean, refresh = uv_env.calls
-    assert cache.offline and cache.command[cache.command.index("--reinstall-package") + 1] == "numpy"
+    assert not cache.offline and cache.command[cache.command.index("--reinstall-package") + 1] == "numpy"
     # The damaged kept files are removed first: --refresh-package alone revalidates metadata and installs the same
     # damaged unpacked archive again (Phase 4 cache-damage scenario, real uv 0.13.10).
     assert clean.command[1:4] == ["cache", "clean", "numpy"] and clean.env_dir is None
     assert not refresh.offline and refresh.command[refresh.command.index("--reinstall-package") + 1] == "numpy"
-    assert len(uv_env.asked) == 1, "a refresh downloads: asked first"
+    assert uv_env.asked[-1] == "Some of the app's kept package files are damaged and must be downloaded again."
 
 
 def test_a_no_to_fetching_damaged_kept_files_again_removes_nothing(uv_env, monkeypatch):
     reports = [{"numpy": "x is missing"}, {"numpy": "x has changed (SHA-256)"}]
     monkeypatch.setattr(bootstrap.venv_integrity, "record_damage", lambda venv, **kw: reports.pop(0))
     assert bootstrap.prove_installed_files(_Log()) is False
-    [cache] = uv_env.calls
-    assert cache.offline and len(uv_env.asked) == 1, "asked, refused: no cache clean, no download"
+    assert uv_env.calls == [] and len(uv_env.asked) == 1, "asked, refused: nothing reinstalled, cleaned or downloaded"
 
 
 def test_cleaning_the_cache_always_names_its_packages():
@@ -425,9 +430,10 @@ def test_cleaning_the_cache_always_names_its_packages():
 def test_files_repaired_from_the_cache_are_proved_before_anything_is_recorded(uv_env, monkeypatch):
     reports = [{"tqdm": "its RECORD is missing"}, {}]
     monkeypatch.setattr(bootstrap.venv_integrity, "record_damage", lambda venv, **kw: reports.pop(0))
+    uv_env.allowed[0] = True
     assert bootstrap.prove_installed_files(_Log()) is True
     [call] = uv_env.calls
-    assert call.offline and "tqdm" in call.command
+    assert not call.offline and "tqdm" in call.command
 
 
 def test_a_targeted_repair_withdraws_the_receipt_and_names_the_damage_too(uv_env, monkeypatch):
@@ -445,6 +451,7 @@ def test_a_targeted_repair_withdraws_the_receipt_and_names_the_damage_too(uv_env
 
 
 def test_a_successful_install_tidies_the_cache_once_and_only_after_a_real_sync(uv_env):
+    uv_env.allowed[0] = True
     assert bootstrap.install_requirements(_Log()) is True
     commands = [call.command[1:3] for call in uv_env.calls]
     assert commands == [["sync", "--project"], ["cache", "prune"]]
@@ -533,7 +540,8 @@ def test_a_worker_thread_never_creates_tk_and_asks_through_the_window_that_owns_
     seen = []
     ask(lambda question: seen.append(question) or True)
     assert list(answers.values()) == [False, True]
-    assert "Download them now" in seen[0]
+    assert "Allow downloading what is needed" in seen[0] and "already kept on this computer are reused" in seen[0]
+    assert "work offline" not in seen[0], "v0.9.0 P02-B: no promise that later repairs work offline"
     monkeypatch.setattr(bootstrap, "_DOWNLOAD_ALLOWED", True)
     assert bootstrap._ask_download_consent(lambda line: None, "why") is True, "setup itself already consented"
 
@@ -582,8 +590,9 @@ def repair_route(uv_env, monkeypatch):
     outcome = [True]
     monkeypatch.setattr(bootstrap, "repair_base_packages",
                         lambda names, log: repaired.append(tuple(names)) or outcome[0])
+    uv_env.allowed[0] = True  # the person allows the download (v0.9.0 P02-B: every repair asks first)
     return SimpleNamespace(rebuilt=rebuilt, verdicts=verdicts, damaged=damaged, healthy=healthy,
-                           repaired=repaired, outcome=outcome)
+                           repaired=repaired, outcome=outcome, asked=uv_env.asked, allowed=uv_env.allowed)
 
 
 def test_damaged_packages_are_reinstalled_in_place_and_nothing_is_rebuilt(repair_route):
@@ -608,6 +617,24 @@ def test_other_reasons_go_straight_to_the_rebuild(repair_route, monkeypatch, rea
     repair_route.verdicts.append(bootstrap.VenvHealth(bootstrap.VENV_REPAIRABLE, reason, "x", executes=True))
     bootstrap.repair_venv(_Log(), headless=True)
     assert repair_route.repaired == [] and repair_route.rebuilt == ["rebuild"]
+    assert repair_route.asked == [bootstrap.REPAIR_DOWNLOAD_WHY], "asked once, before anything was set aside"
+
+
+@pytest.mark.parametrize("route", ["in-place", "rebuild"])
+def test_a_repair_asks_before_it_changes_anything_and_a_no_changes_nothing(repair_route, monkeypatch, route):
+    """v0.9.0 P02-B: a repair may need the internet, so it asks first -- before a package is touched or anything is
+    set aside -- and a No (or nobody to ask) changes nothing and says so truthfully."""
+    monkeypatch.setattr(bootstrap, "find_suitable_python",
+                        lambda *a, **k: pytest.fail("no interpreter is looked for once the download is refused"))
+    repair_route.allowed[0] = False
+    verdict = repair_route.damaged if route == "in-place" else bootstrap.VenvHealth(
+        bootstrap.VENV_REPAIRABLE, "repair-requested", "x", executes=True)
+    repair_route.verdicts.append(verdict)
+    log = _Log()
+    ok, message = bootstrap.repair_venv(log, headless=True)
+    assert ok is False and message == bootstrap.DOWNLOAD_DECLINED and "Nothing was changed." in message
+    assert repair_route.repaired == [] and repair_route.rebuilt == []
+    assert repair_route.asked == [bootstrap.REPAIR_DOWNLOAD_WHY]
 
 
 def _tree_state(folder: Path) -> dict:
@@ -641,6 +668,7 @@ def test_a_repair_never_replaces_an_environment_it_cannot_own(repair_route, monk
     assert ok is False and message == f"{bootstrap.REPLACE_REFUSED} {expected}"
     assert "new, empty folder" in message and "not replaced" in message
     assert repair_route.rebuilt == [] and repair_route.repaired == []
+    assert repair_route.asked == [], "a refusal asks nothing: it would download nothing"
     assert _tree_state(venv) == before, "the environment was changed"
     assert not (venv.parent / ".venv.replaced").exists() and not (venv.parent / ".venv.discarded").exists()
 
@@ -653,7 +681,10 @@ def test_a_pip_built_environment_is_unowned_never_legacy_and_is_not_synced_in_pl
     assert bootstrap.in_place_sync_problem() == "it was not built by this app's package tool (uv)"
     assert bootstrap.replacement_refusal() == bootstrap.UNOWNED_ENVIRONMENT_DETAIL
     (bootstrap.VENV_DIR / "pyvenv.cfg").unlink()
-    assert bootstrap.environment_unowned() is False, "no pyvenv.cfg is no evidence either way: judged further on"
+    # v0.9.0 P02-B (correcting P02-A, which called this "no evidence either way" and so let a repair replace it):
+    # without uv's line nothing shows that this app built the folder, so it is never replaced.
+    assert bootstrap.environment_unowned() is True
+    assert bootstrap.replacement_refusal() == bootstrap.UNPROVEN_ENVIRONMENT_DETAIL
     _cfg(bootstrap.VENV_DIR, uv_runner.managed_venv_home(bootstrap.REPO_ROOT), uv=True)
     assert bootstrap.environment_unowned() is False and bootstrap.replacement_refusal() == ""
     assert "legacy-environment" not in Path(bootstrap.__file__).read_text(encoding="utf-8")

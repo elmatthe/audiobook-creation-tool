@@ -618,8 +618,9 @@ class _LineLog:
 
 def repair_base_packages(names: tuple, log: Callable[[str], None]) -> bool:
     """A targeted repair of the base environment that ends exactly like any sync: the named distributions and every
-    package failing its RECORD check are reinstalled (offline from the repair cache first), every installed file is
-    proved, the required imports are proved, and only then is the receipt written again."""
+    package failing its RECORD check are reinstalled (one locked sync, after the download question: package files kept on
+    this computer are reused), every installed file is proved, the required imports are proved, and only then is the
+    receipt written again."""
     invalidate_receipt()
     sink = _LineLog(log)
     damaged = tuple(sorted(venv_integrity.record_damage(VENV_DIR)))
@@ -652,9 +653,8 @@ def _prove_and_record(log) -> tuple[bool, str]:
 #: POSIX: uv is not a Python program, so the contained runner (:func:`_pip`, which adds ACT's lifeline) starts this
 #: one-line Python parent for it; uv runs as its child in the same process group and ends with it.
 _UV_PARENT = "import subprocess, sys; sys.exit(subprocess.call(sys.argv[1:]))"
-#: What uv prints when an offline run needed a file its cache does not hold (``uv_runner.OFFLINE_MISSING_MARKERS``,
-#: shared with the engine installers since Phase 5A).
-_OFFLINE_MISSING_MARKERS = uv_runner.OFFLINE_MISSING_MARKERS
+# (v0.9.0 P02-B retired ``_OFFLINE_MISSING_MARKERS``: no sync is tried offline first any more, so uv's "not in the
+# cache" answers are no longer read as the gate to a download.)
 #: About how much a sync of the base environment downloads when the repair cache is empty (Phase 3A/3B measurements).
 BASE_DOWNLOAD_ESTIMATE = "about 500 MB" if IS_WINDOWS else "about 350 MB"
 #: Who answers "may setup download?": None asks the person (a repair or a launch); setup itself sets True, because
@@ -683,8 +683,9 @@ def _ask_download_consent(log: Callable[[str], None], why: str) -> bool:
     global _DOWNLOAD_ALLOWED
     if _DOWNLOAD_ALLOWED is not None:
         return _DOWNLOAD_ALLOWED
-    question = (f"{why}\n\nDownload them now ({BASE_DOWNLOAD_ESTIMATE} at most, from the Python Package Index; kept "
-                "inside this folder so later repairs work offline)?\n\nChoose No to leave everything as it is.")
+    question = (f"{why}\n\nAllow downloading what is needed ({BASE_DOWNLOAD_ESTIMATE} at most, from the Python Package "
+                "Index)? Package files already kept on this computer are reused, and what is downloaded is kept inside "
+                "this folder for later installs and repairs.\n\nChoose No to leave everything as it is.")
     answer: Optional[bool] = None
     if threading.current_thread() is not threading.main_thread():
         asker = _CONSENT_ASKER
@@ -770,10 +771,15 @@ _UV_FROM_LAUNCHER = ("The launcher's first step installs and checks the app's pi
 
 
 def sync_base_packages(log: Callable[[str], None], *, reinstall: tuple = (), refresh: tuple = ()) -> bool:
-    """``uv sync --locked`` of ``.venv`` for this copy's profile: offline from the repair cache first, and online only
-    with consent when the cache lacks something. ``reinstall`` names packages to reinstall from the cache (a targeted
-    repair); ``refresh`` names packages whose cached files are fetched again (a damaged cache, online only): after the
-    consent, and only then, their cache entries are removed (``uv cache clean <names>``) so uv must download them."""
+    """``uv sync --locked`` of ``.venv`` for this copy's profile: one sync, after the download question.
+
+    v0.9.0 P02-B retired the mandatory offline trial (a sync with ``--offline`` first, and the internet only when uv's
+    output said the cache lacked a file). Installing or repairing may need the internet, so the person is asked first
+    (:func:`_ask_download_consent`; starting first-run setup is that consent); then one locked sync runs, and uv reuses
+    every package file the repair cache already holds and downloads only the rest, each checked against the lock. A No,
+    or nobody to ask, changes nothing. ``reinstall`` names packages to reinstall (a targeted repair); ``refresh`` names
+    packages whose cached files are fetched again (a damaged cache): after the consent, and only then, their cache
+    entries are removed (``uv cache clean <names>``) so uv must download them. A failed sync is reported as one."""
     for path in (PYPROJECT_FILE, UV_LOCK_FILE):
         if not path.is_file():
             log(f"  ERROR: {path.name} not found at {path}")
@@ -789,20 +795,12 @@ def sync_base_packages(log: Callable[[str], None], *, reinstall: tuple = (), ref
     if uv_problem:
         log(f"  ERROR: {uv_problem}. {_UV_FROM_LAUNCHER}")
         return False
-    if not refresh:
-        command = uv_runner.sync_command(REPO_ROOT, VENV_DIR, profile=profile, offline=True, reinstall_packages=reinstall)
-        code, lines = _uv(command, offline=True, log=log, env_dir=VENV_DIR)
-        if code in (0, PIP_STOPPED):
-            _SYNCED[0] = _SYNCED[0] or code == 0
-            return code == 0
-        if not any(marker in line.lower() for line in lines for marker in _OFFLINE_MISSING_MARKERS):
-            log(f"  [!!] uv could not install the packages (exit {code}).")
-            return False
-        why = "Some of the app's Python packages are not kept on this computer yet, so they cannot be installed offline."
-    else:
-        why = "Some of the app's kept package files are damaged and must be downloaded again."
+    why = ("Some of the app's kept package files are damaged and must be downloaded again." if refresh else
+           "Installing or repairing the app's Python packages needs the internet for any package files not already "
+           "kept on this computer.")
     if not _ask_download_consent(log, why):
-        log("  The packages were not installed: downloading them was not allowed. Nothing else was changed.")
+        log("  The packages were not installed: downloading them was not allowed, so nothing was installed or "
+            "downloaded.")
         return False
     if refresh:
         code, _lines = _uv(uv_runner.cache_clean_command(REPO_ROOT, refresh), offline=True, log=log, env_dir=None)
@@ -813,6 +811,8 @@ def sync_base_packages(log: Callable[[str], None], *, reinstall: tuple = (), ref
                                      reinstall_packages=tuple(reinstall) + tuple(refresh), refresh_packages=refresh)
     code, _lines = _uv(command, offline=False, log=log, env_dir=VENV_DIR)
     _SYNCED[0] = _SYNCED[0] or code == 0
+    if code not in (0, PIP_STOPPED):
+        log(f"  [!!] uv could not install the packages (exit {code}).")
     return code == 0
 
 
@@ -842,7 +842,7 @@ def prove_installed_files(log: "SetupLog") -> bool:
             return False
         names = tuple(sorted(damaged))
         if attempt == "cache":
-            log.line("  Reinstalling them from the files kept on this computer…")
+            log.line("  Reinstalling them (package files kept on this computer are reused)…")
             ok = sync_base_packages(log.line, reinstall=names)
         else:
             log.line("  They were damaged in the kept files themselves; fetching them again…")
@@ -977,36 +977,70 @@ HELD_ENGINES_DETAIL = venv_layout.shown(
     "The app's environment folder (.venv) holds folders in .venv\\engines that an earlier version of the app put there. "
     "This version does not use them, and replacing the environment would remove them with it, so it was not replaced "
     "and nothing in it was changed or deleted. " + FRESH_INSTALL_ADVICE)
-#: The first words of a repair that refused to replace ``.venv`` for one of the two reasons above.
+#: v0.9.0 P02-B (the P02-A review's unknown-folder finding): what is said of a folder nothing shows this app built -- it
+#: has no readable ``pyvenv.cfg`` (so anything at all could be in it), or it or its ``pyvenv.cfg`` is a link. Its name
+#: is no evidence, and neither is a missing ``engines`` folder: it is never run, replaced, restored over or deleted.
+UNPROVEN_ENVIRONMENT_DETAIL = (
+    "The app's environment folder (.venv) is not one this app can show it built (it has no readable pyvenv.cfg, or it "
+    "is a link), so it is not used, and nothing in it is changed or deleted. If it holds nothing you need (for example, "
+    "setup was stopped while it was creating the environment), delete the .venv folder yourself and start the app "
+    "again: it then builds a new one.")
+#: The first words of a repair that refused to replace ``.venv`` for one of the reasons above.
 REPLACE_REFUSED = "The app's environment was not replaced."
 
 
-def environment_unowned(venv_dir: Optional[Path] = None) -> bool:
-    """True when *venv_dir* (default ``.venv``) has a readable ``pyvenv.cfg`` without uv's own ``uv = <version>`` line:
-    positive evidence that something other than this app's uv built it. A missing or unreadable ``pyvenv.cfg`` is not
-    that evidence (an interrupted creation of this app's own can look so) and is judged by the checks that follow."""
-    venv_dir = VENV_DIR if venv_dir is None else Path(venv_dir)
+def _empty_folder(path: Path) -> bool:
+    """A real folder (no link) with nothing in it: nothing there to lose."""
+    if venv_layout.is_link(path) or not path.is_dir():
+        return False
     try:
-        (venv_dir / "pyvenv.cfg").read_text(encoding="utf-8", errors="replace")
+        with os.scandir(path) as entries:
+            return next(entries, None) is None
     except OSError:
         return False
-    return not uv_runner.built_by_uv(venv_dir)
+
+
+def ownership_problem(venv_dir: Optional[Path] = None) -> str:
+    """Why *venv_dir* (default ``.venv``) cannot be shown to be this app's own environment, or ``""``.
+
+    Positive evidence only (v0.9.0 P02-B, correcting P02-A): a folder that is no link whose ``pyvenv.cfg`` (no link
+    either) carries uv's own ``uv = <version>`` line. ``""`` too when nothing is there, or only an empty folder (a
+    creation stopped before uv wrote anything: there is nothing in it to lose). Otherwise
+    :data:`UNOWNED_ENVIRONMENT_DETAIL` (a readable ``pyvenv.cfg`` without uv's line: pip or ``venv`` built it) or
+    :data:`UNPROVEN_ENVIRONMENT_DETAIL` (no readable ``pyvenv.cfg``, or a link). Reads files only: nothing is run."""
+    venv_dir = VENV_DIR if venv_dir is None else Path(venv_dir)
+    if not os.path.lexists(venv_dir):
+        return ""
+    cfg = venv_dir / "pyvenv.cfg"
+    if venv_layout.is_link(venv_dir) or venv_layout.is_link(cfg):
+        return UNPROVEN_ENVIRONMENT_DETAIL
+    try:
+        cfg.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return "" if _empty_folder(venv_dir) else UNPROVEN_ENVIRONMENT_DETAIL
+    return "" if uv_runner.built_by_uv(venv_dir) else UNOWNED_ENVIRONMENT_DETAIL
+
+
+def environment_unowned(venv_dir: Optional[Path] = None) -> bool:
+    """True when something is at *venv_dir* (default ``.venv``) that cannot be shown to be this app's own environment
+    (:func:`ownership_problem`). Until v0.9.0 P02-B a missing or unreadable ``pyvenv.cfg`` counted as "no evidence
+    either way", which let an arbitrary folder at ``.venv`` be set aside and deleted by a repair."""
+    return bool(ownership_problem(venv_dir))
 
 
 def replacement_refusal() -> str:
-    """Why ``.venv`` must not be set aside and replaced, or ``""`` (v0.9.0 P02-A).
+    """Why ``.venv`` must not be set aside and replaced, or ``""`` (v0.9.0 P02-A, P02-B).
 
-    * It was not built by this app's uv (:func:`environment_unowned`): whose it is cannot be established, so it is
-      never treated as disposable.
+    * Nothing shows that this app's uv built it (:func:`ownership_problem`): whose it is cannot be established, so it
+      is never treated as disposable.
     * It holds something under ``engines/`` (``shared.venv_layout.holds_environments``; an unreadable ``engines`` counts
       as holding something): an earlier version's voice engines, which this version never uses, moves or deletes.
 
     Read-only; asked before anything is renamed."""
-    if not os.path.lexists(VENV_DIR):
-        return ""
-    if environment_unowned():
-        return UNOWNED_ENVIRONMENT_DETAIL
-    if venv_layout.holds_environments(VENV_DIR):
+    problem = ownership_problem()
+    if problem:
+        return problem
+    if os.path.lexists(VENV_DIR) and venv_layout.holds_environments(VENV_DIR):
         return HELD_ENGINES_DETAIL
     return ""
 
@@ -1126,6 +1160,15 @@ def assess_venv_health(*, require_tk: bool = True,
     (it spawns interpreters), so it is only ever asked when the venv is already
     known not to be fully healthy — a healthy launch never pays for it.
     """
+    unproven = ownership_problem()
+    if unproven:
+        # v0.9.0 P02-A, P02-B: an environment this app's uv did not build (pip/venv built it: an earlier version's, or
+        # someone else's), or a folder nothing shows this app built. Judged from its files before anything in it runs:
+        # an interpreter nobody vouches for is never run to find out whether to trust it. v0.9.0 needs a fresh
+        # installation folder and never migrates one; the repair it hands over to refuses to replace it
+        # (replacement_refusal), so nothing in it is changed.
+        return VenvHealth(VENV_REPAIRABLE, UNOWNED_ENVIRONMENT, unproven)
+
     py = venv_python()
     if not py.exists():
         return VenvHealth(VENV_ABSENT, "no-venv",
@@ -1146,15 +1189,8 @@ def assess_venv_health(*, require_tk: bool = True,
         return VenvHealth(
             VENV_REPAIRABLE, "foreign-python",
             f"This environment runs on the Python of another copy of the app ({foreign}). It is rebuilt on this "
-            "copy's own Python, from the package files kept in this folder.",
-            version=version, ssl=has_ssl, tk=has_tk, executes=True)
-
-    if environment_unowned():
-        # v0.9.0 P02-A: an environment this app's uv did not build (pip/venv built it: an earlier version's, or someone
-        # else's). v0.9.0 needs a fresh installation folder and never migrates one: the environment is not run, and
-        # the repair it hands over to refuses to replace it (replacement_refusal), so nothing in it is changed.
-        return VenvHealth(
-            VENV_REPAIRABLE, UNOWNED_ENVIRONMENT, UNOWNED_ENVIRONMENT_DETAIL,
+            "copy's own Python (package files already kept in this folder are "
+            "reused, and anything missing is downloaded only if you allow it).",
             version=version, ssl=has_ssl, tk=has_tk, executes=True)
 
     mismatch = uv_runner.home_problem(REPO_ROOT, VENV_DIR)
@@ -1217,17 +1253,19 @@ def assess_venv_health(*, require_tk: bool = True,
         return VenvHealth(
             VENV_REPAIRABLE, "repair-requested",
             "A repair of the app's environment was requested (Preferences & Data > Repair App Environment). It is "
-            "rebuilt from the package files kept in this folder.",
+            "rebuilt (package files already kept in this folder are "
+            "reused, and anything missing is downloaded only if you allow it).",
             version=version, ssl=True, tk=has_tk, executes=True)
 
     damage = venv_integrity.package_damage(VENV_DIR, required=_locked_distributions(version))
     if damage:
         # v0.7.0 acceptance D3: files gone below intact metadata pass every other cheap check. v0.8.2 Phase 4: the
-        # repair reinstalls the damaged packages in place from the repair cache first, and rebuilds only if that fails.
+        # repair reinstalls the damaged packages in place first, and rebuilds only if that fails.
         return VenvHealth(
             VENV_REPAIRABLE, "damaged-packages",
             "Some of the app's Python packages are missing or damaged (" + "; ".join(damage) + "). They are "
-            "reinstalled from the package files kept in this folder.",
+            "reinstalled (package files already kept in this folder are "
+            "reused, and anything missing is downloaded only if you allow it).",
             version=version, ssl=True, tk=has_tk, executes=True)
 
     return VenvHealth(VENV_HEALTHY, "ok", "The environment is healthy.",
@@ -1490,22 +1528,20 @@ def _kokoro_runner(log: Callable[[str], None]):
 
 def rebuild_kokoro_engine(log: Callable[[str], None], *, reinstall: tuple = ()) -> "kokoro_env.Result":
     """Make the Kokoro engine's own environment whole again from the files kept on this computer: offline only (a
-    launch never downloads for Kokoro; Install & Continue does, with consent). Records the proof's outcome."""
+    launch never downloads for Kokoro and has no consent to; Install & Continue does, with consent). Records the
+    proof's outcome."""
     result = kokoro_env.build(REPO_ROOT, _kokoro_runner(log), prove=prove_kokoro_dependencies,
-                              ask_download=lambda why: False, log=log, reinstall=reinstall)
+                              downloads=False, log=log, reinstall=reinstall)
     if result.ok:
         record_kokoro_proof(True, "ok", after_repair=True)
     return result
 
 
 def kokoro_offline_hint(result: "kokoro_env.Result") -> str:
-    """What a person reads when the Kokoro engine could not be made whole at launch."""
-    if result.needs_download:
-        return ("The local Kokoro AI voices need files that are not kept on this computer. Choose a Kokoro voice and "
-                "Install & Continue to reinstall them (it shows the download first). Edge TTS and the other voices "
-                "still work.")
+    """What a person reads when the Kokoro engine could not be made whole at launch, which uses only the files kept on
+    this computer (v0.9.0 P02-B: one answer, whatever uv's output said; the reinstall shows any download first)."""
     return (f"The local Kokoro AI voices are unavailable: {result.message}. Choose a Kokoro voice and Install & "
-            "Continue to reinstall them. Edge TTS and the other voices still work.")
+            "Continue to reinstall them (it shows any download first). Edge TTS and the other voices still work.")
 
 
 def ensure_kokoro_installed(venv_py: Path, log: Callable[[str], None]) -> Optional[bool]:
@@ -2072,12 +2108,44 @@ class _NoLog:
 # environments of a replacement is ever deleted while it holds something there.)
 
 
-def _restore_venv(aside: Optional[Path], log: SetupLog) -> bool:
+def _delete_environment(path: Path) -> None:
+    """Delete an environment folder of this app's, its ``pyvenv.cfg`` last (v0.9.0 P02-B).
+
+    A deletion cut short -- a program still has one of its DLLs mapped, the process ends -- therefore leaves a folder
+    that still shows uv built it (or an empty one), so finishing it off later (:func:`_finish_discarding`) never has to
+    go by its name. Links inside are removed, never followed. Errors are left for the caller to see in what remains."""
+    try:
+        with os.scandir(path) as entries:
+            children = [Path(entry.path) for entry in entries if entry.name != "pyvenv.cfg"]
+    except OSError:
+        return
+    for child in children:
+        try:
+            if child.is_dir() and not venv_layout.is_link(child):
+                shutil.rmtree(child, ignore_errors=True)
+            else:
+                os.unlink(child)  # a file, or a link (a junction too) removed as a link, never followed
+        except OSError:
+            pass
+    try:
+        with os.scandir(path) as entries:
+            if any(entry.name != "pyvenv.cfg" for entry in entries):
+                return
+    except OSError:
+        return
+    shutil.rmtree(path, ignore_errors=True)  # only pyvenv.cfg is left: it goes last, with its folder
+
+
+def _restore_venv(aside: Optional[Path], log: SetupLog, *, candidate_is_ours: bool = False) -> bool:
     """Put a set-aside environment back. Returns True if the venv is restored.
 
     The replacement is deleted to make room, so it must hold nothing under ``engines/``; if it does (only an earlier
-    version put anything there), nothing is deleted and both are kept. The replacement's import proof is removed first,
-    so a rollback that is itself interrupted is never mistaken for a finished repair.
+    version put anything there), nothing is deleted and both are kept. It must also be this app's own (v0.9.0 P02-B):
+    *candidate_is_ours* when the caller made it in this very transaction (:meth:`VenvReplacement.rollback`: the previous
+    environment was set aside under the lease and then the candidate was made, so even a creation uv did not finish is
+    provably the repair's own); otherwise :func:`ownership_problem` must find nothing, and when it does both are kept.
+    The replacement's import proof is removed first, so a rollback that is itself interrupted is never mistaken for a
+    finished repair.
     """
     if aside is None or not aside.exists():
         return False
@@ -2085,11 +2153,17 @@ def _restore_venv(aside: Optional[Path], log: SetupLog) -> bool:
         log.line("  [!!] The replacement environment holds folders under engines/ that an earlier version of the app put "
                  "there, so it was not deleted to restore the previous one; both were kept and nothing was deleted.")
         return False
+    if not candidate_is_ours and ownership_problem(VENV_DIR):
+        log.line("  [!!] What is in the app's environment folder (.venv) now is not something this app can show it "
+                 f"built, so it was not deleted to restore the previous environment ({aside.name}); both were kept and "
+                 "nothing was deleted.")
+        return False
     try:
         import_proof_path().unlink(missing_ok=True)
     except OSError:
         pass
-    shutil.rmtree(VENV_DIR, ignore_errors=True)
+    if os.path.lexists(VENV_DIR):
+        _delete_environment(VENV_DIR)
     try:
         os.replace(aside, VENV_DIR)
         log.line("  Restored the previous environment; nothing was lost.")
@@ -2118,6 +2192,11 @@ def _discard_venv_aside(aside: Optional[Path], log=None) -> bool:
         log.line(f"  [!!] Kept {aside.name}: it holds folders under engines/ that an earlier version of the app put "
                  "there, so it was not deleted.")
         return False
+    if ownership_problem(aside):
+        # v0.9.0 P02-B: a repair only sets aside an environment that passed the same check (replacement_refusal), so
+        # this is recovery finding an aside it cannot vouch for: never deleted on the strength of its name.
+        log.line(f"  [!!] Kept {aside.name}: nothing shows that this app built it, so it was not deleted.")
+        return False
     doomed = _venv_discard_path()
     if os.path.lexists(doomed):
         _finish_discarding(log)  # an earlier leftover first
@@ -2129,7 +2208,7 @@ def _discard_venv_aside(aside: Optional[Path], log=None) -> bool:
                  "A program probably still has a file in it open; it was kept whole and is removed the next time "
                  "the environment is repaired.")
         return False
-    shutil.rmtree(doomed, ignore_errors=True)
+    _delete_environment(doomed)
     if os.path.lexists(doomed):
         log.line(f"  [!!] Part of the previous environment could not be deleted (a program probably still has files "
                  f"in it open). What is left is in {doomed.name}; it is never used again and is removed the next "
@@ -2147,7 +2226,12 @@ def _finish_discarding(log) -> None:
         log.line(f"  [!!] Kept {doomed.name}: it is a link or holds folders under engines/ that an earlier version of "
                  "the app put there, so it was not deleted.")
         return
-    shutil.rmtree(doomed, ignore_errors=True)
+    if ownership_problem(doomed):
+        # v0.9.0 P02-B: its name is no proof. What this app discards keeps uv's pyvenv.cfg to the last
+        # (_delete_environment), so only something this app cannot vouch for is ever kept here.
+        log.line(f"  [!!] Kept {doomed.name}: nothing shows that this app built it, so it was not deleted.")
+        return
+    _delete_environment(doomed)
     if os.path.lexists(doomed):
         log.line(f"  [!!] {doomed.name}, left over from an earlier repair, still could not be deleted; it is never "
                  "used and is tried again next time.")
@@ -2206,7 +2290,7 @@ class VenvReplacement:
         """
         if not self.has_previous:
             return False
-        restored = _restore_venv(self.aside, log)
+        restored = _restore_venv(self.aside, log, candidate_is_ours=True)
         if restored:
             self.aside = None
         return restored
@@ -2451,7 +2535,7 @@ def validate_installed_packages(log: SetupLog) -> bool:
             continue
         log.line(f"  [!!] '{mod}' failed to import — reinstalling {dist}…")
         # v0.8.2 Phase 4: a targeted, locked uv reinstall of the module's distribution plus every package whose files
-        # no longer match their RECORD (the cause may be any package below it), offline first. A second module that
+        # no longer match their RECORD (the cause may be any package below it). A second module that
         # fails afterwards gets its own (minor finding 4): its cause may lie in a different distribution.
         damaged = tuple(sorted(venv_integrity.record_damage(VENV_DIR)))
         reinstalled.update((dist, *damaged))
@@ -2570,14 +2654,26 @@ def prove_required_imports(venv_py: Path) -> tuple[Optional[bool], str, str]:
         return None, f"probe unavailable: {exc!r}", ""
 
 
-def _repair_damaged_packages_in_place(log: SetupLog, headless: bool) -> Optional[str]:
+#: v0.9.0 P02-B: why a repair asks before it changes anything, and what it says when that was not allowed. The question
+#: comes before any package is touched and before anything is set aside, so a No really changes nothing.
+REPAIR_DOWNLOAD_WHY = ("Repairing the app's Python environment needs the internet for any package files not already kept "
+                       "on this computer.")
+DOWNLOAD_DECLINED = ("The app's environment was not repaired: repairing it may need to download package files, and "
+                     "that was not allowed. Nothing was changed.")
+
+
+def _repair_damaged_packages_in_place(log: SetupLog, headless: bool, *,
+                                      allowed: Callable[[], bool] = lambda: True) -> Optional[str]:
     """The targeted repair :func:`repair_venv` tries first (v0.8.2 Phase 4). Only for an environment whose one problem
     is damaged packages and that uv may sync where it stands (:func:`in_place_sync_problem`); returns the success
-    message when the environment is whole and launchable afterwards, else None (the caller rebuilds it)."""
+    message when the environment is whole and launchable afterwards, :data:`DOWNLOAD_DECLINED` when *allowed* (the
+    download question, asked once it applies) says no, else None (the caller rebuilds it)."""
     health = assess_venv_health(require_tk=not headless, compatible_base_available=False)
     if health.reason != "damaged-packages" or in_place_sync_problem():
         return None
-    log.line("  Reinstalling only the damaged packages, in place, from the files kept on this computer…")
+    if not allowed():
+        return DOWNLOAD_DECLINED
+    log.line("  Reinstalling only the damaged packages, in place (package files kept on this computer are reused)…")
     if not repair_base_packages((), log.line):
         log.line("  The damaged packages could not be reinstalled in place; the environment is rebuilt instead.")
         return None
@@ -2638,10 +2734,21 @@ def repair_venv(log: SetupLog, *, headless: bool = False) -> tuple[bool, str]:
         # context this repair will judge its own result by.
         recover_interrupted_replacement(log, require_tk=not headless)
 
+        # v0.9.0 P02-B: a repair may need the internet (no repair is tried offline first any more), so the person is
+        # asked before any package is touched or anything is set aside; the answer stands for this process, so the
+        # sync that follows does not ask again. Starting first-run setup is that consent (run_setup).
+        def downloads_allowed() -> bool:
+            if _ask_download_consent(log.line, REPAIR_DOWNLOAD_WHY):
+                return True
+            log.line(f"  {DOWNLOAD_DECLINED}")
+            return False
+
         # v0.8.2 Phase 4: damaged packages in uv's own environment on this copy's managed Python are reinstalled in
-        # place first -- only what is damaged, offline from the repair cache -- and the environment is rebuilt only
-        # when that does not make it whole.
-        targeted = _repair_damaged_packages_in_place(log, headless)
+        # place first -- only what is damaged, reusing the package files kept on this computer -- and the environment
+        # is rebuilt only when that does not make it whole.
+        targeted = _repair_damaged_packages_in_place(log, headless, allowed=downloads_allowed)
+        if targeted == DOWNLOAD_DECLINED:
+            return False, DOWNLOAD_DECLINED
         if targeted is not None:
             return True, targeted
 
@@ -2651,6 +2758,8 @@ def repair_venv(log: SetupLog, *, headless: bool = False) -> tuple[bool, str]:
         if refusal:
             log.line(f"  [!!] {REPLACE_REFUSED} {refusal}")
             return False, f"{REPLACE_REFUSED} {refusal}"
+        if not downloads_allowed():
+            return False, DOWNLOAD_DECLINED
 
         py_argv = find_suitable_python(log, prefer_tk=not headless)
         if py_argv is not None and not is_full_feature_python(_interp_version_argv(py_argv)):
@@ -2709,6 +2818,9 @@ def repair_venv(log: SetupLog, *, headless: bool = False) -> tuple[bool, str]:
         elif txn.retained is not None and venv_layout.holds_environments(txn.retained):
             kept = (" The previous environment folder was kept because it holds folders under "
                     "engines/ that an earlier version of the app put there; nothing was deleted.")
+        elif txn.retained is not None and ownership_problem(txn.retained):
+            kept = (f" The previous environment folder ({txn.retained.name}) was kept because nothing shows that this "
+                    "app built it; nothing was deleted.")
         else:
             # Never a clean success: something of the old environment is still on disk.
             kept = (" The previous environment could not be deleted completely because a "
@@ -4608,10 +4720,12 @@ def _repair_and_launch(headless: bool) -> int:
             LOG.line("  The environment that was kept still runs; launching it with limits.")
             # v0.8.2 Phase 6: a refusal is not a missing file, so it is never answered with the internet.
             # v0.9.0 P02-A: a replacement refused to keep what is not this version's already says what to do.
+            # v0.9.0 P02-B: a repair that was not allowed to download already says that nothing was changed.
             advice = ("Start the app again once the other install, repair or voice at work in this copy has finished."
-                      if message.startswith(REPAIR_REFUSED) else "" if message.startswith(REPLACE_REFUSED) else
+                      if message.startswith(REPAIR_REFUSED) and message != DOWNLOAD_DECLINED else
+                      "" if message.startswith(REPLACE_REFUSED) or message == DOWNLOAD_DECLINED else
                       "If this keeps happening, connect to the internet and start the app again: a package file that "
-                      "is missing or damaged on this computer is then downloaded again.")
+                      "is missing or damaged on this computer can then be downloaded again (the app asks first).")
             return _launch_with_kokoro_healthcheck(allow_repair_handoff=False, notices=[
                 f"The app's environment could not be repaired: {message} {advice}".rstrip()])
         show_warning_dialog("The app's environment could not be repaired",

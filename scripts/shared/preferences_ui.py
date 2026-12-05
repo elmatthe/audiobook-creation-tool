@@ -65,8 +65,9 @@ REPAIR_CONFIRM_TITLE = "Repair the app's environment?"
 #: The same on every platform since v0.9.0 P01-E (Windows' words: a Mac's named only OmniVoice, but Kokoro's environment
 #: is kept by a repair too, on both).
 REPAIR_CONFIRM_TEXT = (
-    "The app's own Python packages are reinstalled the next time the app starts, from the package files kept on "
-    "this computer (nothing is downloaded when they are all here). This takes a few minutes.\n\n"
+    "The app's own Python packages are reinstalled the next time the app starts. It asks before it downloads "
+    "anything: package files already kept on this computer are reused, and only missing ones are downloaded. This "
+    "takes a few minutes.\n\n"
     "Your audiobooks, settings, voice models and the installed voice engines are kept.\n\n"
     "Nothing changes now: finish or cancel any conversion, close the app, then start it again with "
     "Setup_and_Run-audiobook-creation-tool.\n\nSchedule the repair?"
@@ -500,7 +501,8 @@ class PreferencesDialog(tk.Toplevel):
         v0.7.0 acceptance D3: a damaged environment had no in-app way back -- Clear Downloaded Data rightly refuses to
         remove ``.venv`` while it holds an engine. This removes nothing: it records a request inside the venv
         (``shared.venv_integrity``) that the launcher honours on the next start with its ordinary repair, which keeps
-        the engine, takes the engine's lease and rebuilds from the package files kept on this computer. The running
+        the engine, takes the engine's lease and rebuilds, reusing the package files kept on this computer (it asks
+        before it downloads anything, v0.9.0 P02-B). The running
         app and any conversion in it are left alone.
         """
         if not self._confirm(REPAIR_CONFIRM_TITLE, REPAIR_CONFIRM_TEXT):

@@ -210,5 +210,5 @@ def test_the_commands_go_through_the_one_uv_wrapper_for_this_engine_only(root):
     assert sync[sync.index("--project") + 1] == str(engine_env.project_dir(root, KEY))
     offline = engine_env.sync_command(root, KEY, offline=True, no_cache=False, reinstall=["torch"], platform="win32")
     assert "--offline" in offline and "--no-cache" not in offline and "torch" in offline
-    assert engine_env.offline_miss(["error: Network connectivity is disabled, but the requested data wasn't found"])
-    assert not engine_env.offline_miss(["Installed 89 packages in 17.02s"])
+    # v0.9.0 P02-B retired ``offline_miss`` (uv's "not in the cache" answers read as the gate to a download).
+    assert not hasattr(engine_env, "offline_miss") and not hasattr(uv_runner, "OFFLINE_MISSING_MARKERS")

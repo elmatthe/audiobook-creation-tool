@@ -1,11 +1,13 @@
 """spacy_store.py — the approved spaCy English wheel, and the verified copy of it kept beside the models.
 
-Standard library only, under ``shared/`` on purpose: ``bootstrap`` (which must never import anything under ``tts``, so
-a main-environment repair can never reach an engine installer) reinstalls the model from the kept copy after it
-rebuilds ``.venv``, and ``tts.model_assets`` / the optional-setup worker use the same pins and the same command.
+Standard library only, under ``shared/`` on purpose: ``shared.kokoro_env`` (reached by the launcher, which must never
+import anything under ``tts``) reinstalls the model from the kept copy after it rebuilds the Kokoro engine's environment,
+and ``tts.model_assets`` / the optional-setup worker use the same pins and the same command.
 
-The model is a pip package inside ``.venv``. Every other Kokoro file lives under ``files/`` and survives a rebuilt
-``.venv``; keeping this 12.8 MB wheel there too means a repair gets the model back offline instead of downloading it.
+The model is a package inside the Kokoro engine's environment (``.venv-engines/kokoro`` since v0.8.2 Phase 5C). Every
+other Kokoro file lives under ``files/`` and survives a rebuilt environment; keeping this 12.8 MB wheel there too is a
+cache: a rebuild reuses the verified copy instead of downloading it again. It is not a requirement (v0.9.0 P02-B): when
+there is no valid kept copy, the voice setup downloads the approved wheel with consent and verifies it the same way.
 """
 
 from __future__ import annotations
