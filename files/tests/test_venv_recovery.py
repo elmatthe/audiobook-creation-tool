@@ -30,6 +30,7 @@ installs anything, or provisions FFmpeg.
 from __future__ import annotations
 
 import ast
+import contextlib
 import hashlib
 import json
 import os
@@ -3779,22 +3780,28 @@ def test_a_record_folder_turned_into_a_link_while_it_is_written_is_not_published
     bootstrap._write_record(None, None)  # the folders exist; a first record is in place
     original = record.read_bytes()
     elsewhere, moved = env.tmp / "someone-elses-copy", env.tmp / "the-real-folder-moved"
-    real_fsync, swapped = os.fsync, {}
+    swapped = {}
 
-    def swap_after_flush(fd):
-        real_fsync(fd)
+    @contextlib.contextmanager
+    def swap_once_closed(path, mode="r", *args, **kwargs):
+        with open(path, mode, *args, **kwargs) as handle:
+            yield handle
+        if mode != "x":
+            return
+        # The temporary file is written and closed. Not while it is open: Windows refuses to rename a folder with an open
+        # file in it, so a swap made then never reaches the judgement under test.
         shutil.copytree(above, elsewhere, symlinks=True)  # the temporary file too: a publish through the link could work
         (elsewhere / "sentinel.bin").write_bytes(_SENTINEL)
         os.replace(above, moved)
         _link_folder(above, elsewhere)
         swapped["tree"] = _tree(elsewhere)
 
-    monkeypatch.setattr(bootstrap.os, "fsync", swap_after_flush)
+    monkeypatch.setattr(bootstrap, "open", swap_once_closed, raising=False)
     with pytest.raises(OSError):
         bootstrap._write_record(_entry_for_test(), None)
-    monkeypatch.setattr(bootstrap.os, "fsync", real_fsync)
+    monkeypatch.delattr(bootstrap, "open")
 
-    assert swapped, "the folder was never swapped: the write did not reach its flush"
+    assert swapped, "the folder was never swapped: the write did not close its temporary file"
     assert (elsewhere / record.parent.name / record.name).read_bytes() == original  # not replaced through the link
     assert _tree(elsewhere) == swapped["tree"]  # nothing written, renamed or deleted through the link
     assert (moved / record.parent.name / record.name).read_bytes() == original
