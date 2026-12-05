@@ -8083,6 +8083,30 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_mp3_duration_authority.py::test_write_id3_uses_decoded_duration_for_all_time_modes[mpeg1-mono-Info--0.1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_mp3_duration_authority.py::test_codec_quanta_are_not_mistaken_for_lost_audio[0.0-22k-cbr-no-header]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_mp3_duration_authority.py::test_codec_quanta_are_not_mistaken_for_lost_audio[0.0-8k-mpeg25-vbr]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_mp3_duration_authority.py::test_codec_quanta_are_not_mistaken_for_lost_audio[1.234567-22k-cbr-no-header]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_mp3_duration_authority.py::test_codec_quanta_are_not_mistaken_for_lost_audio[1.234567-8k-mpeg25-vbr]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_mp3_duration_authority.py::test_codec_quanta_are_not_mistaken_for_lost_audio[-0.1-22k-cbr-no-header]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_mp3_duration_authority.py::test_codec_quanta_are_not_mistaken_for_lost_audio[-0.1-8k-mpeg25-vbr]"
           }
         ]
       },
@@ -8906,7 +8930,7 @@
       "contracts": [
         "Every track becomes a new clean copy in the Book's output folder; the source file is never written.",
         "Each copy carries exactly TIT2, plus TPE1/TPE2/TALB when populated, TRCK when Auto-number is on and one APIC when artwork is set; every other source frame is gone.",
-        "Each copy is validated (present, non-empty, decoded length, exact frames and artwork) before the Book is published.",
+        "Each copy is validated (present, non-empty, its decoded length within one MPEG frame of the source's plus the Time and of its own Info/Xing length, exact frames and artwork) before the Book is published.",
         "A Book is published only when every track passed; later Books still run."
       ],
       "selection": [
@@ -8945,6 +8969,30 @@
           {
             "kind": "media",
             "scenario": "mp3.write-id3-then-combine"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_mp3_duration_authority.py::test_a_staged_track_one_and_a_half_percent_short_is_refused"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_mp3_duration_authority.py::test_the_allowance_is_one_mpeg_frame[0.01-True]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_mp3_duration_authority.py::test_the_allowance_is_one_mpeg_frame[-0.01-True]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_mp3_duration_authority.py::test_the_allowance_is_one_mpeg_frame[0.04-False]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_mp3_duration_authority.py::test_the_allowance_is_one_mpeg_frame[-0.04-False]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_mp3_duration_authority.py::test_a_published_track_whose_header_misstates_its_length_is_refused"
           }
         ]
       },
@@ -8999,8 +9047,9 @@
         "Each Book becomes exactly one combined MP3 in track order; Books are never joined with each other.",
         "FAST concat is used when all constituents share codec, sample rate and channels; otherwise, or if FAST fails, Safe (WAV normalise then encode) is used and the reason is logged.",
         "The combined tag is Title = Album, Album, Artist and Album Artist when populated, the artwork, and no track number or chapter frames.",
-        "combined_time-stamps.txt lists each final Title at its adjusted start offset with its length.",
-        "Concat lists quote paths with apostrophes, spaces and non-ASCII characters correctly."
+        "combined_time-stamps.txt lists each final Title at its adjusted start offset with its length; every listed start is where that track's audio begins in the combined MP3, to the millisecond, and minutes and hours carry (never `:60`).",
+        "Concat lists quote paths with apostrophes, spaces and non-ASCII characters correctly.",
+        "The combined MP3 is published only when its decoded length is the sum of its measured constituents within one MPEG frame plus one sample per constituent, and its Info/Xing length agrees with its audio within one frame."
       ],
       "selection": [
         "files/tests/test_mp3_combine.py",
@@ -9038,6 +9087,50 @@
           {
             "kind": "media",
             "scenario": "mp3.write-id3-then-combine"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_mp3_duration_authority.py::test_every_listed_start_is_where_that_track_really_begins[FAST-0.0]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_mp3_duration_authority.py::test_every_listed_start_is_where_that_track_really_begins[FAST-0.25]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_mp3_duration_authority.py::test_every_listed_start_is_where_that_track_really_begins[FAST--0.2]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_mp3_duration_authority.py::test_every_listed_start_is_where_that_track_really_begins[Safe-0.0]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_mp3_duration_authority.py::test_every_listed_start_is_where_that_track_really_begins[Safe-0.25]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_mp3_duration_authority.py::test_every_listed_start_is_where_that_track_really_begins[Safe--0.2]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_mp3_duration_authority.py::test_a_book_longer_than_an_hour_keeps_every_start_on_its_audio"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_mp3_duration_authority.py::test_combine_refuses_audio_added_at_a_join"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_mp3_duration_authority.py::test_a_combined_mp3_whose_header_misstates_its_length_is_refused"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_mp3_duration_authority.py::test_a_rounded_timestamp_carries_into_the_next_minute_and_hour[959.9996-16:00.000]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_mp3_duration_authority.py::test_a_rounded_timestamp_carries_into_the_next_minute_and_hour[3599.9996-01:00:00.000]"
           }
         ]
       },
@@ -9066,7 +9159,9 @@
             "_complete_id3_tag",
             "_stage_clean_copy",
             "validate_staged_track",
-            "validate_combined_book"
+            "validate_combined_book",
+            "_declared_timing",
+            "_require_length"
           ]
         },
         {
@@ -9079,7 +9174,7 @@
       "contracts": [
         "A file that does not fully decode fails with its own name and a retryable failure; its Book publishes nothing.",
         "Other Books in the run still complete and publish.",
-        "A staged output that lost audio or carries the wrong frames is caught by validation and not published.",
+        "A staged output or prepared Combine constituent that lost or gained audio beyond one MPEG frame, or carries the wrong frames, is caught by validation and not published.",
         "Embedded ID3/Info frames between joined MP3 segments are removed only in a private copy; real damage is never repaired.",
         "Source files are byte-identical after the run."
       ],
@@ -9116,6 +9211,10 @@
           {
             "kind": "media",
             "scenario": "mp3.unreadable-track"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_mp3_duration_authority.py::test_combine_refuses_a_prepared_track_that_lost_audio"
           }
         ]
       },

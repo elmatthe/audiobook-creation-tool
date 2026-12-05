@@ -190,7 +190,7 @@ Source: `scripts/mp3/mp3_tool.py` (the panel, `MP3ToolUI`), `scripts/mp3/mp3_wor
 - **Failure, cancel and retry:** A track failure is retryable and names the track; artwork, staging or publication failures are the Book's own and not retryable.
 - **Persistence:** None.
 - **Intentional differences:** Unlike the M4B Metadata Editor, this never edits files in place.
-- **What must hold:** Every track becomes a new clean copy in the Book's output folder; the source file is never written. Each copy carries exactly TIT2, plus TPE1/TPE2/TALB when populated, TRCK when Auto-number is on and one APIC when artwork is set; every other source frame is gone. Each copy is validated (present, non-empty, decoded length, exact frames and artwork) before the Book is published. A Book is published only when every track passed; later Books still run.
+- **What must hold:** Every track becomes a new clean copy in the Book's output folder; the source file is never written. Each copy carries exactly TIT2, plus TPE1/TPE2/TALB when populated, TRCK when Auto-number is on and one APIC when artwork is set; every other source frame is gone. Each copy is validated (present, non-empty, its decoded length within one MPEG frame of the source's plus the Time and of its own Info/Xing length, exact frames and artwork) before the Book is published. The allowance is a codec quantum, never a proportion (FIX-MP3-01: the earlier 2 % let 11 s vanish from a 16-minute chapter). A Book is published only when every track passed; later Books still run.
 
 ### Combine MP3s into one MP3 per Book
 `ACT.MP3.COMBINE`
@@ -202,7 +202,7 @@ Source: `scripts/mp3/mp3_tool.py` (the panel, `MP3ToolUI`), `scripts/mp3/mp3_wor
 - **Failure, cancel and retry:** A constituent that cannot be prepared is retryable; a concat, tag, timestamp or publication failure is the Book's own and not retryable.
 - **Persistence:** None.
 - **Intentional differences:** No chapter frames are embedded (unlike M4B Maker); concat_mp3s_fast, normalize_to_wav, make_silence_wav, concat_wavs_to_mp3 and save_error_log are retained re-exported helpers that the engine does not call.
-- **What must hold:** Each Book becomes exactly one combined MP3 in track order; Books are never joined with each other. FAST concat is used when all constituents share codec, sample rate and channels; otherwise, or if FAST fails, Safe (WAV normalise then encode) is used and the reason is logged. The combined tag is Title = Album, Album, Artist and Album Artist when populated, the artwork, and no track number or chapter frames. combined_time-stamps.txt lists each final Title at its adjusted start offset with its length. Concat lists quote paths with apostrophes, spaces and non-ASCII characters correctly.
+- **What must hold:** Each Book becomes exactly one combined MP3 in track order; Books are never joined with each other. FAST concat is used when all constituents share codec, sample rate and channels; otherwise, or if FAST fails, Safe (WAV normalise then encode) is used and the reason is logged. The combined tag is Title = Album, Album, Artist and Album Artist when populated, the artwork, and no track number or chapter frames. combined_time-stamps.txt lists each final Title at its adjusted start offset with its length; each start is where that track's audio really begins in the combined MP3, to the millisecond, and minutes and hours carry (never `:60`). The combined MP3 is published only when its decoded length is the sum of its measured constituents within one MPEG frame plus one sample per constituent and its Info/Xing length agrees with its audio within one frame; each prepared constituent must be its source's length plus the Time within one frame. Concat lists quote paths with apostrophes, spaces and non-ASCII characters correctly.
 
 ### Run folder reservation and output hint
 `ACT.MP3.OUTPUT-RUN`
@@ -248,7 +248,7 @@ Source: `scripts/mp3/mp3_tool.py` (the panel, `MP3ToolUI`), `scripts/mp3/mp3_wor
 - **Inputs and outputs:** The failing Book's good pieces stay in private staging for Retry Failed; nothing appears in its output folder.
 - **Failure, cancel and retry:** The Summary names the failing file; Retry Failed re-runs only that track once the source is fixed.
 - **Persistence:** None.
-- **What must hold:** A file that does not fully decode fails with its own name and a retryable failure; its Book publishes nothing. Other Books in the run still complete and publish. A staged output that lost audio or carries the wrong frames is caught by validation and not published. Embedded ID3/Info frames between joined MP3 segments are removed only in a private copy; real damage is never repaired. Source files are byte-identical after the run.
+- **What must hold:** A file that does not fully decode fails with its own name and a retryable failure; its Book publishes nothing. Other Books in the run still complete and publish. A staged output or prepared Combine constituent that lost or gained audio beyond one MPEG frame, or carries the wrong frames, is caught by validation and not published. Embedded ID3/Info frames between joined MP3 segments are removed only in a private copy; real damage is never repaired. Source files are byte-identical after the run.
 
 ### Book status and progress
 `ACT.MP3.RUN-STATUS`
@@ -366,3 +366,4 @@ Source: `scripts/mp3/mp3_tool.py` (the panel, `MP3ToolUI`), `scripts/mp3/mp3_wor
 - macOS (aqua) composition: the layout hints exist, but Windows is the acceptance target.
 - Very large libraries (hundreds of Books or thousands of tracks) for speed; only planning over 120 tracks is exercised.
 - Most MP3 behaviour tests need FFmpeg and are skipped on a copy without it, so a run without the pinned FFmpeg proves little about this tool.
+- How third-party players show and seek a long combined MP3 (FIX-MP3-01, 2026-12-04). The audio, its Info/Xing length and the timestamp sheet are sample-exact (all 200 boundaries of four real 11.6-13.5 h Books), but the Xing seek table has 100 one-byte steps, about 165-190 s of audio each at that length, so a player that seeks with it lands tens of seconds (measured up to 150 s) from the target while its clock shows the target. Windows Media Player and iTunes were not tested.

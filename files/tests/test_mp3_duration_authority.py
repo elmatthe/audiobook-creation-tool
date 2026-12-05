@@ -13,17 +13,18 @@ duration helper or a duration field. No private audiobook fixture is needed.
 from __future__ import annotations
 
 import json
-from pathlib import Path
+from pathlib import Path, PurePath
 
 import pytest
 from mutagen.id3 import ID3
 
 from shared import ffmpeg_utils
 from shared import subprocess_utils as sp
+from shared.importing import ImportedFile, ImportRoot
 from mp3 import mp3_processing as proc
 
 from test_mp3_write_id3 import (  # noqa: F401 - shared fixtures
-    book, imported, junk_tag, observe, plan, png, reserve, sha, sources, workspace,
+    _IDS, book, imported, junk_tag, observe, plan, png, reserve, sha, sources, workspace,
 )
 from test_mp3_combine import plan as combine_plan
 
@@ -358,3 +359,289 @@ def test_id3_signature_inside_audio_payload_is_never_removed(joined_source):
     data[offset:offset + 10] = b"ID3\x04\x00\x00\x00\x00\x00#"
     source.path.write_bytes(data)
     assert proc._embedded_metadata_ranges(source.path) == before
+
+
+# --------------------------------------------------------------------------- #
+# FIX-MP3-01: timeline integrity. Allowances are codec quanta, not proportions;
+# combined boundaries are found in the decoded audio, never recomputed.
+# --------------------------------------------------------------------------- #
+#
+# The oracles here are independent of the production helpers: raw PCM through
+# its own FFmpeg call, a normalised cross-correlation to find each constituent's
+# seeded-noise marker in the published audio, and a byte-level Info/Xing patch.
+
+
+def mono_pcm(path: Path):
+    """Decoded mono PCM at the file's own rate, sequentially (never an input seek)."""
+    import numpy as np
+    rate = int(probe(path, "-select_streams", "a:0", "-show_entries",
+                     "stream=sample_rate")["streams"][0]["sample_rate"])
+    result = sp.run([ffmpeg_utils.ffmpeg_cmd(), "-v", "error", "-xerror", "-i", str(path),
+                     "-map", "0:a:0", "-ac", "1", "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1"],
+                    capture_output=True, check=True)
+    assert not result.stderr
+    return np.frombuffer(result.stdout, dtype=np.int16).astype(np.float64), rate
+
+
+def locate(template, signal) -> tuple[int, float]:
+    """Best normalised cross-correlation lag of *template* in *signal*, and its score."""
+    import numpy as np
+    t = template - template.mean()
+    size = 1 << (len(signal) + len(t)).bit_length()
+    corr = np.fft.irfft(np.fft.rfft(signal, size) * np.conj(np.fft.rfft(t, size)), size)
+    lags = len(signal) - len(t) + 1
+    sums = np.concatenate(([0.0], np.cumsum(signal)))
+    squares = np.concatenate(([0.0], np.cumsum(signal * signal)))
+    n = len(t)
+    window = sums[n:n + lags] - sums[:lags]
+    energy = np.maximum(squares[n:n + lags] - squares[:lags] - window * window / n, 1e-9)
+    score = corr[:lags] / (np.sqrt(energy) * np.sqrt((t * t).sum()))
+    best = int(np.argmax(score))
+    return best, float(score[best])
+
+
+def marked(sources: Path, folder: str, name: str, seed: int, seconds: float, *,
+           rate=44100, channels=2, encoding=("-q:a", "2")):
+    """A source whose first and last 0.6 s are unique seeded noise around a tone."""
+    path = sources / folder / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    graph = (f"anoisesrc=seed={seed}:d=0.6:a=0.5[a];sine=f={300 + 70 * seed}:d={seconds - 1.2}[b];"
+             f"anoisesrc=seed={seed + 1000}:d=0.6:a=0.5[c];[a][b][c]concat=n=3:v=0:a=1[o]")
+    sp.run([ffmpeg_utils.ffmpeg_cmd(), "-v", "error", "-y", "-filter_complex", graph,
+            "-map", "[o]", "-ar", str(rate), "-ac", str(channels), "-c:a", "libmp3lame",
+            *encoding, str(path)], check=True)
+    occurrence = _IDS.next_id("occurrence")
+    return ImportedFile(occurrence, path, ImportRoot("r", sources, 0),
+                        PurePath(folder) / name, "mp3", f"id-{occurrence}")
+
+
+def sheet_seconds(path: Path) -> list[tuple[float, float]]:
+    """``(start, length)`` per line of a published timestamp sheet, in seconds."""
+    import re
+    rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        found = re.fullmatch(r"\d+\. .* @ ([\d:.]+) \(\+([\d:.]+)\)", line)
+        assert found, line
+        rows.append(tuple(sum(float(part) * 60 ** index for index, part in
+                              enumerate(reversed(value.split(":")))) for value in found.groups()))
+    return rows
+
+
+def assert_every_start_is_its_audio(result, sources: list, delta: float) -> None:
+    """Each constituent's start and end markers sit where the published sheet says."""
+    combined, rate = mono_pcm(result.combined_published)
+    rows = sheet_seconds(result.timestamps_published)
+    assert len(rows) == len(sources)
+    for (start, length), source in zip(rows, sources):
+        reference, source_rate = mono_pcm(source.path)
+        assert source_rate == rate
+        assert length == pytest.approx(len(reference) / rate + delta, abs=0.0015)
+        marker = int(0.3 * rate)
+        for offset in (0, len(reference) - int(0.6 * rate)):
+            expected = round(start * rate) + offset
+            low = max(0, expected - rate)
+            lag, score = locate(reference[offset:offset + marker], combined[low:expected + rate + marker])
+            assert score > 0.9, f"{source.path.name}: marker not found (score {score:.3f})"
+            # The sheet is written to the millisecond: at most half of one plus a sample.
+            assert abs(low + lag - expected) <= rate * 0.0005 + 1, (
+                f"{source.path.name}: audio at {(low + lag) / rate:.6f} s, sheet says "
+                f"{expected / rate:.6f} s")
+    final_start, final_length = rows[-1]
+    assert final_start + final_length == pytest.approx(len(combined) / rate, abs=0.0015)
+
+
+@pytest.mark.parametrize("value,text", [
+    (959.02, "15:59.020"),
+    (959.9996, "16:00.000"),
+    (59.9995, "00:59.999"),
+    (59.99951, "01:00.000"),
+    (3599.9996, "01:00:00.000"),
+    (42181.410499, "11:43:01.410"),
+    (86399.9999, "24:00:00.000"),
+    (0.0005, "00:00.001"),
+])
+def test_a_rounded_timestamp_carries_into_the_next_minute_and_hour(value, text):
+    assert proc.seconds_to_hms(value) == text
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("delta", [0.0, 0.25, -0.2])
+@pytest.mark.parametrize("safe", [False, True], ids=["FAST", "Safe"])
+def test_every_listed_start_is_where_that_track_really_begins(sources, reserve, monkeypatch,
+                                                              safe, delta):
+    files = [marked(sources, "Book", f"{index:02d}.mp3", index + 1, 3.0 + 0.37 * index)
+             for index in range(3)]
+    before = [sha(entry.path) for entry in files]
+    entry = book(files, time_delta=str(delta), album="Marked Book")
+    made = combine_plan(workspace(entry), observe(entry), reserve)
+    if safe:
+        monkeypatch.setattr(proc, "fast_eligibility", lambda _: (False, "exercise Safe"))
+    report = proc.combine_run(made)
+    assert report.books[0].succeeded
+    assert_every_start_is_its_audio(made.books[0], files, delta)
+    assert [sha(entry.path) for entry in files] == before
+
+
+@needs_ffmpeg
+def test_a_book_longer_than_an_hour_keeps_every_start_on_its_audio(sources, reserve):
+    """Starts past the hour mark use the hour form and still name the real audio."""
+    files = [marked(sources, "Long", f"{index:02d}.mp3", index + 1, seconds,
+                    rate=8000, channels=1, encoding=("-b:a", "16k"))
+             for index, seconds in enumerate((1855.4, 1830.25, 20.0))]
+    entry = book(files, album="Long Book")
+    made = combine_plan(workspace(entry), observe(entry), reserve)
+    report = proc.combine_run(made)
+    assert report.books[0].succeeded
+    sheet = made.books[0].timestamps_published.read_text(encoding="utf-8").splitlines()
+    assert " @ 01:" in sheet[2] and ":60." not in "".join(sheet)
+    assert_every_start_is_its_audio(made.books[0], files, 0.0)
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("shape", [(22050, 2, ("-b:a", "64k", "-write_xing", "0")),
+                                   (8000, 1, ("-q:a", "6"))],
+                         ids=["22k-cbr-no-header", "8k-mpeg25-vbr"])
+@pytest.mark.parametrize("delta", [0.0, 1.234567, -0.1])
+def test_codec_quanta_are_not_mistaken_for_lost_audio(sources, reserve, shape, delta):
+    """A stream copy of a headerless source loses only the 529-sample decoder delay and a
+    trim may end inside a frame: both are less than one frame and must still publish."""
+    rate, channels, encoding = shape
+    source = marked(sources, "Book", "Quanta.mp3", 7, 3.0, rate=rate, channels=channels,
+                    encoding=encoding)
+    entry = book([source], time_delta=str(delta), album="Quanta")
+    made = plan(workspace(entry), observe(entry), reserve)
+    report = proc.write_id3_run(made)
+    assert report.books[0].succeeded, report.books[0].result.failures.records
+
+
+@needs_ffmpeg
+def test_a_staged_track_one_and_a_half_percent_short_is_refused(sources, reserve, monkeypatch):
+    """The 2 % allowance let 11 s vanish from a 16-minute chapter; any loss above one
+    MPEG frame now fails the track before publication."""
+    source = imported(sources, "Book", "Chapter.mp3", seconds=60.0)
+    entry = book([source], album="Book")
+    made = plan(workspace(entry), observe(entry), reserve)
+    real = proc._stage_clean_copy
+    monkeypatch.setattr(proc, "_stage_clean_copy", lambda b, t: real(b, t) + 0.9)
+    report = proc.write_id3_run(made)
+    assert not report.books[0].succeeded
+    record = report.books[0].result.failures.records[0]
+    assert record.stage == "validate" and "lasts" in record.display_message
+    assert not made.books[0].published_dir.exists()
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("error,published", [(0.010, True), (-0.010, True),
+                                             (0.040, False), (-0.040, False)])
+def test_the_allowance_is_one_mpeg_frame(sources, reserve, monkeypatch, error, published):
+    """One MPEG-1 frame at 44.1 kHz is 26.1 ms: 10 ms of difference publishes, 40 ms does not."""
+    source = imported(sources, "Book", "Chapter.mp3", seconds=3.0)
+    entry = book([source], album="Book")
+    made = plan(workspace(entry), observe(entry), reserve)
+    real = proc._stage_clean_copy
+    monkeypatch.setattr(proc, "_stage_clean_copy", lambda b, t: real(b, t) + error)
+    report = proc.write_id3_run(made)
+    assert report.books[0].succeeded is published
+    assert made.books[0].published_dir.exists() is published
+
+
+@needs_ffmpeg
+def test_combine_refuses_a_prepared_track_that_lost_audio(sources, reserve, monkeypatch):
+    """The sheet was consistent with a shortened constituent, so nothing caught it."""
+    files = [imported(sources, "Book", f"{index}.mp3", seconds=3.0, junk=False) for index in range(3)]
+    entry = book(files, album="Book")
+    made = combine_plan(workspace(entry), observe(entry), reserve)
+    real = proc._stage_clean_copy
+
+    def stage_then_lose_audio(book_plan, track):
+        expected = real(book_plan, track)
+        if track.position == 2:
+            cut_at_packet(track.staged, 2.5)
+        return expected
+
+    monkeypatch.setattr(proc, "_stage_clean_copy", stage_then_lose_audio)
+    report = proc.combine_run(made)
+    assert not report.books[0].succeeded
+    record = report.books[0].result.failures.records[0]
+    assert record.stage == "validate" and record.retryable
+    assert record.item_id == made.books[0].tracks[1].occurrence_id
+    assert not made.books[0].published_dir.exists()
+
+
+@needs_ffmpeg
+def test_combine_refuses_audio_added_at_a_join(sources, reserve, monkeypatch):
+    """0.3 s inserted into a 9 s Book passed 2 % + 50 ms per track; it moves every later start."""
+    files = [imported(sources, "Book", f"{index}.mp3", seconds=3.0, junk=False) for index in range(3)]
+    entry = book(files, album="Book")
+    made = combine_plan(workspace(entry), observe(entry), reserve)
+    real = proc._combine_constituents
+
+    def combine_then_insert(book_plan, constituents, **kwargs):
+        real(book_plan, constituents, **kwargs)
+        widened = book_plan.combined_staged.with_name("widened.mp3")
+        sp.run([ffmpeg_utils.ffmpeg_cmd(), "-v", "error", "-y", "-i", str(book_plan.combined_staged),
+                "-f", "lavfi", "-t", "0.3", "-i", "anullsrc=r=44100:cl=stereo", "-filter_complex",
+                "[0:a]atrim=end=3[x];[0:a]atrim=start=3,asetpts=PTS-STARTPTS[y];"
+                "[x][1:a][y]concat=n=3:v=0:a=1[o]", "-map", "[o]", "-c:a", "libmp3lame",
+                "-q:a", "2", str(widened)], check=True)
+        widened.replace(book_plan.combined_staged)
+
+    monkeypatch.setattr(proc, "_combine_constituents", combine_then_insert)
+    report = proc.combine_run(made)
+    assert not report.books[0].succeeded
+    record = report.books[0].result.failures.records[0]
+    assert record.stage == "validate" and "lasts" in record.display_message
+    assert not made.books[0].published_dir.exists()
+
+
+def patch_declared_frames(path: Path, change: int) -> None:
+    """Add *change* to the Info/Xing frame count, touching nothing else."""
+    data = bytearray(path.read_bytes())
+    tag = 10 + sum(b << s for b, s in zip(data[6:10], (21, 14, 7, 0))) if data[:3] == b"ID3" else 0
+    header = data.find(b"Xing", tag, tag + 64)
+    header = header if header != -1 else data.find(b"Info", tag, tag + 64)
+    assert header != -1 and data[header + 7] & 1, "the fixture must carry an Info/Xing frame count"
+    frames = int.from_bytes(data[header + 8:header + 12], "big")
+    data[header + 8:header + 12] = (frames + change).to_bytes(4, "big")
+    path.write_bytes(data)
+
+
+@needs_ffmpeg
+def test_a_published_track_whose_header_misstates_its_length_is_refused(sources, reserve,
+                                                                        monkeypatch):
+    """Players show the Info/Xing length; one that disagrees with the audio never publishes."""
+    source = imported(sources, "Book", "Chapter.mp3", seconds=3.0)
+    entry = book([source], album="Book")
+    made = plan(workspace(entry), observe(entry), reserve)
+    real = proc._write_whitelist
+
+    def tag_then_misstate(book_plan, track, artwork):
+        real(book_plan, track, artwork)
+        patch_declared_frames(track.staged, 100)  # 2.6 s that is not there
+
+    monkeypatch.setattr(proc, "_write_whitelist", tag_then_misstate)
+    report = proc.write_id3_run(made)
+    assert not report.books[0].succeeded
+    record = report.books[0].result.failures.records[0]
+    assert record.stage == "validate" and "header" in record.display_message
+    assert not made.books[0].published_dir.exists()
+
+
+@needs_ffmpeg
+def test_a_combined_mp3_whose_header_misstates_its_length_is_refused(sources, reserve,
+                                                                     monkeypatch):
+    files = [imported(sources, "Book", f"{index}.mp3", seconds=2.0, junk=False) for index in range(2)]
+    entry = book(files, album="Book")
+    made = combine_plan(workspace(entry), observe(entry), reserve)
+    real = proc._write_combined_tag
+
+    def tag_then_misstate(book_plan, artwork):
+        real(book_plan, artwork)
+        patch_declared_frames(book_plan.combined_staged, 100)
+
+    monkeypatch.setattr(proc, "_write_combined_tag", tag_then_misstate)
+    report = proc.combine_run(made)
+    assert not report.books[0].succeeded
+    record = report.books[0].result.failures.records[0]
+    assert record.stage == "validate" and "header" in record.display_message
+    assert not made.books[0].published_dir.exists()

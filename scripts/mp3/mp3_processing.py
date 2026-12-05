@@ -31,8 +31,9 @@ rather than by deleting frames one at a time. Blank frozen scalars are absent
 tags; nothing falls back to source metadata.
 
 A Book is the publication boundary (section 21). Every staged track is
-validated — present, non-empty, a sensible duration, exactly the intended frames
-and artwork — and the Book is published through the Phase 5 boundary only when
+validated — present, non-empty, its decoded length within one MPEG frame of the
+source's plus the Time and of its own Info/Xing length (FIX-MP3-01), exactly the
+intended frames and artwork — and the Book is published through the Phase 5 boundary only when
 every track passed. One failed track means the Book publishes nothing; its
 successful pieces stay in private staging for the exact failed-item retry the
 Plan 3 ``RunResult`` describes; later Books still run.
@@ -388,11 +389,19 @@ def _decode_duration_seconds(path: Path) -> Optional[float]:
 
 
 def seconds_to_hms(sec: float) -> str:
-    sec = max(0.0, float(sec))
-    h = int(sec // 3600)
-    m = int((sec % 3600) // 60)
-    s = sec - h * 3600 - m * 60
-    return f"{h:02d}:{m:02d}:{s:06.3f}" if h > 0 else f"{m:02d}:{s:06.3f}"
+    """``MM:SS.mmm``, or ``HH:MM:SS.mmm`` from an hour on.
+
+    Rounded once, to whole milliseconds, before the split (FIX-MP3-01): rounding
+    only the seconds wrote 959.9996 as ``15:60.000``; the carry now reaches the
+    minute and the hour. Every other value formats exactly as before.
+    """
+    whole, _, fraction = f"{max(0.0, float(sec)):.3f}".partition(".")
+    hours, rest = divmod(int(whole) * 1000 + int(fraction), 3_600_000)
+    minutes, rest = divmod(rest, 60_000)
+    seconds, millis = divmod(rest, 1000)
+    if hours:
+        return f"{hours:02d}:{minutes:02d}:{seconds:02d}.{millis:03d}"
+    return f"{minutes:02d}:{seconds:02d}.{millis:03d}"
 
 
 # ---------------------------
@@ -646,9 +655,19 @@ def trim_from_end_mp3(in_mp3: Path, seconds_to_remove: float, out_mp3: Path, log
 #: before FFmpeg runs rather than manufacturing an invalid output.
 MIN_REMAINING_SECONDS = 0.1
 
-#: How far a staged track's duration may drift from what the plan expects.
-DURATION_TOLERANCE_SECONDS = 0.25
-DURATION_TOLERANCE_RATIO = 0.02
+#: How far a decoded length may be from the length ACT expects (FIX-MP3-01): one
+#: MPEG audio frame of the file being checked, read from its first frame header
+#: (1,152 samples for MPEG-1, 576 for MPEG-2/2.5: 26.1 ms at 44.1 kHz, never more
+#: than 72 ms). Never a proportion of the length: the earlier 2 % let 11 s vanish
+#: from a 16-minute chapter. Every legitimate difference measured with the pinned
+#: FFmpeg is smaller than a frame: a stream copy of a source with no gapless header
+#: loses only the 529-sample decoder delay, an output-side trim may end inside a
+#: frame, and resampling or silence rounding moves one sample. A combined Book may
+#: also differ by one sample (plus a microsecond of measurement rounding) per
+#: constituent; its joins are otherwise sample-exact (FAST and Safe, FFmpeg 9.0.1).
+_MPEG1_FRAME_SAMPLES = 1152
+_MPEG2_FRAME_SAMPLES = 576
+_MEASUREMENT_ROUNDING_SECONDS = 1e-6
 
 Checkpoint = Callable[[], None]
 
@@ -1026,6 +1045,71 @@ def _expected_frames(book: mp3_plan.BookPlan, track: mp3_plan.TrackPlan,
     return expected
 
 
+def _declared_timing(path: Path) -> Optional[Tuple[int, int, Optional[int]]]:
+    """``(sample_rate, samples_per_frame, declared_samples)`` of an MP3 ACT wrote.
+
+    Read from the first MPEG frame after the ID3v2 tag, and nothing more.
+    *declared_samples* is the Info/Xing frame count less the LAME header's encoder
+    delay and padding: the playable length a player shows, and the one FFmpeg's
+    own gapless decode honours. It is ``None`` when there is no Info/Xing frame
+    count; the whole answer is ``None`` when no MPEG frame follows the tag.
+    """
+    try:
+        with path.open("rb") as source:
+            start = _id3_size(source.read(10)) or 0
+            source.seek(start)
+            header = source.read(4)
+            frame = _mpeg_frame(header)
+            if frame is None:
+                return None
+            size, offset, (version, rate, _mono) = frame
+            body = header + source.read(size - 4)
+    except OSError:
+        return None
+    samples = _MPEG1_FRAME_SAMPLES if version == 3 else _MPEG2_FRAME_SAMPLES
+    if len(body) != size or body[offset:offset + 4] not in (b"Info", b"Xing"):
+        return rate, samples, None
+    flags = int.from_bytes(body[offset + 4:offset + 8], "big")
+    if not flags & 1:
+        return rate, samples, None
+    frames = int.from_bytes(body[offset + 8:offset + 12], "big")
+    lame = offset + 12 + (4 if flags & 2 else 0) + (100 if flags & 4 else 0) + (4 if flags & 8 else 0)
+    delay = padding = 0
+    if body[lame:lame + 4].isalpha() and len(body) >= lame + 24:  # "LAME"/"Lavc"/"Lavf"
+        delay = body[lame + 21] << 4 | body[lame + 22] >> 4
+        padding = (body[lame + 22] & 0x0F) << 8 | body[lame + 23]
+    return rate, samples, frames * samples - delay - padding
+
+
+def _require_length(path: Path, what: str, actual: float, expected: float, *,
+                    constituents: int = 0, published: bool = True) -> None:
+    """Refuse a decoded length further than one MPEG frame from *expected*.
+
+    A combined Book may also differ by one sample plus a microsecond of measurement
+    rounding per constituent. A *published* file must also carry an Info/Xing
+    length that agrees with its audio to within that frame: players show it, and a
+    seek table built over a wrong length points at the wrong audio.
+    """
+    timing = _declared_timing(path)
+    if timing is None:
+        raise ProcessingError(f"the {what} has no readable MPEG audio frame", stage="validate",
+                              detail=str(path))
+    rate, samples, declared = timing
+    frame = samples / rate
+    if published:
+        if declared is None:
+            raise ProcessingError(f"the {what} carries no Info/Xing length header",
+                                  stage="validate", detail=str(path))
+        if abs(declared / rate - actual) > frame:
+            raise ProcessingError(
+                f"the {what}'s header declares {declared / rate:.3f} s but its audio lasts "
+                f"{actual:.3f} s", stage="validate", detail=str(path))
+    allowed = frame + constituents * (1 / rate + _MEASUREMENT_ROUNDING_SECONDS)
+    if abs(actual - expected) > allowed:
+        raise ProcessingError(f"the {what} lasts {actual:.3f} s, expected {expected:.3f} s",
+                              stage="validate", detail=str(path))
+
+
 def validate_staged_track(book: mp3_plan.BookPlan, track: mp3_plan.TrackPlan,
                           artwork: mp3_artwork.Artwork | None, *,
                           expected_duration: float) -> None:
@@ -1043,11 +1127,7 @@ def validate_staged_track(book: mp3_plan.BookPlan, track: mp3_plan.TrackPlan,
     if actual is None:
         raise ProcessingError("the staged track has no readable duration", stage="validate",
                               detail=str(staged))
-    tolerance = max(DURATION_TOLERANCE_SECONDS, DURATION_TOLERANCE_RATIO * expected_duration)
-    if abs(actual - expected_duration) > tolerance:
-        raise ProcessingError(
-            f"the staged track lasts {actual:.2f} s, expected {expected_duration:.2f} s",
-            stage="validate", detail=str(staged))
+    _require_length(staged, "staged track", actual, expected_duration)
     try:
         tags = ID3(str(staged))
     except ID3NoHeaderError as exc:
@@ -1212,12 +1292,17 @@ def combine_book(book: mp3_plan.BookPlan, *, checkpoint: Checkpoint | None = Non
                 f"Book {book.number} — preparing track {track.position} of "
                 f"{len(book.tracks)}: {track.source.name}", kind="track"))
         try:
-            if not kept:
-                _stage_clean_copy(book, track)
+            expected = None if kept else _stage_clean_copy(book, track)
             measured = ffprobe_duration_seconds(track.staged)
             if measured is None:
                 raise ProcessingError("the prepared track has no readable duration",
                                       stage="probe", detail=str(track.staged))
+            if expected is not None:
+                # Its measured length becomes the sheet's; it must be the source's
+                # plus the frozen Time, or every later start would name other audio.
+                # (A kept constituent passed this when it was made.)
+                _require_length(track.staged, "prepared track", measured, expected,
+                                published=False)
         except ProcessingError as exc:
             _discard_staged(track.staged)
             failures.append(FailureRecord(
@@ -1405,14 +1490,11 @@ def validate_combined_book(book: mp3_plan.BookPlan, artwork: mp3_artwork.Artwork
     if actual is None:
         raise ProcessingError("the combined MP3 has no readable duration", stage="validate",
                               detail=str(combined))
-    # Each encoded constituent may carry a few tens of milliseconds of
-    # encoder padding across a join; allow for that per constituent.
-    tolerance = max(DURATION_TOLERANCE_SECONDS,
-                    DURATION_TOLERANCE_RATIO * expected_total + 0.05 * len(book.tracks))
-    if abs(actual - expected_total) > tolerance:
-        raise ProcessingError(
-            f"the combined MP3 lasts {actual:.2f} s, expected {expected_total:.2f} s",
-            stage="validate", detail=str(combined))
+    # FAST and Safe join constituents end to end (sample-exact with FFmpeg 9.0.1),
+    # so the decoded total is the sum of the measured constituents the sheet lists.
+    # Audio added or lost at any join moves every later start and is refused here.
+    _require_length(combined, "combined MP3", actual, expected_total,
+                    constituents=len(book.tracks))
     try:
         tags = ID3(str(combined))
         present = {key.split(":")[0] for key in tags.keys()}
