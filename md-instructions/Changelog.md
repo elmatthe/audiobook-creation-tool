@@ -31,6 +31,10 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P02-B-R2 native Windows qualification (2026-12-05).** Decisions: 2026-12-05 "v0.9.0 P02-B-R2 native Windows
+qualification". No change you would notice: real setup, repair, a failed repair, an interrupted repair, recovery and
+launch were checked on Windows; only tests and the developer verification policy changed.
+
 **P02-B-R2 native macOS qualification (2026-12-05).** Decisions: 2026-12-05 "v0.9.0 P02-B-R2 native macOS
 qualification".
 

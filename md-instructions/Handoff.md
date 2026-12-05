@@ -6,6 +6,17 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P02-B-R2 native Windows qualification DONE — 2026-12-05, Claude Code on HOME-PC, branch `0.9.0`.
+  Recommended QUALIFIED PASS. STOP: awaits the planning/review agent's review; P02-C does not start before it.** Commits
+  `910901d` (macOS skip rule, owner-authorized) and `6e0307d` (one test's Windows portability) plus a documents commit.
+  No production change; no application defect. Plan §16.23 (results) and §16.24 (next); Decisions 2026-12-05 "v0.9.0
+  P02-B-R2 native Windows qualification".
+  - **Real, native, network denied, disposable copy:** pinned uv creation, replacement, failed replacement, a kill during
+    `uv sync`, recovery twice; NTFS identity and refusals; the `.bat` by ShellExecute and Explorer; 0 healthy-launch
+    network attempts. Warm launch to window 1,874 ms vs 1,814 ms pre-R2 (+60 ms, from the added checks).
+  - **Gate focused on four setup features:** `910901d` FAIL (one macOS-written test), `6e0307d` PASS (891 passed,
+    46 skipped).
+  - **Next action:** STOP for review (plan §16.24).
 - **v0.9.0 P02-B-R2 native macOS qualification DONE — 2026-12-05, Claude Code on HOME-MacOS (macOS 27.0.1, arm64,
   APFS), branch `0.9.0`. Recommended QUALIFIED PASS. STOP: awaits the planning/review agent's review; P02-C does not
   start before it.** Commits `d2a733d` (the two review findings) and `954c5c4` (test-only native portability) plus a
@@ -550,16 +561,23 @@ Status words: **FAIL**, **BLOCKED** (could not run), **NOT RUN**, **PENDING** (o
 review. Items marked (?) could not be proven closed from the record and are kept on purpose.
 
 **v0.9.0 P02-B-R2 native macOS (HOME-MacOS, agent-run, not independently reviewed)**
-- **Gate `skips` FAIL on one Windows-only id** (`test_a_real_open_handle_in_the_previous_environment_keeps_it_whole_and_is_reported`,
-  no darwin rule since P01-C): every macOS focused gate over `ACT.SETUP.VENV-REPAIR` fails until the owner decides
-  (Pending Owner Decisions). pytest itself passes.
-- **Owed on Windows:** a real uv-made environment through the ownership transaction on NTFS (done natively on macOS).
+- **The Windows-only open-handle id now has its own darwin rule** (`910901d`, owner-authorized); the macOS gate has not
+  run since, and `2026-12-05_095652_focused_623a` stays FAIL.
+- **Carried to the next macOS checkpoint:** run the corrected record-folder test (`6e0307d`) and that rule natively.
 - **Optional:** a restart check of APFS identity (`files/dev-work/p2r2m/tools/reboot_check.py <repo> check` after the
   Mac restarts; fixture prepared). The volume unmount/remount already exercised the on-disk mechanism.
 - **Observation, not R2's:** a bootstrap process spends about 1.1 s at exit in the child-ownership shutdown (since
   `9c727c7`), delaying the `.command`'s return (not the window). A performance item for later, not this checkpoint.
 - **Not run:** full gate, native journeys, voice installs, stage-0 downloads, a real quarantined download, the repair's
   Tk consent dialog on macOS.
+
+**v0.9.0 P02-B-R2 native Windows qualification (HOME-PC, agent-run, not independently reviewed; plan §16.23)**
+- **Warm launch about 60 ms (3 %) slower than pre-R2** (1,874 vs 1,814 ms): the `.bat`'s link and stamp checks and the
+  added gates. Planner's call; nothing changed.
+- **The long-path depth rule is looser than the live probe** on HOME-PC: `install_path_problem` admits up to 123
+  characters, the probe refused 115 and above (safely, nothing installed). Recorded for P05.
+- **Not run:** full gate, native journeys, the first-run window, voice installs, real downloads, a restart, FAT/exFAT/
+  ReFS/cloud placeholders, a person's answer to any dialog.
 
 **v0.9.0 P02-B-R2 (HOME-PC, agent-run, not independently reviewed)**
 - **The canonical HOME-PC checkout's `.venv` is refused (disclosed; not adopted).** It has no ownership record and none
@@ -1228,12 +1246,8 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
   as is, or how to give this checkout an environment the app made, is the owner's (with D-90-3; never an agent's
   adoption). The canonical HOME-MacOS checkout is in the same state (verified read-only 2026-12-05: refused, no record
   written).
-- **P02-B-R2 native macOS (2026-12-05): the macOS skip rule for one Windows-only test.**
-  `files/tests/test_venv_recovery.py::test_a_real_open_handle_in_the_previous_environment_keeps_it_whole_and_is_reported`
-  skips on macOS ("an open handle only blocks a rename on Windows"; POSIX renames a folder with open files) and no darwin
-  rule names it, so every macOS focused gate over `ACT.SETUP.VENV-REPAIR` fails its `skips` check. Add it by exact node
-  id to a darwin Windows-mechanism rule (max +1, `test_macos_p1b_gate.py` pin), or decide otherwise. Not changed by an
-  agent (skip policy).
+- **P02-B-R2 macOS skip rule for the Windows-only open-handle test: DECIDED 2026-12-05** (add it by exact id and reason)
+  and implemented in `910901d` ([Decision](Decisions.md)).
 
 The Phase 9A decisions above and in Decisions.md supersede the earlier requests below about Smart App Control, the
 147th control, migration, output wording, the two provisional limitations, long paths, standard users and D-2 through D-4.
@@ -1514,6 +1528,13 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Verification and Evidence
 
+- **v0.9.0 P02-B-R2 native Windows qualification (HOME-PC, agent-run, not independent; disposable copy `dist/r2`, network
+  denied, no download, nothing adopted; no full gate, as assigned).** Full results: plan §16.23. Gate focused (four setup
+  features): `2026-12-05_113619_focused_f305` on `910901d` FAIL; `2026-12-05_113909_focused_2fea` on `6e0307d` PASS.
+  `test_macos_p1b_gate.py` 37 passed; `inventory.py check` 0 problems. Evidence kept (ignored, under 1 MB):
+  `files/dev-work/r2w/evidence` (audit and proxy logs, setup log, gate output) and `files/dev-work/r2w/tools`. The copy
+  was removed. One driver mistake ran the canonical checkout's stage 0 once: only
+  `files/temp/bootstrap/selected-python.txt` was rewritten.
 - **v0.9.0 P02-B-R2 native macOS (HOME-MacOS, macOS 27.0.1 arm64 APFS, agent-run, not independent; disposable copy
   and fixtures only, offline, no download, nothing adopted; no full gate, as assigned).** Full results: plan §16.21.
   Gate focused (five setup features, dev interpreter `files/dev-work/p9r48/c/.venv`): `2026-12-05_095250_focused_8fea`

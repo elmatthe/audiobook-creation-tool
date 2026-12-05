@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-05 — v0.9.0 P02-B-R2 native Windows qualification: one Windows-only open-handle test is excused on macOS by its own exact-id, exact-reason darwin rule (owner-authorized); a test that swaps a folder must not hold a file in it open, or Windows refuses the swap and the guard under test is never reached.
 - 2026-12-05 — v0.9.0 P02-B-R2 native macOS qualification: a record field of another type or a record nested too deeply is a malformed record, never an exception; the record's folders are judged before each is made and again before the record is published (never through a link); APFS identity and the real uv transaction qualified natively
 - 2026-12-05 — v0.9.0 P02-B-R2 environment ownership record: `.venv` is this app's only when its ownership record names that very folder by directory identity (nothing about a folder is evidence; nothing existing is adopted); the replacement transaction is recorded first and keeps the previous environment until every proof passes; recovery acts only on recorded folders; both launchers run only the app's own exact managed Python; supersedes P02-B-R1's file-evidence ownership rule.
 - 2026-12-04 — v0.9.0 P02-B-R1 installation ownership: `.venv` is this app's only when this copy's pinned uv built it on this copy's exact managed Python (uv's line alone is not); an aside is restored only when it is provably this app's; the Windows launcher judges `.venv` on the app's own Python before running anything in it (macOS open); supersedes P02-B's "uv's own line" as ownership evidence.
@@ -140,6 +141,30 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-05 — v0.9.0 P02-B-R2 native Windows qualification: one Windows-only open-handle test is excused on macOS by a rule of its own; the real uv transaction is qualified on NTFS; no production change
+
+**Skip rule (owner authorization, in the Windows qualification assignment).** The native macOS focused gate on `954c5c4`
+reported one unexpected skip:
+`test_venv_recovery.py::test_a_real_open_handle_in_the_previous_environment_keeps_it_whole_and_is_reported`, "an open
+handle only blocks a rename on Windows", which no darwin rule named. The test holds a real Windows handle and asserts the
+refused rename; macOS renames a folder with open files, so there is nothing for it to test there.
+
+**Decision.** A new darwin rule, `venv-previous-environment-open-handle-windows-only`: that node id, that anchored
+reason, max 1. The existing `windows-process-and-job-mechanics` rule already matches the reason, but a rule's pattern
+applies to every id it lists, so adding the id there would also have let it skip for any of that rule's other reasons.
+No other rule changed, the test and its assertions are unchanged, and the macOS FAIL
+(`2026-12-05_095652_focused_623a`) stays FAIL. Validated with the gate's own matcher, not by a new macOS run.
+
+**Qualification.** The real pinned uv lifecycle (creation, replacement, failed replacement, interruption and repeated
+recovery), NTFS identity, interpreter eligibility and the `.bat` were qualified on HOME-PC in a disposable copy; results
+in plan §16.23. No application defect. One test written on macOS could not reach its guard on Windows (a folder with an
+open file cannot be renamed there) and now swaps once the file is closed (`6e0307d`).
+
+**Open.** Warm launch is about 60 ms (3 %) slower than pre-R2, from the added checks (planner); the canonical checkouts'
+unrecorded `.venv` (owner, with D-90-3, at P03); a native macOS run of the corrected test and rule at a later checkpoint.
+
+Signed: owner (the P02-B-R2 final native Windows qualification assignment), recorded by Claude Code.
 
 ## 2026-12-05 — v0.9.0 P02-B-R2 native macOS qualification: a record field of another type or a record nested too deeply is a malformed record, never an exception; the record's folders are judged before each is made and again before it is published
 

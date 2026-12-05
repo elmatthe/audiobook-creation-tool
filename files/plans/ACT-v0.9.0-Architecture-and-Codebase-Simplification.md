@@ -757,6 +757,12 @@ A paths, settings, configuration (one authority; remove the duplicates of sectio
 provisioning (decompose `runtime/bootstrap`); C jobs, cancellation and process ownership; D importing, Book workspace and
 output services; E media, metadata, artwork, FFmpeg; F reusable GUI and appearance.
 
+To examine here (recorded by P02-B-R2, 16.21 and 16.23): on macOS a bootstrap process spends about 1.1 s at exit in the
+child-ownership shutdown (P05-C; since `9c727c7`, not R2's), which delays the `.command`'s return, not the window.
+Windows showed no such delay (a whole `--venv-check` process took about 0.32 s). P05-A/B also: the depth rule
+(`install_path_problem`) admits up to 123 characters with long paths on, while the live probe on HOME-PC refused 115 and
+above (16.23).
+
 ### P06 — Feature-by-feature refactoring
 
 A Cover Image (pilot: establishes the feature package pattern and its tests' layout); B MP3 Tool; C M4B Maker; D M4B
@@ -1818,3 +1824,86 @@ and P03 do not start until it is accepted. Final P02-B acceptance also needs: th
 test's darwin skip rule (so a macOS focused gate over `ACT.SETUP.VENV-REPAIR` can pass); the Windows real uv transaction
 qualification (as 16.21 did natively on macOS); the owner's decision on the canonical checkouts' unrecorded `.venv` (with
 D-90-3; never an agent's adoption); optionally the restart check.
+
+### 16.23 P02-B-R2 native Windows qualification (DONE 2026-12-05, HOME-PC, Claude Code)
+
+HOME-PC (Windows 11 Pro 26300, NTFS, standard token), pinned CPython 3.12.15 (PBS 20261009) and uv 0.13.10, from
+`d37f4bf`. Recommended: **QUALIFIED PASS**. Commits `910901d` (macOS skip rule and its test) and `6e0307d` (one test's
+Windows portability) plus a documents commit. **No production code changed; no application defect found.**
+
+- **macOS skip rule (owner-authorized).** Its own darwin rule `venv-previous-environment-open-handle-windows-only`: one
+  node id, the anchored reason, max 1. `test_macos_p1b_gate.py` pins it (red before the rule, 37 passed with it): the
+  recorded skip is accepted on darwin only; another or suffixed id, another reason or a second skip fails. This is policy
+  validation through the gate's own matcher, **not** a native macOS gate run; `2026-12-05_095652_focused_623a` stays FAIL.
+- **Disposable copy.** `git archive` of the committed code at `dist/r2` (110 characters, ignored), with the app's pinned
+  uv, the verified Python archive, the sentence data and only the base lock's 34 cache entries (287 MB at the start,
+  621 MB at the end); FFmpeg as installed on this PC. Network denied: the proxy variables pointed at a refusing, logging
+  loopback proxy, and an audit hook in the copy's own managed Python refused and logged any non-loopback connect or
+  lookup and logged every rename and deletion of an environment folder with the record as it was just before. This is
+  proxy and in-process denial, not an operating-system firewall. Removed afterwards.
+- **First creation (real).** Stage 0 from the local archive (2.9 s, no question); `bootstrap.py --headless` (8.5 s):
+  reservation made exclusively, recorded as pending `create`, published at `.venv`; `uv venv` and `uv sync --locked`
+  (35 resolved, 29 installed) kept the reserved identity; interpreter identity recorded; RECORD and import proofs passed;
+  `--venv-check` 0. The record matched an independent process's reading of the folder and interpreter. 0 network attempts.
+- **Replacement (real, through the `.bat`).** Damage: `pyvenv.cfg` deleted. The real consent dialog was shown and
+  answered **by automation** (not a person's acceptance); nothing had changed while it was open. Order observed: pending
+  `replace` recorded -> `.venv` renamed to `.venv.replaced` -> new folder reserved, recorded, published -> uv ->
+  interpreter recorded -> sync, RECORD, imports, health -> discard recorded -> renamed `.venv.discarded` -> deleted ->
+  record cleared. New folder and interpreter identity; an unknown `.venv.candidate-*` untouched; the app opened.
+- **Failed replacement.** Previous environment still launchable (made to read uv 0.13.9), the cached `numpy` hidden: uv's
+  fetch was refused at the proxy (4 attempts), the candidate was deleted while still recorded, the previous folder and
+  interpreter identity came back with its sentinel, the record named it again, and the app opened with the notice that
+  the environment could not be rebuilt and the previous one was put back.
+- **Interruption and recovery.** The `.bat`'s own process tree was killed during real `uv sync` (5 of 29 distributions
+  present when issued, 19 afterwards): coherent pending `replace` naming both identities, `.venv.replaced` whole, no
+  process of the copy left; the owner's processes were not touched. Next start: `--venv-check` 3; recovery (reached
+  through the `.bat`, the download question answered No) removed the candidate, put the previous environment back and
+  said so; a second run changed nothing ("Nothing was changed", record byte-identical). A following repair succeeded.
+- **Identity and eligibility (NTFS, the real uv-made environment).** Kept across renames and read the same by a separate
+  process; two successive copies of the folder got different ids. Refused, state unchanged, no spawn of any `.venv`
+  program: a foreign folder with a byte-identical `pyvenv.cfg`; an inert text file as `Scripts/python.exe`; a `Scripts`
+  junction to the very same recorded files. Healthy beside unknown `.venv.replaced`, `.venv.discarded` and candidate
+  folders: launched normally, all untouched.
+- **Launcher.** ShellExecute of the `.bat` and, once, `explorer.exe` on it (neither is a mouse double-click): the exact
+  managed `cpython-3.12.15-windows-x86_64-none` interpreter, the hidden hand-off, one app window, no console window left,
+  message round trips under 0.1 ms, only the venv launcher and its interpreter running, closing left no process. Healthy
+  startup: 0 network attempts. (The proxy also logged the driving PowerShell 7 shell's own telemetry; attributed by
+  process id, not the app.)
+- **Startup time (warm, ShellExecute of the `.bat` to the window, same copy and environment, alternated with pre-R2
+  `d55ac46`).** Medians of 14: **1,874 ms against 1,814 ms** (+60 ms, about 3 %; ranges overlap). A separate instrumented
+  run of 10 each: window 1,898 vs 1,850 ms; about 26 ms of it before `--venv-check` starts (the `.bat`'s link and `BUILD`
+  checks), about 14 ms in the hidden process (the added gates), about 14 ms in unchanged GUI code (noise). So the safety
+  checks have a small real cost: startup is not strictly preserved. Left for the planner. Not comparable with
+  P02-B-R1's 1.1 s figures (another environment and method).
+- **Test defect found and corrected (`6e0307d`).** The macOS-added
+  `test_a_record_folder_turned_into_a_link_while_it_is_written_is_not_published_through_it` renamed `files/` while the
+  record's temporary file was open, which Windows refuses (`WinError 5`), so the guard was never reached there. It now
+  swaps once that file is closed; the control passes, and with the writer's second judgement removed it fails. Not yet
+  run on macOS in this form.
+- **Gate focused** (`ACT.SETUP.VENV-HEALTH`, `-VENV-REPAIR`, `-LAUNCH`, `-DEPENDENCY-LOCK`):
+  `2026-12-05_113619_focused_f305` on `910901d` **FAIL** (the test above: 890 passed, 1 failed, 46 skipped);
+  `2026-12-05_113909_focused_2fea` on `6e0307d` **PASS** (937 collected, 891 passed, 46 skipped within policy, 316/316
+  requested items, tree unchanged). Its JUnit shows the Windows open-handle test and all seven macOS-added ids passed.
+  The packaged macOS launcher's 2 ids, outside that selection, passed directly. `inventory.py check`: 0 problems, 269
+  features.
+- **Observation, unchanged by this checkpoint.** In folders of 115 characters and more the live long-path probe refused
+  setup (a native library at root + 136 would not load) and installed nothing, although `install_path_problem` admits up
+  to 123; 114 and less passed. Recorded for P05.
+- **Agent error, disclosed.** A broken path in a driver script once ran the canonical checkout's stage 0 instead of the
+  copy's. It took its already-proved early exit: the only write was the app's scratch
+  `files/temp/bootstrap/selected-python.txt` (the same text the launcher writes on a repair). Runtime data, uv, Python and
+  `.venv` unchanged; the driver was then made to fail closed.
+- **Not run:** full gate, full pytest, native journeys, the first-run window (setup ran `--headless`), voice installs,
+  optional engines, synthesis, real downloads, a machine restart, FAT/exFAT/ReFS or cloud placeholders, a person's answer
+  to any dialog, native macOS.
+- **Canonical checkout.** `.venv` never adopted, launched as the app, moved or deleted (pytest ran in it as before); no
+  record written; owner's local changes, untracked files, MP3 evidence, models and caches untouched.
+
+
+### 16.24 Next action — STOP for review
+
+STOP for the planning/review agent's review of P02-B-R2 with both native qualifications (16.19, 16.21, 16.23); P02-C,
+P02-D and P03 do not start until it is accepted. Then P02-C resumes as 16.14 and 16.20 list. Carried: a native macOS run
+of the corrected record-folder test and of the skip rule (at the next appropriate macOS checkpoint, not a run of its own);
+the startup cost in 16.23 (planner's call); the canonical checkouts' unrecorded `.venv` (owner, with D-90-3, at P03; never
+an agent's adoption); full native installation, local-engine installation and synthesis at P03-D/P08/P09.
