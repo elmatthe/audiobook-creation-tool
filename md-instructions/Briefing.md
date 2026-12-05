@@ -20,7 +20,7 @@ setup/launch file and use one window. No terminal, no console flashes, no manual
 **v0.8.2** (published 2026-12-02, Windows and macOS ZIPs; tag `v0.8.2` at `7f7ffc9`, archives built from `2aadeaa`; merged into `master`).
 **v0.9.0 is in progress on branch `0.9.0`** (P00 planning and P01-A verification diet done 2026-12-02; P01-B moved Qwen3's shared infrastructure into engine-neutral
 modules 2026-12-03, no behaviour change; **P01-C removed Qwen3-TTS completely 2026-12-03 and P01-D Chatterbox Turbo 2026-12-04;
-P01-E, 2026-12-04, consolidated the three remaining engines, completing P01 (awaiting review)**; see §11): this Briefing describes the branch's code
+P01-E, 2026-12-04, consolidated the three remaining engines, completing P01 (QUALIFIED PASS on review); P02-A, 2026-12-04, retired cross-version migration (awaiting review)**; see §11): this Briefing describes the branch's code
 where a checkpoint has landed (the engine roster, §§3-6) and otherwise the v0.8.2 code, which is the v0.9.0 baseline. The source is GPL-3.0; it credits epub2tts-edge, edge-tts and Kokoro-82M.
 
 Owner ground rules: every dependency exactly pinned; the repository root stays minimal; Tkinter/ttk is the only GUI toolkit; commits carry no AI
@@ -58,7 +58,7 @@ Setup components are strict: only Kokoro and OmniVoice are components (Edge need
 |---|---|---|
 | Edge TTS | network, in the app process | the only engine with real multi-file concurrency; Kokoro and OmniVoice use one worker |
 | Kokoro-82M | the local-engine worker on every platform, from its own environment `.venv-engines/kokoro` (uv, its own locked project, since v0.8.2 Phase 5C; on Windows in a Job Object, Cancel ends a chunk at once; D17 superseded for Kokoro) | pinned local model files; spaCy's English model installed into its environment from the kept wheel; espeak data under a short path on macOS |
-| OmniVoice | isolated worker process in `.venv-engines/omnivoice` (uv, its own locked project, since v0.8.2 Phase 5B; an earlier `.venv/engines/omnivoice` keeps working until replaced) | Windows needs an NVIDIA GPU; macOS uses mps or cpu; offline by audit hook; 300-character chunks, at most 48 per worker; weights are non-commercial (CC-BY-NC) |
+| OmniVoice | isolated worker process in `.venv-engines/omnivoice` (uv, its own locked project, since v0.8.2 Phase 5B; an earlier version's `.venv/engines/omnivoice` or `.venv-omnivoice` is never used since v0.9.0 P02-A) | Windows needs an NVIDIA GPU; macOS uses mps or cpu; offline by audit hook; 300-character chunks, at most 48 per worker; weights are non-commercial (CC-BY-NC) |
 
 The engines are one explicit list, `scripts/tts/engines/registry.py` (v0.8.2 Phase 5A): the policy, the voice registry's backends, the
 setup components and first-run choices, the local engine host, the environment places and the packager derive their tables from it.
@@ -88,8 +88,8 @@ files/
   Archives/  dist/          protected, local and ignored (historical archives, built ZIPs)
   test-files/               owner fixtures, never touched
   UI-Tool-Screenshots/  voice-previews/  Cloned-Voice-Uploads/  tracked supporting assets
-.venv/          the application environment (uv's); an earlier version's .venv/engines/omnivoice stays held in it until a new
-                install replaces it (a leftover .venv/engines/qwen3 is kept, never used); rebuilt on each machine, never committed
+.venv/          the application environment (uv's); rebuilt on each machine, never committed. Since v0.9.0 P02-A one that
+                holds anything under engines/ (an earlier version's engines) or that uv did not build is never replaced
 .venv-engines/  independent engine environments (owner decision A1, 2026-11-27): omnivoice/ since 5B, kokoro/ since 5C,
                 (a leftover qwen3/ or chatterbox/ from v0.8.2 is never used or touched); never committed or shipped
 ```
@@ -111,13 +111,14 @@ files/
   an explicit user or dev profile (`bootstrap.py --profile`, never inferred), offline first from the repair cache `files/runtime-data/uvc`,
   a download only after consent, link mode copy on Windows and clone on macOS, bytecode at install. The receipt `.venv/.act-environment.json`
   is written only after every installed file matches its RECORD and every required module imports. Damaged packages are reinstalled in
-  place; anything uv could only recreate (a v0.8.1 pip environment, a moved copy) is rebuilt through the set-aside transaction, engines
-  carried; a repair moves Kokoro out of an earlier base first (Phase 6; Chatterbox Turbo too until v0.9.0 P01-D). The v0.8.1 interpreter in
-  `files/runtime-data/python` is kept, as migration capability, only while an environment still runs on it; Remove Earlier-Version
-  Files… (Preferences & Data, Phase 6) offers it, v0.8.1's package store and the app's set-aside engines, with sizes, once nothing uses
-  them, and removes them only after a Yes; a place it cannot read keeps the interpreter (an incomplete inventory is never proof that
-  nothing runs on it), and a link is never followed (off Windows a Python layout's own file links go as names). `scripts/shared/app_python.py` is the one
-  resolver of the base interpreter. NLTK and Hugging Face caches stay inside the app folder. First run prepares the base app only; the
+  place; anything uv could only recreate (a moved copy, another interpreter) is rebuilt through the set-aside transaction. **Since
+  v0.9.0 P02-A nothing migrates:** a `.venv` uv did not build (pip or `venv`: an earlier version's, or someone else's) is
+  `unowned-environment` and one holding anything under `engines/` is never replaced; the repair and first-run setup refuse with
+  nothing changed and say this version is installed in a new, empty folder (`bootstrap.replacement_refusal`). Nothing is carried
+  between environments or moved out of a base; an interrupted repair is put back whole only when there is no `.venv`, and left
+  exactly as it is when either side holds anything under `engines/`. The v0.8.1 interpreter `files/runtime-data/python` is never
+  used, recognised, moved or deleted, and Remove Earlier-Version Files… is gone (owner decision D-90-2).
+  `scripts/shared/app_python.py` is the one resolver of the base interpreter: the managed one only. NLTK and Hugging Face caches stay inside the app folder. First run prepares the base app only; the
   optional-component panel then offers two components on both platforms, Kokoro (checked) and OmniVoice (unchecked; the two Qwen3
   components were removed in v0.9.0 P01-C and Chatterbox Turbo's in P01-D) acquired from pinned identities under a one-use
   consent (Decisions 2026-10-25, 2026-10-27).
@@ -139,16 +140,17 @@ files/
   removed it. OmniVoice: the v0.8.1 88 Windows packages exactly (torch
   2.8.0+cu128 from the same index, CUDA float16) and, on an Apple Silicon Mac, its 86 PyPI packages (torch 2.8.0, MPS or CPU float32);
   `omnivoice_manifest.json` pins only the model and its licences. Each engine is the one in use only once its install record is written,
-  last, after a RECORD check and the worker's proof. An earlier engine keeps working until then; a nested one is then moved whole to
-  `files/runtime-data/<engine>/set-aside/` (never deleted); `.venv-omnivoice` is never used, and an earlier version's Qwen3 environments
-  (`.venv-engines/qwen3`, `.venv/engines/qwen3`, `.venv-qwen3`) are never used, moved or deleted. A base repair never
+  last, after a RECORD check and the worker's proof. Since v0.9.0 P02-A an earlier version's engine (OmniVoice's nested
+  `.venv/engines/omnivoice` or sibling `.venv-omnivoice`, every Qwen3 place, Chatterbox's) and its receipts are never used,
+  adopted, moved or deleted; a foreign or broken environment at an engine's own place is still set aside whole under
+  `files/runtime-data/<engine>/set-aside/` by its repair (P02-C decides that policy). A base repair never
   touches `.venv-engines`; an install and a repair still refuse each other through the common setup lock,
   `files/runtime-data/locks/setup.lock` since v0.9.0 P01-E (one definition, `engine_lease.setup_lock_dir`, every holder resolves it;
   `files/runtime-data/qwen3/setup.lock` until then, an earlier version's file left untouched and no longer taken).
 - **Nested layout (earlier versions).** A `.venv` made by v0.8.0-v0.8.1 may hold `.venv/engines/omnivoice` and `.venv/engines/qwen3`;
-  repair, replace and rollback keep them (Qwen3's is no longer used); the environment lease refuses a repair while an install or an
-  OmniVoice worker runs; set-aside folders (`.venv.replaced*`, `.venv.discarded*`) are ignored and never packaged. The older `.venv-qwen3`
-  is Retired; v0.9.0's fresh-installation rule (P02) retires these compatibility paths.
+  since v0.9.0 P02-A such a `.venv` is never replaced, rolled over or deleted and what it holds is never used; the environment lease
+  refuses a repair while an install or an OmniVoice worker runs; set-aside folders (`.venv.replaced*`, `.venv.discarded*`) are
+  ignored and never packaged.
 - **FFmpeg** is user-scope (winget or Homebrew) or a pinned portable copy under `files/bin/ffmpeg/<version>`, proved by running it; no PATH fallback.
 - **Path depth.** Windows paths are counted in UTF-16 (`shared.long_paths`): the app folder may be 87 characters or fewer with long paths off
   (83 with OmniVoice), 123 (119) with the Win32 long-paths switch; README documents the limits.
@@ -257,7 +259,8 @@ shared infrastructure out of the four `qwen3_*` modules into `shared/process_con
 `tts/setup_support.py` and `tts/local_synthesis.py`, no behaviour change; P01-C, 2026-12-03, removed Qwen3-TTS completely; P01-D,
 2026-12-04, removed Chatterbox Turbo completely: both platforms now offer the same 20 voices on three engines; P01-E, 2026-12-04, made
 that one engine policy, refused every identity that is not a registered voice and moved the common setup lock to
-`files/runtime-data/locks/` -- P01 is implementation-complete and awaits review; next P02-A).** The active plan is
+`files/runtime-data/locks/` -- P01 reviewed: QUALIFIED PASS; P02-A, 2026-12-04, retired cross-version migration and, by owner
+decision D-90-2, Remove Earlier-Version Files… -- awaiting review; next P02-B).** The active plan is
 `files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md` (Decisions, 2026-12-02 "v0.9.0 approved direction"). A
 structural refactor and simplification, not a feature release: Chatterbox Turbo and Qwen3-TTS removed (both platforms then offer Edge,
 Kokoro and OmniVoice, 20 voices); the six tools and the v0.8.2 user experience kept; **fresh installation only** (no migration from
@@ -347,7 +350,7 @@ pending. See Handoff and the active plan.
   declined (a uv cache copied in stood for an earlier consented download), and accepted natively on HOME-MacOS (2026-11-29, a
   `710d2a1`-era copy; the GUI agent-observed, not owner-observed); the consented-download path itself is proved by tests only. On Windows,
   when both the app folder's and the temporary folder's paths are not ASCII, the Kokoro voices stay unavailable (eSpeak NG can open
-  neither). The earlier interpreter, nested and sibling engines stay supported as migration capability until a person removes them.
+  neither). v0.9.0 P02-A retired that migration: the earlier interpreter, nested and sibling engines are no longer used or moved.
 - **Distributions (Phase 7).** Byte identity is proved for repeat builds and LF/CRLF checkouts on Windows (CPython 3.12.15, zlib
   1.3.2) and on macOS (CPython 3.12.15, zlib 1.2.12), and the two machines built the same pair for the same packaged content; another
   toolchain may still compress differently (the manifest records it). The publishing rename never replaces anything, an empty folder

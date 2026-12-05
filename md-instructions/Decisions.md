@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-04 — v0.9.0 P02-A cross-version migration retired: an environment, engine or interpreter an earlier version left is never used, moved, replaced or deleted (an unowned `.venv` or one holding anything under `engines/` is refused a replacement with the fresh-install advice); Remove Earlier-Version Files… removed (owner decision D-90-2, Option A); D-90-5 (the `AGENTS.md` §10 wording) scheduled for P02-D.
 - 2026-12-04 — v0.9.0 P01-E retained-engine consolidation: one engine policy (the same 3 engines and 20 voices on Windows and macOS, no per-platform roster or substitution); every identity that is not a registered voice refused at every entry point; setup components strict; the common setup lock moved to `files/runtime-data/locks/setup.lock` for every holder (the old file left untouched).
 - 2026-12-04 — v0.9.0 P01-D Chatterbox Turbo removed completely: both platforms offer the same 20 voices on three engines; fourteen retired voice identities, both retired engines and their three components refused at every entry point, never substituted; the plan's wording asks the platform itself; earlier-version Chatterbox data never touched.
 - 2026-12-03 — v0.9.0 P01-C Qwen3-TTS removed completely: Windows 26 voices on four engines, macOS 20 on three; every retired voice, engine and component identity refused at every entry point, never substituted; the environment lease and installs keep only the common setup lock and OmniVoice's locks; User-Agent `ACT-Setup`; `developer_mode` removed (unknown-key rule, no migration).
@@ -134,6 +135,78 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-04 — v0.9.0 P02-A cross-version migration retired: an environment, engine or interpreter an earlier version left is never used, moved, replaced or deleted; Remove Earlier-Version Files… removed (owner decision D-90-2, Option A; recorded by Claude Code)
+
+**Owner decision D-90-2 (approved 2026-12-04, Option A).** Preferences & Data's "Remove Earlier-Version Files…" existed
+only for migration and is removed with it, together with its whole implementation (`shared/legacy_cleanup.py`, the
+dialog's button, survey, confirmation and result handling, their tests and coverage). Files an earlier version left on a
+computer are left exactly as they are: this version neither offers nor performs their removal (a person keeps or deletes
+an earlier copy's folder themselves). Supersedes the 2026-11-29 v0.8.2 Phase 6 control for v0.9.0.
+
+**Decision (owner's P02-A assignment, 2026-12-04; plan §8.2 left column, §12 P02-A).** v0.9.0 is installed in a new,
+empty folder (the 2026-12-02 "fresh installation only" direction): nothing migrates from an earlier version.
+
+- **Retired.** The historical interpreter `files/runtime-data/python` (`app_python.LEGACY_PARTS`/`legacy`/`legacy_home`/
+  `own_homes`/`app_env_base`, `bootstrap.LEGACY_APP_PYTHON`, both `APP_PYTHON_PARTS`, `cleanup_state`'s legacy branch): the
+  one resolver names only this copy's managed Python, and `owner_of_home` recognises only a managed one (another copy's
+  included). pip-era recognition: the "legacy-environment" health reason and the Mac "creation cut short" rule
+  (`venv_creation_cut_short`); the requirements-state stamp had no reader left. The moves out of an earlier base
+  (`migrate_kokoro_out_of_base`, `_move_engines_out_of_base`, `kokoro_env.base_carries_kokoro`, the launch path's Kokoro
+  move). Every historical engine layout: `.venv/engines/*` and `.venv-omnivoice`/`.venv-qwen3` names
+  (`venv_layout`'s five constants, `omnivoice_layouts`/`EngineLayouts`; `registry`'s `nested_environment`/
+  `sibling_environment`/`legacy_environments`), OmniVoice's nested and sibling receipts, assessment and messages
+  (`nested_venv_dir`, `legacy_venv_dir`, `assess_legacy`, `read/write_nested_receipt`, `packages_sha256`/
+  `V081_PACKAGES_SHA256`, `structure_problem`, `NESTED_UNPROVED_MESSAGE`, `LEGACY_MOVE_MESSAGE` and the leftover notes
+  -- the two messages that overflowed at 920x600 went with them), `omnivoice_setup.retire_nested`/`retire_legacy`/
+  `discard_wheels`, the setup plan's move/kept notes, and `bootstrap._carry_held_environments`. The leftover-folder
+  notice (`_scan_stale_layout`, `stale_layout_*`, `ACT_STARTUP_NOTICE`, `LauncherApp.present_startup_notice`): a launch no
+  longer looks for `scripts/Universal`, reports it or touches it (no directory was deleted).
+- **Kept (current-version safety).** The managed Python, `owner_of_home` and the copied-folder check
+  (`venv_integrity.foreign_base_python`); current repair (the targeted in-place package repair and the
+  `VenvReplacement` transaction with `.venv.replaced`/`.venv.discarded`); `uv_runner.built_by_uv`; the setup lock
+  `files/runtime-data/locks/setup.lock`, the runtime locks and OmniVoice's inference/engine locks and GPU guard; Clear
+  Downloaded Data (four-id catalog, post-exit helper, consent, runtime-use protection, cancellation); `.gitignore`'s
+  protective entries and conftest's write guards; `engine_env.retire` and `omnivoice_setup.set_aside_engine`, which set
+  aside a foreign or broken environment found at an engine's **own current** place (plan §8.2 lists `engine_env.retire`
+  for retirement; it is kept because the current Kokoro and OmniVoice builds use it for that case, which P02-C decides --
+  never a deletion); `venv_layout.holds_environments`/`held_entries`/`assess_child`/`base_identity` (the developer tools
+  and the refusal below use them).
+- **Fail closed, never migrate.** An environment whose owner cannot be established is never treated as disposable:
+  - A `.venv` this app's uv did not build (a readable `pyvenv.cfg` without uv's `uv =` line: pip or `venv` made it) is
+    `unowned-environment` (`bootstrap.environment_unowned`): never run, synced, set aside, replaced or deleted. A missing
+    `pyvenv.cfg` is not that evidence (an interrupted creation of the app's own can look so) and is judged as before.
+  - A `.venv` that holds anything under `engines/` (a known engine, an unknown folder, a stray file, a link, an
+    `engines` that is a file or cannot be read) is never replaced (`bootstrap.replacement_refusal`): a replacement would
+    set it aside and then delete it with the old environment. The repair and first-run setup refuse before anything is
+    renamed; a targeted in-place package repair of a uv environment is still allowed (it never replaces the folder).
+  - The refusal (`REPLACE_REFUSED` + `UNOWNED_ENVIRONMENT_DETAIL` or `HELD_ENGINES_DETAIL`) says the app's environment
+    was not replaced, why, and that this version is installed in a new, empty folder (`FRESH_INSTALL_ADVICE`); the
+    launcher shows it and exits 1, with no second advice line.
+  - A replacement or a replaced environment holding anything under `engines/` is never deleted (`_restore_venv`,
+    `_discard_venv_aside`); an interrupted repair is put back whole when there is no `.venv`; when there is one and either
+    side holds anything under `engines/`, both are left exactly as they are and it is not reported as unfinished (so it
+    never becomes a repair on every launch).
+  - OmniVoice: `.venv-engines/omnivoice` is the only place it runs from. An engine at `.venv/engines/omnivoice` or
+    `.venv-omnivoice`, its receipt and an earlier wheel cache are never read, used, adopted, moved or deleted; an install
+    beside them is an ordinary fresh install. The proof's other environments are the app's `.venv` and every other
+    registered engine's (Kokoro's); a `site-packages` outside its own is refused whatever its name.
+- **User-visible consequences.** Preferences & Data has two controls in the Downloaded data card (Repair App
+  Environment…, Clear Downloaded Data); 137 classified buttons (was 138). An earlier version's folder is no longer
+  upgraded in place: its pip-built `.venv`, or a `.venv` holding earlier engines, is refused a rebuild with the
+  fresh-install advice. On a copy whose only OmniVoice engine is an earlier one (nested or sibling), the OmniVoice voices
+  are unavailable until OmniVoice is installed (Install & Continue). No status-bar notice about a leftover
+  `scripts/Universal`. README's in-development note says so.
+- **HOME-PC (the owner's checkout; read-only checks, nothing changed).** `.venv` is uv-built and healthy, so it launches;
+  it holds `engines/omnivoice` and `engines/qwen3`, so a rebuild of it (Repair App Environment… or a damaged rebuild) is
+  now refused (a targeted package repair is still allowed). Its only OmniVoice engine is the nested one, so OmniVoice
+  assesses as not installed here until a fresh install. `files/runtime-data/python`, `.venv-engines/{kokoro,chatterbox}`,
+  every model and the old lock files are untouched.
+- **Outstanding decisions.** D-90-1, D-90-3 and D-90-4 unchanged. **D-90-5** (amend `AGENTS.md` §10's "install, repair
+  and migration mechanisms" wording to the v0.9.0 policy) is recorded and scheduled for P02-D; `AGENTS.md` is not amended
+  here. Plan §8.2's foreign-folder policy at an engine's own path (set aside vs. refuse) stays P02-C's decision.
+
+Signed: owner (D-90-2 and the P02-A assignment), recorded by Claude Code.
 
 ## 2026-12-04 — v0.9.0 P01-E retained-engine consolidation: one engine policy for every platform; every identity that is not a registered voice refused; the common setup lock moved to files/runtime-data/locks (owner assignment; recorded by Claude Code)
 

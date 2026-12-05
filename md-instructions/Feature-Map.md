@@ -48,6 +48,17 @@ entry point; setup components are strict), with its sources (`voice_refusal`, `r
 surface of the removed engine-offered refusal went (its remaining "Voice unavailable" is `ACT.TTS.VOICE`'s). The detailed
 maps' engine-policy section, Kokoro route, lease path and retired-qualification notes were corrected.
 
+**v0.9.0 P02-A (2026-12-04): cross-version migration retired; Remove Earlier-Version Files… removed (owner decision
+D-90-2).** One feature went (`ACT.SETUP.EARLIER-VERSION-CLEANUP`, with its Preferences surfaces and macOS standing; 269
+remain). Re-mapped: `ACT.SETUP.VENV-HEALTH` (an environment uv did not build is unowned: never run, synced or replaced),
+`ACT.SETUP.VENV-REPAIR` (nothing carried; an environment holding anything under `engines/` is never replaced, an
+interrupted repair holding such folders is left alone; `replacement_refusal`), `ACT.SETUP.APP-PYTHON` (the resolver names
+only the managed Python), `ACT.TTS.SETUP.OMNIVOICE` and `ACT.TTS.ENGINE.OMNIVOICE` (an earlier version's nested or sibling
+engine is never used, adopted, moved or deleted; one place, `.venv-engines/omnivoice`), `ACT.TTS.SETUP.KOKORO-ENVIRONMENT`
+(no move out of a base), `ACT.SETUP.LAUNCH` and `ACT.LAUNCHER.STARTUP` (the `scripts/Universal` notice is gone) and
+`ACT.SHARED.BUTTON-ROLES` (137 controls). The detailed maps' Preferences, launch, repair, Kokoro-update and OmniVoice
+earlier-engine passages were rewritten and the Remove Earlier-Version Files section removed.
+
 ## Detailed maps
 
 | Map | Covers |

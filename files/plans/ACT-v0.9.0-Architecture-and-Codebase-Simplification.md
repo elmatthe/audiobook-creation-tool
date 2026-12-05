@@ -3,8 +3,9 @@
 Status: **P00 (planning), P01-A (verification diet and performance baseline, tooling and documents only), P01-B
 (shared infrastructure extracted from the four `qwen3_*` modules, no behaviour change), P01-C (Qwen3-TTS removed) and
 P01-D (Chatterbox Turbo removed: Windows and macOS both 20 voices on three engines) and P01-E (one engine policy, every
-unregistered identity refused, the setup lock re-homed) complete: P01 is implementation-complete and awaits the planning/
-review agent's review (not independently accepted).** Next: P02-A (section 16.10), after that review.
+unregistered identity refused, the setup lock re-homed) complete; P01 reviewed by the planning/review agent: QUALIFIED
+PASS (its full gate stays a recorded FAIL). P02-A (cross-version migration retired; D-90-2 approved) complete and awaits
+review (not independently accepted).** Next: P02-B (section 16.12), after that review.
 
 | | |
 |---|---|
@@ -880,10 +881,10 @@ baseline (`files/dev-work/v0.9.0-baseline/`) on the same machine and the same wo
 | Id | Question | Recommendation | Needed by |
 |---|---|---|---|
 | D-90-1 | Native GUI journeys (`journeys/`, `adapters/`, `acceptance_runner.py`), the `m4b-scaling` scenario and their baselines: port to the new layout or retire? | Retire. Acceptance is agent-driven actual application use plus the retained pytest suite; archive `scaling/reference.json` digests for P08's representative Converter comparison. **P01-A (2026-12-02): not authorized for unrestricted retirement; all of it was preserved unchanged** (journeys, adapters, runner, large-workload coverage, `m4b-scaling` and its reference digests); separating their valuable assertions from orchestration waits for an owner decision | Before P04 (they are kept untouched until then) |
-| D-90-2 | Preferences & Data "Remove Earlier-Version Files…" exists only for migration. Remove the control with migration? | Remove (consistent with fresh install; a visible but retired-feature change) | P02-A |
+| D-90-2 | Preferences & Data "Remove Earlier-Version Files…" exists only for migration. Remove the control with migration? | Remove (consistent with fresh install; a visible but retired-feature change). **APPROVED by the owner 2026-12-04, Option A:** the control and its exclusive implementation removed; existing local files untouched. Done in P02-A (16.11) | P02-A |
 | D-90-3 | The canonical checkout's old `.venv` (14 GB), `.venv-engines/{chatterbox,kokoro}` (4.1 GB), `files/runtime-data/uv`, `uvc` (2.2 GB) and Qwen3 models: delete after `env/` works? | Yes, after P03-D passes, listed with sizes, only with explicit approval | P03-D |
 | D-90-4 | The owner's untracked `scripts/project-status.py`: where should it live when `scripts/` disappears? | `files/dev-tools/project-status.py` (left untracked unless the owner says otherwise) | P04-E |
-| D-90-5 | Amend `AGENTS.md` §10 ("…install, repair and migration mechanisms and its offline repair cache") to the v0.9.0 policy | Approve a one-line amendment | P02-D |
+| D-90-5 | Amend `AGENTS.md` §10 ("…install, repair and migration mechanisms and its offline repair cache") to the v0.9.0 policy | Approve a one-line amendment. **Recorded 2026-12-04 (P02-A) and scheduled for P02-D;** `AGENTS.md` not amended | P02-D |
 
 Still pending from v0.8.2 (unchanged by P00): D-2 external scratch, D-3 ACL-locked folders, D-4 the owner's
 uncommitted plan/release-history archiving (the current owner-local deletions and `files/plans/archived-plans/` are D-4's
@@ -891,7 +892,7 @@ work and are never absorbed into an agent commit).
 
 ---
 
-## 16. P01-A to P01-E outcomes and next action — P02-A
+## 16. P01-A to P02-A outcomes and next action — P02-B
 
 ### 16.1 P01-A outcome (DONE 2026-12-02, HOME-PC, Claude Code)
 
@@ -1337,7 +1338,7 @@ Decisions: 2026-12-04 "v0.9.0 P01-E retained-engine consolidation" (every change
   Tk gap of 1 s or more) hold with a wide margin, and every preparation probe (editor, maker, folder imports) matches or
   beats P01-A's. Edge's worst round is one slow response from the online service (same bytes). No regression.
 
-### 16.10 Next action — P02-A: retire cross-version migration
+### 16.10 P02-A: retire cross-version migration — DONE 2026-12-04 (outcome: 16.11)
 
 STOP for the planning/review agent's review of P01-E and of P01 as a whole. Then, on branch `0.9.0`, P02-A as section 12:
 retire cross-version migration (section 8.2 left column) and the `scripts/Universal` notice. **D-90-2** (remove
@@ -1346,3 +1347,105 @@ D-90-3 to D-90-5 stay as listed in section 15. Carry into P02: `legacy_cleanup.E
 leftover owner data, `.gitignore`'s protective Qwen3/Chatterbox entries and the two historical-migration messages that
 overflow at 920x600 (with P06). Owed outside P01: native macOS acceptance of P01-C to P01-E, OmniVoice synthesis, the
 `tts.kokoro-local` journey at a containment that can check the owner's lock, the two environmental skips.
+
+### 16.11 P02-A outcome (DONE 2026-12-04, HOME-PC, Claude Code)
+
+P01-E and P01 were reviewed by the planning/review agent: **QUALIFIED PASS** (the P01 full gate stays a recorded FAIL:
+`tts.kokoro-local` and two environmental skips; the qualifications in 16.10 carry forward). Owner decision **D-90-2
+approved 2026-12-04, Option A**: Remove Earlier-Version Files… and its exclusive implementation removed; existing local
+files untouched. Code commit `932bb28`, plus a documents commit. Decisions: 2026-12-04 "v0.9.0 P02-A cross-version
+migration retired".
+
+- **Retired (section 8.2 left column).** Historical interpreter discovery (`app_python.LEGACY_PARTS`/`legacy`/
+  `legacy_home`/`own_homes`/`app_env_base`, `bootstrap.LEGACY_APP_PYTHON`, both `APP_PYTHON_PARTS`, `cleanup_state`'s
+  legacy branch). pip-era recognition (`assess_venv_health`'s "legacy-environment", the Mac `venv_creation_cut_short`
+  rule, `in_place_sync_problem`'s legacy wording; the requirements-state stamp had no reader left). The moves out of an
+  earlier base (`migrate_kokoro_out_of_base`, `_move_engines_out_of_base`, `kokoro_env.base_carries_kokoro`, the launch
+  path's Kokoro move). Historical engine layouts (`venv_layout`'s Qwen3 and OmniVoice nested/sibling constants and
+  `omnivoice_layouts`, `registry`'s `nested_environment`/`sibling_environment`/`legacy_environments`, OmniVoice's nested
+  and sibling receipts, assessment, messages and notes, `omnivoice_setup.retire_nested`/`retire_legacy`/`discard_wheels`,
+  the setup plan's move/kept notes, `bootstrap._carry_held_environments`). `shared/legacy_cleanup.py` and the
+  Preferences control (D-90-2). The `scripts/Universal` notice (`_scan_stale_layout`, `stale_layout_*`,
+  `ACT_STARTUP_NOTICE`, `LauncherApp.present_startup_notice`); no directory deleted.
+- **Kept (section 8.2 right column).** Managed Python and `owner_of_home` (managed homes only, another copy's included),
+  `venv_integrity.foreign_base_python`; targeted in-place repair and `VenvReplacement` (`.venv.replaced`/`.venv.discarded`);
+  `uv_runner.built_by_uv`; the setup lock `files/runtime-data/locks/setup.lock`, the runtime locks, OmniVoice's
+  inference/engine locks and GPU guard; Clear Downloaded Data; `.gitignore`'s protective entries and conftest's write
+  guards; `omnivoice_runtime.venv_dir()` returns the canonical path only. **Deviation from the 8.2 table:**
+  `engine_env.retire` is kept, because the current Kokoro and OmniVoice builds use it to set aside a foreign or broken
+  environment found at the engine's own current place (`foreign-<key>-*`, never a deletion); whether that becomes a
+  refusal is P02-C's foreign-folder decision.
+- **Fail closed, never migrate.** `bootstrap.environment_unowned` (a readable `pyvenv.cfg` without uv's line; a missing
+  one is not evidence) gives `unowned-environment`; `bootstrap.replacement_refusal` refuses replacing a `.venv` that is
+  unowned or holds anything under `engines/` (`venv_layout.holds_environments`: any entry, a file, a link, an unreadable
+  folder), asked before anything is renamed by the repair (after the targeted in-place repair) and by first-run setup;
+  the message is `REPLACE_REFUSED` + the reason + `FRESH_INSTALL_ADVICE`. `_restore_venv` and `_discard_venv_aside` never
+  delete an environment holding anything under `engines/`; recovery restores a lone aside whole and leaves both folders
+  untouched (and unreported) when either holds such data. OmniVoice runs only from `.venv-engines/omnivoice`; its proof's
+  other environments are `.venv` and every other registered engine's.
+- **Consequences.** An earlier version's folder is no longer upgraded in place (fresh install). Preferences & Data has
+  two Downloaded-data controls (137 classified buttons). On a copy whose only OmniVoice engine is an earlier one the six
+  voices are unavailable until OmniVoice is installed. On HOME-PC: `.venv` (uv-built, holding `engines/omnivoice` and
+  `engines/qwen3`) launches, but a rebuild of it is refused; OmniVoice assesses as not installed (its only engine is the
+  nested one); nothing of the owner's was changed.
+- **Tests and coverage.** Removed with their subject: `test_legacy_cleanup.py` (the whole module), section 7 of
+  `test_omnivoice_layout.py` and every test that proved a migration (interpreter recognition, pip-era rebuild, Kokoro
+  move, engines carried, nested/sibling adoption and retirement, the leftover-folder notice, the Preferences control).
+  Re-based on the current version, never dropped: the layout, recovery, setup, launcher, self-heal, integrity, uv
+  provisioning, button-role and Preferences tests now prove that an earlier version's interpreter, engines and receipts
+  are never used, read, rewritten, moved or deleted (byte-identical after an install, a failed or cancelled install and
+  a repair, at both earlier places), that a repair, first-run setup and a rollback refuse a `.venv` holding anything
+  under `engines/` (each engine, an unknown folder, a stray file, a junction, an `engines` that is a file) or one uv did
+  not build, that an interrupted repair holding such folders is left exactly as it is (aside, candidate, both; proved or
+  not), and that a junction under `engines/` is never followed. `coverage.json`: `ACT.SETUP.EARLIER-VERSION-CLEANUP`, its
+  two surfaces and its macOS entry removed; nine features' contracts, symbols and tests updated with exact collected
+  parametrized ids (269 features, `inventory.py check` 0 problems). `verification.json`: two darwin rules re-pointed at
+  renamed and new Windows-only tests (`windows-filesystem-mechanics` 42 → 46). Collection 15,487 tests (P01-E 15,521).
+  A mutant making `bootstrap.replacement_refusal` allow everything failed 10 of its 38 tests (no-change control passed).
+  Full gate on `932bb28` (`2026-12-04_180441_full_86f5`): pytest **PASS** 14,862 passed, 625 skipped, 0 failed; coverage
+  266 of 266; FAIL only on P01's recorded `tts.kokoro-local` and the two environmental skips; visual baselines and the
+  qualifications `m4b-scaling` and `edge-low-memory` **NOT RUN**. Pre-existing, not changed: two dead darwin ids in
+  `windows-filesystem-mechanics` (`test_cleanup_engine_lease`'s "the lock folder is a junction…" pair, renamed in P01-E).
+- **Acceptance (Windows, HOME-PC, agent-run, not independent).** Real launcher, offline, the existing environments, nothing
+  installed or downloaded: warm launch through the `.bat`'s fast path (3 rounds, below) and a Kokoro narration through
+  the TTS panel's own Add Files, voice list and Start: **PASS** (20 voices listed; SUCCEEDED in 6.1 s; one MP3 5.29 s,
+  24 kHz mono, 160 kbit/s; exit 0; source unchanged; no worker left). Gate journeys: 55 of 56 PASS, including all six
+  tools, Preferences' Clear Downloaded Data, first-run choices (Kokoro checked, OmniVoice unchecked) and the live
+  surface inventory (Preferences has no Earlier-Version button). Retained: 3 engines, 20 voices (Edge 5, Kokoro 9,
+  OmniVoice 6), Steffan default, the 14 retired identities and every unregistered identity refused, strict components,
+  the six OmniVoice references and transcripts unchanged (no reference file touched), `uv lock --check` for the 3
+  projects and release packaging PASS. **OmniVoice:** not exercised -- on HOME-PC its only engine is the nested
+  `.venv/engines/omnivoice`, which this version never uses (**expected retirement**, not a defect); synthesis **NOT RUN**
+  (no installation authorized; the Smart App Control limitation stays as recorded). Darwin-parametrized tests ran on
+  Windows only: **not** native macOS acceptance (NOT RUN).
+- **Performance (section 13.3).** Windows, ACT idle (P01-B's bench, label `p02a-932bb28`, 3 rounds on the
+  committed code; `files/dev-work/v0.9.0-baseline/p01b/p02a-932bb28/`, ignored; CPU 2-13 % before each round). Median
+  (worst):
+
+  | Measure | P01-E `p01e-49ee829` | P02-A `p02a-932bb28` |
+  |---|---|---|
+  | Warm launch to window (the `.bat`'s fast path) | 1.120 (1.145) s | 1.112 (1.115) s |
+  | `--venv-check` | 0.315 s | 0.306 s |
+  | GUI idle working set / private | 46.9 / 28.8 MB | 46.8 / 28.8 MB |
+  | Edge narration RTF | 0.0263 (0.1468) | 0.0250 (0.0299) |
+  | Kokoro cold file | 23.7 (23.7) s | 24.2 (26.3) s |
+  | Kokoro warm RTF | 0.0830 | 0.0857 |
+  | Kokoro worker idle private | 3,486 MB | 3,486 MB |
+  | MP3 13 books / 3,282 tracks: press, largest Tk gap | 1.41 (1.76) ms, 35.3 ms | 1.32 (2.01) ms, 37.2 ms |
+
+  The start-up path P02-A changed (`--venv-check`, the launch) is as fast or faster; Kokoro's cold and warm figures
+  are within the machine's session drift (P01-B measured 25.4 s and 0.0928 on byte-identical code) and nothing on
+  Kokoro's synthesis path changed. The preparation probes (`run_prep_probe.py`, 3 runs, 20 passed each) were run once
+  more than the assignment asked (the MP3/M4B/Cover/TTS preparation code is unchanged): every press stays at 1-27 ms
+  and every Tk gap under 0.1 s, as in P01-E. No regression, nothing attributable.
+
+### 16.12 Next action — P02-B: retire mandatory offline-first gating
+
+STOP for the planning/review agent's review of P02-A. Then, on branch `0.9.0`, P02-B as section 12: retire mandatory
+offline-first gating (section 8.2: offline sync before consent, `OFFLINE_MISSING_MARKERS` as a gate, kept-wheel-only
+paths, "repair needs the cache"); downloads only with consent; the package cache kept as an efficiency; a healthy install
+still launches offline. P02-C (current-version setup and targeted repair, including the foreign-folder policy at an
+engine's own path and whether `engine_env.retire` stays) and P02-D (obsolete tests and requirements; D-90-5, the
+`AGENTS.md` §10 wording) follow. D-90-1, D-90-3 and D-90-4 stay as listed in section 15. Owed outside P02-A: native macOS
+acceptance (P01-C to P02-A; darwin-parametrized tests ran only on Windows), OmniVoice synthesis, the `tts.kokoro-local`
+journey at a containment that can check the owner's lock, the two environmental skips.

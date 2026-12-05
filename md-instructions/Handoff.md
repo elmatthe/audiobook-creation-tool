@@ -6,8 +6,34 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P02-A (retire cross-version migration) DONE — 2026-12-04, Claude Code on HOME-PC, branch `0.9.0`. Awaits
+  the planning/review agent's review (not independently accepted).** P01-E and P01 were reviewed: **QUALIFIED PASS** (the
+  P01 full gate stays a recorded FAIL: `tts.kokoro-local` and two environmental skips). Code commit `932bb28` (production,
+  tests, gate data, feature maps) plus a documents commit. Decisions: 2026-12-04 "v0.9.0 P02-A cross-version migration
+  retired" (owner decision **D-90-2 approved, Option A**); plan §16.11 (outcome) and §16.12 (next).
+  - **Retired:** the historical interpreter `files/runtime-data/python`; pip-era recognition ("legacy-environment", the
+    Mac "creation cut short" rule); the Kokoro move out of an earlier base; every historical engine layout
+    (`.venv/engines/*`, `.venv-omnivoice`/`.venv-qwen3`, OmniVoice's nested and sibling receipts, assessment, retirement and
+    notes, `_carry_held_environments`); `shared/legacy_cleanup.py` and Preferences' Remove Earlier-Version Files…
+    (D-90-2); the `scripts/Universal` start-up notice (no directory deleted).
+  - **Fail closed:** a `.venv` uv did not build is `unowned-environment` (never run, synced, set aside, replaced or
+    deleted); one holding anything under `engines/` is never replaced; the repair and first-run setup refuse with nothing
+    changed and the fresh-install advice; interrupted repairs holding such folders are left exactly as they are.
+  - **Kept:** managed Python, `owner_of_home`, `foreign_base_python`, targeted in-place package repair, `VenvReplacement`,
+    `built_by_uv`, `files/runtime-data/locks/setup.lock`, runtime and OmniVoice locks and GPU guard, Clear Downloaded
+    Data, protective `.gitignore` entries and conftest guards, `engine_env.retire`/`set_aside_engine` for a foreign or
+    broken environment at an engine's **own** place (P02-C decides that policy).
+  - **On HOME-PC (read-only, nothing changed):** `.venv` is uv-built and launches; it holds `engines/omnivoice` and
+    `engines/qwen3`, so a rebuild of it is now refused (a targeted package repair is still allowed); its only OmniVoice is
+    the nested one, so OmniVoice assesses as not installed here until a fresh install. `files/runtime-data/python`,
+    `.venv-engines/{kokoro,chatterbox}`, models and old lock files untouched.
+  - **Verification:** "Verification and Evidence" → P02-A. Full gate on `932bb28`: pytest PASS (14,862 passed, 0
+    failed), coverage PASS (266/266); FAIL only on `tts.kokoro-local` (the P01 Low-integrity lock refusal, recorded; a
+    normal-integrity Kokoro GUI check PASS) and the two environmental skips. **Performance:** plan §16.11 (no regression).
+  - **Next action:** STOP for the planning/review agent's review of P02-A; then **P02-B** (retire mandatory offline-first
+    gating) as plan §16.12. D-90-1, D-90-3 and D-90-4 unresolved; D-90-5 scheduled for P02-D.
 - **v0.9.0 P01-E (retained-engine consolidation) DONE — 2026-12-04, Claude Code on HOME-PC, branch `0.9.0`. P01 is
-  implementation-complete and awaits the planning/review agent's review (not independently accepted).** Code commits
+  complete; P01-E and P01 reviewed by the planning/review agent: QUALIFIED PASS (the P01 full gate stays a recorded FAIL).** Code commits
   `83b0df2` (production, tests, gate data, developer tools) and `49ee829` (one test and the coverage map, found by the
   full gate run) plus a documents commit. **Windows and macOS offer exactly 3 engines and 20 voices** (Edge 5, Kokoro 9,
   OmniVoice 6) from one roster; Steffan the default; first-run choices Kokoro (checked) and OmniVoice (unchecked); all six
@@ -28,8 +54,7 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
     failed), coverage PASS; FAIL only on `tts.kokoro-local` (environmental, recorded; a normal-integrity Kokoro GUI check
     PASS) and two environmental skips. **Performance:** plan §16.9 (no regression; MP3 press 1.4-1.8 ms, largest gap
     35 ms at 13 books / 3,282 tracks).
-  - **Next action:** STOP for the planning/review agent's review of P01-E and P01; then **P02-A** (retire cross-version
-    migration) as plan §16.10, which needs the owner's D-90-2 decision first. D-90-1 to D-90-5 stay unresolved.
+  - **Next action (done):** reviewed (QUALIFIED PASS); the owner approved D-90-2 (Option A); P02-A followed (above).
 - **v0.9.0 P01-D (Chatterbox Turbo removed completely) DONE — 2026-12-04, Claude Code on HOME-PC, branch `0.9.0`.** Code
   commit `5d2717a` (production, tests, gate data, developer tools, package READMEs) plus a documents commit. **Windows and
   macOS both offer 20 voices on three engines** (Edge 5, Kokoro 9, OmniVoice 6) and two optional components (Kokoro
@@ -411,7 +436,33 @@ layouts (neither engine's production installer uses it any more: Qwen3 since 5A,
 Status words: **FAIL**, **BLOCKED** (could not run), **NOT RUN**, **PENDING** (owner), **UNVERIFIED**. Agent-reported verification is not independent
 review. Items marked (?) could not be proven closed from the record and are kept on purpose.
 
-**v0.9.0 P01-E (HOME-PC, agent-run, not independently reviewed)**
+**v0.9.0 P02-A (HOME-PC, agent-run, not independently reviewed)**
+- **No new failure.** The full gate on ``932bb28`` FAILS only on what P01 recorded: `tts.kokoro-local` (the journey's
+  Low-integrity app cannot check the owner's Medium-labelled Kokoro `engine.lock`: "whether the Kokoro voice engine is in
+  use could not be checked (Permission denied); nothing was changed" -- the same safe refusal) and the `skips` check's two
+  environmental skips (`num2words`; the sealed `e12e` run). Not relabelled, installed or widened.
+- **Expected consequences on HOME-PC (retirement, not defects):** the owner's `.venv` holds `engines/omnivoice` and
+  `engines/qwen3`, so a rebuild of it (Repair App Environment… or a damaged-environment rebuild) is now refused with the
+  fresh-install advice; a targeted package repair is still allowed; it launches as before. Its only OmniVoice engine is
+  the nested one, so OmniVoice assesses as not installed here until a fresh install. Nothing of the owner's was changed.
+- **Deviation from plan §8.2, recorded:** `engine_env.retire` is kept (the current Kokoro and OmniVoice builds set aside a
+  foreign or broken environment at the engine's own place with it, never deleting); P02-C decides set-aside vs. refusal.
+- **Pre-existing, found in P02-A, not changed:** `verification.json`'s darwin rule `windows-filesystem-mechanics` still
+  names two ids that are no longer collected
+  (`test_cleanup_engine_lease.py::test_a_lock_that_cannot_be_checked_leaves_the_item_whole[the lock folder is a junction
+  out of the app-{downloaded_models,virtual_environment}]`; the collected ids say "the setup lock folder…" and "OmniVoice's
+  lock folder…" since P01-E). Windows runs are unaffected; a native macOS full run's census would see them. For P02-D.
+- **Observed in the reworked repair tests (current design, not changed):** `_restore_venv` has no retry on a transient
+  `WinError`; a rollback refused because the candidate holds engines reports only "see the log"; a `.venv.replaced` that
+  holds engines is kept indefinitely (it is never deleted). Candidates for P02-C's repair work.
+- **Closed by P02-A:** the two historical-migration messages that overflowed at 920x600 (`NESTED_UNPROVED_MESSAGE`,
+  `LEGACY_MOVE_MESSAGE`) are gone with migration.
+- **Carried forward:** native macOS acceptance of P01-C to P02-A (darwin-parametrized inputs ran only as Windows tests),
+  OmniVoice synthesis (NOT RUN), the qualifications `m4b-scaling` and `edge-low-memory` (NOT RUN), the quick gate's
+  `doc-links` on the working tree (the owner's unstaged deletions under `files/plans/`), ACT72-082, the macOS performance
+  baseline, the OmniVoice Smart App Control investigation; D-90-1, D-90-3, D-90-4 open, D-90-5 scheduled for P02-D.
+
+**v0.9.0 P01-E (HOME-PC, agent-run; reviewed: QUALIFIED PASS)**
 - **Resolved in P01-E:** the two stale `2aadeaa` tests (they expect the released empty-folder release, v0.8.2 closeout
   C); `test_macos_foundation`'s read of the owner's CRLF `uv.lock` working copy (it reads the committed LF blob and
   compares the working copy apart from line endings; nothing relocked); `voice_install.models_status`'s `(True, "")`
@@ -975,6 +1026,13 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 
 ## Pending Owner Decisions
 
+- **v0.9.0 (plan §15).** **D-90-2 DECIDED 2026-12-04, Option A:** Remove Earlier-Version Files… and its exclusive
+  implementation removed in P02-A; files an earlier version left are untouched ([Decision](Decisions.md)). **D-90-5**
+  (amend `AGENTS.md` §10's "install, repair and migration mechanisms" wording to the v0.9.0 policy) is recorded and
+  scheduled for P02-D; `AGENTS.md` is not amended yet. **Open:** D-90-1 (native journeys and `m4b-scaling`, before P04),
+  D-90-3 (the canonical checkout's old environments and models, after P03-D), D-90-4 (`scripts/project-status.py`, P04-E);
+  P02-C decides the foreign-folder policy at an engine's own path (set aside vs. refuse).
+
 The Phase 9A decisions above and in Decisions.md supersede the earlier requests below about Smart App Control, the
 147th control, migration, output wording, the two provisional limitations, long paths, standard users and D-2 through D-4.
 The ten-node skip rule is implemented. Native download-consent placement (9A-04) was not reproduced in Revision 45; closure awaits planning review. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-darwin-confirmation-and-native-9a-04-consent-investigation-revision-45)
@@ -1253,6 +1311,30 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 - Historical (Phase 1A-1, superseded by the owner's cleanup above): Phase 1A-1 left two folders of its own that it was not permitted to delete: `%TEMP%\act-gate\fd57` (1.06 GiB, the retained scratch of its failed iteration run `2026-11-25_192340_focused_5fd4`; `--audit-scratch` reports it abandoned and owned by that run) and `C:\t\p1a1` (about 0.46 GB of direct-run basetemps). Both are disposable; the owner may remove them. Free space on C: was about 6 GiB at the end of Phase 1A-1: check it before any expensive run.
 
 ## Verification and Evidence
+
+- **v0.9.0 P02-A (HOME-PC, Windows only, agent-run, not independent; ACT idle -- only VS Code's isort server ran from the
+  checkout -- and never touched; every heavyweight run serial; no installation, download or repair performed).** **Full
+  gate, committed candidate ``932bb28``** (`2026-12-04_180441_full_86f5`, 15,487 tests over all 311 modules, 65 min):
+  **pytest PASS 14,862 passed, 625 skipped, 0 failed**; partition, inventory, coverage-inventory (269 features; 313 static
+  and 245 live surfaces), coverage (266 of 266 satisfied), deps (3 uv projects), docs, docnames, config, cleanup,
+  error-mode, self-tests and tree **PASS**; acceptance **55 PASS, 1 FAIL** (`tts.kokoro-local`: the same Low-integrity
+  lock refusal as P01, Open Issues → P02-A); skips **FAIL** (the same two environmental skips); visual baselines **NOT
+  RUN** (89 candidates for the owner); obligations `m4b-scaling` and `edge-low-memory` **NOT RUN**. **Before the commit:**
+  collection 15,488, 0 errors; a focused run of 167 affected modules plus the two repository guards 8,547 tests: 8,088
+  passed, 455 skipped, 2 failed (the release untracked-file check, which needs the commit and passes on it -- 253 passed
+  across packaging, installer and layout canary -- and a darwin skip rule naming renamed tests, fixed in
+  `verification.json`), 2 errors (`test_root_lifetime`'s gate-only tests refusing a direct run, by design); a mutant
+  making `replacement_refusal` allow everything failed 10 of its 38 tests, the no-change control passed. **Kokoro, normal
+  integrity** (agent-driven, real launcher `main()`, `select_tool("tts")`, the panel's Add Files with the file dialog
+  stood in for by one returning the fixture `Second Story.txt`; message boxes recorded, none shown, the voice combobox and its `<<ComboboxSelected>>`, Start's command, the real
+  Kokoro worker, the window's own close handler; settings, logs and outputs isolated in scratch): **PASS** -- 20 voices
+  listed, engine line "Kokoro local AI", run SUCCEEDED in 6.1 s, one MP3 (5.29 s, 24 kHz mono, 160 kbit/s, mean −27.0 dB,
+  peak −9.9 dB), no dialog, exit 0, source unchanged, no worker left. **HOME-PC state (read-only assessments):** `.venv`
+  uv-built and healthy (`VenvHealth('healthy', 'ok')`), `foreign_base_python` none, no unfinished replacement,
+  `engines/` holds `omnivoice` and `qwen3` so `replacement_refusal` refuses; OmniVoice `absent` (there is no
+  `.venv-engines/omnivoice`); `files/runtime-data/python` present and untouched. **Performance:** plan §16.11
+  (label `p02a-932bb28`). **NOT RUN:** OmniVoice synthesis, every native macOS check, the two qualifications.
+  **NOT APPLICABLE:** downloads and installations (none).
 
 - **v0.9.0 P01-E (HOME-PC, Windows only, agent-run, not independent; ACT idle — only VS Code's language servers ran from
   the checkout — and never touched; every heavyweight run serial).** **Full gate, committed candidate `83b0df2`**
@@ -1817,6 +1899,7 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- v0.9.0 P02-A cross-version migration retired (Claude Code, 2026-12-04): nothing an earlier version left is used, moved, replaced or deleted; a `.venv` uv did not build or one holding anything under `engines/` is refused a rebuild with the fresh-install advice; Remove Earlier-Version Files… removed (owner decision D-90-2); full gate pytest PASS on the committed candidate; awaiting review.
 - v0.9.0 P01-E retained-engine consolidation (Claude Code, 2026-12-04): one engine policy, 3 engines and 20 voices on both platforms; every unregistered identity refused at every entry point; setup lock at `files/runtime-data/locks/setup.lock`; full gate pytest PASS on the committed candidate; P01 implementation-complete, awaiting review.
 - v0.9.0 P01-D Chatterbox Turbo removed completely (Claude Code, 2026-12-04): Windows and macOS both 20 voices on three engines; 14 retired identities refused, never substituted; platform wording asked of the platform; shared assertions of the deleted suites moved to retained modules; `coverage.json` 270 features.
 - v0.9.0 P01-C Qwen3-TTS removed completely (Claude Code, 2026-12-03): Windows 26 voices, macOS 20; every retired identity refused, never substituted; installs and the lease keep only `setup.lock` and OmniVoice's locks; `developer_mode` removed; retained voices and tools unchanged.

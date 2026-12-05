@@ -18,7 +18,7 @@ Nothing is rewritten. Since DOC-1 (v0.8.2 Phase 2, 2026-11-27) this file keeps t
 down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentation-history/changelog/Changelog-v0.6.7-to-v0.7.3.md) and
 [v0.1.0 to v0.6.6](../files/documentation-history/changelog/Changelog-v0.1.0-to-v0.6.6.md). Find a section with its heading text.
 
-- `[Unreleased]` — v0.9.0 work in progress on branch `0.9.0` (from P01-C, 2026-12-03; P01-D and P01-E 2026-12-04; not released).
+- `[Unreleased]` — v0.9.0 work in progress on branch `0.9.0` (from P01-C, 2026-12-03; P01-D, P01-E and P02-A 2026-12-04; not released).
 - `[0.8.2]` — published 2026-12-02 (UTC), Windows and macOS; tag `v0.8.2` at `7f7ffc9` (archives built from `2aadeaa`).
 - `[0.8.1]` — published 2026-11-21 (UTC), Windows and macOS; shipped on a maintainer exception.
 - `[0.8.0+macos.1]` — macOS-only revision; never tagged separately, it shipped inside 0.8.1 (its heading still reads as a candidate, as written then).
@@ -30,6 +30,27 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 - The file ends with early planning residue (`Decisions (Phase 0)`, `Open Questions`, `Session Log`); treat it as history.
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
+
+**P02-A — cross-version migration retired (2026-12-04).** Decisions: 2026-12-04 "v0.9.0 P02-A cross-version migration
+retired" (owner decision D-90-2).
+
+**Removed**
+- Preferences & Data › Remove Earlier-Version Files… and everything only it used (owner decision D-90-2). Files an
+  earlier version left on the computer are never offered for removal or removed by this version.
+- Migration from an earlier version's installation: the earlier interpreter `files/runtime-data/python` is no longer
+  used or recognised; an environment pip built is no longer rebuilt in place; Kokoro is no longer moved out of an
+  earlier app environment; voice engines kept inside an earlier `.venv` (`.venv/engines/…`) are no longer carried into
+  a rebuilt one; OmniVoice's earlier nested (`.venv/engines/omnivoice`) and sibling (`.venv-omnivoice`) engines are no
+  longer used, adopted or moved aside (with their two long migration messages).
+- The start-up notice about a leftover pre-v0.6.7 `scripts/Universal` folder.
+
+**Changed**
+- v0.9.0 is installed in a new, empty folder. An app environment this version's uv did not build, or one that holds an
+  earlier version's voice engines, is never replaced, set aside or deleted: the repair and first-run setup leave it
+  exactly as it is and say that this version is installed in a new, empty folder. An interrupted earlier repair whose
+  environments hold such folders is left as it is. A copy whose only OmniVoice engine is an earlier one shows the
+  OmniVoice voices as not installed until OmniVoice is installed (Install & Continue).
+- README's in-development note says so.
 
 **P01-E — the three remaining engines consolidated; P01 complete (2026-12-04).** Decisions: 2026-12-04 "v0.9.0
 P01-E retained-engine consolidation".
