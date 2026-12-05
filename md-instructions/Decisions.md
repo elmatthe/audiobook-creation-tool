@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-05 — v0.9.0 P02-B-R2 environment ownership record: `.venv` is this app's only when its ownership record names that very folder by directory identity (nothing about a folder is evidence; nothing existing is adopted); the replacement transaction is recorded first and keeps the previous environment until every proof passes; recovery acts only on recorded folders; both launchers run only the app's own exact managed Python; supersedes P02-B-R1's file-evidence ownership rule.
 - 2026-12-04 — v0.9.0 P02-B-R1 installation ownership: `.venv` is this app's only when this copy's pinned uv built it on this copy's exact managed Python (uv's line alone is not); an aside is restored only when it is provably this app's; the Windows launcher judges `.venv` on the app's own Python before running anything in it (macOS open); supersedes P02-B's "uv's own line" as ownership evidence.
 - 2026-12-04 — v0.9.0 FIX-MP3-01 MP3 timing: the audio, its headers and the timestamp sheets were right; a combined MP3's Xing seek table is coarse; duration validation is one MPEG frame, never a proportion (supersedes the 2 % MP3 Tool allowances).
 - 2026-12-04 — v0.9.0 P02-B mandatory offline-first installation gating retired: ask first, then one locked sync through the package cache (a launch never downloads); ownership of `.venv` is positive evidence only (the P02-A review's unknown-folder finding); supersedes P02-A's "a missing `pyvenv.cfg` is not that evidence".
@@ -138,6 +139,73 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-05 — v0.9.0 P02-B-R2 environment ownership record: one external record names, by directory identity, the base environment this copy made and any replacement in progress; nothing about a folder is ownership; the previous environment stays until every proof passes; both launchers run only the app's own exact managed Python (owner assignment; recorded by Claude Code)
+
+**Review finding.** The Codex Astra investigation of P02-B-R1 (relayed by the owner's P02-B-R2 assignment) confirmed eleven
+findings: (A) a byte-for-byte copy of this copy's `pyvenv.cfg` passed ownership; (B) a `Scripts` junction redirected the
+interpreter; (C) `.venv.replaced` was restored and `.venv.discarded` deleted with no recorded transaction; (D) a restore
+never looked for `engines/` in the folder it moved; (E) the transaction's candidate was a Boolean, so the capability
+retry deleted whatever stood at `.venv`; (F) a partial deletion followed by a declined download said "Nothing was
+changed"; (G) the Windows launcher's wildcard could pick another patch release (3.13.1); (H) the macOS launcher ran
+`.venv/bin/python` before ownership was checked; (I) the default start ran an unowned interpreter in `venv_is_valid()`;
+(J) an unrelated aside turned a healthy launch into a repair; (K) an empty folder passed ownership.
+
+**Decision (plan section 16.19; code `4d7970f`).**
+- **One ownership record**, `files/runtime-data/base-environment.json` (schema 1, role `base-environment`): the
+  installation folder, the name `.venv`, the environment's directory identity (file id and birth time; the volume is
+  compared with the installation folder's at use, never recorded) and, on Windows, its interpreter file's identity (id,
+  size, modification time), and any pending `create`, `replace` or `discard` naming its previous environment, candidate
+  or folder being deleted by identity. Written atomically (temporary file, flush, one rename); read strictly. Missing:
+  nothing is owned. Malformed, duplicate keys, NaN, over 64 KB, incoherent, conflicting, or reached through a link: fail
+  closed (`OWNERSHIP_RECORD_DETAIL`). Naming another installation folder: the copy was moved or copied
+  (`MOVED_INSTALLATION_DETAIL`). Supersedes P02-B-R1's file-evidence rule: never a name, an empty folder, `pyvenv.cfg`, a
+  uv or Python version, a receipt, a running interpreter, successful imports or a historical flag.
+- **Five separate decisions.** Ownership (the record only); compatibility with this version's tools
+  (`compatibility_problem`: the uv pin; an approved future pin change makes an environment `tools-changed`, rebuilt with
+  consent through the transaction and launchable meanwhile, never foreign); interpreter eligibility
+  (`interpreter_problem`: exactly one `home`, this copy's exact managed Python reached through no link; Windows: no link on
+  the way to `Scripts\python.exe` and the very file recorded; macOS: uv's link whose chain ends at exactly this copy's
+  `python3.12`); health (`assess_venv_health`); recovery authorization (the pending entry). Ownership survives a damaged
+  `pyvenv.cfg` or interpreter; running it does not. Every child that would run `.venv`'s interpreter passes
+  `_refuse_unowned_interpreter` immediately before it starts (`_child_run`, `_run`, `launch_gui`, `venv_is_valid`).
+- **No adoption.** Nothing records an existing folder: the owner's existing `.venv`, an earlier version's, or anyone
+  else's is never adopted, recorded, renamed, rebuilt or deleted, and a launch, repair or first-run setup refuses it
+  with the fresh-install advice (deletion is never the advice). Moved and copied installations are refused the same way.
+- **The transaction (`VenvReplacement`, extended).** The record is written before every rename and deletion. A new
+  environment is reserved empty and exclusively (`.venv.candidate-<token>`), recorded, published at `.venv` and made by
+  the pinned uv in place (measured on HOME-PC with uv 0.13.10: `uv venv` and `uv sync` keep the folder; over a non-empty
+  folder `uv venv` refuses and changes nothing), then its identity is checked again. Every probe, sync, retry, restore and
+  deletion checks the actual folder against the recorded identity first. The previous environment stays recoverable until
+  packages, files, imports and health have passed -- first-run setup too (it used to discard it once the new interpreter
+  imported ssl). Recovery resumes only a recorded, coherent transaction: it restores only into a vacant `.venv` or over
+  the identified candidate, commits only an identified, proved, healthy candidate, deletes only the identified folder,
+  checks `engines/` on both sides of every move and deletion, keeps every folder it does not recognise, and reports what
+  it changed, a partial deletion included. A healthy launch beside an unrelated aside proceeds; a new replacement is
+  refused while a folder the record does not name stands at the aside or discard name (`OBSTRUCTED_DETAIL`) or an
+  earlier transaction is unsettled (`UNFINISHED_DETAIL`). Windows drives that cannot identify folders (not NTFS or ReFS)
+  make or change no environment (`IDENTITY_UNAVAILABLE_DETAIL`).
+- **Launchers.** Windows: exactly `files\runtime-data\uv\python\cpython-3.12.15-windows-x86_64-none\python.exe`, a cmd-only
+  check (`%~a` link attribute on every component, and uv's `BUILD` stamp is the pinned build's), then `--venv-check` and
+  `--launch-only` both on it; no PowerShell on a healthy launch; the hidden-console hand-off, the fallback and the
+  repair/cancel codes unchanged. macOS: exactly `.../cpython-3.12.15-macos-aarch64-none/bin/python3.12`, `[ -L ]` checks
+  and the `BUILD` stamp, then `--launch-only` and `close_terminal.py` on it; `.venv/bin/python` is never executed by the
+  launcher; 126/127 take the repair route. Before stage 0 both launchers check the places stage 0 writes, and both stage-0
+  helpers refuse to run, write or delete through a link. bootstrap: on the managed Python, `sys.version` must be the
+  pinned build's (`_running_interpreter_problem`).
+
+**Consequences, accepted for review.** The canonical HOME-PC checkout's own `.venv` has no record, so launching the app
+from that checkout is now refused with the fresh-install advice (development and pytest in `.venv` are unaffected; the
+app is exercised from a fresh copy). A process killed in the instant between reserving the new folder and recording it
+leaves an empty `.venv.candidate-<token>` that is never used or deleted. An installation on a FAT or exFAT drive (Windows)
+can no longer make its environment.
+
+**Open.** Native macOS: NOT RUN (the link-chain tests skip on Windows; the `.command` and `bootstrap_host_macos.sh`
+changes are checked by `bash -n` and text tests only). P02-C keeps the optional-engine foreign-folder policy, the
+unreachable `foreign-python`/`interpreter-mismatch` branches and `engine_env`'s `built_by_uv`. P06-D carries the M4B
+Converter's 3 % drift guard (`m4b_execution.DRIFT_TOLERANCE`), unchanged.
+
+Signed: owner (the P02-B-R2 assignment), recorded by Claude Code.
 
 ## 2026-12-04 — v0.9.0 P02-B-R1 installation ownership: this copy's pinned uv on this copy's exact managed Python, not uv's line; an aside is restored only when it is provably this app's; the Windows launcher judges `.venv` before running anything in it (owner assignment; recorded by Claude Code)
 

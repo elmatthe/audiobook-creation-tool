@@ -20,7 +20,7 @@ setup/launch file and use one window. No terminal, no console flashes, no manual
 **v0.8.2** (published 2026-12-02, Windows and macOS ZIPs; tag `v0.8.2` at `7f7ffc9`, archives built from `2aadeaa`; merged into `master`).
 **v0.9.0 is in progress on branch `0.9.0`** (P00 planning and P01-A verification diet done 2026-12-02; P01-B moved Qwen3's shared infrastructure into engine-neutral
 modules 2026-12-03, no behaviour change; **P01-C removed Qwen3-TTS completely 2026-12-03 and P01-D Chatterbox Turbo 2026-12-04;
-P01-E, 2026-12-04, consolidated the three remaining engines, completing P01 (QUALIFIED PASS on review); P02-A, 2026-12-04, retired cross-version migration (QUALIFIED PASS on review); P02-B, 2026-12-04, retired mandatory offline-first installation gating (awaiting review); P02 paused 2026-12-04 for two corrective checkpoints, FIX-MP3-01 (MP3 length checks; no defect in real outputs) and P02-B-R1 (installation ownership made specific to this copy; macOS launcher order still open), both done and awaiting review with P02-B**; see §11): this Briefing describes the branch's code
+P01-E, 2026-12-04, consolidated the three remaining engines, completing P01 (QUALIFIED PASS on review); P02-A, 2026-12-04, retired cross-version migration (QUALIFIED PASS on review); P02-B, 2026-12-04, retired mandatory offline-first installation gating (awaiting review); P02 paused 2026-12-04 for two corrective checkpoints, FIX-MP3-01 (MP3 length checks; no defect in real outputs) and P02-B-R1 (installation ownership made specific to this copy), both done; P02-B-R1's review findings A-K corrected by P02-B-R2 (2026-12-05: one external ownership record by directory identity; both launchers on the app's own exact managed Python); all awaiting review with P02-B**; see §11): this Briefing describes the branch's code
 where a checkpoint has landed (the engine roster, §§3-6) and otherwise the v0.8.2 code, which is the v0.9.0 baseline. The source is GPL-3.0; it credits epub2tts-edge, edge-tts and Kokoro-82M.
 
 Owner ground rules: every dependency exactly pinned; the repository root stays minimal; Tkinter/ttk is the only GUI toolkit; commits carry no AI
@@ -120,14 +120,21 @@ files/
   between environments or moved out of a base; an interrupted repair is put back whole only when there is no `.venv`, and left
   exactly as it is when either side holds anything under `engines/`. The v0.8.1 interpreter `files/runtime-data/python` is never
   used, recognised, moved or deleted, and Remove Earlier-Version Files… is gone (owner decision D-90-2). **Since v0.9.0 P02-B
-  ownership is positive evidence only** (`bootstrap.ownership_problem`), judged before any interpreter in it runs: since P02-B-R1
-  a `pyvenv.cfg` (no link, in a `.venv` that is no link) with exactly one `uv` line of this copy's pinned uv and exactly one `home`
-  naming this copy's exact managed Python, or an empty folder (uv's line alone is not this app's). A `.venv` nothing shows this
-  copy built (no readable `pyvenv.cfg`, a link, another program's or another copy's uv environment, or this copy's own after its
-  folder was moved) is refused the same way with the advice to delete it if it holds nothing needed; recovery never restores,
-  discards or deletes such a `.venv`, aside or `.venv.discarded`, nothing is deleted through a link, and every deletion removes
-  `pyvenv.cfg` last. The Windows launcher asks `--venv-check` on the app's own managed Python, so nothing in `.venv` runs before
-  it is judged; the macOS launcher still runs `.venv/bin/python` first (open, P02-B-R1).
+  ownership is positive evidence only** (`bootstrap.ownership_problem`), judged before any interpreter in it runs. **Since
+  P02-B-R2 that evidence is one external record**, `files/runtime-data/base-environment.json`: this installation folder,
+  `.venv`'s directory identity (file id and birth time), its interpreter file's identity (Windows) and any pending
+  create/replace/discard, by identity; written atomically, read strictly, fail closed. Nothing about a folder counts (not
+  `pyvenv.cfg`, uv or Python versions, a receipt, an empty folder, a running interpreter, imports), nothing existing is ever
+  adopted (the canonical development checkout's own `.venv` included, so the app launched from that checkout refuses it),
+  and a record naming another folder means a moved or copied installation; each is refused with the fresh-install advice.
+  Ownership, compatibility with the pinned uv (`tools-changed`), interpreter eligibility (no link on the way; Windows: the
+  recorded file; macOS: uv's link to this copy's `python3.12`), health and recovery authorization are separate decisions,
+  and every child that would run `.venv`'s interpreter is checked first. `VenvReplacement` records each step before it
+  happens, reserves the new folder empty, lets the pinned uv make the environment in it, re-checks its identity before
+  every probe, sync, retry, restore and deletion, and keeps the previous environment until every proof passes (first-run
+  setup too); recovery acts only on recorded folders, checks `engines/` on both sides, keeps unknown folders and reports
+  partial deletions. Both launchers run only the app's own exact managed Python (Windows: cmd link checks and the `BUILD`
+  stamp, no PowerShell on a healthy launch; macOS: never `.venv/bin/python`), and both stage-0 helpers refuse links.
   `scripts/shared/app_python.py` is the one resolver of the base interpreter: the managed one only. NLTK and Hugging Face caches stay inside the app folder. First run prepares the base app only; the
   optional-component panel then offers two components on both platforms, Kokoro (checked) and OmniVoice (unchecked; the two Qwen3
   components were removed in v0.9.0 P01-C and Chatterbox Turbo's in P01-D) acquired from pinned identities under a one-use

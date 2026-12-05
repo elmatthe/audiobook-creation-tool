@@ -31,6 +31,33 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P02-B-R2 — environment ownership, recovery and launcher correction (2026-12-05).** Decisions: 2026-12-05 "v0.9.0
+P02-B-R2 environment ownership record".
+
+**Changed**
+- The app now keeps a small record of the environment folder (`.venv`) it made, in
+  `files/runtime-data/base-environment.json`, and uses, repairs or replaces only that very folder. A `.venv` it did not
+  make -- including one made by an earlier version, one copied from somewhere else, or this copy's own after the app's
+  folder was moved or copied -- is never used, changed or deleted: the message says to extract this version into a new,
+  empty folder and start it from there.
+- A repair, and first-time setup over an existing environment, keeps the previous environment until the new one has
+  installed its packages and passed every check; if anything fails, the previous one is put back.
+- Windows: an app folder on a drive that cannot tell folders apart reliably (FAT or exFAT; a USB stick, for example) no
+  longer sets the app up there; the message asks for a folder on an NTFS drive.
+
+**Fixed**
+- The app no longer runs a Python it cannot show it installed: not through a folder link inside `.venv`, not a
+  `python.exe` put in place of the one it installed, and not to decide whether an unknown environment can be trusted.
+- Both launchers start only the app's own Python, at its exact version folder (Windows no longer picks any other Python
+  release that happens to be in the folder; macOS no longer runs the Python inside `.venv` first). If a folder on the way
+  to it is a link to somewhere else, the launcher says so and changes nothing.
+- Finishing an interrupted earlier repair acts only on the folders that repair recorded: a `.venv.replaced` or
+  `.venv.discarded` folder the app did not record is kept as it is, a folder holding earlier voice engines is never
+  moved, and a folder put in place of the one a repair made is never deleted.
+- A healthy app no longer turns into a repair because an unrelated `.venv.replaced` folder sits beside it.
+- If an earlier repair's leftover could only be partly deleted (a program still had a file open) and you then say No to
+  a download, the message says so instead of "Nothing was changed".
+
 **P02-B-R1 — installation safety correction (2026-12-04).** Decisions: 2026-12-04 "v0.9.0 P02-B-R1 installation
 ownership".
 

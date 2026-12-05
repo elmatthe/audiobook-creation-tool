@@ -762,6 +762,9 @@ output services; E media, metadata, artwork, FFmpeg; F reusable GUI and appearan
 A Cover Image (pilot: establishes the feature package pattern and its tests' layout); B MP3 Tool; C M4B Maker; D M4B
 Converter; E M4B Metadata Editor; F TTS Audiobook (panel vs. queue/dispatch; engines). Each: remove proven dead code and
 unjustified abstractions inside the feature, keep algorithms that work, run the feature's tests and exercise it in the app.
+P06-D also reviews the Converter's 3 % output-length drift guard (`m4b_execution.DRIFT_TOLERANCE`, 0.03): a proportional
+allowance of the shape FIX-MP3-01 replaced in the MP3 Tool (16.15), there for a different job (arbitrary input codecs).
+Recorded for P06 by P02-B-R2 (16.19); unchanged until then.
 
 ### P07 — Developer experience consolidation
 
@@ -1662,9 +1665,60 @@ installation ownership".
   the window already open; 3 launches through the real `.bat` also opened it. Every window was closed by WM_CLOSE and its
   process exited; `settings.json`, `environment-profile.json` and `ffmpeg-state.json` were byte-identical afterwards.
 
-### 16.18 Next action — STOP for review
+### 16.18 Next action — STOP for review (reviewed: findings A-K, P02-B-R2 assigned; outcome 16.19)
 
 STOP for the planning/review agent's review of FIX-MP3-01 (16.15), P02-B (16.13) and P02-B-R1 (16.17). P02-C, P02-D and
 P03 do not start until that review accepts them. When P02-C starts, 16.14's list applies, with the launcher item reduced
 to the macOS `.command` (16.17 C) and two additions: the handling of a uv pin change under the stricter ownership rule,
 and the unreachable `foreign-python`/`interpreter-mismatch` health branches.
+
+The review (the Codex Astra investigation, relayed by the owner) confirmed eleven findings against P02-B-R1 (A-K, listed
+in 16.19) and assigned P02-B-R2: one external ownership record, the transaction extended around it, recovery acting only
+on recorded folders, and both launchers on the app's own exact managed Python. Not P02-C.
+
+### 16.19 P02-B-R2 outcome — environment ownership, recovery and launcher correction (DONE 2026-12-05, HOME-PC, Claude Code)
+
+Code commit `4d7970f` (production, both launchers, both stage-0 helpers, tests, gate data), plus a documents commit.
+Decisions: 2026-12-05 "v0.9.0 P02-B-R2 environment ownership record".
+
+| Finding | Was | Now |
+|---|---|---|
+| A | a byte-for-byte copy of `pyvenv.cfg` passed ownership | ownership is the record only: the folder's identity at its place |
+| B | a `Scripts` junction redirected the interpreter | no link on the way; Windows: the recorded interpreter file; macOS: uv's link chain to this copy's `python3.12` |
+| C | `.venv.replaced` restored, `.venv.discarded` deleted by name | only a recorded transaction's folders, found by identity |
+| D | a restore never looked for `engines/` in what it moved | checked on both sides of every move and deletion |
+| E | the candidate was a Boolean; the retry deleted whatever was at `.venv` | an identity, checked before every probe, sync, retry, restore and deletion |
+| F | a partial deletion then a No said "Nothing was changed" | recovery reports a partial deletion; the No says what it finished |
+| G | the Windows wildcard could pick 3.13.1 | exactly `cpython-3.12.15-windows-x86_64-none`, its `BUILD` stamp, cmd link checks |
+| H | the macOS launcher ran `.venv/bin/python` first | `--launch-only` and `close_terminal.py` on the managed `bin/python3.12` |
+| I | `venv_is_valid()` ran an unowned interpreter | every child that would run it passes the execution gate first |
+| J | an unrelated aside made a healthy launch a repair | only a recorded, settleable transaction is unfinished |
+| K | an empty folder passed ownership | an empty folder is no evidence |
+
+- **The record.** `files/runtime-data/base-environment.json`, schema 1: installation folder, `.venv`, the environment's
+  directory identity (`[file id, birth time ns]`; volume compared at use), its interpreter file identity on Windows, and a
+  pending `create`/`replace`/`discard` by identity. Atomic replace; strict read (64 KB, no duplicate keys or NaN, no link
+  on the way, coherent pending shapes, no folder named twice); fail closed. Identity measured on HOME-PC (pinned Python,
+  NTFS): stable across renames and processes, new after delete-and-recreate. uv 0.13.10 measured offline in scratch: `uv
+  venv` into the reserved empty folder and `uv sync` keep it; over a non-empty folder `uv venv` refuses with nothing
+  changed.
+- **Five decisions** kept apart: ownership (record), compatibility (uv pin: `tools-changed`, launchable, rebuilt with
+  consent), interpreter eligibility, health, recovery authorization. Ownership survives damage; execution does not.
+- **No adoption.** No existing folder is ever recorded. The canonical HOME-PC `.venv` has no record: a launch from that
+  checkout is refused (verified read-only: `--venv-check` on the managed Python, exit 3, the unrecorded-folder reason).
+- **Transaction.** Reserve (`.venv.candidate-<token>`, exclusive `mkdir`) -> record -> publish at `.venv` -> uv in place ->
+  identity re-checked -> interpreter recorded; previous environment kept until packages, RECORD, imports and health pass
+  (first-run setup too); commit records the discard first; rollback checks both identities and `engines/` before anything
+  changes. Locks, leases, consent, cancellation, cache reuse and the targeted in-place repair are unchanged.
+- **Launchers and stage 0.** As in the table (G, H); no PowerShell on a healthy Windows launch; both check the places
+  stage 0 writes before it runs; both stage-0 helpers refuse to work through a link (exit 3).
+- **Verification (bounded; no full gate, as assigned).** Tests: section P of `test_venv_recovery.py` and new launcher tests; 77 required ids added to `coverage.json` and 4 renamed (no dead id from this work; the 20 older dead ids in historical sections are untouched); the affected modules read the record through `files/tests/ownership_support.py`. Red-before, the new and changed ids against `d55ac46`'s production files (every byte restored): 13 fail on assertions (launchers, stage 0, contracts), 67 cannot start because the old module lacks the interfaces they drive (not counted as behavioural red), 1 passes on both (the control: a folder name with spaces and parentheses launches), 5 macOS-only skip. Behavioural reproduction through what both versions share: findings A-F and I-K reproduce on `d55ac46` (10 of 10) and none with P02-B-R2; G and H are the launcher tests above. Mutants (control 419 passed): 12 of 12 caught. Crash points: both sides of all 10 repair and 4 first-run changes settle once by the record (the previous environment back before the commit record, the proved new one from it on; nothing left over but the disclosed empty reservation). `inventory.py check` 0 problems, 269 features; source boundary, deletion allowlist, layout canary, macOS skip rules and coverage tests pass. Direct pytest on the code tree (62 setup modules): 3,535 tests, 3,313 passed, 222 skipped (platform and fixture reasons within policy), 0 failed, counted from JUnit (one later guard fix in `test_launch_self_heal.py` passed on its own and in the gate). Gate focused on `4d7970f` (`ACT.SETUP.VENV-HEALTH`, `-VENV-REPAIR`, `-LAUNCH`, `-DEPENDENCY-LOCK`): PASS, 884 passed, 46 skipped within policy, all 309 requested items executed, tree unchanged (`2026-12-05_002646_focused_8493`). Performance, offline: importing bootstrap 78.6 ms before vs 78.5 ms after (medians of 15, interleaved); the decision's new checks 0.9 ms (`execution_problem`) and 1.4 ms (`assess_venv_health` without its probe); the Windows launcher to its two bootstrap starts 65 -> 78 ms (+13 ms of cmd link checks; medians of 12, interleaved, stand-in bootstrap); 0 network events. Real checkout, read-only: `--venv-check` on the managed Python 5 times: exit 3 (unrecorded `.venv`), 0 network events, no record written, nothing changed outside the logs (66 ms in-process). Warm launch to the window: NOT MEASURED (it needs an environment this copy recorded: adopting the owner's or building a duplicate, both excluded). NOT RUN: full gate, native journeys, native macOS.
+- **Limits.** The canonical HOME-PC checkout's `.venv` has no record, so the app launched from that checkout is refused (owner decision, with D-90-3; never adopted). A process killed between reserving the new folder and recording it leaves an empty `.venv.candidate-<token>` (never used or deleted). Windows drives that cannot identify folders (FAT, exFAT) make or change no environment. Any reparse point on the way counts as a link (cloud-file placeholders not examined). A deleted or damaged record makes this copy refuse its own `.venv` (fail closed). Native macOS: NOT RUN (the 5 link-chain tests skip on Windows; the `.command` and macOS stage 0 were checked by `bash -n` and text tests). README's move/copy text is stale until release. Left for P02-C: the optional-engine foreign-folder policy, the unreachable `foreign-python`/`interpreter-mismatch` branches, `engine_env`'s `built_by_uv`.
+
+### 16.20 Next action — STOP for review
+
+STOP for the planning/review agent's review of P02-B-R2 (16.19), with FIX-MP3-01, P02-B and P02-B-R1 still awaiting it.
+P02-C, P02-D and P03 do not start until that review accepts them. When P02-C starts, 16.14's list applies, without the
+macOS `.command` item (done here) and without the uv pin change (now compatibility, 16.19), plus: the optional-engine
+foreign-folder policy, the unreachable `foreign-python`/`interpreter-mismatch` branches, `engine_env`'s `built_by_uv`, and
+how the canonical HOME-PC checkout's unrecorded `.venv` is to be handled (owner decision; never adopted by an agent).

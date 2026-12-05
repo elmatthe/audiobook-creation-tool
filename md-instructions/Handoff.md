@@ -6,9 +6,37 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P02-B-R2 (environment ownership, recovery and launcher correction) DONE — 2026-12-05, Claude Code on HOME-PC,
+  branch `0.9.0`. STOP: awaits the planning/review agent's review of P02-B-R2 (with FIX-MP3-01, P02-B and P02-B-R1); P02-C
+  does not start before it.** Code commit `4d7970f` (production, both launchers, both stage-0 helpers, tests, gate
+  data) plus a documents commit. Decisions: 2026-12-05 "v0.9.0 P02-B-R2 environment ownership record"; plan §16.19
+  (outcome, findings table A-K) and §16.20 (next).
+  - **Ownership is one record** (`files/runtime-data/base-environment.json`): this installation folder, `.venv`'s directory
+    identity (file id + birth time), its interpreter file's identity (Windows) and any pending create/replace/discard, by
+    identity. Written atomically, read strictly; fail closed. Nothing about a folder is evidence (A, K). Five separate
+    decisions: ownership, compatibility (`tools-changed`: a uv pin change is no longer foreignness), interpreter
+    eligibility (no link on the way; Windows: the recorded file; macOS: uv's link to this copy's `python3.12`; B),
+    health, recovery authorization. Every child that would run `.venv`'s interpreter passes the execution gate (I).
+  - **The canonical HOME-PC checkout's own `.venv` is not adopted and is now refused.** It has no record and nothing
+    writes one for an existing folder, so launching the app from this checkout gets the fresh-install advice and a repair
+    or first-run setup changes nothing in it (verified read-only: `--venv-check` on the managed Python, exit 3,
+    "not the one this copy of the app made"). Development (pytest in `.venv`) is unaffected; exercise the app from a fresh
+    extracted copy. How the owner wants this checkout handled is an owner decision (never an agent's adoption).
+  - **Transaction and recovery (C, D, E, F, J):** recorded before every rename and deletion; the new environment is reserved
+    empty, recorded, published at `.venv` and made there by uv (measured: uv keeps the folder), its identity re-checked
+    before every probe, sync, retry, restore and deletion; the previous one is kept until packages, files, imports and
+    health pass (first-run setup too). Recovery acts only on recorded folders, checks `engines/` on both sides, keeps
+    unknown folders, reports partial deletions; a healthy launch beside an unrelated aside proceeds.
+  - **Launchers (G, H):** Windows runs `--venv-check` and `--launch-only` on exactly
+    `cpython-3.12.15-windows-x86_64-none\python.exe` after cmd link checks and the `BUILD` stamp (no PowerShell on a
+    healthy launch); macOS runs `--launch-only` and `close_terminal.py` on exactly `.../bin/python3.12` and never executes
+    `.venv/bin/python`; both check stage 0's write places, and both stage-0 helpers refuse links.
+  - **Verification (no full gate, as assigned):** findings A-F and I-K reproduce on `d55ac46` and none with P02-B-R2 (G, H: launcher tests red there); 12 of 12 mutants caught (control passed); both sides of every transaction change settle by the record; direct pytest on 62 setup modules 3,535 tests, 0 failed; gate focused on `4d7970f` PASS (`2026-12-05_002646_focused_8493`, 884 passed, 46 skipped within policy). Offline cost: import unchanged (78.5 ms), decision checks about 1.4 ms, the `.bat` +13 ms; 0 network events. Details: Verification and Evidence.
+  - **Limits, disclosed:** native macOS NOT RUN; an empty `.venv.candidate-<token>` can remain after a kill in one instant; FAT/exFAT Windows drives refused; a deleted record refuses this copy's own `.venv`; warm launch to the window not measured; Open Issues has the rest.
+  - **Next action:** STOP for review (plan §16.20).
 - **v0.9.0 P02-B-R1 (installation ownership safety correction) DONE — 2026-12-04, Claude Code on HOME-PC, branch
-  `0.9.0`. STOP: awaits the planning/review agent's review of FIX-MP3-01, P02-B and P02-B-R1; P02-C does not start before
-  it.** Code commit `f21209c` (production, Windows launcher, tests, gate data, setup feature map) plus a documents commit.
+  `0.9.0`. Reviewed (Codex Astra investigation): findings A-K, corrected by P02-B-R2 above; still awaiting acceptance
+  with it.** Code commit `f21209c` (production, Windows launcher, tests, gate data, setup feature map) plus a documents commit.
   Decisions: 2026-12-04 "v0.9.0 P02-B-R1 installation ownership"; plan §16.17 (outcome) and §16.18 (next).
   - **A (fixed):** uv's `uv =` line is no longer ownership. `.venv` is this app's only with exactly one `uv` line of this
     copy's pinned uv and exactly one `home` naming this copy's exact managed Python (no links); anything else uv built is
@@ -503,7 +531,26 @@ layouts (neither engine's production installer uses it any more: Qwen3 since 5A,
 Status words: **FAIL**, **BLOCKED** (could not run), **NOT RUN**, **PENDING** (owner), **UNVERIFIED**. Agent-reported verification is not independent
 review. Items marked (?) could not be proven closed from the record and are kept on purpose.
 
-**v0.9.0 P02-B-R1 (HOME-PC, agent-run, not independently reviewed)**
+**v0.9.0 P02-B-R2 (HOME-PC, agent-run, not independently reviewed)**
+- **The canonical HOME-PC checkout's `.venv` is refused (disclosed; not adopted).** It has no ownership record and none
+  is ever written for an existing folder, so the app launched from this checkout refuses it with the fresh-install
+  advice, and a repair or first-run setup changes nothing in it. Development and pytest in `.venv` are unaffected.
+  How to handle it is the owner's (Pending Owner Decisions, with D-90-3).
+- **Native macOS NOT RUN:** the macOS interpreter link-chain tests (5) skip on Windows (symbolic-link privilege); the
+  `.command` and `bootstrap_host_macos.sh` changes were checked by `bash -n` and text tests only.
+- **Limits:** a process killed between reserving the new folder and recording it leaves an empty
+  `.venv.candidate-<token>` (never used or deleted); Windows drives that cannot identify folders (FAT, exFAT) make or
+  change no environment; any reparse point on the way counts as a link (cloud-file placeholders not examined); a deleted
+  or damaged record makes this copy refuse its own `.venv` (fail closed: the fresh-install advice).
+- **Left for P02-C:** the optional-engine foreign-folder policy, the unreachable `foreign-python`/`interpreter-mismatch`
+  branches, `engine_env`'s `built_by_uv`. **For P06-D:** the M4B Converter's 3 % drift guard, unchanged (plan P06).
+- **Not run:** full gate (as assigned; the P01 and P02-A full-gate FAIL records stand; P02-B, P02-B-R1 and P02-B-R2 NOT
+  RUN), native journeys, native macOS, warm launch to the window (it needs an environment this copy recorded: adopting
+  the owner's or building a duplicate, both excluded), a real uv-made environment through the new transaction (uv's
+  folder behaviour was measured in scratch before coding; the transaction runs with stand-ins).
+
+**v0.9.0 P02-B-R1 (HOME-PC, agent-run, not independently reviewed)** (superseded in part by P02-B-R2: the macOS launcher
+order, the uv-pin refusal and the file-evidence limit below are corrected there)
 - **macOS launcher OPEN (not fixed, disclosed):** `Setup_and_Run-audiobook-creation-tool.command` still starts
   `.venv/bin/python bootstrap.py --launch-only` before bootstrap has judged `.venv`. Reachable risk: a `.venv` this copy
   did not build has its interpreter, and any `.pth` file in its site-packages, run once on launch; bootstrap then refuses
@@ -1146,7 +1193,10 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
   (amend `AGENTS.md` §10's "install, repair and migration mechanisms" wording to the v0.9.0 policy) is recorded and
   scheduled for P02-D; `AGENTS.md` is not amended yet. **Open:** D-90-1 (native journeys and `m4b-scaling`, before P04),
   D-90-3 (the canonical checkout's old environments and models, after P03-D), D-90-4 (`scripts/project-status.py`, P04-E);
-  P02-C decides the foreign-folder policy at an engine's own path (set aside vs. refuse).
+  P02-C decides the foreign-folder policy at an engine's own path (set aside vs. refuse). **P02-B-R2:** the canonical
+  checkout's `.venv` has no ownership record, so the app launched from it is refused; whether to keep developing with it
+  as is, or how to give this checkout an environment the app made, is the owner's (with D-90-3; never an agent's
+  adoption).
 
 The Phase 9A decisions above and in Decisions.md supersede the earlier requests below about Smart App Control, the
 147th control, migration, output wording, the two provisional limitations, long paths, standard users and D-2 through D-4.
@@ -1427,6 +1477,8 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Verification and Evidence
 
+- **v0.9.0 P02-B-R2 (HOME-PC, Windows only, agent-run, not independent; no installation, download, repair, rebuild or
+  adoption of the owner's environment; no full gate, as assigned).** Tests: section P of `test_venv_recovery.py` and new launcher tests; 77 required ids added to `coverage.json` and 4 renamed (no dead id from this work; the 20 older dead ids in historical sections are untouched); the affected modules read the record through `files/tests/ownership_support.py`. Red-before, the new and changed ids against `d55ac46`'s production files (every byte restored): 13 fail on assertions (launchers, stage 0, contracts), 67 cannot start because the old module lacks the interfaces they drive (not counted as behavioural red), 1 passes on both (the control: a folder name with spaces and parentheses launches), 5 macOS-only skip. Behavioural reproduction through what both versions share: findings A-F and I-K reproduce on `d55ac46` (10 of 10) and none with P02-B-R2; G and H are the launcher tests above. Mutants (control 419 passed): 12 of 12 caught. Crash points: both sides of all 10 repair and 4 first-run changes settle once by the record (the previous environment back before the commit record, the proved new one from it on; nothing left over but the disclosed empty reservation). `inventory.py check` 0 problems, 269 features; source boundary, deletion allowlist, layout canary, macOS skip rules and coverage tests pass. Direct pytest on the code tree (62 setup modules): 3,535 tests, 3,313 passed, 222 skipped (platform and fixture reasons within policy), 0 failed, counted from JUnit (one later guard fix in `test_launch_self_heal.py` passed on its own and in the gate). Gate focused on `4d7970f` (`ACT.SETUP.VENV-HEALTH`, `-VENV-REPAIR`, `-LAUNCH`, `-DEPENDENCY-LOCK`): PASS, 884 passed, 46 skipped within policy, all 309 requested items executed, tree unchanged (`2026-12-05_002646_focused_8493`). Performance, offline: importing bootstrap 78.6 ms before vs 78.5 ms after (medians of 15, interleaved); the decision's new checks 0.9 ms (`execution_problem`) and 1.4 ms (`assess_venv_health` without its probe); the Windows launcher to its two bootstrap starts 65 -> 78 ms (+13 ms of cmd link checks; medians of 12, interleaved, stand-in bootstrap); 0 network events. Real checkout, read-only: `--venv-check` on the managed Python 5 times: exit 3 (unrecorded `.venv`), 0 network events, no record written, nothing changed outside the logs (66 ms in-process). Warm launch to the window: NOT MEASURED (it needs an environment this copy recorded: adopting the owner's or building a duplicate, both excluded). NOT RUN: full gate, native journeys, native macOS.
 - **v0.9.0 P02-B-R1 (HOME-PC, Windows only, agent-run, not independent; no installation, download, repair or rebuild
   against the owner's environment; no full gate, as assigned).** Tests first: the committed tests against the pre-R1 code
   (`ae5e4fc`'s `bootstrap.py` and `.bat`, swapped in and every byte restored): 51 of the 53 added ids fail; the 2 that pass
@@ -2057,6 +2109,7 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- v0.9.0 P02-B-R2 environment ownership record (Claude Code, 2026-12-05): one external record names the base environment this copy made by directory identity (nothing about a folder is evidence; nothing existing adopted); the replacement transaction is recorded first and keeps the previous environment until every proof passes (first-run setup too); recovery acts only on recorded folders; both launchers run only the app's own exact managed Python, the macOS one never `.venv/bin/python`; findings A-K fixed; focused verification PASS on the committed candidate (`2026-12-05_002646_focused_8493`); no full gate (as assigned); awaiting review.
 - v0.9.0 P02-B-R1 installation ownership safety correction (Claude Code, 2026-12-04): `.venv` is the app's only when this copy's pinned uv built it on this copy's exact managed Python (uv's line alone is not); an aside that is a link or not provably the app's is never restored or allowed to cost `.venv`; no deletion through a link; the Windows launcher judges `.venv` on the app's own Python before running anything in it (macOS open); a declined download says what recovery finished; focused verification PASS on the committed candidate, no full gate (as assigned); awaiting review.
 - v0.9.0 FIX-MP3-01 MP3 timing (Claude Code, 2026-12-04): the owner's real outputs were correct (0-sample boundaries); MP3 Tool length checks are one MPEG frame instead of 2 %, Combine checks every prepared track, a published length header must match its audio, and the timestamp sheet carries minutes and hours; focused verification PASS on the committed candidate, no full gate (as assigned); awaiting review.
 - v0.9.0 P02-B mandatory offline-first installation gating retired (Claude Code, 2026-12-04): base install and repair ask first, then one locked sync through the package cache (no offline trial, no "not in the cache" gate); Install & Continue syncs Kokoro once under its consent and a launch never downloads; ownership of `.venv` is positive evidence only, so a folder the app cannot show it built is never replaced or deleted (the P02-A review's finding); focused verification PASS on the committed candidate, no full gate (as assigned); awaiting review.

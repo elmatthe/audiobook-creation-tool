@@ -84,6 +84,15 @@ through a link; a declined download after recovery says what was finished), `ACT
 app's own Python; the macOS launcher's order is an open gap) and `ACT.SETUP.DEPENDENCY-LOCK` (provenance ids).
 `_cfg_values` and `download_was_declined` are mapped.
 
+**v0.9.0 P02-B-R2 (2026-12-05): one external ownership record; both launchers on the app's own exact managed Python.**
+No feature added or removed (269). Re-mapped: `ACT.SETUP.VENV-HEALTH` (ownership is the record only; interpreter
+eligibility and compatibility are separate states, `interpreter-ineligible` and `tools-changed`; the record, identity,
+interpreter and execution checks are mapped), `ACT.SETUP.VENV-REPAIR` (the recorded transaction: reserve, record,
+publish, identity checks, first-run ordering, recovery of recorded folders only; the retired `_move_venv_aside`,
+`_restore_venv`, `_discard_venv_aside` and `_finish_discarding` replaced by `_move_identified`, `_delete_identified` and
+`_discard_recorded`), `ACT.SETUP.LAUNCH` (the exact managed Python, cmd link checks, stage 0's link refusal) and
+`ACT.SETUP.MACOS-LAUNCH` (the `.command` never runs `.venv/bin/python`). 77 required test ids added, 4 renamed.
+
 ## Detailed maps
 
 | Map | Covers |
