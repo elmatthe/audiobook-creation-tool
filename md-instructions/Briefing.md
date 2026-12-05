@@ -20,7 +20,7 @@ setup/launch file and use one window. No terminal, no console flashes, no manual
 **v0.8.2** (published 2026-12-02, Windows and macOS ZIPs; tag `v0.8.2` at `7f7ffc9`, archives built from `2aadeaa`; merged into `master`).
 **v0.9.0 is in progress on branch `0.9.0`** (P00 planning and P01-A verification diet done 2026-12-02; P01-B moved Qwen3's shared infrastructure into engine-neutral
 modules 2026-12-03, no behaviour change; **P01-C removed Qwen3-TTS completely 2026-12-03 and P01-D Chatterbox Turbo 2026-12-04;
-P01-E, 2026-12-04, consolidated the three remaining engines, completing P01 (QUALIFIED PASS on review); P02-A, 2026-12-04, retired cross-version migration (awaiting review)**; see §11): this Briefing describes the branch's code
+P01-E, 2026-12-04, consolidated the three remaining engines, completing P01 (QUALIFIED PASS on review); P02-A, 2026-12-04, retired cross-version migration (QUALIFIED PASS on review); P02-B, 2026-12-04, retired mandatory offline-first installation gating (awaiting review)**; see §11): this Briefing describes the branch's code
 where a checkpoint has landed (the engine roster, §§3-6) and otherwise the v0.8.2 code, which is the v0.9.0 baseline. The source is GPL-3.0; it credits epub2tts-edge, edge-tts and Kokoro-82M.
 
 Owner ground rules: every dependency exactly pinned; the repository root stays minimal; Tkinter/ttk is the only GUI toolkit; commits carry no AI
@@ -108,8 +108,10 @@ files/
   The base environment is `uv sync --locked` of the root `pyproject.toml`/`uv.lock` (one lock for both platforms, a parity translation of the
   v0.8.1 locks; Kokoro (5C) and Chatterbox Turbo (5D, removed in v0.9.0 P01-D) left it for their own projects, so it holds what the app itself imports: 29
   packages on Windows, 28 on a Mac, about 0.2 GB) through one wrapper, `scripts/shared/uv_runner.py`: exact interpreter,
-  an explicit user or dev profile (`bootstrap.py --profile`, never inferred), offline first from the repair cache `files/runtime-data/uvc`,
-  a download only after consent, link mode copy on Windows and clone on macOS, bytecode at install. The receipt `.venv/.act-environment.json`
+  an explicit user or dev profile (`bootstrap.py --profile`, never inferred), one locked sync that reuses the repair cache
+  `files/runtime-data/uvc` and downloads only what it lacks, after the download question (v0.9.0 P02-B retired the mandatory offline
+  trial: first-run setup's Begin is the consent, a repair asks before it changes anything and a No changes nothing; a healthy launch
+  never syncs or downloads), link mode copy on Windows and clone on macOS, bytecode at install. The receipt `.venv/.act-environment.json`
   is written only after every installed file matches its RECORD and every required module imports. Damaged packages are reinstalled in
   place; anything uv could only recreate (a moved copy, another interpreter) is rebuilt through the set-aside transaction. **Since
   v0.9.0 P02-A nothing migrates:** a `.venv` uv did not build (pip or `venv`: an earlier version's, or someone else's) is
@@ -117,18 +119,24 @@ files/
   nothing changed and say this version is installed in a new, empty folder (`bootstrap.replacement_refusal`). Nothing is carried
   between environments or moved out of a base; an interrupted repair is put back whole only when there is no `.venv`, and left
   exactly as it is when either side holds anything under `engines/`. The v0.8.1 interpreter `files/runtime-data/python` is never
-  used, recognised, moved or deleted, and Remove Earlier-Version Files… is gone (owner decision D-90-2).
+  used, recognised, moved or deleted, and Remove Earlier-Version Files… is gone (owner decision D-90-2). **Since v0.9.0 P02-B
+  ownership is positive evidence only** (`bootstrap.ownership_problem`): uv's own line in a readable `pyvenv.cfg` of a `.venv` that
+  is no link, or an empty folder, judged before any interpreter in it runs. A `.venv` nothing shows the app built (no readable
+  `pyvenv.cfg`, a link) is refused the same way with the advice to delete it if it holds nothing needed; recovery never deletes such
+  a `.venv`, aside or `.venv.discarded`, and every deletion removes `pyvenv.cfg` last.
   `scripts/shared/app_python.py` is the one resolver of the base interpreter: the managed one only. NLTK and Hugging Face caches stay inside the app folder. First run prepares the base app only; the
   optional-component panel then offers two components on both platforms, Kokoro (checked) and OmniVoice (unchecked; the two Qwen3
   components were removed in v0.9.0 P01-C and Chatterbox Turbo's in P01-D) acquired from pinned identities under a one-use
   consent (Decisions 2026-10-25, 2026-10-27).
 - **Kokoro environment (v0.8.2 Phase 5C).** Kokoro's packages (99 on Windows, 97 on an Apple Silicon Mac; exactly v0.8.1's, torch
   2.6.0, numpy 1.26.4, transformers 5.2.0, spaCy 3.8.16) are installed by uv into `.venv-engines/kokoro` from
-  `scripts/tts/engines/kokoro/` by `scripts/shared/kokoro_env.py`, through `engine_env`, from the app's shared repair cache (offline
-  first; a download only with consent, never at launch); spaCy's English model goes in from the kept verified wheel after each sync; the
+  `scripts/tts/engines/kokoro/` by `scripts/shared/kokoro_env.py`, through `engine_env`, through the app's shared repair cache (one
+  sync that reuses what it holds; uv downloads the rest only under Install & Continue's consent, with no offline trial since v0.9.0
+  P02-B; a launch never downloads, so its self-heal syncs offline); spaCy's English model goes in from the kept verified wheel (a
+  cache: without one the voice setup downloads and verifies it with consent) after each sync; the
   receipt follows the RECORD check and the Kokoro proof in its interpreter. The consented spaCy unit verifies Kokoro's
-  environment and intended interpreter before acquiring the wheel and again under the runtime-use lock before uv installation. An update moves Kokoro out of an earlier `.venv` before the
-  base sync; a launch makes a not-ready environment whole offline; a running Kokoro worker holds its runtime-use lock, so a build never
+  environment and intended interpreter before acquiring the wheel and again under the runtime-use lock before uv installation. Since
+  v0.9.0 P02-A an update never moves Kokoro out of an earlier `.venv`; a launch makes a not-ready environment whole offline; a running Kokoro worker holds its runtime-use lock, so a build never
   changes an environment in use. The base no longer carries Kokoro. The gate's `deps` check runs `uv lock --check` on every uv project.
 - **Chatterbox Turbo environment (v0.8.2 Phase 5D to v0.9.0 P01-D, Windows only): removed.** Its project
   (`scripts/tts/engines/chatterbox/`), environment module and launch move, check and repair went with the engine. An earlier
@@ -260,7 +268,8 @@ shared infrastructure out of the four `qwen3_*` modules into `shared/process_con
 2026-12-04, removed Chatterbox Turbo completely: both platforms now offer the same 20 voices on three engines; P01-E, 2026-12-04, made
 that one engine policy, refused every identity that is not a registered voice and moved the common setup lock to
 `files/runtime-data/locks/` -- P01 reviewed: QUALIFIED PASS; P02-A, 2026-12-04, retired cross-version migration and, by owner
-decision D-90-2, Remove Earlier-Version Files… -- awaiting review; next P02-B).** The active plan is
+decision D-90-2, Remove Earlier-Version Files… -- reviewed: QUALIFIED PASS; P02-B, 2026-12-04, retired mandatory offline-first
+installation gating and closed the review's unknown-folder finding -- awaiting review; next P02-C).** The active plan is
 `files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md` (Decisions, 2026-12-02 "v0.9.0 approved direction"). A
 structural refactor and simplification, not a feature release: Chatterbox Turbo and Qwen3-TTS removed (both platforms then offer Edge,
 Kokoro and OmniVoice, 20 voices); the six tools and the v0.8.2 user experience kept; **fresh installation only** (no migration from

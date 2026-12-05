@@ -6,8 +6,35 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
-- **v0.9.0 P02-A (retire cross-version migration) DONE — 2026-12-04, Claude Code on HOME-PC, branch `0.9.0`. Awaits
-  the planning/review agent's review (not independently accepted).** P01-E and P01 were reviewed: **QUALIFIED PASS** (the
+- **v0.9.0 P02-B (retire mandatory offline-first installation gating) DONE — 2026-12-04, Claude Code on HOME-PC, branch
+  `0.9.0`. Awaits the planning/review agent's review (not independently accepted).** P02-A was reviewed: **QUALIFIED PASS**
+  (its full gate stays a recorded FAIL), with one unknown-folder safety finding, closed here. Code commit `6d5b110`
+  (production, tests, gate data) plus a documents commit. Decisions: 2026-12-04 "v0.9.0 P02-B mandatory offline-first
+  installation gating retired"; plan §16.13 (outcome) and §16.14 (next).
+  - **Safety finding closed:** ownership of `.venv` is positive evidence only (`bootstrap.ownership_problem`: uv's line in
+    a readable `pyvenv.cfg` of a folder that is no link, or an empty folder), judged before any interpreter in it runs. A
+    folder nothing shows the app built is never set aside, replaced, restored over or deleted (repair, first-run setup,
+    recovery's restore and discard, the `.venv.discarded` cleanup); an in-transaction rollback still removes the candidate
+    it made; every deletion removes `pyvenv.cfg` last. Reproduced first on `a226625` with a sentinel (all five paths
+    deleted it).
+  - **Retired:** the base sync's and the shared engine sync's offline trial and their "not in the cache" gate
+    (`uv_runner.OFFLINE_MISSING_MARKERS`, `engine_env.offline_miss`, `Result.needs_download`, the `ask_download` callable);
+    wording that promised offline repairs.
+  - **Now:** base install and repair ask first (first-run setup's Begin is the consent; a repair asks before anything
+    changes; a No changes nothing, `DOWNLOAD_DECLINED`), then one locked sync reuses the repair cache and downloads the
+    rest. Install & Continue syncs Kokoro once online under its plan's consent; the launch's Kokoro self-heal stays
+    offline and never downloads. The kept spaCy wheel is a cache; the voice setup downloads and verifies it when missing.
+  - **Kept:** the uv cache and prune, the spaCy offline/no-index/no-deps/hash install of a verified local file, `uv venv`
+    offline, stage 0's verified mirror, OmniVoice's routes, every offline runtime proof, locks, consent protocol,
+    `VenvReplacement`, historical `engines/` protection.
+  - **Verification:** "Verification and Evidence" → P02-B. Bounded as assigned: no full gate. Final focused pytest on
+    `6d5b110` 3,520 tests, 0 failed; the gate's focused mode on the four affected features PASS; collection 15,516; real
+    healthy launch and real Kokoro narration with no network attempt. Native journeys NOT RUN (the gate runs them only in a
+    full run). **Performance:** plan §16.13 (no regression).
+  - **Next action:** STOP for the planning/review agent's review of P02-B; then **P02-C** (current-version setup and
+    targeted repair) as plan §16.14. D-90-1, D-90-3, D-90-4 unresolved; D-90-5 scheduled for P02-D.
+- **v0.9.0 P02-A (retire cross-version migration) DONE — 2026-12-04, Claude Code on HOME-PC, branch `0.9.0`. Reviewed
+  by the planning/review agent: QUALIFIED PASS (one unknown-folder finding, closed in P02-B).** P01-E and P01 were reviewed: **QUALIFIED PASS** (the
   P01 full gate stays a recorded FAIL: `tts.kokoro-local` and two environmental skips). Code commit `932bb28` (production,
   tests, gate data, feature maps) plus a documents commit. Decisions: 2026-12-04 "v0.9.0 P02-A cross-version migration
   retired" (owner decision **D-90-2 approved, Option A**); plan §16.11 (outcome) and §16.12 (next).
@@ -30,8 +57,7 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
   - **Verification:** "Verification and Evidence" → P02-A. Full gate on `932bb28`: pytest PASS (14,862 passed, 0
     failed), coverage PASS (266/266); FAIL only on `tts.kokoro-local` (the P01 Low-integrity lock refusal, recorded; a
     normal-integrity Kokoro GUI check PASS) and the two environmental skips. **Performance:** plan §16.11 (no regression).
-  - **Next action:** STOP for the planning/review agent's review of P02-A; then **P02-B** (retire mandatory offline-first
-    gating) as plan §16.12. D-90-1, D-90-3 and D-90-4 unresolved; D-90-5 scheduled for P02-D.
+  - **Next action (done):** reviewed (QUALIFIED PASS, one finding); P02-B followed (above).
 - **v0.9.0 P01-E (retained-engine consolidation) DONE — 2026-12-04, Claude Code on HOME-PC, branch `0.9.0`. P01 is
   complete; P01-E and P01 reviewed by the planning/review agent: QUALIFIED PASS (the P01 full gate stays a recorded FAIL).** Code commits
   `83b0df2` (production, tests, gate data, developer tools) and `49ee829` (one test and the coverage map, found by the
@@ -436,7 +462,26 @@ layouts (neither engine's production installer uses it any more: Qwen3 since 5A,
 Status words: **FAIL**, **BLOCKED** (could not run), **NOT RUN**, **PENDING** (owner), **UNVERIFIED**. Agent-reported verification is not independent
 review. Items marked (?) could not be proven closed from the record and are kept on purpose.
 
-**v0.9.0 P02-A (HOME-PC, agent-run, not independently reviewed)**
+**v0.9.0 P02-B (HOME-PC, agent-run, not independently reviewed)**
+- **No full gate was run (as assigned):** the P01 and P02-A full-gate results stay FAIL (`tts.kokoro-local` at Low
+  integrity; the `num2words` and sealed `e12e` skips). Native journeys (setup, Clear Downloaded Data, six tools) are NOT
+  RUN: the gate runs journeys only in a full run (focused mode refuses them by design); a real healthy launch and real
+  Kokoro narration were driven directly instead.
+- **Residual for P02-C (found while closing the review's finding, not changed):** the launchers start bootstrap on
+  `.venv`'s own interpreter on every launch (Windows `--venv-check`, macOS `--launch-only`) before bootstrap's ownership
+  check can run; bootstrap then refuses an unowned environment. Also P02-C's: the foreign-folder policy at an engine's own
+  path (`engine_env.retire`), `_restore_venv`'s missing transient-`WinError` retry, the rollback message that says only
+  "see the log", a `.venv.replaced` holding engines kept indefinitely.
+- **Behaviour change to note:** every base repair now asks the download question first (before it touched nothing only
+  when the cache lacked a file). A pre-P02-B partial `.venv.discarded` whose `pyvenv.cfg` was already deleted is now kept
+  (logged) instead of finished off; none exists on HOME-PC.
+- **Carried forward:** native macOS acceptance of P01-C to P02-B (darwin-parametrized tests ran only on Windows),
+  OmniVoice synthesis (NOT RUN; HOME-PC's only OmniVoice is the old nested one, intentionally unrecognized), the Smart App
+  Control investigation, `m4b-scaling`/`edge-low-memory`/visual baselines (NOT RUN), ACT72-082, the owner-local broken
+  document links (unstaged deletions under `files/plans/`), the two stale darwin skip-rule ids (P02-D), the macOS
+  interrupted-process cleanup and performance baseline; D-90-1, D-90-3, D-90-4 open, D-90-5 scheduled for P02-D.
+
+**v0.9.0 P02-A (HOME-PC, agent-run; reviewed: QUALIFIED PASS)**
 - **No new failure.** The full gate on ``932bb28`` FAILS only on what P01 recorded: `tts.kokoro-local` (the journey's
   Low-integrity app cannot check the owner's Medium-labelled Kokoro `engine.lock`: "whether the Kokoro voice engine is in
   use could not be checked (Permission denied); nothing was changed" -- the same safe refusal) and the `skips` check's two
@@ -1026,7 +1071,7 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 
 ## Pending Owner Decisions
 
-- **v0.9.0 (plan §15).** **D-90-2 DECIDED 2026-12-04, Option A:** Remove Earlier-Version Files… and its exclusive
+- **v0.9.0 (plan §15).** **D-90-2 DECIDED 2026-12-04, Option A, and implemented:** Remove Earlier-Version Files… and its exclusive
   implementation removed in P02-A; files an earlier version left are untouched ([Decision](Decisions.md)). **D-90-5**
   (amend `AGENTS.md` §10's "install, repair and migration mechanisms" wording to the v0.9.0 policy) is recorded and
   scheduled for P02-D; `AGENTS.md` is not amended yet. **Open:** D-90-1 (native journeys and `m4b-scaling`, before P04),
@@ -1311,6 +1356,34 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 - Historical (Phase 1A-1, superseded by the owner's cleanup above): Phase 1A-1 left two folders of its own that it was not permitted to delete: `%TEMP%\act-gate\fd57` (1.06 GiB, the retained scratch of its failed iteration run `2026-11-25_192340_focused_5fd4`; `--audit-scratch` reports it abandoned and owned by that run) and `C:\t\p1a1` (about 0.46 GB of direct-run basetemps). Both are disposable; the owner may remove them. Free space on C: was about 6 GiB at the end of Phase 1A-1: check it before any expensive run.
 
 ## Verification and Evidence
+
+- **v0.9.0 P02-B (HOME-PC, Windows only, agent-run, not independent; no owner ACT or worker ran -- only VS Code's
+  helpers -- every heavy run serial; no installation, download, repair or environment rebuild performed; no full gate, as
+  assigned).** **Reproduction first (on `a226625`, throwaway test file, synthetic folders with a sentinel):** a repair of a
+  `.venv` with no `pyvenv.cfg` (three shapes) reported success and deleted the sentinel; recovery's restore and discard and
+  the `.venv.discarded` cleanup deleted it too. **Collection** 15,516 tests (P02-A 15,487), 0 errors; every coverage id
+  collected; `verification.json`'s only uncollected ids are the two pre-existing ones (P02-D). `inventory.py check`: 0
+  problems, 269 features. **Final focused pytest on the committed candidate `6d5b110`** (66 modules: bootstrap, uv, venv
+  recovery and integrity, Kokoro env/health, engine env, optional setup and acquisition, consent gate, spaCy, preferences,
+  launcher, cleanup, locks, engine policy and voice labels, clone references, release packaging, source boundary, macOS
+  gate rules): **3,520 tests, 3,280 passed, 240 skipped, 0 failed** (403 s). **The gate's focused mode on `6d5b110`**
+  (`2026-12-04_201511_focused_4456`; ACT.SETUP.VENV-REPAIR, ACT.SETUP.VENV-HEALTH, ACT.SETUP.DEPENDENCY-LOCK,
+  ACT.TTS.SETUP.KOKORO-ENVIRONMENT): **PASS** -- pytest 1,035 passed, 117 skipped; skips, coverage-inventory, cleanup,
+  error-mode and tree PASS; coverage N/A (focused). **Mutation check** (one snippet each, restored byte for byte, with a
+  no-change control that passed): ownership accepting a folder with no `pyvenv.cfg` (9 tests failed), health running the
+  interpreter before judging ownership (3), the base sync not asking (1), a launch build allowed to download (2).
+  **Healthy launch, real** (`.bat` fast path on the owner's `.venv`: `--venv-check`, then `--launch-only` in its hidden
+  role, under a Python audit hook, every HTTP(S) proxy pointed at a closed local port): exit 0 both; window in 0.82 s;
+  **0 network attempts**; processes started: the venv's Python probes, FFmpeg/ffprobe `-version`, a Kokoro module check
+  and the app -- **no uv, no sync, no acquisition**; closed by its own WM_CLOSE. **Kokoro narration, real, offline**
+  (P02-A's normal-integrity driver: real launcher and TTS panel, file dialog and message boxes stood in for, settings,
+  logs and outputs in scratch; dead proxies and `HF_HUB_OFFLINE` for the app and its worker; audit hook in the app):
+  **PASS** -- 20 voices, run SUCCEEDED in 6.75 s, one MP3 (5.29 s, 24 kHz mono, 163 kbit/s), 0 network attempts, no
+  dialog, source unchanged, no worker left. **HOME-PC state (read-only):** `ownership_problem` none, `.venv` healthy,
+  `replacement_refusal` = held engines (`omnivoice`, `qwen3`), no unfinished replacement, Kokoro `ready`, repair cache
+  present. **Performance:** plan §16.13 (label `p02b-6d5b110`, launch rounds only). **NOT RUN:** native journeys (full
+  gate only), OmniVoice synthesis, every native macOS check, the qualifications. **NOT APPLICABLE:** real downloads and
+  installations (none performed; acquisition behaviour is proved with stood-in uv and servers).
 
 - **v0.9.0 P02-A (HOME-PC, Windows only, agent-run, not independent; ACT idle -- only VS Code's isort server ran from the
   checkout -- and never touched; every heavyweight run serial; no installation, download or repair performed).** **Full
@@ -1899,6 +1972,7 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- v0.9.0 P02-B mandatory offline-first installation gating retired (Claude Code, 2026-12-04): base install and repair ask first, then one locked sync through the package cache (no offline trial, no "not in the cache" gate); Install & Continue syncs Kokoro once under its consent and a launch never downloads; ownership of `.venv` is positive evidence only, so a folder the app cannot show it built is never replaced or deleted (the P02-A review's finding); focused verification PASS on the committed candidate, no full gate (as assigned); awaiting review.
 - v0.9.0 P02-A cross-version migration retired (Claude Code, 2026-12-04): nothing an earlier version left is used, moved, replaced or deleted; a `.venv` uv did not build or one holding anything under `engines/` is refused a rebuild with the fresh-install advice; Remove Earlier-Version Files… removed (owner decision D-90-2); full gate pytest PASS on the committed candidate; awaiting review.
 - v0.9.0 P01-E retained-engine consolidation (Claude Code, 2026-12-04): one engine policy, 3 engines and 20 voices on both platforms; every unregistered identity refused at every entry point; setup lock at `files/runtime-data/locks/setup.lock`; full gate pytest PASS on the committed candidate; P01 implementation-complete, awaiting review.
 - v0.9.0 P01-D Chatterbox Turbo removed completely (Claude Code, 2026-12-04): Windows and macOS both 20 voices on three engines; 14 retired identities refused, never substituted; platform wording asked of the platform; shared assertions of the deleted suites moved to retained modules; `coverage.json` 270 features.

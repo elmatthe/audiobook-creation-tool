@@ -4,8 +4,9 @@ Status: **P00 (planning), P01-A (verification diet and performance baseline, too
 (shared infrastructure extracted from the four `qwen3_*` modules, no behaviour change), P01-C (Qwen3-TTS removed) and
 P01-D (Chatterbox Turbo removed: Windows and macOS both 20 voices on three engines) and P01-E (one engine policy, every
 unregistered identity refused, the setup lock re-homed) complete; P01 reviewed by the planning/review agent: QUALIFIED
-PASS (its full gate stays a recorded FAIL). P02-A (cross-version migration retired; D-90-2 approved) complete and awaits
-review (not independently accepted).** Next: P02-B (section 16.12), after that review.
+PASS (its full gate stays a recorded FAIL). P02-A (cross-version migration retired; D-90-2 approved) reviewed: QUALIFIED
+PASS. P02-B (mandatory offline-first installation gating retired; the review's unknown-folder finding closed) complete
+and awaits review (not independently accepted).** Next: P02-C (section 16.14), after that review.
 
 | | |
 |---|---|
@@ -892,7 +893,7 @@ work and are never absorbed into an agent commit).
 
 ---
 
-## 16. P01-A to P02-A outcomes and next action — P02-B
+## 16. P01-A to P02-B outcomes and next action — P02-C
 
 ### 16.1 P01-A outcome (DONE 2026-12-02, HOME-PC, Claude Code)
 
@@ -1439,7 +1440,7 @@ migration retired".
   more than the assignment asked (the MP3/M4B/Cover/TTS preparation code is unchanged): every press stays at 1-27 ms
   and every Tk gap under 0.1 s, as in P01-E. No regression, nothing attributable.
 
-### 16.12 Next action — P02-B: retire mandatory offline-first gating
+### 16.12 P02-B: retire mandatory offline-first gating — DONE 2026-12-04 (outcome: 16.13)
 
 STOP for the planning/review agent's review of P02-A. Then, on branch `0.9.0`, P02-B as section 12: retire mandatory
 offline-first gating (section 8.2: offline sync before consent, `OFFLINE_MISSING_MARKERS` as a gate, kept-wheel-only
@@ -1449,3 +1450,73 @@ engine's own path and whether `engine_env.retire` stays) and P02-D (obsolete tes
 `AGENTS.md` §10 wording) follow. D-90-1, D-90-3 and D-90-4 stay as listed in section 15. Owed outside P02-A: native macOS
 acceptance (P01-C to P02-A; darwin-parametrized tests ran only on Windows), OmniVoice synthesis, the `tts.kokoro-local`
 journey at a containment that can check the owner's lock, the two environmental skips.
+
+### 16.13 P02-B outcome (DONE 2026-12-04, HOME-PC, Claude Code)
+
+P02-A was reviewed by the planning/review agent: **QUALIFIED PASS** (its full gate stays a recorded FAIL), with one
+source-level unknown-folder safety finding, closed here first. Code commit `6d5b110`, plus a documents commit. Decisions:
+2026-12-04 "v0.9.0 P02-B mandatory offline-first installation gating retired".
+
+- **Safety finding (reproduced, then fixed narrowly).** `environment_unowned()` treated a `.venv` with no readable
+  `pyvenv.cfg` as "no evidence either way", so a repair or first-run setup could set an arbitrary folder aside and delete
+  it after a successful rebuild; the health check ran its `python.exe` first; recovery's restore and discard and the
+  `.venv.discarded` cleanup had the same gap. Reproduced on `a226625` with synthetic folders and a sentinel (all five
+  paths deleted it). Now ownership is positive evidence only (`bootstrap.ownership_problem`: uv's line in a readable
+  `pyvenv.cfg` of a folder that is no link, or an empty folder), judged before any interpreter runs; such a folder is
+  refused with `UNPROVEN_ENVIRONMENT_DETAIL` (delete it yourself if it holds nothing you need); recovery keeps it; an
+  in-transaction rollback still removes the candidate it made (`candidate_is_ours`); every deletion removes `pyvenv.cfg`
+  last (`_delete_environment`). Historical `engines/` protection, current recovery, leases and link safeguards unchanged.
+  Residual for P02-C: the launchers start bootstrap on `.venv`'s own interpreter before that check (the launch itself).
+- **Retired (section 8.2: offline sync before consent, the markers as a gate, "repair needs the cache").** The offline
+  trial in `bootstrap.sync_base_packages` and `engine_env.sync_from_cache`; `uv_runner.OFFLINE_MISSING_MARKERS`,
+  `engine_env.offline_miss`, `bootstrap._OFFLINE_MISSING_MARKERS`, `engine_env.Result.needs_download`, the `ask_download`
+  callable (now `downloads: bool`); wording promising offline repairs. **Kept-wheel-only path:** none required code -- the
+  Kokoro build reuses the verified kept wheel and the voice setup's spaCy unit already acquires it with consent when
+  missing or damaged; only the wording that made it sound required changed.
+- **Base install and repair.** Ask first (`_ask_download_consent`; first-run setup's Begin is the consent); `repair_venv`
+  asks before any package is touched or anything set aside (`REPAIR_DOWNLOAD_WHY`), a No changes nothing
+  (`DOWNLOAD_DECLINED`), a refused replacement asks nothing; then one `uv sync --locked` reuses the repair cache and
+  downloads only the rest; a failed sync is reported, never retried online; damaged cached files are cleaned only after
+  consent. A healthy environment never syncs at launch.
+- **Kokoro.** Install & Continue: one online locked sync through the shared cache under the plan's consent (validation,
+  claim, replay protection, component scope, estimates, disk checks, cancellation, runtime lock, proof and receipt order
+  unchanged). Launch self-heal: offline only, never downloads; failure points to Install & Continue.
+- **Unchanged on purpose.** OmniVoice (no package cache by policy; consented, verified, resumable acquisition) and stage 0
+  (verified archive mirror; CPython 3.12.15, uv 0.13.10); the spaCy offline/no-index/no-deps/hash install of a verified
+  local file; `uv venv` offline; `uv cache prune`; every offline runtime proof and worker; Clear Downloaded Data.
+- **Tests.** Retired: the offline-trial tests (the base "cache lacks a file asks" pair, Kokoro's "cache miss" test,
+  `offline_miss`). Rewritten: consented sync once online, a No runs nothing, failures never retried, damaged files
+  refreshed only with consent, launch builds offline, a repair asks before anything changes (in place and rebuild). Added:
+  the unknown-folder regressions with sentinels (repair, first-run setup, recovery restore/discard, leftover, junction,
+  empty folder, cfg-last deletion, in-transaction rollback); `conftest._no_real_download_question`. Coverage by exact
+  collected ids; one darwin skip-rule id added (`windows-filesystem-mechanics`, 47).
+- **Verification (bounded; no full gate, as assigned).** Collection 15,516, every coverage id collected. Final focused
+  pytest on `6d5b110`: 3,520 tests over 66 modules, 3,280 passed, 240 skipped, 0 failed. The gate's focused mode on the
+  four affected features: PASS (`2026-12-04_201511_focused_4456`). Mutants: 4 of 4 caught, control passed. Real healthy
+  launch under an audit hook with dead proxies: 0 network attempts, no uv started. Real Kokoro narration through the TTS
+  panel, offline: PASS (20 voices, SUCCEEDED, one MP3, 0 network attempts). Native journeys NOT RUN (full gate only);
+  OmniVoice synthesis NOT RUN; native macOS NOT RUN. Darwin-parametrized tests ran on Windows only.
+- **Performance (section 13.3).** Windows, ACT idle, P01-B's `launch_round` alone (only the start-up path changed), label
+  `p02b-6d5b110`, 3 rounds on the committed code (`files/dev-work/v0.9.0-baseline/p01b/p02b-6d5b110/`, ignored; CPU 2-8 %
+  before each round). Median (worst):
+
+  | Measure | P02-A `p02a-932bb28` | P02-B `p02b-6d5b110` |
+  |---|---|---|
+  | Warm launch to window (the `.bat`'s fast path) | 1.112 (1.115) s | 1.073 (1.107) s |
+  | `--venv-check` | 0.306 s | 0.308 (0.319) s |
+  | GUI idle working set / private | 46.8 / 28.8 MB | 44.7 / 28.8 MB |
+
+  The healthy start-up path gained one file read (the ownership check) and starts no new process; no package-manager
+  work or network access at launch. Narration, media and the MP3/M4B benchmarks were not repeated (nothing on those paths
+  changed). No regression.
+
+### 16.14 Next action — P02-C: simplify current-version setup and targeted repair
+
+STOP for the planning/review agent's review of P02-B. Then, on branch `0.9.0`, P02-C as section 12: base repair, Kokoro
+repair, OmniVoice repair and interrupted-repair recovery simplified; the foreign/unknown-folder policy at an engine's own
+path (set aside vs. refuse; whether `engine_env.retire` stays; never delete unknown data); the launchers' start of
+bootstrap on `.venv`'s own interpreter before its ownership check; `_restore_venv`'s transient-`WinError` retry; the
+rollback message that says only "see the log"; a `.venv.replaced` holding engines kept indefinitely. P02-D (obsolete
+tests and requirements; the two stale darwin skip-rule ids; D-90-5) follows. D-90-1, D-90-3 and D-90-4 stay as listed in
+section 15. Owed outside P02-B: native macOS acceptance (P01-C to P02-B), OmniVoice synthesis, the native journeys and
+the `tts.kokoro-local` journey at a containment that can check the owner's lock, the two environmental skips.

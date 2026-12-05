@@ -59,6 +59,15 @@ engine is never used, adopted, moved or deleted; one place, `.venv-engines/omniv
 `ACT.SHARED.BUTTON-ROLES` (137 controls). The detailed maps' Preferences, launch, repair, Kokoro-update and OmniVoice
 earlier-engine passages were rewritten and the Remove Earlier-Version Files section removed.
 
+**v0.9.0 P02-B (2026-12-04): mandatory offline-first installation gating retired; the P02-A review's unknown-folder
+finding closed.** No feature added or removed (269). Re-mapped: `ACT.SETUP.DEPENDENCY-LOCK` (ask first, then one locked
+sync through the repair cache; no offline trial and no "not in the cache" gate), `ACT.TTS.SETUP.KOKORO-ENVIRONMENT`
+(Install & Continue syncs once online under its consent; the launch syncs offline and never downloads),
+`ACT.SETUP.VENV-REPAIR` (a repair asks before it changes anything; a folder nothing shows the app built is never set
+aside, restored over or deleted; `pyvenv.cfg` deleted last) and `ACT.SETUP.VENV-HEALTH` (ownership is positive evidence,
+judged before any interpreter runs; `ownership_problem`, `UNPROVEN_ENVIRONMENT_DETAIL`). The detailed maps' repair-cache,
+repair, spaCy and Kokoro-environment passages were rewritten.
+
 ## Detailed maps
 
 | Map | Covers |

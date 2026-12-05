@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-04 — v0.9.0 P02-B mandatory offline-first installation gating retired: ask first, then one locked sync through the package cache (a launch never downloads); ownership of `.venv` is positive evidence only (the P02-A review's unknown-folder finding); supersedes P02-A's "a missing `pyvenv.cfg` is not that evidence".
 - 2026-12-04 — v0.9.0 P02-A cross-version migration retired: an environment, engine or interpreter an earlier version left is never used, moved, replaced or deleted (an unowned `.venv` or one holding anything under `engines/` is refused a replacement with the fresh-install advice); Remove Earlier-Version Files… removed (owner decision D-90-2, Option A); D-90-5 (the `AGENTS.md` §10 wording) scheduled for P02-D.
 - 2026-12-04 — v0.9.0 P01-E retained-engine consolidation: one engine policy (the same 3 engines and 20 voices on Windows and macOS, no per-platform roster or substitution); every identity that is not a registered voice refused at every entry point; setup components strict; the common setup lock moved to `files/runtime-data/locks/setup.lock` for every holder (the old file left untouched).
 - 2026-12-04 — v0.9.0 P01-D Chatterbox Turbo removed completely: both platforms offer the same 20 voices on three engines; fourteen retired voice identities, both retired engines and their three components refused at every entry point, never substituted; the plan's wording asks the platform itself; earlier-version Chatterbox data never touched.
@@ -135,6 +136,70 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-04 — v0.9.0 P02-B mandatory offline-first installation gating retired: ask first, then one locked sync through the package cache; ownership of `.venv` is positive evidence only (owner assignment; recorded by Claude Code)
+
+**Review outcome recorded.** The planning/review agent's independent review of P02-A: **QUALIFIED PASS**, with one
+source-level safety finding (below). P02-A's full gate stays a recorded FAIL (`tts.kokoro-local` at Low integrity, the
+num2words and sealed-e12e skips), as P01's does.
+
+**Safety finding and disposition (the P02-A review; reproduced with synthetic fixtures, no owner data involved).**
+`environment_unowned()` called a `.venv` with no readable `pyvenv.cfg` "no evidence either way", so `replacement_refusal()`
+let a repair or first-run setup set an arbitrary folder at `.venv` aside and, once its replacement was proved, delete it;
+`assess_venv_health` ran whatever `python.exe` such a folder held before judging it; and recovery's restore, recovery's
+discard and the cleanup of a `.venv.discarded` leftover deleted the same kind of folder. Reproduced on `a226625` with a
+sentinel file: all five paths deleted it, and the repair reported success. **Fixed narrowly:**
+- Ownership is positive evidence only (`bootstrap.ownership_problem`): a folder that is no link whose `pyvenv.cfg` (no
+  link either) carries uv's own `uv =` line; or an empty folder (nothing to lose: a creation stopped before uv wrote
+  anything). A directory name, a missing `pyvenv.cfg` or the absence of `engines/` is never that evidence. Anything else
+  is `unowned-environment`, with `UNOWNED_ENVIRONMENT_DETAIL` (pip or `venv` built it) or the new
+  `UNPROVEN_ENVIRONMENT_DETAIL` (no readable `pyvenv.cfg`, or a link), which says to delete the folder yourself if it holds
+  nothing you need.
+- `assess_venv_health` judges ownership from files before any interpreter in the folder runs.
+- `replacement_refusal` refuses such a folder before anything is renamed (repair and first-run setup).
+- `_restore_venv` deletes the folder at `.venv` only when it is owned, or when the transaction itself made it
+  (`VenvReplacement.rollback` passes `candidate_is_ours`: the previous environment was set aside under the lease and then
+  the candidate made, so a creation uv did not finish is still rolled back); recovery keeps both otherwise.
+- `_discard_venv_aside` and `_finish_discarding` never delete what they cannot show the app built (a name such as
+  `.venv.discarded` is no proof); every deletion now goes through `_delete_environment`, which removes `pyvenv.cfg` last,
+  so whatever a deletion cut short leaves still shows uv built it and is finished later.
+- Unchanged: the historical `engines/` protection, `.venv.replaced`/`.venv.discarded` recovery where ownership is
+  established, the leases and the link safeguards. The foreign-engine-folder policy at an engine's own path
+  (`engine_env.retire`) and the rollback findings stay P02-C's. **Residual, P02-C:** the launchers themselves still start
+  bootstrap on `.venv`'s own interpreter on every launch (Windows `.bat`: `--venv-check`; macOS `.command`: `--launch-only`),
+  before bootstrap's ownership check: that is the launch itself; bootstrap then refuses an unowned environment.
+
+**Decision (owner's P02-B assignment, 2026-12-04; plan §8.2, §12, §16.12).** The mandatory offline-first installation
+gating is retired; the package cache stays as an efficiency; downloads stay consented; a healthy installation still
+launches and narrates offline.
+- **Retired (category A).** The base sync's offline trial and its gate (`sync_base_packages` ran `uv sync --offline`
+  first and went online only when uv's output matched `_OFFLINE_MISSING_MARKERS`); the shared engine sync's
+  (`engine_env.sync_from_cache`); `uv_runner.OFFLINE_MISSING_MARKERS`, `engine_env.offline_miss`,
+  `bootstrap._OFFLINE_MISSING_MARKERS`, `engine_env.Result.needs_download` and the `ask_download` callable (Kokoro builds
+  take the caller's decision, `downloads: bool`). Wording that promised offline repairs (the download question, the
+  health details, Repair App Environment…'s confirmation, the launch advice).
+- **Base install and repair.** The person is asked first (`_ask_download_consent`, once per process; starting first-run
+  setup is the consent, as before), then one `uv sync --locked` runs that reuses every file the repair cache holds and
+  downloads only the rest, each checked against the lock. `repair_venv` asks before any package is touched or anything is
+  set aside (`REPAIR_DOWNLOAD_WHY`); a No, or nobody to ask, changes nothing and says so (`DOWNLOAD_DECLINED`). A refused
+  replacement (unowned, held engines) asks nothing. A failed sync is reported as one, never retried or read as a reason to
+  go online. Damaged cached files are removed (`uv cache clean`) only after the consent. A healthy environment is never
+  synced at launch.
+- **Kokoro.** Install & Continue (the optional setup's confirmed, consent-covered plan; its validation, claim, replay
+  protection, component scope, estimates, disk checks, cancellation and runtime lock unchanged) runs one online locked sync
+  through the shared cache. The launch-time self-heal has no consent: it syncs `--offline` and never downloads; a failure
+  points to Install & Continue (`kokoro_offline_hint`, one message).
+- **Kept on purpose (categories B-E).** The uv package cache and `uv cache prune`; the verified spaCy wheel as a cache
+  (installed offline, no index, no dependencies, hash enforced: an integrity safeguard; without a valid one the voice
+  setup's spaCy unit downloads and verifies the approved wheel with consent); `uv venv` offline on the managed Python;
+  stage 0's verified archive mirror; OmniVoice's routes (no package cache by policy; consented, verified, resumable
+  downloads); every offline runtime proof and worker (`HF_HUB_OFFLINE`, OmniVoice's network refusal).
+- **Test hygiene.** `conftest._no_real_download_question` fails a test that reaches the real (modal) download question
+  unanswered, instead of opening a window on the desktop.
+- **Outstanding decisions.** D-90-1, D-90-3, D-90-4 and D-90-5 unchanged (D-90-5, the `AGENTS.md` §10 wording, is
+  scheduled for P02-D; `AGENTS.md` is not amended). D-90-2 is implemented.
+
+Signed: owner (the P02-B assignment), recorded by Claude Code.
 
 ## 2026-12-04 — v0.9.0 P02-A cross-version migration retired: an environment, engine or interpreter an earlier version left is never used, moved, replaced or deleted; Remove Earlier-Version Files… removed (owner decision D-90-2, Option A; recorded by Claude Code)
 

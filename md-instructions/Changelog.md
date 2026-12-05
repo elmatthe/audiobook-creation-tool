@@ -31,6 +31,27 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P02-B — mandatory offline-first installation gating retired (2026-12-04).** Decisions: 2026-12-04 "v0.9.0 P02-B
+mandatory offline-first installation gating retired".
+
+**Changed**
+- Installing or repairing the app's Python packages may need the internet. The app now asks first, before it changes
+  anything, and then installs in one step, reusing every package file already kept on this computer and downloading only
+  the rest. If you choose No, nothing is changed and it says so. Starting first-run setup is still that agreement.
+- Installing the Kokoro voices (Install & Continue) installs their packages in one step under the agreement you gave on
+  the review screen, reusing what is kept on this computer. A launch still never downloads anything for Kokoro: it makes
+  the Kokoro voices whole only from the files already kept, and otherwise points to Install & Continue.
+- The download question, the repair messages and Repair App Environment… no longer promise that later repairs work
+  offline: kept package files are reused when they are there.
+- spaCy's English model kept on this computer is reused when it is valid; when it is missing or damaged, the voice setup
+  downloads the approved file with your agreement and checks it, as before.
+
+**Fixed**
+- A folder named `.venv` that the app cannot show it built (no readable `pyvenv.cfg`, or a link) is no longer set aside
+  and deleted by a repair or by first-run setup, and the app no longer runs a program inside it to judge it. It is left
+  exactly as it is, and the message says to delete it yourself if it holds nothing you need. An interrupted earlier repair
+  never deletes such a folder either. (Found by the independent review of P02-A; no data loss was observed.)
+
 **P02-A — cross-version migration retired (2026-12-04).** Decisions: 2026-12-04 "v0.9.0 P02-A cross-version migration
 retired" (owner decision D-90-2).
 
