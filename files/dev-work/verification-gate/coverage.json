@@ -25118,6 +25118,14 @@
           },
           {
             "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_the_macos_stage_zero_exports_each_uv_setting_as_its_own_assignment"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_the_macos_stage_zero_export_reaches_a_child_process_with_each_value_intact"
+          },
+          {
+            "kind": "behavior",
             "test": "files/tests/test_env_tooling.py::test_the_pins_are_unchanged_and_held_equal_by_every_stage_zero"
           },
           {

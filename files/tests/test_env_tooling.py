@@ -11,6 +11,7 @@ falls back to the places earlier versions used, the developer passthrough's targ
 from __future__ import annotations
 
 import ast
+import os
 import re
 import shlex
 import shutil
@@ -248,9 +249,106 @@ def test_the_launchers_and_stage_zeros_name_the_authority_s_variables(platform):
             "UV_HOME": "R/env/uv", "UV_EXE": "R/env/uv/uv", "PY_INSTALL": "R/env/python", "UV_CACHE": "R/env/cache/uv",
             "MIRROR": "R/env/cache/mirror", "PY_HOME": f"R/env/python/{MAC.python_key}",
             "PYTHON_BIN": "R/" + relative(uv_runner.managed_python(Path("R"), platform))}
-        assert 'UV_CACHE_DIR="$UV_CACHE"' in SH and 'UV_PYTHON_INSTALL_DIR="$PY_INSTALL"' in SH
+        # Each uv setting must be its own word of the export (P03-B-R1); the assignments are held exactly below.
+        assert _sh_export_assignments()["UV_CACHE_DIR"] == "$UV_CACHE"
+        assert _sh_export_assignments()["UV_PYTHON_INSTALL_DIR"] == "$PY_INSTALL"
         assert 'SCRATCH="$UV_HOME/t/m$$"' in SH and 'UV_PYTHON_BIN_DIR="$UV_HOME/home/pybin"' in SH
         assert _sh_values(COMMAND, "R")["MANAGED_HOME"] == relative(uv_runner.managed_python_home(Path("R"), platform))
+
+
+# What the macOS stage 0 exports to ``uv python install``, one assignment per setting. v0.9.0 P03-B-R1: P03-B published
+# ``UV_CACHE_DIR="$UV_CACHE"UV_PYTHON_INSTALL_DIR="$PY_INSTALL"`` -- one word, so ``UV_CACHE_DIR`` got both texts run
+# together and ``UV_PYTHON_INSTALL_DIR`` was never set. ``bash -n`` accepts that and so did two substring checks.
+SH_EXPORT = {
+    "UV_NO_CONFIG": "1", "UV_NO_ENV_FILE": "1", "UV_CACHE_DIR": "$UV_CACHE", "UV_PYTHON_INSTALL_DIR": "$PY_INSTALL",
+    "UV_PYTHON_CACHE_DIR": "$SCRATCH/pyc", "UV_PYTHON_BIN_DIR": "$UV_HOME/home/pybin", "UV_PYTHON_INSTALL_BIN": "0",
+    "UV_PYTHON_INSTALL_REGISTRY": "0", "UV_PYTHON_NO_REGISTRY": "1", "UV_PYTHON_PREFERENCE": "only-managed",
+    "UV_PYTHON_DOWNLOADS": "manual", "UV_PYTHON_DOWNLOADS_JSON_URL": "$DOWNLOADS_JSON",
+    "UV_TOOL_DIR": "$UV_HOME/home/tools", "UV_TOOL_BIN_DIR": "$UV_HOME/home/tool-bin",
+    "UV_CREDENTIALS_DIR": "$UV_HOME/home/credentials", "UV_NO_PROGRESS": "1", "NO_COLOR": "1",
+    "TMPDIR": "$SCRATCH/tmp/",
+}
+
+
+def _sh_export_statement(text: str = SH) -> str:
+    """The stage-0 ``export UV_NO_CONFIG=1 ...`` statement with its line continuations joined."""
+    lines = text.splitlines()
+    start = next(n for n, line in enumerate(lines) if line.strip().startswith("export UV_NO_CONFIG=1 "))
+    statement = []
+    for line in lines[start:]:
+        statement.append(line.strip())
+        if not line.endswith("\\"):
+            break
+    return " ".join(part[:-1] if part.endswith("\\") else part for part in statement)
+
+
+def _sh_export_assignments(text: str = SH) -> dict[str, str]:
+    """Each word of the export, split by POSIX shell quoting rules, as ``name -> unexpanded value``."""
+    words = shlex.split(_sh_export_statement(text), posix=True)
+    assert words[0] == "export"
+    assignments: dict[str, str] = {}
+    for word in words[1:]:
+        name, sep, value = word.partition("=")
+        assert sep and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name), word
+        assert name not in assignments, f"{name} is assigned twice"
+        assignments[name] = value
+    return assignments
+
+
+def test_the_macos_stage_zero_exports_each_uv_setting_as_its_own_assignment():
+    """Portable (no shell needed): every exported setting is a separate word with exactly its own value."""
+    assignments = _sh_export_assignments()
+    assert assignments == SH_EXPORT
+    for name, value in assignments.items():
+        assert not any(f"{other}=" in value for other in SH_EXPORT), (name, value)
+
+
+def _working_bash():
+    """A bash that actually runs (Git for Windows' own first: the first ``bash`` on Windows' PATH can be the WSL relay
+    stub). Same search as test_release_packaging's helper."""
+    candidates = []
+    git_exe = shutil.which("git")
+    if git_exe:
+        install = Path(git_exe).resolve().parent.parent
+        candidates += [install / "bin" / "bash.exe", install / "usr" / "bin" / "bash.exe"]
+    candidates.append(shutil.which("bash"))
+    for candidate in candidates:
+        if candidate and Path(candidate).is_file():
+            try:
+                if subprocess.run([str(candidate), "-c", "exit 0"], capture_output=True, timeout=30).returncode == 0:
+                    return str(candidate)
+            except (OSError, subprocess.TimeoutExpired):
+                continue
+    return None
+
+
+def test_the_macos_stage_zero_export_reaches_a_child_process_with_each_value_intact():
+    """Bash itself evaluates the published export statement in isolation (no stage 0, no uv, nothing downloaded), with
+    fixture places containing spaces, and a child bash reports what it received. Inherited ``UV_*`` are removed first,
+    as stage 0 does, so a missing assignment cannot be filled in from outside."""
+    bash = _working_bash()
+    if bash is None:
+        pytest.skip("no working bash on this machine")
+    fixture = {"UV_CACHE": "/app folder/env/cache/uv", "PY_INSTALL": "/app folder/env/python",
+               "SCRATCH": "/app folder/env/uv/t/m 1", "UV_HOME": "/app folder/env/uv",
+               "DOWNLOADS_JSON": "/app folder/env/uv/t/m 1/downloads.json"}
+    setup = "".join(f"{name}={shlex.quote(value)}\n" for name, value in fixture.items())
+    names = " ".join(SH_EXPORT)
+    report = ('for n in ' + names + '; do if [ -n "${!n+set}" ]; then printf "%s=%s\\n" "$n" "${!n}"; '
+              'else printf "%s\\n" "$n"; fi; done')
+    script = f"{setup}{_sh_export_statement()}\nexec \"$BASH\" -c {shlex.quote(report)}\n"
+    env = {name: value for name, value in os.environ.items()
+           if not name.startswith("UV_") and name not in fixture and name not in SH_EXPORT}
+    result = subprocess.run([bash, "-c", script], capture_output=True, text=True, env=env, timeout=60)
+    assert result.returncode == 0, result.stderr
+    received = {}
+    for line in result.stdout.splitlines():
+        name, sep, value = line.partition("=")
+        received[name] = value if sep else None
+    expected = {name: re.sub(r"\$([A-Z_]+)", lambda m: fixture[m.group(1)], value) for name, value in SH_EXPORT.items()}
+    assert received["UV_CACHE_DIR"] == "/app folder/env/cache/uv"
+    assert received["UV_PYTHON_INSTALL_DIR"] == "/app folder/env/python"
+    assert received == expected
 
 
 def test_the_pins_are_unchanged_and_held_equal_by_every_stage_zero():
