@@ -193,6 +193,7 @@ def test_stage_zero_rejects_a_python_whose_tk_cannot_initialise(tmp_path):
     shutil.copyfile(STAGE_ZERO, repo / "scripts" / "shared" / STAGE_ZERO.name)
     home = uv_runner.managed_python_home(repo)
     shutil.copytree(base, home, ignore=shutil.ignore_patterns("__pycache__", "*.pdb", "include", "libs", "Scripts"))
+    uv_runner.uv_exe(repo).parent.mkdir(parents=True, exist_ok=True)  # env/uv, no longer beside the Python (P03-B)
     shutil.copyfile(uv_runner.uv_exe(bootstrap.REPO_ROOT), uv_runner.uv_exe(repo))
     site_packages = home / "Lib" / "site-packages"
     assert not (site_packages / "sitecustomize.py").exists()

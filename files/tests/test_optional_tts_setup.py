@@ -112,6 +112,9 @@ def sandbox(tmp_path, monkeypatch):
     runtime_support._GPU_CACHE.clear()
     make_parent(tmp_path)  # the app's own .venv
     make_managed_python(tmp_path, monkeypatch)  # this copy's uv-managed CPython the engines are built on
+    # An installed copy always has its runtime data folder (logs, settings). Until v0.9.0 P03-B the managed-Python
+    # stand-in, then under files/runtime-data/uv, made it as a side effect; it is now in env/python.
+    (tmp_path / "files" / "runtime-data").mkdir(parents=True, exist_ok=True)
     return tmp_path
 
 
