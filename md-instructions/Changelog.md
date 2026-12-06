@@ -31,6 +31,18 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P03-A environment path authority and manifest relocation (2026-12-06).** Decisions: 2026-12-06 "v0.9.0 P03-A".
+
+**Changed**
+- The base project's `pyproject.toml` and `uv.lock` moved to `env/`, and each engine's (Kokoro, OmniVoice) from
+  `scripts/tts/engines/<engine>/` to `env/projects/<engine>/`, byte for byte: no package, pin or lock changed, so
+  nothing is reinstalled and no environment is rebuilt. The environments and the managed Python, uv and package cache stay
+  where they were (P03-B and P03-C move them). Release ZIPs carry the six files under `env/`.
+- One standard-library module (`scripts/shared/env_paths.py`) now names where those projects, the environments and the
+  tooling are; setup, repair, the engine installers, maintenance, release packaging and the developer commands use it.
+- Every uv command names its project and its environment; an environment is accepted only with its own project, so a
+  command can no longer aim an engine's environment at the base project or create an environment inside `env/`.
+
 **P02-D installation phase closeout (2026-12-05).** Decisions: 2026-12-05 "v0.9.0 P02-D".
 
 **Fixed**

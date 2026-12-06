@@ -1,10 +1,10 @@
 # ACT v0.9.0 — Architecture and Codebase Simplification (master implementation plan)
 
-Status: **P00, P01 (QUALIFIED PASS on review; its full gate stays a recorded FAIL) and P02-A (reviewed: QUALIFIED PASS)
-complete. P02-B independently ACCEPTED WITH QUALIFICATIONS, FIX-MP3-01 and P02-B-R2 accepted, both native base
-environment lifecycles qualified (as recorded in the P02-C assignment, 2026-12-05); P02-C accepted with qualifications
-(as recorded in the P02-D assignment, 2026-12-05). P02-D (installation phase closeout) done 2026-12-05 and awaits review
-(16.27).** Next: P03-A, only after an independent review accepts P02-D and P02 (16.28).
+Status: **P00, P01 and P02 accepted (P01 QUALIFIED PASS, its full gate stays a recorded FAIL; P02-A to P02-C accepted
+with qualifications; P02-D QUALIFIED PASS / ACCEPTED and overall P02 QUALIFIED PASS / ACCEPTED, as recorded in the P03-A
+assignment, 2026-12-05). Overall accepted milestone progress: 30%. P03-A (central environment path authority and
+manifest relocation) done 2026-12-06 and awaits independent review (16.29).** Next: P03-B, only after an independent
+review accepts P03-A (16.30).
 
 | | |
 |---|---|
@@ -518,8 +518,13 @@ very folder. A moved or copied app folder is refused, not repaired. P03 carries 
    uv treats a parent as a workspace root only when it declares `[tool.uv.workspace]`, which the base project does not;
    P03-A confirms with `uv lock --check` on all three projects (offline) and `uv sync --locked --dry-run` that each
    project resolves independently and the locks are unchanged after the move.
+   *Answered by P03-A (16.29): all three `uv lock --check` pass offline with an explicit project, and
+   `uv sync --locked --dry-run` resolves each with its own confined environment; no workspace is formed (the base
+   project declares none); locks byte-identical.*
 2. **Lock identity.** Moving a `pyproject.toml`/`uv.lock` pair changes `uv_runner.lock_identity`/receipt identity inputs
    if they include paths; receipts must change only where intended (fresh installs rebuild anyway).
+   *Answered by P03-A (16.29): the identity is the two files' contents plus the uv version, never a path, so nothing
+   changed.*
 3. **Path depth.** `env\` adds 4 characters to every environment path; managed Python moves from
    `files\runtime-data\uv\python` to `env\python` (shorter). The empirical constants (`bootstrap.DEEPEST_FILE_CHARS` 172,
    `DEEPEST_NATIVE_LIBRARY_CHARS` 136, OmniVoice 176/140, duplicated in `long_paths.py` and `omnivoice_runtime.py`) are
@@ -723,6 +728,7 @@ inventory, E this plan and the permanent documents.
 - **P03-A One environment path authority** (stdlib-only, importable before any venv) used by bootstrap, `uv_runner`,
   `engine_env`, `app_python`, `kokoro_env`, OmniVoice runtime, maintenance, optional setup; move the manifests and locks
   to `env/` and `env/projects/<engine>/` with `git mv`, locks unchanged (`uv lock --check`); answer 8.3 questions 1-2.
+  **Done 2026-12-06 (16.29); awaits review.**
 - **P03-B Stage 0 and launchers**: `env/uv`, `env/python`, `env/cache` in `.ps1`, `.cmd`, `.sh`, `.bat`, `.command`;
   pins still held equal by their tests.
 - **P03-C Environments**: `env/.venv`, `env/.venv-engines/{kokoro,omnivoice}`, `check_target`, repair transaction folders
@@ -2079,3 +2085,158 @@ P03/P05 under 13.3.
 
 STOP for the planning/review agent's review of P02-D and of P02 as a whole. If both are accepted, the next assignment is
 **P03-A** (section 12). It is not started.
+
+*Review recorded 2026-12-05 (from the P03-A assignment): P02-D QUALIFIED PASS / ACCEPTED; overall P02 QUALIFIED PASS /
+ACCEPTED; P03-A started (16.29).*
+
+### 16.29 P03-A outcome — central environment path authority and manifest relocation (DONE 2026-12-06, HOME-PC, Claude Code)
+
+Recorded from the P03-A assignment (2026-12-05): P02-D **QUALIFIED PASS / ACCEPTED**; overall P02 **QUALIFIED PASS /
+ACCEPTED**; P00, P01 and P02 accepted; P03-A active; overall accepted milestone progress **30%**. Historical verdicts are
+kept: the P01 and P02-A full gates remain FAIL; the P02-D focused gate `2026-12-05_151204_focused_3441` passed; the P02-D
+direct retained suite (15,100 passed, 630 skipped, 0 failed, two deselected; its raw log and XML were removed, so it is
+agent-reported and was not independently reproduced); the P02-D full gate was NOT RUN; the P02-D quick gate failed on
+owner-local documentation links; native engine installation and synthesis, and the performance qualifications, stay owed.
+P02 verification was not rerun.
+
+Start `6dbafa6` (the expected HEAD). Code commit `43a2a4e` plus documents commits; pushed to `origin/0.9.0`.
+
+**The authority.** `scripts/shared/env_paths.py`: standard library only (`re`, `pathlib`), imports nothing of the app,
+never touches the filesystem, so the bootstrap can import it before any environment exists. It holds the file names
+(`pyproject.toml`, `uv.lock`, `PROJECT_FILES`), `BASE_PROJECT = "env"` and `ENGINE_PROJECTS = "env/projects"`, the engine
+name rule, and path functions: `base_project`, `engine_project`, `engine_project_relative`, `project_files_relative`,
+`base_env`, `engine_envs_dir`, `engine_env`, and the tooling places `runtime_dir`, `uv_home`, `python_install_dir`,
+`mirror_dir`, `cache_dir`, `scratch_root`, `confined_dir`. Pins, the uv executable and the managed interpreter stay in
+`uv_runner`. Whether a folder is this copy's stays with `env_ownership`, the bootstrap and `engine_env`; link safety with
+`venv_layout`; which project a uv call may aim at an environment with `uv_runner.check_target`. No ownership, health,
+install, transaction or deletion logic was added.
+
+**Duplicates removed or delegated.** `uv_runner` (`_ENGINE_NAME`, all folder names and `project_dir`, `base_env`,
+`engine_env`, `cache_dir`, `scratch_root`, `confined_dir` now delegate), `engine_env` (base project key), `registry`
+(environment folders and the `project=` of each engine), `bootstrap` (`PYPROJECT_FILE`, `UV_LOCK_FILE`, `VENV_DIR`),
+`maintenance`, `optional_setup_protocol`, `preferences_ui`, `omnivoice_runtime`, `omnivoice_setup`, `kokoro_env`,
+`optional_setup`, `release`. An AST guard in `test_env_paths.py` fails if any other module spells these places.
+`app_python` already resolved the interpreter through `uv_runner`, so it needed no change.
+
+**Relocation inventory (`git mv`, R100, byte for byte; no pin, group or lock change).**
+
+| From | To | SHA-256 (git blob, LF) |
+|---|---|---|
+| `pyproject.toml` | `env/pyproject.toml` | `7b2202a03a491cda…` |
+| `uv.lock` | `env/uv.lock` | `687c5af1fb3c30bf…` |
+| `scripts/tts/engines/kokoro/pyproject.toml` | `env/projects/kokoro/pyproject.toml` | `7ef0984658398…` |
+| `scripts/tts/engines/kokoro/uv.lock` | `env/projects/kokoro/uv.lock` | `ec2efdb1bfb322b9…` |
+| `scripts/tts/engines/omnivoice/pyproject.toml` | `env/projects/omnivoice/pyproject.toml` | `c020f2f797e61e79…` |
+| `scripts/tts/engines/omnivoice/uv.lock` | `env/projects/omnivoice/uv.lock` | `e78537168b74b842…` |
+
+Hashes of the working-tree bytes (CRLF), the LF-normalised bytes and the git blobs were identical before and after
+(`files/dev-work/p03a/evidence/hashes-*.txt`, ignored; the full values are in the Handoff). Nothing is left at a retired
+place, and nothing falls back to one. Release archives carry the six files byte-equal to the blobs.
+
+**How consumers resolve project and environment.** Every uv command names its project and its environment
+independently: `--project <project dir>` plus `UV_PROJECT_ENVIRONMENT=<env dir>`, never the working directory.
+`uv_runner.check_target` now accepts an environment only with its own project (base environment with `env/`, an engine's
+with `env/projects/<engine>`), and leaving the project out means the base project, so an engine environment without its
+project is refused, never given the base. `sync_command` defaults to `project_dir(root)` (it was the repository root).
+The developer `uv` passthrough sets `UV_PROJECT` and `UV_PROJECT_ENVIRONMENT` and refuses `--project` and `--directory`.
+`cache_download_bytes` reads the base lock through `project_dir(root, BASE_KEY)`. Optional-setup consent source strings
+now name `env/projects/<engine>/uv.lock` (compared within one build; not persisted). Release packaging names the six files
+in `PROJECT_FILES`, reads them from the commit, orders them after the root files, and refuses a missing or untracked one;
+the engine manifests used to ship through the `scripts/` walk.
+
+**§8.3 question 1 (answered by experiment).** Offline, with the production command builders, the pinned uv 0.13.10 on
+managed CPython 3.12.15, a scratch cache, scratch targets that did not exist, and the working directory outside every
+project (first on an application-shaped scratch copy before the move, then on an extraction of the real committed release
+archive after it; no owner environment was used):
+
+| Operation (`--offline --no-python-downloads --no-config`) | Project | `UV_PROJECT_ENVIRONMENT` | Exit |
+|---|---|---|---|
+| `uv lock --check` | `env/` | unset | 0 (35 packages) |
+| `uv lock --check` | `env/projects/kokoro` | unset | 0 (100) |
+| `uv lock --check` | `env/projects/omnivoice` | unset | 0 (91) |
+| `uv sync --locked --dry-run --no-dev` | `env/` | `<scratch>/.venv` | 0 (29 installs, edge-tts 7.3.1) |
+| `uv sync --locked --dry-run --group dev` | `env/` | `<scratch>/.venv` | 0 (34, pytest 9.1.1) |
+| `uv sync --locked --dry-run --no-dev` | `env/projects/kokoro` | `<scratch>/.venv-engines/kokoro` | 0 (99, kokoro 0.9.4, torch 2.6.0) |
+| `uv sync --locked --dry-run --no-dev` | `env/projects/omnivoice` | `<scratch>/.venv-engines/omnivoice` | 0 (88, omnivoice 0.2.1, torch 2.8.0+cu128) |
+
+Each project resolves independently, the locks were byte-identical afterwards, and no environment, `env/.venv` or
+engine-project `.venv` was created. Controls (before the move): without `UV_PROJECT_ENVIRONMENT` uv would create
+`<project>/.venv`, which is why every call sets it; editing the Kokoro manifest fails only the Kokoro check (exit 1);
+a parent that declared `[tool.uv.workspace]` would change how a nested project is read (Kokoro check exit 1), and the base
+project declares none. Nothing was installed, downloaded or re-locked, and no uv operation touched an owner environment.
+Evidence: `files/dev-work/p03a/evidence/discovery-*.txt` (ignored; the commands and results are above).
+
+**§8.3 question 2.** `lock_identity` is `{pyproject_sha256, uv_lock_sha256, uv}`: the CRLF-normalised bytes of the two
+files and the uv version, with no path. `engine_env.requirements_fingerprint` hashes contents only. So no identity input
+changed and no receipt is trusted or invalidated because a manifest moved; trust still needs the external ownership
+record and the folder's filesystem identity. `test_env_paths.py` holds a case per project that the identity depends on the
+two files alone. The only intentional text change is the optional-setup consent source strings above. No ownership record,
+receipt or owner environment was read, written or invalidated.
+
+**Verification.** Evidence kinds: native Windows direct pytest and gate; isolated scratch uv; no native macOS, so every
+macOS statement is path-construction simulation (`PurePosixPath`) and the darwin skip rules.
+- New `files/tests/test_env_paths.py`: 61 tests (collected ids listed in `coverage.json`): stdlib-only import under
+  `-I -S`, no app import, Windows and POSIX path construction, bad engine names, the three real projects, no duplicate at
+  a retired place, the AST single-source guard, the 3×3 project and environment pairing, refusal of an engine environment
+  without its project, missing, directory and linked manifests, `env/` and `env/projects` junction or symlink refusal,
+  content-only identity, the developer passthrough, and cleanup protection.
+- 26 existing test files and 4 gate files were updated to the new places with no assertion weakened; the three guard
+  tests that forbid application imports (`registry`, the pre-venv planning path, the packager) now allow only
+  `shared.env_paths`, and name it. One test's expectation (`--project` is `env/`) changed.
+- Collection **15,797** (15,732 before; +61 new, +4 parametrized cases). `inventory.py check`: 0 problems, 269 features;
+  the three coverage ids that named old places were renamed; 31 older dead ids in `coverage.json` (Qwen3 and the
+  OmniVoice layout history) are not P03-A's and were left.
+- Direct pytest, 123 affected modules, on `43a2a4e`: 5,198 passed, 493 skipped, 38 failed. All 38 are
+  `test_omnivoice_synth.py`: the owner's v0.8.2 copy held the machine-wide OmniVoice model lock during the whole session
+  (a conversion running from `Desktop/AudiobookTool-Windows-v0.8.2`). With a private guard name from a scratch plugin
+  (no repository change, the owner's mutex untouched) that module is 93 passed, 7 skipped. That second result is an
+  isolated check, not a gate. Release packaging, installer, stage-0, archived-path, macOS p5 and coverage modules pass.
+- Gate focused (the affected setup, installation, packaging and engine-setup features plus 19 whole modules):
+  `2026-12-06_005612_focused_7297` on `43a2a4e` **PASS**: 3,015 passed, 123 skipped, 549 scope items executed, 0
+  withheld, tree unchanged, 4 obligations pending (three native journeys, one owner check).
+- Release: both archives built from the committed state into an ignored scratch folder (174 members each; the six
+  manifests under `env/`, none at a retired place, no environment member) and the extraction was used for the post-move
+  uv checks.
+
+**Defects found and corrected.** `kokoro_env.py` iterated `env_paths.PROJECT_FILES` without importing it (found by the
+first affected run, fixed before the commit). The first affected run also hung once for hours with no CPU (the process was
+stopped; a verbose rerun completed, cause not found). Three guard tests and one expectation needed the intentional
+changes above; `coverage.json` ids and the two READMEs followed.
+
+**Deviations and assumptions.** (1) `release.py` now imports `shared.env_paths` (stdlib only), a deliberate exception to
+"the packager imports only the registry", recorded in its test. (2) Comments inside the three `pyproject.toml` files and
+the `purpose` text of `scripts/tts/omnivoice_manifest.json` still name the old paths; editing them would change bytes or
+the model source identity, so they are stale text only. (3) Stage 0 and the launchers hold no manifest reference and were
+not changed. (4) `.gitignore` and `AGENTS.md` were not changed. (5) The owner's `Setup_and_Run` repair dialog was open at
+the start (its canonical `.venv` is refused since P02-B-R2); the owner closed it; nothing was changed.
+
+**Not moved (unchanged until their checkpoints).** `.venv`, `.venv-engines/<engine>`, `files/runtime-data/uv` (uv,
+managed Python, mirror, scratch, confined home), `files/runtime-data/uvc` (cache), ownership records, runtime data, the
+stage-0 scripts and launchers, `scripts/`, `files/tests/`, `src/`.
+
+**Not run.** Full gate; native macOS; GUI journeys; real engine installs, downloads or synthesis; MP3/M4B workloads; the
+quick gate before the documents commit.
+
+**Performance.** No measurement. The change adds one tiny standard-library import (`env_paths`) to modules that were
+already loaded and no scan, process or network step; no startup claim is made.
+
+**Owner resources.** Not touched: `.venv`, `.venv-engines`, nested and retired engine environments, the Qwen3 and
+Chatterbox models and environments, ownership records, managed Python and uv, caches, locks, settings, outputs, the
+Reverend Insanity reference dataset, `.gitignore`, deleted documentation, untracked files and `project-status.py`. The
+owner's running v0.8.2 app and its worker processes were never stopped. Scratch: `files/dev-work/p03a` (ignored,
+about 25 MB, partly removed at closeout); compact evidence extracted into this section and the Handoff.
+
+**Carried obligations (unchanged, recorded):** D-90-5 (AGENTS.md amendment, owner approval pending), D-90-6 (sealed e12e
+test, owner approval pending), the missing `num2words` oracle, the Windows Kokoro Low-integrity journey limitation,
+native macOS engine ownership verification, the corrected Mac record-folder regression and the Windows-only open-handle
+rule, native macOS detached-process cleanup, ACT72-082, real-engine test reachability (including the obsolete OmniVoice
+developer-tool project and environment path), real engine installs and synthesis at P03-D, P08 and P09, the Windows
+startup performance qualification, the released-v0.8.2 macOS baseline, path-length remeasurement in later P03, the Mac
+bootstrap exit delay and the Windows path-limit inconsistency, D-90-3, the deferred M4B duration guard review, and the
+README release reconciliation at P09.
+
+### 16.30 Next action — STOP for review
+
+STOP for the planning/review agent's independent review of P03-A. P03-B (stage 0 and launchers, then managed Python, uv
+and the cache) and P03-C (environments) are not started; P03-B can begin once P03-A is accepted, because every place it
+moves already comes from `env_paths.py` and the stage-0 scripts are untouched.

@@ -6,6 +6,51 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P03-A (central environment path authority and manifest relocation) DONE — 2026-12-06, Claude Code on HOME-PC,
+  branch `0.9.0`. Recommended QUALIFIED PASS. STOP: awaits the planning/review agent's independent review; P03-B and
+  P03-C do not start before it.** Recorded from the assignment: P02-D QUALIFIED PASS / ACCEPTED; overall P02 QUALIFIED
+  PASS / ACCEPTED; P00, P01, P02 accepted; overall accepted milestone progress 30%. Historical verdicts kept (P01 and
+  P02-A full gates FAIL; P02-D focused gate `2026-12-05_151204_focused_3441` PASS; the P02-D direct retained suite is
+  agent-reported, its raw log and XML removed; P02-D full gate NOT RUN; P02-D quick FAIL on owner-local doc links; engine
+  installation and synthesis, and the performance qualifications, owed). Start `6dbafa6`; code commit `43a2a4e` plus
+  documents commits. Plan §16.29 (outcome) and §16.30 (next); Decisions 2026-12-06 "v0.9.0 P03-A".
+  - **Authority:** `scripts/shared/env_paths.py`, standard library only, no filesystem access, imports nothing of the
+    app (importable before any venv). It names the base project `env/`, each engine project `env/projects/<engine>/`,
+    the generated environments (`.venv`, `.venv-engines/<engine>`) and the managed tooling and cache. Ownership, link
+    safety, leases, the base replacement transaction and registry metadata stay where they were. `uv_runner`,
+    `engine_env`, `kokoro_env`, the registry, bootstrap, maintenance, optional setup, the OmniVoice units, preferences
+    repair and `release.py` delegate to it; an AST test fails if another module spells these places.
+  - **Moved with `git mv`, byte for byte (R100):** `pyproject.toml` and `uv.lock` to `env/`; the Kokoro and OmniVoice
+    pairs from `scripts/tts/engines/<engine>/` to `env/projects/<engine>/`. Before = after (SHA-256 of the working-tree bytes (CRLF) /
+    SHA-256 of the LF bytes, equal to the git blob / git blob id): base pyproject `d5088086…` / `7b2202a0…` / `e6a04a4c…`; base lock `948332fd…` /
+    `687c5af1…` / `ddeab42c…`; Kokoro pyproject `027fd97a…` / `7ef09846…` / `b9308d63…`; Kokoro lock `759fb122…` /
+    `ec2efdb1…` / `78906c4b…`; OmniVoice pyproject `7eaad16d…` / `c020f2f7…` / `3b4671ab…`; OmniVoice lock `bf95b2f3…` /
+    `e7853716…` / `b0233623…`. No pin, group, lock or version change; nothing left at a retired place.
+  - **Not moved (until their checkpoints):** `.venv`, `.venv-engines`, managed Python, uv, caches, ownership records,
+    runtime data, stage 0 and the launchers, `scripts/`, the test tree, `src/`.
+  - **§8.3 answered:** offline `uv lock --check` exit 0 for all three projects; `uv sync --locked --dry-run` exit 0 with
+    a distinct scratch target each (29, 34 dev, 99, 88 packages); no workspace formed; no `env/.venv` or project `.venv`
+    created; locks unchanged. Lock identity is content plus the uv version, never a path, so no identity or receipt
+    changed. Only the optional-setup consent source strings name the new paths.
+  - **Safety change:** `check_target` accepts an environment only with its own project; leaving the project out means the
+    base project (an engine environment without its project is refused); the developer passthrough sets `UV_PROJECT`
+    and `UV_PROJECT_ENVIRONMENT` and refuses `--project` and `--directory`.
+  - **Verification:** collection 15,797; `inventory.py check` 0 problems (269 features); 61 new tests; direct pytest on
+    123 affected modules 5,198 passed, 493 skipped, 38 failed (all `test_omnivoice_synth.py`: the owner's v0.8.2 app held
+    the machine-wide OmniVoice lock during the session; 93 passed, 7 skipped with a private guard name from a scratch
+    plugin, an isolated check, not a gate); gate focused `2026-12-06_005612_focused_7297` on `43a2a4e` PASS (3,015
+    passed, 123 skipped, 549 scope items); release and installer tests 424 passed; both archives built from the commit
+    carry the six files under `env/`. Quick gate: see the documents commit. Full gate, native macOS, GUI journeys, real
+    installs and synthesis NOT RUN.
+  - **Open (carried):** D-90-5, D-90-6, the missing `num2words` oracle, the Windows Kokoro Low-integrity journey
+    limitation, native macOS engine ownership checks, the corrected Mac record-folder regression and the Windows-only
+    open-handle rule, macOS detached-process cleanup, ACT72-082, real-engine test reachability (including the obsolete
+    OmniVoice developer-tool path), native engine installs and synthesis at P03-D/P08/P09, Windows startup performance,
+    the released-v0.8.2 macOS baseline, path-length remeasurement, the Mac bootstrap exit delay and Windows path-limit
+    inconsistency, D-90-3, the deferred M4B duration guard review, README reconciliation at P09. Stale text kept on
+    purpose: comments in the three `pyproject.toml` files and the `purpose` field of `omnivoice_manifest.json` still name
+    the old paths (editing would change bytes or the model source identity).
+  - **Next action:** STOP for review (plan §16.30).
 - **v0.9.0 P02-D (installation phase closeout) DONE — 2026-12-05, Claude Code on HOME-PC, branch `0.9.0`. Recommended
   QUALIFIED PASS for P02-D and for P02. STOP: awaits the planning/review agent's review; P03-A does not start before
   both are accepted.** Recorded from the assignment: P02-C accepted with qualifications. Commits `178a0c2`, `bc9f9eb`

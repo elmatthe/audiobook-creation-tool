@@ -20,7 +20,7 @@ setup/launch file and use one window. No terminal, no console flashes, no manual
 **v0.8.2** (published 2026-12-02, Windows and macOS ZIPs; tag `v0.8.2` at `7f7ffc9`, archives built from `2aadeaa`; merged into `master`).
 **v0.9.0 is in progress on branch `0.9.0`** (P00 planning and P01-A verification diet done 2026-12-02; P01-B moved Qwen3's shared infrastructure into engine-neutral
 modules 2026-12-03, no behaviour change; **P01-C removed Qwen3-TTS completely 2026-12-03 and P01-D Chatterbox Turbo 2026-12-04;
-P01-E, 2026-12-04, consolidated the three remaining engines, completing P01 (QUALIFIED PASS on review); P02-A, 2026-12-04, retired cross-version migration (QUALIFIED PASS on review); P02-B, 2026-12-04, retired mandatory offline-first installation gating (awaiting review); P02 paused 2026-12-04 for two corrective checkpoints, FIX-MP3-01 (MP3 length checks; no defect in real outputs) and P02-B-R1 (installation ownership made specific to this copy), both done; P02-B-R1's review findings A-K corrected by P02-B-R2 (2026-12-05: one external ownership record by directory identity; both launchers on the app's own exact managed Python); qualified natively on macOS and Windows the same day; P02-B accepted with qualifications, FIX-MP3-01 and P02-B-R2 accepted; P02-C, 2026-12-05, simplified current-version repair: a voice engine's folder is the app's only by its ownership record (`files/runtime-data/<engine>/environment.json`), anything else there is preserved and refused (accepted with qualifications); P02-D, 2026-12-05, closed the installation phase (awaiting review)**; see §11): this Briefing describes the branch's code
+P01-E, 2026-12-04, consolidated the three remaining engines, completing P01 (QUALIFIED PASS on review); P02-A, 2026-12-04, retired cross-version migration (QUALIFIED PASS on review); P02-B, 2026-12-04, retired mandatory offline-first installation gating (awaiting review); P02 paused 2026-12-04 for two corrective checkpoints, FIX-MP3-01 (MP3 length checks; no defect in real outputs) and P02-B-R1 (installation ownership made specific to this copy), both done; P02-B-R1's review findings A-K corrected by P02-B-R2 (2026-12-05: one external ownership record by directory identity; both launchers on the app's own exact managed Python); qualified natively on macOS and Windows the same day; P02-B accepted with qualifications, FIX-MP3-01 and P02-B-R2 accepted; P02-C, 2026-12-05, simplified current-version repair: a voice engine's folder is the app's only by its ownership record (`files/runtime-data/<engine>/environment.json`), anything else there is preserved and refused (accepted with qualifications); P02-D, 2026-12-05, closed the installation phase (QUALIFIED PASS / ACCEPTED, with all of P02); P03-A, 2026-12-06, made `scripts/shared/env_paths.py` the one environment path authority and moved the six dependency manifests and locks into `env/` (awaiting review)**; see §11): this Briefing describes the branch's code
 where a checkpoint has landed (the engine roster, §§3-6) and otherwise the v0.8.2 code, which is the v0.9.0 baseline. The source is GPL-3.0; it credits epub2tts-edge, edge-tts and Kokoro-82M.
 
 Owner ground rules: every dependency exactly pinned; the repository root stays minimal; Tkinter/ttk is the only GUI toolkit; commits carry no AI
@@ -72,10 +72,12 @@ renderings (Decisions 2026-11-25).
 
 ```
 README.md  LICENSE  config.toml  pytest.ini
-pyproject.toml  uv.lock     the base environment's project and its one lock (v0.8.2 Phase 4; shipped in the ZIP)
+env/            the dependency projects (v0.9.0 P03-A; shipped in the ZIP): env/pyproject.toml + env/uv.lock (the base
+                environment's project and its one lock), env/projects/{kokoro,omnivoice}/ (each engine's own); scripts/shared/env_paths.py
+                is the one module that names them
 Setup_and_Run-audiobook-creation-tool.bat / .command   the only files a user double-clicks
-scripts/        all program code (the single import root): launcher.py, shared/, tts/ (tts/engines/: the registry and each engine's
-                uv project: OmniVoice 5B, Kokoro 5C; Qwen3's, from 5A, and Chatterbox Turbo's, from 5D, removed in v0.9.0 P01-C and P01-D),
+scripts/        all program code (the single import root): launcher.py, shared/, tts/ (tts/engines/: the registry; each engine's
+                uv project is in env/projects/<engine>/ since v0.9.0 P03-A: OmniVoice 5B, Kokoro 5C; Qwen3's, from 5A, and Chatterbox Turbo's, from 5D, removed in v0.9.0 P01-C and P01-D),
                 mp3/, m4b/{converter,maker,metadata}/,
                 artwork/; since v0.8.2 Phase 6 each pyproject.toml + uv.lock is the only package list
 md-instructions/  exactly five permanent documents (below)
@@ -114,7 +116,7 @@ files/
   `bootstrap_host_macos.sh`; when PowerShell cannot run, `bootstrap_host_fallback.cmd` with Windows' own curl, certutil and tar, owner
   decision D-6) obtains, with consent and pinned hashes, uv 0.13.10 and uv's managed CPython 3.12.15 (python-build-standalone 20261009,
   through ACT's own download metadata) into `files/runtime-data/uv`; nothing is installed on the computer and no Python found on it is used.
-  The base environment is `uv sync --locked` of the root `pyproject.toml`/`uv.lock` (one lock for both platforms, a parity translation of the
+  The base environment is `uv sync --locked` of `env/pyproject.toml`/`env/uv.lock` (the repository root until v0.9.0 P03-A; one lock for both platforms, a parity translation of the
   v0.8.1 locks; Kokoro (5C) and Chatterbox Turbo (5D, removed in v0.9.0 P01-D) left it for their own projects, so it holds what the app itself imports: 29
   packages on Windows, 28 on a Mac, about 0.2 GB) through one wrapper, `scripts/shared/uv_runner.py`: exact interpreter,
   an explicit user or dev profile (`bootstrap.py --profile`, never inferred), one locked sync that reuses the repair cache
@@ -152,7 +154,7 @@ files/
   consent (Decisions 2026-10-25, 2026-10-27).
 - **Kokoro environment (v0.8.2 Phase 5C).** Kokoro's packages (99 on Windows, 97 on an Apple Silicon Mac; exactly v0.8.1's, torch
   2.6.0, numpy 1.26.4, transformers 5.2.0, spaCy 3.8.16) are installed by uv into `.venv-engines/kokoro` from
-  `scripts/tts/engines/kokoro/` by `scripts/shared/kokoro_env.py`, through `engine_env`, through the app's shared repair cache (one
+  `env/projects/kokoro/` by `scripts/shared/kokoro_env.py`, through `engine_env`, through the app's shared repair cache (one
   sync that reuses what it holds; uv downloads the rest only under Install & Continue's consent, with no offline trial since v0.9.0
   P02-B; a launch never downloads, so its self-heal syncs offline); spaCy's English model goes in from the kept verified wheel (a
   cache: without one the voice setup downloads and verifies it with consent) after each sync; the
@@ -165,7 +167,7 @@ files/
   version's `.venv-engines/chatterbox`, its models and `files/runtime-data/chatterbox/` are never used, created, changed or deleted;
   Chatterbox packages still inside an earlier base `.venv` go with that environment when it is rebuilt.
 - **Engine environments (v0.8.2 Phases 5A and 5B).** OmniVoice is installed by uv into `.venv-engines/omnivoice` (`uv venv`
-  on the managed CPython, then `uv sync --locked --no-dev --no-cache --compile-bytecode` of `scripts/tts/engines/omnivoice/`, no package
+  on the managed CPython, then `uv sync --locked --no-dev --no-cache --compile-bytecode` of `env/projects/omnivoice/`, no package
   cache kept) through `scripts/shared/engine_env.py` (ownership record, identity, RECORD check, receipt); Qwen3 was too, until v0.9.0 P01-C
   removed it. OmniVoice: the v0.8.1 88 Windows packages exactly (torch
   2.8.0+cu128 from the same index, CUDA float16) and, on an Apple Silicon Mac, its 86 PyPI packages (torch 2.8.0, MPS or CPU float32);
@@ -185,7 +187,7 @@ files/
 - **FFmpeg** is user-scope (winget or Homebrew) or a pinned portable copy under `files/bin/ffmpeg/<version>`, proved by running it; no PATH fallback.
 - **Path depth.** Windows paths are counted in UTF-16 (`shared.long_paths`): the app folder may be 87 characters or fewer with long paths off
   (83 with OmniVoice), 123 (119) with the Win32 long-paths switch; README documents the limits.
-- **Portability.** A release ZIP holds one commit's files only (README, LICENSE, config.toml, the root `pyproject.toml` and `uv.lock`, the
+- **Portability.** A release ZIP holds one commit's files only (README, LICENSE, config.toml, the `env/` projects (`pyproject.toml` and `uv.lock` for the base and each engine), the
   platform launcher, the 12 reference voices and the commit's `scripts/` less two developer tools), read from Git, never from the working
   tree (v0.8.2 Phase 7); a GitHub source ZIP needs no Git either (no application module runs it); setup self-heals
   Kokoro on every launch; Clear Downloaded Data is a closed four-id catalog run by a post-exit helper.
@@ -296,7 +298,7 @@ installation gating and closed the review's unknown-folder finding; then two cor
 checks, the timestamp sheet's carry; the owner's real outputs were correct) and P02-B-R1 (installation ownership specific to this
 copy, restore-side ownership, the Windows launcher's order; macOS launcher open), whose findings P02-B-R2 corrected; P02-B accepted
 with qualifications, FIX-MP3-01 and P02-B-R2 accepted; P02-C accepted with qualifications; P02-D, 2026-12-05, closed the
-installation phase -- awaiting review; P03-A only after P02-D and P02 are accepted).** The active plan is
+installation phase (QUALIFIED PASS / ACCEPTED, with all of P02); P03-A, 2026-12-06, made `scripts/shared/env_paths.py` the one environment path authority and moved the six dependency manifests and locks into `env/` -- awaiting review; P03-B only after P03-A is accepted).** The active plan is
 `files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md` (Decisions, 2026-12-02 "v0.9.0 approved direction"). A
 structural refactor and simplification, not a feature release: Chatterbox Turbo and Qwen3-TTS removed (both platforms then offer Edge,
 Kokoro and OmniVoice, 20 voices); the six tools and the v0.8.2 user experience kept; **fresh installation only** (no migration from

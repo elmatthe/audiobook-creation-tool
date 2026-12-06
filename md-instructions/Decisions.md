@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-06 — v0.9.0 P03-A environment path authority: `scripts/shared/env_paths.py` (standard library only) is the one place that names the dependency projects (`env/`, `env/projects/<engine>/`), the generated environments and the managed tooling; the six manifests and locks moved byte for byte; every uv call names its project and its environment, and an environment is accepted only with its own project (supersedes the root `pyproject.toml`/`uv.lock` and `scripts/tts/engines/<engine>/` places).
 - 2026-12-05 — v0.9.0 P02-D installation phase closeout: a refused engine folder's message stays short enough for the smallest window; no gate mode runs the real-engine tests; the missing e12e evidence is neither recreated nor excused.
 - 2026-12-05 — v0.9.0 P02-C unknown engine folders: preserved and refused; an engine environment is this copy's only when its ownership record names that very folder (supersedes setting aside and adoption at an engine's place).
 - 2026-12-05 — v0.9.0 P02-B-R2 native Windows qualification: one Windows-only open-handle test is excused on macOS by its own exact-id, exact-reason darwin rule (owner-authorized); a test that swaps a folder must not hold a file in it open, or Windows refuses the swap and the guard under test is never reached.
@@ -143,6 +144,31 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-06 — v0.9.0 P03-A environment path authority: one standard-library module names the projects, environments and tooling; manifests and locks live in `env/`; an environment is accepted only with its own project
+
+**Decision (scope owner-authorized in the P03-A assignment; implementation by Claude Code).** (1) `scripts/shared/env_paths.py`
+is the one authority for where the base project (`env/`), each engine project (`env/projects/<engine>/`), the generated
+environments (`.venv`, `.venv-engines/<engine>`) and the managed tooling and cache are. It uses only the standard library,
+never touches the filesystem and imports nothing of the app, so the bootstrap can import it before any environment exists.
+Existing helper names (`uv_runner.project_dir`, `base_env`, `engine_env` and so on) delegate to it. (2) The six manifests and
+locks moved with `git mv`, byte for byte; no dependency, pin, group or lock changed, and no fallback to a retired place
+exists. (3) Every uv operation names its project (`--project`) and its environment (`UV_PROJECT_ENVIRONMENT`) and never
+depends on the working directory; `check_target` accepts an environment only with its own project, and a missing project
+means the base project, so an engine environment is refused without its own. (4) `release.py` imports `env_paths` (the one
+module of the app besides the registry), and the three guard tests that forbid application imports allow exactly it.
+(5) Ownership stays where it was: a folder is the app's only by its external record and filesystem identity; nothing in this
+change adopts, moves, rebuilds or deletes an environment.
+
+**Why.** The path to a project had been spelled in a dozen modules, so moving it meant finding them all and a missed one
+would have aimed uv at the wrong environment. One module, one guard test that no other spells the places, and a pairing
+rule make a wrong project or an implicit `env/.venv` fail instead of happen. The §8.3 experiments showed uv resolves the
+three projects independently (no workspace) and that lock identity hashes contents and the uv version only.
+
+**Consequences.** P03-B moves the tooling and cache and P03-C the environments by changing this module's functions and the
+stage-0 scripts. Comments in the three `pyproject.toml` files and the `omnivoice_manifest.json` `purpose` text keep the old
+paths so the bytes and the model source identity stay unchanged. Outcome: plan §16.29. Signed: Claude Code (agent-run, not
+independently reviewed).
 
 ## 2026-12-05 — v0.9.0 P02-D installation phase closeout: a message in a fixed-height line stays short; real-engine skips are recorded as unreachable; historical evidence is neither recreated nor excused
 
