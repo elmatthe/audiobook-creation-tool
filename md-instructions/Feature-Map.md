@@ -93,6 +93,12 @@ publish, identity checks, first-run ordering, recovery of recorded folders only;
 `_discard_recorded`), `ACT.SETUP.LAUNCH` (the exact managed Python, cmd link checks, stage 0's link refusal) and
 `ACT.SETUP.MACOS-LAUNCH` (the `.command` never runs `.venv/bin/python`). 77 required test ids added, 4 renamed.
 
+**v0.9.0 P03-B (2026-12-06):** no feature added or removed (269). The app's own uv, managed Python and package cache moved
+into `env/` (`env/uv`, `env/python`, `env/cache/uv`, with the verified archive `env/cache/mirror` beside the cache);
+`ACT.SETUP.APP-PYTHON` and `ACT.SETUP.DEPENDENCY-LOCK` gained `test_env_tooling.py` (stage 0 and launcher places,
+link refusal, the developer passthrough's target check) and `ACT.SETUP.LAUNCH` a BAT junction case at `env`. No behaviour a person
+sees changed beyond the folder names in setup's messages.
+
 **v0.9.0 P03-A (2026-12-06):** no feature added or removed (269). The dependency manifests and locks moved to `env/` and
 `env/projects/<engine>/` (byte for byte) and `scripts/shared/env_paths.py` became the one place that names them; the
 ACT.SETUP.DEPENDENCY-LOCK feature gained that module and `test_env_paths.py`. No behaviour a person sees changed.

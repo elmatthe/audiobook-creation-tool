@@ -18,7 +18,7 @@ Nothing is rewritten. Since DOC-1 (v0.8.2 Phase 2, 2026-11-27) this file keeps t
 down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentation-history/changelog/Changelog-v0.6.7-to-v0.7.3.md) and
 [v0.1.0 to v0.6.6](../files/documentation-history/changelog/Changelog-v0.1.0-to-v0.6.6.md). Find a section with its heading text.
 
-- `[Unreleased]` — v0.9.0 work in progress on branch `0.9.0` (from P01-C, 2026-12-03; P01-D, P01-E and P02-A 2026-12-04; not released).
+- `[Unreleased]` — v0.9.0 work in progress on branch `0.9.0` (from P01-C, 2026-12-03; P01-D, P01-E and P02-A 2026-12-04; to P03-B 2026-12-06; not released).
 - `[0.8.2]` — published 2026-12-02 (UTC), Windows and macOS; tag `v0.8.2` at `7f7ffc9` (archives built from `2aadeaa`).
 - `[0.8.1]` — published 2026-11-21 (UTC), Windows and macOS; shipped on a maintainer exception.
 - `[0.8.0+macos.1]` — macOS-only revision; never tagged separately, it shipped inside 0.8.1 (its heading still reads as a candidate, as written then).
@@ -30,6 +30,20 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 - The file ends with early planning residue (`Decisions (Phase 0)`, `Open Questions`, `Session Log`); treat it as history.
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
+
+**P03-B stage-0 tooling and launcher consolidation (2026-12-06).** Decisions: 2026-12-06 "v0.9.0 P03-B".
+
+**Changed**
+- The app's own uv, Python and package cache now live in its `env` folder: `env/uv` (the pinned uv 0.13.10),
+  `env/python` (CPython 3.12.15), `env/cache/uv` (the package cache) and `env/cache/mirror` (the verified Python archive,
+  kept beside the cache so tidying the cache never deletes it). Both setup launchers and their first steps use these
+  places; pinned versions, hashes and the download question are unchanged. What earlier versions kept in
+  `files/runtime-data` (`uv`, `uvc`, `python`) is left as it is and no longer used.
+
+**Security**
+- Setup refuses a link (junction or symbolic link) at `env` or any of its tool folders before writing, downloading,
+  unpacking or running anything there; every uv call checks the same before it starts; the developer `uv` command checks
+  the environment it is aimed at.
 
 **P03-A environment path authority and manifest relocation (2026-12-06).** Decisions: 2026-12-06 "v0.9.0 P03-A".
 

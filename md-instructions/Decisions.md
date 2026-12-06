@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-06 — v0.9.0 P03-B managed tooling in `env/`: the pinned uv `env/uv` (scratch `t`, confined `home`), the managed CPython `env/python`, uv's package cache `env/cache/uv` and the verified interpreter archive `env/cache/mirror` beside it, never inside it; stage 0 and both launchers refuse a link at each before anything is written or run; the developer passthrough checks its target (supersedes the `files/runtime-data/uv`, `uvc` places, including the Windows launcher path in the P02-B-R2 entry).
 - 2026-12-06 — v0.9.0 P03-A environment path authority: `scripts/shared/env_paths.py` (standard library only) is the one place that names the dependency projects (`env/`, `env/projects/<engine>/`), the generated environments and the managed tooling; the six manifests and locks moved byte for byte; every uv call names its project and its environment, and an environment is accepted only with its own project (supersedes the root `pyproject.toml`/`uv.lock` and `scripts/tts/engines/<engine>/` places).
 - 2026-12-05 — v0.9.0 P02-D installation phase closeout: a refused engine folder's message stays short enough for the smallest window; no gate mode runs the real-engine tests; the missing e12e evidence is neither recreated nor excused.
 - 2026-12-05 — v0.9.0 P02-C unknown engine folders: preserved and refused; an engine environment is this copy's only when its ownership record names that very folder (supersedes setting aside and adoption at an engine's place).
@@ -144,6 +145,35 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-06 — v0.9.0 P03-B managed tooling in `env/`: uv, the managed Python, the package cache and the archive mirror; the mirror beside the cache, never inside it
+
+**Decision (scope owner-authorized in the P03-B assignment; implementation by Claude Code).** (1) The app's tools live in
+`env/` beside the tracked dependency projects, from `scripts/shared/env_paths.py` alone: the pinned uv in `env/uv` (its
+per-operation scratch `env/uv/t`, its confined home `env/uv/home`), the managed CPython 3.12.15 in `env/python`, uv's
+package cache in `env/cache/uv` and ACT's verified interpreter archive in `env/cache/mirror`. (2) The package cache and
+the mirror are siblings: the pinned uv 0.13.10's `uv cache prune`, which ACT runs after every successful base sync,
+deletes every top-level entry of its cache folder that is not one of its own buckets (shown on a scratch cache), so the
+approved "`env/cache` holds the cache and the mirror" is realized as two sibling folders, never one inside the other.
+(3) Stage 0 (PowerShell, the CMD fallback, macOS bash) and both launchers use these places and refuse a link at `env/`, at
+every tooling folder and at the archive's build folder before they write, download, extract or run anything; the Windows
+launcher's healthy path stays cmd only. The result file stays `files/temp/bootstrap/selected-python.txt` (Windows:
+`env\python\<key>\python.exe`, relative; macOS: absolute). (4) Every uv operation refuses a linked tooling folder before
+it creates its scratch. (5) The developer uv passthrough checks its target with `uv_runner.check_target` (the copy's own
+place for that project, reached through no link) before it runs. (6) `/env/python/`, `/env/uv/` and `/env/cache/` are
+ignored one by one; `env/` itself is not, so the six manifests and locks stay tracked and shipped. (7) The places earlier
+versions used (`files/runtime-data/uv`, `uvc`, `python`) are never used, looked at, moved or deleted, and nothing falls
+back to them. Pins, hashes, build checks, consent and the environments' places are unchanged.
+
+**Why.** One authority and one set of folders for the app's Python infrastructure, as the v0.9.0 plan directs, without
+breaking the repair cache's role or the offline interpreter restore: a mirror inside uv's cache would be deleted by the
+next prune and the interpreter could no longer be restored without a download.
+
+**Consequences.** This supersedes the `files\runtime-data\uv\python\…` launcher path named in the 2026-12-05 P02-B-R2
+entry and the `files/runtime-data/uvc` cache place named in earlier entries (those entries stay as written). A checkout
+whose environments were built on the earlier managed Python (the canonical HOME-PC one) has no current tooling until P03-D
+rebuilds it with consent; its quick-gate `deps` check reports the pinned uv missing meanwhile. Outcome: plan §16.31.
+Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-06 — v0.9.0 P03-A environment path authority: one standard-library module names the projects, environments and tooling; manifests and locks live in `env/`; an environment is accepted only with its own project
 

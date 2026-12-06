@@ -487,7 +487,7 @@ retired engines in earlier installs (owner policy, section 2).
 | `env/.venv-engines/<engine>/` | Kokoro and OmniVoice environments (`UV_PROJECT_ENVIRONMENT` pointed here); never inside the base environment | engine installers | no |
 | `env/python/` | uv-managed CPython 3.12.15 (`UV_PYTHON_INSTALL_DIR`) | stage 0 | no |
 | `env/uv/` | pinned `uv(.exe)`, its confined home (`home/`), scratch (`t/`) | stage 0 / `uv_runner` | no |
-| `env/cache/` | uv package cache (`UV_CACHE_DIR`) and the verified Python archive mirror (today `uv/mirror`) | `uv_runner` | no |
+| `env/cache/` | uv package cache `env/cache/uv` (`UV_CACHE_DIR`) and, beside it, the verified Python archive mirror `env/cache/mirror` (P03-B, 16.31: never inside the package cache, which `uv cache prune` empties of anything not uv's own) | `uv_runner` | no |
 | `files/runtime-data/` | settings, logs, models (Kokoro, OmniVoice, spaCy, NLTK, HF hub), locks, maintenance state | app | no |
 | `files/bin/` | portable FFmpeg | app | no |
 
@@ -529,10 +529,18 @@ very folder. A moved or copied app folder is refused, not repaired. P03 carries 
    `files\runtime-data\uv\python` to `env\python` (shorter). The empirical constants (`bootstrap.DEEPEST_FILE_CHARS` 172,
    `DEEPEST_NATIVE_LIBRARY_CHARS` 136, OmniVoice 176/140, duplicated in `long_paths.py` and `omnivoice_runtime.py`) are
    re-measured on real installs, and README's path-length section updated.
+   *P03-B part (16.31): the deepest file of a real stage-0 `env\python` install is 145 characters below the app folder
+   (164 at the old place); the cache prefix is 10 characters shorter (arithmetic). The environments' constants are
+   unchanged because the environments did not move; their re-measurement and README stay with P03-C/P03-D.*
 4. **Stage-0 result file.** Windows writes a root-relative interpreter path, macOS an absolute one; both move to
    `env/python/…`. Keep `files/temp/bootstrap/selected-python.txt` (ignored scratch) unless P03 finds a reason to move it.
+   *Answered by P03-B (16.31): kept there. Windows writes `env\python\cpython-3.12.15-windows-x86_64-none\python.exe`,
+   relative (verified natively through PowerShell and the CMD fallback); macOS the absolute
+   `<app>/env/python/cpython-3.12.15-macos-aarch64-none/bin/python3.12` (static and simulated).*
 5. **macOS optional-setup interpreter-chain check** (`optional_setup_protocol._venv_link_problem`) hardcodes `.venv/bin`
    and the managed path; it must follow, or the setup worker refuses to run on a Mac.
+   *P03-B (16.31): the managed path follows through `app_python.managed` (now `env/python/<key>/bin/python3.12`) with no
+   code change; `.venv/bin` comes from `env_paths.base_env` and moves in P03-C. Native macOS confirmation at P03-D.*
 6. **The owner's canonical checkout transition.** It holds a 14 GB v0.8.1-era `.venv` (with nested Qwen3/OmniVoice),
    `.venv-engines/{chatterbox,kokoro}` (4.1 GB), `files/runtime-data/uv` (229 MB), `uvc` (2.2 GB) and 11 GB of models
    (including `qwen3-tts`). v0.9.0 builds fresh environments in `env/`; the old folders are no longer used. Deleting them,
@@ -641,7 +649,8 @@ journeys/scaling stayed, because D-90-1 is not authorized; this table's right co
    The release then ships `src/act` whole, and the separate WAV allowlist disappears; module-owned JSON does not need a
    resources package.
 6. **`env/cache/` also holds uv's verified Python archive mirror** (today `files/runtime-data/uv/mirror`), keeping
-   `env/uv/` for the uv binary and its confined home.
+   `env/uv/` for the uv binary and its confined home. *P03-B refinement (16.31): as `env/cache/mirror`, a sibling
+   of uv's package cache `env/cache/uv`, because `uv cache prune` deletes unknown top-level entries of its own folder.*
 7. **`tests/support/`** holds the 25 non-test helpers so `tests/` mirrors `src/act` cleanly.
 8. **Process entry contract (P04-A).** Every process entry (GUI, bootstrap, cleanup coordinator, setup worker, Kokoro
    worker, OmniVoice worker, guardian/launch gate, long-path probe) runs as a script file with one small standard-library
@@ -728,9 +737,10 @@ inventory, E this plan and the permanent documents.
 - **P03-A One environment path authority** (stdlib-only, importable before any venv) used by bootstrap, `uv_runner`,
   `engine_env`, `app_python`, `kokoro_env`, OmniVoice runtime, maintenance, optional setup; move the manifests and locks
   to `env/` and `env/projects/<engine>/` with `git mv`, locks unchanged (`uv lock --check`); answer 8.3 questions 1-2.
-  **Done 2026-12-06 (16.29); awaits review.**
+  **Done 2026-12-06 (16.29); reviewed: QUALIFIED PASS / ACCEPTED.**
 - **P03-B Stage 0 and launchers**: `env/uv`, `env/python`, `env/cache` in `.ps1`, `.cmd`, `.sh`, `.bat`, `.command`;
-  pins still held equal by their tests.
+  pins still held equal by their tests. **Done 2026-12-06 (16.31; the package cache `env/cache/uv` and the mirror
+  `env/cache/mirror` are siblings); awaits review.**
 - **P03-C Environments**: `env/.venv`, `env/.venv-engines/{kokoro,omnivoice}`, `check_target`, repair transaction folders
   under `env/`, the macOS interpreter-chain check, long-path constants re-measured, per-component `.gitignore`.
 - **P03-D Acceptance**: fresh first run, independent installs and repairs, offline launch (section 9.3), Windows then
@@ -2240,8 +2250,206 @@ startup performance qualification, the released-v0.8.2 macOS baseline, path-leng
 bootstrap exit delay and the Windows path-limit inconsistency, D-90-3, the deferred M4B duration guard review, and the
 README release reconciliation at P09.
 
-### 16.30 Next action — STOP for review
+### 16.30 Next action — STOP for review (reviewed: P03-A QUALIFIED PASS / ACCEPTED; P03-B assigned and done, 16.31)
 
 STOP for the planning/review agent's independent review of P03-A. P03-B (stage 0 and launchers, then managed Python, uv
 and the cache) and P03-C (environments) are not started; P03-B can begin once P03-A is accepted, because every place it
 moves already comes from `env_paths.py` and the stage-0 scripts are untouched.
+
+### 16.31 P03-B outcome — stage-0 tooling and launcher consolidation (DONE 2026-12-06, HOME-PC, Claude Code)
+
+Recorded from the P03-B assignment (2026-12-06): P03-A **QUALIFIED PASS / ACCEPTED** (independent review); P00, P01, P02
+and P03-A accepted; P03 25%; overall accepted milestone progress **30%**. Historical verdicts are kept: the P01 and P02-A
+full gates remain FAIL; the P03-A focused gate `2026-12-06_005612_focused_7297` remains PASS; its direct affected-area run
+remains FAIL (38 `test_omnivoice_synth.py` failures under the machine-wide OmniVoice guard held by the owner's v0.8.2
+conversion; 93 passed and 7 skipped with a private guard name, an isolated check, not a gate); its quick gate remains FAIL
+on owner-local documentation links.
+
+Start `eb8dd6b` (the expected HEAD, equal to `origin/0.9.0`). Code commit `d9bceb9`, test-fixture commit `9afd0f9`, plus
+documents commits; pushed to `origin/0.9.0`.
+
+**Tooling places (all from `scripts/shared/env_paths.py`).**
+
+| What | Before (unused now, left as it is) | P03-B |
+|---|---|---|
+| pinned uv 0.13.10 | `files/runtime-data/uv/uv(.exe)` | `env/uv/uv(.exe)` |
+| uv's confined home, per-operation scratch | `files/runtime-data/uv/home`, `…/uv/t` | `env/uv/home`, `env/uv/t` |
+| managed CPython 3.12.15 (`UV_PYTHON_INSTALL_DIR`) | `files/runtime-data/uv/python` | `env/python` |
+| uv package cache (`UV_CACHE_DIR`) | `files/runtime-data/uvc` | `env/cache/uv` |
+| verified interpreter archive (uv `--mirror`) | `files/runtime-data/uv/mirror` | `env/cache/mirror` |
+
+New authority names: `PYTHON_INSTALL`, `UV_HOME`, `CACHE`, `PACKAGE_CACHE`, `MIRROR`, `SCRATCH`, `CONFINED`,
+`GENERATED_TOOLING`, `TOOLING_FOLDERS`, `cache_root()`, `tooling_folders()`. `env_paths.runtime_dir` and its
+`uv_runner` alias (no caller) were removed. The environments (`.venv`, `.venv-engines/<engine>`), replacement transaction
+folders, ownership records, models, settings, logs, locks and receipts did not move (P03-C).
+
+**Cache and mirror: the one refinement (§11 item 6).** The approved layout put the mirror inside `env/cache`. Experiment
+(pinned uv 0.13.10, offline, `--no-config`, a scratch cache; no owner cache touched): with `UV_CACHE_DIR=<c>` and a
+sentinel at `<c>/mirror/20261009/x.tar.gz`, `uv cache prune` reported "Removed 1 file (9B)" and the mirror was gone; with
+`UV_CACHE_DIR=<c>/uv`, prune, `uv cache clean torch numpy` and a second prune (which did remove an unknown bucket inside
+`<c>/uv`) left `<c>/mirror` and another sibling byte-identical. ACT prunes after every successful base sync, so the mirror
+must not be inside uv's cache folder. Smallest fix: the package cache is `env/cache/uv` and the mirror `env/cache/mirror`,
+siblings under `env/cache`; no duplicate cache or mirror, no fallback. `cache_clean_command` still refuses an empty
+package list (never the whole cache). Evidence: `files/dev-work/p03b/ev/cache-prune.txt` (ignored).
+
+**Python consumers.** `uv_runner` delegates every place to `env_paths` (unchanged delegation); new
+`uv_runner.tooling_problem(root)`: `Operation.__enter__` (every uv process of the app, the setup, the engine installers and
+the developer commands) now refuses with `TargetRefused` **before creating anything** when `env/`, `env/python`, `env/uv`,
+`env/uv/t`, `env/uv/home`, `env/cache`, `env/cache/uv` or `env/cache/mirror` is a link (it used to create the scratch
+folder first and check after). `bootstrap.APP_PYTHON`, `app_python.managed`, `cleanup_state.APP_BASE_PYTHON_PARTS`,
+`optional_setup_protocol.app_python` (the macOS interpreter-chain check), `engine_env`, `kokoro_env`, the OmniVoice units
+and `optional_setup_acquire` follow through the resolver with no edit beyond comments: the macOS chain now ends at
+`env/python/<key>/bin/python3.12` while `.venv/bin` stays until P03-C (path construction and AST checks only; native macOS
+at P03-D). Exact version, `BUILD` and `sys.version` identity checks are unchanged. The gate's first-run journey helper
+(`MANAGED_PYTHON_ROOT`) follows.
+
+**Windows stage 0 and launcher.** `bootstrap_host.ps1`: `$UvHome=env\uv`, `$PyInstallDir=env\python`,
+`$CacheDir=env\cache\uv`, `$MirrorDir=env\cache\mirror`; `Get-LinkedPart` checks `files`, `files\temp`,
+`files\temp\bootstrap`, `env`, `env\cache`, `env\cache\uv`, `env\cache\mirror`, `env\cache\mirror\20261009` (new: the folder
+the archive is written into), `env\uv`, `env\uv\uv.exe`, `env\uv\t`, `env\uv\home`, `env\python`, the pinned folder, its
+`python.exe` and `-OutFile`. `bootstrap_host_fallback.cmd`: the same variables (`UVHOME`, `PYINSTALL`, `CACHEDIR`,
+`MIRROR`); it has no link check of its own because the launcher's runs before either stage 0, over the same list plus the
+result file. `Setup_and_Run-audiobook-creation-tool.bat`: `APP_PY_HOME=env\python\cpython-3.12.15-windows-x86_64-none`;
+the healthy path checks `env`, `env\python`, the pinned folder, its `python.exe` and `BUILD` (the old `files…uv` ancestors
+are no longer on the way); still cmd only, no PowerShell, no new process. Pins, URLs, sizes, SHA-256, `BUILD`,
+`sys.version`, consent, verified reuse, verify-before-use, exit codes 0/2/3, the hidden-console handoff and containment are
+unchanged. Messages name `env\uv` / `env\python` / "its env folder".
+
+**macOS stage 0 and launcher.** `bootstrap_host_macos.sh`: `ENV_DIR`, `UV_HOME=env/uv`, `PY_INSTALL=env/python`,
+`CACHE_ROOT=env/cache`, `UV_CACHE=env/cache/uv`, `MIRROR=env/cache/mirror`; `linked_part` the same places as Windows (with
+`uv`, `bin` and `bin/python3.12`); `UV_CACHE_DIR="$UV_CACHE"`; staging and stale-leftover recovery stay inside
+`env/uv` and `files/temp/bootstrap`. `Setup_and_Run-audiobook-creation-tool.command`:
+`MANAGED_HOME=env/python/cpython-3.12.15-macos-aarch64-none`; the healthy path checks `env`, `env/python`, the pinned folder,
+`bin`, `python3.12` and `BUILD`; the first-run list matches stage 0 plus the result file. bash 3.2 constructs unchanged;
+`bash -n` passes for both files (Git Bash 5.2 on HOME-PC; not a native run). Translocation, the detached launch, Terminal
+closure, uv's interpreter link and supervision are untouched.
+
+**§8.3 question 4 — the selected interpreter.** Kept at `files/temp/bootstrap/selected-python.txt` (no reason to move it).
+Windows writes `env\python\cpython-3.12.15-windows-x86_64-none\python.exe`, relative to the app folder in ASCII, which the
+launcher runs from that folder (verified natively below, through PowerShell and through the CMD fallback). macOS writes the
+absolute `<app>/env/python/cpython-3.12.15-macos-aarch64-none/bin/python3.12` (`REPO` is `pwd -P`), which the `.command`
+reads and runs (static and simulated only).
+
+**§8.3 question 5.** `optional_setup_protocol._venv_link_problem` follows `app_python.managed` (now under `env/python`)
+and still hardcodes `.venv/bin` through `env_paths.base_env`, which P03-C moves. No code change was needed; native macOS
+confirmation at P03-D.
+
+**§8.3 question 3 — path depth (P03-B part).** Measured on a disposable Windows install made by the real stage 0 (below):
+the deepest file under `env\python` is 145 characters below the app folder
+(`env\python\cpython-3.12.15-windows-x86_64-none\Lib\site-packages\pip\_internal\resolution\resolvelib\__pycache__\found_candidates.cpython-312.pyc`),
+against 164 measured at the old place. The package cache prefix is 10 characters shorter (`env\cache\uv\` vs
+`files\runtime-data\uvc\`; arithmetic only: 171 measured before, so about 161; nothing in the app's Python opens it), the
+scratch 15 shorter, the mirror 12. `bootstrap.DEEPEST_FILE_CHARS` (172) and `DEEPEST_NATIVE_LIBRARY_CHARS` (136) and
+OmniVoice's (176/140) are set by the environments, which did not move: unchanged. Their re-measurement and README's
+path-length section belong to P03-C/P03-D.
+
+**Ignore rules.** `.gitignore` gains `/env/python/`, `/env/uv/`, `/env/cache/` (never `env/` itself). The owner's unstaged
+hunk (the `files/livid-lady-test-files/` lines) was not staged, committed or reverted: the commit's `.gitignore` is HEAD
+plus only these five lines (staged from a separate blob). The six manifests and locks stay tracked and unignored (test).
+
+**Packaging.** The closed allowlist is unchanged; `release.py` needed no change (it never walks `env/`, and ignored files
+cannot be in a commit). Tests: every member under `env/` is one of the six files, none under `env/python/`, `env/uv/` or
+`env/cache/`, none under `runtime-data/`. Release and installer tests on the committed `d9bceb9`: 272 passed (with
+`test_env_tooling.py`).
+
+**Manifests and locks.** Unchanged blobs from `eb8dd6b` to `d9bceb9`; SHA-256 of the blob bytes equal P03-A's table
+(`7b2202a0…`, `687c5af1…`, `7ef09846…`, `ec2efdb1…`, `c020f2f7…`, `e7853716…`).
+
+**Developer passthrough (bounded review of P03-A's `--engine`).** The project and the environment both come from one
+validated key (registry), so it cannot pair an unrelated project with an environment; `--project`/`--directory` stay
+refused. Confirmed defect: it did not check its target, so `uv --engine kokoro -- sync` would have run uv through a linked
+`.venv-engines` (or `.venv`) into somebody else's folder. Fix: `_main` calls `uv_runner.check_target` before running and
+exits 2 with "Refused: …" (tests: three link cases and a missing lock). Not changed (flagged, Minor): an unknown or
+non-engine `--engine` value ends in a Python traceback instead of a message (fails closed; nothing runs). Ownership records
+are not consulted for this explicit developer command (as for the base since v0.8.2). Arbitrary uv subcommands were not
+audited (out of scope). No passthrough command was run against the canonical environments.
+
+**Verification.** Evidence kinds: native Windows (pytest, gate, real stage 0 in disposable copies); simulated or static
+(macOS paths, shell text, `bash -n`); NOT RUN (native macOS, full gate, real engine installs, synthesis).
+- New `files/tests/test_env_tooling.py`, 34 tests: the authority's places and the sibling cache/mirror; every uv setting a
+  process receives; no application module, stage 0 or launcher names an earlier version's tool place in code; the exact
+  link-check lists of PowerShell stage 0, the BAT (fast path and first run), macOS stage 0 and the `.command` (fast path and
+  first run), each derived from the authority; the variables each stage 0 uses; the pins (exact values) held by all of
+  them; the selected-interpreter convention on both platforms; a uv operation refusing each of eight linked tooling
+  folders with the foreign sentinel unchanged, and its own scratch made and removed otherwise; the pinned uv through a
+  linked `env/uv` refused; the passthrough; the ignore rules; release members.
+- Updated with no assertion weakened: `test_env_paths`, `test_uv_provisioning`, `test_bootstrap_host`,
+  `test_bootstrap_host_macos`, `test_venv_recovery` (new `env-folder` junction case), `test_bootstrap_python_selection`,
+  `test_venv_integrity` (adds the earlier managed place as refused), `test_macos_p5_first_run_choices` (likewise),
+  `test_omnivoice_reference`, `test_release_packaging`, `test_macos_foundation`, `engine_test_support`; docstrings in
+  `test_tk_proof`, `test_first_run_contract`, `test_cleanup_worker`. The session guard (`conftest.py`) now watches the
+  real `env/uv` and `env/cache` (they left `files/runtime-data`, which it watched); `env/python` is not watched yet (once
+  the developer environment runs on it its first-import bytecode needs the same excusal: P03-D).
+- Mutation check with a control (`files/dev-work/p03b/ev/mutants.txt`): control 90 passed; nine mutants (mirror inside the
+  cache, a dropped PowerShell/BAT/bash/`.command` link place, the CMD cache at the mirror's parent, the old result path, no
+  tooling check in `Operation`, no passthrough target check) each failed 1-9 tests; the tree was restored byte for byte.
+- Collection **15,832** (15,797 + 34 + 1). `inventory.py check`: 0 problems, 269 features (`runtime_dir` dropped from
+  `ACT.SETUP.APP-PYTHON`; 35 new coverage ids; contracts updated). The darwin rule `windows-launch-layout` names the new
+  Windows-only id (max 27).
+- Direct pytest on the affected modules (one bounded rerun after the fixes): 1,021 passed, 41 skipped; meta and coverage
+  modules 370 passed; release and installer on the commit 272 passed.
+- `test_verification_gate_contract.py`: the first run had 56 failures and 28 errors, all "No module named expat":
+  Smart App Control (enforcing on HOME-PC) transiently refused `pyexpat.pyd` of the interpreter the developer `.venv` runs
+  on (CodeIntegrity events at the time; the byte-identical file in the fresh `env\python` install loaded). Minutes later
+  the same import succeeded three times and the module passed whole (313 passed). Environmental (class D), no repository
+  change. The application imports no XML parser.
+- Gate focused (installation/tooling: `ACT.SETUP.APP-PYTHON`, `LAUNCH`, `DEPENDENCY-LOCK`, `PACKAGING`, `FIRST-RUN`,
+  `VENV-REPAIR`, `REPAIR` plus 21 modules) on `d9bceb9`: `2026-12-06_123357_focused_a11a` **FAIL** on `skips` only: pytest 1,817 passed, 84 skipped, 0 failed (1,901
+  collected), every one of 480 requested scope items executed, cleanup, error mode and tree PASS, `coverage-inventory`
+  PASS, 3 obligations pending (two native first-run journeys, one owner check). The unexpected skip is
+  `test_tk_proof.py::test_stage_zero_rejects_a_python_whose_tk_cannot_initialise`: it copies the checkout's own pinned uv
+  and managed Python, which now come from `env/`, which this checkout has not got until P03-D (class D, an environment
+  limitation; no skip rule was added and nothing falls back to the old place). Run against the real stage-0 install in
+  `dist/p3a` through a scratch plugin (no repository change) it exposed a fixture defect (below); after the fix it
+  passed (`files/dev-work/p03b/ev/tk-proof-isolated.txt`). The gate was not rerun: it would skip the same test here.
+- Bounded affected rerun after the fixture fixes (`9afd0f9`): every module using the stand-ins (17) plus `test_tk_proof`:
+  1,303 passed, 102 skipped; a sweep of the 11 remaining modules that name the tooling layout: 409 passed, 15 skipped; a
+  further 12 setup and engine modules: 958 passed before the second fix, its one failure the defect below.
+- Native Windows, real stage 0 in disposable copies under ignored `dist/` (each seeded with read-only copies of the
+  verified uv.exe and Python archive this machine already held; nothing downloaded; a stub `bootstrap.py` recording its
+  interpreter; `files/dev-work/p03b/ev/native-stage0.txt`): first run through the real BAT → link checks → PowerShell
+  stage 0 (no question, no download: verified local archive reused) → uv installed `env\python` (3.1 s) → result
+  `env\python\cpython-3.12.15-windows-x86_64-none\python.exe` → bootstrap ran on exactly that interpreter; uv's minor-version
+  junction present; `env\cache\{mirror,uv}`, `env\uv\{t,uv.exe}` only; nothing under `files\runtime-data`. Warm fast path
+  ×10: exit 0, `--venv-check` and `--launch-only` on `env\python`'s interpreter, no PowerShell. Stage 0 rerun on the healthy
+  install: exit 0, no install. CMD fallback alone: exit 0 (2.9 s), the same relative result, its interpreter reports the
+  pinned `sys.version`. A junction at `env\cache`: the launcher refused (exit 1) before stage 0, stage 0 itself refused
+  (exit 3), the foreign folder unchanged. The historical uv.exe and archive were unchanged (hash and mtime).
+
+**Performance.** Warm Windows fast path, interleaved A/B in disposable copies with the same stub and interpreter bytes
+(n=20 each): HEAD's launcher (`files\runtime-data\uv\python`) median 107 ms (mean 108), P03-B's (`env\python`) median
+104 ms (mean 108): no measurable change (the healthy path checks five places instead of seven). Only the launcher plus two
+interpreter starts were measured, not the real bootstrap or the window; no comparative startup claim beyond that. The
+P02-B-R2 +60 ms Windows startup qualification and the macOS bootstrap-exit delay are carried.
+
+**Defects found and corrected.** (1) Confirmed: the developer passthrough did not check its target (above). (2) The uv
+scratch was created before its link check (now refused first). (3) Stage 0 did not check the archive's build folder
+(`mirror\20261009`) for a link (now does, everywhere). All with tests. (4) Test fixture: the real stage-0 Tk test
+copied `uv.exe` into a folder it never made (uv and the Python no longer share one); it would have failed on any checkout
+with `env/` tooling. (5) Test fixture: the optional-setup sandbox had `files/runtime-data` only through the old stand-in
+path, so a refused install's exchange parents showed as a change. Both fixed in `9afd0f9`, no production change.
+
+**Deviations.** The sibling cache/mirror split (`env/cache/uv`, `env/cache/mirror`) refines the approved `env/cache/`
+(both stay in it). `GATE.md` notes that the canonical checkout's quick-gate `deps` check reports the pinned uv missing
+until P03-D builds `env/uv` (it never falls back to the old uv).
+
+**Historical resources (preserved, unused).** `files/runtime-data/uv`, `uvc` and `python`, `.venv`, `.venv-engines`, the
+nested environments, models and locks were not moved, adopted, renamed, changed or deleted (D-90-3 not approved). The
+disposable copies only read the uv.exe and archive.
+
+**Not run.** Full gate; quick gate (its `deps` check needs `env/uv`, absent here until P03-D); native macOS; GUI journeys;
+real engine installs, downloads or synthesis; OmniVoice synthesis tests (the owner's v0.8.2 app was running).
+
+**Owner resources.** The owner's running v0.8.2 app and its processes were never stopped or inspected; its OmniVoice guard
+was not touched. Not touched: settings, outputs, models, the Reverend Insanity reference dataset, `files/run-temp/`,
+`scripts/project-status.py`, the owner's deleted plans and release-history files, the `.gitignore` hunk.
+
+**Carried obligations.** Everything listed at the end of 16.29, plus: native macOS stage 0 and `.command` on the `env/`
+places, the session guard for `env/python`, the `--engine` traceback (Minor), and the canonical checkout's `env/` tooling
+(P03-D, with consent).
+
+### 16.32 Next action — STOP for review
+
+STOP for the planning/review agent's independent review of P03-B. P03-C (environments into `env/`, transaction folders,
+`check_target`, the macOS chain's `.venv/bin`, long-path re-measurement) and P03-D are not started. P03-C can begin once
+P03-B is accepted: every place it moves already comes from `env_paths.py`, and the tooling it depends on is in place.

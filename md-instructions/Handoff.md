@@ -6,9 +6,37 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P03-B (stage-0 tooling and launcher consolidation) DONE — 2026-12-06, Claude Code on HOME-PC, branch `0.9.0`.
+  Recommended QUALIFIED PASS. STOP: awaits the planning/review agent's independent review; P03-C and P03-D do not start
+  before it.** Recorded from the assignment: P03-A QUALIFIED PASS / ACCEPTED; P00-P02 and P03-A accepted; P03 25%;
+  overall accepted milestone progress 30%. Start `eb8dd6b`; code commit `d9bceb9`, test-fixture commit `9afd0f9`, plus documents commits. Plan §16.31
+  (outcome) and §16.32 (next); Decisions 2026-12-06 "v0.9.0 P03-B".
+  - **Places:** `env/uv` (uv, `t`, `home`), `env/python`, `env/cache/uv` (`UV_CACHE_DIR`), `env/cache/mirror` (beside it:
+    the pinned uv's `cache prune` deletes unknown top-level entries of its own folder, shown on a scratch cache). From
+    `env_paths.py` alone; `runtime_dir` removed. Environments, records, models, settings and locks unchanged (P03-C).
+  - **Stage 0 and launchers:** PowerShell, CMD fallback, macOS bash, `.bat` and `.command` use the new places and refuse a
+    link at `env`, every tooling folder and the archive's build folder first; `selected-python.txt` kept (Windows relative,
+    macOS absolute); pins unchanged. `Operation` refuses a linked tooling folder before making scratch; the developer
+    passthrough runs `check_target` first (confirmed P03-A defect, fixed).
+  - **Ignore and release:** `/env/python/`, `/env/uv/`, `/env/cache/` (owner's `.gitignore` hunk left unstaged); release
+    allowlist unchanged, members tested; the six manifests and locks byte-identical.
+  - **Verification:** 34 new tests (`test_env_tooling.py`) + one BAT junction case; nine mutants caught, control green;
+    collection 15,832; inventory 0 problems (269); affected modules 1,021 passed, 41 skipped; meta 370; release/installer
+    on the commit 272; gate focused `2026-12-06_123357_focused_a11a` on `d9bceb9` FAIL on `skips` only (pytest 1,817 passed, 0 failed;
+    the one skip is the real stage-0 Tk test, which needs this checkout's own `env/` tooling, absent until P03-D;
+    run against a disposable stage-0 install it exposed a fixture defect, fixed in `9afd0f9` with a second one, then
+    passed; bounded rerun 1,303 + 409 passed); native Windows real stage 0 in disposable copies (first run,
+    fast path, rerun, CMD fallback, junction refusal; no download); warm fast path A/B 107 vs 104 ms median (n=20).
+    `test_verification_gate_contract.py` hit a transient Smart App Control block of the developer interpreter's
+    `pyexpat.pyd` once (environmental), then 313 passed. Full gate, quick gate, native macOS, installs, synthesis NOT RUN.
+  - **Path depth:** managed Python measured 145 characters deepest in `env\python` (164 before); constants unchanged
+    (environments did not move).
+  - **Open (new, carried):** native macOS stage 0/`.command` on `env/`; the session guard for `env/python`; `--engine`
+    with an unknown key ends in a traceback (Minor, flagged, not changed); the canonical checkout has no `env/` tooling
+    until P03-D (its quick `deps` check fails meanwhile). Plus every P03-A carried item.
+  - **Next action:** STOP for review (plan §16.32).
 - **v0.9.0 P03-A (central environment path authority and manifest relocation) DONE — 2026-12-06, Claude Code on HOME-PC,
-  branch `0.9.0`. Recommended QUALIFIED PASS. STOP: awaits the planning/review agent's independent review; P03-B and
-  P03-C do not start before it.** Recorded from the assignment: P02-D QUALIFIED PASS / ACCEPTED; overall P02 QUALIFIED
+  branch `0.9.0`. Reviewed: QUALIFIED PASS / ACCEPTED (independent review, recorded by P03-B).** Recorded from the assignment: P02-D QUALIFIED PASS / ACCEPTED; overall P02 QUALIFIED
   PASS / ACCEPTED; P00, P01, P02 accepted; overall accepted milestone progress 30%. Historical verdicts kept (P01 and
   P02-A full gates FAIL; P02-D focused gate `2026-12-05_151204_focused_3441` PASS; the P02-D direct retained suite is
   agent-reported, its raw log and XML removed; P02-D full gate NOT RUN; P02-D quick FAIL on owner-local doc links; engine
@@ -51,7 +79,7 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
     inconsistency, D-90-3, the deferred M4B duration guard review, README reconciliation at P09. Stale text kept on
     purpose: comments in the three `pyproject.toml` files and the `purpose` field of `omnivoice_manifest.json` still name
     the old paths (editing would change bytes or the model source identity).
-  - **Next action:** STOP for review (plan §16.30).
+  - **Next action:** done: P03-B (above).
 - **v0.9.0 P02-D (installation phase closeout) DONE — 2026-12-05, Claude Code on HOME-PC, branch `0.9.0`. Recommended
   QUALIFIED PASS for P02-D and for P02. STOP: awaits the planning/review agent's review; P03-A does not start before
   both are accepted.** Recorded from the assignment: P02-C accepted with qualifications. Commits `178a0c2`, `bc9f9eb`
@@ -2271,6 +2299,8 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- v0.9.0 P03-B stage-0 tooling and launcher consolidation (Claude Code, 2026-12-06): uv, the managed Python and the package cache in `env/` (`env/uv`, `env/python`, `env/cache/uv` with the archive mirror `env/cache/mirror` beside it); stage 0 and both launchers refuse a link at every tooling folder first; the developer passthrough checks its target; focused gate FAIL on one environment skip only, pytest green; awaiting review (plan §16.31)
+- v0.9.0 P03-A environment path authority (Claude Code, 2026-12-06): `env_paths.py` the one authority; the six manifests and locks in `env/`; reviewed QUALIFIED PASS / ACCEPTED (plan §16.29)
 - v0.9.0 P02-C current-version setup and targeted repair (Claude Code, 2026-12-05): unknown engine folders preserved and refused by an engine ownership record; `engine_env.retire` and unreachable base health branches removed (plan §16.25)
 - v0.9.0 P02-B-R2 native macOS qualification (Claude Code, HOME-MacOS, 2026-12-05): two record-handling review findings fixed red-first (`d2a733d`); native test portability (`954c5c4`); APFS identity, the real uv transaction, recovery, launcher and launch timing qualified natively (plan §16.21)
 - v0.9.0 P02-B-R2 environment ownership record (Claude Code, 2026-12-05): one external record names the base environment this copy made by directory identity (nothing about a folder is evidence; nothing existing adopted); the replacement transaction is recorded first and keeps the previous environment until every proof passes (first-run setup too); recovery acts only on recorded folders; both launchers run only the app's own exact managed Python, the macOS one never `.venv/bin/python`; findings A-K fixed; focused verification PASS on the committed candidate (`2026-12-05_002646_focused_8493`); no full gate (as assigned); awaiting review.

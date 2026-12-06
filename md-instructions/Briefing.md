@@ -20,7 +20,7 @@ setup/launch file and use one window. No terminal, no console flashes, no manual
 **v0.8.2** (published 2026-12-02, Windows and macOS ZIPs; tag `v0.8.2` at `7f7ffc9`, archives built from `2aadeaa`; merged into `master`).
 **v0.9.0 is in progress on branch `0.9.0`** (P00 planning and P01-A verification diet done 2026-12-02; P01-B moved Qwen3's shared infrastructure into engine-neutral
 modules 2026-12-03, no behaviour change; **P01-C removed Qwen3-TTS completely 2026-12-03 and P01-D Chatterbox Turbo 2026-12-04;
-P01-E, 2026-12-04, consolidated the three remaining engines, completing P01 (QUALIFIED PASS on review); P02-A, 2026-12-04, retired cross-version migration (QUALIFIED PASS on review); P02-B, 2026-12-04, retired mandatory offline-first installation gating (awaiting review); P02 paused 2026-12-04 for two corrective checkpoints, FIX-MP3-01 (MP3 length checks; no defect in real outputs) and P02-B-R1 (installation ownership made specific to this copy), both done; P02-B-R1's review findings A-K corrected by P02-B-R2 (2026-12-05: one external ownership record by directory identity; both launchers on the app's own exact managed Python); qualified natively on macOS and Windows the same day; P02-B accepted with qualifications, FIX-MP3-01 and P02-B-R2 accepted; P02-C, 2026-12-05, simplified current-version repair: a voice engine's folder is the app's only by its ownership record (`files/runtime-data/<engine>/environment.json`), anything else there is preserved and refused (accepted with qualifications); P02-D, 2026-12-05, closed the installation phase (QUALIFIED PASS / ACCEPTED, with all of P02); P03-A, 2026-12-06, made `scripts/shared/env_paths.py` the one environment path authority and moved the six dependency manifests and locks into `env/` (awaiting review)**; see §11): this Briefing describes the branch's code
+P01-E, 2026-12-04, consolidated the three remaining engines, completing P01 (QUALIFIED PASS on review); P02-A, 2026-12-04, retired cross-version migration (QUALIFIED PASS on review); P02-B, 2026-12-04, retired mandatory offline-first installation gating (awaiting review); P02 paused 2026-12-04 for two corrective checkpoints, FIX-MP3-01 (MP3 length checks; no defect in real outputs) and P02-B-R1 (installation ownership made specific to this copy), both done; P02-B-R1's review findings A-K corrected by P02-B-R2 (2026-12-05: one external ownership record by directory identity; both launchers on the app's own exact managed Python); qualified natively on macOS and Windows the same day; P02-B accepted with qualifications, FIX-MP3-01 and P02-B-R2 accepted; P02-C, 2026-12-05, simplified current-version repair: a voice engine's folder is the app's only by its ownership record (`files/runtime-data/<engine>/environment.json`), anything else there is preserved and refused (accepted with qualifications); P02-D, 2026-12-05, closed the installation phase (QUALIFIED PASS / ACCEPTED, with all of P02); P03-A, 2026-12-06, made `scripts/shared/env_paths.py` the one environment path authority and moved the six dependency manifests and locks into `env/` (QUALIFIED PASS / ACCEPTED); P03-B, 2026-12-06, moved the app's own uv, managed Python and package cache into `env/` (`env/uv`, `env/python`, `env/cache/uv` and the verified archive `env/cache/mirror` beside it) with stage 0 and both launchers (awaiting review)**; see §11): this Briefing describes the branch's code
 where a checkpoint has landed (the engine roster, §§3-6) and otherwise the v0.8.2 code, which is the v0.9.0 baseline. The source is GPL-3.0; it credits epub2tts-edge, edge-tts and Kokoro-82M.
 
 Owner ground rules: every dependency exactly pinned; the repository root stays minimal; Tkinter/ttk is the only GUI toolkit; commits carry no AI
@@ -74,7 +74,9 @@ renderings (Decisions 2026-11-25).
 README.md  LICENSE  config.toml  pytest.ini
 env/            the dependency projects (v0.9.0 P03-A; shipped in the ZIP): env/pyproject.toml + env/uv.lock (the base
                 environment's project and its one lock), env/projects/{kokoro,omnivoice}/ (each engine's own); scripts/shared/env_paths.py
-                is the one module that names them
+                is the one module that names them. Since P03-B also the app's own tools, generated and ignored folder by
+                folder, never shipped: python/ (the managed CPython), uv/ (the pinned uv, its scratch t/ and confined home/),
+                cache/uv/ (uv's package cache, the repair cache) and cache/mirror/ (the verified Python archive, beside it)
 Setup_and_Run-audiobook-creation-tool.bat / .command   the only files a user double-clicks
 scripts/        all program code (the single import root): launcher.py, shared/, tts/ (tts/engines/: the registry; each engine's
                 uv project is in env/projects/<engine>/ since v0.9.0 P03-A: OmniVoice 5B, Kokoro 5C; Qwen3's, from 5A, and Chatterbox Turbo's, from 5D, removed in v0.9.0 P01-C and P01-D),
@@ -86,7 +88,7 @@ files/
   release-history/          durable release qualification records
   tests/                    the test suite (never shipped)
   dev-work/                 local development workspace: verification-gate/ (verify.py, GATE.md, coverage.json), feature-map/
-  bin/  runtime-data/       runtime, ignored (FFmpeg, settings, logs, models; uv/ = the pinned uv and managed Python, uvc/ = the repair cache)
+  bin/  runtime-data/       runtime, ignored (FFmpeg, settings, logs, models; an earlier version's uv/, uvc/ and python/ are left there unused since v0.9.0 P03-B)
   Archives/  dist/          protected, local and ignored (historical archives, built ZIPs)
   test-files/               owner fixtures, never touched
   UI-Tool-Screenshots/  voice-previews/  Cloned-Voice-Uploads/  tracked supporting assets
@@ -115,12 +117,14 @@ files/
 - **Provisioning (v0.8.2 Phase 4; verified natively on Windows and macOS).** Stage 0 (`bootstrap_host.ps1` /
   `bootstrap_host_macos.sh`; when PowerShell cannot run, `bootstrap_host_fallback.cmd` with Windows' own curl, certutil and tar, owner
   decision D-6) obtains, with consent and pinned hashes, uv 0.13.10 and uv's managed CPython 3.12.15 (python-build-standalone 20261009,
-  through ACT's own download metadata) into `files/runtime-data/uv`; nothing is installed on the computer and no Python found on it is used.
+  through ACT's own download metadata) into `env/uv` and `env/python` (v0.9.0 P03-B; `files/runtime-data/uv` before, now unused),
+  keeping the verified archive in `env/cache/mirror`; nothing is installed on the computer and no Python found on it is used.
+  Stage 0 and both launchers refuse a link at `env` or any of its tool folders before writing, downloading or running anything.
   The base environment is `uv sync --locked` of `env/pyproject.toml`/`env/uv.lock` (the repository root until v0.9.0 P03-A; one lock for both platforms, a parity translation of the
   v0.8.1 locks; Kokoro (5C) and Chatterbox Turbo (5D, removed in v0.9.0 P01-D) left it for their own projects, so it holds what the app itself imports: 29
   packages on Windows, 28 on a Mac, about 0.2 GB) through one wrapper, `scripts/shared/uv_runner.py`: exact interpreter,
   an explicit user or dev profile (`bootstrap.py --profile`, never inferred), one locked sync that reuses the repair cache
-  `files/runtime-data/uvc` and downloads only what it lacks, after the download question (v0.9.0 P02-B retired the mandatory offline
+  `env/cache/uv` (v0.9.0 P03-B; `files/runtime-data/uvc` before) and downloads only what it lacks, after the download question (v0.9.0 P02-B retired the mandatory offline
   trial: first-run setup's Begin is the consent, a repair asks before it changes anything and a No changes nothing; a healthy launch
   never syncs or downloads), link mode copy on Windows and clone on macOS, bytecode at install. The receipt `.venv/.act-environment.json`
   is written only after every installed file matches its RECORD and every required module imports. Damaged packages are reinstalled in
@@ -298,7 +302,7 @@ installation gating and closed the review's unknown-folder finding; then two cor
 checks, the timestamp sheet's carry; the owner's real outputs were correct) and P02-B-R1 (installation ownership specific to this
 copy, restore-side ownership, the Windows launcher's order; macOS launcher open), whose findings P02-B-R2 corrected; P02-B accepted
 with qualifications, FIX-MP3-01 and P02-B-R2 accepted; P02-C accepted with qualifications; P02-D, 2026-12-05, closed the
-installation phase (QUALIFIED PASS / ACCEPTED, with all of P02); P03-A, 2026-12-06, made `scripts/shared/env_paths.py` the one environment path authority and moved the six dependency manifests and locks into `env/` -- awaiting review; P03-B only after P03-A is accepted).** The active plan is
+installation phase (QUALIFIED PASS / ACCEPTED, with all of P02); P03-A, 2026-12-06, made `scripts/shared/env_paths.py` the one environment path authority and moved the six dependency manifests and locks into `env/` -- QUALIFIED PASS / ACCEPTED; P03-B, 2026-12-06, moved uv, the managed Python and the package cache into `env/` with stage 0 and both launchers -- awaiting review; P03-C only after P03-B is accepted).** The active plan is
 `files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md` (Decisions, 2026-12-02 "v0.9.0 approved direction"). A
 structural refactor and simplification, not a feature release: Chatterbox Turbo and Qwen3-TTS removed (both platforms then offer Edge,
 Kokoro and OmniVoice, 20 voices); the six tools and the v0.8.2 user experience kept; **fresh installation only** (no migration from
