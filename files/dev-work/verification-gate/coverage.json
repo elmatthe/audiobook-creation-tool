@@ -6449,7 +6449,7 @@
         }
       ],
       "contracts": [
-        "v0.8.2 Phase 5C: Kokoro's packages live in their own environment, .venv-engines/kokoro, built by uv on this copy's managed CPython 3.12.15 from scripts/tts/engines/kokoro/pyproject.toml + uv.lock: exactly the 99 (Windows) / 97 (Apple Silicon) releases, files and SHA-256s the frozen v0.8.1 base locks pinned for them; the app's .venv no longer carries them.",
+        "v0.8.2 Phase 5C: Kokoro's packages live in their own environment, .venv-engines/kokoro, built by uv on this copy's managed CPython 3.12.15 from env/projects/kokoro/pyproject.toml + uv.lock (moved there by v0.9.0 P03-A, byte for byte): exactly the 99 (Windows) / 97 (Apple Silicon) releases, files and SHA-256s the frozen v0.8.1 base locks pinned for them; the app's .venv no longer carries them.",
         "Every build syncs through the app's shared package cache, reusing every file it holds, in one locked sync: with the caller's consent (Install & Continue: its confirmed plan) uv downloads what the cache lacks, with no offline trial first (v0.9.0 P02-B); without it (the launch) the sync runs offline and never downloads, and a failure is reported as one, never retried online; the RECORD check, the kept spaCy model and the offline proof in the environment's own interpreter come before its receipt.",
         "v0.9.0 P02-A: an update never moves Kokoro out of the base (the v0.8.2 move out of a v0.8.1 pip-built base is retired with every cross-version migration); the base sync runs as it is, and a missing Kokoro environment offers Install & Continue.",
         "An environment in use by a Kokoro worker is never changed; a cancelled or failed install leaves no receipt and is retried; a receipt that no longer applies is made whole offline by the next launch.",
@@ -6801,7 +6801,7 @@
       "contracts": [
         "OmniVoice - Six Cloned Voices is the fifth optional component, last and unchecked; the other four keep their order, labels and defaults; it is offered by the existing first-run window and Install & Continue, never by a separate installer, launcher or button.",
         "Its licence and hardware terms are shown on the review screen before any consent -- Apache-2.0 engine code, CC-BY-NC non-commercial model weights, and the audio tokenizer's Boson Higgs Audio 2 Community License with its attribution, Notice-file and acceptable-use terms and its 100,000 annual active-user threshold -- and a View licence terms window opens each text at its pinned revision; reading them is never a consent.",
-        "A fresh install (v0.8.2 Phase 5B) downloads only the pinned model's 11 files, each by URL, size and SHA-256, within the consented byte budget, then builds .venv-engines/omnivoice with uv at its final place beside the app's environment, never inside it: uv venv on this copy's managed CPython 3.12.15, then uv sync --locked --no-dev --no-cache --compile-bytecode of scripts/tts/engines/omnivoice (exactly the 88 v0.8.1 Windows artifacts, torch and torchaudio 2.8.0+cu128 only from the explicit CUDA 12.8 index; the 86 PyPI artifacts on an Apple Silicon Mac); it checks every installed file against its RECORD, proves the engine (versions, isolation, imports, a CUDA kernel and an offline model load) and only then writes the environment's own receipt and, last, the install receipt (uv-engine-receipt.json, version 3, bound to that folder and the engine's lock); readiness requires both. The model and its licences are pinned in omnivoice_manifest.json; since v0.8.2 Phase 6 the lock is the one package list: what an engine is judged by and the download shown before an install are read from it (shared.engine_env), with the two Windows sizes it cannot state named in omnivoice_runtime.UNSIZED_BYTES; omnivoice_packages.json is retired (and, since v0.9.0 P02-A, the v0.8.1 package-set identity an earlier engine was judged by).",
+        "A fresh install (v0.8.2 Phase 5B) downloads only the pinned model's 11 files, each by URL, size and SHA-256, within the consented byte budget, then builds .venv-engines/omnivoice with uv at its final place beside the app's environment, never inside it: uv venv on this copy's managed CPython 3.12.15, then uv sync --locked --no-dev --no-cache --compile-bytecode of env/projects/omnivoice (v0.9.0 P03-A moved it there, byte for byte) (exactly the 88 v0.8.1 Windows artifacts, torch and torchaudio 2.8.0+cu128 only from the explicit CUDA 12.8 index; the 86 PyPI artifacts on an Apple Silicon Mac); it checks every installed file against its RECORD, proves the engine (versions, isolation, imports, a CUDA kernel and an offline model load) and only then writes the environment's own receipt and, last, the install receipt (uv-engine-receipt.json, version 3, bound to that folder and the engine's lock); readiness requires both. The model and its licences are pinned in omnivoice_manifest.json; since v0.8.2 Phase 6 the lock is the one package list: what an engine is judged by and the download shown before an install are read from it (shared.engine_env), with the two Windows sizes it cannot state named in omnivoice_runtime.UNSIZED_BYTES; omnivoice_packages.json is retired (and, since v0.9.0 P02-A, the v0.8.1 package-set identity an earlier engine was judged by).",
         "This copy's own environment at .venv-engines/omnivoice that holds exactly the locked set but has no receipt is checked (RECORD) and given the same proof without downloading, rebuilding or changing it; a damaged file is found before the proof and nothing is recorded. A broken environment of its own is replaced only under repair consent: removed (its receipt first) and built again. No package cache is kept: a cancelled or failed sync leaves an unfinished environment that the next repair syncs again in place, and a killed operation's partial downloads are cleared by the next install.",
         "No NVIDIA GPU makes it unsupported and an unchecked GPU unverified, and neither can be consented; Cancel at any step records nothing; a GPU, memory, timeout or busy failure rejects nothing, and Smart App Control first-load refusals are retried.",
         "v0.9.0 P02-A (D-90-2, fresh-install policy): an engine an earlier version left -- v0.8.0-v0.8.1's .venv/engines/omnivoice or the first v0.8.0 builds' sibling .venv-omnivoice -- is never used, adopted, proved, repaired, moved, retired or deleted, whatever its receipt says, and no earlier receipt or wheel cache is read, rewritten or removed; an install beside it is an ordinary fresh install that builds and proves .venv-engines/omnivoice, and a failure, cancel or interruption leaves it and its receipt byte-identical; a link in its place is never followed. On a copy whose only OmniVoice engine is such an earlier one, the voices are unavailable until OmniVoice is installed (Install & Continue).",
@@ -24554,7 +24554,7 @@
         "A failed base install shows 'Setup did not complete' with Open log folder and Close; a successful one moves to the optional-voices review (or launches straight away if none were chosen)",
         "The progress log follows new lines while its reader is at the bottom, keeps a reader who scrolled up in place to the pixel, follows again once back at the bottom and keeps every line; only the Tk thread writes it",
         "Every description in the window is wrapped to the width it really has: the container's width less its padding (18 px a side), the description's indent (22 px) and the 4 px Tk lets a wrapped line run past its wraplength, so no label is given less width than its text asks for from the window's minimum (660 px) upward, with either roster and without a control or description overlapping another (v0.8.0 P5-F-R1)",
-        "v0.8.2 Phase 8 (owner-approved): the welcome text states the app's own packages as a download and an installed size: the download is every artifact the root uv.lock installs on this platform for the user profile, summed from the sizes the lock states (Windows and macOS differ); the installed size is the planner's measured figure; a lock that cannot be read leaves the download out and nothing falls back to a fixed estimate"
+        "v0.8.2 Phase 8 (owner-approved): the welcome text states the app's own packages as a download and an installed size: the download is every artifact the base project's env/uv.lock installs on this platform for the user profile, summed from the sizes the lock states (Windows and macOS differ); the installed size is the planner's measured figure; a lock that cannot be read leaves the download out and nothing falls back to a fixed estimate"
       ],
       "selection": [
         "files/tests/test_bootstrap_setup_dialog_fit.py",
@@ -24653,7 +24653,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_optional_tts_setup.py::test_the_base_download_is_read_from_the_root_lock"
+            "test": "files/tests/test_optional_tts_setup.py::test_the_base_download_is_read_from_the_base_lock"
           }
         ]
       },
@@ -26314,10 +26314,33 @@
             "locked_versions",
             "lock_download_bytes"
           ]
+        },
+        {
+          "path": "scripts/shared/env_paths.py",
+          "symbols": [
+            "PROJECT_FILES",
+            "BASE_PROJECT",
+            "ENGINE_PROJECTS",
+            "is_engine_name",
+            "engine_project_relative",
+            "project_files_relative",
+            "base_project",
+            "engine_project",
+            "base_env",
+            "engine_envs_dir",
+            "engine_env",
+            "uv_home",
+            "python_install_dir",
+            "mirror_dir",
+            "cache_dir",
+            "scratch_root",
+            "confined_dir"
+          ]
         }
       ],
       "contracts": [
-        "The base environment is installed only by `uv sync --locked` of the root pyproject.toml and uv.lock (one lock for Windows x86-64 and Apple Silicon macOS), with the pinned uv 0.13.10 on exactly the managed CPython 3.12.15, an explicit user or dev profile, link mode copy on Windows and clone on macOS (never a hard link), and bytecode compiled at install",
+        "v0.9.0 P03-A: scripts/shared/env_paths.py is the one authority for where the dependency projects (env/pyproject.toml + env/uv.lock for the base, env/projects/<engine>/ for each engine), the generated environments (.venv, .venv-engines/<engine>) and the managed tooling are; standard library only (importable before any environment exists), it only computes paths and imports nothing of the app. Every uv call names its project and its environment independently, and uv_runner.check_target refuses an environment given any project but its own (the base environment takes env/, an engine's takes env/projects/<engine>, and leaving the project out never puts the base project into an engine), so no implicit env/.venv or engine-project .venv is ever created; no second copy of a manifest or lock is left at a retired place (the repository root, scripts/tts/engines/<engine>/), and moving a manifest changes no lock identity (it hashes the two files' contents and the uv version, never a path)",
+        "The base environment is installed only by `uv sync --locked` of env/pyproject.toml and env/uv.lock (the base project; v0.9.0 P03-A moved them from the repository root, byte for byte) (one lock for Windows x86-64 and Apple Silicon macOS), with the pinned uv 0.13.10 on exactly the managed CPython 3.12.15, an explicit user or dev profile, link mode copy on Windows and clone on macOS (never a hard link), and bytecode compiled at install",
         "Every locked artifact carries its SHA-256, the two source-only builds are hash-pinned too, and uv refuses a file whose hash differs; the lock is a parity translation of the v0.8.1 hash locks (same releases, same hashes; held since Phase 6 by the qualified-set digests)",
         "Every uv call runs through scripts/shared/uv_runner.py: inherited UV_/PIP_/PYTHON*/SSL_CERT_ and activation settings are dropped, uv's cache, Python downloads and scratch stay inside the app folder, and a sync targets only .venv or an engine environment under .venv-engines",
         "v0.9.0 P02-B retired the mandatory offline trial: installing or repairing may need the internet, so the person is asked first, once and on the main thread (a person's answer stands for the rest of that process; starting first-run setup is that consent), and then one locked sync runs, reusing every package file the persistent repair cache (files/runtime-data/uvc) holds and downloading only the rest; a no or no one to ask runs and downloads nothing, and a failed sync is reported as one, never retried or read as a reason to go online",
@@ -26331,7 +26354,8 @@
         "files/tests/test_macos_foundation.py",
         "files/tests/test_bootstrap_import_validation.py",
         "files/tests/test_normal_exit_group_retirement.py",
-        "files/tests/test_dependency_locks.py"
+        "files/tests/test_dependency_locks.py",
+        "files/tests/test_env_paths.py"
       ],
       "journeys": [],
       "verification": {
@@ -26467,6 +26491,238 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_venv_recovery.py::test_uv_provenance_alone_is_not_this_app_s_ownership[other-uv-version]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_the_authority_imports_alone_with_the_standard_library_only"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_the_authority_imports_nothing_of_the_application"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_every_place_is_below_the_copy_on_both_platforms[PurePosixPath-/Users/a/ACT]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_a_name_that_is_not_an_engine_name_makes_no_path[]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_a_name_that_is_not_an_engine_name_makes_no_path[..]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_a_name_that_is_not_an_engine_name_makes_no_path[Kokoro]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_a_name_that_is_not_an_engine_name_makes_no_path[a/b]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_a_name_that_is_not_an_engine_name_makes_no_path[.venv]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_a_name_that_is_not_an_engine_name_makes_no_path[xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_the_real_projects_are_where_the_authority_says[base]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_the_real_projects_are_where_the_authority_says[kokoro]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_the_real_projects_are_where_the_authority_says[omnivoice]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_no_second_copy_of_a_manifest_or_lock_is_left_at_a_retired_place"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_the_registry_and_the_engine_units_use_the_authority"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_only_the_authority_spells_these_places"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_an_environment_takes_only_its_own_project[base-base]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_an_environment_takes_only_its_own_project[base-kokoro]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_an_environment_takes_only_its_own_project[base-omnivoice]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_an_environment_takes_only_its_own_project[kokoro-base]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_an_environment_takes_only_its_own_project[kokoro-kokoro]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_an_environment_takes_only_its_own_project[kokoro-omnivoice]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_an_environment_takes_only_its_own_project[omnivoice-base]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_an_environment_takes_only_its_own_project[omnivoice-kokoro]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_an_environment_takes_only_its_own_project[omnivoice-omnivoice]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_leaving_the_project_out_never_puts_the_base_project_into_an_engine[kokoro]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_leaving_the_project_out_never_puts_the_base_project_into_an_engine[omnivoice]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_no_environment_is_accepted_inside_the_project_tree_or_in_its_place[env]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_no_environment_is_accepted_inside_the_project_tree_or_in_its_place[env/.venv]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_no_environment_is_accepted_inside_the_project_tree_or_in_its_place[env/projects/kokoro]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_no_environment_is_accepted_inside_the_project_tree_or_in_its_place[env/projects/kokoro/.venv]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_a_project_without_its_manifest_or_lock_is_refused[base-pyproject.toml]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_a_project_without_its_manifest_or_lock_is_refused[base-uv.lock]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_a_project_without_its_manifest_or_lock_is_refused[kokoro-pyproject.toml]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_a_project_without_its_manifest_or_lock_is_refused[kokoro-uv.lock]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_a_project_without_its_manifest_or_lock_is_refused[omnivoice-pyproject.toml]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_a_project_without_its_manifest_or_lock_is_refused[omnivoice-uv.lock]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_a_project_reached_through_a_link_is_refused[base-env]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_a_project_reached_through_a_link_is_refused[kokoro-env]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_a_project_reached_through_a_link_is_refused[kokoro-env/projects]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_a_project_reached_through_a_link_is_refused[omnivoice-env/projects/omnivoice]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_a_lock_identity_depends_on_the_two_files_alone[base]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_a_lock_identity_depends_on_the_two_files_alone[kokoro]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_a_lock_identity_depends_on_the_two_files_alone[omnivoice]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_the_default_lock_identity_is_the_base_projects"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_the_kokoro_download_figure_reads_the_base_lock_from_env"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_the_developer_passthrough_names_one_project_and_its_environment[base]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_the_developer_passthrough_names_one_project_and_its_environment[kokoro]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_the_developer_passthrough_names_one_project_and_its_environment[omnivoice]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_the_developer_passthrough_refuses_a_second_project[extra0]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_the_developer_passthrough_refuses_a_second_project[extra1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_the_developer_passthrough_refuses_a_second_project[extra2]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_the_developer_passthrough_refuses_a_second_project[extra3]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_the_developer_lock_check_names_the_project[base]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_the_developer_lock_check_names_the_project[kokoro]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_the_developer_lock_check_names_the_project[omnivoice]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_cleanup_can_never_reach_a_dependency_project[env/pyproject.toml]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_cleanup_can_never_reach_a_dependency_project[env/uv.lock]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_paths.py::test_cleanup_can_never_reach_a_dependency_project[env/projects]"
           }
         ]
       },
@@ -28088,12 +28344,12 @@
         }
       ],
       "contracts": [
-        "The archive holds only the platform launcher, README.md, config.toml, LICENSE (the complete, unmodified GNU GPL v3 text), pyproject.toml and uv.lock (the base project uv syncs, byte for byte), the commit's scripts/ tree and exactly the 12 named reference WAVs from files/Cloned-Voice-Uploads (six per cloned engine, each in its own engine folder)",
+        "The archive holds only the platform launcher, README.md, config.toml, LICENSE (the complete, unmodified GNU GPL v3 text), env/pyproject.toml and env/uv.lock (the base project uv syncs, byte for byte), the commit's scripts/ tree and exactly the 12 named reference WAVs from files/Cloned-Voice-Uploads (six per cloned engine, each in its own engine folder)",
         "Developer-only entry points, the verification gate, development trees, environments, caches and runtime data never ship",
         "A build refuses uncommitted changes in the packaged scope, checks every member of each finished archive against the commit, and publishes nothing but a complete candidate folder",
         "The ordinary build produces the Windows and macOS archives (one shared source since v0.8.1)",
         "Every root file the packager names must be tracked by git; an untracked or missing LICENSE refuses the build, and the shipped LICENSE is the canonical GPL-3.0 text byte for byte (SHA-256 pinned)",
-        "v0.8.2 Phase 5A: each engine's own uv project (OmniVoice's since Phase 5B, scripts/tts/engines/omnivoice/, beside its model-integrity manifest) ships byte for byte; a missing or untracked one refuses the build; .venv-engines and every engine environment never ship.",
+        "v0.8.2 Phase 5A: each engine's own uv project (OmniVoice's since Phase 5B; since v0.9.0 P03-A both are env/projects/<engine>/, not beside the engine's code) ships byte for byte; a missing or untracked one refuses the build; .venv-engines and every engine environment never ship.",
         "v0.8.2 Phase 7: one exact commit, resolved once, is packaged: every member is that commit's Git blob, never a working-tree file, time or mode, so a CRLF checkout and an LF checkout package the same bytes; the one transformation is the checkout form .gitattributes declares for batch files (*.bat, *.cmd text eol=crlf), and a commit whose .gitattributes stops declaring it is refused",
         "v0.8.2 Phase 7: archives are deterministic: fixed member order (root files, launcher, references, then scripts/ in Git's order), one fixed timestamp (1980-02-01), Unix modes 0755 for the launchers and Git-executable files and 0644 otherwise, DEFLATE level 9, UTF-8 names, no directory entries, extra fields or comment; the same commit on the same Python and zlib gives byte-identical archives, and a commit that changes nothing packaged gives the same bytes",
         "v0.8.2 Phase 7: a committed link, submodule, unsafe, traversing, reserved or case-colliding member name, a missing required file, lock or version, and anything committed under scripts/ that must never ship (environments, bytecode, binaries, nested archives, folder metadata) stop the build; untracked files never ship and never stop it",
@@ -28167,11 +28423,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_release_packaging.py::test_a_commit_without_a_required_file_is_refused[uv.lock]"
+            "test": "files/tests/test_release_packaging.py::test_a_commit_without_a_required_file_is_refused[env/uv.lock]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_release_packaging.py::test_a_commit_without_an_engine_project_or_lock_is_refused[scripts/tts/engines/kokoro/uv.lock]"
+            "test": "files/tests/test_release_packaging.py::test_a_commit_without_an_engine_project_or_lock_is_refused[env/projects/kokoro/uv.lock]"
           },
           {
             "kind": "behavior",
@@ -28313,7 +28569,7 @@
         "scripts/shared/version.py holds the single application version string",
         "The release archive name uses the version the packaged commit's version.py holds",
         "A config.toml project.version that disagrees is warned about and the code version wins",
-        "v0.8.2 Phase 7: VERSION is 0.8.2, stated identically by config.toml, the root pyproject.toml and its uv.lock (a metadata-only re-lock; no dependency moved)"
+        "v0.8.2 Phase 7: VERSION is 0.8.2, stated identically by config.toml, env/pyproject.toml (the root pyproject.toml until v0.9.0 P03-A) and its env/uv.lock (a metadata-only re-lock; no dependency moved)"
       ],
       "selection": [
         "files/tests/test_release_packaging.py",

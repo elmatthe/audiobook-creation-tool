@@ -44,7 +44,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import (appearance, cleanup_state, config, maintenance, output_paths, paths, settings,
+from . import (appearance, cleanup_state, config, env_paths, maintenance, output_paths, paths, settings,
                venv_integrity)
 
 DIALOG_TITLE = "Preferences & Data"
@@ -508,7 +508,7 @@ class PreferencesDialog(tk.Toplevel):
         if not self._confirm(REPAIR_CONFIRM_TITLE, REPAIR_CONFIRM_TEXT):
             self._set_status("Repair cancelled. Nothing was changed.", "info")
             return False
-        if not venv_integrity.request_repair(Path(self._repo_root) / ".venv", "Preferences & Data"):
+        if not venv_integrity.request_repair(env_paths.base_env(self._repo_root), "Preferences & Data"):
             self._set_status("The repair could not be scheduled: the app's environment folder could not be "
                              "written. Close the app and start it again with Setup_and_Run-audiobook-creation-tool, "
                              "which checks the environment as it starts.", "error")

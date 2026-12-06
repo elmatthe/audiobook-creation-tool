@@ -2,7 +2,7 @@
 
 An engine with its own uv project (``tts.engines.registry`` placement ``engine``: OmniVoice and Kokoro since 5B-5C;
 Qwen3-TTS from 5A until v0.9.0 P01-C, Chatterbox Turbo from 5D until P01-D) lives in ``ACT_ROOT/.venv-engines/<key>/``,
-a sibling of the app's ``.venv`` (approved A1), built by uv on this copy's managed CPython 3.12.15 from ``scripts/tts/engines/<key>/pyproject.toml`` + ``uv.lock``.
+a sibling of the app's ``.venv`` (approved A1), built by uv on this copy's managed CPython 3.12.15 from ``env/projects/<key>/pyproject.toml`` + ``uv.lock``.
 This module holds only what such engines have in common, so each engine installer keeps its own model acquisition,
 health probe and synthesis:
 
@@ -57,7 +57,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
-from shared import env_ownership, record_access, uv_runner, venv_integrity, venv_layout
+from shared import env_ownership, env_paths, record_access, uv_runner, venv_integrity, venv_layout
 from tts.engines import registry
 
 RECEIPT_NAME = ".act-environment.json"
@@ -68,7 +68,7 @@ OWNERSHIP_SCHEMA = 1
 OWNERSHIP_ROLE = "engine-environment"
 #: ``files``, ``runtime-data`` and the engine's folder: judged for links (``env_ownership``).
 _RECORD_FOLDERS = 3
-#: The app's own project (the root ``pyproject.toml`` + ``uv.lock`` of ``ACT_ROOT/.venv``), named for the lock reader
+#: The app's own project (``env/pyproject.toml`` + ``uv.lock`` of ``ACT_ROOT/.venv``), named for the lock reader
 #: only (v0.8.2 Phase 8: the first-run window's download size). No engine function builds, syncs or proves it.
 BASE_KEY = "base"
 
@@ -82,7 +82,7 @@ def definition(key: str) -> registry.EngineDefinition:
 
 def project_dir(root, key: str) -> Path:
     if key == BASE_KEY:
-        return Path(root)
+        return env_paths.base_project(root)
     return Path(root).joinpath(*definition(key).project.split("/"))
 
 
@@ -527,8 +527,8 @@ def cache_download_bytes(root, key: str, platform: str) -> int:
         return "macosx" in url and ("arm64" in url or "universal2" in url)
 
     try:
-        engine = tomllib.loads((project_dir(root, key) / "uv.lock").read_text(encoding="utf-8"))
-        base = tomllib.loads((Path(root) / "uv.lock").read_text(encoding="utf-8"))
+        engine = tomllib.loads((project_dir(root, key) / env_paths.LOCK_FILE).read_text(encoding="utf-8"))
+        base = tomllib.loads((project_dir(root, BASE_KEY) / env_paths.LOCK_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return 0
     known = {artifact.get("hash") for package in base.get("package", [])
@@ -629,7 +629,7 @@ def locked_artifacts(root, key: str, platform: str) -> dict:
 
     values = LOCK_PLATFORMS[platform]
     try:
-        lock = tomllib.loads((project_dir(root, key) / "uv.lock").read_text(encoding="utf-8"))
+        lock = tomllib.loads((project_dir(root, key) / env_paths.LOCK_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise LockUnreadable(f"the {key} lock could not be read ({exc})") from exc
     packages = lock.get("package", [])

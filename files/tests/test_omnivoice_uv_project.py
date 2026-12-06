@@ -1,6 +1,6 @@
 """v0.8.2 Phase 5B -- the OmniVoice engine's uv project installs exactly the sets v0.8.1 pinned.
 
-``scripts/tts/engines/omnivoice/pyproject.toml`` and its ``uv.lock`` are what the production installer now syncs into
+``env/projects/omnivoice/pyproject.toml`` and its ``uv.lock`` are what the production installer now syncs into
 ``.venv-engines/omnivoice``. On each supported platform the lock installs exactly the v0.8.1 artifacts -- 88 on Windows
 x64, 86 on an Apple Silicon Mac -- by name, version, file and SHA-256 (held equal to ``tts/omnivoice_packages.json``
 until v0.8.2 Phase 6 retired that list; the sets are now pinned by ``test_dependency_locks.py``): torch and torchaudio 2.8.0+cu128 only from the explicit CUDA 12.8 index on Windows, the plain
@@ -32,7 +32,7 @@ from tts import omnivoice_runtime as ov
 from tts.engines import registry
 
 REPO = Path(__file__).resolve().parents[2]
-PROJECT = REPO / "scripts" / "tts" / "engines" / "omnivoice"
+PROJECT = REPO / "env" / "projects" / "omnivoice"
 CU128 = "https://download.pytorch.org/whl/cu128"
 PYPI = "https://pypi.org/simple"
 WINDOWS_X64 = "sys_platform == 'win32' and platform_machine == 'AMD64'"
@@ -114,7 +114,7 @@ def _installed(platform: str) -> dict:
 
 
 def test_the_project_is_the_registry_s_and_installs_nothing_of_its_own():
-    assert registry.definition("omnivoice").project == "scripts/tts/engines/omnivoice"
+    assert registry.definition("omnivoice").project == "env/projects/omnivoice"
     assert engine_env.project_dir(REPO, "omnivoice") == PROJECT == ov.project_dir()
     data = _pyproject()
     assert data["project"]["name"] == "act-omnivoice-engine" and data["project"]["requires-python"] == "==3.12.*"

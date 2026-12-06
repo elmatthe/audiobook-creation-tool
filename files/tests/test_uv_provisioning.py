@@ -56,7 +56,7 @@ def test_the_macos_stage_zero_carries_the_same_pins():
 def test_the_base_project_requires_the_pinned_uv_and_python_and_is_this_version():
     from shared import version
 
-    project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    project = tomllib.loads((REPO_ROOT / "env" / "pyproject.toml").read_text(encoding="utf-8"))
     assert project["project"]["version"] == version.VERSION
     assert project["project"]["requires-python"] == "==3.12.*", "the exact 3.12.15 is every command's --python"
     tool = project["tool"]["uv"]
@@ -64,13 +64,13 @@ def test_the_base_project_requires_the_pinned_uv_and_python_and_is_this_version(
     assert tool["package"] is False and tool["default-groups"] == []
     assert tool["python-preference"] == "only-managed" and tool["python-downloads"] == "manual"
     assert "workspace" not in tool, "no uv workspaces"
-    lock = tomllib.loads((REPO_ROOT / "uv.lock").read_text(encoding="utf-8"))
+    lock = tomllib.loads((REPO_ROOT / "env" / "uv.lock").read_text(encoding="utf-8"))
     assert lock["requires-python"] == "==3.12.*"
 
 
 def test_the_gate_reads_its_one_pytest_pin_from_the_base_projects_dev_group():
     verify = gate_locator.load_gate("act_verify_uv_pin")
-    text = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    text = (REPO_ROOT / "env" / "pyproject.toml").read_text(encoding="utf-8")
     project = tomllib.loads(text)
     assert project["dependency-groups"]["dev"] == [f"pytest=={verify._pinned_pytest()}"]
     assert text.count('"pytest==') == 1, "one pytest pin, nowhere else (not even as a constraint)"
@@ -164,20 +164,24 @@ def test_only_the_scratch_of_a_provably_gone_operation_is_cleared(tmp_path):
 @pytest.fixture
 def project(tmp_path):
     root = tmp_path / "ACT C1"
-    root.mkdir()
-    (root / "pyproject.toml").write_text("[project]\n", encoding="utf-8")
-    (root / "uv.lock").write_text("version = 1\n", encoding="utf-8")
+    for folder in (root / "env", root / "env" / "projects" / "omnivoice"):
+        folder.mkdir(parents=True)
+        (folder / "pyproject.toml").write_text("[project]\n", encoding="utf-8")
+        (folder / "uv.lock").write_text("version = 1\n", encoding="utf-8")
     return root
 
 
 def test_a_sync_targets_only_the_base_or_an_engine_environment(project, tmp_path):
     uv_runner.check_target(project, project / ".venv")
-    uv_runner.check_target(project, project / ".venv-engines" / "omnivoice")
+    own = project / "env" / "projects" / "omnivoice"
+    uv_runner.check_target(project, project / ".venv-engines" / "omnivoice", project=own)
+    with pytest.raises(uv_runner.TargetRefused):  # never the base project into an engine's environment (P03-A)
+        uv_runner.check_target(project, project / ".venv-engines" / "omnivoice")
     for wrong in (project / ".venv" / "engines" / "omnivoice", project / "venv", tmp_path / "elsewhere" / ".venv",
                   project / ".venv-engines" / "Bad Name", project / ".venv-engines"):
         with pytest.raises(uv_runner.TargetRefused):
             uv_runner.sync_command(project, wrong, profile="user", offline=True)
-    (project / "uv.lock").unlink()
+    (project / "env" / "uv.lock").unlink()
     with pytest.raises(uv_runner.TargetRefused):
         uv_runner.check_target(project, project / ".venv")
 
@@ -186,7 +190,7 @@ def test_a_sync_targets_only_the_base_or_an_engine_environment(project, tmp_path
 def test_the_sync_is_locked_exact_and_profile_explicit(project, platform, mode):
     user = uv_runner.sync_command(project, project / ".venv", profile="user", offline=True,
                                   reinstall_packages=("kokoro",), platform=platform)
-    assert user[1:4] == ["sync", "--project", str(project)]
+    assert user[1:4] == ["sync", "--project", str(project / "env")]
     for token in ("--locked", "--no-python-downloads", "--compile-bytecode", "--no-config", "--no-dev", "--offline"):
         assert token in user, token
     assert user[user.index("--python") + 1] == "3.12.15"
@@ -294,12 +298,13 @@ def uv_env(monkeypatch, tmp_path):
     """bootstrap against a disposable copy whose .venv is uv's, on the copy's managed interpreter; uv recorded."""
     root = tmp_path / "ACT C1"
     root.mkdir()
+    (root / "env").mkdir()
     for name in ("pyproject.toml", "uv.lock"):
-        (root / name).write_text("x = 1\n", encoding="utf-8")
+        (root / "env" / name).write_text("x = 1\n", encoding="utf-8")
     monkeypatch.setattr(bootstrap, "REPO_ROOT", root)
     monkeypatch.setattr(bootstrap, "VENV_DIR", root / ".venv")
-    monkeypatch.setattr(bootstrap, "PYPROJECT_FILE", root / "pyproject.toml")
-    monkeypatch.setattr(bootstrap, "UV_LOCK_FILE", root / "uv.lock")
+    monkeypatch.setattr(bootstrap, "PYPROJECT_FILE", root / "env" / "pyproject.toml")
+    monkeypatch.setattr(bootstrap, "UV_LOCK_FILE", root / "env" / "uv.lock")
     monkeypatch.setattr(bootstrap, "PROFILE_FILE", root / "files" / "runtime-data" / "environment-profile.json")
     managed = uv_runner.managed_python(root)
     monkeypatch.setattr(bootstrap, "APP_PYTHON", managed)
@@ -494,7 +499,7 @@ def test_the_path_budget_covers_what_python_opens_and_only_uv_touches_the_deeper
     """Measured 2026-11-27 on this exact lock (bootstrap.DEEPEST_FILE_CHARS): a uv-built .venv reaches 155 characters
     below the app's folder, the managed Python 164; both fit the 172 budget the long-path check applies. The repair
     cache reaches 171, which only uv (Rust: \\\\?\\ paths past MAX_PATH by itself) reads or writes -- so no module of the
-    app's Python may name it except the wrapper that hands its path to uv."""
+    app's Python may name it except the path authority the wrapper asks for the place it hands to uv (P03-A)."""
     assert bootstrap.DEEPEST_FILE_CHARS >= 164 + 1
     assert uv_runner.cache_dir(Path("R")).relative_to("R").as_posix() == "files/runtime-data/uvc", "kept short"
     def code(path: Path) -> str:  # comments may describe it
@@ -503,7 +508,7 @@ def test_the_path_budget_covers_what_python_opens_and_only_uv_touches_the_deeper
 
     naming = sorted(path.name for path in source_probe.application_python_files()
                     if re.search(r"""["'/\\]uvc\b""", code(path)))
-    assert naming == ["uv_runner.py"], naming
+    assert naming == ["env_paths.py"], naming
 
 
 # --------------------------------------------------------------------------- #

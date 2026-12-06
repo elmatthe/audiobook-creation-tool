@@ -1,7 +1,7 @@
 """lock_pins.py -- the versions the app pins, read from its committed uv projects (v0.8.2 Phase 6).
 
 Phase 6 retired ``scripts/requirements.txt`` and its two hash locks (and the Qwen3/OmniVoice package lists); a test that
-needs "the version X is pinned at" now reads the locked projects themselves: the root ``pyproject.toml`` (exact ``==``
+needs "the version X is pinned at" now reads the locked projects themselves: ``env/pyproject.toml`` (exact ``==``
 pins; pytest in the ``dev`` group) and ``uv.lock`` for the base environment, an engine's ``uv.lock`` (through
 ``shared.engine_env.locked_versions``, the dependency graph under one platform's markers) for an engine. Standard
 library only.
@@ -14,8 +14,8 @@ import tomllib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-PYPROJECT = REPO / "pyproject.toml"
-UV_LOCK = REPO / "uv.lock"
+PYPROJECT = REPO / "env" / "pyproject.toml"
+UV_LOCK = REPO / "env" / "uv.lock"
 
 _PIN = re.compile(r"\s*([A-Za-z0-9_.-]+)\s*==\s*([^\s;]+)")
 

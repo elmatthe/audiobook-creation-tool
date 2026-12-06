@@ -43,7 +43,9 @@ COORDINATOR_MODULES = ("__init__.py", "maintenance.py", "cleanup_state.py",
                        "cleanup_worker.py", "venv_layout.py", "engine_lease.py",
                        "engine_policy.py",
                        # v0.8.2 Phase 4: cleanup_state resolves the base interpreter through these (standard library only)
-                       "app_python.py", "uv_runner.py")
+                       "app_python.py", "uv_runner.py",
+                       # v0.9.0 P03-A: where environments and tooling are (standard library only, imports nothing)
+                       "env_paths.py")
 #: v0.8.2 Phase 5A: ``engine_policy`` and ``venv_layout`` read the engine registry (standard library only), so the
 #: coordinator's copy carries it too, relative to ``scripts``.
 COORDINATOR_TTS_MODULES = ("tts/__init__.py", "tts/engines/__init__.py", "tts/engines/registry.py")

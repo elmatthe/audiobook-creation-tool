@@ -60,7 +60,7 @@ def test_every_derived_table_is_exactly_what_v0_8_1_released():
     assert t.component_models == {}  # v0.9.0 P01-C: only the Qwen3 components named a model
     assert t.local_host_names == {"kokoro": "Kokoro"}  # Chatterbox's worker went with it in v0.9.0 P01-D
     # v0.8.2 Phase 5B: OmniVoice has its own uv project and environment too; Phase 5C: Kokoro as well.
-    assert t.engine_projects == {"kokoro": "scripts/tts/engines/kokoro", "omnivoice": "scripts/tts/engines/omnivoice"}
+    assert t.engine_projects == {"kokoro": "env/projects/kokoro", "omnivoice": "env/projects/omnivoice"}
     # v0.9.0 P02-A: the earlier sibling .venv-omnivoice is no longer an environment folder of the registry (the
     # release still excludes every .venv-* by its prefix rule).
     assert t.environment_folders == {".venv", ".venv-engines"}
@@ -85,10 +85,10 @@ def test_every_consumer_holds_the_registry_s_table_not_a_copy_of_its_own():
         assert not hasattr(venv_layout, retired), retired
     assert t.environment_folders == frozenset({".venv", ".venv-engines"})
     assert t.environment_folders <= release.EXCLUDED_DIR_NAMES
-    assert release.ENGINE_PROJECT_FILES == ("scripts/tts/engines/kokoro/pyproject.toml",
-                                            "scripts/tts/engines/kokoro/uv.lock",
-                                            "scripts/tts/engines/omnivoice/pyproject.toml",
-                                            "scripts/tts/engines/omnivoice/uv.lock")
+    assert release.ENGINE_PROJECT_FILES == ("env/projects/kokoro/pyproject.toml",
+                                            "env/projects/kokoro/uv.lock",
+                                            "env/projects/omnivoice/pyproject.toml",
+                                            "env/projects/omnivoice/uv.lock")
 
 
 _TABLE_NAMES = {
@@ -130,6 +130,7 @@ def test_the_omnivoice_definition_names_files_that_exist():
     for retired in ("legacy_environments", "nested_environment", "sibling_environment"):  # v0.9.0 P02-A
         assert not hasattr(o, retired), retired
     assert not (SCRIPTS / "tts" / "engines" / "qwen3").exists(), "the removed engine's project went with it"
+    assert not (REPO / "env" / "projects" / "qwen3").exists()
     for nothing in ("nothing", "qwen3"):
         assert registry.get(nothing) is None
         with pytest.raises(KeyError):
@@ -144,8 +145,9 @@ def test_the_registry_is_standard_library_only_and_imports_no_app_module():
     assert done.returncode == 0, done.stderr
     modules = json.loads(done.stdout.strip().splitlines()[-1])
     app = {m for m in modules if m.split(".")[0] in ("tts", "shared")}
-    assert app == {"tts", "tts.engines", "tts.engines.registry"}
-    assert [m for m in modules if m.split(".")[0] not in (*sys.stdlib_module_names, "tts", "__main__")] == []
+    # v0.9.0 P03-A: the one application module it may import is the standard-library-only path authority.
+    assert app == {"tts", "tts.engines", "tts.engines.registry", "shared", "shared.env_paths"}
+    assert [m for m in modules if m.split(".")[0] not in (*sys.stdlib_module_names, "tts", "shared", "__main__")] == []
 
 
 # --------------------------------------------------------------------------- #
@@ -153,7 +155,7 @@ def test_the_registry_is_standard_library_only_and_imports_no_app_module():
 # --------------------------------------------------------------------------- #
 DEMO = registry.EngineDefinition(
     key="demo", name="Demo Engine", placement=registry.PLACEMENT_ENGINE,
-    project="scripts/tts/engines/demo", installer="tts.demo_setup", worker="tts.demo_worker",
+    project="env/projects/demo", installer="tts.demo_setup", worker="tts.demo_worker",
     components=(registry.Component("demo-voices", "Demo voices", "Demo voices (two voices)", "A test engine.",
                                    model="small"),),
 )
@@ -166,7 +168,7 @@ def test_adding_an_engine_is_one_definition_and_every_table_follows():
     assert t.components[-1] == "demo-voices" and t.component_labels["demo-voices"] == "Demo voices"
     assert t.wizard_defaults["demo-voices"] is False and t.component_models["demo-voices"] == "small"
     assert t.optional_choices[-1] == ("demo-voices", "Demo voices (two voices)", False, "A test engine.")
-    assert t.engine_projects["demo"] == "scripts/tts/engines/demo" and DEMO.environment == ".venv-engines/demo"
+    assert t.engine_projects["demo"] == "env/projects/demo" and DEMO.environment == ".venv-engines/demo"
     assert "demo" not in t.local_host_names and t.environment_folders == registry.TABLES.environment_folders
     assert registry.TABLES.engines == RELEASED_ENGINES  # the real registry is untouched
 
@@ -180,7 +182,7 @@ def test_removing_an_engine_is_deleting_its_definition_and_nothing_refers_to_it_
     assert [c[0] for c in t.optional_choices] == ["omnivoice"]
     assert "kokoro" not in t.engine_projects and ".venv-engines" in t.environment_folders
     without_omnivoice = registry.tables(d for d in registry.DEFINITIONS if d.key != "omnivoice")
-    assert without_omnivoice.engine_projects == {"kokoro": "scripts/tts/engines/kokoro"}
+    assert without_omnivoice.engine_projects == {"kokoro": "env/projects/kokoro"}
     assert ".venv-omnivoice" not in without_omnivoice.environment_folders
     assert ".venv-engines" in without_omnivoice.environment_folders
     neither = registry.tables(d for d in registry.DEFINITIONS
@@ -197,7 +199,7 @@ def test_removing_an_engine_is_deleting_its_definition_and_nothing_refers_to_it_
 ])
 def test_a_definition_that_contradicts_itself_is_refused(change, words):
     fields = dict(key="demo", name="Demo", placement=registry.PLACEMENT_ENGINE,
-                  project="scripts/tts/engines/demo")
+                  project="env/projects/demo")
     fields.update(change)
     with pytest.raises(ValueError, match=words):
         registry.EngineDefinition(**fields)

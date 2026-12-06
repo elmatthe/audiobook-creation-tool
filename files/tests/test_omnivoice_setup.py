@@ -1,7 +1,7 @@
 """v0.8.0 Phase 3 / v0.8.2 Phase 5B -- OmniVoice as the last component of the EXISTING optional-voice installer.
 
 One more component in the same protocol, planner, consent, worker, acquirer and panel -- no second installer. Since
-v0.8.2 Phase 5B its packages come from its own locked uv project (``scripts/tts/engines/omnivoice``), synced by uv into
+v0.8.2 Phase 5B its packages come from its own locked uv project (``env/projects/omnivoice``), synced by uv into
 ``.venv-engines/omnivoice``; the model still comes through the model door. These tests prove: the component
 contract (the earlier ones unchanged; the two Qwen3 ones were removed in v0.9.0 P01-C); honest plans (installed, missing, partial, unchecked, unfinished, broken,
 busy, unsupported, unverified, bad bundle); the licence and hardware disclosure before any consent; consent bound to the
@@ -88,8 +88,8 @@ ENGINE_LOCK = b'version = 1\nrevision = 5\nrequires-python = "==3.12.*"\n# omniv
 # The sandbox: a tiny OmniVoice model and package list, model files on a loopback hub, a fake uv and worker
 # --------------------------------------------------------------------------- #
 def make_project(root: Path) -> Path:
-    """``scripts/tts/engines/omnivoice`` with a tiny ``pyproject.toml`` and ``uv.lock`` (bytes: LF everywhere)."""
-    project = root / "scripts" / "tts" / "engines" / "omnivoice"
+    """``env/projects/omnivoice`` with a tiny ``pyproject.toml`` and ``uv.lock`` (bytes: LF everywhere)."""
+    project = root / "env" / "projects" / "omnivoice"
     project.mkdir(parents=True, exist_ok=True)
     (project / "pyproject.toml").write_bytes(ENGINE_PYPROJECT)
     (project / "uv.lock").write_bytes(ENGINE_LOCK)
@@ -372,7 +372,7 @@ def omni(world, tmp_path_factory, monkeypatch):
     monkeypatch.setattr(ov, "reference_status", lambda voice: (True, "ok"))
     monkeypatch.setattr(setup_support, "HUB_URL", base_url + "/{repo}/resolve/{revision}/{path}")
     installed_in_a_supported_windows_folder(monkeypatch)
-    make_project(world)  # scripts/tts/engines/omnivoice: the engine's uv project
+    make_project(world)  # env/projects/omnivoice: the engine's uv project
     base = tmp_path_factory.mktemp("base-python") / "python.exe"  # outside the sandboxed app folder: an earlier
     base.write_bytes(b"base interpreter")  # version's engines were built from it
     monkeypatch.setattr(ov, "MachineGuard", FakeGuard)
@@ -440,7 +440,7 @@ def test_the_shipped_manifest_pins_every_wheel_and_model_file_exactly_as_phase_1
     manifest = json.loads(ov.manifest_path().read_text(encoding="utf-8"))
     assert ov.manifest_problems(manifest) == []
     assert not {"packages", "wheels", "darwin_arm64", "installed_bytes"} & set(manifest), "no packages in the model's"
-    lock_text = (REPO / "scripts" / "tts" / "engines" / "omnivoice" / "uv.lock").read_text(encoding="utf-8")
+    lock_text = (REPO / "env" / "projects" / "omnivoice" / "uv.lock").read_text(encoding="utf-8")
     locked = {}
     for package in tomllib.loads(lock_text)["package"]:
         for entry in [*package.get("wheels", []), *([package["sdist"]] if "sdist" in package else [])]:
@@ -496,7 +496,7 @@ def test_the_pre_venv_estimate_is_the_manifest_upper_bound_and_proves_nothing(mo
         assert data["disclosures"][OV]["summary"] and \
             "checked before anything is downloaded" in data["hardware"]["omnivoice"], system
         assert unit(data, ENGINE)["source"] == osu.omnivoice_engine_source()
-    assert osu.omnivoice_engine_source().startswith("uv-lock:scripts/tts/engines/omnivoice/uv.lock@sha256:")
+    assert osu.omnivoice_engine_source().startswith("uv-lock:env/projects/omnivoice/uv.lock@sha256:")
 
 
 def test_the_pre_venv_estimate_offers_nothing_on_another_platform(monkeypatch):
@@ -516,7 +516,7 @@ def test_nothing_installed_plans_the_full_pinned_download_and_disk(omni, tripwir
     assert (entry["readiness"], entry["consent_scope"]) == (proto.MISSING, proto.SCOPE_INSTALL)
     assert data["acquire_units"] == [ENGINE, MODEL]
     assert unit(data, ENGINE)["source"] == osu.omnivoice_engine_source()
-    assert unit(data, ENGINE)["source"].startswith("uv-lock:scripts/tts/engines/omnivoice/uv.lock@sha256:")
+    assert unit(data, ENGINE)["source"].startswith("uv-lock:env/projects/omnivoice/uv.lock@sha256:")
     assert unit(data, MODEL)["source"].startswith("hf:k2-fsa/OmniVoice@" + "c" * 40 + "#manifest-sha256:")
     assert data["totals"]["download"] == fig(WHEEL_BYTES + MODEL_BYTES, proto.MANIFEST)
     assert data["totals"]["disk"] == fig(ENV_BYTES + MODEL_BYTES, proto.APPROXIMATE)

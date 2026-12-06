@@ -7,7 +7,7 @@ import (the first-run window never imports it).
 
 * **Packages (v0.8.2 Phase 5B).** The engine lives in ``.venv-engines/omnivoice``, an independent environment beside
   the app's ``.venv`` (approved A1), made by uv on this copy's managed CPython 3.12.15 (``uv venv``) and filled with
-  exactly the hash-locked artifacts of ``scripts/tts/engines/omnivoice/uv.lock`` (``uv sync --locked --no-dev
+  exactly the hash-locked artifacts of ``env/projects/omnivoice/uv.lock`` (``uv sync --locked --no-dev
   --no-cache``, bytecode compiled, Windows copy / macOS clone; ``shared.engine_env`` through ``shared.uv_runner``): 88
   packages on Windows (torch 2.8.0+cu128 only from the explicit CUDA 12.8 index), 86 on an Apple Silicon Mac (PyPI).
   No package cache is kept (approved A4/D-8): an interrupted or failed install keeps no packages, and the next one
@@ -230,10 +230,10 @@ def remove_own_engine() -> None:
 def uv_problem() -> str:
     """Why the engine cannot be built by uv in this copy right now, or ``""``: the engine's project files, the pinned uv
     or this copy's managed CPython (stage 0 installs both) are missing or not the pinned ones."""
-    from shared import uv_runner
+    from shared import env_paths, uv_runner
 
     root = ov.repo_root()
-    for name in ("pyproject.toml", "uv.lock"):
+    for name in env_paths.PROJECT_FILES:
         if not (ov.project_dir() / name).is_file():
             return ("The OmniVoice engine's package lock is missing from this copy of the app; reinstall the app. "
                     "Nothing was installed.")

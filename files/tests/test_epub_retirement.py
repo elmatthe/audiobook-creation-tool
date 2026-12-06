@@ -40,7 +40,7 @@ SHARED = UNIVERSAL / "shared"
 FILES = REPO_ROOT / "files"
 ARCHIVE = FILES / "Archives" / "archived-code" / "epub-tts"
 #: Every uv project the app installs from (v0.8.2 Phase 6 retired scripts/requirements.txt and its hash locks).
-PROJECTS = (REPO_ROOT / "pyproject.toml", *sorted((REPO_ROOT / "scripts" / "tts" / "engines").glob("*/pyproject.toml")))
+PROJECTS = (REPO_ROOT / "env" / "pyproject.toml", *sorted((REPO_ROOT / "env" / "projects").glob("*/pyproject.toml")))
 README = REPO_ROOT / "README.md"
 
 #: Every production file Phase 5 touched or had to reason about. The guards below
@@ -747,7 +747,8 @@ def test_the_release_packager_can_never_reach_the_archive():
     from shared import release
 
     # v0.8.2 Phase 4: the base project and its lock ship at the root (uv syncs from them); nothing else was added.
-    assert release.ROOT_FILES == ("README.md", "config.toml", "LICENSE", "pyproject.toml", "uv.lock")
+    assert release.ROOT_FILES == ("README.md", "config.toml", "LICENSE")
+    assert release.BASE_PROJECT_FILES == ("env/pyproject.toml", "env/uv.lock")
     assert release.SCRIPTS_DIR.name == "scripts"
     assert not str(ARCHIVE).startswith(str(release.SCRIPTS_DIR))
     text = (SHARED / "release.py").read_text(encoding="utf-8")

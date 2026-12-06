@@ -44,7 +44,11 @@ LAUNCHERS = {
     "MacOS": "Setup_and_Run-audiobook-creation-tool.command",
 }
 #: v0.8.2 Phase 4: the base environment's project and lock ship too (setup installs them through uv).
-ROOT_MEMBERS = {"README.md", "config.toml", "LICENSE", "pyproject.toml", "uv.lock"}
+ROOT_MEMBERS = {"README.md", "config.toml", "LICENSE"}
+#: v0.9.0 P03-A: the base environment's project and lock, by exact name.
+BASE_PROJECT_MEMBERS = ("env/pyproject.toml", "env/uv.lock")
+ENV_STRAYS = ("env/.venv/pyvenv.cfg", "env/cache/archive.bin", "env/notes.txt", "env/projects/kokoro/notes.txt",
+              "env/projects/kokoro/.venv/pyvenv.cfg", "env/projects/qwen3/pyproject.toml", "pyproject.toml", "uv.lock")
 #: The pip-era package lists v0.8.2 Phase 6 retired: none may ship again.
 RETIRED_PACKAGE_LISTS = ("scripts/requirements.txt", "scripts/requirements-lock-windows-py312.txt",
                          "scripts/requirements-lock-macos-arm64-py312.txt", "scripts/qwen3-requirements.txt",
@@ -155,8 +159,9 @@ def fake_repo(root: Path, config_text: str = SHIPPABLE_CONFIG) -> Path:
     (root / "README.md").write_text("readme\n", encoding="utf-8")
     (root / "config.toml").write_text(config_text, encoding="utf-8")
     (root / "LICENSE").write_bytes(blob(REPO_ROOT, "LICENSE"))
-    (root / "pyproject.toml").write_text('[project]\nname = "x"\n', encoding="utf-8")
-    (root / "uv.lock").write_text("version = 1\n", encoding="utf-8")
+    (root / "env").mkdir()
+    (root / "env" / "pyproject.toml").write_text('[project]\nname = "x"\n', encoding="utf-8")
+    (root / "env" / "uv.lock").write_text("version = 1\n", encoding="utf-8")
     # v0.8.2 Phase 5A (transitional rule 8): every engine with its own uv project ships its project and lock.
     for name in release.ENGINE_PROJECT_FILES:
         (root / name).parent.mkdir(parents=True, exist_ok=True)
@@ -197,6 +202,10 @@ def fake_repo(root: Path, config_text: str = SHIPPABLE_CONFIG) -> Path:
     (root / "files/arbitrary.txt").write_text("excluded", encoding="utf-8")
 
     # Developer and runtime state outside scripts/, committed (forced past any ignore rule): out of scope, never shipped.
+    # v0.9.0 P03-A: env/ is never walked either -- only the six project files by name, whatever else is under it.
+    for stray in ENV_STRAYS:
+        (root / stray).parent.mkdir(parents=True, exist_ok=True)
+        (root / stray).write_bytes(b"never shipped")
     (root / ".venv" / "Scripts").mkdir(parents=True)
     (root / ".venv" / "Scripts" / "python.exe").write_bytes(b"\x00")
     (root / ".claude").mkdir()
@@ -390,7 +399,7 @@ def test_bundled_wav_bytes_and_hashes_match_production(archives, os_name):
         # (until v0.9.0 P01-D Chatterbox Turbo's six were checked here a second time, against its own source hashes)
 
 
-@pytest.mark.parametrize("required", ["pyproject.toml", "uv.lock", "LICENSE", "config.toml", "README.md",
+@pytest.mark.parametrize("required", [*BASE_PROJECT_MEMBERS, "LICENSE", "config.toml", "README.md",
                                       LAUNCHERS["Windows"], sorted(REFERENCE_MEMBERS)[0],
                                       "scripts/shared/version.py", ".gitattributes"])
 def test_a_commit_without_a_required_file_is_refused(tmp_path, required):
@@ -431,7 +440,9 @@ def test_reference_assets_cannot_be_missing_untracked_or_dirty(tmp_path, action)
 
 @pytest.mark.parametrize("os_name", OS_NAMES)
 def test_the_archive_root_holds_only_the_approved_entries(archives, os_name):
-    assert top_level(archives[os_name]) == ROOT_MEMBERS | {LAUNCHERS[os_name], "scripts", "files"}
+    assert top_level(archives[os_name]) == ROOT_MEMBERS | {LAUNCHERS[os_name], "env", "scripts", "files"}
+    assert [n for n in names(archives[os_name]) if n.startswith("env/")] == [*BASE_PROJECT_MEMBERS,
+                                                                             *release.ENGINE_PROJECT_FILES]
 
 
 @pytest.mark.parametrize("os_name", OS_NAMES)
@@ -469,7 +480,7 @@ def test_the_scripts_tree_is_the_committed_tree(archives, os_name):
     # v0.8.2 Phase 6 retired the pip-era package lists; every uv project ships instead (transitional rule 8).
     for retired in RETIRED_PACKAGE_LISTS:
         assert retired not in packaged and not (REPO_ROOT / retired).exists(), retired
-    assert set(release.ENGINE_PROJECT_FILES) <= set(packaged)
+    assert set(release.ENGINE_PROJECT_FILES) <= set(names(archives[os_name]))
     assert "scripts/launcher.py" in packaged
     assert "scripts/verify.py" not in packaged  # a development gate since v0.6.7 (ACT67-AUD-012); gone from scripts/ since v0.7.2
 
@@ -488,8 +499,8 @@ def test_the_version_is_one_identity_across_version_config_project_and_lock():
 
     assert VERSION == "0.8.2"
     assert tomllib.loads((REPO_ROOT / "config.toml").read_text(encoding="utf-8"))["project"]["version"] == VERSION
-    assert tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == VERSION
-    lock = tomllib.loads((REPO_ROOT / "uv.lock").read_text(encoding="utf-8"))
+    assert tomllib.loads((REPO_ROOT / "env" / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == VERSION
+    lock = tomllib.loads((REPO_ROOT / "env" / "uv.lock").read_text(encoding="utf-8"))
     assert [p["version"] for p in lock["package"] if p.get("source") == {"virtual": "."}] == [VERSION]
     assert release.release_tag(VERSION) == "v0.8.2"
 
@@ -613,7 +624,9 @@ def test_the_license_is_tracked_by_git():
 
 
 def test_the_packager_allowlist_names_the_license_the_base_project_and_no_other_root_file():
-    assert release.ROOT_FILES == ("README.md", "config.toml", "LICENSE", "pyproject.toml", "uv.lock")
+    assert release.ROOT_FILES == ("README.md", "config.toml", "LICENSE")
+    assert release.BASE_PROJECT_FILES == BASE_PROJECT_MEMBERS
+    assert release.PROJECT_FILES == (*BASE_PROJECT_MEMBERS, *release.ENGINE_PROJECT_FILES)
 
 
 @pytest.mark.parametrize("os_name", OS_NAMES)
@@ -623,7 +636,7 @@ def test_each_archive_carries_the_uv_provisioning_inputs_byte_for_byte(archives,
     no environment, cache, uv or interpreter ever does. v0.8.2 Phase 5A: the same for every engine's own uv project."""
     shipped = names(archives[os_name])
     with zipfile.ZipFile(archives[os_name]) as zf:
-        for name in ("pyproject.toml", "uv.lock", "scripts/shared/python-downloads.json",
+        for name in (*BASE_PROJECT_MEMBERS, "scripts/shared/python-downloads.json", "scripts/shared/env_paths.py",
                      "scripts/shared/uv_runner.py", "scripts/shared/app_python.py", *release.ENGINE_PROJECT_FILES):
             assert shipped.count(name) == 1, name
             assert zf.read(name) == blob(REPO_ROOT, name), name
@@ -680,7 +693,8 @@ def test_packaging_outside_a_git_checkout_is_refused(tmp_path):
 
 
 @pytest.mark.parametrize("edited", [
-    "scripts/launcher.py", "README.md", "config.toml", "LICENSE", "pyproject.toml", "uv.lock", ".gitattributes",
+    "scripts/launcher.py", "README.md", "config.toml", "LICENSE", *BASE_PROJECT_MEMBERS,
+    "env/projects/kokoro/uv.lock", "env/projects/omnivoice/pyproject.toml", ".gitattributes",
     "Setup_and_Run-audiobook-creation-tool.bat",
     "Setup_and_Run-audiobook-creation-tool.command",
 ] + sorted(REFERENCE_MEMBERS))
@@ -1121,8 +1135,8 @@ def test_member_order_timestamps_permissions_and_encoding_are_fixed(archives, os
     with zipfile.ZipFile(archives[os_name]) as zf:
         infos = zf.infolist()
         assert zf.comment == b""
-    assert [i.filename for i in infos] == [*release.ROOT_FILES, LAUNCHERS[os_name], *release.REFERENCE_ASSETS,
-                                          *committed_scripts(REPO_ROOT)]
+    assert [i.filename for i in infos] == [*release.ROOT_FILES, *release.PROJECT_FILES, LAUNCHERS[os_name],
+                                          *release.REFERENCE_ASSETS, *committed_scripts(REPO_ROOT)]
     for info in infos:
         assert info.date_time == release.ZIP_DATE_TIME == (1980, 2, 1, 0, 0, 0), info.filename
         assert info.create_system == 3 and info.compress_type == zipfile.ZIP_DEFLATED, info.filename
@@ -1200,11 +1214,13 @@ def test_the_packager_imports_nothing_from_the_application():
     # v0.8.2 Phase 7 (macOS): ctypes and errno for the publishing rename that never replaces (renamex_np on macOS).
     assert imported <= {"__future__", "argparse", "ast", "ctypes", "dataclasses", "errno", "hashlib", "json", "os",
                         "pathlib", "platform", "re", "subprocess", "sys", "tempfile", "unicodedata",
-                        "version", "zipfile", "zlib", "tts"}
+                        "version", "zipfile", "zlib", "tts", "shared"}
+    # v0.9.0 P03-A: and the standard-library-only environment path authority (shared.env_paths), which names the projects.
     application = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
-                   and (node.module or "").split(".")[0] == "tts"}
-    assert application == {"tts.engines"} and "from tts.engines import registry" in \
-        (UNIVERSAL / "shared" / "release.py").read_text(encoding="utf-8")
+                   and (node.module or "").split(".")[0] in ("tts", "shared")}
+    source = (UNIVERSAL / "shared" / "release.py").read_text(encoding="utf-8")
+    assert application == {"tts.engines", "shared"} and "from tts.engines import registry" in source
+    assert "from shared import env_paths" in source and source.count("from shared import") == 1
 
 
 def test_building_is_not_part_of_application_startup():
@@ -1833,7 +1849,7 @@ def test_a_source_zip_carries_what_a_launch_needs_and_no_repository_history(tmp_
     with zipfile.ZipFile(source_zip(tmp_path)) as zf:
         members = {i.filename[len(prefix):]: i for i in zf.infolist()}
         assert not [m for m in members if m == ".git" or m.startswith(".git/")]
-        for required in (*LAUNCHERS.values(), *ROOT_MEMBERS, *REFERENCE_MEMBERS, *release.ENGINE_PROJECT_FILES,
+        for required in (*LAUNCHERS.values(), *ROOT_MEMBERS, *REFERENCE_MEMBERS, *release.PROJECT_FILES,
                          "scripts/launcher.py", "scripts/shared/bootstrap.py", "scripts/shared/bootstrap_host.ps1",
                          "scripts/shared/bootstrap_host_fallback.cmd", "scripts/shared/bootstrap_host_macos.sh",
                          "scripts/shared/python-downloads.json", "scripts/tts/omnivoice_manifest.json"):

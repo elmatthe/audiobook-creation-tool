@@ -12,8 +12,10 @@ none can be steered by the computer's own configuration:
   ``VIRTUAL_ENV`` and ``SSL_CERT_*`` setting and sets the contained cache, Python, bin, tool, credential and temporary
   folders, no user configuration, no Windows registry and no automatic Python download (Phase 3A section 2).
 * **Targets.** :func:`check_target` accepts only this copy's own ``.venv`` (and, since Phase 5A, ``.venv-engines/<name>``),
-  reached through no link, with the project's ``pyproject.toml`` and ``uv.lock`` beside it. Every call passes
-  ``--project`` and ``--python 3.12.15``; uv never picks the parent project or another environment.
+  reached through no link, fed only by its own dependency project (``env/`` for ``.venv``, ``env/projects/<name>`` for
+  an engine; v0.9.0 P03-A) holding its ``pyproject.toml`` and ``uv.lock``. Every call passes ``--project`` and
+  ``--python 3.12.15``, and every sync names its environment: uv never picks a parent project, another environment or a
+  ``.venv`` beside a manifest. Where those places are is ``shared.env_paths``' answer alone.
 * **Scratch.** :class:`Operation` gives each uv call its own temporary folder (``TEMP``/``TMPDIR`` and the Python
   download cache: a refused archive stays there and would block every later install, Phase 3A) and removes exactly that
   folder afterwards.
@@ -24,8 +26,9 @@ Developers use the same rules from a terminal::
 
     python scripts/shared/uv_runner.py lock                 # re-lock after editing pyproject.toml
     python scripts/shared/uv_runner.py check-lock           # does uv.lock still match pyproject.toml?
-    python scripts/shared/uv_runner.py lock --engine kokoro  # an engine's own project (scripts/tts/engines/kokoro)
-    python scripts/shared/uv_runner.py uv -- tree           # any other uv command, contained
+    python scripts/shared/uv_runner.py lock --engine kokoro  # an engine's own project (env/projects/kokoro)
+    python scripts/shared/uv_runner.py uv -- tree           # any other uv command, contained (the base project)
+    python scripts/shared/uv_runner.py uv --engine kokoro -- tree
 
 The developer profile (pytest) is chosen with ``bootstrap.py --profile dev``, which records the choice so every later
 launch keeps it, syncs and writes the receipt. Setup itself never runs ``lock``: launches and repairs use
@@ -43,6 +46,10 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Mapping, Optional, Sequence
+
+if __package__ in (None, ""):  # run as a script (developer commands): ``scripts`` is the import root
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from shared import env_paths  # noqa: E402  (standard library only, imports nothing of the app)
 
 # --------------------------------------------------------------------------------------------------------------------
 #  Pins (keep in step with bootstrap_host.ps1, bootstrap_host_fallback.cmd and bootstrap_host_macos.sh; a test pins it)
@@ -120,28 +127,23 @@ def pins(platform: Optional[str] = None) -> PlatformPins:
 
 
 # --------------------------------------------------------------------------------------------------------------------
-#  Paths, all inside the copy of the app
+#  Paths, all inside the copy of the app: ``shared.env_paths`` is the authority. These names stay for their callers; the
+#  ones that depend on a pin (a program's or an interpreter folder's file name) are completed here.
 # --------------------------------------------------------------------------------------------------------------------
-BASE_ENV_NAME = ".venv"
-ENGINE_ENVS_NAME = ".venv-engines"
-_ENGINE_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+BASE_ENV_NAME = env_paths.BASE_ENV_NAME
+ENGINE_ENVS_NAME = env_paths.ENGINE_ENVS_NAME
 
-
-def runtime_dir(root) -> Path:
-    return Path(root) / "files" / "runtime-data"
-
-
-def uv_home(root) -> Path:
-    """``files/runtime-data/uv``: the pinned uv, the managed Python, ACT's archive mirror and per-operation scratch."""
-    return runtime_dir(root) / "uv"
+runtime_dir = env_paths.runtime_dir
+uv_home = env_paths.uv_home
+python_install_dir = env_paths.python_install_dir
+mirror_dir = env_paths.mirror_dir
+cache_dir = env_paths.cache_dir
+scratch_root = env_paths.scratch_root
+confined_dir = env_paths.confined_dir
 
 
 def uv_exe(root, platform: Optional[str] = None) -> Path:
     return uv_home(root) / pins(platform).uv_exe
-
-
-def python_install_dir(root) -> Path:
-    return uv_home(root) / "python"
 
 
 def managed_python_home(root, platform: Optional[str] = None) -> Path:
@@ -163,46 +165,17 @@ def managed_venv_home(root, platform: Optional[str] = None) -> Path:
     return home if platform == "win32" else home / "bin"
 
 
-def mirror_dir(root) -> Path:
-    """ACT's own verified copy of the interpreter archive, laid out as uv's ``--mirror`` expects:
-    ``<mirror>/<build>/<archive name>``."""
-    return uv_home(root) / "mirror"
-
-
 def mirror_archive(root, platform: Optional[str] = None) -> Path:
     return mirror_dir(root) / PYTHON_BUILD / pins(platform).python_archive
-
-
-def cache_dir(root) -> Path:
-    """The repair cache (approved D-8). A short name on purpose: its deepest path sets the Windows path budget."""
-    return runtime_dir(root) / "uvc"
-
-
-def scratch_root(root) -> Path:
-    return uv_home(root) / "t"
-
-
-def confined_dir(root) -> Path:
-    """Folders uv must never use but would otherwise default to the user's profile for (bin, tools, credentials)."""
-    return uv_home(root) / "home"
 
 
 def downloads_json() -> Path:
     return Path(__file__).resolve().parent / "python-downloads.json"
 
 
-def project_dir(root) -> Path:
-    return Path(root)
-
-
-def base_env(root) -> Path:
-    return Path(root) / BASE_ENV_NAME
-
-
-def engine_env(root, name: str) -> Path:
-    if not _ENGINE_NAME.match(name or ""):
-        raise ValueError(f"not an engine name: {name!r}")
-    return Path(root) / ENGINE_ENVS_NAME / name
+project_dir = env_paths.base_project  # the base environment's dependency project
+base_env = env_paths.base_env
+engine_env = env_paths.engine_env
 
 
 def venv_python(env, platform: Optional[str] = None) -> Path:
@@ -234,19 +207,24 @@ def _unsafe(root, path) -> Optional[Path]:
 
 
 def check_target(root, env_dir, *, project=None) -> None:
-    """Raise :class:`TargetRefused` unless *env_dir* is this copy's own base or engine environment and *project* holds
-    a real ``pyproject.toml`` and ``uv.lock``. Nothing on the way may be a link or junction (the copy's own folder
-    itself may be reached through one, as everywhere in ACT)."""
+    """Raise :class:`TargetRefused` unless *env_dir* is this copy's own base or engine environment, *project* (default:
+    the base project) is **that environment's** dependency project, and it holds a real ``pyproject.toml`` and
+    ``uv.lock``. Nothing on the way may be a link or junction (the copy's own folder itself may be reached through one,
+    as everywhere in ACT)."""
     root = Path(os.path.abspath(str(root)))
     env_dir = Path(os.path.abspath(str(env_dir)))
-    project = root if project is None else Path(os.path.abspath(str(project)))
-    allowed = _same(env_dir, base_env(root)) or (
-        _same(env_dir.parent, root / ENGINE_ENVS_NAME) and bool(_ENGINE_NAME.match(env_dir.name)))
-    if not allowed:
+    project = project_dir(root) if project is None else Path(os.path.abspath(str(project)))
+    if _same(env_dir, base_env(root)):
+        own = env_paths.base_project(root)
+    elif _same(env_dir.parent, env_paths.engine_envs_dir(root)) and env_paths.is_engine_name(env_dir.name):
+        own = env_paths.engine_project(root, env_dir.name)
+    else:
         raise TargetRefused(f"{env_dir} is not an environment of the app at {root}")
     if _unsafe(root, env_dir) is not None:
         raise TargetRefused(f"{env_dir} is reached through a link")
-    for name in ("pyproject.toml", "uv.lock"):
+    if not _same(project, own):
+        raise TargetRefused(f"{project} is not the dependency project of {env_dir}")
+    for name in env_paths.PROJECT_FILES:
         path = project / name
         if _unsafe(root, path) is not None or not path.is_file():
             raise TargetRefused(f"{path} is missing or reached through a link")
@@ -327,10 +305,10 @@ def text_sha256(path) -> Optional[str]:
 
 def lock_identity(root, project=None) -> Optional[dict]:
     """What a receipt binds an environment to: the project definition and its lock (*project*: default the base
-    project at *root*)."""
-    folder = Path(root) if project is None else Path(project)
-    project = text_sha256(folder / "pyproject.toml")
-    lock = text_sha256(folder / "uv.lock")
+    project). Their contents and the uv pin only -- never where they are."""
+    folder = project_dir(root) if project is None else Path(project)
+    project = text_sha256(folder / env_paths.PROJECT_FILE)
+    lock = text_sha256(folder / env_paths.LOCK_FILE)
     if project is None or lock is None:
         return None
     return {"pyproject_sha256": project, "uv_lock_sha256": lock, "uv": UV_VERSION}
@@ -483,8 +461,8 @@ def python_install_command(root, *, reinstall: bool = False, platform: Optional[
 
 def venv_command(root, env_dir, *, project=None, platform: Optional[str] = None) -> list[str]:
     """Create an empty environment at *env_dir* on exactly the managed interpreter (no pip: uv installs everything).
-    *project* is the dependency project it belongs to (default: the base project at *root*; an engine's own project
-    from Phase 5A, ``shared.engine_env``)."""
+    *project* is the dependency project it belongs to (default: the base project; an engine's own project from Phase 5A,
+    ``shared.engine_env``)."""
     check_target(root, env_dir, project=project)
     project = project_dir(root) if project is None else Path(project)
     return [str(uv_exe(root, platform)), "venv", str(env_dir), "--project", str(project),
@@ -494,12 +472,13 @@ def venv_command(root, env_dir, *, project=None, platform: Optional[str] = None)
 def sync_command(root, env_dir, *, profile: str, offline: bool, reinstall_packages: Iterable[str] = (),
                  refresh_packages: Iterable[str] = (), no_cache: bool = False, project=None,
                  platform: Optional[str] = None) -> list[str]:
-    """``uv sync --locked`` of *env_dir* against *project* (default: the base project at *root*), for one explicit
-    profile. Validates the target first (:func:`check_target`)."""
+    """``uv sync --locked`` of *env_dir* against *project* (default: the base project), for one explicit profile.
+    Validates the target first (:func:`check_target`). The caller names *env_dir* to uv through
+    ``environment(..., env_dir=)``: without it uv would make a ``.venv`` inside the project folder."""
     if profile not in PROFILES:
         raise ValueError(f"unknown profile {profile!r}")
     check_target(root, env_dir, project=project)
-    project = Path(root) if project is None else Path(project)
+    project = project_dir(root) if project is None else Path(project)
     command = [str(uv_exe(root, platform)), "sync", "--project", str(project), "--locked",
                "--python", PYTHON_VERSION, "--no-python-downloads",
                "--link-mode", pins(platform).link_mode, "--compile-bytecode", *_common()]
@@ -580,39 +559,51 @@ def run(command: Sequence[str], env: Mapping[str, str], *, on_line: Callable[[st
         return proc.wait()
 
 
+def _names_a_project(argument: str) -> bool:
+    return argument.partition("=")[0] in ("--project", "--directory")
+
+
 def _main(argv: Optional[Sequence[str]] = None) -> int:
     import argparse
 
     root = Path(__file__).resolve().parents[2]
-    if str(root / "scripts") not in sys.path:
-        sys.path.insert(0, str(root / "scripts"))
     parser = argparse.ArgumentParser(description="Run uv for this copy of ACT, contained (developer use).")
     sub = parser.add_subparsers(dest="action", required=True)
     for name, text in (("lock", "re-lock uv.lock after editing pyproject.toml"),
                        ("check-lock", "fail when uv.lock does not match pyproject.toml")):
         action = sub.add_parser(name, help=text)
-        action.add_argument("--engine", default="", help="an engine with its own project (scripts/tts/engines/<key>)")
+        action.add_argument("--engine", default="", help="an engine with its own project (env/projects/<key>)")
     passthrough = sub.add_parser("uv", help="any other uv command, contained (arguments after --)")
+    passthrough.add_argument("--engine", default="", help="aim it at this engine's project and environment")
     passthrough.add_argument("args", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
+    project, target = project_dir(root), base_env(root)
+    if args.engine:
+        from shared import engine_env as engines
+
+        project, target = engines.project_dir(root, args.engine), engines.env_dir(root, args.engine)
+    extra: list[str] = []
+    if args.action == "uv":
+        # Only the separator itself is dropped; a later "--" belongs to uv (e.g. `uv run -- cmd`).
+        extra = list(args.args[1:]) if args.args[:1] == ["--"] else list(args.args)
+        own = extra[:extra.index("--")] if "--" in extra else extra
+        if any(_names_a_project(argument) for argument in own):
+            print("--project and --directory are chosen here, so that one project never feeds another's environment: "
+                  "use --engine <key> before the -- for an engine's.")
+            return 2
     problem = uv_problem(root)
     if problem:
         print(f"{problem}. Run the app's Setup_and_Run once to install it.")
         return 2
     with Operation(root) as operation:
+        env = environment(root, operation)
         if args.action in ("lock", "check-lock"):
-            project = None
-            if args.engine:
-                from shared import engine_env
-
-                project = engine_env.project_dir(root, args.engine)
             command = lock_command(root, check=args.action == "check-lock", project=project)
-            env = environment(root, operation)
         else:
-            # Only the separator itself is dropped; a later "--" belongs to uv (e.g. `uv run -- cmd`).
-            extra = list(args.args[1:]) if args.args[:1] == ["--"] else list(args.args)
+            # The project and its own environment, whatever folder this was run from (nothing is found from there).
+            env["UV_PROJECT"] = str(project)
+            env["UV_PROJECT_ENVIRONMENT"] = str(target)
             command = [str(uv_exe(root)), *extra]
-            env = environment(root, operation)
         return run(command, env)
 
 

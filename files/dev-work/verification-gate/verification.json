@@ -1022,19 +1022,19 @@
         "files/tests/test_cleanup_state.py",
         "files/tests/test_release_packaging.py"
       ],
-      "pyproject.toml": [
+      "env/pyproject.toml": [
         "files/tests/test_dependency_locks.py",
         "files/tests/test_uv_provisioning.py"
       ],
-      "uv.lock": [
+      "env/uv.lock": [
         "files/tests/test_dependency_locks.py",
         "files/tests/test_uv_provisioning.py"
       ],
-      "scripts/tts/engines/kokoro/": [
+      "env/projects/kokoro/": [
         "files/tests/test_dependency_locks.py",
         "files/tests/test_kokoro_uv_project.py"
       ],
-      "scripts/tts/engines/omnivoice/": [
+      "env/projects/omnivoice/": [
         "files/tests/test_dependency_locks.py",
         "files/tests/test_omnivoice_uv_project.py"
       ]
@@ -1072,16 +1072,16 @@
       "config.toml": [
         "config"
       ],
-      "pyproject.toml": [
+      "env/pyproject.toml": [
         "deps"
       ],
-      "uv.lock": [
+      "env/uv.lock": [
         "deps"
       ],
-      "scripts/tts/engines/kokoro/": [
+      "env/projects/kokoro/": [
         "deps"
       ],
-      "scripts/tts/engines/omnivoice/": [
+      "env/projects/omnivoice/": [
         "deps"
       ]
     },
@@ -1098,19 +1098,19 @@
         "kind": "platform",
         "why": "the macOS launcher: native macOS verification is owed"
       },
-      "pyproject.toml": {
+      "env/pyproject.toml": {
         "kind": "qualification",
         "why": "a base dependency change: setup and repair qualification is owed"
       },
-      "uv.lock": {
+      "env/uv.lock": {
         "kind": "qualification",
         "why": "a base dependency lock change: setup and repair qualification is owed (both platforms)"
       },
-      "scripts/tts/engines/kokoro/": {
+      "env/projects/kokoro/": {
         "kind": "qualification",
         "why": "a kokoro engine dependency change: its install, repair and synthesis qualification is owed"
       },
-      "scripts/tts/engines/omnivoice/": {
+      "env/projects/omnivoice/": {
         "kind": "qualification",
         "why": "a omnivoice engine dependency change: its install, repair and synthesis qualification is owed"
       }

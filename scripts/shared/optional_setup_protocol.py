@@ -52,6 +52,7 @@ from pathlib import Path
 from typing import Callable, Iterable, Optional
 
 from shared import engine_policy
+from shared import env_paths
 from shared import venv_layout
 from tts.engines import registry as _engines
 
@@ -863,7 +864,7 @@ _STEERING = ("VIRTUAL_ENV", "CONDA_PREFIX", "CONDA_DEFAULT_ENV", "__PYVENV_LAUNC
 
 
 def main_venv(repo_root: Path) -> Path:
-    return Path(repo_root) / ".venv"
+    return env_paths.base_env(repo_root)
 
 
 def main_console_python(repo_root: Path) -> Path:
@@ -941,7 +942,7 @@ def _venv_link_problem(root: Path, python: Path) -> str:
     if venv_layout.unsafe_component(root, base) is not None:
         return "this copy's own Python is reached through a link"
     roots = (Path(os.path.abspath(str(root))), Path(os.path.realpath(str(root))))  # two spellings of one folder
-    venv_bins = [r / ".venv" / "bin" for r in roots]
+    venv_bins = [env_paths.base_env(r) / "bin" for r in roots]
     base_bins = [_base_dir(r) / "bin" for r in roots]
     owner = os.geteuid()
     links: list[Path] = []
@@ -1053,7 +1054,7 @@ def _pyvenv_problem(venv: Path, roots: tuple) -> str:
     if version != [str(part) for part in MAIN_PYTHON]:
         return f"the app environment is not CPython {MAIN_PYTHON[0]}.{MAIN_PYTHON[1]} (pyvenv.cfg version)"
     command = (cfg.get("command") or "").rstrip().rstrip("/")
-    places = [str(r / ".venv") for r in roots]
+    places = [str(env_paths.base_env(r)) for r in roots]
     if not any(len(command) > len(p) and command[-len(p) - 1] == " " and venv_layout.same_path(command[-len(p):], p)
                for p in places):
         return "the app environment was made somewhere else and moved, or cannot say where (pyvenv.cfg command)"

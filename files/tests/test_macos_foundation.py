@@ -24,8 +24,8 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = REPO_ROOT / "scripts"
-PYPROJECT = REPO_ROOT / "pyproject.toml"
-BASE_LOCK = REPO_ROOT / "uv.lock"
+PYPROJECT = REPO_ROOT / "env" / "pyproject.toml"
+BASE_LOCK = REPO_ROOT / "env" / "uv.lock"
 LAUNCHER = REPO_ROOT / "Setup_and_Run-audiobook-creation-tool.command"
 STAGE0 = SCRIPTS / "shared" / "bootstrap_host_macos.sh"
 NATIVE_MACOS = "native macOS only (P1A): bash 3.2 stage 0, POSIX process groups, Mach-O and codesign checks"
@@ -52,9 +52,8 @@ def _base_lock() -> dict:
 
 
 def _base_artifacts(monkeypatch, platform: str) -> dict:
-    """What ``uv sync`` of the base lock installs on *platform*, by the engines' own lock reader (the base project has no
-    engine key: it is read at the repository root)."""
-    monkeypatch.setattr(engine_env, "project_dir", lambda root, key: Path(root))
+    """What ``uv sync`` of the base lock installs on *platform*, by the engines' own lock reader (the base project is
+    its ``base`` key, in ``env/``)."""
     return engine_env.locked_artifacts(REPO_ROOT, "base", platform)
 
 
@@ -87,12 +86,12 @@ def _artifact_kind(name: str) -> str:
 
 
 def _committed_lock_bytes() -> bytes:
-    """The base lock as committed: git's blob of ``uv.lock`` (its index entry, which is what a commit or a release
+    """The base lock as committed: git's blob of ``env/uv.lock`` (its index entry, which is what a commit or a release
     archive takes), or -- outside a git checkout, as in an extracted archive -- the file itself, which the release writes
     from that blob byte for byte. v0.9.0 P01-E: until then this test read only the checkout's file, so a CRLF checkout of
     an LF lock (``core.autocrlf=true``) failed it though nothing in the lock differed."""
     try:
-        done = subprocess.run(["git", "-C", str(REPO_ROOT), "cat-file", "blob", ":uv.lock"], capture_output=True,
+        done = subprocess.run(["git", "-C", str(REPO_ROOT), "cat-file", "blob", ":env/uv.lock"], capture_output=True,
                               timeout=60)
     except (OSError, subprocess.TimeoutExpired):
         return BASE_LOCK.read_bytes()
@@ -168,8 +167,8 @@ def test_a_lock_from_another_requirements_file_is_still_refused(tmp_path):
 def test_the_receipt_fingerprint_is_the_same_project_and_lock_on_both_platforms(monkeypatch):
     """v0.8.2 Phase 4: one base project and one lock for Windows and macOS; the receipt hashes both (line endings
     normalised), never a per-platform lock file."""
-    expected = hashlib.sha256((REPO_ROOT / "pyproject.toml").read_bytes().replace(b"\r\n", b"\n"))
-    expected.update(b"\0uv.lock\0" + (REPO_ROOT / "uv.lock").read_bytes().replace(b"\r\n", b"\n"))
+    expected = hashlib.sha256(PYPROJECT.read_bytes().replace(b"\r\n", b"\n"))
+    expected.update(b"\0uv.lock\0" + BASE_LOCK.read_bytes().replace(b"\r\n", b"\n"))
     for mac in (False, True):
         monkeypatch.setattr(bootstrap, "IS_MAC", mac)
         assert bootstrap.requirements_fingerprint() == expected.hexdigest()
@@ -180,9 +179,9 @@ def test_a_mac_installs_only_hash_checked_files_from_the_one_lock():
     whose hash differs), builds of the two source-only packages are hash-pinned too, and the Mac sync is --locked."""
     import tomllib
 
-    project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    project = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
     assert project["tool"]["uv"]["require-build-hashes"] is True
-    lock = tomllib.loads((REPO_ROOT / "uv.lock").read_text(encoding="utf-8"))
+    lock = tomllib.loads(BASE_LOCK.read_text(encoding="utf-8"))
     for package in lock["package"]:
         for artifact in [*package.get("wheels", []), *([package["sdist"]] if "sdist" in package else [])]:
             assert str(artifact.get("hash", "")).startswith("sha256:"), package["name"]

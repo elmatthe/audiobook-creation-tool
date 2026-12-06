@@ -32,6 +32,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Iterable, Optional
 
+from shared import env_paths  # where projects and environments are (standard library only, imports nothing back)
+
 #: Where an engine's Python packages live.
 PLACEMENT_BASE = "base"  # in the app's own environment ``.venv`` (Edge; Kokoro until 5C)
 #: Its own uv project and environment at ``.venv-engines/<key>`` (OmniVoice 5B, Kokoro 5C; Qwen3-TTS from 5A until
@@ -42,9 +44,9 @@ PLACEMENT_ENGINE = "engine"
 PLACEMENTS = (PLACEMENT_BASE, PLACEMENT_ENGINE)
 
 #: The folder every independent engine environment is a child of (approved A1, owner 2026-11-27).
-ENGINE_ENVS_DIR = ".venv-engines"
+ENGINE_ENVS_DIR = env_paths.ENGINE_ENVS_NAME
 #: The app's own environment (fixed requirement: always directly inside the application root).
-BASE_ENV_DIR = ".venv"
+BASE_ENV_DIR = env_paths.BASE_ENV_NAME
 
 WINDOWS = "win32"
 MACOS = "darwin"
@@ -100,13 +102,13 @@ EDGE = EngineDefinition(
 )
 KOKORO = EngineDefinition(
     key="kokoro", name="Kokoro", placement=PLACEMENT_ENGINE, local_host=True,
-    project="scripts/tts/engines/kokoro", installer="shared.kokoro_env", worker="tts.local_engine_worker",
+    project=env_paths.engine_project_relative("kokoro"), installer="shared.kokoro_env", worker="tts.local_engine_worker",
     components=(Component("kokoro", "Kokoro", "Kokoro voices",
                           "Natural English voices that run on this computer (CPU or GPU).", default=True),),
 )
 OMNIVOICE = EngineDefinition(
     key="omnivoice", name="OmniVoice", placement=PLACEMENT_ENGINE,
-    project="scripts/tts/engines/omnivoice",
+    project=env_paths.engine_project_relative("omnivoice"),
     model_manifest="scripts/tts/omnivoice_manifest.json", installer="tts.omnivoice_setup",
     worker="tts.omnivoice_worker",
     components=(Component("omnivoice", "OmniVoice — Six Cloned Voices", "OmniVoice — Six Cloned Voices",

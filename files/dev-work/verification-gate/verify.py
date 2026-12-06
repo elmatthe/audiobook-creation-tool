@@ -122,7 +122,7 @@ BASELINES_FILE = GATE_DIR / "baselines" / "approved.json"
 # Untracked files can change what is tested only here: a new test, source file or gate helper not yet added. Other
 # untracked trees (pytest scratch under files/run-temp/, local notes) are deliberately outside the fingerprint.
 FINGERPRINT_UNTRACKED_SCOPES: tuple[str, ...] = (
-    "scripts", "files/tests", "files/dev-work/verification-gate", "files/dev-work/feature-map")
+    "scripts", "env", "files/tests", "files/dev-work/verification-gate", "files/dev-work/feature-map")
 # Which identity a path belongs to, first match wins. Documentation is separate so a docs-only commit can truthfully carry
 # code evidence forward; everything not named is "other", which never carries. v0.8.2 (R3 evidence finding): GATE.md and the
 # published review summaries are documentation, so publishing a report never makes executable evidence stale.
@@ -131,7 +131,7 @@ DIGEST_CLASSES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("policy", ("files/dev-work/verification-gate/", "files/dev-work/feature-map/", "pytest.ini", ".gitignore",
                 ".gitattributes")),
     ("tests", ("files/tests/", "files/test-files/")),
-    ("locks", ("pyproject.toml", "uv.lock", "scripts/tts/engines/kokoro/", "scripts/tts/engines/omnivoice/")),
+    ("locks", ("env/",)),
     ("source", ("scripts/", "config.toml", "Setup_and_Run-")),
     ("docs", ("md-instructions/", "files/plans/", "files/release-history/", "files/documentation-history/", "README.md",
               "REPO-STRUCTURE.md")),
@@ -212,13 +212,14 @@ class PolicyError(ValueError):
 def uv_projects() -> list[Path]:
     """The app's base project and every engine's own (``tts.engines.registry`` names them). A synthetic gate fixture
     carries no engine registry: its base project is its only one."""
+    base = REPO_ROOT / "env"  # shared.env_paths.base_project; spelled here so a synthetic fixture needs no application
     if not (IMPORT_ROOT / "tts" / "engines" / "registry.py").is_file():
-        return [REPO_ROOT]
+        return [base]
     if str(IMPORT_ROOT) not in sys.path:
         sys.path.insert(0, str(IMPORT_ROOT))
     from tts.engines import registry
 
-    return [REPO_ROOT] + [REPO_ROOT.joinpath(*item.project.split("/")) for item in registry.DEFINITIONS if item.project]
+    return [base] + [REPO_ROOT.joinpath(*item.project.split("/")) for item in registry.DEFINITIONS if item.project]
 
 
 def _unpinned(entries) -> list[str]:
@@ -1024,7 +1025,7 @@ class GateRun:
                                                  "run the gate with the project environment's python")
             return False
         if pin is None or found.group(1) != pin:
-            self.check("interpreter", "BLOCKED", f"pytest {found.group(1)} here; pyproject.toml's dev group pins {pin}")
+            self.check("interpreter", "BLOCKED", f"pytest {found.group(1)} here; env/pyproject.toml's dev group pins {pin}")
             return False
         self.check("interpreter", "PASS", f"pytest {pin} under {sys.executable}")
         if not result.clean:
@@ -1805,12 +1806,12 @@ def _tail(path: Path) -> str:
 
 
 def _pinned_pytest() -> str | None:
-    """The gate's one pytest pin: the ``dev`` dependency group of the root ``pyproject.toml`` (v0.8.2 Phase 4; the
+    """The gate's one pytest pin: the ``dev`` dependency group of the base ``env/pyproject.toml`` (v0.8.2 Phase 4; the
     developer profile installs exactly it through uv)."""
     import tomllib
 
     try:
-        project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        project = tomllib.loads((REPO_ROOT / "env" / "pyproject.toml").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     for entry in project.get("dependency-groups", {}).get("dev", []):

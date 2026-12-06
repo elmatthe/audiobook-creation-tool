@@ -134,10 +134,10 @@ def test_the_app_and_qwen3_locks_are_not_where_omnivoice_lives(manifest):
     with that engine in v0.9.0 P01-C, and Chatterbox Turbo's, which locked its own too, in P01-D.)"""
     import lock_pins
 
-    engines = REPO_ROOT / "scripts" / "tts" / "engines"
+    engines = REPO_ROOT / "env" / "projects"
     others = ("kokoro",)
     assert not (engines / "qwen3").exists() and not (engines / "chatterbox").exists()
-    for project in (REPO_ROOT / "pyproject.toml", REPO_ROOT / "uv.lock",
+    for project in (REPO_ROOT / "env" / "pyproject.toml", REPO_ROOT / "env" / "uv.lock",
                     *(engines / key / name for key in others for name in ("pyproject.toml", "uv.lock"))):
         assert "omnivoice" not in project.read_text(encoding="utf-8").lower(), project
     assert "transformers" not in lock_pins.base_lock_versions()

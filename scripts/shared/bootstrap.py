@@ -16,7 +16,7 @@ Responsibilities, in order:
    on a worker thread:
    - locate or install Python 3.11/3.12 (Kokoro wheels require <3.13),
    - create ``<repo_root>/.venv`` with that interpreter,
-   - sync the locked base project (``pyproject.toml`` + ``uv.lock``) with the app's pinned uv,
+   - sync the locked base project (``env/pyproject.toml`` + ``uv.lock``) with the app's pinned uv,
    - ensure ffmpeg (the app's own pinned build in ``files/bin/``, never an install on the computer; v0.8.x P1A:
      macOS too, with no Homebrew),
    - optionally pre-download the Kokoro model (~300 MB).
@@ -62,11 +62,6 @@ FILES_DIR = REPO_ROOT / "files"
 RESOURCES_DIR = FILES_DIR / "runtime-data"
 LOGS_DIR = RESOURCES_DIR / "logs"
 BIN_DIR = FILES_DIR / "bin"
-#: v0.8.2 Phase 4: the base environment's project and lock, installed only through ``shared.uv_runner``. (The pip-era
-#: ``scripts/requirements.txt`` and its two hash locks, kept as a parity reference until then, were retired in Phase 6.)
-PYPROJECT_FILE = REPO_ROOT / "pyproject.toml"
-UV_LOCK_FILE = REPO_ROOT / "uv.lock"
-VENV_DIR = REPO_ROOT / ".venv"
 
 # The unified launcher (built in Phase 3). Until it exists, fall back to the
 # existing TTS GUI so first-run setup still ends with a working window.
@@ -86,6 +81,14 @@ LAUNCHER_FALLBACK = SCRIPTS_DIR / "tts" / "epub2tts_gui.py"
 # could hold different answers to "which FFmpeg?" while both looked correct.
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
+# v0.9.0 P03-A: where the dependency projects and environments are (standard library only, imports nothing of the app).
+from shared import env_paths  # noqa: E402
+
+#: v0.8.2 Phase 4: the base environment's project and lock, installed only through ``shared.uv_runner`` (``env/`` since
+#: v0.9.0 P03-A). The pip-era ``scripts/requirements.txt`` and its two hash locks were retired in v0.8.2 Phase 6.
+PYPROJECT_FILE, UV_LOCK_FILE = (env_paths.base_project(REPO_ROOT) / name for name in env_paths.PROJECT_FILES)
+VENV_DIR = env_paths.base_env(REPO_ROOT)
+
 from shared import ffmpeg_health  # noqa: E402
 from shared import ffmpeg_portable  # noqa: E402
 from shared import venv_layout  # noqa: E402
@@ -481,7 +484,7 @@ def import_proof_is_current() -> bool:
 
 
 def requirements_fingerprint() -> str:
-    """SHA-256 of the base project (``pyproject.toml``) and its lock (``uv.lock``), line endings normalised. Empty
+    """SHA-256 of the base project (``env/pyproject.toml``) and its lock (``uv.lock``), line endings normalised. Empty
     string when either is missing.
 
     Hashing the files rather than a parsed package list means any change that could affect an install (a pin, a
@@ -869,7 +872,7 @@ def _prune_cache(log: "SetupLog") -> None:
 
 
 def ensure_requirements_current(log: "SetupLog") -> tuple[bool, str]:
-    """Reconcile this environment with the base project's lock (``pyproject.toml`` + ``uv.lock``) if it changed.
+    """Reconcile this environment with the base project's lock (``env/uv.lock``) if it changed.
 
     Returns ``(ok, message)``. The environment is **never** deleted or recreated:
     a changed pin costs one locked ``uv sync``, not a rebuild. Weights are not

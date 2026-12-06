@@ -76,8 +76,9 @@ class Tree:
         # The real static gates judge this tree, so they read the real rules and the real pinned files.
         shutil.copytree(REPO_ROOT / "scripts" / "shared", root / "scripts" / "shared",
                         ignore=shutil.ignore_patterns("__pycache__"))
-        # v0.8.2 Phase 4: the gate's pytest pin is the base project's dev group (pyproject.toml), its lock beside it.
-        for name in ("config.toml", "pyproject.toml", "uv.lock"):
+        # v0.8.2 Phase 4: the gate's pytest pin is the base project's dev group (env/pyproject.toml), its lock beside it.
+        (root / "env").mkdir()
+        for name in ("config.toml", "env/pyproject.toml", "env/uv.lock"):
             shutil.copyfile(REPO_ROOT / name, root / name)
         self.write("scripts/launcher.py", "# the entry point config.toml names\n")
         for name in ("Briefing.md", "Decisions.md", "Feature-Map.md", "Handoff.md"):
@@ -1344,12 +1345,12 @@ def test_a_scratch_root_that_is_a_junction_stops_the_run_and_its_target_is_untou
 
 
 def test_a_failing_stage_still_runs_the_others_but_a_blocked_preflight_stops_everything(tree):
-    project = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    project = (REPO_ROOT / "env" / "pyproject.toml").read_text(encoding="utf-8")
     assert project.count('"pytest==') == 1
-    tree.write("pyproject.toml", re.sub(r'"pytest==[^"]+"', '"pytest==0.0.1"', project))
+    tree.write("env/pyproject.toml", re.sub(r'"pytest==[^"]+"', '"pytest==0.0.1"', project))
     outcome = tree.focused("files/tests/test_ordinary.py")
     assert outcome.code == 2, outcome
-    assert "pyproject.toml's dev group pins 0.0.1" in outcome.check("interpreter")["detail"]
+    assert "env/pyproject.toml's dev group pins 0.0.1" in outcome.check("interpreter")["detail"]
     assert outcome.results["counts"]["executed"] == 0 and not (outcome.directory / "logs" / "pytest.log").exists()
 
 

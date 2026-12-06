@@ -50,7 +50,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Callable, Iterable, Mapping, Sequence
 
-from . import venv_layout
+from . import env_paths, venv_layout
 
 # --------------------------------------------------------------------------- #
 # Errors
@@ -116,7 +116,7 @@ CATALOG: tuple[AssetDefinition, ...] = (
     AssetDefinition(
         asset_id="virtual_environment",
         display_name="Private Python environment",
-        relative_target=".venv",
+        relative_target=env_paths.BASE_ENV_NAME,
         consequence=(
             "The app's own dependencies rebuild on the next launch. The separately "
             "installed voice engines are not part of this item."
@@ -192,6 +192,9 @@ CATALOG_BY_ID: Mapping[str, AssetDefinition] = MappingProxyType(
 PROTECTED_RELATIVE: tuple[str, ...] = (
     ".git",
     "scripts",
+    # v0.9.0 P03-A: the permanent dependency projects (the engines' were under ``scripts`` until then).
+    *env_paths.BASE_PROJECT_FILES,
+    env_paths.ENGINE_PROJECTS,
     "md-instructions",
     "files/tests",
     "files/UI-Current-Screenshots",

@@ -279,9 +279,9 @@ def test_the_diagnostic_spawns_no_subprocess():
 def test_requirements_are_untouched_by_this_diagnostic():
     """faulthandler is the standard library's: no dependency project names it (v0.8.2 Phase 6 retired
     scripts/requirements.txt; the base project, its lock and every engine project are what the app installs)."""
-    projects = [REPO_ROOT / "pyproject.toml", REPO_ROOT / "uv.lock",
-                *(REPO_ROOT / "scripts" / "tts" / "engines").glob("*/pyproject.toml"),
-                *(REPO_ROOT / "scripts" / "tts" / "engines").glob("*/uv.lock")]
+    projects = [REPO_ROOT / "env" / "pyproject.toml", REPO_ROOT / "env" / "uv.lock",
+                *(REPO_ROOT / "env" / "projects").glob("*/pyproject.toml"),
+                *(REPO_ROOT / "env" / "projects").glob("*/uv.lock")]
     # the base project and two engines' (v0.9.0 P01-C: Qwen3's left with it; P01-D: Chatterbox Turbo's), each with a lock
     assert len(projects) == 6
     for path in projects:

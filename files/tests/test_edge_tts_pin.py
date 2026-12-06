@@ -15,8 +15,8 @@ from pathlib import Path
 import pytest
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
-PYPROJECT = Path(__file__).resolve().parents[2] / "pyproject.toml"
-UV_LOCK = Path(__file__).resolve().parents[2] / "uv.lock"
+PYPROJECT = Path(__file__).resolve().parents[2] / "env" / "pyproject.toml"
+UV_LOCK = Path(__file__).resolve().parents[2] / "env" / "uv.lock"
 PINNED = "7.3.1"
 BROKEN = "7.2.8"
 

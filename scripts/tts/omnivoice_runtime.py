@@ -61,7 +61,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
 
-from shared import venv_layout
+from shared import env_paths, venv_layout
 from tts import clone_references
 from tts import runtime_support  # the shared, light helpers: hashing, OS-owned locks, GPU probe, PATH scrub
 
@@ -153,7 +153,7 @@ def runtime_dir() -> Path:
 
 def parent_venv_dir() -> Path:
     """The application's own environment, ``.venv``: never the engine's (its packages are never OmniVoice's)."""
-    return repo_root() / ".venv"
+    return env_paths.base_env(repo_root())
 
 
 #: The engine's key in the engine registry (``tts.engines.registry``) and ``shared.engine_env``.
@@ -167,10 +167,10 @@ def engine_venv_dir() -> Path:
 
 
 def project_dir() -> Path:
-    """``scripts/tts/engines/omnivoice``: the engine's dependency project (``pyproject.toml`` + ``uv.lock``)."""
-    from tts.engines import registry
+    """``env/projects/omnivoice``: the engine's dependency project (``pyproject.toml`` + ``uv.lock``)."""
+    from shared import engine_env
 
-    return repo_root().joinpath(*registry.OMNIVOICE.project.split("/"))
+    return engine_env.project_dir(repo_root(), ENGINE_KEY)
 
 
 def engine_installed() -> bool:

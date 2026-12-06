@@ -12,13 +12,13 @@ Everything a fresh copy of the Audiobook Creation Tool needs in order to run liv
 | `mp3/` | The MP3 Tool |
 | `m4b/` | The M4B Converter (`m4b/converter/`), M4B Maker (`m4b/maker/`) and M4B Metadata Editor (`m4b/metadata/`), plus the M4B code they share |
 | `artwork/` | The Cover Image tool, plus the artwork code the MP3 Tool, M4B Maker and M4B Metadata Editor share |
-| `tts/engines/<engine>/` | Each local voice engine's own uv project (`pyproject.toml` + `uv.lock`), installed into `../.venv-engines/<engine>` |
+| `../env/projects/<engine>/` | Each local voice engine's own uv project (`pyproject.toml` + `uv.lock`), installed into `../.venv-engines/<engine>` (v0.9.0 P03-A moved these from `tts/engines/<engine>/`; `tts/engines/registry.py` stays) |
 
-The main environment (`.venv`) is the locked uv project at the repository root (`../pyproject.toml` + `../uv.lock`).
+The main environment (`.venv`) is the locked uv project in `../env/` (`../env/pyproject.toml` + `../env/uv.lock`; v0.9.0 P03-A moved them from the repository root). `shared/env_paths.py` is the one place that names these folders.
 
 ## Updating, adding or removing a package (developers, v0.8.2 Phase 6)
 
-Every package is pinned exactly (`==`) in a `pyproject.toml` -- the root one for the app's `.venv`, `tts/engines/<engine>/pyproject.toml` for an engine -- and locked, with its SHA-256, in the `uv.lock` beside it. These two files are the only package list; there is no other to keep in step.
+Every package is pinned exactly (`==`) in a `pyproject.toml` -- `env/pyproject.toml` for the app's `.venv`, `env/projects/<engine>/pyproject.toml` for an engine -- and locked, with its SHA-256, in the `uv.lock` beside it. These two files are the only package list; there is no other to keep in step.
 
 1. Edit the pin in that `pyproject.toml`: the dependency and, when it has one, its line under `constraint-dependencies`.
 2. Re-lock with the copy's own uv: `python scripts/shared/uv_runner.py lock` (`--engine <key>` for an engine); `check-lock` confirms the lock matches. Read the `uv.lock` diff: nothing else may have moved.

@@ -53,10 +53,10 @@ def _cfg(folder: Path, **changes) -> None:
 
 def test_the_registry_names_its_place_and_its_project(root):
     assert engine_env.env_dir(root, KEY) == root / ".venv-engines" / "omnivoice"  # v0.8.2 Phase 5B
-    assert engine_env.project_dir(root, KEY) == root / "scripts" / "tts" / "engines" / "omnivoice"
+    assert engine_env.project_dir(root, KEY) == root / "env" / "projects" / "omnivoice"
     assert engine_env.env_python(root, KEY, "win32") == root / ".venv-engines" / "omnivoice" / "Scripts" / "python.exe"
     assert engine_env.env_dir(root, "kokoro") == root / ".venv-engines" / "kokoro"  # v0.8.2 Phase 5C
-    assert engine_env.project_dir(root, "kokoro") == root / "scripts" / "tts" / "engines" / "kokoro"
+    assert engine_env.project_dir(root, "kokoro") == root / "env" / "projects" / "kokoro"
     with pytest.raises(ValueError, match="no environment of its own"):  # Edge stays in the app's own environment
         engine_env.env_dir(root, "edge")
     # v0.9.0 P01-C / P01-D: Qwen3 and Chatterbox Turbo (its own place since v0.8.2 Phase 5D) are no engines of the

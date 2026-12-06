@@ -71,7 +71,7 @@ def norm(name: str) -> str:
 
 
 def project_dir(key: str) -> Path:
-    return REPO if key == "base" else REPO.joinpath(*registry.definition(key).project.split("/"))
+    return REPO / "env" if key == "base" else REPO.joinpath(*registry.definition(key).project.split("/"))
 
 
 def installed(key: str, platform: str) -> dict:
@@ -194,7 +194,7 @@ def test_the_application_reads_the_base_lock_as_the_independent_walk_does(platfo
 
 def test_the_base_key_is_read_only_no_engine_step_accepts_it():
     """The lock reader's ``base`` names the app's own project; nothing that builds, syncs or proves an engine takes it."""
-    assert engine_env.project_dir(REPO, engine_env.BASE_KEY) == REPO
+    assert engine_env.project_dir(REPO, engine_env.BASE_KEY) == REPO / "env"
     for step in (lambda: engine_env.env_dir(REPO, engine_env.BASE_KEY),
                  lambda: engine_env.sync_command(REPO, engine_env.BASE_KEY),
                  lambda: engine_env.venv_command(REPO, engine_env.BASE_KEY)):

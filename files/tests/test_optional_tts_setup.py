@@ -198,7 +198,7 @@ def kokoro_engine(root: Path, monkeypatch, state: str = "ready", reason: str = "
     -- with a stand-in interpreter and a tiny project in the sandbox. Returns the stand-in interpreter."""
     from shared import kokoro_env
 
-    project = root / "scripts" / "tts" / "engines" / "kokoro"
+    project = root / "env" / "projects" / "kokoro"
     project.mkdir(parents=True, exist_ok=True)
     (project / "pyproject.toml").write_bytes(b'[project]\nname = "act-kokoro-engine"\nversion = "0.0.0"\n')
     (project / "uv.lock").write_bytes(KOKORO_LOCK)
@@ -363,7 +363,7 @@ def test_nothing_selected_costs_nothing_but_the_base_packages_are_still_disclose
     assert [c["id"] for c in data["components"]] == list(proto.COMPONENTS)
     assert all(not c["selected"] and c["readiness"] == proto.UNVERIFIED for c in data["components"])
     base = data["base_packages"]
-    # The sandbox has no root uv.lock, so the download cannot be read from it: unknown, never guessed (v0.8.2 Phase 8).
+    # The sandbox has no base env/uv.lock, so the download cannot be read from it: unknown, never guessed (v0.8.2 Phase 8).
     assert base["installed"] == fig(1000, proto.APPROXIMATE) and base["download"] == fig(None, proto.UNKNOWN)
     # v0.8.2 Phase 5D: no engine's packages are in the base any more, so the note no longer says Chatterbox's are
     # (v0.9.0 P01-D: and it names only the engines this version has).
@@ -384,9 +384,10 @@ BASE_LOCK = (b'version = 1\nrequires-python = "==3.12.*"\n\n'
              + b'", size = 4321 }]\n')
 
 
-def test_the_base_download_is_read_from_the_root_lock(world, tripwire):
-    """v0.8.2 Phase 8: the planner's base download is what the root lock installs here, by the sizes it states."""
-    (world / "uv.lock").write_bytes(BASE_LOCK)
+def test_the_base_download_is_read_from_the_base_lock(world, tripwire):
+    """v0.8.2 Phase 8: the planner's base download is what the base lock (``env/uv.lock``) installs here, by the sizes it states."""
+    (world / "env").mkdir(exist_ok=True)
+    (world / "env" / "uv.lock").write_bytes(BASE_LOCK)
     base = as_json([])["base_packages"]
     assert base["download"] == fig(4321, proto.APPROXIMATE) and base["installed"] == fig(1000, proto.APPROXIMATE)
     assert tripwire == []
@@ -1339,7 +1340,7 @@ FORBIDDEN_PRE_VENV = ("subprocess", "socket", "ssl", "urllib.request", "http.cli
 #: it, the one definition of ``files/runtime-data/locks``; standard library only (and ``shared.venv_layout``), as the
 #: bootstrap that runs it before any environment exists requires, and still held to FORBIDDEN_PRE_VENV here.
 ALLOWED_PROJECT = {"shared", "shared.engine_env", "shared.engine_lease", "shared.engine_policy", "shared.kokoro_env",
-                   "shared.env_ownership", "shared.optional_setup_protocol", "shared.record_access",
+                   "shared.env_ownership", "shared.env_paths", "shared.optional_setup_protocol", "shared.record_access",
                    "shared.spacy_store", "shared.uv_runner", "shared.venv_integrity", "shared.venv_layout", "tts",
                    "tts.clone_references", "tts.engines", "tts.engines.registry", "tts.model_assets",
                    "tts.omnivoice_runtime", "tts.optional_setup", "tts.runtime_support",
@@ -1454,7 +1455,7 @@ def test_every_unit_names_its_exact_pinned_source(world):
     # v0.8.2 Phase 5A: an engine is what uv installs from its lock (every artifact by its SHA-256), named by that lock
     # (v0.9.0 P01-C: pinned with the Qwen3 engine and its two models until they were removed; Kokoro's engine follows
     # the same rule since 5C, as Chatterbox Turbo's and its model did from 5D until P01-D)
-    assert sources[osu.KOKORO_ENGINE_UNIT] == ("uv-lock:scripts/tts/engines/kokoro/uv.lock@sha256:"
+    assert sources[osu.KOKORO_ENGINE_UNIT] == ("uv-lock:env/projects/kokoro/uv.lock@sha256:"
                                                + hashlib.sha256(KOKORO_LOCK).hexdigest())
     assert [u for u, s in sources.items() if s is None] == []  # spaCy's English model is pinned since Stage 2
     shown = {u["id"]: u["source"] for u in estimate_json(ALL)["units"]}
@@ -1584,7 +1585,7 @@ def test_an_unpinned_source_is_refused_whoever_confirmed_it(world, monkeypatch):
         ok, code, why = covers(consent, data, estimate)
         assert (ok, code) == (False, proto.SOURCE_UNPINNED) and roster[0] in why
     kokoro_engine(world, monkeypatch, state="absent")  # (until v0.9.0 P01-D: Chatterbox Turbo's engine)
-    (world / "scripts" / "tts" / "engines" / "kokoro" / "uv.lock").unlink()  # no lock: no pinned engine source
+    (world / "env" / "projects" / "kokoro" / "uv.lock").unlink()  # no lock: no pinned engine source
     monkeypatch.setitem(assets.KOKORO_FILES, assets.kokoro_voice_name(roster[0]), pin(5))  # the voice pinned again
     data = as_json([K], health={K: True})
     assert unit(data, osu.KOKORO_ENGINE_UNIT)["source"] is None

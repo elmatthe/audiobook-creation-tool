@@ -1,6 +1,6 @@
 """v0.8.2 Phase 5C -- the Kokoro engine's uv project installs exactly what v0.8.1 pinned for it.
 
-``scripts/tts/engines/kokoro/pyproject.toml`` and its ``uv.lock`` are what ``shared/kokoro_env.py`` syncs into
+``env/projects/kokoro/pyproject.toml`` and its ``uv.lock`` are what ``shared/kokoro_env.py`` syncs into
 ``.venv-engines/kokoro``. On each supported platform the lock installs the Kokoro part of the v0.8.1 base -- 99 packages
 on Windows x64, 97 on an Apple Silicon Mac -- by name, version, file and SHA-256: torch 2.6.0, numpy 1.26.4,
 transformers 5.2.0 and kokoro 0.9.4 from PyPI, nothing from anywhere else. Until v0.8.2 Phase 6 that was held against
@@ -30,7 +30,7 @@ from shared import engine_env, kokoro_env, spacy_store
 from tts.engines import registry
 
 REPO = Path(__file__).resolve().parents[2]
-PROJECT = REPO / "scripts" / "tts" / "engines" / "kokoro"
+PROJECT = REPO / "env" / "projects" / "kokoro"
 PYPI = "https://pypi.org/simple"
 WINDOWS_X64 = "sys_platform == 'win32' and platform_machine == 'AMD64'"
 MAC_ARM64 = "sys_platform == 'darwin' and platform_machine == 'arm64'"
@@ -122,7 +122,7 @@ def _installed(platform: str, lock: dict | None = None) -> dict:
 
 def test_the_project_is_the_registry_s_and_installs_nothing_of_its_own():
     definition = registry.definition("kokoro")
-    assert definition.project == "scripts/tts/engines/kokoro" and definition.environment == ".venv-engines/kokoro"
+    assert definition.project == "env/projects/kokoro" and definition.environment == ".venv-engines/kokoro"
     assert engine_env.project_dir(REPO, "kokoro") == PROJECT == kokoro_env.project_dir(REPO)
     data = _pyproject()
     assert data["project"]["name"] == "act-kokoro-engine" and data["project"]["requires-python"] == "==3.12.*"

@@ -1893,10 +1893,10 @@ def test_no_engine_dependency_grew_sideways():
     """
     # v0.8.2 Phase 6: the base project and the Kokoro project are what scripts/requirements.txt used to pin.
     root = Path(__file__).resolve().parent.parent.parent
-    engines = root / "scripts" / "tts" / "engines"
+    engines = root / "env" / "projects"
     assert not (engines / "chatterbox").exists(), "v0.9.0 P01-D: the Chatterbox engine project was removed"
     # No second engine, no CUDA pivot, no unpinned source.
-    for path in (root / "pyproject.toml", root / "uv.lock", engines / "kokoro" / "pyproject.toml",
+    for path in (root / "env" / "pyproject.toml", root / "env" / "uv.lock", engines / "kokoro" / "pyproject.toml",
                  engines / "kokoro" / "uv.lock"):
         text = path.read_text(encoding="utf-8").lower()
         for unauthorized in ("+cu", "download.pytorch.org", "--extra-index-url",

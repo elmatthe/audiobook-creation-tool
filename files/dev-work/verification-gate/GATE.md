@@ -174,7 +174,7 @@ source changed. Count results from pytest's own summary or JUnit XML, never from
 - **Development environment (v0.8.2 Phase 4).** The checkout's `.venv` is uv's, built on the managed CPython 3.12.15 in
   `files/runtime-data/uv/python` with the **dev** profile: `python scripts/shared/bootstrap.py --profile dev` records the
   choice (it is never inferred from pytest) and every later sync keeps it. The gate's one pytest pin is the `dev` dependency
-  group of the root `pyproject.toml` (`verify.py` `_pinned_pytest`, the interpreter preflight). Since v0.8.2 Phase 5C the
+  group of the base `env/pyproject.toml` (`verify.py` `_pinned_pytest`, the interpreter preflight). Since v0.8.2 Phase 5C the
   `deps` check holds every uv project (the root and each registered engine's under `scripts/tts/engines/`) to exact pins and
   runs `uv lock --check --offline` through the copy's own uv. Since Phase 6 there is no switch for it: only a tree that
   declares itself a synthetic gate fixture (`helpers/routine_context.py`), which has no uv, reports the check as not run;

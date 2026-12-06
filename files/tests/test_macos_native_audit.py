@@ -21,7 +21,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 #: Every uv lock the app installs from (v0.8.2 Phase 6 retired the macOS hash lock these exceptions were reviewed
 #: against; the same wheels, by file name and SHA-256, are now in the base and engine locks).
-LOCKS = (REPO_ROOT / "uv.lock", *sorted((REPO_ROOT / "scripts" / "tts" / "engines").glob("*/uv.lock")))
+LOCKS = (REPO_ROOT / "env" / "uv.lock", *sorted((REPO_ROOT / "env" / "projects").glob("*/uv.lock")))
 #: Approved in v0.8.x P1A for the Chatterbox stack then in the Mac base; since v0.8.2 Phase 5D (Chatterbox Turbo was
 #: Windows-only, and v0.9.0 P01-D removed it) no lock installs these wheels on a Mac, so their exceptions can match
 #: nothing installed.

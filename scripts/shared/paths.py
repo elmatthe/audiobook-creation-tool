@@ -6,7 +6,7 @@ depends on the current working directory or hardcodes an absolute path.
 Layout (repo root)::
 
     <repo_root>/
-        pyproject.toml, uv.lock   <- the base environment's locked project
+        env/                      <- the dependency projects (``shared.env_paths`` is their one authority)
         scripts/
             shared/paths.py       <- this file
             tts/

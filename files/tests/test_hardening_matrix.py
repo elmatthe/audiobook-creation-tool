@@ -201,14 +201,15 @@ def test_pip_is_one_argv_element_per_token_not_a_command_string(spaced_repo):
     """The failure this prevents is ``["C:/My", "Audio", "Books/...", "-m"]``. v0.8.2 Phase 4: the base environment's
     installer is uv (``uv_runner.sync_command``; the venv's own pip is gone), held to the same rule: every path is
     exactly one argument."""
+    (spaced_repo / "env").mkdir()
     for name in ("pyproject.toml", "uv.lock"):  # the wrapper refuses a project that is not there
-        (spaced_repo / name).write_text("x = 1\n", encoding="utf-8")
+        (spaced_repo / "env" / name).write_text("x = 1\n", encoding="utf-8")
     argv = bootstrap.uv_runner.sync_command(spaced_repo, bootstrap.VENV_DIR, profile="user", offline=True)
 
     assert isinstance(argv, list) and all(isinstance(part, str) for part in argv)
     assert " " in argv[0], "the fixture did not actually produce a spaced path"
     assert argv[0] == str(bootstrap.uv_runner.uv_exe(spaced_repo))
-    assert argv[argv.index("--project") + 1] == str(spaced_repo), f"a spaced path was split into extra tokens: {argv}"
+    assert argv[argv.index("--project") + 1] == str(spaced_repo / "env"), f"a spaced path was split into extra tokens: {argv}"
     assert argv[1] == "sync" and argv.count("--project") == 1
 
 

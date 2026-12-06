@@ -290,7 +290,7 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(ov, "install_depth_problem", lambda *a, **k: "")
     assert ov.venv_dir() == root / ".venv-engines" / "omnivoice"
     make_managed_python(root, monkeypatch)  # the managed CPython uv builds the engine on
-    make_project(root)  # scripts/tts/engines/omnivoice: the engine's uv project
+    make_project(root)  # env/projects/omnivoice: the engine's uv project
     files = {"config.json": b'{"a": 1}', "audio_tokenizer/config.json": b'{"b": 2}'}
     pins = [["omnivoice", "0.2.1"], ["torch", "2.8.0+cu128"], ["huggingface_hub", "1.7.2"]]
     real = json.loads(ov.manifest_path().read_text(encoding="utf-8"))

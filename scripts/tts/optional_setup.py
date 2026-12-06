@@ -97,7 +97,7 @@ BASE_PACKAGES_INSTALLED_BYTES = 196_527_688
 def base_package_figures(platform: Optional[str] = None) -> tuple:
     """``(download, installed)`` Figures of the app's own packages on *platform* (default: this one).
 
-    The download is every artifact the root ``uv.lock`` installs there for the user profile (its ``dev`` group left
+    The download is every artifact the base ``env/uv.lock`` installs there for the user profile (its ``dev`` group left
     out), summed from the sizes the lock states (``engine_env.lock_download_bytes``): what a first setup fetches, at
     most (a copy whose repair cache already holds some of them fetches less). A lock that cannot be read that way, a
     file with no stated size or a platform the lock reader does not know leaves it unknown, never guessed. The
@@ -169,6 +169,14 @@ def kokoro_source() -> str:
     return hf_source(assets.KOKORO_REPO, assets.KOKORO_REVISION)
 
 
+def _uv_lock_source(key: str, identity: dict) -> str:
+    """An engine's locked project as a consent names it: where its lock is and the lock's own hash."""
+    from shared import env_paths
+
+    _manifest, lock = env_paths.project_files_relative(env_paths.engine_project_relative(key))
+    return f"uv-lock:{lock}@sha256:{identity['uv_lock_sha256']}"
+
+
 def kokoro_engine_source() -> Optional[str]:
     """The Kokoro environment: the engine's uv lock (v0.8.2 Phase 5C: what uv installs, every artifact by its SHA-256,
     both platforms), by the hash of the lock itself (line endings normalised, ``shared.engine_env.lock_identity``)."""
@@ -177,7 +185,7 @@ def kokoro_engine_source() -> Optional[str]:
     identity = engine_env.lock_identity(runtime_support.repo_root(), kokoro_env.KEY)
     if not identity:
         return None
-    return f"uv-lock:scripts/tts/engines/kokoro/uv.lock@sha256:{identity['uv_lock_sha256']}"
+    return _uv_lock_source(kokoro_env.KEY, identity)
 
 
 def omnivoice_engine_source() -> Optional[str]:
@@ -187,7 +195,7 @@ def omnivoice_engine_source() -> Optional[str]:
     identity = ov.lock_identity()
     if not identity:
         return None
-    return f"uv-lock:scripts/tts/engines/omnivoice/uv.lock@sha256:{identity['uv_lock_sha256']}"
+    return _uv_lock_source(ov.ENGINE_KEY, identity)
 
 
 def omnivoice_model_source() -> str:

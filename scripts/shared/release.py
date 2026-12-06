@@ -95,6 +95,7 @@ from version import VERSION  # noqa: E402
 # own dependency project, so neither list is kept here as a copy.
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(1, str(SCRIPTS_DIR))
+from shared import env_paths  # noqa: E402
 from tts.engines import registry as _engines  # noqa: E402
 
 # v0.8.1: one shared source again, so the ordinary build makes both archives.
@@ -108,13 +109,15 @@ ENTRY_FILES = {
 
 # Root files shipped in both archives, in the order they are written, each the committed blob byte for byte.
 # ``config.toml`` is never generated or edited; ``LICENSE`` is the complete GNU GPL v3 text (the project inherits
-# GPL-3.0 from epub2tts-edge, and a distributed copy carries the licence itself); ``pyproject.toml`` and ``uv.lock``
-# (v0.8.2 Phase 4) are the base environment's project and lock, without which a copy cannot build its environment.
-ROOT_FILES = ("README.md", "config.toml", "LICENSE", "pyproject.toml", "uv.lock")
-# v0.8.2 Phase 5A (transitional rule 8): each engine that installs into its own ``.venv-engines/<engine>`` through uv
-# ships its project and lock with the ``scripts/`` tree; a commit without any of them is refused.
-ENGINE_PROJECT_FILES = tuple(f"{project}/{name}" for project in _engines.TABLES.engine_projects.values()
-                             for name in ("pyproject.toml", "uv.lock"))
+# GPL-3.0 from epub2tts-edge, and a distributed copy carries the licence itself).
+ROOT_FILES = ("README.md", "config.toml", "LICENSE")
+# The dependency projects, by exact name (``env/`` is never walked; v0.9.0 P03-A): the base environment's project and
+# lock, and (v0.8.2 Phase 5A, transitional rule 8) those of each engine that installs into its own
+# ``.venv-engines/<engine>``. Without them a copy cannot build its environments, so a commit missing any is refused.
+BASE_PROJECT_FILES = env_paths.BASE_PROJECT_FILES
+ENGINE_PROJECT_FILES = tuple(name for project in _engines.TABLES.engine_projects.values()
+                             for name in env_paths.project_files_relative(project))
+PROJECT_FILES = (*BASE_PROJECT_FILES, *ENGINE_PROJECT_FILES)
 
 # CLOSED ALLOWLIST: never walk files/ or the reference directory. v0.8.0 (owner decision 2026-11-13): each cloned
 # engine's own six recordings, by exact name, in its own folder (Qwen3-TTS's six were removed in v0.9.0 P01-C and
@@ -270,7 +273,7 @@ def _read_blobs(repo_root: Path, oids) -> dict[str, bytes]:
 
 def uncommitted_changes(repo_root: Path) -> list[str]:
     """Packaged paths whose working tree or index differs from HEAD (untracked files are never packaged)."""
-    scope = [PACKAGED_TREE, ATTRIBUTES_FILE, *ROOT_FILES, *ENTRY_FILES.values(), *REFERENCE_ASSETS]
+    scope = [PACKAGED_TREE, ATTRIBUTES_FILE, *ROOT_FILES, *PROJECT_FILES, *ENTRY_FILES.values(), *REFERENCE_ASSETS]
     status = _git(repo_root, "status", "--porcelain=v1", "-z", "--untracked-files=no", "--", *scope)
     return [entry[3:].decode("utf-8", "replace") for entry in status.split(b"\0") if len(entry) > 3]
 
@@ -379,8 +382,9 @@ class Selection:
 def select(repo_root: Path, commit: str, os_names=None) -> Selection:
     """Every member of each archive, read from *commit*, checked before anything is written."""
     os_names = list(os_names or RELEASE_OS_NAMES)
-    named = [*ROOT_FILES, *(ENTRY_FILES[n] for n in os_names), *REFERENCE_ASSETS, VERSION_FILE, ATTRIBUTES_FILE]
-    entries = _tree_entries(repo_root, commit, [*named, PACKAGED_TREE])
+    named = [*ROOT_FILES, *BASE_PROJECT_FILES, *(ENTRY_FILES[n] for n in os_names), *REFERENCE_ASSETS, VERSION_FILE,
+             ATTRIBUTES_FILE]
+    entries = _tree_entries(repo_root, commit, [*named, *ENGINE_PROJECT_FILES, PACKAGED_TREE])
     by_name = {}
     for mode, kind, oid, name in entries:
         if kind != "blob":
@@ -401,7 +405,7 @@ def select(repo_root: Path, commit: str, os_names=None) -> Selection:
         if name not in by_name:
             raise ReleaseError(f"Required engine project file missing from commit {commit[:12]}: {name}")
 
-    blobs = _read_blobs(repo_root, [by_name[n][1] for n in [*named, *scripts]])
+    blobs = _read_blobs(repo_root, [by_name[n][1] for n in [*named, *ENGINE_PROJECT_FILES, *scripts]])
     attributes = blobs[by_name[ATTRIBUTES_FILE][1]].decode("utf-8", "replace").splitlines()
     for line in CRLF_ATTRIBUTE_LINES:
         if line not in (a.strip() for a in attributes):
@@ -412,7 +416,7 @@ def select(repo_root: Path, commit: str, os_names=None) -> Selection:
     members: dict[str, list[Member]] = {}
     for os_name in os_names:
         launcher = ENTRY_FILES[os_name]
-        order = [*ROOT_FILES, launcher, *REFERENCE_ASSETS, *scripts]
+        order = [*ROOT_FILES, *PROJECT_FILES, launcher, *REFERENCE_ASSETS, *scripts]
         chosen = []
         files: dict[str, str] = {}
         folders: dict[str, str] = {}

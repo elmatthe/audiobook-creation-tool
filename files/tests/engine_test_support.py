@@ -49,8 +49,8 @@ ENGINE_LOCK = b'version = 1\nrevision = 5\nrequires-python = "==3.12.*"\n'
 
 
 def make_engine_project(root: Path, key: str) -> Path:
-    """``scripts/tts/engines/<key>`` with a tiny ``pyproject.toml`` and ``uv.lock`` (bytes: LF on every platform)."""
-    project = root / "scripts" / "tts" / "engines" / key
+    """``env/projects/<key>`` with a tiny ``pyproject.toml`` and ``uv.lock`` (bytes: LF on every platform)."""
+    project = root / "env" / "projects" / key
     project.mkdir(parents=True, exist_ok=True)
     (project / "pyproject.toml").write_bytes(engine_pyproject(key))
     (project / "uv.lock").write_bytes(ENGINE_LOCK)

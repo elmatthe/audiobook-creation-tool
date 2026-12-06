@@ -1838,8 +1838,8 @@ def test_the_committed_configuration_and_requirements_are_unchanged_in_shape():
         assert key in text
     import tomllib
 
-    # v0.8.2 Phase 6: the base environment's pins are the root project's (scripts/requirements.txt was retired).
-    project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    # v0.8.2 Phase 6: the base environment's pins are the base project's (env/) (scripts/requirements.txt was retired).
+    project = tomllib.loads((REPO_ROOT / "env" / "pyproject.toml").read_text(encoding="utf-8"))
     specs = list(project["project"]["dependencies"]) + list(project["dependency-groups"]["dev"])
     assert specs
     for spec in specs:

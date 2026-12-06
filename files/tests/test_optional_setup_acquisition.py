@@ -727,12 +727,12 @@ def test_the_real_pins_are_the_approved_ones():
     # consented wheel, installed into the Kokoro environment after each sync)
     import tomllib
 
-    engines = REPO / "scripts" / "tts" / "engines"
-    for project in (REPO / "pyproject.toml", *engines.glob("*/pyproject.toml")):
+    engines = REPO / "env" / "projects"
+    for project in (REPO / "env" / "pyproject.toml", *engines.glob("*/pyproject.toml")):
         data = tomllib.loads(project.read_text(encoding="utf-8"))
         specs = [*data["project"]["dependencies"], *data.get("tool", {}).get("uv", {}).get("constraint-dependencies", [])]
         assert not [s for s in specs if s.lower().replace("_", "-").startswith("en-core-web-sm")], project
-    for lock in (REPO / "uv.lock", *engines.glob("*/uv.lock")):
+    for lock in (REPO / "env" / "uv.lock", *engines.glob("*/uv.lock")):
         names = {p["name"].lower().replace("_", "-") for p in tomllib.loads(lock.read_text(encoding="utf-8"))["package"]}
         assert "en-core-web-sm" not in names, lock
 

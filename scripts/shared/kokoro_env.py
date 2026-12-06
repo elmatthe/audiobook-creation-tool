@@ -2,7 +2,7 @@
 
 Kokoro's packages (kokoro 0.9.4, torch 2.6.0, numpy 1.26.4, transformers 5.2.0, spaCy 3.8.16 and the rest: 99 on
 Windows, 97 on an Apple Silicon Mac) moved out of the app's ``.venv`` into an environment of their own, built by uv from
-``scripts/tts/engines/kokoro/pyproject.toml`` + ``uv.lock`` (an exact parity translation of the qualified v0.8.1 pins,
+``env/projects/kokoro/pyproject.toml`` + ``uv.lock`` (an exact parity translation of the qualified v0.8.1 pins,
 approved A3). The voice worker (``tts.local_engine_worker``) runs in it on every platform; the app itself never imports
 Kokoro.
 
@@ -35,7 +35,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
-from shared import engine_env, spacy_store, uv_runner, venv_integrity
+from shared import engine_env, env_paths, spacy_store, uv_runner, venv_integrity
 
 KEY = "kokoro"
 
@@ -139,7 +139,7 @@ def package_version(root, distribution: str) -> Optional[str]:
 
 def uv_problem(root) -> str:
     """Why uv cannot build the environment in this copy now, or ``""``."""
-    for name in ("pyproject.toml", "uv.lock"):
+    for name in env_paths.PROJECT_FILES:
         if not (project_dir(root) / name).is_file():
             return "the Kokoro engine's package lock is missing from this copy of the app; reinstall the app"
     if (uv_runner.uv_problem(root) or not uv_runner.managed_python(root).is_file()
