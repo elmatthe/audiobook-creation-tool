@@ -18,7 +18,7 @@ Nothing is rewritten. Since DOC-1 (v0.8.2 Phase 2, 2026-11-27) this file keeps t
 down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentation-history/changelog/Changelog-v0.6.7-to-v0.7.3.md) and
 [v0.1.0 to v0.6.6](../files/documentation-history/changelog/Changelog-v0.1.0-to-v0.6.6.md). Find a section with its heading text.
 
-- `[Unreleased]` — v0.9.0 work in progress on branch `0.9.0` (from P01-C, 2026-12-03; P01-D, P01-E and P02-A 2026-12-04; to P03-B 2026-12-06; not released).
+- `[Unreleased]` — v0.9.0 work in progress on branch `0.9.0` (from P01-C, 2026-12-03; P01-D, P01-E and P02-A 2026-12-04; to P03-C 2026-12-06; not released).
 - `[0.8.2]` — published 2026-12-02 (UTC), Windows and macOS; tag `v0.8.2` at `7f7ffc9` (archives built from `2aadeaa`).
 - `[0.8.1]` — published 2026-11-21 (UTC), Windows and macOS; shipped on a maintainer exception.
 - `[0.8.0+macos.1]` — macOS-only revision; never tagged separately, it shipped inside 0.8.1 (its heading still reads as a candidate, as written then).
@@ -30,6 +30,22 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 - The file ends with early planning residue (`Decisions (Phase 0)`, `Open Questions`, `Session Log`); treat it as history.
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
+
+**P03-C generated environments into `env/` (2026-12-06).** Decisions: 2026-12-06 "v0.9.0 P03-C".
+
+**Changed**
+- The app's Python environments now belong in its `env` folder: `env/.venv` (the app's own packages) and
+  `env/.venv-engines/kokoro` and `env/.venv-engines/omnivoice` (the voice engines), with a repair's temporary folders beside
+  `env/.venv`. Nothing is moved: this version is installed fresh, and the environments an earlier version made at the top
+  of its folder are not used, repaired or removed by it.
+- Windows folder-length limits are four characters shorter while they are re-measured for the new places (83 characters
+  without long paths, 119 with; OmniVoice 79 and 115). A copy extracted twice into Downloads may now need Windows long paths,
+  which the first-run window offers.
+
+**Security**
+- Setup, repair and Clear Downloaded Data refuse an `env` folder reached through a link before they make, use or remove
+  anything; Clear Downloaded Data removes exactly `env/.venv` and never `env` itself, its projects, tools, caches or the
+  engines' environments.
 
 **P03-B stage-0 tooling and launcher consolidation (2026-12-06).** Decisions: 2026-12-06 "v0.9.0 P03-B".
 

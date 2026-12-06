@@ -6,8 +6,37 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
-- **v0.9.0 P03-B-R1 (macOS stage-0 export correction) DONE — 2026-12-06, Claude Code on HOME-PC, branch `0.9.0`. STOP:
-  awaits independent review; P03-B is not yet accepted; P03-C and P03-D do not start before it.** The independent review
+- **v0.9.0 P03-C (generated environments into `env/`) DONE — 2026-12-06, Claude Code on HOME-PC, branch `0.9.0`. STOP:
+  awaits independent review; P03-D does not start before it.** Recorded from the assignment: P03-B-R1 PASS / ACCEPTED
+  (P03-B-F01 resolved); P03-B QUALIFIED PASS / ACCEPTED; P03-A accepted; accepted P03 progress 50%; overall accepted
+  milestone progress 30%; the P03-B focused gate keeps its FAIL; native macOS acceptance owed at P03-D. Start `185c5e6`;
+  one code-and-tests commit plus a documents commit. Plan §16.35 (outcome), §16.36 (next); Decisions 2026-12-06 "v0.9.0
+  P03-C".
+  - **Places (path authority only; nothing moved on disk):** `env/.venv`, `env/.venv-engines/{kokoro,omnivoice}`, the base
+    repair's `env/.venv.candidate-<token>`, `env/.venv.replaced`, `env/.venv.discarded`, all from `env_paths.py`. The
+    top-level `.venv`/`.venv-engines` and their transaction folders are earlier versions': never targets, recovered,
+    cleaned, adopted or migrated. Tooling places and pins unchanged.
+  - **Ownership:** records unchanged and not rewritten; a pre-P03-C base record (root `<app>`) reads as a moved
+    installation's, an engine record naming `.venv-engines/<engine>` as a moved engine's (never evidence, never removed).
+    HOME-PC's canonical checkout has no such records. Fixed before commit: the lease, identity anchor and link check now
+    sit at the app folder (under `env/` they would have moved the shared locks); a linked `env` is refused before anything
+    is reserved.
+  - **Cleanup:** the environment item is exactly `env/.venv`; `env`, its projects, tooling, caches and engine environments
+    are protected; catalogue unchanged.
+  - **Path depth (PROVISIONAL, not measured):** base 176/140, OmniVoice 180/144; folder limits 83/119 and 79/115. A copy
+    extracted twice into Downloads (86 characters) now needs long paths. P03-D must re-measure.
+  - **Verification:** new `test_env_environments.py` (76); whole tree except `test_omnivoice_synth.py` 15,169 passed, 628
+    skipped, 17 failed (16 refused by the owner's running OmniVoice guard, 197 passed in isolation with a private guard
+    name; 1 pre-existing, below), 2 errors (`test_root_lifetime.py`, refused outside a full gate); meta 855 passed;
+    11 mutants caught with a control; collection 15,917; inventory 0 problems (269); manifests and locks byte-identical.
+    Full, focused and quick gates, native macOS, installs and synthesis NOT RUN (reasons in §16.35).
+  - **Open (new):** `test_plan6_boundaries.py::test_the_packager_walks_exactly_one_tree_and_it_is_not_files` has failed
+    since P03-A (`43a2a4e` added `*ENGINE_PROJECT_FILES` to the packager's listing; the pin was not updated) -- Minor,
+    flagged, not changed. Carried to P03-D: fresh install at `env/` with consent, depth re-measurement and README, native
+    macOS (`.command`, the chain check on `env/.venv/bin`, stage 0), plus every P03-A/P03-B item.
+  - **Next action:** STOP for review (plan §16.36).
+- **v0.9.0 P03-B-R1 (macOS stage-0 export correction) DONE — 2026-12-06, Claude Code on HOME-PC, branch `0.9.0`.
+  Reviewed: PASS / ACCEPTED; P03-B QUALIFIED PASS / ACCEPTED (independent review, recorded by P03-C).** The independent review
   of P03-B returned FAIL / HOLD on P03-B-F01 (HIGH): `bootstrap_host_macos.sh` exported
   `UV_CACHE_DIR="$UV_CACHE"UV_PYTHON_INSTALL_DIR="$PY_INSTALL"` with no space, one word in bash, so the cache value was
   malformed and `UV_PYTHON_INSTALL_DIR` was never set (stage 0 unsets inherited `UV_*`). `bash -n` accepts it and two

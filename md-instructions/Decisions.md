@@ -11,7 +11,8 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
-- 2026-12-06 — v0.9.0 P03-B managed tooling in `env/`: the pinned uv `env/uv` (scratch `t`, confined `home`), the managed CPython `env/python`, uv's package cache `env/cache/uv` and the verified interpreter archive `env/cache/mirror` beside it, never inside it; stage 0 and both launchers refuse a link at each before anything is written or run; the developer passthrough checks its target (supersedes the `files/runtime-data/uv`, `uvc` places, including the Windows launcher path in the P02-B-R2 entry). Reviewed FAIL / HOLD on a macOS export defect, corrected by P03-B-R1 (decision unchanged).
+- 2026-12-06 — v0.9.0 P03-C generated environments in `env/`: `env/.venv`, `env/.venv-engines/<engine>` and the base repair's transaction folders, named by `env_paths.py` alone; a path change, not a migration (earlier top-level places are never targets, recovered or cleaned); records keep their form, a pre-P03-C one reads as a moved installation's; the lease and link checks stay at the app folder; Clear Downloaded Data removes exactly `env/.venv`; depth constants +4, provisional until P03-D (supersedes the top-level `.venv`/`.venv-engines` places).
+- 2026-12-06 — v0.9.0 P03-B managed tooling in `env/`: the pinned uv `env/uv` (scratch `t`, confined `home`), the managed CPython `env/python`, uv's package cache `env/cache/uv` and the verified interpreter archive `env/cache/mirror` beside it, never inside it; stage 0 and both launchers refuse a link at each before anything is written or run; the developer passthrough checks its target (supersedes the `files/runtime-data/uv`, `uvc` places, including the Windows launcher path in the P02-B-R2 entry). Reviewed FAIL / HOLD on a macOS export defect, corrected by P03-B-R1 (decision unchanged); accepted: P03-B QUALIFIED PASS, P03-B-R1 PASS (recorded by P03-C).
 - 2026-12-06 — v0.9.0 P03-A environment path authority: `scripts/shared/env_paths.py` (standard library only) is the one place that names the dependency projects (`env/`, `env/projects/<engine>/`), the generated environments and the managed tooling; the six manifests and locks moved byte for byte; every uv call names its project and its environment, and an environment is accepted only with its own project (supersedes the root `pyproject.toml`/`uv.lock` and `scripts/tts/engines/<engine>/` places).
 - 2026-12-05 — v0.9.0 P02-D installation phase closeout: a refused engine folder's message stays short enough for the smallest window; no gate mode runs the real-engine tests; the missing e12e evidence is neither recreated nor excused.
 - 2026-12-05 — v0.9.0 P02-C unknown engine folders: preserved and refused; an engine environment is this copy's only when its ownership record names that very folder (supersedes setting aside and adoption at an engine's place).
@@ -145,6 +146,34 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-06 — v0.9.0 P03-C generated environments in `env/`: the base and engine environments and the base repair's transaction folders move into `env/` by path authority alone; earlier places are never used; depth constants provisional
+
+**Decision (scope owner-authorized in the P03-C assignment; implementation by Claude Code).** (1) `env_paths.py` names the
+base environment `env/.venv` and the engine environments `env/.venv-engines/<engine>`; the base repair's transaction
+folders follow it (`env/.venv.candidate-<token>`, `env/.venv.replaced`, `env/.venv.discarded`). Every consumer reads them
+there; the module stays standard library only and computes paths only. (2) This is a relocation of the path authority,
+not a migration: nothing is moved, adopted, rebuilt or deleted, and the top-level `.venv`, `.venv-engines` and their
+transaction folders are earlier versions' places, never targets, never recovered or cleaned. A fresh install at P03-D
+builds the new places. (3) Ownership records keep their place and form. The base record's `root` stays the folder the
+environment stands in (now `<app>/env`), so a record from before P03-C reads as a moved installation's and is never
+evidence; an engine record naming the earlier place reads as a moved engine's. No record is rewritten or fabricated.
+(4) The shared install and repair lease, the identity anchor and the link check are anchored at the app folder, never at
+`env`; `env` reached through a link is refused before anything is reserved, recorded or run. (5) Clear Downloaded Data's
+environment item is exactly `env/.venv`; `env` itself, its projects, the managed tools, the caches and the engine
+environments are protected and can never become a target. (6) The Windows depth constants carry exactly the four
+characters of `env\` (base 176/140, OmniVoice 180/144), marked provisional; P03-D re-measures a fresh install and replaces
+them. (7) Each generated place under `env/` is ignored by its own rule; `env/` itself is not.
+
+**Why.** One folder for every generated part of the app's Python, as the v0.9.0 plan directs, with the fresh-install policy
+(D-90-2) instead of a migration, and without letting a link, an earlier version's folder or a record from before the move
+become a target.
+
+**Consequences.** A copy extracted twice into Downloads (86 characters) now needs Windows long paths until P03-D's
+measurement says otherwise. The canonical HOME-PC checkout has no environment at the new places until P03-D rebuilds it
+with consent; its historical folders stay for D-90-3. The P03-B entry above is now accepted (QUALIFIED PASS; P03-B-R1
+PASS), recorded here because entries are append-only. Outcome: plan §16.35. Signed: Claude Code (agent-run, not
+independently reviewed).
 
 ## 2026-12-06 — v0.9.0 P03-B managed tooling in `env/`: uv, the managed Python, the package cache and the archive mirror; the mirror beside the cache, never inside it
 

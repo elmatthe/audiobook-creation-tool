@@ -533,6 +533,9 @@ very folder. A moved or copied app folder is refused, not repaired. P03 carries 
    *P03-B part (16.31): the deepest file of a real stage-0 `env\python` install is 145 characters below the app folder
    (164 at the old place); the cache prefix is 10 characters shorter (arithmetic). The environments' constants are
    unchanged because the environments did not move; their re-measurement and README stay with P03-C/P03-D.*
+   *P03-C (16.35): the environments' constants carry exactly the four characters of `env\` (base 176/140, OmniVoice
+   180/144; folder limits 83/119 and 79/115), provisional: no fresh install exists at the new places, so P03-D measures and
+   replaces them. README updated with a provisional note.*
 4. **Stage-0 result file.** Windows writes a root-relative interpreter path, macOS an absolute one; both move to
    `env/python/…`. Keep `files/temp/bootstrap/selected-python.txt` (ignored scratch) unless P03 finds a reason to move it.
    *Answered by P03-B (16.31): kept there. Windows writes `env\python\cpython-3.12.15-windows-x86_64-none\python.exe`,
@@ -542,6 +545,8 @@ very folder. A moved or copied app folder is refused, not repaired. P03 carries 
    and the managed path; it must follow, or the setup worker refuses to run on a Mac.
    *P03-B (16.31): the managed path follows through `app_python.managed` (now `env/python/<key>/bin/python3.12`) with no
    code change; `.venv/bin` comes from `env_paths.base_env` and moves in P03-C. Native macOS confirmation at P03-D.*
+   *P03-C (16.35): it follows `env_paths.base_env` to `env/.venv/bin` with no change to the chain check; proved here only by
+   path tests (the POSIX chain tests skip on Windows); native macOS at P03-D.*
 6. **The owner's canonical checkout transition.** It holds a 14 GB v0.8.1-era `.venv` (with nested Qwen3/OmniVoice),
    `.venv-engines/{chatterbox,kokoro}` (4.1 GB), `files/runtime-data/uv` (229 MB), `uvc` (2.2 GB) and 11 GB of models
    (including `qwen3-tts`). v0.9.0 builds fresh environments in `env/`; the old folders are no longer used. Deleting them,
@@ -741,9 +746,12 @@ inventory, E this plan and the permanent documents.
   **Done 2026-12-06 (16.29); reviewed: QUALIFIED PASS / ACCEPTED.**
 - **P03-B Stage 0 and launchers**: `env/uv`, `env/python`, `env/cache` in `.ps1`, `.cmd`, `.sh`, `.bat`, `.command`;
   pins still held equal by their tests. **Done 2026-12-06 (16.31; the package cache `env/cache/uv` and the mirror
-  `env/cache/mirror` are siblings); awaits review.**
+  `env/cache/mirror` are siblings); reviewed FAIL / HOLD on P03-B-F01, corrected by P03-B-R1 (16.33); P03-B-R1 PASS /
+  ACCEPTED, P03-B QUALIFIED PASS / ACCEPTED (recorded by P03-C).**
 - **P03-C Environments**: `env/.venv`, `env/.venv-engines/{kokoro,omnivoice}`, `check_target`, repair transaction folders
   under `env/`, the macOS interpreter-chain check, long-path constants re-measured, per-component `.gitignore`.
+  **Done 2026-12-06 (16.35): a path-authority change only, nothing moved on disk; the long-path constants are provisional
+  (+4) until P03-D measures; awaits review.**
 - **P03-D Acceptance**: fresh first run, independent installs and repairs, offline launch (section 9.3), Windows then
   HOME-MacOS. Owner consents to the download sizes; the extracted copy goes in one bounded ignored location and is removed
   afterwards. The canonical checkout is rebuilt in `env/`; old folders left for D-90-3.
@@ -897,7 +905,7 @@ baseline (`files/dev-work/v0.9.0-baseline/`) on the same machine and the same wo
 | R1 | Deleting Qwen3 modules breaks OmniVoice/Kokoro (shared code) | P01-B extraction first, with the split tests green before any deletion |
 | R2 | Import-root changes break workers that run under `-I` in engine environments, or bootstrap before the venv exists | P04-A contract proved first on a real Kokoro worker and a pre-venv bootstrap; string module names changed in the same commit as the moves |
 | R3 | OmniVoice cannot start under Windows Smart App Control (torch 2.8.0's unsigned `torch\lib\shm.dll`, WinError 4551, HOME-PC 2026-12-02) | P08-A bounded investigation. Lead: on the same machine and day Qwen3's torch 2.10.0+cu128 and Kokoro's torch 2.6.0 environments ran under SAC enforce, so a different torch build may pass SAC's reputation check. Any torch change needs OmniVoice compatibility evidence and a justified relock; never disable SAC or weaken security; if no trusted solution exists, keep and document the limitation |
-| R4 | Path depth grows by 4 characters under `env\` and breaks deep installs | Re-measure constants (P03-C); README limits updated; the long-path offer unchanged |
+| R4 | Path depth grows by 4 characters under `env\` and breaks deep installs | Re-measure constants (P03-C); README limits updated; the long-path offer unchanged. *P03-C: constants raised by exactly 4 (provisional); a folder extracted twice into Downloads (86 characters) now needs long paths; P03-D measures a fresh install* |
 | R5 | The running owner app is disturbed by file moves | Running-application rule (section 3) |
 | R6 | Layout tests calibrated against the Qwen3 disclosure (ACT72-058) fail after removal | P01-E re-measures the TTS panel at 920x600 and 1024x800 on both themes; a UI that fits is the criterion, not the old numbers |
 | R7 | Mass import rewrite hides a behaviour change | Mechanical commits only, scripted, reviewed by diff statistics; tests unchanged in that commit except paths |
@@ -2518,7 +2526,111 @@ settings, outputs, the Reverend Insanity dataset, the owner's deletions, untrack
 **Carried.** All of 16.31's carried items. Native macOS stage-0 and `.command` acceptance remains owed at P03-D; this
 correction is proved on Windows by bash itself and by text, not on a Mac.
 
-### 16.34 Next action — STOP for review
+### 16.34 Next action — STOP for review (reviewed: P03-B-R1 PASS / ACCEPTED, P03-B QUALIFIED PASS / ACCEPTED; P03-C assigned and done, 16.35)
 
 STOP for the planning/review agent's independent review of P03-B-R1. P03-B is not marked accepted here. P03-C and P03-D are
 not started; P03-C can begin once P03-B is independently accepted.
+
+### 16.35 P03-C outcome — generated environments into `env/` (DONE 2026-12-06, HOME-PC, Claude Code)
+
+Recorded from the P03-C assignment (2026-12-06): P03-B-R1 **PASS / ACCEPTED** (P03-B-F01 resolved); P03-B **QUALIFIED
+PASS / ACCEPTED**; P03-A accepted; accepted P03 progress 50%; overall accepted milestone progress 30%. The P03-B focused
+gate `2026-12-06_123357_focused_a11a` keeps its **FAIL** verdict; reported local test execution remains agent-reported;
+native macOS acceptance is owed at P03-D. P03-C authorized; P03-D not authorized.
+
+Start `185c5e6`. One code-and-tests commit plus a documents commit, pushed to `origin/0.9.0`.
+
+**Places (path authority only: nothing was moved, adopted, rebuilt or deleted on disk).** `env_paths.BASE_ENV` is
+`env/.venv` and `env_paths.ENGINE_ENVS` `env/.venv-engines` (Kokoro and OmniVoice below it); the base repair's transaction
+folders follow the environment (`env/.venv.candidate-<token>`, `env/.venv.replaced`, `env/.venv.discarded`). Bootstrap,
+`uv_runner.check_target`, `engine_env`, `kokoro_env`, the registry, the OmniVoice runtime and setup, maintenance, optional
+setup, cleanup and preferences read them from `env_paths` (still standard library only, paths only; no generic framework).
+The top-level `.venv`, `.venv-engines` and their transaction folders are no longer valid targets and are never recovered,
+cleaned, adopted or migrated. The tooling layout (`env/python`, `env/uv`, `env/uv/t`, `env/uv/home`, `env/cache/uv`,
+`env/cache/mirror`) and every pin are unchanged.
+
+**Ownership and recovery.** The records stay where they are (`files/runtime-data/base-environment.json`,
+`files/runtime-data/<engine>/environment.json`) and nothing rewrites them. The base record's `root` is still the folder the
+environment stands in, now `<app>/env`, so a record written before P03-C (root `<app>`) reads as a moved installation's:
+never evidence, recovery acts on nothing, and only this copy's own new environment replaces it (the existing moved-copy
+contract). An engine record names the registry place, so one naming `.venv-engines/<engine>` is a moved engine's: refused
+and never removed. The canonical HOME-PC checkout has none of these records. *Found by design analysis and fixed before
+commit:* the engine lease, the identity anchor and the link check were anchored at the environment's parent folder; under
+`env/` that would have moved the locks every install, repair and OmniVoice user of the copy shares to
+`env/files/runtime-data/locks`. They are anchored at the app folder; `env` reached through a link makes
+`directory_identity` answer nothing and stops `create` before it reserves anything (new message).
+
+**Cleanup.** Clear Downloaded Data's environment item targets exactly `env/.venv`. `env` itself, `env/pyproject.toml`,
+`env/uv.lock`, `env/projects`, `env/python`, `env/uv`, `env/cache` and `env/.venv-engines` are protected
+(`maintenance.PROTECTED_RELATIVE`); the catalogue stays the closed four items; Remove Earlier-Version Files stays retired.
+
+**Launchers.** The `.bat` goes to first-run setup unless `env\.venv\Scripts\python.exe` exists; the `.command` looks for
+`env/.venv/bin/python`. Native BAT copies: only an earlier top-level `.venv` → first-run setup; `env\.venv` → this copy's
+check and repair route; `env` reached through a junction → refused.
+
+**Windows path depth: provisional, not measured.** The constants carry exactly the four characters of `env\`: base
+`DEEPEST_FILE_CHARS` 176 (was 172) and `DEEPEST_NATIVE_LIBRARY_CHARS` 140 (136); OmniVoice 180/144 (176/140), in
+`bootstrap`, `long_paths` and `omnivoice_runtime`; folder limits base 83/119 (87/123) and OmniVoice 79/115 (83/119); UTF-16
+counting unchanged. A read-only cross-check of the historical environments already on HOME-PC, with `env\` prefixed: Kokoro
+170/139, OmniVoice (its earlier nested place has the same length) 173/140, the base repair's transaction folders at most
+170: all within. Consequence: a copy extracted twice into Downloads
+(`C:\Users\JohnSmith\Downloads\AudiobookTool-Windows-v0.7.0\AudiobookTool-Windows-v0.7.0`, 86 characters) now needs
+Windows long paths, which the first-run window offers. README's table carries the new limits with a provisional note.
+**P03-D must re-measure on a fresh install at the new places and replace these numbers.**
+
+**Developer paths and guards.** `.gitignore` adds `/env/.venv/`, `/env/.venv-engines/`, `/env/.venv.candidate-*/`,
+`/env/.venv.replaced*/` and `/env/.venv.discarded*/` (never `env/` itself; the top-level rules stay for earlier folders).
+The test session guard watches `env`, the base environment's marker, stamp, receipt and proofs and the engines' markers and
+receipts at their `env/` places, and `env/python` (excusing only the managed interpreter's own standard-library bytecode
+below `Lib`, by its own cache tag); `env` is a production write root. A new autouse guard fails any test that takes the
+real checkout's environment lease (it found fixtures that pointed only `VENV_DIR` at a temporary folder). The release
+allowlist is unchanged and closed. Gate helpers and journeys follow the new places; nothing of D-90-1 retired.
+
+**Verification (HOME-PC, Windows; agent-reported).**
+- New `files/tests/test_env_environments.py` (76 tests): the path contract, both launchers (static, and the real `.bat`
+  natively), project pairing, earlier, nearby and linked places refused, create, record, recovery and full replacement
+  under `env`, earlier base and engine records, the lease anchor, cleanup targets and one real removal, ignore rules, the
+  session guard and the bytecode excusal. 31 existing test modules, `conftest.py` and one helper updated (places,
+  fixtures, boundary tables shifted by four); no assertion weakened, no skip rule or exemption added.
+- The whole test tree on the working tree except `test_omnivoice_synth.py`: 15,169 passed, 628 skipped, 17 failed, 2 errors
+  (70 min). The 16 OmniVoice cases of `test_tts_final_tail.py` were refused by the machine-wide OmniVoice guard the owner's
+  running v0.8.2 conversion holds; isolated rerun of that module and `test_omnivoice_synth.py` with a private guard name:
+  197 passed, 7 skipped. `test_root_lifetime.py` (2 errors) is refused by design outside a full gate. The 17th failure is
+  pre-existing (below). After the last edits: the coverage meta-modules, suite isolation and the new module, 855 passed,
+  1 skipped.
+- Mutation check with a control (control 261 passed): 11 mutants, all caught -- the base and the engines back at the top,
+  identity and `create` ignoring a linked `env`, the lease anchored under `env`, the cleanup protections removed, the old
+  place in the `.bat` and the `.command`, the candidate ignore rule removed, OmniVoice's depth reverted, and the bytecode
+  excusal widened to the whole interpreter. That last one survived at first and exposed a missing case (cached bytecode
+  outside `Lib`), now added. Every file restored byte for byte (SHA-256).
+- Collection 15,917 (15,834 + 83). `inventory.py check`: 0 problems, 269 features; 25 parametrized coverage ids renamed to
+  their exact new ids; five features list the new module.
+- The six manifests and locks are byte-identical to `185c5e6`; pins unchanged; `AGENTS.md` unchanged.
+- Not run: the full gate (not assigned); a focused gate (it would fail again on the one unexpected skip P03-B's did, the
+  real stage-0 Tk test, which needs this checkout's own `env/` tooling, absent until P03-D); the quick gate (`deps` needs
+  `env/uv`); native macOS; real installs, downloads or synthesis; performance.
+- Isolation note: before the lease guard existed, two early runs of the in-progress suite may have taken and released the
+  real checkout's lock files in `files/runtime-data/locks`. Nothing else was written there, and the owner's v0.8.2 app is a
+  separate folder.
+
+**Pre-existing defect found, not fixed (out of scope; Minor).** `test_plan6_boundaries.py::test_the_packager_walks_exactly_one_tree_and_it_is_not_files`
+pins the packager's one listing as `_tree_entries(repo_root, commit, [*named, PACKAGED_TREE])`; P03-A (`43a2a4e`) added
+`*ENGINE_PROJECT_FILES` to that call, so the test has failed since then and would fail the next full gate. The packaging
+itself is correct (the six files are shipped and tested); only the pin is stale.
+
+**Owner resources.** The running v0.8.2 app and its processes were never stopped or inspected and its OmniVoice guard was
+not touched. Not moved, adopted, recreated, deleted or modified: the top-level `.venv` and `.venv-engines`, the nested and
+retired Qwen3 and Chatterbox environments, the historical managed Python and uv, caches, settings, logs, runtime records,
+models, outputs, the Reverend Insanity reference dataset, transaction folders, `files/run-temp/`,
+`scripts/project-status.py`, the owner's deleted plans and release-history files, `files/plans/archived-plans/` and the
+`.gitignore` hunk.
+
+**Carried to P03-D.** A fresh install at the `env/` places with consent (the canonical checkout rebuilt in `env/`; the old
+folders left for D-90-3); the depth constants and README re-measured; native macOS (`.command`, the optional-setup chain
+check on `env/.venv/bin`, stage 0); the stale packager pin above, for the planner; plus every item carried by 16.31 and
+16.33.
+
+### 16.36 Next action — STOP for review
+
+STOP for the planning/review agent's independent review of P03-C. P03-C is not self-accepted; accepted P03 progress stays
+50%. P03-D is not started.

@@ -93,6 +93,13 @@ publish, identity checks, first-run ordering, recovery of recorded folders only;
 `_discard_recorded`), `ACT.SETUP.LAUNCH` (the exact managed Python, cmd link checks, stage 0's link refusal) and
 `ACT.SETUP.MACOS-LAUNCH` (the `.command` never runs `.venv/bin/python`). 77 required test ids added, 4 renamed.
 
+**v0.9.0 P03-C (2026-12-06):** no feature added or removed (269). The generated environments moved into `env/`
+(`env/.venv`, `env/.venv-engines/<engine>` and the base repair's transaction folders), a path change only;
+`ACT.SETUP.DEPENDENCY-LOCK`, `ACT.SETUP.LAUNCH`, `ACT.SETUP.VENV-REPAIR`, `ACT.SETUP.ENGINE-LEASE` and
+`ACT.SETUP.CLEAR-DOWNLOADED-DATA.SAFETY` gained `test_env_environments.py`; 25 parametrized ids renamed where the
+long-path boundaries moved by four. A person sees the folder names in setup's messages change, and a folder of 84 to 87
+characters now needs Windows long paths (provisional until P03-D measures).
+
 **v0.9.0 P03-B (2026-12-06):** no feature added or removed (269). The app's own uv, managed Python and package cache moved
 into `env/` (`env/uv`, `env/python`, `env/cache/uv`, with the verified archive `env/cache/mirror` beside the cache);
 `ACT.SETUP.APP-PYTHON` and `ACT.SETUP.DEPENDENCY-LOCK` gained `test_env_tooling.py` (stage 0 and launcher places,

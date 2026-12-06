@@ -2,6 +2,8 @@
 
 Part of the ACT feature map (`README.md`). Written in v0.7.2 Phase 4 from the source, the live widget trees of a running instance, the registered journeys and the existing tests. Each feature is named by its stable id; how it is verified (exact tests, journeys, qualification, owner checks and planned gaps) lives only in `files/dev-work/verification-gate/coverage.json`. A "known gap" below names an open issue in that file's ledger. Nothing here claims a feature passed: a run's `coverage-report.md` says what it satisfied.
 
+**Environment places (v0.9.0 P03-C, 2026-12-06).** Where this map says `.venv`, `.venv-engines/<engine>`, `.venv.replaced` or `.venv.discarded` for the current version, read `env/.venv`, `env/.venv-engines/<engine>`, `env/.venv.replaced` and `env/.venv.discarded`: the generated environments and the base repair's transaction folders moved into `env/` beside the dependency projects (`scripts/shared/env_paths.py`). The same names at the top of the app's folder are earlier versions' and are never used, recovered or cleaned. Nothing else in these features changed.
+
 ## TTS Audiobook (core)
 
 The TTS Audiobook tool turns PDF and TXT files into one MP3 per file. The person builds a single queue (Sources),
