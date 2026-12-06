@@ -2194,6 +2194,11 @@ macOS statement is path-construction simulation (`PurePosixPath`) and the darwin
 - Gate focused (the affected setup, installation, packaging and engine-setup features plus 19 whole modules):
   `2026-12-06_005612_focused_7297` on `43a2a4e` **PASS**: 3,015 passed, 123 skipped, 549 scope items executed, 0
   withheld, tree unchanged, 4 obligations pending (three native journeys, one owner check).
+- Gate quick on the documents commit `96690dd`: `2026-12-06_014133_quick_49b3` **FAIL** on `doc-links` only: in this
+  working tree `Briefing.md` links to `files/plans/ACT-v0.8.2-Phase9A-Review.md` and `ACT-v0.8.2-Application-Closeout.md`,
+  two of the owner's unstaged deletions (both are in the committed tree), the same failure as P02-D's quick run. The other
+  checks passed, among them `deps` (3 uv projects exactly pinned, every lock matches its project: `uv lock --check`,
+  offline, on the real `env/` manifests), `coverage-inventory` and `tree`.
 - Release: both archives built from the committed state into an ignored scratch folder (174 members each; the six
   manifests under `env/`, none at a retired place, no environment member) and the extraction was used for the post-move
   uv checks.

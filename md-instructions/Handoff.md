@@ -40,7 +40,8 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
     the machine-wide OmniVoice lock during the session; 93 passed, 7 skipped with a private guard name from a scratch
     plugin, an isolated check, not a gate); gate focused `2026-12-06_005612_focused_7297` on `43a2a4e` PASS (3,015
     passed, 123 skipped, 549 scope items); release and installer tests 424 passed; both archives built from the commit
-    carry the six files under `env/`. Quick gate: see the documents commit. Full gate, native macOS, GUI journeys, real
+    carry the six files under `env/`. Quick gate on the documents commit `96690dd`: `2026-12-06_014133_quick_49b3` FAIL on `doc-links` only (two
+    owner-deleted files that are still committed; `deps` PASS with all three locks checked offline). Full gate, native macOS, GUI journeys, real
     installs and synthesis NOT RUN.
   - **Open (carried):** D-90-5, D-90-6, the missing `num2words` oracle, the Windows Kokoro Low-integrity journey
     limitation, native macOS engine ownership checks, the corrected Mac record-folder regression and the Windows-only
