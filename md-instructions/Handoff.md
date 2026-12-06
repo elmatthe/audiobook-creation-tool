@@ -6,9 +6,20 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P03-B-R1 (macOS stage-0 export correction) DONE — 2026-12-06, Claude Code on HOME-PC, branch `0.9.0`. STOP:
+  awaits independent review; P03-B is not yet accepted; P03-C and P03-D do not start before it.** The independent review
+  of P03-B returned FAIL / HOLD on P03-B-F01 (HIGH): `bootstrap_host_macos.sh` exported
+  `UV_CACHE_DIR="$UV_CACHE"UV_PYTHON_INSTALL_DIR="$PY_INSTALL"` with no space, one word in bash, so the cache value was
+  malformed and `UV_PYTHON_INSTALL_DIR` was never set (stage 0 unsets inherited `UV_*`). `bash -n` accepts it and two
+  independent substring checks did too. Fixed (the space restored, nothing else); a portable test now splits the export
+  into shell words and holds all 18 assignments exactly, and a behavioural test has a real bash evaluate the statement
+  with spaced fixture places and a child process report each value. Red first (3 failed on the defect), green after,
+  mutants caught with a control; bounded run 405 passed, 42 existing Windows-host skips; collection 15,834; inventory 0
+  problems. P03-B changed 42 files (`eb8dd6b..3b9cb32`), not the 44 its report said. Native macOS acceptance still owed
+  at P03-D. Start `3b9cb32`; fix and test commit `8d77261`, plus a documents commit. Plan §16.33 (outcome), §16.34
+  (next).
 - **v0.9.0 P03-B (stage-0 tooling and launcher consolidation) DONE — 2026-12-06, Claude Code on HOME-PC, branch `0.9.0`.
-  Recommended QUALIFIED PASS. STOP: awaits the planning/review agent's independent review; P03-C and P03-D do not start
-  before it.** Recorded from the assignment: P03-A QUALIFIED PASS / ACCEPTED; P00-P02 and P03-A accepted; P03 25%;
+  Reviewed FAIL / HOLD on P03-B-F01, corrected by P03-B-R1 (above).** Recorded from the assignment: P03-A QUALIFIED PASS / ACCEPTED; P00-P02 and P03-A accepted; P03 25%;
   overall accepted milestone progress 30%. Start `eb8dd6b`; code commit `d9bceb9`, test-fixture commit `9afd0f9`, plus documents commits. Plan §16.31
   (outcome) and §16.32 (next); Decisions 2026-12-06 "v0.9.0 P03-B".
   - **Places:** `env/uv` (uv, `t`, `home`), `env/python`, `env/cache/uv` (`UV_CACHE_DIR`), `env/cache/mirror` (beside it:
@@ -2299,6 +2310,7 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- v0.9.0 P03-B-R1 macOS stage-0 export correction (Claude Code, 2026-12-06): the missing separator between `UV_CACHE_DIR` and `UV_PYTHON_INSTALL_DIR` in `bootstrap_host_macos.sh` restored (P03-B-F01, HIGH); exact-assignment and real-bash regression tests, red first; awaits independent review (plan §16.33)
 - v0.9.0 P03-B stage-0 tooling and launcher consolidation (Claude Code, 2026-12-06): uv, the managed Python and the package cache in `env/` (`env/uv`, `env/python`, `env/cache/uv` with the archive mirror `env/cache/mirror` beside it); stage 0 and both launchers refuse a link at every tooling folder first; the developer passthrough checks its target; focused gate FAIL on one environment skip only, pytest green; awaiting review (plan §16.31)
 - v0.9.0 P03-A environment path authority (Claude Code, 2026-12-06): `env_paths.py` the one authority; the six manifests and locks in `env/`; reviewed QUALIFIED PASS / ACCEPTED (plan §16.29)
 - v0.9.0 P02-C current-version setup and targeted repair (Claude Code, 2026-12-05): unknown engine folders preserved and refused by an engine ownership record; `engine_env.retire` and unreachable base health branches removed (plan §16.25)

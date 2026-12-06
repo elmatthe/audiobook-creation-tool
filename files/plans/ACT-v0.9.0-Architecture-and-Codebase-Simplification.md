@@ -3,8 +3,9 @@
 Status: **P00, P01 and P02 accepted (P01 QUALIFIED PASS, its full gate stays a recorded FAIL; P02-A to P02-C accepted
 with qualifications; P02-D QUALIFIED PASS / ACCEPTED and overall P02 QUALIFIED PASS / ACCEPTED, as recorded in the P03-A
 assignment, 2026-12-05). Overall accepted milestone progress: 30%. P03-A (central environment path authority and
-manifest relocation) done 2026-12-06 and awaits independent review (16.29).** Next: P03-B, only after an independent
-review accepts P03-A (16.30).
+manifest relocation) done 2026-12-06 and accepted (16.29). P03-B (stage-0 tooling and launchers) done 2026-12-06 (16.31),
+reviewed FAIL / HOLD on one macOS stage-0 defect (P03-B-F01); P03-B-R1 corrected it 2026-12-06 and awaits independent
+review (16.33).** Next: P03-C, only after an independent review accepts P03-B (16.34).
 
 | | |
 |---|---|
@@ -2448,8 +2449,76 @@ was not touched. Not touched: settings, outputs, models, the Reverend Insanity r
 places, the session guard for `env/python`, the `--engine` traceback (Minor), and the canonical checkout's `env/` tooling
 (P03-D, with consent).
 
-### 16.32 Next action — STOP for review
+### 16.32 Next action — STOP for review (reviewed: P03-B FAIL / HOLD on P03-B-F01; P03-B-R1 done, 16.33)
 
 STOP for the planning/review agent's independent review of P03-B. P03-C (environments into `env/`, transaction folders,
 `check_target`, the macOS chain's `.venv/bin`, long-path re-measurement) and P03-D are not started. P03-C can begin once
 P03-B is accepted: every place it moves already comes from `env_paths.py`, and the tooling it depends on is in place.
+
+### 16.33 P03-B-R1 outcome — macOS stage-0 export correction (DONE 2026-12-06, HOME-PC, Claude Code)
+
+Recorded from the P03-B-R1 assignment (2026-12-06): the independent review of P03-B through GitHub returned **FAIL /
+HOLD** pending one confirmed production correction (P03-B-F01, HIGH); P03-B is substantially implemented but not
+accepted; P03-A remains accepted. The P03-B focused gate `2026-12-06_123357_focused_a11a` keeps its **FAIL** verdict
+(unexpected skip only; 1,817 passed, 0 failed). The review counted **42** unique changed files between `eb8dd6b` and
+`3b9cb32`; P03-B's completion report said 44 (a reporting error; `git diff --name-only eb8dd6b 3b9cb32` lists 42).
+
+Start `3b9cb32` (equal to `origin/0.9.0`). Fix and test commit `8d77261`, plus a documents commit; pushed to
+`origin/0.9.0`.
+
+**P03-B-F01 (HIGH, confirmed, introduced by P03-B).** In `scripts/shared/bootstrap_host_macos.sh`, the export before
+`uv python install` read `UV_CACHE_DIR="$UV_CACHE"UV_PYTHON_INSTALL_DIR="$PY_INSTALL"` — no space between the two
+assignments (at `eb8dd6b` the line had one; P03-B's path edit dropped it). Bash joins adjacent quoted and unquoted text into
+one word, so this was a single assignment: `UV_CACHE_DIR` received `<cache>UV_PYTHON_INSTALL_DIR=<python>` and
+`UV_PYTHON_INSTALL_DIR` was never set. Stage 0 unsets every inherited `UV_*` first, so nothing outside could supply it:
+on a Mac, uv would have used a malformed cache folder and installed the managed Python into its default user location
+instead of `env/python`, so the first run (and a repair) could not have produced the interpreter stage 0 then verifies.
+- *Why `bash -n` passed:* the statement is valid syntax; it just means something else.
+- *Why the test passed:* `test_the_launchers_and_stage_zeros_name_the_authority_s_variables[darwin]` checked the two
+  substrings `UV_CACHE_DIR="$UV_CACHE"` and `UV_PYTHON_INSTALL_DIR="$PY_INSTALL"` independently; both occur inside the
+  joined word.
+
+**Correction.** One character: the space is restored. The rest of the export block was checked word by word (no other
+joined assignment); the matching Windows assignments (`bootstrap_host.ps1` hashtable entries, the CMD fallback's separate
+`set` lines) were checked and left unchanged. Pins, places, hashes, consent, link checks and launcher behaviour unchanged;
+the cache and mirror stay siblings (`env/cache/uv`, `env/cache/mirror`).
+
+**Regression tests (`files/tests/test_env_tooling.py`).**
+- Portable, no shell needed: `test_the_macos_stage_zero_exports_each_uv_setting_as_its_own_assignment` joins the export's
+  line continuations, splits it into words by POSIX quoting rules (`shlex`, standard library), and requires every word to
+  be one `NAME=value` with the exact expected map of all 18 settings, no name twice and no value containing another
+  setting's `NAME=`. The joined word fails it (the `UV_CACHE_DIR` value is wrong and `UV_PYTHON_INSTALL_DIR` is missing).
+  The two substring checks in the darwin case of the existing test are replaced by the same exact-assignment lookup.
+- Behavioural: `test_the_macos_stage_zero_export_reaches_a_child_process_with_each_value_intact` has a real bash evaluate
+  the published statement in isolation (fixture places with spaces, `/app folder/...`; inherited `UV_*` removed; no
+  stage 0, no uv, nothing downloaded), then `exec`s a child bash that reports each setting; `UV_CACHE_DIR` must be exactly
+  the cache, `UV_PYTHON_INSTALL_DIR` exactly the Python place, and all 18 must match. It uses the same working-bash search
+  as `test_release_packaging` (Git for Windows' bash first, never the WSL stub) and skips only where no bash runs, so the
+  portable test above never depends on bash being installed.
+- Two coverage ids added (`ACT.SETUP.APP-PYTHON` area, beside the test they extend); no skip rule, no exemption.
+
+**Verification (native Windows; bash = Git for Windows 5.2, not a Mac).**
+- Red first, against the published defective line: the darwin case of the existing test, the portable test and the
+  behavioural test failed (bash reported `UV_CACHE_DIR=/app folder/env/cache/uvUV_PYTHON_INSTALL_DIR=/app folder/env/python`);
+  the win32 case passed. After the fix: 4 passed (`files/dev-work/p03b/ev/r1-red-before.txt`, `r1-green-after.txt`).
+- Mutation check with a control (`files/dev-work/p03b/ev/r1-mutation.txt`): control 4 passed; the separator removed again
+  3 failed; another pair joined (`UV_TOOL_DIR`+`UV_TOOL_BIN_DIR`) 2 failed; the script restored byte for byte (SHA-256
+  checked) to the corrected code.
+- `bash -n` on the corrected script: OK (syntax only; the semantic proof is the behavioural test).
+- Bounded direct run: `test_env_tooling.py` (36 passed, 0 skipped), `test_bootstrap_host_macos.py`,
+  `test_macos_foundation.py`, `test_venv_recovery.py`: 405 passed, 42 skipped (all existing Windows-host skips: native
+  macOS only, POSIX process probe, symbolic-link privilege, not-downloaded archives). Collection **15,834** (15,832 + 2).
+  `inventory.py check`: 0 problems, 269 features. Manifests and locks unchanged.
+- Not run (as assigned): native macOS, the full gate, a repeat focused gate (it would skip the same Tk test here), release
+  builds, stage-0 installs, performance.
+
+**Owner resources.** As in 16.31: the running v0.8.2 app, its OmniVoice guard, historical tooling, environments, models,
+settings, outputs, the Reverend Insanity dataset, the owner's deletions, untracked files and `.gitignore` hunk untouched.
+
+**Carried.** All of 16.31's carried items. Native macOS stage-0 and `.command` acceptance remains owed at P03-D; this
+correction is proved on Windows by bash itself and by text, not on a Mac.
+
+### 16.34 Next action — STOP for review
+
+STOP for the planning/review agent's independent review of P03-B-R1. P03-B is not marked accepted here. P03-C and P03-D are
+not started; P03-C can begin once P03-B is independently accepted.

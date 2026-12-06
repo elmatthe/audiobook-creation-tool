@@ -11,7 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
-- 2026-12-06 — v0.9.0 P03-B managed tooling in `env/`: the pinned uv `env/uv` (scratch `t`, confined `home`), the managed CPython `env/python`, uv's package cache `env/cache/uv` and the verified interpreter archive `env/cache/mirror` beside it, never inside it; stage 0 and both launchers refuse a link at each before anything is written or run; the developer passthrough checks its target (supersedes the `files/runtime-data/uv`, `uvc` places, including the Windows launcher path in the P02-B-R2 entry).
+- 2026-12-06 — v0.9.0 P03-B managed tooling in `env/`: the pinned uv `env/uv` (scratch `t`, confined `home`), the managed CPython `env/python`, uv's package cache `env/cache/uv` and the verified interpreter archive `env/cache/mirror` beside it, never inside it; stage 0 and both launchers refuse a link at each before anything is written or run; the developer passthrough checks its target (supersedes the `files/runtime-data/uv`, `uvc` places, including the Windows launcher path in the P02-B-R2 entry). Reviewed FAIL / HOLD on a macOS export defect, corrected by P03-B-R1 (decision unchanged).
 - 2026-12-06 — v0.9.0 P03-A environment path authority: `scripts/shared/env_paths.py` (standard library only) is the one place that names the dependency projects (`env/`, `env/projects/<engine>/`), the generated environments and the managed tooling; the six manifests and locks moved byte for byte; every uv call names its project and its environment, and an environment is accepted only with its own project (supersedes the root `pyproject.toml`/`uv.lock` and `scripts/tts/engines/<engine>/` places).
 - 2026-12-05 — v0.9.0 P02-D installation phase closeout: a refused engine folder's message stays short enough for the smallest window; no gate mode runs the real-engine tests; the missing e12e evidence is neither recreated nor excused.
 - 2026-12-05 — v0.9.0 P02-C unknown engine folders: preserved and refused; an engine environment is this copy's only when its ownership record names that very folder (supersedes setting aside and adoption at an engine's place).
@@ -174,6 +174,12 @@ entry and the `files/runtime-data/uvc` cache place named in earlier entries (tho
 whose environments were built on the earlier managed Python (the canonical HOME-PC one) has no current tooling until P03-D
 rebuilds it with consent; its quick-gate `deps` check reports the pinned uv missing meanwhile. Outcome: plan §16.31.
 Signed: Claude Code (agent-run, not independently reviewed).
+
+**Review and correction (2026-12-06, P03-B-R1).** The independent review returned FAIL / HOLD on one defect, P03-B-F01:
+the macOS stage 0 joined `UV_CACHE_DIR` and `UV_PYTHON_INSTALL_DIR` into one shell word, so the managed Python was not
+pointed at `env/python`. P03-B-R1 restored the separator and added exact-assignment and real-bash tests; the decision
+above is unchanged (the sibling cache and mirror were accepted by the review). Outcome: plan §16.33. Signed: Claude Code
+(agent-run, not independently reviewed).
 
 ## 2026-12-06 — v0.9.0 P03-A environment path authority: one standard-library module names the projects, environments and tooling; manifests and locks live in `env/`; an environment is accepted only with its own project
 

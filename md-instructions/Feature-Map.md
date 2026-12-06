@@ -97,7 +97,8 @@ publish, identity checks, first-run ordering, recovery of recorded folders only;
 into `env/` (`env/uv`, `env/python`, `env/cache/uv`, with the verified archive `env/cache/mirror` beside the cache);
 `ACT.SETUP.APP-PYTHON` and `ACT.SETUP.DEPENDENCY-LOCK` gained `test_env_tooling.py` (stage 0 and launcher places,
 link refusal, the developer passthrough's target check) and `ACT.SETUP.LAUNCH` a BAT junction case at `env`. No behaviour a person
-sees changed beyond the folder names in setup's messages.
+sees changed beyond the folder names in setup's messages. P03-B-R1 (2026-12-06): `ACT.SETUP.APP-PYTHON` gained two ids for
+the macOS stage-0 export (each uv setting its own assignment; a real bash passes each value to a child process).
 
 **v0.9.0 P03-A (2026-12-06):** no feature added or removed (269). The dependency manifests and locks moved to `env/` and
 `env/projects/<engine>/` (byte for byte) and `scripts/shared/env_paths.py` became the one place that names them; the

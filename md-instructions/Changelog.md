@@ -45,6 +45,11 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
   unpacking or running anything there; every uv call checks the same before it starts; the developer `uv` command checks
   the environment it is aimed at.
 
+**Fixed (P03-B-R1, 2026-12-06; found by independent review)**
+- On a Mac, first-time setup and repair would not have installed the app's Python into `env/python`: a missing space in
+  the setup script ran two settings together, so the package-cache setting was wrong and the install-place setting was
+  never given. Corrected before any release; a new test has bash itself check each setting.
+
 **P03-A environment path authority and manifest relocation (2026-12-06).** Decisions: 2026-12-06 "v0.9.0 P03-A".
 
 **Changed**
