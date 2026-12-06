@@ -47,7 +47,7 @@ REM  the app starts with no console, as before. It exits non-zero only when that
 REM  hidden process could not even be started, and then says so below.
 REM
 REM  Both steps run on the app's OWN Python (the one stage 0 below installs and
-REM  proves), never on .venv's interpreter: bootstrap runs that one only after
+REM  proves), never on env\.venv's interpreter: bootstrap runs that one only after
 REM  its record shows this copy of the app made that very folder and the
 REM  interpreter is still the file this copy's uv put there (v0.9.0 P02-B-R1 and
 REM  P02-B-R2). It is found at its exact pinned folder, never by a wildcard that
@@ -57,8 +57,11 @@ REM  (cmd shows a link's attributes with an "l"); the stamp must name the pinned
 REM  build. A link means somebody else's folder: the app says so and changes
 REM  nothing. Without that Python, or another build of it: repair, which starts
 REM  with stage 0. No PowerShell runs on this path.
+REM
+REM  v0.9.0 P03-C: the app's environment is env\.venv (it was .venv at the top
+REM  of the app's folder before; that one, if still there, is never looked at).
 REM ---------------------------------------------------------------------------
-if not exist ".venv\Scripts\python.exe" goto firstrun
+if not exist "env\.venv\Scripts\python.exe" goto firstrun
 
 call :linkedpart "env" "env\python" "%APP_PY_HOME%" "%APP_PY%" "%APP_PY_HOME%\BUILD"
 if defined LINKED goto linkedrefusal

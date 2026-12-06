@@ -90,8 +90,10 @@ def test_the_launcher_takes_the_fast_path_only_when_the_venv_is_healthy(bat_text
 
 
 def test_a_freshly_extracted_tree_therefore_runs_first_run_setup(bat_text):
-    """No ``.venv`` means the health gate cannot be reached, so setup runs."""
-    fast = bat_text.index(r'if not exist ".venv\Scripts\python.exe" goto firstrun')
+    """No ``env/.venv`` means the health gate cannot be reached, so setup runs (v0.9.0 P03-C: ``.venv`` before, which
+    is no longer looked at)."""
+    fast = bat_text.index(r'if not exist "env\.venv\Scripts\python.exe" goto firstrun')
+    assert r'if not exist ".venv\Scripts\python.exe"' not in bat_text
     first_run = bat_text.index("first-time setup")
     assert fast < first_run
 
@@ -180,7 +182,9 @@ def test_no_python_at_all_produces_a_truthful_setup_failure(monkeypatch, tmp_pat
     # v0.7.0 P04C Stage 2: run_setup always takes the engine lease beside VENV_DIR (and recovers it first; since v0.9.0
     # P01-C the common setup lock and OmniVoice's locks), so the environment it would set up is one of this test's own,
     # never the developer's real one.
-    monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / ".venv")
+    # v0.9.0 P03-C: the lease is the app folder's (REPO_ROOT), the environment env/.venv in it.
+    monkeypatch.setattr(bootstrap, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / "env" / ".venv")
     monkeypatch.setattr(bootstrap, "find_suitable_python", lambda log, prefer_tk=True: None)
     monkeypatch.setattr(bootstrap, "install_python", lambda log, prefer_tk=True: None)
     ok, message = bootstrap.run_setup(lambda step, text: None, Log())

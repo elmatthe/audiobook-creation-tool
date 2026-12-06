@@ -35,18 +35,20 @@ from typing import Iterable, Optional
 from shared import env_paths  # where projects and environments are (standard library only, imports nothing back)
 
 #: Where an engine's Python packages live.
-PLACEMENT_BASE = "base"  # in the app's own environment ``.venv`` (Edge; Kokoro until 5C)
-#: Its own uv project and environment at ``.venv-engines/<key>`` (OmniVoice 5B, Kokoro 5C; Qwen3-TTS from 5A until
+PLACEMENT_BASE = "base"  # in the app's own environment ``env/.venv`` (Edge; Kokoro until 5C)
+#: Its own uv project and environment at ``env/.venv-engines/<key>`` (``.venv-engines/<key>`` until v0.9.0 P03-C;
+#: OmniVoice 5B, Kokoro 5C; Qwen3-TTS from 5A until
 #: v0.9.0 P01-C and Chatterbox Turbo from 5D until v0.9.0 P01-D removed them).
 #: (v0.7.0-v0.8.1 also had a "nested" placement, ``.venv/engines/<key>``, and the first v0.8.0 builds a sibling
 #: ``.venv-<key>``; v0.8.2 Phase 6 retired the placement and v0.9.0 P02-A every recognition of those earlier places.)
 PLACEMENT_ENGINE = "engine"
 PLACEMENTS = (PLACEMENT_BASE, PLACEMENT_ENGINE)
 
-#: The folder every independent engine environment is a child of (approved A1, owner 2026-11-27).
-ENGINE_ENVS_DIR = env_paths.ENGINE_ENVS_NAME
-#: The app's own environment (fixed requirement: always directly inside the application root).
-BASE_ENV_DIR = env_paths.BASE_ENV_NAME
+#: The folder every independent engine environment is a child of (approved A1, owner 2026-11-27), repo-relative:
+#: ``env/.venv-engines`` since v0.9.0 P03-C.
+ENGINE_ENVS_DIR = env_paths.ENGINE_ENVS
+#: The app's own environment, repo-relative (``env/.venv`` since v0.9.0 P03-C; the application root's ``.venv`` before).
+BASE_ENV_DIR = env_paths.BASE_ENV
 
 WINDOWS = "win32"
 MACOS = "darwin"
@@ -151,10 +153,12 @@ def tables(definitions: Iterable[EngineDefinition] = DEFINITIONS) -> Tables:
     ids = [c.id for _, c in components]
     if len(set(ids)) != len(ids):
         raise ValueError("component ids must be unique")
-    folders = {BASE_ENV_DIR}
+    # Folder *names* (``.venv``, ``.venv-engines``), which the release refuses wherever they appear: the base
+    # environment's own, and the parent folder of each engine's environment.
+    folders = {env_paths.BASE_ENV_NAME}
     for d in defs:
         if d.environment:
-            folders.add(d.environment.split("/", 1)[0])
+            folders.add(d.environment.rsplit("/", 2)[-2])
     return Tables(
         engines=tuple(keys),
         names={d.key: d.name for d in defs},

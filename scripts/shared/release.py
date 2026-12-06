@@ -113,7 +113,7 @@ ENTRY_FILES = {
 ROOT_FILES = ("README.md", "config.toml", "LICENSE")
 # The dependency projects, by exact name (``env/`` is never walked; v0.9.0 P03-A): the base environment's project and
 # lock, and (v0.8.2 Phase 5A, transitional rule 8) those of each engine that installs into its own
-# ``.venv-engines/<engine>``. Without them a copy cannot build its environments, so a commit missing any is refused.
+# ``env/.venv-engines/<engine>``. Without them a copy cannot build its environments, so a commit missing any is refused.
 BASE_PROJECT_FILES = env_paths.BASE_PROJECT_FILES
 ENGINE_PROJECT_FILES = tuple(name for project in _engines.TABLES.engine_projects.values()
                              for name in env_paths.project_files_relative(project))
@@ -140,10 +140,10 @@ CRLF_SUFFIXES = (".bat", ".cmd")
 CRLF_ATTRIBUTE_LINES = ("*.bat text eol=crlf", "*.cmd text eol=crlf")
 
 # What must never be committed under ``scripts/`` for a release: a committed one stops the build. Every Python
-# environment lives at the repository root -- the app's ``.venv`` and the engines' ``.venv-engines`` (from the engine
-# registry), any earlier version's ``.venv-*`` (by the prefix rule below) and the bootstrap's set-aside ``.venv.*`` --
-# so none
-# is reached by the walk in the first place; they are named here so that a copy force-committed under ``scripts/`` can
+# environment lives outside ``scripts/`` -- the app's ``env/.venv`` and the engines' ``env/.venv-engines`` (v0.9.0 P03-C;
+# at the repository root before), any earlier version's ``.venv-*`` (by the prefix rule below) and the bootstrap's
+# set-aside ``.venv.*`` -- so none is reached by the walk in the first place (``env/`` is never walked: only its six
+# named project files are packaged); they are named here so that a copy force-committed under ``scripts/`` can
 # never package a multi-gigabyte environment by accident.
 EXCLUDED_DIR_NAMES = {*_engines.TABLES.environment_folders, "__pycache__", ".pytest_cache"}
 EXCLUDED_DIR_PREFIXES = (".venv.", ".venv-")

@@ -141,10 +141,13 @@ refuse_linked() {
 # the launch here rather than to first-time setup. Without the app's own Python,
 # another build of it, or one that cannot be run at all (126, 127): repair,
 # which starts with stage 0.
+#
+# v0.9.0 P03-C: the app's environment is env/.venv (it was .venv at the top of
+# the app's folder before; that one, if still there, is never looked at).
 VENV_REPAIR_REQUIRED=3
 NEEDS_VENV_REPAIR=""
 
-if [ -e ".venv/bin/python" ] || [ -L ".venv/bin/python" ]; then
+if [ -e "env/.venv/bin/python" ] || [ -L "env/.venv/bin/python" ]; then
     LINKED="$(linked_part env env/python "$MANAGED_HOME" "$MANAGED_HOME/bin" "$MANAGED_PY" \
               "$MANAGED_HOME/BUILD")" && refuse_linked "$LINKED"
     MANAGED_STAMP=""

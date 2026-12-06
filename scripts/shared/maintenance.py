@@ -28,12 +28,12 @@ The safety model is deliberately narrow:
   an explicitly supplied repository root, and only after the result is proven to
   be the exact compiled target, inside the root, not the root itself, not a
   protected location, and not reached through a link.
-* An environment item (``.venv``) is refused while it holds anything under its
+* An environment item (``env/.venv``) is refused while it holds anything under its
   ``engines`` folder (``shared.venv_layout``): a separately installed voice
   engine kept there is not rebuilt with the app's dependencies, so "rebuilt on
   the next launch" would not be true of it. Refused, not silently included.
 * An item an install, an OmniVoice conversion or an OmniVoice worker of this
-  copy could be using at the same moment (``.venv``, where an earlier version
+  copy could be using at the same moment (``env/.venv``, where an earlier version
   created an engine, and the models folder) is marked ``requires_engine_lease``: the coordinator re-checks
   and removes it only while it holds that copy's ``shared.engine_lease``, and
   otherwise leaves it alone and says why (v0.7.0 P04C).
@@ -96,7 +96,7 @@ class AssetDefinition:
     consequence: str
     effect_line: str
     requires_post_exit: bool
-    #: True when cleanup removes the directory itself (``.venv``); False when it
+    #: True when cleanup removes the directory itself (``env/.venv``); False when it
     #: removes the *contents* and leaves the directory in place. Recorded here
     #: so Phase 7 inherits the semantics rather than reinventing them.
     removes_target_itself: bool
@@ -109,14 +109,14 @@ class AssetDefinition:
 
 #: The catalog, the same on every platform since v0.9.0 P01-E. macOS P4C had given a Mac its own words for the two items
 #: that name an engine; with the same engines and environments everywhere (Kokoro and OmniVoice each in
-#: ``.venv-engines``), each item keeps the words that are true on both: Windows' for the environment (the separately
+#: ``env/.venv-engines``), each item keeps the words that are true on both: Windows' for the environment (the separately
 #: installed engines), a Mac's for the models (Kokoro's are installed again through Install & Continue; they have not
 #: been downloaded on demand since v0.7.0, as Windows' older sentence still said).
 CATALOG: tuple[AssetDefinition, ...] = (
     AssetDefinition(
         asset_id="virtual_environment",
         display_name="Private Python environment",
-        relative_target=env_paths.BASE_ENV_NAME,
+        relative_target=env_paths.BASE_ENV,  # env/.venv since v0.9.0 P03-C (.venv before)
         consequence=(
             "The app's own dependencies rebuild on the next launch. The separately "
             "installed voice engines are not part of this item."
@@ -195,6 +195,11 @@ PROTECTED_RELATIVE: tuple[str, ...] = (
     # v0.9.0 P03-A: the permanent dependency projects (the engines' were under ``scripts`` until then).
     *env_paths.BASE_PROJECT_FILES,
     env_paths.ENGINE_PROJECTS,
+    # v0.9.0 P03-C: the environment item's target (``env/.venv``) now stands beside these in ``env``. ``env`` itself is
+    # never a target (it would contain the projects above); the managed tools and caches (P03-B) and the engine
+    # environments are not part of any item, and never become one by a target's change.
+    *env_paths.GENERATED_TOOLING,
+    env_paths.ENGINE_ENVS,
     "md-instructions",
     "files/tests",
     "files/UI-Current-Screenshots",

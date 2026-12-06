@@ -11,11 +11,12 @@ none can be steered by the computer's own configuration:
 * **Isolation.** :func:`environment` drops every inherited ``UV_*``, ``PIP_*``, ``XDG_*``, ``CONDA_*``, ``PYTHON*``,
   ``VIRTUAL_ENV`` and ``SSL_CERT_*`` setting and sets the contained cache, Python, bin, tool, credential and temporary
   folders, no user configuration, no Windows registry and no automatic Python download (Phase 3A section 2).
-* **Targets.** :func:`check_target` accepts only this copy's own ``.venv`` (and, since Phase 5A, ``.venv-engines/<name>``),
-  reached through no link, fed only by its own dependency project (``env/`` for ``.venv``, ``env/projects/<name>`` for
-  an engine; v0.9.0 P03-A) holding its ``pyproject.toml`` and ``uv.lock``. Every call passes ``--project`` and
-  ``--python 3.12.15``, and every sync names its environment: uv never picks a parent project, another environment or a
-  ``.venv`` beside a manifest. Where those places are is ``shared.env_paths``' answer alone.
+* **Targets.** :func:`check_target` accepts only this copy's own ``env/.venv`` (and, since Phase 5A,
+  ``env/.venv-engines/<name>``; both at the top of the app's folder until v0.9.0 P03-C), reached through no link, fed
+  only by its own dependency project (``env/`` for ``env/.venv``, ``env/projects/<name>`` for an engine; v0.9.0 P03-A)
+  holding its ``pyproject.toml`` and ``uv.lock``. The environments of earlier versions at the top of the app's folder
+  are not targets. Every call passes ``--project`` and ``--python 3.12.15``, and every sync names its environment: uv
+  never picks a parent project, another environment or a ``.venv`` uv would make beside a manifest of its own accord. Where those places are is ``shared.env_paths``' answer alone.
 * **Scratch.** :class:`Operation` gives each uv call its own temporary folder (``TEMP``/``TMPDIR`` and the Python
   download cache: a refused archive stays there and would block every later install, Phase 3A) and removes exactly that
   folder afterwards. Before it creates anything it refuses a tooling folder (``env/python``, ``env/uv``, ``env/cache``

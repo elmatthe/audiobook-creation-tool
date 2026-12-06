@@ -19,13 +19,19 @@ The package cache and the mirror are siblings, never one inside the other: ``uv 
 successful base sync) deletes every top-level entry of its cache folder that is not one of uv's own buckets, so a mirror
 kept inside it would be removed (shown with the pinned uv 0.13.10 in P03-B).
 
-**Generated environments** -- ignored, and still where v0.8.2 put them until P03-C moves them::
+**Generated environments** (v0.9.0 P03-C; each ignored by its own ``.gitignore`` line, never packaged)::
 
-    .venv                     the base environment
-    .venv-engines/<engine>    an engine's environment
+    env/.venv                   the base environment
+    env/.venv-engines/<engine>  an engine's environment (Kokoro, OmniVoice), never inside the base environment
 
-The tooling places earlier versions used (``uv``, ``uvc`` and ``python`` in ``files/runtime-data``) are no longer
-used, looked at or cleaned: nothing falls back to them, and what is there is left as it is.
+The base environment's repair transaction folders are named by the bootstrap from :func:`base_env`, beside it under
+``env/`` (``env/.venv.candidate-<token>``, ``env/.venv.replaced``, ``env/.venv.discarded``); only its ownership record
+decides whether one of them is this copy's.
+
+The places earlier versions used -- ``.venv``, ``.venv-engines`` and the ``.venv.replaced``/``.venv.discarded`` beside
+them at the top of the app's folder (until P03-C), and ``uv``, ``uvc`` and ``python`` in ``files/runtime-data`` (until
+P03-B) -- are no longer used, looked at, recovered or cleaned: nothing falls back to them, and what is there is left as
+it is (whether to delete it is the owner's decision).
 
 It only computes paths and never touches the filesystem. Whether a folder is this copy's, healthy, or may be changed
 stays with ``shared.env_ownership``, the bootstrap and ``shared.engine_env``; link safety with ``shared.venv_layout``;
@@ -91,18 +97,24 @@ def engine_project(root, name: str) -> Path:
 
 
 # --------------------------------------------------------------------------- #
-# Generated environments (moved by P03-C)
+# Generated environments (v0.9.0 P03-C: under env/, beside the projects)
 # --------------------------------------------------------------------------- #
+#: The folders' own names (the release's exclusion rule and the bootstrap's transaction names are built from them) ...
 BASE_ENV_NAME = ".venv"
 ENGINE_ENVS_NAME = ".venv-engines"
+#: ... and where they are, repo-relative.
+BASE_ENV = f"{BASE_PROJECT}/{BASE_ENV_NAME}"
+ENGINE_ENVS = f"{BASE_PROJECT}/{ENGINE_ENVS_NAME}"
+#: The generated environment folders: ignored one by one (never ``env/`` itself), never packaged.
+GENERATED_ENVIRONMENTS = (BASE_ENV, ENGINE_ENVS)
 
 
 def base_env(root) -> Path:
-    return Path(root) / BASE_ENV_NAME
+    return _under(root, BASE_ENV)
 
 
 def engine_envs_dir(root) -> Path:
-    return Path(root) / ENGINE_ENVS_NAME
+    return _under(root, ENGINE_ENVS)
 
 
 def engine_env(root, name: str) -> Path:

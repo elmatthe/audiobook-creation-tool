@@ -95,7 +95,8 @@ def test_every_place_is_below_the_copy_on_both_platforms(monkeypatch, flavour, r
     }
     assert {name: place.relative_to(flavour(root)).as_posix() for name, place in places.items()} == {
         "base project": "env", "kokoro project": "env/projects/kokoro",
-        "omnivoice project": "env/projects/omnivoice", "base env": ".venv", "kokoro env": ".venv-engines/kokoro",
+        # v0.9.0 P03-C: the environments moved into env/ (they were .venv and .venv-engines/<engine> at the top).
+        "omnivoice project": "env/projects/omnivoice", "base env": "env/.venv", "kokoro env": "env/.venv-engines/kokoro",
         # v0.9.0 P03-B: the tools moved into env/, the package cache and the mirror side by side.
         "uv": "env/uv", "python": "env/python", "mirror": "env/cache/mirror",
         "cache": "env/cache/uv", "scratch": "env/uv/t", "confined": "env/uv/home",
@@ -135,13 +136,16 @@ def test_only_the_authority_spells_these_places():
     """No second, separately editable source: no other application module holds one of these names as a path literal.
     (Messages and comments may describe them.)"""
     names = {".venv", ".venv-engines", "pyproject.toml", "uv.lock", "uvc", "env/projects",
+             # v0.9.0 P03-C: the environments
+             "env/.venv", "env/.venv-engines",
              # v0.9.0 P03-B: the managed tooling
              "env/python", "env/uv", "env/cache", "env/cache/uv", "env/cache/mirror", "env/uv/t", "env/uv/home"}
     spelling = {}
     for path in source_probe.application_python_files():
         found = {node.value for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
                  if isinstance(node, ast.Constant) and isinstance(node.value, str)
-                 and (node.value in names or node.value.startswith(("scripts/tts/engines", "env/projects/")))}
+                 and (node.value in names
+                      or node.value.startswith(("scripts/tts/engines", "env/projects/", "env/.venv")))}
         if found:
             spelling[path.relative_to(SCRIPTS).as_posix()] = found
     assert set(spelling) == {"shared/env_paths.py"}, spelling
@@ -180,7 +184,8 @@ def test_leaving_the_project_out_never_puts_the_base_project_into_an_engine(copy
     assert command[command.index("--project") + 1] == str(env_paths.base_project(copy))
 
 
-@pytest.mark.parametrize("place", ["env", "env/.venv", "env/projects/kokoro", "env/projects/kokoro/.venv"])
+@pytest.mark.parametrize("place", ["env", "env/projects", "env/projects/kokoro", "env/projects/kokoro/.venv",
+                                   "env/projects/.venv", "env/.venv/.venv", "env/.venv-engines"])
 def test_no_environment_is_accepted_inside_the_project_tree_or_in_its_place(copy, place):
     with pytest.raises(uv_runner.TargetRefused):
         uv_runner.check_target(copy, copy.joinpath(*place.split("/")), project=env_paths.base_project(copy))

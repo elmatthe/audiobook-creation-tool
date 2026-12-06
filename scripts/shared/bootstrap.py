@@ -982,23 +982,27 @@ FRESH_INSTALL_ADVICE = ("This version of the app is installed in a new, empty fo
 #: not its name, an empty folder, its ``pyvenv.cfg`` (a byte-for-byte copy of this copy's own passes every file check),
 #: its uv or Python version, a copied receipt, a working interpreter or successful imports -- only the record of the very
 #: folder this copy made (:data:`OWNERSHIP_FILE`). The advice never makes deleting the folder the first step.
+#: How a message names the base environment's folder, the way this system writes it (``env\.venv`` on Windows,
+#: ``env/.venv`` on a Mac; v0.9.0 P03-C, ``.venv`` before).
+VENV_SHOWN = venv_layout.shown(env_paths.BASE_ENV.replace("/", "\\"))
 UNRECORDED_ENVIRONMENT_DETAIL = (
-    "The app's environment folder (.venv) is not the one this copy of the app made (its record of the environment it "
-    "made does not name this folder), so it is not used, and nothing in it is changed or deleted. " + FRESH_INSTALL_ADVICE)
+    f"The app's environment folder ({VENV_SHOWN}) is not the one this copy of the app made (its record of the "
+    "environment it made does not name this folder), so it is not used, and nothing in it is changed or deleted. " + FRESH_INSTALL_ADVICE)
 #: The record names another installation folder: this copy was moved, copied or renamed after its environment was made.
 MOVED_INSTALLATION_DETAIL = (
-    "This copy of the app's folder was moved, copied or renamed after its environment (.venv) was made, so that "
-    "environment is not used, and nothing in it is changed or deleted. " + FRESH_INSTALL_ADVICE)
+    f"This copy of the app's folder was moved, copied or renamed after its environment ({VENV_SHOWN}) was made, so "
+    "that environment is not used, and nothing in it is changed or deleted. " + FRESH_INSTALL_ADVICE)
 #: The record itself cannot be trusted (unreadable, malformed, conflicting, reached through a link): fail closed.
 OWNERSHIP_RECORD_DETAIL = venv_layout.shown(
     "The app's record of the environment it made (files\\runtime-data\\base-environment.json) cannot be read, does not "
-    "make sense or is reached through a link, so the environment folder (.venv) is not used, and nothing in it is "
+    "make sense or is reached through a link, so the environment folder (env\\.venv) is not used, and nothing in it is "
     "changed or deleted. " + FRESH_INSTALL_ADVICE)
 #: v0.9.0 P02-A: what a base repair says when ``.venv`` holds something under ``engines/`` -- where v0.7.0 to v0.8.1 kept
 #: voice engines inside the app's environment. This version never uses, moves or deletes it, so the environment that
 #: holds it is never replaced (a replacement would set it aside and then delete it with the old environment).
 HELD_ENGINES_DETAIL = venv_layout.shown(
-    "The app's environment folder (.venv) holds folders in .venv\\engines that an earlier version of the app put there. "
+    "The app's environment folder (env\\.venv) holds folders in env\\.venv\\engines that an earlier version of the app "
+    "put there. "
     "This version does not use them, and replacing the environment would remove them with it, so it was not replaced "
     "and nothing in it was changed or deleted. " + FRESH_INSTALL_ADVICE)
 #: v0.9.0 P02-B-R2: a folder not in the record stands where a replacement would put the previous environment or what it
@@ -1012,7 +1016,8 @@ OBSTRUCTED_DETAIL = (
 UNFINISHED_DETAIL = venv_layout.shown(
     "An earlier repair of the app's environment is not finished, so no new repair was started and nothing more was "
     "changed. Close every other program that is using files in the app's folder and start the app again, which tries to "
-    "finish it. Do not delete .venv or .venv.replaced yourself; the reason is in the log (files\\runtime-data\\logs).")
+    "finish it. Do not delete env\\.venv or env\\.venv.replaced yourself; the reason is in the log "
+    "(files\\runtime-data\\logs).")
 #: v0.9.0 P02-C: the environment a repair replaced holds an earlier version's engines, so it is neither restored nor
 #: deleted, and it stands where the next repair would set the environment aside. ``{}`` is its folder name.
 PROTECTED_ASIDE_DETAIL = (
@@ -1026,7 +1031,12 @@ IDENTITY_UNAVAILABLE_DETAIL = (
     "The app's folder is on a drive whose file system ({}) cannot identify folders reliably, so the app does not build "
     "or change its environment there. Extract the app into a folder on a drive formatted NTFS (the computer's own "
     "drive is) and start it from there.")
-#: The first words of a repair that refused to replace ``.venv`` for one of the reasons above.
+#: v0.9.0 P03-C: the folder the base environment stands in (``env``), or a folder on the way to it, is a link.
+ENVIRONMENTS_FOLDER_LINKED_DETAIL = (
+    "The folder the app keeps its environment in is reached through a link ({}), so no environment was made, used or "
+    "changed there and nothing was deleted. Extract this version of the app into a new, empty folder and start it from "
+    "there.")
+#: The first words of a repair that refused to replace ``env/.venv`` for one of the reasons above.
 REPLACE_REFUSED = "The app's environment was not replaced."
 
 
@@ -1050,11 +1060,19 @@ def _cfg_values(text: str) -> dict[str, list[str]]:
 #    4. health        -- does it run, with ssl, Tk and whole packages?                    assess_venv_health
 #    5. recovery      -- is there a recorded, coherent transaction to finish?             recover_interrupted_replacement
 #  Ownership is one small record outside .venv, in this copy's runtime data, written atomically (a temporary file beside
-#  it, then one rename) and only while the setup lock and engine leases are held. It binds the installation folder, the
-#  base-environment role's place (.venv) and the identity of each folder this copy made, and names any replacement or
-#  deletion in progress. Ownership does not depend on uv's version, survives damage to pyvenv.cfg or the interpreter, and
-#  is never inferred. The threat boundary is accidental or unsafe handling of folders this copy did not make, not an
-#  adversary able to rewrite the copy's own files. Nothing here runs anything.
+#  it, then one rename) and only while the setup lock and engine leases are held. It binds the folder the environment
+#  stands in (``root``), the base-environment role's place (``name``, ``.venv``) and the identity of each folder this copy
+#  made, and names any replacement or deletion in progress. Ownership does not depend on uv's version, survives damage to
+#  pyvenv.cfg or the interpreter, and is never inferred. The threat boundary is accidental or unsafe handling of folders
+#  this copy did not make, not an adversary able to rewrite the copy's own files. Nothing here runs anything.
+#
+#  v0.9.0 P03-C: the environment and its transaction folders stand in ``<app>/env`` (they stood in the app's folder
+#  itself before), so ``root`` is ``<app>/env``. A record written before P03-C names the app's folder as ``root`` --
+#  another place -- and is treated exactly like a moved copy's record (:data:`MOVED_INSTALLATION_DETAIL`): it is never
+#  evidence that anything under ``env`` is this copy's, recovery never acts on what it names (the earlier ``.venv``,
+#  ``.venv.replaced`` and ``.venv.discarded`` at the top of the app's folder stay exactly as they are), and it is replaced
+#  only when this copy creates its own new environment. ``env`` and every folder on the way to it must not be a link
+#  (:func:`environments_folder_link`); the app's folder itself may be reached through one, as everywhere.
 # ===========================================================================
 OWNERSHIP_FILE = RESOURCES_DIR / "base-environment.json"
 OWNERSHIP_SCHEMA = 1
@@ -1075,9 +1093,21 @@ def _is_token(text) -> bool:
     return isinstance(text, str) and len(text) == 8 and all(c in "0123456789abcdef" for c in text)
 
 
+def environments_folder_link() -> Optional[Path]:
+    """The link between the installation folder and the folder the base environment and its transaction folders stand
+    in (``env``), or None (v0.9.0 P03-C). Until P03-C that folder was the installation folder itself, which is trusted as
+    everywhere (``venv_layout.unsafe_component``); ``env`` is not: a link there would put this copy's environment, its
+    reservation, its aside and what it deletes in somebody else's folder."""
+    return venv_layout.unsafe_component(REPO_ROOT, VENV_DIR.parent)
+
+
 def directory_identity(path) -> Optional[list]:
-    """``env_ownership.directory_identity`` of *path*, on the installation folder's volume."""
-    return env_ownership.directory_identity(path, VENV_DIR.parent)
+    """``env_ownership.directory_identity`` of *path* (the base environment or one of its transaction folders, all in
+    ``env``), on the installation folder's volume; None too when ``env`` is reached through a link
+    (:func:`environments_folder_link`), so nothing there is ever recorded, run, moved or deleted."""
+    if environments_folder_link() is not None:
+        return None
+    return env_ownership.directory_identity(path, REPO_ROOT)
 
 
 def _file_identity(path) -> Optional[list]:
@@ -1106,7 +1136,7 @@ def identity_problem() -> str:
     id or birth time cannot be read is refused anyway (:func:`directory_identity`)."""
     if not IS_WINDOWS:
         return ""
-    name = _filesystem_name(VENV_DIR.parent)
+    name = _filesystem_name(REPO_ROOT)
     if name in IDENTITY_FILESYSTEMS:
         return ""
     return IDENTITY_UNAVAILABLE_DETAIL.format(name or "unknown")
@@ -1313,7 +1343,7 @@ def interpreter_problem() -> str:
         return "this copy's own Python is missing or reached through a link"
     py = venv_python()
     if IS_WINDOWS:
-        if venv_layout.unsafe_component(VENV_DIR.parent, py) is not None:
+        if venv_layout.unsafe_component(REPO_ROOT, py) is not None:
             return "its interpreter is reached through a link"
         current = _file_identity(py)
         if current is None:
@@ -1321,7 +1351,7 @@ def interpreter_problem() -> str:
         if current != _recorded(record, role)["interpreter"]:
             return "its interpreter is not the file this copy of the app made"
         return ""
-    if venv_layout.unsafe_component(VENV_DIR.parent, py.parent) is not None:
+    if venv_layout.unsafe_component(REPO_ROOT, py.parent) is not None:
         return "its interpreter's folder is reached through a link"
     if not venv_layout.is_link(py):
         return "its interpreter is not the link uv makes to this copy's own Python"
@@ -1948,7 +1978,11 @@ def ensure_kokoro_installed(venv_py: Path, log: Callable[[str], None]) -> Option
 #: not raised when the engine moved inside .venv (v0.7.0 P04C), so a folder of 128-131 characters was accepted although
 #: that library could not have loaded in it. (The OmniVoice engine, deeper again at .venv/engines/omnivoice, has its
 #: own stricter limit, applied only to its own install: ``tts.omnivoice_runtime.install_depth_problem``.)
-DEEPEST_NATIVE_LIBRARY_CHARS = 136
+#: v0.9.0 P03-C: the environments moved under ``env\`` (``env\.venv``, ``env\.venv-engines\<engine>``), 4 characters
+#: deeper, so 136 became 140 -- PROVISIONAL, by arithmetic on the measurements above, not measured at the new place
+#: (P03-D re-measures it on a real install). Cross-check, read-only, of the relative depths inside environments this
+#: machine already held: Kokoro's deepest native library would be 139 at ``env\.venv-engines\kokoro``.
+DEEPEST_NATIVE_LIBRARY_CHARS = 140
 #: The deepest file of any kind (165 characters, in .venv/engines/qwen3) plus a margin: the limit for every file when
 #: Windows long-path support is switched off (its default on many computers). v0.8.2 Phase 4, measured 2026-11-27 on
 #: this exact lock: a uv-built .venv reaches 155 (native 120), the managed Python 164 (a pip .pyc it never imports).
@@ -1957,7 +1991,11 @@ DEEPEST_NATIVE_LIBRARY_CHARS = 136
 #: Python opens or removes a file in it (a test holds that), so it is outside this budget.
 #: (v0.9.0 P03-B moved the managed Python to env\python\ and the cache to env\cache\uv\: 18 and 10 characters shorter
 #: than the measured places, by arithmetic only; the environments and their re-measurement follow in P03-C/P03-D.)
-DEEPEST_FILE_CHARS = 172
+#: v0.9.0 P03-C: 172 became 176, PROVISIONAL like the native limit above (+4 for ``env\``; P03-D re-measures). The base
+#: repair's aside (``env\.venv.replaced``) and discard (``env\.venv.discarded``) names are 9 and 11 characters longer
+#: than ``env\.venv``; the measured 155 becomes 159 there, 168 and 170 in them, within this limit (they are only renamed
+#: and deleted, never run). Read-only cross-check: Kokoro's deepest file would be 170 at ``env\.venv-engines\kokoro``.
+DEEPEST_FILE_CHARS = 176
 WINDOWS_MAX_PATH = 259
 
 
@@ -2329,7 +2367,7 @@ def _take_engine_lease(log, refused_prefix: str) -> tuple[Optional[engine_lease.
     (Until v0.9.0 P01-C the Qwen3 engine's own two locks were taken too; that engine is gone. Since v0.9.0 P02-A an
     environment that holds anything under ``engines/`` is never replaced at all: :func:`replacement_refusal`.)
     """
-    lease = engine_lease.EnvironmentLease(VENV_DIR.parent)
+    lease = engine_lease.EnvironmentLease(REPO_ROOT)
     try:
         lease.take()
     except engine_lease.Refused as refused:
@@ -2605,7 +2643,11 @@ class VenvReplacement:
             log.line(f"  [!!] {UNFINISHED_DETAIL}")
             return False
         if os.path.lexists(VENV_DIR):
-            log.line("  [!!] Something is at .venv already, so no new environment was made there.")
+            log.line(f"  [!!] Something is at {VENV_SHOWN} already, so no new environment was made there.")
+            return False
+        linked = environments_folder_link()
+        if linked is not None:  # v0.9.0 P03-C: never reserve, publish or build an environment through a link
+            log.line(f"  [!!] {ENVIRONMENTS_FOLDER_LINKED_DETAIL.format(linked)}")
             return False
         token = os.urandom(4).hex()
         reserved = _reserved_path(token)
@@ -2697,12 +2739,12 @@ class VenvReplacement:
             return False
         if os.path.lexists(VENV_DIR):
             if self.candidate is None or directory_identity(VENV_DIR) != self.candidate["id"]:
-                log.line("  [!!] What is at .venv now is not the environment this repair made, so it was not deleted to "
-                         f"put the previous environment ({self.aside.name}) back; both were kept.")
+                log.line(f"  [!!] What is at {VENV_SHOWN} now is not the environment this repair made, so it was not "
+                         f"deleted to put the previous environment ({self.aside.name}) back; both were kept.")
                 return False
             if venv_layout.holds_environments(VENV_DIR):
-                log.line("  [!!] Kept .venv: it holds folders under engines/ that an earlier version of the app put "
-                         "there, so it was not deleted to put the previous environment back; both were kept.")
+                log.line(f"  [!!] Kept {VENV_SHOWN}: it holds folders under engines/ that an earlier version of the app "
+                         "put there, so it was not deleted to put the previous environment back; both were kept.")
                 return False
             try:
                 import_proof_path().unlink(missing_ok=True)
@@ -2860,7 +2902,8 @@ def _recover_replacement(record: dict, log: SetupLog, require_tk: bool, done: li
         return "; ".join(done)
     if os.path.lexists(VENV_DIR) and not candidate_in_venv:
         log.line(f"  [!!] An earlier repair set the environment aside ({aside.name}), and a folder it did not make is now "
-                 "at .venv. Both were kept exactly as they are. Move that .venv folder out of the app's folder if you "
+                 f"at {VENV_SHOWN}. Both were kept exactly as they are. Move that {VENV_SHOWN} folder out of the app's "
+                 "folder if you "
                  "want to keep it; the app then puts its environment back.")
         return "; ".join(done)
     if candidate_in_venv:
@@ -5159,7 +5202,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                         help="Health-check the existing installation, repair "
                              "only what is broken (packages, FFmpeg, Kokoro), "
                              "then launch the GUI. The fast path used once "
-                             ".venv exists; it does not run first-run setup.")
+                             "env/.venv exists; it does not run first-run setup.")
     parser.add_argument("--skip-kokoro-download", action="store_true",
                         help="Default the first-run Kokoro voices choice to unchecked. "
                              "Since v0.8.2 Phase 5C the Kokoro engine has its own environment, "

@@ -122,7 +122,7 @@ def _installed(platform: str, lock: dict | None = None) -> dict:
 
 def test_the_project_is_the_registry_s_and_installs_nothing_of_its_own():
     definition = registry.definition("kokoro")
-    assert definition.project == "env/projects/kokoro" and definition.environment == ".venv-engines/kokoro"
+    assert definition.project == "env/projects/kokoro" and definition.environment == "env/.venv-engines/kokoro"
     assert engine_env.project_dir(REPO, "kokoro") == PROJECT == kokoro_env.project_dir(REPO)
     data = _pyproject()
     assert data["project"]["name"] == "act-kokoro-engine" and data["project"]["requires-python"] == "==3.12.*"

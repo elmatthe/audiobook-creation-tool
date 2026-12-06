@@ -24,13 +24,14 @@ import sys
 from pathlib import Path
 
 #: The catalog, as the journey expects it on a Mac: (asset id, display name, folder, ticked here). Application logs is left unticked.
-MAC_ASSETS = (("virtual_environment", "Private Python environment", ".venv", True),
+MAC_ASSETS = (("virtual_environment", "Private Python environment", "env/.venv", True),
               ("portable_binaries", "Portable binaries", "files/bin", True),
               ("downloaded_models", "Downloaded voice models", "files/runtime-data/models", True),
               ("application_logs", "Application logs", "files/runtime-data/logs", False))
 SELECTED = tuple(asset for asset, _name, _folder, ticked in MAC_ASSETS if ticked)
-#: Entries under these are what the three ticked items remove. ``.venv`` goes itself; the other two are kept, empty.
-REMOVED_PREFIXES = (".venv/", "files/bin/", "files/runtime-data/models/")
+#: Entries under these are what the three ticked items remove. ``env/.venv`` goes itself (v0.9.0 P03-C; ``.venv`` before); the
+#: other two are kept, empty.
+REMOVED_PREFIXES = ("env/.venv/", "files/bin/", "files/runtime-data/models/")
 KEPT_EMPTY = ("files/bin/", "files/runtime-data/models/")
 #: Where the running application itself writes (its own logs, cleanup state, settings and FFmpeg record). A seeded file there is still
 #: pinned byte for byte (``pinned``); only what the application wrote may change.
@@ -39,15 +40,15 @@ VOLATILE_PREFIXES = ("files/runtime-data/logs/", "files/runtime-data/maintenance
 #: The copy's engine lease (``shared.engine_lease.EnvironmentLease``: the common setup.lock in files/runtime-data/locks since
 #: v0.9.0 P01-E (until then in the historical qwen3 folder), then OmniVoice's two; v0.9.0 P01-C dropped the Qwen3 engine's own
 #: two). The real helper takes
-#: it before it re-checks or removes ``.venv`` or the models (``cleanup_worker.hold_engine_still``, v0.7.0 P04C), so these appear in the
+#: it before it re-checks or removes ``env/.venv`` or the models (``cleanup_worker.hold_engine_still``, v0.7.0 P04C), so these appear in the
 #: copy as new, EMPTY files. Nothing else may appear, a lock with content is not a lock, and one that existed before is compared as
 #: any other entry. Pinned to the module's own names by files/tests/test_macos_p5_clear_downloaded_data.py.
 LEASE_LOCKS = ("files/runtime-data/locks/setup.lock",
                "files/runtime-data/omnivoice/inference.lock", "files/runtime-data/omnivoice/engine.lock")
 EMPTY_FILE = "sha256:" + hashlib.sha256(b"").hexdigest()
-#: The links the journey seeds inside the environment folder, each pointing at the sentinel outside the copy. Removing ``.venv``
+#: The links the journey seeds inside the environment folder, each pointing at the sentinel outside the copy. Removing ``env/.venv``
 #: must remove the links as links and never touch what they point at.
-LINKS = {".venv/bin/escape-file-link": "sentinel.txt", ".venv/lib/escape-dir-link": "sentinel-dir"}
+LINKS = {"env/.venv/bin/escape-file-link": "sentinel.txt", "env/.venv/lib/escape-dir-link": "sentinel-dir"}
 
 
 # --------------------------------------------------------------------------------------------------------------------- #
@@ -58,9 +59,9 @@ def seed(copy: Path, outside: Path, *, links: bool = True) -> dict[str, bytes]:
     two links out of the environment folder to a sentinel in ``outside``. Every byte is written here; nothing is copied from a real
     installation."""
     files = {
-        ".venv/pyvenv.cfg": b"home = /nonexistent/act-synthetic\n",
-        ".venv/bin/python3": b"not a real interpreter\n",
-        ".venv/lib/python3.12/site-packages/sample/__init__.py": b"VALUE = 1\n",
+        "env/.venv/pyvenv.cfg": b"home = /nonexistent/act-synthetic\n",
+        "env/.venv/bin/python3": b"not a real interpreter\n",
+        "env/.venv/lib/python3.12/site-packages/sample/__init__.py": b"VALUE = 1\n",
         "files/bin/synthetic-portable/tool.bin": b"not a real portable tool",
         "files/bin/synthetic-note.txt": b"a synthetic portable-binaries note",
         "files/runtime-data/models/huggingface/hub/models--synthetic--voice/blobs/0001": b"m" * 4096,
@@ -110,10 +111,10 @@ def content_digest(root: Path) -> dict[str, str]:
 
 
 def protected_locations(real_root: Path, home: Path | None = None) -> dict[str, Path]:
-    """The real checkout's own data that no step of the journey may reach: its environment, FFmpeg, models, logs, settings, code, and the
-    default output folder."""
+    """The real checkout's own data that no step of the journey may reach: its environment (and the one an earlier version kept at the
+    top of the checkout, v0.9.0 P03-C), FFmpeg, models, logs, settings, code, and the default output folder."""
     real_root = Path(real_root)
-    return {"environment": real_root / ".venv", "portable_binaries": real_root / "files" / "bin",
+    return {"environment": real_root / "env" / ".venv", "earlier_environment": real_root / ".venv", "portable_binaries": real_root / "files" / "bin",
             "models": real_root / "files" / "runtime-data" / "models", "logs": real_root / "files" / "runtime-data" / "logs",
             "settings": real_root / "files" / "runtime-data" / "settings.json", "code": real_root / "scripts",
             "default_outputs": Path(home or Path.home()) / "Downloads" / "Audiobook-Creation-Tool-Outputs"}

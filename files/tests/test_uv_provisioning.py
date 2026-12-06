@@ -90,8 +90,8 @@ def test_every_uv_path_is_inside_the_copy(tmp_path, platform):
     # uv's cache prune removes whatever it does not know in its own folder: the mirror is beside it, never inside.
     assert not uv_runner.mirror_dir(root).is_relative_to(uv_runner.cache_dir(root))
     assert uv_runner.mirror_dir(root).parent == uv_runner.cache_dir(root).parent
-    assert uv_runner.base_env(root) == root / ".venv"
-    assert uv_runner.engine_env(root, "omnivoice") == root / ".venv-engines" / "omnivoice"
+    assert uv_runner.base_env(root) == tools / ".venv"  # v0.9.0 P03-C (.venv and .venv-engines at the top before)
+    assert uv_runner.engine_env(root, "omnivoice") == tools / ".venv-engines" / "omnivoice"
     with pytest.raises(ValueError):
         uv_runner.engine_env(root, "../escape")
 
@@ -175,23 +175,25 @@ def project(tmp_path):
 
 
 def test_a_sync_targets_only_the_base_or_an_engine_environment(project, tmp_path):
-    uv_runner.check_target(project, project / ".venv")
+    uv_runner.check_target(project, project / "env" / ".venv")
     own = project / "env" / "projects" / "omnivoice"
-    uv_runner.check_target(project, project / ".venv-engines" / "omnivoice", project=own)
+    uv_runner.check_target(project, project / "env" / ".venv-engines" / "omnivoice", project=own)
     with pytest.raises(uv_runner.TargetRefused):  # never the base project into an engine's environment (P03-A)
-        uv_runner.check_target(project, project / ".venv-engines" / "omnivoice")
-    for wrong in (project / ".venv" / "engines" / "omnivoice", project / "venv", tmp_path / "elsewhere" / ".venv",
-                  project / ".venv-engines" / "Bad Name", project / ".venv-engines"):
+        uv_runner.check_target(project, project / "env" / ".venv-engines" / "omnivoice")
+    for wrong in (project / "env" / ".venv" / "engines" / "omnivoice", project / "venv", tmp_path / "elsewhere" / ".venv",
+                  project / "env" / ".venv-engines" / "Bad Name", project / "env" / ".venv-engines",
+                  # v0.9.0 P03-C: the places of earlier versions, at the top of the app's folder
+                  project / ".venv", project / ".venv-engines" / "omnivoice"):
         with pytest.raises(uv_runner.TargetRefused):
             uv_runner.sync_command(project, wrong, profile="user", offline=True)
     (project / "env" / "uv.lock").unlink()
     with pytest.raises(uv_runner.TargetRefused):
-        uv_runner.check_target(project, project / ".venv")
+        uv_runner.check_target(project, project / "env" / ".venv")
 
 
 @pytest.mark.parametrize("platform, mode", [("win32", "copy"), ("darwin", "clone")])
 def test_the_sync_is_locked_exact_and_profile_explicit(project, platform, mode):
-    user = uv_runner.sync_command(project, project / ".venv", profile="user", offline=True,
+    user = uv_runner.sync_command(project, project / "env" / ".venv", profile="user", offline=True,
                                   reinstall_packages=("kokoro",), platform=platform)
     assert user[1:4] == ["sync", "--project", str(project / "env")]
     for token in ("--locked", "--no-python-downloads", "--compile-bytecode", "--no-config", "--no-dev", "--offline"):
@@ -199,14 +201,14 @@ def test_the_sync_is_locked_exact_and_profile_explicit(project, platform, mode):
     assert user[user.index("--python") + 1] == "3.12.15"
     assert user[user.index("--link-mode") + 1] == mode
     assert user[user.index("--reinstall-package") + 1] == "kokoro"
-    dev = uv_runner.sync_command(project, project / ".venv", profile="dev", offline=False,
+    dev = uv_runner.sync_command(project, project / "env" / ".venv", profile="dev", offline=False,
                                  refresh_packages=("numpy",), platform=platform)
     assert dev[dev.index("--group") + 1] == "dev" and "--no-dev" not in dev and "--offline" not in dev
     assert dev[dev.index("--refresh-package") + 1] == "numpy"
     for command in (user, dev):
         assert "hardlink" not in command and "--managed-python" not in command and "--frozen" not in command
     with pytest.raises(ValueError):
-        uv_runner.sync_command(project, project / ".venv", profile="test", offline=True)
+        uv_runner.sync_command(project, project / "env" / ".venv", profile="test", offline=True)
 
 
 def test_the_interpreter_is_installed_from_acts_own_archive_and_never_registered(project):
@@ -215,8 +217,8 @@ def test_the_interpreter_is_installed_from_acts_own_archive_and_never_registered
     assert command[command.index("--mirror") + 1] == uv_runner.mirror_dir(project).resolve().as_uri()
     assert command[command.index("--python-downloads-json-url") + 1] == str(SHARED / "python-downloads.json")
     assert {"--no-bin", "--no-registry", "--no-config", "--reinstall"} <= set(command)
-    venv = uv_runner.venv_command(project, project / ".venv")
-    assert venv[1:3] == ["venv", str(project / ".venv")] and "--no-python-downloads" in venv
+    venv = uv_runner.venv_command(project, project / "env" / ".venv")
+    assert venv[1:3] == ["venv", str(project / "env" / ".venv")] and "--no-python-downloads" in venv
     assert venv[venv.index("--python") + 1] == "3.12.15"
 
 
@@ -305,7 +307,7 @@ def uv_env(monkeypatch, tmp_path):
     for name in ("pyproject.toml", "uv.lock"):
         (root / "env" / name).write_text("x = 1\n", encoding="utf-8")
     monkeypatch.setattr(bootstrap, "REPO_ROOT", root)
-    monkeypatch.setattr(bootstrap, "VENV_DIR", root / ".venv")
+    monkeypatch.setattr(bootstrap, "VENV_DIR", root / "env" / ".venv")  # v0.9.0 P03-C
     monkeypatch.setattr(bootstrap, "PYPROJECT_FILE", root / "env" / "pyproject.toml")
     monkeypatch.setattr(bootstrap, "UV_LOCK_FILE", root / "env" / "uv.lock")
     monkeypatch.setattr(bootstrap, "PROFILE_FILE", root / "files" / "runtime-data" / "environment-profile.json")
@@ -314,7 +316,7 @@ def uv_env(monkeypatch, tmp_path):
     monkeypatch.setattr(bootstrap, "APP_PYTHON_ROOT", root)
     managed.parent.mkdir(parents=True)
     managed.write_bytes(b"python")
-    _cfg(root / ".venv", uv_runner.managed_venv_home(root), uv=True)
+    _cfg(root / "env" / ".venv", uv_runner.managed_venv_home(root), uv=True)
     make_interpreter(bootstrap.venv_python(), b"python")
     record_environment()  # v0.9.0 P02-B-R2: only the record makes it this copy's own
     monkeypatch.setattr(bootstrap.uv_runner, "uv_problem", lambda root, platform=None: "")

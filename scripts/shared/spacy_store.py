@@ -4,7 +4,7 @@ Standard library only, under ``shared/`` on purpose: ``shared.kokoro_env`` (reac
 import anything under ``tts``) reinstalls the model from the kept copy after it rebuilds the Kokoro engine's environment,
 and ``tts.model_assets`` / the optional-setup worker use the same pins and the same command.
 
-The model is a package inside the Kokoro engine's environment (``.venv-engines/kokoro`` since v0.8.2 Phase 5C). Every
+The model is a package inside the Kokoro engine's environment (``env/.venv-engines/kokoro`` since v0.8.2 Phase 5C). Every
 other Kokoro file lives under ``files/`` and survives a rebuilt environment; keeping this 12.8 MB wheel there too is a
 cache: a rebuild reuses the verified copy instead of downloading it again. It is not a requirement (v0.9.0 P02-B): when
 there is no valid kept copy, the voice setup downloads the approved wheel with consent and verifies it the same way.

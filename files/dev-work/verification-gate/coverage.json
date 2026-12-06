@@ -24315,7 +24315,8 @@
         "files/tests/test_venv_recovery.py",
         "files/tests/test_layout_canary.py",
         "files/tests/test_setup_log_follow.py",
-        "files/tests/test_launch_crash_detection.py"
+        "files/tests/test_launch_crash_detection.py",
+        "files/tests/test_env_environments.py"
       ],
       "journeys": [],
       "verification": {
@@ -24483,6 +24484,22 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_venv_recovery.py::test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing[env-folder]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_both_launchers_look_for_the_environment_under_env_and_nowhere_else"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_launcher_starts_first_run_setup_when_only_an_earlier_versions_venv_is_there"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_launcher_treats_an_environment_under_env_as_this_copys_and_repairs_it_without_its_own_python"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_launcher_refuses_an_env_folder_reached_through_a_link"
           }
         ]
       },
@@ -25466,7 +25483,8 @@
         "files/tests/test_venv_integrity.py",
         "files/tests/test_venv_recovery.py",
         "files/tests/test_engine_lease_locks.py",
-        "files/tests/test_venv_layout_nested.py"
+        "files/tests/test_venv_layout_nested.py",
+        "files/tests/test_env_environments.py"
       ],
       "journeys": [],
       "verification": {
@@ -26230,6 +26248,42 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_venv_recovery.py::test_an_environment_uv_made_in_another_folder_than_the_one_reserved_is_never_used"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_a_new_environment_is_reserved_beside_env_venv_published_there_and_recorded"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_env_reached_through_a_link_is_never_used_written_through_or_recorded"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_a_record_written_before_p03c_is_never_evidence_for_env_and_its_folders_stay_as_they_are"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_recovery_never_reaches_an_earlier_transaction_folder_even_when_the_record_names_its_identity"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_a_full_replacement_under_env_keeps_the_previous_environment_until_the_new_one_commits"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_an_unrecorded_folder_at_the_aside_under_env_blocks_a_repair_and_is_kept"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_an_engine_record_of_the_earlier_place_does_not_make_the_new_place_this_copys"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_earlier_engine_environment_is_never_this_versions"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_an_engine_environment_is_never_reserved_through_a_linked_engines_folder"
           }
         ]
       },
@@ -26415,7 +26469,8 @@
         "files/tests/test_normal_exit_group_retirement.py",
         "files/tests/test_dependency_locks.py",
         "files/tests/test_env_paths.py",
-        "files/tests/test_env_tooling.py"
+        "files/tests/test_env_tooling.py",
+        "files/tests/test_env_environments.py"
       ],
       "journeys": [],
       "verification": {
@@ -26662,7 +26717,7 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_env_paths.py::test_no_environment_is_accepted_inside_the_project_tree_or_in_its_place[env/.venv]"
+            "test": "files/tests/test_env_paths.py::test_no_environment_is_accepted_inside_the_project_tree_or_in_its_place[env/.venv/.venv]"
           },
           {
             "kind": "behavior",
@@ -26842,15 +26897,15 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_env_tooling.py::test_the_developer_passthrough_refuses_an_environment_reached_through_a_link[-.venv]"
+            "test": "files/tests/test_env_tooling.py::test_the_developer_passthrough_refuses_an_environment_reached_through_a_link[-env/.venv]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_env_tooling.py::test_the_developer_passthrough_refuses_an_environment_reached_through_a_link[kokoro-.venv-engines]"
+            "test": "files/tests/test_env_tooling.py::test_the_developer_passthrough_refuses_an_environment_reached_through_a_link[kokoro-env/.venv-engines]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_env_tooling.py::test_the_developer_passthrough_refuses_an_environment_reached_through_a_link[omnivoice-.venv-engines/omnivoice]"
+            "test": "files/tests/test_env_tooling.py::test_the_developer_passthrough_refuses_an_environment_reached_through_a_link[omnivoice-env/.venv-engines/omnivoice]"
           },
           {
             "kind": "behavior",
@@ -26879,6 +26934,150 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_env_tooling.py::test_a_release_carries_the_six_projects_and_no_generated_tool[MacOS]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_environments_stand_in_env_beside_the_projects[PureWindowsPath-C:\\\\Apps\\\\ACT]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_environments_stand_in_env_beside_the_projects[PurePosixPath-/Users/a/ACT]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_every_consumer_names_the_same_environments_and_transaction_folders"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_registry_names_each_engine_environment_under_env_and_the_release_refuses_the_folder_names"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_each_environment_under_env_takes_only_its_own_project[base-base]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_each_environment_under_env_takes_only_its_own_project[base-kokoro]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_each_environment_under_env_takes_only_its_own_project[base-omnivoice]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_each_environment_under_env_takes_only_its_own_project[kokoro-base]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_each_environment_under_env_takes_only_its_own_project[kokoro-kokoro]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_each_environment_under_env_takes_only_its_own_project[kokoro-omnivoice]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_each_environment_under_env_takes_only_its_own_project[omnivoice-base]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_each_environment_under_env_takes_only_its_own_project[omnivoice-kokoro]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_each_environment_under_env_takes_only_its_own_project[omnivoice-omnivoice]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_earlier_places_and_everything_near_the_new_ones_are_not_targets[.venv-base]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_earlier_places_and_everything_near_the_new_ones_are_not_targets[.venv-engines/kokoro-kokoro]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_earlier_places_and_everything_near_the_new_ones_are_not_targets[.venv-engines/omnivoice-omnivoice]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_earlier_places_and_everything_near_the_new_ones_are_not_targets[env/.venv-engines/../../.venv-engines/kokoro-kokoro]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_earlier_places_and_everything_near_the_new_ones_are_not_targets[env/.venv.replaced-base]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_earlier_places_and_everything_near_the_new_ones_are_not_targets[env/.venv.discarded-base]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_earlier_places_and_everything_near_the_new_ones_are_not_targets[env/.venv.candidate-0123abcd-base]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_earlier_places_and_everything_near_the_new_ones_are_not_targets[env/.venv-engines/kokoro.candidate-0123abcd-kokoro]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_earlier_places_and_everything_near_the_new_ones_are_not_targets[env/.venv-engines-base]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_earlier_places_and_everything_near_the_new_ones_are_not_targets[env/.venv/.venv-engines/kokoro-kokoro]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_earlier_places_and_everything_near_the_new_ones_are_not_targets[env/projects/kokoro/.venv-kokoro]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_an_environment_place_reached_through_a_link_is_refused[env/.venv]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_an_environment_place_reached_through_a_link_is_refused[env/.venv-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_an_environment_place_reached_through_a_link_is_refused[env/.venv-engines/kokoro]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_new_and_the_earlier_environment_places_are_ignored[env/.venv/pyvenv.cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_new_and_the_earlier_environment_places_are_ignored[env/.venv-engines/kokoro/pyvenv.cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_new_and_the_earlier_environment_places_are_ignored[env/.venv.replaced/pyvenv.cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_new_and_the_earlier_environment_places_are_ignored[env/.venv.discarded/pyvenv.cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_new_and_the_earlier_environment_places_are_ignored[env/.venv.candidate-0123abcd/pyvenv.cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_new_and_the_earlier_environment_places_are_ignored[.venv/pyvenv.cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_new_and_the_earlier_environment_places_are_ignored[.venv-engines/kokoro/pyvenv.cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_new_and_the_earlier_environment_places_are_ignored[.venv.replaced/pyvenv.cfg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_env_itself_and_its_projects_are_not_ignored"
           }
         ]
       },
@@ -27833,19 +28032,19 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[83-False-True-True-False-False]"
+            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[79-False-True-True-False-False]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[84-False-True-False-False-True]"
+            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[80-False-True-False-False-True]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[87-False-True-False-False-True]"
+            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[83-False-True-False-False-True]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[88-False-False-False-True-False]"
+            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[84-False-False-False-True-False]"
           },
           {
             "kind": "behavior",
@@ -27853,15 +28052,15 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[120-False-False-False-True-False]"
+            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[116-False-False-False-True-False]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[123-False-False-False-True-False]"
+            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[119-False-False-False-True-False]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[124-False-False-False-False-False]"
+            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[120-False-False-False-False-False]"
           },
           {
             "kind": "behavior",
@@ -27869,27 +28068,27 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[88-True-True-True-False-False]"
+            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[84-True-True-True-False-False]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[119-True-True-True-False-False]"
+            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[115-True-True-True-False-False]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[120-True-True-False-False-False]"
+            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[116-True-True-False-False-False]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[123-True-True-False-False-False]"
+            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[119-True-True-False-False-False]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[124-True-False-False-False-False]"
+            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[120-True-False-False-False-False]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[88-None-False-False-False-False]"
+            "test": "files/tests/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[84-None-False-False-False-False]"
           },
           {
             "kind": "behavior",
@@ -27989,11 +28188,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_long_paths.py::test_where_a_change_could_not_help_or_is_not_needed_the_welcome_page_is_shown_and_nothing_is_offered[124-False]"
+            "test": "files/tests/test_long_paths.py::test_where_a_change_could_not_help_or_is_not_needed_the_welcome_page_is_shown_and_nothing_is_offered[120-False]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_long_paths.py::test_where_a_change_could_not_help_or_is_not_needed_the_welcome_page_is_shown_and_nothing_is_offered[87-False]"
+            "test": "files/tests/test_long_paths.py::test_where_a_change_could_not_help_or_is_not_needed_the_welcome_page_is_shown_and_nothing_is_offered[83-False]"
           },
           {
             "kind": "behavior",
@@ -28041,19 +28240,19 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_long_paths.py::test_at_each_of_the_four_limits_a_wide_character_never_buys_extra_length[app-87]"
+            "test": "files/tests/test_long_paths.py::test_at_each_of_the_four_limits_a_wide_character_never_buys_extra_length[app-83]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_long_paths.py::test_at_each_of_the_four_limits_a_wide_character_never_buys_extra_length[app-123]"
+            "test": "files/tests/test_long_paths.py::test_at_each_of_the_four_limits_a_wide_character_never_buys_extra_length[app-119]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_long_paths.py::test_at_each_of_the_four_limits_a_wide_character_never_buys_extra_length[omnivoice-83]"
+            "test": "files/tests/test_long_paths.py::test_at_each_of_the_four_limits_a_wide_character_never_buys_extra_length[omnivoice-79]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_long_paths.py::test_at_each_of_the_four_limits_a_wide_character_never_buys_extra_length[omnivoice-119]"
+            "test": "files/tests/test_long_paths.py::test_at_each_of_the_four_limits_a_wide_character_never_buys_extra_length[omnivoice-115]"
           },
           {
             "kind": "behavior",
@@ -28073,11 +28272,11 @@
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_long_paths.py::test_the_first_run_page_names_every_engine_that_cannot_fit_even_with_long_paths[117-named1]"
+            "test": "files/tests/test_long_paths.py::test_the_first_run_page_names_every_engine_that_cannot_fit_even_with_long_paths[113-named1]"
           },
           {
             "kind": "behavior",
-            "test": "files/tests/test_long_paths.py::test_the_first_run_page_names_every_engine_that_cannot_fit_even_with_long_paths[120-named2]"
+            "test": "files/tests/test_long_paths.py::test_the_first_run_page_names_every_engine_that_cannot_fit_even_with_long_paths[116-named2]"
           },
           {
             "kind": "behavior",
@@ -28143,7 +28342,8 @@
         "files/tests/test_omnivoice_layout.py",
         "files/tests/test_engine_lease_locks.py",
         "files/tests/test_venv_recovery.py",
-        "files/tests/test_setup_support.py"
+        "files/tests/test_setup_support.py",
+        "files/tests/test_env_environments.py"
       ],
       "journeys": [],
       "verification": {
@@ -28223,6 +28423,10 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_engine_lease_locks.py::test_each_holder_of_the_setup_lock_refuses_every_other_holder_in_another_process[lease]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_the_engine_lease_of_a_repair_is_the_app_folder_s_never_one_under_env"
           }
         ]
       },
@@ -28419,7 +28623,8 @@
         "files/tests/test_cleanup_worker.py",
         "files/tests/test_cleanup_state.py",
         "files/tests/test_cleanup_engine_lease.py",
-        "files/tests/test_omnivoice_layout.py"
+        "files/tests/test_omnivoice_layout.py",
+        "files/tests/test_env_environments.py"
       ],
       "journeys": [
         "setup.clear-downloaded-data"
@@ -28461,6 +28666,66 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_omnivoice_layout.py::test_the_cleanup_coordinator_holds_the_same_lease_and_names_the_engine_that_is_busy"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_no_cleanup_target_may_be_env_or_anything_permanent_or_generated_beside_the_environment[env]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_no_cleanup_target_may_be_env_or_anything_permanent_or_generated_beside_the_environment[env/pyproject.toml]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_no_cleanup_target_may_be_env_or_anything_permanent_or_generated_beside_the_environment[env/uv.lock]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_no_cleanup_target_may_be_env_or_anything_permanent_or_generated_beside_the_environment[env/projects]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_no_cleanup_target_may_be_env_or_anything_permanent_or_generated_beside_the_environment[env/projects/kokoro]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_no_cleanup_target_may_be_env_or_anything_permanent_or_generated_beside_the_environment[env/python]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_no_cleanup_target_may_be_env_or_anything_permanent_or_generated_beside_the_environment[env/uv]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_no_cleanup_target_may_be_env_or_anything_permanent_or_generated_beside_the_environment[env/cache]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_no_cleanup_target_may_be_env_or_anything_permanent_or_generated_beside_the_environment[env/cache/uv]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_no_cleanup_target_may_be_env_or_anything_permanent_or_generated_beside_the_environment[env/cache/mirror]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_no_cleanup_target_may_be_env_or_anything_permanent_or_generated_beside_the_environment[env/.venv-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_no_cleanup_target_may_be_env_or_anything_permanent_or_generated_beside_the_environment[env/.venv-engines/kokoro]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_no_catalog_item_names_an_earlier_versions_place_or_reaches_env_beyond_the_base_environment"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_clear_downloaded_data_removes_exactly_env_venv"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_environments.py::test_clear_downloaded_data_refuses_env_reached_through_a_link"
           }
         ]
       },

@@ -155,7 +155,7 @@ def test_the_engine_has_one_place_of_its_own_and_an_earlier_version_s_engine_is_
     """v0.9.0 P02-A: ``.venv-engines/omnivoice`` is the only place OmniVoice ever runs from. An earlier version's
     engine -- nested in ``.venv`` or beside it -- is never a runtime target, however perfect its receipt; the names the
     app had for those places went with the migration."""
-    assert venv_layout.ENGINE_OMNIVOICE == ".venv-engines/omnivoice"
+    assert venv_layout.ENGINE_OMNIVOICE == "env/.venv-engines/omnivoice"  # v0.9.0 P03-C: under env/
     for name in ("NESTED_OMNIVOICE", "LEGACY_OMNIVOICE", "NESTED_QWEN3", "LEGACY_QWEN3", "ENGINE_QWEN3",
                  "omnivoice_layouts"):
         assert not hasattr(venv_layout, name), name
@@ -164,8 +164,8 @@ def test_the_engine_has_one_place_of_its_own_and_an_earlier_version_s_engine_is_
         assert not hasattr(ov, name), name
     for name in ("retire_nested", "retire_legacy", "discard_wheels"):
         assert not hasattr(ovs, name), name
-    engine = omni.root / ".venv-engines" / "omnivoice"
-    assert ov.engine_venv_dir() == engine and ov.parent_venv_dir() == omni.root / ".venv"
+    engine = omni.root / "env" / ".venv-engines" / "omnivoice"
+    assert ov.engine_venv_dir() == engine and ov.parent_venv_dir() == omni.root / "env" / ".venv"
     assert not venv_layout.is_within(ov.parent_venv_dir(), engine), "beside the app's environment, never inside it"
     assert ov.venv_dir() == engine, "nothing installed: the one place every install goes"
     for place in EARLIER_PLACES:
@@ -215,7 +215,8 @@ def test_a_fresh_install_builds_the_engine_with_uv_at_its_final_place_beside_the
     assert not venv_layout.is_within(ov.parent_venv_dir(), venv_layout.read_pyvenv_cfg(engine)["home"])
     job = omni.runner.probe_jobs[0]
     assert venv_layout.same_path(job["environment"], engine)
-    assert [Path(p) for p in job["foreign"]] == [omni.root / ".venv", omni.root / ".venv-engines" / "kokoro"]
+    assert [Path(p) for p in job["foreign"]] == [omni.root / "env" / ".venv",
+                                                  omni.root / "env" / ".venv-engines" / "kokoro"]
     receipt = ov.read_receipt()
     assert receipt["stage"] == ov.STAGE_INSTALLED and venv_layout.same_path(receipt["path"], engine)
     assert venv_layout.held_entries(ov.parent_venv_dir()) == (), "nothing is held inside the app's environment"
@@ -229,11 +230,11 @@ def test_the_engine_does_not_depend_on_the_app_s_own_environment(omni, problem):
     if problem == "no parent":
         (ov.parent_venv_dir() / "pyvenv.cfg").unlink()
     else:
-        (omni.root / ".venv.replaced").mkdir()
+        (omni.root / "env" / ".venv.replaced").mkdir()
     assert ovs.build_problem() == ""
     code, result = omni.install()
     assert result["state"] == proto.SUCCEEDED, result
-    assert not (omni.root / ".venv" / "engines").exists() and ov.environment_status() == (True, "ok")
+    assert not (omni.root / "env" / ".venv" / "engines").exists() and ov.environment_status() == (True, "ok")
 
 
 @pytest.mark.parametrize("missing, words", [
@@ -268,10 +269,10 @@ def test_a_link_at_or_above_the_engine_s_place_is_unverified_and_nothing_is_buil
     if where == "engines folder":
         # (the sandbox's Kokoro stand-in interpreter lives there since 5C, Chatterbox's from 5D until v0.9.0 P01-D: the
         # link replaces it)
-        shutil.rmtree(omni.root / ".venv-engines", ignore_errors=True)
-        _winapi.CreateJunction(str(outside), str(omni.root / ".venv-engines"))
+        shutil.rmtree(omni.root / "env" / ".venv-engines", ignore_errors=True)
+        _winapi.CreateJunction(str(outside), str(omni.root / "env" / ".venv-engines"))
     else:
-        (omni.root / ".venv-engines").mkdir(exist_ok=True)
+        (omni.root / "env" / ".venv-engines").mkdir(exist_ok=True)
         _winapi.CreateJunction(str(outside), str(ov.engine_venv_dir()))
     assert ov.assess_engine().state == ov.ENGINE_UNVERIFIED and ov.assess_install().state == ov.ENGINE_UNVERIFIED
     data = omni.plan()
@@ -282,10 +283,11 @@ def test_a_link_at_or_above_the_engine_s_place_is_unverified_and_nothing_is_buil
 
 
 def test_a_copy_of_the_app_too_deep_for_the_engine_is_refused_for_this_component_alone(omni, monkeypatch):
-    """``.venv-engines/omnivoice`` is exactly as long as the earlier ``.venv/engines/omnivoice``, so the measured depth of
-    the deepest file holds unchanged for the new place."""
-    assert len(venv_layout.ENGINE_OMNIVOICE) == len(".venv/engines/omnivoice")
-    assert ov.DEEPEST_NATIVE_LIBRARY_CHARS >= 136 and ov.DEEPEST_FILE_CHARS >= 169  # measured 135 + 1 and 168 + 1
+    """``.venv-engines/omnivoice`` was exactly as long as the earlier ``.venv/engines/omnivoice``, so the depth measured
+    there held for it. v0.9.0 P03-C puts it under ``env/``: four characters deeper, and the constants carry exactly
+    those four on top of the measurement (provisional until P03-D measures a fresh install at the new place)."""
+    assert len(venv_layout.ENGINE_OMNIVOICE) == len("env/") + len(".venv/engines/omnivoice")
+    assert ov.DEEPEST_NATIVE_LIBRARY_CHARS >= 140 and ov.DEEPEST_FILE_CHARS >= 173  # measured 135 + 1 and 168 + 1, + 4
     limit = ov.WINDOWS_MAX_PATH - ov.DEEPEST_NATIVE_LIBRARY_CHARS
     assert ov.install_depth_problem("C:\\" + "a" * (limit - 3), long_paths=True) == ""
     assert "OmniVoice needs" in ov.install_depth_problem("C:\\" + "a" * (limit - 2), long_paths=True)
@@ -445,7 +447,10 @@ def test_a_copied_stale_or_foreign_receipt_never_vouches_for_the_engine(omni, tm
     def rewrite(**changes) -> None:
         ov.receipt_path().write_text(json.dumps({**good, **changes}), encoding="utf-8")
 
-    for label, changes in (("another copy's path", {"path": str(tmp_path / "other-app" / ".venv-engines" / "omnivoice")}),
+    other_app = tmp_path / "other-app" / "env" / ".venv-engines" / "omnivoice"
+    for label, changes in (("another copy's path", {"path": str(other_app)}),
+                           # v0.9.0 P03-C: this copy's own engine place before the move under env/
+                           ("this copy's earlier place", {"path": str(omni.root / ".venv-engines" / "omnivoice")}),
                            ("an earlier nested path", {"path": str(omni.root / ".venv" / "engines" / "omnivoice")}),
                            ("an earlier version's receipt version", {"version": 2}),
                            ("the first builds' receipt version", {"version": 1}),
@@ -862,13 +867,14 @@ def test_a_setup_and_first_run_recovery_hold_the_same_two_engine_lease(env, monk
 
 def test_an_omnivoice_install_and_a_parent_repair_exclude_each_other_in_both_orders(omni, env, monkeypatch):
     """Q. One ``setup.lock`` for every installer of this copy and for the repair of the app's own environment."""
-    monkeypatch.setattr(bootstrap, "VENV_DIR", omni.root / ".venv")
+    monkeypatch.setattr(bootstrap, "VENV_DIR", omni.root / "env" / ".venv")  # v0.9.0 P03-C
     _successful_repair_fakes(monkeypatch)
-    parent_before = omni.tree(omni.root / ".venv")
-    with ovs.InstallLock():  # the installer first (it is about to create .venv-engines/omnivoice)
+    parent_before = omni.tree(omni.root / "env" / ".venv")
+    with ovs.InstallLock():  # the installer first (it is about to create env/.venv-engines/omnivoice)
         ok, message = bootstrap.repair_venv(_Log(), headless=True)
         assert ok is False and el.SETUP_BUSY_MESSAGES[el.SETUP_LOCK] in message
-        assert omni.tree(omni.root / ".venv") == parent_before and not os.path.lexists(omni.root / ".venv.replaced")
+        assert omni.tree(omni.root / "env" / ".venv") == parent_before
+        assert not os.path.lexists(omni.root / "env" / ".venv.replaced")
     lease = el.EnvironmentLease(omni.root)  # the repair first
     lease.take()
     try:
@@ -887,7 +893,7 @@ def test_the_cleanup_coordinator_holds_the_same_lease_and_names_the_engine_that_
     from shared import cleanup_worker, maintenance
 
     root = tmp_path / "copy"
-    (root / ".venv").mkdir(parents=True)
+    (root / "env" / ".venv").mkdir(parents=True)
     notes: list[str] = []
     with held_elsewhere(el.omnivoice_runtime_dir(root) / el.ENGINE_LOCK):
         lease, problem = cleanup_worker.hold_engine_still(root, notes.append)

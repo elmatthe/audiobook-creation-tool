@@ -48,7 +48,7 @@ def fake_root(tmp_path: Path) -> Path:
     (root / "files" / "runtime-data").mkdir(parents=True, exist_ok=True)
     write(root / "config.toml", b"# fake\n")
     write(root / "files" / "runtime-data" / "settings.json", b"{}")
-    write(root / ".venv" / "pyvenv.cfg", b"x" * 100)
+    write(root / "env" / ".venv" / "pyvenv.cfg", b"x" * 100)
     write(root / "files" / "bin" / "ffmpeg.exe", b"z" * 1000)
     write(root / "files" / "runtime-data" / "models" / "model.bin", b"m" * 2048)
     write(root / "files" / "runtime-data" / "logs" / "session.log", b"l" * 50)
@@ -454,7 +454,7 @@ def test_waiting_succeeds_as_soon_as_the_acknowledgement_lands(tmp_path):
 
 def test_an_interpreter_inside_the_project_is_never_chosen(tmp_path):
     root = fake_root(tmp_path)
-    inside = root / ".venv" / "Scripts" / "python.exe"
+    inside = root / "env" / ".venv" / "Scripts" / "python.exe"
     write(inside, b"")
     outside = tmp_path / "system" / "python.exe"
     write(outside, b"")
@@ -470,7 +470,7 @@ def test_the_apps_own_portable_base_python_is_the_one_exception_inside_the_proje
     root = fake_root(tmp_path)
     portable = root.joinpath(*state.APP_BASE_PYTHON_PARTS)  # python.exe on Windows; bin/python3.12 on a Mac (P1A)
     write(portable, b"")
-    refused = [root / ".venv" / "Scripts" / "python.exe", root / "files" / "bin" / "python.exe",
+    refused = [root / "env" / ".venv" / "Scripts" / "python.exe", root / "files" / "bin" / "python.exe",
                root / "files" / "runtime-data" / "python2" / "python.exe",
                root / "files" / "runtime-data" / "models" / "python" / "python.exe", root / "python.exe"]
     for path in refused:
@@ -772,7 +772,7 @@ def test_the_windows_launcher_still_rebuilds_a_missing_environment():
     )
     # Phase 2: the gate is bootstrap's health verdict, not a file's existence.
     # A cleanup that removed the environment still lands on first-run setup.
-    assert 'if not exist ".venv\\Scripts\\python.exe" goto firstrun' in text
+    assert 'if not exist "env\\.venv\\Scripts\\python.exe" goto firstrun' in text  # v0.9.0 P03-C
     assert "--launch-only" in text
     assert '"%PYCMD%" "%BOOTSTRAP%"' in text
 
@@ -782,7 +782,7 @@ def test_the_macos_launcher_still_rebuilds_a_missing_environment():
         encoding="utf-8", errors="replace"
     )
     assert "--launch-only" in text
-    assert ".venv" in text
+    assert "env/.venv" in text  # v0.9.0 P03-C
 
 
 def test_both_root_launchers_quote_every_path_they_pass():

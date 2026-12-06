@@ -63,7 +63,10 @@ def _isolate_environment(monkeypatch, tmp_path):
     checkout it would rewrite the developer's ``.venv/.requirements-state.json`` and append to the real setup log
     (PRE-PLAN-6 Phase 1, finding L1b). The shared guard in ``conftest.py`` fails any test that touches production state.
     """
-    monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / ".venv")
+    # v0.9.0 P03-C: the environment is env/.venv of an app folder, whose own runtime data holds the engine lease every
+    # setup takes: both are the test's own.
+    monkeypatch.setattr(bootstrap, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / "env" / ".venv")
     monkeypatch.setattr(bootstrap, "LOGS_DIR", tmp_path / "logs")
 
 

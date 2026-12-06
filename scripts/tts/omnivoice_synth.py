@@ -1,7 +1,7 @@
 """omnivoice_synth.py — OmniVoice conversion for ACT: prepare the text once, supervise bounded workers, assemble, encode once.
 
 The application-side half of the OmniVoice engine (plan section 4). The model runs in ``omnivoice_worker.py`` inside the
-engine's own environment (``.venv-engines/omnivoice``; ``omnivoice_runtime.venv_dir``); this module imports numpy and soundfile (application dependencies) and nothing of torch or
+engine's own environment (``env/.venv-engines/omnivoice``; ``omnivoice_runtime.venv_dir``); this module imports numpy and soundfile (application dependencies) and nothing of torch or
 OmniVoice, so the GUI process never loads the model stack. It reuses the engine-neutral parts first written for the
 Qwen3 engine (``tts.local_synthesis``, ``shared.process_containment``; that engine was removed in v0.9.0) -- the
 verified sentence planner and its source spans, the local-engine assembly, the shared final-tail policy, the one encode

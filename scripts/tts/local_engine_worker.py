@@ -10,9 +10,9 @@ that ends that group when the owner's lifeline closes -- before this file, torch
 or the app's last handle to it closes. Cancel does not ask this process anything: the host ends its group (Windows: its
 job) at once, because it holds no state worth saving.
 
-**Which interpreter.** Kokoro's worker runs in the Kokoro engine's own environment, ``.venv-engines/kokoro``
+**Which interpreter.** Kokoro's worker runs in the Kokoro engine's own environment, ``env/.venv-engines/kokoro``
 (``shared.kokoro_env``, v0.8.2 Phase 5C): the only place Kokoro, torch and spaCy are installed for it. It imports only
-this checkout's ``scripts/`` (standard library modules, numpy and soundfile) besides them -- never the app's ``.venv``
+this checkout's ``scripts/`` (standard library modules, numpy and soundfile) besides them -- never the app's ``env/.venv``
 (``-I``: no user site, no ``PYTHON*`` variables). While it runs it holds the Kokoro runtime-use lock
 (``files/runtime-data/kokoro/engine.lock``), so a repair never rebuilds the environment under it.
 

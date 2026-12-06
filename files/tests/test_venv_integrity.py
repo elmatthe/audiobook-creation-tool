@@ -86,7 +86,7 @@ def _managed_home(root: Path) -> Path:
 def env(monkeypatch, tmp_path):
     """bootstrap pointed at a disposable installation; the venv interpreter probe is faked as healthy."""
     root = tmp_path / "ACT C1"
-    venv = root / ".venv"
+    venv = root / "env" / ".venv"  # v0.9.0 P03-C
     monkeypatch.setattr(bootstrap, "REPO_ROOT", root)
     monkeypatch.setattr(bootstrap, "VENV_DIR", venv)
     # v0.8.2 Phase 4: the copy's own managed interpreter, which this fake copy does not have (never the real one's).
@@ -455,7 +455,8 @@ def dialog_for(tk_root, tmp_path):
 
 def test_repair_app_environment_schedules_the_launchers_repair_and_removes_nothing(dialog_for, tmp_path):
     root = tmp_path / "ACT"
-    venv = make_venv(root / ".venv")
+    venv = make_venv(root / "env" / ".venv")  # v0.9.0 P03-C: the app's environment is env/.venv
+    earlier = make_venv(root / ".venv")  # an earlier version's top-level environment: never asked to repair
     engine = venv / "engines" / "omnivoice"  # an engine an earlier version built inside .venv, which the repair keeps
     engine.mkdir(parents=True)
     (engine / "pyvenv.cfg").write_text("home = x\n", encoding="utf-8")
@@ -470,14 +471,14 @@ def test_repair_app_environment_schedules_the_launchers_repair_and_removes_nothi
     assert calls[0][1] == preferences_ui.REPAIR_CONFIRM_TEXT and "Setup_and_Run-audiobook-creation-tool" in calls[0][1]
     assert "the installed voice engines are kept" in preferences_ui.REPAIR_CONFIRM_TEXT
     assert "Qwen3" not in preferences_ui.REPAIR_CONFIRM_TEXT and "Chatterbox" not in preferences_ui.REPAIR_CONFIRM_TEXT
-    assert venv_integrity.repair_requested(venv)
+    assert venv_integrity.repair_requested(venv) and not venv_integrity.repair_requested(earlier)
     after = sorted(p.relative_to(root).as_posix() for p in root.rglob("*"))
-    assert after == sorted(before + [f".venv/{venv_integrity.REPAIR_REQUEST_NAME}"]), "nothing else changed"
+    assert after == sorted(before + [f"env/.venv/{venv_integrity.REPAIR_REQUEST_NAME}"]), "nothing else changed"
     assert dialog.status_kind == "success" and "Close the app" in dialog.var_status.get()
 
 
 def test_declining_the_repair_changes_nothing(dialog_for, tmp_path):
-    venv = make_venv(tmp_path / "ACT" / ".venv")
+    venv = make_venv(tmp_path / "ACT" / "env" / ".venv")
     dialog, _calls = dialog_for(tmp_path / "ACT", answer=False)
     assert dialog.repair_environment() is False
     assert not venv_integrity.repair_requested(venv)

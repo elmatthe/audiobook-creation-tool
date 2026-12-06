@@ -26,6 +26,14 @@
 /env/python/
 /env/uv/
 /env/cache/
+# v0.9.0 P03-C: the generated environments moved into env/ as well (the root .venv rules above stay, for the folders
+# earlier versions made there): the base environment, the engines' environments, and the base repair's own transaction
+# folders beside it (a reserved .venv.candidate-<token>, .venv.replaced, .venv.discarded). Never env/ itself.
+/env/.venv/
+/env/.venv-engines/
+/env/.venv.candidate-*/
+/env/.venv.replaced*/
+/env/.venv.discarded*/
 .python_runtime/
 
 # Python bytecode / caches

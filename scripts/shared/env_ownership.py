@@ -1,6 +1,6 @@
 """env_ownership.py — the evidence that an environment folder is one this copy of the app made. Standard library only.
 
-One identity and one small record mechanism for every environment (v0.9.0 P02-B-R2 introduced them for the base ``.venv``
+One identity and one small record mechanism for every environment (v0.9.0 P02-B-R2 introduced them for the base ``env/.venv``
 in ``shared.bootstrap``; P02-C moved them here, unchanged, so the engine environments use the same ones):
 
 * :func:`directory_identity` -- which folder this is, kept through a rename and a restart.

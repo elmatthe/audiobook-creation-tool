@@ -178,10 +178,10 @@ def test_a_moved_build_grants_no_runtime_permission_until_re_proved(
 def spaced_repo(monkeypatch, tmp_path):
     """Relocate every root bootstrap owns into a directory with spaces in it."""
     root = tmp_path / "My Audio Books" / "Audiobook Creation Tool"
-    (root / ".venv" / "Scripts").mkdir(parents=True)
-    (root / ".venv" / "bin").mkdir(parents=True)
+    (root / "env" / ".venv" / "Scripts").mkdir(parents=True)  # v0.9.0 P03-C
+    (root / "env" / ".venv" / "bin").mkdir(parents=True)
     monkeypatch.setattr(bootstrap, "REPO_ROOT", root)
-    monkeypatch.setattr(bootstrap, "VENV_DIR", root / ".venv")
+    monkeypatch.setattr(bootstrap, "VENV_DIR", root / "env" / ".venv")
     monkeypatch.setattr(bootstrap, "FILES_DIR", root / "files")
     monkeypatch.setattr(bootstrap, "RESOURCES_DIR", root / "files" / "runtime-data")
     monkeypatch.setattr(bootstrap, "LOGS_DIR",
@@ -194,14 +194,14 @@ def test_the_venv_interpreter_survives_a_spaced_repository_path(spaced_repo):
 
     assert " " in str(interpreter)
     assert str(interpreter).startswith(str(spaced_repo))
-    assert interpreter.parent.parent == spaced_repo / ".venv"
+    assert interpreter.parent.parent == spaced_repo / "env" / ".venv"
 
 
 def test_pip_is_one_argv_element_per_token_not_a_command_string(spaced_repo):
     """The failure this prevents is ``["C:/My", "Audio", "Books/...", "-m"]``. v0.8.2 Phase 4: the base environment's
     installer is uv (``uv_runner.sync_command``; the venv's own pip is gone), held to the same rule: every path is
     exactly one argument."""
-    (spaced_repo / "env").mkdir()
+    (spaced_repo / "env").mkdir(exist_ok=True)  # v0.9.0 P03-C: env/.venv is already in it
     for name in ("pyproject.toml", "uv.lock"):  # the wrapper refuses a project that is not there
         (spaced_repo / "env" / name).write_text("x = 1\n", encoding="utf-8")
     argv = bootstrap.uv_runner.sync_command(spaced_repo, bootstrap.VENV_DIR, profile="user", offline=True)

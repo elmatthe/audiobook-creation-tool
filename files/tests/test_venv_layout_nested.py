@@ -335,4 +335,4 @@ def test_venv_layout_names_no_earlier_version_s_place_and_its_layout_helpers_are
     for name in ("ENGINE_QWEN3", "NESTED_QWEN3", "LEGACY_QWEN3", "RETIRED_QWEN3_ENVIRONMENTS", "NESTED_OMNIVOICE",
                  "LEGACY_OMNIVOICE", "omnivoice_layouts", "EngineLayouts", "qwen3_layouts", "Qwen3Layouts"):
         assert not hasattr(vl, name), name
-    assert vl.ENGINE_OMNIVOICE == ".venv-engines/omnivoice" and vl.ENGINES_DIRNAME == "engines"
+    assert vl.ENGINE_OMNIVOICE == "env/.venv-engines/omnivoice" and vl.ENGINES_DIRNAME == "engines"  # P03-C: env/

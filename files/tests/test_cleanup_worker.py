@@ -89,8 +89,8 @@ def fake_root(tmp_path: Path, *, name="fake-repo", venv=True, binaries=True,
     write(root / "md-instructions" / "Briefing.md", b"# fake\n")
 
     if venv:
-        write(root / ".venv" / "pyvenv.cfg", b"x" * 100)
-        write(root / ".venv" / "Lib" / "site-packages" / "thing.py", b"y" * 400)
+        write(root / "env" / ".venv" / "pyvenv.cfg", b"x" * 100)
+        write(root / "env" / ".venv" / "Lib" / "site-packages" / "thing.py", b"y" * 400)
     if binaries:
         write(root / "files" / "bin" / "ffmpeg.exe", b"z" * BIN_BYTES)
     if models:
@@ -379,7 +379,7 @@ def test_one_selected_asset_is_removed_and_the_others_are_untouched(tmp_path):
     assert outcome.bytes_freed == LOG_BYTES
     assert (root / "files" / "runtime-data" / "logs").is_dir()
     assert not any((root / "files" / "runtime-data" / "logs").iterdir())
-    assert (root / ".venv" / "pyvenv.cfg").exists()
+    assert (root / "env" / ".venv" / "pyvenv.cfg").exists()
     assert (root / "files" / "bin" / "ffmpeg.exe").exists()
     assert (root / "files" / "runtime-data" / "models" / "kokoro" / "model.bin").exists()
 
@@ -391,7 +391,7 @@ def test_all_four_assets_are_removed_with_their_exact_semantics(tmp_path):
 
     assert [o.status for o in result.outcomes] == ["removed"] * 4
     # The environment goes entirely; the other three keep their folder.
-    assert not (root / ".venv").exists()
+    assert not (root / "env" / ".venv").exists()
     for relative in ("files/bin", "files/runtime-data/models",
                      "files/runtime-data/logs"):
         directory = root.joinpath(*relative.split("/"))
@@ -813,10 +813,10 @@ def test_the_real_repository_is_never_the_coordinators_target(tmp_path):
     )
     assert finished.returncode == 0, finished.stderr
     target = Path(finished.stdout.strip())
-    assert target == root / ".venv"
+    assert target == root / "env" / ".venv"
     # Repository-contained test scratch may itself be below REPO_ROOT. The
-    # protected target is the real environment, not all developer scratch.
-    assert not mnt.is_within(REPO_ROOT / ".venv", target)
+    # protected target is the real environment (env/.venv since v0.9.0 P03-C), not all developer scratch.
+    assert not mnt.is_within(REPO_ROOT / "env" / ".venv", target)
 
 
 def _dead_pid() -> int:
@@ -992,7 +992,7 @@ def test_no_test_in_this_module_deletes_from_the_real_repository():
 # owner data and protected the same way.
 # --------------------------------------------------------------------------- #
 def _plant_engine(root: Path, name: str = "omnivoice") -> Path:
-    engine = root / ".venv" / "engines" / name
+    engine = root / "env" / ".venv" / "engines" / name
     write(engine / "pyvenv.cfg", b"home = x\n")
     write(engine / "Lib" / "site-packages" / "torch.bin", b"t" * 300)
     return engine
@@ -1017,17 +1017,19 @@ def test_an_engine_installed_after_the_review_still_stops_the_removal(tmp_path):
     assert {i.asset_id: i for i in mnt.inventory(root)}["virtual_environment"].selectable
     request = scheduled(root, ("virtual_environment", "application_logs"))
     _plant_engine(root)
-    venv_before = {k: v for k, v in snapshot(root).items() if k.startswith(".venv/")}
+    venv_before = {k: v for k, v in snapshot(root).items() if k.startswith("env/.venv/")}
 
     result = worker.run(root, request.request_id, wait=exits_immediately)
 
     outcomes = outcomes_by_id(result)
     assert outcomes["virtual_environment"].status == "refused"
     assert outcomes["application_logs"].status == "removed"
-    assert {k: v for k, v in snapshot(root).items() if k.startswith(".venv/")} == venv_before
+    assert {k: v for k, v in snapshot(root).items() if k.startswith("env/.venv/")} == venv_before
 
 
-@pytest.mark.parametrize("legacy", [".venv-omnivoice", ".venv-qwen3"])
+# v0.9.0 P03-C: the environment item is env/.venv; the base environment and the engines' folder an earlier version
+# kept at the top of the app's folder are never reached either.
+@pytest.mark.parametrize("legacy", [".venv-omnivoice", ".venv-qwen3", ".venv", ".venv-engines"])
 def test_clearing_the_app_environment_never_reaches_the_legacy_engine_beside_it(tmp_path, legacy):
     root = fake_root(tmp_path)
     write(root / legacy / "pyvenv.cfg", b"home = x\n")
@@ -1036,7 +1038,7 @@ def test_clearing_the_app_environment_never_reaches_the_legacy_engine_beside_it(
 
     outcome = worker.process_asset("virtual_environment", root)
 
-    assert outcome.status == "removed" and not (root / ".venv").exists()
+    assert outcome.status == "removed" and not (root / "env" / ".venv").exists()
     assert {k: v for k, v in snapshot(root).items() if k.startswith(f"{legacy}/")} == legacy_before
 
 
@@ -1044,9 +1046,9 @@ def test_clearing_the_app_environment_never_reaches_the_legacy_engine_beside_it(
 def test_an_interrupted_environment_removal_is_finished_by_a_second_run_and_reports_truthfully(tmp_path):
     """A locked file stops the first pass part-way (an interruption the user can see); the retry completes it."""
     root = fake_root(tmp_path)
-    locked = root / ".venv" / "Lib" / "site-packages" / "thing.py"
+    locked = root / "env" / ".venv" / "Lib" / "site-packages" / "thing.py"
     with open(locked, "rb"):
         first = worker.process_asset("virtual_environment", root)
     assert first.status == "failed" and "thing.py" in first.message
     second = worker.process_asset("virtual_environment", root)
-    assert second.status == "removed" and not (root / ".venv").exists()
+    assert second.status == "removed" and not (root / "env" / ".venv").exists()

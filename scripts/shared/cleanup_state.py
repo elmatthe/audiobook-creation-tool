@@ -4,7 +4,7 @@ This is the *client* half of the post-exit cleanup boundary. It persists a
 validated :class:`~shared.maintenance.CleanupRequest`, starts the separate
 non-venv coordinator, waits for that coordinator to positively acknowledge the
 request, and later reads back the result the coordinator wrote. It is Tk-free
-and standard-library only, so both the GUI (running inside ``.venv``) and the
+and standard-library only, so both the GUI (running inside ``env/.venv``) and the
 coordinator (running outside it, from a base interpreter) import the same code.
 
 **Nothing here deletes a catalog asset.** The only things this module removes
@@ -584,13 +584,13 @@ def interpreter_candidates() -> list[Path]:
 
 
 #: The app's own base Python, placed by setup's stage 0 -- kept in step with ``bootstrap.APP_PYTHON``. It lies outside
-#: ``.venv`` and outside every cleanup target, so the coordinator may run on it. v0.8.2 Phase 4: the uv-managed
+#: ``env/.venv`` and outside every cleanup target, so the coordinator may run on it. v0.8.2 Phase 4: the uv-managed
 #: interpreter (``env/python/<versioned folder>`` since v0.9.0 P03-B) on both platforms.
 APP_BASE_PYTHON_PARTS = tuple(_uv_runner.managed_python(Path("ROOT")).relative_to(Path("ROOT")).parts)
 
 
 def app_base_python(repo_root) -> Path:
-    """The base interpreter the copy's ``.venv`` runs on (``shared.app_python``): the managed one above. (v0.9.0 P02-A
+    """The base interpreter the copy's ``env/.venv`` runs on (``shared.app_python``): the managed one above. (v0.9.0 P02-A
     retired the earlier ``files/runtime-data/python``; the coordinator never runs on it.)"""
     return _app_python.managed(maintenance.absolute(repo_root))
 

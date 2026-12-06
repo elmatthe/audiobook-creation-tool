@@ -2,7 +2,7 @@
 
 v0.7.0 P05B Stage 2 (plan Revision 2 §5.4). Runs in the setup worker, before and after an acquisition:
 
-* **Engine health** of Kokoro -- do its *packages* load? In its own environment (``.venv-engines/kokoro``, v0.8.2
+* **Engine health** of Kokoro -- do its *packages* load? In its own environment (``env/.venv-engines/kokoro``, v0.8.2
   Phase 5C), probed only once its receipt says it is installed. It is the launcher's own proof (``shared.bootstrap``:
   the Kokoro dependency proof, which also builds the English G2P when the spaCy model is installed), run in a fresh
   interpreter with the Hugging Face hub offline, so a probe can never download anything. (Chatterbox Turbo's import

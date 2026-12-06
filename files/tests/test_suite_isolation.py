@@ -1218,7 +1218,9 @@ def test_every_previously_guarded_path_is_still_guarded_with_the_same_attributio
     assert conftest._GUARDED_PATHS["the real Qwen3 engine lock"] == \
         REPO_ROOT / "files" / "runtime-data" / "qwen3" / "engine.lock"
     # every entry outside the engine keeps the full, link-following fingerprint it always had (v0.8.2 Phase 5A: the
-    # independent engine environments folder is an engine path too, listed one level deep like the nested one)
+    # independent engine environments folder is an engine path too, listed one level deep like the nested one; v0.9.0
+    # P03-C: so are env/ and env/.venv-engines, and the managed interpreter's tree is walked without following links)
+    p03c = {"the real env folder", "the real env engine environments", "the real managed interpreter"}
     for name in conftest._GUARDED_PATHS:
-        if name not in set(ENGINE_PER_TEST) | set(ENGINE_SESSION) | {"the real independent engine environments"}:
+        if name not in set(ENGINE_PER_TEST) | set(ENGINE_SESSION) | {"the real independent engine environments"} | p03c:
             assert name not in conftest._SHALLOW_GUARDED and name not in conftest._LINK_SAFE_TREES

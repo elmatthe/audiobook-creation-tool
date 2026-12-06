@@ -5,8 +5,8 @@ The OmniVoice part of the app's ONE optional-voice installer. It is called only 
 was proved to cover it and was spent; nothing here asks, plans or decides scope on its own, and nothing here runs at
 import (the first-run window never imports it).
 
-* **Packages (v0.8.2 Phase 5B).** The engine lives in ``.venv-engines/omnivoice``, an independent environment beside
-  the app's ``.venv`` (approved A1), made by uv on this copy's managed CPython 3.12.15 (``uv venv``) and filled with
+* **Packages (v0.8.2 Phase 5B).** The engine lives in ``env/.venv-engines/omnivoice``, an independent environment beside
+  the app's ``env/.venv`` (approved A1), made by uv on this copy's managed CPython 3.12.15 (``uv venv``) and filled with
   exactly the hash-locked artifacts of ``env/projects/omnivoice/uv.lock`` (``uv sync --locked --no-dev
   --no-cache``, bytecode compiled, Windows copy / macOS clone; ``shared.engine_env`` through ``shared.uv_runner``): 88
   packages on Windows (torch 2.8.0+cu128 only from the explicit CUDA 12.8 index), 86 on an Apple Silicon Mac (PyPI).
@@ -22,7 +22,7 @@ import (the first-run window never imports it).
   environment (``shared.engine_env``) and, last, the install receipt (``omnivoice_runtime.receipt_path``) -- and only
   then is it the engine in use (``omnivoice_runtime.venv_dir``).
 * **Ownership (v0.9.0 P02-C).** Only this copy's record of the folder it made (``shared.engine_env``) says the engine
-  is its own. Anything else at ``.venv-engines/omnivoice`` -- a matching uv environment, a copy with its receipts, an
+  is its own. Anything else at ``env/.venv-engines/omnivoice`` -- a matching uv environment, a copy with its receipts, an
   empty or unknown folder, a link -- is refused with nothing changed: never adopted, run, moved or deleted.
 * **Checking again.** This copy's own environment holding exactly the pinned set but with no current receipt is
   RECORD-checked and proved, never rebuilt or downloaded again (:func:`adopt_engine`). A check that shows it genuinely
@@ -216,7 +216,7 @@ def engine_mode(assessment: ov.EngineAssessment) -> Optional[str]:
 
 
 def remove_own_engine() -> None:
-    """Remove ``.venv-engines/omnivoice`` and its receipt -- only the very folder this copy's record names
+    """Remove ``env/.venv-engines/omnivoice`` and its receipt -- only the very folder this copy's record names
     (``engine_env.remove_environment``): what this copy did not make is never deleted."""
     from shared import engine_env
 
@@ -282,7 +282,7 @@ def _verify_installed(folder: Path, progress: Progress) -> None:
 
 
 def build_engine(*, runner, progress: Progress, cancel_check: CancelCheck) -> None:
-    """Make ``.venv-engines/omnivoice`` with uv from the engine's locked project and check every installed file.
+    """Make ``env/.venv-engines/omnivoice`` with uv from the engine's locked project and check every installed file.
 
     Created at its final path on this copy's managed CPython (``uv venv``), then ``uv sync --locked --no-dev
     --no-cache`` installs exactly the locked artifacts, downloading them. A folder this copy did not make is refused
@@ -377,7 +377,7 @@ def adopt_engine(*, progress: Progress) -> None:
 # The proof: the engine imports, is isolated, holds the pinned versions, sees the GPU and loads the model, offline
 # --------------------------------------------------------------------------- #
 def foreign_environments() -> list[str]:
-    """Every other environment of this copy the engine must stay apart from: the app's ``.venv`` (whose packages are
+    """Every other environment of this copy the engine must stay apart from: the app's ``env/.venv`` (whose packages are
     never its own) and every other registered engine's environment. (v0.9.0 P02-A retired the earlier places this list
     also named -- Qwen3-TTS's three and OmniVoice's sibling; the worker refuses any ``site-packages`` outside its own
     environment whatever its name.)"""
@@ -490,7 +490,7 @@ def _probe_summary(probe: dict) -> dict:
 
 
 def record_proved(probe: dict) -> dict:
-    """Make ``.venv-engines/omnivoice`` ready: only after its RECORD check (:func:`build_engine`, :func:`adopt_engine`)
+    """Make ``env/.venv-engines/omnivoice`` ready: only after its RECORD check (:func:`build_engine`, :func:`adopt_engine`)
     and a successful :func:`prove`. Writes the receipt inside the environment (``shared.engine_env``: lock,
     interpreter, profile, installed distributions, this proof) and then, last, the install receipt -- from that moment
     it is the engine in use (``omnivoice_runtime.venv_dir``)."""
@@ -507,6 +507,6 @@ def record_proved(probe: dict) -> dict:
 
 
 def record_rejected(reason: str) -> dict:
-    """Record that this copy's ``.venv-engines/omnivoice`` was checked and does not work, so the next plan offers a
+    """Record that this copy's ``env/.venv-engines/omnivoice`` was checked and does not work, so the next plan offers a
     repair."""
     return ov.write_receipt(ov.STAGE_REJECTED, reason=str(reason)[:300])

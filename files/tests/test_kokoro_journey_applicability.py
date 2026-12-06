@@ -97,20 +97,20 @@ def test_a_bare_candidate_is_not_applicable_reports_its_missing_model_and_the_pr
     assert facts["env"][0] == "absent" and "base_kokoro" not in facts and facts["spacy"] is None
     assert {name: state for name, (state, _detail) in facts["files"].items()} == dict.fromkeys(NAMES, "missing"), facts["files"]
     applicable, why = tts.kokoro_judgement(facts, candidate)
-    assert not applicable and "managed Kokoro environment (.venv-engines/kokoro) is not installed" in why
+    assert not applicable and "managed Kokoro environment (env/.venv-engines/kokoro) is not installed" in why
 
 
 def test_kokoro_only_in_the_app_base_environment_or_the_gate_interpreter_is_never_enough(candidate, monkeypatch):
-    site = candidate / ".venv" / ("Lib" if sys.platform == "win32" else "lib/python3.12") / "site-packages"
+    site = candidate / "env" / ".venv" / ("Lib" if sys.platform == "win32" else "lib/python3.12") / "site-packages"
     (site / "kokoro-0.9.4.dist-info").mkdir(parents=True)
     # v0.9.0 P02-A: a Kokoro in the app's base .venv (the layout before v0.8.2 Phase 5C) is not recognised at all.
     _without_gate_kokoro(monkeypatch)
     applicable, why = tts.kokoro_applicable(candidate)
-    assert not applicable and "managed Kokoro environment (.venv-engines/kokoro) is not installed" in why, why
+    assert not applicable and "managed Kokoro environment (env/.venv-engines/kokoro) is not installed" in why, why
     _with_gate_kokoro(monkeypatch)
     applicable, why = tts.kokoro_applicable(candidate)
     assert not applicable and "importable only by the gate's own interpreter" in why, why
-    shutil.rmtree(candidate / ".venv")
+    shutil.rmtree(candidate / "env" / ".venv")
     applicable, why = tts.kokoro_applicable(candidate)
     assert not applicable and "importable only by the gate's own interpreter" in why, why
 
@@ -118,7 +118,7 @@ def test_kokoro_only_in_the_app_base_environment_or_the_gate_interpreter_is_neve
 def test_a_foreign_relocated_or_unvouched_environment_is_not_ready(candidate, tmp_path):
     from shared import uv_runner
 
-    env = candidate / ".venv-engines" / "kokoro"
+    env = candidate / "env" / ".venv-engines" / "kokoro"
     env.mkdir(parents=True)
     unowned = tts.kokoro_facts(candidate)["env"]  # v0.9.0 P02-C: a folder the candidate did not make is refused
     assert unowned[0] == "refused" and "was not made by this copy" in unowned[1], unowned
@@ -163,7 +163,7 @@ def test_a_partial_or_wrong_model_is_reported_file_by_file(candidate):
 def test_a_ready_managed_environment_is_applicable_although_the_gate_interpreter_has_no_kokoro(candidate, monkeypatch):
     _without_gate_kokoro(monkeypatch)
     applicable, why = tts.kokoro_applicable(candidate, facts_of=lambda root: _ready(root))
-    assert applicable and "managed .venv-engines/kokoro is ready" in why and "nothing was loaded or downloaded" in why
+    assert applicable and "managed env/.venv-engines/kokoro is ready" in why and "nothing was loaded or downloaded" in why
 
 
 @pytest.mark.parametrize("change, expected", [

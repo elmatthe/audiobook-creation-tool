@@ -1,19 +1,19 @@
 """engine_env.py — what every independent engine environment shares (v0.8.2 Phase 5A). Standard library only.
 
 An engine with its own uv project (``tts.engines.registry`` placement ``engine``: OmniVoice and Kokoro since 5B-5C;
-Qwen3-TTS from 5A until v0.9.0 P01-C, Chatterbox Turbo from 5D until P01-D) lives in ``ACT_ROOT/.venv-engines/<key>/``,
-a sibling of the app's ``.venv`` (approved A1), built by uv on this copy's managed CPython 3.12.15 from ``env/projects/<key>/pyproject.toml`` + ``uv.lock``.
+Qwen3-TTS from 5A until v0.9.0 P01-C, Chatterbox Turbo from 5D until P01-D) lives in ``ACT_ROOT/env/.venv-engines/<key>/``,
+a sibling of the app's ``env/.venv`` (approved A1), built by uv on this copy's managed CPython 3.12.15 from ``env/projects/<key>/pyproject.toml`` + ``uv.lock``.
 This module holds only what such engines have in common, so each engine installer keeps its own model acquisition,
 health probe and synthesis:
 
 * **Selection.** :func:`project_dir` and :func:`env_dir` come from the registry; ``shared.uv_runner.check_target``
-  refuses anything that is not this copy's own ``.venv-engines/<key>`` reached through no link, or a project without
+  refuses anything that is not this copy's own ``env/.venv-engines/<key>`` reached through no link, or a project without
   its ``pyproject.toml`` and ``uv.lock``.
 * **Commands.** :func:`venv_command` (``uv venv`` on exactly the managed interpreter) and :func:`sync_command`
   (``uv sync --locked --no-dev``, bytecode compiled, Windows copy / macOS clone; ``--no-cache`` by default: no GPU
   engine keeps a package cache, approved A4/D-8), both through ``shared.uv_runner``, the one uv wrapper.
 * **Ownership** (v0.9.0 P02-C). Only this copy's record of the very folder it made
-  (``files/runtime-data/<key>/environment.json``, the mechanism of ``shared.env_ownership`` the base ``.venv`` uses)
+  (``files/runtime-data/<key>/environment.json``, the mechanism of ``shared.env_ownership`` the base ``env/.venv`` uses)
   says an environment is this copy's. :func:`ownership_problem` refuses everything else -- another program's or copy's
   environment, one made by hand, an empty or unknown folder, a copy of its own environment and receipt, a link, a
   record that cannot be trusted. What is refused is never run, synced, moved or deleted, and nothing is adopted. A new
@@ -68,7 +68,7 @@ OWNERSHIP_SCHEMA = 1
 OWNERSHIP_ROLE = "engine-environment"
 #: ``files``, ``runtime-data`` and the engine's folder: judged for links (``env_ownership``).
 _RECORD_FOLDERS = 3
-#: The app's own project (``env/pyproject.toml`` + ``uv.lock`` of ``ACT_ROOT/.venv``), named for the lock reader
+#: The app's own project (``env/pyproject.toml`` + ``uv.lock`` of ``ACT_ROOT/env/.venv``), named for the lock reader
 #: only (v0.8.2 Phase 8: the first-run window's download size). No engine function builds, syncs or proves it.
 BASE_KEY = "base"
 
@@ -438,7 +438,7 @@ def sync_from_cache(root, key: str, name: str, run: Runner, log, *, downloads: b
 def build_from_cache(root, key: str, name: str, run: Runner, *, prove: Prover, downloads: bool,
                      log: Callable[[str], None], reinstall: tuple = (), check_cancel: Callable[[], None],
                      after_sync: Optional[Callable[[], Optional[bool]]] = None) -> Result:
-    """Make ``.venv-engines/<key>`` the locked environment and prove it; the receipt is written last. **The caller
+    """Make ``env/.venv-engines/<key>`` the locked environment and prove it; the receipt is written last. **The caller
     holds the engine's runtime-use lock** (and the install lock) and owns the processes *run* starts; *check_cancel*
     raises its cancellation between steps. *downloads*: whether the caller's consent lets uv fetch what the shared
     package cache lacks (:func:`sync_from_cache`).

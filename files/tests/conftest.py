@@ -183,10 +183,16 @@ def pytest_configure(config):
 # --------------------------------------------------------------------------- #
 #: The engine's guarded paths fingerprinted as one-level listings, not trees.
 _SHALLOW_GUARDED = frozenset({"the real nested Qwen3 engines folder", "the real canonical Qwen3 engine layout",
-                              "the real canonical Qwen3 engine packages", "the real independent engine environments"})
+                              "the real canonical Qwen3 engine packages", "the real independent engine environments",
+                              # v0.9.0 P03-C: the env/ folder itself (its projects, tools, environments and the base
+                              # repair's transaction folders appear or vanish there) and the engines' folder inside it.
+                              "the real env folder", "the real env engine environments"})
 
 #: Trees walked without following links or junctions (an engine must not be able to send the walk elsewhere).
-_LINK_SAFE_TREES = frozenset({"the real canonical Qwen3 engine launchers", "the real canonical Qwen3 engine tree"})
+_LINK_SAFE_TREES = frozenset({"the real canonical Qwen3 engine launchers", "the real canonical Qwen3 engine tree",
+                              # v0.9.0 P03-C: uv's minor-version link is recorded as a link; the folder it leads to
+                              # is walked under its own name.
+                              "the real managed interpreter"})
 
 
 def _canonical_engine_guard(root: Path) -> dict:
@@ -230,10 +236,30 @@ _GUARDED_PATHS = {
     "the real runtime data": REPO_ROOT / "files" / "runtime-data",
     # v0.9.0 P03-B: the app's managed tools left runtime-data for env/, and with it the tree above. Session-scoped,
     # whole trees: the pinned uv with its scratch and confined home, and uv's package cache with ACT's archive mirror.
-    # (The managed interpreter, env/python, is not watched yet: once the developer environment runs on it (P03-D), its
-    # first-import standard-library bytecode needs the excusal runtime-data's interpreter has before it can be.)
     "the real managed uv": REPO_ROOT / "env" / "uv",
     "the real package cache and archive mirror": REPO_ROOT / "env" / "cache",
+    # v0.9.0 P03-C: the managed interpreter, whole tree, session-scoped, with the same narrow excusal of its own
+    # standard library's first-import bytecode (_env_python_ignore); anything else in it -- the interpreter, a DLL, a
+    # link, site-packages, a foreign-tag or source-less .pyc -- counts.
+    "the real managed interpreter": REPO_ROOT / "env" / "python",
+    # v0.9.0 P03-C: the generated environments moved into env/ (shared/env_paths.py). Per test: env/ itself as a
+    # one-level listing (an environment, an engines folder, a reservation, an aside or a discard made or removed in the
+    # real checkout changes it), the base environment's marker and the files the bootstrap writes into it, and the
+    # engines' folder and markers. The places earlier versions used (.venv, .venv-engines at the top) keep their
+    # guards above and below: they are the owner's, and nothing of this version may touch them either.
+    "the real env folder": REPO_ROOT / "env",
+    "the real base environment marker": REPO_ROOT / "env" / ".venv" / "pyvenv.cfg",
+    "the real base environment requirements stamp": REPO_ROOT / "env" / ".venv" / ".requirements-state.json",
+    "the real base environment receipt": REPO_ROOT / "env" / ".venv" / ".act-environment.json",
+    "the real base environment import proof": REPO_ROOT / "env" / ".venv" / ".import-proof.json",
+    "the real base environment Kokoro proof": REPO_ROOT / "env" / ".venv" / ".kokoro-proof.json",
+    "the real env engine environments": REPO_ROOT / "env" / ".venv-engines",
+    "the real env Kokoro environment marker": REPO_ROOT / "env" / ".venv-engines" / "kokoro" / "pyvenv.cfg",
+    "the real env Kokoro environment receipt": (REPO_ROOT / "env" / ".venv-engines" / "kokoro"
+                                                / ".act-environment.json"),
+    "the real env OmniVoice environment marker": REPO_ROOT / "env" / ".venv-engines" / "omnivoice" / "pyvenv.cfg",
+    "the real env OmniVoice environment receipt": (REPO_ROOT / "env" / ".venv-engines" / "omnivoice"
+                                                   / ".act-environment.json"),
     # v0.6.7 CP6: the Qwen3 voices kept an isolated environment, verified model snapshots, an install record and
     # per-run job folders. v0.9.0 P01-C removed the engine, but what an earlier version left on this machine is the
     # owner's data and stays guarded: a test that writes any of it would change that data, so each is fingerprinted. The environment is guarded through its one small marker file,
@@ -298,7 +324,14 @@ _PER_TEST_GUARDED = ("the real requirements stamp", "the real environment receip
                      "the real Qwen3 install record", "the real Qwen3 engine lock",
                      "the real Qwen3 local transcripts", "the real Qwen3 transcript selection",
                      "the real Qwen3 model folder",
-                     "the real Qwen3 job folder", "the real Qwen3 failure record")
+                     "the real Qwen3 job folder", "the real Qwen3 failure record",
+                     # v0.9.0 P03-C (the managed interpreter's whole tree is session-scoped)
+                     "the real env folder", "the real base environment marker",
+                     "the real base environment requirements stamp", "the real base environment receipt",
+                     "the real base environment import proof", "the real base environment Kokoro proof",
+                     "the real env engine environments", "the real env Kokoro environment marker",
+                     "the real env Kokoro environment receipt", "the real env OmniVoice environment marker",
+                     "the real env OmniVoice environment receipt")
 
 
 # Captured at import, before any test can monkeypatch them. The guard has to
@@ -329,11 +362,18 @@ _MANAGED_MINOR_LINK_PARTS_MACOS = ("uv", "python", "cpython-3.12-macos-aarch64-n
 _STDLIB_PREFIXES = (("python", "Lib"), (*_MANAGED_PYTHON_PARTS, "Lib"), (*_MANAGED_MINOR_LINK_PARTS, "Lib"),
                     (*_MANAGED_PYTHON_PARTS_MACOS, "lib", "python3.12"),
                     (*_MANAGED_MINOR_LINK_PARTS_MACOS, "lib", "python3.12"))
+#: v0.9.0 P03-C: the same managed interpreter where the app keeps it since P03-B, ``env/python/<key>`` (uv's Python
+#: install folder: the versioned folder and uv's minor-version link, on each platform). Below ``env/python`` only these
+#: standard-library folders are excused, by exactly the rules above; nothing else there is.
+_ENV_PYTHON_FOLDERS = (_MANAGED_PYTHON_PARTS[-1:], _MANAGED_PYTHON_PARTS_MACOS[-1:])
+_ENV_PYTHON_STDLIB_PREFIXES = ((*_MANAGED_PYTHON_PARTS[-1:], "Lib"), (*_MANAGED_MINOR_LINK_PARTS[-1:], "Lib"),
+                               (*_MANAGED_PYTHON_PARTS_MACOS[-1:], "lib", "python3.12"),
+                               (*_MANAGED_MINOR_LINK_PARTS_MACOS[-1:], "lib", "python3.12"))
 #: The macOS interpreter names its cache tag in its shared library (``lib/libpython3.12.dylib``), Windows in its DLL.
 _PYTHON_DYLIB = re.compile(r"libpython3\.(\d+)\.dylib")
 
 
-def _bundled_cache_tag(root: Path):
+def _bundled_cache_tag(root: Path, folders=None):
     """The interpreter cache tag of the bundled Python under *root* (``cpython-312`` for ``python312.dll``), or ``None``.
 
     Read from the bundled interpreter's own DLL name, not from the interpreter running the tests, so a test Python of
@@ -343,8 +383,9 @@ def _bundled_cache_tag(root: Path):
     names its tag by ``lib/libpython3.N.dylib`` instead; the macOS managed folder is read too, under the same rules.
     """
     tags: set = set()
-    for folder in (Path(root) / "python", Path(root).joinpath(*_MANAGED_PYTHON_PARTS),
-                   Path(root).joinpath(*_MANAGED_PYTHON_PARTS_MACOS)):
+    if folders is None:  # runtime-data's: the legacy interpreter and the managed one of v0.8.2 Phase 4 to v0.9.0 P03-B
+        folders = (("python",), _MANAGED_PYTHON_PARTS, _MANAGED_PYTHON_PARTS_MACOS)
+    for folder in (Path(root).joinpath(*parts) for parts in folders):
         found: list = []
         present = False
         for place, pattern in ((folder, _PYTHON_DLL), (folder / "lib", _PYTHON_DYLIB)):
@@ -363,7 +404,7 @@ def _bundled_cache_tag(root: Path):
     return f"cpython-3{tags.pop()}" if len(tags) == 1 else None
 
 
-def _bundled_python_bytecode(relative: str, entry=None, *, root=None, tag=None) -> bool:
+def _bundled_python_bytecode(relative: str, entry=None, *, root=None, tag=None, prefixes=_STDLIB_PREFIXES) -> bool:
     """True only for what the bundled Python's own first import of its standard library adds, inside runtime-data.
 
     ``relative`` is a path below the runtime-data folder, ``/``-separated; ``entry`` is its ``os.DirEntry``; ``tag`` is
@@ -382,7 +423,7 @@ def _bundled_python_bytecode(relative: str, entry=None, *, root=None, tag=None) 
     or source-less ``.pyc``, a link, the interpreter, ``Scripts``, a ``__pycache__`` elsewhere) still counts.
     """
     parts = relative.rstrip("/").split("/")
-    prefix = next((p for p in _STDLIB_PREFIXES if tuple(parts[:len(p)]) == p), None)
+    prefix = next((p for p in prefixes if tuple(parts[:len(p)]) == p), None)
     if prefix is None or len(parts) < len(prefix) + 1 or entry is None or _is_link(entry):
         return False
     if any(part.casefold() == "site-packages" for part in parts[len(prefix):]):
@@ -504,12 +545,25 @@ def _runtime_data_ignore(root: Path):
     return lambda relative, entry: _bundled_python_bytecode(relative, entry, root=root, tag=tag)
 
 
+def _env_python_ignore(root: Path):
+    """v0.9.0 P03-C: :func:`_runtime_data_ignore` for ``env/python`` -- the managed interpreter's own first-import
+    standard-library bytecode, by its own cache tag, and nothing else."""
+    tag = _bundled_cache_tag(root, _ENV_PYTHON_FOLDERS)
+    return lambda relative, entry: _bundled_python_bytecode(relative, entry, root=root, tag=tag,
+                                                            prefixes=_ENV_PYTHON_STDLIB_PREFIXES)
+
+
+#: The guarded trees whose interpreter's own standard-library bytecode is excused, and how.
+_BYTECODE_EXCUSED = {"the real runtime data": _runtime_data_ignore, "the real managed interpreter": _env_python_ignore}
+
+
 def _fingerprint_named(name: str, path: Path):
     """The fingerprint the guard uses for the guarded path called *name*."""
     if name in _SHALLOW_GUARDED:
         return _listing(path)
+    excused = _BYTECODE_EXCUSED.get(name)
     return _fingerprint(path, follow_links=name not in _LINK_SAFE_TREES,
-                        ignore=_runtime_data_ignore(path) if name == "the real runtime data" else None)
+                        ignore=excused(path) if excused is not None else None)
 
 
 def _snapshot(paths: dict, names) -> dict:
@@ -786,6 +840,28 @@ def _scratch_ownership_record(monkeypatch, _ownership_scratch_root):
         return
     monkeypatch.setattr(bootstrap, "OWNERSHIP_FILE",
                         _ownership_scratch_root / uuid.uuid4().hex[:12] / "runtime-data" / "base-environment.json")
+
+
+@pytest.fixture(autouse=True)
+def _no_real_environment_lease(monkeypatch):
+    """v0.9.0 P03-C: no test takes the real checkout's environment lease (``setup.lock`` and OmniVoice's two locks in
+    its ``files/runtime-data``). Until P03-C the bootstrap took the lease beside ``VENV_DIR``, so a test that moved
+    ``VENV_DIR`` into its own folder moved the lease with it; since the environment stands in ``env/`` the lease is the
+    app folder's (``REPO_ROOT``), and a test that moves only ``VENV_DIR`` would lock the real checkout's files. Those
+    files already exist, so no fingerprint above can see it: this refuses it where it happens. (The owner's running app
+    of another folder is never affected either way; this keeps the suite off the checkout's own locks.)"""
+    engine_lease = _already_imported("shared.engine_lease")
+    if engine_lease is None:
+        return
+    real = engine_lease.EnvironmentLease.__init__
+
+    def guarded(self, root) -> None:
+        if os.path.normcase(os.path.abspath(str(root))) == os.path.normcase(str(REPO_ROOT)):
+            raise AssertionError("a test took the real checkout's environment lease: point bootstrap.REPO_ROOT (and "
+                                 "VENV_DIR, its env/.venv) at the test's own folder first")
+        real(self, root)
+
+    monkeypatch.setattr(engine_lease.EnvironmentLease, "__init__", guarded)
 
 
 @pytest.fixture(autouse=True)
@@ -1122,6 +1198,9 @@ def _no_production_state_writes():
 #: cache, Qwen3 state and locks, the optional-setup exchange, settings), the preserved act67 copy, the bundled reference
 #: recordings and transcript bundle, previews, the P04B/P04C qualification copies and the tracked config.
 PRODUCTION_WRITE_ROOTS = (
+    # v0.9.0 P03-C: all of env/ -- the tracked projects, the managed tools and cache (P03-B), the environments and the
+    # base repair's transaction folders.
+    REPO_ROOT / "env",
     REPO_ROOT / ".venv",
     REPO_ROOT / ".venv-qwen3",
     # v0.8.0: the earlier OmniVoice sibling (the nested engine, .venv/engines/omnivoice, is under .venv above).

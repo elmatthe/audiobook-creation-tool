@@ -175,6 +175,12 @@ source changed. Count results from pytest's own summary or JUnit XML, never from
   `env/python` and `env/cache` (`scripts/shared/env_paths.py`). The HOME-PC checkout has none of them yet (P03-D builds
   them with consent): until then the `deps` check reports the pinned uv missing there, and its `.venv` below still runs
   on the earlier place, which the app no longer uses.
+- **Environment places (v0.9.0 P03-C).** The app's environments are `env/.venv` and `env/.venv-engines/<engine>`
+  (`scripts/shared/env_paths.py`). The HOME-PC checkout has neither until P03-D builds them with consent; the
+  pre-existing developer environment at the top (`.venv`, below) is used only as the test interpreter, never by the app
+  (which no longer looks at it). The session guard watches `env/` (one level), the new environments' markers and stamps
+  and, once per session, `env/python` (its own standard library's first-import bytecode excused, nothing else); a test
+  that takes the real checkout's environment lease fails. Switching the developer interpreter to `env/` is P03-D's.
 - **Development environment (v0.8.2 Phase 4).** The checkout's `.venv` is uv's, built on the managed CPython 3.12.15 in
   `files/runtime-data/uv/python` (the place before v0.9.0 P03-B) with the **dev** profile: `python scripts/shared/bootstrap.py --profile dev` records the
   choice (it is never inferred from pytest) and every later sync keeps it. The gate's one pytest pin is the `dev` dependency
@@ -226,7 +232,8 @@ Simple rules, applied by hand; nothing deletes historical evidence automatically
   `files/dev-work/p05b-stage4c/`) are kept while a permanent document, the plan or a review cites them, and the newest run
   of each mode is always kept. Any other run folder is eligible for manual removal after 7 days. Soft budget: 2 GiB for
   those folders together; over budget, report it at the checkpoint and remove only eligible folders of finished runs.
-- **Never removed by an agent:** `dist/`, `files/Archives/`, `.venv/`, `files/runtime-data/`, `files/bin/`, user data and
+- **Never removed by an agent:** `dist/`, `files/Archives/`, `.venv/`, `.venv-engines/`, `env/.venv/`,
+  `env/.venv-engines/`, `env/python/`, `env/uv/`, `env/cache/`, `files/runtime-data/`, `files/bin/`, user data and
   outputs, `files/test-files/`, the old worktree `files/dev-work/wt082` and the owner's listening evidence, another agent's
   scratch, an unknown path, an unreadable (ACL-locked) folder, a link or junction target. Unknown or unreadable means leave
   it and report it.

@@ -1,4 +1,4 @@
-"""venv_integrity.py — cheap launch-time facts about the app's ``.venv`` that its interpreter cannot report itself
+"""venv_integrity.py — cheap launch-time facts about the app's ``env/.venv`` that its interpreter cannot report itself
 (v0.7.0 acceptance D3).
 
 Standard library only: ``bootstrap`` reads these on the launch path (``--venv-check``, ~150 ms in all) and before the

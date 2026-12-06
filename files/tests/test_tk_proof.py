@@ -128,8 +128,10 @@ def test_a_hung_tk_counts_as_no_tk_within_the_bound(monkeypatch):
 def _assess(monkeypatch, tmp_path, tk_error: str, require_tk: bool = True):
     py = tmp_path / "python.exe"
     py.write_bytes(b"")
-    venv = tmp_path / "venv"
-    venv.mkdir(exist_ok=True)
+    # v0.9.0 P03-C: env/.venv of an app folder of the test's own (env must be reached from it through no link).
+    monkeypatch.setattr(bootstrap, "REPO_ROOT", tmp_path)
+    venv = tmp_path / "env" / ".venv"
+    venv.mkdir(parents=True, exist_ok=True)
     # v0.8.2 Phase 4: an environment uv built on this copy's managed Python (anything else is rebuilt before Tk counts).
     (venv / "pyvenv.cfg").write_text(
         f"home = {bootstrap.uv_runner.managed_venv_home(bootstrap.REPO_ROOT)}\nuv = {bootstrap.uv_runner.UV_VERSION}\n",

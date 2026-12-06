@@ -838,7 +838,7 @@ def test_an_omnivoice_only_consent_changes_nothing_of_any_other_component(omni):
     assert not assets.snapshot_dir(assets.kokoro_set()).exists()
     assert {path: path.read_bytes() for path in others} == others, "the other engine's environment is untouched"
     # (until v0.9.0 P01-C: nor the Qwen3 engine's state, nested environment or early sibling, none of which exist now)
-    assert not (omni.root / ".venv" / "engines").exists() and not (omni.root / ".venv-qwen3").exists()
+    assert not (omni.root / "env" / ".venv" / "engines").exists() and not (omni.root / ".venv-qwen3").exists()
 
 
 def test_a_kokoro_only_consent_never_touches_omnivoice(omni):
@@ -862,7 +862,7 @@ def test_a_fresh_install_fetches_the_model_builds_with_uv_proves_and_only_then_r
     assert receipt["probe_ok"] is True and receipt["lock"] == ov.lock_identity()
     assert engine_env.receipt_problem(omni.root, ov.ENGINE_KEY) == "", "the environment's own receipt is current"
     assert ov.environment_status() == (True, "ok") and ov.model_status() == (True, "ok")
-    assert ov.venv_dir() == ov.engine_venv_dir() and not os.path.lexists(omni.root / ".venv" / "engines")
+    assert ov.venv_dir() == ov.engine_venv_dir() and not os.path.lexists(omni.root / "env" / ".venv" / "engines")
     job = omni.runner.probe_jobs[0]
     assert job["kind"] == "probe" and job["device"] == "cuda" and job["model_dir"] == str(ov.model_dir())
     assert venv_layout.same_path(job["environment"], ov.engine_venv_dir())

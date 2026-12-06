@@ -1,7 +1,7 @@
-"""Paths, links and environment identity for the app's environments, and what keeps ``.venv`` safe to replace.
+"""Paths, links and environment identity for the app's environments, and what keeps ``env/.venv`` safe to replace.
 
-v0.7.0 P04A (plan Revision 2 §5.5). The app runs in ``.venv``; every voice engine runs in its own independent
-environment beside it, ``.venv-engines/<engine>`` (v0.8.2 Phase 5B, approved A1). From v0.7.0 to v0.8.1 engines were held
+v0.7.0 P04A (plan Revision 2 §5.5). The app runs in ``env/.venv``; every voice engine runs in its own independent
+environment beside it, ``env/.venv-engines/<engine>`` (v0.8.2 Phase 5B, approved A1). From v0.7.0 to v0.8.1 engines were held
 *inside* the app's environment (``.venv/engines/<engine>``), and the first v0.8.0 builds put OmniVoice in a sibling
 ``.venv-omnivoice``. v0.9.0 P02-A retired every recognition of those earlier places: v0.9.0 is installed in a fresh folder,
 and nothing uses, adopts, moves or deletes an earlier version's environment.
@@ -35,7 +35,7 @@ from tts.engines import registry as _engines
 #: The folder inside the app's ``.venv`` where v0.7.0 to v0.8.1 held voice engines. Nothing of this version is ever
 #: put there; anything found there is held (:func:`holds_environments`).
 ENGINES_DIRNAME = "engines"
-#: OmniVoice's environment, from the engine registry (v0.8.2 Phase 5B, approved A1): ``.venv-engines/omnivoice``.
+#: OmniVoice's environment, from the engine registry (v0.8.2 Phase 5B, approved A1): ``env/.venv-engines/omnivoice``.
 ENGINE_OMNIVOICE = _engines.OMNIVOICE.environment
 
 IDENTITY_OK = "identity-ok"

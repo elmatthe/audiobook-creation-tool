@@ -218,7 +218,7 @@ def first_run_refusal(context: Context) -> None:
     report.check("nothing was installed: the only new files are setup's own log", bool(added) and
                  all(name.startswith("files/runtime-data/logs/setup_") for name in added), added)
     report.check("no file of the copy was changed", {name: size for name, size in after.items() if name in before} == before)
-    for absent in (".venv", "files/bin", "files/runtime-data/python-packages", "files/runtime-data/models"):
+    for absent in ("env/.venv", "files/bin", "files/runtime-data/python-packages", "files/runtime-data/models"):
         report.check(f"no {absent}", not (copy / absent).exists())
     written = "".join((copy / name).read_text(encoding="utf-8", errors="replace") for name in added)
     report.check("the log on disk holds the reason too", "too long for Windows" in written, written[-300:])
@@ -275,23 +275,23 @@ def first_run_cancel(context: Context) -> None:
     after = listing(copy)
     report.check("nothing was created or changed in the copy but an empty log", {n: s for n, s in after.items() if n in before} == before
                  and all(name.startswith("files/runtime-data/logs/") for name in set(after) - set(before)), sorted(set(after) - set(before)))
-    report.check("no environment was begun", not (copy / ".venv").exists())
+    report.check("no environment was begun", not (copy / "env" / ".venv").exists())
 
 
 # --------------------------------------------------------------------------- #
 # Clear Downloaded Data
 # --------------------------------------------------------------------------- #
 #: (id, label on its row, what a person ticks here). Application logs is left unticked, so "only what was ticked" is part of the proof.
-ASSETS = (("virtual_environment", ".venv", True), ("portable_binaries", "files/bin", True),
+ASSETS = (("virtual_environment", "env/.venv", True), ("portable_binaries", "files/bin", True),
           ("downloaded_models", "files/runtime-data/models", True), ("application_logs", "files/runtime-data/logs", False))
 
 
 def seed_downloaded_data(copy: Path) -> dict[str, bytes]:
     """Stand-in downloaded data in each of the four places the catalog names, plus things beside them that must survive."""
     files = {
-        ".venv/pyvenv.cfg": b"home = C:\\nowhere\n",
-        ".venv/Scripts/python.exe": b"not a real interpreter",
-        ".venv/Lib/site-packages/sample/__init__.py": b"VALUE = 1\n",
+        "env/.venv/pyvenv.cfg": b"home = C:\\nowhere\n",
+        "env/.venv/Scripts/python.exe": b"not a real interpreter",
+        "env/.venv/Lib/site-packages/sample/__init__.py": b"VALUE = 1\n",
         "files/bin/ffmpeg.exe": b"not a real ffmpeg",
         "files/bin/ffprobe.exe": b"not a real ffprobe",
         "files/runtime-data/models/huggingface/hub/models--sample--voice/blobs/0001": b"m" * 4096,
@@ -374,11 +374,11 @@ def clear_downloaded_data(context: Context) -> None:
     report.check("the request was consumed before anything was deleted", (state / "cleanup-request.consumed.json").is_file()
                  and not (state / "cleanup-request.json").exists())
 
-    report.check("the environment folder is gone", not (copy / ".venv").exists())
+    report.check("the environment folder is gone", not (copy / "env" / ".venv").exists())
     for folder in ("files/bin", "files/runtime-data/models"):
         report.check(f"{folder} is kept, empty", (copy / folder).is_dir() and not any((copy / folder).iterdir()),
                      sorted(p.name for p in (copy / folder).iterdir()) if (copy / folder).is_dir() else "missing")
-    survivors = [name for name in seeded if not name.startswith((".venv/", "files/bin/", "files/runtime-data/models/"))]
+    survivors = [name for name in seeded if not name.startswith(("env/.venv/", "files/bin/", "files/runtime-data/models/"))]
     report.check("everything that was not ticked is still there, byte for byte",
                  all((copy / name).read_bytes() == seeded[name] for name in survivors), survivors)
     report.equal("the application's own code was not touched", scratch_store.tree_digest(copy / "scripts"), code_before)
@@ -553,7 +553,7 @@ def clear_downloaded_data_macos(context: Context) -> None:
     report.equal("the helper held this copy's own engine lease: exactly its three empty locks appeared, in the copy",
                  sorted(name for name in set(after) - set(before) if name in cleanup_journey.LEASE_LOCKS
                         and after[name] == cleanup_journey.EMPTY_FILE), sorted(cleanup_journey.LEASE_LOCKS))
-    report.check("the environment folder is gone, with its links (removed as links)", not (copy / ".venv").exists()
+    report.check("the environment folder is gone, with its links (removed as links)", not (copy / "env" / ".venv").exists()
                  and not any((copy / link).is_symlink() for link in cleanup_journey.LINKS))
     for folder in ("files/bin", "files/runtime-data/models"):
         report.check(f"{folder} is kept, empty", (copy / folder).is_dir() and not any((copy / folder).iterdir()),
@@ -774,7 +774,7 @@ def first_run_cancel_macos(context: Context) -> None:
     changed = first_run_journey.outcome_problems(before, after, log_texts=logs)
     report.check("the copy is byte-identical but for the window's own dated setup log (if any), and no installation exists in it",
                  not changed, changed or {"new": sorted(set(after) - set(before)), "entries": len(after)})
-    report.check("no .venv, files/bin, models, python-packages, nltk_data or optional voice exists in the copy",
+    report.check("no env/.venv, files/bin, models, python-packages, nltk_data or optional voice exists in the copy",
                  not any((copy / name).exists() for name in first_run_journey.INSTALL_MARKS))
     report.check("a second installation beside it is byte-identical",
                  not cleanup_journey.tree_problems("the bystander", bystander_before, cleanup_journey.content_digest(bystander)))

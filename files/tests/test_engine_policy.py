@@ -692,7 +692,9 @@ def lease_copy(tmp_path, monkeypatch):
 
     root = tmp_path / "copy"
     (root / "files" / "runtime-data").mkdir(parents=True)
-    monkeypatch.setattr(bootstrap, "VENV_DIR", root / ".venv")
+    # v0.9.0 P03-C: the lease is the app folder's (REPO_ROOT); the environment is env/.venv inside it.
+    monkeypatch.setattr(bootstrap, "REPO_ROOT", root)
+    monkeypatch.setattr(bootstrap, "VENV_DIR", root / "env" / ".venv")
     return root
 
 

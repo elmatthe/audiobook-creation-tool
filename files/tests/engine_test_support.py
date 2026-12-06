@@ -93,9 +93,9 @@ def make_own_engine(root: Path, key: str) -> Path:
 
 
 def make_parent(root: Path) -> Path:
-    """A stand-in for the app's ``.venv``: a folder with a ``pyvenv.cfg``, nothing held in it."""
-    parent = root / ".venv"
-    parent.mkdir(exist_ok=True)
+    """A stand-in for the app's ``env/.venv`` (v0.9.0 P03-C): a folder with a ``pyvenv.cfg``, nothing held in it."""
+    parent = root / "env" / ".venv"
+    parent.mkdir(parents=True, exist_ok=True)
     (parent / "pyvenv.cfg").write_text("home = C:/base\ninclude-system-site-packages = false\n", encoding="utf-8")
     return parent
 

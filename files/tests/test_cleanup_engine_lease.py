@@ -56,7 +56,7 @@ from test_cleanup_worker import (
 LEASED = ("virtual_environment", "downloaded_models")
 UNLEASED = ("portable_binaries", "application_logs")
 REGIONS = {
-    "virtual_environment": ".venv/",
+    "virtual_environment": "env/.venv/",  # v0.9.0 P03-C
     "downloaded_models": "files/runtime-data/models/",
     "portable_binaries": "files/bin/",
     "application_logs": "files/runtime-data/logs/",
@@ -104,10 +104,10 @@ def wait_free(root: Path, timeout_s: float = 10.0) -> dict[str, bool]:
 def copy(tmp_path):
     """A disposable copy of the app with no engine inside ``.venv``: data in all four items and private records."""
     root = fake_root(tmp_path, name="copy")
-    write(root / ".venv" / "Lib" / "site-packages" / "app_package.py", b"a" * 400)
+    write(root / "env" / ".venv" / "Lib" / "site-packages" / "app_package.py", b"a" * 400)
     write(root / "files" / "runtime-data" / "models" / "huggingface" / "hub" / "kokoro" / "weights.bin", b"h" * 1024)
     write(root / "files" / "runtime-data" / "qwen3" / "transcripts.json", b'{"private": true}')
-    assert not os.path.lexists(root / ".venv" / "engines")  # no engine is held yet
+    assert not os.path.lexists(root / "env" / ".venv" / "engines")  # no engine is held yet
     return root
 
 
@@ -257,7 +257,7 @@ def test_an_item_no_engine_user_reaches_takes_no_lock(copy, asset_id):
 # --------------------------------------------------------------------------- #
 def test_install_first_cleanup_leaves_the_environment_and_models_whole_and_still_clears_the_rest(copy):
     root = copy
-    venv_before, models_before = region(root, ".venv/"), region(root, "files/runtime-data/models/")
+    venv_before, models_before = region(root, "env/.venv/"), region(root, "files/runtime-data/models/")
     private_before = private(root)
     with held_by_another_process("install", root):  # an install has setup.lock and has created nothing yet
         request = scheduled(root, mnt.ASSET_IDS)
@@ -270,19 +270,19 @@ def test_install_first_cleanup_leaves_the_environment_and_models_whole_and_still
         for asset_id in UNLEASED:  # the unrelated items the user also selected are cleared exactly as before
             assert outcomes[asset_id].status == "removed", asset_id
             assert region(root, REGIONS[asset_id]) == {}
-        assert region(root, ".venv/") == venv_before and region(root, "files/runtime-data/models/") == models_before
-        assert not os.path.lexists(root / ".venv" / "engines")
+        assert region(root, "env/.venv/") == venv_before and region(root, "files/runtime-data/models/") == models_before
+        assert not os.path.lexists(root / "env" / ".venv" / "engines")
         assert mnt.result_heading(result) == mnt.RESULT_HEADING_PARTIAL  # never "cleared"
         # What the install goes on to build: its engine beside the untouched parent (v0.8.2 Phase 5A).
         make_uv_engine(root.joinpath(*vl.ENGINE_OMNIVOICE.split("/")), root)
     assert wait_free(root) == all_free(root)
-    assert region(root, ".venv/") == venv_before and not os.path.lexists(root / ".venv" / "engines")
-    engine = region(root, ".venv-engines/")
+    assert region(root, "env/.venv/") == venv_before and not os.path.lexists(root / "env" / ".venv" / "engines")
+    engine = region(root, "env/.venv-engines/")
     assert engine
 
     outcome = worker.process_asset("virtual_environment", root)  # lease free now: .venv holds no engine
-    assert outcome.status == "removed" and not os.path.lexists(root / ".venv")
-    assert region(root, ".venv-engines/") == engine  # never reached
+    assert outcome.status == "removed" and not os.path.lexists(root / "env" / ".venv")
+    assert region(root, "env/.venv-engines/") == engine  # never reached
     assert private(root) == private_before
 
 
@@ -297,7 +297,7 @@ def test_cleanup_first_an_install_refuses_and_nothing_is_created_under_the_paren
         answer = an_install_starts(root, which)
         words = "being installed or repaired" if which == "voices" else "install or repair of this copy"
         attempts.append((moment, answer.startswith("REFUSED") and words in answer,
-                         os.path.lexists(root / ".venv" / "engines") or os.path.lexists(root / ".venv-engines"),
+                         os.path.lexists(root / "env" / ".venv" / "engines") or os.path.lexists(root / "env" / ".venv-engines"),
                          lease_free(root)))
 
     def removing(target):
@@ -309,11 +309,11 @@ def test_cleanup_first_an_install_refuses_and_nothing_is_created_under_the_paren
     monkeypatch.setattr(worker, "remove_directory_tree", removing)
     outcome = worker.process_asset("virtual_environment", root)
 
-    assert outcome.status == "removed" and not os.path.lexists(root / ".venv")
+    assert outcome.status == "removed" and not os.path.lexists(root / "env" / ".venv")
     assert attempts == [("re-authorized, nothing removed yet", True, False, none_free(root)),
                         ("removed, lease still held", True, False, none_free(root))]
     assert an_install_starts(root, which) == "ACQUIRED"  # afterwards an install may begin, and .venv is not remade
-    assert not os.path.lexists(root / ".venv")
+    assert not os.path.lexists(root / "env" / ".venv")
 
 
 def test_cleanup_first_no_conversion_or_model_install_starts_while_the_models_are_removed(copy, monkeypatch,
@@ -463,7 +463,8 @@ def test_a_lock_that_cannot_be_checked_leaves_the_item_whole(copy, tmp_path, mon
 # --------------------------------------------------------------------------- #
 #: Where earlier versions put voice engines, named literally: v0.9.0 P02-A retired every name the app had for them, and
 #: Clear Downloaded Data must still never reach into, or remove, what is there (owner data).
-NESTED_OMNIVOICE, NESTED_QWEN3 = ".venv/engines/omnivoice", ".venv/engines/qwen3"
+# v0.9.0 P03-C: held inside the environment the item names, env/.venv.
+NESTED_OMNIVOICE, NESTED_QWEN3 = "env/.venv/engines/omnivoice", "env/.venv/engines/qwen3"
 LEGACY_OMNIVOICE, LEGACY_QWEN3 = ".venv-omnivoice", ".venv-qwen3"
 NESTED = {"OmniVoice": NESTED_OMNIVOICE, "a leftover Qwen3": NESTED_QWEN3}
 
@@ -507,15 +508,15 @@ def test_a_held_engine_in_any_state_is_never_removed_and_the_models_still_clear(
     child = _install_nested(root, NESTED[engine])
     if damage != "healthy":
         DAMAGES[damage](child)
-    held, venv_before = region(root, ".venv/engines/"), region(root, ".venv/")
+    held, venv_before = region(root, "env/.venv/engines/"), region(root, "env/.venv/")
     assert held
 
     outcome = worker.process_asset("virtual_environment", root)
     assert (outcome.status, outcome.message) == ("refused", mnt.HELD_ENVIRONMENT_PROBLEM)
-    assert region(root, ".venv/") == venv_before
+    assert region(root, "env/.venv/") == venv_before
 
     assert worker.process_asset("downloaded_models", root).status == "removed"  # lease free: regenerable models go
-    assert region(root, ".venv/") == venv_before  # the models item never reaches into the environment
+    assert region(root, "env/.venv/") == venv_before  # the models item never reaches into the environment
 
 
 def test_an_engine_left_half_made_by_a_killed_install_is_never_removed(copy):
@@ -525,10 +526,10 @@ def test_an_engine_left_half_made_by_a_killed_install_is_never_removed(copy):
     with held_by_another_process("install", root, kill=True):
         write(root.joinpath(*vl.ENGINE_OMNIVOICE.split("/"), "Lib", "half.py"), b"x")
     assert wait_free(root) == all_free(root)
-    before = region(root, ".venv-engines/")
+    before = region(root, "env/.venv-engines/")
     assert before
     outcome = worker.process_asset("virtual_environment", root)  # .venv holds nothing: cleared; the engine beside stays
-    assert outcome.status == "removed" and region(root, ".venv-engines/") == before
+    assert outcome.status == "removed" and region(root, "env/.venv-engines/") == before
 
 
 @pytest.mark.parametrize("legacy", [LEGACY_OMNIVOICE, LEGACY_QWEN3])
@@ -540,16 +541,16 @@ def test_with_only_a_legacy_engine_the_environment_clears_and_the_legacy_engine_
     assert before
 
     assert worker.process_asset("virtual_environment", root).status == "removed"
-    assert not os.path.lexists(root / ".venv") and region(root, f"{legacy}/") == before
+    assert not os.path.lexists(root / "env" / ".venv") and region(root, f"{legacy}/") == before
 
 
 def test_with_both_engines_present_neither_is_removed(copy):
     root = copy
     make_engine(root / LEGACY_OMNIVOICE, root.parent / f"{root.name}-base")
     _install_nested(root, NESTED_OMNIVOICE)
-    before = {**region(root, ".venv/"), **region(root, f"{LEGACY_OMNIVOICE}/")}
+    before = {**region(root, "env/.venv/"), **region(root, f"{LEGACY_OMNIVOICE}/")}
     assert worker.process_asset("virtual_environment", root).status == "refused"
-    assert {**region(root, ".venv/"), **region(root, f"{LEGACY_OMNIVOICE}/")} == before
+    assert {**region(root, "env/.venv/"), **region(root, f"{LEGACY_OMNIVOICE}/")} == before
 
 
 def test_the_engine_beside_the_environment_is_never_reached_and_stays_in_use(copy, monkeypatch):
@@ -560,14 +561,14 @@ def test_the_engine_beside_the_environment_is_never_reached_and_stays_in_use(cop
     make_engine_project(root, "omnivoice")
     make_uv_engine(engine_env.env_dir(root, "omnivoice"), root)
     record_engine(root, "omnivoice")
-    engine = region(root, ".venv-engines/")
+    engine = region(root, "env/.venv-engines/")
     assert engine and engine_env.identity_problem(root, "omnivoice") == ""
-    assert worker.process_asset("virtual_environment", root).status == "removed" and not os.path.lexists(root / ".venv")
-    assert region(root, ".venv-engines/") == engine and engine_env.identity_problem(root, "omnivoice") == ""
+    assert worker.process_asset("virtual_environment", root).status == "removed" and not os.path.lexists(root / "env" / ".venv")
+    assert region(root, "env/.venv-engines/") == engine and engine_env.identity_problem(root, "omnivoice") == ""
 
 
 def _plant(root: Path, tmp_path: Path, kind: str) -> None:
-    engines = root / ".venv" / "engines"
+    engines = root / "env" / ".venv" / "engines"
     if kind == "another engine":
         write(engines / "other" / "pyvenv.cfg", b"home = x\n")
     elif kind == "a stray file":
@@ -587,10 +588,10 @@ def _plant(root: Path, tmp_path: Path, kind: str) -> None:
 def test_anything_unexpected_under_engines_stops_the_removal(copy, tmp_path, kind):
     root = copy
     _plant(root, tmp_path, kind)
-    before = region(root, ".venv/")
+    before = region(root, "env/.venv/")
     outcome = worker.process_asset("virtual_environment", root)
     assert (outcome.status, outcome.message) == ("refused", mnt.HELD_ENVIRONMENT_PROBLEM)
-    assert region(root, ".venv/") == before
+    assert region(root, "env/.venv/") == before
     elsewhere = tmp_path.parent / f"{tmp_path.name}-elsewhere"
     if elsewhere.exists():
         assert sorted(p.name for p in elsewhere.iterdir()) == ["keep.txt"]
@@ -598,7 +599,7 @@ def test_anything_unexpected_under_engines_stops_the_removal(copy, tmp_path, kin
 
 def test_an_empty_engines_folder_does_not_stop_it(copy):
     root = copy
-    (root / ".venv" / "engines").mkdir()
+    (root / "env" / ".venv" / "engines").mkdir()
     assert worker.process_asset("virtual_environment", root).status == "removed"
 
 
@@ -606,11 +607,11 @@ def test_an_empty_engines_folder_does_not_stop_it(copy):
 # F. Links and escapes, under the lease
 # --------------------------------------------------------------------------- #
 @pytest.mark.skipif(os.name != "nt", reason="junctions are a Windows mechanism")
-@pytest.mark.parametrize("where", [".venv", "files/runtime-data/models"])
+@pytest.mark.parametrize("where", ["env/.venv", "files/runtime-data/models"])
 def test_a_leased_item_that_is_a_junction_out_of_the_app_is_refused_and_not_followed(copy, tmp_path, where):
     root = copy
     target = root.joinpath(*where.split("/"))
-    asset_id = "virtual_environment" if where == ".venv" else "downloaded_models"
+    asset_id = "virtual_environment" if where == "env/.venv" else "downloaded_models"
     for path in sorted(target.rglob("*"), reverse=True):
         path.unlink() if path.is_file() else path.rmdir()
     target.rmdir()
@@ -629,10 +630,10 @@ def test_a_junction_inside_the_environment_is_removed_as_a_link_only(copy, tmp_p
     root = copy
     elsewhere = tmp_path.parent / f"{tmp_path.name}-elsewhere"
     write(elsewhere / "keep.txt", b"outside")
-    if not make_junction(root / ".venv" / "Lib" / "linked", elsewhere):
+    if not make_junction(root / "env" / ".venv" / "Lib" / "linked", elsewhere):
         pytest.skip("cannot create a junction here")
     assert worker.process_asset("virtual_environment", root).status == "removed"
-    assert not os.path.lexists(root / ".venv") and (elsewhere / "keep.txt").read_bytes() == b"outside"
+    assert not os.path.lexists(root / "env" / ".venv") and (elsewhere / "keep.txt").read_bytes() == b"outside"
 
 
 # --------------------------------------------------------------------------- #
@@ -641,13 +642,13 @@ def test_a_junction_inside_the_environment_is_removed_as_a_link_only(copy, tmp_p
 @pytest.mark.skipif(os.name != "nt", reason="an open handle only blocks deletion on Windows")
 def test_an_interrupted_removal_reports_failure_releases_the_lease_and_a_second_run_finishes(copy):
     root = copy
-    locked = root / ".venv" / "Lib" / "site-packages" / "app_package.py"
+    locked = root / "env" / ".venv" / "Lib" / "site-packages" / "app_package.py"
     with open(locked, "rb"):
         first = worker.process_asset("virtual_environment", root)
         assert lease_free(root) == all_free(root)
     assert first.status == "failed" and "app_package.py" in first.message
     second = worker.process_asset("virtual_environment", root)
-    assert second.status == "removed" and not os.path.lexists(root / ".venv")
+    assert second.status == "removed" and not os.path.lexists(root / "env" / ".venv")
 
 
 def test_a_removal_that_crashes_still_releases_the_lease(copy, monkeypatch):

@@ -12,7 +12,7 @@ into the project tree (``files/runtime-data/models/huggingface/``); the fallback
 below covers the standalone CLI/debug path where neither set ``HF_HOME`` first.
 
 Since v0.8.2 Phase 5C Kokoro's packages live in their own environment
-(``.venv-engines/kokoro``, ``shared.kokoro_env``) and the model runs only in the
+(``env/.venv-engines/kokoro``, ``shared.kokoro_env``) and the model runs only in the
 local-engine worker started from it (``tts.local_engine_host``), on every platform:
 the app's process prepares the text, sends each chunk and assembles and encodes the
 PCM it gets back; the pipeline functions below run inside that worker.
@@ -63,7 +63,7 @@ from tts.speech.profiles import KOKORO as KOKORO_ROUTE
 SAMPLE_RATE = 24000
 
 #: What to do when the Kokoro stack itself will not load (v0.7.0 acceptance D3). Never "pip install": since v0.8.2
-#: Phase 5C the Kokoro voice engine has its own environment (``.venv-engines/kokoro``, ``shared.kokoro_env``), and the
+#: Phase 5C the Kokoro voice engine has its own environment (``env/.venv-engines/kokoro``, ``shared.kokoro_env``), and the
 #: app's launcher checks and repairs it from the package files kept on this computer; the voice setup reinstalls it.
 PIPELINE_REPAIR_HINT = ("The Kokoro voice engine's environment may be damaged. Close the app and start it again with "
                         "Setup_and_Run-audiobook-creation-tool, which checks the Kokoro engine and repairs it from the "

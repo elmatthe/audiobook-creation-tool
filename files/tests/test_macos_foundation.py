@@ -155,7 +155,7 @@ def test_a_lock_from_another_requirements_file_is_still_refused(tmp_path):
     made from the project as it stands (the pip-era header digest check retired with it in v0.8.2 Phase 6)."""
     for platform in ("win32", "darwin"):
         for profile in ("user", "dev"):
-            command = bootstrap.uv_runner.sync_command(REPO_ROOT, REPO_ROOT / ".venv", profile=profile, offline=True,
+            command = bootstrap.uv_runner.sync_command(REPO_ROOT, bootstrap.env_paths.base_env(REPO_ROOT), profile=profile, offline=True,
                                                        platform=platform)
             assert "--locked" in command and "--frozen" not in command, (platform, profile)
 
@@ -185,7 +185,7 @@ def test_a_mac_installs_only_hash_checked_files_from_the_one_lock():
     for package in lock["package"]:
         for artifact in [*package.get("wheels", []), *([package["sdist"]] if "sdist" in package else [])]:
             assert str(artifact.get("hash", "")).startswith("sha256:"), package["name"]
-    command = bootstrap.uv_runner.sync_command(REPO_ROOT, REPO_ROOT / ".venv", profile="user", offline=True,
+    command = bootstrap.uv_runner.sync_command(REPO_ROOT, bootstrap.env_paths.base_env(REPO_ROOT), profile="user", offline=True,
                                                platform="darwin")
     assert "--locked" in command and command[command.index("--link-mode") + 1] == "clone"
 

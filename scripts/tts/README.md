@@ -63,7 +63,7 @@ excluded environment folders and required engine projects are all derived from i
    model manifest) to `DEFINITIONS`.
 2. For an independent environment (placement `engine`), add its uv project at `../../env/projects/<key>/pyproject.toml`, lock it
    with `python scripts/shared/uv_runner.py lock --engine <key>` and commit both; it is installed at
-   `.venv-engines/<key>/` through `../shared/engine_env.py` (the one uv wrapper, ownership record, receipts, identity) and shipped
+   `env/.venv-engines/<key>/` (v0.9.0 P03-C) through `../shared/engine_env.py` (the one uv wrapper, ownership record, receipts, identity) and shipped
    by the packager automatically.
 3. Write the engine's own modules (installer, worker, synthesis) and voices in `voice_registry.py`.
 4. Run `../../files/tests/test_engine_registry.py`: it pins the released tables, so it names every table the new engine

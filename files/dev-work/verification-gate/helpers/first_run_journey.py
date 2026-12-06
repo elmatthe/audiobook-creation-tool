@@ -58,7 +58,7 @@ SETUP_LOG = re.compile(r"^files/runtime-data/logs/setup_\d{4}-\d{2}-\d{2}\.log$"
 #: What the log may say. A cancelled setup never reaches a step, so nothing here may name one.
 LOG_FORBIDDEN = ("pip install", "Creating the private", "Downloading", "Installing", "Collecting", "ffmpeg download", "SHA-256 verified")
 #: Entries whose appearance would mean an installation, or any application state, began.
-INSTALL_MARKS = (".venv", "files/bin", "files/runtime-data/python", "files/runtime-data/python-packages", "files/runtime-data/models",
+INSTALL_MARKS = ("env/.venv", "env/.venv-engines", "files/bin", "files/runtime-data/python", "files/runtime-data/python-packages", "files/runtime-data/models",
                  "files/runtime-data/nltk_data", "files/runtime-data/optional-setup", "files/runtime-data/omnivoice",
                  "files/runtime-data/locks", "files/runtime-data/qwen3", "files/runtime-data/settings.json", "files/runtime-data/ffmpeg-state.json")
 #: What the record of the window may hold: it started, and it exited. Anything else is an action the journey never authorized.
@@ -112,7 +112,7 @@ def copy_facts(copy: Path, *, python: str | Path | None = None, env: dict | None
 
 #: Where each mutable path of the copy must be, relative to the copy (what ``bootstrap.py`` says its layout is). The copy's own Python
 #: (``app_python``) is judged against the interpreter the window runs on: the copy must name the same place inside itself.
-MUTABLE = {"virtual_environment": ".venv", "portable_binaries": "files/bin", "runtime_data": "files/runtime-data",
+MUTABLE = {"virtual_environment": "env/.venv", "portable_binaries": "files/bin", "runtime_data": "files/runtime-data",
            "logs": "files/runtime-data/logs"}
 #: v0.8.2 Revision 51: the app's own base Python lives under the uv-managed install folder (``shared.uv_runner.python_install_dir``),
 #: never ``files/runtime-data/python`` (v0.8.1 and earlier), which a candidate built by stage 0 does not have.

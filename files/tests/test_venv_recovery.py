@@ -42,7 +42,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from shared import env_ownership
+from shared import env_ownership, env_paths
 from shared import bootstrap  # noqa: E402
 from shared import child_ownership  # noqa: E402
 from shared import venv_layout  # noqa: E402
@@ -71,8 +71,12 @@ class _Log:
 
 @pytest.fixture
 def env(monkeypatch, tmp_path):
-    """A disposable venv location, fully detached from the real one."""
-    venv = tmp_path / ".venv"
+    """A disposable venv location, fully detached from the real one. v0.9.0 P03-C: laid out as the app does it --
+    ``env/.venv`` in an app folder of its own, which is ``REPO_ROOT`` (the folder the environment and its transaction
+    folders stand in, ``env``, must be reached from it through no link)."""
+    (tmp_path / "env").mkdir(exist_ok=True)  # (a sandbox it is combined with may have made it already)
+    venv = env_paths.base_env(tmp_path)
+    monkeypatch.setattr(bootstrap, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(bootstrap, "VENV_DIR", venv)
     monkeypatch.setattr(bootstrap, "LOGS_DIR", tmp_path / "logs")
     # v0.8.2 Phase 4: the receipt's profile choice lives in runtime data; a test reads a scratch one.
@@ -83,7 +87,8 @@ def env(monkeypatch, tmp_path):
     # v0.9.0 P02-B-R2: the environment's interpreter is judged against (macOS: linked to) a stand-in for this copy's
     # managed Python, never the real one.
     ownership_support.stand_in_app_python(monkeypatch, tmp_path)
-    return SimpleNamespace(venv=venv, tmp=tmp_path)
+    # ``envs``: the folder the environment and its transaction folders stand in (``env``).
+    return SimpleNamespace(venv=venv, tmp=tmp_path, envs=venv.parent)
 
 
 def _uv_pyvenv_cfg(root: Path, *, record: bool = True) -> None:
@@ -687,17 +692,17 @@ def _sandbox(tmp_path: Path, *, exit_code: int | None, runnable: bool = True,
     root = tmp_path / folder
     (root / "scripts" / "shared").mkdir(parents=True)
     if venv_present:
-        (root / ".venv" / "Scripts").mkdir(parents=True)
+        (root / "env" / ".venv" / "Scripts").mkdir(parents=True)
 
     if venv_present and runnable:
         subprocess.run([sys.executable, "-m", "venv", "--without-pip",
-                        str(root / ".venv")], capture_output=True, check=True)
+                        str(root / "env" / ".venv")], capture_output=True, check=True)
     elif venv_present:
-        (root / ".venv" / "Scripts" / "python.exe").write_bytes(b"not an executable")
+        (root / "env" / ".venv" / "Scripts" / "python.exe").write_bytes(b"not an executable")
     # No pythonw.exe in the sandbox: the launch step runs on python.exe, and a launcher that reached for pythonw.exe
     # here would find nothing and fail these tests (as Smart App Control makes it fail on a real machine).
     if venv_present:
-        (root / ".venv" / "Scripts" / "pythonw.exe").unlink(missing_ok=True)
+        (root / "env" / ".venv" / "Scripts" / "pythonw.exe").unlink(missing_ok=True)
     if managed:
         home = root / _MANAGED_STAND_IN
         subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(home)], capture_output=True, check=True)
@@ -707,8 +712,8 @@ def _sandbox(tmp_path: Path, *, exit_code: int | None, runnable: bool = True,
     base = exit_code if exit_code is not None else 0
     launch = launch_exit_code if launch_exit_code is not None else base
     stub = root / "scripts" / "shared" / "bootstrap.py"
-    # --venv-check stands in for assess_venv_health: like the real one it probes .venv's interpreter (only that probe
-    # runs it) and asks for a repair when it cannot run. Every start records which interpreter ran bootstrap.
+    # --venv-check stands in for assess_venv_health: like the real one it probes env/.venv's interpreter (only that
+    # probe runs it) and asks for a repair when it cannot run. Every start records which interpreter ran bootstrap.
     stub.write_text(
         "import subprocess, sys, pathlib\n"
         "root = pathlib.Path(__file__).resolve().parents[2]\n"
@@ -718,7 +723,7 @@ def _sandbox(tmp_path: Path, *, exit_code: int | None, runnable: bool = True,
         "    fh.write(sys.argv[1:][-1] + ' ' + sys.executable + '\\n')\n"
         "if '--venv-check' in sys.argv:\n"
         "    try:\n"
-        "        subprocess.run([str(root / '.venv' / 'Scripts' / 'python.exe'), '-c', 'pass'], check=True)\n"
+        "        subprocess.run([str(root / 'env' / '.venv' / 'Scripts' / 'python.exe'), '-c', 'pass'], check=True)\n"
         "    except (OSError, subprocess.CalledProcessError):\n"
         f"        sys.exit({bootstrap.EXIT_VENV_REPAIR_REQUIRED})\n"
         f"sys.exit({launch} if '--launch-only' in sys.argv else {base})\n",
@@ -762,7 +767,7 @@ def test_a_healthy_environment_launches_once_and_does_not_repair(tmp_path):
 def test_a_healthy_launch_runs_launch_only_on_the_console_interpreter(tmp_path):
     """The launch step is asked for (on python.exe: the sandbox has no pythonw.exe at all) and ends the .bat cleanly."""
     root = _sandbox(tmp_path, exit_code=0)
-    assert not (root / ".venv" / "Scripts" / "pythonw.exe").exists()
+    assert not (root / "env" / ".venv" / "Scripts" / "pythonw.exe").exists()
 
     r = subprocess.run(["cmd", "/c", str(root / BAT.name)], cwd=root, capture_output=True, text=True, timeout=120)
 
@@ -823,7 +828,7 @@ def test_an_interpreter_that_cannot_run_at_all_is_repaired(tmp_path):
 @WINDOWS_ONLY
 def test_a_missing_environment_still_runs_first_time_setup(tmp_path):
     root = _sandbox(tmp_path, exit_code=0, venv_present=False)
-    assert not (root / ".venv").exists()
+    assert not (root / "env" / ".venv").exists()
 
     r = subprocess.run(["cmd", "/c", str(root / BAT.name)], cwd=root,
                        capture_output=True, text=True, timeout=180)
@@ -860,7 +865,7 @@ def test_an_environment_bootstrap_refuses_is_never_run_by_the_launcher(tmp_path)
 
     starts = _interpreters(root)
     assert starts and starts[0][0] == "--venv-check"
-    assert not any(exe == root / ".venv" / "Scripts" / "python.exe" for _, exe in starts)
+    assert not any(exe == root / "env" / ".venv" / "Scripts" / "python.exe" for _, exe in starts)
     assert any(step == "--repair-venv" for step, _ in starts)
 
 
@@ -955,7 +960,7 @@ def test_without_the_app_s_own_python_the_launcher_repairs_and_runs_nothing_in_v
     r = subprocess.run(["cmd", "/c", str(root / BAT.name)], cwd=root, capture_output=True, text=True, timeout=180)
 
     starts = _interpreters(root)
-    assert not any(exe == root / ".venv" / "Scripts" / "python.exe" for _, exe in starts)
+    assert not any(exe == root / "env" / ".venv" / "Scripts" / "python.exe" for _, exe in starts)
     assert [step for step, _ in starts] == ["--repair-venv"], r.stdout
 
 
@@ -1000,7 +1005,7 @@ def test_the_macos_launcher_notices_an_unrunnable_interpreter():
     """v0.9.0 P02-B-R2: an environment interpreter in any form -- a dangling link included -- goes to bootstrap on the
     app's own Python, which judges it; an app Python that cannot be run at all (126, 127) goes to the repair."""
     text = COMMAND.read_text(encoding="utf-8", errors="replace")
-    assert 'if [ -e ".venv/bin/python" ] || [ -L ".venv/bin/python" ]; then' in text
+    assert 'if [ -e "env/.venv/bin/python" ] || [ -L "env/.venv/bin/python" ]; then' in text  # v0.9.0 P03-C
     assert '[ "$rc" -eq 126 ] || [ "$rc" -eq 127 ]' in text
 
 
@@ -1634,7 +1639,7 @@ def test_an_aside_is_never_silently_overwritten(env):
     assert bootstrap.VenvReplacement().set_aside(log) is False
 
     assert (aside / "keepsake.txt").read_text(encoding="utf-8") == "previous" and env.venv.is_dir()
-    assert sorted(p.name for p in env.tmp.iterdir() if p.name.startswith(".venv")) == [".venv", aside.name]
+    assert sorted(p.name for p in env.envs.iterdir() if p.name.startswith(".venv")) == [".venv", aside.name]
 
 
 def test_first_run_setup_also_recovers_an_interrupted_repair():
@@ -1900,7 +1905,7 @@ def _refusing_rename(monkeypatch, refusals, clock: _Clock | None = None,
 
 def _no_aside_exists(env) -> bool:
     return not any(p.name.startswith(bootstrap._venv_aside_path().name)
-                   for p in env.tmp.iterdir())
+                   for p in env.envs.iterdir())
 
 
 def test_a_refused_aside_stops_the_replacement_before_anything_is_built(
@@ -2502,7 +2507,7 @@ def test_restoring_never_deletes_a_candidate_holding_anything_under_engines(env,
 
     assert _live_txn().rollback(log) is False
 
-    assert "[!!] Kept .venv: it holds folders under engines/" in log.text
+    assert f"[!!] Kept {bootstrap.VENV_SHOWN}: it holds folders under engines/" in log.text  # env\.venv since P03-C
     assert _tree(aside) == before_aside and _tree(env.venv) == before_venv
 
 
@@ -2524,7 +2529,7 @@ def test_a_rollback_never_deletes_a_candidate_holding_an_engine(env, monkeypatch
 
     aside = bootstrap._venv_aside_path()
     assert ok is False and "could not be put back either" in message
-    assert "[!!] Kept .venv: it holds folders under engines/" in log.text
+    assert f"[!!] Kept {bootstrap.VENV_SHOWN}: it holds folders under engines/" in log.text  # env\.venv since P03-C
     assert (aside / keepsake.name).read_text(encoding="utf-8") == "previous"
     assert _tree(_engine_in(env.venv)) == new_engine and (env.venv / "candidate.txt").exists()
     assert _protected_after(env) == protected
@@ -2580,7 +2585,7 @@ def test_a_backup_holding_the_only_copy_of_an_engine_is_never_deleted(env):
 
 
 def test_a_leftover_qwen3_engine_alone_in_a_backup_is_never_deleted(env):
-    leftover = env.tmp / ".venv.discarded"
+    leftover = env.envs / ".venv.discarded"
     engine = _plant_engine(leftover, engine=_LEFTOVER_QWEN3)
     log = _Log()
     bootstrap.recover_interrupted_replacement(log)
@@ -2670,7 +2675,7 @@ def test_a_leftover_that_is_or_holds_a_link_is_never_deleted_or_followed(env, li
 
 def test_a_uniquely_named_older_aside_holding_an_engine_is_never_touched(env, monkeypatch):
     """Nothing ever overwrites an aside; recovery only ever acts on what the record names."""
-    stranded = env.tmp / (bootstrap._venv_aside_path().name + "-1790000000")
+    stranded = env.envs / (bootstrap._venv_aside_path().name + "-1790000000")
     _seed_interpreter(stranded)
     engine = _plant_engine(stranded)
     _fake_interpreter(env)
@@ -2800,7 +2805,8 @@ def _assert_nothing_changed(env, keepsake: Path, engine: dict) -> None:
 
 
 def test_the_repair_takes_the_lease_of_the_copy_whose_environment_it_is(env):
-    assert el.EnvironmentLease(bootstrap.VENV_DIR.parent).root == env.tmp
+    # v0.9.0 P03-C: the app folder's (REPO_ROOT), never the env folder the environment stands in
+    assert el.EnvironmentLease(bootstrap.REPO_ROOT).root == env.tmp and bootstrap.VENV_DIR.parent == env.tmp / "env"
     assert setup_lock_dir(env.tmp) == env.tmp / "files" / "runtime-data" / "locks"  # v0.9.0 P01-E (qwen3 until then)
     assert omnivoice_lock_dir(env.tmp) == env.tmp / "files" / "runtime-data" / "omnivoice"
 
@@ -3065,7 +3071,7 @@ def test_a_partly_deleted_previous_environment_is_reported_not_hidden(env, monke
     assert "separately installed voice engine" not in message
     assert "[!!]" in log.text
     assert not os.path.lexists(bootstrap._venv_aside_path())  # never left under the name recovery restores
-    assert (env.tmp / ".venv.discarded" / "Lib" / "site-packages" / "mapped.dll").exists()
+    assert (env.envs / ".venv.discarded" / "Lib" / "site-packages" / "mapped.dll").exists()
 
 
 def test_a_clean_discard_is_still_a_plain_success(env, monkeypatch):
@@ -3073,12 +3079,12 @@ def test_a_clean_discard_is_still_a_plain_success(env, monkeypatch):
     _successful_repair_fakes(monkeypatch)
     ok, message = bootstrap.repair_venv(_Log(), headless=True)
     assert ok is True and message == "The app's Python environment was repaired (Python 3.12)."
-    assert not keepsake.exists() and not os.path.lexists(env.tmp / ".venv.discarded")
+    assert not keepsake.exists() and not os.path.lexists(env.envs / ".venv.discarded")
 
 
 @pytest.mark.parametrize("parent_exists", [True, False])
 def test_recovery_finishes_deleting_a_leftover_and_never_restores_it(env, monkeypatch, parent_exists):
-    leftover = env.tmp / ".venv.discarded"
+    leftover = env.envs / ".venv.discarded"
     _seed_interpreter(leftover)  # uv's pyvenv.cfg: what this app discards keeps it to the last (v0.9.0 P02-B)
     if parent_exists:
         keepsake = _existing_venv(env, marker="current")  # no import proof: an aside would have been put back
@@ -3091,7 +3097,7 @@ def test_recovery_finishes_deleting_a_leftover_and_never_restores_it(env, monkey
 
 
 def test_a_leftover_holding_an_engine_is_never_deleted(env):
-    leftover = env.tmp / ".venv.discarded"
+    leftover = env.envs / ".venv.discarded"
     engine = _plant_engine(leftover)
     log = _Log()
     bootstrap.recover_interrupted_replacement(log)
@@ -3869,7 +3875,8 @@ def test_a_folder_keeps_its_identity_through_a_rename_and_in_another_process(env
     os.replace(bootstrap._venv_aside_path(), env.venv)
     scripts = Path(bootstrap.__file__).resolve().parent.parent
     code = ("import json, sys; sys.path.insert(0, sys.argv[1]); from pathlib import Path; from shared import bootstrap; "
-            "bootstrap.VENV_DIR = Path(sys.argv[2]); print(json.dumps(bootstrap.directory_identity(sys.argv[2])))")
+            "bootstrap.VENV_DIR = Path(sys.argv[2]); bootstrap.REPO_ROOT = Path(sys.argv[2]).parent.parent; "
+            "print(json.dumps(bootstrap.directory_identity(sys.argv[2])))")
     child = subprocess.run([sys.executable, "-I", "-c", code, str(scripts), str(env.venv)], capture_output=True,
                            text=True, timeout=120)
     assert child.returncode == 0, child.stderr
@@ -4010,7 +4017,7 @@ def test_no_environment_is_made_on_a_drive_that_cannot_identify_folders(env, mon
     assert bootstrap.VenvReplacement().create(["py"], log) is False
 
     assert bootstrap.IDENTITY_UNAVAILABLE_DETAIL.format("exFAT") in log.text
-    assert not any(p.name.startswith(".venv") for p in env.tmp.iterdir()) and not bootstrap.OWNERSHIP_FILE.exists()
+    assert not any(p.name.startswith(".venv") for p in env.envs.iterdir()) and not bootstrap.OWNERSHIP_FILE.exists()
     monkeypatch.setattr(bootstrap, "_filesystem_name", lambda path: "NTFS")
     assert bootstrap.identity_problem() == ""
 
@@ -4093,7 +4100,7 @@ def test_a_creation_cut_short_before_uv_wrote_anything_is_removed_by_its_record(
 
     assert finished and not os.path.lexists(env.venv) and _valid_record()["pending"] is None
     assert (env.tmp / "beside.bin").read_bytes() == _SENTINEL
-    assert not any(p.name.startswith(".venv") for p in env.tmp.iterdir())
+    assert not any(p.name.startswith(".venv") for p in env.envs.iterdir())
 
 
 @pytest.mark.parametrize("passes", [False, True], ids=["proof-fails", "proof-passes"])
@@ -4250,17 +4257,17 @@ def test_an_interruption_on_either_side_of_every_change_is_settled_once_by_the_r
     log = _Log()
 
     bootstrap.recover_interrupted_replacement(log)
-    settled = {p.name: _tree(p) for p in env.tmp.iterdir() if p.name.startswith(".venv")}
+    settled = {p.name: _tree(p) for p in env.envs.iterdir() if p.name.startswith(".venv")}
 
     assert bootstrap.recover_interrupted_replacement(_Log()) == "", "a second recovery found more to do"
-    assert {p.name: _tree(p) for p in env.tmp.iterdir() if p.name.startswith(".venv")} == settled
+    assert {p.name: _tree(p) for p in env.envs.iterdir() if p.name.startswith(".venv")} == settled
     assert beside.read_bytes() == _SENTINEL
     record, problem = bootstrap.ownership_record()
     assert not problem and (record is None or record["pending"] is None), (record, log.text)
     leftovers = sorted(name for name in settled if name != ".venv")
     if (route, index, after) in _UNRECORDED_RESERVATION:
         assert len(leftovers) == 1 and leftovers[0].startswith(".venv.candidate-"), leftovers
-        assert not any((env.tmp / leftovers[0]).iterdir()), "the unrecorded reservation is not empty"
+        assert not any((env.envs / leftovers[0]).iterdir()), "the unrecorded reservation is not empty"
     else:
         assert leftovers == [], f"left over: {leftovers}\n{log.text}"
     assert bootstrap.unfinished_replacement() is False

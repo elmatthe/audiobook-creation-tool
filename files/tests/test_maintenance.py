@@ -60,8 +60,8 @@ def fake_root(tmp_path: Path, *, venv=True, binaries=True, models=True, logs=Tru
     write(root / "files" / "runtime-data" / "settings.json", b"{}")
 
     if venv:
-        write(root / ".venv" / "pyvenv.cfg", b"x" * 100)
-        write(root / ".venv" / "Lib" / "site-packages" / "thing.py", b"y" * 400)
+        write(root / "env" / ".venv" / "pyvenv.cfg", b"x" * 100)
+        write(root / "env" / ".venv" / "Lib" / "site-packages" / "thing.py", b"y" * 400)
     if binaries:
         write(root / "files" / "bin" / "ffmpeg.exe", b"z" * 1000)
     if models:
@@ -133,7 +133,7 @@ def test_every_catalog_entry_carries_its_approved_display_name():
 def test_the_catalog_relative_targets_are_the_approved_four():
     targets = {d.asset_id: d.relative_target for d in mnt.CATALOG}
     assert targets == {
-        "virtual_environment": ".venv",
+        "virtual_environment": "env/.venv",  # v0.9.0 P03-C (.venv before)
         "portable_binaries": "files/bin",
         "downloaded_models": "files/runtime-data/models",
         "application_logs": "files/runtime-data/logs",
@@ -230,7 +230,7 @@ def test_a_bare_string_is_not_a_selection():
 
 def test_each_id_maps_to_its_exact_target_under_the_fake_root(tmp_path):
     root = fake_root(tmp_path)
-    assert mnt.authorized_target("virtual_environment", root) == root / ".venv"
+    assert mnt.authorized_target("virtual_environment", root) == root / "env" / ".venv"
     assert mnt.authorized_target("portable_binaries", root) == root / "files" / "bin"
     assert mnt.authorized_target("downloaded_models", root) == (
         root / "files" / "runtime-data" / "models"
@@ -251,8 +251,8 @@ def test_a_target_is_always_inside_the_supplied_root(tmp_path):
 def test_mapping_follows_the_root_it_is_given_not_the_real_repository(tmp_path):
     root = fake_root(tmp_path)
     target = mnt.authorized_target("virtual_environment", root)
-    assert target == root / ".venv"
-    assert target != REPO_ROOT / ".venv"
+    assert target == root / "env" / ".venv"
+    assert target != REPO_ROOT / "env" / ".venv"
 
 
 def test_assert_authorized_accepts_only_the_compiled_target(tmp_path):
@@ -339,7 +339,7 @@ def test_a_linked_repository_root_is_refused(tmp_path):
 
 def test_nested_regular_file_bytes_are_totalled(tmp_path):
     root = fake_root(tmp_path)
-    estimate = mnt.estimate_size(root / ".venv")
+    estimate = mnt.estimate_size(root / "env" / ".venv")
     assert estimate.total_bytes == VENV_BYTES
     assert estimate.complete is True
     assert estimate.problems == ()
@@ -387,7 +387,7 @@ class _VanishedEntry:
 
 def test_a_file_disappearing_mid_walk_is_tolerated(tmp_path, monkeypatch):
     root = fake_root(tmp_path)
-    target = root / ".venv"
+    target = root / "env" / ".venv"
     real_scandir = os.scandir
 
     def vanishing(path):
@@ -413,14 +413,14 @@ def test_a_vanished_folder_is_skipped_without_an_error(tmp_path, monkeypatch):
         return real_scandir(path)
 
     monkeypatch.setattr(mnt.os, "scandir", vanishing)
-    estimate = mnt.estimate_size(root / ".venv")
+    estimate = mnt.estimate_size(root / "env" / ".venv")
     assert estimate.total_bytes == 100
     assert estimate.complete is True
 
 
 def test_an_unreadable_subfolder_makes_the_estimate_incomplete(tmp_path, monkeypatch):
     root = fake_root(tmp_path)
-    target = root / ".venv"
+    target = root / "env" / ".venv"
     real_scandir = os.scandir
 
     def refusing(path):
@@ -439,9 +439,9 @@ def test_estimation_never_follows_a_directory_link(tmp_path):
     root = fake_root(tmp_path)
     outside = tmp_path / "huge-outside"
     write(outside / "enormous.bin", b"x" * 9000)
-    if not make_junction(root / ".venv" / "linked", outside):
+    if not make_junction(root / "env" / ".venv" / "linked", outside):
         pytest.skip("this account cannot create a directory link here")
-    estimate = mnt.estimate_size(root / ".venv")
+    estimate = mnt.estimate_size(root / "env" / ".venv")
     assert estimate.total_bytes == VENV_BYTES   # the 9000 bytes were not counted
     assert estimate.complete is False
     assert any("link" in p for p in estimate.problems)
@@ -563,7 +563,7 @@ def test_inventory_modifies_nothing(tmp_path):
 def test_inventory_creates_no_missing_target(tmp_path):
     root = fake_root(tmp_path, venv=False)
     mnt.inventory(root)
-    assert not (root / ".venv").exists()
+    assert not (root / "env" / ".venv").exists()
 
 
 def test_settings_config_and_outputs_never_appear_in_an_inventory(tmp_path):
@@ -1188,7 +1188,7 @@ def test_no_test_in_this_module_measures_the_real_repository():
 # left (``.venv/engines/qwen3``, ``.venv-qwen3``) is owner data, held the same way.
 # --------------------------------------------------------------------------- #
 def _plant_held(root: Path, kind: str) -> Path:
-    engines = root / ".venv" / "engines"
+    engines = root / "env" / ".venv" / "engines"
     if kind in ("engine", "leftover-qwen3-engine"):
         name = "omnivoice" if kind == "engine" else "qwen3"
         write(engines / name / "pyvenv.cfg", b"home = x\n")
@@ -1222,8 +1222,8 @@ def test_the_refusal_says_what_would_be_lost_and_that_nothing_was_removed():
 
 def test_an_empty_engines_folder_does_not_block_the_environment_item(tmp_path):
     root = fake_root(tmp_path)
-    (root / ".venv" / "engines").mkdir()
-    assert mnt.authorized_target("virtual_environment", root) == root / ".venv"
+    (root / "env" / ".venv" / "engines").mkdir()
+    assert mnt.authorized_target("virtual_environment", root) == root / "env" / ".venv"
     assert {i.asset_id: i for i in mnt.inventory(root)}["virtual_environment"].selectable
 
 
@@ -1239,7 +1239,7 @@ def test_an_unreadable_engines_folder_is_refused_too(tmp_path, monkeypatch):
     from shared import venv_layout
 
     root = fake_root(tmp_path)
-    (root / ".venv" / "engines").mkdir()
+    (root / "env" / ".venv" / "engines").mkdir()
     real_scandir = os.scandir
 
     def refused(path):
@@ -1257,7 +1257,7 @@ def test_an_engines_junction_inside_the_environment_is_refused(tmp_path):
     root = fake_root(tmp_path)
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
-    if not make_junction(root / ".venv" / "engines", elsewhere):
+    if not make_junction(root / "env" / ".venv" / "engines", elsewhere):
         pytest.skip("cannot create a junction here")
     with pytest.raises(mnt.UnsafeTargetError) as refused:
         mnt.authorized_target("virtual_environment", root)

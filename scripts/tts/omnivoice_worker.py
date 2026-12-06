@@ -740,10 +740,10 @@ def version_problems(packages: dict) -> list[str]:
 
 
 def isolation_problems(job: dict) -> list[str]:
-    """What, in this interpreter's own view of itself, shows it reaching the app's ``.venv``, another engine's environment, the user
+    """What, in this interpreter's own view of itself, shows it reaching the app's ``env/.venv``, another engine's environment, the user
     site or any site-packages outside the OmniVoice environment.
 
-    The engine lives beside the app's ``.venv``, in ``.venv-engines/omnivoice``; a path inside the environment itself is
+    The engine lives beside the app's ``env/.venv``, in ``env/.venv-engines/omnivoice``; a path inside the environment itself is
     always its own, and everything of the other environments (their ``Lib/site-packages`` above all) is not. Its base
     interpreter must be outside every one of them: an engine built from another environment's interpreter would not be
     independent of it."""

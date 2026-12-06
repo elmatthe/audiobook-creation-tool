@@ -285,10 +285,10 @@ def sandbox(tmp_path, monkeypatch):
     (root / "files").mkdir(parents=True)
     monkeypatch.setattr(ov, "repo_root", lambda: root)
     monkeypatch.setattr(ov, "runtime_dir", lambda: root / "files" / "runtime-data" / "omnivoice")
-    # The one environment path is derived from the root (.venv-engines/omnivoice since v0.8.2 Phase 5B); a too-deep
+    # The one environment path is derived from the root (env/.venv-engines/omnivoice since v0.9.0 P03-C); a too-deep
     # temporary folder must not turn "not installed" into "this folder is too deep" (that rule has its own tests).
     monkeypatch.setattr(ov, "install_depth_problem", lambda *a, **k: "")
-    assert ov.venv_dir() == root / ".venv-engines" / "omnivoice"
+    assert ov.venv_dir() == root / "env" / ".venv-engines" / "omnivoice"
     make_managed_python(root, monkeypatch)  # the managed CPython uv builds the engine on
     make_project(root)  # env/projects/omnivoice: the engine's uv project
     files = {"config.json": b'{"a": 1}', "audio_tokenizer/config.json": b'{"b": 2}'}
@@ -531,7 +531,7 @@ def test_on_either_platform_uv_builds_the_engine_on_this_copy_s_managed_python_a
         home = root / "env" / "python" / key
         assert uv_runner.managed_venv_home(root, platform) == (home / sub if sub else home)
         command = engine_env.venv_command(root, ov.ENGINE_KEY, platform=platform)
-        assert command[1:3] == ["venv", str(root / ".venv-engines" / "omnivoice")]
+        assert command[1:3] == ["venv", str(root / "env" / ".venv-engines" / "omnivoice")]
         assert command[command.index("--python") + 1] == uv_runner.PYTHON_VERSION and "--no-python-downloads" in command
         assert command[command.index("--project") + 1] == str(ov.project_dir())
 

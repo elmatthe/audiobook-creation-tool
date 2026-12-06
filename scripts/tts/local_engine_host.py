@@ -36,7 +36,7 @@ waiting for an unrelated timeout, and a pipe is never closed under a reader stil
 confirmed ended is reported: a Cancel then fails the file instead of claiming a clean stop.
 
 **Where.** Kokoro, the one engine this host serves (:data:`ENGINE_NAMES`, from the engine registry), runs in the worker
-on every platform since v0.8.2 Phase 5C -- its packages live only in its own environment ``.venv-engines/kokoro``
+on every platform since v0.8.2 Phase 5C -- its packages live only in its own environment ``env/.venv-engines/kokoro``
 (``shared.kokoro_env``), whose interpreter runs the worker, so the app never imports Kokoro: D17 is superseded for it.
 (Chatterbox Turbo ran the same way from Phase 5D until v0.9.0 P01-D removed it; v0.9.0 P01-E removed the per-platform
 ``isolation_enabled``/``WORKER_EVERYWHERE`` answer that no caller asked any more.) A worker that cannot have its engine's

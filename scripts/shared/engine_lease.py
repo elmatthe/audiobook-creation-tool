@@ -16,7 +16,7 @@ exclusive lock on the first byte -- so this module and the app's engine code see
 * OmniVoice's ``engine.lock`` -- held by the OmniVoice worker process itself for as long as it runs, so even a worker
   whose app has gone is seen.
 
-:class:`EnvironmentLease` is the right to move the app's ``.venv`` (which may still hold an OmniVoice engine an earlier
+:class:`EnvironmentLease` is the right to move the app's ``env/.venv`` (which may still hold an OmniVoice engine an earlier
 version built at ``.venv/engines/omnivoice``): ``setup.lock``, then OmniVoice's two, all or none. It is taken whether or
 not an engine is installed: an install may be about to create its folder. A :class:`Lease` takes its locks in order,
 never waits, and on any refusal releases what it took (reverse order) and says which one refused. The operating system
@@ -24,7 +24,7 @@ drops every one of them when its process ends, however it ends, so there is no s
 ``MachineGuard`` is deliberately not one of them: it keeps every copy of the app to one model on the GPU at a time and
 protects no file of this copy.
 
-The Kokoro environment lives outside ``.venv`` (``.venv-engines/kokoro``); its worker and every change of it hold its
+The Kokoro environment lives outside ``env/.venv`` (``env/.venv-engines/kokoro``); its worker and every change of it hold its
 own runtime-use lock (:func:`take_runtime_lock`), not this lease. (Chatterbox Turbo's did the same until v0.9.0 P01-D;
 its ``files/runtime-data/chatterbox/engine.lock``, where an earlier version created it, is left where it is.)
 
@@ -267,7 +267,7 @@ def take_runtime_lock(path, *, engine: str, busy: str, unavailable: str, wait_s:
 
 
 class EnvironmentLease:
-    """The right to move one copy's ``.venv``: the common install lock and every lock of the engine it may hold, or none.
+    """The right to move one copy's ``env/.venv``: the common install lock and every lock of the engine it may hold, or none.
 
     ``setup.lock`` (:data:`SETUP_ORDER`, which every install and repair of this copy takes first), then OmniVoice's two
     (:data:`OMNIVOICE_ORDER`). Never waits; a refusal by either set releases everything already taken, in reverse, and

@@ -1,4 +1,4 @@
-"""kokoro_env.py — the Kokoro engine's own environment, ``ACT_ROOT/.venv-engines/kokoro`` (v0.8.2 Phase 5C).
+"""kokoro_env.py — the Kokoro engine's own environment, ``ACT_ROOT/env/.venv-engines/kokoro`` (v0.8.2 Phase 5C).
 
 Kokoro's packages (kokoro 0.9.4, torch 2.6.0, numpy 1.26.4, transformers 5.2.0, spaCy 3.8.16 and the rest: 99 on
 Windows, 97 on an Apple Silicon Mac) moved out of the app's ``.venv`` into an environment of their own, built by uv from
@@ -108,7 +108,7 @@ def project_dir(root) -> Path:
 
 
 def assess(root) -> State:
-    """Cheap (no process started): is ``.venv-engines/kokoro`` this copy's own environment, vouched for by a current
+    """Cheap (no process started): is ``env/.venv-engines/kokoro`` this copy's own environment, vouched for by a current
     receipt? A folder this copy did not make, or a link anywhere on the way, is :data:`REFUSED`."""
     refusal = engine_env.ownership_problem(root, KEY)
     if refusal:
@@ -134,7 +134,7 @@ def package_version(root, distribution: str) -> Optional[str]:
 
 
 # (v0.9.0 P02-A retired ``base_carries_kokoro``: a Kokoro an earlier version installed in the app's own ``.venv`` is no
-# longer recognised or moved; the engine is only ever installed in ``.venv-engines/kokoro``.)
+# longer recognised or moved; the engine is only ever installed in ``env/.venv-engines/kokoro``.)
 
 
 def uv_problem(root) -> str:
@@ -196,7 +196,7 @@ def _sync(root, run: Runner, log, *, downloads: bool, reinstall=(), refresh=()) 
 def build(root, run: Runner, *, prove: Prover, downloads: bool,
           log: Callable[[str], None] = print, reinstall: Iterable[str] = (),
           check_cancel: Callable[[], None] = lambda: None) -> Result:
-    """Make ``.venv-engines/kokoro`` the locked Kokoro environment and prove it; the receipt is written last.
+    """Make ``env/.venv-engines/kokoro`` the locked Kokoro environment and prove it; the receipt is written last.
 
     A folder this copy did not make is refused with nothing changed; its own environment that no longer fits is removed
     and made again from the cache; one that fits is synced in place: only what is missing or named in *reinstall* is

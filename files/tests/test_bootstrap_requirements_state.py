@@ -48,8 +48,10 @@ def fake_env(monkeypatch, tmp_path):
     v0.8.2 Phase 4: the pins are the base project (``pyproject.toml``) and its lock (``uv.lock``); ``reqs`` is the
     lock, whose content stands in for "the pins" in every test below. The receipt also binds to the managed
     interpreter's uv BUILD stamp, which a test reports as the pinned one."""
-    venv = tmp_path / ".venv"
+    # v0.9.0 P03-C: env/.venv of an app folder of the test's own, which holds the engine lease every setup takes.
+    venv = tmp_path / "env" / ".venv"
     (venv / "Scripts").mkdir(parents=True)
+    monkeypatch.setattr(bootstrap, "REPO_ROOT", tmp_path)
     project = tmp_path / "pyproject.toml"
     project.write_text('[project]\nname = "audiobook-creation-tool"\n', encoding="utf-8")
     reqs = tmp_path / "uv.lock"

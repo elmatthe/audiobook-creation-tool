@@ -59,7 +59,7 @@ MENU_LABEL = "Preferences & Data…"
 CLEANUP_PLACEHOLDER_TEXT = "Review what can be safely removed. Nothing is deleted yet."
 CLEANUP_BUTTON_LABEL = "Clear Downloaded Data"
 
-#: v0.7.0 D3: the repair route that removes nothing, so it stays available while an engine is held in ``.venv``.
+#: v0.7.0 D3: the repair route that removes nothing, so it stays available while an engine is held in ``env/.venv``.
 REPAIR_BUTTON_LABEL = "Repair App Environment…"
 REPAIR_CONFIRM_TITLE = "Repair the app's environment?"
 #: The same on every platform since v0.9.0 P01-E (Windows' words: a Mac's named only OmniVoice, but Kokoro's environment
@@ -499,7 +499,7 @@ class PreferencesDialog(tk.Toplevel):
         """Schedule a rebuild of the app's Python environment for the next start. True when it is scheduled.
 
         v0.7.0 acceptance D3: a damaged environment had no in-app way back -- Clear Downloaded Data rightly refuses to
-        remove ``.venv`` while it holds an engine. This removes nothing: it records a request inside the venv
+        remove ``env/.venv`` while it holds an engine. This removes nothing: it records a request inside the venv
         (``shared.venv_integrity``) that the launcher honours on the next start with its ordinary repair, which keeps
         the engine, takes the engine's lease and rebuilds, reusing the package files kept on this computer (it asks
         before it downloads anything, v0.9.0 P02-B). The running
@@ -604,7 +604,7 @@ class CleanupDialog(tk.Toplevel):
     * ``Review Selected Data…`` stays disabled until something eligible is
       deliberately ticked;
     * the size walk runs on a worker thread and every Tk update is applied on
-      the main thread through ``after``, because a full ``.venv`` walk on the
+      the main thread through ``after``, because a full ``env/.venv`` walk on the
       Tk thread would freeze the window.
 
     Accepting hands the request to the handoff and waits for the cleanup helper

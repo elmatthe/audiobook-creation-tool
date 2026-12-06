@@ -13,7 +13,7 @@ what a component is called, what state it is in, what a person agreed to, or wha
   under its own consent; unverified is never treated as healthy, broken, or as permission to download.
 * **Every byte figure says how it is known:** exact (measured here, now), manifest (a tracked pinned manifest),
   approximate (an estimate), at-least (a known part of a total with an unknown remainder) or unknown.
-* **The worker bridge** (§5.4 "first-run execution home"): the setup worker runs only in the app's verified ``.venv``
+* **The worker bridge** (§5.4 "first-run execution home"): the setup worker runs only in the app's verified ``env/.venv``
   interpreter, CPython 3.12, as ``python -E -s -m tts.optional_setup_worker`` from the installation's ``scripts/``
   folder, so neither the current directory nor an ambient ``PYTHONPATH`` can choose the code it runs. Requests and
   results are versioned JSON files in one per-request folder under ``files/runtime-data/optional-setup/``, checked for
@@ -885,7 +885,7 @@ _MISSING_OR_LINKED = "the app environment's console Python is missing or reached
 
 
 def app_python(repo_root: Path) -> Path:
-    """This copy's own base interpreter on POSIX (``bootstrap.APP_PYTHON``): what its ``.venv`` is built from.
+    """This copy's own base interpreter on POSIX (``bootstrap.APP_PYTHON``): what its ``env/.venv`` is built from.
 
     The one resolver decides (``shared.app_python.managed``): the uv-managed interpreter in
     ``env/python/<versioned folder>/bin/python3.12`` (v0.9.0 P03-B; v0.9.0 P02-A retired the earlier
@@ -1066,7 +1066,7 @@ def execution_home_problem(repo_root: Path, *, implementation: Optional[str] = N
                            base_prefix: Optional[str] = None, executable: Optional[str] = None) -> str:
     """Why the running interpreter (or the one described) is not the worker's home, or ``""``.
 
-    The home is the app's own verified environment, ``.venv``, on CPython 3.12: not the base interpreter, not a voice
+    The home is the app's own verified environment, ``env/.venv``, on CPython 3.12: not the base interpreter, not a voice
     engine's own environment, not anything reached through a link.
     """
     implementation = sys.implementation.name if implementation is None else implementation
@@ -1080,7 +1080,7 @@ def execution_home_problem(repo_root: Path, *, implementation: Optional[str] = N
     if venv_layout.same_path(prefix, base_prefix):
         return "the setup worker must run in the app's environment, not in a base interpreter"
     if not venv_layout.same_path(prefix, main_venv(repo_root)):
-        return "the setup worker must run in the app's own environment (.venv), not in another environment"
+        return "the setup worker must run in the app's own environment (env/.venv), not in another environment"
     if venv_layout.unsafe_component(repo_root, main_venv(repo_root)) is not None:
         return "the app's environment is reached through a link"
     if not venv_layout.same_path(executable, main_console_python(repo_root)):

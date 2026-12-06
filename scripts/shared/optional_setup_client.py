@@ -1,7 +1,7 @@
 """optional_setup_client.py — what the first-run wizard and Install & Continue call to plan and install voices.
 
 v0.7.0 release. One small, GUI-independent client over the existing optional-setup protocol
-(``shared.optional_setup_protocol``): it writes a request, starts the contained setup worker in the app's own ``.venv``
+(``shared.optional_setup_protocol``): it writes a request, starts the contained setup worker in the app's own ``env/.venv``
 (``WorkerRun``: Job Object, one terminal result), forwards its events, honours a cancel, and returns the result. It also
 turns a plan into the disclosure a person reads before agreeing, and the consent their **Install** click gives.
 

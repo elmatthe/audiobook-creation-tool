@@ -14,7 +14,7 @@ Two contexts, matching the approved execution home:
   nothing, so every supported component is ``unverified`` and every figure is the most that selection could cost.
   Imports nothing beyond the standard library, ``shared.optional_setup_protocol``, ``shared.venv_layout``,
   ``tts.model_assets`` and ``tts.voice_registry`` (a test proves this in a bare interpreter).
-* :func:`plan` -- **main** (the setup worker or the app, in the verified ``.venv``). Reads the real state through the
+* :func:`plan` -- **main** (the setup worker or the app, in the verified ``env/.venv``). Reads the real state through the
   existing authorities. Kokoro's files are checked against their pinned identities (``tts.model_assets``:
   repository, commit, size, SHA-256) in the in-tree Hugging Face cache without importing the library. Engine health
   that only a probe can prove is a fact the caller supplies; without it the component is ``unverified``, never assumed
@@ -37,7 +37,7 @@ own receipt (``tts.omnivoice_runtime.assess_install``), never probed by a plan. 
 OmniVoice install needs is a caller fact (``Facts.gpu``), and the licence and hardware terms travel with the plan
 (``disclosures``) so they are shown before anyone agrees.
 
-v0.8.2 Phase 5B: the engine is installed by uv into ``.venv-engines/omnivoice`` from its locked project
+v0.8.2 Phase 5B: the engine is installed by uv into ``env/.venv-engines/omnivoice`` from its locked project
 (``scripts/tts/engines/omnivoice``; the unit's source is that lock), with no package cache, so an install downloads
 every locked package (``omnivoice_runtime.wheels_total_bytes``: the lock's sizes, and the two it cannot state). An
 environment there that uv built and that holds exactly the pinned set, but that no receipt vouches for, is planned as
@@ -115,7 +115,7 @@ def base_package_figures(platform: Optional[str] = None) -> tuple:
 #: CPython 3.11 or 3.12 (64-bit).
 LOCAL_ENGINE_PYTHON = ((3, 11), (3, 12))
 
-#: v0.8.2 Phase 5C: the Kokoro engine's own environment (``.venv-engines/kokoro``, ``shared.kokoro_env``) as a unit.
+#: v0.8.2 Phase 5C: the Kokoro engine's own environment (``env/.venv-engines/kokoro``, ``shared.kokoro_env``) as a unit.
 KOKORO_ENGINE_UNIT = "kokoro-engine"
 KOKORO_ENGINE_LABEL = "Kokoro voice engine"
 
@@ -315,9 +315,9 @@ def _engine_env_unit(facts: Facts, env, unit_id: str, label: str, component: str
     environment = Figure(env.environment_bytes(), APPROXIMATE)
     if state.state == env.READY and facts.health.get(component) is not False:
         return Unit(unit_id, label, [component], READY, reused=environment, source=source)
-    note = venv_layout.shown(f"the locked {name} packages, installed by uv into .venv-engines\\{env.KEY} from the app's "
-                             "package cache, each checked against the app's lock; only what the cache does not hold yet "
-                             "is downloaded")
+    note = venv_layout.shown(f"the locked {name} packages, installed by uv into env\\.venv-engines\\{env.KEY} from the "
+                             "app's package cache, each checked against the app's lock; only what the cache does not "
+                             "hold yet is downloaded")
     if state.state == env.READY:
         reason = f"the {label}'s packages were proved not to load; installing them again from the kept files repairs it"
     else:
@@ -374,12 +374,12 @@ def _kokoro_units(facts: Facts) -> list[Unit]:
 OMNIVOICE_ENGINE_LABEL = "OmniVoice voice engine (its own Python packages)"
 OMNIVOICE_MODEL_LABEL = "OmniVoice model and audio tokenizer"
 ADOPT_NOTE = venv_layout.shown(
-    "The app's OmniVoice environment in .venv-engines\\omnivoice holds exactly the locked packages, but has no current "
-    "check on record. Installing checks it -- every installed file against its record, its packages, its isolation, the "
-    "GPU and a model load -- and records it: nothing is downloaded, replaced or removed.")
+    "The app's OmniVoice environment in env\\.venv-engines\\omnivoice holds exactly the locked packages, but has no "
+    "current check on record. Installing checks it -- every installed file against its record, its packages, its "
+    "isolation, the GPU and a model load -- and records it: nothing is downloaded, replaced or removed.")
 REBUILD_NOTE = venv_layout.shown(
-    "Repairing removes the app's OmniVoice environment in .venv-engines\\omnivoice and builds it again from the locked "
-    "packages, downloading them again (no package files are kept).")
+    "Repairing removes the app's OmniVoice environment in env\\.venv-engines\\omnivoice and builds it again from the "
+    "locked packages, downloading them again (no package files are kept).")
 UNFINISHED_NOTE = ("This app's own earlier install of it did not finish; repairing completes it (or removes it and builds "
                    "it again) from the locked packages, downloading what is missing.")
 
@@ -387,7 +387,7 @@ UNFINISHED_NOTE = ("This app's own earlier install of it did not finish; repairi
 def _omnivoice_engine_unit() -> Unit:
     """The environment as a unit, judged by ``omnivoice_runtime.assess_install`` (the receipts), never by a probe.
 
-    Every install and repair builds or proves ``.venv-engines/omnivoice``."""
+    Every install and repair builds or proves ``env/.venv-engines/omnivoice``."""
     source = omnivoice_engine_source()
     assessment = ov.assess_install()
     environment = Figure(ov.engine_installed_bytes(), APPROXIMATE)
@@ -402,8 +402,8 @@ def _omnivoice_engine_unit() -> Unit:
                     note=ADOPT_NOTE, source=source)
     fetch = ov.wheels_total_bytes()  # uv downloads every locked package: no package cache is kept (approved A4/D-8)
     fresh = venv_layout.shown(f"{len(ov.pinned_packages())} locked packages, downloaded and installed by uv into "
-                              ".venv-engines\\omnivoice, each checked against the app's lock; no package files are kept "
-                              "afterwards")
+                              "env\\.venv-engines\\omnivoice, each checked against the app's lock; no package files are "
+                              "kept afterwards")
     if assessment.state == ov.ENGINE_ABSENT:
         note = fresh
     elif assessment.state == ov.ENGINE_INCOMPLETE:

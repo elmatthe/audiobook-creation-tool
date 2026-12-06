@@ -127,7 +127,7 @@ def test_any_link_in_the_copy_is_refused_before_launch(world):
 def test_an_interpreter_that_is_not_the_apps_own_base_python_is_refused(world):
     inside_copy = world["copy"] / "files" / "runtime-data" / "python" / "bin" / "python3.12"
     assert any("inside the copy" in p or "not the app's own base Python" in p for p in judge(world, interpreter=inside_copy))
-    venv = REPO_ROOT / ".venv" / "bin" / "python"
+    venv = REPO_ROOT / "env" / ".venv" / "bin" / "python"  # v0.9.0 P03-C
     problems = judge(world, interpreter=venv)
     assert any("not the app's own base Python" in p for p in problems) and any("cleanup target" in p for p in problems)
     assert any("not the app's own base Python" in p for p in judge(world, interpreter=Path(sys.executable)))
@@ -425,7 +425,7 @@ def test_a_setup_log_that_names_a_step_or_more_than_one_log_cannot_pass():
 def test_a_copy_that_already_holds_an_installation_is_not_a_first_run_copy():
     """Unchanged is not enough: an environment, binaries or models that were there before the window opened mean the copy is not the
     fresh installation this journey claims to cancel, so even an identical before and after is refused."""
-    for present in (".venv/pyvenv.cfg", "files/bin/ffmpeg", "files/runtime-data/models/x"):
+    for present in ("env/.venv/pyvenv.cfg", "env/.venv-engines/kokoro/pyvenv.cfg", "files/bin/ffmpeg", "files/runtime-data/models/x"):
         seeded = {**BEFORE, present: "sha256:7"}
         assert any("exists in the copy" in p for p in frj.outcome_problems(seeded, dict(seeded))), present
 
@@ -440,8 +440,11 @@ def test_a_changed_bystander_or_checkout_cannot_pass():
 
 def test_the_protected_locations_include_the_environment_models_logs_settings_code_and_outputs(tmp_path):
     protected = frj.protected_locations(REPO_ROOT, home=tmp_path)
-    assert set(protected) == {"environment", "portable_binaries", "models", "logs", "settings", "code", "default_outputs"}
-    assert protected["environment"] == REPO_ROOT / ".venv" and protected["code"] == REPO_ROOT / "scripts"
+    assert set(protected) == {"environment", "earlier_environment", "portable_binaries", "models", "logs", "settings", "code",
+                              "default_outputs"}
+    # v0.9.0 P03-C: the environment is env/.venv; the one an earlier version kept at the top stays protected too
+    assert protected["environment"] == REPO_ROOT / "env" / ".venv" and protected["code"] == REPO_ROOT / "scripts"
+    assert protected["earlier_environment"] == REPO_ROOT / ".venv"
 
 
 # --------------------------------------------------------------------------------------------------------------------- #

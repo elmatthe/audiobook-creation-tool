@@ -73,7 +73,7 @@ def test_a_root_that_is_not_the_copy_is_refused(copy_world):
 
 
 def test_a_target_in_the_real_checkout_is_refused(copy_world):
-    targets = {**copy_world["facts"]["targets"], "virtual_environment": str(REPO_ROOT / ".venv")}
+    targets = {**copy_world["facts"]["targets"], "virtual_environment": str(REPO_ROOT / "env" / ".venv")}
     problems = judge(copy_world, facts=with_fact(copy_world, targets=targets))
     assert any("virtual_environment" in p and "real" in p for p in problems)
 
@@ -85,7 +85,7 @@ def test_a_refused_or_missing_target_is_refused(copy_world):
 
 
 def test_a_state_folder_inside_a_target_or_outside_the_copy_is_refused(copy_world):
-    inside_target = str(copy_world["copy"] / ".venv" / "maintenance")
+    inside_target = str(copy_world["copy"] / "env" / ".venv" / "maintenance")
     assert any("state folder" in p for p in judge(copy_world, facts=with_fact(copy_world, state_dir=inside_target)))
     elsewhere = str(REPO_ROOT / "files" / "runtime-data" / "maintenance")
     assert any("state folder" in p for p in judge(copy_world, facts=with_fact(copy_world, state_dir=elsewhere)))
@@ -97,9 +97,9 @@ def test_a_helper_that_is_not_the_copys_own_is_refused(copy_world):
 
 
 def test_a_helper_interpreter_inside_the_copy_or_a_real_target_or_missing_is_refused(copy_world):
-    inside = str(copy_world["copy"] / ".venv" / "bin" / "python3")
+    inside = str(copy_world["copy"] / "env" / ".venv" / "bin" / "python3")
     assert any("inside the copy" in p for p in judge(copy_world, facts=with_fact(copy_world, interpreter=inside)))
-    real_venv = str(REPO_ROOT / ".venv" / "bin" / "python3")
+    real_venv = str(REPO_ROOT / "env" / ".venv" / "bin" / "python3")
     assert any("cleanup target" in p for p in judge(copy_world, facts=with_fact(copy_world, interpreter=real_venv)))
     assert any("no Python" in p for p in judge(copy_world, facts=with_fact(copy_world, interpreter=None)))
 
@@ -112,7 +112,7 @@ def test_a_copy_outside_the_scratch_or_overlapping_the_checkout_is_refused(copy_
 def test_a_link_the_journey_did_not_seed_or_one_into_the_checkout_is_refused(copy_world):
     planted = {**copy_world["links"], "files/escape": str(REPO_ROOT / "files")}
     assert any("did not seed" in p for p in judge(copy_world, links=planted))
-    turned = {**copy_world["links"], ".venv/bin/escape-file-link": str(REPO_ROOT / "README.md")}
+    turned = {**copy_world["links"], "env/.venv/bin/escape-file-link": str(REPO_ROOT / "README.md")}
     assert any("outside the scratch sentinel" in p or "not the sentinel" in p for p in judge(copy_world, links=turned))
     assert any("missing" in p for p in judge(copy_world, links={}))
 
@@ -120,7 +120,7 @@ def test_a_link_the_journey_did_not_seed_or_one_into_the_checkout_is_refused(cop
 # --------------------------------------------------------------------------------------------------------------------- #
 #  The outcome: only what was ticked, all of it, and nothing beside it
 # --------------------------------------------------------------------------------------------------------------------- #
-BEFORE = {".venv/pyvenv.cfg": "sha256:1", ".venv/bin/escape-file-link": "link:/s/sentinel.txt", "files/bin/tool.bin": "sha256:2",
+BEFORE = {"env/.venv/pyvenv.cfg": "sha256:1", "env/.venv/bin/escape-file-link": "link:/s/sentinel.txt", "files/bin/tool.bin": "sha256:2",
           "files/runtime-data/models/blob": "sha256:3", "files/runtime-data/logs/session_2026-01-01.log": "sha256:4",
           "files/runtime-data/logs/app_now.log": "sha256:5", "files/keep-me.txt": "sha256:6", "scripts/launcher.py": "sha256:7"}
 GOOD_AFTER = {"files/bin/": "dir", "files/runtime-data/models/": "dir", "files/runtime-data/logs/session_2026-01-01.log": "sha256:4",
@@ -136,7 +136,7 @@ def test_the_right_outcome_passes():
 def test_an_incomplete_cleanup_cannot_pass():
     after = {**GOOD_AFTER, "files/runtime-data/models/blob": "sha256:3"}
     assert any("incomplete cleanup" in p for p in cj.outcome_problems(BEFORE, after, pinned=PINNED))
-    after = {**GOOD_AFTER, ".venv/bin/escape-file-link": "link:/s/sentinel.txt"}
+    after = {**GOOD_AFTER, "env/.venv/bin/escape-file-link": "link:/s/sentinel.txt"}
     assert any("incomplete cleanup" in p for p in cj.outcome_problems(BEFORE, after, pinned=PINNED))
 
 

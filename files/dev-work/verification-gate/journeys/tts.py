@@ -324,7 +324,7 @@ def kokoro_judgement(facts: dict, root: Path = REPO_ROOT, *, gate_has_kokoro: bo
     if facts.get("imported"):
         return False, f"the readiness probe imported more than the standard library and the candidate's own modules: {facts['imported']}"
     state, reason = facts.get("env") or ["", "no answer"]
-    where = ".venv-engines/kokoro"
+    where = "env/.venv-engines/kokoro"
     if state == "absent":
         if gate_has_kokoro:
             return False, (f"the kokoro package is importable only by the gate's own interpreter; the candidate's managed {where} is not "

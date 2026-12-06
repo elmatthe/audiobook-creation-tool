@@ -52,10 +52,10 @@ def _cfg(folder: Path, **changes) -> None:
 
 
 def test_the_registry_names_its_place_and_its_project(root):
-    assert engine_env.env_dir(root, KEY) == root / ".venv-engines" / "omnivoice"  # v0.8.2 Phase 5B
+    assert engine_env.env_dir(root, KEY) == root / "env" / ".venv-engines" / "omnivoice"  # v0.8.2 Phase 5B
     assert engine_env.project_dir(root, KEY) == root / "env" / "projects" / "omnivoice"
-    assert engine_env.env_python(root, KEY, "win32") == root / ".venv-engines" / "omnivoice" / "Scripts" / "python.exe"
-    assert engine_env.env_dir(root, "kokoro") == root / ".venv-engines" / "kokoro"  # v0.8.2 Phase 5C
+    assert engine_env.env_python(root, KEY, "win32") == root / "env" / ".venv-engines" / "omnivoice" / "Scripts" / "python.exe"
+    assert engine_env.env_dir(root, "kokoro") == root / "env" / ".venv-engines" / "kokoro"  # v0.8.2 Phase 5C
     assert engine_env.project_dir(root, "kokoro") == root / "env" / "projects" / "kokoro"
     with pytest.raises(ValueError, match="no environment of its own"):  # Edge stays in the app's own environment
         engine_env.env_dir(root, "edge")
@@ -115,7 +115,7 @@ def test_an_environment_reached_through_a_link_is_refused(root, tmp_path_factory
 
     decoy = tmp_path_factory.mktemp("decoy")
     make_uv_engine(decoy / KEY, root)
-    make_junction(root / ".venv-engines", decoy)
+    make_junction(root / "env" / ".venv-engines", decoy)
     assert "link" in engine_env.identity_problem(root, KEY)
 
 

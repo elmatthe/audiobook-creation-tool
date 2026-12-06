@@ -44,7 +44,7 @@ lifecycle then decides, by a fresh plan and health proof, what actually works.
 v0.8.0 Phase 3: OmniVoice (``omnivoice-engine``, ``omnivoice-model``) goes through ``tts.omnivoice_setup`` -- the same
 opener and byte budget, its own locks (``setup.lock`` then OmniVoice's ``inference.lock``, no engine running). Its model
 files may come only from the URLs of the shipped manifest; since v0.8.2 Phase 5B uv installs its locked packages into
-``.venv-engines/omnivoice`` itself. This copy's own environment there that holds exactly the pinned set but has no
+``env/.venv-engines/omnivoice`` itself. This copy's own environment there that holds exactly the pinned set but has no
 current receipt is RECORD-checked and proved, never downloaded again; a broken one is rebuilt only under repair consent.
 v0.9.0 P02-C: a folder at an engine's place that this copy did not make is refused with nothing changed.
 """
@@ -390,7 +390,7 @@ class RealAcquirer:
         return run
 
     def _acquire_kokoro_engine(self, root: Path, progress, cancel_check) -> None:
-        """v0.8.2 Phase 5C: ``.venv-engines/kokoro`` built (or repaired) by ``shared.kokoro_env`` through the app's
+        """v0.8.2 Phase 5C: ``env/.venv-engines/kokoro`` built (or repaired) by ``shared.kokoro_env`` through the app's
         package cache -- one locked sync that reuses what the cache holds and downloads the rest, which this consent
         covers (v0.9.0 P02-B: no offline trial first) -- then proved in its own interpreter (bounded, cancellable)
         before its receipt is written."""
@@ -517,7 +517,7 @@ class RealAcquirer:
 
     # -- OmniVoice, through tts.omnivoice_setup (v0.8.0 Phase 3; uv since v0.8.2 Phase 5B) ------------------------
     def _acquire_omnivoice(self, plan, wanted, units, done, failures, progress, cancel_check) -> None:
-        """Adopt, install or repair the engine at ``.venv-engines/omnivoice`` and fetch the model -- exactly what the
+        """Adopt, install or repair the engine at ``env/.venv-engines/omnivoice`` and fetch the model -- exactly what the
         plan (made moments ago in this same worker, and covered by the spent consent) said -- then prove the engine and
         only then record it ready; an earlier engine is retired only after that.
 

@@ -384,6 +384,6 @@ def _foreign_environment(entry: str, own: Path) -> bool:
 
 def scrubbed_path(value: str, own: Path) -> str:
     """*value* (a ``PATH``) without empty entries and without folders of any other Python environment (the app's own
-    ``.venv`` included). Order is kept; nothing is added."""
+    ``env/.venv`` included). Order is kept; nothing is added."""
     return os.pathsep.join(entry for entry in value.split(os.pathsep)
                            if entry.strip() and not _foreign_environment(entry, own))

@@ -488,8 +488,8 @@ def copy(tmp_path):
     return root
 
 
-@pytest.mark.parametrize("engine, linked", [("", ".venv"), ("kokoro", ".venv-engines"),
-                                            ("omnivoice", ".venv-engines/omnivoice")])
+@pytest.mark.parametrize("engine, linked", [("", "env/.venv"), ("kokoro", "env/.venv-engines"),  # v0.9.0 P03-C
+                                            ("omnivoice", "env/.venv-engines/omnivoice")])
 def test_the_developer_passthrough_refuses_an_environment_reached_through_a_link(developer, copy, tmp_path, capsys,
                                                                                  engine, linked):
     foreign = tmp_path / "someone else's environment"

@@ -77,7 +77,8 @@ def test_every_consumer_holds_the_registry_s_table_not_a_copy_of_its_own():
     assert local_engine_host.ENGINE_NAMES == t.local_host_names
     assert not hasattr(registry, "QWEN3") and registry.get("qwen3") is None
     assert not hasattr(registry, "CHATTERBOX") and registry.get("chatterbox") is None  # v0.9.0 P01-D
-    assert venv_layout.ENGINE_OMNIVOICE == ".venv-engines/omnivoice" == registry.OMNIVOICE.environment
+    # v0.9.0 P03-C: under env/ (.venv-engines/omnivoice at the top of the app's folder before)
+    assert venv_layout.ENGINE_OMNIVOICE == "env/.venv-engines/omnivoice" == registry.OMNIVOICE.environment
     # v0.9.0 P02-A: no earlier place of any engine is named any more -- not Qwen3's three (literal since P01-C), not
     # OmniVoice's nested or sibling one -- so nothing can use, adopt or move them.
     for retired in ("ENGINE_QWEN3", "NESTED_QWEN3", "LEGACY_QWEN3", "RETIRED_QWEN3_ENVIRONMENTS", "NESTED_OMNIVOICE",
@@ -168,7 +169,7 @@ def test_adding_an_engine_is_one_definition_and_every_table_follows():
     assert t.components[-1] == "demo-voices" and t.component_labels["demo-voices"] == "Demo voices"
     assert t.wizard_defaults["demo-voices"] is False and t.component_models["demo-voices"] == "small"
     assert t.optional_choices[-1] == ("demo-voices", "Demo voices (two voices)", False, "A test engine.")
-    assert t.engine_projects["demo"] == "env/projects/demo" and DEMO.environment == ".venv-engines/demo"
+    assert t.engine_projects["demo"] == "env/projects/demo" and DEMO.environment == "env/.venv-engines/demo"
     assert "demo" not in t.local_host_names and t.environment_folders == registry.TABLES.environment_folders
     assert registry.TABLES.engines == RELEASED_ENGINES  # the real registry is untouched
 

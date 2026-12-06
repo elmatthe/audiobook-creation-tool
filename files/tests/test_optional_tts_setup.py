@@ -33,6 +33,7 @@ import pytest
 
 from shared import app_python as app_python_paths
 from shared import engine_policy
+from shared import env_paths
 from shared import optional_setup_protocol as proto
 from shared import venv_layout
 from tts import model_assets as assets
@@ -100,9 +101,10 @@ ALL = (K,)
 
 @pytest.fixture()
 def sandbox(tmp_path, monkeypatch):
-    """A fake repository root answering Windows, with this copy's managed CPython stand-in and the app's own ``.venv``
-    beside where the engines' environments go. Nothing of the real installation is read or written. (v0.9.0 P01-C: was
-    ``test_qwen3_runtime.sandbox``, which also faked the Qwen3 model manifest and served its wheels.)"""
+    """A fake repository root answering Windows, with this copy's managed CPython stand-in and the app's own
+    ``env/.venv`` beside where the engines' environments go. Nothing of the real installation is read or written.
+    (v0.9.0 P01-C: was ``test_qwen3_runtime.sandbox``, which also faked the Qwen3 model manifest and served its
+    wheels.)"""
     monkeypatch.setattr(runtime_support, "repo_root", lambda: tmp_path)
     (tmp_path / "scripts").mkdir()
     monkeypatch.setattr(sys, "platform", "win32")
@@ -110,7 +112,7 @@ def sandbox(tmp_path, monkeypatch):
     machine_guard_as_on_this_host(monkeypatch)  # a Windows kernel mutex: off Windows, the guard's own host answer
     monkeypatch.setattr(runtime_support, "gpu_probe", lambda: None)
     runtime_support._GPU_CACHE.clear()
-    make_parent(tmp_path)  # the app's own .venv
+    make_parent(tmp_path)  # the app's own env/.venv
     make_managed_python(tmp_path, monkeypatch)  # this copy's uv-managed CPython the engines are built on
     # An installed copy always has its runtime data folder (logs, settings). Until v0.9.0 P03-B the managed-Python
     # stand-in, then under files/runtime-data/uv, made it as a side effect; it is now in env/python.
@@ -899,7 +901,7 @@ def test_write_request_makes_a_fresh_folder_and_refuses_reuse(tmp_path):
 
 def test_the_execution_home_is_only_the_apps_own_cpython_3_12_environment(tmp_path):
     root = tmp_path
-    venv = root / ".venv"
+    venv = root / "env" / ".venv"
     good = dict(implementation="cpython", version=(3, 12), prefix=str(venv), base_prefix="C:/Python312",
                 executable=str(venv_layout.interpreter(venv)))
     assert proto.execution_home_problem(root, **good) == ""
@@ -913,8 +915,13 @@ def test_the_execution_home_is_only_the_apps_own_cpython_3_12_environment(tmp_pa
 
 
 def test_the_running_test_interpreter_is_judged_by_the_same_rule():
-    """The suite runs in the real .venv: against the real repository it is a valid home; against any other it is not."""
-    assert proto.execution_home_problem(REPO) == ""
+    """Against the real repository the running interpreter is a valid home only if it is this checkout's own
+    ``env/.venv`` (v0.9.0 P03-C); a development interpreter still at the earlier top-level ``.venv`` is another
+    environment and is refused. Against any other folder it is never a valid home."""
+    if venv_layout.same_path(sys.prefix, env_paths.base_env(REPO)):
+        assert proto.execution_home_problem(REPO) == ""
+    else:
+        assert "own environment" in proto.execution_home_problem(REPO)
     assert proto.execution_home_problem(REPO / "files") != ""
 
 
@@ -934,7 +941,8 @@ def test_the_launch_is_an_argv_list_from_scripts_with_no_ambient_python_settings
     assert spec.argv == (str(python), "-E", "-s", "-m", "tts.optional_setup_worker", "--request", str(path),
                          "--result", str(path.with_name("result.json")), "--session", SESSION)
     assert spec.cwd == root / "scripts" and spec.env == {"PATH": "x"}
-    for other in (root / ".venv" / "Scripts" / "pythonw.exe", Path(sys._base_executable),
+    for other in (root / "env" / ".venv" / "Scripts" / "pythonw.exe", Path(sys._base_executable),
+                  root / ".venv" / "Scripts" / "python.exe",  # v0.9.0 P03-C: the earlier place is not the app's
                   runtime_support.repo_root() / ".venv-engines" / "omnivoice" / "Scripts" / "python.exe"):
         with pytest.raises(proto.ProtocolError) as caught:
             proto.worker_launch(root, path, SESSION, python=other)
@@ -1146,7 +1154,7 @@ def app(tmp_path_factory):
         shutil.copytree(REPO / "scripts" / package, root / "scripts" / package,
                         ignore=shutil.ignore_patterns("__pycache__"))
     (root / "files").mkdir()
-    make_venv(venv_base(root), root / ".venv")
+    make_venv(venv_base(root), root / "env" / ".venv")
     python = proto.main_console_python(root)
     site = subprocess.run([str(python), "-I", "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"],
                           capture_output=True, text=True, timeout=60).stdout.strip()
@@ -1160,7 +1168,7 @@ def child_modules(root: Path, pid: int) -> dict:
     Each record is named ``act-modules-<parent>-<own>``. POSIX has no redirector, and *pid*'s own children (its engine
     probes) name it as their parent, so its own record is taken first; Windows' launcher writes none, so there the one
     record naming it as the parent is the real interpreter's."""
-    records = list((root / ".venv").glob("act-modules-*.json"))
+    records = list((root / "env" / ".venv").glob("act-modules-*.json"))
     found = ([p for p in records if p.stem.split("-")[3:] == [str(pid)]]
              or [p for p in records if p.stem.split("-")[2:3] == [str(pid)]])
     assert len(found) == 1, found
@@ -1188,12 +1196,12 @@ def process_gone(pid: int) -> bool:
 
 
 def tripped(root: Path) -> str:
-    log = root / ".venv" / "act-tripwire.log"
+    log = root / "env" / ".venv" / "act-tripwire.log"
     return log.read_text(encoding="utf-8") if log.exists() else ""
 
 
 def started_processes(root: Path, *, clear: bool = True) -> list[list[str]]:
-    log = root / ".venv" / "act-processes.log"
+    log = root / "env" / ".venv" / "act-processes.log"
     lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
     if clear and log.exists():
         log.unlink()
@@ -1286,7 +1294,7 @@ def test_negative_control_the_child_tripwire_really_fires(app):
                            capture_output=True, text=True, timeout=60)
     assert probe.returncode != 0 and "tripwire: socket.getaddrinfo" in probe.stderr
     assert "socket.getaddrinfo" in tripped(app)
-    (app / ".venv" / "act-tripwire.log").unlink()
+    (app / "env" / ".venv" / "act-tripwire.log").unlink()
 
 
 def test_negative_control_the_base_interpreter_is_refused_by_the_worker_itself(app):
@@ -1921,7 +1929,7 @@ def plain_app(tmp_path_factory):
         shutil.copytree(REPO / "scripts" / package, root / "scripts" / package,
                         ignore=shutil.ignore_patterns("__pycache__"))
     (root / "files").mkdir()
-    make_venv(venv_base(root), root / ".venv")
+    make_venv(venv_base(root), root / "env" / ".venv")
     return root
 
 
@@ -2562,7 +2570,7 @@ def venv_base(root: Path) -> Path:
 def linked_copy(tmp_path):
     """A fresh copy holding what the launch rule reads: its own base Python and a real ``-m venv`` made from it."""
     root = tmp_path / "app"
-    make_venv(own_base_python(root), root / ".venv")
+    make_venv(own_base_python(root), root / "env" / ".venv")
     return root
 
 
@@ -2615,10 +2623,15 @@ def test_the_app_python_location_agrees_with_setup_and_the_integrity_check():
 
 
 def test_the_real_app_environment_on_this_computer_passes_the_launch_rule_and_the_workers_own_check():
-    """Read-only. The suite runs in the real ``.venv``: on a Mac its console Python is the venv link this rule is
-    for."""
-    assert proto.interpreter_problem(REPO) == ""
-    assert proto.worker_home_problem(REPO) == ""
+    """Read-only. When the suite runs in this checkout's own ``env/.venv`` (v0.9.0 P03-C) both checks pass: on a Mac
+    its console Python is the venv link this rule is for. A checkout whose development interpreter is still the earlier
+    top-level ``.venv`` has no ``env/.venv`` yet, and both checks refuse it."""
+    if venv_layout.same_path(sys.prefix, env_paths.base_env(REPO)):
+        assert proto.interpreter_problem(REPO) == ""
+        assert proto.worker_home_problem(REPO) == ""
+    else:
+        assert proto.interpreter_problem(REPO) != ""
+        assert proto.worker_home_problem(REPO) != ""
 
 
 @POSIX_ONLY
@@ -2644,7 +2657,7 @@ def test_a_venv_made_through_the_base_pythons_own_alias_is_accepted(tmp_path):
     base = own_base_python(root)
     alias = base.with_name("python3")
     assert alias.is_symlink() and os.readlink(alias) == "python3.12"
-    make_venv(alias, root / ".venv")
+    make_venv(alias, root / "env" / ".venv")
     assert proto.interpreter_problem(root) == ""
 
 
@@ -2653,7 +2666,7 @@ def test_a_venv_made_through_the_base_pythons_own_alias_is_accepted(tmp_path):
                                   "absolute-unnormalised", "dangling", "loop", "too-long"])
 def test_a_link_that_leaves_or_redirects_this_copys_chain_is_refused(linked_copy, tmp_path, case):
     root = linked_copy
-    venv_bin = root / ".venv" / "bin"
+    venv_bin = root / "env" / ".venv" / "bin"
     if case == "foreign-copy":  # another copy of the app, with its own perfectly good Python
         relink(venv_bin / "python3.12", own_base_python(tmp_path / "other-copy"))
         refused(root, "not this copy's own")
@@ -2695,12 +2708,12 @@ def test_a_moved_or_copied_environment_is_refused(linked_copy, tmp_path):
     clone_tree(linked_copy, moved)
     refused(moved, "not this copy's own")
     # Even pointed at its new copy's Python, pyvenv.cfg still says it was made, and from what, somewhere else.
-    relink(moved / ".venv" / "bin" / "python3.12", proto.app_python(moved))
+    relink(moved / "env" / ".venv" / "bin" / "python3.12", proto.app_python(moved))
     refused(moved, "pyvenv.cfg")
 
 
 @POSIX_ONLY
-@pytest.mark.parametrize("case", [".venv", ".venv/bin", BASE, f"{BASE}/bin", f"{BASE}/bin/python3.12"])
+@pytest.mark.parametrize("case", ["env", "env/.venv", "env/.venv/bin", BASE, f"{BASE}/bin", f"{BASE}/bin/python3.12"])
 def test_a_redirected_folder_or_base_python_is_refused(linked_copy, case):
     place = linked_copy / case
     real = place.with_name(place.name + "-real")
@@ -2741,12 +2754,13 @@ def test_a_missing_or_corrupt_base_python_is_refused(linked_copy, case):
     ("executable = python3.12", "pyvenv.cfg executable"),
     ("executable = <root>/<base>/bin/python3", "pyvenv.cfg executable"),
     ("executable = <root>/<base>/bin/python", "pyvenv.cfg executable"),
-    ("executable = <root>/.venv/bin/python3.12", "pyvenv.cfg executable"),
+    ("executable = <root>/env/.venv/bin/python3.12", "pyvenv.cfg executable"),
+    ("executable = <root>/.venv/bin/python3.12", "pyvenv.cfg executable"),  # v0.9.0 P03-C: the earlier place
     ("executable = <root>/<base>/bin/../bin/python3.12x", "pyvenv.cfg executable"),
     ("home =", "pyvenv.cfg home"),
 ])
 def test_a_tampered_pyvenv_cfg_is_refused(linked_copy, tmp_path, change, words):
-    cfg = linked_copy / ".venv" / "pyvenv.cfg"
+    cfg = linked_copy / "env" / ".venv" / "pyvenv.cfg"
     lines = cfg.read_text(encoding="utf-8").splitlines()
     if change == "<missing>":
         cfg.unlink()
@@ -2776,7 +2790,7 @@ def test_a_relative_home_or_executable_is_refused_even_when_checked_from_the_cop
     monkeypatch.chdir(linked_copy)
     base = proto.app_python(linked_copy)
     assert venv_layout.same_path(value, base if key == "executable" else base.parent)  # what let it through before
-    cfg = linked_copy / ".venv" / "pyvenv.cfg"
+    cfg = linked_copy / "env" / ".venv" / "pyvenv.cfg"
     kept = [line for line in cfg.read_text(encoding="utf-8").splitlines() if line.split("=")[0].strip() != key]
     cfg.write_text("\n".join(kept + [f"{key} = {value}"]) + "\n", encoding="utf-8")
     refused(linked_copy, f"pyvenv.cfg {key}")
@@ -2790,15 +2804,15 @@ def test_a_venv_made_by_this_copys_python_under_any_of_its_names_records_its_own
     copy's Python makes names its own ``python3.12`` whichever of its names made it, and is accepted."""
     root = tmp_path / "app"
     base = own_base_python(root)
-    make_venv(base.with_name(name), root / ".venv")
-    cfg = venv_layout.read_pyvenv_cfg(root / ".venv")
+    make_venv(base.with_name(name), root / "env" / ".venv")
+    cfg = venv_layout.read_pyvenv_cfg(root / "env" / ".venv")
     assert cfg["executable"] == os.path.realpath(base) == str(base) and cfg["home"] == str(base.parent)
     assert cfg["command"].startswith(f"{base.with_name(name)} -m venv ")
     assert proto.interpreter_problem(root) == ""
 
 
 @POSIX_ONLY
-@pytest.mark.parametrize("place", [".venv", ".venv/bin", ".venv/pyvenv.cfg", BASE, f"{BASE}/bin",
+@pytest.mark.parametrize("place", ["env/.venv", "env/.venv/bin", "env/.venv/pyvenv.cfg", BASE, f"{BASE}/bin",
                                    f"{BASE}/bin/python3.12"])
 def test_a_chain_member_other_accounts_can_change_is_refused(linked_copy, place):
     path = linked_copy / place
@@ -2836,7 +2850,7 @@ def test_a_chain_owned_by_another_account_is_refused(linked_copy, monkeypatch):
 def test_only_the_environments_own_console_python_may_be_a_link(linked_copy):
     """The acquirer's pip step asks the same rule with its own interpreter: anything but ``.venv/bin/python`` that is a
     link is refused, even when it reaches this copy's Python."""
-    other = linked_copy / ".venv" / "bin" / "python3"
+    other = linked_copy / "env" / ".venv" / "bin" / "python3"
     assert proto.interpreter_problem(linked_copy, other) == \
         "only the app environment's own console Python may be reached through a link"
 
@@ -2859,9 +2873,9 @@ def test_a_worker_started_by_hand_from_another_copys_python_refuses_itself(app, 
     turned to another copy's Python (which the running-interpreter check alone would accept), it refuses the request."""
     rogue = tmp_path / "rogue-app"
     clone_tree(app, rogue)
-    shutil.rmtree(rogue / ".venv")
-    make_venv(proto.app_python(rogue), rogue / ".venv")
-    relink(rogue / ".venv" / "bin" / "python3.12", proto.app_python(app))
+    shutil.rmtree(rogue / "env" / ".venv")
+    make_venv(proto.app_python(rogue), rogue / "env" / ".venv")
+    relink(rogue / "env" / ".venv" / "bin" / "python3.12", proto.app_python(app))
     python = proto.main_console_python(rogue)
     show = ("import sys; from pathlib import Path; from shared import optional_setup_protocol as p; "
             "print(repr(p.execution_home_problem(Path(sys.argv[1]))))")
@@ -2951,8 +2965,8 @@ def test_a_base_python_that_is_not_a_program_never_runs_and_the_launch_fails_clo
 
     corrupt = tmp_path / "corrupt-app"
     clone_tree(app, corrupt)
-    shutil.rmtree(corrupt / ".venv")
-    make_venv(proto.app_python(corrupt), corrupt / ".venv")
+    shutil.rmtree(corrupt / "env" / ".venv")
+    make_venv(proto.app_python(corrupt), corrupt / "env" / ".venv")
     base = proto.app_python(corrupt)
     base.unlink()  # a clone: the suite's own Python is never touched
     base.write_bytes(b"\xcf\xfa\xed\xfe" + b"\0" * 64)  # a Mach-O header and nothing after it
@@ -2972,7 +2986,8 @@ WINDOWS_LINK_WORDS = "the app environment's console Python is missing or reached
 
 
 def windows_console_python(tmp_path, monkeypatch):
-    """With ``sys.platform`` answering Windows, a real ``.venv/Scripts/python.exe`` and the POSIX link rule made fatal."""
+    """With ``sys.platform`` answering Windows, a real ``env/.venv/Scripts/python.exe`` and the POSIX link rule made
+    fatal."""
     monkeypatch.setattr(sys, "platform", "win32")
 
     def never(*args, **kwargs):
@@ -2981,7 +2996,7 @@ def windows_console_python(tmp_path, monkeypatch):
     monkeypatch.setattr(proto, "_venv_link_problem", never)
     root = tmp_path / "app"
     python = proto.main_console_python(root)
-    assert python == root / ".venv" / "Scripts" / "python.exe"
+    assert python == root / "env" / ".venv" / "Scripts" / "python.exe"
     python.parent.mkdir(parents=True)
     python.write_bytes(b"MZ")
     return root, python
@@ -3019,8 +3034,8 @@ def test_windows_keeps_its_strict_no_link_rule_and_never_reads_a_chain(tmp_path,
     python.unlink()
     real.rename(python)
     assert proto.interpreter_problem(root) == ""  # the link was the only fault
-    (root / ".venv").rename(root / "venv-real")
-    (root / ".venv").symlink_to(root / "venv-real", target_is_directory=True)
+    (root / "env" / ".venv").rename(root / "venv-real")
+    (root / "env" / ".venv").symlink_to(root / "venv-real", target_is_directory=True)
     assert proto.interpreter_problem(root) == WINDOWS_LINK_WORDS  # a linked environment folder
 
 

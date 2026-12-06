@@ -293,15 +293,17 @@ def test_a_skipped_install_abandons_the_run_and_creates_nothing(make_panel, outp
 # --------------------------------------------------------------------------- #
 def test_every_installer_location_is_inside_the_approved_environment_folders_or_files():
     """The owner's 2026-10-30 layout, with the approved A1 sibling folder for independent engine environments
-    (2026-11-27, v0.8.2 Phase 5A): ``.venv-engines/<engine>``, never another new top-level folder."""
+    (2026-11-27, v0.8.2 Phase 5A): ``.venv-engines/<engine>``, never another new top-level folder; since v0.9.0 P03-C
+    under ``env/``, beside the base environment."""
     from shared import kokoro_env
     from tts import omnivoice_runtime as ov
 
     root = runtime_support.repo_root()
     # (v0.9.0 P01-C: pinned with the Qwen3 engine's places until it was removed, and with Chatterbox Turbo's until
     # P01-D; every remaining engine's now)
-    assert kokoro_env.env_dir(root) == root / ".venv-engines" / "kokoro"
-    assert ov.engine_venv_dir() == root / ".venv-engines" / "omnivoice"  # never engines/ or a new top-level folder
+    assert kokoro_env.env_dir(root) == root / "env" / ".venv-engines" / "kokoro"
+    # never engines/ or a new top-level folder
+    assert ov.engine_venv_dir() == root / "env" / ".venv-engines" / "omnivoice"
     for folder in (assets.hf_hub_root(), assets.record_dir(), ov.runtime_dir(), ov.cache_root(), ov.tmp_root(),
                    ov.model_dir(), runtime_support.setup_lock_path().parent,
                    proto.exchange_root(root)):
@@ -320,13 +322,19 @@ def test_the_install_folder_depth_limit_follows_windows_long_path_support(monkey
     message = bootstrap.install_path_problem("C:\\" + "a" * (with_long - 2), long_paths=True)
     assert "too long for Windows" in message and "Nothing was installed" in message
     assert bootstrap.install_path_problem("C:\\" + "a" * (without - 2), long_paths=False)
-    typical = "C:\\Users\\JohnSmith\\Downloads\\AudiobookTool-Windows-v0.7.0\\AudiobookTool-Windows-v0.7.0"
+    typical = "C:\\Users\\JohnSmith\\Downloads\\AudiobookTool-Windows-v0.7.0"
     assert bootstrap.install_path_problem(typical, long_paths=False) == ""
+    # v0.9.0 P03-C: env/ makes every environment four characters deeper (provisional 176/140 until P03-D measures a
+    # fresh install), so the limit without long paths is 83: a folder extracted twice into Downloads (86 here, within
+    # the 87 before) now needs Windows long paths, which the first-run window offers; with them it is within 119.
+    twice = typical + "\\AudiobookTool-Windows-v0.7.0"
+    assert len(twice) == 86 and "long paths" in bootstrap.install_path_problem(twice, long_paths=False)
+    assert bootstrap.install_path_problem(twice, long_paths=True) == ""
 
 
 def test_first_run_setup_refuses_a_too_deep_folder_before_touching_anything(monkeypatch, tmp_path):
     from shared import bootstrap
-    monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / ".venv")
+    monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / "env" / ".venv")
     monkeypatch.setattr(bootstrap, "install_path_problem", lambda *a, **k: "too deep")
     monkeypatch.setattr(bootstrap, "_take_engine_lease", lambda *a, **k: pytest.fail("setup went ahead"))
     class Quiet:  # never the real setup log

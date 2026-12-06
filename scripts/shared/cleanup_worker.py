@@ -6,7 +6,7 @@ be asked to remove is the virtual environment the application itself is running
 from. It is standard-library only through its entire path (plus
 ``shared.maintenance``, ``shared.cleanup_state``, ``shared.venv_layout`` and
 ``shared.engine_lease``, which are themselves standard-library only), so it
-keeps working while ``.venv`` is being deleted.
+keeps working while ``env/.venv`` is being deleted.
 
 What it will not do, by construction:
 
@@ -19,7 +19,7 @@ What it will not do, by construction:
   removed as a link; whatever it points at is never walked and never touched;
 * it does not race an install or a voice engine. An item an install, or an
   OmniVoice conversion or worker, of this copy could be using
-  (``requires_engine_lease``: ``.venv``, where an earlier version created an
+  (``requires_engine_lease``: ``env/.venv``, where an earlier version created an
   engine, and the models folder) is re-checked and removed only while this
   process holds the copy's ``shared.engine_lease`` (``setup.lock``, then
   OmniVoice's inference and engine locks). Busy or uncheckable leaves it alone, untouched;
@@ -269,7 +269,7 @@ def hold_engine_still(repo_root, note):
     v0.7.0 P04C. Every install holds ``setup.lock`` before it creates anything,
     and an OmniVoice conversion or worker holds its ``inference.lock`` or
     ``engine.lock`` while it runs (v0.8.0-v0.8.1 kept that engine inside
-    ``.venv``). The lease is :class:`engine_lease.EnvironmentLease`: holding all
+    ``env/.venv``). The lease is :class:`engine_lease.EnvironmentLease`: holding all
     of them means none is running and none can start until it is released.
     Never waits: busy, denied or a linked lock folder is an immediate refusal.
     (Until v0.9.0 P01-C it also took the Qwen3 engine's own two locks.)

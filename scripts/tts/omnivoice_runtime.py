@@ -1,14 +1,14 @@
 """omnivoice_runtime.py — what the six OmniVoice voices need on this computer, and whether it is there.
 
-OmniVoice 0.2.1 needs ``transformers>=5.3.0``, which the app's ``.venv`` cannot hold, so it runs
+OmniVoice 0.2.1 needs ``transformers>=5.3.0``, which the app's ``env/.venv`` cannot hold, so it runs
 in its own independent environment inside a supervised worker process (``omnivoice_worker.py``); ``omnivoice_synth.py``
 is the application-side half. This module only *asks questions*: where things live, whether they are present and
 intact, and what a person should be told when they are not. It imports nothing heavy (no numpy, torch or OmniVoice),
 never downloads, and never raises for a missing asset -- a missing asset is a status with a sentence fit for a
 non-technical user.
 
-**Where the environment is (v0.8.2 Phase 5B, approved A1).** The engine is installed in ``.venv-engines/omnivoice``
-(:func:`engine_venv_dir`, which :func:`venv_dir` always names), an independent environment beside the app's ``.venv``,
+**Where the environment is (v0.8.2 Phase 5B, approved A1).** The engine is installed in ``env/.venv-engines/omnivoice``
+(:func:`engine_venv_dir`, which :func:`venv_dir` always names), an independent environment beside the app's ``env/.venv``,
 built by uv on this copy's managed CPython 3.12.15 from the engine's locked project ``scripts/tts/engines/omnivoice``
 (``shared.engine_env`` through ``shared.uv_runner``; ``tts.omnivoice_setup``), with its own receipt
 (:func:`receipt_path`). v0.9.0 P02-A retired every earlier place: the v0.8.0-v0.8.1 engine inside the app's environment
@@ -152,7 +152,7 @@ def runtime_dir() -> Path:
 
 
 def parent_venv_dir() -> Path:
-    """The application's own environment, ``.venv``: never the engine's (its packages are never OmniVoice's)."""
+    """The application's own environment, ``env/.venv``: never the engine's (its packages are never OmniVoice's)."""
     return env_paths.base_env(repo_root())
 
 
@@ -161,8 +161,8 @@ ENGINE_KEY = "omnivoice"
 
 
 def engine_venv_dir() -> Path:
-    """``.venv-engines/omnivoice`` (v0.8.2 Phase 5B, approved A1): where the engine is installed, always, by uv. An
-    independent environment beside the app's ``.venv``, never inside it."""
+    """``env/.venv-engines/omnivoice`` (v0.8.2 Phase 5B, approved A1): where the engine is installed, always, by uv. An
+    independent environment beside the app's ``env/.venv``, never inside it."""
     return repo_root().joinpath(*venv_layout.ENGINE_OMNIVOICE.split("/"))
 
 
@@ -174,12 +174,12 @@ def project_dir() -> Path:
 
 
 def engine_installed() -> bool:
-    """Whether the receipt says ``.venv-engines/omnivoice`` finished installing (its last step, after every check)."""
+    """Whether the receipt says ``env/.venv-engines/omnivoice`` finished installing (its last step, after every check)."""
     return read_receipt().get("stage") == STAGE_INSTALLED
 
 
 def venv_dir() -> Path:
-    """The engine environment the app uses: always ``.venv-engines/omnivoice`` (v0.9.0 P02-A retired the earlier places;
+    """The engine environment the app uses: always ``env/.venv-engines/omnivoice`` (v0.9.0 P02-A retired the earlier places;
     a damaged engine there is reported as damaged, never hidden behind another)."""
     return engine_venv_dir()
 
@@ -229,7 +229,7 @@ def engine_lock_path() -> Path:
 
 
 def receipt_path() -> Path:
-    """``.venv-engines/omnivoice``'s install receipt (version 3, v0.8.2 Phase 5B): ``creating`` before the environment
+    """``env/.venv-engines/omnivoice``'s install receipt (version 3, v0.8.2 Phase 5B): ``creating`` before the environment
     is made, ``installed`` only after the installer proved it (and the model) work, ``rejected`` once proved not to.
     Outside the environment, so an interrupted build is always known to be this app's own."""
     return runtime_dir() / "uv-engine-receipt.json"
@@ -714,13 +714,17 @@ LINKED_MESSAGE = ("The OmniVoice environment is reached through a link to anothe
 WINDOWS_MAX_PATH = 259
 #: The deepest native library (.dll/.pyd) of the engine's environment, below the app's folder with its separator (135 +
 #: 1: scikit-learn's deepest extension; measured on HOME-PC 2026-11-13 at ``.venv/engines/omnivoice``, whose name is
-#: exactly as long as ``.venv-engines/omnivoice``'s, v0.8.2 Phase 5B), plus a margin.
-DEEPEST_NATIVE_LIBRARY_CHARS = 140
+#: exactly as long as ``.venv-engines/omnivoice``'s, v0.8.2 Phase 5B), plus a margin. v0.9.0 P03-C: the environment is
+#: ``env\.venv-engines\omnivoice``, 4 characters deeper, so 140 became 144 -- PROVISIONAL, by arithmetic, not measured
+#: there (P03-D re-measures it on a real install; a read-only look at the environment this machine already held gives
+#: 140 at the new place). ``shared.long_paths`` holds the same pair.
+DEEPEST_NATIVE_LIBRARY_CHARS = 144
 #: The deepest file of any kind there (168 + 1) plus a margin: the limit for every file while Windows long-path
 #: support is off, when the installer could not even write it. (uv's own temporary download folder under
 #: ``env/uv/t`` (v0.9.0 P03-B; ``files/runtime-data/uv/t`` before) is deeper, but only uv, which switches to long
-#: paths by itself, touches it: the rule ``shared.bootstrap`` applies to the repair cache.)
-DEEPEST_FILE_CHARS = 176
+#: paths by itself, touches it: the rule ``shared.bootstrap`` applies to the repair cache.) v0.9.0 P03-C: 176 became 180,
+#: PROVISIONAL like the native limit (+4 for ``env\``; 173 at the new place by the same read-only look).
+DEEPEST_FILE_CHARS = 180
 
 
 def windows_long_paths_enabled() -> Optional[bool]:
@@ -739,7 +743,7 @@ def windows_long_paths_enabled() -> Optional[bool]:
 def install_depth_problem(root: Optional[Path] = None, *, long_paths: Optional[bool] = None) -> str:
     """Why the OmniVoice engine cannot be installed in a copy of the app this deep, or ``""``.
 
-    The engine's environment (``.venv-engines/omnivoice``) sits deeper than the app's own and needs a shorter app folder
+    The engine's environment (``env/.venv-engines/omnivoice``) sits deeper than the app's own and needs a shorter app folder
     than ``bootstrap.install_path_problem`` asks for. Checked before anything is downloaded,
     so a too-deep copy is told once, plainly, instead of getting an engine whose libraries Windows refuses to load.
     Only this engine's install is refused; the app and every other voice are unaffected."""
@@ -774,7 +778,7 @@ def install_depth_problem(root: Optional[Path] = None, *, long_paths: Optional[b
 # The install receipts: what makes an environment this app's own, proved -- one file per place
 # --------------------------------------------------------------------------- #
 RECEIPT_SCHEMA = "act-omnivoice-install-receipt"
-#: Version 3 (v0.8.2 Phase 5B) names ``.venv-engines/omnivoice`` and lives in :func:`receipt_path`; it binds the engine
+#: Version 3 (v0.8.2 Phase 5B) names ``env/.venv-engines/omnivoice`` and lives in :func:`receipt_path`; it binds the engine
 #: to its project's lock. (Versions 2 and 1, the receipts of the nested ``.venv/engines/omnivoice`` and of the sibling
 #: ``.venv-omnivoice``, were written to other files; v0.9.0 P02-A retired every reading of them.) A receipt of another
 #: version, or of another path, never makes an engine ready.
@@ -805,14 +809,14 @@ def _read_receipt_file(path: Path, version: int, folder: Path) -> dict:
 
 
 def read_receipt() -> dict:
-    """The receipt for ``.venv-engines/omnivoice``, or ``{}``: absent, unreadable, a link, of another schema or version,
+    """The receipt for ``env/.venv-engines/omnivoice``, or ``{}``: absent, unreadable, a link, of another schema or version,
     or written for another folder (a copied or stale receipt never vouches for an environment it was not written for --
     a receipt of an earlier place, or of another copy of the app, least of all)."""
     return _read_receipt_file(receipt_path(), RECEIPT_VERSION, engine_venv_dir())
 
 
 def write_receipt(stage: str, **fields) -> dict:
-    """Publish ``.venv-engines/omnivoice``'s receipt at *stage* (atomically, never through a link), bound to the engine
+    """Publish ``env/.venv-engines/omnivoice``'s receipt at *stage* (atomically, never through a link), bound to the engine
     project's current lock."""
     if stage not in STAGES:
         raise ValueError(f"unknown receipt stage {stage!r}")
@@ -896,7 +900,7 @@ class EngineAssessment:
 
 
 def engine_identity_problem(folder: Optional[Path] = None) -> str:
-    """Why ``.venv-engines/omnivoice`` (or *folder*) is not provably this copy's own uv-built environment on its managed
+    """Why ``env/.venv-engines/omnivoice`` (or *folder*) is not provably this copy's own uv-built environment on its managed
     CPython, or ``""`` (``shared.engine_env.identity_problem``; the worker's own check is still needed)."""
     from shared import engine_env
 
@@ -918,7 +922,7 @@ def listing_problem(folder: Path) -> str:
 
 
 def assess_engine() -> EngineAssessment:
-    """What the engine (``.venv-engines/omnivoice``) is, from the folder and its receipt alone. Read-only; never raises.
+    """What the engine (``env/.venv-engines/omnivoice``) is, from the folder and its receipt alone. Read-only; never raises.
 
     Ready only with a receipt of a proved install for this folder and this version's lock, this copy's own uv-built
     environment on its managed CPython, exactly the pinned packages, and a current ``shared.engine_env`` receipt inside it
@@ -929,13 +933,13 @@ def assess_engine() -> EngineAssessment:
 
 def assess_install() -> EngineAssessment:
     """What an install or repair has to do (the planner's and the acquirer's question): the state of
-    ``.venv-engines/omnivoice``, where every install and repair builds or proves the engine. The same answer as
+    ``env/.venv-engines/omnivoice``, where every install and repair builds or proves the engine. The same answer as
     :func:`assess_engine` since v0.9.0 P02-A retired the earlier places."""
     return _assess_canonical()
 
 
 def _assess_canonical() -> EngineAssessment:
-    """``.venv-engines/omnivoice``: absent; unverified (a link, or a folder this copy's record does not name -- v0.9.0
+    """``env/.venv-engines/omnivoice``: absent; unverified (a link, or a folder this copy's record does not name -- v0.9.0
     P02-C: never used, adopted, moved or deleted); or this copy's own: unfinished (its receipt says it was being made),
     broken, unchecked (exactly the pinned set but no current receipt: checked and proved, never downloaded again) or
     ready."""
@@ -1504,7 +1508,7 @@ OFFLINE = {"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "HF_DATASETS_OFFL
 
 def worker_environment(base: Optional[dict] = None, own: Optional[Path] = None) -> dict:
     """Offline, isolated from the app's interpreter settings, every cache inside the runtime folder, ``PATH`` without any
-    other Python environment's folders (the app's ``.venv`` and an earlier version's engine included). *own* is the engine the
+    other Python environment's folders (the app's ``env/.venv`` and an earlier version's engine included). *own* is the engine the
     worker runs in (default: the one in use; the installer's proof names the new one before it is in use)."""
     env = dict(os.environ if base is None else base)
     for name in list(env):

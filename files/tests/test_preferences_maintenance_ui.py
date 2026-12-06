@@ -116,7 +116,7 @@ def fake_root(tmp_path: Path, *, venv=True, binaries=True, models=True, logs=Tru
     write(root / "config.toml", b"# fake\n")
     write(root / "files" / "runtime-data" / "settings.json", b"{}")
     if venv:
-        write(root / ".venv" / "pyvenv.cfg", b"x" * VENV_BYTES)
+        write(root / "env" / ".venv" / "pyvenv.cfg", b"x" * VENV_BYTES)
     if binaries:
         write(root / "files" / "bin" / "ffmpeg.exe", b"y" * BIN_BYTES)
     if models:
@@ -275,7 +275,7 @@ def test_resetting_preferences_cannot_touch_downloaded_data(fresh_root, tmp_path
     )
     assert prefs.reset_preferences() is True
     assert snapshot(fake) == before
-    assert (fake / ".venv").exists()
+    assert (fake / "env" / ".venv").exists()
     assert (fake / "files" / "bin").exists()
 
 
