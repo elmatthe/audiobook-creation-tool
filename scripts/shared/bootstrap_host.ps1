@@ -10,18 +10,20 @@ v0.8.2 Phase 4 (owner decisions recorded in Phase 3B): the app's Python is CPyth
 20261009, installed by the pinned uv 0.13.10 from ACT's own verified copy of the archive, through ACT's own download
 metadata (scripts\shared\python-downloads.json), so uv can never pick another build. Nothing is installed on the
 computer: no installer runs, nothing is registered, PATH and file associations are untouched, nothing is written
-outside the app's folder. (The Python earlier versions kept in files\runtime-data\python is left exactly as it is:
-voice engines installed before this version still run on it.)
+outside the app's folder. v0.9.0 P03-B: the tools live in env\ beside the tracked dependency projects (the places are
+scripts\shared\env_paths.py's; a test holds this file to them). What earlier versions kept in files\runtime-data
+(python, uv, uvc) is never used, looked at or changed.
 
-1. uv: files\runtime-data\uv\uv.exe must be exactly the pinned program (its SHA-256).
-2. Python: files\runtime-data\uv\python\cpython-3.12.15-windows-x86_64-none\python.exe is RUN to prove it is the pinned
-   build (sys.version, uv's BUILD stamp) with ssl, venv, ensurepip and a working Tk. A copied or moved app folder
-   whose uv link "cpython-3.12-windows-x86_64-none" still points at the old folder is refreshed.
+1. uv: env\uv\uv.exe must be exactly the pinned program (its SHA-256).
+2. Python: env\python\cpython-3.12.15-windows-x86_64-none\python.exe is RUN to prove it is the pinned build
+   (sys.version, uv's BUILD stamp) with ssl, venv, ensurepip and a working Tk. A copied or moved app folder whose uv
+   link "cpython-3.12-windows-x86_64-none" still points at the old folder is refreshed.
 3. Anything missing: explain and ask ONCE. Nothing is downloaded without a Yes. Each download (the uv ZIP, the Python
    archive) goes over HTTPS into files\temp\bootstrap and is checked against its exact size and SHA-256 before it is
    used; uv.exe is unpacked with Windows' own tar.exe and checked against its own SHA-256. The Python archive is kept
-   in files\runtime-data\uv\mirror (a later repair restores the interpreter from it with no network), and uv installs
-   it from there with a contained environment and a scratch folder of its own, removed afterwards.
+   in env\cache\mirror (a later repair restores the interpreter from it with no network; beside uv's package cache
+   env\cache\uv, never inside it, where uv's cache prune would delete it), and uv installs it from there with a
+   contained environment and a scratch folder of its own (env\uv\t), removed afterwards.
 4. Write the proven interpreter's path, relative to the app's folder, to -OutFile and exit 0.
 
 Exit codes: 0 = a proven Python is in -OutFile; 2 = the user declined (nothing downloaded); 3 = it could not be done.
@@ -44,10 +46,11 @@ $ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest is many times slo
 
 $Repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $Downloads = Join-Path $Repo 'files\temp\bootstrap'
-$UvHome = Join-Path $Repo 'files\runtime-data\uv'
+$UvHome = Join-Path $Repo 'env\uv'
 $UvExe = Join-Path $UvHome 'uv.exe'
-$PyInstallDir = Join-Path $UvHome 'python'
-$MirrorDir = Join-Path $UvHome 'mirror'
+$PyInstallDir = Join-Path $Repo 'env\python'
+$CacheDir = Join-Path $Repo 'env\cache\uv'
+$MirrorDir = Join-Path $Repo 'env\cache\mirror'
 $DownloadsJson = Join-Path $Repo 'scripts\shared\python-downloads.json'
 
 # Pins (keep in step with scripts\shared\uv_runner.py and bootstrap_host_fallback.cmd; a test holds them together).
@@ -135,10 +138,10 @@ function Get-LinkedPart {
     # is a link (a junction or symbolic link, also one that leads nowhere), relative to the app's folder; $null when
     # there is none. Nothing is done through a link: it would lead into somebody else's folder. The attributes are read
     # from the entry itself, never from what it leads to.
-    $parts = @('files', 'files\temp', 'files\temp\bootstrap', 'files\runtime-data', 'files\runtime-data\uvc',
-               'files\runtime-data\uv', 'files\runtime-data\uv\uv.exe', 'files\runtime-data\uv\mirror',
-               'files\runtime-data\uv\t', 'files\runtime-data\uv\home', 'files\runtime-data\uv\python',
-               "files\runtime-data\uv\python\$PyKey", "files\runtime-data\uv\python\$PyKey\python.exe")
+    # v0.9.0 P03-B: the tools moved into env\ (env\uv, env\python, env\cache), so env\ and each of those are checked.
+    $parts = @('files', 'files\temp', 'files\temp\bootstrap', 'env', 'env\cache', 'env\cache\uv',
+               'env\cache\mirror', "env\cache\mirror\$BuildTag", 'env\uv', 'env\uv\uv.exe', 'env\uv\t',
+               'env\uv\home', 'env\python', "env\python\$PyKey", "env\python\$PyKey\python.exe")
     if ($OutFile) { $parts += $OutFile }
     foreach ($part in $parts) {
         $path = if ([IO.Path]::IsPathRooted($part)) { $part } else { Join-Path $Repo $part }
@@ -178,7 +181,7 @@ function Ask-Consent([string[]]$Items) {
     if ($AssumeNo) { return $false }
     $text = "The Audiobook Creation Tool runs on its own copy of Python and its own package tool, kept inside this folder.`n`n" +
             "Download them now?`n`n" + (($Items | ForEach-Object { "  - $_" }) -join "`n") + "`n`n" +
-            "  - kept only inside this folder (files\runtime-data\uv); nothing is installed on the computer`n" +
+            "  - kept only inside this folder (its env folder); nothing is installed on the computer`n" +
             "  - no administrator rights; your PATH and file associations are not changed`n`n" +
             "Choose No to stop without downloading anything."
     try {
@@ -265,7 +268,7 @@ function Install-Managed([bool]$Reinstall) {
     }
     $confined = Join-Path $UvHome 'home'
     $settings = @{
-        'UV_NO_CONFIG' = '1'; 'UV_NO_ENV_FILE' = '1'; 'UV_CACHE_DIR' = (Join-Path $Repo 'files\runtime-data\uvc');
+        'UV_NO_CONFIG' = '1'; 'UV_NO_ENV_FILE' = '1'; 'UV_CACHE_DIR' = $CacheDir;
         'UV_PYTHON_INSTALL_DIR' = $PyInstallDir; 'UV_PYTHON_CACHE_DIR' = (Join-Path $scratch 'pyc');
         'UV_PYTHON_BIN_DIR' = (Join-Path $confined 'pybin'); 'UV_PYTHON_INSTALL_BIN' = '0';
         'UV_PYTHON_INSTALL_REGISTRY' = '0'; 'UV_PYTHON_NO_REGISTRY' = '1'; 'UV_PYTHON_PREFERENCE' = 'only-managed';
@@ -297,7 +300,7 @@ function Write-Result([string]$Python) {
     if ($OutFile) {
         $dir = Split-Path -Parent $OutFile
         if ($dir) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
-        [IO.File]::WriteAllText($OutFile, "files\runtime-data\uv\python\$PyKey\python.exe",
+        [IO.File]::WriteAllText($OutFile, "env\python\$PyKey\python.exe",
             (New-Object System.Text.ASCIIEncoding))
     }
     Say "Using Python: $Python"
@@ -316,11 +319,11 @@ try {
     if ($uvOk -and $python -and -not $stale) { Write-Result $python; exit 0 }
 
     if (-not $uvOk) {
-        if (Test-Path -LiteralPath $UvExe) { Say "The app's uv in files\runtime-data\uv is not the pinned program; it will be replaced." }
+        if (Test-Path -LiteralPath $UvExe) { Say "The app's uv in env\uv is not the pinned program; it will be replaced." }
         else { Say "The app's package tool (uv $UvVersion) has not been downloaded yet." }
     }
     if (-not $python) {
-        if (Test-Path -LiteralPath $PyHome) { Say "The app's own Python in files\runtime-data\uv\python does not work; it will be replaced." }
+        if (Test-Path -LiteralPath $PyHome) { Say "The app's own Python in env\python does not work; it will be replaced." }
         else { Say "The app's own Python has not been installed yet." }
     } elseif ($stale) {
         Say "This copy of the app was moved or copied; its Python is refreshed for the new folder."

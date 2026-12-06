@@ -70,7 +70,7 @@ def _install(directory: Path, name: str = "python.exe") -> Path:
 
 
 def _own(monkeypatch, tmp_path, folder="ACT") -> Path:
-    own = _install(tmp_path / folder / "files" / "runtime-data" / "uv" / "python" / "cpython-3.12.15-windows-x86_64-none")
+    own = _install(tmp_path / folder / "env" / "python" / "cpython-3.12.15-windows-x86_64-none")  # v0.9.0 P03-B
     monkeypatch.setattr(bootstrap, "APP_PYTHON", own)
     return own
 

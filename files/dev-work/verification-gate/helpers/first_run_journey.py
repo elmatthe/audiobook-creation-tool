@@ -116,12 +116,13 @@ MUTABLE = {"virtual_environment": ".venv", "portable_binaries": "files/bin", "ru
            "logs": "files/runtime-data/logs"}
 #: v0.8.2 Revision 51: the app's own base Python lives under the uv-managed install folder (``shared.uv_runner.python_install_dir``),
 #: never ``files/runtime-data/python`` (v0.8.1 and earlier), which a candidate built by stage 0 does not have.
-MANAGED_PYTHON_ROOT = ("files", "runtime-data", "uv", "python")
+#: v0.9.0 P03-B: ``env/python`` (``files/runtime-data/uv/python`` before).
+MANAGED_PYTHON_ROOT = ("env", "python")
 
 
 def app_base_python(root: Path) -> Path:
     """The app's own base interpreter on a Mac: production's ``bootstrap.APP_PYTHON`` (``uv_runner.managed_python``), the pinned
-    versioned install under ``files/runtime-data/uv/python``, never uv's minor-version link and never what an older ``.venv`` was
+    versioned install under ``env/python``, never uv's minor-version link and never what an older ``.venv`` was
     built on. Its ``python_key`` is read from the checkout's own ``scripts/shared/uv_runner.py`` as data (its ``MACOS`` pins, by
     AST: no import, no process); a path that does not exist when that cannot be read. The preflight then judges the rest."""
     root = Path(root)

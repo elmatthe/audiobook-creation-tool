@@ -27,14 +27,15 @@ SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 # Environment stand-ins
 # --------------------------------------------------------------------------- #
 def make_managed_python(root: Path, monkeypatch) -> Path:
-    """A stand-in for this copy's uv-managed CPython (``files/runtime-data/uv/python/<key>``, with uv's BUILD stamp)
-    and its pinned uv (whose real program is never run here: its identity check is answered for it)."""
+    """A stand-in for this copy's uv-managed CPython (``env/python/<key>`` since v0.9.0 P03-B, with uv's BUILD stamp)
+    and its pinned uv (``env/uv``; whose real program is never run here: its identity check is answered for it)."""
     from shared import uv_runner
     home = uv_runner.managed_python_home(root, "win32")
     home.mkdir(parents=True, exist_ok=True)
     (home / "python.exe").write_bytes(b"managed interpreter")
     (home / "BUILD").write_text(uv_runner.PYTHON_BUILD, encoding="ascii")
     exe = uv_runner.uv_exe(root, "win32")
+    exe.parent.mkdir(parents=True, exist_ok=True)  # no longer beside the interpreter's folder
     exe.write_bytes(b"stand-in uv")
     monkeypatch.setattr(uv_runner, "uv_problem", lambda root, platform=None: "")
     return home

@@ -170,8 +170,10 @@ def test_a_uv_environment_on_another_interpreter_is_refused_never_run_or_synced(
     ``home`` was changed afterwards is still its own, but its interpreter is never run (``interpreter-ineligible``)."""
     ran = []
     monkeypatch.setattr(bootstrap, "probe_venv", lambda py: ran.append(py))
-    homes = (env.root / "files" / "runtime-data" / "uv" / "python" / "cpython-3.12-windows-x86_64-none",
-             env.root / "files" / "runtime-data" / "uv" / "python" / "cpython-3.12.14-windows-x86_64-none")
+    homes = (env.root / "env" / "python" / "cpython-3.12-windows-x86_64-none",  # v0.9.0 P03-B: env/python
+             env.root / "env" / "python" / "cpython-3.12.14-windows-x86_64-none",
+             # and the managed install's earlier place, which this version never uses
+             env.root / "files" / "runtime-data" / "uv" / "python" / "cpython-3.12.15-windows-x86_64-none")
     for home in homes:
         make_venv(env.venv, home=home, uv=True)
         health = bootstrap.assess_venv_health()

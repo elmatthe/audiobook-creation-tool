@@ -127,8 +127,9 @@ for _stream in (sys.stdout, sys.stderr):
 
 #: v0.8.2 Phase 4: the app's own interpreter is the uv-managed CPython 3.12.15 (PBS 20261009) that stage 0
 #: (bootstrap_host.ps1 / bootstrap_host_macos.sh) installs from ACT's own verified archive into
-#: files/runtime-data/uv/python/<versioned folder>. Outside .venv on purpose: a repair sets .venv aside while this
-#: interpreter runs the repair. It is the only Python the app's environment is ever built on, on both platforms.
+#: env/python/<versioned folder> (v0.9.0 P03-B; files/runtime-data/uv/python before, now never used). Outside .venv on
+#: purpose: a repair sets .venv aside while this interpreter runs the repair. It is the only Python the app's
+#: environment is ever built on, on both platforms.
 APP_PYTHON_DIR = uv_runner.managed_python_home(REPO_ROOT)
 APP_PYTHON = uv_runner.managed_python(REPO_ROOT)
 #: v0.9.0 P02-B-R2: the folder ``APP_PYTHON`` is reached from through no link before the environment built on it may run
@@ -1954,6 +1955,8 @@ DEEPEST_NATIVE_LIBRARY_CHARS = 136
 #: The repair cache reaches 171 (a torch header under files\runtime-data\uvc\archive-v0\<entry>\; natives 147), but
 #: only uv reads or writes it, and uv (Rust) switches to \\?\ paths by itself past MAX_PATH; nothing in the app's
 #: Python opens or removes a file in it (a test holds that), so it is outside this budget.
+#: (v0.9.0 P03-B moved the managed Python to env\python\ and the cache to env\cache\uv\: 18 and 10 characters shorter
+#: than the measured places, by arithmetic only; the environments and their re-measurement follow in P03-C/P03-D.)
 DEEPEST_FILE_CHARS = 172
 WINDOWS_MAX_PATH = 259
 

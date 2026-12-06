@@ -119,7 +119,7 @@ def test_it_provides_the_apps_own_python_312_when_none_is_there(bat_text):
 
 def test_the_unpacked_python_is_proved_at_its_final_place_not_trusted_from_the_archive(bat_text):
     """Unpacking is not proof: the interpreter is run where the app will use it, after uv installed it there (v0.8.2
-    Phase 4: uv unpacks the verified archive into files/runtime-data/uv/python; stage 0 then runs it)."""
+    Phase 4: uv unpacks the verified archive into env/python (v0.9.0 P03-B); stage 0 then runs it)."""
     stage0 = _stage0()
     installed_at = stage0.index("Install-Managed ($stale -or (Test-Path -LiteralPath $PyHome))")
     proved_at = stage0.index("$python = Test-Python", installed_at)

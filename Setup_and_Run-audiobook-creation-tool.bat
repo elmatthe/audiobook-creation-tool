@@ -19,8 +19,9 @@ cd /d "%~dp0"
 set "BOOTSTRAP=scripts\shared\bootstrap.py"
 set "REPAIR="
 REM The app's own Python: exactly the pinned build's folder (keep in step with
-REM scripts\shared\uv_runner.py; a test holds them together).
-set "APP_PY_HOME=files\runtime-data\uv\python\cpython-3.12.15-windows-x86_64-none"
+REM scripts\shared\uv_runner.py and env_paths.py; a test holds them together).
+REM v0.9.0 P03-B: the app's tools live in env\ (env\python, env\uv, env\cache).
+set "APP_PY_HOME=env\python\cpython-3.12.15-windows-x86_64-none"
 set "APP_PY=%APP_PY_HOME%\python.exe"
 set "APP_PY_BUILD=20261009"
 
@@ -59,7 +60,7 @@ REM  with stage 0. No PowerShell runs on this path.
 REM ---------------------------------------------------------------------------
 if not exist ".venv\Scripts\python.exe" goto firstrun
 
-call :linkedpart "files" "files\runtime-data" "files\runtime-data\uv" "files\runtime-data\uv\python" "%APP_PY_HOME%" "%APP_PY%" "%APP_PY_HOME%\BUILD"
+call :linkedpart "env" "env\python" "%APP_PY_HOME%" "%APP_PY%" "%APP_PY_HOME%\BUILD"
 if defined LINKED goto linkedrefusal
 if not exist "%APP_PY%" goto needsrepair
 set "BUILD="
@@ -119,7 +120,7 @@ echo.
 REM ---------------------------------------------------------------------------
 REM  First run, or an environment repair: we need a proven Python outside the venv.
 REM  Stage 0 (scripts\shared\bootstrap_host.ps1) uses the app's OWN pinned uv and
-REM  Python in files\runtime-data\uv, proved by RUNNING it (the pinned build with
+REM  Python in env\uv and env\python, proved by RUNNING it (the pinned build with
 REM  ssl, venv and Tk), or - only after asking - downloads the pinned, hash-verified
 REM  uv and standalone Python archive into that folder and lets uv install the
 REM  Python from it. Nothing is installed on the computer: no installer, no
@@ -131,7 +132,7 @@ REM ---------------------------------------------------------------------------
 REM v0.9.0 P02-B-R2: stage 0 (either one) writes the app's own uv and Python, its
 REM downloads, its scratch and cache folders and the file naming the interpreter
 REM in these places, and this file deletes that file first: none may be a link.
-call :linkedpart "files" "files\temp" "files\temp\bootstrap" "files\temp\bootstrap\selected-python.txt" "files\runtime-data" "files\runtime-data\uvc" "files\runtime-data\uv" "files\runtime-data\uv\uv.exe" "files\runtime-data\uv\mirror" "files\runtime-data\uv\t" "files\runtime-data\uv\home" "files\runtime-data\uv\python" "%APP_PY_HOME%" "%APP_PY%"
+call :linkedpart "files" "files\temp" "files\temp\bootstrap" "files\temp\bootstrap\selected-python.txt" "env" "env\cache" "env\cache\uv" "env\cache\mirror" "env\cache\mirror\%APP_PY_BUILD%" "env\uv" "env\uv\uv.exe" "env\uv\t" "env\uv\home" "env\python" "%APP_PY_HOME%" "%APP_PY%"
 if defined LINKED goto linkedrefusal
 echo Preparing the app's own Python (kept inside this folder)...
 set "PYCMD="

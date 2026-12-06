@@ -1,7 +1,7 @@
 """app_python.py — this copy's own base interpreter (v0.8.2 Phase 4). Standard library only.
 
 The app's environment (``.venv``) and every engine environment run on the uv-managed CPython 3.12.15 (PBS 20261009)
-in ``files/runtime-data/uv/python/<versioned folder>``, which stage 0 installs. This module is the one resolver every
+in ``env/python/<versioned folder>`` (v0.9.0 P03-B), which stage 0 installs. This module is the one resolver every
 consumer asks, so they never drift apart:
 
 * :func:`managed` -- the interpreter, by platform.

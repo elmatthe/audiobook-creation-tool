@@ -228,6 +228,12 @@ _GUARDED_PATHS = {
     "the real settings file": REPO_ROOT / "files" / "runtime-data" / "settings.json",
     # Session-scoped (not in _PER_TEST_GUARDED): the whole tree, measured from pytest_configure.
     "the real runtime data": REPO_ROOT / "files" / "runtime-data",
+    # v0.9.0 P03-B: the app's managed tools left runtime-data for env/, and with it the tree above. Session-scoped,
+    # whole trees: the pinned uv with its scratch and confined home, and uv's package cache with ACT's archive mirror.
+    # (The managed interpreter, env/python, is not watched yet: once the developer environment runs on it (P03-D), its
+    # first-import standard-library bytecode needs the excusal runtime-data's interpreter has before it can be.)
+    "the real managed uv": REPO_ROOT / "env" / "uv",
+    "the real package cache and archive mirror": REPO_ROOT / "env" / "cache",
     # v0.6.7 CP6: the Qwen3 voices kept an isolated environment, verified model snapshots, an install record and
     # per-run job folders. v0.9.0 P01-C removed the engine, but what an earlier version left on this machine is the
     # owner's data and stays guarded: a test that writes any of it would change that data, so each is fingerprinted. The environment is guarded through its one small marker file,
@@ -306,6 +312,8 @@ _BYTECODE_NAME = re.compile(r"(?P<module>[^./]+)\.(?P<tag>[a-z]+-\d+)(?:\.opt-[1
 _PYTHON_DLL = re.compile(r"python3(\d+)\.dll")
 #: v0.8.2 Phase 4: uv's managed interpreter, below runtime-data (``shared/uv_runner.py`` ``WINDOWS.python_key``; a test
 #: in test_suite_isolation.py holds the two together). Its standard library is excused exactly like the legacy one.
+#: (v0.9.0 P03-B moved the app's managed interpreter to env/python; a developer environment built before then still
+#: runs the tests on this one, so its first-import bytecode stays excused here. The app never uses it.)
 _MANAGED_PYTHON_PARTS = ("uv", "python", "cpython-3.12.15-windows-x86_64-none")
 #: uv's minor-version junction beside it (``WINDOWS.python_minor_key``), which points at that same folder. The walk follows
 #: links, so the same first-import bytecode is also seen through it (found by the Phase 4 focused run).

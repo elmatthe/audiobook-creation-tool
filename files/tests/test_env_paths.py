@@ -96,8 +96,9 @@ def test_every_place_is_below_the_copy_on_both_platforms(monkeypatch, flavour, r
     assert {name: place.relative_to(flavour(root)).as_posix() for name, place in places.items()} == {
         "base project": "env", "kokoro project": "env/projects/kokoro",
         "omnivoice project": "env/projects/omnivoice", "base env": ".venv", "kokoro env": ".venv-engines/kokoro",
-        "uv": "files/runtime-data/uv", "python": "files/runtime-data/uv/python", "mirror": "files/runtime-data/uv/mirror",
-        "cache": "files/runtime-data/uvc", "scratch": "files/runtime-data/uv/t", "confined": "files/runtime-data/uv/home",
+        # v0.9.0 P03-B: the tools moved into env/, the package cache and the mirror side by side.
+        "uv": "env/uv", "python": "env/python", "mirror": "env/cache/mirror",
+        "cache": "env/cache/uv", "scratch": "env/uv/t", "confined": "env/uv/home",
     }
 
 
@@ -133,7 +134,9 @@ def test_the_registry_and_the_engine_units_use_the_authority():
 def test_only_the_authority_spells_these_places():
     """No second, separately editable source: no other application module holds one of these names as a path literal.
     (Messages and comments may describe them.)"""
-    names = {".venv", ".venv-engines", "pyproject.toml", "uv.lock", "uvc", "env/projects"}
+    names = {".venv", ".venv-engines", "pyproject.toml", "uv.lock", "uvc", "env/projects",
+             # v0.9.0 P03-B: the managed tooling
+             "env/python", "env/uv", "env/cache", "env/cache/uv", "env/cache/mirror", "env/uv/t", "env/uv/home"}
     spelling = {}
     for path in source_probe.application_python_files():
         found = {node.value for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))

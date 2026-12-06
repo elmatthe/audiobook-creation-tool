@@ -24308,7 +24308,7 @@
         "v0.9.0 P02-A: a leftover pre-v0.6.7 application folder (scripts/Universal) is no longer looked for or reported (the ACT_STARTUP_NOTICE hand-over is retired); a launch neither reports nor touches it, and it is never deleted",
         "The repair window's live log follows new lines while its reader is at the bottom, keeps a reader who scrolled up in place and follows again once back at the bottom",
         "v0.8.2 Phase 8: a log folder that cannot be made or a launch log that cannot be opened never stops the launch (the window is started and says why it cannot run); a failed start then names the launch log only when that file exists",
-        "On Windows the launcher runs --venv-check on the app's own Python (stage 0's, in files/runtime-data/uv/python), never on .venv's interpreter, and goes to the repair path without it, so nothing in .venv runs before bootstrap has judged from its files that this app built it (v0.9.0 P02-B-R1). The macOS launcher still starts --launch-only on .venv's interpreter (an open, recorded gap)."
+        "On Windows the launcher runs --venv-check on the app's own Python (stage 0's, in env/python since v0.9.0 P03-B), never on .venv's interpreter, and goes to the repair path without it, so nothing in .venv runs before bootstrap has judged from its files that this app built it (v0.9.0 P02-B-R1). The macOS launcher still starts --launch-only on .venv's interpreter (an open, recorded gap)."
       ],
       "selection": [
         "files/tests/test_launch_self_heal.py",
@@ -24479,6 +24479,10 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_venv_recovery.py::test_a_healthy_launch_beside_an_unrelated_aside_proceeds_and_leaves_it_alone"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_venv_recovery.py::test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing[env-folder]"
           }
         ]
       },
@@ -24982,18 +24986,18 @@
             "mirror_archive",
             "mirror_uri",
             "uv_home",
-            "runtime_dir",
             "venv_python"
           ]
         }
       ],
       "contracts": [
-        "The app's Python is uv's managed CPython 3.12.15 (python-build-standalone 20261009) in files/runtime-data/uv/python, installed by the pinned uv 0.13.10 from ACT's own verified archive and download metadata; nothing is installed on the computer (no installer, no registry, no PATH change, no administrator rights)",
+        "The app's Python is uv's managed CPython 3.12.15 (python-build-standalone 20261009) in env/python (v0.9.0 P03-B; files/runtime-data/uv/python before, never used now), installed by the pinned uv 0.13.10 (env/uv) from ACT's own verified archive and download metadata; nothing is installed on the computer (no installer, no registry, no PATH change, no administrator rights)",
         "uv and the Python archive are downloaded only after the person says yes; declining exits 2, downloads nothing and changes nothing",
         "Both downloads are checked against their pinned size and SHA-256 before use, and the interpreter is accepted only by running it at its final place (the exact sys.version, ssl, venv, ensurepip and a real Tk root), its own path compared inside it so a folder with spaces or any Unicode name works; stage 0 reports it as a relative ASCII path",
         "When PowerShell cannot run, the launcher does the same with Windows' own curl.exe, certutil and tar.exe (bootstrap_host_fallback.cmd, owner decision D-6), and never uses a Python that happens to be on the computer",
         "The only base candidate is the app's own managed Python, and one resolver (shared/app_python.py) names it; v0.9.0 P02-A: the interpreter of v0.8.1 and earlier (files/runtime-data/python) is never used, recognised as the app's, moved or deleted",
-        "A Python whose Tk cannot initialise is rejected; a moved or copied folder has uv's minor-version link refreshed"
+        "A Python whose Tk cannot initialise is rejected; a moved or copied folder has uv's minor-version link refreshed",
+        "v0.9.0 P03-B: stage 0 (PowerShell, its CMD fallback, macOS bash) and both launchers use only env/uv (the pinned uv, its scratch t and confined home), env/python (the managed CPython) and env/cache (uv's package cache env/cache/uv and ACT's verified archive env/cache/mirror, side by side), the places shared/env_paths.py names; each refuses a link at every one of those folders and their parents (and the result file) before it writes, downloads, extracts or runs anything; stage 0 reports the interpreter in files/temp/bootstrap/selected-python.txt, relative to the app folder on Windows (env\\python\\<key>\\python.exe) and absolute on macOS; nothing falls back to the places earlier versions used (files/runtime-data/uv, uvc, python), which are left exactly as they are"
       ],
       "selection": [
         "files/tests/test_bootstrap_host.py",
@@ -25002,7 +25006,8 @@
         "files/tests/test_tk_proof.py",
         "files/tests/test_first_run_contract.py",
         "files/tests/test_launch_self_heal.py",
-        "files/tests/test_uv_provisioning.py"
+        "files/tests/test_uv_provisioning.py",
+        "files/tests/test_env_tooling.py"
       ],
       "journeys": [],
       "verification": {
@@ -25082,6 +25087,46 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_bootstrap_python_selection.py::test_the_retired_discovery_walk_is_gone"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_nothing_of_the_app_falls_back_to_an_earlier_versions_tool_places"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_windows_powershell_stage_zero_checks_exactly_the_places_it_uses"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_the_windows_launcher_checks_the_same_places_before_either_stage_zero_and_the_result_file"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_macos_stage_zero_checks_exactly_the_places_it_uses"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_the_macos_launcher_checks_the_same_places_before_stage_zero_and_the_app_s_python_before_launch"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_the_launchers_and_stage_zeros_name_the_authority_s_variables[win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_the_launchers_and_stage_zeros_name_the_authority_s_variables[darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_the_pins_are_unchanged_and_held_equal_by_every_stage_zero"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_windows_stage_zero_reports_the_interpreter_relative_to_the_app_folder_and_the_launcher_runs_it_from_there"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_macos_stage_zero_reports_the_absolute_interpreter_and_the_launcher_runs_exactly_that"
           }
         ]
       },
@@ -26284,7 +26329,8 @@
             "engine_env",
             "lock_identity",
             "text_sha256",
-            "cache_clean_command"
+            "cache_clean_command",
+            "tooling_problem"
           ]
         },
         {
@@ -26334,7 +26380,11 @@
             "mirror_dir",
             "cache_dir",
             "scratch_root",
-            "confined_dir"
+            "confined_dir",
+            "cache_root",
+            "tooling_folders",
+            "TOOLING_FOLDERS",
+            "GENERATED_TOOLING"
           ]
         }
       ],
@@ -26343,11 +26393,12 @@
         "The base environment is installed only by `uv sync --locked` of env/pyproject.toml and env/uv.lock (the base project; v0.9.0 P03-A moved them from the repository root, byte for byte) (one lock for Windows x86-64 and Apple Silicon macOS), with the pinned uv 0.13.10 on exactly the managed CPython 3.12.15, an explicit user or dev profile, link mode copy on Windows and clone on macOS (never a hard link), and bytecode compiled at install",
         "Every locked artifact carries its SHA-256, the two source-only builds are hash-pinned too, and uv refuses a file whose hash differs; the lock is a parity translation of the v0.8.1 hash locks (same releases, same hashes; held since Phase 6 by the qualified-set digests)",
         "Every uv call runs through scripts/shared/uv_runner.py: inherited UV_/PIP_/PYTHON*/SSL_CERT_ and activation settings are dropped, uv's cache, Python downloads and scratch stay inside the app folder, and a sync targets only .venv or an engine environment under .venv-engines",
-        "v0.9.0 P02-B retired the mandatory offline trial: installing or repairing may need the internet, so the person is asked first, once and on the main thread (a person's answer stands for the rest of that process; starting first-run setup is that consent), and then one locked sync runs, reusing every package file the persistent repair cache (files/runtime-data/uvc) holds and downloading only the rest; a no or no one to ask runs and downloads nothing, and a failed sync is reported as one, never retried or read as a reason to go online",
+        "v0.9.0 P02-B retired the mandatory offline trial: installing or repairing may need the internet, so the person is asked first, once and on the main thread (a person's answer stands for the rest of that process; starting first-run setup is that consent), and then one locked sync runs, reusing every package file the persistent repair cache (env/cache/uv since v0.9.0 P03-B; files/runtime-data/uvc before) holds and downloading only the rest; a no or no one to ask runs and downloads nothing, and a failed sync is reported as one, never retried or read as a reason to go online",
         "A package whose kept files are themselves damaged is fetched again only after consent, and only after its cache entries are removed (uv cache clean <package>), since a revalidation alone reinstalls the same damaged unpacked files; a no removes and downloads nothing",
         "The cache is tidied (uv cache prune) only after a real successful sync, never after a failed one",
         "The dev profile adds the dev group, whose one pytest pin is the gate's only pytest pin; a chosen profile is kept by every sync and never inferred from pytest",
-        "v0.8.2 Phase 6 retired scripts/requirements.txt, its two v0.8.1 hash locks, base_packages.py and the lock generator: each project's pyproject.toml and uv.lock are the only package list; files/tests/test_dependency_locks.py pins what every lock installs (count and digest per platform), holds the app's own stdlib lock reader (shared.engine_env: versions, files and sizes) to an independent walk, and keeps every engine package out of the base; the deps check runs uv lock --check on every project with no switch"
+        "v0.8.2 Phase 6 retired scripts/requirements.txt, its two v0.8.1 hash locks, base_packages.py and the lock generator: each project's pyproject.toml and uv.lock are the only package list; files/tests/test_dependency_locks.py pins what every lock installs (count and digest per platform), holds the app's own stdlib lock reader (shared.engine_env: versions, files and sizes) to an independent walk, and keeps every engine package out of the base; the deps check runs uv lock --check on every project with no switch",
+        "v0.9.0 P03-B: the managed tooling is env/python, env/uv (with t and home) and env/cache, from shared/env_paths.py alone; UV_CACHE_DIR is env/cache/uv and ACT's verified interpreter archive is env/cache/mirror beside it, never inside it (the pinned uv's cache prune, run after every successful base sync, deletes whatever it does not know in its own folder: shown with uv 0.13.10); every uv operation refuses, before it creates anything, a tooling folder reached through a link; the developer uv passthrough aims only at the copy's own environment place for the chosen project, reached through no link (uv_runner.check_target); env/python, env/uv and env/cache are ignored folder by folder (env/ itself holds the six tracked manifests and locks, which ship) and are never packaged"
       ],
       "selection": [
         "files/tests/test_uv_provisioning.py",
@@ -26355,7 +26406,8 @@
         "files/tests/test_bootstrap_import_validation.py",
         "files/tests/test_normal_exit_group_retirement.py",
         "files/tests/test_dependency_locks.py",
-        "files/tests/test_env_paths.py"
+        "files/tests/test_env_paths.py",
+        "files/tests/test_env_tooling.py"
       ],
       "journeys": [],
       "verification": {
@@ -26723,6 +26775,102 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_env_paths.py::test_cleanup_can_never_reach_a_dependency_project[env/projects]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_the_tooling_places_are_env_s_own_and_the_mirror_is_never_inside_the_package_cache"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_every_uv_setting_names_the_new_places[win32]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_every_uv_setting_names_the_new_places[darwin]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_the_interpreter_install_reads_the_mirror_beside_the_cache"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_a_uv_operation_refuses_a_linked_tooling_folder_and_changes_nothing_through_it[env]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_a_uv_operation_refuses_a_linked_tooling_folder_and_changes_nothing_through_it[env/uv]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_a_uv_operation_refuses_a_linked_tooling_folder_and_changes_nothing_through_it[env/uv/t]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_a_uv_operation_refuses_a_linked_tooling_folder_and_changes_nothing_through_it[env/uv/home]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_a_uv_operation_refuses_a_linked_tooling_folder_and_changes_nothing_through_it[env/python]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_a_uv_operation_refuses_a_linked_tooling_folder_and_changes_nothing_through_it[env/cache]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_a_uv_operation_refuses_a_linked_tooling_folder_and_changes_nothing_through_it[env/cache/uv]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_a_uv_operation_refuses_a_linked_tooling_folder_and_changes_nothing_through_it[env/cache/mirror]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_without_a_link_an_operation_makes_and_removes_only_its_own_scratch"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_the_pinned_uv_reached_through_a_linked_env_uv_is_not_this_copys"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_the_developer_passthrough_refuses_an_environment_reached_through_a_link[-.venv]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_the_developer_passthrough_refuses_an_environment_reached_through_a_link[kokoro-.venv-engines]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_the_developer_passthrough_refuses_an_environment_reached_through_a_link[omnivoice-.venv-engines/omnivoice]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_the_developer_passthrough_aims_at_the_copy_s_own_place_with_its_own_project[]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_the_developer_passthrough_aims_at_the_copy_s_own_place_with_its_own_project[kokoro]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_the_developer_passthrough_aims_at_the_copy_s_own_place_with_its_own_project[omnivoice]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_the_developer_passthrough_refuses_a_project_without_its_lock"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_the_generated_tooling_is_ignored_folder_by_folder_and_the_projects_are_not"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_a_release_carries_the_six_projects_and_no_generated_tool[Windows]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_env_tooling.py::test_a_release_carries_the_six_projects_and_no_generated_tool[MacOS]"
           }
         ]
       },

@@ -170,7 +170,7 @@ def test_stage_zero_uses_the_same_real_tk_proof_and_a_bounded_run():
 def test_stage_zero_rejects_a_python_whose_tk_cannot_initialise(tmp_path):
     """Real stage 0 with Tk broken: no Python is accepted and nothing is downloaded. (v0.7.0: stage 0 only ever uses
     the app's own Python, never one installed on the computer; v0.8.2 Phase 4: that is uv's managed CPython in
-    files/runtime-data/uv/python, accepted only beside the pinned uv.)
+    env/python since v0.9.0 P03-B, accepted only beside the pinned uv.)
 
     Hermetic since v0.8.1 Checkpoint F1. Stage 0 probes the app's own Python with ``-I``, which ignores PYTHONPATH, so
     breaking Tk through the environment never reached the probe: on a machine that has the app's Python (every installed

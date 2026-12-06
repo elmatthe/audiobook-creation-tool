@@ -458,7 +458,7 @@ def engine_installed_bytes() -> int:
 
 def install_temp_bytes() -> int:
     """The extra space an install needs while it runs (v0.8.2 Phase 5B): uv unpacks every downloaded package in its own
-    temporary folder (``files/runtime-data/uv/t``) before copying it into the environment, so about the environment's
+    temporary folder (``env/uv/t``) before copying it into the environment, so about the environment's
     own size is needed twice until the install ends."""
     return engine_installed_bytes()
 
@@ -718,8 +718,8 @@ WINDOWS_MAX_PATH = 259
 DEEPEST_NATIVE_LIBRARY_CHARS = 140
 #: The deepest file of any kind there (168 + 1) plus a margin: the limit for every file while Windows long-path
 #: support is off, when the installer could not even write it. (uv's own temporary download folder under
-#: ``files/runtime-data/uv/t`` is deeper, but only uv, which switches to long paths by itself, touches it: the rule
-#: ``shared.bootstrap`` applies to the repair cache.)
+#: ``env/uv/t`` (v0.9.0 P03-B; ``files/runtime-data/uv/t`` before) is deeper, but only uv, which switches to long
+#: paths by itself, touches it: the rule ``shared.bootstrap`` applies to the repair cache.)
 DEEPEST_FILE_CHARS = 176
 
 

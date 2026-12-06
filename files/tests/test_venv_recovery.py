@@ -669,7 +669,9 @@ def test_the_proof_window_is_still_one_named_constant():
 #: Where stage 0 keeps the app's own Python (v0.9.0 P02-B-R1: the launcher runs ``--venv-check`` on it, and since
 #: P02-B-R2 ``--launch-only`` too, never ``.venv``'s interpreter). The sandbox's stand-in is a venv launcher copied to
 #: that folder's root, with uv's ``BUILD`` stamp.
-_MANAGED_STAND_IN = Path("files") / "runtime-data" / "uv" / "python" / "cpython-3.12.15-windows-x86_64-none"
+#: v0.9.0 P03-B: ``env/python/<key>`` (``files/runtime-data/uv/python/<key>`` before), straight from the authority.
+_MANAGED_STAND_IN = bootstrap.uv_runner.managed_python_home(Path("R"), "win32").relative_to("R")
+assert _MANAGED_STAND_IN == Path("env") / "python" / "cpython-3.12.15-windows-x86_64-none"
 
 
 def _sandbox(tmp_path: Path, *, exit_code: int | None, runnable: bool = True,
@@ -891,7 +893,8 @@ def test_the_pinned_folder_holding_another_build_goes_to_the_repair_route(tmp_pa
 
 
 @WINDOWS_ONLY
-@pytest.mark.parametrize("where", ["uv-python-folder", "pinned-folder", "dangling-pinned-folder", "temp-bootstrap"])
+@pytest.mark.parametrize("where", ["env-folder", "uv-python-folder", "pinned-folder", "dangling-pinned-folder",
+                                   "temp-bootstrap"])
 def test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing(tmp_path, where):
     """A junction anywhere on the way to the app's own Python -- or where stage 0 writes -- is somebody else's folder:
     the launcher says so, runs nothing (no bootstrap, no stage 0) and changes nothing on either side of the link."""
@@ -906,6 +909,11 @@ def test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_no
         shutil.copytree(link, elsewhere / "python")
         shutil.rmtree(link)
         make_junction(link, elsewhere / "python")
+    elif where == "env-folder":  # v0.9.0 P03-B: env\ itself, the first folder on the way to the app's Python
+        link = root / _MANAGED_STAND_IN.parts[0]
+        shutil.copytree(link, elsewhere / "env")
+        shutil.rmtree(link)
+        make_junction(link, elsewhere / "env")
     elif where == "temp-bootstrap":
         link = root / "files" / "temp" / "bootstrap"
         make_junction(link, elsewhere)
@@ -1016,21 +1024,22 @@ def test_the_launchers_name_exactly_the_pinned_python_and_its_build():
     """G. Held to ``shared.uv_runner``: the exact folder and uv ``BUILD`` stamp of the pinned build, no wildcard."""
     pins = bootstrap.uv_runner.pins
     bat = BAT.read_text(encoding="utf-8")
-    assert f'set "APP_PY_HOME=files\\runtime-data\\uv\\python\\{pins("win32").python_key}"' in bat
+    assert f'set "APP_PY_HOME=env\\python\\{pins("win32").python_key}"' in bat  # v0.9.0 P03-B
     assert f'set "APP_PY_BUILD={bootstrap.uv_runner.PYTHON_BUILD}"' in bat and "cpython-*" not in bat
     command = COMMAND.read_text(encoding="utf-8")
-    assert f'MANAGED_HOME="files/runtime-data/uv/python/{pins("darwin").python_key}"' in command
+    assert f'MANAGED_HOME="env/python/{pins("darwin").python_key}"' in command
     assert 'MANAGED_PY="$MANAGED_HOME/bin/python3.12"' in command
     assert bootstrap.uv_runner.managed_python(Path("R"), "darwin") == Path("R") / (
-        f"files/runtime-data/uv/python/{pins('darwin').python_key}/bin/python3.12")
+        f"env/python/{pins('darwin').python_key}/bin/python3.12")
+    assert "runtime-data\\uv" not in bat and "runtime-data/uv" not in command, "never an earlier version's place"
     assert f'MANAGED_BUILD="{bootstrap.uv_runner.PYTHON_BUILD}"' in command and "cpython-*" not in command
 
 
 def test_both_launchers_and_both_stage_zeros_check_every_place_they_run_or_write_through_for_links():
     """No PowerShell on Windows' healthy path: cmd's own ``%~a`` attribute check. Stage 0 checks the same places."""
     bat = BAT.read_text(encoding="utf-8")
-    for place in ("files\\temp\\bootstrap", "files\\runtime-data\\uvc", "files\\runtime-data\\uv\\t",
-                  "files\\runtime-data\\uv\\mirror", '"%APP_PY_HOME%\\BUILD"'):
+    for place in ("files\\temp\\bootstrap", '"env\\cache\\uv"', '"env\\uv\\t"', '"env\\cache\\mirror"',
+                  '"%APP_PY_HOME%\\BUILD"'):  # v0.9.0 P03-B (every place: test_env_tooling.py)
         assert place in bat, place
     assert bat.index("call :linkedpart") < bat.index('"%APP_PY%" "%BOOTSTRAP%" --venv-check')
     findpython = bat.index(":findpython")
@@ -1065,7 +1074,8 @@ def test_python_is_never_installed_on_the_computer():
     assert "bootstrap_host.ps1" in text  # the launcher hands Python acquisition to stage 0
     stage0 = (BAT.parent / "scripts" / "shared" / "bootstrap_host.ps1").read_text(encoding="ascii")
     assert "winget" not in stage0 and "InstallAllUsers" not in stage0
-    assert "files\\runtime-data\\python" in stage0
+    # v0.9.0 P03-B: what earlier versions kept in files\runtime-data (their Python included) is never used.
+    assert "files\\runtime-data\n(python, uv, uvc) is never used" in stage0.replace("\r\n", "\n")
 
 
 def test_the_ffmpeg_winget_command_is_left_alone():

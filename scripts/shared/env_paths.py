@@ -8,13 +8,24 @@ environment exists, the setup and engine code, maintenance, release packaging an
     env/                      the base environment's project
     env/projects/<engine>/    each independent engine's own project (Kokoro, OmniVoice)
 
-**Generated environments and managed tooling** -- ignored, and still where v0.8.2 put them. P03-B moves the tooling and
-P03-C the environments; until then these are their only places and nothing looks anywhere else::
+**Managed tooling** (v0.9.0 P03-B; generated, each folder ignored by its own ``.gitignore`` line, never packaged)::
+
+    env/python                the uv-managed CPython (uv's Python install folder)
+    env/uv                    the pinned uv, its confined home (``home``) and per-operation scratch (``t``)
+    env/cache/uv              uv's package cache: uv owns everything in it
+    env/cache/mirror          ACT's verified copy of the interpreter archive (uv's ``--mirror``)
+
+The package cache and the mirror are siblings, never one inside the other: ``uv cache prune`` (run after every
+successful base sync) deletes every top-level entry of its cache folder that is not one of uv's own buckets, so a mirror
+kept inside it would be removed (shown with the pinned uv 0.13.10 in P03-B).
+
+**Generated environments** -- ignored, and still where v0.8.2 put them until P03-C moves them::
 
     .venv                     the base environment
     .venv-engines/<engine>    an engine's environment
-    files/runtime-data/uv     the pinned uv, the managed Python, ACT's archive mirror, per-operation scratch
-    files/runtime-data/uvc    the package cache
+
+The tooling places earlier versions used (``uv``, ``uvc`` and ``python`` in ``files/runtime-data``) are no longer
+used, looked at or cleaned: nothing falls back to them, and what is there is left as it is.
 
 It only computes paths and never touches the filesystem. Whether a folder is this copy's, healthy, or may be changed
 stays with ``shared.env_ownership``, the bootstrap and ``shared.engine_env``; link safety with ``shared.venv_layout``;
@@ -22,7 +33,7 @@ which project a uv call may aim at an environment with ``shared.uv_runner.check_
 follow from them) with ``shared.uv_runner``.
 
 Stage 0 (``bootstrap_host.ps1``, ``bootstrap_host_fallback.cmd``, ``bootstrap_host_macos.sh``) and the two launchers run
-before any Python and spell the tooling places themselves.
+before any Python and spell the tooling places themselves; ``test_env_tooling.py`` holds them equal to these.
 """
 
 from __future__ import annotations
@@ -99,35 +110,58 @@ def engine_env(root, name: str) -> Path:
 
 
 # --------------------------------------------------------------------------- #
-# Managed tooling and the package cache (moved by P03-B)
+# Managed tooling and the package cache (v0.9.0 P03-B)
 # --------------------------------------------------------------------------- #
-def runtime_dir(root) -> Path:
-    return Path(root) / "files" / "runtime-data"
+#: Repo-relative. Stage 0 and the two launchers run before any Python and spell the same places (a test holds them).
+PYTHON_INSTALL = "env/python"
+UV_HOME = "env/uv"
+CACHE = "env/cache"
+#: Short names on purpose: the cache's deepest path sets the Windows path budget of what uv unpacks.
+PACKAGE_CACHE = "env/cache/uv"
+MIRROR = "env/cache/mirror"
+SCRATCH = "env/uv/t"
+CONFINED = "env/uv/home"
+#: The generated tooling folders: ignored one by one (never ``env/`` itself, which holds the tracked projects), never
+#: packaged, and checked for links before anything is written, run or extracted in them.
+GENERATED_TOOLING = (PYTHON_INSTALL, UV_HOME, CACHE)
+#: Every tooling folder something is written in, deepest first; reaching one through no link covers its parents.
+TOOLING_FOLDERS = (PYTHON_INSTALL, SCRATCH, CONFINED, PACKAGE_CACHE, MIRROR)
 
 
 def uv_home(root) -> Path:
-    """The pinned uv, the managed Python, ACT's archive mirror and per-operation scratch."""
-    return runtime_dir(root) / "uv"
+    """The pinned uv, its confined home and per-operation scratch."""
+    return _under(root, UV_HOME)
 
 
 def python_install_dir(root) -> Path:
-    return uv_home(root) / "python"
+    return _under(root, PYTHON_INSTALL)
 
 
 def mirror_dir(root) -> Path:
-    """ACT's own verified copy of the interpreter archive, laid out as uv's ``--mirror`` expects."""
-    return uv_home(root) / "mirror"
+    """ACT's own verified copy of the interpreter archive, laid out as uv's ``--mirror`` expects. Beside the package
+    cache, never inside it (``uv cache prune`` would delete it)."""
+    return _under(root, MIRROR)
+
+
+def cache_root(root) -> Path:
+    """The folder of the package cache and the mirror."""
+    return _under(root, CACHE)
 
 
 def cache_dir(root) -> Path:
-    """The repair cache (approved D-8). A short name on purpose: its deepest path sets the Windows path budget."""
-    return runtime_dir(root) / "uvc"
+    """uv's package cache, the repair cache (approved D-8): uv owns, prunes and cleans everything in it."""
+    return _under(root, PACKAGE_CACHE)
 
 
 def scratch_root(root) -> Path:
-    return uv_home(root) / "t"
+    return _under(root, SCRATCH)
 
 
 def confined_dir(root) -> Path:
     """Folders uv must never use but would otherwise default to the user's profile for (bin, tools, credentials)."""
-    return uv_home(root) / "home"
+    return _under(root, CONFINED)
+
+
+def tooling_folders(root) -> tuple[Path, ...]:
+    """:data:`TOOLING_FOLDERS` below *root*."""
+    return tuple(_under(root, relative) for relative in TOOLING_FOLDERS)

@@ -76,9 +76,9 @@ cd "$HERE" || { echo "Could not enter the app folder."; exit 1; }
 
 BOOTSTRAP="scripts/shared/bootstrap.py"
 
-# The app's own Python: exactly the pinned build's folder (keep in step with scripts/shared/uv_runner.py; a test holds
-# them together).
-MANAGED_HOME="files/runtime-data/uv/python/cpython-3.12.15-macos-aarch64-none"
+# The app's own Python: exactly the pinned build's folder (keep in step with scripts/shared/uv_runner.py and
+# env_paths.py; a test holds them together). v0.9.0 P03-B: the app's tools live in env/ (env/python, env/uv, env/cache).
+MANAGED_HOME="env/python/cpython-3.12.15-macos-aarch64-none"
 MANAGED_PY="$MANAGED_HOME/bin/python3.12"
 MANAGED_BUILD="20261009"
 
@@ -145,8 +145,8 @@ VENV_REPAIR_REQUIRED=3
 NEEDS_VENV_REPAIR=""
 
 if [ -e ".venv/bin/python" ] || [ -L ".venv/bin/python" ]; then
-    LINKED="$(linked_part files files/runtime-data files/runtime-data/uv files/runtime-data/uv/python \
-              "$MANAGED_HOME" "$MANAGED_HOME/bin" "$MANAGED_PY" "$MANAGED_HOME/BUILD")" && refuse_linked "$LINKED"
+    LINKED="$(linked_part env env/python "$MANAGED_HOME" "$MANAGED_HOME/bin" "$MANAGED_PY" \
+              "$MANAGED_HOME/BUILD")" && refuse_linked "$LINKED"
     MANAGED_STAMP=""
     [ -f "$MANAGED_HOME/BUILD" ] && MANAGED_STAMP="$(cat "$MANAGED_HOME/BUILD" 2>/dev/null)"
     if [ ! -x "$MANAGED_PY" ] || [ "$MANAGED_STAMP" != "$MANAGED_BUILD" ]; then
@@ -198,7 +198,7 @@ fi
 #
 # Stage 0 (scripts/shared/bootstrap_host_macos.sh) proves, or downloads with
 # consent, verifies and installs with the pinned uv, a pinned standalone
-# CPython 3.12.15 inside this folder (files/runtime-data/uv/python). That
+# CPython 3.12.15 inside this folder (env/python). That
 # interpreter -- never one found on PATH, never Homebrew's, never Apple's --
 # then runs the setup. Nothing is installed on the Mac and no administrator
 # password is ever asked for. It writes the interpreter's path to a file.
@@ -213,10 +213,9 @@ echo
 APP_PY_FILE="files/temp/bootstrap/selected-python.txt"
 # v0.9.0 P02-B-R2: stage 0 writes the app's own uv and Python, its downloads, its scratch and cache folders and the
 # file naming the interpreter in these places, and this file deletes that file first: none may be a link.
-LINKED="$(linked_part files files/temp files/temp/bootstrap "$APP_PY_FILE" files/runtime-data files/runtime-data/uvc \
-          files/runtime-data/uv files/runtime-data/uv/uv files/runtime-data/uv/mirror files/runtime-data/uv/t \
-          files/runtime-data/uv/home files/runtime-data/uv/python "$MANAGED_HOME" "$MANAGED_HOME/bin" \
-          "$MANAGED_PY")" && refuse_linked "$LINKED"
+LINKED="$(linked_part files files/temp files/temp/bootstrap "$APP_PY_FILE" env env/cache env/cache/uv \
+          env/cache/mirror "env/cache/mirror/$MANAGED_BUILD" env/uv env/uv/uv env/uv/t env/uv/home env/python \
+          "$MANAGED_HOME" "$MANAGED_HOME/bin" "$MANAGED_PY")" && refuse_linked "$LINKED"
 rm -f "$APP_PY_FILE"
 /bin/bash "scripts/shared/bootstrap_host_macos.sh" --out-file "$APP_PY_FILE"
 STAGE0=$?

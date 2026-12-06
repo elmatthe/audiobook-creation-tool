@@ -82,11 +82,14 @@ def test_the_gate_reads_its_one_pytest_pin_from_the_base_projects_dev_group():
 @pytest.mark.parametrize("platform", PLATFORMS)
 def test_every_uv_path_is_inside_the_copy(tmp_path, platform):
     root = tmp_path / "ACT C1"
-    runtime = root / "files" / "runtime-data"
-    assert uv_runner.uv_exe(root, platform).parent == runtime / "uv"
-    assert uv_runner.managed_python_home(root, platform) == runtime / "uv" / "python" / uv_runner.pins(platform).python_key
-    assert uv_runner.cache_dir(root) == runtime / "uvc", "short on purpose: the path budget"
-    assert uv_runner.mirror_archive(root, platform).parent == runtime / "uv" / "mirror" / uv_runner.PYTHON_BUILD
+    tools = root / "env"  # v0.9.0 P03-B (files/runtime-data/uv and uvc before)
+    assert uv_runner.uv_exe(root, platform).parent == tools / "uv"
+    assert uv_runner.managed_python_home(root, platform) == tools / "python" / uv_runner.pins(platform).python_key
+    assert uv_runner.cache_dir(root) == tools / "cache" / "uv", "short on purpose: the path budget"
+    assert uv_runner.mirror_archive(root, platform).parent == tools / "cache" / "mirror" / uv_runner.PYTHON_BUILD
+    # uv's cache prune removes whatever it does not know in its own folder: the mirror is beside it, never inside.
+    assert not uv_runner.mirror_dir(root).is_relative_to(uv_runner.cache_dir(root))
+    assert uv_runner.mirror_dir(root).parent == uv_runner.cache_dir(root).parent
     assert uv_runner.base_env(root) == root / ".venv"
     assert uv_runner.engine_env(root, "omnivoice") == root / ".venv-engines" / "omnivoice"
     with pytest.raises(ValueError):
@@ -387,8 +390,8 @@ def test_uv_never_syncs_an_environment_it_could_delete_with_its_engines(uv_env, 
     if damage == "legacy":
         _cfg(bootstrap.VENV_DIR, uv_env.root / "files" / "runtime-data" / "python", uv=False)
     elif damage == "foreign-home":
-        _cfg(bootstrap.VENV_DIR, uv_env.root.parent / "ACT A1" / "files" / "runtime-data" / "uv" / "python"
-             / uv_runner.pins().python_key, uv=True)
+        _cfg(bootstrap.VENV_DIR, uv_env.root.parent / "ACT A1" / "env" / "python" / uv_runner.pins().python_key,
+             uv=True)
     else:
         bootstrap.APP_PYTHON.unlink()
     log = _Log()
@@ -499,16 +502,22 @@ def test_the_path_budget_covers_what_python_opens_and_only_uv_touches_the_deeper
     """Measured 2026-11-27 on this exact lock (bootstrap.DEEPEST_FILE_CHARS): a uv-built .venv reaches 155 characters
     below the app's folder, the managed Python 164; both fit the 172 budget the long-path check applies. The repair
     cache reaches 171, which only uv (Rust: \\\\?\\ paths past MAX_PATH by itself) reads or writes -- so no module of the
-    app's Python may name it except the path authority the wrapper asks for the place it hands to uv (P03-A)."""
+    app's Python may name it except the path authority the wrapper asks for the place it hands to uv (P03-A).
+    v0.9.0 P03-B: the cache is env/cache/uv (10 characters shorter than files/runtime-data/uvc), still named only by the
+    authority; the earlier name is spelled by no module at all, so nothing falls back to it."""
     assert bootstrap.DEEPEST_FILE_CHARS >= 164 + 1
-    assert uv_runner.cache_dir(Path("R")).relative_to("R").as_posix() == "files/runtime-data/uvc", "kept short"
+    assert uv_runner.cache_dir(Path("R")).relative_to("R").as_posix() == "env/cache/uv", "kept short"
+    assert len("env/cache/uv") < len("files/runtime-data/uvc")
     def code(path: Path) -> str:  # comments may describe it
         return "\n".join(line for line in path.read_text(encoding="utf-8", errors="replace").splitlines()
                          if not line.lstrip().startswith("#"))
 
     naming = sorted(path.name for path in source_probe.application_python_files()
-                    if re.search(r"""["'/\\]uvc\b""", code(path)))
+                    if re.search(r"""["'/\\]env/cache\b""", code(path)))
     assert naming == ["env_paths.py"], naming
+    historical = sorted(path.name for path in source_probe.application_python_files()
+                        if re.search(r"""["'/\\]uvc\b""", code(path)))
+    assert historical == [], historical
 
 
 # --------------------------------------------------------------------------- #

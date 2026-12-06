@@ -516,7 +516,7 @@
       },
       {
         "id": "windows-launch-layout",
-        "max": 26,
+        "max": 27,
         "pattern": "^(exercises\\ the\\ Windows\\ candidate\\ locations\\ \\(LOCALAPPDATA\\ /\\ ProgramFiles\\)|Windows\\ PowerShell\\ is\\ needed|exercises\\ the\\ Windows\\ \\.bat\\ launcher|the\\ app's\\ own\\ base\\ Python\\ is\\ the\\ Windows\\ layout|stage\\ 0\\ is\\ Windows\\ PowerShell|the\\ environment's\\ interpreter\\ is\\ a\\ file\\ only\\ on\\ Windows)$",
         "why": "The Windows first-run host (PowerShell, the .bat launcher, the Windows Python locations and venv layout). macOS stage 0 and its venv are P1A's native tests (test_bootstrap_host_macos.py, test_macos_foundation.py).",
         "nodeids": [
@@ -541,6 +541,7 @@
           "files/tests/test_venv_recovery.py::test_an_interpreter_put_in_place_of_the_one_uv_made_never_runs",
           "files/tests/test_venv_recovery.py::test_another_patch_release_beside_the_pinned_python_is_never_chosen",
           "files/tests/test_venv_recovery.py::test_the_pinned_folder_holding_another_build_goes_to_the_repair_route",
+          "files/tests/test_venv_recovery.py::test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing[env-folder]",
           "files/tests/test_venv_recovery.py::test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing[uv-python-folder]",
           "files/tests/test_venv_recovery.py::test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing[pinned-folder]",
           "files/tests/test_venv_recovery.py::test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing[dangling-pinned-folder]",

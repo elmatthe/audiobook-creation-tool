@@ -154,6 +154,10 @@ def test_the_base_python_is_productions_pinned_managed_one_and_the_legacy_place_
     legacy = REPO_ROOT / "files" / "runtime-data" / "python" / "bin" / "python3.12"
     assert any("not the app's own base Python" in p for p in judge(world, interpreter=legacy))
     assert any("app_python: the copy's own Python cannot be judged" in p for p in judge(world, interpreter=legacy))
+    # v0.9.0 P03-B: neither is the managed install's earlier place (files/runtime-data/uv/python), now env/python.
+    earlier = (REPO_ROOT / "files" / "runtime-data" / "uv" / "python" / uv_runner.pins("darwin").python_key / "bin"
+               / "python3.12")
+    assert any("not the app's own base Python" in p for p in judge(world, interpreter=earlier))
     other = {**world["facts"]["mutable"], "app_python": str(world["copy"] / "files" / "runtime-data" / "python" / "bin" / "python3.12")}
     assert any("app_python" in p and "is not the copy's own" in p for p in judge(world, facts=with_fact(world, mutable=other)))
     # A checkout whose pins cannot be read names no interpreter that exists: the preflight then refuses, it never guesses.

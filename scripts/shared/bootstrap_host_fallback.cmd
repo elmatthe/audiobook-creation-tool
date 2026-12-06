@@ -10,15 +10,18 @@ REM    curl.exe      downloads over HTTPS only (no redirect to anything else)
 REM    certutil.exe  computes each file's SHA-256, compared with the pins below BEFORE the file is used
 REM    tar.exe       unpacks uv.exe from the verified ZIP (it refuses absolute and ".." paths)
 REM
-REM  1. uv: files\runtime-data\uv\uv.exe must be exactly the pinned program (its SHA-256).
-REM  2. Python: the pinned build in files\runtime-data\uv\python\..., proved by running it (its sys.version, uv's
-REM     BUILD stamp, ssl, venv, ensurepip). Tk is proved afterwards by bootstrap.py, which can bound a hung window.
+REM  1. uv: env\uv\uv.exe must be exactly the pinned program (its SHA-256).
+REM  2. Python: the pinned build in env\python\..., proved by running it (its sys.version, uv's BUILD stamp, ssl,
+REM     venv, ensurepip). Tk is proved afterwards by bootstrap.py, which can bound a hung window.
 REM  3. Anything missing: ask ONCE, then download, verify, and let the pinned uv install Python from the verified
-REM     archive kept in files\runtime-data\uv\mirror (no network for that step), with a contained environment.
+REM     archive kept in env\cache\mirror (no network for that step; beside uv's package cache env\cache\uv, never
+REM     inside it), with a contained environment.
 REM  4. Write the interpreter's path, relative to the app's folder, to the file named by the first argument.
 REM
 REM  Exit codes as bootstrap_host.ps1: 0 = done, 2 = the user declined (nothing downloaded), 3 = it could not be done.
-REM  Nothing is installed on the computer and nothing outside the app's folder is written.
+REM  Nothing is installed on the computer and nothing outside the app's folder is written. v0.9.0 P03-B: the places
+REM  are scripts\shared\env_paths.py's (a test holds them equal); what earlier versions kept in files\runtime-data is
+REM  never used. The launcher has already refused a link at every place below before it calls this file.
 REM ============================================================================================================
 setlocal EnableExtensions EnableDelayedExpansion
 set "OUTFILE=%~1"
@@ -42,12 +45,13 @@ set "PY_SHA256=194c8f0d9e0de6f1c4576e5dfa67819a48c764be87608b74b8ad43387a57b93b"
 set "PY_SYS_VERSION=3.12.15 (main, Oct  9 2026, 15:21:55) [MSC v.1944 64 bit (AMD64)]"
 
 set "DOWNLOADS=%REPO%\files\temp\bootstrap"
-set "UVHOME=%REPO%\files\runtime-data\uv"
+set "UVHOME=%REPO%\env\uv"
 set "UVEXE=%UVHOME%\uv.exe"
-set "PYINSTALL=%UVHOME%\python"
+set "PYINSTALL=%REPO%\env\python"
 set "PYHOME=%PYINSTALL%\%PY_KEY%"
 set "PYEXE=%PYHOME%\python.exe"
-set "MIRROR=%UVHOME%\mirror"
+set "CACHEDIR=%REPO%\env\cache\uv"
+set "MIRROR=%REPO%\env\cache\mirror"
 set "MIRRORFILE=%MIRROR%\%BUILD_TAG%\%PY_ARCHIVE%"
 set "CURL=%SystemRoot%\System32\curl.exe"
 set "TAR=%SystemRoot%\System32\tar.exe"
@@ -84,7 +88,7 @@ echo The Audiobook Creation Tool runs on its own copy of Python and its own pack
 echo Download them now?
 if not defined UVOK echo   - uv %UV_VERSION%, the package tool from Astral ^(about 16 MB^)
 if defined NEEDARCHIVE echo   - Python %PY_VERSION%, the standalone CPython build from python-build-standalone ^(about 46 MB^)
-echo   - kept only inside this folder ^(files\runtime-data\uv^); nothing is installed on the computer
+echo   - kept only inside this folder ^(its env folder^); nothing is installed on the computer
 echo   - no administrator rights; your PATH and file associations are not changed
 "%CHOICE%" /C YN /N /M "Press Y to download, or N to stop without downloading anything: "
 if errorlevel 2 (
@@ -133,7 +137,7 @@ set "SCRATCH=%UVHOME%\t\b%OPID%"
 mkdir "%SCRATCH%\tmp" "%SCRATCH%\pyc" || exit /b 3
 set "UV_NO_CONFIG=1"
 set "UV_NO_ENV_FILE=1"
-set "UV_CACHE_DIR=%REPO%\files\runtime-data\uvc"
+set "UV_CACHE_DIR=%CACHEDIR%"
 set "UV_PYTHON_INSTALL_DIR=%PYINSTALL%"
 set "UV_PYTHON_CACHE_DIR=%SCRATCH%\pyc"
 set "UV_PYTHON_BIN_DIR=%UVHOME%\home\pybin"
@@ -172,7 +176,7 @@ if not defined PYOK (
 if not defined OUTFILE goto :said
 for %%D in ("%OUTFILE%") do if not exist "%%~dpD" mkdir "%%~dpD"
 REM Relative to the app's folder (plain ASCII), as bootstrap_host.ps1 writes it: the launcher runs it from there.
->"%OUTFILE%" echo(files\runtime-data\uv\python\%PY_KEY%\python.exe
+>"%OUTFILE%" echo(env\python\%PY_KEY%\python.exe
 :said
 echo Using Python: !PYEXE!
 exit /b 0

@@ -10,10 +10,12 @@
 # v0.8.2 Phase 4 (owner decisions recorded in Phase 3B): the app's Python is CPython 3.12.15 from python-build-standalone
 # 20261009, installed by the pinned uv 0.13.10 (Developer ID signed and notarized) from ACT's own verified copy of the
 # archive, through ACT's own download metadata (scripts/shared/python-downloads.json), so uv can never pick another
-# build. (The Python earlier versions kept in files/runtime-data/python is left exactly as it is.)
+# build. v0.9.0 P03-B: the tools live in env/ beside the tracked dependency projects (the places are
+# scripts/shared/env_paths.py's; a test holds this file to them). What earlier versions kept in files/runtime-data
+# (python, uv, uvc) is never used, looked at or changed.
 #
-#  1. uv: files/runtime-data/uv/uv must be exactly the pinned program (its SHA-256).
-#  2. Python: files/runtime-data/uv/python/cpython-3.12.15-macos-aarch64-none/bin/python3.12 must be a native Apple
+#  1. uv: env/uv/uv must be exactly the pinned program (its SHA-256).
+#  2. Python: env/python/cpython-3.12.15-macos-aarch64-none/bin/python3.12 must be a native Apple
 #     Silicon program; it is RUN under a watchdog to prove it is the pinned build (sys.version, uv's BUILD stamp) with
 #     ssl, venv, ensurepip and a Tk that really initialises. A moved or copied app folder (uv's minor-version link still
 #     points at the old place, and uv's two install-time patches name the old prefix) is refreshed by reinstalling it.
@@ -21,7 +23,8 @@
 #     files/temp/bootstrap and are checked against their exact size and SHA-256. The uv archive's members are all listed
 #     BEFORE anything is extracted (only regular files and folders inside its one top folder; no absolute, "..", link or
 #     set-ID member), then the built-in tar extracts it into staging and uv's own SHA-256 is checked. The Python archive
-#     is kept in files/runtime-data/uv/mirror, and uv installs it from there (a file:// mirror: no network), with a
+#     is kept in env/cache/mirror (beside uv's package cache env/cache/uv, never inside it, where uv's cache prune
+#     would delete it), and uv installs it from there (a file:// mirror: no network), with a
 #     contained environment and a scratch folder of its own, removed afterwards. The interpreter is proved again.
 #  4. Write the proven interpreter's path to --out-file (when given) and exit 0.
 #
@@ -32,7 +35,7 @@
 # installs its own folder atomically), so the state is always absent, staging-only or complete. A trap on
 # EXIT/HUP/INT/TERM stops the child it started (the probe, curl, tar or uv) and removes only its own partial files;
 # closing the Terminal window delivers SIGHUP to this script and to that child. The next run removes such leftovers of a
-# process that is gone, and only inside files/temp/bootstrap and files/runtime-data/uv.
+# process that is gone, and only inside files/temp/bootstrap and env/uv.
 #
 # Qualification switches (testing only; the launcher passes none of them):
 #   --assume-yes | --assume-no      answer the download question without asking
@@ -50,11 +53,13 @@ umask 022
 SELF_DIR="$(cd "$(dirname "$0")" && pwd -P)" || exit 3
 REPO="$(cd "$SELF_DIR/../.." && pwd -P)" || exit 3
 DOWNLOADS="$REPO/files/temp/bootstrap"
-RUNTIME="$REPO/files/runtime-data"
-UV_HOME="$RUNTIME/uv"
+ENV_DIR="$REPO/env"
+UV_HOME="$ENV_DIR/uv"
 UV_EXE="$UV_HOME/uv"
-PY_INSTALL="$UV_HOME/python"
-MIRROR="$UV_HOME/mirror"
+PY_INSTALL="$ENV_DIR/python"
+CACHE_ROOT="$ENV_DIR/cache"
+UV_CACHE="$CACHE_ROOT/uv"
+MIRROR="$CACHE_ROOT/mirror"
 DOWNLOADS_JSON="$REPO/scripts/shared/python-downloads.json"
 
 # Pins (keep in step with scripts/shared/uv_runner.py; a test holds them together).
@@ -286,8 +291,10 @@ pid_of() {
 # Nothing is done through a link: it would lead into somebody else's folder.
 linked_part() {
     local part
-    for part in "$REPO/files" "$REPO/files/temp" "$DOWNLOADS" "$RUNTIME" "$RUNTIME/uvc" "$UV_HOME" "$UV_EXE" "$MIRROR" \
-                "$UV_HOME/t" "$UV_HOME/home" "$PY_INSTALL" "$PY_HOME" "$PY_HOME/bin" "$PYTHON_BIN" ${OUT_FILE:+"$OUT_FILE"}; do
+    # v0.9.0 P03-B: the tools moved into env/ (env/uv, env/python, env/cache), so env/ and each of those are checked.
+    for part in "$REPO/files" "$REPO/files/temp" "$DOWNLOADS" "$ENV_DIR" "$CACHE_ROOT" "$UV_CACHE" "$MIRROR" \
+                "$MIRROR/$BUILD_TAG" "$UV_HOME" "$UV_EXE" "$UV_HOME/t" "$UV_HOME/home" "$PY_INSTALL" "$PY_HOME" \
+                "$PY_HOME/bin" "$PYTHON_BIN" ${OUT_FILE:+"$OUT_FILE"}; do
         if [ -L "$part" ]; then
             printf '%s\n' "${part#"$REPO"/}"
             return 0
@@ -328,7 +335,7 @@ ask_consent() {
     say "Download them now?"
     [ -n "$NEED_UV" ] && say "  - uv $UV_VERSION, the package tool from Astral (about 15 MB, from GitHub)"
     [ -n "$NEED_ARCHIVE" ] && say "  - Python $PY_VERSION, the standalone CPython build from python-build-standalone (about 25 MB, from GitHub)"
-    say "  - kept only inside this folder (files/runtime-data/uv); nothing is installed on this Mac"
+    say "  - kept only inside this folder (its env folder); nothing is installed on this Mac"
     say "  - no administrator password; nothing outside this folder is changed"
     say ""
     if [ ! -t 0 ]; then
@@ -519,7 +526,7 @@ install_python() {
                 UV_*|PIP_*|XDG_*|CONDA_*|PYTHON*|SSL_CERT_*|VIRTUAL_ENV|VIRTUAL_ENV_PROMPT|__PYVENV_LAUNCHER__) unset "$name" ;;
             esac
         done
-        export UV_NO_CONFIG=1 UV_NO_ENV_FILE=1 UV_CACHE_DIR="$RUNTIME/uvc" UV_PYTHON_INSTALL_DIR="$PY_INSTALL" \
+        export UV_NO_CONFIG=1 UV_NO_ENV_FILE=1 UV_CACHE_DIR="$UV_CACHE"UV_PYTHON_INSTALL_DIR="$PY_INSTALL" \
                UV_PYTHON_CACHE_DIR="$SCRATCH/pyc" UV_PYTHON_BIN_DIR="$UV_HOME/home/pybin" UV_PYTHON_INSTALL_BIN=0 \
                UV_PYTHON_INSTALL_REGISTRY=0 UV_PYTHON_NO_REGISTRY=1 UV_PYTHON_PREFERENCE=only-managed \
                UV_PYTHON_DOWNLOADS=manual UV_PYTHON_DOWNLOADS_JSON_URL="$DOWNLOADS_JSON" \
@@ -587,11 +594,11 @@ if [ -z "$NEED_UV" ] && [ -n "$PY_OK" ] && [ -z "$STALE" ]; then
 fi
 
 if [ -n "$NEED_UV" ]; then
-    if [ -e "$UV_EXE" ]; then say "The app's uv in files/runtime-data/uv is not the pinned program; it will be replaced."
+    if [ -e "$UV_EXE" ]; then say "The app's uv in env/uv is not the pinned program; it will be replaced."
     else say "The app's package tool (uv $UV_VERSION) has not been downloaded yet."; fi
 fi
 if [ -z "$PY_OK" ]; then
-    if [ -e "$PY_HOME" ]; then say "The app's own Python in files/runtime-data/uv/python does not work: $LAST_PROBLEM."
+    if [ -e "$PY_HOME" ]; then say "The app's own Python in env/python does not work: $LAST_PROBLEM."
     else say "The app's own Python has not been installed yet."; fi
 elif [ -n "$STALE" ]; then
     say "This copy of the app was moved or copied; its Python is refreshed for the new folder."

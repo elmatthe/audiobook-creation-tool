@@ -171,8 +171,12 @@ source changed. Count results from pytest's own summary or JUnit XML, never from
 - The gate needs the checkout's own real `.venv`; a junction is refused by design. Real-environment work ran in
   `C:\ACT-Dev` (D-1) until 2026-12-02; it now runs in the canonical HOME-PC checkout (`AGENTS.md` §10), which has the dev
   profile. The admission control directory was never initialized on HOME-PC and the mechanism is retired (P01-A).
+- **Tool places (v0.9.0 P03-B).** The app's pinned uv, managed CPython and package cache moved to `env/uv`,
+  `env/python` and `env/cache` (`scripts/shared/env_paths.py`). The HOME-PC checkout has none of them yet (P03-D builds
+  them with consent): until then the `deps` check reports the pinned uv missing there, and its `.venv` below still runs
+  on the earlier place, which the app no longer uses.
 - **Development environment (v0.8.2 Phase 4).** The checkout's `.venv` is uv's, built on the managed CPython 3.12.15 in
-  `files/runtime-data/uv/python` with the **dev** profile: `python scripts/shared/bootstrap.py --profile dev` records the
+  `files/runtime-data/uv/python` (the place before v0.9.0 P03-B) with the **dev** profile: `python scripts/shared/bootstrap.py --profile dev` records the
   choice (it is never inferred from pytest) and every later sync keeps it. The gate's one pytest pin is the `dev` dependency
   group of the base `env/pyproject.toml` (`verify.py` `_pinned_pytest`, the interpreter preflight). Since v0.8.2 Phase 5C the
   `deps` check holds every uv project (the root and each registered engine's under `scripts/tts/engines/`) to exact pins and

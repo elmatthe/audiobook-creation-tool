@@ -888,7 +888,7 @@ def app_python(repo_root: Path) -> Path:
     """This copy's own base interpreter on POSIX (``bootstrap.APP_PYTHON``): what its ``.venv`` is built from.
 
     The one resolver decides (``shared.app_python.managed``): the uv-managed interpreter in
-    ``files/runtime-data/uv/python/<versioned folder>/bin/python3.12`` (v0.9.0 P02-A retired the earlier
+    ``env/python/<versioned folder>/bin/python3.12`` (v0.9.0 P03-B; v0.9.0 P02-A retired the earlier
     ``files/runtime-data/python`` one, which nothing uses or trusts any more)."""
     from shared import app_python as resolver
 

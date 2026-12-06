@@ -895,7 +895,7 @@ def test_deletion_of_a_catalog_target_is_reachable_only_from_the_coordinator():
     (``launch.directory``); both are pinned by the same test.
 
     (v0.8.2 Phase 4) ``uv_runner.py`` is the ninth: each uv call gets its own scratch folder,
-    ``files/runtime-data/uv/t/<random id>/`` (uv's temporary files and its Python download cache), which the call
+    ``env/uv/t/<random id>/`` (v0.9.0 P03-B; uv's temporary files and its Python download cache), which the call
     created a moment before and removes when it ends -- only that folder, only directly under ``t``, never through a
     link. ``test_uv_provisioning.py::test_an_operations_scratch_is_its_own_and_is_removed_alone`` pins it.
 

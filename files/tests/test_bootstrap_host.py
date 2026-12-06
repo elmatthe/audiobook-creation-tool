@@ -3,7 +3,7 @@ launcher's hand-off to them.
 
 A fresh Windows machine may have no Python at all, and ``bootstrap.py`` cannot run without one. Since v0.7.0 the app is
 portable: stage 0 never installs Python on the computer and never depends on one that happens to be installed. v0.8.2
-Phase 4: it provides the app's own pinned uv 0.13.10 (``files/runtime-data/uv/uv.exe``) and lets that uv install the
+Phase 4: it provides the app's own pinned uv 0.13.10 (``env/uv/uv.exe`` since v0.9.0 P03-B) and lets that uv install the
 pinned CPython 3.12.15 (python-build-standalone 20261009) from ACT's own verified copy of the archive, through ACT's own
 download metadata. Every download is checked against its exact size and SHA-256 before it is used, ``uv.exe`` against
 its own SHA-256, and the interpreter is proved by RUNNING it. When PowerShell itself cannot run, the launcher does the
@@ -23,7 +23,7 @@ import re
 import shutil
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import pytest
 
@@ -67,7 +67,12 @@ def test_uv_and_the_python_are_pinned_to_the_same_verified_files_as_the_app():
 
 
 def test_the_python_and_uv_live_only_inside_the_app_folder_and_nothing_is_installed_on_the_computer():
-    assert "$UvHome = Join-Path $Repo 'files\\runtime-data\\uv'" in TEXT
+    # v0.9.0 P03-B: the tools are in env\ (shared/env_paths.py; test_env_tooling.py holds every stage 0 to it).
+    assert "$UvHome = Join-Path $Repo 'env\\uv'" in TEXT
+    assert "$PyInstallDir = Join-Path $Repo 'env\\python'" in TEXT
+    assert "$CacheDir = Join-Path $Repo 'env\\cache\\uv'" in TEXT and "'UV_CACHE_DIR' = $CacheDir;" in TEXT
+    assert "$MirrorDir = Join-Path $Repo 'env\\cache\\mirror'" in TEXT
+    assert "runtime-data\\uv" not in TEXT and "runtime-data\\uvc" not in TEXT, "never an earlier version's place"
     assert "$Downloads = Join-Path $Repo 'files\\temp\\bootstrap'" in TEXT
     assert "$DownloadsJson = Join-Path $Repo 'scripts\\shared\\python-downloads.json'" in TEXT
     for text in (TEXT, CMD):
@@ -153,10 +158,11 @@ def test_the_launcher_hands_first_run_and_repair_to_stage_zero_and_falls_back_on
 def test_stage_zero_reports_the_interpreter_relative_to_the_app_folder_in_plain_ascii():
     """cmd.exe reads the answer in the console's code page; a relative ASCII path survives any folder name and the
     launcher runs it from the app's folder."""
-    relative = f"files\\runtime-data\\uv\\python\\{PINS.python_key}\\python.exe"
+    relative = f"env\\python\\{PINS.python_key}\\python.exe"  # v0.9.0 P03-B: uv_runner.managed_python, relative
+    assert relative == str(PureWindowsPath(uv_runner.managed_python("C:\\A", "win32")).relative_to("C:\\A"))
     write = TEXT[TEXT.index("function Write-Result"):TEXT.index("try {\n    $linked = Get-LinkedPart")]
-    assert '"files\\runtime-data\\uv\\python\\$PyKey\\python.exe"' in write and "ASCIIEncoding" in write
-    assert '>"%OUTFILE%" echo(files\\runtime-data\\uv\\python\\%PY_KEY%\\python.exe' in CMD
+    assert '"env\\python\\$PyKey\\python.exe"' in write and "ASCIIEncoding" in write
+    assert '>"%OUTFILE%" echo(env\\python\\%PY_KEY%\\python.exe' in CMD
     assert relative.isascii()
     assert 'cd /d "%~dp0"' in LAUNCH and LAUNCH.index('cd /d "%~dp0"') < LAUNCH.index('"%PYCMD%" "%BOOTSTRAP%"')
 
@@ -177,10 +183,13 @@ def test_stage_zero_ships_and_its_downloads_uv_and_the_python_never_do():
 
     shipped = {"scripts/shared/bootstrap_host.ps1", "scripts/shared/bootstrap_host_fallback.cmd",
                "scripts/shared/python-downloads.json"}
-    downloads = {"files/temp/bootstrap/uv-x86_64-pc-windows-msvc.zip", "files/runtime-data/uv/uv.exe",
-                 "files/runtime-data/uv/mirror/20261009/x.tar.gz",
-                 "files/runtime-data/uv/python/cpython-3.12.15-windows-x86_64-none/python.exe",
-                 "files/runtime-data/uvc/CACHEDIR.TAG", "files/runtime-data/python/python.exe"}
+    downloads = {"files/temp/bootstrap/uv-x86_64-pc-windows-msvc.zip", "env/uv/uv.exe",
+                 "env/cache/mirror/20261009/x.tar.gz",
+                 "env/python/cpython-3.12.15-windows-x86_64-none/python.exe",
+                 "env/cache/uv/CACHEDIR.TAG", "env/uv/t/0a1b2c3d/tmp/x", "env/uv/home/tools/x",
+                 # what earlier versions kept stays ignored too (v0.9.0 P03-B leaves it where it is)
+                 "files/runtime-data/uv/uv.exe", "files/runtime-data/uvc/CACHEDIR.TAG",
+                 "files/runtime-data/python/python.exe"}
     selection = release.select(REPO_ROOT, release.resolve_commit(REPO_ROOT), ["Windows"])
     names = {member.name for member in selection.members["Windows"]}
     assert shipped <= names and names.isdisjoint(downloads)
@@ -251,7 +260,7 @@ def test_a_tampered_uv_archive_is_rejected_before_anything_is_unpacked(tmp_path)
     assert result.returncode == 3 and not out.exists(), result.stdout + result.stderr
     assert "was rejected" in result.stdout and f"not {PINS.uv_size}" in result.stdout
     assert "Unpacking" not in result.stdout and "Installing Python" not in result.stdout
-    assert not (app / "files" / "runtime-data").exists()
+    assert not (app / "files" / "runtime-data").exists() and not (app / "env").exists()  # nothing is put in place
 
 
 def _powershell7_module_path() -> str:
@@ -276,13 +285,13 @@ def test_a_right_sized_archive_with_the_wrong_hash_is_rejected_by_its_sha256_und
     assert result.returncode == 3 and not out.exists(), result.stdout + result.stderr
     assert re.search(r"its SHA-256 is [0-9A-F]{64}, not the pinned", result.stdout), result.stdout
     assert "not recognized" not in result.stdout
-    assert not (app / "files" / "runtime-data").exists()
+    assert not (app / "files" / "runtime-data").exists() and not (app / "env").exists()  # nothing is put in place
 
 
 @windows_only
 def test_a_broken_copy_of_the_apps_python_is_not_used(tmp_path):
     app = stage_zero_copy(tmp_path)
-    broken = app / "files" / "runtime-data" / "uv" / "python" / PINS.python_key
+    broken = app / "env" / "python" / PINS.python_key
     broken.mkdir(parents=True)
     (broken / "python.exe").write_bytes(b"MZ not a python")
     (broken / "BUILD").write_text(uv_runner.PYTHON_BUILD, encoding="ascii")

@@ -585,7 +585,7 @@ def interpreter_candidates() -> list[Path]:
 
 #: The app's own base Python, placed by setup's stage 0 -- kept in step with ``bootstrap.APP_PYTHON``. It lies outside
 #: ``.venv`` and outside every cleanup target, so the coordinator may run on it. v0.8.2 Phase 4: the uv-managed
-#: interpreter (``files/runtime-data/uv/python/<versioned folder>``) on both platforms.
+#: interpreter (``env/python/<versioned folder>`` since v0.9.0 P03-B) on both platforms.
 APP_BASE_PYTHON_PARTS = tuple(_uv_runner.managed_python(Path("ROOT")).relative_to(Path("ROOT")).parts)
 
 

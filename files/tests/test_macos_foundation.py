@@ -434,7 +434,7 @@ def test_a_mac_builds_its_environment_only_on_the_apps_own_python(monkeypatch, t
     monkeypatch.setattr(bootstrap, "IS_WINDOWS", False)
     monkeypatch.setattr(bootstrap, "_is_app_python", lambda exe: False)
     monkeypatch.setattr(bootstrap, "_tcl_tk_ok", lambda argv: True)
-    monkeypatch.setattr(bootstrap, "APP_PYTHON", tmp_path / "files" / "runtime-data" / "uv" / "python" / "bin" / "python3.12")
+    monkeypatch.setattr(bootstrap, "APP_PYTHON", tmp_path / "env" / "python" / "bin" / "python3.12")
     started = []
     monkeypatch.setattr(bootstrap, "_interp_version_argv", lambda argv: started.append(argv) or (3, 12))
     assert bootstrap.find_suitable_python(_Log()) is None, "the running Python is not the app's own: never used"

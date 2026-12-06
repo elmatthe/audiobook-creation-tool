@@ -18,7 +18,8 @@ none can be steered by the computer's own configuration:
   ``.venv`` beside a manifest. Where those places are is ``shared.env_paths``' answer alone.
 * **Scratch.** :class:`Operation` gives each uv call its own temporary folder (``TEMP``/``TMPDIR`` and the Python
   download cache: a refused archive stays there and would block every later install, Phase 3A) and removes exactly that
-  folder afterwards.
+  folder afterwards. Before it creates anything it refuses a tooling folder (``env/python``, ``env/uv``, ``env/cache``
+  and theirs, v0.9.0 P03-B) reached through a link, so no uv call writes, runs or unpacks through one.
 
 Link mode (approved A4/D-8): Windows ``copy``, macOS ``clone``, never ``hardlink``. Bytecode is compiled at install.
 
@@ -133,7 +134,6 @@ def pins(platform: Optional[str] = None) -> PlatformPins:
 BASE_ENV_NAME = env_paths.BASE_ENV_NAME
 ENGINE_ENVS_NAME = env_paths.ENGINE_ENVS_NAME
 
-runtime_dir = env_paths.runtime_dir
 uv_home = env_paths.uv_home
 python_install_dir = env_paths.python_install_dir
 mirror_dir = env_paths.mirror_dir
@@ -335,11 +335,23 @@ OWNER_NAME = "owner.json"
 _SCRATCH_NAME = re.compile(r"[0-9a-f]{8}")
 
 
+def tooling_problem(root) -> str:
+    """Why uv may not use this copy's tooling folders, or ``""``: one of them (``env/python``, ``env/uv/t``,
+    ``env/uv/home``, ``env/cache/uv``, ``env/cache/mirror``) or a folder on the way to it is a link (v0.9.0 P03-B). Only
+    looked at, never created; a folder that is not there yet is fine."""
+    for folder in env_paths.tooling_folders(root):
+        linked = _unsafe(root, folder)
+        if linked is not None:
+            return f"{linked} is a link (one of this copy's own tool folders must never lead somewhere else)"
+    return ""
+
+
 class Operation:
-    """One uv call's own scratch folder: ``files/runtime-data/uv/t/<id>/`` holding ``tmp`` and ``pyc`` (the Python
-    download cache) and its owner record. Removed on exit, and only that folder; nothing else in ``t`` is touched. A
-    process killed mid-call leaves its folder (for an engine installed with ``--no-cache``, its partial downloads):
-    :func:`clear_stale_scratch` removes it once that process is provably gone."""
+    """One uv call's own scratch folder: ``env/uv/t/<id>/`` holding ``tmp`` and ``pyc`` (the Python download cache)
+    and its owner record. Removed on exit, and only that folder; nothing else in ``t`` is touched. A process killed
+    mid-call leaves its folder (for an engine installed with ``--no-cache``, its partial downloads):
+    :func:`clear_stale_scratch` removes it once that process is provably gone. Entering refuses (``TargetRefused``)
+    before anything is created when a tooling folder is reached through a link (:func:`tooling_problem`)."""
 
     def __init__(self, root) -> None:
         self.root = Path(root)
@@ -348,9 +360,12 @@ class Operation:
     def __enter__(self) -> "Operation":
         from shared import work_area  # its process identity (ctypes on Windows): only once an operation starts
 
+        problem = tooling_problem(self.root)
+        if problem:
+            raise TargetRefused(problem)
         parent = scratch_root(self.root)
         parent.mkdir(parents=True, exist_ok=True)
-        if _unsafe(self.root, parent) is not None:
+        if _unsafe(self.root, parent) is not None:  # appeared between the check and the folder's creation
             raise TargetRefused(f"{parent} is reached through a link")
         self.path.mkdir()
         (self.path / "tmp").mkdir()
@@ -563,10 +578,10 @@ def _names_a_project(argument: str) -> bool:
     return argument.partition("=")[0] in ("--project", "--directory")
 
 
-def _main(argv: Optional[Sequence[str]] = None) -> int:
+def _main(argv: Optional[Sequence[str]] = None, root=None) -> int:
     import argparse
 
-    root = Path(__file__).resolve().parents[2]
+    root = Path(__file__).resolve().parents[2] if root is None else Path(root)
     parser = argparse.ArgumentParser(description="Run uv for this copy of ACT, contained (developer use).")
     sub = parser.add_subparsers(dest="action", required=True)
     for name, text in (("lock", "re-lock uv.lock after editing pyproject.toml"),
@@ -590,6 +605,14 @@ def _main(argv: Optional[Sequence[str]] = None) -> int:
         if any(_names_a_project(argument) for argument in own):
             print("--project and --directory are chosen here, so that one project never feeds another's environment: "
                   "use --engine <key> before the -- for an engine's.")
+            return 2
+        # v0.9.0 P03-B: the environment it is aimed at is this copy's own place for that project, reached through no
+        # link, with its project's real files (the same rule as every application uv call). Whether this copy made
+        # the folder is not asked here: the passthrough is an explicit developer command.
+        try:
+            check_target(root, target, project=project)
+        except TargetRefused as exc:
+            print(f"Refused: {exc}.")
             return 2
     problem = uv_problem(root)
     if problem:

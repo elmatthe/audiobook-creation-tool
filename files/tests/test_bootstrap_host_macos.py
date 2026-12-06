@@ -1,8 +1,9 @@
 """Stage 0 on macOS (``scripts/shared/bootstrap_host_macos.sh``), run for real under bash 3.2.
 
 v0.8.x P1A introduced it; v0.8.2 Phase 4 made it provide the app's own pinned uv 0.13.10
-(``files/runtime-data/uv/uv``) and let that uv install the pinned CPython 3.12.15 (python-build-standalone 20261009) from
-ACT's own verified copy of the archive (``files/runtime-data/uv/mirror``), through ACT's own download metadata.
+(``env/uv/uv`` since v0.9.0 P03-B) and let that uv install the pinned CPython 3.12.15 (python-build-standalone 20261009)
+into ``env/python`` from ACT's own verified copy of the archive (``env/cache/mirror``, beside uv's package cache
+``env/cache/uv``), through ACT's own download metadata.
 
 The states held here, against fixture archives in scratch app folders: the healthy fast path, declined consent, a
 verified install, size and hash mismatches, every unsafe member of the uv archive, stale leftovers of a dead process,
@@ -83,13 +84,14 @@ class App:
     def __init__(self, root: Path):
         self.root = root
         self.script = root / "scripts" / "shared" / STAGE0.name
-        self.runtime = root / "files" / "runtime-data"
-        self.uv_home = self.runtime / "uv"
+        self.runtime = root / "files" / "runtime-data"  # the app's data; earlier versions' tools stay here, unused
+        self.env = root / "env"  # v0.9.0 P03-B: the tools
+        self.uv_home = self.env / "uv"
         self.uv = self.uv_home / "uv"
-        self.python_home = self.uv_home / "python" / PY_KEY
+        self.python_home = self.env / "python" / PY_KEY
         self.python = self.python_home / "bin" / "python3.12"
-        self.minor_link = self.uv_home / "python" / PINS.python_minor_key
-        self.mirror_archive = self.uv_home / "mirror" / uv_runner.PYTHON_BUILD / PINS.python_archive
+        self.minor_link = self.env / "python" / PINS.python_minor_key
+        self.mirror_archive = self.env / "cache" / "mirror" / uv_runner.PYTHON_BUILD / PINS.python_archive
         self.downloads = root / "files" / "temp" / "bootstrap"
         self.home = root.parent / "home"
         self.tmp = root.parent / "tmp"
@@ -278,7 +280,7 @@ def test_a_verified_uv_installs_the_pinned_python_from_the_kept_archive_containe
     assert Path(py_archive[1]).exists(), "an archive given with --archive-path is the caller's and is kept"
     calls = app.uv_calls()
     args = next(line for line in calls if line.startswith("ARGS"))
-    mirror = "file://" + str(app.uv_home / "mirror").replace(" ", "%20")
+    mirror = "file://" + str(app.env / "cache" / "mirror").replace(" ", "%20")
     assert args.startswith(f"ARGS python install {uv_runner.PYTHON_VERSION} --mirror {mirror} "
                            f"--python-downloads-json-url {app.root / 'scripts' / 'shared' / DOWNLOADS_JSON.name}")
     for flag in ("--no-bin", "--no-registry", "--no-config"):
@@ -287,8 +289,8 @@ def test_a_verified_uv_installs_the_pinned_python_from_the_kept_archive_containe
     env = {line[4:].split("=", 1)[0]: line[4:].split("=", 1)[1] for line in calls if line.startswith("ENV ")}
     assert env["UV_NO_CONFIG"] == "1" and env["UV_PYTHON_PREFERENCE"] == "only-managed"
     assert env["UV_PYTHON_DOWNLOADS"] == "manual" and env["UV_PYTHON_INSTALL_BIN"] == "0"
-    assert env["UV_PYTHON_INSTALL_DIR"] == str(app.uv_home / "python")
-    assert env["UV_CACHE_DIR"] == str(app.runtime / "uvc")
+    assert env["UV_PYTHON_INSTALL_DIR"] == str(app.env / "python")
+    assert env["UV_CACHE_DIR"] == str(app.env / "cache" / "uv"), "beside the mirror, never around it"
     assert env["UV_PYTHON_CACHE_DIR"].startswith(str(app.uv_home / "t" / "m")), "a scratch folder of its own"
     assert "UV_INDEX_URL" not in env and "PIP_INDEX_URL" not in env and "PYTHONPATH" not in env
     assert "VIRTUAL_ENV" not in env
