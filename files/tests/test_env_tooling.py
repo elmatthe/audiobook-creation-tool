@@ -516,6 +516,16 @@ def test_the_developer_passthrough_aims_at_the_copy_s_own_place_with_its_own_pro
     assert command[1:] == ["tree"] and env == {"UV_PROJECT": str(project), "UV_PROJECT_ENVIRONMENT": str(target)}
 
 
+@pytest.mark.parametrize("action", [["uv", "--engine", "{key}", "--", "tree"], ["check-lock", "--engine", "{key}"]])
+@pytest.mark.parametrize("key", ["nope", "base", "qwen3"])
+def test_the_developer_passthrough_names_an_unknown_engine_without_a_traceback(developer, copy, capsys, action, key):
+    # v0.9.0 P03-D: an unknown key, the base (no project of its own under env/projects) or a retired engine.
+    argv = [part.format(key=key) for part in action]
+    assert uv_runner._main(argv, root=copy) == 2
+    assert developer == []
+    assert f"--engine {key!r} is not an engine with its own project here" in capsys.readouterr().out
+
+
 def test_the_developer_passthrough_refuses_a_project_without_its_lock(developer, copy, capsys):
     (copy / "env" / "projects" / "kokoro" / "uv.lock").unlink()
     assert uv_runner._main(["uv", "--engine", "kokoro", "--", "tree"], root=copy) == 2

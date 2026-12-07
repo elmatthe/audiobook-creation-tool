@@ -597,7 +597,14 @@ def _main(argv: Optional[Sequence[str]] = None, root=None) -> int:
     if args.engine:
         from shared import engine_env as engines
 
-        project, target = engines.project_dir(root, args.engine), engines.env_dir(root, args.engine)
+        # v0.9.0 P03-D: an unknown key, or one without a project of its own (the base, a retired engine), is a message,
+        # not a traceback; nothing runs either way.
+        try:
+            project, target = engines.project_dir(root, args.engine), engines.env_dir(root, args.engine)
+        except (KeyError, ValueError):
+            print(f"--engine {args.engine!r} is not an engine with its own project here; "
+                  "leave it out for the base environment.")
+            return 2
     extra: list[str] = []
     if args.action == "uv":
         # Only the separator itself is dropped; a later "--" belongs to uv (e.g. `uv run -- cmd`).

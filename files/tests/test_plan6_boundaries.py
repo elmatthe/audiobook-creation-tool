@@ -2115,8 +2115,11 @@ def test_the_packager_walks_exactly_one_tree_and_it_is_not_files():
     """``scripts/`` is the one packaged tree; bundled references use a closed named allowlist.
 
     Revision 51: since v0.8.2 Phase 7 the packager reads the committed tree (``git ls-tree`` and ``cat-file``), never the
-    working tree, so nothing on disk is walked to find what to package: its one listing names the root files and
-    ``PACKAGED_TREE`` only."""
+    working tree, so nothing on disk is walked to find what to package: its one listing names the root files, the
+    engine projects' named manifests and locks (``ENGINE_PROJECT_FILES``, since v0.9.0 P03-A) and ``PACKAGED_TREE``.
+    ``scripts/`` stays the only tree; ``env/`` contributes only its six named permanent files, never a folder."""
+    from shared import release
+
     tree = release_tree()
     walked = {ast.unparse(node.func.value) for node in ast.walk(tree)
               if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
@@ -2124,7 +2127,12 @@ def test_the_packager_walks_exactly_one_tree_and_it_is_not_files():
     assert walked == set(), walked
     listed = [ast.unparse(node) for node in ast.walk(tree)
               if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "_tree_entries"]
-    assert listed == ["_tree_entries(repo_root, commit, [*named, PACKAGED_TREE])"], listed
+    assert listed == ["_tree_entries(repo_root, commit, [*named, *ENGINE_PROJECT_FILES, PACKAGED_TREE])"], listed
+    # The engine entries are named files, not trees: exactly each engine project's manifest and lock below env/projects.
+    assert release.ENGINE_PROJECT_FILES == ("env/projects/kokoro/pyproject.toml", "env/projects/kokoro/uv.lock",
+                                            "env/projects/omnivoice/pyproject.toml",
+                                            "env/projects/omnivoice/uv.lock"), release.ENGINE_PROJECT_FILES
+    assert release.BASE_PROJECT_FILES == ("env/pyproject.toml", "env/uv.lock"), release.BASE_PROJECT_FILES
 
     assigned = {}
     for node in tree.body:

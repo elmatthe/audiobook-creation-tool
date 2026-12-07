@@ -872,7 +872,8 @@ def test_packaged_macos_launcher_routes_bootstrap_exit_code(
     # used. Stage 0 has its own tests (test_bootstrap_host_macos.py); here it is a stand-in that reports it proved.
     # v0.8.2 Phase 4: the app's Python is uv's managed install, and stage 0 reports its path in --out-file.
     managed = "env/python/cpython-3.12.15-macos-aarch64-none/bin/python3.12"  # v0.9.0 P03-B
-    for relative in (".venv/bin/python", managed, "shim-bin/python3.12"):
+    # v0.9.0 P03-C: the launcher looks for the base environment at env/.venv (P03-D: this stand-in had stayed at the top).
+    for relative in ("env/.venv/bin/python", managed, "shim-bin/python3.12"):
         path = root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(shim, encoding="utf-8", newline="\n")
