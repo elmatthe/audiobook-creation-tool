@@ -93,6 +93,13 @@ publish, identity checks, first-run ordering, recovery of recorded folders only;
 `_discard_recorded`), `ACT.SETUP.LAUNCH` (the exact managed Python, cmd link checks, stage 0's link refusal) and
 `ACT.SETUP.MACOS-LAUNCH` (the `.command` never runs `.venv/bin/python`). 77 required test ids added, 4 renamed.
 
+**v0.9.0 P03-D Windows (2026-12-06):** no feature added or removed (269). The env/ layout was accepted natively on
+Windows and the long-path constants measured: the app's deepest file is 177 characters and native library 143 (the app
+folder limits are 82 without and 116 with Windows long paths); OmniVoice's 180/144 stands (79/115). In
+`ACT.SETUP.LONG-PATHS.ENABLE` the 15 boundary ids became 13 at the new boundaries and four welcome/limit ids were
+renamed. The developer passthrough (`shared/uv_runner.py`, a developer tool, not a feature) now refuses an unknown
+`--engine` with a message instead of a traceback (`test_env_tooling.py`). Developer commands now use `env\.venv`.
+
 **v0.9.0 P03-C (2026-12-06):** no feature added or removed (269). The generated environments moved into `env/`
 (`env/.venv`, `env/.venv-engines/<engine>` and the base repair's transaction folders), a path change only;
 `ACT.SETUP.DEPENDENCY-LOCK`, `ACT.SETUP.LAUNCH`, `ACT.SETUP.VENV-REPAIR`, `ACT.SETUP.ENGINE-LEASE` and

@@ -6,8 +6,40 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
-- **v0.9.0 P03-C (generated environments into `env/`) DONE — 2026-12-06, Claude Code on HOME-PC, branch `0.9.0`. STOP:
-  awaits independent review; P03-D does not start before it.** Recorded from the assignment: P03-B-R1 PASS / ACCEPTED
+- **v0.9.0 P03-D Windows (native acceptance and canonical environment transition) DONE — 2026-12-06, Claude Code on
+  HOME-PC, branch `0.9.0`. STOP: awaits independent review; native macOS acceptance follows separately; P04 not
+  authorized.** Recorded from the assignment: P03-C QUALIFIED PASS / ACCEPTED (with P03-A, P03-B QUALIFIED PASS and
+  P03-B-R1 PASS); accepted P03 progress 75%; overall 30%. Start `f0a55c2`; commits `7134719` (Step B), `f7b7eff` (depths,
+  developer interpreter), plus a documents commit. Plan §16.37 (outcome, full evidence), §16.38 (next); Decisions
+  2026-12-06 "v0.9.0 P03-D Windows".
+  - **Consent:** the owner approved one throwaway copy with everything (~7.8 GB), the canonical rebuild (~4.1 GB, models
+    reused) and later one OmniVoice repair re-download (3.7 GB). Copy at `dist\p3`, removed afterwards.
+  - **Native, fresh copy:** closed candidate (174 members; only the six `env/` manifests and locks); stage 0 asked first,
+    then `env/python` (archive SHA-256 and size match the pins), `env/uv`, relative `selected-python.txt`; Tk first-run
+    window (Kokoro checked, OmniVoice not); base, Kokoro and OmniVoice installed and proved, external records correct;
+    20 voices, Steffan default, six tools, Quit/relaunch clean, healthy `.bat` path CMD-only; Edge, Kokoro and OmniVoice
+    narrated real speech; Kokoro and OmniVoice narrated again with the network denied (0 attempts; Edge refused as the
+    control). **OmniVoice's torch `shm.dll` SAC block did not occur** on this fresh install (R3/P08-A stays open as a
+    risk, not observed).
+  - **Native repairs/refusals:** Kokoro (in place, from cache) and OmniVoice (rebuilt, 3.7 GB) each repaired alone; base
+    replacement, interruption recovery and failed replacement in the recorded order; moved record, missing record and an
+    unknown aside refused with nothing changed; unknown transaction folders untouched; an `env\python` junction refused
+    by the `.bat`; Clear Downloaded Data removed exactly `env\.venv`.
+  - **Depths measured** (two installs, identical): Kokoro 170/139, OmniVoice 173/140, base 124/124. Constants: base
+    177/143 (limits 82/116, were 83/119), OmniVoice 180/144 stands (79/115). README updated.
+  - **Canonical checkout rebuilt in `env/`** (base + dev profile, Kokoro, OmniVoice; 12.2 GB); app opens with the owner's
+    settings; developer commands now use `env\.venv\Scripts\python.exe` (GATE.md updated); nothing old moved, adopted or
+    deleted; VS Code's isort server still runs on the old `.venv`.
+  - **Verification:** real stage-0 Tk test ran (15 passed, 0 skipped); collection 15,921; inventory 0 problems; quick
+    gate `2026-12-06_222052_quick_85cc` FAIL only on doc-links (owner-deleted documents); focused gate
+    `2026-12-06_222118_focused_1c9b` PASS (868 passed). Full gate NOT RUN.
+  - **Performance:** canonical warm launch 1.07-1.20 s (baseline 1.10-1.13), GUI 28.7 MB private (28.8), Kokoro warm RTF
+    0.094 (0.094-0.095). Observation (pre-existing since v0.8.2): starting on the TTS tool imports numpy via nltk, +0.3 s
+    and about 520 MB private memory; a fresh install always starts there.
+  - **D-90-3:** exact inventory in §16.37 (31,627 MiB of candidates); **nothing deleted; owner decision pending.**
+  - **Next action:** STOP for review (plan §16.38). Native macOS obligations listed at the end of §16.37.
+- **v0.9.0 P03-C (generated environments into `env/`) DONE — 2026-12-06, Claude Code on HOME-PC, branch `0.9.0`.
+  Reviewed: QUALIFIED PASS / ACCEPTED (independent review, recorded by P03-D).** Recorded from the assignment: P03-B-R1 PASS / ACCEPTED
   (P03-B-F01 resolved); P03-B QUALIFIED PASS / ACCEPTED; P03-A accepted; accepted P03 progress 50%; overall accepted
   milestone progress 30%; the P03-B focused gate keeps its FAIL; native macOS acceptance owed at P03-D. Start `185c5e6`;
   one code-and-tests commit plus a documents commit. Plan §16.35 (outcome), §16.36 (next); Decisions 2026-12-06 "v0.9.0

@@ -4,8 +4,11 @@ Status: **P00, P01 and P02 accepted (P01 QUALIFIED PASS, its full gate stays a r
 with qualifications; P02-D QUALIFIED PASS / ACCEPTED and overall P02 QUALIFIED PASS / ACCEPTED, as recorded in the P03-A
 assignment, 2026-12-05). Overall accepted milestone progress: 30%. P03-A (central environment path authority and
 manifest relocation) done 2026-12-06 and accepted (16.29). P03-B (stage-0 tooling and launchers) done 2026-12-06 (16.31),
-reviewed FAIL / HOLD on one macOS stage-0 defect (P03-B-F01); P03-B-R1 corrected it 2026-12-06 and awaits independent
-review (16.33).** Next: P03-C, only after an independent review accepts P03-B (16.34).
+reviewed FAIL / HOLD on one macOS stage-0 defect (P03-B-F01); P03-B-R1 corrected it (16.33); P03-B QUALIFIED PASS /
+ACCEPTED, P03-B-R1 PASS / ACCEPTED. P03-C (environments into `env/`) done 2026-12-06 (16.35), QUALIFIED PASS / ACCEPTED.
+Accepted P03 progress 75%. P03-D Windows (native acceptance and the canonical checkout's rebuild in `env/`) done
+2026-12-06 (16.37), not yet reviewed; native macOS acceptance follows separately.** Next: STOP for independent review of
+P03-D Windows (16.38); P03 is not complete before native macOS acceptance; P04 is not authorized.
 
 | | |
 |---|---|
@@ -536,6 +539,10 @@ very folder. A moved or copied app folder is refused, not repaired. P03 carries 
    *P03-C (16.35): the environments' constants carry exactly the four characters of `env\` (base 176/140, OmniVoice
    180/144; folder limits 83/119 and 79/115), provisional: no fresh install exists at the new places, so P03-D measures and
    replaces them. README updated with a provisional note.*
+   *Answered by P03-D (16.37): measured on two real Windows installs at the `env/` places (a fresh extracted candidate and
+   the rebuilt canonical checkout, identical): Kokoro 170/139 (file/native), OmniVoice 173/140, base 124/124, managed
+   Python 146/76, models 142. Base constants 177/143 (folder limits 82/116), OmniVoice 180/144 (79/115) as measured plus
+   the historical +7/+4; README updated. macOS has no path-length rule.*
 4. **Stage-0 result file.** Windows writes a root-relative interpreter path, macOS an absolute one; both move to
    `env/python/…`. Keep `files/temp/bootstrap/selected-python.txt` (ignored scratch) unless P03 finds a reason to move it.
    *Answered by P03-B (16.31): kept there. Windows writes `env\python\cpython-3.12.15-windows-x86_64-none\python.exe`,
@@ -751,10 +758,13 @@ inventory, E this plan and the permanent documents.
 - **P03-C Environments**: `env/.venv`, `env/.venv-engines/{kokoro,omnivoice}`, `check_target`, repair transaction folders
   under `env/`, the macOS interpreter-chain check, long-path constants re-measured, per-component `.gitignore`.
   **Done 2026-12-06 (16.35): a path-authority change only, nothing moved on disk; the long-path constants are provisional
-  (+4) until P03-D measures; awaits review.**
+  (+4) until P03-D measures. Reviewed: QUALIFIED PASS / ACCEPTED (recorded by P03-D).**
 - **P03-D Acceptance**: fresh first run, independent installs and repairs, offline launch (section 9.3), Windows then
   HOME-MacOS. Owner consents to the download sizes; the extracted copy goes in one bounded ignored location and is removed
   afterwards. The canonical checkout is rebuilt in `env/`; old folders left for D-90-3.
+  **Windows part done 2026-12-06 (16.37): fresh install, all three engines, offline use, independent repairs, recovery and
+  refusals natively; depths measured; canonical rebuilt in `env/` and developer commands moved to `env/.venv`; awaits
+  review. Native macOS part not started (HOME-MacOS, separately).**
 
 ### P04 — Repository and package restructuring
 
@@ -905,7 +915,7 @@ baseline (`files/dev-work/v0.9.0-baseline/`) on the same machine and the same wo
 | R1 | Deleting Qwen3 modules breaks OmniVoice/Kokoro (shared code) | P01-B extraction first, with the split tests green before any deletion |
 | R2 | Import-root changes break workers that run under `-I` in engine environments, or bootstrap before the venv exists | P04-A contract proved first on a real Kokoro worker and a pre-venv bootstrap; string module names changed in the same commit as the moves |
 | R3 | OmniVoice cannot start under Windows Smart App Control (torch 2.8.0's unsigned `torch\lib\shm.dll`, WinError 4551, HOME-PC 2026-12-02) | P08-A bounded investigation. Lead: on the same machine and day Qwen3's torch 2.10.0+cu128 and Kokoro's torch 2.6.0 environments ran under SAC enforce, so a different torch build may pass SAC's reputation check. Any torch change needs OmniVoice compatibility evidence and a justified relock; never disable SAC or weaken security; if no trusted solution exists, keep and document the limitation |
-| R4 | Path depth grows by 4 characters under `env\` and breaks deep installs | Re-measure constants (P03-C); README limits updated; the long-path offer unchanged. *P03-C: constants raised by exactly 4 (provisional); a folder extracted twice into Downloads (86 characters) now needs long paths; P03-D measures a fresh install* |
+| R4 | Path depth grows by 4 characters under `env\` and breaks deep installs | Re-measure constants (P03-C); README limits updated; the long-path offer unchanged. *P03-C: constants raised by exactly 4 (provisional); a folder extracted twice into Downloads (86 characters) now needs long paths; P03-D measures a fresh install*. *P03-D: measured on two real installs (16.37); base 177/143 (folder limits 82/116), OmniVoice 180/144 (79/115)* |
 | R5 | The running owner app is disturbed by file moves | Running-application rule (section 3) |
 | R6 | Layout tests calibrated against the Qwen3 disclosure (ACT72-058) fail after removal | P01-E re-measures the TTS panel at 920x600 and 1024x800 on both themes; a UI that fits is the criterion, not the old numbers |
 | R7 | Mass import rewrite hides a behaviour change | Mechanical commits only, scripted, reviewed by diff statistics; tests unchanged in that commit except paths |
@@ -923,7 +933,7 @@ baseline (`files/dev-work/v0.9.0-baseline/`) on the same machine and the same wo
 |---|---|---|---|
 | D-90-1 | Native GUI journeys (`journeys/`, `adapters/`, `acceptance_runner.py`), the `m4b-scaling` scenario and their baselines: port to the new layout or retire? | Retire. Acceptance is agent-driven actual application use plus the retained pytest suite; archive `scaling/reference.json` digests for P08's representative Converter comparison. **P01-A (2026-12-02): not authorized for unrestricted retirement; all of it was preserved unchanged** (journeys, adapters, runner, large-workload coverage, `m4b-scaling` and its reference digests); separating their valuable assertions from orchestration waits for an owner decision | Before P04 (they are kept untouched until then) |
 | D-90-2 | Preferences & Data "Remove Earlier-Version Files…" exists only for migration. Remove the control with migration? | Remove (consistent with fresh install; a visible but retired-feature change). **APPROVED by the owner 2026-12-04, Option A:** the control and its exclusive implementation removed; existing local files untouched. Done in P02-A (16.11) | P02-A |
-| D-90-3 | The canonical checkout's old `.venv` (14 GB), `.venv-engines/{chatterbox,kokoro}` (4.1 GB), `files/runtime-data/uv`, `uvc` (2.2 GB) and Qwen3 models: delete after `env/` works? | Yes, after P03-D passes, listed with sizes, only with explicit approval | P03-D |
+| D-90-3 | The canonical checkout's old `.venv` (14 GB), `.venv-engines/{chatterbox,kokoro}` (4.1 GB), `files/runtime-data/uv`, `uvc` (2.2 GB) and Qwen3 models: delete after `env/` works? | Yes, after P03-D passes, listed with sizes, only with explicit approval. **P03-D Windows (16.37): exact inventory presented (31,627 MiB, about 33.2 GB, of candidates, VS Code's isort server still runs on the old `.venv`); nothing deleted; PENDING the owner's explicit decision** | P03-D (owner) |
 | D-90-4 | The owner's untracked `scripts/project-status.py`: where should it live when `scripts/` disappears? | `files/dev-tools/project-status.py` (left untracked unless the owner says otherwise) | P04-E |
 | D-90-5 | Amend `AGENTS.md` §10 ("…install, repair and migration mechanisms and its offline repair cache") to the v0.9.0 policy | Approve a one-line amendment. **Recorded 2026-12-04 (P02-A) and scheduled for P02-D. PENDING after P02-D:** submitting that assignment was not approval, so `AGENTS.md` is unchanged. Proposed sentence (P02-D assignment): "Use the application's own supported installation and current-version repair mechanisms, preserve useful package and model caches, and obtain the required consent before downloads or other resource-changing operations." | Owner |
 | D-90-6 | `test_r3_privacy.py::test_r3_a_sealed_historical_run_still_reads_back_and_its_own_identity_is_current` reads a sealed v0.8.2 run folder that no longer exists, so it skips; on Windows no rule excuses that skip and a full gate fails on it. Retire the test, or keep it failing the gate? | Retire that one test: it checks the integrity of historical evidence only, and the reading and identity mechanisms keep synthetic tests. Never recreate the folder. Opened by P02-D; nothing retired | Owner, before the next full gate |
@@ -2630,7 +2640,202 @@ folders left for D-90-3); the depth constants and README re-measured; native mac
 check on `env/.venv/bin`, stage 0); the stale packager pin above, for the planner; plus every item carried by 16.31 and
 16.33.
 
-### 16.36 Next action — STOP for review
+### 16.36 Next action — STOP for review (reviewed: P03-C QUALIFIED PASS / ACCEPTED; P03-D Windows assigned and done, 16.37)
 
 STOP for the planning/review agent's independent review of P03-C. P03-C is not self-accepted; accepted P03 progress stays
 50%. P03-D is not started.
+
+### 16.37 P03-D Windows outcome — native acceptance and canonical environment transition (DONE 2026-12-06, HOME-PC, Claude Code)
+
+Recorded from the P03-D assignment (2026-12-06): the independent review accepted **P03-A QUALIFIED PASS**, **P03-B QUALIFIED
+PASS**, **P03-B-R1 PASS** and **P03-C QUALIFIED PASS / ACCEPTED**; accepted P03 progress **75%**; overall accepted milestone
+progress **30%**; the reviewer verified the remote HEAD, both P03-C commits, 85 changed files, path authority, ownership and
+transactions, the lease anchor, cleanup protections, session guards, documents and protected refs; local execution counts and
+resource claims stay agent-reported. P03-D Windows authorized; native macOS follows separately; P04 not authorized.
+
+Start `f0a55c2`. Commits: `7134719` (Step B: two stale packaging pins, the `--engine` message), `f7b7eff` (measured depth
+constants, developer commands on `env/.venv`), plus a documents commit. Evidence kinds are marked: **native** (real
+application, real installs, real downloads on HOME-PC, Windows 11 Pro 26300, RTX 5070, SAC enforcing, long paths on),
+**test** (pytest/gate), **inspection**, **reused**.
+
+**Consent and storage (Step A).** Free 260 GB at the start; root 102 characters; long paths on (no consent needed). Sizes
+read from the locks: uv + Python 62 MB, base 54 MB, Kokoro 352 MB + model 327 MB + spaCy 13 MB, OmniVoice 3,663 MB + model
+3,267 MB. On Windows uv copies its cache into each environment (`link_mode="copy"`). The owner approved (2026-12-06):
+everything in one throwaway copy (about 7.8 GB), then the canonical rebuild with base, dev, Kokoro and OmniVoice (about
+4.1 GB, models reused); asked again before a real OmniVoice repair, the owner approved its 3.7 GB re-download. No other
+download happened. The copy was removed before the canonical rebuild, so two complete installs never coexisted.
+
+**Step B (committed `7134719`).** `test_plan6_boundaries.py::test_the_packager_walks_exactly_one_tree_and_it_is_not_files`
+pins the real listing `[*named, *ENGINE_PROJECT_FILES, PACKAGED_TREE]` and the six exact `env/` files (production
+unchanged). A second stale stand-in was found by running the packaging tests: `test_release_packaging.py::
+test_packaged_macos_launcher_routes_bootstrap_exit_code` (2 cases) still put the base at the top-level `.venv`; it now
+uses `env/.venv` (the `.command` has since P03-C). `uv_runner` passthrough: an unknown, base or retired `--engine` key
+prints a sentence and exits 2 (6 new cases; nothing ran before either). The `env/python` session guard (added in P03-C)
+was exercised for real on the new interpreter: every run below ended without a guard failure.
+
+**Fresh install (Steps C and D, native, from a candidate pair built by `release.py build` from `7134719` into a scratch
+dist, extracted at `dist\p3`, 110 characters).** Candidate: 174 members per ZIP; `env/` contributes exactly the six
+manifests and locks, git-blob-identical to the commit; six OmniVoice reference WAVs; no environment, cache, model,
+setting, test or agent file. ShellExecute of the `.bat`: the stage-0 PowerShell dialog asked before downloading uv 0.13.10
+(about 16 MB) and Python 3.12.15 (about 46 MB) -- nothing was downloaded while it was open; after Yes, stage 0 finished in
+about 13 s and `files\temp\bootstrap\selected-python.txt` holds `env\python\cpython-3.12.15-windows-x86_64-none\python.exe`
+(relative). Layout created: `env/python` (with uv's minor-version junction), `env/uv/uv.exe`, `env/cache/uv`,
+`env/cache/mirror/20261009/<archive>`. The archive kept in the mirror matches the pinned SHA-256 and size (46,352,482
+bytes, checked again in the canonical checkout) and `uv.exe` the pinned program digest. The first-run window (Tk) showed
+Kokoro checked and OmniVoice unchecked; Begin Setup: long paths "checked in a new process and working"; base `env/.venv`
+built in about 17 s (35 resolved); the external record `files/runtime-data/base-environment.json` names root `<app>\env`,
+name `.venv`, directory and interpreter identities. Review screen before any download (Kokoro 677.9 MB); Kokoro installed
+and proved offline in about 2 minutes; record `files/runtime-data/kokoro/environment.json` names `env/.venv-engines/kokoro`.
+The app opened (TTS panel; 20 voices: 5 Edge, 9 Kokoro, 6 OmniVoice, scrolled natively; Steffan the default); window
+messages answered in under 0.3 ms; Quit left no process and no console; relaunch through the healthy fast path started no
+PowerShell. All six tools opened. Narration through the real panel and file dialog, synthetic text, scratch output folder
+set through the copy's own `config` before launch:
+- Edge (Steffan): 22.60 s MP3, decodes fully, mean -19.7 dB, 2.4 s of pauses over 0.6 s.
+- Kokoro (Heart): 20.94 s, decodes fully, mean -26.0 dB; 0 non-loopback TCP connections by the copy's processes during it.
+- OmniVoice: installed through Install & Continue (review: 6.9 GB, licences shown; 88 packages, "no package files are kept
+  afterwards"; about 11.8 minutes); **"Installed and checked"** including the production proof that starts it on the GPU
+  and loads its model offline -- the torch `shm.dll` Smart App Control block (R3, P08-A) did **not** occur here; Male 2
+  narrated 22.91 s (mean -19.3 dB) in about 13 s.
+- Unknown and retired voices: refused by the production registry run in the copy's installed environment (inspection-level
+  execution, not a GUI route; v0.9.0 persists no voice choice): Qwen3 named as removed in v0.9.0, unknown engines and voice
+  ids refused, nothing started.
+
+**Offline (native, partial denial).** The copy's own managed Python got an audit hook (disposable copy only) that refuses
+and logs every non-loopback connect or lookup, and the `.bat` ran with HTTP(S)_PROXY on a refusing loopback port. Healthy
+launch to the window 2.08 s with 0 network attempts; Kokoro (20.94 s) and OmniVoice (Female 2, 23.92 s) narrated with 0
+attempts; control: Edge was refused (3 lookups of `speech.platform.bing.com` logged) and the app said so and offered Retry
+Failed. In-process and proxy denial, not an OS firewall.
+
+**Repair, recovery and refusals (Step E, native, disposable copy; identities read with the app's
+`env_ownership.directory_identity`).**
+- Kokoro: one engine file removed; the run failed with "the Kokoro voice engine's environment may be damaged ... start it
+  again with Setup_and_Run"; the next start repaired it in place from the copy's package cache (no download), proved it,
+  and Kokoro narrated again. Base and OmniVoice identities, receipts and records unchanged.
+- OmniVoice (owner-approved 3.7 GB): one engine file removed; the run failed naming the missing module; Install & Continue
+  offered "Repair - download 3.7 GB" (model kept); the engine folder was replaced (new identity and record), checked, and
+  narrated byte-identical audio to the earlier run (SHA-256 `858c2dfa...`). Base and Kokoro unchanged.
+- Base (Preferences > Repair App Environment, then the `.bat`): consent asked first; order logged by the audit hook:
+  pending `replace` recorded -> `env\.venv` -> `env\.venv.replaced` -> `env\.venv.candidate-<token>` reserved, recorded,
+  published -> discard recorded -> `.venv.discarded` -> deleted -> record cleared; 0 network attempts; `env\.venv-engines`,
+  Kokoro and OmniVoice untouched (identities, receipts, records).
+- Interrupted replacement: the `.bat`'s own process tree killed mid-sync (18 site-packages entries): record pending
+  `replace` with both identities, `.venv.replaced` whole, no copy process or console left. Next start: the recorded
+  candidate deleted, the previous environment renamed back, record cleared ("Restored the previous environment; nothing
+  was lost"); the scheduled repair then asked to download, answered No; the app opened with limits and said why.
+- Failed replacement: numpy's cache entries hidden and the network denied; uv's fetch refused; candidate deleted while
+  recorded, previous identity back, record names it, app opened with limits, repair retried on the next start (it then
+  succeeded with the cache restored).
+- Refused, nothing changed or deleted (0 filesystem events logged): the base record pointing at a moved copy ("This copy
+  of the app's folder was moved, copied or renamed ..."); the base record absent ("not the one this copy of the app made");
+  a repair while an unrecorded `env\.venv.replaced` stood in its way (kept). A healthy launch beside unknown
+  `.venv.candidate-0badf00d`, `.venv.replaced`, `.venv.discarded` and `.venv-engines\kokoro.candidate-12345678` left all
+  four untouched (sentinel hashes). `env\python` made a junction: the `.bat` refused with its link message and exit 1,
+  nothing started.
+- Clear Downloaded Data (environment item): after the app exited only `env\.venv` was removed (187.3 MB); the six
+  manifests and locks (hashes), `env\python`, `env\uv`, `env\cache` and both engine environments (file counts, identities)
+  unchanged; the next start ran first-run setup, rebuilt the base, and found Kokoro "already installed and working - nothing
+  to download".
+Not run natively: a foreign environment at an engine's own place, an `env` junction as a whole (P03-C ran it natively on
+copies), a killed engine install.
+
+**Windows path depth (Step F, native measurement, two installs, identical; `files/dev-work/p03d/tools/depth.py`, the
+app's own UTF-16 count, below the app folder with the separator).** Base `env\.venv` 124/124 (file/native, OpenBLAS; user and
+dev profile), Kokoro 170/139 (a transformers `.pyc` / OpenBLAS), OmniVoice 173/140 (a transformers `.pyc` / a scikit-learn
+extension), managed Python 146/76 (a pip `.pyc` it never imports), models 142, `env\cache\uv` 159/137 (only uv touches it,
+outside the budget as before); base repair folders 133 and 135; engine candidates are renamed into place while empty.
+Constants (`f7b7eff`): base `DEEPEST_FILE_CHARS` 177 and `DEEPEST_NATIVE_LIBRARY_CHARS` 143 (Kokoro 170 + 7, 139 + 4, the
+margins the limits have always carried; the provisional 140 would have left a native margin of 1), folder limits 82/116
+(were 83/119); OmniVoice 180/144 stand as measured (173 + 7, 140 + 4; limits 79/115). The long-path offer and its
+fresh-process proof are unchanged. README's development note and table, tests and coverage ids follow (one P03-C coverage
+id named `[119-...]` twice; the block now matches the collection). A folder extracted twice into Downloads (86) needs long
+paths; the canonical checkout (102) is within 116 and 115.
+
+**Canonical checkout (Step G, native).** Same supported route: the root `.bat` (no `env\.venv`) -> stage-0 consent ->
+`env/python`, `env/uv` -> first-run window with OmniVoice ticked as well (so nothing narrated into the owner's output
+folder) -> base built (about 20 s; dev profile from the owner's explicit 2026-12-02 choice: pytest 9.1.1) -> review 4.0 GB
+(Kokoro engine 333.2 MB, spaCy 0 bytes, OmniVoice 3.7 GB; models reused from `files/runtime-data`) -> both installed and
+checked in about 8 minutes -> the app opened on the owner's last tool (M4B Metadata) in the owner's theme, settings kept ->
+Quit clean. `env\.venv\pyvenv.cfg` home is `env\python\cpython-3.12.15-windows-x86_64-none` (BUILD 20261009, exact
+`sys.version`); `uv lock --check --offline` passes on all three projects; `uv sync --locked --offline --dry-run`: base (with
+`dev`) and OmniVoice "Would make no changes", Kokoro differs only by the spaCy model installed from the kept wheel by design.
+Nothing old was moved, copied, adopted or reused: the top-level `.venv`, `.venv-engines`, `files/runtime-data/uv`, `uvc`,
+`python`, `python-packages` and models are as they were (VS Code's isort server still runs on the old `.venv`). The
+CMD stage-0 fallback ran for real against the installed tooling (accepted in 191 ms, the same relative result; its download
+path was proved natively in P03-B, reused). `env` now holds 12.2 GB.
+
+**Developer transition.** Developer verification runs on `env\.venv\Scripts\python.exe`. `GATE.md`, `verify.py`'s usage,
+the scaling README and three macOS dev tools name it. Consumers inspected: the gate uses `sys.executable` (no hidden
+fallback); `conftest.py`'s top-level `.venv`/`.venv-engines` entries are deliberate protections of earlier folders (kept);
+remaining test mentions are docstrings or negative assertions; `test_kokoro_voices.py`'s usage line is a historical
+one-shot harness (left); production comments naming `.venv/bin` describe the environment's own layout.
+
+**Verification (test, on `env/.venv`).** Packaging and boundaries before the switch (old interpreter): 479 passed and the
+2 stale macOS-launcher cases failed, then passed once corrected;
+depth/packaging set 501 passed, 1 skipped; `test_tk_proof.py` 15 passed, 0 skipped -- **the real stage-0 Tk regression ran**
+on this checkout's own `env` tooling; two focused batches 591 passed / 6 skipped and 634 passed / 1 skipped (symlink
+privilege, pre-existing); collection **15,921** (15,917 + 6 - 2); `inventory.py check` 0 problems, 269 features. Gates on
+`f7b7eff`: quick `2026-12-06_222052_quick_85cc` **FAIL** only on `doc-links` (the owner's deleted plan and release-history
+documents; `deps` now PASS: all three locks offline); focused `2026-12-06_222118_focused_1c9b` **PASS** (10 modules, 868
+passed, 1 skip within policy). Not run: the full gate (not assigned); `test_root_lifetime.py` (full-gate admission only);
+the whole tree; native journeys. Historical gate verdicts unchanged. Carried: num2words developer oracle (no authorized
+dependency route; nothing installed or relocked); D-90-6 and the missing sealed-evidence test (nothing fabricated).
+
+**Performance (native, same machine; method of the P01-B harness, adapted only to the `env/` paths and to count only this
+root's windows; `files/dev-work/p03d/bench/`).** Canonical on `env/` (3 rounds, background CPU 9-20%): warm launch to the
+window 1.196 / 1.073 / 1.099 s (P01-B 1.10-1.13), GUI idle 44.6 MB working set / 28.7 MB private (45-47 / 28.8), Kokoro warm
+RTF 0.094 (A/B 0.094-0.095), cold file 26.2-27.6 s (P01-B 23.7-26.2 across sessions; the fresh copy 25.3-26.7 an hour
+earlier: within the documented session drift, not investigated further), worker 3.47 GB; Edge RTF 0.021-0.17 (the online
+service, as before). The fresh copy first showed 1.45 s and 548 MB private: an A/B in that copy (2 x 2 rounds) traced it to
+the start tool, not to `env/` -- starting on the MP3 tool gives 1.09-1.14 s and 29 MB, starting on TTS 1.40-1.50 s and
+548 MB, because the TTS panel imports `epub2tts_edge` -> `nltk` -> numpy, whose OpenBLAS commits a buffer per thread. That
+import chain is unchanged since v0.8.2 (a fresh install always starts on TTS): a pre-existing product observation for the
+planner, not a P03 regression. `.bat` ShellExecute to window in the copy: 1.516 s (MP3 start, median of 7) and 1.806 s (TTS
+start, median of 5) against P02-B-R2's 1,874 / 1,814 ms (another copy and day: indicative only; the 60 ms qualification is
+not reproduced here). MP3 responsiveness campaigns not repeated (code paths unchanged).
+
+**D-90-3 inventory (Step I; nothing deleted).** Sizes in MiB (`du`), 2026-12-06 after the canonical rebuild:
+
+| Path | MiB | Belongs to | Evidence | In use now | New install needs it | If deleted | Assessment |
+|---|---|---|---|---|---|---|---|
+| `.venv` (base part about 208) | 13,605 | v0.8.1-v0.8.2 dev base (uv 0.13.10, dev profile, home `files\runtime-data\uv\python`) | receipt `.act-environment.json` | **yes: VS Code's isort server** (`.venv\Scripts\python.exe`) | no | isort in VS Code stops until its interpreter is set to `env\.venv` | safe after switching VS Code |
+| `.venv\engines\omnivoice` (inside `.venv`) | 8,066 | v0.8.1 nested OmniVoice (home `files\runtime-data\python`) | pyvenv.cfg; no receipt | no | no | none for the app | safe (with `.venv`) |
+| `.venv\engines\qwen3` (inside `.venv`) | 5,331 | retired Qwen3 engine | pyvenv.cfg | no | no | none | safe (with `.venv`) |
+| `.venv-engines\kokoro` | 1,952 | v0.8.2 Kokoro (uv 0.13.10) | receipt (engine kokoro) | no | no | none | safe |
+| `.venv-engines\chatterbox` | 2,153 | retired Chatterbox Turbo | receipt (engine chatterbox) | no | no | none | safe |
+| `files\runtime-data\uv` (uv.exe 31, python 153, mirror 44) | 229 | v0.8.2-P03-A managed tooling | the old `.venv`'s pyvenv home | **yes: VS Code's isort server** (its interpreter) | no (`env\uv`, `env\python`) | the old `.venv` stops working | safe together with `.venv` |
+| `files\runtime-data\uvc` | 2,191 | v0.8.2 uv package cache | uv cache layout | no | no (`env\cache\uv`) | none (no automatic migration) | safe |
+| `files\runtime-data\python` | 154 | v0.7-v0.8.1 legacy interpreter | base of the nested engines above | no | no | the nested engines stop working | safe with `.venv` |
+| `files\runtime-data\python-packages` | 505 | v0.7-era pip wheel store (torch 2.6, chatterbox ...) | no source reference left | no | no | none | safe |
+| `files\runtime-data\models\qwen3-tts` | 7,990 | retired Qwen3 models | folder name | no | no | none | safe |
+| `models\huggingface\hub\models--ResembleAI--chatterbox-turbo` + its `models\verified` record | 2,849 | retired Chatterbox Turbo model | verified record | no | no | none | safe |
+| `files\runtime-data\qwen3`, `files\runtime-data\chatterbox` | under 1 | retired engines' locks and state | names | no | no | none | safe |
+| `files\runtime-data\omnivoice\engine-receipt.json`, `failures.jsonl`, `last-failure.txt` | under 1 | v0.8.1 OmniVoice receipt and failure history | dates (Nov 18-22) | no | no | diagnostic history lost | uncertain (owner's history) |
+
+Total of the rows above: 31,627 MiB (about 33.2 GB). **Protected, not candidates:** `env\` (12.2 GB, the new install),
+`files\runtime-data\models\huggingface\hub\models--hexgrad--Kokoro-82M`, `models\spacy`, `models\verified\hexgrad...`,
+`files\runtime-data\omnivoice\models` (3.1 GB; current models the new install uses), settings, logs, locks,
+`optional-setup`, `nltk_data`, the new records, `files\run-temp\`, the owner's outputs and the MP3 reference dataset.
+Outside the repository: `%LOCALAPPDATA%\pip` exists (not ACT's; not inspected); no `%LOCALAPPDATA%\uv`. D-90-3 needs the
+owner's explicit decision; successful installation is not authorization.
+
+**Owner resources and scratch.** The owner's v0.8.2 app (separate folder) and its processes were never stopped, inspected
+beyond its process path, or touched; its OmniVoice guard was not touched (before each OmniVoice run the GPU showed no other
+load: about 1.3 GB used, 0-2%; commit headroom 10-11.6 GB, above the 8 GB floor). Untouched: the `.gitignore` hunk, deleted plans and release-history files, `files/plans/archived-plans/`,
+the HOME-PC cleanup note, `files/run-temp/`, `scripts/project-status.py`, all historical environments, tooling, caches and
+models, owner outputs and the reference dataset. `AGENTS.md`, the six manifests and locks and every pin unchanged.
+Removed after use (owned): `dist\p3` (15.4 GB) and `dist\p3z` (candidate build); `dist\` is back to its earlier contents.
+Kept, ignored: `files/dev-work/p03d/` (2.1 MB: tools, screenshots, depth JSON, bench results, the copy's logs and records,
+narration hashes). Owner-visible side effects: the app's own settings/log writes of normal canonical launches; the Windows file
+dialog used to add the synthetic inputs may have recorded their folder in `HKCU\...\ComDlg32` (not checked, not cleared).
+
+**Remaining for native macOS (HOME-MacOS, separately).** Stage 0 and the `.command` at the `env/` places with consent;
+fresh install from an extracted candidate; Kokoro and OmniVoice (mps/cpu) install and narration; independent repairs,
+interrupted-repair recovery and refusals; the optional-setup interpreter chain on `env/.venv/bin`; offline launch; the
+canonical Mac checkout's rebuild in `env/` and its own D-90-3-style inventory (on the Mac, by the Mac agent); the carried
+P02-B-R2 record-folder test and darwin skip rule; the P03-B-R1 bash regression tests natively.
+
+### 16.38 Next action — STOP for review
+
+STOP for the planning/review agent's independent review of P03-D Windows. Not self-accepted: accepted P03 progress stays
+75%, overall 30%. P03 is not complete before native macOS acceptance; P04 is not authorized. Owner decisions open: D-90-3
+(inventory above), D-90-1, D-90-5, D-90-6; the num2words oracle route; the TTS-start numpy observation (planner).

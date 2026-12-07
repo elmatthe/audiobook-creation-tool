@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-06 — v0.9.0 P03-D Windows native acceptance: the Windows depth constants are measured on real `env/` installs (app 177/143, so app-folder limits 82/116; OmniVoice 180/144 stands, 79/115) and supersede P03-C's provisional ones; the canonical HOME-PC checkout runs on `env/.venv` (rebuilt with consent; developer commands and GATE.md use it); earlier environments and resources stay untouched until the owner decides D-90-3; the developer passthrough refuses an unknown `--engine` with a message.
 - 2026-12-06 — v0.9.0 P03-C generated environments in `env/`: `env/.venv`, `env/.venv-engines/<engine>` and the base repair's transaction folders, named by `env_paths.py` alone; a path change, not a migration (earlier top-level places are never targets, recovered or cleaned); records keep their form, a pre-P03-C one reads as a moved installation's; the lease and link checks stay at the app folder; Clear Downloaded Data removes exactly `env/.venv`; depth constants +4, provisional until P03-D (supersedes the top-level `.venv`/`.venv-engines` places).
 - 2026-12-06 — v0.9.0 P03-B managed tooling in `env/`: the pinned uv `env/uv` (scratch `t`, confined `home`), the managed CPython `env/python`, uv's package cache `env/cache/uv` and the verified interpreter archive `env/cache/mirror` beside it, never inside it; stage 0 and both launchers refuse a link at each before anything is written or run; the developer passthrough checks its target (supersedes the `files/runtime-data/uv`, `uvc` places, including the Windows launcher path in the P02-B-R2 entry). Reviewed FAIL / HOLD on a macOS export defect, corrected by P03-B-R1 (decision unchanged); accepted: P03-B QUALIFIED PASS, P03-B-R1 PASS (recorded by P03-C).
 - 2026-12-06 — v0.9.0 P03-A environment path authority: `scripts/shared/env_paths.py` (standard library only) is the one place that names the dependency projects (`env/`, `env/projects/<engine>/`), the generated environments and the managed tooling; the six manifests and locks moved byte for byte; every uv call names its project and its environment, and an environment is accepted only with its own project (supersedes the root `pyproject.toml`/`uv.lock` and `scripts/tts/engines/<engine>/` places).
@@ -146,6 +147,34 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-06 — v0.9.0 P03-D Windows native acceptance and canonical environment transition: depth constants measured, the canonical checkout on `env/.venv`, nothing historical deleted
+
+**Decision (scope owner-authorized in the P03-D assignment; consent given in this session for one throwaway copy, the
+canonical rebuild and one OmniVoice repair re-download; implementation by Claude Code).** (1) The Windows depth constants
+are measured on two real installs with all three engines (a fresh extracted copy and the rebuilt canonical checkout,
+identical relative depths): the deepest file is Kokoro's at 170 characters and the deepest native library Kokoro's at 139,
+so the application constants become 177/143 (margins +7 and +4), and the app-folder limits 82 without and 116 with Windows
+long paths (P03-C's provisional 176/140, limits 83/119, are superseded). OmniVoice's deepest are 173/140, so its 180/144
+(limits 79/115) stand, now measured. (2) The canonical HOME-PC checkout is rebuilt at the `env/` places (base with the
+developer profile, Kokoro, OmniVoice; models reused) and developer commands, GATE.md and the verification gate use
+`env\.venv\Scripts\python.exe`. Nothing earlier is moved, adopted, repaired or deleted: the top-level `.venv`,
+`.venv-engines`, `files/runtime-data/uv`, `uvc`, `python` and the other historical resources stay exactly as they were,
+inventoried for D-90-3 (plan §16.37), which needs the owner's separate explicit decision. (3) The developer `uv`
+passthrough refuses an `--engine` that has no project of its own with one sentence and exit code 2, never a traceback.
+(4) Two stale packaging pins (`test_plan6_boundaries.py`, a macOS launcher stand-in in `test_release_packaging.py`) are
+corrected to the `env/` places; production packaging is unchanged.
+
+**Why.** P03-C's constants were the earlier measurement plus `env\`, not a measurement; the plan requires the real deepest
+paths before the limits are relied on. Moving developer work onto `env/.venv` is what makes the canonical checkout an
+example of the layout it ships, while D-90-3 keeps deletion an owner decision.
+
+**Consequences.** A copy extracted twice into Downloads needs Windows long paths, which the first-run window offers.
+VS Code's isort server still starts from the old `.venv` until its interpreter setting changes (owner-local, not
+changed). Starting on the TTS tool imports numpy through nltk (+0.3 s, about 520 MB private memory); this is unchanged
+since v0.8.2 and recorded, not fixed. Native macOS acceptance follows separately. The P03-C entry below is now accepted
+(QUALIFIED PASS / ACCEPTED), recorded here because entries are append-only. Outcome: plan §16.37. Signed: Claude Code
+(agent-run, not independently reviewed).
 
 ## 2026-12-06 — v0.9.0 P03-C generated environments in `env/`: the base and engine environments and the base repair's transaction folders move into `env/` by path authority alone; earlier places are never used; depth constants provisional
 
