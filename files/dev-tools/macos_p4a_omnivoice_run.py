@@ -1,7 +1,7 @@
 """macos_p4a_omnivoice_run.py -- ACT v0.8.x macOS P4A: build the disposable OmniVoice environment and run stages S0-S4.
 
 Developer only: never shipped, never imported by the application, no product code changed. Run it with the app's own
-interpreter (it uses ACT's production text path): ``.venv/bin/python -I files/dev-tools/macos_p4a_omnivoice_run.py <cmd>``.
+interpreter (it uses ACT's production text path): ``env/.venv/bin/python -I files/dev-tools/macos_p4a_omnivoice_run.py <cmd>``.
 
 * ``verify-files``  re-hash every acquired file against the consented manifest (per-file receipt).
 * ``create-env``    ``files/dev-work/omnivoice-feasibility/venv`` from the app-owned CPython 3.12 (``files/runtime-data/

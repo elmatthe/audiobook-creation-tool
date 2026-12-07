@@ -21,7 +21,7 @@ exactly what the P4A experiment would use, and nothing is acquired without the o
 
 Everything it writes stays under ``files/dev-work/omnivoice-feasibility/`` (ignored, disposable) except ``derive``'s
 manifest, which is reviewable data beside this tool. Run it with the app's interpreter:
-``.venv/bin/python -I files/dev-tools/macos_p4a_omnivoice.py <command>``.
+``env/.venv/bin/python -I files/dev-tools/macos_p4a_omnivoice.py <command>``.
 """
 
 from __future__ import annotations

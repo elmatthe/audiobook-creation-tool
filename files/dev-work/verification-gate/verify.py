@@ -3,7 +3,7 @@
 
 Run it with the project environment's interpreter, from any directory:
 
-    .venv\\Scripts\\python.exe files/dev-work/verification-gate/verify.py --mode focused --test files/tests/test_cancel_semantics.py [--test <node id>]
+    env\\.venv\\Scripts\\python.exe files/dev-work/verification-gate/verify.py --mode focused --test files/tests/test_cancel_semantics.py [--test <node id>]
     ... --mode <any mode> ... --plan                 resolve and print the execution plan; nothing runs, nothing is written
     ... --mode quick | --mode changed [--base REV] | --mode regression --component ID | --mode focused --feature ID
     ... --mode qualification --scenario NAME | --mode qualification --journey ID [--journey ...] | --mode full

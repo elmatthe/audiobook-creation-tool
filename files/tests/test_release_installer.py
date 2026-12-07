@@ -324,9 +324,9 @@ def test_the_install_folder_depth_limit_follows_windows_long_path_support(monkey
     assert bootstrap.install_path_problem("C:\\" + "a" * (without - 2), long_paths=False)
     typical = "C:\\Users\\JohnSmith\\Downloads\\AudiobookTool-Windows-v0.7.0"
     assert bootstrap.install_path_problem(typical, long_paths=False) == ""
-    # v0.9.0 P03-C: env/ makes every environment four characters deeper (provisional 176/140 until P03-D measures a
-    # fresh install), so the limit without long paths is 83: a folder extracted twice into Downloads (86 here, within
-    # the 87 before) now needs Windows long paths, which the first-run window offers; with them it is within 119.
+    # v0.9.0 P03-C: env/ makes every environment four characters deeper; v0.9.0 P03-D measured real installs there
+    # (177/143), so the limit without long paths is 82: a folder extracted twice into Downloads (86 here, within the
+    # 87 before P03-C) now needs Windows long paths, which the first-run window offers; with them it is within 116.
     twice = typical + "\\AudiobookTool-Windows-v0.7.0"
     assert len(twice) == 86 and "long paths" in bootstrap.install_path_problem(twice, long_paths=False)
     assert bootstrap.install_path_problem(twice, long_paths=True) == ""

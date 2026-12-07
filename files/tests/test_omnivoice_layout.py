@@ -285,9 +285,10 @@ def test_a_link_at_or_above_the_engine_s_place_is_unverified_and_nothing_is_buil
 def test_a_copy_of_the_app_too_deep_for_the_engine_is_refused_for_this_component_alone(omni, monkeypatch):
     """``.venv-engines/omnivoice`` was exactly as long as the earlier ``.venv/engines/omnivoice``, so the depth measured
     there held for it. v0.9.0 P03-C puts it under ``env/``: four characters deeper, and the constants carry exactly
-    those four on top of the measurement (provisional until P03-D measures a fresh install at the new place)."""
+    those four on top of the measurement; v0.9.0 P03-D measured a fresh install there (native 140, file 173), so the
+    same constants stand as measured."""
     assert len(venv_layout.ENGINE_OMNIVOICE) == len("env/") + len(".venv/engines/omnivoice")
-    assert ov.DEEPEST_NATIVE_LIBRARY_CHARS >= 140 and ov.DEEPEST_FILE_CHARS >= 173  # measured 135 + 1 and 168 + 1, + 4
+    assert ov.DEEPEST_NATIVE_LIBRARY_CHARS >= 140 and ov.DEEPEST_FILE_CHARS >= 173  # measured at env/ in P03-D
     limit = ov.WINDOWS_MAX_PATH - ov.DEEPEST_NATIVE_LIBRARY_CHARS
     assert ov.install_depth_problem("C:\\" + "a" * (limit - 3), long_paths=True) == ""
     assert "OmniVoice needs" in ov.install_depth_problem("C:\\" + "a" * (limit - 2), long_paths=True)

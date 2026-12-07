@@ -717,13 +717,17 @@ WINDOWS_MAX_PATH = 259
 #: exactly as long as ``.venv-engines/omnivoice``'s, v0.8.2 Phase 5B), plus a margin. v0.9.0 P03-C: the environment is
 #: ``env\.venv-engines\omnivoice``, 4 characters deeper, so 140 became 144 -- PROVISIONAL, by arithmetic, not measured
 #: there (P03-D re-measures it on a real install; a read-only look at the environment this machine already held gives
-#: 140 at the new place). ``shared.long_paths`` holds the same pair.
+#: 140 at the new place). ``shared.long_paths`` holds the same pair. v0.9.0 P03-D MEASURED it on two real installs
+#: at the new place (a fresh extracted candidate and the rebuilt canonical checkout, HOME-PC 2026-12-06): 140, the
+#: same scikit-learn extension (``sklearn\metrics\_pairwise_distances_reduction\_radius_neighbors_classmode...pyd``),
+#: so 140 + 4 = 144 stands as measured.
 DEEPEST_NATIVE_LIBRARY_CHARS = 144
 #: The deepest file of any kind there (168 + 1) plus a margin: the limit for every file while Windows long-path
 #: support is off, when the installer could not even write it. (uv's own temporary download folder under
 #: ``env/uv/t`` (v0.9.0 P03-B; ``files/runtime-data/uv/t`` before) is deeper, but only uv, which switches to long
 #: paths by itself, touches it: the rule ``shared.bootstrap`` applies to the repair cache.) v0.9.0 P03-C: 176 became 180,
-#: PROVISIONAL like the native limit (+4 for ``env\``; 173 at the new place by the same read-only look).
+#: PROVISIONAL like the native limit (+4 for ``env\``; 173 at the new place by the same read-only look). v0.9.0 P03-D
+#: MEASURED 173 (a transformers ``.pyc``) on both real installs: 173 + 7 = 180 stands as measured.
 DEEPEST_FILE_CHARS = 180
 
 

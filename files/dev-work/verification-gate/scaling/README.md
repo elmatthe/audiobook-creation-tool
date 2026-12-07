@@ -5,7 +5,7 @@ The M4B Converter's split route at scale (v0.7.2 Phase 7B, ACT72-012): the one-d
 scenario: it never runs in a routine mode, takes about three hours of machine time, and should run in a quiet session.
 
 ```text
-.venv\Scripts\python.exe files/dev-work/verification-gate/verify.py --mode qualification --scenario m4b-scaling
+env\.venv\Scripts\python.exe files/dev-work/verification-gate/verify.py --mode qualification --scenario m4b-scaling
 ```
 
 The gate supervises `qualify.py` under its own job and budgets (`verification.json`, stage `qualification`) and reports

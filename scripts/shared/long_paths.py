@@ -50,8 +50,8 @@ ELEVATED_ARGUMENTS = ("add", "HKLM\\" + REGISTRY_KEY, "/v", REGISTRY_VALUE, "/t"
 WINDOWS_MAX_PATH = 259
 #: The OmniVoice engine's depths below the app's folder (``tts.omnivoice_runtime.DEEPEST_NATIVE_LIBRARY_CHARS`` and
 #: ``DEEPEST_FILE_CHARS``; this file may not import anything under ``tts``, so a test holds the two pairs equal).
-#: v0.9.0 P03-C: 140/176 became 144/180 for ``env\.venv-engines\omnivoice`` -- provisional, by arithmetic (P03-D
-#: re-measures them on a real install).
+#: v0.9.0 P03-C: 140/176 became 144/180 for ``env\.venv-engines\omnivoice`` -- provisional, by arithmetic. v0.9.0 P03-D
+#: measured them on two real installs (native 140, file 173): the same 144/180 with the usual +4/+7.
 OMNIVOICE_DEEPEST_NATIVE_LIBRARY_CHARS = 144
 OMNIVOICE_DEEPEST_FILE_CHARS = 180
 #: (Chatterbox Turbo's own, deeper rule, v0.8.2 Phase 5D, left with the engine in v0.9.0 P01-D.)

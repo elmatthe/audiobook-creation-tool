@@ -146,7 +146,9 @@ data. Separate controls verify gate and direct-entry refusal of copied real runn
 
 ## Commands
 
-Run from the repository root with the checkout's own interpreter (`.venv\Scripts\python.exe`; macOS `.venv/bin/python`).
+Run from the repository root with the checkout's own developer interpreter (`env\.venv\Scripts\python.exe`; macOS
+`env/.venv/bin/python`; since v0.9.0 P03-C/P03-D the environments live under `env/`, and an earlier top-level `.venv` is
+never used).
 
 | Command | What it does |
 |---|---|

@@ -1982,7 +1982,13 @@ def ensure_kokoro_installed(venv_py: Path, log: Callable[[str], None]) -> Option
 #: deeper, so 136 became 140 -- PROVISIONAL, by arithmetic on the measurements above, not measured at the new place
 #: (P03-D re-measures it on a real install). Cross-check, read-only, of the relative depths inside environments this
 #: machine already held: Kokoro's deepest native library would be 139 at ``env\.venv-engines\kokoro``.
-DEEPEST_NATIVE_LIBRARY_CHARS = 140
+#: v0.9.0 P03-D, MEASURED on HOME-PC (2026-12-06) on two real installs at the new places, a fresh extracted candidate
+#: (user profile) and the rebuilt canonical checkout (dev profile), with identical results: the base environment's
+#: deepest native library is 124 (``env\.venv\...\numpy.libs\libopenblas64__...dll``), Kokoro's 139 (the same
+#: OpenBLAS under ``env\.venv-engines\kokoro``), the managed Python's 76. So 139 + 4, the margin the native limits have
+#: carried since v0.8.0 (OmniVoice's too): 143. The locks are pinned, so the margin covers only what one measurement
+#: cannot see (a rebuilt wheel with a longer file name), not drift; a new lock is measured again.
+DEEPEST_NATIVE_LIBRARY_CHARS = 143
 #: The deepest file of any kind (165 characters, in .venv/engines/qwen3) plus a margin: the limit for every file when
 #: Windows long-path support is switched off (its default on many computers). v0.8.2 Phase 4, measured 2026-11-27 on
 #: this exact lock: a uv-built .venv reaches 155 (native 120), the managed Python 164 (a pip .pyc it never imports).
@@ -1995,7 +2001,12 @@ DEEPEST_NATIVE_LIBRARY_CHARS = 140
 #: repair's aside (``env\.venv.replaced``) and discard (``env\.venv.discarded``) names are 9 and 11 characters longer
 #: than ``env\.venv``; the measured 155 becomes 159 there, 168 and 170 in them, within this limit (they are only renamed
 #: and deleted, never run). Read-only cross-check: Kokoro's deepest file would be 170 at ``env\.venv-engines\kokoro``.
-DEEPEST_FILE_CHARS = 176
+#: v0.9.0 P03-D, MEASURED (the two installs above): the deepest file is Kokoro's 170 (a transformers ``.pyc``); the
+#: base environment reaches 124 (both profiles), so its repair folders reach 133 and 135; the managed Python 146 (a pip
+#: ``.pyc`` it never imports), the models 142 (Kokoro's voice files under ``files\runtime-data\models``). The package
+#: cache ``env\cache\uv`` reaches 159 (natives 137) and stays outside this budget (only uv touches it, as above).
+#: 170 + 7, the margin the file limits have carried: 177.
+DEEPEST_FILE_CHARS = 177
 WINDOWS_MAX_PATH = 259
 
 

@@ -1,13 +1,13 @@
 """Dev-only (macOS P4B): qualify the INSTALLED production OmniVoice engine on this Mac. Never shipped.
 
-    .venv/bin/python -I -B files/dev-tools/macos_p4b_omnivoice_qualify.py voices [--device mps|cpu] [--track A|B]
+    env/.venv/bin/python -I -B files/dev-tools/macos_p4b_omnivoice_qualify.py voices [--device mps|cpu] [--track A|B]
                                                                               [--voice <id> ...]
-    .venv/bin/python -I -B files/dev-tools/macos_p4b_omnivoice_qualify.py long [--chunks 60] [--voice <id>]
+    env/.venv/bin/python -I -B files/dev-tools/macos_p4b_omnivoice_qualify.py long [--chunks 60] [--voice <id>]
                      [--text short|paragraphs|book] [--book-chars N] [--chunks-per-worker N] [--footprint-at I ...]
                      [--ceiling-mib M]
-    .venv/bin/python -I -B files/dev-tools/macos_p4b_omnivoice_qualify.py cancel [--device mps|cpu]
-    .venv/bin/python -I -B files/dev-tools/macos_p4b_omnivoice_qualify.py kx1
-    .venv/bin/python -I -B files/dev-tools/macos_p4b_omnivoice_qualify.py assets
+    env/.venv/bin/python -I -B files/dev-tools/macos_p4b_omnivoice_qualify.py cancel [--device mps|cpu]
+    env/.venv/bin/python -I -B files/dev-tools/macos_p4b_omnivoice_qualify.py kx1
+    env/.venv/bin/python -I -B files/dev-tools/macos_p4b_omnivoice_qualify.py assets
 
 Unlike the P4A harness nothing is redirected: the engine is the installed ``.venv/engines/omnivoice`` (its receipt says
 ready), the model is the recorded one, the worker is ``scripts/tts/omnivoice_worker.py`` started through the production
