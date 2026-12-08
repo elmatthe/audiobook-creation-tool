@@ -2,15 +2,16 @@
 
 Status: **P00, P01 and P02 accepted (P01 QUALIFIED PASS, its full gate stays a recorded FAIL; P02-A to P02-C accepted
 with qualifications; P02-D QUALIFIED PASS / ACCEPTED and overall P02 QUALIFIED PASS / ACCEPTED, as recorded in the P03-A
-assignment, 2026-12-05). Overall accepted milestone progress: 30%. P03-A (central environment path authority and
+assignment, 2026-12-05). Overall accepted milestone progress: 40%. P03-A (central environment path authority and
 manifest relocation) done 2026-12-06 and accepted (16.29). P03-B (stage-0 tooling and launchers) done 2026-12-06 (16.31),
 reviewed FAIL / HOLD on one macOS stage-0 defect (P03-B-F01); P03-B-R1 corrected it (16.33); P03-B QUALIFIED PASS /
 ACCEPTED, P03-B-R1 PASS / ACCEPTED. P03-C (environments into `env/`) done 2026-12-06 (16.35), QUALIFIED PASS / ACCEPTED.
-Accepted P03 progress 75%. P03-D Windows (native acceptance and the canonical checkout's rebuild in `env/`) done
-2026-12-06 (16.37), QUALIFIED PASS / ACCEPTED (recorded by P03-D macOS). P03-D macOS (native Apple Silicon acceptance and
-the canonical Mac checkout's rebuild in `env/`) done 2026-12-07 (16.39), reviewed QUALIFIED PASS for native application
-acceptance; overall P03 held for a verification correction, P03-D-R1, done 2026-12-07 (16.41), not yet reviewed.** Next:
-STOP for independent review of P03-D-R1 and P03's closeout (16.42); P03 is not self-accepted; P04 is not authorized.
+P03-D Windows (native acceptance and the canonical checkout's rebuild in `env/`) done 2026-12-06 (16.37), QUALIFIED PASS /
+ACCEPTED (recorded by P03-D macOS). P03-D macOS (native Apple Silicon acceptance and the canonical Mac checkout's rebuild
+in `env/`) done 2026-12-07 (16.39), QUALIFIED PASS / ACCEPTED; its verification correction P03-D-R1 done 2026-12-07
+(16.41), QUALIFIED PASS / ACCEPTED. **Overall P03 QUALIFIED PASS / ACCEPTED; P03 progress 100%** (the planner's review,
+recorded by PRE-P04-R1). PRE-P04-R1 (historical verification contract correction) done 2026-12-08 (16.43), not yet
+reviewed.** Next: STOP for independent review (16.44); P04 implementation is not authorized.
 
 | | |
 |---|---|
@@ -780,6 +781,7 @@ inventory, E this plan and the permanent documents.
   `test_first_run_setup_ownership.py`; canonical Mac checkout rebuilt in `env/` with the developer profile; awaits review.**
   **macOS reviewed QUALIFIED PASS for native application acceptance; P03 held for P03-D-R1 (recorded by P03-D-R1). P03-D-R1
   done 2026-12-07 (16.41): the cleanup test's stand-ins and four Darwin skip-policy entries corrected; awaits review.**
+  **P03-D macOS, P03-D-R1 and overall P03 reviewed QUALIFIED PASS / ACCEPTED (recorded by PRE-P04-R1, 2026-12-08).**
 
 ### P04 — Repository and package restructuring
 
@@ -3094,8 +3096,95 @@ environment at an engine's own place, a whole-`env` junction in P03-D, a killed 
 observations (16.39); the TTS-start numpy memory investigation (P05/P06-A); the bootstrap exit delay (P05-C); D-90-1,
 D-90-3, D-90-5, D-90-6 and the num2words oracle, none decided here.
 
-### 16.42 Next action — STOP for review
+### 16.42 Next action — STOP for review (reviewed: P03-D-R1 and overall P03 QUALIFIED PASS / ACCEPTED; PRE-P04-R1 assigned and done, 16.43)
 
 STOP for the planning/review agent's independent review of P03-D-R1 and P03's closeout. Not self-accepted: accepted P03
 progress stays 75%, overall 30%; P04 is not authorized. Open: D-90-3 (both inventories), D-90-1, D-90-5, D-90-6, the
 num2words oracle route, the TTS-start numpy observation, and whether to correct the three stale `doubts` assertions.
+
+### 16.43 PRE-P04-R1 outcome — historical verification contract correction (DONE 2026-12-08, HOME-MacOS, Claude Code)
+
+**Accepted (recorded from the PRE-P04-R1 assignment, the planner's independent review).** P03-D macOS **QUALIFIED PASS /
+ACCEPTED**; P03-D-R1 **QUALIFIED PASS / ACCEPTED**; **overall P03 QUALIFIED PASS / ACCEPTED**. P03 progress **100%**,
+overall accepted v0.9.0 progress **40%**. P03 rests on its native acceptance and its matching focused scope
+(`2026-12-07_202654_focused_5e86` PASS); the three further self-test failures were P01-A test debt, not P03 regressions.
+P04 implementation is **not** authorized. Every earlier gate verdict stands, including the FAIL runs
+`2026-12-07_191053_focused_a595`, `..._203150_focused_da42`, `..._203627_focused_2a4a` and `..._204031_focused_af82`.
+P03-D-R1's quick gate on its final commit `9d56d14`, `2026-12-07_204725_quick_8899`, is **PASS** (checked against its
+evidence: no cleanup violation).
+
+Start `9d56d14`; commits `607860a` (the test) and a documents commit. No application source, gate code or policy,
+dependency, manifest, lock or pin change.
+
+**Cause.** Before P01-A, `winproc.ChildResult.record()` added `posix` and `doubts` only for an admitted POSIX stage.
+P01-A (`dc774c9`) retired admission and both keys. `_assert_owned_blocked_scenario` in
+`test_verification_gate_contract.py`, shared by three cases, still read `child["doubts"]` off Windows (`KeyError`).
+
+**Correction (one assertion).** It now asserts, on both platforms, that the serialized stage record has neither `posix`
+nor `doubts`. Every other assertion is unchanged. The internal `ChildResult.doubts`, `clean` and
+`verify.judge_cleanup` are untouched, so a doubt on the object still fails the run's `cleanup` check. No other test reads
+either serialized key.
+
+**Controls.** Temporary mutants of the synthetic tree's own copy of the gate, each failing all three cases: `doubts`
+serialized again; `posix` serialized again; a doubt on the result object only (the run exits 1, not 2). The module's own
+verdict-propagation fault control passes.
+
+**Verification (`env/.venv/bin/python`).**
+- The three cases failed before the change and pass after it; the whole module: 217 passed, 96 skipped (Windows-only).
+- The 10-module supplemental selection, `2026-12-08_063648_focused_ebc2` (on `607860a`) **PASS**: 689 collected, 560
+  passed, **0 failed**, 129 skipped, **0 unexpected**; the gate reports no cleanup violation.
+- Quick `2026-12-08_064057_quick_4521` (on `607860a`) **PASS**; with these documents in the tree: `2026-12-08_064415_quick_2f59` **PASS** (all but this
+  identifier).
+- Collection **15,926**; `inventory.py check` 0 problems, 269 features; `coverage.json` unchanged.
+- Not run: the full gate, the 21-module P03-D selection (no application code or fixture changed), Windows, any
+  installation, download or rebuild.
+
+**New finding (older, test-only, not changed).** One orphaned process was seen after `ebc2`.
+`test_a_qualification_stopped_part_way_is_incomplete_and_never_a_pass` kills its gate while the inert stand-in runner
+sleeps 120 s (the sleeping runner dates from v0.8.2). On macOS that runner leads its own process group, so it is orphaned
+(parent 1) until its sleep ends, and the outer gate does not see it (`cleanup` PASS). Reproduced by running that test
+alone; the reproduction's process was ended by hand, and none remains. By the code, Windows' kill-on-close job ends it
+(not run). So "no survivors" is true of what the gate owns, not of this one bounded stand-in, and 16.41's "No process
+left by the runs" was too broad: `af82` ran this module too.
+
+**Stale tooling guidance.** The local `.claude/CLAUDE.md` tells agents to draft fixtures with
+`files/dev/qwen_worker.py`, which does not exist. Not restored; neither `AGENTS.md` nor `CLAUDE.md` changed.
+
+**Remaining qualifications and obligations (carried).** Windows regression runs for P03-D-R1 and PRE-P04-R1 (below);
+bounded network-isolation evidence; no released-v0.8.2 Mac performance baseline (P04-F/P08-C); a pytest that hangs alive
+can keep its detached children until their own bounds; Windows native refusals not performed (a foreign environment at an
+engine's own place, a whole-`env` junction in P03-D, a killed engine install); the pre-existing Mac UI observations
+(16.39); the TTS-start numpy memory investigation (P05/P06-A); the bootstrap exit delay (P05-C). Undecided: D-90-1,
+D-90-3, D-90-5, D-90-6 and the num2words oracle.
+
+**Windows regression recommended (HOME-PC, before P04-A edits).** One focused gate over the 11 importers of
+`engine_test_support.py` (`test_cleanup_engine_lease`, `test_engine_env`, `test_engine_lease_locks`, `test_kokoro_env`,
+`test_kokoro_health`, `test_kokoro_journey_applicability`, `test_omnivoice_reference`, `test_omnivoice_setup`,
+`test_optional_setup_acquisition`, `test_optional_tts_setup`, `test_venv_recovery`) plus `test_macos_p1b_gate` and
+`test_verification_gate_contract` (its new absence assertion has never run on Windows).
+
+**P04-A readiness (assessment only; nothing implemented or moved).**
+- *First deliverable* (section 12, section 11 refinement 8, R2): the `src/act/` packages with `__init__.py`,
+  `act/__main__.py`, one standard-library script-entry prologue that puts `src/` on `sys.path`, and proof of it from an
+  engine environment's interpreter under `-I` and from the managed Python before `env/.venv` exists. No module moves.
+- *Blind spot to close in the same checkpoint:* `helpers/inventory.py`, `surface_discovery.py`, `import_closure.py` and
+  `selection.py`, and the guards `test_application_source_boundary.py`, `test_layout_canary.py` and
+  `test_repository_contract.py`, look at `scripts/` by name, so `src/act/` would be unchecked.
+- *Import contract:* `-I` leaves the script's own folder off `sys.path` (seen on this Mac's base, Kokoro and OmniVoice
+  interpreters), so the prologue must find `src/` from `__file__`, and a depth count breaks when P04-B moves the file.
+  Every `__init__.py` on a bootstrap import chain must stay standard-library only, with no eager re-exports. No module
+  or distribution named `act` is installed in the three environments, and `src/` is not ignored by Git.
+- *Sequencing:* the packager ships `scripts/` only (`PACKAGED_TREE`), so no production entry may need `src/` in P04-A,
+  and a ZIP cannot be built correctly between P04-B and P04-E. `maintenance.PROTECTED_RELATIVE` names `scripts`; add
+  `src` by P04-B.
+- *Decisions:* none blocks P04-A. Section 15 says D-90-1 is needed "before P04"; P04-A leaves the journeys alone, but
+  P04-B breaks their paths (10 files under `journeys/`, `adapters/` and `scaling/` reach into `scripts/`), so the planner
+  should confirm that it may wait until then. D-90-6 and the num2words oracle are needed before the next Windows full
+  gate (section 13.1 asks one per phase); D-90-4 by P04-E.
+- *Approval needed:* P04-A itself, including the small root additions to the gate helpers and guards above
+  (`AGENTS.md` section 4). No download is needed. Section 3 makes HOME-PC the implementation machine.
+
+### 16.44 Next action — STOP for review
+
+STOP for the planning/review agent's independent review of PRE-P04-R1 and the P04-A readiness assessment. P04
+implementation is not authorized. Accepted progress: P03 100%, overall 40%.

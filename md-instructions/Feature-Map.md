@@ -93,6 +93,9 @@ publish, identity checks, first-run ordering, recovery of recorded folders only;
 `_discard_recorded`), `ACT.SETUP.LAUNCH` (the exact managed Python, cmd link checks, stage 0's link refusal) and
 `ACT.SETUP.MACOS-LAUNCH` (the `.command` never runs `.venv/bin/python`). 77 required test ids added, 4 renamed.
 
+**v0.9.0 PRE-P04-R1 (2026-12-08):** no feature added or removed (269); no application source changed; `coverage.json`
+unchanged. Test only: one assertion in `test_verification_gate_contract.py`.
+
 **v0.9.0 P03-D-R1 (2026-12-07):** no feature added or removed (269); no application source changed; `coverage.json`
 unchanged. Test only: `engine_test_support.py`'s stand-ins take a platform, `test_cleanup_engine_lease.py` builds the
 host's engine and gains one refusal control, and the Darwin skip policy names four Windows-only tests by exact id.

@@ -6,8 +6,20 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
-- **v0.9.0 P03-D-R1 (macOS verification closeout) DONE — 2026-12-07, Claude Code on HOME-MacOS, branch `0.9.0`. STOP:
-  awaits independent review of P03-D-R1 and P03's closeout; P04 not authorized.** Recorded from the assignment: P03-D
+- **v0.9.0 PRE-P04-R1 (historical verification contract correction) DONE — 2026-12-08, Claude Code on HOME-MacOS, branch
+  `0.9.0`. STOP: awaits independent review; P04 implementation not authorized.** Recorded from the assignment: P03-D
+  macOS, P03-D-R1 and **overall P03 QUALIFIED PASS / ACCEPTED**; P03 100%; overall 40%. Start `9d56d14`; commits
+  `607860a` plus a documents commit; test and documents only. Plan §16.43 (outcome and P04-A readiness), §16.44 (next);
+  Decisions 2026-12-08.
+  - **Corrected:** three BLOCKED-routing self-tests read the stage record's `doubts`, retired by P01-A; they now require
+    that neither `doubts` nor `posix` is serialized.
+  - **Verification:** `2026-12-08_063648_focused_ebc2` **PASS** (560 passed, 0 failed, 129 skipped, 0 unexpected); quick
+    `2026-12-08_064057_quick_4521` **PASS**; collection 15,926; inventory 0 problems. Full gate and Windows NOT RUN.
+  - **Found, not changed:** `test_a_qualification_stopped_part_way_is_incomplete_and_never_a_pass` orphans its inert
+    120 s stand-in runner on macOS; the gate does not see it.
+  - **Next action:** STOP for review (plan §16.44).
+- **v0.9.0 P03-D-R1 (macOS verification closeout) DONE — 2026-12-07, Claude Code on HOME-MacOS, branch `0.9.0`.
+  Reviewed: QUALIFIED PASS / ACCEPTED, with overall P03 (recorded by PRE-P04-R1).** Recorded from its assignment: P03-D
   macOS QUALIFIED PASS for native application acceptance; P03 held for this correction; accepted P03 progress 75%;
   overall 30%. Start `6eb51ed`; commits `3964956`, `a186e31` plus a documents commit; no application source, pin or lock
   changed. Plan §16.41 (outcome), §16.42 (next); Decisions 2026-12-07 "v0.9.0 P03-D-R1".
@@ -22,7 +34,8 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
     Full gate and Windows NOT RUN.
   - **Next action:** STOP for review (plan §16.42).
 - **v0.9.0 P03-D macOS (native Apple Silicon acceptance and canonical Mac transition) DONE — 2026-12-07, Claude Code on
-  HOME-MacOS, branch `0.9.0`. Reviewed: QUALIFIED PASS for native application acceptance (recorded by P03-D-R1).**
+  HOME-MacOS, branch `0.9.0`. Reviewed: QUALIFIED PASS for native application acceptance (recorded by P03-D-R1), then QUALIFIED PASS / ACCEPTED
+  (recorded by PRE-P04-R1).**
   Recorded from the assignment: P03-D Windows QUALIFIED PASS / ACCEPTED; accepted P03 progress 75%; overall 30%. Start
   `fa443a8`; test commit `c0d8098` (five test files, no application source) plus a documents commit. Plan §16.39 (outcome, full
   evidence), §16.40 (next); Decisions 2026-12-07 "v0.9.0 P03-D macOS".
@@ -1489,8 +1502,10 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
   written); since P03-D (2026-12-06 HOME-PC, 2026-12-07 HOME-MacOS) both canonical checkouts run on a recorded `env/.venv`
   the app made, and the old `.venv` waits for D-90-3. **P03-D macOS (new):** darwin rules (exact node ids) or fixes for the 4
   unexpected Windows-only skips and the `test_cleanup_engine_lease` stand-in failure (plan §16.39): **both authorized and
-  corrected by P03-D-R1 (§16.41)**; the Mac D-90-3 inventory (§16.39). **P03-D-R1 (new):** whether to correct the three
-  `test_verification_gate_contract.py` cases that read the stage record's `doubts` off Windows, stale since P01-A.
+  corrected by P03-D-R1 (§16.41)**; the Mac D-90-3 inventory (§16.39). **P03-D-R1:** the three
+  `test_verification_gate_contract.py` cases that read the stage record's `doubts` off Windows, stale since P01-A:
+  **authorized and corrected by PRE-P04-R1 (§16.43)**. **PRE-P04-R1 (new, for the P04-A assignment):** whether D-90-1 may
+  wait until P04-B; authorization to extend the gate helpers and structure guards to `src/` (§16.43).
 - **P02-B-R2 macOS skip rule for the Windows-only open-handle test: DECIDED 2026-12-05** (add it by exact id and reason)
   and implemented in `910901d` ([Decision](Decisions.md)).
 
@@ -2434,6 +2449,7 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- v0.9.0 PRE-P04-R1 historical verification contract correction (Claude Code, HOME-MacOS, 2026-12-08): three stale gate self-tests follow the stage record P01-A left; P03 recorded as accepted (100%, overall 40%); P04-A readiness assessed; awaits independent review (plan §16.43)
 - v0.9.0 P03-D-R1 macOS verification closeout (Claude Code, HOME-MacOS, 2026-12-07): host-correct engine stand-ins for the cleanup test with refusal controls, four Darwin skip-policy corrections, focused gate at P03-D's scope PASS; awaits independent review (plan §16.41)
 - v0.9.0 P03-D macOS native acceptance (Claude Code, HOME-MacOS, 2026-12-07): fresh install, three engines (OmniVoice on MPS), offline use, independent repairs, recovery, refusals and Clear natively; detached test processes on the existing lifeline; Mac test portability; canonical Mac checkout on `env/.venv`; awaits independent review (plan §16.39)
 - v0.9.0 P03-B-R1 macOS stage-0 export correction (Claude Code, 2026-12-06): the missing separator between `UV_CACHE_DIR` and `UV_PYTHON_INSTALL_DIR` in `bootstrap_host_macos.sh` restored (P03-B-F01, HIGH); exact-assignment and real-bash regression tests, red first; awaits independent review (plan §16.33)

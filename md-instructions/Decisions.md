@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-08 — v0.9.0 P03 accepted (QUALIFIED PASS; progress 100%, overall 40%); the gate's stage record serializes no admission-era `posix` or `doubts` key, and the self-tests require their absence; P04 implementation not yet authorized
 - 2026-12-07 — v0.9.0 P03-D-R1 macOS verification closeout: engine test stand-ins take a platform (default Windows) so a test judged by the real host builds the host's layout; the Darwin skip policy names the renamed junction case and the three cmd.exe launcher tests by exact id; no application change
 - 2026-12-07 — v0.9.0 P03-D macOS native acceptance: the `env/` layout is accepted natively on Apple Silicon with no application source change; detached test children run on the existing `child_entry.py` lifeline; the canonical HOME-MacOS checkout runs on `env/.venv` (rebuilt with the developer profile); nothing historical deleted (D-90-3 pending); P03 awaits independent closeout review
 - 2026-12-06 — v0.9.0 P03-D Windows native acceptance: the Windows depth constants are measured on real `env/` installs (app 177/143, so app-folder limits 82/116; OmniVoice 180/144 stands, 79/115) and supersede P03-C's provisional ones; the canonical HOME-PC checkout runs on `env/.venv` (rebuilt with consent; developer commands and GATE.md use it); earlier environments and resources stay untouched until the owner decides D-90-3; the developer passthrough refuses an unknown `--engine` with a message.
@@ -149,6 +150,15 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-08 — v0.9.0 P03 accepted; the stale stage-record self-tests follow the record P01-A left, without restoring a retired field
+
+**Decision (the planner's acceptance and scope, as given in the PRE-P04-R1 assignment; implementation by Claude Code).**
+(1) P03-D macOS, P03-D-R1 and overall P03 are QUALIFIED PASS / ACCEPTED: P03 progress 100%, overall accepted v0.9.0
+progress 40%. Earlier gate verdicts are unchanged. (2) Where a test and the record disagree after a deliberate
+retirement, the test changes: the three BLOCKED-routing cases now require that the serialized stage record has neither
+`posix` nor `doubts`. No admission code or field returns; the internal `ChildResult.doubts` stays and still fails the
+`cleanup` check. (3) P04 implementation is not authorized by this checkpoint. Plan §16.43.
 
 ## 2026-12-07 — v0.9.0 P03-D-R1 macOS verification closeout: host-correct engine test stand-ins, four exact Darwin skip-policy corrections, no application change
 
