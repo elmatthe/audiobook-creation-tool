@@ -535,8 +535,9 @@ def _assert_owned_blocked_scenario(tree, outcome, scenario, network, verdict):
     assert child["pid"] > 0 and child["ended"] == "exited" and child["returncode"] == 2
     assert child["ownership"] == ("job" if sys.platform == "win32" else "process-group")
     assert child["job_closed"] is (True if sys.platform == "win32" else None)
-    if sys.platform != "win32":
-        assert child["doubts"] == [], child
+    # v0.9.0 P01-A retired heavyweight admission, and with it the two keys only an admitted POSIX stage serialized. A
+    # doubt on the result object still fails the cleanup check below (verify.judge_cleanup).
+    assert not {"posix", "doubts"} & child.keys(), child
     assert child["owned_remaining"] == child["owned_survivors"] == []
     assert outcome.check("cleanup")["status"] == "PASS" and result["cleanup"]["owned_children_remaining"] == 0
     plan = json.loads((outcome.directory / "selection.json").read_text(encoding="utf-8"))
