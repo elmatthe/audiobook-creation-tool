@@ -6,9 +6,47 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P03-D macOS (native Apple Silicon acceptance and canonical Mac transition) DONE — 2026-12-07, Claude Code on
+  HOME-MacOS, branch `0.9.0`. STOP: awaits independent review of P03-D macOS and P03's closeout; P04 not authorized.**
+  Recorded from the assignment: P03-D Windows QUALIFIED PASS / ACCEPTED; accepted P03 progress 75%; overall 30%. Start
+  `fa443a8`; test commit `c0d8098` (five test files, no application source) plus a documents commit. Plan §16.39 (outcome, full
+  evidence), §16.40 (next); Decisions 2026-12-07 "v0.9.0 P03-D macOS".
+  - **Consent:** a fresh copy with both engines (~4.1 GB), the canonical rebuild (~0.5 GB) and one OmniVoice repair
+    (~247 MB), all approved. Copy at `files/dev-work/p03dm/A (1) b` (118 characters, spaces), removed afterwards.
+  - **Detached processes (§5):** `test_first_run_setup_ownership.py`'s three `start_new_session` children now run under
+    the existing `child_entry.py` lifeline; SIGKILL/SIGINT of pytest left 8 survivors before, 0 after; module 24/24.
+    Not guaranteed: a pytest that hangs alive (the children's own 600 s / 120 s bounds; `WINDOW_DRIVER` until pytest ends).
+  - **Native, fresh copy:** closed candidate (174 members; only the six `env/` manifests and locks); the `.command` asked
+    first; pinned archive/uv hashes, uv 0.13.10, CPython 3.12.15 build 20261009 arm64; absolute `selected-python.txt`;
+    Kokoro checked, OmniVoice not; 20 voices (5/9/6), Steffan, six tools; Quit 0.20 s; healthy relaunch 1.75 s, no stage 0,
+    Terminal closed. Edge, Kokoro and OmniVoice narrated real speech (**OmniVoice on mps, Apple M4 Pro GPU**). Offline
+    (`sandbox-exec` deny-network on the copy's process tree plus an audit hook; DNS still resolves, so process-tree
+    isolation): launch, Kokoro and OmniVoice with 0 attempts; Edge refused as the control.
+  - **Native repairs/refusals:** Kokoro (in place, offline) and OmniVoice (246.7 MB, 36 s) each repaired alone; base
+    repair, interrupted repair (recovered: "nothing was lost") and failed replacement (restored) in the recorded order;
+    moved/missing base record, unrecorded Kokoro, moved OmniVoice record, linked engine folder, `env/python` and `env`
+    links refused; unknown transaction folders and top-level historical sentinels untouched; Clear Downloaded Data
+    removed exactly `env/.venv`. Interpreter chain: 13/13 cases as expected.
+  - **Carried obligations A-H:** all PASS (H with the hang limit above); the open-handle darwin rule matched its one id.
+  - **Canonical Mac checkout rebuilt in `env/`** (base + dev profile, Kokoro, OmniVoice; archives reused, no download);
+    `env/.venv/bin/python` is the developer interpreter; locks pass offline; app opens with the owner's settings; nothing
+    old moved, adopted, run or deleted. (The agent shell's PATH still lists the old `.venv/bin` first.)
+  - **Test portability (test only):** `test_bootstrap_host_macos.py` (31 Mac failures since P03-B: an attribute shadowed
+    the fixture's `env()`), `test_optional_tts_setup.py` (sandboxed `REPO_ROOT`; NTFS stand-in off Windows),
+    `test_engine_policy.py`, `test_optional_setup_acquisition.py`.
+  - **Verification:** focused gate `2026-12-07_191053_focused_a595` **FAIL**: 1 failed
+    (`test_cleanup_engine_lease.py::test_the_engine_beside_the_environment_is_never_reached_and_stays_in_use`, Windows-shaped
+    stand-ins vs P02-C's identity check; disclosed), 2,130 passed, 84 skipped, 4 unexpected Windows-only skips without a
+    darwin rule (owner). Quick gate `2026-12-07_192055_quick_900d` **PASS**. Collection 15,925; inventory 0 problems.
+    Full gate NOT RUN.
+  - **Performance (canonical):** warm launch 1.77-2.12 s on TTS, 1.72-2.19 s on MP3 (polling included); TTS start +39 MB
+    footprint; quit 0.18-0.20 s; Kokoro cold 7.80 s, warm 1.84 s for 21.39 s of audio; bootstrap exit delay about 1.08 s
+    (as P02-B-R2). No released-v0.8.2 baseline (P04-F/P08-C obligation stands).
+  - **D-90-3 (Mac):** inventory in §16.39 (4,205 MiB of environment/tooling/cache candidates; about 135 GiB logical of
+    earlier copies in `files/dev-work`, 8 registered worktrees); **nothing deleted; owner decision pending.**
+  - **Next action:** STOP for review (plan §16.40).
 - **v0.9.0 P03-D Windows (native acceptance and canonical environment transition) DONE — 2026-12-06, Claude Code on
-  HOME-PC, branch `0.9.0`. STOP: awaits independent review; native macOS acceptance follows separately; P04 not
-  authorized.** Recorded from the assignment: P03-C QUALIFIED PASS / ACCEPTED (with P03-A, P03-B QUALIFIED PASS and
+  HOME-PC, branch `0.9.0`. Reviewed: QUALIFIED PASS / ACCEPTED (recorded by P03-D macOS).** Recorded from the assignment: P03-C QUALIFIED PASS / ACCEPTED (with P03-A, P03-B QUALIFIED PASS and
   P03-B-R1 PASS); accepted P03 progress 75%; overall 30%. Start `f0a55c2`; commits `7134719` (Step B), `f7b7eff` (depths,
   developer interpreter), plus a documents commit. Plan §16.37 (outcome, full evidence), §16.38 (next); Decisions
   2026-12-06 "v0.9.0 P03-D Windows".
@@ -1431,8 +1469,11 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
   The foreign-folder policy at an engine's own path was decided and implemented in P02-C (refuse). **P02-B-R2:** the canonical
   checkout's `.venv` has no ownership record, so the app launched from it is refused; whether to keep developing with it
   as is, or how to give this checkout an environment the app made, is the owner's (with D-90-3; never an agent's
-  adoption). The canonical HOME-MacOS checkout is in the same state (verified read-only 2026-12-05: refused, no record
-  written).
+  adoption). The canonical HOME-MacOS checkout was in the same state (verified read-only 2026-12-05: refused, no record
+  written); since P03-D (2026-12-06 HOME-PC, 2026-12-07 HOME-MacOS) both canonical checkouts run on a recorded `env/.venv`
+  the app made, and the old `.venv` waits for D-90-3. **P03-D macOS (new):** darwin rules (exact node ids) or fixes for the 4
+  unexpected Windows-only skips and the `test_cleanup_engine_lease` stand-in failure (plan §16.39); the Mac D-90-3
+  inventory (§16.39).
 - **P02-B-R2 macOS skip rule for the Windows-only open-handle test: DECIDED 2026-12-05** (add it by exact id and reason)
   and implemented in `910901d` ([Decision](Decisions.md)).
 
@@ -1554,6 +1595,11 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 - Also awaiting the owner: controlled testing versus independent review of Checkpoints 1–6; supplying the canonical `AI-WORKSPACE.md`; the macOS permissions correction; ACT72-030 and ACT72-064; M4B scan-refusal and junction handling.
 
 ## Development Checkout and Evidence Locations
+
+- **HOME-MacOS (v0.9.0 P03-D macOS, 2026-12-07):** kept, ignored: `files/dev-work/p03dm/` (13 MB: `tools/`, `shots/`,
+  `snap-*.json`, `ev-*`, `copy-evidence/` with the fresh copy's logs, records and three MP3s, gate summaries, performance
+  files). Removed after use: the fresh copy `files/dev-work/p03dm/A (1) b` (6.8 GB), its chain fixture, build and outputs,
+  and the pytest basetemps.
 
 - **Since 2026-12-02 (HOME-PC):** `C:\ACT-Dev`, `C:\t` and `files/dev-work/wt082` no longer exist. Their kept records are
   under the canonical repository's ignored `files/dev-work/v0.8.2-evidence/` (`act-dev/run-temp/<name>`,
@@ -2371,6 +2417,7 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- v0.9.0 P03-D macOS native acceptance (Claude Code, HOME-MacOS, 2026-12-07): fresh install, three engines (OmniVoice on MPS), offline use, independent repairs, recovery, refusals and Clear natively; detached test processes on the existing lifeline; Mac test portability; canonical Mac checkout on `env/.venv`; awaits independent review (plan §16.39)
 - v0.9.0 P03-B-R1 macOS stage-0 export correction (Claude Code, 2026-12-06): the missing separator between `UV_CACHE_DIR` and `UV_PYTHON_INSTALL_DIR` in `bootstrap_host_macos.sh` restored (P03-B-F01, HIGH); exact-assignment and real-bash regression tests, red first; awaits independent review (plan §16.33)
 - v0.9.0 P03-B stage-0 tooling and launcher consolidation (Claude Code, 2026-12-06): uv, the managed Python and the package cache in `env/` (`env/uv`, `env/python`, `env/cache/uv` with the archive mirror `env/cache/mirror` beside it); stage 0 and both launchers refuse a link at every tooling folder first; the developer passthrough checks its target; focused gate FAIL on one environment skip only, pytest green; awaiting review (plan §16.31)
 - v0.9.0 P03-A environment path authority (Claude Code, 2026-12-06): `env_paths.py` the one authority; the six manifests and locks in `env/`; reviewed QUALIFIED PASS / ACCEPTED (plan §16.29)

@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-07 — v0.9.0 P03-D macOS native acceptance: the `env/` layout is accepted natively on Apple Silicon with no application source change; detached test children run on the existing `child_entry.py` lifeline; the canonical HOME-MacOS checkout runs on `env/.venv` (rebuilt with the developer profile); nothing historical deleted (D-90-3 pending); P03 awaits independent closeout review
 - 2026-12-06 — v0.9.0 P03-D Windows native acceptance: the Windows depth constants are measured on real `env/` installs (app 177/143, so app-folder limits 82/116; OmniVoice 180/144 stands, 79/115) and supersede P03-C's provisional ones; the canonical HOME-PC checkout runs on `env/.venv` (rebuilt with consent; developer commands and GATE.md use it); earlier environments and resources stay untouched until the owner decides D-90-3; the developer passthrough refuses an unknown `--engine` with a message.
 - 2026-12-06 — v0.9.0 P03-C generated environments in `env/`: `env/.venv`, `env/.venv-engines/<engine>` and the base repair's transaction folders, named by `env_paths.py` alone; a path change, not a migration (earlier top-level places are never targets, recovered or cleaned); records keep their form, a pre-P03-C one reads as a moved installation's; the lease and link checks stay at the app folder; Clear Downloaded Data removes exactly `env/.venv`; depth constants +4, provisional until P03-D (supersedes the top-level `.venv`/`.venv-engines` places).
 - 2026-12-06 — v0.9.0 P03-B managed tooling in `env/`: the pinned uv `env/uv` (scratch `t`, confined `home`), the managed CPython `env/python`, uv's package cache `env/cache/uv` and the verified interpreter archive `env/cache/mirror` beside it, never inside it; stage 0 and both launchers refuse a link at each before anything is written or run; the developer passthrough checks its target (supersedes the `files/runtime-data/uv`, `uvc` places, including the Windows launcher path in the P02-B-R2 entry). Reviewed FAIL / HOLD on a macOS export defect, corrected by P03-B-R1 (decision unchanged); accepted: P03-B QUALIFIED PASS, P03-B-R1 PASS (recorded by P03-C).
@@ -147,6 +148,37 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-07 — v0.9.0 P03-D macOS native acceptance and canonical Mac transition: the `env/` layout accepted on Apple Silicon, detached test children on the existing lifeline, the canonical Mac checkout on `env/.venv`, nothing historical deleted
+
+**Decision (scope owner-authorized in the P03-D macOS assignment; consent given in this session for one fresh copy with
+both engines, the canonical rebuild and one OmniVoice repair re-download; implementation by Claude Code).** (1) Native macOS
+acceptance of the `env/` architecture needs no application change: a fresh extracted candidate installed, launched,
+narrated with Edge, Kokoro and OmniVoice (MPS), ran offline under a deny-network sandbox, repaired each engine and the base
+independently, recovered an interrupted and a failed base replacement, refused foreign, moved, missing and linked
+environments, records and tooling folders, and Clear Downloaded Data removed only `env/.venv`. (2) The detached children
+of `test_first_run_setup_ownership.py` (sentinel, `DRIVER`, `WINDOW_DRIVER`) start through the existing
+`scripts/shared/child_entry.py` lifeline, so a pytest that is killed or interrupted leaves none behind; a static test keeps
+every `start_new_session` in that module on it. No new supervision framework, and no process is ever signalled by the
+test. A pytest that hangs while alive still holds the lifeline open (disclosed). (3) Mac test portability is corrected in
+tests only: an attribute that shadowed a fixture method in `test_bootstrap_host_macos.py`, a proof write aimed at the real
+checkout and P02-C's NTFS volume check in `test_optional_tts_setup.py`'s Windows simulation, a missing committed project in
+`test_engine_policy.py`, and P02-C's stricter wording in `test_optional_setup_acquisition.py`. (4) The canonical HOME-MacOS
+checkout is rebuilt at the `env/` places (base with the developer profile, Kokoro, OmniVoice; the verified stage-0
+archives and models reused) and developer work uses `env/.venv/bin/python`. Nothing earlier is moved, adopted, run,
+repaired or deleted; the Mac D-90-3 inventory is in plan §16.39 and needs the owner's separate explicit decision. (5) No
+skip rule is added or widened: the 4 Windows-only tests that skip on a Mac without a darwin rule, and one cleanup-lease
+test whose Windows-shaped stand-ins fail P02-C's identity check on a Mac, are left for the owner's decision.
+
+**Why.** P03 is not complete before the Mac runs what it ships; the Windows acceptance could not show the `.command`, the
+POSIX interpreter chain, APFS identities or MPS. The lifeline is the mechanism the application already uses for the same
+problem, so the tests gain safety without a new framework. Skip rules are owner decisions and must stay exact.
+
+**Consequences.** The focused gate stays a recorded FAIL on this Mac (1 failure, 4 unexpected skips) until those are
+decided; the quick gate passes. Network isolation was per process tree (DNS still resolved), not the machine offline. No
+released-v0.8.2 baseline was measured here; that obligation stays with P04-F/P08-C. The P03-D Windows entry below is now
+accepted (QUALIFIED PASS / ACCEPTED), recorded here because entries are append-only. P03 is not self-accepted (P03 75%,
+overall 30%). Outcome: plan §16.39. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-06 — v0.9.0 P03-D Windows native acceptance and canonical environment transition: depth constants measured, the canonical checkout on `env/.venv`, nothing historical deleted
 

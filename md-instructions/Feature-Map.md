@@ -93,6 +93,14 @@ publish, identity checks, first-run ordering, recovery of recorded folders only;
 `_discard_recorded`), `ACT.SETUP.LAUNCH` (the exact managed Python, cmd link checks, stage 0's link refusal) and
 `ACT.SETUP.MACOS-LAUNCH` (the `.command` never runs `.venv/bin/python`). 77 required test ids added, 4 renamed.
 
+**v0.9.0 P03-D macOS (2026-12-07):** no feature added or removed (269); no application source changed. The env/ layout
+was accepted natively on Apple Silicon (fresh install, three engines, offline use, independent repairs, recovery and
+refusals). Test-only corrections: `test_first_run_setup_ownership.py` starts its three detached children under the existing
+`child_entry.py` lifeline, so an interrupted pytest leaves none behind, and builds `env/.venv`; Mac portability fixes in
+`test_bootstrap_host_macos.py`, `test_optional_tts_setup.py`, `test_engine_policy.py` and
+`test_optional_setup_acquisition.py`. No required test id added, removed or renamed. The canonical Mac checkout's
+developer commands now use `env/.venv/bin/python`.
+
 **v0.9.0 P03-D Windows (2026-12-06):** no feature added or removed (269). The env/ layout was accepted natively on
 Windows and the long-path constants measured: the app's deepest file is 177 characters and native library 143 (the app
 folder limits are 82 without and 116 with Windows long paths); OmniVoice's 180/144 stands (79/115). In

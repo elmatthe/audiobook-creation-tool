@@ -18,7 +18,7 @@ Nothing is rewritten. Since DOC-1 (v0.8.2 Phase 2, 2026-11-27) this file keeps t
 down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentation-history/changelog/Changelog-v0.6.7-to-v0.7.3.md) and
 [v0.1.0 to v0.6.6](../files/documentation-history/changelog/Changelog-v0.1.0-to-v0.6.6.md). Find a section with its heading text.
 
-- `[Unreleased]` — v0.9.0 work in progress on branch `0.9.0` (from P01-C, 2026-12-03; P01-D, P01-E and P02-A 2026-12-04; to P03-D Windows 2026-12-06; not released).
+- `[Unreleased]` — v0.9.0 work in progress on branch `0.9.0` (from P01-C, 2026-12-03; P01-D, P01-E and P02-A 2026-12-04; to P03-D macOS 2026-12-07; not released).
 - `[0.8.2]` — published 2026-12-02 (UTC), Windows and macOS; tag `v0.8.2` at `7f7ffc9` (archives built from `2aadeaa`).
 - `[0.8.1]` — published 2026-11-21 (UTC), Windows and macOS; shipped on a maintainer exception.
 - `[0.8.0+macos.1]` — macOS-only revision; never tagged separately, it shipped inside 0.8.1 (its heading still reads as a candidate, as written then).
@@ -30,6 +30,22 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 - The file ends with early planning residue (`Decisions (Phase 0)`, `Open Questions`, `Session Log`); treat it as history.
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
+
+**P03-D macOS native acceptance and canonical Mac transition (2026-12-07).** Decisions: 2026-12-07 "v0.9.0 P03-D
+macOS". On an Apple Silicon Mac a fresh copy installed the app, Kokoro and OmniVoice into `env/` through its `.command`,
+narrated real speech with Edge, Kokoro and OmniVoice (OmniVoice on the Mac's GPU; Kokoro and OmniVoice also with the network
+denied), repaired the app and each engine on its own, recovered from an interrupted and from a failed repair, and refused,
+without changing anything, environments, records and folders it could not prove were its own; nothing in the app needed a
+fix.
+
+**Fixed (developers)**
+- A test module that starts helper processes in their own sessions no longer leaves them running when the test run is
+  killed or interrupted.
+- Several tests that failed on a Mac since the environments moved into `env/` (a test helper's name clash, a Windows
+  simulation that checked the Mac's disk format, a missing project file in a test sandbox) now run there.
+
+**Changed (developers)**
+- Developer commands on the Mac checkout run the `env/.venv` environment.
 
 **P03-D Windows native acceptance and canonical environment transition (2026-12-06).** Decisions: 2026-12-06 "v0.9.0
 P03-D Windows". On Windows a fresh copy installed the app, Kokoro and OmniVoice into `env/`, narrated real speech
