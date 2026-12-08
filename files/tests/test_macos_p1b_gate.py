@@ -639,8 +639,9 @@ def test_an_unknown_darwin_skip_and_one_over_its_limit_fail():
 
 #: v0.8.2 Revision 51: the five rules the whole-partition inventory added, each with its verified count.
 #: (optional-analysis-library-absent was 3: the Qwen3 calm harness's two librosa checks went with that engine in P01-C.
-#: chatterbox-not-offered-on-macos, 60 nodes, went with Chatterbox Turbo and its tests in P01-D.)
-R51_NEW_RULES = {"windows-cmd-shell": 2, "optional-analysis-library-absent": 1, "macos-xhe-owner-fixture": 2,
+#: chatterbox-not-offered-on-macos, 60 nodes, went with Chatterbox Turbo and its tests in P01-D.
+#: windows-cmd-shell was 2: v0.9.0 P03-D-R1 added test_env_environments.py's three Windows-launcher tests.)
+R51_NEW_RULES = {"windows-cmd-shell": 5, "optional-analysis-library-absent": 1, "macos-xhe-owner-fixture": 2,
                  "omnivoice-real-clone-opt-in": 1}
 
 
