@@ -171,6 +171,33 @@ def test_the_entry_point_and_both_launchers_name_files_that_exist():
     assert "Universal" not in bat and "Universal" not in command
 
 
+def test_until_the_move_the_shipped_application_and_its_launchers_never_reach_src():
+    """v0.9.0 P04-A added ``src/act`` with the entry contract only. The release ships ``scripts/`` (``PACKAGED_TREE``) and
+    no ``src/``, and both launchers start ``scripts/``, so nothing shipped may need ``src/``: no ``scripts/`` module
+    imports ``act``, and neither launcher nor stage 0 names ``src``. P04-B/P04-C invert this when the application, its
+    launchers and the packager move together (never one without the others: a candidate would be broken)."""
+    import ast
+
+    import source_probe
+    from shared import release
+
+    assert release.PACKAGED_TREE == "scripts" and not any(name.startswith("src") for name in release.ROOT_FILES)
+    for path in source_probe.application_python_files():
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        roots = {alias.name.partition(".")[0] for node in ast.walk(tree) if isinstance(node, ast.Import)
+                 for alias in node.names}
+        roots |= {node.module.partition(".")[0] for node in ast.walk(tree)
+                  if isinstance(node, ast.ImportFrom) and node.module and not node.level}
+        assert "act" not in roots, path.relative_to(REPO_ROOT).as_posix()
+    shipped_scripts = [REPO_ROOT / "Setup_and_Run-audiobook-creation-tool.bat",
+                       REPO_ROOT / "Setup_and_Run-audiobook-creation-tool.command",
+                       *(SCRIPTS / "shared" / name for name in ("bootstrap_host.ps1", "bootstrap_host_fallback.cmd",
+                                                                "bootstrap_host_macos.sh"))]
+    for path in shipped_scripts:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        assert not re.search(r"(^|[\s\"'=/\\]|%~dp0)src[\\/]", text, re.IGNORECASE), path.name
+
+
 # --------------------------------------------------------------------------- #
 # The tracked tree
 # --------------------------------------------------------------------------- #

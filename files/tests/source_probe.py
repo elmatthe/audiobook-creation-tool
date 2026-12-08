@@ -46,11 +46,46 @@ def application_python_files(root: Path = UNIVERSAL) -> list[Path]:
     it excludes untracked machine-local scripts and packages and any stray top-level file, so a guard over it
     gives the same answer on every machine. Application modules stay fully covered: a syntax error or a forbidden call in
     ``launcher.py`` or anywhere under a package still reaches the guard.
+
+    ``scripts/`` only: during the v0.9.0 P04 transition the application's Python source is both trees, which
+    :func:`production_python_files` gives.
     """
     files = [root / "launcher.py"]
     for package in application_packages(root):
         files.extend(root.joinpath(package).rglob("*.py"))
     return sorted(p for p in files if p.is_file() and "__pycache__" not in p.parts)
+
+
+# --------------------------------------------------------------------------- #
+# The package tree (v0.9.0 P04-A): src/act, the future one import root
+# --------------------------------------------------------------------------- #
+#: The package import root. ``src/`` holds the one package ``act`` and nothing else; everything under ``src/act`` is
+#: production source (machine-local helpers never live there), so the package is read whole rather than by a registry,
+#: and a module nobody reviewed is caught by the coverage inventory, not left out of the guards.
+SRC = REPO_ROOT / "src"
+PACKAGE = "act"
+#: What may stand at the top of ``src/act`` (plan sections 4 and 6): the package's own two modules and its approved
+#: sub-packages. ``test_application_source_boundary`` holds the tracked tree to it.
+PACKAGE_TOP_LEVEL = ("__init__.py", "__main__.py", "app", "core", "media", "runtime", "ui", "resources", "features")
+#: The process entries that carry the script-entry prologue (``src/act/__main__.py``'s docstring), relative to ``src``.
+#: P04-B/P04-C add each entry as it moves into the package: the bootstrap, the cleanup coordinator, the optional-setup
+#: worker, the Kokoro and OmniVoice workers, the guardian and launch gate, the long-path probe.
+PROCESS_ENTRIES = ("act/__main__.py",)
+
+
+def package_python_files(src: Path = SRC) -> list[Path]:
+    """Every ``*.py`` under ``src/act`` (sorted; none when the tree is absent, as in a pre-P04 synthetic fixture)."""
+    package = src / PACKAGE
+    if not package.is_dir():
+        return []
+    return sorted(p for p in package.rglob("*.py") if p.is_file() and "__pycache__" not in p.parts)
+
+
+def production_python_files(root: Path = UNIVERSAL) -> list[Path]:
+    """The application's Python source in both trees while P04 moves it: :func:`application_python_files` of ``root``
+    (``scripts/``) and :func:`package_python_files` of the ``src`` beside it. A guard over the whole production source
+    uses this, so a module in ``src/act`` meets the same guards as one in ``scripts/``."""
+    return application_python_files(root) + package_python_files(Path(root).parent / "src")
 
 
 @functools.lru_cache(maxsize=None)

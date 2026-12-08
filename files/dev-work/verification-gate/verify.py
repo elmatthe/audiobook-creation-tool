@@ -120,9 +120,10 @@ COVERAGE_FILE = GATE_DIR / "coverage.json"
 ACCEPTANCE_RUNNER = GATE_DIR / "acceptance_runner.py"
 BASELINES_FILE = GATE_DIR / "baselines" / "approved.json"
 # Untracked files can change what is tested only here: a new test, source file or gate helper not yet added. Other
-# untracked trees (pytest scratch under files/run-temp/, local notes) are deliberately outside the fingerprint.
+# untracked trees (pytest scratch under files/run-temp/, local notes) are deliberately outside the fingerprint. v0.9.0 P04-A:
+# src (the act package) is application source beside scripts until P04-F deletes scripts.
 FINGERPRINT_UNTRACKED_SCOPES: tuple[str, ...] = (
-    "scripts", "env", "files/tests", "files/dev-work/verification-gate", "files/dev-work/feature-map")
+    "scripts", "src", "env", "files/tests", "files/dev-work/verification-gate", "files/dev-work/feature-map")
 # Which identity a path belongs to, first match wins. Documentation is separate so a docs-only commit can truthfully carry
 # code evidence forward; everything not named is "other", which never carries. v0.8.2 (R3 evidence finding): GATE.md and the
 # published review summaries are documentation, so publishing a report never makes executable evidence stale.
@@ -132,7 +133,7 @@ DIGEST_CLASSES: tuple[tuple[str, tuple[str, ...]], ...] = (
                 ".gitattributes")),
     ("tests", ("files/tests/", "files/test-files/")),
     ("locks", ("env/",)),
-    ("source", ("scripts/", "config.toml", "Setup_and_Run-")),
+    ("source", ("scripts/", "src/", "config.toml", "Setup_and_Run-")),
     ("docs", ("md-instructions/", "files/plans/", "files/release-history/", "files/documentation-history/", "README.md",
               "REPO-STRUCTURE.md")),
 )

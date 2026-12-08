@@ -32,7 +32,7 @@ from pathlib import Path
 import pytest
 
 from shared import ffmpeg_health, ffmpeg_utils
-from source_probe import application_python_files  # noqa: E402
+from source_probe import application_python_files, production_python_files  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 UNIVERSAL = REPO_ROOT / "scripts"
@@ -385,11 +385,11 @@ def test_the_mp3_tool_gate_asks_for_verification():
 def test_no_production_consumer_still_gates_on_have_ffmpeg():
     """``have`` and ``verified`` now mean the same thing, but say what you mean."""
     offenders = []
-    for path in application_python_files(UNIVERSAL):
+    for path in production_python_files(UNIVERSAL):
         if path.name in ("ffmpeg_utils.py", "ffmpeg_health.py"):
             continue
         if "have_ffmpeg(" in path.read_text(encoding="utf-8"):
-            offenders.append(path.relative_to(UNIVERSAL))
+            offenders.append(path.relative_to(UNIVERSAL.parent))
     assert offenders == []
 
 
@@ -405,7 +405,7 @@ def test_no_production_module_spawns_a_bare_ffmpeg_name():
     route, so it is refused here rather than discovered later.
     """
     offenders: list[str] = []
-    for path in application_python_files(UNIVERSAL):
+    for path in production_python_files(UNIVERSAL):  # both trees while v0.9.0 P04 moves the source into src/act
         if path.name in ("ffmpeg_utils.py", "ffmpeg_health.py",
                          "ffmpeg_portable.py"):
             continue      # the authority itself, and the acquirer it feeds
@@ -422,7 +422,7 @@ def test_no_production_module_spawns_a_bare_ffmpeg_name():
                 continue
             head = node.elts[0]
             if isinstance(head, ast.Constant) and head.value in ("ffmpeg", "ffprobe"):
-                offenders.append(f"{path.relative_to(UNIVERSAL)}:{head.lineno}")
+                offenders.append(f"{path.relative_to(UNIVERSAL.parent).as_posix()}:{head.lineno}")
     assert offenders == [], offenders
 
 
@@ -446,7 +446,7 @@ def test_every_ffmpeg_execution_resolves_through_the_shared_helpers():
 def test_the_command_helpers_are_the_only_path_resolution():
     """No consumer resolves a binary for itself."""
     offenders = []
-    for path in application_python_files(UNIVERSAL):
+    for path in production_python_files(UNIVERSAL):
         # The setup layer legitimately *looks* for FFmpeg on PATH to decide
         # whether to install one. What it must never do is hand that answer to
         # a runtime execution, and it does not: it feeds ffmpeg_health.
@@ -455,7 +455,7 @@ def test_the_command_helpers_are_the_only_path_resolution():
         text = path.read_text(encoding="utf-8")
         for needle in ('shutil.which("ffmpeg")', 'shutil.which("ffprobe")'):
             if needle in text:
-                offenders.append(f"{path.relative_to(UNIVERSAL)}: {needle}")
+                offenders.append(f"{path.relative_to(UNIVERSAL.parent).as_posix()}: {needle}")
     assert offenders == []
 
 
@@ -512,13 +512,13 @@ def test_refresh_clears_every_cached_answer(monkeypatch, tmp_path):
 def test_no_consumer_can_provision_ffmpeg():
     """Phase 4 refuses; Phase 5 is what makes repair automatic."""
     offenders = []
-    for path in application_python_files(UNIVERSAL):
+    for path in production_python_files(UNIVERSAL):
         if path.name in ("bootstrap.py", "ffmpeg_portable.py"):
             continue
         text = path.read_text(encoding="utf-8")
         for needle in ("ffmpeg_portable.acquire", "ensure_ffmpeg(", "_install_ffmpeg("):
             if needle in text:
-                offenders.append(f"{path.relative_to(UNIVERSAL)}: {needle}")
+                offenders.append(f"{path.relative_to(UNIVERSAL.parent).as_posix()}: {needle}")
     assert offenders == []
 
 

@@ -31,7 +31,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
-from source_probe import application_python_files  # noqa: E402
+from source_probe import production_python_files  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 UNIVERSAL = REPO_ROOT / "scripts"
@@ -718,7 +718,7 @@ def test_no_production_module_puts_the_archive_on_sys_path():
     naming compatibility boundary and cites the manifest, which is prose, not a
     path the interpreter ever resolves.
     """
-    for path in application_python_files(UNIVERSAL):
+    for path in production_python_files(UNIVERSAL):  # both trees while v0.9.0 P04 moves the source into src/act
         if "__pycache__" in path.parts:
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
@@ -830,7 +830,7 @@ def test_a_removed_dependency_is_no_longer_pinned(package):
 
 @pytest.mark.parametrize("import_name", REMOVED_IMPORT_NAMES)
 def test_a_removed_dependency_has_no_active_production_consumer(import_name):
-    for path in application_python_files(UNIVERSAL):
+    for path in production_python_files(UNIVERSAL):  # both trees while v0.9.0 P04 moves the source into src/act
         if "__pycache__" in path.parts:
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))

@@ -7,6 +7,10 @@ After ``launcher.py``, ``shared/``, ``tts/`` and ``mp3_tools/`` were lifted to `
 it from both sides: it must cover EVERY application module (nested packages and future top-level packages included, so a
 syntax error or a forbidden call there still reaches the guards), and it must not cover anything else. The adversarial
 tests then drive the real guards against a synthetic tree.
+
+v0.9.0 P04-A: the application's Python source is two trees while P04 moves it, the registered ``scripts/`` packages and the
+whole ``src/act`` package (``source_probe.production_python_files``). The package must keep its approved layout, and the
+same guards must reach a module there; both are pinned below.
 """
 
 from __future__ import annotations
@@ -20,7 +24,7 @@ import pytest
 import source_probe
 import test_epub_retirement as epub_guards
 import test_ffmpeg_runtime_trust as ffmpeg_guards
-from source_probe import application_packages, application_python_files
+from source_probe import application_packages, application_python_files, production_python_files
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 SCRIPTS = REPO_ROOT / "scripts"
@@ -161,6 +165,90 @@ def test_registering_a_package_makes_the_same_violations_detectable(monkeypatch,
     monkeypatch.setattr(source_probe, "APPLICATION_PACKAGES", ("shared", "tts", "mp3", "m4b", "artwork", "dev_helpers"))
     with pytest.raises((AssertionError, SyntaxError)):  # the broken module or the bare call, whichever is reached first
         run_bare_ffmpeg_guard(monkeypatch, root)
+
+
+# --------------------------------------------------------------------------- #
+# The package tree (v0.9.0 P04-A): src/act is production source in full, inside its approved layout
+# --------------------------------------------------------------------------- #
+def package_layout_problems(paths) -> list[str]:
+    """Why ``src/`` paths (repository-relative, posix) fall outside the approved package boundary (plan sections 4 and 6)."""
+    paths = sorted(paths)
+    packages = {path.rsplit("/", 1)[0] for path in paths if path.endswith("/__init__.py")}
+    problems = []
+    for path in paths:
+        parts = path.split("/")
+        if len(parts) < 3 or parts[:2] != ["src", source_probe.PACKAGE]:
+            problems.append(f"{path}: outside src/act, the one package under src/")
+            continue
+        if parts[2] not in source_probe.PACKAGE_TOP_LEVEL:
+            problems.append(f"{path}: {parts[2]} is not an approved part of the act package")
+        if any(part in ("act", "src") for part in parts[2:-1]):
+            problems.append(f"{path}: a folder named act or src inside the package (the entry prologue finds src/act by name)")
+        if path.endswith(".py") and path.rsplit("/", 1)[0] not in packages:
+            problems.append(f"{path}: its folder is not a package (no __init__.py)")
+    return problems
+
+
+def test_every_package_module_is_covered_and_the_package_keeps_its_approved_layout():
+    result = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard", "--", "src"], cwd=REPO_ROOT,
+                            capture_output=True, text=True, encoding="utf-8")
+    if result.returncode != 0:
+        pytest.skip("not a git checkout")
+    listed = [line for line in result.stdout.split("\n") if line]
+    assert {"src/act/__init__.py", "src/act/__main__.py"} <= set(listed)
+    assert package_layout_problems(listed) == []
+    covered = relative(production_python_files(SCRIPTS), REPO_ROOT)
+    assert {path for path in listed if path.endswith(".py")} <= covered
+    assert relative(application_python_files(SCRIPTS), SCRIPTS) <= {p.removeprefix("scripts/") for p in covered}
+
+
+@pytest.mark.parametrize("path, words", [
+    ("src/helper.py", "outside src/act"),
+    ("src/tools/__init__.py", "outside src/act"),
+    ("src/act_extra/__init__.py", "outside src/act"),
+    ("src/act/helper.py", "not an approved part"),
+    ("src/act/plugins/__init__.py", "not an approved part"),
+    ("src/act/core/act/__init__.py", "folder named act or src"),
+    ("src/act/core/newpart/jobs.py", "not a package"),
+])
+def test_a_path_outside_the_approved_package_boundary_is_reported(path, words):
+    legitimate = ["src/act/__init__.py", "src/act/__main__.py", "src/act/core/__init__.py", "src/act/core/jobs.py",
+                  "src/act/resources/__init__.py", "src/act/resources/voices/omnivoice/a.wav"]
+    assert package_layout_problems(legitimate) == []  # the control
+    found = package_layout_problems(legitimate + [path])
+    assert len(found) == 1 and words in found[0] and found[0].startswith(path), found
+
+
+PACKAGE_TREE = {"act/__init__.py": "", "act/__main__.py": CLEAN, "act/media/__init__.py": "", "act/media/probe.py": CLEAN}
+
+
+def package_tree(root: Path, extra: dict[str, str] | None = None) -> Path:
+    """A synthetic ``scripts/`` with a ``src/act`` beside it; returns the scripts folder, as the guards take it."""
+    write(root / "src", {**PACKAGE_TREE, **(extra or {})})
+    return application_tree(root)
+
+
+def test_both_trees_are_read_and_nothing_else_under_src(tmp_path):
+    scripts = package_tree(tmp_path, {"act/__pycache__/stale.py": CLEAN})
+    write(tmp_path / "src", {"helper.py": CLEAN, "tools/__init__.py": ""})
+    files = relative(production_python_files(scripts), tmp_path)
+    assert {"src/act/__init__.py", "src/act/__main__.py", "src/act/media/__init__.py", "src/act/media/probe.py"} <= files
+    assert "scripts/launcher.py" in files and "scripts/tts/speech/rules.py" in files
+    assert not {"src/helper.py", "src/tools/__init__.py", "src/act/__pycache__/stale.py"} & files
+    assert production_python_files(application_tree(tmp_path / "only-scripts")) == application_python_files(
+        tmp_path / "only-scripts" / "scripts")  # a pre-P04 tree without src/ reads as before
+
+
+def test_a_package_module_meets_the_same_guards_as_a_scripts_module(monkeypatch, tmp_path):
+    run_bare_ffmpeg_guard(monkeypatch, package_tree(tmp_path / "clean"))  # the control: a clean package passes both
+    run_removed_dependency_guard(monkeypatch, package_tree(tmp_path / "clean"))
+    with pytest.raises(AssertionError) as caught:
+        run_bare_ffmpeg_guard(monkeypatch, package_tree(tmp_path / "ffmpeg", {"act/media/probe.py": BARE_FFMPEG}))
+    assert "src/act/media/probe.py" in str(caught.value).replace("\\\\", "/").replace("\\", "/")
+    with pytest.raises(AssertionError):
+        run_removed_dependency_guard(monkeypatch, package_tree(tmp_path / "lxml", {"act/media/probe.py": "import lxml\n"}))
+    with pytest.raises(SyntaxError):
+        run_removed_dependency_guard(monkeypatch, package_tree(tmp_path / "syntax", {"act/media/probe.py": "def broken(:\n"}))
 
 
 # --------------------------------------------------------------------------- #

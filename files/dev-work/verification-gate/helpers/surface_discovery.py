@@ -185,8 +185,9 @@ def _source_probe(repo_root: Path):
 
 
 def application_files(repo_root: Path) -> list[Path]:
-    """The application's source, by the suite's own registry (``files/tests/source_probe.py``), never by walking ``scripts/``."""
-    return list(_source_probe(repo_root).application_python_files(repo_root / "scripts"))
+    """The application's source, by the suite's own registry (``files/tests/source_probe.py``), never by walking ``scripts/``:
+    the registered ``scripts/`` packages and, since v0.9.0 P04-A, the whole ``src/act`` package."""
+    return list(_source_probe(repo_root).production_python_files(repo_root / "scripts"))
 
 
 def application_packages(repo_root: Path) -> list[str]:

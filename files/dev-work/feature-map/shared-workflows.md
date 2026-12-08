@@ -66,6 +66,13 @@ The launcher (`scripts/launcher.py`) is the one window of the Audiobook Creation
 - **An app folder it cannot write to (v0.8.2 Phase 8, owner-approved):** the session log is the first thing the window writes in the app's folder; when that is refused (EACCES, EPERM or EROFS: a protected or read-only folder, a locked disk image) the window shows one dialog -- the folder, why the app needs it, move the whole folder to a place you can write to -- with the same words on stderr, and exits 1 before anything else runs. Any other failure is raised as before. Found natively in Phase 8: on Windows the window has no console, so a read-only copy failed silently (the `.bat` closed, no window, no message); a Mac's Terminal showed a `PermissionError` traceback. On a Mac the dialog has no parent, so it is centred on the screen: parented to the hidden root it hung off the left edge (Phase 8 final macOS regression, found natively).
 - Started directly, the launcher points HF_HOME into the project before any window exists, overriding a user-wide value; an explicit hub cache is left as it is (ACT72-056, v0.7.2 Phase 6).
 
+### The act package and its process-entry contract (v0.9.0 P04-A)
+`ACT.LAUNCHER.PROCESS-ENTRY`
+
+- `src/act/` is the application's package from v0.9.0 on, imported as `act.*` with `src/` as the one import root. P04-A creates only its approved boundaries (`app`, `core`, `media`, `runtime`, `ui`, `resources`, `features` and their nested packages); every `__init__.py` holds only a docstring, so importing `act` needs nothing but the standard library and changes nothing. The application itself still lives in `scripts/` until P04-B/P04-C move it.
+- Every process entry (the window, the pre-environment bootstrap, the cleanup coordinator, the setup worker, the Kokoro and OmniVoice workers, the guardian and launch gate, the long-path probe) will run as a script file that begins with the same short prologue as `src/act/__main__.py`: it finds `src/` from its own file, never from the working directory, `PYTHONPATH`, an installed package or another copy; puts it first; keeps package folders off the import path; and refuses a file outside an app copy's `src/act` or an `act` that is not that copy's. It works under `-I` and `-B`, in an engine environment that has no `act`, and on the managed Python before `env/.venv` exists.
+- Not active yet: `python -m act` (from `src/`) and `src/act/__main__.py` exit with status 2 and name the two `Setup_and_Run` launchers. The launchers, the configured entry point and the release still use `scripts/` only. Native macOS execution of the contract is owed at P04-F.
+
 ### Close the app while a tool is working
 `ACT.SHARED.CLOSE-DURING-WORK`
 

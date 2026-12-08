@@ -5,7 +5,8 @@ classifier (``helpers/effects.py``) are built on :class:`Closures`. Until v0.9.0
 beside the incremental-evidence bookkeeping (``verify.py --evidence``), which was retired then; this is that class unchanged.
 
 Python dependence is ``import`` statements, plus string constants that name a module (``importlib``, the launcher's tool
-list) or a ``.py`` file (a script a test starts), over ``scripts``, ``files/tests`` and the gate folder.
+list) or a ``.py`` file (a script a test starts), over ``scripts``, ``src`` (the ``act`` package, v0.9.0 P04-A: ``act.x.y``
+resolves to ``src/act/x/y.py``), ``files/tests`` and the gate folder.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from pathlib import Path
 
 from helpers import repo_files
 
-ROOTS = ("scripts", "files/tests", "files/dev-work/verification-gate")
+ROOTS = ("scripts", "src", "files/tests", "files/dev-work/verification-gate")
 
 _MODULE_TEXT = re.compile(r"^[A-Za-z_]\w*(\.[A-Za-z_]\w*)+$")
 #: Calls that import or run a module named by their first argument; with a computed argument the target is unknowable.

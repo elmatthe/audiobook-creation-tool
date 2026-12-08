@@ -300,6 +300,27 @@ def test_a_target_that_would_swallow_a_protected_path_is_refused(tmp_path, monke
         mnt.authorized_target("portable_binaries", root)
 
 
+@pytest.mark.parametrize("relative", ["src", "src/act", "src/act/resources"])
+def test_the_package_source_tree_is_never_a_cleanup_target(tmp_path, monkeypatch, relative):
+    """v0.9.0 P04-A: ``src/`` (the ``act`` package, the application's source from P04-B on) is protected like ``scripts``.
+
+    A catalog target widened onto it, or into it, is refused before anything is removed.
+    """
+    assert "src" in mnt.PROTECTED_RELATIVE
+    root = fake_root(tmp_path)
+    (root / "src" / "act" / "resources").mkdir(parents=True)
+    widened = mnt.AssetDefinition(
+        asset_id="portable_binaries", display_name="Portable binaries",
+        relative_target=relative, consequence="", effect_line="",
+        requires_post_exit=False, removes_target_itself=False,
+    )
+    monkeypatch.setattr(
+        mnt, "CATALOG_BY_ID", {**mnt.CATALOG_BY_ID, "portable_binaries": widened}
+    )
+    with pytest.raises(mnt.UnsafeTargetError, match="src is protected"):
+        mnt.authorized_target("portable_binaries", root)
+
+
 def test_a_linked_target_is_refused_rather_than_followed(tmp_path):
     root = fake_root(tmp_path, models=False)
     elsewhere = tmp_path / "outside-models"

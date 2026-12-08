@@ -551,6 +551,61 @@ def test_a_journey_route_is_a_suggested_obligation_never_a_journey_to_run(code_t
 
 
 # --------------------------------------------------------------------------- #
+#  The act package (v0.9.0 P04-A): src/ is production source, routed like scripts/
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def package_tree(code_tree) -> Path:
+    """``code_tree`` (its ``scripts/`` routing unchanged) plus a ``src/act`` package that a test reaches through
+    absolute ``act.*`` imports, one module nothing reaches, and the test of it."""
+    write(code_tree, "src/act/__init__.py", '"""act"""\n')
+    write(code_tree, "src/act/core/__init__.py", "")
+    write(code_tree, "src/act/core/jobs.py", "from act.core import paths\nVALUE = paths.ROOT\n")
+    write(code_tree, "src/act/core/paths.py", "ROOT = 'r'\n")
+    write(code_tree, "src/act/core/orphan.py", "X = 1\n")
+    write(code_tree, "files/tests/test_jobs.py", "from act.core import jobs\n\ndef test_jobs():\n    assert jobs.VALUE\n")
+    return code_tree
+
+
+def test_a_package_module_is_routed_through_absolute_act_imports_and_scripts_routing_is_unchanged(package_tree):
+    closures = import_closure.Closures(package_tree)
+    assert {"src/act/core/__init__.py", "src/act/core/paths.py"} <= closures.edges("src/act/core/jobs.py")
+    routing = route(package_tree, ("src/act/core/paths.py", "M", None))  # two hops: test -> jobs -> paths
+    assert routing.tests == ["files/tests/test_jobs.py"] and routing.gaps == []
+    assert route(package_tree, ("scripts/tts/voices.py", "M", None)).tests == ["files/tests/test_engine.py"]
+
+
+def test_a_deleted_package_module_still_finds_its_former_consumers(package_tree):
+    (package_tree / "src" / "act" / "core" / "paths.py").unlink()
+    routing = route(package_tree, ("src/act/core/paths.py", "D", None))
+    assert routing.tests == ["files/tests/test_jobs.py"] and routing.gaps == []
+
+
+def test_a_package_module_with_a_reviewed_mapping_routes_to_the_feature_tests(package_tree):
+    coverage = {"features": [{"id": "ACT.LAUNCHER.X", "tool": "launcher", "source": [{"path": "src/act/core/orphan.py"}],
+                              "selection": ["files/tests/test_other.py"]}]}
+    routing = route(package_tree, ("src/act/core/orphan.py", "M", None), coverage=coverage)
+    assert routing.tests == ["files/tests/test_other.py"] and routing.gaps == []
+
+
+def test_an_unmapped_package_module_is_a_gap_never_ignored_or_widened(package_tree):
+    write(package_tree, "src/act/core/new.py", "Y = 2\n")
+    routing = route(package_tree, ("src/act/core/orphan.py", "M", None), ("src/act/core/new.py", "A", None))
+    assert routing.tests == [] and routing.relevant == ["src/act/core/new.py", "src/act/core/orphan.py"]
+    assert {(gap.subject, gap.kind) for gap in routing.gaps} == {("src/act/core/orphan.py", "unmapped"),
+                                                                 ("src/act/core/new.py", "unmapped")}
+
+
+def test_an_unknown_import_relationship_in_the_package_is_a_gap(package_tree):
+    """A package module that does not parse has unknown edges: a change it might hide from its test is never routed
+    as complete, and the broken module itself is reported."""
+    write(package_tree, "src/act/core/jobs.py", "def broken(:\n")
+    routing = route(package_tree, ("src/act/core/paths.py", "M", None))
+    assert ("src/act/core/paths.py", "unparsed") in [(gap.subject, gap.kind) for gap in routing.gaps]
+    broken = route(package_tree, ("src/act/core/jobs.py", "M", None))
+    assert ("src/act/core/jobs.py", "unparsed") in [(gap.subject, gap.kind) for gap in broken.gaps]
+
+
+# --------------------------------------------------------------------------- #
 #  Routine capability classification, read statically
 # --------------------------------------------------------------------------- #
 @pytest.fixture

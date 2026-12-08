@@ -41,12 +41,13 @@ QUALIFICATION_SCENARIOS = ("m4b-scaling", "edge-low-memory")
 def source_files(repo_root: Path = REPO_ROOT) -> list[Path]:
     """The application's Python source by the suite's registry, the root launchers, and the non-Python scripts inside the registered
     packages that the launch path runs (``bootstrap_host.ps1``). Only registered packages: an untracked local helper elsewhere under
-    ``scripts/`` is not application source."""
+    ``scripts/`` is not application source. Since v0.9.0 P04-A the whole ``src/act`` package is application source too (its
+    Python files through the registry, its launch-path scripts here), so a module there is mapped like one in ``scripts/``."""
     files = list(surface_discovery.application_files(repo_root))
     files += [path for path in repo_root.glob(SETUP_LAUNCHER_GLOB) if path.is_file()]
-    for package in surface_discovery.application_packages(repo_root):
-        files += [path for path in (repo_root / "scripts" / package).rglob("*")
-                  if path.suffix.lower() in RUNTIME_SCRIPT_SUFFIXES and path.is_file()]
+    folders = [repo_root / "scripts" / package for package in surface_discovery.application_packages(repo_root)]
+    for folder in folders + [repo_root / "src" / "act"]:
+        files += [path for path in folder.rglob("*") if path.suffix.lower() in RUNTIME_SCRIPT_SUFFIXES and path.is_file()]
     return sorted(files)
 
 

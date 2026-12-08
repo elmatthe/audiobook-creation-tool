@@ -24,7 +24,9 @@ from helpers.execution_plan import Entry
 _SELECTOR = re.compile(r"^files/tests/test_[A-Za-z0-9_.\-]+\.py(::[^\x00-\x1f;&|<>`$\"']+)?$")
 TEST_PREFIX = "files/tests/"
 GATE_PREFIX = "files/dev-work/verification-gate/"
-PYTHON_ROOTS = ("scripts/", "files/tests/", GATE_PREFIX, "files/dev-tools/")
+#: Where changed Python is routed through the import closure and the feature mapping. ``src/`` (the ``act`` package, v0.9.0
+#: P04-A) is production source like ``scripts/``: a module there no test reaches and no feature maps is an ``unmapped`` gap.
+PYTHON_ROOTS = ("scripts/", "src/", "files/tests/", GATE_PREFIX, "files/dev-tools/")
 
 
 class SelectorError(ValueError):

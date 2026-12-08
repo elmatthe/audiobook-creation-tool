@@ -20868,6 +20868,284 @@
       "exceptions": []
     },
     {
+      "id": "ACT.LAUNCHER.PROCESS-ENTRY",
+      "tool": "launcher",
+      "title": "The act package skeleton and the script-entry contract every process entry follows (v0.9.0 P04-A)",
+      "release_required": true,
+      "applicability": {
+        "platforms": [
+          "windows"
+        ]
+      },
+      "source": [
+        {
+          "path": "src/act/__main__.py",
+          "symbols": [
+            "_act_source_root",
+            "_inside_act",
+            "_SRC",
+            "main",
+            "NOT_ACTIVE_EXIT",
+            "NOT_ACTIVE_MESSAGE"
+          ]
+        },
+        {
+          "path": "src/act/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/app/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/core/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/core/importing/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/features/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/features/cover_image/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/features/m4b_converter/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/features/m4b_maker/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/features/m4b_metadata/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/features/mp3/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/features/tts/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/features/tts/audio/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/features/tts/edge/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/features/tts/engines/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/features/tts/engines/omnivoice/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/features/tts/speech/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/media/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/media/artwork/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/media/ffmpeg/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/media/m4b/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/resources/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/runtime/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/runtime/assets/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/runtime/bootstrap/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/runtime/env/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/runtime/macos/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/runtime/maintenance/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/runtime/process/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/runtime/setup/__init__.py",
+          "symbols": []
+        },
+        {
+          "path": "src/act/ui/__init__.py",
+          "symbols": []
+        }
+      ],
+      "contracts": [
+        "v0.9.0 P04-A: src/act is the application's package and src/ its one import root: the package and its approved sub-packages (app, core, media, runtime, ui, resources, features and their nested packages, plan sections 4 and 6) exist as regular packages whose __init__.py holds only a docstring (no import, no state, no version constant; act.__version__ comes from core/version.py in P04-B), so importing act on any interpreter, before any environment exists, needs only the standard library and changes nothing",
+        "Every process entry runs as a script file and begins with the one script-entry prologue of src/act/__main__.py, statement for statement (source_probe.PROCESS_ENTRIES lists them): it finds src/ from its own file (the nearest enclosing folder act that is a package inside a folder src; no fixed parent count, never the working directory, PYTHONPATH, the shell, an installed package, a .pth file or another copy), puts it first on sys.path, drops every path inside the package, imports act and refuses (exit status 1, a message) a file outside such a package or an act that is not that copy's own",
+        "It works under -I and -B (kept for every worker), in an interpreter that has no act installed, on this copy's managed Python with no env/ and no site at all, from any working directory and with a conflicting PYTHONPATH or a decoy act in the working directory; the prologue writes, spawns, connects and removes nothing",
+        "Until P04-B/P04-C move the application into the package, src/act/__main__.py (python -m act from src/, or the file as a script) refuses with exit status 2 and names the supported launchers: there is no second start-up path, the launchers, the configured entry point and the release still use scripts/ only, and no scripts/ module imports act",
+        "The verification gate treats src/act as application source beside scripts/: the whole-tree production guards (no bare FFmpeg, removed dependencies, syntax) read both trees (source_probe.production_python_files), the inventory requires every src/act file to be named by a feature, and changed routing follows act.* imports, routes a mapped module to its feature tests and reports an unmapped or unparsed one as a gap"
+      ],
+      "selection": [
+        "files/tests/test_process_entry_contract.py",
+        "files/tests/test_application_source_boundary.py",
+        "files/tests/test_layout_canary.py"
+      ],
+      "journeys": [],
+      "verification": {
+        "all_of": [
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_process_entry_contract.py::test_every_process_entry_begins_with_the_identical_prologue"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_process_entry_contract.py::test_the_prologue_finds_src_from_its_own_file_only"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_process_entry_contract.py::test_the_package_initializers_import_and_define_nothing"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_process_entry_contract.py::test_the_process_entries_import_only_the_standard_library_and_act"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_process_entry_contract.py::test_an_isolated_entry_imports_this_copys_act_from_any_working_directory[top-base]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_process_entry_contract.py::test_an_isolated_entry_imports_this_copys_act_from_any_working_directory[top-managed]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_process_entry_contract.py::test_an_isolated_entry_imports_this_copys_act_from_any_working_directory[nested-base]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_process_entry_contract.py::test_an_isolated_entry_imports_this_copys_act_from_any_working_directory[nested-managed]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_process_entry_contract.py::test_a_conflicting_pythonpath_and_a_decoy_act_in_the_working_directory_are_never_imported[top-isolated]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_process_entry_contract.py::test_a_conflicting_pythonpath_and_a_decoy_act_in_the_working_directory_are_never_imported[top-not-isolated]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_process_entry_contract.py::test_a_conflicting_pythonpath_and_a_decoy_act_in_the_working_directory_are_never_imported[nested-isolated]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_process_entry_contract.py::test_a_conflicting_pythonpath_and_a_decoy_act_in_the_working_directory_are_never_imported[nested-not-isolated]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_process_entry_contract.py::test_the_managed_python_runs_the_entry_with_no_environment_and_no_site"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_process_entry_contract.py::test_the_suite_interpreters_have_no_act_installed"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_process_entry_contract.py::test_a_copy_without_its_package_marker_is_refused_and_never_redirected"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_process_entry_contract.py::test_an_entry_outside_src_act_is_refused"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_process_entry_contract.py::test_an_act_already_imported_from_elsewhere_is_refused"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_process_entry_contract.py::test_the_real_entry_refuses_clearly_as_a_script_and_as_python_m_act"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_application_source_boundary.py::test_every_package_module_is_covered_and_the_package_keeps_its_approved_layout"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_application_source_boundary.py::test_a_path_outside_the_approved_package_boundary_is_reported[src/helper.py-outside src/act]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_application_source_boundary.py::test_a_path_outside_the_approved_package_boundary_is_reported[src/tools/__init__.py-outside src/act]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_application_source_boundary.py::test_a_path_outside_the_approved_package_boundary_is_reported[src/act_extra/__init__.py-outside src/act]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_application_source_boundary.py::test_a_path_outside_the_approved_package_boundary_is_reported[src/act/helper.py-not an approved part]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_application_source_boundary.py::test_a_path_outside_the_approved_package_boundary_is_reported[src/act/plugins/__init__.py-not an approved part]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_application_source_boundary.py::test_a_path_outside_the_approved_package_boundary_is_reported[src/act/core/act/__init__.py-folder named act or src]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_application_source_boundary.py::test_a_path_outside_the_approved_package_boundary_is_reported[src/act/core/newpart/jobs.py-not a package]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_application_source_boundary.py::test_both_trees_are_read_and_nothing_else_under_src"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_application_source_boundary.py::test_a_package_module_meets_the_same_guards_as_a_scripts_module"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_layout_canary.py::test_until_the_move_the_shipped_application_and_its_launchers_never_reach_src"
+          }
+        ]
+      },
+      "exceptions": []
+    },
+    {
       "id": "ACT.SHARED.M4B-STAGING",
       "tool": "shared",
       "title": "Private staging and atomic publication for M4B Maker and Metadata Editor",
@@ -28608,7 +28886,8 @@
         "A target swapped for a link is refused; a link inside a target is removed as a link and never followed",
         "A .venv holding a separately installed voice engine is refused and not offered; items an install or an OmniVoice user can reach are removed only under the environment lease",
         "Nothing is removed if the requesting app does not exit in time, and the request is consumed before the first deletion so it can never run twice",
-        "The helper never runs on a virtual environment or on any interpreter inside the app folder except the app's own base Python, which no cleanup target contains"
+        "The helper never runs on a virtual environment or on any interpreter inside the app folder except the app's own base Python, which no cleanup target contains",
+        "v0.9.0 P04-A: src/ (the act package) is protected like scripts: a catalog target that is src/, lies inside it or would contain it is refused before anything is removed"
       ],
       "selection": [
         "files/tests/test_maintenance.py",
@@ -28718,6 +28997,18 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_env_environments.py::test_clear_downloaded_data_refuses_env_reached_through_a_link"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_maintenance.py::test_the_package_source_tree_is_never_a_cleanup_target[src]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_maintenance.py::test_the_package_source_tree_is_never_a_cleanup_target[src/act]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_maintenance.py::test_the_package_source_tree_is_never_a_cleanup_target[src/act/resources]"
           }
         ]
       },

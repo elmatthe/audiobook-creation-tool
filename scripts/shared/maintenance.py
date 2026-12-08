@@ -192,6 +192,8 @@ CATALOG_BY_ID: Mapping[str, AssetDefinition] = MappingProxyType(
 PROTECTED_RELATIVE: tuple[str, ...] = (
     ".git",
     "scripts",
+    # v0.9.0 P04-A: the act package, the application's source once P04-B moves it out of ``scripts``.
+    "src",
     # v0.9.0 P03-A: the permanent dependency projects (the engines' were under ``scripts`` until then).
     *env_paths.BASE_PROJECT_FILES,
     env_paths.ENGINE_PROJECTS,
