@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-08 — v0.9.0 PRE-P04-WIN: PRE-P04-R1 accepted (QUALIFIED PASS; P03 100%, P04 0%, overall 40%); a native Windows run that exceeds a skip ceiling is recorded as FAIL and the ceiling is proposed for review, never raised in a verification-only checkpoint; the macOS stand-in runner orphan is deferred to D-90-1
 - 2026-12-08 — v0.9.0 P03 accepted (QUALIFIED PASS; progress 100%, overall 40%); the gate's stage record serializes no admission-era `posix` or `doubts` key, and the self-tests require their absence; P04 implementation not yet authorized
 - 2026-12-07 — v0.9.0 P03-D-R1 macOS verification closeout: engine test stand-ins take a platform (default Windows) so a test judged by the real host builds the host's layout; the Darwin skip policy names the renamed junction case and the three cmd.exe launcher tests by exact id; no application change
 - 2026-12-07 — v0.9.0 P03-D macOS native acceptance: the `env/` layout is accepted natively on Apple Silicon with no application source change; detached test children run on the existing `child_entry.py` lifeline; the canonical HOME-MacOS checkout runs on `env/.venv` (rebuilt with the developer profile); nothing historical deleted (D-90-3 pending); P03 awaits independent closeout review
@@ -150,6 +151,20 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-08 — v0.9.0 PRE-P04-WIN: PRE-P04-R1 accepted; the Windows regression is recorded as run, its stale skip ceiling proposed, not raised
+
+**Decision (the planner's acceptance and scope, as given in the PRE-P04-WIN assignment; verification by Claude Code).**
+(1) PRE-P04-R1 is QUALIFIED PASS / ACCEPTED; its test correction stands without reopening P03. Accepted progress: P03
+100%, P04 0%, overall 40%. The final macOS quick gate `2026-12-08_064435_quick_1526` PASS is agent-reported. (2) The
+macOS stand-in runner orphan (`test_a_qualification_stopped_part_way_is_incomplete_and_never_a_pass`) is pre-existing,
+test-only and deferred to the D-90-1 decision boundary; on Windows no runner outlived its killed gate. (3) The native
+Windows focused gate `2026-12-08_154240_focused_ce75` stays a recorded FAIL: 0 tests failed, but
+`posix-venv-interpreter-links` counted 58 skips against 56, because P03-C (`36e543f`) added two POSIX-only parameters
+without raising the Windows ceiling. A verification-only checkpoint does not change skip policy; the correction (56 to
+58) goes to independent review. (4) D-90-1 may wait through P04-A and must be resolved before P04-B; P04-A covers
+`src/act/` in the inventory, selection, import-closure and structural guards; P04-B and P04-C land together where
+separating them would break ACT; packaging is handled when production files move. Plan §16.45.
 
 ## 2026-12-08 — v0.9.0 P03 accepted; the stale stage-record self-tests follow the record P01-A left, without restoring a retired field
 

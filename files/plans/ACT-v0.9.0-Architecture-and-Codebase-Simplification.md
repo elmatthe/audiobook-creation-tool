@@ -10,8 +10,10 @@ P03-D Windows (native acceptance and the canonical checkout's rebuild in `env/`)
 ACCEPTED (recorded by P03-D macOS). P03-D macOS (native Apple Silicon acceptance and the canonical Mac checkout's rebuild
 in `env/`) done 2026-12-07 (16.39), QUALIFIED PASS / ACCEPTED; its verification correction P03-D-R1 done 2026-12-07
 (16.41), QUALIFIED PASS / ACCEPTED. **Overall P03 QUALIFIED PASS / ACCEPTED; P03 progress 100%** (the planner's review,
-recorded by PRE-P04-R1). PRE-P04-R1 (historical verification contract correction) done 2026-12-08 (16.43), not yet
-reviewed.** Next: STOP for independent review (16.44); P04 implementation is not authorized.
+recorded by PRE-P04-R1). PRE-P04-R1 (historical verification contract correction) done 2026-12-08 (16.43), QUALIFIED
+PASS / ACCEPTED (recorded by PRE-P04-WIN). PRE-P04-WIN (native Windows regression closeout) done 2026-12-08 (16.45), not
+yet reviewed: every case passes natively; the focused gate FAILs `skips` on a stale P03-C Windows ceiling (58 over 56),
+correction proposed.** Next: STOP for independent review (16.46); P04 implementation is not authorized.
 
 | | |
 |---|---|
@@ -782,6 +784,8 @@ inventory, E this plan and the permanent documents.
   **macOS reviewed QUALIFIED PASS for native application acceptance; P03 held for P03-D-R1 (recorded by P03-D-R1). P03-D-R1
   done 2026-12-07 (16.41): the cleanup test's stand-ins and four Darwin skip-policy entries corrected; awaits review.**
   **P03-D macOS, P03-D-R1 and overall P03 reviewed QUALIFIED PASS / ACCEPTED (recorded by PRE-P04-R1, 2026-12-08).**
+  **Windows regression of P03-D-R1 and PRE-P04-R1 done 2026-12-08 (PRE-P04-WIN, 16.45): 0 failed; a stale Windows skip
+  ceiling from P03-C found, correction proposed.**
 
 ### P04 — Repository and package restructuring
 
@@ -3184,7 +3188,84 @@ D-90-3, D-90-5, D-90-6 and the num2words oracle.
 - *Approval needed:* P04-A itself, including the small root additions to the gate helpers and guards above
   (`AGENTS.md` section 4). No download is needed. Section 3 makes HOME-PC the implementation machine.
 
-### 16.44 Next action — STOP for review
+### 16.44 Next action — STOP for review (reviewed: PRE-P04-R1 QUALIFIED PASS / ACCEPTED; PRE-P04-WIN assigned and done, 16.45)
 
 STOP for the planning/review agent's independent review of PRE-P04-R1 and the P04-A readiness assessment. P04
 implementation is not authorized. Accepted progress: P03 100%, overall 40%.
+
+### 16.45 PRE-P04-WIN outcome — native Windows regression closeout (DONE 2026-12-08, HOME-PC, Claude Code)
+
+**Accepted (recorded from the PRE-P04-WIN assignment, the planner's independent review of `607860a` and `6dedb38` on
+GitHub).** **PRE-P04-R1 QUALIFIED PASS / ACCEPTED**; its one-assertion test correction is accepted without reopening P03.
+Accepted progress unchanged: P03 **100%**, P04 **0%**, overall **40%**. The final macOS quick gate on `6dedb38`,
+`2026-12-08_064435_quick_1526`, is **PASS, agent-reported** (HOME-MacOS; not executed here). The macOS stand-in runner
+orphan (16.43) is qualified: the planner confirmed the source-level risk; it is pre-existing, test-only, unrelated to
+PRE-P04-R1, and **deferred to the D-90-1 decision boundary**. Every earlier gate verdict stands.
+
+Start and tested HEAD `6dedb38`; one documents commit. No application source, test, gate code, policy, manifest, lock
+or pin change. Interpreter `env\.venv\Scripts\python.exe`.
+
+**Windows regression gate.** `verify.py --mode focused` with the 13 modules by path (the 11 importers of
+`engine_test_support.py`, `test_macos_p1b_gate.py`, `test_verification_gate_contract.py`); plan COMPLETE: 14 selectors
+(13 plus the guard), 0 withheld, 0 gaps. Run `2026-12-08_154240_focused_ce75` on `6dedb38`: **RESULT FAIL, on `skips`
+only.** pytest 1,328 collected: **1,244 passed, 0 failed, 84 skipped**; `requested-scope` (13 of 13), `cleanup`,
+`process-ownership`, `error-mode-held`, `coverage-inventory` and `tree` PASS.
+- Ran and passed on Windows: P03-D-R1's platform-aware stand-ins (`test_cleanup_engine_lease.py` with the host's
+  layout, and every other consumer at the default `"win32"`); the new control
+  `test_that_engine_is_refused_on_a_foreign_or_redirected_interpreter` (Windows branches: foreign `home` and the
+  junctioned interpreter folder; the link case is POSIX-only by design); the Darwin policy self-tests, including
+  `test_every_darwin_rule_is_exact_from_the_revision_51_whole_partition_inventory` (the `windows-cmd-shell` 5 pin);
+  the three BLOCKED-verdict cases (`test_phase_8_gate_routes_an_inert_runners_blocked_verdict` x2,
+  `test_m4b_scaling_gate_routes_an_inert_runners_blocked_verdict`) with the absence of `posix` and `doubts` asserted
+  for the first time on Windows.
+- **The 84 skips** all carry policy reasons: `posix-venv-interpreter-links` 58, `posix-process-groups-p5a` 18,
+  `macos-interpreter-link-chain-needs-symlinks` 5, `posix-fcntl-simulation`, `no-symlink-privilege` and
+  `windows-real-symlink-privilege-not-held` 1 each. **2 are over a ceiling** (`posix-venv-interpreter-links` allows
+  56); no other skip is unexpected.
+- **Cause (P03-C, not P03-D-R1 or PRE-P04-R1).** Against the last Windows run of that module,
+  `2026-12-06_005612_focused_7297` (P03-A, 56, PASS): 13 skipped ids were renamed by P03-B/P03-C's path moves and 2 are
+  new, both added by P03-C `36e543f` to `test_optional_tts_setup.py` as POSIX-only (`@POSIX_ONLY`) parameters:
+  `test_a_redirected_folder_or_base_python_is_refused[env]` and
+  `test_a_tampered_pyvenv_cfg_is_refused[executable = <root>/env/.venv/bin/python3.12-pyvenv.cfg executable]`. On
+  Windows they skip with the rule's exact reason, correctly; only the Windows ceiling was not raised, because no
+  Windows gate ran that module between P03-A and now (it is not skipped on macOS). Neither P03-D-R1 nor PRE-P04-R1
+  touched either skipping module (`git diff 6eb51ed 6dedb38` on both is empty).
+- **Not corrected (skip-rule changes not authorized).** Proposed for review: `posix-venv-interpreter-links` `max` 56 to
+  58, its `why` naming P03-C's two cases. Nothing Windows ran before is skipped by it. Until then every Windows gate
+  that includes `test_optional_tts_setup.py`, and the next Windows full gate, FAILs `skips`.
+
+**Synthetic qualification runner cleanup (Windows).** An independent poller (outside the repository, ~0.3-1 s
+sampling of every `python*` process whose command line names `verify.py` or `qualify.py`) ran through `ce75`: no
+`qualify.py` process lived longer than 7.6 s, and none outlived its gate. Because that sampling could not tie a runner
+to the test, `test_a_qualification_stopped_part_way_is_incomplete_and_never_a_pass` was then run alone,
+`2026-12-08_155304_focused_92b6` **PASS** (14 passed, cleanup PASS), with the poller kept on for 146 s after the gate
+ended (past the runner's 120 s sleep). The test asserts the runner started (its marker file). The inner gate (venv
+launcher and interpreter) was seen killed at about 15:53:12.3; **no `qualify.py` process was ever seen**, during the
+run or in the following 146 s, and a live-process query 6 s after the gate ended found none. On Windows the killed
+gate's runner therefore ended at once, not after 120 s. **Limitations:** the runner's whole life was shorter than one
+sample, so its end is shown by absence, not by an observed exit; the evidence cannot say which job ended it (the
+gate's kill-on-close job or the venv launcher's own job, which also ends its child). Nothing was killed by hand; no
+test-owned process remained.
+
+**Verification of the documents commit.** Quick gate, collection and `inventory.py check` on the final HEAD: in the
+completion report (a run on that commit can only be named after it exists).
+
+**P04-A readiness.** The Windows results add **no blocker** to P04-A's entry contract and package skeleton: every
+P03-D-R1 and PRE-P04-R1 case passes natively, and the skip-ceiling finding is a policy number, not a defect in what
+P04-A touches. It must be decided before the next Windows full gate (section 13.1), alongside D-90-6 and the num2words
+oracle. Carried planner decisions: D-90-1 is still the owner's; it may wait through P04-A (no production module moves)
+but must be resolved before P04-B; no legacy verification orchestration is retired; P04-A brings `src/act/` into the
+inventory, selection, import-closure and structural guards; P04-B and P04-C land together wherever separating them
+would leave ACT broken; packaging compatibility is handled when production files move, and no invalid candidate ZIP is
+built silently. Every other owner decision stays pending (D-90-3, D-90-5, D-90-6, the num2words oracle).
+
+**Remaining qualifications (carried).** The macOS stand-in orphan (deferred to D-90-1); bounded network-isolation
+evidence; no released-v0.8.2 Mac performance baseline (P04-F/P08-C); a pytest that hangs alive can keep its detached
+children until their own bounds; Windows native refusals not performed (16.43); the Mac UI observations (16.39); the
+TTS-start numpy memory investigation (P05/P06-A); the bootstrap exit delay (P05-C).
+
+### 16.46 Next action — STOP for review
+
+STOP for the planning/review agent's independent review of PRE-P04-WIN, including the proposed
+`posix-venv-interpreter-links` ceiling correction (56 to 58). Not self-accepted. P04-A is not started or authorized.
+Accepted progress: P03 100%, P04 0%, overall 40%.

@@ -6,8 +6,23 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 PRE-P04-WIN (native Windows regression closeout) DONE — 2026-12-08, Claude Code on HOME-PC, branch `0.9.0`.
+  STOP: awaits independent review; P04-A not started or authorized.** Recorded from the assignment: **PRE-P04-R1
+  QUALIFIED PASS / ACCEPTED**; P03 100%, P04 0%, overall 40%; final macOS quick `2026-12-08_064435_quick_1526` PASS
+  (agent-reported); the macOS stand-in runner orphan deferred to D-90-1. Tested `6dedb38`; one documents commit. Plan
+  §16.45 (outcome), §16.46 (next); Decisions 2026-12-08 "PRE-P04-WIN".
+  - **Verification:** focused gate over the 13 modules `2026-12-08_154240_focused_ce75` **FAIL on `skips` only**: 1,244
+    passed, **0 failed**, 84 skipped, 2 over a ceiling; cleanup PASS. Every P03-D-R1 and PRE-P04-R1 case passed on
+    Windows.
+  - **Found, not changed:** P03-C `36e543f` added two POSIX-only parameters to `test_optional_tts_setup.py` without
+    raising the Windows `posix-venv-interpreter-links` ceiling (58 over 56). Proposed: 56 to 58. Until then the next
+    Windows full gate FAILs `skips`.
+  - **Runner cleanup on Windows:** `test_a_qualification_stopped_part_way_is_incomplete_and_never_a_pass` alone,
+    `2026-12-08_155304_focused_92b6` PASS; an independent poller saw no runner at any point and none in the 146 s after
+    (the macOS orphan does not occur here).
+  - **Next action:** STOP for review (plan §16.46).
 - **v0.9.0 PRE-P04-R1 (historical verification contract correction) DONE — 2026-12-08, Claude Code on HOME-MacOS, branch
-  `0.9.0`. STOP: awaits independent review; P04 implementation not authorized.** Recorded from the assignment: P03-D
+  `0.9.0`. Reviewed: QUALIFIED PASS / ACCEPTED (recorded by PRE-P04-WIN).** Recorded from the assignment: P03-D
   macOS, P03-D-R1 and **overall P03 QUALIFIED PASS / ACCEPTED**; P03 100%; overall 40%. Start `9d56d14`; commits
   `607860a` plus a documents commit; test and documents only. Plan §16.43 (outcome and P04-A readiness), §16.44 (next);
   Decisions 2026-12-08.
@@ -2449,7 +2464,8 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
-- v0.9.0 PRE-P04-R1 historical verification contract correction (Claude Code, HOME-MacOS, 2026-12-08): three stale gate self-tests follow the stage record P01-A left; P03 recorded as accepted (100%, overall 40%); P04-A readiness assessed; awaits independent review (plan §16.43)
+- v0.9.0 PRE-P04-WIN native Windows regression closeout (Claude Code, HOME-PC, 2026-12-08): P03-D-R1 and PRE-P04-R1 cases 0 failed natively; focused gate FAIL on a stale P03-C Windows skip ceiling (58 over 56), correction proposed; no runner survivor on Windows; PRE-P04-R1 recorded as accepted; awaits independent review (plan §16.45)
+- v0.9.0 PRE-P04-R1 historical verification contract correction (Claude Code, HOME-MacOS, 2026-12-08): three stale gate self-tests follow the stage record P01-A left; P03 recorded as accepted (100%, overall 40%); P04-A readiness assessed; reviewed QUALIFIED PASS / ACCEPTED (plan §16.43)
 - v0.9.0 P03-D-R1 macOS verification closeout (Claude Code, HOME-MacOS, 2026-12-07): host-correct engine stand-ins for the cleanup test with refusal controls, four Darwin skip-policy corrections, focused gate at P03-D's scope PASS; awaits independent review (plan §16.41)
 - v0.9.0 P03-D macOS native acceptance (Claude Code, HOME-MacOS, 2026-12-07): fresh install, three engines (OmniVoice on MPS), offline use, independent repairs, recovery, refusals and Clear natively; detached test processes on the existing lifeline; Mac test portability; canonical Mac checkout on `env/.venv`; awaits independent review (plan §16.39)
 - v0.9.0 P03-B-R1 macOS stage-0 export correction (Claude Code, 2026-12-06): the missing separator between `UV_CACHE_DIR` and `UV_PYTHON_INSTALL_DIR` in `bootstrap_host_macos.sh` restored (P03-B-F01, HIGH); exact-assignment and real-bash regression tests, red first; awaits independent review (plan §16.33)
