@@ -188,8 +188,8 @@
       {
         "id": "posix-venv-interpreter-links",
         "pattern": "^(python\\ \\-m\\ venv\\ makes\\ interpreter\\ links\\ only\\ off\\ Windows)$",
-        "max": 56,
-        "why": "v0.8.x P4C Option A and P5-A: the POSIX launch rule for .venv/bin/python's link into this copy's own python3.12, and the pyvenv.cfg rule behind it. python -m venv makes interpreter links only off Windows, whose rule is unchanged and pinned by its own tests. 43 marked in P4C (test_optional_tts_setup.py 41, test_optional_setup_acquisition.py 2) had no Windows rule here (found in P5-A); P5-A adds 13 (pyvenv.cfg executable/home: 8 tamper cases, 2 relative-path cases, 3 contract cases). Nothing Windows ran before is skipped by this rule."
+        "max": 58,
+        "why": "v0.8.x P4C Option A and P5-A: the POSIX launch rule for .venv/bin/python's link into this copy's own python3.12, and the pyvenv.cfg rule behind it. python -m venv makes interpreter links only off Windows, whose rule is unchanged and pinned by its own tests. 43 marked in P4C (test_optional_tts_setup.py 41, test_optional_setup_acquisition.py 2) had no Windows rule here (found in P5-A); P5-A adds 13 (pyvenv.cfg executable/home: 8 tamper cases, 2 relative-path cases, 3 contract cases). v0.9.0 P03-C (36e543f) adds 2 parameters to test_optional_tts_setup.py's @POSIX_ONLY tests when the base environment moved to env/.venv (58: 56 there, 2 in test_optional_setup_acquisition.py): test_a_redirected_folder_or_base_python_is_refused[env] (a linked env folder) and test_a_tampered_pyvenv_cfg_is_refused's executable case for the new place <root>/env/.venv/bin/python3.12 beside the kept earlier-place case <root>/.venv/bin/python3.12. Found by the PRE-P04-WIN Windows run 2026-12-08_154240_focused_ce75 (58 over 56), corrected in v0.9.0 P04-A. Nothing Windows ran before is skipped by this rule."
       },
       {
         "id": "posix-process-groups-p5a",
