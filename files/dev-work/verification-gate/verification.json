@@ -457,10 +457,10 @@
         "id": "windows-filesystem-mechanics",
         "max": 53,
         "pattern": "^(junctions\\ are\\ a\\ Windows\\ mechanism|junctions\\ are\\ a\\ Windows\\-only\\ facility|a\\ junction\\ is\\ the\\ Windows\\ link\\ that\\ needs\\ no\\ privilege|a\\ directory\\ junction\\ is\\ a\\ Windows\\ link|junctions\\ are\\ a\\ Windows\\ construct|FILE_ATTRIBUTE_HIDDEN\\ is\\ a\\ Windows\\-only\\ facility|Windows\\ long\\ paths\\ exist\\ on\\ Windows\\ only|Windows\\ paths\\ compare\\ without\\ regard\\ to\\ case|only\\ Windows\\ can\\ bind\\ a\\ roll\\-back's\\ move\\ to\\ the\\ file\\ itself;\\ elsewhere\\ a\\ roll\\-back\\ moves\\ nothing.*|an\\ exclusive\\ open\\ is\\ how\\ Windows\\ reports\\ a\\ holder|a\\ junction\\ is\\ the\\ Windows\\ link\\ available\\ without\\ privilege|PurePath\\ is\\ only\\ the\\ Windows\\ flavour\\ on\\ Windows|NTFS\\ junctions|the\\ Windows\\ owner\\-only\\ DACL)$",
-        "why": "Junctions, the hidden attribute, Windows long paths and case rules, and the handle-bound roll-back: Windows filesystem facilities. macOS's own (APFS and exFAT no-clobber, NFD names, case folding by the volume) are tested natively in test_macos_p1b_platform.py and test_macos_p1b_filesystem.py. v0.9.0 P02-C: 1 node ID of the retired other-copy's-Python check left venv_integrity; max lowered by the same number. v0.9.0 P02-D: the 2 node IDs of the case P01-C split ('the lock folder is a junction out of the app') are replaced by the 4 collected ones (the setup's and OmniVoice's lock folder, each for both leased items), same reason; 51 -> 53.",
+        "why": "Junctions, the hidden attribute, Windows long paths and case rules, and the handle-bound roll-back: Windows filesystem facilities. macOS's own (APFS and exFAT no-clobber, NFD names, case folding by the volume) are tested natively in test_macos_p1b_platform.py and test_macos_p1b_filesystem.py. v0.9.0 P02-C: 1 node ID of the retired other-copy's-Python check left venv_integrity; max lowered by the same number. v0.9.0 P02-D: the 2 node IDs of the case P01-C split ('the lock folder is a junction out of the app') are replaced by the 4 collected ones (the setup's and OmniVoice's lock folder, each for both leased items), same reason; 51 -> 53. v0.9.0 P03-D-R1: the leased-item case renamed by P03-C ('[.venv]' is now '[env/.venv]'), one for one; max unchanged.",
         "nodeids": [
           "files/tests/test_cleanup_engine_lease.py::test_a_junction_inside_the_environment_is_removed_as_a_link_only",
-          "files/tests/test_cleanup_engine_lease.py::test_a_leased_item_that_is_a_junction_out_of_the_app_is_refused_and_not_followed[.venv]",
+          "files/tests/test_cleanup_engine_lease.py::test_a_leased_item_that_is_a_junction_out_of_the_app_is_refused_and_not_followed[env/.venv]",
           "files/tests/test_cleanup_engine_lease.py::test_a_leased_item_that_is_a_junction_out_of_the_app_is_refused_and_not_followed[files/runtime-data/models]",
           "files/tests/test_cleanup_engine_lease.py::test_a_lock_that_cannot_be_checked_leaves_the_item_whole[OmniVoice's lock folder is a junction out of the app-downloaded_models]",
           "files/tests/test_cleanup_engine_lease.py::test_a_lock_that_cannot_be_checked_leaves_the_item_whole[OmniVoice's lock folder is a junction out of the app-virtual_environment]",
@@ -895,11 +895,14 @@
       {
         "id": "windows-cmd-shell",
         "pattern": "^(cmd\\.exe\\ is\\ needed)$",
-        "why": "v0.8.2 Revision 51: test_bootstrap_host.py's two tests of the Windows bootstrap's cmd.exe route (the fallback that declines with no one to answer, and cmd's mangling of a percent-encoded URL passed through call); macOS has no cmd.exe and its bootstrap never takes that route.",
-        "max": 2,
+        "why": "v0.8.2 Revision 51: test_bootstrap_host.py's two tests of the Windows bootstrap's cmd.exe route (the fallback that declines with no one to answer, and cmd's mangling of a percent-encoded URL passed through call); macOS has no cmd.exe and its bootstrap never takes that route. v0.9.0 P03-D-R1: plus the 3 tests of test_env_environments.py that run the real Windows launcher (the .bat) through cmd.exe (added by P03-C); 2 -> 5.",
+        "max": 5,
         "nodeids": [
           "files/tests/test_bootstrap_host.py::test_cmd_really_mangles_a_percent_encoded_url_passed_through_call_and_not_one_passed_by_name",
-          "files/tests/test_bootstrap_host.py::test_the_fallback_declines_when_no_one_can_answer_and_downloads_nothing"
+          "files/tests/test_bootstrap_host.py::test_the_fallback_declines_when_no_one_can_answer_and_downloads_nothing",
+          "files/tests/test_env_environments.py::test_the_launcher_starts_first_run_setup_when_only_an_earlier_versions_venv_is_there",
+          "files/tests/test_env_environments.py::test_the_launcher_treats_an_environment_under_env_as_this_copys_and_repairs_it_without_its_own_python",
+          "files/tests/test_env_environments.py::test_the_launcher_refuses_an_env_folder_reached_through_a_link"
         ]
       },
       {

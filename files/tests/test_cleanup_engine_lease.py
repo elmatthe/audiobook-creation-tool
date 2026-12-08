@@ -42,6 +42,7 @@ from shared import cleanup_worker as worker
 from shared import engine_env
 from shared import engine_lease as el
 from shared import maintenance as mnt
+from shared import uv_runner
 from shared import venv_layout as vl
 
 from engine_test_support import (
@@ -553,18 +554,69 @@ def test_with_both_engines_present_neither_is_removed(copy):
     assert {**region(root, "env/.venv/"), **region(root, f"{LEGACY_OMNIVOICE}/")} == before
 
 
+def _own_engine_as_uv_builds_it_here(root: Path, monkeypatch) -> Path:
+    """OmniVoice's engine beside ``.venv`` the way uv builds it on *this* system, recorded as this copy's own:
+    ``identity_problem`` judges the interpreter by the host's layout (v0.9.0 P03-D-R1)."""
+    make_managed_python(root, monkeypatch, sys.platform)
+    make_engine_project(root, "omnivoice")
+    env = make_uv_engine(engine_env.env_dir(root, "omnivoice"), root, sys.platform)
+    record_engine(root, "omnivoice")
+    return env
+
+
+def _link_target(path: Path):
+    """Where *path* leads when it is a link, else None: ``snapshot`` reads through links, so it cannot say."""
+    return os.readlink(path) if path.is_symlink() else None
+
+
 def test_the_engine_beside_the_environment_is_never_reached_and_stays_in_use(copy, monkeypatch):
     """v0.8.2 Phase 5A: ``.venv-engines/<engine>`` is not part of the environment item; clearing ``.venv`` (the app's
     own dependencies) leaves it byte-identical and still this copy's own engine."""
     root = copy
-    make_managed_python(root, monkeypatch)
-    make_engine_project(root, "omnivoice")
-    make_uv_engine(engine_env.env_dir(root, "omnivoice"), root)
-    record_engine(root, "omnivoice")
+    _own_engine_as_uv_builds_it_here(root, monkeypatch)
+    python = engine_env.env_python(root, "omnivoice")
+    link = _link_target(python)
+    assert (link is None) == (sys.platform == "win32")  # a launcher file on Windows, uv's link elsewhere
     engine = region(root, "env/.venv-engines/")
     assert engine and engine_env.identity_problem(root, "omnivoice") == ""
     assert worker.process_asset("virtual_environment", root).status == "removed" and not os.path.lexists(root / "env" / ".venv")
     assert region(root, "env/.venv-engines/") == engine and engine_env.identity_problem(root, "omnivoice") == ""
+    assert _link_target(python) == link
+
+
+def test_that_engine_is_refused_on_a_foreign_or_redirected_interpreter(copy, tmp_path, monkeypatch):
+    """The controls for the test above: the same recorded engine is this copy's own only while it runs on this copy's
+    managed Python, reached through nothing that leads elsewhere."""
+    root = copy
+    env = _own_engine_as_uv_builds_it_here(root, monkeypatch)
+    other = tmp_path / "other-copy"  # another copy of the app with its own managed Python of the same build
+    make_managed_python(other, monkeypatch, sys.platform)
+    python, cfg = engine_env.env_python(root, "omnivoice"), env / "pyvenv.cfg"
+    own_cfg = cfg.read_text(encoding="utf-8")
+    assert engine_env.identity_problem(root, "omnivoice") == ""
+
+    # Foreign: pyvenv.cfg names the other copy's Python.
+    theirs = uv_runner.managed_venv_home(other)
+    cfg.write_text(own_cfg.replace(str(uv_runner.managed_venv_home(root)), str(theirs)), encoding="utf-8")
+    problem = engine_env.identity_problem(root, "omnivoice")
+    assert problem.startswith(f"it runs on {theirs}, not on this copy's managed Python"), problem
+    cfg.write_text(own_cfg, encoding="utf-8")
+
+    # Redirected: uv's interpreter link leads to the other copy's Python (Windows has a launcher file, not a link).
+    if sys.platform != "win32":
+        python.unlink()
+        python.symlink_to(uv_runner.managed_python(other))
+        assert engine_env.identity_problem(root, "omnivoice") == \
+            "its interpreter is a link that does not lead to this copy's own Python"
+        python.unlink()
+        python.symlink_to(uv_runner.managed_python(root))
+    assert engine_env.identity_problem(root, "omnivoice") == ""
+
+    # Redirected: the folder holding the interpreter is a link (a junction on Windows) out of the app.
+    moved = tmp_path / "moved-interpreter-folder"
+    python.parent.rename(moved)
+    assert make_junction(python.parent, moved)
+    assert engine_env.identity_problem(root, "omnivoice") == "its interpreter is reached through a link"
 
 
 def _plant(root: Path, tmp_path: Path, kind: str) -> None:

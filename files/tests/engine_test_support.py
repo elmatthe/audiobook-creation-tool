@@ -26,15 +26,19 @@ SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 # --------------------------------------------------------------------------- #
 # Environment stand-ins
 # --------------------------------------------------------------------------- #
-def make_managed_python(root: Path, monkeypatch) -> Path:
+def make_managed_python(root: Path, monkeypatch, platform: str = "win32") -> Path:
     """A stand-in for this copy's uv-managed CPython (``env/python/<key>`` since v0.9.0 P03-B, with uv's BUILD stamp)
-    and its pinned uv (``env/uv``; whose real program is never run here: its identity check is answered for it)."""
+    and its pinned uv (``env/uv``; whose real program is never run here: its identity check is answered for it).
+
+    Laid out as on *platform*. The default is Windows, which the suites that answer Windows rely on; a test that lets
+    the production checks judge the stand-in by the real host passes ``sys.platform`` (v0.9.0 P03-D-R1)."""
     from shared import uv_runner
-    home = uv_runner.managed_python_home(root, "win32")
-    home.mkdir(parents=True, exist_ok=True)
-    (home / "python.exe").write_bytes(b"managed interpreter")
+    home = uv_runner.managed_python_home(root, platform)
+    python = uv_runner.managed_python(root, platform)  # python.exe, or bin/python3.12 off Windows
+    python.parent.mkdir(parents=True, exist_ok=True)
+    python.write_bytes(b"managed interpreter")
     (home / "BUILD").write_text(uv_runner.PYTHON_BUILD, encoding="ascii")
-    exe = uv_runner.uv_exe(root, "win32")
+    exe = uv_runner.uv_exe(root, platform)
     exe.parent.mkdir(parents=True, exist_ok=True)  # no longer beside the interpreter's folder
     exe.write_bytes(b"stand-in uv")
     monkeypatch.setattr(uv_runner, "uv_problem", lambda root, platform=None: "")
@@ -58,14 +62,20 @@ def make_engine_project(root: Path, key: str) -> Path:
     return project
 
 
-def make_uv_engine(env: Path, root: Path) -> Path:
+def make_uv_engine(env: Path, root: Path, platform: str = "win32") -> Path:
     """Files that make *env* look like the environment ``uv venv`` builds on this copy's managed CPython: an
-    interpreter and uv's ``pyvenv.cfg`` (no ``executable``/``command``; ``uv`` and ``version_info`` lines)."""
+    interpreter and uv's ``pyvenv.cfg`` (no ``executable``/``command``; ``uv`` and ``version_info`` lines).
+
+    *platform* as for :func:`make_managed_python`: Windows has a launcher file for an interpreter; elsewhere uv's is a
+    link to the managed Python, which must be there first."""
     from shared import uv_runner
     python = venv_layout.interpreter(env)
     python.parent.mkdir(parents=True, exist_ok=True)
-    python.write_bytes(b"")
-    (env / "pyvenv.cfg").write_text(f"home = {uv_runner.managed_venv_home(root, 'win32')}\nimplementation = CPython\n"
+    if platform == "win32":
+        python.write_bytes(b"")
+    else:
+        python.symlink_to(uv_runner.managed_python(root, platform))
+    (env / "pyvenv.cfg").write_text(f"home = {uv_runner.managed_venv_home(root, platform)}\nimplementation = CPython\n"
                                     f"uv = {uv_runner.UV_VERSION}\nversion_info = {uv_runner.PYTHON_VERSION}\n"
                                     "include-system-site-packages = false\n", encoding="utf-8")
     return env
