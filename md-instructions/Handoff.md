@@ -6,8 +6,31 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-A (package skeleton and process-entry contract) DONE — 2026-12-08, Claude Code on HOME-PC, branch `0.9.0`.
+  STOP: awaits independent review and the owner's D-90-1 decision; P04-B not authorized.** Recorded from the assignment:
+  **PRE-P04-WIN QUALIFIED PASS / ACCEPTED**; P03 100%, P04 0%, overall 40%. Start `9b61e2f`; commits `2a0c6ec` (skip
+  ceiling), `5ed1d0b` (package, entry contract, dual-tree verification), `597944c` (its macOS standing) plus a
+  documents commit. Plan §16.47 (outcome),
+  §16.48 (next); Decisions 2026-12-08 "v0.9.0 P04-A".
+  - **Skip ceiling:** Windows `posix-venv-interpreter-links` 56 to 58 (P03-C's two POSIX-only parameters); controls through
+    the gate's own judge (58 pass, a 59th and an unrelated skip fail); focused `2026-12-08_171531_focused_0483` **PASS**
+    (318 passed, 78 skipped within policy).
+  - **Package:** `src/act/` with the approved packages (31 files), initializers docstring-only, no `__version__`.
+    `src/act/__main__.py` holds the one script-entry prologue (finds `src/` from its own file, `src` first, package folders
+    off the path, a foreign `act` refused) and refuses with exit 2 until P04-B/P04-C; the launchers, `entry_point` and the
+    release still use `scripts/` (174 members, unchanged).
+  - **Proved (actual execution):** the prologue on the managed CPython, the base `env\.venv`, Kokoro's and OmniVoice's
+    interpreters under `-I -B` (classified first by the app's own checks; no `act` installed in any; only standard-library
+    imports; no write, network or process event), the managed Python with `-I -S -B` and no `env/`, a working directory
+    elsewhere, a conflicting `PYTHONPATH`, a decoy `act`, paths with spaces, and the refusals. Native macOS NOT RUN (P04-F).
+  - **Dual tree:** `source_probe.production_python_files` (scripts registry + all of `src/act`) feeds the inventory,
+    surface discovery and the whole-tree FFmpeg/dependency/syntax guards; the import closure and changed routing read
+    `src`; `verify.py` fingerprints it. New feature `ACT.LAUNCHER.PROCESS-ENTRY`; `src` protected from cleanup.
+  - **Verification:** focused `2026-12-08_174126_focused_33ba` on `5ed1d0b` **FAIL** (2,879 passed, **1 failed**: the new feature lacked its `coverage.json` macOS standing, MAC-027), corrected in `597944c`, bounded rerun `2026-12-08_175322_focused_b6ed` **PASS** (134); quick `2026-12-08_175502_quick_33e2` FAIL on doc-links only (owner-deleted plans); collection 15,960; inventory 0 problems (270). App via the `.bat`: opened (six tools), two processes of this checkout, quit clean, settings and environments unchanged. Full gate and native macOS NOT RUN.
+  - **Next action:** STOP for review (plan §16.48). D-90-1 before P04-B; D-90-6 and the num2words oracle before the next
+    Windows full gate.
 - **v0.9.0 PRE-P04-WIN (native Windows regression closeout) DONE — 2026-12-08, Claude Code on HOME-PC, branch `0.9.0`.
-  STOP: awaits independent review; P04-A not started or authorized.** Recorded from the assignment: **PRE-P04-R1
+  Reviewed: QUALIFIED PASS / ACCEPTED, the ceiling correction approved (recorded by P04-A).** Recorded from the assignment: **PRE-P04-R1
   QUALIFIED PASS / ACCEPTED**; P03 100%, P04 0%, overall 40%; final macOS quick `2026-12-08_064435_quick_1526` PASS
   (agent-reported); the macOS stand-in runner orphan deferred to D-90-1. Tested `6dedb38`; one documents commit. Plan
   §16.45 (outcome), §16.46 (next); Decisions 2026-12-08 "PRE-P04-WIN".
@@ -20,7 +43,7 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
   - **Runner cleanup on Windows:** `test_a_qualification_stopped_part_way_is_incomplete_and_never_a_pass` alone,
     `2026-12-08_155304_focused_92b6` PASS; an independent poller saw no runner at any point and none in the 146 s after
     (the macOS orphan does not occur here).
-  - **Next action:** STOP for review (plan §16.46).
+  - **Next action then:** STOP for review (plan §16.46).
 - **v0.9.0 PRE-P04-R1 (historical verification contract correction) DONE — 2026-12-08, Claude Code on HOME-MacOS, branch
   `0.9.0`. Reviewed: QUALIFIED PASS / ACCEPTED (recorded by PRE-P04-WIN).** Recorded from the assignment: P03-D
   macOS, P03-D-R1 and **overall P03 QUALIFIED PASS / ACCEPTED**; P03 100%; overall 40%. Start `9d56d14`; commits

@@ -11,9 +11,11 @@ ACCEPTED (recorded by P03-D macOS). P03-D macOS (native Apple Silicon acceptance
 in `env/`) done 2026-12-07 (16.39), QUALIFIED PASS / ACCEPTED; its verification correction P03-D-R1 done 2026-12-07
 (16.41), QUALIFIED PASS / ACCEPTED. **Overall P03 QUALIFIED PASS / ACCEPTED; P03 progress 100%** (the planner's review,
 recorded by PRE-P04-R1). PRE-P04-R1 (historical verification contract correction) done 2026-12-08 (16.43), QUALIFIED
-PASS / ACCEPTED (recorded by PRE-P04-WIN). PRE-P04-WIN (native Windows regression closeout) done 2026-12-08 (16.45), not
-yet reviewed: every case passes natively; the focused gate FAILs `skips` on a stale P03-C Windows ceiling (58 over 56),
-correction proposed.** Next: STOP for independent review (16.46); P04 implementation is not authorized.
+PASS / ACCEPTED (recorded by PRE-P04-WIN). PRE-P04-WIN (native Windows regression closeout) done 2026-12-08 (16.45),
+QUALIFIED PASS / ACCEPTED (recorded by P04-A). P04-A (package skeleton and process-entry contract) done 2026-12-08
+(16.47): the Windows skip ceiling corrected (56 to 58), `src/act` with the script-entry prologue, `src/act` verified
+beside `scripts/`; not yet reviewed. P04 progress 0% until review.** Next: STOP for independent review and the owner's
+D-90-1 decision (16.48); P04-B is not authorized.
 
 | | |
 |---|---|
@@ -785,12 +787,17 @@ inventory, E this plan and the permanent documents.
   done 2026-12-07 (16.41): the cleanup test's stand-ins and four Darwin skip-policy entries corrected; awaits review.**
   **P03-D macOS, P03-D-R1 and overall P03 reviewed QUALIFIED PASS / ACCEPTED (recorded by PRE-P04-R1, 2026-12-08).**
   **Windows regression of P03-D-R1 and PRE-P04-R1 done 2026-12-08 (PRE-P04-WIN, 16.45): 0 failed; a stale Windows skip
-  ceiling from P03-C found, correction proposed.**
+  ceiling from P03-C found, correction proposed.** **PRE-P04-WIN reviewed QUALIFIED PASS / ACCEPTED (recorded by P04-A,
+  which applied the ceiling correction).**
 
 ### P04 — Repository and package restructuring
 
 - **P04-A Entry contract and skeleton**: `src/act/` packages with `__init__.py`; the script-entry prologue (refinement
   8); `act/__main__.py`; prove under `-I` that a worker entry inside an engine environment imports what it needs.
+  **Done 2026-12-08 (16.47): the approved package tree with docstring-only initializers; the prologue in
+  `act/__main__.py` (which refuses, exit 2, until P04-B/P04-C); proved on the managed, base, Kokoro and OmniVoice
+  interpreters and on the managed Python with no `env/`; `src/act` in the inventory, closure, routing and guards; `src`
+  protected from cleanup. Awaits review; P04-B waits for D-90-1.**
 - **P04-B Mechanical relocation** of production modules per section 6 with `git mv` (history kept), one scripted import
   rewrite (`shared.`/`tts.`/`mp3.`/`m4b.`/`artwork.` → `act.…`), string module names (`TOOLS`, `WORKER_MODULE`,
   `ENVIRONMENT_MODULES`, registry installer/worker strings, `launcher` string compares), `parents[N]` depths, marker
@@ -952,7 +959,7 @@ baseline (`files/dev-work/v0.9.0-baseline/`) on the same machine and the same wo
 
 | Id | Question | Recommendation | Needed by |
 |---|---|---|---|
-| D-90-1 | Native GUI journeys (`journeys/`, `adapters/`, `acceptance_runner.py`), the `m4b-scaling` scenario and their baselines: port to the new layout or retire? | Retire. Acceptance is agent-driven actual application use plus the retained pytest suite; archive `scaling/reference.json` digests for P08's representative Converter comparison. **P01-A (2026-12-02): not authorized for unrestricted retirement; all of it was preserved unchanged** (journeys, adapters, runner, large-workload coverage, `m4b-scaling` and its reference digests); separating their valuable assertions from orchestration waits for an owner decision | Before P04 (they are kept untouched until then) |
+| D-90-1 | Native GUI journeys (`journeys/`, `adapters/`, `acceptance_runner.py`), the `m4b-scaling` scenario and their baselines: port to the new layout or retire? | Retire. Acceptance is agent-driven actual application use plus the retained pytest suite; archive `scaling/reference.json` digests for P08's representative Converter comparison. **P01-A (2026-12-02): not authorized for unrestricted retirement; all of it was preserved unchanged** (journeys, adapters, runner, large-workload coverage, `m4b-scaling` and its reference digests); separating their valuable assertions from orchestration waits for an owner decision | Before P04-B (the planner let it wait through P04-A, which moves no module; recorded by P04-A, 16.47) |
 | D-90-2 | Preferences & Data "Remove Earlier-Version Files…" exists only for migration. Remove the control with migration? | Remove (consistent with fresh install; a visible but retired-feature change). **APPROVED by the owner 2026-12-04, Option A:** the control and its exclusive implementation removed; existing local files untouched. Done in P02-A (16.11) | P02-A |
 | D-90-3 | The canonical checkout's old `.venv` (14 GB), `.venv-engines/{chatterbox,kokoro}` (4.1 GB), `files/runtime-data/uv`, `uvc` (2.2 GB) and Qwen3 models: delete after `env/` works? | Yes, after P03-D passes, listed with sizes, only with explicit approval. **P03-D Windows (16.37): exact inventory presented (31,627 MiB, about 33.2 GB, of candidates, VS Code's isort server still runs on the old `.venv`); nothing deleted; PENDING the owner's explicit decision. P03-D macOS (16.39): Mac inventory presented (4,205 MiB of environment, tooling and cache candidates, plus 135 GiB logical of earlier development copies in `files/dev-work`, eight of them registered Git worktrees); the old `.venv` is still the agent shell's PATH Python only; nothing deleted; PENDING** | P03-D (owner) |
 | D-90-4 | The owner's untracked `scripts/project-status.py`: where should it live when `scripts/` disappears? | `files/dev-tools/project-status.py` (left untracked unless the owner says otherwise) | P04-E |
@@ -3264,8 +3271,168 @@ evidence; no released-v0.8.2 Mac performance baseline (P04-F/P08-C); a pytest th
 children until their own bounds; Windows native refusals not performed (16.43); the Mac UI observations (16.39); the
 TTS-start numpy memory investigation (P05/P06-A); the bootstrap exit delay (P05-C).
 
-### 16.46 Next action — STOP for review
+### 16.46 Next action — STOP for review (reviewed: PRE-P04-WIN QUALIFIED PASS / ACCEPTED, the ceiling correction approved; P04-A assigned and done, 16.47)
 
 STOP for the planning/review agent's independent review of PRE-P04-WIN, including the proposed
 `posix-venv-interpreter-links` ceiling correction (56 to 58). Not self-accepted. P04-A is not started or authorized.
 Accepted progress: P03 100%, P04 0%, overall 40%.
+
+### 16.47 P04-A outcome — package skeleton and process-entry contract (DONE 2026-12-08, HOME-PC, Claude Code)
+
+**Accepted (recorded from the P04-A assignment, the planner's independent review).** **PRE-P04-WIN QUALIFIED PASS /
+ACCEPTED** (the planner verified the remote HEAD, the documents-only commit, the protected refs and P03-C's parameters
+behind the stale ceiling; the Windows results stay agent-reported). Accepted progress unchanged: P03 **100%**, P04 **0%**,
+overall **40%**, until P04-A is reviewed. Every earlier verdict stands: `2026-12-08_154240_focused_ce75` FAIL (skips) and
+the quick `2026-12-08_155802_quick_1523` FAIL (doc-links on the owner-local deletions). P03 is not reopened.
+
+Start `9b61e2f`; commits `2a0c6ec` (Step A), `5ed1d0b` (the package, the entry contract and the dual-tree verification),
+`597944c` (the new feature's macOS standing, after the focused gate's one failure) and a documents commit. No manifest, lock, pin, `AGENTS.md`, launcher, stage-0 file, `config.toml` or release-packager
+change; nothing moved. Interpreter `env\.venv\Scripts\python.exe`.
+
+**Step A — Windows skip ceiling (`2a0c6ec`, its own commit).** `verification.json` `skip_policy.win32`
+`posix-venv-interpreter-links`: `max` 56 to **58**, the `why` naming P03-C's two parameters; the anchored reason pattern,
+every other rule, the Darwin policy, the markers and the tests unchanged (checked: the whole file equal apart from that
+rule's two fields). Exact ids from the current source and `ce75`'s JUnit: 58 = 56 in `test_optional_tts_setup.py` + 2 in
+`test_optional_setup_acquisition.py`; P03-C's two are `test_a_redirected_folder_or_base_python_is_refused[env]` (the
+`"env"` parameter added to that `@POSIX_ONLY` list) and
+`test_a_tampered_pyvenv_cfg_is_refused[executable = <root>/env/.venv/bin/python3.12-pyvenv.cfg executable]` (P03-C
+rewrote the executable case for `env/.venv` and kept the earlier place `<root>/.venv/bin/python3.12` as a second case:
+the new node id is the `env/.venv` one). Controls through the gate's own `pytest_reports.skip_policy_problems` on `ce75`'s
+84 real skips: old policy 1 problem (58 over 56); new policy 0; a 59th matching skip 1 problem (59 over 58); an unrelated
+reason 1 (unexpected); a near-miss reason with one extra character 1 (the pattern stays anchored). Bounded focused gate
+`2026-12-08_171531_focused_0483` on `2a0c6ec` **PASS**: `test_optional_tts_setup.py`, `test_optional_setup_acquisition.py`,
+`test_macos_p1b_gate.py` and the policy self-test `test_a_skip_the_policy_names_passes_only_within_its_limit` (plus the
+guard): 396 collected, **318 passed, 0 failed, 78 skipped, all within policy** (`posix-venv-interpreter-links` 58,
+`posix-process-groups-p5a` 18, `no-symlink-privilege` 1, `windows-real-symlink-privilege-not-held` 1). PRE-P04-WIN's other
+1,244 passes were reused, not repeated.
+
+**Step B — package skeleton (`5ed1d0b`).** `src/act/` with `__init__.py`, `__main__.py` and the approved packages of
+sections 4 and 6: `app`, `core` (`importing`), `media` (`ffmpeg`, `artwork`, `m4b`), `runtime` (`bootstrap`, `env`,
+`process`, `macos`, `assets`, `maintenance`, `setup`), `ui`, `resources`, `features` (`tts` with `audio`, `edge`,
+`engines`, `engines/omnivoice`, `speech`; `mp3`, `m4b_converter`, `m4b_maker`, `m4b_metadata`, `cover_image`): 31 files.
+Every `__init__.py` is a docstring and nothing else (no import, no state, no `__version__`: the one version authority
+stays `scripts/shared/version.py` and becomes `act/core/version.py` in P04-B). Data folders (`resources/voices/omnivoice`,
+`runtime/stage0`, `features/tts/speech/data`) appear with their files in P04-C (Git keeps no empty folder).
+`source_probe.PACKAGE_TOP_LEVEL` fixes what may stand at the top of `src/act`.
+
+**Step C — the script-entry prologue (`src/act/__main__.py`, between its two marker comments).** Standard library only
+(`sys`, `pathlib`). It walks the entry file's own resolved parents to the nearest folder named `act` that holds
+`__init__.py` and stands in a folder named `src` (no `parents[N]`: an entry may sit at any depth, and the folder it
+finds always contains the entry, so it is that copy's own tree, never an ancestor's or the working directory's); refuses
+with exit status 1 and a message when there is none; sets `sys.path` to that `src/` followed by every earlier entry that
+is not inside the package (Python's script-folder entry is dropped, so nothing in the package is importable by a bare
+name); imports `act` and refuses (exit 1) unless `act.__file__` is that `src/act/__init__.py`. No working directory,
+`PYTHONPATH`, shell, `site`, installed package, `.pth`, editable install, system Python, root `.venv` or base environment
+is consulted; `-I` and `-B` are untouched. No generic shim: entries import `act.*` absolutely, and a bare import of a
+package folder fails. **How later entries use it:** each process entry that P04-B/P04-C moves into the package (the
+bootstrap, the cleanup coordinator, the optional-setup worker, the Kokoro worker, the OmniVoice worker, the guardian and
+launch gate, the long-path probe, and probes that are `-c` strings today) begins with the same block, copied exactly
+after its docstring and `from __future__`, is added to `source_probe.PROCESS_ENTRIES`, and is never imported as a module;
+`test_every_process_entry_begins_with_the_identical_prologue` holds every listed entry statement-for-statement equal.
+
+**Step D — `act/__main__.py` now.** It is the package entry contract only: `python -m act` from `src/` (no `-I`; under
+`-I` Python itself never puts the working directory on the path) and the file run as a script both run the prologue and
+then **refuse with exit status 2**, naming the two `Setup_and_Run` launchers; nothing else starts and nothing is
+written. There is no delegation to `scripts/launcher.py` and no second start-up path; the `.bat`, the `.command`,
+`config.toml`'s `entry_point` and the bootstrap's `launch_gui` still use `scripts/launcher.py` unchanged. **Fully active in
+P04-B/P04-C:** when the launcher moves to `act/app/`, `main()`'s body starts the window, the bootstrap starts this file as
+a script (with the prologue), `entry_point` and the launchers change with it, and the release packager ships `src/act` in
+the same atomic checkpoint.
+
+**Step E — isolated and pre-environment imports (actual execution, HOME-PC).** Interpreters were classified by the app's
+own checks before running: managed CPython `env\python\cpython-3.12.15-windows-x86_64-none\python.exe`
+(`uv_runner.managed_python`, `BUILD` 20261009 = the pin), base `env\.venv\Scripts\python.exe`
+(`bootstrap.execution_problem()` empty), Kokoro `env\.venv-engines\kokoro\Scripts\python.exe` and OmniVoice
+`env\.venv-engines\omnivoice\Scripts\python.exe` (`engine_env.identity_problem()` empty). In none is `act` installed
+(`find_spec('act')` None under `-I`). Probes (the real prologue preceded by an audit hook) at the top of the package and
+three packages deep in a disposable copy `…\engine probe (A b)\src\act` with no `env/`, run with `-I -B` from an unrelated
+folder: on all four interpreters exit 0; `act` is the copy's own; `src` first on `sys.path`; no package folder on the path;
+only standard-library modules added (27, all `pathlib`'s); **0** write, network, process, removal or registry events;
+about 0.04-0.05 s each. The real `src\act\__main__.py` under each: exit 2 with the message. The real `src\` unchanged
+(no bytecode); the copy removed. Routine tests repeat A-F and H on the base and managed interpreters every run
+(`test_process_entry_contract.py`, 18): working directory elsewhere, a conflicting `PYTHONPATH` and a decoy `act` in the
+working directory (with and without `-I`; the decoy, which would create a marker file, is never imported), the managed
+Python with `-I -S -B` and no `env/` at all (H), refusals of a copy without `src/act/__init__.py` (even with a decoy on
+`PYTHONPATH`), of entries in `scripts/`, in a bare `src/` and in an `act` package outside `src` (`lib/act`), and of an
+`act` already imported from elsewhere. Mutants of the prologue (fixed `parents[1]`; package folders kept on the path; no
+identity check; any `act` folder rather than `src/act`; `src` appended rather than first; the working directory instead of
+the file), each caught with an unmutated control. **Not proved here:** native macOS (owed at P04-F; under `-I` the Mac's
+interpreters also leave the script folder off the path, 16.43); the Kokoro and OmniVoice proofs are this agent-run probe
+(optional per checkout, so not a routine test). No model loaded, no synthesis, nothing downloaded or installed.
+
+**Step F — dual-tree verification (`5ed1d0b`).** During P04 the application's Python source is both `scripts/` (the
+registry, owner-local files still excluded) and the whole `src/act` (production only, read whole, so a module nobody
+reviewed is caught by the inventory instead of left out): `source_probe.package_python_files` and
+`production_python_files`, the one definition the others call (no second inventory).
+- `surface_discovery.application_files` and `inventory.source_files` (also `src/act`'s launch-path scripts) read it, so
+  `inventory.py check` requires every `src/act` file to be named by a feature: the new **`ACT.LAUNCHER.PROCESS-ENTRY`**
+  (31 sources, 29 exact behaviour ids, release-required, no native or media kind), described in `shared-workflows.md`.
+- `import_closure.ROOTS` gains `src` (`act.x.y` resolves to `src/act/x/y.py`); `selection.PYTHON_ROOTS` gains `src/`.
+- `verify.py`: `src` in the candidate fingerprint's untracked scopes and in the `source` digest class.
+- The whole-tree guards read both trees: bare FFmpeg spawns, `have_ffmpeg`, `shutil.which("ffmpeg")`, FFmpeg
+  provisioning (`test_ffmpeg_runtime_trust.py`), removed dependencies and the archive on `sys.path`
+  (`test_epub_retirement.py`), with syntax errors surfacing through them. The other whole-tree scans of
+  `application_python_files` (about 30 modules) still read `scripts/` only; each moves to `production_python_files` when its
+  subject moves in P04-B.
+- `test_application_source_boundary.py`: the tracked and untracked `src/` tree must match the approved layout (only
+  `src/act`; approved top-level parts; no nested `act` or `src`; every folder holding Python is a package); legacy
+  `scripts/` fixtures unchanged (a tree without `src/` reads as before).
+- `test_layout_canary.py`: until the move, no `scripts/` module imports `act`, neither launcher nor stage 0 names `src`,
+  and the packager ships `scripts` only.
+- `test_repository_contract.py`, `selection` budgets, AST structural checks, the routine guard and the production-state
+  guards: unchanged (inspected; nothing in them needed `src`). The quick gate's `import-smoke` was deliberately not
+  extended (its synthetic trees carry no `src/`); the routine tests import `act` on real interpreters instead.
+
+**New-source negative controls (synthetic trees and the real tree).** In synthetic `src/act` trees: a bare FFmpeg
+command, `import lxml` and invalid syntax in a package module each fail the real guards (a clean package passes, the
+control); paths outside the boundary (`src/helper.py`, `src/tools/`, `src/act_extra/`, `src/act/helper.py`,
+`src/act/plugins/`, a nested `act`, a folder with no `__init__.py`) are each reported, with a clean control. Real tree:
+`inventory.py check` reported exactly the 31 unmapped `src/act` files before the mapping, 0 after; a planted
+`src/act/core/planted_probe.py` gave 1 problem, removed again. Changed routing (synthetic): a package module reached
+through absolute `act.*` imports routes to its test (two hops) and a deleted one still finds it; a mapped module routes to
+its feature tests; an unmapped or added one is an `unmapped` gap (never ignored, never widened); a package module that
+does not parse makes routing through it an `unparsed` gap; `scripts/` routing unchanged; owner-local paths stay excluded
+(the existing local-only tests). Mutants caught with controls: the probe reading `scripts/` only, each guard reading
+`scripts/` only, an unapproved top-level part, the closure without `src`, routing without `src/`.
+
+**Changed-selection evidence (real commit).** `verify.py --mode changed --base 2a0c6ec --plan`: INCOMPLETE as designed:
+every `src/act` sub-package marker routes to `ACT.LAUNCHER.PROCESS-ENTRY`'s tests; `src/act/__init__.py` and
+`__main__.py` (with `source_probe.py` and `maintenance.py`) are `over-budget` gaps with a launcher/setup regression owed,
+because 40+ test modules import `source_probe`, whose `PROCESS_ENTRIES` names `act/__main__.py` (the closure counts a
+named file as an edge, conservatively). Recorded, not worked around; the reviewed feature tests are still selected.
+
+**Step G — packaging and cleanup.** The packager is unchanged (`PACKAGED_TREE = "scripts"`): its own `release.select` for
+`5ed1d0b` gives **174 members per platform, identical to `9b61e2f`'s**, no `src/` member, and in `env/` only the six
+manifests and locks (read-only, no archive written). `test_release_packaging.py` and `test_release_installer.py` passed
+(they build both archives of HEAD in a temporary folder). **Cleanup:** `src` added to `maintenance.PROTECTED_RELATIVE`
+(red first: a catalogue target widened to `src` or `src/act` was authorized; now refused, "src is protected"), with
+`test_the_package_source_tree_is_never_a_cleanup_target[src|src/act|src/act/resources]` under
+`ACT.SETUP.CLEAR-DOWNLOADED-DATA.SAFETY`. Not moved: `config.toml`, `dist/`, developer tools, the test tree.
+
+**Step H — application check.** Actual execution, HOME-PC, canonical checkout, no ACT process running beforehand (another project's Python processes ran concurrently and were told apart by command line). `Setup_and_Run-audiobook-creation-tool.bat` started by ShellExecute, as a double-click does, twice: the window opened in 1.45 s and 1.37 s on the owner's saved tool (M4B Metadata, "ready"), with the six tools in the rail (screenshot). At idle exactly two processes belonged to this checkout, `env\.venv\Scripts\python.exe scripts\launcher.py` and the managed CPython it starts on `scripts\launcher.py`, and the window had no child process: no setup, uv, download or other warm-path subprocess. WM_CLOSE: the window's process exited in 0.08 s and 0.07 s, and nothing of this checkout remained 5 s later. `settings.json` unchanged (every key; the check never writes it), and the environments' markers, the engine list, uv's package cache and the models unchanged. Not run: narration and tool workflows (no application code path changed), a performance comparison (two samples, a different timing method from the baseline's). The owner's v0.8.2 application was not running.
+
+**Step I — verification.** All on HOME-PC with `env\.venv\Scripts\python.exe`.
+- Before committing, direct pytest over the 19 affected modules: 1,707 passed, 0 failed, 1 skipped.
+- Focused gate `2026-12-08_174126_focused_33ba` on `5ed1d0b` (43 modules by path, from the changed plan's 40 selectors plus the affected guards, and 14 `test_r3_privacy.py` nodes, leaving out D-90-6's sealed-run test; plan COMPLETE, 0 withheld, 0 gaps): **FAIL**. 2,933 collected, **2,879 passed, 1 failed**, 53 skipped all within policy; cleanup, process ownership, coverage inventory and tree PASS. The failure was this checkpoint's: `test_macos_p1b_gate.py::test_every_feature_has_exactly_one_macos_standing_derived_from_the_census` (MAC-027), because the new feature had no entry in `coverage.json`'s `macos` block. Corrected in `597944c` the way that block documents for a feature added after the census (pending, P7, its source named; native macOS owed at P04-F). The run stays a recorded FAIL.
+- Bounded focused gate `2026-12-08_175322_focused_b6ed` on `597944c` (`test_macos_p1b_gate.py`, `test_verification_coverage.py`, `test_process_entry_contract.py`, `test_application_source_boundary.py`, `test_layout_canary.py`): **PASS**, 134 passed, 0 skipped; `33ba`'s other 2,879 passes reused (only the `macos` block changed).
+- Quick gate `2026-12-08_175502_quick_33e2` on `597944c`: **FAIL on `doc-links` only**, the owner-local deletions of `files/plans/ACT-v0.8.2-Application-Closeout.md` and `ACT-v0.8.2-Phase9A-Review.md` (never restored); docnames, docs, json-validity, deps (`uv lock --check` offline, three projects), config, import-smoke, cleanup, coverage-inventory and tree PASS.
+- Collection **15,960** (PRE-P04-WIN 15,923; +37: 18 entry-contract, 10 boundary, 1 canary, 3 cleanup, 5 routing tests). `inventory.py check` **0 problems, 270 features**.
+- Not run: the full gate (owed once per phase before P04 closes; D-90-6 and the num2words oracle first), native macOS, journeys, installation, synthesis. Manifests, locks, pins, `AGENTS.md`, launchers, stage 0 and `config.toml` byte-identical to `9b61e2f`; `master` `cf2ab5b`, `0.8.2` `e5433d0` and `v0.8.2` (`7f7ffc9`) unchanged.
+
+**Remaining limitations and obligations.** Native macOS execution of the entry contract and the dual-tree guards (P04-F;
+nothing here is macOS evidence). The full gate owed once per phase before P04 closes, after D-90-6 and the num2words
+oracle are decided. P04-B obligations: D-90-1 first; the ten journey/adapter/scaling files that reach into `scripts/`;
+`act.__version__` from `core/version.py`; every whole-tree `application_python_files` scan moves to
+`production_python_files` with its subject; each moved process entry gets the prologue and its `PROCESS_ENTRIES` entry;
+`routine_context.LAUNCH_ROOTS` names `src/act/__main__.py` (real app launch) and the moved bootstrap; the layout canary
+of this checkpoint is inverted; P04-B and P04-C land together with the launchers, `entry_point` and the packager (ship
+`src/act`), so no candidate ZIP is ever built from a broken intermediate state. Carried: the macOS stand-in orphan
+(D-90-1), bounded network-isolation evidence, the released-v0.8.2 Mac baseline (P04-F/P08-C), Windows native refusals not
+performed (16.43), the Mac UI observations, the TTS-start numpy memory (P05/P06-A), the bootstrap exit delay (P05-C).
+Pending decisions: D-90-1 (before P04-B), D-90-3, D-90-4 (P04-E), D-90-5, D-90-6 and the num2words oracle (before the next
+Windows full gate).
+
+### 16.48 Next action — STOP for review
+
+STOP for the planning/review agent's independent review of P04-A and for the owner's D-90-1 decision; P04-B is not
+authorized. Not self-accepted. Accepted progress: P03 100%, P04 0%, overall 40%.

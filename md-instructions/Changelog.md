@@ -18,7 +18,7 @@ Nothing is rewritten. Since DOC-1 (v0.8.2 Phase 2, 2026-11-27) this file keeps t
 down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentation-history/changelog/Changelog-v0.6.7-to-v0.7.3.md) and
 [v0.1.0 to v0.6.6](../files/documentation-history/changelog/Changelog-v0.1.0-to-v0.6.6.md). Find a section with its heading text.
 
-- `[Unreleased]` — v0.9.0 work in progress on branch `0.9.0` (from P01-C, 2026-12-03; P01-D, P01-E and P02-A 2026-12-04; to PRE-P04-WIN 2026-12-08; not released).
+- `[Unreleased]` — v0.9.0 work in progress on branch `0.9.0` (from P01-C, 2026-12-03; P01-D, P01-E and P02-A 2026-12-04; to P04-A 2026-12-08; not released).
 - `[0.8.2]` — published 2026-12-02 (UTC), Windows and macOS; tag `v0.8.2` at `7f7ffc9` (archives built from `2aadeaa`).
 - `[0.8.1]` — published 2026-11-21 (UTC), Windows and macOS; shipped on a maintainer exception.
 - `[0.8.0+macos.1]` — macOS-only revision; never tagged separately, it shipped inside 0.8.1 (its heading still reads as a candidate, as written then).
@@ -30,6 +30,18 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 - The file ends with early planning residue (`Decisions (Phase 0)`, `Open Questions`, `Session Log`); treat it as history.
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
+
+**P04-A package skeleton and process-entry contract (2026-12-08).** Decisions: 2026-12-08 "v0.9.0 P04-A". The app still
+starts and runs exactly as before, from the same launchers.
+
+**Developers**
+- New `src/act/` package: the future home of the app's code, empty for now apart from its folder structure. Running it
+  directly (`python -m act`) says it is not the way to start the app yet and names the launchers.
+- Every program the app starts will find its own code the same way, from its own location, whichever Python runs it and
+  wherever it is started from; this was proved on the app's own Python and both installed voice engines' Pythons.
+- Clear Downloaded Data can never reach the new `src/` folder.
+- The checks that guard the app's code now also cover `src/act/`, and a Windows skip limit that P03-C left too low was
+  corrected (56 to 58).
 
 **PRE-P04-WIN native Windows regression closeout (2026-12-08).** Decisions: 2026-12-08 "PRE-P04-WIN". Nothing in the
 app or its tests changed; documents only.

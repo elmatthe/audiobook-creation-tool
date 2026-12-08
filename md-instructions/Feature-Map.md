@@ -93,6 +93,12 @@ publish, identity checks, first-run ordering, recovery of recorded folders only;
 `_discard_recorded`), `ACT.SETUP.LAUNCH` (the exact managed Python, cmd link checks, stage 0's link refusal) and
 `ACT.SETUP.MACOS-LAUNCH` (the `.command` never runs `.venv/bin/python`). 77 required test ids added, 4 renamed.
 
+**v0.9.0 P04-A (2026-12-08):** one feature added (270): `ACT.LAUNCHER.PROCESS-ENTRY`, the `src/act` package skeleton and
+the script-entry contract every process entry will follow (31 sources under `src/act`, its routine tests in
+`test_process_entry_contract.py`, the source-boundary, layout and routing tests). `ACT.SETUP.CLEAR-DOWNLOADED-DATA.SAFETY`
+gains a contract: `src/` is protected from every cleanup target. No user-visible feature changed: the application still
+runs from `scripts/`. Until P04-F the inventory and the production guards read both `scripts/` and `src/act`.
+
 **v0.9.0 PRE-P04-R1 (2026-12-08):** no feature added or removed (269); no application source changed; `coverage.json`
 unchanged. Test only: one assertion in `test_verification_gate_contract.py`.
 

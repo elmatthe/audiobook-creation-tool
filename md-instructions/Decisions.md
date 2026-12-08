@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-08 — v0.9.0 P04-A: PRE-P04-WIN accepted; the Windows `posix-venv-interpreter-links` ceiling 56 to 58; `src/act` is the package (docstring-only initializers, no version constant) and every process entry begins with one standard-library prologue that finds `src/` from its own file; `python -m act` refuses (exit 2) until P04-B/P04-C; the gate and the guards read `scripts/` and `src/act` until P04-F; `src` protected from cleanup; D-90-1 before P04-B.
 - 2026-12-08 — v0.9.0 PRE-P04-WIN: PRE-P04-R1 accepted (QUALIFIED PASS; P03 100%, P04 0%, overall 40%); a native Windows run that exceeds a skip ceiling is recorded as FAIL and the ceiling is proposed for review, never raised in a verification-only checkpoint; the macOS stand-in runner orphan is deferred to D-90-1
 - 2026-12-08 — v0.9.0 P03 accepted (QUALIFIED PASS; progress 100%, overall 40%); the gate's stage record serializes no admission-era `posix` or `doubts` key, and the self-tests require their absence; P04 implementation not yet authorized
 - 2026-12-07 — v0.9.0 P03-D-R1 macOS verification closeout: engine test stand-ins take a platform (default Windows) so a test judged by the real host builds the host's layout; the Darwin skip policy names the renamed junction case and the three cmd.exe launcher tests by exact id; no application change
@@ -151,6 +152,25 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-08 — v0.9.0 P04-A: PRE-P04-WIN accepted; the Windows skip ceiling follows P03-C; one script-entry prologue for every process entry; `src/act` verified beside `scripts/` until P04-F
+
+**Decision (the planner's acceptance and scope, as given in the P04-A assignment; implementation by Claude Code).**
+(1) PRE-P04-WIN is QUALIFIED PASS / ACCEPTED; accepted progress stays P03 100%, P04 0%, overall 40% until P04-A is
+reviewed; P03 is not reopened. (2) The Windows rule `posix-venv-interpreter-links` allows exactly 58 (was 56): P03-C's
+two `@POSIX_ONLY` parameters, no headroom, the anchored reason unchanged; a separate commit. (3) `src/act` is the
+application's package and `src/` its one import root. Its initializers hold only a docstring, so `act` imports on any
+interpreter before any environment exists and changes nothing; `act.__version__` comes only from `core/version.py` (P04-B),
+never a second constant. (4) Every process entry runs as a script and begins with the one prologue in
+`src/act/__main__.py` (copied exactly; `source_probe.PROCESS_ENTRIES`): `src/` is found from the entry's own file by
+name (the nearest `act` package inside `src`), never by a fixed depth, the working directory, `PYTHONPATH`, an installed
+package or another copy; package folders never stay on the path; a foreign `act` is refused. `-I` and `-B` are kept. (5)
+Until the application moves, `python -m act` refuses with exit 2 rather than start a second path; the launchers,
+`entry_point` and the release stay on `scripts/`, and P04-B/P04-C switch them together with the packager. (6) Until P04-F
+deletes `scripts/`, the application's source is both trees: `source_probe.production_python_files` is the one
+definition; the inventory, the import closure, changed routing, the candidate fingerprint and the whole-tree production
+guards read it; `src/act` is read whole (production only) and an unreviewed module there fails the inventory. (7) `src`
+is a protected cleanup path from now on. (8) D-90-1 must be decided before P04-B. Plan §16.47.
 
 ## 2026-12-08 — v0.9.0 PRE-P04-WIN: PRE-P04-R1 accepted; the Windows regression is recorded as run, its stale skip ceiling proposed, not raised
 
