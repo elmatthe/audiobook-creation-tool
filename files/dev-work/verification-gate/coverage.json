@@ -34226,6 +34226,15 @@
         "class": "native",
         "why": "its routine tests run natively on macOS and pass"
       },
+      "ACT.LAUNCHER.PROCESS-ENTRY": {
+        "tests": {},
+        "skipped_by": {},
+        "journeys": {},
+        "class": "pending",
+        "phase": "P7",
+        "source": "the v0.9.0 P04-A assignment (plan section 16.47), not the census",
+        "why": "Not in the census: added on Windows in v0.9.0 P04-A after the census SHA; no macOS test of it has run. Native macOS execution of the script-entry contract and the src/act guards is owed at v0.9.0 P04-F (HOME-MacOS) and by the macOS release qualification (P7 here); its Windows standing is unaffected."
+      },
       "ACT.SHARED.M4B-STAGING": {
         "tests": {
           "pass": 5
