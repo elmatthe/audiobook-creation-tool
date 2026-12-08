@@ -93,6 +93,10 @@ publish, identity checks, first-run ordering, recovery of recorded folders only;
 `_discard_recorded`), `ACT.SETUP.LAUNCH` (the exact managed Python, cmd link checks, stage 0's link refusal) and
 `ACT.SETUP.MACOS-LAUNCH` (the `.command` never runs `.venv/bin/python`). 77 required test ids added, 4 renamed.
 
+**v0.9.0 P03-D-R1 (2026-12-07):** no feature added or removed (269); no application source changed; `coverage.json`
+unchanged. Test only: `engine_test_support.py`'s stand-ins take a platform, `test_cleanup_engine_lease.py` builds the
+host's engine and gains one refusal control, and the Darwin skip policy names four Windows-only tests by exact id.
+
 **v0.9.0 P03-D macOS (2026-12-07):** no feature added or removed (269); no application source changed. The env/ layout
 was accepted natively on Apple Silicon (fresh install, three engines, offline use, independent repairs, recovery and
 refusals). Test-only corrections: `test_first_run_setup_ownership.py` starts its three detached children under the existing

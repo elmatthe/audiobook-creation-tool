@@ -6,8 +6,23 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P03-D-R1 (macOS verification closeout) DONE — 2026-12-07, Claude Code on HOME-MacOS, branch `0.9.0`. STOP:
+  awaits independent review of P03-D-R1 and P03's closeout; P04 not authorized.** Recorded from the assignment: P03-D
+  macOS QUALIFIED PASS for native application acceptance; P03 held for this correction; accepted P03 progress 75%;
+  overall 30%. Start `6eb51ed`; commits `3964956`, `a186e31` plus a documents commit; no application source, pin or lock
+  changed. Plan §16.41 (outcome), §16.42 (next); Decisions 2026-12-07 "v0.9.0 P03-D-R1".
+  - **Cause:** `engine_test_support`'s managed-Python and uv-engine stand-ins were Windows-shaped on every host. They now
+    take a platform (default `"win32"`, other consumers unchanged); the cleanup test passes `sys.platform`, and a new
+    control shows foreign and redirected interpreters still refused.
+  - **Darwin skip policy:** junction id `[.venv]` to `[env/.venv]`; three cmd.exe launcher tests added to
+    `windows-cmd-shell` (2 to 5); that ceiling's pin in `test_macos_p1b_gate.py` follows.
+  - **Verification:** focused gate at P03-D's scope `2026-12-07_202654_focused_5e86` **PASS** (2,132 passed, 0 failed, 84
+    skipped, 0 unexpected); consumers and policy self-tests `2026-12-07_204031_focused_af82` **FAIL** on 3 pre-existing
+    cases only (557 passed); quick `2026-12-07_204703_quick_9378` **PASS**; collection 15,926; inventory 0 problems.
+    Full gate and Windows NOT RUN.
+  - **Next action:** STOP for review (plan §16.42).
 - **v0.9.0 P03-D macOS (native Apple Silicon acceptance and canonical Mac transition) DONE — 2026-12-07, Claude Code on
-  HOME-MacOS, branch `0.9.0`. STOP: awaits independent review of P03-D macOS and P03's closeout; P04 not authorized.**
+  HOME-MacOS, branch `0.9.0`. Reviewed: QUALIFIED PASS for native application acceptance (recorded by P03-D-R1).**
   Recorded from the assignment: P03-D Windows QUALIFIED PASS / ACCEPTED; accepted P03 progress 75%; overall 30%. Start
   `fa443a8`; test commit `c0d8098` (five test files, no application source) plus a documents commit. Plan §16.39 (outcome, full
   evidence), §16.40 (next); Decisions 2026-12-07 "v0.9.0 P03-D macOS".
@@ -37,14 +52,15 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
   - **Verification:** focused gate `2026-12-07_191053_focused_a595` **FAIL**: 1 failed
     (`test_cleanup_engine_lease.py::test_the_engine_beside_the_environment_is_never_reached_and_stays_in_use`, Windows-shaped
     stand-ins vs P02-C's identity check; disclosed), 2,130 passed, 84 skipped, 4 unexpected Windows-only skips without a
-    darwin rule (owner). Quick gate `2026-12-07_192055_quick_900d` **PASS**. Collection 15,925; inventory 0 problems.
+    darwin rule (owner). Quick gate `2026-12-07_192055_quick_900d` **PASS** before the commits and
+    `2026-12-07_193216_quick_8301` **PASS** on the final commit `6eb51ed`. Collection 15,925; inventory 0 problems.
     Full gate NOT RUN.
   - **Performance (canonical):** warm launch 1.77-2.12 s on TTS, 1.72-2.19 s on MP3 (polling included); TTS start +39 MB
     footprint; quit 0.18-0.20 s; Kokoro cold 7.80 s, warm 1.84 s for 21.39 s of audio; bootstrap exit delay about 1.08 s
     (as P02-B-R2). No released-v0.8.2 baseline (P04-F/P08-C obligation stands).
   - **D-90-3 (Mac):** inventory in §16.39 (4,205 MiB of environment/tooling/cache candidates; about 135 GiB logical of
     earlier copies in `files/dev-work`, 8 registered worktrees); **nothing deleted; owner decision pending.**
-  - **Next action:** STOP for review (plan §16.40).
+  - **Next action then:** STOP for review (plan §16.40).
 - **v0.9.0 P03-D Windows (native acceptance and canonical environment transition) DONE — 2026-12-06, Claude Code on
   HOME-PC, branch `0.9.0`. Reviewed: QUALIFIED PASS / ACCEPTED (recorded by P03-D macOS).** Recorded from the assignment: P03-C QUALIFIED PASS / ACCEPTED (with P03-A, P03-B QUALIFIED PASS and
   P03-B-R1 PASS); accepted P03 progress 75%; overall 30%. Start `f0a55c2`; commits `7134719` (Step B), `f7b7eff` (depths,
@@ -1472,8 +1488,9 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
   adoption). The canonical HOME-MacOS checkout was in the same state (verified read-only 2026-12-05: refused, no record
   written); since P03-D (2026-12-06 HOME-PC, 2026-12-07 HOME-MacOS) both canonical checkouts run on a recorded `env/.venv`
   the app made, and the old `.venv` waits for D-90-3. **P03-D macOS (new):** darwin rules (exact node ids) or fixes for the 4
-  unexpected Windows-only skips and the `test_cleanup_engine_lease` stand-in failure (plan §16.39); the Mac D-90-3
-  inventory (§16.39).
+  unexpected Windows-only skips and the `test_cleanup_engine_lease` stand-in failure (plan §16.39): **both authorized and
+  corrected by P03-D-R1 (§16.41)**; the Mac D-90-3 inventory (§16.39). **P03-D-R1 (new):** whether to correct the three
+  `test_verification_gate_contract.py` cases that read the stage record's `doubts` off Windows, stale since P01-A.
 - **P02-B-R2 macOS skip rule for the Windows-only open-handle test: DECIDED 2026-12-05** (add it by exact id and reason)
   and implemented in `910901d` ([Decision](Decisions.md)).
 
@@ -2417,6 +2434,7 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- v0.9.0 P03-D-R1 macOS verification closeout (Claude Code, HOME-MacOS, 2026-12-07): host-correct engine stand-ins for the cleanup test with refusal controls, four Darwin skip-policy corrections, focused gate at P03-D's scope PASS; awaits independent review (plan §16.41)
 - v0.9.0 P03-D macOS native acceptance (Claude Code, HOME-MacOS, 2026-12-07): fresh install, three engines (OmniVoice on MPS), offline use, independent repairs, recovery, refusals and Clear natively; detached test processes on the existing lifeline; Mac test portability; canonical Mac checkout on `env/.venv`; awaits independent review (plan §16.39)
 - v0.9.0 P03-B-R1 macOS stage-0 export correction (Claude Code, 2026-12-06): the missing separator between `UV_CACHE_DIR` and `UV_PYTHON_INSTALL_DIR` in `bootstrap_host_macos.sh` restored (P03-B-F01, HIGH); exact-assignment and real-bash regression tests, red first; awaits independent review (plan §16.33)
 - v0.9.0 P03-B stage-0 tooling and launcher consolidation (Claude Code, 2026-12-06): uv, the managed Python and the package cache in `env/` (`env/uv`, `env/python`, `env/cache/uv` with the archive mirror `env/cache/mirror` beside it); stage 0 and both launchers refuse a link at every tooling folder first; the developer passthrough checks its target; focused gate FAIL on one environment skip only, pytest green; awaiting review (plan §16.31)

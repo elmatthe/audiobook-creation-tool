@@ -8,8 +8,9 @@ reviewed FAIL / HOLD on one macOS stage-0 defect (P03-B-F01); P03-B-R1 corrected
 ACCEPTED, P03-B-R1 PASS / ACCEPTED. P03-C (environments into `env/`) done 2026-12-06 (16.35), QUALIFIED PASS / ACCEPTED.
 Accepted P03 progress 75%. P03-D Windows (native acceptance and the canonical checkout's rebuild in `env/`) done
 2026-12-06 (16.37), QUALIFIED PASS / ACCEPTED (recorded by P03-D macOS). P03-D macOS (native Apple Silicon acceptance and
-the canonical Mac checkout's rebuild in `env/`) done 2026-12-07 (16.39), not yet reviewed.** Next: STOP for independent
-review of P03-D macOS and P03's closeout (16.40); P03 is not self-accepted; P04 is not authorized.
+the canonical Mac checkout's rebuild in `env/`) done 2026-12-07 (16.39), reviewed QUALIFIED PASS for native application
+acceptance; overall P03 held for a verification correction, P03-D-R1, done 2026-12-07 (16.41), not yet reviewed.** Next:
+STOP for independent review of P03-D-R1 and P03's closeout (16.42); P03 is not self-accepted; P04 is not authorized.
 
 | | |
 |---|---|
@@ -777,6 +778,8 @@ inventory, E this plan and the permanent documents.
   all three engines (OmniVoice on MPS), offline use under a deny-network sandbox, independent repairs, interrupted- and
   failed-repair recovery, refusals and Clear Downloaded Data natively; the detached-process cleanup corrected in
   `test_first_run_setup_ownership.py`; canonical Mac checkout rebuilt in `env/` with the developer profile; awaits review.**
+  **macOS reviewed QUALIFIED PASS for native application acceptance; P03 held for P03-D-R1 (recorded by P03-D-R1). P03-D-R1
+  done 2026-12-07 (16.41): the cleanup test's stand-ins and four Darwin skip-policy entries corrected; awaits review.**
 
 ### P04 — Repository and package restructuring
 
@@ -2977,7 +2980,9 @@ skipped.
 fixed), 2,130 passed, 84 skipped, of which **4 unexpected** (Windows-only, no darwin rule; owner decision):
 `test_cleanup_engine_lease` junction `[env/.venv]` and three `test_env_environments` "cmd.exe is needed" cases (earlier
 version's `.venv`, `env` place repair, `env` link). The gate withholds `test_first_run_setup_ownership`'s native-desktop
-case, so that module ran directly (24 passed). Quick gate `2026-12-07_192055_quick_900d` **PASS** (every check, including
+case, so that module ran directly (24 passed). (P03-D-R1, 16.41: `900d` ran before the commits, on `fa443a8` with the
+changes uncommitted; `2026-12-07_193216_quick_8301`, **PASS**, ran on the final commit `6eb51ed` and is the run the
+completion report named.) Quick gate `2026-12-07_192055_quick_900d` **PASS** (every check, including
 `doc-links` and `deps`). `test_tk_proof.py` 15 cases, 2 skipped within policy (Windows PowerShell); the real stage-0 Tk proof
 and the real-uv offline test ran. Collection **15,925**; `inventory.py check` 0 problems, 269 features. Not run: the full
 gate (not assigned); the whole tree; Windows. Historical gate verdicts unchanged.
@@ -3023,9 +3028,74 @@ any candidate exists shows the welcome window (by design).
 tooling, cache, model and output. `AGENTS.md`, the six manifests and locks and every pin unchanged. Removed after use
 (owned): the fresh copy (6.8 GB), its chain fixture, `dist` build and outputs, and the pytest basetemps.
 
-### 16.40 Next action — STOP for review
+### 16.40 Next action — STOP for review (reviewed: P03-D macOS QUALIFIED PASS for native application acceptance; P03 held for P03-D-R1, done, 16.41)
 
 STOP for the planning/review agent's independent review of P03-D macOS and P03's closeout. Not self-accepted: accepted P03
 progress stays 75%, overall 30%; P04 is not authorized. Owner decisions open: D-90-3 (both inventories), D-90-1, D-90-5,
 D-90-6; darwin rules (or fixes) for the 4 unexpected skips and the cleanup-lease stand-in failure; the num2words oracle
 route; the TTS-start numpy observation (P05/P06-A).
+
+### 16.41 P03-D-R1 outcome — macOS verification closeout (DONE 2026-12-07, HOME-MacOS, Claude Code)
+
+Recorded from the P03-D-R1 assignment (2026-12-07): the independent review gave **P03-D macOS QUALIFIED PASS for native
+application acceptance** and held **P03 overall** pending this correction. Accepted P03 progress **75%**, overall **30%**;
+P04 not authorized. Start `6eb51ed`; commits `3964956` (stand-ins, test, skip policy), `a186e31` (policy self-test pin)
+and a documents commit. No application source, dependency, pin, lock or `AGENTS.md` change. The P03-D macOS focused gate
+`2026-12-07_191053_focused_a595` stays a recorded **FAIL**.
+
+**Root cause (fixture, not application).** `engine_test_support.make_managed_python` and `make_uv_engine` wrote Windows'
+layout on every host: `env/python/cpython-3.12.15-windows-x86_64-none/python.exe` and a `pyvenv.cfg` `home` naming that
+folder. On a Mac `engine_env.identity_problem` expects `cpython-3.12.15-macos-aarch64-none/bin` and rightly refused ("it
+runs on ..., not on this copy's managed Python"). The canonical Mac install has the expected layout (`home` = the
+managed `bin`, `bin/python` an absolute link to `python3.12`, `BUILD` 20261009).
+
+**Correction (test only).** Both helpers take a `platform`, default `"win32"`, so every other consumer builds the same
+bytes (compared before and after on this Mac, with `sys.platform` as it is and answering Windows). With `sys.platform`
+they build the host's managed Python, `BUILD`, uv program and `pyvenv.cfg`, and off Windows the interpreter is uv's link
+to the managed Python. The failing test passes `sys.platform`, keeps every assertion, writes the genuine ownership record,
+and additionally proves the interpreter link is unchanged (`snapshot` reads through links). `identity_problem`, ownership
+and the interpreter checks are not mocked; no skip or xfail. New control
+`test_that_engine_is_refused_on_a_foreign_or_redirected_interpreter`: another copy's `home`, a link to another copy's
+Python (off Windows) and a linked interpreter folder are each refused. Three in-memory weakenings of `identity_problem`
+(no `home` check, any link trusted, no folder-link check) each fail it; the unweakened control passes.
+
+**Darwin skip policy (`verification.json`).** `windows-filesystem-mechanics`: the leased-item junction id follows P03-C's
+rename, `[.venv]` to `[env/.venv]`, ceiling unchanged (53). `windows-cmd-shell`: the three
+`test_env_environments.py` launcher tests (real `.bat` through cmd.exe, skipped "cmd.exe is needed") added by exact id,
+ceiling 2 to 5. Patterns and every other rule unchanged. With the gate's own matcher: the four skips were unexpected under
+the old policy and match under the new one; other nodes with the same reasons, the retired id, a listed node with another
+reason and a sixth cmd event stay unexpected. All 488 Darwin node ids collect. One consequence outside the two files named
+by the assignment: `test_macos_p1b_gate.py` pins that ceiling, and its number moved from 2 to 5.
+
+**Verification (`env/.venv/bin/python`).**
+- Focused gate at P03-D's 21 selectors, `2026-12-07_202654_focused_5e86` (on `3964956`) **PASS**: 2,216 collected,
+  2,132 passed, **0 failed**, 84 skipped, **0 unexpected**; owned processes none remaining. (`a186e31` changes one module
+  outside this scope.)
+- The helpers' other consumers and the policy self-tests (10 modules), `2026-12-07_204031_focused_af82` (on `a186e31`)
+  **FAIL**: 689 collected, 557 passed, 129 skipped (all within policy), **3 failed, pre-existing**:
+  `test_verification_gate_contract.py` `test_phase_8_gate_routes_an_inert_runners_blocked_verdict` (two cases) and
+  `test_m4b_scaling_gate_routes_an_inert_runners_blocked_verdict` read `child["doubts"]` off Windows, which P01-A
+  (`dc774c9`) removed from the stage record (`winproc.ChildResult.record`). A stale gate self-test, outside this
+  assignment; not changed. Earlier runs of this set: `2026-12-07_203150_focused_da42` (4 failed: these and the ceiling pin
+  before it was updated) and `2026-12-07_203627_focused_2a4a` (before a whitespace amend of the pin commit; same result as
+  `af82`).
+- Quick gate `2026-12-07_204703_quick_9378` **PASS**, with these documents in the tree (all but this identifier). A run
+  on the final documents commit can only be named after it exists: it is in the completion report and under `outputs/`.
+- Collection **15,926** (15,925 plus the control); `inventory.py check` 0 problems, 269 features; `coverage.json`
+  unchanged. No process left by the runs.
+- Not run: the full gate; **Windows (NOT RUN)** for the changed helpers, their consumers, the cleanup lease module and the
+  new control's Windows branch; no installation, download, narration, performance measurement or rebuild repeated (P03-D's
+  evidence stands).
+
+**Carried qualifications and obligations (unchanged).** Network isolation evidence is bounded (process-tree denial on the
+Mac, DNS still resolves; partial denial on Windows); no released-v0.8.2 Mac performance baseline (P04-F/P08-C); a pytest
+that hangs alive can keep its detached children until their own bounds; Windows native refusals not performed (a foreign
+environment at an engine's own place, a whole-`env` junction in P03-D, a killed engine install); the pre-existing Mac UI
+observations (16.39); the TTS-start numpy memory investigation (P05/P06-A); the bootstrap exit delay (P05-C); D-90-1,
+D-90-3, D-90-5, D-90-6 and the num2words oracle, none decided here.
+
+### 16.42 Next action — STOP for review
+
+STOP for the planning/review agent's independent review of P03-D-R1 and P03's closeout. Not self-accepted: accepted P03
+progress stays 75%, overall 30%; P04 is not authorized. Open: D-90-3 (both inventories), D-90-1, D-90-5, D-90-6, the
+num2words oracle route, the TTS-start numpy observation, and whether to correct the three stale `doubts` assertions.

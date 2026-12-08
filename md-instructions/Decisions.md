@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-07 — v0.9.0 P03-D-R1 macOS verification closeout: engine test stand-ins take a platform (default Windows) so a test judged by the real host builds the host's layout; the Darwin skip policy names the renamed junction case and the three cmd.exe launcher tests by exact id; no application change
 - 2026-12-07 — v0.9.0 P03-D macOS native acceptance: the `env/` layout is accepted natively on Apple Silicon with no application source change; detached test children run on the existing `child_entry.py` lifeline; the canonical HOME-MacOS checkout runs on `env/.venv` (rebuilt with the developer profile); nothing historical deleted (D-90-3 pending); P03 awaits independent closeout review
 - 2026-12-06 — v0.9.0 P03-D Windows native acceptance: the Windows depth constants are measured on real `env/` installs (app 177/143, so app-folder limits 82/116; OmniVoice 180/144 stands, 79/115) and supersede P03-C's provisional ones; the canonical HOME-PC checkout runs on `env/.venv` (rebuilt with consent; developer commands and GATE.md use it); earlier environments and resources stay untouched until the owner decides D-90-3; the developer passthrough refuses an unknown `--engine` with a message.
 - 2026-12-06 — v0.9.0 P03-C generated environments in `env/`: `env/.venv`, `env/.venv-engines/<engine>` and the base repair's transaction folders, named by `env_paths.py` alone; a path change, not a migration (earlier top-level places are never targets, recovered or cleaned); records keep their form, a pre-P03-C one reads as a moved installation's; the lease and link checks stay at the app folder; Clear Downloaded Data removes exactly `env/.venv`; depth constants +4, provisional until P03-D (supersedes the top-level `.venv`/`.venv-engines` places).
@@ -148,6 +149,17 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-07 — v0.9.0 P03-D-R1 macOS verification closeout: host-correct engine test stand-ins, four exact Darwin skip-policy corrections, no application change
+
+**Decision (scope owner-authorized in the P03-D-R1 assignment; implementation by Claude Code).** (1) The cleanup test's
+failure was its stand-ins', not the application's: `make_managed_python` and `make_uv_engine` now take a `platform` whose
+default stays `"win32"`, because the suites that answer Windows depend on it; a test that lets the production identity
+checks judge a stand-in by the real host passes `sys.platform`. Identity, ownership and interpreter checks stay real, and
+refusal controls sit beside the positive test. (2) Darwin skip rules stay exact: one renamed id, one for one, and three
+Windows-launcher tests added by id to `windows-cmd-shell` (ceiling 2 to 5, with the self-test's pin). (3) The three stale
+`doubts` assertions in `test_verification_gate_contract.py` (since P01-A) were found, not authorized, and left.
+Plan §16.41.
 
 ## 2026-12-07 — v0.9.0 P03-D macOS native acceptance and canonical Mac transition: the `env/` layout accepted on Apple Silicon, detached test children on the existing lifeline, the canonical Mac checkout on `env/.venv`, nothing historical deleted
 
