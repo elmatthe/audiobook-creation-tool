@@ -33,6 +33,7 @@ import pytest
 
 from shared import app_python as app_python_paths
 from shared import engine_policy
+from shared import env_ownership
 from shared import env_paths
 from shared import optional_setup_protocol as proto
 from shared import venv_layout
@@ -106,10 +107,18 @@ def sandbox(tmp_path, monkeypatch):
     (v0.9.0 P01-C: was ``test_qwen3_runtime.sandbox``, which also faked the Qwen3 model manifest and served its
     wheels.)"""
     monkeypatch.setattr(runtime_support, "repo_root", lambda: tmp_path)
+    # v0.9.0 P03-D (found natively on macOS): what setup records about the copy it set up (the Kokoro proof,
+    # ``bootstrap.record_kokoro_proof``) is aimed at ``bootstrap.REPO_ROOT``, which in production is that copy; here it
+    # is the sandbox too, so a checkout that has its own Kokoro is never written to (the session guard refused it).
+    from shared import bootstrap as _bootstrap
+    monkeypatch.setattr(_bootstrap, "REPO_ROOT", tmp_path)
     (tmp_path / "scripts").mkdir()
     monkeypatch.setattr(sys, "platform", "win32")
     windows_file_locks_on_this_host(monkeypatch)  # the locks' Windows branch, with a real lock under it on any host
     machine_guard_as_on_this_host(monkeypatch)  # a Windows kernel mutex: off Windows, the guard's own host answer
+    if os.name != "nt":  # v0.9.0 P03-D: the volume's file system is a Windows kernel question (P02-C's
+        # engine_env.new_environment asks it); off Windows, the NTFS drive a supported install folder is on
+        monkeypatch.setattr(env_ownership, "filesystem_name", lambda path: "NTFS")
     monkeypatch.setattr(runtime_support, "gpu_probe", lambda: None)
     runtime_support._GPU_CACHE.clear()
     make_parent(tmp_path)  # the app's own env/.venv
@@ -1245,8 +1254,8 @@ def test_the_worker_runs_in_the_apps_environment_and_acquires_nothing(app):
     ours = {m: f for m, f in modules.items() if m.split(".")[0] in ("shared", "tts") and f}
     assert ours and all(venv_layout.is_within(app / "scripts", f) for f in ours.values())
     assert sorted(p.name for p in (app / "files").iterdir()) == ["runtime-data"]
-    placed = [] if os.name == "nt" else [BASE_HOME.parts[2]]  # POSIX: the copy's own base Python, put there by the fixture
-    assert sorted(p.name for p in (app / "files" / "runtime-data").iterdir()) == sorted(["optional-setup"] + placed)
+    # v0.9.0 P03-B: the copy's own base Python (put there by the fixture) is in env/python, no longer in runtime data
+    assert sorted(p.name for p in (app / "files" / "runtime-data").iterdir()) == ["optional-setup"]
 
 
 def test_a_child_cancelled_before_it_starts_reports_cancelled(app):
@@ -2678,7 +2687,7 @@ def test_a_link_that_leaves_or_redirects_this_copys_chain_is_refused(linked_copy
         relink(venv_bin / "python", "evil")
         refused(root, "unexpected link")
     elif case == "relative-escape":  # lands on the right file, but by a path the rule does not vouch for
-        relink(venv_bin / "python", f"../../{BASE}/bin/python3.12")
+        relink(venv_bin / "python", f"../../../{BASE}/bin/python3.12")  # env/.venv/bin up to the copy (P03-C)
         assert os.path.samefile(venv_bin / "python", proto.app_python(root))
         refused(root, "unexpected link")
     elif case == "absolute-unnormalised":
@@ -2828,10 +2837,12 @@ def test_a_chain_member_other_accounts_can_change_is_refused(linked_copy, place)
 
 @POSIX_ONLY
 def test_the_folders_that_only_lead_to_the_base_python_need_to_be_this_accounts_not_closed(linked_copy, monkeypatch):
-    """The trust boundary, pinned: ``files`` and ``files/runtime-data`` are where the person put the copy, with the
-    permissions they gave it (this Mac's checkout has them world-writable), so only their owner is checked. What holds
-    the chain is closed to other accounts (above), and every member must be this account's (below)."""
-    lead = linked_copy / "files" / "runtime-data"
+    """The trust boundary, pinned: the folders that only lead to the base Python are where the person put the copy,
+    with the permissions they gave it (this Mac's checkout has some world-writable), so only their owner is checked.
+    What holds the chain is closed to other accounts (above), and every member must be this account's (below).
+    (v0.9.0 P03-B: those folders are ``env`` and ``env/python``; until then they were ``files`` and
+    ``files/runtime-data``.)"""
+    lead = linked_copy / "env" / "python"
     mode = stat.S_IMODE(os.lstat(lead).st_mode)
     lead.chmod(mode | stat.S_IWGRP | stat.S_IWOTH)
     try:
@@ -2916,7 +2927,7 @@ def test_the_real_worker_refuses_a_consent_that_is_not_the_reviewed_plan_and_acq
     assert not (proto.exchange_root(app) / proto.CONSENTS_DIR).exists()  # checked, never spent
     assert tripped(app) == before  # no network
     assert sorted(p.name for p in (app / "files" / "runtime-data").iterdir()) == \
-        sorted(["optional-setup"] + ([] if os.name == "nt" else [BASE_HOME.parts[2]]))  # no model, no download area
+        ["optional-setup"]  # no model, no download area (v0.9.0 P03-B: the base Python is in env/python)
 
 
 @POSIX_ONLY

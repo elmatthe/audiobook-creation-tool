@@ -85,13 +85,13 @@ class App:
         self.root = root
         self.script = root / "scripts" / "shared" / STAGE0.name
         self.runtime = root / "files" / "runtime-data"  # the app's data; earlier versions' tools stay here, unused
-        self.env = root / "env"  # v0.9.0 P03-B: the tools
-        self.uv_home = self.env / "uv"
+        self.tools = root / "env"  # v0.9.0 P03-B: the tools (never `env`: that name is the method below)
+        self.uv_home = self.tools / "uv"
         self.uv = self.uv_home / "uv"
-        self.python_home = self.env / "python" / PY_KEY
+        self.python_home = self.tools / "python" / PY_KEY
         self.python = self.python_home / "bin" / "python3.12"
-        self.minor_link = self.env / "python" / PINS.python_minor_key
-        self.mirror_archive = self.env / "cache" / "mirror" / uv_runner.PYTHON_BUILD / PINS.python_archive
+        self.minor_link = self.tools / "python" / PINS.python_minor_key
+        self.mirror_archive = self.tools / "cache" / "mirror" / uv_runner.PYTHON_BUILD / PINS.python_archive
         self.downloads = root / "files" / "temp" / "bootstrap"
         self.home = root.parent / "home"
         self.tmp = root.parent / "tmp"
@@ -280,7 +280,7 @@ def test_a_verified_uv_installs_the_pinned_python_from_the_kept_archive_containe
     assert Path(py_archive[1]).exists(), "an archive given with --archive-path is the caller's and is kept"
     calls = app.uv_calls()
     args = next(line for line in calls if line.startswith("ARGS"))
-    mirror = "file://" + str(app.env / "cache" / "mirror").replace(" ", "%20")
+    mirror = "file://" + str(app.tools / "cache" / "mirror").replace(" ", "%20")
     assert args.startswith(f"ARGS python install {uv_runner.PYTHON_VERSION} --mirror {mirror} "
                            f"--python-downloads-json-url {app.root / 'scripts' / 'shared' / DOWNLOADS_JSON.name}")
     for flag in ("--no-bin", "--no-registry", "--no-config"):
@@ -289,8 +289,8 @@ def test_a_verified_uv_installs_the_pinned_python_from_the_kept_archive_containe
     env = {line[4:].split("=", 1)[0]: line[4:].split("=", 1)[1] for line in calls if line.startswith("ENV ")}
     assert env["UV_NO_CONFIG"] == "1" and env["UV_PYTHON_PREFERENCE"] == "only-managed"
     assert env["UV_PYTHON_DOWNLOADS"] == "manual" and env["UV_PYTHON_INSTALL_BIN"] == "0"
-    assert env["UV_PYTHON_INSTALL_DIR"] == str(app.env / "python")
-    assert env["UV_CACHE_DIR"] == str(app.env / "cache" / "uv"), "beside the mirror, never around it"
+    assert env["UV_PYTHON_INSTALL_DIR"] == str(app.tools / "python")
+    assert env["UV_CACHE_DIR"] == str(app.tools / "cache" / "uv"), "beside the mirror, never around it"
     assert env["UV_PYTHON_CACHE_DIR"].startswith(str(app.uv_home / "t" / "m")), "a scratch folder of its own"
     assert "UV_INDEX_URL" not in env and "PIP_INDEX_URL" not in env and "PYTHONPATH" not in env
     assert "VIRTUAL_ENV" not in env
@@ -424,6 +424,7 @@ def test_windows_origin_runtime_data_is_foreign_and_harmless(app):
     (app.uv_home / "uv.exe").write_bytes(b"MZ")
     (app.python_home).mkdir(parents=True)
     (app.python_home / "python.exe").write_bytes(b"MZ")
+    app.runtime.mkdir(parents=True)  # v0.9.0 P03-B: the tools no longer make it
     (app.runtime / "settings.json").write_text('{"m4b_converter": {"input_dir": "C:\\\\Users\\\\x\\\\Books"}}')
     done = app.run("--assume-no")
     assert done.returncode == 2
@@ -597,9 +598,9 @@ def _launcher_sandbox(root: Path, venv_python_link: str | None) -> Path:
         "#!/bin/bash\n"
         '[ "$1" = --out-file ] || exit 3\n'
         'mkdir -p "$(dirname "$2")" && printf \'%s\' ' + shlex.quote(str(fake_python)) + ' > "$2"\n')
-    if venv_python_link is not None:
-        (root / ".venv" / "bin").mkdir(parents=True)
-        (root / ".venv" / "bin" / "python").symlink_to(venv_python_link)
+    if venv_python_link is not None:  # v0.9.0 P03-C: the launcher looks for env/.venv/bin/python
+        (root / "env" / ".venv" / "bin").mkdir(parents=True)
+        (root / "env" / ".venv" / "bin" / "python").symlink_to(venv_python_link)
     return record
 
 

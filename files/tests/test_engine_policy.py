@@ -22,6 +22,7 @@ platform: a darwin row proves the shared logic only, never macOS acceptance.
 """
 from __future__ import annotations
 
+import shutil
 import sys
 from pathlib import Path
 
@@ -287,6 +288,10 @@ def test_the_mac_first_run_window_shows_two_choices_and_names_no_other_engine(
 @pytest.fixture
 def mac_world(world, monkeypatch):  # noqa: F811 - the optional-setup sandbox, as a Mac
     monkeypatch.setattr(sys, "platform", MAC)
+    # v0.9.0 P03-D (found natively on macOS): a Mac plans OmniVoice from its own lock (env/projects/omnivoice since
+    # P03-A), which the Windows sandbox never reads; the copy carries the committed project, as an installed copy does.
+    project = Path("env") / "projects" / "omnivoice"
+    shutil.copytree(Path(__file__).resolve().parents[2] / project, world / project)
     return world
 
 

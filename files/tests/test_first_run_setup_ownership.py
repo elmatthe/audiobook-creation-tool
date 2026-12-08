@@ -36,7 +36,7 @@ from pathlib import Path
 import pytest
 
 import routine_effects
-from shared import bootstrap, child_ownership
+from shared import bootstrap, child_ownership, env_paths
 from shared import optional_setup_client as client
 from shared import optional_setup_protocol as proto
 from shared import subprocess_utils
@@ -149,7 +149,9 @@ raise SystemExit(0)
 @pytest.fixture(scope="module")
 def app_copy(tmp_path_factory):
     """A disposable copy of the app: the checkout's ``scripts/shared`` and ``scripts/tts``, its own base Python where
-    setup's stage 0 puts it, and a pip-less ``.venv`` made from that, as setup makes the app's."""
+    setup's stage 0 puts it, and a pip-less environment made from that where setup makes the app's
+    (``env_paths.base_env``: ``env/.venv`` since v0.9.0 P03-C; these POSIX-only tests first ran there at P03-D on
+    macOS, where the earlier top-level ``.venv`` left every worker launch without an interpreter)."""
     if os.name == "nt":
         pytest.skip("POSIX first-run ownership (Windows ends its Job Object)")
     root = tmp_path_factory.mktemp("first-run-copy")
@@ -157,7 +159,7 @@ def app_copy(tmp_path_factory):
         shutil.copytree(REPO / "scripts" / package, root / "scripts" / package,
                         ignore=shutil.ignore_patterns("__pycache__"))
     (root / "files").mkdir()
-    make_venv(own_base_python(root), root / ".venv")
+    make_venv(own_base_python(root), env_paths.base_env(root))
     return root
 
 
@@ -169,11 +171,47 @@ def ev(tmp_path):
     return folder
 
 
+#: v0.9.0 P03-D (native macOS): every process a test starts in a session of its own -- the sentinel, the setup process
+#: (``DRIVER``) and the first-run window (``WINDOW_DRIVER``) -- runs through the app's own ``child_entry.py`` on a
+#: lifeline this test process holds (``ACT_LIFELINE_FD``, the mechanism of every class-A child). An ordinary or
+#: interrupted (Ctrl-C) run ends them in each test's ``finally``, by identity, as before; if pytest itself ends abruptly
+#: (SIGKILL, a crash, a closed Terminal window) no ``finally`` runs, the lifeline reads end of file, and each one ends
+#: its own process group, which takes whatever it owns with it on its own lifelines. Measured before: a pytest killed
+#: during the window test left the window (which never ends by itself), its worker, pip and helper and the sentinel
+#: running. Each test's write ends are closed once it is over.
+_LIFELINES: list = []
+
+
+@pytest.fixture(autouse=True)
+def _detached_lifelines():
+    yield
+    while _LIFELINES:
+        os.close(_LIFELINES.pop())
+
+
+def start_detached(python, root: Path, args: list, **kwargs) -> subprocess.Popen:
+    """``python -I <root>/scripts/shared/child_entry.py *args`` leading a session of its own, on this process's
+    lifeline (see ``_LIFELINES``). *args* is what ``python -I`` would be given (``-c <code> ...``)."""
+    read, write = os.pipe()  # neither end is inherited by anything else this process starts
+    env = dict(kwargs.pop("env", None) or os.environ)
+    env[child_ownership.LIFELINE_ENV] = str(read)  # the variable child_entry.py reads and pops
+    try:
+        proc = subprocess.Popen([str(python), "-I", str(Path(root) / "scripts" / "shared" / "child_entry.py"), *args],
+                                start_new_session=True, pass_fds=(read,), env=env, **kwargs)
+    except BaseException:
+        os.close(write)
+        raise
+    finally:
+        os.close(read)
+    _LIFELINES.append(write)
+    return proc
+
+
 @pytest.fixture
 def sentinel():
     """An unrelated process of this account, in a session of its own: no test may touch it."""
-    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"], start_new_session=True,
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    proc = start_detached(sys.executable, REPO, ["-c", "import time; time.sleep(600)"],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     identity = (proc.pid, child_ownership.process_start_time(proc.pid))
     yield identity
     child_ownership.signal_if_same(*identity, signal.SIGKILL)
@@ -274,6 +312,18 @@ def test_the_settle_bound_covers_a_runs_own_stop():
     """A run asked to stop gives its worker CANCEL_GRACE_S, then ends and confirms its group within TERMINATE_WAIT_S;
     the window's settle must outlast both, or the orderly end would reap a worker its run was still judging."""
     assert bootstrap.OPTIONAL_SETUP_SETTLE_S >= proto.CANCEL_GRACE_S + proto.TERMINATE_WAIT_S
+
+
+def test_every_detached_process_this_module_starts_is_on_its_lifeline():
+    """v0.9.0 P03-D: a process this module starts in a session of its own is started by ``start_detached`` alone, so
+    an abruptly ended pytest leaves none of them running (see ``_LIFELINES``)."""
+    tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
+    detached = [n for n in ast.walk(tree) if isinstance(n, ast.keyword) and n.arg == "start_new_session"]
+    assert len(detached) == 1
+    assert "start_new_session=True" in ast.get_source_segment(Path(__file__).read_text(encoding="utf-8"),
+                                                              _function(tree, "start_detached"))
+    starts = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "start_detached"]
+    assert len(starts) == 3, "the sentinel, the setup process and the first-run window"
 
 
 def test_windows_first_run_window_takes_no_new_ownership(monkeypatch):
@@ -666,8 +716,8 @@ time.sleep(120)
 def start_driver(app_copy: Path, ev: Path, behaviours: str, case: str) -> subprocess.Popen:
     (ev / "standin.py").write_text(STANDIN, encoding="utf-8")
     base = proto.app_python(app_copy)  # the copy's own base Python, where own_base_python put it (9A-03)
-    return subprocess.Popen([str(base), "-I", "-c", DRIVER, str(app_copy), str(ev), behaviours, case],
-                            start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    return start_detached(base, app_copy, ["-c", DRIVER, str(app_copy), str(ev), behaviours, case],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
 
 
 def wait_note(ev: Path, name: str, driver: subprocess.Popen, bound: float = 60.0) -> dict:
@@ -824,9 +874,8 @@ def test_force_quitting_the_first_run_window_ends_its_worker_pip_and_helper(app_
     base = proto.app_python(app_copy)  # the copy's own base Python, where own_base_python put it (9A-03)
     # The window leads a session of its own, as the launcher starts it (v0.9.0 P01-A: the admitted-stage handoff that
     # registered this detachment, helpers/admission.py, is retired with heavyweight admission).
-    window = subprocess.Popen(
-        [str(base), "-I", "-c", WINDOW_DRIVER, str(app_copy), str(ev), "plan=block"],
-        start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    window = start_detached(base, app_copy, ["-c", WINDOW_DRIVER, str(app_copy), str(ev), "plan=block"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     try:
         wait_note(ev, "ready", window)
         ids = identities(ev)

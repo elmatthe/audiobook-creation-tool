@@ -601,7 +601,9 @@ def test_the_spacy_step_runs_pip_only_from_this_copys_venv_link(world, server, t
         before = other_python.stat()
         relink(env / "bin" / "python3.12", other_python)
         assert python.resolve(strict=True) == other_python.resolve(strict=True)
-        assert engine_env.identity_problem(world, "kokoro") == ""  # only the live link was changed
+        # Only the live link was changed; since v0.9.0 P02-C the engine's identity check itself also refuses it.
+        assert engine_env.identity_problem(world, "kokoro") == \
+            "its interpreter is a link that does not lead to this copy's own Python"
         with pytest.raises(osa.AcquisitionError, match="interpreter.*this copy"):
             acquisition._acquire_spacy(world, lambda e: None, lambda: False)
         assert pip.commands == [] and server.paths() == [] and acquisition.openers == []
