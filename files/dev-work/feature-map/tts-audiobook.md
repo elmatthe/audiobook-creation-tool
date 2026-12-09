@@ -399,7 +399,9 @@ OmniVoice voices use the same run, queue and output rules, with their own synthe
 - Every request on both routes, first attempts and retries, is admitted inside the run's counted start
   (`edge_requests.admitted` on `JobController.starting`, the boundary FFmpeg's starts already use): a Cancel that has
   arrived, latched or still waiting to latch, refuses it; a Cancel arriving during it latches when it ends (v0.9.0
-  D-90-1-R2). Without a run controller (a bare check) it is the last look it always was.
+  D-90-1-R2). Without a run controller (a bare check) it is the last look it always was. Both production routes hand it
+  the controller's own bound check through `ffmpeg_watch.controlled` (the folder route's `synthesize_chunk_mp3` and the
+  direct route's executor threads alike; observed natively on macOS, D-90-1-R3).
 
 ### Cancel ends a wait at the memory gate
 `ACT.TTS.CANCEL.MEMORY-WAIT`

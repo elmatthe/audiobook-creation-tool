@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-09 — v0.9.0 D-90-1-R3: D-90-1-R2 accepted at implementation level (QUALIFIED PASS; P04 16.7%, overall 40%, nothing retired); a test that kills a gate ends what the gate left running only by the gate's own logged identity (pid, kernel start time, group leadership), after its judgement, never by name or a bare pid; a close-scenario record that cannot be copied keeps the runner's scratch, verdict unchanged; retained native infrastructure is ported with P04-B/C rather than replaced first.
 - 2026-12-08 — v0.9.0 D-90-1-R2: D-90-1-R1 accepted as additive macOS coverage (P04 16.7%, overall 40%, nothing retired); an Edge request is admitted only inside the run's counted start (`edge_requests.admitted` on `JobController.starting`), so none is admitted after Cancel is accepted (the latch); an assertion only a journey made is held in pytest on that journey's own fixtures with its own criterion, plus a discriminating one where that criterion cannot discriminate; heavyweight runs are described as deliberate agent runs, the admission unchanged.
 - 2026-12-08 — v0.9.0 D-90-1-R1: P04-A accepted (P04 16.7%, overall 40%); D-90-1 Option A in principle, every removal still needs reviewed authorization; the heavy close-during-work nodes run only through their gate scenarios, whose effects `verify.py` alone grants; macOS process ownership in that proof is an environment token plus pid and kernel start time, never a name or a process group; macOS-only nodes are routed by feature `selection`, not by Windows-applicable `verification`.
 - 2026-12-08 — v0.9.0 P04-A: PRE-P04-WIN accepted; the Windows `posix-venv-interpreter-links` ceiling 56 to 58; `src/act` is the package (docstring-only initializers, no version constant) and every process entry begins with one standard-library prologue that finds `src/` from its own file; `python -m act` refuses (exit 2) until P04-B/P04-C; the gate and the guards read `scripts/` and `src/act` until P04-F; `src` protected from cleanup; D-90-1 before P04-B.
@@ -154,6 +155,26 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-09 — v0.9.0 D-90-1-R3: a killed gate's stage child is ended by its logged identity; an uncopied close record keeps its scratch; retained native coverage is ported, not replaced first
+
+**Decision (the planner's acceptance, as given in the D-90-1-R3 assignment; implementation by Claude Code).** (1)
+D-90-1-R2 is QUALIFIED PASS for its implementation (the Edge admission correction and the Converter's two assertions
+accepted at implementation-review level), with its verification qualifications outstanding (the Windows
+`close-during-work` FAIL verdicts on the owner's concurrent output, the incomplete changed-mode closure); P04-A accepted;
+P03 100%, P04 16.7%, overall 40%; no specific retirement authorized; P04-B/C not authorized. (2) On POSIX the gate makes
+each stage child a session leader and a SIGKILLed gate cannot stop it, so a test that kills a gate identifies the stage
+child while the gate is alive, from the gate's own log line (`<stage> child started, pid N, ownership process-group`),
+its group leadership and its kernel start time, and ends that group by that identity (`child_ownership.signal_if_same`)
+only after the interrupted run is judged, in a `finally`. Never a name, a bare pid or a group the process does not lead;
+the reviewed recipe bytes and the INCOMPLETE contract are unchanged; Windows' Job keeps the job. (3) The gate's own
+SIGTERM/SIGHUP gap on POSIX (its stage tree outlives it; SIGINT is clean) is reported for a reviewed choice, not changed
+here (verification infrastructure, AGENTS.md section 4). (4) A close-scenario record that cannot be copied is named in
+`progress.log` and the runner's own scratch is retained, left to the gate's scratch rule; the verdict is never changed by
+evidence handling. (5) D-90-1's candidates are retirement-eligible one at a time under the conditions of plan
+§16.55 F; everything else named there is retained and ported with the P04-B/C source move; the unique native assertions
+(physical input, real dialogs, clean close, the macOS off-thread Tk audit, the crash controls) go to one later native
+smoke on the existing runner, not a new framework. Plan §16.55.
 
 ## 2026-12-08 — v0.9.0 D-90-1-R2: an Edge request is admitted only inside the run's counted start; "after the click" is the latch; journey-only Converter assertions held in pytest on the journeys' own books
 

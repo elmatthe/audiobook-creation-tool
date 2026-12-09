@@ -6,8 +6,34 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 D-90-1-R3 (native macOS regression and verification lifecycle closeout) DONE — 2026-12-09, Claude Code on
+  HOME-MacOS, branch `0.9.0`. STOP: awaits independent review; nothing retired; P04-B/C not authorized.** Accepted
+  (recorded from the assignment): **D-90-1-R2 QUALIFIED PASS (implementation)**, its verification qualifications
+  outstanding; **P04-A accepted**; P03 100%, **P04 16.7%**, overall 40%; no specific retirement authorized. Start
+  `245cadb`; commits `ae67e65`, `2c2e776` plus documents; nothing under `scripts/` or `src/` changed. Plan §16.55
+  (outcome, run table, final matrix), §16.56 (next).
+  - **R2 on macOS:** the six modules 323 passed, 0 failed; the five Edge admission cases pass, both mutants caught;
+    production hands `admitted` the controller's own bound check on both routes (observed). Converter typed 5 51,930
+    vs default 78,538 bit/s (0.66; ignored-quality control fails); late-chapter Cancel 0.11/0.12 s (6 s-stop control
+    fails). **This Mac's FFmpeg is not qualified for the continuous route: `[continuous]` proves the seeking fallback.**
+  - **Orphan corrected (`ae67e65`):** the qualification-kill test and its focused sibling left the gate's stage child
+    under launchd for 120 s (reproduced). Each now identifies it from the gate's own log while the gate lives (pid,
+    kernel start time, group leadership) and ends that group by identity in a `finally`; a routine control (bystander,
+    reused-pid identity, shared-group process). No survivor in 5 repeats or the whole module. **Reported, not changed:**
+    the POSIX gate leaves its stage tree on SIGTERM/SIGHUP too (SIGINT is clean).
+  - **Evidence retention (`2c2e776`):** an arm record that cannot be copied is named and the runner's scratch retained;
+    scratch control proves it; `macos-close-during-work` `2026-12-09_000107_qualification_c6f9` **PASS** 7/7 (42
+    records); held lease BLOCKED (`764a`); no grant BLOCKED.
+  - **Verification:** focused `2026-12-09_000955_focused_3de5` **PASS** (1,025 passed, 135 skipped within policy); one
+    recorded FAIL, `..._000325_focused_497a`, on `tree` only (documents edited during the run; pytest 0 failed);
+    collection 15,993; inventory 0 problems (270); quick run on the documents commit, recorded by the commit after it.
+  - **Still owed:** a clean Windows `close-during-work` verdict (owner's narration idle); the `tts`/`shared` regression
+    components on both platforms (205 selectors; recommendation in §16.55: one `regression --component tts` per
+    platform as P04-B's pre-move baseline, `shared` folded into the P04-B/C baseline); D-90-6 (`e12e`); the num2words
+    oracle; owner-local doc links; a reviewed choice on the gate's SIGTERM/SIGHUP gap.
+  - **Next action:** STOP for review (plan §16.56).
 - **v0.9.0 D-90-1-R2 (Windows verification and the Edge Cancel/request-admission correction) DONE — 2026-12-08, Claude
-  Code on HOME-PC, branch `0.9.0`. STOP: awaits independent review; nothing retired; P04-B/C not authorized.** Accepted
+  Code on HOME-PC, branch `0.9.0`. Reviewed: QUALIFIED PASS for its implementation (recorded by D-90-1-R3, above); nothing retired.** Accepted
   (recorded from the assignment): **D-90-1-R1 QUALIFIED PASS as additive native macOS coverage**; **P04-A accepted**; P03
   100%, **P04 16.7%**, overall 40%; no specific retirement authorized. Start `e637590`; commits `b91a81c`, `2dce26b`,
   `c76b61c` plus a documents commit. Plan §16.53 (outcome, matrix, run table), §16.54 (next).
@@ -34,7 +60,7 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
     owner's conversion is idle. Full gate, journeys and the owed `tts`/`shared` regressions NOT RUN.
   - **Owed on HOME-MacOS:** focused run of the Edge and new Converter modules on `b91a81c`/`2dce26b`; the
     synthetic-runner orphan's narrow remediation (plan §16.53 D).
-  - **Next action:** STOP for review (plan §16.54).
+  - **Next action then:** STOP for review (plan §16.54).
 - **v0.9.0 D-90-1-R1 (native macOS replacement verification and equivalence closure) DONE — 2026-12-08, Claude Code on
   HOME-MacOS, branch `0.9.0`. Reviewed: QUALIFIED PASS as additive native macOS coverage (recorded by D-90-1-R2); nothing retired.** Accepted
   (recorded from the assignment): **P04-A QUALIFIED PASS / ACCEPTED**; P03 100%, **P04 16.7%**, overall 40%; D-90-1
