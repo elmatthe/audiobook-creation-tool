@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-08 — v0.9.0 D-90-1-R1: P04-A accepted (P04 16.7%, overall 40%); D-90-1 Option A in principle, every removal still needs reviewed authorization; the heavy close-during-work nodes run only through their gate scenarios, whose effects `verify.py` alone grants; macOS process ownership in that proof is an environment token plus pid and kernel start time, never a name or a process group; macOS-only nodes are routed by feature `selection`, not by Windows-applicable `verification`.
 - 2026-12-08 — v0.9.0 P04-A: PRE-P04-WIN accepted; the Windows `posix-venv-interpreter-links` ceiling 56 to 58; `src/act` is the package (docstring-only initializers, no version constant) and every process entry begins with one standard-library prologue that finds `src/` from its own file; `python -m act` refuses (exit 2) until P04-B/P04-C; the gate and the guards read `scripts/` and `src/act` until P04-F; `src` protected from cleanup; D-90-1 before P04-B.
 - 2026-12-08 — v0.9.0 PRE-P04-WIN: PRE-P04-R1 accepted (QUALIFIED PASS; P03 100%, P04 0%, overall 40%); a native Windows run that exceeds a skip ceiling is recorded as FAIL and the ceiling is proposed for review, never raised in a verification-only checkpoint; the macOS stand-in runner orphan is deferred to D-90-1
 - 2026-12-08 — v0.9.0 P03 accepted (QUALIFIED PASS; progress 100%, overall 40%); the gate's stage record serializes no admission-era `posix` or `doubts` key, and the self-tests require their absence; P04 implementation not yet authorized
@@ -152,6 +153,20 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-08 — v0.9.0 D-90-1-R1: P04-A accepted; D-90-1 retirement stays selective and authorized one removal at a time; heavy close tests get a gate scenario, not a driver
+
+**Decision (the planner's acceptance and the owner's choice, as given in the D-90-1-R1 assignment; implementation by
+Claude Code).** (1) P04-A is QUALIFIED PASS / ACCEPTED: P03 100%, P04 16.7%, overall 40%. (2) D-90-1 Option A:
+orchestration may be retired selectively where meaningful coverage is preserved; this approves no removal, and an
+assertion counts as replaced only if the replacement proves it. (3) E1–E5 are QUALIFIED PASS as additive Windows
+coverage. (4) The nodes that start the real application are run by the scenarios `close-during-work` and
+`macos-close-during-work`: `verify.py` grants their declared effects to that one stage, as it does to a full run's; the
+routine guard is unchanged, and no test or script grants itself anything. (5) On macOS that proof owns a process by a
+per-run token in its kernel-recorded environment, or by having seen it as a child of an owned one, identified by pid and
+start time: a process group alone is not enough, and nothing is ended by name. (6) A macOS-only test is mapped through a
+feature's `selection`, never its `verification`, which applies to Windows and would then be unsatisfiable there. Plan
+§16.51.
 
 ## 2026-12-08 — v0.9.0 P04-A: PRE-P04-WIN accepted; the Windows skip ceiling follows P03-C; one script-entry prologue for every process entry; `src/act` verified beside `scripts/` until P04-F
 

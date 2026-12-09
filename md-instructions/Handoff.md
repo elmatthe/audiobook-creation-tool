@@ -6,8 +6,31 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 D-90-1-R1 (native macOS replacement verification and equivalence closure) DONE — 2026-12-08, Claude Code on
+  HOME-MacOS, branch `0.9.0`. STOP: awaits independent review; nothing retired; P04-B/C not authorized.** Accepted
+  (recorded from the assignment): **P04-A QUALIFIED PASS / ACCEPTED**; P03 100%, **P04 16.7%**, overall 40%; D-90-1
+  Option A approved in principle, not unrestricted retirement; D-90-1 E1–E5 QUALIFIED PASS as additive Windows coverage.
+  Start `0d58fcc`; commits `fa5f7f8`, `3200183` plus a documents commit; nothing under `scripts/` or `src/` changed.
+  Plan §16.51 (outcome, matrix, dependency map, run table), §16.52 (next).
+  - **Gaps closed:** E2 fakes `edge_tts.Communicate` and judges "no request" from the Cancel press (with a control that
+    opens one while cancelling); E4 compares the workspace and unsaved edits before and after the No (with a control);
+    E5 drives the shell's rail control on a mapped window and the run publishes a chapter while hidden.
+  - **E1 on macOS** (`test_macos_close_during_work.py`): the real app closed during Converter and Maker encodes by the
+    red button's command (plain and forced landing) and by a macOS Quit from outside; survivors found by an environment
+    token and kernel start time; control with stops and containment removed. 7/7 PASS.
+  - **Heavy nodes:** `verify.py --mode qualification --scenario close-during-work` (Windows) or
+    `--platform macos --scenario macos-close-during-work`; only the gate grants their effects (GATE.md).
+  - **Found, unchanged:** a Cancel click landing between `run_edgespeak`'s check and its request lets that one request
+    start (abandoned in 0.26 s), against the literal "no further request after the click" wording.
+  - **Verification:** scenario `2026-12-08_212647_qualification_6027` **PASS**; focused `2026-12-08_211817_focused_8191`
+    **PASS** (1,735 passed, 150 skipped within policy) and `2026-12-08_212749_focused_4055` PASS; quick
+    `2026-12-08_212823_quick_ba31` **PASS**; collection 15,984; inventory 0 problems (270). One recorded FAIL
+    (`2026-12-08_212632_qualification_227d`, the held-lease verdict, fixed in `3200183`). Full gate and journeys NOT RUN.
+  - **Windows owes (HOME-PC):** the `close-during-work` scenario and a focused run of the changed modules (plan §16.51);
+    the new Windows skip rule `native-macos-close-during-work` is unobserved there.
+  - **Next action:** STOP for review (plan §16.52).
 - **v0.9.0 D-90-1 (replacement coverage before retirement) DONE — 2026-12-08, Claude Code on HOME-PC, branch `0.9.0`.
-  STOP: awaits independent review and the owner's retirement decision; P04-B not authorized.** The owner approved the
+  Reviewed: QUALIFIED PASS as additive Windows coverage (recorded by D-90-1-R1, above); no retirement approved.** The owner approved the
   D-90-1 coverage review and assigned E1–E5; every journey, adapter, runner, qualification scenario, scaling file and
   baseline kept. Start `6bdd512`; commits `ddc5b71` (tests, coverage, skip rule, feature-map prose) plus a documents
   commit; nothing under `scripts/` changed. Plan §16.49 (outcome, gaps, P04-B/C dependency map, revised matrix), §16.50
@@ -31,9 +54,9 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
     `2026-12-08_202825_quick_f5b2` FAIL on doc-links only (owner-deleted plans); collection 15,970; inventory 0 problems
     (270). Full gate, native macOS and journeys NOT RUN; HOME-MacOS owes a focused run of the changed modules and a native
     close proof (plan §16.49).
-  - **Next action:** STOP for review (plan §16.50).
+  - **Next action then:** STOP for review (plan §16.50).
 - **v0.9.0 P04-A (package skeleton and process-entry contract) DONE — 2026-12-08, Claude Code on HOME-PC, branch `0.9.0`.
-  Not yet reviewed; D-90-1 implemented since (above).** Recorded from the assignment:
+  Reviewed: QUALIFIED PASS / ACCEPTED (recorded by D-90-1-R1).** Recorded from the assignment:
   **PRE-P04-WIN QUALIFIED PASS / ACCEPTED**; P03 100%, P04 0%, overall 40%. Start `9b61e2f`; commits `2a0c6ec` (skip
   ceiling), `5ed1d0b` (package, entry contract, dual-tree verification), `597944c` (its macOS standing) plus a
   documents commit. Plan §16.47 (outcome),
@@ -1557,7 +1580,7 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
   implementation removed in P02-A; files an earlier version left are untouched ([Decision](Decisions.md)). **D-90-5**
   (the `AGENTS.md` §10 sentence about "install, repair and migration mechanisms"; proposed wording in plan §15) is
   PENDING after P02-D: not approved, `AGENTS.md` unchanged. **D-90-6** (new): retire the one test that reads the missing
-  sealed e12e run (recommended), or leave it failing a Windows full gate's skip check. **Open:** D-90-1 (native journeys and `m4b-scaling`, before P04),
+  sealed e12e run (recommended), or leave it failing a Windows full gate's skip check. **Open:** D-90-1 (Option A approved in principle; each removal still needs reviewed authorization; matrix in plan §16.51; the Edge Cancel wording found there; before P04-B),
   D-90-3 (the canonical checkout's old environments and models, after P03-D), D-90-4 (`scripts/project-status.py`, P04-E);
   The foreign-folder policy at an engine's own path was decided and implemented in P02-C (refuse). **P02-B-R2:** the canonical
   checkout's `.venv` has no ownership record, so the app launched from it is refused; whether to keep developing with it
@@ -2513,6 +2536,7 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- v0.9.0 D-90-1-R1 native macOS replacement verification (Claude Code, HOME-MacOS, 2026-12-08): E2/E4/E5 assertion gaps closed, native macOS close proof for Converter and Maker, gate scenarios for the heavy close nodes; P04-A recorded as accepted; nothing retired; awaits independent review (plan §16.51)
 - v0.9.0 PRE-P04-WIN native Windows regression closeout (Claude Code, HOME-PC, 2026-12-08): P03-D-R1 and PRE-P04-R1 cases 0 failed natively; focused gate FAIL on a stale P03-C Windows skip ceiling (58 over 56), correction proposed; no runner survivor on Windows; PRE-P04-R1 recorded as accepted; awaits independent review (plan §16.45)
 - v0.9.0 PRE-P04-R1 historical verification contract correction (Claude Code, HOME-MacOS, 2026-12-08): three stale gate self-tests follow the stage record P01-A left; P03 recorded as accepted (100%, overall 40%); P04-A readiness assessed; reviewed QUALIFIED PASS / ACCEPTED (plan §16.43)
 - v0.9.0 P03-D-R1 macOS verification closeout (Claude Code, HOME-MacOS, 2026-12-07): host-correct engine stand-ins for the cleanup test with refusal controls, four Darwin skip-policy corrections, focused gate at P03-D's scope PASS; awaits independent review (plan §16.41)
