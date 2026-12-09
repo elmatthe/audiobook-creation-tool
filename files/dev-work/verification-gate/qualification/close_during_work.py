@@ -57,16 +57,21 @@ def outcomes(report: Path) -> dict[str, tuple[str, str, float]]:
     return found
 
 
-def keep_evidence(basetemp: Path, kept: Path) -> int:
-    """Copy each arm's own record out of the session's scratch before it is removed; the audio stays behind."""
-    count = 0
+def keep_evidence(basetemp: Path, kept: Path) -> tuple[int, list[str]]:
+    """Copy each arm's own record out of the session's scratch before it is removed; the audio stays behind. Returns how
+    many were kept and, for each record that could not be, its path and why: one that fails does not stop the others."""
+    count, failed = 0, []
     for path in sorted(basetemp.rglob("*")):
         if path.name in KEPT and path.is_file():
             target = kept / path.parent.relative_to(basetemp) / path.name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(path, target)
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, target)
+            except OSError as exc:
+                failed.append(f"{path}: {type(exc).__name__}: {exc}")
+                continue
             count += 1
-    return count
+    return count, failed
 
 
 def run(q: common.Scenario) -> None:
@@ -110,11 +115,21 @@ def run(q: common.Scenario) -> None:
     finally:
         # Every path keeps what each arm wrote before its scratch goes, a session that timed out or was interrupted
         # included (D-90-1-R2: the arms' records went with the scratch on those paths); the verdict is never raised by it.
+        # A record that could not be copied is not lost with the scratch (D-90-1-R3): this runner's own scratch then stays
+        # where it is, named in the log, and the gate's rule for its scratch decides its fate (kept after any run that is
+        # not a PASS, as evidence; removed after a PASS).
         try:
-            q.log(f"evidence: {keep_evidence(basetemp, q.root / 'evidence')} file(s) kept")
+            count, failed = keep_evidence(basetemp, q.root / "evidence")
+            q.log(f"evidence: {count} file(s) kept")
+            for problem in failed:
+                q.log(f"evidence: not kept: {problem}")
         except OSError as exc:
-            q.log(f"evidence: not all kept ({type(exc).__name__}: {exc})")
-        shutil.rmtree(scratch, ignore_errors=True)
+            failed = [f"{type(exc).__name__}: {exc}"]
+            q.log(f"evidence: not all kept ({failed[0]})")
+        if failed:
+            q.log(f"evidence: the session's scratch is retained, not removed: {scratch}")
+        else:
+            shutil.rmtree(scratch, ignore_errors=True)
 
 
 def main(argv=None) -> int:

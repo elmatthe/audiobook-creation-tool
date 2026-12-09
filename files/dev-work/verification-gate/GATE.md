@@ -150,7 +150,9 @@ env/.venv/bin/python files/dev-work/verification-gate/verify.py --mode qualifica
 - **Evidence:** `outputs/<run>/qualification/`: `verdict.json` with one check per node id, `pytest.xml`, `pytest.log`,
   `identity.json`, and under `evidence/` each arm's `facts.json`, status lines, standard error and forced-collection record,
   kept on every path, a session that timed out (30 minutes) or was interrupted included (D-90-1-R2). Such a session is
-  FAIL, never PASS.
+  FAIL, never PASS. A record that cannot be copied is named in `progress.log` with the reason, and the runner's own scratch
+  is then retained, its path logged, rather than removed (D-90-1-R3); the gate's scratch rule decides the rest (kept after a
+  run that is not a PASS). The verdict is not changed by it.
 - **What it is not:** a person's click. Windows posts `WM_CLOSE` from outside; macOS runs the red button's command inside
   the process, or has macOS deliver an application Quit from outside. The native shutdown journeys stay registered.
 
