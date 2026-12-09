@@ -2177,6 +2177,63 @@ def test_a_qualification_stopped_part_way_is_incomplete_and_never_a_pass(tree):
         _end_identified(runner)
 
 
+@pytest.fixture
+def close_runner(monkeypatch, tmp_path):
+    """The close scenario's runner (``qualification/close_during_work.py``) and a scenario folder of its own under this
+    test's temp folder; nothing it imports outlives the test (v0.9.0 D-90-1-R4)."""
+    import importlib
+
+    before = set(sys.modules)
+    monkeypatch.setattr(sys, "path", [str(GATE_DIR), *sys.path])
+    try:
+        runner = importlib.import_module("qualification.close_during_work")
+        monkeypatch.setattr(runner.common, "OUTPUTS", tmp_path)
+        yield runner, runner.common.Scenario(runner.NAME, runner.common.parse(["--out", str(tmp_path / "run")]))
+    finally:
+        for name in set(sys.modules) - before:
+            if name == "qualification" or name.startswith("qualification."):
+                del sys.modules[name]
+
+
+@pytest.mark.parametrize("copy_fails", [False, True], ids=["every-record-copied", "a-record-not-copied"])
+def test_a_close_record_that_could_not_be_copied_keeps_its_scratch_and_the_run_cannot_pass(close_runner, tmp_path,
+                                                                                            monkeypatch, copy_fails):
+    """v0.9.0 D-90-1-R4: the close scenario's scratch is inside the gate's, which the gate removes after a PASS. A record the
+    runner could not copy, its scratch retained (D-90-1-R3), was therefore lost whenever the run otherwise passed. Now that
+    run cannot pass: a failing check names it, the other records are copied, the record stays on disk with the scratch, and
+    the gate lowers even a runner's own PASS that holds that check. Every record copied: no check added, scratch removed."""
+    runner, q = close_runner
+    scratch = tmp_path / "cdw-scratch"
+    basetemp = scratch / "b"
+    for arm in ("re0", "re1"):
+        app = basetemp / f"test_closing_the_app_during_{arm}" / "app"
+        app.mkdir(parents=True)
+        for name in runner.KEPT:
+            (app / name).write_text(f"{arm} {name}\n", encoding="utf-8")
+        (app / "chapter.mp3").write_bytes(b"\0" * 64)  # audio is never kept
+    held = basetemp / "test_closing_the_app_during_re1" / "app" / "stderr.txt"
+
+    def copyfile(source, target, *args, **kwargs):
+        if copy_fails and Path(source) == held:
+            raise PermissionError(13, "held by another process", str(source))
+        return shutil.copyfile(source, target, *args, **kwargs)
+
+    monkeypatch.setattr(runner, "shutil", types.SimpleNamespace(copyfile=copyfile, rmtree=shutil.rmtree))
+    runner.settle_evidence(q, basetemp, scratch)
+    evidence = q.root / "evidence"
+    kept = sorted(path.relative_to(evidence).as_posix() for path in evidence.rglob("*") if path.is_file())
+    if not copy_fails:
+        assert len(kept) == 2 * len(runner.KEPT) and q.checks == [] and not scratch.exists()
+        return
+    assert len(kept) == 2 * len(runner.KEPT) - 1 and "test_closing_the_app_during_re1/app/stderr.txt" not in kept
+    assert held.is_file(), "the record that could not be copied is still on disk, with the scratch"
+    assert [(item["name"], item["status"]) for item in q.checks] == [(runner.EVIDENCE_CHECK, "FAIL")]
+    log = (q.root / "progress.log").read_text(encoding="utf-8")
+    assert str(held) in log and f"retained, not removed: {scratch}" in log
+    verdict = {"scenario": runner.NAME, "status": "PASS", "checks": q.checks, "runs": 5}
+    assert load_gate().judge_scenario(runner.NAME, verdict, "exited", 0)[0] == "FAIL"
+
+
 def test_a_qualification_pass_with_its_marker_back_or_its_result_gone_is_incomplete(qualified_run):
     tree, directory = qualified_run
     (directory / "INCOMPLETE.json").write_text("{}", encoding="utf-8")

@@ -74,6 +74,31 @@ def keep_evidence(basetemp: Path, kept: Path) -> tuple[int, list[str]]:
     return count, failed
 
 
+#: The check a run gets only when an arm's record could not be kept (v0.9.0 D-90-1-R4); a normal run's checks are unchanged.
+EVIDENCE_CHECK = "evidence: every arm's record was kept"
+
+
+def settle_evidence(q: common.Scenario, basetemp: Path, scratch: Path) -> None:
+    """Keep what each arm wrote before the session's scratch goes, on every path (D-90-1-R2: a session that timed out or
+    was interrupted included). A record that could not be copied is not lost with the scratch (D-90-1-R3): the runner's own
+    scratch then stays where it is, named in the log. And the run cannot pass (D-90-1-R4): the gate removes a stage's scratch
+    after a PASS, and this scratch is inside it, so a PASS took the uncopied record with it; a failing check keeps the run
+    out of PASS and the gate's own rule then keeps its scratch. A verdict is only ever lowered by this, never raised."""
+    try:
+        count, failed = keep_evidence(basetemp, q.root / "evidence")
+        q.log(f"evidence: {count} file(s) kept")
+        for problem in failed:
+            q.log(f"evidence: not kept: {problem}")
+    except OSError as exc:
+        failed = [f"{type(exc).__name__}: {exc}"]
+        q.log(f"evidence: not all kept ({failed[0]})")
+    if failed:
+        q.log(f"evidence: the session's scratch is retained, not removed: {scratch}")
+        q.check(EVIDENCE_CHECK, False, f"{len(failed)} record(s) not kept; the session's scratch is retained at {scratch}")
+    else:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
 def run(q: common.Scenario) -> None:
     if sys.platform == "darwin":
         from adapters.macos import native_input as native
@@ -113,23 +138,7 @@ def run(q: common.Scenario) -> None:
     except native.DesktopUnavailable as exc:  # the lease is another run's: not a failure of the application
         raise common.Blocked(str(exc)) from None
     finally:
-        # Every path keeps what each arm wrote before its scratch goes, a session that timed out or was interrupted
-        # included (D-90-1-R2: the arms' records went with the scratch on those paths); the verdict is never raised by it.
-        # A record that could not be copied is not lost with the scratch (D-90-1-R3): this runner's own scratch then stays
-        # where it is, named in the log, and the gate's rule for its scratch decides its fate (kept after any run that is
-        # not a PASS, as evidence; removed after a PASS).
-        try:
-            count, failed = keep_evidence(basetemp, q.root / "evidence")
-            q.log(f"evidence: {count} file(s) kept")
-            for problem in failed:
-                q.log(f"evidence: not kept: {problem}")
-        except OSError as exc:
-            failed = [f"{type(exc).__name__}: {exc}"]
-            q.log(f"evidence: not all kept ({failed[0]})")
-        if failed:
-            q.log(f"evidence: the session's scratch is retained, not removed: {scratch}")
-        else:
-            shutil.rmtree(scratch, ignore_errors=True)
+        settle_evidence(q, basetemp, scratch)
 
 
 def main(argv=None) -> int:

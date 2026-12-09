@@ -152,7 +152,9 @@ env/.venv/bin/python files/dev-work/verification-gate/verify.py --mode qualifica
   kept on every path, a session that timed out (30 minutes) or was interrupted included (D-90-1-R2). Such a session is
   FAIL, never PASS. A record that cannot be copied is named in `progress.log` with the reason, and the runner's own scratch
   is then retained, its path logged, rather than removed (D-90-1-R3); the gate's scratch rule decides the rest (kept after a
-  run that is not a PASS). The verdict is not changed by it.
+  run that is not a PASS). Such a run cannot pass (D-90-1-R4): it gets the failing check "evidence: every arm's record was
+  kept", because the runner's scratch lies inside the gate's and a PASS removed it with the uncopied record. A run whose
+  records were all kept has exactly the checks it had before.
 - **What it is not:** a person's click. Windows posts `WM_CLOSE` from outside; macOS runs the red button's command inside
   the process, or has macOS deliver an application Quit from outside. The native shutdown journeys stay registered.
 
