@@ -4518,7 +4518,7 @@ working tree): COMPLETE, 12 selectors, `doc-links`, `docnames`, `docs`, 0 withhe
 raised by an owner-local untracked plan under `archived-plans/`). It differs from R4's Windows plan (10 selectors) only through each
 machine's owner-local entries (here `test_epub_retirement`, `test_plan3_boundaries`, `test_speech_g1` and the three
 document checks; R4's `test_dev_work_isolation` is not selected here), so `f6a0` ran R4's ten plus its three. Collection **15,995** on macOS (R3
-15,993; R4 +2). `inventory.py check`: **0 problems, 270 features**. After this documents commit: H.
+15,993; R4 +2). `inventory.py check`: **0 problems, 270 features**. After the documents commit: H (quick and changed).
 
 **H. Verification (HOME-MacOS, agent-run, sequential; gate evidence under `files/dev-work/verification-gate/outputs/`,
 controls under the ignored `files/dev-work/d901r5/`).**
@@ -4533,6 +4533,8 @@ controls under the ignored `files/dev-work/d901r5/`).**
 | `2026-12-09_083439_regression_b356` (`shared`) | `dcf5b42` | **PASS**: 4,374 passed, 0 failed, 93 skipped within rules, 731 s |
 | `2026-12-09_084739_focused_f6a0` (13 selectors) | `dcf5b42` | **PASS**: 724 passed, 0 failed, 106 skipped within rules, 240 s |
 | Changed plan against `c160d17`; collection; inventory | `dcf5b42` | COMPLETE (G); 15,995; 0 problems, 270 features |
+| `2026-12-09_085605_quick_149d` | `2ec83a5` (the documents commit) | **PASS**, every check, `doc-links` and `deps` included |
+| `2026-12-09_085626_changed_745b` (against `dcf5b42`: 6 selectors, `doc-links`, `docnames`, `docs`) | `2ec83a5` | **PASS**: 501 passed, 0 failed, 0 skipped; one obligation (Windows, owner-local) |
 
 No run of this checkpoint failed. Earlier FAIL, BLOCKED and INCOMPLETE results (`0f5d`, `3c29`, `8a28`, `497a`, `6022`,
 `b241`, `227d` and the rest) stand. **Not run:** the full gate; any journey; `edge-low-memory`, `m4b-scaling` and the other

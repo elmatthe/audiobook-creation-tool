@@ -28,7 +28,8 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
     the 71 previously owed selectors ran 3,620 tests, 0 failed. **The 205-selector obligation is discharged on macOS;**
     on Windows the 71 `shared` selectors remain (P04-B step 0) and `0f5d` stays FAIL (num2words). The two
     `test_root_lifetime` heavy functions are owed on both platforms (full gate only).
-  - **Collection** 15,995; **inventory** 0 problems (270). Matrix: replacement demonstrated on both platforms; every
+  - **Collection** 15,995; **inventory** 0 problems (270); on the documents commit `2ec83a5` quick
+    `2026-12-09_085605_quick_149d` **PASS** (every check) and changed `..._085626_changed_745b` **PASS** (501 passed). Matrix: replacement demonstrated on both platforms; every
     journey and consumer retained and ported; retirement a separate later authorization (proposed, §16.59 I).
   - **P04-B/C handoff (§16.59 J):** R4's import list corrected (`panel_run` imports `tts.epub2tts_gui` and
     `tts.epub2tts_edge`; `scaling/bench_run.py`/`qualify.py` import `m4b.*`; `macos_kx10` bare `child_ownership`; more
