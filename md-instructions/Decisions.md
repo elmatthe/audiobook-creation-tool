@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-09 — v0.9.0 D-90-1-R5: D-90-1-R4 accepted (QUALIFIED PASS, its evidence-policy amendment included; overall 40%, P04 16.7%, nothing retired); a regression baseline is the whole supported component, never a hand-subtracted selection (overlap counted by selector); the macOS `tts` and `shared` baselines before P04-B pass, the Windows `shared` baseline is P04-B's step 0; the D-90-1 closeout (replacement demonstrated, journeys and consumers retained and ported, retirement later and separate) awaits final review.
 - 2026-12-09 — v0.9.0 D-90-1-R4: D-90-1-R3 accepted (QUALIFIED PASS; overall 40%, P04 16.7%, nothing retired); a close-scenario run whose arm record could not be copied cannot pass (a failing evidence check), so the gate keeps the scratch holding it; amends R3 (4) for that case; the Windows `tts` regression is P04-B's pre-move baseline, `shared` (71 selectors) still owed; SIGTERM/SIGHUP gate handling is a P04-E obligation.
 - 2026-12-09 — v0.9.0 D-90-1-R3: D-90-1-R2 accepted at implementation level (QUALIFIED PASS; P04 16.7%, overall 40%, nothing retired); a test that kills a gate ends what the gate left running only by the gate's own logged identity (pid, kernel start time, group leadership), after its judgement, never by name or a bare pid; a close-scenario record that cannot be copied keeps the runner's scratch, verdict unchanged; retained native infrastructure is ported with P04-B/C rather than replaced first.
 - 2026-12-08 — v0.9.0 D-90-1-R2: D-90-1-R1 accepted as additive macOS coverage (P04 16.7%, overall 40%, nothing retired); an Edge request is admitted only inside the run's counted start (`edge_requests.admitted` on `JobController.starting`), so none is admitted after Cancel is accepted (the latch); an assertion only a journey made is held in pytest on that journey's own fixtures with its own criterion, plus a discriminating one where that criterion cannot discriminate; heavyweight runs are described as deliberate agent runs, the admission unchanged.
@@ -156,6 +157,25 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-09 — v0.9.0 D-90-1-R5: the macOS pre-migration baselines; the proposed D-90-1 closeout
+
+**Decision (the planner's acceptance, as given in the D-90-1-R5 assignment; implementation by Claude Code).** (1)
+D-90-1-R4 is QUALIFIED PASS, and the reviewer explicitly accepts its amendment of R3 (4): a close-scenario run whose
+available arm record could not be copied and retained cannot be PASS; the gate's keep-on-failure rule preserves that
+record; gate finalization and Windows Job Object behaviour are unchanged. The native Windows close-during-work requirement
+is satisfied. Progress unchanged (overall 40%, P00–P03 100%, P04 16.7%); no retirement and no P04-B/C authorized. (2) A
+component baseline is the whole supported `regression --component` run. When only part of a component is owed and the
+mode cannot express that part, the complete component runs; selectors are never subtracted by hand into a focused run to
+stand for it, and overlap with another component's run is counted selector by selector. (3) The macOS `tts` (`0d43`) and
+`shared` (`b356`) runs on `dcf5b42` are P04-B's macOS pre-move baselines (both PASS, 0 failed); the Windows `shared`
+baseline (71 selectors in 60 modules) is the first step of P04-B, before any module moves; a macOS PASS never stands for
+Windows, and `0f5d` stays FAIL on the num2words skip until that policy is decided. (4) Proposed for the final review,
+not self-accepted: D-90-1 closes with its replacement coverage implemented and demonstrated on both platforms, every
+original journey and its unique coverage (physical input, real dialogs and message boxes, native clean shutdown, the
+macOS off-thread Tk audit) retained, every still-live verification consumer retained and ported with P04-B/C, and any
+retirement authorized later and separately. (5) D-90-6, num2words, SIGTERM/SIGHUP, uv cache isolation, historical cleanup,
+D-90-4 and D-90-5 stay open; the native macOS continuous-route limitation is carried forward. Plan §16.59.
 
 ## 2026-12-09 — v0.9.0 D-90-1-R4: an uncopied close record keeps the run out of PASS; the Windows `tts` baseline before P04-B
 

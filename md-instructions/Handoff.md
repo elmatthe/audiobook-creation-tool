@@ -6,8 +6,41 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 D-90-1-R5 (macOS pre-migration baseline and final closeout) DONE — 2026-12-09, Claude Code on HOME-MacOS,
+  branch `0.9.0`. STOP: awaits independent final closeout review of D-90-1; nothing retired; P04-B/C not authorized.**
+  Accepted (recorded from the assignment): **D-90-1-R4 QUALIFIED PASS**, including the amendment to R3's evidence policy
+  (an uncopied close record keeps the run out of PASS); the native Windows close requirement is satisfied; progress
+  unchanged: overall 40%, P00–P03 100%, P04 16.7% (P04-A). Start `dcf5b42`; **no code change** (documents commit only).
+  Plan §16.59 (outcome, controls, runs, 205-selector reconciliation, final matrix, migration handoff), §16.60 (next).
+  - **R4's correction on macOS:** the routine test 2 passed; a synthetic control composing the real runner, `finish`,
+    `judge_scenario`, `scenario_evidence_problems` and `GateRun.remove_temp` shows: all copied → PASS, scratch removed;
+    copy failed with nodes passing or failing → FAIL, gate scratch kept, the record on disk; other runs' scratch and an
+    unrelated folder untouched. R3's handling as a mutant → PASS and the record lost. Focused
+    `2026-12-09_084739_focused_f6a0` **PASS** (R4's 13 selectors: 724 passed, 0 failed); no gate-kill survivor;
+    `env/cache` not written.
+  - **Native close:** `2026-12-09_081612_qualification_4c38` **PASS**: 7/7 (Converter and Maker plain and forced, both
+    macOS Quit arms, the bypassed-stops control finding and ending its FFmpeg survivor), every app exit 0 in 1.1–1.3 s, no
+    owned survivor, nothing published, 42 records kept, the owner's tree unchanged.
+  - **macOS `tts` baseline:** `2026-12-09_081739_regression_0d43` **PASS**: 134 selectors / 98 modules, 5,511 passed,
+    0 failed, 174 skipped all within rules (num2words by the exact darwin rule, 1/1; three rules at their ceilings,
+    unchanged). **macOS `shared` baseline:** `2026-12-09_083439_regression_b356` **PASS** (the complete component; the
+    mode cannot express the reduced set): 94 selectors / 83 modules, 4,374 passed, 0 failed, 93 skipped within rules;
+    the 71 previously owed selectors ran 3,620 tests, 0 failed. **The 205-selector obligation is discharged on macOS;**
+    on Windows the 71 `shared` selectors remain (P04-B step 0) and `0f5d` stays FAIL (num2words). The two
+    `test_root_lifetime` heavy functions are owed on both platforms (full gate only).
+  - **Collection** 15,995; **inventory** 0 problems (270). Matrix: replacement demonstrated on both platforms; every
+    journey and consumer retained and ported; retirement a separate later authorization (proposed, §16.59 I).
+  - **P04-B/C handoff (§16.59 J):** R4's import list corrected (`panel_run` imports `tts.epub2tts_gui` and
+    `tts.epub2tts_edge`; `scaling/bench_run.py`/`qualify.py` import `m4b.*`; `macos_kx10` bare `child_ownership`; more
+    `scripts/` path text); the atomic set (moves, strings, workers/resources, launchers/stage 0, gate consumers,
+    `LAUNCH_ROOTS`, coverage/inventory, node ids); first scope: Windows `shared` baseline, then one P04-B+C checkpoint
+    with by-id before/after comparisons on both platforms.
+  - **Owner decisions still open:** D-90-6 (selective retirement recommended), num2words (exact win32 rule
+    recommended), SIGTERM/SIGHUP (P04-E), uv cache isolation (P04-E), historical cleanup, D-90-4, D-90-5.
+    Native macOS continuous-route limitation carried forward (FFmpeg not qualified; nothing forced or replaced).
+  - **Next action:** STOP for independent final closeout review (plan §16.60).
 - **v0.9.0 D-90-1-R4 (Windows closeout and pre-migration baseline) DONE — 2026-12-09, Claude Code on HOME-PC, branch
-  `0.9.0`. STOP: awaits independent review; nothing retired; P04-B/C not authorized.** Accepted (recorded from the
+  `0.9.0`. Reviewed: QUALIFIED PASS (recorded by D-90-1-R5, above); nothing retired.** Accepted (recorded from the
   assignment): **D-90-1-R3 QUALIFIED PASS**; progress unchanged: overall 40%, P00–P03 100%, P04 16.7% (P04-A). Start
   `c160d17`; code commit `3254ec4` plus documents; nothing under `scripts/` or `src/` changed. Plan §16.57 (outcome, run
   table, matrix, migration handoff), §16.58 (next).
@@ -31,7 +64,7 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
     SIGTERM/SIGHUP as a P04-E obligation; owner-local doc links: quick `2026-12-09_072934_quick_8a28` on `65346a9`
     **FAIL on `doc-links` only** (links to the owner-deleted `ACT-v0.8.2-Phase9A-Review.md` and
     `ACT-v0.8.2-Application-Closeout.md`, both in the committed tree); every other check PASS, `deps` included.
-  - **Next action:** STOP for review (plan §16.58).
+  - **Next action then:** STOP for review (plan §16.58).
 - **v0.9.0 D-90-1-R3 (native macOS regression and verification lifecycle closeout) DONE — 2026-12-09, Claude Code on
   HOME-MacOS, branch `0.9.0`. Reviewed: QUALIFIED PASS (recorded by D-90-1-R4, above); nothing retired.** Accepted
   (recorded from the assignment): **D-90-1-R2 QUALIFIED PASS (implementation)**, its verification qualifications

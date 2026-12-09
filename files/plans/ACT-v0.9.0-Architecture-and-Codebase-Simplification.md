@@ -4366,4 +4366,287 @@ and the mutant plugin), `outputs/d901r4-{before,after}-{A,B,C}` (about 0.5 MB); 
 ### 16.58 Next action — STOP for review
 
 STOP for the planning/review agent's independent review of D-90-1-R4; no retirement is authorized and P04-B/C are not
-authorized. Not self-accepted. Accepted progress unchanged: overall 40%, P00–P03 100%, P04 16.7% (P04-A).
+authorized. Not self-accepted. Accepted progress unchanged: overall 40%, P00–P03 100%, P04 16.7% (P04-A). (Reviewed since:
+16.59.)
+
+### 16.59 D-90-1-R5 outcome — macOS pre-migration baseline and final closeout (DONE 2026-12-09, HOME-MacOS, Claude Code)
+
+**Accepted (recorded from the D-90-1-R5 assignment, the planner's independent review).** **D-90-1-R4 QUALIFIED PASS**
+(`3254ec4`, `65346a9`, `dcf5b42`; remote HEAD `dcf5b42` verified by the reviewer): a close-scenario run cannot be PASS when
+an available arm record could not be copied and retained; the gate's existing keep-on-failure rule preserves the uncopied
+record; normal runs keep their previous checks; no gate-finalization redesign; Windows Job Object behaviour unchanged. The
+reviewer explicitly accepts the amendment to R3's evidence policy (Decisions 2026-12-09 R4 (2)). R4's Windows results are
+recorded as reported (a796 and 6874 PASS; 0f5d FAIL on one num2words skip, 5,396 passed, 0 failed, 289 skipped; 3c29 FAIL
+on the uv cache write the session guard caught; 4776 PASS, 831 passed; 8a28 FAIL on owner-local `doc-links` only; changed
+plan COMPLETE; collection 15,992; inventory 270 features, 0 problems); every unsuccessful outcome stays recorded. **The
+native Windows close-during-work requirement is satisfied.** Accepted progress **unchanged**: overall **40%**; P00–P03
+**100%**; P04-A accepted, P04 **16.7%** (P04-B–F pending); P05–P09 pending. D-90-1 is preparatory and moves no percentage.
+
+**Assignment.** Verify R4's correction natively on macOS, take the macOS `tts` and remaining `shared` regression
+baselines, reconcile the 205-selector obligation across platforms, give the final assertion-level retain/replace/port
+disposition and a precise P04-B/C handoff; no P04-B/C, no retirement. Start `dcf5b42` (local fast-forwarded from
+`c160d17`; the incoming commits touched none of the owner-local paths). **No code commit: nothing under `scripts/`, `src/`,
+`files/tests/` or the gate changed**; one documents commit. Interpreter `env/.venv/bin/python` (CPython 3.12.15, Tk 9.0.4,
+pytest 9.1.1); FFmpeg/FFprobe 9.0.1 (`/opt/homebrew/bin`, the Riedl pair of R3); macOS 27.0.1 (26A434), arm64, 14 cores,
+24 GiB, 519 GiB free. Nothing installed, downloaded or rebuilt.
+
+**A. Preflight.** Local, remote and the protected references as the assignment states (`master` `cf2ab5b`, `0.8.2`
+`e5433d0`, `v0.8.2` → `7f7ffc9`). Owner-local entries present and untouched: nine tracked deletions (four v0.7.x plans,
+three v0.3.1 release-history files, two v0.6.6 proof JSONs) and the untracked `files/plans/archived-plans/`,
+`files/release-history/ACT-v0.8.0-HOME-PC-Cleanup.md`, `files/run-temp/`, `scripts/project-status.py` (no `.gitignore`
+edit on this machine). The bootstrap archives in `files/temp/bootstrap/` present. No ACT, Python test, FFmpeg or gate
+process ran; older gate scratch `$TMPDIR/act-gate/1d5c` and `35a4` present (kept). Background load not stopped (the
+owner's): VS Code's Pylance helper at about one core throughout (VS Code replaced that helper itself at about 08:42,
+pid 3311 → 12268; the gate signals only processes it owns) and `mediaanalysisd` briefly; load 1.4–3.0 on 14 cores.
+
+**B. R4's correction on native macOS.**
+- *Committed routine test* `test_verification_gate_contract.py::test_a_close_record_that_could_not_be_copied_keeps_its_scratch_and_the_run_cannot_pass[every-record-copied|a-record-not-copied]`,
+  direct: **2 passed**; again inside focused `f6a0` (below).
+- *Synthetic integration control* (the routine test does not run the gate's own scratch finalization nor a copy failure
+  beside a failing node): `files/dev-work/d901r5/r5_evidence_control.py` (ignored) runs the **real**
+  `close_during_work.run` inside the **real** `Scenario.finish`, then the gate's **real** `judge_scenario`,
+  `scenario_evidence_problems` (the policy's `pass_requires`) and `GateRun.remove_temp`; the runner's `mkdtemp` lands in
+  the stage's TEMP inside a gate scratch root, as `stage_env` places it. Faked only: the desktop and lease (no window),
+  the pytest session (writes two arms' records and a JUnit of the policy's seven nodes, starts nothing), one record's copy
+  (`PermissionError`), the owner-tree readers, and the scratch root's parent (inside the control's folder). Every case
+  also plants another run's scratch root and an unrelated folder beside it.
+
+| Case | Committed runner (`dcf5b42`) | R3 mutant (`2c2e776` handling, no check) |
+|---|---|---|
+| A every record copied, every node passed | PASS, 11 checks (unchanged), 12/12 kept, runner and gate scratch removed | identical |
+| B one record not copied, every node passed | **FAIL** on "evidence: every arm's record was kept"; 11 kept; the record's path and the retained scratch in `progress.log`; **gate scratch kept, the record on disk** | **PASS; gate scratch removed; the record lost** |
+| C one record not copied, a node failed | FAIL (node, session, evidence); 11 kept; gate scratch kept, record on disk | FAIL; record on disk |
+| D every record copied, a node failed | FAIL (node, session); 12 kept; runner scratch removed; gate scratch kept by its rule | identical |
+
+  In every case and both variants the other run's scratch and the unrelated folder survived. Evidence:
+  `files/dev-work/d901r5/control-after/`, `control-mutant-r3/`.
+- *Focused* `2026-12-09_084739_focused_f6a0` **PASS** on `dcf5b42`: R4's Windows focused selection on macOS (its
+  committed changed plan's ten modules plus `test_routine_guard`, `test_execution_plan`, `test_macos_p1b_gate`; 13
+  selectors): 830 executed, **724 passed, 0 failed**, 106 skipped within rules (`windows-gate-harness` 104/104,
+  `windows-filesystem-mechanics` 2/53), 240 s; cleanup, skips, coverage inventory, tree PASS. After it, no gate-kill
+  survivor (`pytest-of-`, `qualify.py`, `test_waits` none), and `env/cache/uv/interpreter-v6` unchanged (one bucket of
+  2026-12-07): R4's uv cache-miss write did not recur here.
+
+**C. Native macOS close qualification.** `verify.py --mode qualification --platform macos --scenario
+macos-close-during-work` (the supported invocation, plan printed first: COMPLETE, effects `native-desktop`,
+`real-app-launch`): `2026-12-09_081612_qualification_4c38` **PASS** on `dcf5b42`, 62 s: process ownership by group,
+cleanup PASS, the scenario 11 checks / 7 runs, `scenario-evidence` PASS (identity names HEAD, every `pass_requires` name),
+tree unchanged; **42 records kept** (six per arm), the gate's scratch removed on the PASS. Per arm (`facts.json`):
+
+| Arm | Node | Exit | Exit after close | FFmpeg seen / alive after | Survivors | Published | Notes |
+|---|---|---|---|---|---|---|---|
+| Converter plain | `[converter-plain]` | 0 | 1.16 s | 1 / 0 | none | nothing | stderr empty |
+| Converter forced | `[converter-forced]` | 0 | 1.21 s | 1 / 0 | none | nothing | collection on a worker 0.003 s, root still held by the application |
+| Maker plain | `[maker-plain]` | 0 | 1.14 s | 4 / 0 | none | nothing | |
+| Maker forced | `[maker-forced]` | 0 | 1.16 s | 4 / 0 | none | nothing | collection on a worker 0.002 s, root held |
+| Quit from macOS, Converter | `test_a_quit_delivered_by_macos...[converter]` | 0 | 1.26 s | 1 / 0 | none | nothing | |
+| Quit from macOS, Maker | `...[maker]` | 0 | 1.21 s | 4 / 0 | none | nothing | |
+| Stops and containment bypassed (control) | `test_with_the_mac_apps_stops_and_containment_bypassed...` | 0 | 0.08 s | 4 / **1** | **FFmpeg pid 4243, parent launchd** | temporaries only | the observer found it; the test's cleanup ended it (held 1, active after 0) |
+
+No console or stderr tail in any arm (no fatal Tk marker); every arm's cleanup `terminated`, `not_ended` empty. Containment
+3/3 (the owner's default output tree: 0 files before and after on this Mac; settings and logs unchanged; no Finder
+window). The desktop lease was taken and released through `native_input.DesktopLease`; no held-lease or no-grant control
+was repeated (R3's `764a` and `d901r3-control-nogrant` stand; the admission code is unchanged since).
+
+**D. macOS `tts` regression baseline.** `verify.py --mode regression --platform macos --component tts` (plan: COMPLETE,
+**134 selectors in 98 modules**, 37 node-level, 0 static checks, 0 withheld, 0 gaps, 19 obligations):
+`2026-12-09_081739_regression_0d43` **PASS** on `dcf5b42` (tree clean apart from the owner-local entries, which the
+fingerprint excludes), 1,007 s. pytest **5,685 collected and executed, 5,511 passed, 0 failed, 0 errors, 174 skipped**;
+requested scope 1,070 items, all executed; cleanup, skips, coverage inventory (270 features), tree PASS. Skips, every one
+within its darwin rule: `windows-process-and-job-mechanics` 81/114, `work-area-recovery-windows-only` 35/36,
+`windows-engine-stand-ins-and-named-mutex` **34/34**, `below-the-aqua-minimum` 10/32, `windows-filesystem-mechanics`
+7/53, `local-engine-windows-only` **4/4**, `windows-design-shell` 2/30, `optional-analysis-library-absent` **1/1** (exactly
+`test_speech_normalize.py::test_the_verbalizer_agrees_with_num2words_where_installed`, "could not import 'num2words'";
+`num2words` is absent from `env/.venv`, not installed). Three rules sit at their ceilings; none was changed. No unexpected
+skip. Points of attention: the five Edge admission cases and the two other `admitted` cases (7 passed);
+`test_cancel_semantics` 93 passed; `test_tts_worker_concurrency` 73 passed, 1 skipped (the Windows recovery case), E2,
+its request-while-cancelling control and E3 among them; `test_edge_direct_concurrency` 14 passed;
+`test_edge_failures` 61 passed; `test_low_memory` 79 passed, 28 skipped (Windows Job Objects); pause/resume-named cases
+163 passed, 1 skipped; local engines `test_local_engine_worker` 49 passed, 4 skipped (`local-engine-windows-only`),
+`test_omnivoice_synth` 100 passed, the Kokoro modules passed. Not run (the 19 obligations, as on Windows): journeys
+`tts.edge-replay-direct-file`, `tts.edge-replay-folder-mixed`, `tts.service-failure-then-retry`,
+`tts.cancel-during-narration`, `tts.pause-at-file-boundary`, `tts.pdf-without-text`, `launcher.six-tools-at-three-sizes`,
+`shutdown.tts-close-during-work`, `shutdown.tts-close-forced-landing`, `tts.kokoro-local`; `edge-low-memory`; owner checks
+`ACT.TTS.DIRECT`, `.FOLDER`, `.FINAL-TAIL`, `.SPEECH-PREP`, `.LAYOUT`, `.ENGINE.KOKORO`, `.ENGINE.OMNIVOICE`;
+`test_omnivoice_phase1.py::test_real_clone_proof`. **The macOS PASS says nothing about Windows: `0f5d` stays FAIL on the
+num2words skip, which win32 has no rule for.**
+
+**E. macOS `shared` regression baseline.** The regression mode takes only `--component`; the 71 outstanding selectors
+could be run only by hand-subtracting them into a focused run, which the assignment rules out, so the complete supported
+component ran (its 23 overlapping selectors repeat the `tts` run's). Plan: COMPLETE, **94 selectors in 83 modules** (15
+node-level), 0 static checks, **4 withheld**, 0 gaps, 34 obligations; byte-identical selector list to the preflight plan.
+`2026-12-09_083439_regression_b356` **PASS** on `dcf5b42`, 731 s: pytest **4,467 collected and executed, 4,374 passed, 0
+failed, 0 errors, 93 skipped**, all within darwin rules (`windows-process-and-job-mechanics` 36/114,
+`below-the-aqua-minimum` 23/32, `windows-design-shell` 20/30, `windows-filesystem-mechanics` 12/53,
+`case-insensitive-filesystem` **2/2**); requested scope 423 items, all executed; cleanup, coverage inventory, tree PASS.
+By selector group: the **71 shared-only selectors (60 modules): 3,620 tests, 3,565 passed, 55 skipped, 0 failed**; the 23
+overlapping: 847 tests, 809 passed, 38 skipped, 0 failed. Since R2's base `e637590` the only selected module that changed
+is `test_cancel_semantics.py` (in both components); the application change since then is R2's `scripts/tts` Edge
+correction, inside both runs' tree. Withheld: the four Windows `test_close_during_work.py` close arms (effects
+`native-desktop`, `real-app-launch`), covered natively on Windows by `a796`/`6874`; on macOS their counterparts are the
+`macos-close-during-work` nodes, run by `4c38` on the same HEAD. Obligations not run: 23 native journeys (the six tools'
+close and forced-landing pairs, `close-during-folder-scan`, `tts.pause-at-file-boundary`, `converter.cancel-during-encode`,
+`tts.service-failure-then-retry`, `mp3.typed-values-survive-first-import`, `cover.letterbox-numbered-run`,
+`tts.edge-replay-folder-mixed`, `metadata.confirmation-declined`, `launcher.settings-survive-relaunch`,
+`maker.wheel-over-a-long-book`, `maker.build-with-chapters-and-artwork`, `metadata.save-tags-then-clear`,
+`inventory.live-surfaces`); owner visual checks `ACT.SHARED.APPEARANCE`, `ACT.SHARED.BUTTON-ROLES`; heavyweight nodes:
+the three `test_macos_close_during_work.py` functions (**discharged on macOS by `4c38`**), the two `test_close_during_work.py`
+functions (Windows; `a796`/`6874`), and **the two `test_root_lifetime.py` heavy functions
+(`test_with_the_accidental_holders_emptied_the_application_still_holds_its_root`,
+`test_the_negative_control_crashes_once_the_application_holder_is_gone_too`), which no scenario names: owed on both
+platforms, run only by a full gate.**
+
+**F. Cross-platform reconciliation of the 205-selector obligation** (the changed plan against `e637590`: `tts` 134 in 98
+modules ∪ `shared` 94 in 83 = **205 selectors in 158 modules**, 23 shared; recomputed from today's plans, identical).
+
+| Part | macOS | Windows |
+|---|---|---|
+| `tts` 134 selectors | **`0d43` PASS** (0 failed) | `0f5d`: 0 failed, gate **FAIL** (num2words skip) |
+| 23 overlapping selectors | `0d43` and `b356` (0 failed) | `0f5d` (0 failed) |
+| 71 `shared`-only selectors (60 modules) | **`b356` PASS** (3,620 tests, 0 failed) | **owed** (P04-B's first step) |
+| 4 withheld Windows close nodes | not applicable (macOS counterpart: `4c38`) | `a796`, `6874` PASS |
+| 3 macOS heavy close functions | `4c38` PASS | not applicable |
+| 2 `test_root_lifetime` heavy functions | **owed** (full gate only) | **owed** (full gate only) |
+| Journeys, `edge-low-memory`, owner checks, `test_real_clone_proof` | not run | not run |
+
+**On macOS the 205-selector test obligation is discharged (0 failed, both gate verdicts PASS).** On Windows the `shared`
+baseline (71 selectors in 60 modules) remains and is a P04-B pre-move requirement; `0f5d`'s FAIL stands until the num2words
+decision. The whole obligation is not satisfied on both platforms.
+
+**G. Changed plan, collection, inventory.** `--mode changed --base c160d17 --plan` on `dcf5b42` (with the owner-local
+working tree): COMPLETE, 12 selectors, `doc-links`, `docnames`, `docs`, 0 withheld, 0 gaps, one obligation (Windows,
+raised by an owner-local untracked plan under `archived-plans/`). It differs from R4's Windows plan (10 selectors) only through each
+machine's owner-local entries (here `test_epub_retirement`, `test_plan3_boundaries`, `test_speech_g1` and the three
+document checks; R4's `test_dev_work_isolation` is not selected here), so `f6a0` ran R4's ten plus its three. Collection **15,995** on macOS (R3
+15,993; R4 +2). `inventory.py check`: **0 problems, 270 features**. After this documents commit: H.
+
+**H. Verification (HOME-MacOS, agent-run, sequential; gate evidence under `files/dev-work/verification-gate/outputs/`,
+controls under the ignored `files/dev-work/d901r5/`).**
+
+| Run | Commit | Result |
+|---|---|---|
+| Direct: the R4 routine test | `dcf5b42` | 2 passed |
+| Synthetic control A–D, committed runner | `dcf5b42` tree | A PASS, scratch removed; B, C FAIL with the record on disk and the gate scratch kept; D normal failure; bystanders survive |
+| Synthetic control A–D, R3 mutant | `dcf5b42` tree + mutant | **B PASS and the record lost** (the control discriminates) |
+| `2026-12-09_081612_qualification_4c38` | `dcf5b42` | **PASS**: 7/7 nodes, 11 checks, 42 records, scratch removed |
+| `2026-12-09_081739_regression_0d43` (`tts`) | `dcf5b42` | **PASS**: 5,511 passed, 0 failed, 174 skipped within rules, 1,007 s |
+| `2026-12-09_083439_regression_b356` (`shared`) | `dcf5b42` | **PASS**: 4,374 passed, 0 failed, 93 skipped within rules, 731 s |
+| `2026-12-09_084739_focused_f6a0` (13 selectors) | `dcf5b42` | **PASS**: 724 passed, 0 failed, 106 skipped within rules, 240 s |
+| Changed plan against `c160d17`; collection; inventory | `dcf5b42` | COMPLETE (G); 15,995; 0 problems, 270 features |
+
+No run of this checkpoint failed. Earlier FAIL, BLOCKED and INCOMPLETE results (`0f5d`, `3c29`, `8a28`, `497a`, `6022`,
+`b241`, `227d` and the rest) stand. **Not run:** the full gate; any journey; `edge-low-memory`, `m4b-scaling` and the other
+macOS scenarios; real Edge synthesis; owner listening or visual checks; the two `test_root_lifetime` heavy functions;
+anything on Windows; installation, downloads, environment rebuilds; the consolidated native smoke (not built).
+
+**I. Final assertion-level disposition (16.55 F and 16.57 I reconciled with this checkpoint; nothing removed or
+authorized).** "Retirement-eligible" means a reviewer may authorize that one removal once its conditions hold; "retain"
+keeps it runnable and mapped; "port" moves it with P04-B/C. Every journey stays registered and runnable.
+
+| Item | Original assertion (journey) | Replacement coverage | Native Windows evidence | Native macOS evidence | Negative controls | Unique to the journey | Remaining qualifications | Recommendation |
+|---|---|---|---|---|---|---|---|---|
+| E1 close, Converter and Maker | `shutdown.{converter,maker}-close-during-work`: the real app closed by a person while really working exits cleanly, reaps FFmpeg, publishes nothing | W `close-during-work` (`test_close_during_work.py` `[converter-plain\|maker-plain]`); M `macos-close-during-work` (`[converter-plain\|maker-plain]`, Quit from macOS `[converter\|maker]`) | `a796`, `6874` PASS (`6022`/`b241` FAIL kept) | R1 `6027`, R3 `c6f9`, **R5 `4c38`** PASS | the stops-bypassed control in every run; R1 lease-held `227d`/`387b` | W physical Alt+F4, real file dialogs; M whole-run off-thread Tk audit (MAC-032); "no window" | the native smoke (16.55 F) not built | Retirement-eligible once the smoke carries the clean-close checks and the macOS off-thread audit; port the scenarios |
+| E1 forced landing | `shutdown.{converter,maker}-close-forced-landing` | the same scenarios' `-forced` nodes | `a796`, `6874` | `c6f9`, **`4c38`** (collection on a worker, root held) | as above | end-to-end crash detection | both crash controls must stay | Eligible only while `control.forced-landing-sees-the-crash` and `control.act-crash-seen-with-the-root-released` are retained |
+| E1 control | `control.act-orphan-seen-without-the-stop` | the scenarios' bypassed-stops nodes; routine observer nodes (run in `b356`) | `a796`, `6874` (survivor found, ended) | `c6f9`, **`4c38`** (pid 4243 found, ended) | it is the control | — | — | Only together with the close arms |
+| E2 Cancel | `tts.cancel-during-narration` | `test_tts_worker_concurrency.py::test_cancel_pressed_with_requests_in_flight_...`, `::test_a_request_opened_while_cancelling_...`; the five admission cases | `c197`, `d7dc`, `0f5d` (0 failed) | R1, R3 direct + `3de5`; **R5 `0d43`** | request-while-cancelling; deaf-Cancel mutant (R1); admission mutants (R2/R3: 3 and 5 failed) | physical click; clean close after a cancelled run; macOS audit; real Edge only in `edge-low-memory` | smoke | Eligible after the smoke carries the clean close and the audit |
+| E3 Pause | `tts.pause-at-file-boundary` | `::test_pause_pressed_mid_file_...` | `c197`, `d7dc`, `0f5d` | R1, R3; **R5 `0d43`** | lost-press mutant (16.49) | control drawn on screen; clean close | — | **Retain** (planning direction) |
+| E4 Declined | `metadata.confirmation-declined` | `test_metadata_panel_branches.py::test_declining_remove_series_numbering_...`, `::test_a_decline_that_quietly_drops_...` | `c197`, `d7dc` | R1 focused `8191` on `fa5f7f8`; sources unchanged since (`git diff fa5f7f8 dcf5b42` empty for `scripts/shared`, `m4b`, `artwork`, `launcher.py`, `src` and the module) | dropped-edit control; ignore-the-answer mutant (R1) | **the real message box** | smoke with one real box | **Retain** until the smoke carries one real message box |
+| E5 Switch | `launcher.switch-tools-during-work` | `test_launcher_smoke.py::test_a_converter_run_keeps_going_...` | `c197`, `d7dc` | R1 `8191`; sources unchanged since | four mutants (R1) | physical click; real file dialog; long book; clean close | smoke | Eligible after the smoke carries one physical click and one real file dialog |
+| C1 typed quality | `converter.whole-book-replace-metadata` | `test_m4b_converter_journey_equivalents.py::test_a_typed_quality_reaches_the_encoded_whole_book_...` | `d7dc` (30/30) | R3 (51,930 vs 78,538 bit/s) and `3de5`; sources unchanged since `2c2e776` | ignored-quality mutant fails | physical typing and click; real dialog; clean close | smoke | Eligible with the smoke's dialog and close |
+| C2 late Cancel | `converter.cancel-during-encode` | `::test_cancel_clicked_while_a_late_chapter_encodes_...[production\|continuous]` | `d7dc`; continuous route qualified on Windows | R3 0.105/0.121 s, `3de5`; **`[continuous]` = seeking fallback (this FFmpeg build not qualified)** | 6 s-stop mutant fails | physical click; clean close; **native macOS continuous-route proof** | the macOS continuous route stays with `m4b-scaling`'s qualification; FFmpeg not replaced | Eligible with the smoke's close; continuous route carried forward |
+
+**D-90-1 closeout direction (proposed; awaiting review).** Replacement coverage is implemented and demonstrated on both
+platforms (Windows R2/R4; macOS R1/R3/R5); every journey's unique coverage is preserved by keeping the journey; still-live
+verification consumers are retained and ported in P04-B/C; any retirement is a later, separate authorization; no
+original coverage was deleted. Physical input, real file dialogs, real message boxes, native clean shutdown and the macOS
+off-thread Tk audit remain demonstrated **only** by the journeys. **Retain and port (unchanged):** every original
+journey; `tts.pause-at-file-boundary`; `metadata.confirmation-declined`; the TTS, MP3, Metadata and Cover close and
+forced-landing journeys; `shutdown.close-during-folder-scan`; `control.forced-landing-sees-the-crash`,
+`control.act-crash-seen-with-the-root-released`; N1 (`launcher.six-tools-at-three-sizes`, `launcher.settings-survive-relaunch`,
+`maker.wheel-over-a-long-book`, `mp3.typed-values-survive-first-import`); `m4b-scaling` with `reference.json`, `recipe.py`,
+`README.md` and its baselines; `edge-low-memory`; `macos-native-dialogs`, `macos-visual`, `macos-kx10`; the
+interrupted-qualification contract tests; `acceptance_runner.py` and every adapter, journey, qualification runner and
+coverage mapping. The consolidated native smoke is not built here.
+
+**J. P04-B/C migration handoff (16.57 J verified against `dcf5b42` and corrected; nothing moved).**
+1. *Corrections to 16.57 J's import list* (`grep` of the gate, `outputs/` excluded): `qualification/panel_run.py` imports
+   `tts.batch_convert`, `tts.epub2tts_gui`, `tts.worker_limits` and `tts.epub2tts_edge.epub2tts_edge` (16.57 named
+   `tts.epub`); `scaling/bench_run.py` also imports `m4b.m4b_continuous`, `m4b.m4b_execution`, `m4b.m4b_probe`,
+   `m4b.converter.m4b_converter`, `m4b.converter.m4b_metadata`, `m4b.converter.m4b_plan`, and `scaling/qualify.py`
+   `m4b.m4b_continuous`; `qualification/macos_kx10.py` imports bare `child_ownership` (the macOS session puts
+   `scripts/shared` on `sys.path`). `scripts/` path text also in `helpers/routine_context.py` (`LAUNCH_ROOTS`),
+   `helpers/selection.py` (`PYTHON_ROOTS`), `qualification/common.py` (`SCRIPTS`, `code_digest`'s roots, identity's
+   `dirty` paths), `qualification/edge_low_memory.py` and `qualification/macos_kx10.py`, besides 16.57 J's six. The rest of
+   16.57 J 1–7 holds as written.
+2. *Destinations (section 6).* `scripts/launcher.py` → `act/app/launcher.py` (GUI entry `act/__main__.py`);
+   `shared/{paths,config,settings,logging_setup,version,cancellation,job_control,importing,import_coordination,source_readback,book_workspace,output_paths,numbering,work_area}`
+   → `act/core/…`; `shared/ffmpeg_*`, `macho`, `metadata`, `image_capabilities`, `artwork/*`, `m4b/m4b_*` → `act/media/…`;
+   `shared/bootstrap*`, `uv_runner`, `engine_env`, `kokoro_env`, `venv_integrity`, `app_python`, `engine_lease`,
+   `record_access`, `process_containment`, `child_*`, `subprocess_utils`, `close_terminal`, `long_paths`, asset stores,
+   `maintenance`/`cleanup_*`, `optional_setup_*`, `tts/model_assets`, `runtime_support`, `setup_support`,
+   `tts/engines/registry`, `engine_policy` → `act/runtime/…`; `appearance`, `ui_theme`, `job_ui`, `book_workspace_ui`,
+   `preferences_ui`, `optional_setup_panel`, `m4b_artwork_ui` → `act/ui/…`; the tools → `act/features/{cover_image,mp3,
+   m4b_converter,m4b_maker,m4b_metadata,tts}/…` (Edge under `features/tts/edge/`, local engines under
+   `features/tts/engines/`); `shared/release.py` → `files/dev-tools/` (P04-E); `m4b/m4b_numbering.py` retired (callers
+   import `core.numbering`).
+3. *Must land atomically (one commit, the P04-B+C checkpoint of section 12).* (a) the module moves, the scripted import
+   rewrite, string module names (`TOOLS`, `WORKER_MODULE`, `ENVIRONMENT_MODULES`, registry installer/worker strings,
+   `launcher` compares) and `parents[N]` depths; (b) worker scripts started by path and the strings naming them, with
+   `paths.py`/`env_paths.py` roots and resource loading (`act/resources/voices/omnivoice/`), `python-downloads.json`,
+   JSON data, `.gitattributes` rules; (c) both `Setup_and_Run` launchers, the host scripts and stage 0, with the P04-A
+   prologue's `src/` discovery and `python -m act` enabled; (d) the gate's own consumers: `verify.py`
+   (`tts.engines.registry`, `shared.uv_runner`, `shared.config`, `shared.version`), `qualification/{common,panel_run,
+   macos_kx10,edge_low_memory}.py`, `scaling/{bench_run,qualify,common}.py`, `journeys/{tts,setup}.py`,
+   `helpers/{cleanup_journey,first_run_journey,import_closure,inventory,surface_discovery,selection,routine_context}.py`,
+   `adapters/{windows,macos}/{app_launcher,setup_launcher}.py`, `adapters/macos/app_session.py`;
+   (e) `routine_context.LAUNCH_ROOTS` gains the moved `launcher`, `bootstrap`, `bootstrap_host*`, `release` paths (or the
+   moved entries stop being refused under routine verification); (f) `coverage.json` and the source inventory
+   (`inventory.py restamp`/mapping of every moved file), `surface_discovery`, `import_closure`,
+   `test_application_source_boundary`, `test_plan3_boundaries` and the subject-specific source scans, so `inventory.py
+   check` and every gate keep 0 problems; (g) `verification.json`'s node ids (`pytest_nodes`, `pass_requires`, skip-rule
+   `nodeids`) for any test module renamed or moved (P04-D moves tests; P04-B/C should not); (h) `maintenance.PROTECTED_RELATIVE`
+   keeps protecting `src` (and `scripts` while it exists). The packager (`release.py`, P04-E) must not build a candidate ZIP
+   from an intermediate state; `maintenance` and `release.py` refuse untracked packaged files.
+4. *Retained test and qualification consumers to keep green across the move:* `test_close_during_work.py` (its child imports
+   `launcher` and `shared` from `config["scripts"]`), `test_macos_close_during_work.py` (`shared.child_ownership`,
+   `shared.child_guardian` privates, `launcher.LauncherApp._on_close`, `subprocess_utils.enable_containment`), E2's patch
+   target `tts.epub2tts_edge.epub2tts_edge`, `test_m4b_continuous.py` (`scaling/reference.json`), the interrupted-
+   qualification contract tests, `acceptance_runner.py` (by path from `inventory.py`) with the adapters and journeys, and
+   every qualification runner.
+5. *Recommended first P04-B scope (section 12: P04-B and P04-C land as one atomic checkpoint).* Step 0, before any move:
+   the **Windows `shared` regression baseline** (`verify.py --mode regression --component shared` on HOME-PC, quiet
+   machine; the 71 owed selectors) and an owner decision on num2words if a clean Windows `tts` verdict is wanted as the
+   pre-move reference (else compare `0f5d` by id). Then one checkpoint: `git mv` of every production module per section 6
+   with (a)–(h) above in the same commit, no logic change, no compatibility wrappers beyond those section 6 already plans
+   (the `m4b_numbering` re-export is retired, not kept); prove launch on both platforms from the moved tree before commit;
+   after the move, rerun per platform the same `tts` and `shared` components and `macos-close-during-work`/`close-during-work`
+   and compare by node id with `0d43`/`b356`/`4c38` (macOS) and `0f5d`/the new `shared`/`6874` (Windows); a changed
+   collection count must be explained by renamed ids only. Tests stay in `files/tests` until P04-D.
+
+**K. Outstanding owner decisions and carry-forward (nothing decided or implemented here).** D-90-6 (the sealed `e12e`
+evidence is gone; recommended: selective retirement of `test_r3_privacy.py::test_r3_a_sealed_historical_run_still_reads_back_and_its_own_identity_is_current`
+once its unique coverage is accounted for; test, docs and evidence unchanged; never recreated); num2words (recommended: an
+exact win32 rule mirroring darwin's `optional-analysis-library-absent`; policy, dependencies and manifests unchanged; a
+prerequisite for the next Windows full gate); the POSIX gate's SIGTERM/SIGHUP handling (P04-E; SIGKILL a documented
+limit; R3's fixture cleanup is test lifecycle only); uv's interpreter-cache write into the real `env/cache` on a cache miss
+in the routine `deps` test (P04-E unless it blocks; the session guard unchanged; not reproduced on this Mac today);
+historical resource deletion and gate-scratch cleanup (unauthorized; R4's Windows `c85c` and this Mac's `1d5c`/`35a4`
+kept); D-90-4 (`scripts/project-status.py`); D-90-5 (`AGENTS.md` wording); Windows foreign-engine, whole-env junction and
+interrupted engine-install checks; Windows Smart App Control / OmniVoice DLL risk (P08-A); the released-v0.8.2 macOS
+performance baseline; native macOS UI and startup-performance observations; the qualified offline-operation results;
+**the native macOS continuous-route limitation** (this FFmpeg build is not qualified; nothing forced, upgraded or
+replaced); the two `test_root_lifetime` heavy functions (full gate); the consolidated native smoke (a later assignment).
+OmniVoice six-voice previews remain a separate pre-merge deliverable; none generated or published.
+
+**Preserved.** Every journey, adapter, `acceptance_runner.py`, qualification scenario and runner, scaling file, baseline
+and historical evidence; R3's `files/dev-work/d901r3/` and R4's records; the owner-local deletions and untracked entries;
+settings, environments, models, caches (`env/cache` unchanged), worktrees, the owner's audiobook sources and outputs (not
+opened), earlier scratch (`$TMPDIR/act-gate/1d5c`, `35a4`). Kept from this checkpoint (ignored): `files/dev-work/d901r5/`
+(plans, the control, its mutant and outputs). The gate's four runs removed their own scratch on PASS. `master` `cf2ab5b`,
+`0.8.2` `e5433d0` and `v0.8.2` (`7f7ffc9`) unchanged.
+
+### 16.60 Next action — STOP for final closeout review
+
+STOP for the planning/review agent's independent final closeout review of D-90-1 (R5 proposes the disposition in 16.59 I;
+not self-accepted). No retirement is authorized; P04-B/C are not authorized. Accepted progress unchanged: overall 40%,
+P00–P03 100%, P04 16.7% (P04-A).
