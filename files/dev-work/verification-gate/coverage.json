@@ -890,6 +890,7 @@
         {
           "path": "scripts/tts/edge_requests.py",
           "symbols": [
+            "admitted",
             "run_request",
             "wait_unless_cancelled",
             "await_unless_cancelled",
@@ -915,7 +916,8 @@
         "A request in flight on either Edge route is abandoned within a bounded time after Cancel and its partial clip is removed.",
         "No further request and no remaining back-off or inter-chunk wait happens after Cancel.",
         "A request that refuses to stop is dropped within the bound, stops running, and the log says so.",
-        "With eight files requesting at once, none makes a request after the latch."
+        "With eight files requesting at once, none makes a request after the latch.",
+        "No request is admitted (its client created) after the run has accepted a Cancel, on either route, first attempt or retry: a Cancel that has arrived refuses it, and one arriving during an admission latches when that admission ends (v0.9.0 D-90-1-R2)."
       ],
       "selection": [
         "files/tests/test_cancel_semantics.py",
@@ -945,6 +947,26 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_cancel_semantics.py::test_eight_workers_make_no_request_after_the_latch"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_cancel_semantics.py::test_a_cancel_arriving_while_a_request_is_admitted_is_accepted_after_it_and_no_request_follows[direct-first-request]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_cancel_semantics.py::test_a_cancel_arriving_while_a_request_is_admitted_is_accepted_after_it_and_no_request_follows[direct-retry]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_cancel_semantics.py::test_a_cancel_arriving_while_a_request_is_admitted_is_accepted_after_it_and_no_request_follows[folder-first-request]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_cancel_semantics.py::test_a_cancel_that_has_arrived_refuses_a_new_request_before_it_has_latched[direct]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_cancel_semantics.py::test_a_cancel_that_has_arrived_refuses_a_new_request_before_it_has_latched[folder]"
           }
         ]
       },
@@ -11664,7 +11686,8 @@
       "selection": [
         "files/tests/test_m4b_commands.py",
         "files/tests/test_m4b_winaudio.py",
-        "files/tests/test_converter_panel_branches.py"
+        "files/tests/test_converter_panel_branches.py",
+        "files/tests/test_m4b_converter_journey_equivalents.py"
       ],
       "journeys": [
         "converter.whole-book-replace-metadata"
@@ -11726,6 +11749,10 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_converter_panel_branches.py::test_a_typed_quality_is_held_to_0_to_9_and_anything_else_is_the_default[-2]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_m4b_converter_journey_equivalents.py::test_a_typed_quality_reaches_the_encoded_whole_book_at_a_lower_bit_rate_than_the_default"
           }
         ]
       },
@@ -12661,7 +12688,8 @@
         "files/tests/test_macos_p5i_r3_remediation2.py",
         "files/tests/test_macos_p5i_r3_remediation3.py",
         "files/tests/test_macos_p5i_r3_remediation6.py",
-        "files/tests/test_macos_p5i_r3_remediation7.py"
+        "files/tests/test_macos_p5i_r3_remediation7.py",
+        "files/tests/test_m4b_converter_journey_equivalents.py"
       ],
       "journeys": [
         "converter.cancel-during-encode"
@@ -12671,6 +12699,14 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_m4b_converter_jobs.py::test_cancel_now_stops_the_book_being_converted"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_m4b_converter_journey_equivalents.py::test_cancel_clicked_while_a_late_chapter_encodes_settles_within_5_s_and_keeps_the_finished_book[production]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_m4b_converter_journey_equivalents.py::test_cancel_clicked_while_a_late_chapter_encodes_settles_within_5_s_and_keeps_the_finished_book[continuous]"
           },
           {
             "kind": "behavior",
