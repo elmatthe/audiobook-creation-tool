@@ -31,6 +31,12 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**D-90-1-R4 Windows closeout and pre-migration baseline (2026-12-09).** Decisions: 2026-12-09 "v0.9.0 D-90-1-R4".
+
+**Developers**
+- The close-during-work qualification no longer reports PASS when one of its arms' records could not be kept: that record
+  stays on disk with the run's scratch instead of being removed with it. No application change.
+
 **D-90-1-R2 Windows verification and an Edge Cancel correction (2026-12-08).** Decisions: 2026-12-08 "v0.9.0 D-90-1-R2".
 
 **Fixed**

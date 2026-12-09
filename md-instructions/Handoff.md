@@ -6,8 +6,32 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 D-90-1-R4 (Windows closeout and pre-migration baseline) DONE — 2026-12-09, Claude Code on HOME-PC, branch
+  `0.9.0`. STOP: awaits independent review; nothing retired; P04-B/C not authorized.** Accepted (recorded from the
+  assignment): **D-90-1-R3 QUALIFIED PASS**; progress unchanged: overall 40%, P00–P03 100%, P04 16.7% (P04-A). Start
+  `c160d17`; code commit `3254ec4` plus documents; nothing under `scripts/` or `src/` changed. Plan §16.57 (outcome, run
+  table, matrix, migration handoff), §16.58 (next).
+  - **Clean Windows close verdict:** `close-during-work` `2026-12-09_063428_qualification_a796` **PASS** (5/5 nodes, 9
+    checks, 30 records, the owner's tree unchanged, machine idle) and again after the correction,
+    `..._072433_qualification_6874` **PASS**. `6022`/`b241` stay FAIL.
+  - **Evidence-retention loss path confirmed and corrected (`3254ec4`):** the runner's retained scratch lies inside the
+    gate's, which a PASS removed, so an uncopied record was lost whenever the nodes all passed (synthetic trace with the
+    real runner, `judge_scenario` and `remove_temp`). Now such a run gets the failing check "evidence: every arm's record
+    was kept" and the gate keeps its scratch; a normal run's checks are unchanged. Routine test + three mutants caught.
+  - **Windows `tts` baseline:** `2026-12-09_063604_regression_0f5d` **FAIL on `skips` only**: 5,396 passed, 0 failed,
+    288 skips within rules + 1 unexpected (num2words). Covers `tts`'s 134 selectors and 23 of `shared`'s; **owed: 71
+    `shared` selectors in 60 modules** (both platforms) and macOS `tts`.
+  - **R3 on Windows:** focused `2026-12-09_065929_focused_3c29` **FAIL** (kept): 0 failed, 1 teardown error, the real
+    `env/cache` written by uv's interpreter cache during the real `deps` check after the overnight OS update (diagnosed,
+    environmental, not changed); the same selection `..._071300_focused_4776` **PASS** (831 passed). Collection
+    15,992; inventory 0 problems (270).
+  - **Owner decisions/prerequisites (assessed, not decided):** D-90-6 (the e12e run is gone from every permitted place;
+    retire the test, keep failing, or an exact rule); num2words before the next Windows full gate (an exact win32 rule
+    mirroring darwin's, recommended; or a pinned dev dependency with consented sync; or retire the comparison);
+    SIGTERM/SIGHUP as a P04-E obligation; owner-local doc links (quick gate below).
+  - **Next action:** STOP for review (plan §16.58).
 - **v0.9.0 D-90-1-R3 (native macOS regression and verification lifecycle closeout) DONE — 2026-12-09, Claude Code on
-  HOME-MacOS, branch `0.9.0`. STOP: awaits independent review; nothing retired; P04-B/C not authorized.** Accepted
+  HOME-MacOS, branch `0.9.0`. Reviewed: QUALIFIED PASS (recorded by D-90-1-R4, above); nothing retired.** Accepted
   (recorded from the assignment): **D-90-1-R2 QUALIFIED PASS (implementation)**, its verification qualifications
   outstanding; **P04-A accepted**; P03 100%, **P04 16.7%**, overall 40%; no specific retirement authorized. Start
   `245cadb`; commits `ae67e65`, `2c2e776` plus documents; nothing under `scripts/` or `src/` changed. Plan §16.55
@@ -31,7 +55,7 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
     components on both platforms (205 selectors; recommendation in §16.55: one `regression --component tts` per
     platform as P04-B's pre-move baseline, `shared` folded into the P04-B/C baseline); D-90-6 (`e12e`); the num2words
     oracle; owner-local doc links; a reviewed choice on the gate's SIGTERM/SIGHUP gap.
-  - **Next action:** STOP for review (plan §16.56).
+  - **Next action then:** STOP for review (plan §16.56).
 - **v0.9.0 D-90-1-R2 (Windows verification and the Edge Cancel/request-admission correction) DONE — 2026-12-08, Claude
   Code on HOME-PC, branch `0.9.0`. Reviewed: QUALIFIED PASS for its implementation (recorded by D-90-1-R3, above); nothing retired.** Accepted
   (recorded from the assignment): **D-90-1-R1 QUALIFIED PASS as additive native macOS coverage**; **P04-A accepted**; P03

@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-09 — v0.9.0 D-90-1-R4: D-90-1-R3 accepted (QUALIFIED PASS; overall 40%, P04 16.7%, nothing retired); a close-scenario run whose arm record could not be copied cannot pass (a failing evidence check), so the gate keeps the scratch holding it; amends R3 (4) for that case; the Windows `tts` regression is P04-B's pre-move baseline, `shared` (71 selectors) still owed; SIGTERM/SIGHUP gate handling is a P04-E obligation.
 - 2026-12-09 — v0.9.0 D-90-1-R3: D-90-1-R2 accepted at implementation level (QUALIFIED PASS; P04 16.7%, overall 40%, nothing retired); a test that kills a gate ends what the gate left running only by the gate's own logged identity (pid, kernel start time, group leadership), after its judgement, never by name or a bare pid; a close-scenario record that cannot be copied keeps the runner's scratch, verdict unchanged; retained native infrastructure is ported with P04-B/C rather than replaced first.
 - 2026-12-08 — v0.9.0 D-90-1-R2: D-90-1-R1 accepted as additive macOS coverage (P04 16.7%, overall 40%, nothing retired); an Edge request is admitted only inside the run's counted start (`edge_requests.admitted` on `JobController.starting`), so none is admitted after Cancel is accepted (the latch); an assertion only a journey made is held in pytest on that journey's own fixtures with its own criterion, plus a discriminating one where that criterion cannot discriminate; heavyweight runs are described as deliberate agent runs, the admission unchanged.
 - 2026-12-08 — v0.9.0 D-90-1-R1: P04-A accepted (P04 16.7%, overall 40%); D-90-1 Option A in principle, every removal still needs reviewed authorization; the heavy close-during-work nodes run only through their gate scenarios, whose effects `verify.py` alone grants; macOS process ownership in that proof is an environment token plus pid and kernel start time, never a name or a process group; macOS-only nodes are routed by feature `selection`, not by Windows-applicable `verification`.
@@ -155,6 +156,23 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-09 — v0.9.0 D-90-1-R4: an uncopied close record keeps the run out of PASS; the Windows `tts` baseline before P04-B
+
+**Decision (the planner's acceptance, as given in the D-90-1-R4 assignment; implementation by Claude Code).** (1)
+D-90-1-R3 is QUALIFIED PASS (R2's Edge correction verified natively on macOS, the Converter assertions, the orphan
+correction, evidence-copy handling with one limitation); progress unchanged (overall 40%, P00–P03 100%, P04 16.7%); no
+retirement and no P04-B/C authorized. (2) The limitation was a real loss path: the close runner's retained scratch lies
+inside the gate's scratch, which the gate removes after a PASS, so a record that could not be copied was lost whenever
+every node passed. Such a run now gets the failing check "evidence: every arm's record was kept" and the gate's existing
+rule keeps its scratch; a run whose records were all kept is unchanged; gate finalization is unchanged. This amends R3
+(4) ("the verdict is never changed by evidence handling") for that one case: evidence that was not kept cannot back a
+PASS. (3) The Windows `regression --component tts` run (`0f5d`, 5,396 passed, 0 failed, FAIL on the num2words skip) is
+the Windows `tts` pre-move baseline for P04-B; the `shared` baseline (71 selectors in 60 modules on Windows) and macOS
+`tts` remain owed; overlap with another component's run is counted selector by selector, never assumed. (4) The POSIX
+gate's SIGTERM/SIGHUP gap is a P04-E verification-tooling obligation (handle them as an interruption); SIGKILL stays a
+documented limitation. (5) D-90-6, the num2words oracle and the owner-local doc links stay owner decisions; nothing was
+recreated, installed, excused or restored. Plan §16.57.
 
 ## 2026-12-09 — v0.9.0 D-90-1-R3: a killed gate's stage child is ended by its logged identity; an uncopied close record keeps its scratch; retained native coverage is ported, not replaced first
 
