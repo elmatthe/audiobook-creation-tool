@@ -1,6 +1,6 @@
 # P04-B/C atomic migration handoff
 
-Source inspection at `b91e4a5d82c593311ddf5e7447776d436adeb55e`. D-90-1 has independent qualified acceptance. This handoff records source findings and proposed implementation choices. All execution checks below are owed in the implementation assignment. Use the [architecture plan](../files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md) §§6, 12, 16.47, 16.57 J and 16.59 I–K, the [Feature Map](Feature-Map.md) and [gate policy](../files/dev-work/verification-gate/GATE.md).
+Source inspection at `b91e4a5d82c593311ddf5e7447776d436adeb55e`. D-90-1 has independent qualified acceptance. This handoff records source findings and proposed implementation choices. All execution checks below are owed in the implementation assignment. Use the [architecture plan](ACT-v0.9.0-Architecture-and-Codebase-Simplification.md) §§6, 12, 16.47, 16.57 J and 16.59 I–K, the [Feature Map](../../md-instructions/Feature-Map.md) and [gate policy](../dev-work/verification-gate/GATE.md).
 
 ## Atomic boundary
 
