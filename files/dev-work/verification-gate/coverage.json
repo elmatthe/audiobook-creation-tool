@@ -1085,7 +1085,9 @@
         "A real click on Cancel while Edge requests are in flight stops the run inside its time budget.",
         "No further request is made after the click and nothing is published."
       ],
-      "selection": [],
+      "selection": [
+        "files/tests/test_tts_worker_concurrency.py"
+      ],
       "journeys": [
         "tts.cancel-during-narration"
       ],
@@ -1098,6 +1100,10 @@
           {
             "kind": "media",
             "scenario": "tts.cancel-during-narration"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_tts_worker_concurrency.py::test_cancel_pressed_with_requests_in_flight_settles_in_time_asks_nothing_more_and_publishes_nothing"
           }
         ]
       },
@@ -1183,7 +1189,9 @@
         "With one worker and two files, a real Pause lets the active file finish and starts nothing new.",
         "A real Resume completes the queue and both outputs are real MP3s."
       ],
-      "selection": [],
+      "selection": [
+        "files/tests/test_tts_worker_concurrency.py"
+      ],
       "journeys": [
         "tts.pause-at-file-boundary"
       ],
@@ -1196,6 +1204,10 @@
           {
             "kind": "media",
             "scenario": "tts.pause-at-file-boundary"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_tts_worker_concurrency.py::test_pause_pressed_mid_file_stops_at_the_file_boundary_and_resume_publishes_both"
           }
         ]
       },
@@ -12937,7 +12949,8 @@
         "files/tests/test_m4b_execution.py",
         "files/tests/test_m4b_retry.py",
         "files/tests/test_m4b_converter_importing.py",
-        "files/tests/test_close_stops_media_children.py"
+        "files/tests/test_close_stops_media_children.py",
+        "files/tests/test_close_during_work.py"
       ],
       "journeys": [
         "shutdown.converter-close-during-work",
@@ -12968,6 +12981,14 @@
           {
             "kind": "native",
             "scenario": "shutdown.converter-close-forced-landing"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-plain]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-forced]"
           }
         ]
       },
@@ -15752,7 +15773,8 @@
       "selection": [
         "files/tests/test_close_stops_media_children.py",
         "files/tests/test_m4b_maker_appearance.py",
-        "files/tests/test_maker_staging_release.py"
+        "files/tests/test_maker_staging_release.py",
+        "files/tests/test_close_during_work.py"
       ],
       "journeys": [
         "shutdown.maker-close-during-work",
@@ -15787,6 +15809,14 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_maker_staging_release.py::test_dropping_the_run_removes_the_kept_candidate[build_again]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-plain]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-forced]"
           }
         ]
       },
@@ -17034,7 +17064,8 @@
         "The workspace and its edits are left as they were"
       ],
       "selection": [
-        "files/tests/test_m4b_metadata_editor_ui.py"
+        "files/tests/test_m4b_metadata_editor_ui.py",
+        "files/tests/test_metadata_panel_branches.py"
       ],
       "journeys": [
         "metadata.confirmation-declined"
@@ -17052,6 +17083,10 @@
           {
             "kind": "media",
             "scenario": "metadata.confirmation-declined"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_metadata_panel_branches.py::test_declining_remove_series_numbering_starts_nothing_reserves_nothing_and_writes_nothing"
           }
         ]
       },
@@ -20471,6 +20506,10 @@
           {
             "kind": "media",
             "scenario": "launcher.switch-tools-during-work"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_launcher_smoke.py::test_a_converter_run_keeps_going_while_another_tool_is_shown_and_publishes_every_chapter"
           }
         ]
       },
@@ -21298,7 +21337,8 @@
         "files/tests/test_macos_p5i_r3_remediation4.py",
         "files/tests/test_macos_p5i_r3_remediation5.py",
         "files/tests/test_macos_p5i_r3_remediation6.py",
-        "files/tests/test_macos_p5i_r3_remediation7.py"
+        "files/tests/test_macos_p5i_r3_remediation7.py",
+        "files/tests/test_close_during_work.py"
       ],
       "journeys": [
         "shutdown.tts-close-during-work",
@@ -21424,6 +21464,22 @@
           {
             "kind": "native",
             "scenario": "shutdown.close-during-folder-scan"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-plain]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-forced]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-plain]"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-forced]"
           }
         ]
       },
@@ -30126,7 +30182,8 @@
         "a shutdown journey cannot pass on an unclean exit"
       ],
       "selection": [
-        "files/tests/test_native_acceptance.py"
+        "files/tests/test_native_acceptance.py",
+        "files/tests/test_close_during_work.py"
       ],
       "journeys": [
         "control.forced-landing-sees-the-crash",
@@ -30154,6 +30211,14 @@
           {
             "kind": "control",
             "scenario": "control.act-crash-seen-with-the-root-released"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_close_during_work.py::test_with_the_apps_stops_bypassed_the_observer_finds_the_ffmpeg_left_behind"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_close_during_work.py::test_the_observer_finds_an_owned_process_that_outlived_its_detaching_parent_and_ends_it"
           }
         ]
       },

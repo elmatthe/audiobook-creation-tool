@@ -157,6 +157,42 @@ def test_when_no_imported_file_can_be_read_the_reserved_run_is_released(make_pan
     assert (root / "Broken One.m4b").read_bytes() == b"not an mp4 container at all"
 
 
+# --------------------------------------------------------------------------- declined confirmation (ACT.METADATA.DECLINED)
+
+
+def test_declining_remove_series_numbering_starts_nothing_reserves_nothing_and_writes_nothing(make_panel, container, tmp_path,
+                                                                                             output_base, monkeypatch):
+    """ACT.METADATA.DECLINED (v0.9.0 D-90-1 E4): the journey ``metadata.confirmation-declined`` answered No in the real
+    Remove Series Numbering question. Here the panel's own button asks through its confirmation seam, the answer is No, and
+    nothing follows: the run stays idle, no run folder is reserved, no worker starts and no file anywhere changes."""
+    root = library(container, tmp_path / "Library")
+    sources = sorted(path for path in root.rglob("*") if path.is_file())
+    before = {path: sha(path) for path in sources}
+    asked: list[str] = []
+    panel = make_panel(confirm=lambda title, message: asked.append(title) or False)
+    import_folder(panel, root)
+    assert len(panel.workspace.books) == 3 and asked == [], "the import itself asked nothing"
+    reservations: list = []
+    real_reserve = output_paths.reserve_run_directory
+
+    def counting_reserve(*args, **kwargs):
+        reservations.append(args)
+        return real_reserve(*args, **kwargs)
+
+    monkeypatch.setattr(output_paths, "reserve_run_directory", counting_reserve)
+    assert not panel.btn_remove_numbering.instate(["disabled"]), "the button a person presses is live"
+
+    panel.btn_remove_numbering.invoke()
+    settle(panel)
+
+    assert asked == ["Remove series numbering?"], asked
+    assert panel.is_running is False and panel.jobs.state is JobState.IDLE
+    assert reservations == [] and runs_under(output_base) == [], "no run folder was reserved"
+    assert workers(panel) == [] and panel.last_plan is None, "no run was prepared or started"
+    assert not output_base.exists() or not any(output_base.rglob("*")), "nothing was written under the output folder"
+    assert {path: sha(path) for path in sorted(path for path in root.rglob("*") if path.is_file())} == before
+
+
 # --------------------------------------------------------------------------- activity log (ACT.METADATA.ACTIVITY-LOG)
 
 

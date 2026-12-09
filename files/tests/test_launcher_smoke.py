@@ -249,6 +249,115 @@ def test_panel_state_survives_switching_away_and_back(
     assert app.current_key == "m4b_metadata"
 
 
+#: Three chapters of two seconds each: what the run that keeps going behind another tool must still publish.
+_SWITCH_BOOK_META = (";FFMETADATA1\ntitle=Switch Book\nartist=Switch Author\n"
+                     "\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=2000\ntitle=First Part\n"
+                     "\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=2000\nEND=4000\ntitle=Second Part\n"
+                     "\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=4000\nEND=6000\ntitle=Third Part\n")
+
+
+def _switch_book(folder) -> "Path":
+    import subprocess
+
+    from shared import ffmpeg_utils
+
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "meta.txt").write_text(_SWITCH_BOOK_META, encoding="utf-8")
+    book = folder / "Switch Book.m4b"
+    done = subprocess.run([ffmpeg_utils.ffmpeg_cmd(), "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i",
+                           "sine=frequency=440:sample_rate=44100:duration=6", "-i", str(folder / "meta.txt"),
+                           "-map", "0:a", "-map_metadata", "1", "-map_chapters", "1", "-c:a", "aac", "-b:a", "64k", str(book)],
+                          capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr[-800:]
+    return book
+
+
+def test_a_converter_run_keeps_going_while_another_tool_is_shown_and_publishes_every_chapter(
+        fresh_root, fake_settings, error_recorder, monkeypatch, tmp_path):
+    """ACT.LAUNCHER.SWITCH-DURING-WORK (v0.9.0 D-90-1 E5; the journey ``launcher.switch-tools-during-work``): a real
+    Converter split, started from the real shell's own panel, is held after its first chapter while the shell switches to
+    Cover Image and back; released, the same run reaches SUCCEEDED and publishes all three chapters as real MP3s. Only the
+    file chooser, the output folder and the folder reveal are seams; the run, FFmpeg and publication are production's."""
+    import subprocess
+    import threading
+    import time
+    from pathlib import Path
+
+    import launcher
+    from m4b import m4b_execution
+    from m4b.converter import m4b_converter
+    from m4b.converter.m4b_plan import ConversionMode
+    from shared import ffmpeg_utils, output_paths
+    from shared.job_control import JobState
+
+    if not ffmpeg_utils.have_ffmpeg():
+        pytest.skip("requires a real ffmpeg/ffprobe pair")
+    book = _switch_book(tmp_path / "in")
+    base = tmp_path / "Outputs"
+    monkeypatch.setattr(output_paths, "resolve_output_base", lambda effective=None: base)
+    monkeypatch.setattr(m4b_converter.sp, "reveal_in_file_manager", lambda target: None)
+    real_convert = m4b_execution.convert_segment
+    calls: list[int] = []
+    holding, go = threading.Event(), threading.Event()
+
+    def held_before_the_second_chapter(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 2:
+            holding.set()
+            go.wait(60)
+        return real_convert(*args, **kwargs)
+
+    monkeypatch.setattr(m4b_execution, "convert_segment", held_before_the_second_chapter)
+
+    app = launcher.LauncherApp(fresh_root)
+    app.select_tool("m4b_converter")
+    fresh_root.update()
+    container = app.containers["m4b_converter"]
+    panel = container.winfo_children()[0]
+    panel.importer._choose_files = lambda: (str(book),)
+    panel.importer.add_files()
+
+    def pump_until(predicate, seconds, message):
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            panel._pump.tick()
+            fresh_root.update()
+            if predicate():
+                return
+            time.sleep(0.01)
+        assert predicate(), message
+
+    try:
+        pump_until(lambda: panel.importer.list.listbox.size() == 1, 30, "the book was never listed")
+        panel.var_mode.set(ConversionMode.SPLIT.value)
+        panel.btn_convert.invoke()
+        pump_until(holding.is_set, 60, "the run never reached its second chapter")
+        assert panel.jobs.state is JobState.RUNNING
+
+        app.select_tool("cover")
+        fresh_root.update()
+        # The suite's root is never drawn, so "shown" is what the shell itself does to show a tool: pack its container.
+        assert app.current_key == "cover" and app.containers["cover"].winfo_manager() == "pack"
+        assert container.winfo_manager() == "", "the Converter is really hidden"
+        assert panel.jobs.state is JobState.RUNNING, "the run is still its own while another tool is shown"
+        app.select_tool("m4b_converter")
+        fresh_root.update()
+        assert app.containers["m4b_converter"] is container and container.winfo_children()[0] is panel
+    finally:
+        go.set()
+    pump_until(lambda: panel.jobs.state in (JobState.SUCCEEDED, JobState.FAILED, JobState.CANCELLED,
+                                            JobState.COMPLETED_WITH_FAILURES), 120, "the run never ended")
+    assert panel.jobs.state is JobState.SUCCEEDED, panel.jobs.state
+    assert error_recorder == []
+    outputs = sorted(path for path in base.rglob("*.mp3") if ".work" not in path.parts)
+    assert [path.name for path in outputs] == ["01 - First Part.mp3", "02 - Second Part.mp3", "03 - Third Part.mp3"]
+    for path in outputs:
+        done = subprocess.run([ffmpeg_utils.ffprobe_cmd(), "-v", "error", "-show_entries", "format=duration", "-of",
+                               "default=noprint_wrappers=1:nokey=1", str(path)], capture_output=True, text=True, timeout=60)
+        assert abs(float(done.stdout.strip() or 0) - 2.0) < 0.15, (path.name, done.stdout)
+    assert len(calls) == 3 and Path(book).is_file()
+
+
 # ---------------------------------------------------------------------------
 # Saved selection and safe fallback
 # ---------------------------------------------------------------------------

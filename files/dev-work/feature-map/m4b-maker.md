@@ -232,7 +232,7 @@ Source: the panel is `scripts/m4b/maker/m4b_maker.py` (`M4BMakerUI`), a thin Tk 
 
 - Closing the window always reaches the panel's close: it asks the run to cancel, closes the importer, stops the event pump and closes every component; closing twice is harmless. A closed panel stops following appearance changes.
 - Closing the application while a Maker build encodes should end with exit status 0, no window, no leftover owned process and no Tcl crash, and no partial M4B under a final name.
-- The cancel that closing asks for now also reaches a running FFmpeg step (ACT72-023, fixed in v0.7.2 Phase 6C); whether the worker stops it before the interpreter ends is not measured, so the launcher's end-of-process sweep of the FFmpeg it started remains the guarantee. Staging under `.work` can be left behind and the shutdown journey accepts that (new gap, Phase 6; read from code, not measured).
+- The cancel that closing asks for now also reaches a running FFmpeg step (ACT72-023, fixed in v0.7.2 Phase 6C). Which of the two stops (that cancel, or the launcher's end-of-process sweep of the FFmpeg it started) ends a given encode is not told apart; together they leave none. Measured in v0.9.0 D-90-1 on Windows: a close three seconds into the final encode ended with exit status 0 in under 0.1 s, no FFmpeg left, nothing published and nothing left under `.work`. With both stops taken away the encode keeps running after the application has gone, so they are what ends it. Staging under `.work` can still be left behind on other routes, and the shutdown journey accepts that (Phase 6 gap; read from code).
 
 ### Intentional differences from other tools
 

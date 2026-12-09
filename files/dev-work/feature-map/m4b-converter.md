@@ -245,6 +245,7 @@ Source: the panel is `scripts/m4b/converter/m4b_converter.py` (`M4BConverterUI`)
 
 - Closing the window during a run (including a paused run or a retry) behaves like Cancel: the running FFmpeg is stopped and reaped, the worker is waited on for up to 5 seconds, and the importer, job controls and scheduling are shut down.
 - The application exits cleanly with no window and no FFmpeg of its own left running. The launcher-wide backstop is `ACT.SHARED.CLOSE-DURING-WORK`.
+- A split chapter's encoder reads its audio from the application through a pipe, so it reaches the end of its input and ends when the application does, even without either stop (measured in v0.9.0 D-90-1). Its partial chapter is never published.
 
 ### Long books and many chapters
 

@@ -26,6 +26,7 @@ import io
 import os
 import queue
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -538,26 +539,36 @@ class FakeService:
     every file is inside synthesis.
     """
 
-    def __init__(self, barrier=None, fail_word=None, after_barrier=None):
+    def __init__(self, barrier=None, fail_word=None, after_barrier=None, delay=0.0):
         self.barrier = barrier
         self.fail_word = fail_word
         self.after_barrier = after_barrier
+        #: v0.9.0 D-90-1: how long each request takes, as a real one does, so that requests are really in flight.
+        self.delay = delay
         self.lock = threading.Lock()
         self.seen: set[str] = set()
         self.requests: list[tuple[str, str]] = []
+        self.in_flight = 0
 
     def _request(self, key: str, text: str, path) -> None:
         with self.lock:
             self.requests.append((key, text))
             first = key not in self.seen
             self.seen.add(key)
-        if first and self.barrier is not None:
-            self.barrier.wait(WAIT)
-            if self.after_barrier is not None:
-                self.after_barrier()
-        if self.fail_word and self.fail_word in text:
-            raise ValueError("simulated request failure")  # a local error: never retried, never slept on
-        Path(path).write_bytes(_clip())
+            self.in_flight += 1
+        try:
+            if first and self.barrier is not None:
+                self.barrier.wait(WAIT)
+                if self.after_barrier is not None:
+                    self.after_barrier()
+            if self.delay:
+                time.sleep(self.delay)
+            if self.fail_word and self.fail_word in text:
+                raise ValueError("simulated request failure")  # a local error: never retried, never slept on
+            Path(path).write_bytes(_clip())
+        finally:
+            with self.lock:
+                self.in_flight -= 1
 
     def edgespeak(self, sentence, speaker, filename):
         self._request(os.path.dirname(os.path.abspath(filename)), sentence, filename)
@@ -1352,6 +1363,165 @@ def test_cancelling_a_real_concurrent_run_leaves_no_output(make_panel, output_ba
     assert result is not None and result.cancelled
     assert result.succeeded_count == 0
     assert not any(item["destination"].exists() for item in params["items"])
+
+
+# --------------------------------------------------------------------------- #
+# v0.9.0 D-90-1: Cancel and Pause pressed on the run's own controls while the run works on a real thread (E2, E3)
+# --------------------------------------------------------------------------- #
+
+#: The journeys' own bounds: a Cancel settles within 5 s; afterwards nothing is asked of the service for 1.5 s.
+CANCEL_BOUND_S = 5.0
+QUIET_AFTER_CANCEL_S = 1.5
+QUIET_WHILE_PAUSED_S = 1.0
+
+
+def long_book(folder: Path, name: str, word: str, sentences: int) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / name
+    path.write_text(" ".join(f"{word} reads line {index}." for index in range(1, sentences + 1)) + "\n", encoding="utf-8")
+    return path
+
+
+def start_on_a_real_thread(panel) -> tuple[dict, threading.Thread]:
+    """Start exactly as Start does (preparation adopted by the pump), then run the run's own body on a real thread, so the
+    main thread is free to press the run's controls while it works."""
+    captured = accept(panel)
+    assert "target" in captured, "the panel declined to start the run"
+    worker = threading.Thread(target=captured["target"], args=(captured["params"],), name="d901-tts-run", daemon=True)
+    worker.start()
+    return captured["params"], worker
+
+
+def pump_until(panel, predicate, seconds: float, message: str) -> float:
+    """Tick the panel's pump until *predicate* holds; returns the monotonic time it first held."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        panel._pump.tick()
+        if predicate():
+            return time.monotonic()
+        time.sleep(0.01)
+    panel._pump.tick()
+    assert predicate(), message
+    return time.monotonic()
+
+
+def press(panel, action) -> None:
+    """The run's own control, as a click invokes it: it must be enabled, and its command is the panel's."""
+    from shared.job_control import JobAction
+
+    button = panel.jobs.controls.buttons[getattr(JobAction, action)]
+    assert not button.instate(["disabled"]), f"{action} is not offered at this moment"
+    button.invoke()
+
+
+def settle_worker(panel, worker: threading.Thread) -> None:
+    """Whatever an assertion did, the run's thread does not outlive the test."""
+    if worker.is_alive():
+        controller = panel._controller
+        if controller is not None and not controller.is_terminal:
+            controller.request_cancel()
+        deadline = time.monotonic() + WAIT
+        while worker.is_alive() and time.monotonic() < deadline:
+            panel._pump.tick()
+            worker.join(0.05)
+    panel._pump.tick()
+    assert not worker.is_alive(), "the run's thread did not end"
+
+
+def mp3_facts(path: Path) -> tuple[str, float]:
+    from shared import ffmpeg_utils
+
+    done = subprocess.run([ffmpeg_utils.ffprobe_cmd(), "-v", "error", "-select_streams", "a:0", "-show_entries",
+                           "stream=codec_name:format=duration", "-of", "default=noprint_wrappers=1", str(path)],
+                          capture_output=True, text=True, timeout=60)
+    facts = dict(line.split("=", 1) for line in done.stdout.splitlines() if "=" in line)
+    return facts.get("codec_name", ""), float(facts.get("duration") or 0.0)
+
+
+@needs_ffmpeg
+def test_cancel_pressed_with_requests_in_flight_settles_in_time_asks_nothing_more_and_publishes_nothing(
+        make_panel, output_base, tmp_path, monkeypatch):
+    """ACT.TTS.CANCEL.NATIVE (v0.9.0 D-90-1 E2; the journey ``tts.cancel-during-narration``): two direct Edge files, two
+    workers, each request taking 0.3 s. Cancel is pressed on the run's own control while two requests are in flight. The
+    run must be acknowledged CANCELLED within 5 s of the press, the service must hear nothing more for 1.5 s afterwards,
+    and no output is published. Only the network request is replaced; runner, engine, assembly and publication are real."""
+    from shared.job_control import JobState
+
+    machine(monkeypatch, cpus=8)
+    service = FakeService(delay=0.3).install(monkeypatch)
+    chosen = tuple(long_book(tmp_path / "Loose", f"{word}.txt", word, 40) for word in ("Alpha", "Bravo"))
+    panel = real_panel(make_panel, direct=chosen)
+    panel.workers_var.set("2")
+    params, worker = start_on_a_real_thread(panel)
+    try:
+        pump_until(panel, lambda: service.in_flight >= 2, WAIT, "two requests were never in flight together")
+        assert panel.jobs.state is JobState.RUNNING
+        asked_before = len(service.requests)
+
+        pressed = time.monotonic()
+        press(panel, "CANCEL")
+        settled = pump_until(panel, lambda: panel.jobs.state is JobState.CANCELLED, CANCEL_BOUND_S + 5.0,
+                             "the run never reached CANCELLED")
+        assert settled - pressed <= CANCEL_BOUND_S, f"CANCELLED {settled - pressed:.2f} s after the press"
+        assert panel._result is not None and panel._result.cancelled and panel._result.succeeded_count == 0
+
+        asked = len(service.requests)
+        quiet_until = time.monotonic() + QUIET_AFTER_CANCEL_S
+        while time.monotonic() < quiet_until:
+            panel._pump.tick()
+            time.sleep(0.02)
+        assert len(service.requests) == asked, f"{len(service.requests) - asked} request(s) after CANCELLED"
+        assert asked < 80, f"the run asked for {asked} of 80 sentences: it did not stop early ({asked_before} at the press)"
+    finally:
+        settle_worker(panel, worker)
+    assert not any(item["destination"].exists() for item in params["items"])
+    assert not [path for path in output_base.rglob("*.mp3") if ".work" not in path.parts], "nothing was published"
+
+
+@needs_ffmpeg
+def test_pause_pressed_mid_file_stops_at_the_file_boundary_and_resume_publishes_both(make_panel, output_base, tmp_path,
+                                                                                    monkeypatch):
+    """ACT.TTS.PAUSE.NATIVE (v0.9.0 D-90-1 E3; the journey ``tts.pause-at-file-boundary``): one worker, two direct files.
+    Pause is pressed on the run's own control while the first file is being narrated. That file finishes and is published,
+    the run reaches PAUSED, and the queued file asks nothing of the service while paused. Resume completes the queue and both
+    outputs are real MP3s."""
+    from shared.job_control import JobState
+
+    service = FakeService(delay=0.05).install(monkeypatch)
+    first = long_book(tmp_path / "Loose", "First.txt", "Alpha", 12)
+    second = long_book(tmp_path / "Loose", "Second.txt", "Bravo", 6)
+    panel = real_panel(make_panel, direct=(first, second))
+    panel.workers_var.set("1")
+    params, worker = start_on_a_real_thread(panel)
+    try:
+        pump_until(panel, lambda: len(service.requests) >= 1, WAIT, "the first file never started")
+        assert all(text.startswith("Alpha") for _key, text in service.requests), "the queued file started first"
+        press(panel, "PAUSE")
+        pump_until(panel, lambda: panel.jobs.state is JobState.PAUSED, WAIT, "the run never reached PAUSED")
+
+        by_source = {item["source"].name: item["destination"] for item in params["items"]}
+        assert by_source["First.txt"].is_file(), "the active file finished and was published"
+        assert not by_source["Second.txt"].exists(), "the queued file was not started"
+        texts = [text for _key, text in service.requests]
+        assert len([text for text in texts if text.startswith("Alpha")]) == 12, "the active file was narrated whole"
+        assert not [text for text in texts if text.startswith("Bravo")], "the queued file asked nothing"
+        asked = len(service.requests)
+        quiet_until = time.monotonic() + QUIET_WHILE_PAUSED_S
+        while time.monotonic() < quiet_until:
+            panel._pump.tick()
+            time.sleep(0.02)
+        assert len(service.requests) == asked and panel.jobs.state is JobState.PAUSED, "nothing was asked while paused"
+
+        press(panel, "RESUME")
+        pump_until(panel, lambda: panel.jobs.state is JobState.SUCCEEDED, WAIT, "the resumed run never succeeded")
+    finally:
+        settle_worker(panel, worker)
+    assert panel._result is not None and panel._result.succeeded_count == 2 and not panel._result.cancelled
+    bravo = [text for _key, text in service.requests if text.startswith("Bravo")]
+    assert len(bravo) == 6 and len(set(bravo)) == 6, bravo  # each sentence once (speech preparation spells the numbers)
+    for destination in by_source.values():
+        codec, seconds = mp3_facts(destination)
+        assert codec == "mp3" and seconds > 0.5, (destination.name, codec, seconds)
 
 
 @needs_ffmpeg
