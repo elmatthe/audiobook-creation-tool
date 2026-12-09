@@ -28,7 +28,9 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
   - **Owner decisions/prerequisites (assessed, not decided):** D-90-6 (the e12e run is gone from every permitted place;
     retire the test, keep failing, or an exact rule); num2words before the next Windows full gate (an exact win32 rule
     mirroring darwin's, recommended; or a pinned dev dependency with consented sync; or retire the comparison);
-    SIGTERM/SIGHUP as a P04-E obligation; owner-local doc links (quick gate below).
+    SIGTERM/SIGHUP as a P04-E obligation; owner-local doc links: quick `2026-12-09_072934_quick_8a28` on `65346a9`
+    **FAIL on `doc-links` only** (links to the owner-deleted `ACT-v0.8.2-Phase9A-Review.md` and
+    `ACT-v0.8.2-Application-Closeout.md`, both in the committed tree); every other check PASS, `deps` included.
   - **Next action:** STOP for review (plan §16.58).
 - **v0.9.0 D-90-1-R3 (native macOS regression and verification lifecycle closeout) DONE — 2026-12-09, Claude Code on
   HOME-MacOS, branch `0.9.0`. Reviewed: QUALIFIED PASS (recorded by D-90-1-R4, above); nothing retired.** Accepted

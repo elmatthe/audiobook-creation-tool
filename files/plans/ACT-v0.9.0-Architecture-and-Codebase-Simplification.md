@@ -4283,7 +4283,7 @@ raised by the owner-local deleted v0.8.0 macOS plan. Collection **15,992** on Wi
 | `2026-12-09_072433_qualification_6874` | `3254ec4` | **PASS**: 5/5 nodes, 9 checks, 30 records; the owner's tree unchanged |
 | Changed plan against `c160d17` | `3254ec4` | COMPLETE: 10 selectors, `doc-links`, 0 withheld, 0 gaps; 1 obligation (owner-local) |
 | Collection; `inventory.py check` | `3254ec4` | 15,992; 0 problems, 270 features |
-| Quick gate | the documents commit | in the completion report (a run on a commit can only be named after it exists) |
+| `2026-12-09_072934_quick_8a28` | `65346a9` (the documents commit) | **FAIL on `doc-links` only**: links from `Briefing.md` and `Changelog.md` to the owner-deleted `ACT-v0.8.2-Phase9A-Review.md` and `ACT-v0.8.2-Application-Closeout.md` (both in the committed tree; the same pair as R2's `b9e7`); every other check PASS, `deps` included |
 
 `4776` is the same selection as `3c29`, rerun after its environmental cause was identified; it does not erase `3c29`. **Not
 run:** the full gate; the journeys; the `shared` regression component; macOS anything; real Edge synthesis; installation,
