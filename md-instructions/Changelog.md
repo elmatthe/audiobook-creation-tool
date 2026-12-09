@@ -31,6 +31,19 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**D-90-1-R2 Windows verification and an Edge Cancel correction (2026-12-08).** Decisions: 2026-12-08 "v0.9.0 D-90-1-R2".
+
+**Fixed**
+- Cancel during Edge narration: a Cancel clicked just as a sentence was about to be sent could still let that one
+  request reach the voice service (it was abandoned a quarter of a second later and nothing was saved). Now no request
+  is started once Cancel has been accepted, in both Edge routes and on retries.
+
+**Developers**
+- New tests prove two things only the Converter's native journeys checked before: a typed MP3 quality really changes
+  the encoded file, and Cancel during a late chapter finishes within 5 seconds.
+- A verification wording correction and a gate fix: the close-during-work check keeps its diagnostic records when it
+  times out.
+
 **P04-A package skeleton and process-entry contract (2026-12-08).** Decisions: 2026-12-08 "v0.9.0 P04-A". The app still
 starts and runs exactly as before, from the same launchers.
 

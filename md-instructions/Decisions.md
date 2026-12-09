@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-08 — v0.9.0 D-90-1-R2: D-90-1-R1 accepted as additive macOS coverage (P04 16.7%, overall 40%, nothing retired); an Edge request is admitted only inside the run's counted start (`edge_requests.admitted` on `JobController.starting`), so none is admitted after Cancel is accepted (the latch); an assertion only a journey made is held in pytest on that journey's own fixtures with its own criterion, plus a discriminating one where that criterion cannot discriminate; heavyweight runs are described as deliberate agent runs, the admission unchanged.
 - 2026-12-08 — v0.9.0 D-90-1-R1: P04-A accepted (P04 16.7%, overall 40%); D-90-1 Option A in principle, every removal still needs reviewed authorization; the heavy close-during-work nodes run only through their gate scenarios, whose effects `verify.py` alone grants; macOS process ownership in that proof is an environment token plus pid and kernel start time, never a name or a process group; macOS-only nodes are routed by feature `selection`, not by Windows-applicable `verification`.
 - 2026-12-08 — v0.9.0 P04-A: PRE-P04-WIN accepted; the Windows `posix-venv-interpreter-links` ceiling 56 to 58; `src/act` is the package (docstring-only initializers, no version constant) and every process entry begins with one standard-library prologue that finds `src/` from its own file; `python -m act` refuses (exit 2) until P04-B/P04-C; the gate and the guards read `scripts/` and `src/act` until P04-F; `src` protected from cleanup; D-90-1 before P04-B.
 - 2026-12-08 — v0.9.0 PRE-P04-WIN: PRE-P04-R1 accepted (QUALIFIED PASS; P03 100%, P04 0%, overall 40%); a native Windows run that exceeds a skip ceiling is recorded as FAIL and the ceiling is proposed for review, never raised in a verification-only checkpoint; the macOS stand-in runner orphan is deferred to D-90-1
@@ -153,6 +154,25 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-08 — v0.9.0 D-90-1-R2: an Edge request is admitted only inside the run's counted start; "after the click" is the latch; journey-only Converter assertions held in pytest on the journeys' own books
+
+**Decision (the planner's acceptance, as given in the D-90-1-R2 assignment; implementation by Claude Code).** (1)
+D-90-1-R1 is QUALIFIED PASS as additive native macOS coverage; P04-A accepted; P03 100%, P04 16.7%, overall 40%; no
+specific retirement is authorized. (2) Every Edge request, on both routes, first attempt or retry, creates its client
+inside `tts.edge_requests.admitted`, which with a run controller's check is that controller's counted start
+(`JobController.starting`, the boundary FFmpeg's spawns already use): a Cancel that has arrived refuses it, one arriving
+during it latches when it ends. The body is the client's creation only, no I/O and no wait, so no lock is held across
+the network and the Tk thread's Cancel waits only for creations already under way; a look and a latch with nothing
+ordering them let a click land between them (D-90-1-R1). (3) "No further request after the click" is decided at the
+latch: no request is admitted after Cancel is accepted; a request already being admitted when the click arrives is
+admitted first and then abandoned like any request in flight; nothing already sent is taken back. The registered
+contract text stays; the feature map states the boundary, for review. (4) An assertion only a journey made is held in
+pytest on that journey's own fixtures (the gate's media builders) with the journey's own criterion, plus a comparison
+that discriminates where the criterion cannot: the Converter's 160 kbit/s is met by the default on its book, so a typed
+quality is held to at most 0.80 of the default's bit rate on the same audio. (5) The heavyweight plans' activation and
+`routine_effects` say what GATE.md says (a deliberate agent run; the two sessions the gate grants); the admission itself
+is unchanged. Plan §16.53.
 
 ## 2026-12-08 — v0.9.0 D-90-1-R1: P04-A accepted; D-90-1 retirement stays selective and authorized one removal at a time; heavy close tests get a gate scenario, not a driver
 

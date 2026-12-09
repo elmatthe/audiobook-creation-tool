@@ -6,8 +6,37 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 D-90-1-R2 (Windows verification and the Edge Cancel/request-admission correction) DONE — 2026-12-08, Claude
+  Code on HOME-PC, branch `0.9.0`. STOP: awaits independent review; nothing retired; P04-B/C not authorized.** Accepted
+  (recorded from the assignment): **D-90-1-R1 QUALIFIED PASS as additive native macOS coverage**; **P04-A accepted**; P03
+  100%, **P04 16.7%**, overall 40%; no specific retirement authorized. Start `e637590`; commits `b91a81c`, `2dce26b`,
+  `c76b61c` plus a documents commit. Plan §16.53 (outcome, matrix, run table), §16.54 (next).
+  - **Windows baseline (R1, unedited):** focused `2026-12-08_221318_focused_c197` **PASS** (595 passed, the macOS
+    observer node skipped under its rule); the eight macOS ids skip under `native-macos-close-during-work` exactly (gate
+    judge, controls refused); `close-during-work` `2026-12-08_221103_qualification_6022` **FAIL**, kept: all five nodes
+    PASS, the owner's default output tree grew by two files the owner's own v0.8.2 conversion wrote during the run.
+  - **Edge race corrected (`b91a81c`, cross-platform):** every Edge request on both routes creates its client inside the
+    run's counted start (`edge_requests.admitted` on `JobController.starting`): a Cancel that has arrived refuses it; one
+    arriving during it latches afterwards. No request is admitted after the latch; one already being admitted reaches the
+    service and is abandoned at its next look. Deterministic reproduction: 5 cases red on `e637590`, green now; two
+    mutants caught; 22 Edge-path modules 1,527 passed.
+  - **Converter (`2dce26b`):** `test_m4b_converter_journey_equivalents.py` on the journeys' own books. Typed quality 5
+    51,956 bit/s vs default 78,524: the journey's 160 kbit/s criterion does not discriminate on its book; the test adds
+    typed ≤ 0.80 × default. Late-chapter Cancel: CANCELLED ≤ 0.11 s from the click (budget 5 s), production (seeking)
+    and continuous routes. Each with controls that fail.
+  - **Runner and wording (`c76b61c`):** arms' records kept on a timed-out session; activation and `routine_effects`
+    wording follow GATE.md (no admission change).
+  - **Verification (on `c76b61c`):** focused `2026-12-08_225528_focused_d7dc` **FAIL on `skips` only** (3,335 passed,
+    **0 failed**; the one unexpected skip is the pre-existing D-90-6 `e12e` case); quick `2026-12-08_231948_quick_b9e7`
+    FAIL on doc-links only (owner-deleted plans); collection 15,989; inventory 0 problems (270); `close-during-work`
+    `2026-12-08_232207_qualification_b241` **FAIL** on the owner's concurrent output only (5/5 nodes PASS, 30 evidence
+    files kept); lease held `..._270e` BLOCKED; no grant BLOCKED. **A clean `close-during-work` verdict is owed** once the
+    owner's conversion is idle. Full gate, journeys and the owed `tts`/`shared` regressions NOT RUN.
+  - **Owed on HOME-MacOS:** focused run of the Edge and new Converter modules on `b91a81c`/`2dce26b`; the
+    synthetic-runner orphan's narrow remediation (plan §16.53 D).
+  - **Next action:** STOP for review (plan §16.54).
 - **v0.9.0 D-90-1-R1 (native macOS replacement verification and equivalence closure) DONE — 2026-12-08, Claude Code on
-  HOME-MacOS, branch `0.9.0`. STOP: awaits independent review; nothing retired; P04-B/C not authorized.** Accepted
+  HOME-MacOS, branch `0.9.0`. Reviewed: QUALIFIED PASS as additive native macOS coverage (recorded by D-90-1-R2); nothing retired.** Accepted
   (recorded from the assignment): **P04-A QUALIFIED PASS / ACCEPTED**; P03 100%, **P04 16.7%**, overall 40%; D-90-1
   Option A approved in principle, not unrestricted retirement; D-90-1 E1–E5 QUALIFIED PASS as additive Windows coverage.
   Start `0d58fcc`; commits `fa5f7f8`, `3200183` plus a documents commit; nothing under `scripts/` or `src/` changed.
@@ -28,7 +57,7 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
     (`2026-12-08_212632_qualification_227d`, the held-lease verdict, fixed in `3200183`). Full gate and journeys NOT RUN.
   - **Windows owes (HOME-PC):** the `close-during-work` scenario and a focused run of the changed modules (plan §16.51);
     the new Windows skip rule `native-macos-close-during-work` is unobserved there.
-  - **Next action:** STOP for review (plan §16.52).
+  - **Next action then:** STOP for review (plan §16.52).
 - **v0.9.0 D-90-1 (replacement coverage before retirement) DONE — 2026-12-08, Claude Code on HOME-PC, branch `0.9.0`.
   Reviewed: QUALIFIED PASS as additive Windows coverage (recorded by D-90-1-R1, above); no retirement approved.** The owner approved the
   D-90-1 coverage review and assigned E1–E5; every journey, adapter, runner, qualification scenario, scaling file and

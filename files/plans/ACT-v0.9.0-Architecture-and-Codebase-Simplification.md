@@ -3732,4 +3732,211 @@ previews remain a separate pre-merge deliverable; none generated or published.
 ### 16.52 Next action — STOP for review
 
 STOP for the planning/review agent's independent review of D-90-1-R1; no retirement is authorized and P04-B/C are not
+authorized. Not self-accepted. Accepted progress: P03 100%, P04 16.7%, overall 40%. (Reviewed since: 16.53.)
+
+### 16.53 D-90-1-R2 outcome — Windows verification and the Edge Cancel/request-admission correction (DONE 2026-12-08, HOME-PC, Claude Code)
+
+**Accepted (recorded from the D-90-1-R2 assignment, the planner's independent review).** **D-90-1-R1 QUALIFIED PASS as
+additive native macOS replacement coverage**; **P04-A accepted**; accepted progress P03 **100%**, P04 **16.7%** (P04-A of
+A–F), overall **40%**. No specific retirement is authorized: no journey, adapter, qualification scenario or verification
+infrastructure was removed here.
+
+**Assignment.** Verify R1 natively on Windows; correct the Edge Cancel/request-admission race (16.51); close the
+Converter's two missing assertions (16.49); check the close-during-work runner's lifecycle and correct stale admission
+wording; reconcile the retirement matrix. P04-B/C not begun. Start `e637590`; commits `b91a81c` (the Edge correction and
+its regression tests), `2dce26b` (the Converter's two assertions), `c76b61c` (wording; the runner keeps its arms'
+records on a timeout) plus a documents commit. Interpreter `env\.venv\Scripts\python.exe` (CPython 3.12.15, Tk 8.6.15,
+pytest 9.1.1); FFmpeg and FFprobe 9.0.1 (the proved pair of `files/runtime-data/ffmpeg-state.json`). Nothing installed,
+downloaded or rebuilt. **Cross-platform production change:** `scripts/tts/edge_requests.py`,
+`scripts/tts/epub2tts_edge/epub2tts_edge.py`, `scripts/tts/batch_convert.py`: native macOS verification owed (below).
+
+**A. Windows baseline at `e637590`, before any edit.**
+- `close-during-work` through the gate, its first Windows run on this path: `2026-12-08_221103_qualification_6022`
+  **FAIL**, kept. All five node checks PASS (converter-plain 6.6 s, converter-forced 4.0 s, maker-plain 7.3 s,
+  maker-forced 7.3 s, the stops-bypassed control 10.4 s), the session check PASS (exit 0, exactly the policy's five
+  nodes), process ownership and cleanup PASS, this checkout's settings and logs unchanged, no file-manager window. The
+  one failing check: "containment: the owner's default output tree is unchanged" (3,328 files before, 3,330 after).
+  Cause (environment, category D): the owner's released v0.8.2 copy, outside this checkout, was narrating an Edge
+  audiobook into `Downloads\Audiobook-Creation-Tool-Outputs`; two of its chunk files were created at 22:11:06 and
+  22:11:40, inside the 39 s run (names and times read; nothing opened or touched; the owner's process left alone).
+- Focused `2026-12-08_221318_focused_c197` over the nine modules (the two close modules narrowed to their routine
+  nodes, since a routine plan withholds the heavy ones): **PASS**, 595 passed, 0 failed, 1 skipped (the macOS observer
+  node under `native-macos-close-during-work`), 513 s. The strengthened E2 and its request-while-cancelling control,
+  E3, E4 and its dropped-edit control, and E5 (the shell's rail control on a mapped window, progress and a chapter
+  published while hidden) pass on Windows.
+- The Windows rule `native-macos-close-during-work`, first observed: `test_macos_close_during_work.py` run directly on
+  Windows, 8 skipped, judged by the gate's own `skip_policy_problems` against the win32 policy: 0 problems, tally 8. An
+  unnamed id, an altered reason and a ninth event are each refused.
+
+**B. The Edge Cancel/request-admission race (16.51) — corrected.**
+- *Words.* A request is **admitted** when its client is created (`edge_tts.Communicate(...)`: validation and text
+  splitting, no I/O). It reaches the **network** later, when `run_request`'s own event loop runs `communicate.save`
+  (name lookup, connect, WebSocket). A Cancel **arrives** when `JobController.request_cancel` records it
+  (`cancel_pending`) and is **accepted** when the run's latch is set (`cancel_check`).
+- *Root cause.* `run_edgespeak` looked at the latch, then created the client, with nothing ordering the two against the
+  latch; a Cancel accepted in between let that request be admitted after it, and the request was abandoned at its next
+  look (0.25 s). The folder route's `chunk_to_mp3` created its client with no look of its own. A look also cannot see a
+  Cancel that has arrived and is waiting to latch behind another counted start (an FFmpeg spawn of the same run).
+- *Correction (`b91a81c`).* `tts/edge_requests.admitted(cancel_check)`: with a controller's bound check (every Cancel
+  button hands one over), the client is created inside `JobController.starting()`, the counted start FFmpeg's spawns have
+  used since v0.8.x P5-H-R1. A Cancel that has arrived, latched or waiting, refuses it (`ConversionCancelled`, nothing
+  created, the chunk or clip path removed as for an abandoned request); a Cancel arriving during it latches when it ends.
+  Both routes, every attempt and retry (each goes through it). A bare check keeps its last look. No lock is held across
+  I/O or any wait; counted starts run side by side, so requests are not serialized; the Tk thread's `request_cancel` waits
+  only for client creations already under way (the boundary's existing contract for spawns); no new dependency, no
+  other engine touched.
+- *The linearization boundary.* "No further request after the click" holds at the latch: from the instant the click's
+  Cancel is accepted, no request is admitted. A request whose admission was under way when the click arrived is
+  admitted first, the latch follows it, and that request then reaches the service and is abandoned within the existing
+  bound (next look 0.25 s, stop 1 s). Events the Tk loop dispatched before the button's command, and packets already
+  sent, are not taken back. The contract text is unchanged; the feature map states this boundary.
+- *Deterministic reproduction* (`test_cancel_semantics.py`, real `JobController`, real `run_edgespeak`/`chunk_to_mp3`,
+  `run_request` and `await_unless_cancelled`; only `edge_tts.Communicate` faked). The fake client, inside its own
+  creation, starts the click on another thread (as the Tk thread makes it) and waits, bounded, until the click has
+  arrived; it then records whether the run had accepted it. No sleep decides the order.
+  `test_a_cancel_arriving_while_a_request_is_admitted_is_accepted_after_it_and_no_request_follows[direct-first-request|direct-retry|folder-first-request]`
+  and `test_a_cancel_that_has_arrived_refuses_a_new_request_before_it_has_latched[direct|folder]`. **Red on `e637590`:
+  5 failed** (`files/run-temp` evidence: requests 1, 2 and the folder's 1 created after the latch; with a Cancel waiting
+  to latch, both routes made their request and returned normally). **Green on `b91a81c`: 5 passed.** Negative controls
+  (scratch plugin, no tree edit; no-change control 5 passed): an admission that ends before the client is created, 3
+  failed (the arrived-Cancel cases rightly still pass); a bare look, 5 failed.
+- *Regression (direct, on the correction):* the 22 modules that reach the Edge request paths (`test_cancel_semantics`,
+  `test_edge_direct_concurrency`, `test_tts_worker_concurrency`, `test_edge_failures`, `test_edge_publication`,
+  `test_edge_narration_integrity`, `test_edge_direct_pcm_assembly`, `test_assembly_on_disk`, `test_low_memory`,
+  `test_tts_final_tail`, `test_tts_jobs`, `test_tts_importing`, `test_epub_retirement`, `test_macos_p5h_r1_assembly`,
+  `test_edge_tts_pin`, `test_plan3_boundaries`, `test_application_source_boundary`, `test_edge_cli_m4b_interrupt`,
+  `test_speech_pipeline`, `test_mp3_finalization`, `test_ffmpeg_runtime_trust`, `test_job_control`): **1,527 passed, 0
+  failed, 18 skipped** (`test_macos_p5h_r1_assembly`'s macOS-only cases), 689 s. That includes E2 (two requests in flight
+  together, CANCELLED within 5 s, 1.5 s quiet, nothing published), its control (a request opened while cancelling is
+  still seen), E3's pause and resume, eight workers making no request after the latch, retries and back-offs, the
+  refusing-request bound and the low-memory gate.
+
+**C. The Converter's two assertions (`2dce26b`, `test_m4b_converter_journey_equivalents.py`, additive).** Real panel,
+its real worker, real FFmpeg; the journeys' own books built and validated by the gate's media builders
+(`media_fixtures.FixtureSet`, pinned toolchain).
+- *C1, typed quality (`converter.whole-book-replace-metadata`).* Replace with three typed values, quality 5 typed into
+  the spinbox, one MP3: decoded audio equals the whole source (oracle interval), 15.691 s ± 0.08, the typed tags. Measured
+  (FFprobe, deterministic): **51,956 bit/s at 5, 78,524 bit/s at the default 2**, so the journey's criterion (< 160 kbit/s)
+  holds but cannot tell a typed value from an ignored one on its own mono book: with the typed value ignored the file is
+  78,524 bit/s and still passes it. The test keeps the journey's criterion and adds the one that discriminates: typed at
+  most 0.80 of the default on the same audio (measured 0.66), and a smaller file. Controls: typed value ignored by the
+  command builder (78,524 = 78,524) FAIL; a drifted default (5 = 5) FAIL. FFmpeg's encoder writes 0 in the Xing quality
+  field, so the bit rate is the evidence. The journey itself is unchanged; its weak criterion is recorded (E, below).
+- *C2, late-chapter Cancel at 5 s (`converter.cancel-during-encode`).* The worker on its own thread as in the
+  application; once the interrupted book's first chapter is published and an encoder is working on a later chapter, the
+  run's own Cancel control is invoked on the Tk thread; CANCELLED within **5 s of the click**, every FFmpeg of the run
+  reaped by then, the finished book's two chapters kept and valid (MP3, durations ± 0.06 s), nothing of the interrupted
+  book left (staged or published), sources unchanged. `[production]`: the journey's books on production's route, which
+  is the seeking route (measured: "too little to gain"), the late chapter one of 900 s. `[continuous]`: the route forced as
+  `test_m4b_continuous` forces it; the journey's looped long book is refused by that route ("timestamps not proven: a
+  packet of 2032 samples"), so this case uses `test_m4b_continuous`'s recipe with four 90 s chapters, decoder and encoder
+  both running at the click (on a build the route is not qualified for, the seeking fallback is asserted instead, no
+  skip). Measured: CANCELLED at most **0.11 s** after the click on both routes (10 of 10 module runs; `[continuous]` 20 of
+  20 after the fix below). Controls: a stop delayed 6 s ("CANCELLED 6.05 s after the click") FAIL on both; an ignored
+  Cancel (never CANCELLED) FAIL on both. Found while building it: waiting for "any FFmpeg" let the click land between two
+  chapters on the continuous route (its decoder runs throughout); the readiness now waits for an encoder. The journey's
+  own predicate has that weakness, harmless on the seeking route it actually takes. `test_m4b_continuous.py`'s 10 s test
+  is unchanged.
+
+**D. The close-during-work runner and the admission wording (`c76b61c`).**
+- *Confirmed as built:* routine admission refuses the scenario (`_refuse_under_routine`, `routine_context`); started
+  directly without the gate's grant it is BLOCKED (Windows `outputs/d901r2-control-nogrant`, exit 2; macOS R1's
+  `d901r1-control-nogrant`); `verify.py` grants `native-desktop,real-app-launch` to that stage alone and
+  `routine_effects.admitted` still admits each node only what its own module declares (`test_routine_guard`'s
+  scenario-node test); a desktop lease held by another process is BLOCKED (Windows `270e`; macOS R1's `387b`);
+  a session that times out (the runner's 30-minute bound) or is interrupted is FAIL (the runner's `finish` and the gate's
+  `judge_scenario`, which only ever lowers a verdict; the session check needs exit 0 and exactly the policy's nodes); the
+  runner signals nothing itself: the tests end only their own Job members by identity, and the gate's own Job and cleanup
+  check cover the tree. The owner's running v0.8.2 copy was untouched by every run here.
+- *Corrected:* each arm's `facts.json`, status, stderr and forced record were kept only when the pytest session returned;
+  on a timeout they went with the scratch. Kept now on every path (scratch proof with a simulated `TimeoutExpired`, the
+  desktop faked: the committed runner FAIL with nothing kept; the corrected one FAIL with the arm's records,
+  `outputs/d901r2-timeout-proof-old` and `-new`). No permanent self-test added (AGENTS.md §4).
+- *Wording only, no admission change:* `routine_effects` named only a full run as the grant; it now names both sessions
+  the gate grants. The plan's activation for `--mode full` and `--mode qualification --scenario` said "owner
+  authorization required for every run" (pre-P01-A); it now says GATE.md's "a deliberate agent run on a quiet machine"
+  (`execution_plan.DELIBERATE_RUN`; `test_execution_plan` pins it). The journey-set reason no longer calls the full run
+  unimplemented. GATE.md notes the timeout evidence.
+- *macOS synthetic-runner orphan (not resolved here).* Contract of
+  `test_verification_gate_contract.py::test_a_qualification_stopped_part_way_is_incomplete_and_never_a_pass`: a gate
+  killed while its stand-in runner works (`["sleep", 120]`) leaves INCOMPLETE and no `results.json`. On POSIX the gate
+  starts every stage child in its own session (`winproc.run_supervised`, `start_new_session=True`) and a SIGKILLed gate
+  has no lifeline to it, so the runner is reparented to launchd and lives out its 120 s; on Windows the kill-on-close Job
+  ends it (PRE-P04-WIN saw none). Narrow remediation, owed natively on HOME-MacOS: the stand-in recipe
+  (`files/tests/routine_recipes/scenario_runner.py`, reviewed bytes) records its own pid and start time in a step, and the
+  test's `finally`, after its assertions, ends that one process group by identity; the contract is unchanged. A Windows
+  result does not resolve it.
+
+**E. Retirement matrix at assertion level (nothing removed; supersedes 16.51's for E1–E5 and adds the Converter rows).**
+"W" Windows, "M" macOS, "J" journey.
+
+| | E1 close during work | E2 Cancel | E3 Pause | E4 Declined | E5 Switch | C1 Typed quality | C2 Late Cancel |
+|---|---|---|---|---|---|---|---|
+| Original J | `shutdown.{converter,maker}-close-during-work`, `-forced-landing`; `control.act-orphan-seen-without-the-stop` | `tts.cancel-during-narration` | `tts.pause-at-file-boundary` | `metadata.confirmation-declined` | `launcher.switch-tools-during-work` | `converter.whole-book-replace-metadata` | `converter.cancel-during-encode` |
+| Proven replacement assertions | real app and FFmpeg; exit 0, no fatal, no owned survivor by identity, nothing published, forced arm's collection on a worker; control finds the orphan | CANCELLED ≤ 5 s; no request admitted after the latch (now on both routes, deterministic); 1.5 s quiet; nothing published; ≥ 2 in flight | PAUSED at the file boundary; queued file silent; two MP3s (codec, duration) | asked once; nothing reserved, written or changed; unsaved edits kept | rail control on a mapped window; progress and a chapter published while hidden; same panel | typed value reaches the encoded file (bit rate vs default, same audio); tags; whole-source audio | CANCELLED ≤ 5 s from the control's command; all FFmpeg reaped by then; finished book valid; interrupted book gone; both routes |
+| W evidence | `6022` and `b241`: 5/5 node checks PASS each; both verdicts FAIL on the owner's concurrent output only; a clean verdict owed | `c197` PASS; `d7dc`; regression above | `c197`, `d7dc` PASS | `c197`, `d7dc` PASS | `c197`, `d7dc` PASS | `d7dc`; 30/30 | `d7dc`; 30/30 |
+| M evidence | R1 7/7 (`6027`) | R1 PASS (before `b91a81c`) | R1 PASS | R1 PASS | R1 PASS | not run | not run |
+| Physical vs synthetic | W: `WM_CLOSE` from outside; M: red button's command or an OS Quit. No physical click | button `invoke` (synthetic) | synthetic | synthetic; confirmation seam | synthetic event, mapped window | typed into the real widgets; no file dialog | button `invoke` on the Tk thread |
+| Real dialog vs stand-in | no dialog expected | none | none | **stand-in** for the message box | chooser a seam | **stand-in** chooser | chooser a seam |
+| Whole-run off-thread Tk audit (M journeys' MAC-032) | no | no | no | no | no | no | no |
+| Clean shutdown after the workflow | E1 is itself the close | no | no | no | no | no | no |
+| Crash-detection controls | the forced arms; the `Tcl_AsyncDelete` controls stay journeys | — | — | — | — | — | — |
+| Screenshots | diagnostic only in the J; not a behavioural requirement anywhere | same | same | same | same | same | same |
+| Heavy execution | scenario (W `close-during-work`, M `macos-close-during-work`) | routine | routine | routine | routine | routine (real FFmpeg) | routine (real FFmpeg) |
+| Still unique to the J | physical Alt+F4/clicks and file dialogs (W); M: off-thread Tk audit; explicit "no window" | physical click; clean close after a cancelled run; real Edge only in `edge-low-memory` | control drawn on screen; clean close after | the real message box (W) | physical click; real file dialog; long book; clean close after | physical typing and click; real file dialog; clean close | physical click; clean close after a cancelled run |
+| Recommendation | retirement-eligible once the reviewer accepts the unique list and one clean W scenario verdict exists (forced arms only while a crash control is retained) | eligible with the unique list accepted; needs native macOS rerun of the Edge change | retain until the unique list is accepted | eligible, accepting the real-box loss | eligible, accepting the unique list | **eligible**, accepting the J's unique list; the J's own 160 kbit/s criterion is shown not to discriminate | **eligible**, accepting the unique list |
+
+**Smallest retained native acceptance surface (recommendation, not authorization).** One consolidated native smoke per
+platform, run inside the existing full run rather than a new framework, that keeps only what no in-process test can
+prove: launch through the real launcher, one physical click and one real file dialog per tool, one real message box,
+close by the platform's own close path with the clean-shutdown checks (exit status, no window, no owned survivor, no
+fatal Tk marker, and on macOS the whole-run off-thread Tk audit), and the two crash controls
+(`control.forced-landing-sees-the-crash`, `control.act-crash-seen-with-the-root-released`). Kept separately: N1
+(layout, wheel, relaunch), `m4b-scaling` with its reference files, `edge-low-memory`, `macos-native-dialogs`,
+`macos-visual`, `macos-kx10`, the folder-scan close, and the other tools' close and forced-landing journeys until their
+own replacements. Screenshots stay diagnostic evidence. Each removal still needs its own reviewed authorization.
+
+**F. Verification (HOME-PC, agent-run, sequential; evidence under `files/dev-work/verification-gate/outputs/`, the direct
+runs' JUnit and logs in `outputs/d901r2-direct-evidence/`).**
+
+| Run | Commit | Result |
+|---|---|---|
+| `2026-12-08_221103_qualification_6022` | `e637590` | **FAIL** (kept): 5/5 node checks and the session PASS; the owner's default output tree +2, the owner's own conversion (A) |
+| `2026-12-08_221318_focused_c197` (the nine R1 modules) | `e637590` | **PASS**: 595 passed, 0 failed, 1 skipped within policy, 513 s |
+| Direct: `test_macos_close_during_work.py` on Windows, judged by `skip_policy_problems` | `e637590` | 8 skipped under `native-macos-close-during-work`, 0 problems; three controls refused |
+| Direct: the five admission cases on the old production code | `e637590` | 5 **failed**, as the reproduction must |
+| Direct: the five cases on the correction; two mutants and a no-change control | `b91a81c` | 5 passed; mutants 3 and 5 failed; control 5 passed |
+| Direct: the 22 Edge-path modules | `b91a81c` | 1,527 passed, 0 failed, 18 skipped (macOS-only), 689 s |
+| Direct: `test_m4b_converter_journey_equivalents.py`, ten runs; four controls; `[continuous]` ten more | `2dce26b` | 30/30 passed; each control failed its target; 10/10 |
+| Direct: `test_execution_plan`, `test_routine_guard`, `test_verification_coverage`, `test_application_source_boundary`, `test_macos_p1b_gate`, `test_verify_evidence`, `test_plan3_boundaries`, `test_edge_tts_pin` | `c76b61c` tree | 552 passed, 0 failed |
+| Scratch: the runner on a simulated timeout, committed vs corrected | `c76b61c` | both FAIL; arms' records kept 0 vs 2 |
+| Changed plan against `e637590` | `c76b61c` | INCOMPLETE: 63 selectors, 2 static checks, 0 withheld, 14 obligations (journeys, macOS, the `tts` and `shared` regressions), 4 over-budget gaps |
+| `2026-12-08_225528_focused_d7dc` (the changed plan's 63 selectors, the E1–E5 modules' routine nodes, `test_m4b_continuous`, `test_job_control`, `test_converter_panel_branches`: 70; plan COMPLETE, 0 withheld) | `c76b61c` | **FAIL on `skips` only**: 3,335 passed, **0 failed**, 54 skipped, of which one unexpected: `test_r3_privacy.py`'s sealed `e12e` run is gone from `outputs/` (GATE.md; owner decision D-90-6, pending; not excused); 1,406 s |
+| Collection | `c76b61c` | **15,989** (D-90-1 15,970; R1 +11; R2 +8) |
+| `inventory.py check` | `c76b61c` | 0 problems, 270 features |
+| `2026-12-08_231948_quick_b9e7` | `c76b61c` | **FAIL on `doc-links` only**: links to the owner-deleted `ACT-v0.8.2-Phase9A-Review.md` and `ACT-v0.8.2-Application-Closeout.md`; every other check PASS |
+| `2026-12-08_232156_qualification_270e` (another process holding the desktop lease) | `c76b61c` | **BLOCKED**, as intended |
+| The runner started directly, no grant (`outputs/d901r2-control-nogrant`) | `c76b61c` | **BLOCKED**, exit 2 |
+| `2026-12-08_232207_qualification_b241` | `c76b61c` | **FAIL** (kept): 5/5 node checks and the session PASS, 30 evidence files kept; the owner's tree +1, the owner's `chunk_020.mp3` created at 23:22:17 inside the 23:22:06–45 run |
+
+A clean Windows `close-during-work` verdict is still owed: it needs the owner's conversion to be idle (the containment
+check reads the owner's default output tree whoever writes it). Its five node checks have passed on both `e637590` and
+`c76b61c`.
+
+**Not run.** The full gate, the journeys, the `tts`/`shared` regression components the changed plan owes (205 modules;
+the Edge paths' 22 modules ran directly instead, A–C above), real Edge synthesis, installation, downloads, environment
+rebuilds, anything on macOS. **HOME-MacOS owes:** a focused run of `test_cancel_semantics.py`,
+`test_tts_worker_concurrency.py`, `test_edge_direct_concurrency.py`, `test_edge_failures.py`, `test_low_memory.py` and
+`test_m4b_converter_journey_equivalents.py` on the Edge correction (cross-platform production change) and the new
+Converter module (its `[continuous]` case asserts the seeking fallback on the deferred build); and the synthetic-runner
+orphan remediation (D). Nothing here is macOS evidence.
+
+**Preserved.** Every journey, adapter, `acceptance_runner.py`, qualification scenario, scaling file, baseline and the
+orphan test; owner-local deletions and untracked entries, `.gitignore`'s local edit, settings, logs, historical
+environments, worktrees, models and old evidence as found; the owner's running v0.8.2 copy untouched. `master`, `0.8.2`
+and the tags unchanged. OmniVoice previews remain a separate pre-merge deliverable; none generated or published.
+
+### 16.54 Next action — STOP for review
+
+STOP for the planning/review agent's independent review of D-90-1-R2; no retirement is authorized and P04-B/C are not
 authorized. Not self-accepted. Accepted progress: P03 100%, P04 16.7%, overall 40%.
