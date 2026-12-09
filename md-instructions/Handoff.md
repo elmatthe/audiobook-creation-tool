@@ -6,8 +6,34 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 D-90-1 (replacement coverage before retirement) DONE — 2026-12-08, Claude Code on HOME-PC, branch `0.9.0`.
+  STOP: awaits independent review and the owner's retirement decision; P04-B not authorized.** The owner approved the
+  D-90-1 coverage review and assigned E1–E5; every journey, adapter, runner, qualification scenario, scaling file and
+  baseline kept. Start `6bdd512`; commits `ddc5b71` (tests, coverage, skip rule, feature-map prose) plus a documents
+  commit; nothing under `scripts/` changed. Plan §16.49 (outcome, gaps, P04-B/C dependency map, revised matrix), §16.50
+  (next).
+  - **E1** `test_close_during_work.py`: a real disposable ACT in a kill-on-close Job closed with WM_CLOSE 3 s into a real
+    Converter split encode and Maker build, plain and forced-landing: exit 0, no fatal Tk error, no owned FFmpeg left
+    (Job members by identity), nothing published. Heavy nodes (native-desktop, real-app-launch) run through a scratch
+    driver: 4/4 PASS. Control (Maker, both stops removed): the observer finds the encode left behind, cleanup ends it.
+    A routine node proves the observer finds a detached orphan. The Converter's encoder reads from the app through a
+    pipe and ends with it regardless (measured), so no Converter control is possible. Windows only.
+  - **E2–E5** (in-process, real panels): Cancel with two Edge requests in flight (fake service) settles in 5 s and asks
+    nothing more; Pause stops at the file boundary and Resume publishes two real MP3s; declining Remove Series Numbering
+    reserves and writes nothing; switching tools mid-split still publishes every chapter. Each mutant control FAILs.
+  - **Mapped** in `coverage.json` beside the journeys; darwin rule `windows-process-and-job-mechanics` 108 to 114.
+  - **Gaps recorded:** other tools' close and forced landing, folder-scan close, N1 (sizes, wheel, relaunch) keep their
+    journeys; Converter typed quality through encoding and the 5 s late-chapter Cancel bound are missing pytest
+    assertions; m4b-scaling, edge-low-memory, the macOS darwin scenarios and the synthetic-runner orphan test kept pending
+    dispositions. OmniVoice previews: a separate pre-merge deliverable (weights/tokenizer terms, six-voice publication and
+    consent basis, owner listening check outstanding).
+  - **Verification:** direct 635 passed; focused `2026-12-08_201839_focused_e3ef` **PASS** (932 passed); quick
+    `2026-12-08_202825_quick_f5b2` FAIL on doc-links only (owner-deleted plans); collection 15,970; inventory 0 problems
+    (270). Full gate, native macOS and journeys NOT RUN; HOME-MacOS owes a focused run of the changed modules and a native
+    close proof (plan §16.49).
+  - **Next action:** STOP for review (plan §16.50).
 - **v0.9.0 P04-A (package skeleton and process-entry contract) DONE — 2026-12-08, Claude Code on HOME-PC, branch `0.9.0`.
-  STOP: awaits independent review and the owner's D-90-1 decision; P04-B not authorized.** Recorded from the assignment:
+  Not yet reviewed; D-90-1 implemented since (above).** Recorded from the assignment:
   **PRE-P04-WIN QUALIFIED PASS / ACCEPTED**; P03 100%, P04 0%, overall 40%. Start `9b61e2f`; commits `2a0c6ec` (skip
   ceiling), `5ed1d0b` (package, entry contract, dual-tree verification), `597944c` (its macOS standing) plus a
   documents commit. Plan §16.47 (outcome),
