@@ -4055,7 +4055,7 @@ direct runs and controls under the ignored `files/dev-work/d901r3/`).**
 | `2026-12-09_000955_focused_3de5` (the same 18: the plan's 9, the six R2 modules, `test_routine_guard`, `test_execution_plan`, `test_macos_p1b_gate`) | `2c2e776` | **PASS**: 1,025 passed, 0 failed, 135 skipped within policy, 343 s; cleanup, skips, coverage inventory, tree PASS |
 | Collection | `2c2e776` | **15,993** on macOS (R1 15,984; R2 +8; R3 +1) |
 | `inventory.py check` | `2c2e776` | 0 problems, 270 features |
-| Quick gate | the documents commit | run on this documents commit; its id is recorded by the commit that follows it |
+| `2026-12-09_001739_quick_65f2` | `15a8fbb` (the documents commit) | **PASS**, every check, `doc-links` included (the owner-deleted plans that fail R2's Windows quick gate are a HOME-PC-local condition) |
 
 The focused run's 135 skips are Windows-only by their policy rules (55 benchmark Job Objects, 40 Windows behaviour, 27
 Job Objects, 7 a Windows desktop, 6 singles); none unexpected. **Not run.** The full gate, the journeys, the `tts`/`shared`

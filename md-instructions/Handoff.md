@@ -26,7 +26,7 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
     records); held lease BLOCKED (`764a`); no grant BLOCKED.
   - **Verification:** focused `2026-12-09_000955_focused_3de5` **PASS** (1,025 passed, 135 skipped within policy); one
     recorded FAIL, `..._000325_focused_497a`, on `tree` only (documents edited during the run; pytest 0 failed);
-    collection 15,993; inventory 0 problems (270); quick run on the documents commit, recorded by the commit after it.
+    collection 15,993; inventory 0 problems (270); quick `2026-12-09_001739_quick_65f2` **PASS** on `15a8fbb`.
   - **Still owed:** a clean Windows `close-during-work` verdict (owner's narration idle); the `tts`/`shared` regression
     components on both platforms (205 selectors; recommendation in §16.55: one `regression --component tts` per
     platform as P04-B's pre-move baseline, `shared` folded into the P04-B/C baseline); D-90-6 (`e12e`); the num2words
