@@ -105,6 +105,8 @@ def run(q: common.Scenario) -> None:
         q.check("pytest: the session exited 0 having run exactly the policy's nodes",
                 done.returncode == 0 and sorted(found) == sorted(nodes),
                 f"exit {done.returncode}, {len(found)} node(s) reported")
+    except native.DesktopUnavailable as exc:  # the lease is another run's: not a failure of the application
+        raise common.Blocked(str(exc)) from None
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 
