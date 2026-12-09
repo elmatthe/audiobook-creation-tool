@@ -79,7 +79,8 @@ def test_only_the_full_constructor_names_the_release_partition():
     full = resolve("full")
     assert full.ordinary == (ep.ORDINARY_PARTITION,) and full.release_partition is True
     assert full.guarded == (("heavy", ("test_guarded.py",)),) and full.journeys == ("mp3.journey", "mp3.optional")
-    assert full.executable_now and "owner authorization" in full.activation and "no download" in full.activation
+    assert full.executable_now and full.activation == ep.DELIBERATE_RUN and "no download" in full.activation
+    assert "owner authorization" not in full.activation, "GATE.md: a deliberate agent run (v0.9.0 P01-A; D-90-1-R2)"
     assert [item.subject for item in full.obligations] == ["scenario:edge-low-memory"], "another platform's scenario is not owed here"
     with pytest.raises(ep.PlanError):
         ep.full_plan(ep.Request(mode="full", tests=("files/tests/test_a.py",)), context())
@@ -153,7 +154,7 @@ def test_regression_names_its_components_and_never_all():
 def test_qualification_takes_one_scenario_or_a_set_of_journeys():
     scenario = resolve("qualification", scenario="edge-low-memory")
     assert scenario.scenario == "edge-low-memory" and scenario.effects == ("external-network",)
-    assert scenario.executable_now is True and "owner authorization" in scenario.activation
+    assert scenario.executable_now is True and scenario.activation == ep.DELIBERATE_RUN
     assert resolve("qualification", scenario="fresh-macos").status == "BLOCKED", "another platform's scenario"
     journeys = resolve("qualification", journeys=("mp3.optional", "mp3.journey", "mp3.optional"))
     assert journeys.journeys == ("mp3.optional", "mp3.journey") and journeys.executable_now is False

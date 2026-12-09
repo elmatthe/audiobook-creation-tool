@@ -9,9 +9,11 @@ same environment already applied. The guard is deliberately small:
 * **In-process refusals** through one audit hook: a non-loopback network connection or lookup, a model library reading a
   weight file outside the session's disposable roots, resolving a native input function outside the gate's input adapter,
   and ``os.startfile``.
-* **Declared boundaries.** :func:`require` is called by a test immediately before real heavyweight work. Only the pytest
-  stage of a gate ``full`` run grants it, for the effects its plan declares (:data:`GRANTED_ENV`, set by ``verify.py`` on
-  that stage alone). The owner-operated admission that granted it before v0.9.0 P01-A is retired. :func:`install` takes the
+* **Declared boundaries.** :func:`require` is called by a test immediately before real heavyweight work. Only a pytest
+  session the gate starts grants it: a gate ``full`` run's pytest stage, for the effects its plan declares, and a
+  qualification scenario whose policy names ``pytest_nodes``, for that scenario's effects (v0.9.0 D-90-1-R1)
+  (:data:`GRANTED_ENV`, set by ``verify.py`` on those stages alone, an agent's deliberate run, GATE.md "Heavyweight
+  runs"). The owner-operated admission that granted it before v0.9.0 P01-A is retired. :func:`install` takes the
   grant out of the environment, so it holds for that process alone: no child -- a nested pytest session, a tool, a worker
   -- inherits it (v0.9.0 P01-B).
 
@@ -116,10 +118,10 @@ def _declared_here(effect: str, node: str) -> bool:
 
 
 def admitted(effect: str) -> bool:
-    """Whether the current test may perform ``effect`` for real: only inside the pytest stage of a gate ``full`` run whose
-    plan declared it (:data:`GRANTED_ENV`), and only for a test whose own module declares that effect for it in
-    ``ACT_EFFECTS``, node by node. Everywhere else False: a routine run never sets the grant, and collection and imports run
-    outside any test."""
+    """Whether the current test may perform ``effect`` for real: only inside a pytest session the gate granted it to (a
+    ``full`` run's pytest stage whose plan declared it, or a qualification scenario that names its ``pytest_nodes``;
+    :data:`GRANTED_ENV`), and only for a test whose own module declares that effect for it in ``ACT_EFFECTS``, node by
+    node. Everywhere else False: a routine run never sets the grant, and collection and imports run outside any test."""
     _check(effect)
     node = os.environ.get("PYTEST_CURRENT_TEST", "").rsplit(" (", 1)[0]
     if not node:
@@ -153,7 +155,8 @@ def refuse(effect: str, detail: str, *, origin: str):
            "expected": bool(scopes) and (not scopes[-1] or effect in scopes[-1])}
     with _lock:
         _refusals.append(row)
-    raise EffectRefused(f"refused in routine verification: {effect}: {detail} (runs only in a gate full run; GATE.md)")
+    raise EffectRefused(f"refused in routine verification: {effect}: {detail} (runs only in a gate full run or the "
+                        f"qualification scenario that names it; GATE.md)")
 
 
 def refusals() -> list[dict]:

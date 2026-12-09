@@ -94,7 +94,7 @@ def run(q: common.Scenario) -> None:
                 done = subprocess.run(command, cwd=str(common.REPO_ROOT), stdout=sink, stderr=subprocess.STDOUT,
                                       stdin=subprocess.DEVNULL, timeout=SESSION_BOUND_S,
                                       creationflags=common._NO_WINDOW)
-        q.log(f"pytest: exit {done.returncode}; {keep_evidence(basetemp, q.root / 'evidence')} evidence file(s) kept")
+        q.log(f"pytest: exit {done.returncode}")
         found = outcomes(report) if report.is_file() else {}
         for node in nodes:
             outcome, detail, seconds = found.get(node, ("not run", "the report does not hold this node", 0.0))
@@ -108,6 +108,12 @@ def run(q: common.Scenario) -> None:
     except native.DesktopUnavailable as exc:  # the lease is another run's: not a failure of the application
         raise common.Blocked(str(exc)) from None
     finally:
+        # Every path keeps what each arm wrote before its scratch goes, a session that timed out or was interrupted
+        # included (D-90-1-R2: the arms' records went with the scratch on those paths); the verdict is never raised by it.
+        try:
+            q.log(f"evidence: {keep_evidence(basetemp, q.root / 'evidence')} file(s) kept")
+        except OSError as exc:
+            q.log(f"evidence: not all kept ({type(exc).__name__}: {exc})")
         shutil.rmtree(scratch, ignore_errors=True)
 
 

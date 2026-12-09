@@ -44,10 +44,14 @@ ORDINARY_PARTITION = "files/tests"
 STATIC_CHECKS = ("docnames", "docs", "doc-links", "json-validity", "deps", "config", "import-smoke")
 STATUSES = ("COMPLETE", "INCOMPLETE", "NOT RUN", "BLOCKED")
 _SELECTOR = re.compile(r"^files/tests/test_[A-Za-z0-9_.\-]+\.py(::[^\x00-\x1f;&|<>`$\"']+)?$")
-#: Why a selector family does not execute: native journeys stay plan-only until an owner-authorized heavyweight run needs
-#: them (GATE.md; the reduced Phase 1A-2).
-NOT_ACTIVATED = ("resolves its plan only: native journeys execute only through an owner-authorized heavyweight run, which "
-                 "is not implemented yet (GATE.md)")
+#: Why a selector family does not execute: a set of native journeys resolves its plan only; journeys execute in a gate
+#: ``full`` run (GATE.md; the reduced Phase 1A-2).
+NOT_ACTIVATED = "resolves its plan only: native journeys execute in a gate full run (GATE.md \"Heavyweight runs\")"
+#: How a heavyweight plan (``--mode full``, ``--mode qualification --scenario``) is started: by an agent, deliberately, on a
+#: quiet machine (GATE.md "Heavyweight runs"; v0.9.0 P01-A). The "owner authorization for every run" wording it replaces
+#: predated P01-A and was corrected in D-90-1-R2; the admission itself did not change.
+DELIBERATE_RUN = ("a deliberate agent run on a quiet machine (GATE.md \"Heavyweight runs\"); refused under routine "
+                  "verification; no download, install or remediation entitlement")
 
 
 class PlanError(ValueError):
@@ -483,8 +487,7 @@ def _qualification(request: Request, ctx: Context) -> ExecutionPlan:
         return ExecutionPlan(**_base(request, ctx, kind="qualification", scenario=name, target_platforms=(target,),
                                      effects=tuple(entry.get("effects", ())), obligations=obligations,
                                      executable_now=True,
-                                     activation="owner authorization required for every run (GATE.md interim policy; "
-                                                "Phase 1A-2 admission)",
+                                     activation=DELIBERATE_RUN,
                                      reasons=((f"scenario:{name}", "requested"),)))
     known = ctx.known_journeys()
     unknown = sorted(set(request.journeys) - set(known))
@@ -500,7 +503,7 @@ def _qualification(request: Request, ctx: Context) -> ExecutionPlan:
 def full_plan(request: Request, ctx: Context) -> ExecutionPlan:
     """The one constructor of the complete release partition: every ordinary test (``ORDINARY_PARTITION`` minus the guarded
     modules), every guarded group whole, every registered journey, the static gates, the partition, inventory and self-tests.
-    Owner authorization is required for every run; it carries no download, install or remediation entitlement."""
+    An agent's deliberate run (:data:`DELIBERATE_RUN`); it carries no download, install or remediation entitlement."""
     if request.mode != "full" or request.selectors():
         raise PlanError("the release partition is reachable only through --mode full with no narrowing selector")
     groups = tuple((group, tuple(modules)) for group, modules in ctx.groups.items())
@@ -511,8 +514,7 @@ def full_plan(request: Request, ctx: Context) -> ExecutionPlan:
                                  guards=tuple(ctx.policy.get("focused", {}).get("required_guards", [])),
                                  effects=("native-desktop", "real-app-launch"), obligations=tuple(pending),
                                  release_partition=True, executable_now=True,
-                                 activation="owner authorization required for every run (GATE.md interim policy; Phase "
-                                            "1A-2 admission); no download, install or remediation entitlement",
+                                 activation=DELIBERATE_RUN,
                                  reasons=((ORDINARY_PARTITION, "the complete release partition"),)))
 
 
