@@ -1185,6 +1185,115 @@ def _wait_gone(pid: int, seconds: float = 15) -> bool:
     return not _pid_alive(pid)
 
 
+#: A process as the kernel identifies it: its pid and its start time (``child_ownership.process_start_time``).
+Identity = tuple[int, tuple[int, int]]
+
+
+def _stage_child_of(proc: subprocess.Popen, stage: str) -> Identity | None:
+    """POSIX (v0.9.0 D-90-1-R3): the stage child a gate this test started, ``proc``, is running, read while that gate is
+    still alive. On POSIX the gate starts each stage child as the leader of a session of its own (``winproc``'s
+    ``process-group`` ownership); a gate killed with SIGKILL never reaches the tree stop it makes on an exception, and nothing
+    else ends that session: its leader is reparented to launchd and works on (a stand-in runner sleeps 120 s). Windows' kill-on-
+    close Job ends the tree, so there is nothing to identify there (None). The evidence is the gate's own: its log names the
+    child (``<stage> child started, pid N, ownership process-group``), the child still leads its own group, and it started no
+    earlier than the gate; its kernel start time is read while the gate, its parent, is alive and has not reaped it, so the
+    pid cannot yet belong to anyone else."""
+    if sys.platform == "win32":
+        return None
+    from shared import child_ownership
+
+    gate_start = child_ownership.process_start_time(proc.pid)
+    logs = [run / "logs" / "verify.log" for run in _outputs_of(proc)]
+    pattern = re.compile(rf" {re.escape(stage)} child started, pid (\d+), ownership process-group,")
+    found = [int(match.group(1)) for log in logs if log.is_file()
+             for match in pattern.finditer(log.read_text(encoding="utf-8"))]
+    assert len(found) == 1, f"the gate logged {found} as its {stage} child"
+    pid = found[0]
+    start = child_ownership.process_start_time(pid)
+    assert proc.poll() is None and gate_start is not None and start is not None and start >= gate_start, \
+        f"the {stage} child {pid} could not be identified while its gate was alive"
+    assert os.getpgid(pid) == pid, f"the {stage} child {pid} does not lead its own group"
+    return pid, start
+
+
+def _outputs_of(proc: subprocess.Popen) -> list[Path]:
+    """The run folders of the tree whose ``verify.py`` ``proc`` runs."""
+    outputs = Path(next(str(arg) for arg in proc.args if str(arg).endswith("verify.py"))).parent / "outputs"
+    return sorted(outputs.iterdir()) if outputs.is_dir() else []
+
+
+def _end_identified(identity: Identity | None, seconds: float = 15) -> str:
+    """End what a killed gate left running (v0.9.0 D-90-1-R3), only by its identity: the process recorded in ``identity``
+    and, while it still leads it, the group it leads (its own descendants; the gate made it a session of its own). A pid whose
+    start time differs is someone else's and is never signalled; a process that no longer leads a group is signalled alone,
+    never the group it is in. Waits, bounded, until the recorded process is gone. Returns what it did."""
+    if identity is None:
+        return "nothing to end: no POSIX identity"
+    from shared import child_ownership
+
+    pid, start = identity
+    if child_ownership.process_start_time(pid) != start:
+        return "already gone or not the recorded process: not signalled"
+    try:
+        leads = os.getpgid(pid) == pid
+    except ProcessLookupError:
+        return "already gone: not signalled"
+    if not child_ownership.signal_if_same(pid, start, signal.SIGKILL, group=leads):
+        return "not the recorded process when signalled: not signalled"
+
+    def ended() -> bool:  # gone, or a zombie its parent has yet to reap (launchd reaps an orphan at once)
+        return child_ownership.process_start_time(pid) != start or child_ownership._has_exited(pid)
+
+    deadline = time.monotonic() + seconds
+    while not ended() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert ended(), f"{pid} outlived SIGKILL for {seconds} s"
+    return "ended its group" if leads else "ended the process alone"
+
+
+def test_ending_what_a_killed_gate_left_signals_only_the_identified_process_and_the_group_it_leads():
+    """The cleanup the two gate-kill tests below rely on (v0.9.0 D-90-1-R3), against the processes it must leave alone. An
+    owned session leader and the child in its group end together; a bystander whose recorded start time is not its own (a
+    reused pid) is never signalled; a process with its own identity that does not lead a group is ended alone, never the group
+    it shares with this test. Windows has no POSIX identity to act on (its Job ends a killed gate's tree): nothing is
+    signalled there."""
+    if sys.platform == "win32":
+        assert _end_identified(None) == "nothing to end: no POSIX identity"
+        return
+    from shared import child_ownership
+
+    def started(argv, **kwargs) -> subprocess.Popen:
+        return subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                text=True, **kwargs)
+
+    leader = started([sys.executable, "-c", "import subprocess, sys, time\n"
+                      "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+                      "print(child.pid, flush=True)\ntime.sleep(60)"], start_new_session=True)
+    bystander = started([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
+    member = started([sys.executable, "-c", "import time; time.sleep(60)"])  # in this test's own group
+    everyone = [leader, bystander, member]
+    try:
+        in_group = int(leader.stdout.readline())
+        identity = {proc: (proc.pid, child_ownership.process_start_time(proc.pid)) for proc in everyone}
+        seconds, micros = identity[bystander][1]
+        reused = (bystander.pid, (seconds, micros + 1))
+        assert _end_identified(reused) == "already gone or not the recorded process: not signalled"
+        assert _end_identified(identity[member]) == "ended the process alone"
+        assert member.wait(timeout=15) == -signal.SIGKILL
+        assert _end_identified(identity[leader]) == "ended its group"
+        assert leader.wait(timeout=15) == -signal.SIGKILL and _wait_gone(in_group), "the leader's group went with it"
+        assert bystander.poll() is None, "the bystander was signalled"
+        assert _end_identified(identity[leader]) == "already gone or not the recorded process: not signalled"
+    finally:
+        if leader.poll() is None:
+            os.killpg(leader.pid, signal.SIGKILL)  # this test's own unreaped child leads that group
+        for proc in everyone:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait(timeout=15)
+            proc.stdout.close()
+
+
 def test_a_grandchild_left_behind_is_a_failed_cleanup_and_an_unrelated_process_survives(tree):
     """Pytest passes and exits, its grandchild does not. The run fails for that, the tree dies, a stranger does not."""
     pid_file = tree.root / "grandchild.pid"
@@ -1279,26 +1388,37 @@ def test_killing_the_gate_kills_its_tree_and_leaves_an_incomplete_run(tree, stag
         """)
     proc = subprocess.Popen([sys.executable, str(tree.gate / "verify.py"), "--mode", "focused", "--test=files/tests/test_waits.py"],
                             cwd=tree.outside, env=tree.environment(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # POSIX (v0.9.0 D-90-1-R3): no Job; the killed gate's pytest goes on in a session of its own with the grandchild in its
+    # group. Both are identified while the gate is alive and ended by identity afterwards, whatever the assertions found.
+    left = grandchild = None
     try:
-        deadline = time.monotonic() + 60
-        while not pid_file.exists() and time.monotonic() < deadline:
-            time.sleep(0.05)
-        assert pid_file.exists(), "the test never started"
-        time.sleep(0.2)
+        try:
+            deadline = time.monotonic() + 60
+            while not pid_file.exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            assert pid_file.exists(), "the test never started"
+            time.sleep(0.2)
+            if sys.platform != "win32":
+                from shared import child_ownership
+
+                pid = int(pid_file.read_text(encoding="ascii"))
+                grandchild = (pid, child_ownership.process_start_time(pid))
+                left = _stage_child_of(proc, stage)
+        finally:
+            proc.kill()
+            proc.wait(timeout=30)
+        if sys.platform == "win32":
+            assert _wait_gone(int(pid_file.read_text(encoding="ascii"))), "the job did not take the tree with it"
+        run = next(tree.outputs.iterdir())
+        assert not (run / "results.json").exists()
+        assert json.loads((run / "INCOMPLETE.json").read_text(encoding="utf-8"))["lifecycle"] == "running"
+        status = tree.status(str(run))
+        assert status.returncode == 3 and "status: INCOMPLETE" in status.stdout
+        owners = [json.loads(path.read_text(encoding="utf-8"))["run_id"] for path in (tree.system_temp / "act-gate").glob("*/act-gate-owner.json")]
+        assert owners == [run.name], "the killed run's scratch stays where this tree put it, never in the real %TEMP%\\act-gate"
     finally:
-        proc.kill()
-        proc.wait(timeout=30)
-    if sys.platform == "win32":
-        assert _wait_gone(int(pid_file.read_text(encoding="ascii"))), "the job did not take the tree with it"
-    else:
-        os.kill(int(pid_file.read_text(encoding="ascii")), signal.SIGKILL)
-    run = next(tree.outputs.iterdir())
-    assert not (run / "results.json").exists()
-    assert json.loads((run / "INCOMPLETE.json").read_text(encoding="utf-8"))["lifecycle"] == "running"
-    status = tree.status(str(run))
-    assert status.returncode == 3 and "status: INCOMPLETE" in status.stdout
-    owners = [json.loads(path.read_text(encoding="utf-8"))["run_id"] for path in (tree.system_temp / "act-gate").glob("*/act-gate-owner.json")]
-    assert owners == [run.name], "the killed run's scratch stays where this tree put it, never in the real %TEMP%\\act-gate"
+        _end_identified(left)
+        _end_identified(grandchild)  # went with the group; ended alone if it ever left it
 
 
 @WINDOWS_ONLY
@@ -2027,26 +2147,34 @@ def test_a_pass_verdict_from_a_runner_that_did_not_exit_zero_reads_fail_never_pa
 
 
 def test_a_qualification_stopped_part_way_is_incomplete_and_never_a_pass(tree):
-    """A real interruption: the gate is killed while the scenario's runner works. What is left has no verdict."""
+    """A real interruption: the gate is killed while the scenario's runner works. What is left has no verdict, though the
+    runner was set to report PASS. On POSIX the killed gate leaves that runner working in a session of its own (v0.9.0
+    D-90-1-R3); it is identified while the gate is alive and ended, by that identity, once the interrupted run is judged,
+    whether or not the judgement held."""
     started = tree.root / "runner-started"
     tree.stand_in("files/dev-work/verification-gate/scaling/qualify.py", "scenario-runner",
                   {"runs": 3, "verdict": _verdict("PASS"), "code": 0, "before": [["touch", str(started)], ["sleep", 120]]})
     tree.commit("a runner that is still working")
     proc = subprocess.Popen([sys.executable, str(tree.gate / "verify.py"), "--mode", "qualification", "--scenario", "m4b-scaling"],
                             cwd=tree.outside, env=tree.environment(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    runner = None
     try:
-        deadline = time.monotonic() + 60
-        while not started.exists() and time.monotonic() < deadline:
-            time.sleep(0.05)
-        assert started.exists(), "the runner never started"
+        try:
+            deadline = time.monotonic() + 60
+            while not started.exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            assert started.exists(), "the runner never started"
+            runner = _stage_child_of(proc, "qualification-m4b-scaling")
+        finally:
+            proc.kill()
+            proc.wait(timeout=30)
+        run = next(tree.outputs.iterdir())
+        assert not (run / "results.json").exists() and (run / "INCOMPLETE.json").exists()
+        for extra in ((), ("--require-current",)):
+            status = tree.status(str(run), *extra)
+            assert status.returncode == 3 and "status: INCOMPLETE" in status.stdout, status.stdout
     finally:
-        proc.kill()
-        proc.wait(timeout=30)
-    run = next(tree.outputs.iterdir())
-    assert not (run / "results.json").exists() and (run / "INCOMPLETE.json").exists()
-    for extra in ((), ("--require-current",)):
-        status = tree.status(str(run), *extra)
-        assert status.returncode == 3 and "status: INCOMPLETE" in status.stdout, status.stdout
+        _end_identified(runner)
 
 
 def test_a_qualification_pass_with_its_marker_back_or_its_result_gone_is_incomplete(qualified_run):
