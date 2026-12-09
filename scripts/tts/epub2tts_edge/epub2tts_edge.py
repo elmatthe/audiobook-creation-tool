@@ -919,22 +919,24 @@ def run_edgespeak(sentence, speaker, filename, cancel_check=None):
     The conversion's Cancel (v0.7.2) is read before every attempt, during the request itself and through every back-off: a
     Cancel makes no further request, sits out no wait, and leaves no partial file, raising
     :class:`~shared.cancellation.ConversionCancelled`. ``cancel_check`` defaults to the check of the :func:`ffmpeg_watch.controlled`
-    block this thread is converting inside, so callers hand it nothing new.
+    block this thread is converting inside, so callers hand it nothing new. Every attempt's client is created inside
+    :func:`~tts.edge_requests.admitted`, in one order with the run's Cancel latch, so no attempt is admitted after the run has
+    accepted a Cancel (v0.9.0 D-90-1-R2).
     """
     if not _SPEAKABLE.search(sentence):
         AudioSegment.silent(duration=50).export(filename, format="mp3")
         return
     _ensure_shared_on_path()
-    from shared.cancellation import ConversionCancelled, raise_if_cancelled
+    from shared.cancellation import ConversionCancelled
     from tts import edge_failures
-    from tts.edge_requests import wait_unless_cancelled
+    from tts.edge_requests import admitted, wait_unless_cancelled
 
     if cancel_check is None:
         cancel_check = ffmpeg_watch.current_cancel_check()
     for speakattempt in range(3):
-        raise_if_cancelled(cancel_check, "Conversion cancelled by user.")
         try:
-            communicate = edge_tts.Communicate(sentence, speaker)
+            with admitted(cancel_check, "Conversion cancelled by user."):
+                communicate = edge_tts.Communicate(sentence, speaker)
             run_save(communicate, filename, cancel_check)
             if os.path.getsize(filename) == 0:
                 raise RuntimeError("Failed to save file from edge_tts")

@@ -932,6 +932,138 @@ def test_eight_workers_make_no_request_after_the_latch(monkeypatch, tmp_path):
     assert not (tmp_path / "out").exists() or not list((tmp_path / "out").rglob("*.mp3"))
 
 
+# --------------------------------------------------------------------------- no request is admitted after Cancel (D-90-1-R2)
+#
+# D-90-1-R1 reproduced it on macOS: a Cancel accepted after ``run_edgespeak``'s last look and before it created the request's
+# client let that one request go to the service (abandoned 0.26 s later). The words, as these tests use them: a request is
+# *admitted* when its client is created; it reaches the network only afterwards, when its own event loop runs ``save``. A Cancel
+# *arrives* when the run records it (``cancel_pending``) and is *accepted* when the run's latch is set (``cancel_check``). The
+# fake client forces the click into the admission itself: being created, it waits until the click has arrived, so events and
+# not timing decide the order.
+
+
+def _until(predicate, message: str) -> None:
+    """A bounded wait for something that must happen, never a delay: it runs out only when the code is wrong."""
+    deadline = time.monotonic() + WAIT
+    while not predicate():
+        assert time.monotonic() < deadline, message
+        time.sleep(0.001)
+
+
+def _edge_route(route: str):
+    """One of the two production Edge routes: the module whose ``edge_tts`` it uses, and one request through it."""
+    if route == "direct":
+        from tts.epub2tts_edge import epub2tts_edge as engine
+
+        return engine, lambda target, check: engine.run_edgespeak("Hello there.", "v", str(target), cancel_check=check)
+    from tts import batch_convert
+
+    return batch_convert, lambda target, check: batch_convert.synthesize_chunk_mp3("Hello there.", str(target), "v", "+0%",
+                                                                                 cancel_check=check)
+
+
+class _ClickDuringAdmission:
+    """``edge_tts.Communicate`` for one run whose request number ``at`` is being created when the run's Cancel arrives.
+
+    The click is the run's own ``request_cancel``, made on another thread as the Tk thread makes it. Requests before ``at`` fail
+    as a transient would, so ``at`` is a retry. Each creation records whether the run had already accepted the Cancel when it
+    ended (``after_the_latch``); each request that reaches the network records the same, and whether production abandoned it.
+    """
+
+    def __init__(self, controller: JobController, at: int) -> None:
+        self.controller, self.at = controller, at
+        self.created: list[dict] = []
+        self.sent: list[dict] = []
+        self.click: dict[str, float] = {}
+
+    def _press(self) -> None:
+        self.click["arrived"] = time.monotonic()
+        self.controller.request_cancel()
+        self.click["accepted"] = time.monotonic()
+
+    def install(self, monkeypatch, module) -> "_ClickDuringAdmission":
+        client = self
+
+        class Communicate:
+            def __init__(self, text=None, voice=None, rate=None, **_other):
+                self.number = len(client.created) + 1
+                if self.number == client.at:
+                    threading.Thread(target=client._press, name="d901r2-cancel-click", daemon=True).start()
+                    _until(lambda: client.controller.cancel_pending, "the click never arrived")
+                client.created.append({"number": self.number, "after_the_latch": client.controller.cancel_check()})
+
+            async def save(self, path, *_other):
+                sent = {"number": self.number, "after_the_latch": client.controller.cancel_check(), "abandoned": False}
+                client.sent.append(sent)
+                if self.number < client.at:
+                    raise ConnectionResetError("transient")  # retried: the next attempt is admitted afresh
+                try:
+                    await asyncio.sleep(WAIT)  # in flight until production abandons it
+                except asyncio.CancelledError:
+                    sent["abandoned"] = True
+                    raise
+                Path(path).write_bytes(b"audio")
+
+        monkeypatch.setattr(module.edge_tts, "Communicate", Communicate)
+        return self
+
+
+@pytest.mark.parametrize("route, at", [("direct", 1), ("direct", 2), ("folder", 1)],
+                         ids=["direct-first-request", "direct-retry", "folder-first-request"])
+def test_a_cancel_arriving_while_a_request_is_admitted_is_accepted_after_it_and_no_request_follows(monkeypatch, tmp_path,
+                                                                                                   route, at):
+    """ACT.TTS.CANCEL.EDGE-REQUEST (v0.9.0 D-90-1-R2): the click lands inside a request's admission, after its last look and
+    before its client exists, on the first request or on a retry, on either route. The run accepts the Cancel only once that
+    admission has ended, so no request is admitted after the Cancel was accepted; the one being admitted goes on and is
+    abandoned, nothing is left, and the click waited for the client's creation alone, never for the network."""
+    module, call = _edge_route(route)
+    if route == "direct":
+        monkeypatch.setattr(module, "RETRY_BASE_DELAY_SEC", 0.0)  # the back-off before the retry: a look and no wait
+    controller = _running_controller("d901r2-admission")
+    client = _ClickDuringAdmission(controller, at).install(monkeypatch, module)
+    target = tmp_path / "clip.mp3"
+    ended, end, _seconds = _bounded(lambda: call(target, controller.cancel_check))
+    assert ended and isinstance(end, ConversionCancelled), end
+    _until(lambda: "accepted" in client.click, "the click was never accepted")
+    assert [request["number"] for request in client.created] == list(range(1, at + 1)), "one request per attempt, none after"
+    late = [request for request in client.created if request["after_the_latch"]]
+    assert late == [], f"a request was admitted after the run had accepted Cancel: {late}"
+    assert all(request["abandoned"] for request in client.sent if request["number"] == at), client.sent
+    assert controller.cancel_check() and controller.state is JobState.CANCEL_REQUESTED
+    assert client.click["accepted"] - client.click["arrived"] < 1.0, "the click waited for the creation alone"
+    assert not target.exists()
+
+
+@pytest.mark.parametrize("route", ["direct", "folder"])
+def test_a_cancel_that_has_arrived_refuses_a_new_request_before_it_has_latched(monkeypatch, tmp_path, route):
+    """ACT.TTS.CANCEL.EDGE-REQUEST (v0.9.0 D-90-1-R2): a Cancel arrives while another start of the same run is in progress (an
+    FFmpeg spawn, say), so it waits to latch. A request asked for in that window is refused: no client, no file,
+    ``ConversionCancelled``. Once the start ends, the Cancel latches."""
+    module, call = _edge_route(route)
+    controller = _running_controller("d901r2-pending")
+    created = []
+
+    class Communicate:
+        def __init__(self, text=None, voice=None, rate=None, **_other):
+            created.append(text)
+
+        async def save(self, path, *_other):
+            Path(path).write_bytes(b"audio")
+
+    monkeypatch.setattr(module.edge_tts, "Communicate", Communicate)
+    click = threading.Thread(target=controller.request_cancel, name="d901r2-cancel-click", daemon=True)
+    target = tmp_path / "clip.mp3"
+    with controller.starting():  # another start of this run, in progress
+        click.start()
+        _until(lambda: controller.cancel_pending, "the click never arrived")
+        assert not controller.cancel_check(), "the Cancel waits for the start in progress before it latches"
+        ended, end, _seconds = _bounded(lambda: call(target, controller.cancel_check))
+    click.join(WAIT)
+    assert ended and isinstance(end, ConversionCancelled), end
+    assert created == [] and not target.exists(), "no request after the Cancel arrived"
+    assert not click.is_alive() and controller.cancel_check()
+
+
 # --------------------------------------------------------------------------- a cancelled request costs a bounded time (P1-R02)
 
 #: Every limit below is what the contract allows at the production bound plus scheduling room; the test bounds its own wait

@@ -383,12 +383,23 @@ OmniVoice voices use the same run, queue and output rules, with their own synthe
 
 - The same contract shown with a real click while Edge requests are in flight: the run stops within its budget, makes
   no further request, publishes nothing.
+- **Where "after the click" is decided (v0.9.0 D-90-1-R2).** The click's Cancel is *accepted* when the run's latch is
+  set (`JobController.request_cancel`, run by the button's command on the Tk thread). No Edge request is *admitted* (its
+  client created) after that. A request whose admission was already under way when the click arrived (creating the
+  client: no network, no wait) is admitted first and the latch follows it, so the click's handler waits for that alone;
+  that request then reaches the service and is abandoned at its next look (0.25 s), like any request in flight. Cancel
+  cannot take back what was already sent. Until R2 a click landing between an attempt's last look and its client's
+  creation let that one request go (found on macOS in D-90-1-R1).
 
 ### Cancel ends an Edge request and its waits
 `ACT.TTS.CANCEL.EDGE-REQUEST`
 
 - A request in flight is abandoned within a bounded time, its partial clip removed; no back-off or pause between chunks
   is sat out; a request that will not stop is dropped and the log says so.
+- Every request on both routes, first attempts and retries, is admitted inside the run's counted start
+  (`edge_requests.admitted` on `JobController.starting`, the boundary FFmpeg's starts already use): a Cancel that has
+  arrived, latched or still waiting to latch, refuses it; a Cancel arriving during it latches when it ends (v0.9.0
+  D-90-1-R2). Without a run controller (a bare check) it is the last look it always was.
 
 ### Cancel ends a wait at the memory gate
 `ACT.TTS.CANCEL.MEMORY-WAIT`

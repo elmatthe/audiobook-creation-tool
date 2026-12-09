@@ -14,7 +14,7 @@ import itertools
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from typing import Awaitable, Callable, Coroutine, Optional, TypeVar
+from typing import Awaitable, Callable, Coroutine, Iterator, Optional, TypeVar
 
 from shared.cancellation import CancelCheck, ConversionCancelled, raise_if_cancelled
 
@@ -52,6 +52,28 @@ _collections = threading.Condition()
 _drops = 0
 _drops_covered = 0
 _collector_running = False
+
+
+@contextlib.contextmanager
+def admitted(cancel_check: CancelCheck, message: str = "Conversion cancelled by user.") -> Iterator[None]:
+    """Admit one new request to the voice service, in one order with the run's Cancel (v0.9.0 D-90-1-R2).
+
+    The body creates the request's client and nothing else: no network, no wait, no await. When ``cancel_check`` is a run
+    controller's own bound check, as every Cancel button hands over, the body runs as one of that controller's counted starts
+    (:meth:`~shared.job_control.JobController.starting`, the boundary FFmpeg's starts already use): a Cancel that has arrived,
+    latched or still waiting to latch, refuses it with :class:`ConversionCancelled` and no client is created; a Cancel that
+    arrives during it latches only once it has ended, which is as long as creating a client takes. So no request is admitted
+    after the run has accepted a Cancel. A request admitted before then reaches the network afterwards, when its own loop runs
+    it, and :func:`await_unless_cancelled` abandons it at its next look. A look and a latch with nothing to order them let the
+    click land between the two (found in D-90-1-R1). With a bare predicate, or ``None``, it is the last look it always was.
+    """
+    owner = getattr(cancel_check, "__self__", None)
+    if hasattr(owner, "starting"):
+        with owner.starting(message):
+            yield
+        return
+    raise_if_cancelled(cancel_check, message)
+    yield
 
 
 def wait_unless_cancelled(seconds: float, cancel_check: CancelCheck, *, step: float = CANCEL_POLL_SECONDS,

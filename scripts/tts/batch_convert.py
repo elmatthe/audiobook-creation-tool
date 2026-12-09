@@ -43,7 +43,7 @@ from shared import ffmpeg_utils, output_paths
 from shared.cancellation import ConversionCancelled
 from tts import audio_tail, edge_failures, ffmpeg_watch, output_names, publication, worker_limits
 from shared import work_area
-from tts.edge_requests import await_unless_cancelled, run_request, wait_unless_cancelled
+from tts.edge_requests import admitted, await_unless_cancelled, run_request, wait_unless_cancelled
 from tts.pdf_extractor import extract_text_from_pdf
 from tts.speech.document import read_source_text
 from tts.speech.pipeline import prepare
@@ -148,11 +148,14 @@ def split_into_chunks(text: str, max_chars: int = CHUNK_TARGET) -> list[str]:
 async def chunk_to_mp3(text: str, path: str, voice: str, rate: str, cancel_check: Callable[[], bool] | None = None) -> None:
     """One chunk from the service. The conversion's Cancel (v0.7.2) abandons the request in flight; the chunk file, if anything
     was written, goes with it. ``cancel_check`` defaults to that of the :func:`ffmpeg_watch.controlled` block this conversion
-    runs inside, so the call sites, and the test doubles that stand in for them, keep their shape."""
+    runs inside, so the call sites, and the test doubles that stand in for them, keep their shape. The client is created inside
+    :func:`~tts.edge_requests.admitted`, so no chunk's request is admitted after the run has accepted a Cancel (v0.9.0
+    D-90-1-R2); a refused one leaves nothing, like an abandoned one."""
     if cancel_check is None:
         cancel_check = ffmpeg_watch.current_cancel_check()
-    comm = edge_tts.Communicate(text=text, voice=voice, rate=rate)
     try:
+        with admitted(cancel_check):
+            comm = edge_tts.Communicate(text=text, voice=voice, rate=rate)
         await await_unless_cancelled(comm.save(path), cancel_check)
     except ConversionCancelled:
         # A request that would not stop still holds it open, and that is no reason to report anything but the Cancel: the
