@@ -21,6 +21,7 @@ Tests that must prove an *absence* of concurrency bound their wait with a short,
 
 from __future__ import annotations
 
+import asyncio
 import errno
 import io
 import os
@@ -1438,44 +1439,167 @@ def mp3_facts(path: Path) -> tuple[str, float]:
     return facts.get("codec_name", ""), float(facts.get("duration") or 0.0)
 
 
-@needs_ffmpeg
-def test_cancel_pressed_with_requests_in_flight_settles_in_time_asks_nothing_more_and_publishes_nothing(
-        make_panel, output_base, tmp_path, monkeypatch):
-    """ACT.TTS.CANCEL.NATIVE (v0.9.0 D-90-1 E2; the journey ``tts.cancel-during-narration``): two direct Edge files, two
-    workers, each request taking 0.3 s. Cancel is pressed on the run's own control while two requests are in flight. The
-    run must be acknowledged CANCELLED within 5 s of the press, the service must hear nothing more for 1.5 s afterwards,
-    and no output is published. Only the network request is replaced; runner, engine, assembly and publication are real."""
+class HeldClient:
+    """The Edge client itself, ``edge_tts.Communicate``: the journey's own seam (v0.9.0 D-90-1-R1). Production's
+    ``run_edgespeak`` stays real, with its Cancel check before every attempt and its abandoning of a request in flight.
+
+    A request *starts* when production creates the client for it. Each start is recorded with its monotonic time.
+    Once :attr:`hold` is set, every request stays in flight instead of answering, so that Cancel can be pressed at a moment
+    when every file's thread is inside a request: no thread is then between its Cancel check and its next request, and a
+    request that starts after the press is new, not one that was already on its way. The first request held answers
+    successfully once :attr:`answer` is set (so its thread goes on to look for its next request); the other is never
+    answered and ends only when production abandons it.
+    """
+
+    def __init__(self, delay: float) -> None:
+        self.delay = delay
+        self.lock = threading.Lock()
+        self.hold, self.answer, self.give_up = threading.Event(), threading.Event(), threading.Event()
+        self.starts: list[tuple[float, str]] = []
+        self.held = self.in_flight = self.answered_late = self.abandoned = 0
+
+    def install(self, monkeypatch):
+        from tts.epub2tts_edge import epub2tts_edge as engine
+
+        service = self
+
+        class Communicate:
+            def __init__(self, text=None, voice=None, rate=None, **_other) -> None:
+                with service.lock:
+                    service.starts.append((time.monotonic(), text))
+
+            async def save(self, path, *_other) -> None:
+                await service._serve(path)
+
+        monkeypatch.setattr(engine.edge_tts, "Communicate", Communicate)
+        monkeypatch.setattr(engine, "_SENTENCE_TOKENIZER", None, raising=False)
+        return self
+
+    async def _serve(self, path) -> None:
+        with self.lock:
+            self.in_flight += 1
+        try:
+            await asyncio.sleep(self.delay)
+            if self.hold.is_set():
+                with self.lock:
+                    self.held += 1
+                    first = self.held == 1
+                if first:
+                    # Blocks this request's own event loop: production's Cancel poll cannot interrupt it, so it answers.
+                    assert self.answer.wait(WAIT), "the held request was never told to answer"
+                    Path(path).write_bytes(_clip())
+                    with self.lock:
+                        self.answered_late += 1
+                    return
+                try:
+                    while not self.give_up.is_set():  # the test's own cleanup: it then answers, so a deaf run can end
+                        await asyncio.sleep(0.01)
+                except asyncio.CancelledError:
+                    with self.lock:
+                        self.abandoned += 1
+                    raise
+            Path(path).write_bytes(_clip())
+        finally:
+            with self.lock:
+                self.in_flight -= 1
+
+
+def cancel_with_requests_in_flight(make_panel, output_base, tmp_path, monkeypatch) -> dict:
+    """Two direct Edge files, two workers; Cancel pressed on the run's own control with both files inside a request. Returns
+    what was seen; the assertions are the caller's."""
     from shared.job_control import JobState
 
     machine(monkeypatch, cpus=8)
-    service = FakeService(delay=0.3).install(monkeypatch)
+    service = HeldClient(delay=0.05).install(monkeypatch)
     chosen = tuple(long_book(tmp_path / "Loose", f"{word}.txt", word, 40) for word in ("Alpha", "Bravo"))
     panel = real_panel(make_panel, direct=chosen)
     panel.workers_var.set("2")
     params, worker = start_on_a_real_thread(panel)
+    seen: dict = {}
     try:
-        pump_until(panel, lambda: service.in_flight >= 2, WAIT, "two requests were never in flight together")
-        assert panel.jobs.state is JobState.RUNNING
-        asked_before = len(service.requests)
+        pump_until(panel, lambda: len(service.starts) >= 4, WAIT, "the two files never got going")
+        service.hold.set()
+        pump_until(panel, lambda: service.held == 2, WAIT, "both files were never held inside a request together")
+        assert service.in_flight == 2 and panel.jobs.state is JobState.RUNNING
+        seen["asked_at_press"] = len(service.starts)
 
         pressed = time.monotonic()
         press(panel, "CANCEL")
+        service.answer.set()
         settled = pump_until(panel, lambda: panel.jobs.state is JobState.CANCELLED, CANCEL_BOUND_S + 5.0,
                              "the run never reached CANCELLED")
-        assert settled - pressed <= CANCEL_BOUND_S, f"CANCELLED {settled - pressed:.2f} s after the press"
-        assert panel._result is not None and panel._result.cancelled and panel._result.succeeded_count == 0
-
-        asked = len(service.requests)
+        seen["seconds_to_cancelled"] = settled - pressed
+        seen["result"] = panel._result
+        seen["asked_when_cancelled"] = len(service.starts)
         quiet_until = time.monotonic() + QUIET_AFTER_CANCEL_S
         while time.monotonic() < quiet_until:
             panel._pump.tick()
             time.sleep(0.02)
-        assert len(service.requests) == asked, f"{len(service.requests) - asked} request(s) after CANCELLED"
-        assert asked < 80, f"the run asked for {asked} of 80 sentences: it did not stop early ({asked_before} at the press)"
+        seen["asked_after_quiet"] = len(service.starts)
+        # The registered contract is "no further request after the click", so it is judged from the press, not from the
+        # acknowledgement.
+        seen["new_after_press"] = [text for at, text in service.starts if at >= pressed]
+        seen["answered_late"], seen["abandoned"] = service.answered_late, service.abandoned
+        seen["in_flight_at_end"] = service.in_flight
     finally:
+        service.hold.clear()
+        service.answer.set()
+        service.give_up.set()
         settle_worker(panel, worker)
-    assert not any(item["destination"].exists() for item in params["items"])
-    assert not [path for path in output_base.rglob("*.mp3") if ".work" not in path.parts], "nothing was published"
+    seen["published"] = [str(item["destination"]) for item in params["items"] if item["destination"].exists()]
+    seen["published"] += [str(path) for path in output_base.rglob("*.mp3") if ".work" not in path.parts]
+    return seen
+
+
+def assert_cancelled_in_time_and_quiet_afterwards(seen: dict) -> None:
+    """What a Cancel must show whatever else happened: acknowledged within the bound, nothing more asked once it is, and
+    nothing published."""
+    assert seen["seconds_to_cancelled"] <= CANCEL_BOUND_S, f"CANCELLED {seen['seconds_to_cancelled']:.2f} s after the press"
+    assert seen["result"] is not None and seen["result"].cancelled and seen["result"].succeeded_count == 0
+    assert seen["asked_after_quiet"] == seen["asked_when_cancelled"], "a request was made after CANCELLED"
+    assert seen["published"] == [], "nothing was published"
+
+
+@needs_ffmpeg
+def test_cancel_pressed_with_requests_in_flight_settles_in_time_asks_nothing_more_and_publishes_nothing(
+        make_panel, output_base, tmp_path, monkeypatch):
+    """ACT.TTS.CANCEL.NATIVE (v0.9.0 D-90-1 E2, closed in D-90-1-R1; the journey ``tts.cancel-during-narration``): two
+    direct Edge files, two workers. Cancel is pressed on the run's own control while each file has a request in flight. No
+    request starts after the press, including after one of the two in flight answers successfully; the run is acknowledged
+    CANCELLED within 5 s of the press, stays silent for 1.5 s afterwards and publishes nothing. Only the network client is
+    replaced; runner, engine, request loop, assembly and publication are real."""
+    seen = cancel_with_requests_in_flight(make_panel, output_base, tmp_path, monkeypatch)
+    assert_cancelled_in_time_and_quiet_afterwards(seen)
+    assert seen["new_after_press"] == [], "a request started after Cancel was pressed"
+    assert seen["asked_when_cancelled"] == seen["asked_at_press"] < 80, seen
+    assert (seen["answered_late"], seen["abandoned"], seen["in_flight_at_end"]) == (1, 1, 0), \
+        "one request in flight answered after the press and the other was abandoned by production"
+
+
+@needs_ffmpeg
+def test_a_request_opened_while_cancelling_is_seen_even_though_the_run_ends_cancelled(make_panel, output_base, tmp_path,
+                                                                                     monkeypatch):
+    """The control of E2 (D-90-1-R1): an application that opens one more request while it is cancelling still reaches
+    CANCELLED in time, stays silent afterwards and publishes nothing, so only the judgement from the press can see it."""
+    from shared.cancellation import ConversionCancelled
+    from tts.epub2tts_edge import epub2tts_edge as engine
+
+    real = engine.run_edgespeak
+    opened: list[int] = []
+
+    def one_more_while_cancelling(sentence, speaker, filename, cancel_check=None):
+        try:
+            real(sentence, speaker, filename, cancel_check)
+        except ConversionCancelled:
+            if not opened:
+                opened.append(1)
+                engine.edge_tts.Communicate("one more while cancelling", speaker)
+            raise
+
+    monkeypatch.setattr(engine, "run_edgespeak", one_more_while_cancelling)
+    seen = cancel_with_requests_in_flight(make_panel, output_base, tmp_path, monkeypatch)
+    assert_cancelled_in_time_and_quiet_afterwards(seen)
+    assert seen["new_after_press"] == ["one more while cancelling"]
 
 
 @needs_ffmpeg

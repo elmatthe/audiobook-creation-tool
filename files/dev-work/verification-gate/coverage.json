@@ -1104,6 +1104,10 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_tts_worker_concurrency.py::test_cancel_pressed_with_requests_in_flight_settles_in_time_asks_nothing_more_and_publishes_nothing"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_tts_worker_concurrency.py::test_a_request_opened_while_cancelling_is_seen_even_though_the_run_ends_cancelled"
           }
         ]
       },
@@ -12950,7 +12954,8 @@
         "files/tests/test_m4b_retry.py",
         "files/tests/test_m4b_converter_importing.py",
         "files/tests/test_close_stops_media_children.py",
-        "files/tests/test_close_during_work.py"
+        "files/tests/test_close_during_work.py",
+        "files/tests/test_macos_close_during_work.py"
       ],
       "journeys": [
         "shutdown.converter-close-during-work",
@@ -15774,7 +15779,8 @@
         "files/tests/test_close_stops_media_children.py",
         "files/tests/test_m4b_maker_appearance.py",
         "files/tests/test_maker_staging_release.py",
-        "files/tests/test_close_during_work.py"
+        "files/tests/test_close_during_work.py",
+        "files/tests/test_macos_close_during_work.py"
       ],
       "journeys": [
         "shutdown.maker-close-during-work",
@@ -17087,6 +17093,10 @@
           {
             "kind": "behavior",
             "test": "files/tests/test_metadata_panel_branches.py::test_declining_remove_series_numbering_starts_nothing_reserves_nothing_and_writes_nothing"
+          },
+          {
+            "kind": "behavior",
+            "test": "files/tests/test_metadata_panel_branches.py::test_a_decline_that_quietly_drops_a_pending_edit_is_seen_by_the_comparison"
           }
         ]
       },
@@ -21338,7 +21348,8 @@
         "files/tests/test_macos_p5i_r3_remediation5.py",
         "files/tests/test_macos_p5i_r3_remediation6.py",
         "files/tests/test_macos_p5i_r3_remediation7.py",
-        "files/tests/test_close_during_work.py"
+        "files/tests/test_close_during_work.py",
+        "files/tests/test_macos_close_during_work.py"
       ],
       "journeys": [
         "shutdown.tts-close-during-work",
@@ -30183,7 +30194,8 @@
       ],
       "selection": [
         "files/tests/test_native_acceptance.py",
-        "files/tests/test_close_during_work.py"
+        "files/tests/test_close_during_work.py",
+        "files/tests/test_macos_close_during_work.py"
       ],
       "journeys": [
         "control.forced-landing-sees-the-crash",

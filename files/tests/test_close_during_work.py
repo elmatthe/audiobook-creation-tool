@@ -27,10 +27,11 @@ native-input harness, for the two tools whose work is a long FFmpeg child: the M
 * **Cleanup is guaranteed:** whatever an assertion says, the job is terminated and its accounting polled to zero within a
   bound, and then closed (kill on close).
 
-Windows only: the observer is a Windows Job Object. The macOS counterpart (a process group with the lifeline, identity by
-kernel start time) is owed natively on HOME-MacOS and is not claimed here. The real-application arms start a real window,
-so they are never part of routine verification: only a gate full run grants their effects (``routine_effects``), or an
-agent runs ``close_during_work`` deliberately outside the routine guard.
+The tests here are Windows only: the observer is a Windows Job Object. The macOS counterpart, with a POSIX observer, is
+``test_macos_close_during_work.py`` (v0.9.0 D-90-1-R1); it shares this module's disposable application, inputs, results
+and judgements (``_CHILD``, ``make_inputs``, ``Closed``, ``read_results``, ``closing_problems``, ``control_problems``).
+The real-application arms start a real window, so they are never part of routine verification: they run in a gate full run
+or through the qualification scenario ``close-during-work`` (GATE.md), which only the gate grants their effects.
 """
 
 from __future__ import annotations
@@ -95,6 +96,16 @@ def note(**facts):
         sink.write(json.dumps(facts) + "\n")
 
 
+if config.get("lifeline"):
+    # The macOS observer holds the other end of this process's standard input (Windows uses a kill-on-close Job): if the
+    # test process that owns this application goes away, so does the application.
+    def owner_gone():
+        while os.read(0, 4096):
+            pass
+        os._exit(70)
+
+    threading.Thread(target=owner_gone, name="owner-lifeline", daemon=True).start()
+
 sys.path.insert(0, config["scripts"])
 from shared import appearance, ffmpeg_health, output_paths, paths, subprocess_utils
 
@@ -125,9 +136,21 @@ subprocess_utils.reveal_in_file_manager = lambda target: note(phase="reveal", ta
 import launcher
 
 if config["arm"] == "stops-bypassed":
-    # The control: both of the application's stops of a running FFmpeg are taken away, so the observer must find it.
+    # The control: both of the application's stops of a running FFmpeg are taken away, so the observer must find it. On
+    # macOS the window's containment (its guardian and lifeline) would end it too; on Windows this third line changes
+    # nothing, because there is no containment owner there.
     subprocess_utils.stop_media_children = lambda: []
     subprocess_utils.cancellable = lambda *args, **kwargs: contextlib.nullcontext()
+    subprocess_utils.enable_containment = lambda log=None: None
+
+if config.get("note_close_handler"):
+    real_close = launcher.LauncherApp._on_close
+
+    def noted_close(self):
+        note(phase="close-handler")
+        return real_close(self)
+
+    launcher.LauncherApp._on_close = noted_close
 
 roots = []
 real_app = launcher.LauncherApp
@@ -150,8 +173,16 @@ def drive(root, app):
     note(phase="started", pid=os.getpid(), hwnd=int(root.wm_frame(), 16))
     seen = {"state": None, "pressed": False}
 
+    request = Path(config["close_request"]) if config.get("close_request") else None
+
     def watch():
         try:
+            if request is not None and request.exists():
+                request.unlink()
+                note(phase="close-request")
+                # The command the red close button runs: the window's own WM_DELETE_WINDOW protocol.
+                root.after(0, lambda: root.tk.call(root.protocol("WM_DELETE_WINDOW")))
+                return
             if not seen["pressed"] and listed():
                 seen["pressed"] = True
                 if tool == "m4b_converter":
@@ -476,20 +507,26 @@ def close_during_work(work: Path, tool: str, inputs: list, *, arm: str) -> Close
         facts.ffmpeg_alive_after = [item for item in facts.ffmpeg_seen if alive(item["pid"], item["created"])]
     finally:
         facts.cleanup = end_owned(job)
-        facts.events = _events(work / "status.jsonl")
-        facts.stderr = (work / "stderr.txt").read_text(encoding="utf-8", errors="replace") \
-            if (work / "stderr.txt").is_file() else ""
-        record = work / "record.json"
-        facts.record = json.loads(record.read_text(encoding="utf-8")) if record.is_file() else None
-        outputs = work / "out" / OUTPUT_FOLDERS[tool]
-        for path in sorted(outputs.rglob("*")) if outputs.exists() else []:
-            if not path.is_file():
-                continue
-            relative = path.relative_to(outputs).as_posix()
-            final = path.suffix.lower() == FINAL_SUFFIX[tool] and ".work" not in path.parts and \
-                not path.name.startswith(".act-tmp-")
-            (facts.finals if final else facts.temporaries).append(relative)
+        read_results(facts, work, tool)
     return facts
+
+
+def read_results(facts: Closed, work: Path, tool: str) -> None:
+    """What the application left in its own folder, read once it is gone; kept beside it as ``facts.json``."""
+    facts.events = _events(work / "status.jsonl")
+    facts.stderr = (work / "stderr.txt").read_text(encoding="utf-8", errors="replace") \
+        if (work / "stderr.txt").is_file() else ""
+    record = work / "record.json"
+    facts.record = json.loads(record.read_text(encoding="utf-8")) if record.is_file() else None
+    outputs = work / "out" / OUTPUT_FOLDERS[tool]
+    for path in sorted(outputs.rglob("*")) if outputs.exists() else []:
+        if not path.is_file():
+            continue
+        relative = path.relative_to(outputs).as_posix()
+        final = path.suffix.lower() == FINAL_SUFFIX[tool] and ".work" not in path.parts and \
+            not path.name.startswith(".act-tmp-")
+        (facts.finals if final else facts.temporaries).append(relative)
+    (work / "facts.json").write_text(json.dumps(facts.summary(), indent=1, default=str), encoding="utf-8")
 
 
 def closing_problems(facts: Closed) -> list[str]:
@@ -531,21 +568,22 @@ def closing_problems(facts: Closed) -> list[str]:
     return problems
 
 
-def control_problems(facts: Closed) -> list[str]:
+def control_problems(facts: Closed, *, image: str = FFMPEG_IMAGE, running=None) -> list[str]:
     """What the bypassed-stops control must show: the application itself exits cleanly, the observer finds the FFmpeg it
     left running, and the guaranteed cleanup still ends it."""
     if facts.problem:
         return [facts.problem]
+    running = running or alive
     problems = []
     if facts.exit_code != 0:
         problems.append(f"the application itself did not exit cleanly: {facts.exit_code!r}")
-    if not [item for item in facts.survivors if item["image"] == FFMPEG_IMAGE]:
+    if not [item for item in facts.survivors if item["image"] == image]:
         problems.append(f"the observer did not see the FFmpeg left behind: survivors {facts.survivors}")
     if not facts.ffmpeg_alive_after:
         problems.append("no FFmpeg identity was found still running after the grace")
     if not cleanup_confirmed(facts.cleanup) or not facts.cleanup.get("held"):
         problems.append(f"the guaranteed cleanup did not end what was left: {facts.cleanup}")
-    gone_after_cleanup = [item for item in facts.ffmpeg_seen if alive(item["pid"], item["created"])]
+    gone_after_cleanup = [item for item in facts.ffmpeg_seen if running(item["pid"], item["created"])]
     if gone_after_cleanup:
         problems.append(f"an FFmpeg outlived the cleanup: {gone_after_cleanup}")
     return problems

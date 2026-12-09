@@ -160,18 +160,59 @@ def test_when_no_imported_file_can_be_read_the_reserved_run_is_released(make_pan
 # --------------------------------------------------------------------------- declined confirmation (ACT.METADATA.DECLINED)
 
 
-def test_declining_remove_series_numbering_starts_nothing_reserves_nothing_and_writes_nothing(make_panel, container, tmp_path,
-                                                                                             output_base, monkeypatch):
-    """ACT.METADATA.DECLINED (v0.9.0 D-90-1 E4): the journey ``metadata.confirmation-declined`` answered No in the real
-    Remove Series Numbering question. Here the panel's own button asks through its confirmation seam, the answer is No, and
-    nothing follows: the run stays idle, no run folder is reserved, no worker starts and no file anywhere changes."""
+def type_pending_edits(panel) -> None:
+    """Unsaved work of each kind the pages hold: a shared value, a field of Book 1, and on Book 2 a field and chapter
+    titles, left with Book 2 showing. Typed through the entries, so the model hears them as it hears a person."""
+    panel.surface.set_shared_text("genre", "Pending Genre")
+    panel.surface.set_book_text("title", "Pending title of the first Book")
+    panel.on_next()
+    panel.surface.set_book_text("title", "Pending title of the second Book")
+    panel.type_chapter_titles("Pending chapter one\nPending chapter two")
+
+
+def source_hashes(root: Path) -> dict:
+    return {path: sha(path) for path in sorted(root.rglob("*")) if path.is_file()}
+
+
+def workspace_and_page(panel) -> dict:
+    """What a person's unsaved work consists of: the model, and what the pages show of it."""
+    return {"workspace": panel.workspace, "store": panel.store, "book_numbers": dict(panel.book_numbers),
+            "position": panel.navigator.position_text,
+            "shared": {name: panel.surface.shared_value(name) for name in panel.surface.fields},
+            "page": {name: panel.book_value(name) for name in panel.surface.fields},
+            "chapters": panel.chapter_titles_text(), "source": panel.source_text(), "facts": panel.facts_text(),
+            "series": panel.series_readback_text(), "book_status": panel.book_status_text()}
+
+
+def decline_with_pending_edits(make_panel, container, tmp_path) -> tuple:
+    """Three imported Books with unsaved edits; Remove Series Numbering pressed and answered No. Returns the panel, the
+    questions asked, and the workspace and page before and after."""
     root = library(container, tmp_path / "Library")
-    sources = sorted(path for path in root.rglob("*") if path.is_file())
-    before = {path: sha(path) for path in sources}
+    sources = source_hashes(root)
     asked: list[str] = []
     panel = make_panel(confirm=lambda title, message: asked.append(title) or False)
     import_folder(panel, root)
     assert len(panel.workspace.books) == 3 and asked == [], "the import itself asked nothing"
+    type_pending_edits(panel)
+    settle(panel)
+    before = workspace_and_page(panel)
+    assert before["position"] == "Book 2 of 3" and before["shared"]["genre"] == "Pending Genre"
+    assert before["page"]["title"] == "Pending title of the second Book"
+    assert before["chapters"].startswith("Pending chapter one") and asked == [], "the typing asked nothing"
+    assert not panel.btn_remove_numbering.instate(["disabled"]), "the button a person presses is live"
+
+    panel.btn_remove_numbering.invoke()
+    settle(panel)
+    assert source_hashes(root) == sources, "a source file changed"
+    return panel, asked, before, workspace_and_page(panel)
+
+
+def test_declining_remove_series_numbering_starts_nothing_reserves_nothing_and_writes_nothing(make_panel, container, tmp_path,
+                                                                                             output_base, monkeypatch):
+    """ACT.METADATA.DECLINED (v0.9.0 D-90-1 E4, closed in D-90-1-R1): the journey ``metadata.confirmation-declined``
+    answered No in the real Remove Series Numbering question. Here the panel's own button asks through its confirmation
+    seam, the answer is No, and nothing follows: the run stays idle, no run folder is reserved, no worker starts, no file
+    anywhere changes, and the workspace with its unsaved edits is exactly as it was."""
     reservations: list = []
     real_reserve = output_paths.reserve_run_directory
 
@@ -180,17 +221,37 @@ def test_declining_remove_series_numbering_starts_nothing_reserves_nothing_and_w
         return real_reserve(*args, **kwargs)
 
     monkeypatch.setattr(output_paths, "reserve_run_directory", counting_reserve)
-    assert not panel.btn_remove_numbering.instate(["disabled"]), "the button a person presses is live"
 
-    panel.btn_remove_numbering.invoke()
-    settle(panel)
+    panel, asked, before, after = decline_with_pending_edits(make_panel, container, tmp_path)
 
     assert asked == ["Remove series numbering?"], asked
     assert panel.is_running is False and panel.jobs.state is JobState.IDLE
     assert reservations == [] and runs_under(output_base) == [], "no run folder was reserved"
     assert workers(panel) == [] and panel.last_plan is None, "no run was prepared or started"
     assert not output_base.exists() or not any(output_base.rglob("*")), "nothing was written under the output folder"
-    assert {path: sha(path) for path in sorted(path for path in root.rglob("*") if path.is_file())} == before
+    assert after == before, "the workspace or what its pages show changed"
+    panel.on_previous()
+    assert panel.book_value("title") == "Pending title of the first Book", "the other page kept its edit"
+
+
+def test_a_decline_that_quietly_drops_a_pending_edit_is_seen_by_the_comparison(make_panel, container, tmp_path,
+                                                                              output_base, monkeypatch):
+    """The control of E4 (D-90-1-R1): a decline that clears one unsaved field still starts no run, reserves nothing and
+    writes nothing, so only the before-and-after comparison of the workspace can see it."""
+    real = editor.M4BMetadataEditorUI.on_remove_series_numbering
+
+    def declines_and_forgets(panel):
+        started = real(panel)
+        if not started:
+            panel.set_book_field("title", "")
+        return started
+
+    monkeypatch.setattr(editor.M4BMetadataEditorUI, "on_remove_series_numbering", declines_and_forgets)
+    panel, asked, before, after = decline_with_pending_edits(make_panel, container, tmp_path)
+
+    assert asked == ["Remove series numbering?"] and panel.jobs.state is JobState.IDLE
+    assert workers(panel) == [] and runs_under(output_base) == [], "what the earlier assertions look at is untouched"
+    assert after != before and after["workspace"] != before["workspace"], "the dropped edit was not seen"
 
 
 # --------------------------------------------------------------------------- activity log (ACT.METADATA.ACTIVITY-LOG)

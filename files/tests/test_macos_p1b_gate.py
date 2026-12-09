@@ -460,9 +460,9 @@ def test_the_darwin_and_windows_scenario_sets_are_frozen():
     """v0.9.0 P01-A retired fresh-windows, optional-engines and the fresh-macos procedure; what stays is frozen here."""
     verify = load_gate("act_verify_p1b_gate")
 
-    assert verify.SCENARIO_NAMES == ("m4b-scaling", "edge-low-memory")
+    assert verify.SCENARIO_NAMES == ("m4b-scaling", "edge-low-memory", "close-during-work")  # the last: D-90-1-R1
     assert set(POLICY["darwin_scenarios"]) == set(verify.DARWIN_SCENARIO_NAMES) == {
-        "macos-native-dialogs", "macos-visual", "macos-kx10"}
+        "macos-native-dialogs", "macos-visual", "macos-kx10", "macos-close-during-work"}
     assert all((GATE_DIR / entry["runner"]).is_file() for entry in POLICY["darwin_scenarios"].values())
 
 

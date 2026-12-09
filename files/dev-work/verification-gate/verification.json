@@ -85,6 +85,38 @@
         "external-network",
         "real-app-launch"
       ]
+    },
+    "close-during-work": {
+      "phase": "D-90-1",
+      "network": [],
+      "runner": "qualification/close_during_work.py",
+      "detail": "The real application closed from outside (WM_CLOSE) while the M4B Converter splits and the M4B Maker builds, plain and with a collection forced onto a worker, and the control that takes the application's stops away: exit 0, no fatal Tk error, no owned FFmpeg left, nothing published. A disposable application in a kill-on-close Job; the nodes of test_close_during_work.py run as an ordinary pytest session (qualification/close_during_work.py). Not a person's click.",
+      "pytest_nodes": [
+        "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-plain]",
+        "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-forced]",
+        "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-plain]",
+        "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-forced]",
+        "files/tests/test_close_during_work.py::test_with_the_apps_stops_bypassed_the_observer_finds_the_ffmpeg_left_behind"
+      ],
+      "pass_requires": {
+        "checks": 9,
+        "runs": 5,
+        "names": [
+          "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-plain]",
+          "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-forced]",
+          "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-plain]",
+          "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-forced]",
+          "files/tests/test_close_during_work.py::test_with_the_apps_stops_bypassed_the_observer_finds_the_ffmpeg_left_behind",
+          "pytest: the session exited 0 having run exactly the policy's nodes"
+        ],
+        "families": {
+          "containment:": 3
+        }
+      },
+      "effects": [
+        "native-desktop",
+        "real-app-launch"
+      ]
     }
   },
   "later_phase_requirements": [],
@@ -274,6 +306,22 @@
         "pattern": "^this macOS simulation imports fcntl, which only POSIX has$",
         "max": 8,
         "why": "v0.8.1 Checkpoint F1: 8 tests in test_omnivoice_synth.py (7) and test_omnivoice_reference.py (1) that simulate a Mac by setting the platform to darwin; the code under test then takes a real fcntl lock, and Windows has no fcntl module. Faking one would hide the lock these tests are about (Checkpoint D), so they are skipped here and run for real on the Mac (135 passed there in Checkpoint E, Handoff)."
+      },
+      {
+        "id": "native-macos-close-during-work",
+        "max": 8,
+        "pattern": "^native\\ macOS\\ only\\ \\(D\\-90\\-1\\-R1\\):\\ the\\ POSIX\\ close\\-during\\-work\\ observer$",
+        "why": "v0.9.0 D-90-1-R1: test_macos_close_during_work.py, the native macOS counterpart of the Windows close-during-work proof (its Windows counterparts are test_close_during_work.py). Counted from the module's collected node ids on macOS; not yet observed on Windows.",
+        "nodeids": [
+          "files/tests/test_macos_close_during_work.py::test_a_quit_delivered_by_macos_during_real_work_closes_as_cleanly[converter]",
+          "files/tests/test_macos_close_during_work.py::test_a_quit_delivered_by_macos_during_real_work_closes_as_cleanly[maker]",
+          "files/tests/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-forced]",
+          "files/tests/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-plain]",
+          "files/tests/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-forced]",
+          "files/tests/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-plain]",
+          "files/tests/test_macos_close_during_work.py::test_the_mac_observer_keeps_hold_of_orphans_that_left_their_parents_group_and_ends_only_those",
+          "files/tests/test_macos_close_during_work.py::test_with_the_mac_apps_stops_and_containment_bypassed_the_observer_finds_the_ffmpeg_left_behind"
+        ]
       }
     ],
     "darwin": [
@@ -341,7 +389,7 @@
         "id": "windows-process-and-job-mechanics",
         "max": 114,
         "pattern": "^(Windows\\ process\\ identity|Windows\\ console\\ and\\ process\\ identity|the\\ identity\\ checks\\ read\\ Windows\\ process\\ creation\\ times|Job\\ Objects\\ are\\ Windows'|Job\\ Objects\\ are\\ a\\ Windows\\ mechanism|Windows\\ Job\\ Object\\ containment|handles\\ are\\ a\\ Windows\\ primitive|an\\ open\\ handle\\ only\\ blocks\\ deletion\\ on\\ Windows|an\\ open\\ handle\\ only\\ blocks\\ a\\ rename\\ on\\ Windows|what\\ Windows\\ reports|the\\ guard\\ is\\ a\\ no\\-op\\ off\\ Windows\\ by\\ design|the\\ launcher/child\\ arrangement\\ is\\ the\\ Windows\\ venv's|the\\ stand\\-in\\ ffmpeg\\ is\\ a\\ Windows\\ \\.cmd\\ wrapper|the\\ measured\\ crash\\ and\\ its\\ exit\\ status\\ are\\ Windows'|a\\ Windows\\ lock|Media\\ Foundation\\ is\\ Windows')$",
-        "why": "Tests of Windows process, Job Object, handle, console and Media Foundation mechanics. Their macOS counterparts are native: POSIX containment (test_child_ownership.py, test_macos_p1b_containment.py, test_macos_p1b_gui_containment.py: KX-1 to KX-9), the POSIX stop_media_children and closing latch, the renamex_np publication, and aac_at decoding (test_macos_xhe_proof.py). Counted from the P1B affected-suite census on macOS (226 files). v0.9.0 D-90-1 E1 adds test_close_during_work.py's six Job Object observer nodes (108 -> 114): its real-application close arms are proved on Windows; their native macOS counterpart is an open HOME-MacOS item, not covered by this skip.",
+        "why": "Tests of Windows process, Job Object, handle, console and Media Foundation mechanics. Their macOS counterparts are native: POSIX containment (test_child_ownership.py, test_macos_p1b_containment.py, test_macos_p1b_gui_containment.py: KX-1 to KX-9), the POSIX stop_media_children and closing latch, the renamex_np publication, and aac_at decoding (test_macos_xhe_proof.py). Counted from the P1B affected-suite census on macOS (226 files). v0.9.0 D-90-1 E1 adds test_close_during_work.py's six Job Object observer nodes (108 -> 114): its real-application close arms are proved on Windows; their native macOS counterpart is test_macos_close_during_work.py (D-90-1-R1), which this skip does not stand for.",
         "nodeids": [
           "files/tests/test_cleanup_engine_lease.py::test_an_interrupted_removal_reports_failure_releases_the_lease_and_a_second_run_finishes",
           "files/tests/test_cleanup_worker.py::test_a_failure_in_one_asset_does_not_stop_the_others",
@@ -1395,6 +1443,15 @@
       "routine": "bounded",
       "why": "the inventory reader (read-only; the per-file review stamps and restamp were retired in v0.9.0 P01-A)"
     },
+    "files/dev-work/verification-gate/qualification/close_during_work.py": {
+      "class": "active",
+      "effects": [
+        "native-desktop",
+        "real-app-launch"
+      ],
+      "routine": "refused",
+      "why": "qualification close-during-work and macos-close-during-work: pytest nodes that start the real application, under the gate's grant"
+    },
     "files/dev-work/verification-gate/qualification/edge_low_memory.py": {
       "class": "active",
       "effects": [
@@ -2415,6 +2472,42 @@
         "families": {
           "kx10 / ": 27,
           "containment:": 4
+        }
+      },
+      "effects": [
+        "native-desktop",
+        "real-app-launch"
+      ]
+    },
+    "macos-close-during-work": {
+      "phase": "D-90-1",
+      "network": [],
+      "runner": "qualification/close_during_work.py",
+      "detail": "The real application closed while the M4B Converter splits and the M4B Maker builds: the red button's command (plain and with a collection forced onto a worker), a Quit delivered by macOS from outside, and the control that takes the application's stops and containment away: exit 0, no fatal Tk error, no owned process left (by a token in its environment and kernel start time), nothing published. The nodes of test_macos_close_during_work.py run as an ordinary pytest session (qualification/close_during_work.py). Not a person's click.",
+      "pytest_nodes": [
+        "files/tests/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-plain]",
+        "files/tests/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-forced]",
+        "files/tests/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-plain]",
+        "files/tests/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-forced]",
+        "files/tests/test_macos_close_during_work.py::test_a_quit_delivered_by_macos_during_real_work_closes_as_cleanly[converter]",
+        "files/tests/test_macos_close_during_work.py::test_a_quit_delivered_by_macos_during_real_work_closes_as_cleanly[maker]",
+        "files/tests/test_macos_close_during_work.py::test_with_the_mac_apps_stops_and_containment_bypassed_the_observer_finds_the_ffmpeg_left_behind"
+      ],
+      "pass_requires": {
+        "checks": 11,
+        "runs": 7,
+        "names": [
+          "files/tests/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-plain]",
+          "files/tests/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-forced]",
+          "files/tests/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-plain]",
+          "files/tests/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-forced]",
+          "files/tests/test_macos_close_during_work.py::test_a_quit_delivered_by_macos_during_real_work_closes_as_cleanly[converter]",
+          "files/tests/test_macos_close_during_work.py::test_a_quit_delivered_by_macos_during_real_work_closes_as_cleanly[maker]",
+          "files/tests/test_macos_close_during_work.py::test_with_the_mac_apps_stops_and_containment_bypassed_the_observer_finds_the_ffmpeg_left_behind",
+          "pytest: the session exited 0 having run exactly the policy's nodes"
+        ],
+        "families": {
+          "containment:": 3
         }
       },
       "effects": [

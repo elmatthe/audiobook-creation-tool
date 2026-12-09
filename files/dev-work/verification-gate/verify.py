@@ -140,9 +140,10 @@ DIGEST_CLASSES: tuple[tuple[str, tuple[str, ...]], ...] = (
 _OUTPUTS_RELATIVE = "files/dev-work/verification-gate/outputs/"
 #: The application qualification scenarios kept in v0.9.0 P01-A: the M4B Converter at scale and Edge under low memory
 #: (Windows), and the native macOS checks. The installation qualifications (fresh-windows, optional-engines, the manual
-#: fresh-macos procedure) were retired with mandatory offline repair and the retired engines.
-SCENARIO_NAMES = ("m4b-scaling", "edge-low-memory")
-DARWIN_SCENARIO_NAMES = ("macos-native-dialogs", "macos-visual", "macos-kx10")
+#: fresh-macos procedure) were retired with mandatory offline repair and the retired engines. v0.9.0 D-90-1-R1 added the
+#: close of the real application during work, one per platform.
+SCENARIO_NAMES = ("m4b-scaling", "edge-low-memory", "close-during-work")
+DARWIN_SCENARIO_NAMES = ("macos-native-dialogs", "macos-visual", "macos-kx10", "macos-close-during-work")
 #: Where the owner's signed macOS manual evidence lives, one folder per candidate SHA (ignored; never committed).
 DARWIN_MANUAL_EVIDENCE = REPO_ROOT / "files" / "dev-work" / "macos-acceptance" / "evidence"
 
@@ -1107,10 +1108,15 @@ class GateRun:
         except PermissionError as exc:
             self.check(f"scenario:{name}", "BLOCKED", f"{exc}: the scenario did not start")
             return
+        env = self.stage_env(scratch / "t")
+        if scenario.get("pytest_nodes"):
+            # v0.9.0 D-90-1-R1: this scenario is a pytest session of the declared nodes its policy names. As for a full
+            # run's pytest stage, the gate alone grants their effects, to this stage alone; routine_effects still admits
+            # each node only what its own module declares for it.
+            env[GRANTED_ENV] = ",".join(effects)
+            self.record.log(f"qualification stage granted: {env[GRANTED_ENV]}")
         try:
-            result = self.supervise("qualification", command,
-                                    log=log, env=self.stage_env(scratch / "t"),
-                                    progress=(folder / "progress.log",))
+            result = self.supervise("qualification", command, log=log, env=env, progress=(folder / "progress.log",))
         except winproc.JobUnavailable as exc:
             self.check("process-ownership", "BLOCKED", f"no owned process tree can be established: {exc}")
             return

@@ -272,12 +272,34 @@ def _switch_book(folder) -> "Path":
     return book
 
 
+@pytest.fixture
+def drawn_root(fresh_root):
+    """The suite's root, mapped for the length of one test: the macOS shell's rail is driven by a pointer event, which Tk
+    delivers only to a mapped window, and whether a tool is really showing can only be read from one."""
+    fresh_root.deiconify()
+    try:
+        yield fresh_root
+    finally:
+        fresh_root.withdraw()
+
+
+def press_rail(app, key: str) -> None:
+    """The shell's own control for *key*, as a click runs it: the sidebar row's label and its ``<Button-1>`` binding on the
+    macOS shell, the rail button's command elsewhere."""
+    if key in getattr(app, "sidebar_rows", {}):
+        app.sidebar_rows[key][1].event_generate("<Button-1>")
+    else:
+        app.buttons[key].invoke()
+
+
 def test_a_converter_run_keeps_going_while_another_tool_is_shown_and_publishes_every_chapter(
-        fresh_root, fake_settings, error_recorder, monkeypatch, tmp_path):
-    """ACT.LAUNCHER.SWITCH-DURING-WORK (v0.9.0 D-90-1 E5; the journey ``launcher.switch-tools-during-work``): a real
-    Converter split, started from the real shell's own panel, is held after its first chapter while the shell switches to
-    Cover Image and back; released, the same run reaches SUCCEEDED and publishes all three chapters as real MP3s. Only the
-    file chooser, the output folder and the folder reveal are seams; the run, FFmpeg and publication are production's."""
+        drawn_root, fake_settings, error_recorder, monkeypatch, tmp_path):
+    """ACT.LAUNCHER.SWITCH-DURING-WORK (v0.9.0 D-90-1 E5, strengthened in D-90-1-R1; the journey
+    ``launcher.switch-tools-during-work``): a real Converter split, started from the real shell's own panel, is held before
+    its second chapter while the shell's rail control opens Cover Image. Released there, the run converts and publishes the
+    second chapter and reaches the third while the Converter is hidden. The rail control then brings back the same panel,
+    still running, and the run reaches SUCCEEDED with all three chapters as real MP3s. Only the file chooser, the output
+    folder and the folder reveal are seams; the run, FFmpeg and publication are production's."""
     import subprocess
     import threading
     import time
@@ -298,20 +320,24 @@ def test_a_converter_run_keeps_going_while_another_tool_is_shown_and_publishes_e
     monkeypatch.setattr(m4b_converter.sp, "reveal_in_file_manager", lambda target: None)
     real_convert = m4b_execution.convert_segment
     calls: list[int] = []
-    holding, go = threading.Event(), threading.Event()
+    holding = {2: threading.Event(), 3: threading.Event()}
+    go = {2: threading.Event(), 3: threading.Event()}
 
-    def held_before_the_second_chapter(*args, **kwargs):
+    def held_before_the_later_chapters(*args, **kwargs):
         calls.append(1)
-        if len(calls) == 2:
-            holding.set()
-            go.wait(60)
+        chapter = len(calls)
+        if chapter in holding:
+            holding[chapter].set()
+            go[chapter].wait(60)
         return real_convert(*args, **kwargs)
 
-    monkeypatch.setattr(m4b_execution, "convert_segment", held_before_the_second_chapter)
+    monkeypatch.setattr(m4b_execution, "convert_segment", held_before_the_later_chapters)
 
-    app = launcher.LauncherApp(fresh_root)
-    app.select_tool("m4b_converter")
-    fresh_root.update()
+    app = launcher.LauncherApp(drawn_root)
+    drawn_root.update()
+    press_rail(app, "m4b_converter")
+    drawn_root.update()
+    assert app.current_key == "m4b_converter"
     container = app.containers["m4b_converter"]
     panel = container.winfo_children()[0]
     panel.importer._choose_files = lambda: (str(book),)
@@ -321,30 +347,50 @@ def test_a_converter_run_keeps_going_while_another_tool_is_shown_and_publishes_e
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
             panel._pump.tick()
-            fresh_root.update()
+            drawn_root.update()
             if predicate():
                 return
             time.sleep(0.01)
         assert predicate(), message
 
+    def published() -> list:
+        return sorted(path.name for path in base.rglob("*.mp3") if ".work" not in path.parts)
+
+    def shown_progress() -> tuple:
+        return float(panel.progress.bar.cget("value")), str(panel.progress.label.cget("text"))
+
     try:
         pump_until(lambda: panel.importer.list.listbox.size() == 1, 30, "the book was never listed")
         panel.var_mode.set(ConversionMode.SPLIT.value)
         panel.btn_convert.invoke()
-        pump_until(holding.is_set, 60, "the run never reached its second chapter")
+        pump_until(holding[2].is_set, 60, "the run never reached its second chapter")
         assert panel.jobs.state is JobState.RUNNING
 
-        app.select_tool("cover")
-        fresh_root.update()
-        # The suite's root is never drawn, so "shown" is what the shell itself does to show a tool: pack its container.
-        assert app.current_key == "cover" and app.containers["cover"].winfo_manager() == "pack"
-        assert container.winfo_manager() == "", "the Converter is really hidden"
+        assert panel.btn_convert.winfo_viewable(), "the Converter is showing before the switch"
+        press_rail(app, "cover")
+        drawn_root.update()
+        assert app.current_key == "cover"
+        assert app.containers["cover"].winfo_children()[0].btn_convert.winfo_viewable(), "Cover Image is really showing"
+        assert container.winfo_manager() == "" and not panel.btn_convert.winfo_viewable(), "the Converter is really hidden"
         assert panel.jobs.state is JobState.RUNNING, "the run is still its own while another tool is shown"
-        app.select_tool("m4b_converter")
-        fresh_root.update()
+        hidden_from = shown_progress()
+        assert "02 - Second Part.mp3" not in published()
+
+        go[2].set()
+        pump_until(holding[3].is_set, 60, "the run did not move on while its tool was hidden")
+        pump_until(lambda: shown_progress() != hidden_from, 30, "its progress did not move while it was hidden")
+        assert app.current_key == "cover" and not panel.btn_convert.winfo_viewable(), "still hidden"
+        assert published() == ["01 - First Part.mp3", "02 - Second Part.mp3"], published()
+        assert panel.jobs.state is JobState.RUNNING
+
+        press_rail(app, "m4b_converter")
+        drawn_root.update()
+        assert app.current_key == "m4b_converter" and panel.btn_convert.winfo_viewable(), "the Converter is showing again"
         assert app.containers["m4b_converter"] is container and container.winfo_children()[0] is panel
+        assert panel.jobs.state is JobState.RUNNING, "the same run is still going on return"
     finally:
-        go.set()
+        go[2].set()
+        go[3].set()
     pump_until(lambda: panel.jobs.state in (JobState.SUCCEEDED, JobState.FAILED, JobState.CANCELLED,
                                             JobState.COMPLETED_WITH_FAILURES), 120, "the run never ended")
     assert panel.jobs.state is JobState.SUCCEEDED, panel.jobs.state
@@ -352,9 +398,12 @@ def test_a_converter_run_keeps_going_while_another_tool_is_shown_and_publishes_e
     outputs = sorted(path for path in base.rglob("*.mp3") if ".work" not in path.parts)
     assert [path.name for path in outputs] == ["01 - First Part.mp3", "02 - Second Part.mp3", "03 - Third Part.mp3"]
     for path in outputs:
-        done = subprocess.run([ffmpeg_utils.ffprobe_cmd(), "-v", "error", "-show_entries", "format=duration", "-of",
-                               "default=noprint_wrappers=1:nokey=1", str(path)], capture_output=True, text=True, timeout=60)
-        assert abs(float(done.stdout.strip() or 0) - 2.0) < 0.15, (path.name, done.stdout)
+        done = subprocess.run([ffmpeg_utils.ffprobe_cmd(), "-v", "error", "-select_streams", "a:0", "-show_entries",
+                               "stream=codec_name:format=duration", "-of", "default=noprint_wrappers=1", str(path)],
+                              capture_output=True, text=True, timeout=60)
+        facts = dict(line.split("=", 1) for line in done.stdout.splitlines() if "=" in line)
+        assert facts.get("codec_name") == "mp3", (path.name, done.stdout)
+        assert abs(float(facts.get("duration") or 0) - 2.0) < 0.15, (path.name, done.stdout)
     assert len(calls) == 3 and Path(book).is_file()
 
 

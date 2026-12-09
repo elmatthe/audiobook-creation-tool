@@ -46,10 +46,10 @@ POLICY = {
                                     "pytest": {"timeout_seconds": 90}},
     "process": {"drain_seconds": 2, "kill_wait_seconds": 10},
     "scenarios": {name: {"phase": 8, "network": [], "detail": "synthetic"}
-                  for name in ("m4b-scaling", "edge-low-memory")},
+                  for name in ("m4b-scaling", "edge-low-memory", "close-during-work")},
     # v0.8.x P1B: the macOS gate's own frozen qualification set; Windows never reads it.
     "darwin_scenarios": {name: {"phase": "P1B", "network": [], "procedure": "synthetic", "detail": "synthetic"}
-                         for name in ("macos-native-dialogs", "macos-visual", "macos-kx10")},
+                         for name in ("macos-native-dialogs", "macos-visual", "macos-kx10", "macos-close-during-work")},
     "later_phase_requirements": [{"id": "native-journeys", "phase": 3, "required": False, "detail": "synthetic"}],
     "inventory": {"minimum_ordinary": 1},
     "required_self_tests": [],

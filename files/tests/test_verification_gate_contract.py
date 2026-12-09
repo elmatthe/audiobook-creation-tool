@@ -548,7 +548,7 @@ def _assert_owned_blocked_scenario(tree, outcome, scenario, network, verdict):
     assert result["qualification"]["satisfied"] == [] and result["qualification"]["ran"] == {scenario: "BLOCKED"}
     pending = result["qualification"]["pending"]
     if sys.platform == "darwin":
-        assert pending == ["macos-native-dialogs", "macos-visual", "macos-kx10"]
+        assert pending == ["macos-native-dialogs", "macos-visual", "macos-kx10", "macos-close-during-work"]
     else:
         assert scenario in pending
     assert "admission" not in result, "admission was retired in v0.9.0 P01-A"
@@ -2381,9 +2381,10 @@ def test_the_gates_rule_and_the_readers_rule_for_a_scenario_verdict_agree_on_eve
 def test_the_real_policy_states_the_whole_of_every_scenarios_pass():
     """Every frozen scenario says what its PASS contains, and the named checks and the families account for every check of it:
     a scenario cannot lose a budget's check and still be accepted. The numbers are those of each scenario's own PASS on the
-    v0.7.2 Phase 8 candidate (79 and 61 checks; 207 and 6 runs). v0.9.0 P01-A retired optional-engines and fresh-windows."""
+    v0.7.2 Phase 8 candidate (79 and 61 checks; 207 and 6 runs). v0.9.0 P01-A retired optional-engines and fresh-windows.
+    close-during-work (D-90-1-R1) counts its five nodes, the session's own check and the three containment checks."""
     policy = json.loads((GATE_DIR / "verification.json").read_text(encoding="utf-8"))
-    whole = {"m4b-scaling": (79, 207), "edge-low-memory": (61, 6)}
+    whole = {"m4b-scaling": (79, 207), "edge-low-memory": (61, 6), "close-during-work": (9, 5)}
     assert set(policy["scenarios"]) == set(whole)
     for name, (checks, runs) in whole.items():
         requires = policy["scenarios"][name]["pass_requires"]

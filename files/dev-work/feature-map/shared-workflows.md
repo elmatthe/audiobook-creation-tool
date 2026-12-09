@@ -81,6 +81,7 @@ The launcher (`scripts/launcher.py`) is the one window of the Audiobook Creation
 - Closing during a folder import cancels and joins the scan and adds nothing; Alt+F4 pressed natively while a Cover Image folder scan is still walking ends the process with status 0 within seconds (ACT72-056, v0.7.2 Phase 6; the journey paces the scan so the close lands mid-walk).
 - The launcher holds its Tk root for the life of the process so it is never freed on a worker thread.
 - After the main loop ends the launcher finishes the closed window's Tk variables, images and fonts on the main thread, so a collection on a worker afterwards makes no Tk call and waits for nothing (ACT72-017, fixed in v0.7.2 Phase 6; the TTS and Cover forced-shutdown paths took about 23 s and 17 s before). The forced-landing scenarios check both. Closing during an import has no native journey yet.
+- **macOS, real Converter and Maker work (v0.9.0 D-90-1-R1):** closing three seconds into an encode, by the red button's command or by a Quit delivered by macOS, ended with exit status 0 in about 1.2 s, no process of the application's left (found by a token in its environment and by kernel start time, not by name or process group), no FFmpeg of its own running and nothing published. With a collection then forced onto a worker the closed root was still held by the application. The other four tools' closes rest on their journeys.
 
 ### Cooperative cancellation primitive
 `ACT.SHARED.CANCELLATION`

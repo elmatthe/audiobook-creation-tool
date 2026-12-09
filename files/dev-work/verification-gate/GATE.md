@@ -23,7 +23,7 @@ Phase 1A-1's universal routine envelope.
 | `--mode focused --feature <id> [...]` | The feature's routine tests plus the guard; its journeys, media, qualification and owner checks are listed as obligations, never run. | **Yes, routine.** |
 | `--mode changed [--base REV]` | HEAD against staged, unstaged and untracked work (with `--base`, also the committed side since the merge base), routed tests, static checks, guards, gaps and obligations. An unresolved path is a gap: the plan is INCOMPLETE and nothing runs. No relevant change is NOT RUN. | **Yes, routine.** |
 | `--mode regression --component <id> [...]` | The reviewed components of `verification.json` `regression.components`, expanded through their features. No unnamed or `all` regression. | **Yes, routine.** |
-| `--mode qualification --scenario <name>` | One named scenario: `m4b-scaling` or `edge-low-memory` (Windows), `macos-native-dialogs`, `macos-visual` or `macos-kx10` (macOS); `--network <policy>` only where the scenario declares it. | **Yes, a deliberate agent run** (below); refused under routine verification. |
+| `--mode qualification --scenario <name>` | One named scenario: `m4b-scaling`, `edge-low-memory` or `close-during-work` (Windows), `macos-native-dialogs`, `macos-visual`, `macos-kx10` or `macos-close-during-work` (macOS); `--network <policy>` only where the scenario declares it. | **Yes, a deliberate agent run** (below); refused under routine verification. |
 | `--mode qualification --journey <id> [...]` | A set of registered native journeys. | No: plan only. |
 | `--mode full` | The complete release partition: every journey, the whole ordinary suite, the static gates, the collection partition, the inventory and the self-tests. | **Yes, a deliberate agent run** (below); refused under routine verification. |
 | any of the above `--plan` | Resolve and print the plan as JSON; run nothing, write nothing. Exit 3 (2 for another platform). | Data only. |
@@ -89,9 +89,11 @@ process of this checkout (gate stage or direct run):
   `outputs/`; a Windows full run records its skip as unexpected (`skips` FAIL). It is never recreated. Its disposition
   is owner decision D-90-6 (plan section 15).
 - **Declared boundaries.** A test calls `routine_effects.require(effect, ...)` immediately before real heavyweight work;
-  `admitted()` is False everywhere except inside a test of a full run's pytest stage whose own module declares that effect
-  for it in `ACT_EFFECTS` (v0.9.0 P01-A: `verify.py` sets `ACT_VERIFY_GRANTED_EFFECTS` on that stage alone and scrubs it
-  from every other). Collection and imports get nothing. Routine plans withhold declared tests.
+  `admitted()` is False everywhere except inside a test of a pytest session `verify.py` granted, whose own module declares
+  that effect for it in `ACT_EFFECTS`. `verify.py` sets `ACT_VERIFY_GRANTED_EFFECTS` on two stages alone and scrubs it
+  from every other: a full run's pytest stage (v0.9.0 P01-A), and a qualification scenario whose policy names
+  `pytest_nodes` (v0.9.0 D-90-1-R1, "Closing the application during work" below). Collection and imports get nothing.
+  Routine plans withhold declared tests.
 - **Refusals fail.** A refusal raises `EffectRefused`; `conftest.py` fails the test that caused it even if the test
   caught it, and fails the session. `expected_refusals(effect)` marks a synthetic negative control's own refusals as
   expected; it grants nothing.
@@ -129,6 +131,26 @@ owes them before the v0.9.0 release (plan P03-D, P08, P09; `coverage.json` issue
 Routine scenario fixtures run a declared, byte-matching recipe at one of the two exact Windows runner paths. The recipe
 records its actual arguments for the Edge routing cases and the M4B scaling case; their BLOCKED reasons come from test
 data. Separate controls verify gate and direct-entry refusal of copied real runners.
+
+## Closing the application during work (v0.9.0 D-90-1-R1)
+
+The heavy nodes of `test_close_during_work.py` (Windows) and `test_macos_close_during_work.py` (macOS) start the real
+application, so routine verification refuses them. Run them with:
+
+```
+env\.venv\Scripts\python.exe files/dev-work/verification-gate/verify.py --mode qualification --scenario close-during-work
+env/.venv/bin/python files/dev-work/verification-gate/verify.py --mode qualification --platform macos --scenario macos-close-during-work
+```
+
+- **What runs:** exactly the scenario's `pytest_nodes`, as an ordinary pytest session with this checkout's `conftest.py`
+  and routine guard, started by `qualification/close_during_work.py`. The gate grants the scenario's effects to that stage
+  alone; the runner started any other way is BLOCKED, and under routine verification it refuses.
+- **Admission:** a logged-in desktop and the acceptance runner's desktop lease; start it only on a quiet machine
+  ("Heavyweight runs" above). Application windows appear for about a minute.
+- **Evidence:** `outputs/<run>/qualification/`: `verdict.json` with one check per node id, `pytest.xml`, `pytest.log`,
+  `identity.json`, and under `evidence/` each arm's `facts.json`, status lines, standard error and forced-collection record.
+- **What it is not:** a person's click. Windows posts `WM_CLOSE` from outside; macOS runs the red button's command inside
+  the process, or has macOS deliver an application Quit from outside. The native shutdown journeys stay registered.
 
 ## Privacy and evidence identity
 

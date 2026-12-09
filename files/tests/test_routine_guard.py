@@ -240,3 +240,25 @@ def test_every_refused_entrypoint_guards_itself_before_it_does_anything():
         source = (GATE_DIR / "scaling" / f"{name}.py").read_text(encoding="utf-8")
         main = source[source.index("\ndef main("):]
         assert "check_operation(\"scaling\"" in main.split("\ndef ", 2)[1], name
+
+
+def test_every_node_a_scenario_runs_is_a_declared_heavy_node_of_exactly_that_scenarios_effects():
+    """v0.9.0 D-90-1-R1: a scenario with ``pytest_nodes`` is the one way, besides a full run, that a declared heavyweight
+    node is granted anything. So each node it names exists, declares in its own module exactly the effects the gate grants
+    that scenario (routine plans therefore withhold it), and every heavy node of a module it draws from has that way."""
+    policy = json.loads((GATE_DIR / "verification.json").read_text(encoding="utf-8"))
+    scenarios = {**policy["scenarios"], **policy["darwin_scenarios"]}
+    named = {name: scenario for name, scenario in scenarios.items() if "pytest_nodes" in scenario}
+    assert sorted(named) == ["close-during-work", "macos-close-during-work"]
+    for name, scenario in named.items():
+        nodes = scenario["pytest_nodes"]
+        assert len(nodes) == len(set(nodes)) and set(nodes) <= set(scenario["pass_requires"]["names"]), name
+        modules = {node.split("::")[0] for node in nodes}
+        assert len(modules) == 1, name
+        tree = ast.parse((REPO_ROOT / modules.pop()).read_text(encoding="utf-8"))
+        declared = next(ast.literal_eval(item.value) for item in tree.body
+                        if isinstance(item, ast.Assign) and getattr(item.targets[0], "id", "") == "ACT_EFFECTS")
+        functions = {node.split("::")[1].split("[")[0] for node in nodes}
+        assert functions == set(declared), f"{name}: a declared heavy node with no scenario, or a node not declared"
+        for function, wanted in declared.items():
+            assert sorted(wanted) == sorted(scenario["effects"]), (name, function)
