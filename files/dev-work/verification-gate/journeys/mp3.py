@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from journeys.common import Context, expect_clean_close, log_text, open_tool, oracle, scenario, wait_for_job, wait_for_listbox, wait_until
+from journeys.common import (DEFAULT_JOB_SECONDS, Context, expect_clean_close, log_text, open_tool, oracle, scenario, unexpected_dialog,
+                             wait_for_job, wait_for_listbox, wait_until)
 
 TOOL = "mp3_tool"
 TRACKS = ["track-1", "track-2", "track-3"]
@@ -24,6 +25,30 @@ def _add_tracks(session, context: Context, ids: list[str]) -> list[Path]:
 def _files_of(folder: Path, suffix: str = ".mp3") -> list[Path]:
     """What was published. A Book's staging stays under ``.work`` for Retry Failed, and is not an output."""
     return sorted(item for item in folder.rglob(f"*{suffix}") if ".work" not in item.parts)
+
+
+def run_ended(session, run: Path) -> bool:
+    """The run that owns ``run`` has started and is no longer preparing or running.
+
+    v0.9.0 P04-B/C-R5-A3: since v0.8.2 an accepted press is prepared off the Tk thread. The preparation reserves the run folder at
+    once, while ``jobs.state`` still shows the previous run's terminal state, and the folder holds only ``.work`` until the run
+    publishes (full run fdab read it 0.21 s after the click). So neither the folder nor the old state says the new run ended.
+    ``last_plan`` is set, on the Tk thread, in the same call that marks the panel busy with the adopted run, and only then; once
+    it names ``run``, ``is_running`` turning false is that run's end (read in this order). A preparation that is refused or
+    cancelled never names ``run``."""
+    return session.read(TOOL, "last_plan.run_directory") == run.name and not session.read(TOOL, "is_running")
+
+
+def _wait_for_run_to_end(session, run: Path, what: str) -> None:
+    """Until :func:`run_ended`; a message box nobody expected (a refused preparation's error) stops the wait at once."""
+
+    def ended() -> bool:
+        dialog = unexpected_dialog(session)
+        if dialog:
+            raise oracle.OracleFailure(f"an unexpected dialog appeared during {TOOL}'s run: {dialog['title']!r} {dialog['body']}")
+        return run_ended(session, run)
+
+    wait_until(ended, DEFAULT_JOB_SECONDS, what, poll=0.1)
 
 
 @scenario("mp3.write-id3-then-combine", tool="mp3-tool", layers=("native", "media"), tier="journey",
@@ -54,11 +79,10 @@ def write_then_combine(context: Context) -> None:
 
     # -- Combine on the same session: its run gets the next folder ------------------------------ #
     session.click(TOOL, "btn_combine")
-    wait_until(lambda: session.read(TOOL, "jobs.state") not in ("SUCCEEDED",) or context.run_dir(TOOL, 2).exists(), 30,
-               "the second run to begin")
+    run = context.run_dir(TOOL, 2)
+    _wait_for_run_to_end(session, run, "the Combine run (run 2) to start and end")
     report.equal("Combine: the run ended", wait_for_job(session, TOOL), "SUCCEEDED")
     session.screenshot("combined")
-    run = context.run_dir(TOOL, 2)
     report.check("Combine: its own numbered run folder", run.is_dir(), str(run.name))
     combined = _files_of(run)
     report.equal("Combine: one combined MP3", [item.name for item in combined], [f"{ALBUM}.mp3"])
