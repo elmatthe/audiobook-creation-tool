@@ -82,9 +82,19 @@ process of this checkout (gate stage or direct run):
   `ACT_MAC_FFMPEG` are removed.
 - **In-process refusals** (one audit hook): a non-loopback network connection or lookup, a model library reading a weight
   file outside the session's basetemp, resolving a native input function outside the gate's input adapter, `os.startfile`.
-- **Two real-engine skips are unreachable (v0.9.0 P02-D).** `test_omnivoice_phase1.py::test_real_clone_proof` and the 12
-  tests of `test_macos_p2_kokoro_real.py` decide their skip at collection, where nothing is admitted, so no mode executes
-  them, a full run included. Their skip is evidence of nothing; native synthesis is owed at plan P03-D, P08 and P09.
+- **One real-engine skip is unreachable (v0.9.0 P02-D).** `test_omnivoice_phase1.py::test_real_clone_proof` decides its
+  skip at collection, where nothing is admitted, so no mode executes it, a full run included. Its skip is evidence of
+  nothing; native synthesis is owed at plan P03-D, P08 and P09.
+- **The 12 real-Kokoro tests run in a full run (v0.9.0 P04-B/C-R5-A2, owner-approved restricted route).**
+  `test_macos_p2_kokoro_real.py` decides each node's skip at test time, in its first fixture, before any fixture that checks
+  readiness, starts a worker or a window, or loads a model: not granted `real-engine` (every run but a full run), it
+  skips with nothing refused (`kokoro-p2-real-opt-in`, max 12). Granted, it requires this checkout's own Kokoro: its
+  engine environment READY (`kokoro_env.assess`, spaCy's pinned English model in it) and the pinned model and voices
+  READY, read only; anything else FAILS the node, never skips it. The six KX nodes declare `real-app-launch` too and start
+  the real window through the registered driver. Offline: the routine audit hook covers the pytest process only, not the
+  engine worker or any child; the worker loads only the verified local files, and a separate network-denied run
+  (`sandbox-exec`) of the same worker route is the evidence that it needs no network (Handoff, R5-A2). No acquisition,
+  install or download happens in any of them.
 - **Missing historical evidence is not excused on Windows.** `test_r3_privacy.py`'s sealed `e12e` run is no longer in
   `outputs/`; a Windows full run records its skip as unexpected (`skips` FAIL). It is never recreated. Its disposition
   is owner decision D-90-6 (plan section 15).

@@ -1,13 +1,18 @@
 """v0.8.x P2 -- Kokoro-82M on macOS, for real: the model in the local-engine worker (plan 11.2.1, 11.2.3, 12.B).
 
-These need a Mac where Kokoro is installed in this checkout (the pinned model, its nine voices and spaCy's English
-model, each verified by ``act.runtime.setup.model_assets``). v0.9.0 P02-D: no run executes them today (the skip below is decided at
-collection; ``ACT_KOKORO_P2_REAL`` grants nothing). Every Cancel here interrupts real inference -- never a sleeping stand-in.
+These need a Mac where Kokoro is installed in this checkout: its own engine environment (``env/.venv-engines/kokoro``,
+``kokoro_env.assess`` READY, spaCy's English model in it) and the pinned model and its nine voices, each verified by
+``act.runtime.setup.model_assets``, read only. v0.9.0 P04-B/C-R5-A2 (owner-approved restricted route): each node decides at
+test time, before any fixture here, whether the gate granted it ``real-engine`` (a full run's pytest stage); every other run
+skips it there, with nothing refused, loaded or started. P02-D's import-time skip ran nowhere. ``ACT_KOKORO_P2_REAL`` grants
+nothing. Every Cancel here interrupts real inference -- never a sleeping stand-in.
 
 * E-B1 (in the worker): the model loads on the CPU in float32, offline, from the verified files, with the pinned
   packages; eSpeak NG's data path is reported (MAC-035).
 * Parity (11.2.1): for texts A, B and C, prepared once in the parent (``v1``) and chunked as production chunks them, the
-  worker's phoneme stream equals the in-process pipeline's, chunk by chunk; with one seed, the PCM is identical too.
+  worker's phoneme stream equals the in-process pipeline's, chunk by chunk; with one seed, the PCM is identical too. Since
+  v0.8.2 Phase 5C the base interpreter holds no Kokoro, so the in-process pipeline (production's own ``_get_pipeline``,
+  called directly, no worker) runs in a separate process of this checkout's own engine interpreter (R5-A2).
 * CX-1: Cancel while a real 3,000-character chunk is mid-inference, after its "started" event: the worker's group is
   gone and reaped within 2 s, the run is cancelled, nothing is published, the conversion's work-area folder is gone.
 * CX-7: Cancel, then a new run with the same voice: it succeeds, in a new worker that cold-loads and says so.
@@ -36,18 +41,26 @@ import pytest
 import routine_effects
 
 NATIVE_P2 = "native macOS only (P2): the local-engine worker, POSIX containment and real Kokoro"
-# v0.9.0 P02-D: the module-level skipif below is evaluated at import, before any test node exists, so no gate mode runs
-# these tests today. Native Kokoro synthesis is owed at plan P03-D, P08 and P09.
-OPT_IN = ("loads the Kokoro model: a real-engine test, never routine; skipped at collection, so no gate mode runs it "
-          "(ACT_KOKORO_P2_REAL grants nothing)")
-pytestmark = [pytest.mark.skipif(sys.platform != "darwin", reason=NATIVE_P2),
-              pytest.mark.skipif(not routine_effects.admitted("real-engine"), reason=OPT_IN)]
-#: v0.8.2 Phase 1A-1: every test here loads and interrupts the real Kokoro model (helpers/effects.py).
-ACT_EFFECTS = {"*": ("real-engine",)}
+# v0.9.0 P02-D found the module-level skip decided at import, where nothing is admitted, so no run executed these tests.
+# v0.9.0 P04-B/C-R5-A2 (owner-approved): the skip is decided per node, at test time, by _real_engine_route below.
+OPT_IN = ("loads the real Kokoro model: a real-engine test, run only where the gate grants real-engine (a full run); "
+          "skipped at test time before any fixture (ACT_KOKORO_P2_REAL grants nothing)")
+pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason=NATIVE_P2)
+#: v0.8.2 Phase 1A-1: every test here loads and interrupts the real Kokoro model (helpers/effects.py). v0.9.0 P04-B/C-R5-A2:
+#: the six KX-(a)/KX-7 nodes start the real window through the registered driver (routine_effects.admit_child).
+ACT_EFFECTS = {"*": ("real-engine",),
+               "test_kx1a_kx2a_the_window_ends_abnormally_during_real_inference": ("real-engine", "real-app-launch"),
+               "test_kx3a_an_orderly_end_during_real_inference_completes_within_5s": ("real-engine", "real-app-launch"),
+               "test_kx7_without_the_lifeline_the_workers_orphan_is_seen": ("real-engine", "real-app-launch")}
 
 
 @pytest.fixture(autouse=True)
-def _real_engine_boundary():
+def _real_engine_route():
+    """v0.9.0 P04-B/C-R5-A2: the first fixture of every node here, and every other fixture of this module depends on it.
+    Not granted ``real-engine`` (every run but a gate full run): skipped here, before anything checks readiness, starts a
+    worker or a window, or loads a model, and nothing is refused. Granted: the declared boundary, then the tests."""
+    if not routine_effects.admitted("real-engine"):
+        pytest.skip(OPT_IN)
     routine_effects.require("real-engine", "test_macos_p2_kokoro_real loads the real Kokoro model")
 
 from act.runtime.process import ownership as child_ownership  # noqa: E402
@@ -60,17 +73,34 @@ ORPHAN_BOUND_S = 3.0      # KX-1/KX-2
 ORDERLY_BOUND_S = 5.0     # KX-3
 
 
-@pytest.fixture(scope="module", autouse=True)
-def _kokoro_installed():
-    from act.runtime.setup import model_assets
+#: The readiness found once per session by _kokoro_installed (None until a granted node asks).
+_READINESS: dict = {}
 
-    kokoro = model_assets.kokoro_set()
-    wrong = {name: state for name, (state, _d) in model_assets.assess(kokoro, kokoro.files).items()
-             if state != model_assets.READY}
-    if wrong or model_assets.installed_version(model_assets.SPACY_ENGLISH) != model_assets.SPACY_ENGLISH_VERSION:
-        pytest.fail(f"opted in, but Kokoro is not installed here as approved: {wrong or 'spaCy English model'}")
+
+@pytest.fixture(autouse=True)
+def _kokoro_installed(_real_engine_route):
+    """Granted, Kokoro must be installed in this checkout as approved -- else the node FAILS, never skips: its own engine
+    environment READY (``kokoro_env.assess``), spaCy's pinned English model in that environment (since v0.8.2 Phase 5C the
+    base interpreter holds none: R5-A2 corrected this check), and the pinned model and voices READY. Read only."""
+    if "wrong" not in _READINESS:
+        from act.runtime.env import kokoro_env
+        from act.runtime.setup import model_assets
+
+        root = Path(__file__).resolve().parents[2]
+        kokoro = model_assets.kokoro_set()
+        wrong = {name: state for name, (state, _d) in model_assets.assess(kokoro, kokoro.files).items()
+                 if state != model_assets.READY}
+        engine = kokoro_env.assess(root)
+        if engine.state != kokoro_env.READY:
+            wrong["env/.venv-engines/kokoro"] = f"{engine.state}: {engine.reason}"
+        spacy = kokoro_env.package_version(root, model_assets.SPACY_ENGLISH)
+        if spacy != model_assets.SPACY_ENGLISH_VERSION:
+            wrong[model_assets.SPACY_ENGLISH] = spacy
+        _READINESS["wrong"] = wrong
+    if _READINESS["wrong"]:
+        pytest.fail(f"granted, but Kokoro is not installed here as approved: {_READINESS['wrong']}")
     yield
-    hosts.release("tests over")
+    hosts.release("test over")
 
 
 @pytest.fixture
@@ -190,33 +220,70 @@ def _texts() -> dict:
     return {"A": p4.track_a_source(), "B": p4.track_b_source(p4.track_b_items()), "C": SUSTAINED_NARRATION.text}
 
 
-def test_parity_the_worker_and_the_in_process_pipeline_give_the_same_phonemes_and_seeded_pcm(fresh_host):
+#: v0.9.0 P04-B/C-R5-A2: the in-process pipeline, as the parity test ran it in this process before v0.8.2 Phase 5C took
+#: Kokoro out of the base interpreter. Run in a separate process of this checkout's own engine interpreter (``-I -B``),
+#: it calls production's ``_get_pipeline`` directly -- no worker, no host, no protocol -- and writes its results only into
+#: the test's own folder: the phoneme stream of each chunk (JSON) and the seeded PCM (``.npy``).
+IN_PROCESS_PIPELINE = r"""
+import json, sys
+from pathlib import Path
+source, folder = sys.argv[1], Path(sys.argv[2])
+sys.path.insert(0, source)
+import numpy as np
+import torch
+from act.features.tts.engines import kokoro as ks
+
+task = json.loads((folder / "task.json").read_text(encoding="utf-8"))
+pipeline = ks._get_pipeline("a")
+phonemes = [[segment for _g, segment, _a in pipeline(chunk, voice="af_heart", speed=1.0, split_pattern=r"\n+")]
+            for chunk in task["chunks"]]
+torch.manual_seed(task["seed"])
+local = np.concatenate([a.numpy() for _g, _p, a in pipeline(task["short"], voice="af_heart", speed=1.0,
+                                                            split_pattern=r"\n+") if a is not None])
+np.save(folder / "seeded.npy", local, allow_pickle=False)
+(folder / "phonemes.json").write_text(json.dumps({"phonemes": phonemes, "torch": torch.__version__}), encoding="utf-8")
+"""
+
+
+def _in_process_pipeline(folder: Path, chunks: list[str], short: str, seed: int) -> tuple[list, np.ndarray]:
+    import json
+    import subprocess
+
+    from act.runtime.env import kokoro_env
+
+    root = Path(__file__).resolve().parents[2]
+    folder.mkdir()
+    (folder / "task.json").write_text(json.dumps({"chunks": chunks, "short": short, "seed": seed}), encoding="utf-8")
+    done = subprocess.run([str(kokoro_env.python(root)), "-I", "-B", "-c", IN_PROCESS_PIPELINE, str(root / "src"),
+                           str(folder)], capture_output=True, text=True, timeout=900, cwd=folder)
+    assert done.returncode == 0, f"the in-process pipeline did not run: {done.stderr[-2000:]}"
+    return (json.loads((folder / "phonemes.json").read_text(encoding="utf-8"))["phonemes"],
+            np.load(folder / "seeded.npy", allow_pickle=False))
+
+
+def test_parity_the_worker_and_the_in_process_pipeline_give_the_same_phonemes_and_seeded_pcm(fresh_host, tmp_path):
     from act.features.tts.engines import kokoro as ks
     from act.features.tts.speech.pipeline import build_snapshot, prepare
     from act.features.tts.speech.profiles import KOKORO
 
     host = hosts.host_for("kokoro", sample_rate=24000, log=lambda s: None)
     host.load({"lang_code": "a"})
-    pipeline = ks._get_pipeline("a")  # the in-process route, in this process
     snapshot = build_snapshot("v1", user_dir=None)
-    compared = 0
-    for name, text in _texts().items():
-        for chunk in ks.split_into_chunks(prepare(text, snapshot, KOKORO).text):
-            via_worker = host.synthesize({"text": chunk, "voice": "af_heart", "speed": 1.0, "split_pattern": r"\n+",
-                                          "seed": None})
-            in_process = [phonemes for _g, phonemes, _a in pipeline(chunk, voice="af_heart", speed=1.0,
-                                                                     split_pattern=r"\n+")]
-            assert via_worker.phonemes == in_process, f"text {name}: the phoneme streams differ"
-            compared += 1
-    assert compared >= 4
+    named = [(name, chunk) for name, text in _texts().items()
+             for chunk in ks.split_into_chunks(prepare(text, snapshot, KOKORO).text)]
     short = ks.split_into_chunks(prepare(_texts()["A"], snapshot, KOKORO).text)[0]
+    # the in-process route, in the owned engine interpreter (R5-A2; it was this process until v0.8.2 Phase 5C)
+    in_process_streams, local = _in_process_pipeline(tmp_path / "in-process", [chunk for _n, chunk in named], short, 1234)
+    assert len(in_process_streams) == len(named)
+    compared = 0
+    for (name, chunk), in_process in zip(named, in_process_streams):
+        via_worker = host.synthesize({"text": chunk, "voice": "af_heart", "speed": 1.0, "split_pattern": r"\n+",
+                                      "seed": None})
+        assert via_worker.phonemes == in_process, f"text {name}: the phoneme streams differ"
+        compared += 1
+    assert compared >= 4
     seeded = host.synthesize({"text": short, "voice": "af_heart", "speed": 1.0, "split_pattern": r"\n+",
                               "seed": 1234}).pcm
-    import torch
-
-    torch.manual_seed(1234)
-    local = np.concatenate([a.numpy() for _g, _p, a in pipeline(short, voice="af_heart", speed=1.0,
-                                                                split_pattern=r"\n+") if a is not None])
     assert seeded.dtype == local.dtype and seeded.shape == local.shape
     assert np.array_equal(seeded, local), f"seeded PCM differs: max {float(np.max(np.abs(seeded - local)))}"
 
@@ -327,8 +394,8 @@ def test_cx8_cancel_in_the_publication_window(fresh_host, tmp_path, monkeypatch,
 
 
 # --------------------------------------------------------------------------- CX-6 (the real panel, real threads)
-@pytest.fixture(scope="module")
-def tk_root():
+@pytest.fixture
+def tk_root(_real_engine_route):
     import tkinter as tk
 
     import tk_gate
