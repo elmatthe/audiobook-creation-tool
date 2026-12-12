@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-12 — v0.9.0 P04-B/C-R5-B: on Windows the Cover import-cancel test waits for its released scan (test only); the registered-driver admission fails closed behind the Windows venv launcher and R5-A's darwin-only tests exceed two win32 skip ceilings (both open for planning); E2 stays open (base arm refused, base evidence ambiguous); coverage satisfaction is platform-blind on both platforms (`ACT.SETUP.VENV-HEALTH`).
 - 2026-12-12 — v0.9.0 P04-B/C-R5-A3: a journey's second run is judged only after that run has ended, by its own run identity (MP3 Combine, as D-R4-10); the macOS picture register failure is environmental (no capture or threshold change); macOS coverage satisfaction counts Windows-only evidence, so no macOS full run can pass it (open for planning); the Cover import-cancel race is inherited.
 - 2026-12-12 — v0.9.0 P04-B/C-R5-A2: the registered driver's admission binds to a grant captured once at installation, a declared holder (the driver's own parent) and an exclusive per-token claim (accident prevention, not authentication); the owner-approved Kokoro estimate (about 518.1 MB, independently derived) and restricted offline real-Kokoro full-gate route.
 - 2026-12-12 — v0.9.0 P04-B/C-R5-A: the launcher unwatches its wake-up pipe before closing it (production, planning-authorized); a granted test admits its one registered GUI driver once (routine marker kept, nothing else admitted); a running step's Cancel and a Cancel during its start are separate tests; fixtures and journeys follow P03's layout and v0.8.2's asynchronous preparation; the owner-approved estimate pin and the unreachable real-Kokoro nodes await their owners.
@@ -160,6 +161,75 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-12 — v0.9.0 P04-B/C-R5-B Windows verification: the Cover import-cancel test waits for its released scan; on Windows the registered-driver admission fails closed behind the venv launcher; E2 stays open
+
+**Decision.**
+1. **Cover (test only; authorized).** `test_the_processing_cancel_never_touches_the_import` released its scanner and
+   ticked the pump once, but the scanner hands its result over on its own thread. Base `45785a3` and the candidate have
+   the same release-then-one-tick, and the panel, coordinator and pump changed only by move, imports and docstrings.
+   - Unchanged on HOME-PC, the test failed 9 of 300 alone and 20 of 20 with the hand-back delayed 0.2 s. Every failure
+     was the imported-count assertion.
+   - The test now runs its scan on the existing `RealThreads` helper. It joins that thread within `WAIT`, asserts it
+     ended, then ticks once (the idiom `test_import_coordination` uses). Both cancellation assertions, the count
+     assertion and the cleanup are unchanged. Commit `8ef0d01`.
+   - After: 300 of 300 alone; 20 of 20 at 0.2 s and 5 of 5 at 2 s; the 8 cancellation tests 8 of 8 under the delay;
+     the module 53 of 53 five times; `test_import_coordination` 129 of 129.
+2. **Windows admission (finding; NOT corrected, because R5-B may not change the admission).** A Windows venv's
+   `python.exe` is a launcher that starts the real interpreter as its child. A driver started through `sys.executable`
+   therefore has the launcher as its parent, never the granting pytest process (measured: parent 28844, holder 20548;
+   started on `sys._base_executable`, the parent is the holder). R5-A2's direct-parent check refuses it, so on Windows
+   every positive admission fails closed.
+   - Four `test_routine_guard.py` nodes fail on Windows: driver-once, copied admission, contenders and the nested
+     granted session. The other 11 pass, every refusal control included.
+   - Synthetic diagnostic, not a gate result: with the stand-ins started on the base interpreter, the three stand-in
+     controls passed. They include the contender race, so the NTFS `mkdir` claim admitted exactly one contender per
+     trial. On the venv launcher the same three failed.
+   - No Windows driver is registered (`ADMISSIBLE_DRIVERS` holds only the macOS GUI driver), so no Windows gate route
+     depends on it. The defect makes the Windows suite FAIL; it does not make the guard unsafe.
+3. **Two Windows skip ceilings (finding; NOT corrected, because policy is unchanged).** R5-A's new darwin-only tests skip
+   on Windows past two win32 `max` values, so `skips` FAILs:
+   - `posix-normal-exit-retirement-p5c`: 37 against 36. The new POSIX-only refusal control
+     `test_normal_exit_group_retirement.py::test_a_probe_on_an_environment_this_copy_did_not_make_is_refused_before_it_starts`.
+   - `native-macos-p1b`: 66 against 62. The four new p1b nodes: the cancel-during-start test in
+     `test_macos_p1b_containment.py` and the three hand-back tests in `test_macos_p1b_platform.py`.
+   - Both rules are pattern-only, without `nodeids`.
+4. **E2 (open).** The in-place base swap (`git restore --source=45785a3 --worktree -- scripts files/tests`) was
+   refused by this session's permission control and was not attempted another way.
+   - Base evidence with its provenance: three pre-move Windows full gates passed the node (`2849`, `6a8e` and `86f5`,
+     2026-12-04). Their path modules match base except D-90-1-R2's Edge admission in `chunk_to_mp3`, which this test
+     replaces.
+   - Candidate: 2 of 60 direct runs failed, plus R3's 1 of 2 gate runs. Each failure was the same: `unlink` of
+     `chunk_001.mp3` gave WinError 32 and Restart Manager listed no holder; no `ffmpeg.exe` was running; `rmdir` then
+     gave WinError 145. The leftover was deletable after the session ended.
+   - Three base passes cannot separate 0 % from 3 to 10 %, so the comparison is ambiguous. No antivirus attribution is
+     made, and security settings were not touched.
+5. **macOS coverage (evidence for planning; no policy, evaluator or mapping change).** The 51 features, 185 mapping
+   entries and 7 scenarios are all reproduced from explicit policy. The 185 entries are 175 distinct nodes, every one
+   in an exact darwin rule. The 7 scenarios are darwin `not-applicable` journeys.
+   - 16 of the 175 come from `m4b-continuous-darwin-build-deferred`. That rule defers owed macOS evidence; it does not
+     mark the evidence Windows-exclusive.
+   - In the Windows full run `e9a7`, all 175 nodes passed and all 7 journeys passed. 50 of the 51 features were
+     satisfied.
+   - The 51st, `ACT.SETUP.VENV-HEALTH`, also maps five macOS-only parameters of
+     `test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python`. They skip on
+     Windows under the pattern rule `posix-venv-interpreter-links`, so no single-platform run can satisfy it.
+   - That mapping arrived in P02-B-R2 (`4d7970f`), after the last Windows full run, so `e9a7` is the first Windows full
+     run to meet it. Its acceptance failed (`tts.kokoro-local`), so the coverage check still passed; with acceptance
+     passing, Windows coverage would FAIL on this one feature.
+   - Smallest later evaluator change, for planning, not made here:
+     - `coverage_model.evaluate` counts a routine item as not applicable on this platform only when its node skips
+       under a rule marked platform-exclusive, or its journey is classed not-applicable in that platform's map.
+     - A feature is satisfied when every applicable item passed and at least one applied.
+     - A deferral such as `m4b-continuous-darwin-build-deferred` stays required.
+     - Release accountability takes each platform's latest full run of the same source.
+
+**Why.** R5-B authorized one narrow Cover correction and evidence only. The admission, the skip policy and E2's cause
+belong to later decisions.
+
+**Consequences.** The Windows full run `e9a7` FAILs on the four admission nodes and the two skip ceilings. It also
+carries the recorded `num2words`, D-90-6 `e12e` and `tts.kokoro-local` findings. No application defect was found. Outcome and runs: Handoff, R5-B. Signed: Claude Code (agent-run, not independently
+reviewed).
 
 ## 2026-12-12 — v0.9.0 P04-B/C-R5-A3 final macOS native corrections: a second run is judged after its own run ends; the picture register failure is environmental; macOS coverage satisfaction is platform-blind (open)
 

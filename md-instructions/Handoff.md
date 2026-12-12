@@ -221,7 +221,80 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
       - E2, num2words, D-90-6 `e12e`, `test_root_lifetime` x2, the first-run force-quit and `real_clone_proof`;
       - the full Windows gate, the extracted-copy setup proof and the owner-local doc links.
     - Deferred: continuous FFmpeg qualification, the ~3 h scaling run, consent-dependent acquisition, P04-D and P04-E.
-  - **Next action:** STOP for review of R5-A3. No further full run without a separately justified decision.
+  - **Next action:** STOP for review of R5-A3 (superseded by R5-B below). No further full run without a separately justified decision.
+  - **R5-B (2026-12-12, HOME-PC): Windows verification of the R5-A3 candidate; one test correction; not acceptance.**
+    - Started from `9d9da2a` (tree `f8f98644`) fetched from GitHub; no owner-local path collided. Owner delta `a97d028f…`
+      (19 paths) unchanged throughout. The tested commit is `8ef0d01` (tree `eb0ce6c9`): R5-A3 plus the Cover test
+      correction (Decisions R5-B 1). Delta from `23fb`'s `46bcef6`: Handoff, Decisions and `files/tests/test_cover_importing.py`.
+    - **Targeted, on `9d9da2a`:** focused `2026-12-12_152845_focused_abd7` FAIL (966 passed, 4 failed, 182 skipped).
+      - The three MP3 wait controls passed.
+      - The 4 failures are the Windows admission finding (Decisions R5-B 2).
+      - `skips` FAILs: 37 under `posix-normal-exit-retirement-p5c`, max 36 (Decisions R5-B 3).
+      - Every other R5-touched module passed or skipped within its rules.
+      - `test_macos_p1b_gui_containment` is withheld outside full mode.
+      - The launcher hand-back (D-R4-6) cannot be reached on Windows: `_route_signals_to_close` returns `False` on win32.
+    - **Real Windows launches on `8ef0d01`:** the root `.bat` and `python -m act` (from `src/`) each opened one
+      window. Each closed on `WM_CLOSE` with GUI and entry exit 0, and the owner's settings bytes were unchanged. The
+      legacy packager (`release.py build`) refused, "Release builds for the relocated ACT source require the P04-E
+      packager", before creating its destination.
+    - **Runs on `8ef0d01`:**
+      - Quick `..._155313_quick_35f9`: FAIL on doc-links only. A read-only check of the gate's 7 documents against the
+        HEAD tree found 0 of 59 links broken; all 43 broken on disk point at the two owner-deleted plans.
+      - `tts` `..._155425_regression_49dd`: FAIL on the `num2words` skip only (5,419 passed, 0 failed, 289 skipped).
+        Against `0f5d`: 0 outcome changes on 5,684 common ids. +24/−1 ids: 21 `test_launch_self_heal` parameters for
+        the new `src/act` package files replace `[m4b_numbering.py]` (retired, plan §6), plus R3's 3 source-boundary
+        tests. Skip tallies are equal rule by rule. Identical to R3's `6260`.
+      - `shared` `..._161225_regression_d776` **PASS** (4,321 passed, 169 skipped). Against `0782`: 0 outcome changes
+        on 4,451 common ids. +39/−16 ids: the renamed plan3-boundary (1 to 21) and settings-allowlist (15 to 15)
+        parameter sets, plus R3's 3 tests. Skip tallies are equal. Identical to R3's `56de`.
+      - Collection `..._162434_full_02d6`: 16,055 = R3's Windows 16,039 + the 16 R5-A/A2/A3 nodes, none removed. The
+        3-node gap to macOS's 16,058 is the standing platform difference (base 15,992 against 15,995; R3/R4 16,039
+        against 16,042).
+      - **Full `..._162518_full_e9a7` FAIL** (66 min; tree unchanged; cleanup clean; error mode held):
+        - pytest: 16,055 collected and executed; 15,406 passed, 4 failed, 645 skipped. The 4 are the admission nodes.
+        - Both `test_root_lifetime` arms passed. They are real launches of `launcher.main()` in a child under the full
+          run's grant: the held root exited 0, and the negative control crashed with `0x80000003` and
+          `Tcl_AsyncDelete`.
+        - Also passed: the Cover node, the E2 node and every R5 node that runs on Windows. The 13 GUI containment nodes
+          and the 12 real-Kokoro nodes skip on Windows within their rules.
+        - `skips` FAIL: the D-90-6 `e12e` and `num2words` skips, plus the two ceilings (Decisions R5-B 3).
+        - Journeys: 55 of 56 PASS, including `mp3.write-id3-then-combine` (66 checks) and
+          `metadata.save-tags-then-clear` natively on Windows. `tts.kokoro-local` FAILs as recorded since P01-B: the
+          journey's Low-integrity app cannot check the owner's Medium-labelled `engine.lock` ("Permission denied";
+          nothing changed).
+        - The first-run window offers Kokoro "up to about 677.9 MB" and OmniVoice "up to 6.9 GB" on Windows. The
+          518.1 MB and 3.5 GB pins belong to the Mac roster only, so nothing is pinned on Windows.
+        - Coverage: 266 of 267 satisfied; `ACT.SETUP.VENV-HEALTH` maps macOS-only nodes (Decisions R5-B 5).
+        - Deps, docs, inventory, partition, self-tests and tree passed. Visual baselines NOT RUN (89 candidates). The
+          obligations `m4b-scaling` and `edge-low-memory` are NOT RUN.
+      - Close `..._173801_qualification_8cd2` **PASS**: the same 9 checks as `6874` (4 close arms and the bypassed-stops
+        control, exactly the policy's nodes, the owner's output tree, settings and logs unchanged, no file manager
+        window).
+    - **Cover:** corrected (Decisions R5-B 1). New tree for macOS: `test_cover_importing.py` only; a focused macOS
+      run of that module with bounded repeats is owed.
+    - **E2 (open):** the base arm's in-place swap was refused by this session's permission control. Candidate 2 of 60
+      direct runs failed; three pre-move gate executions passed. The comparison is ambiguous (Decisions R5-B 4).
+    - **num2words:** the base `env/.venv` has no `num2words`; only `env/.venv-engines/kokoro` holds it (pinned 0.5.14
+      by Kokoro's project). Policy has an exact darwin rule only, so Windows reports the skip as unexpected, as `0f5d`
+      did. Supplementary, not a gate result: on the Kokoro interpreter the verbalizer agreed with `num2words` in all
+      12,990 comparisons. Owner decision (unchanged): an exact win32 rule, or a dev-group dependency.
+    - **Not run or unreachable on Windows:**
+      - `real_clone_proof`: its skip is decided at collection, so no route runs it. No native evidence was taken.
+      - The extracted-copy setup proof: blocked by the packager refusal (P04-E).
+      - The first-run force-quit node is `POSIX_ONLY`. On Windows it is a policy skip; the Windows window takes no new
+        ownership and its Job Object ends the tree.
+      - Changed: NOT RUN (plan incomplete).
+    - **Still owed:**
+      - Planning on the admission finding, the two skip ceilings and the coverage disposition (now both platforms:
+        `ACT.SETUP.VENV-HEALTH`).
+      - E2's base arm, by an owner-approved route.
+      - num2words (owner); D-90-6 (owner; `e12e` never recreated).
+      - The macOS Cover rerun.
+      - Everything already owed on macOS (`23fb` stays FAIL; `macos-native-dialogs`, `macos-visual`, `macos-kx10`,
+        `macos-close-during-work`; 88 visual candidates; the 12 Kokoro gate passes are not worker or descendant
+        network-denial proof).
+      - The changed gate; P04-D and P04-E.
+  - **Next action:** STOP for independent review of R5-B.
 
 - **v0.9.0 D-90-1-R5 (macOS pre-migration baseline and final closeout) DONE — 2026-12-09, Claude Code on HOME-MacOS,
   branch `0.9.0`. STOP: awaits independent final closeout review of D-90-1; nothing retired; P04-B/C not authorized.**
