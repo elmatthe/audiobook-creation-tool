@@ -112,7 +112,60 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
     - Windows (R5-B): E2, num2words, D-90-6, `test_root_lifetime` x2, `real_clone_proof`, the extracted-copy setup
       proof, owner-local doc links, and Windows validation of R4/R5-A. The channel and `make_copy` changes reach
       Windows journeys too.
-    - **Next action:** STOP for review of R5-A.
+    - **Next action:** STOP for review of R5-A (superseded by R5-A2 below).
+  - **R5-A2 (2026-12-12, HOME-MacOS): admission integrity and the native Kokoro closeout; corrections, not acceptance.**
+    Four commits on `34b69aa` (Elijah Matthew; nothing rewritten); production unchanged:
+    - `d8a03f9`: the admission corrections R5-A1 found necessary (Decisions R5-A2). The grant is captured once at
+      `install`. A granted process declares itself the holder (`ACT_VERIFY_GRANT_HOLDER`). The driver must be that
+      holder's direct child. One use is an exclusive per-token `mkdir` claim. The gate scrubs the holder from every stage.
+      The synthetic full-run grant test now installs the guard, as the real conftest does.
+    - `422d046`: the owner-approved Kokoro estimate, "about 518.1 MB" (derived independently, 518,053,052 B; the planner's
+      upper bound is 518,057,135 B). P4C's 344.7 MB is exactly model + voices + spaCy; Kokoro's own environment adds 173.3 MB.
+    - `a6b1e6b`: the owner-approved restricted real-Kokoro route (per-node skip at test time, before any fixture; readiness
+      of this checkout's own engine environment; `real-app-launch` for the six KX nodes; parity's in-process pipeline in a
+      separate process of the owned engine interpreter, assertion whole).
+    - `7f1070a`: E-B1 and parity start their worker on the engine interpreter (`python=_kokoro_python()`, as production).
+  - **R5-A2 controls:** each new negative control failed on `34b69aa` first. Examples: 3 of 3 racers admitted in each of 20
+    trials; a copied record admitted; a post-install grant admitted `scaling` and reached a child; an ungranted session's
+    hand-written record started the driver's place. All pass now: `test_routine_guard.py` 15/15 (5 new nodes); 200 more
+    race trials (100 x 2, 100 x 3) with exactly one start each. R5-A1's inert probe is now refused at every point except
+    its documented no-marker floor. Evidence is in `files/dev-work/r5a2/` (ignored).
+  - **R5-A2 offline and readiness:** `env/.venv-engines/kokoro` READY, spaCy 3.8.0 in it, and all 11 pinned model files
+    READY. With IP networking denied to the whole tree (`sandbox-exec`), the production route narrated through the owned
+    worker: cold load 5.5 s, a 7.63 s MP3, 0 driver socket attempts. The in-sandbox connects from both interpreters were
+    refused. Settings, logs, runtime data and the engine environment were unchanged. The full gate's worker was not
+    network-denied, and no enforcement is claimed for it.
+  - **R5-A2 runs:**
+    - Focused `2026-12-12_105319_focused_371c` **PASS** (789 passed, 100 skips within policy, 270 features).
+    - Quick `..._105850_quick_33b1` **PASS**.
+    - **Full `..._110012_full_fdab` on `a6b1e6b` FAIL.** Collected 16,055 (e1d7's 16,050 + 5 new guard nodes; none
+      removed or renamed); 15,574 passed, 2 failed, 479 skipped within policy. By id against e1d7, only the 12 real-Kokoro
+      nodes changed: 10 passed and 2 failed (E-B1 and parity, "No module named 'kokoro'": the stale host call, corrected
+      in `7f1070a`). That correction was not re-run as gate nodes; only one full run was authorized. The corrected
+      functions, called directly with the network denied, passed: E-B1 7.2 s; parity 81.6 s over 4 chunks.
+    - All 13 GUI containment nodes passed. The 8 macOS close-during-work nodes passed. `tts` and `shared` showed 0
+      outcome changes against `0d43` and `b356` on common ids.
+    - Journeys: 47 of 49 automated PASS. `setup.first-run-choices-and-cancel` now PASSES on the re-pin.
+      `launcher.settings-survive-relaunch` failed the picture review: the window server's image was out of register in all
+      three takes, a known capture transient (`visual_review.py`); the window and its checks were right.
+      `mp3.write-id3-then-combine` failed with an IndexError: its second-run wait passed on the run folder the asynchronous
+      preparation reserves at once, and it read folder 2 mid-run, 0.21 s after the click (only `.work/` present). This is
+      D-R4-10's defect in a journey R5-A left unchanged; it was not corrected here.
+    - Every other check passed: skips, inventory, coverage (267/267 mapped, 208 satisfied), self-tests, tree and cleanup.
+      89 visual candidates are listed for the owner.
+  - **Still owed after R5-A2:**
+    - The two real-Kokoro gate nodes on `7f1070a` (E-B1, parity) in the next granted run.
+    - The `mp3.write-id3-then-combine` wait (D-R4-10's correction, needs authorization).
+    - A clean retake of `launcher.settings-survive-relaunch`.
+    - The changed gate (NOT RUN).
+    - The macOS scenarios `macos-native-dialogs`, `macos-visual`, `macos-kx10` and `macos-close-during-work` (NOT RUN in
+      this full run).
+    - 89 visual candidates for the owner.
+    - Continuous FFmpeg qualification and the ~3 h conversion scaling run (deferred).
+    - Windows (R5-B): validation of R5-A/R5-A2 (`test_routine_guard.py` exercises the NTFS `mkdir` claim and the new
+      child-start check), E2, num2words, D-90-6 `e12e`, `test_root_lifetime` x2, `real_clone_proof`, the extracted-copy
+      setup proof, the heavyweight full gate and the owner-local doc links.
+  - **Next action:** STOP for review of R5-A2.
 
 - **v0.9.0 D-90-1-R5 (macOS pre-migration baseline and final closeout) DONE — 2026-12-09, Claude Code on HOME-MacOS,
   branch `0.9.0`. STOP: awaits independent final closeout review of D-90-1; nothing retired; P04-B/C not authorized.**

@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-12 — v0.9.0 P04-B/C-R5-A2: the registered driver's admission binds to a grant captured once at installation, a declared holder (the driver's own parent) and an exclusive per-token claim (accident prevention, not authentication); the owner-approved Kokoro estimate (about 518.1 MB, independently derived) and restricted offline real-Kokoro full-gate route.
 - 2026-12-12 — v0.9.0 P04-B/C-R5-A: the launcher unwatches its wake-up pipe before closing it (production, planning-authorized); a granted test admits its one registered GUI driver once (routine marker kept, nothing else admitted); a running step's Cancel and a Cancel during its start are separate tests; fixtures and journeys follow P03's layout and v0.8.2's asynchronous preparation; the owner-approved estimate pin and the unreachable real-Kokoro nodes await their owners.
 - 2026-12-09 — v0.9.0 D-90-1-R5: D-90-1-R4 accepted (QUALIFIED PASS, its evidence-policy amendment included; overall 40%, P04 16.7%, nothing retired); a regression baseline is the whole supported component, never a hand-subtracted selection (overlap counted by selector); the macOS `tts` and `shared` baselines before P04-B pass, the Windows `shared` baseline is P04-B's step 0; the D-90-1 closeout (replacement demonstrated, journeys and consumers retained and ported, retirement later and separate) awaits final review.
 - 2026-12-09 — v0.9.0 D-90-1-R4: D-90-1-R3 accepted (QUALIFIED PASS; overall 40%, P04 16.7%, nothing retired); a close-scenario run whose arm record could not be copied cannot pass (a failing evidence check), so the gate keeps the scratch holding it; amends R3 (4) for that case; the Windows `tts` regression is P04-B's pre-move baseline, `shared` (71 selectors) still owed; SIGTERM/SIGHUP gate handling is a P04-E obligation.
@@ -158,6 +159,61 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-12 — v0.9.0 P04-B/C-R5-A2 admission integrity and the native Kokoro closeout: a captured grant, a declared holder and an exclusive per-token claim; the owner-approved Kokoro estimate and restricted real-Kokoro route
+
+**Owner decisions (recorded from the R5-A2 assignment).**
+1. **Kokoro first-run estimate.** The owner approved re-pinning the historical 344.7 MB to 518.1 MB, on condition that the
+   figure is derived independently from the pinned dependencies. Condition met: the locks and manifests alone give
+   518,053,052 bytes (engine packages not in the base lock 173,321,522; model 327,214,577; nine voices 4,710,835; spaCy
+   wheel 12,806,118), and the planner's own figure is 518,057,135 bytes (its upper bound also counts the Windows-only
+   `win32-setctime`, 4,083 bytes). Both are "about 518.1 MB" (decimal MB, one decimal; "about" because the engine unit is
+   approximate). 344.7 MB is exactly model + voices + spaCy, from P4C, when Kokoro shared the base environment; since v0.8.2
+   Phase 5C its own environment adds 173.3 MB. The journey pins "about 518.1 MB".
+2. **Restricted offline real-Kokoro route.** The owner approved running the 12 unreachable real-Kokoro nodes in the macOS
+   full gate, conditional on the admission correction. Scope: this checkout's own Kokoro environment and verified model,
+   read only; no acquisition, install, download or other effect; `real-app-launch` for the six window nodes only.
+
+**Decision.**
+1. **Admission integrity (verification routing; production unchanged).** R5-A1 confirmed that the D-R4-7 admission
+   accepted a record an ungranted routine process wrote, admitted a copied record again, admitted two (in R5-A2's own
+   control, three) simultaneous consumers, and let a grant variable set after installation expand the process and reach
+   its children. Corrections:
+   - **Grant captured once.** `routine_effects.install` captures the grant; `admitted()` reads only that. A child started
+     on the process's own environment while a grant variable, or a holder declaration the process did not publish, is
+     present is refused (the variable is removed first).
+   - **Holder binding.** A pytest process granted an admissible effect publishes `ACT_VERIFY_GRANT_HOLDER=<pid>:<effects>`
+     (admissible effects only); every other routine process drops an inherited one; `verify.py` scrubs it from every stage.
+     The driver is admitted only as the direct child of a parent that declares itself holder of that effect and issued the
+     record, and drops the declaration once admitted.
+   - **One use per token.** The claim is an exclusive `mkdir` of `act-admission-claims/<token>` in the session's first
+     disposable root. On APFS two simultaneous `unlink`s of one file both report success (30 of 30); `mkdir` and `O_EXCL`
+     creation were exclusive (30 of 30 each). A copy elsewhere is the same token.
+   - Unchanged: the registered driver, marked checkout, disposable roots, expiry (never dated ahead), routine marker,
+     non-inheritance of the grant and fail-closed refusals.
+2. **Threat model.** This is accident prevention for cooperating tests, not authentication. Outside it, as documented
+   in `GATE.md`: a process that writes the holder declaration and a record for its own child on purpose; a test of a granted
+   session that writes a record by hand for its own direct child; a child given a replacement environment. No broker,
+   cryptography or new authority was added.
+3. **Real-Kokoro route.** `test_macos_p2_kokoro_real.py` decides each node's skip at test time in its first fixture,
+   before readiness, workers, windows or models; ungranted runs skip with nothing refused (`kokoro-p2-real-opt-in`, same id,
+   nodes and max 12, new reason). Granted, readiness is this checkout's own (engine environment READY, spaCy's model in it,
+   pinned model and voices READY) and fails the node, never skips it. Parity keeps its whole assertion; its in-process
+   pipeline (production's `_get_pipeline`, called directly) runs in a separate process of the owned engine interpreter,
+   because the base interpreter holds no Kokoro or torch and the routine audit refuses its weight read. E-B1 and parity
+   start their worker on the engine interpreter, as production does.
+4. **Offline.** The routine audit hook covers the pytest process only, never the engine worker. The evidence that the
+   worker needs no network is a separate run of the same production route with IP networking denied to the whole process
+   tree (`sandbox-exec`): it narrated, with in-sandbox controls refused. The full gate's own worker ran without such denial;
+   no complete offline enforcement is claimed for it.
+
+**Why.** Planning authorized exactly these corrections after R5-A1, and the owner made the two decisions above. The
+corrections stay within the existing guard model, so no new authorization infrastructure was needed.
+
+**Consequences.** The 13 GUI containment nodes and 10 of the 12 real-Kokoro nodes passed in a granted full run. E-B1 and
+parity failed there on the stale host call (corrected afterwards and shown outside the gate, not re-run as gate nodes).
+`mp3.write-id3-then-combine` failed on the same second-run wait D-R4-10 corrected for metadata. Not changed: it is outside
+this assignment. Outcome and runs: Handoff, R5-A2. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-12 — v0.9.0 P04-B/C-R5-A native macOS gate corrections: the launcher unwatches its wake-up pipe before closing it; a granted test admits its one registered GUI driver once; fixtures and journeys follow P03's layout and v0.8.2's asynchronous preparation
 
