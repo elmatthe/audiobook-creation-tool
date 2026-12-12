@@ -165,7 +165,63 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
     - Windows (R5-B): validation of R5-A/R5-A2 (`test_routine_guard.py` exercises the NTFS `mkdir` claim and the new
       child-start check), E2, num2words, D-90-6 `e12e`, `test_root_lifetime` x2, `real_clone_proof`, the extracted-copy
       setup proof, the heavyweight full gate and the owner-local doc links.
-  - **Next action:** STOP for review of R5-A2.
+  - **Next action:** STOP for review of R5-A2 (superseded by R5-A3 below).
+  - **R5-A3 (2026-12-12, HOME-MacOS): the R5-A2 native failures corrected and one full gate; corrections, not acceptance.**
+    From `ff709e6`, one code commit, `46bcef6`: gate journey and test only; production and policy unchanged. R5-A2's
+    records stand: fdab stays FAIL, and the direct post-fix E-B1 and parity runs stay diagnostic.
+    - `mp3.write-id3-then-combine`: the old wait accepted the folder run 2's preparation reserves at the press. Then
+      `wait_for_job` read run 1's SUCCEEDED. fdab's `combined.png` (0.21 s after the click) shows "Preparing job…" and
+      folder 2 held only `.work/`. The journey now waits until `last_plan.run_directory` names run 2's own folder and the
+      panel is no longer running. The panel sets `last_plan` and busy together on the Tk thread, so a cancelled preparation
+      never satisfies the wait. No fixed sleep; every assertion is kept.
+    - The new control `test_mp3_journey_second_run_wait.py` (3 nodes) holds the race state in process. The old wait passes
+      there, so the control failed before the change and passes after it.
+    - The sibling journey `mp3.typed-values-survive-first-import` keeps the same latent wait. It is unchanged: outside
+      this scope, and it passed.
+    - `launcher.settings-survive-relaunch`: classified as an environmental, intermittent image offset from the window server
+      (Decisions R5-A3). Nothing changed: capture, retakes and thresholds are as they were.
+      - In fdab, the window frame was correct and the content was shifted left (bands 124, 92, then 10 px).
+      - Focused `f7ec` failed a visual-remediation node with the same signature. Over 25 takes the shift held for about 11 s.
+      - A plain Tk window was in register 6/6, by both capture paths. The node passed 50/50 twice alone, and in `8eae`.
+  - **R5-A3 runs on `46bcef6`:**
+    - Focused `2026-12-12_125615_focused_4dcf`: NOT RUN. The real-Kokoro module named alone is withheld outside full mode.
+    - Focused `..._125624_focused_f7ec` FAIL: 624 passed, and the 1 failure is the capture offset above.
+    - Focused `..._130601_focused_8eae` **PASS** (79 passed).
+    - Quick `..._130721_quick_cb4f` **PASS**.
+    - Collect-only `..._130749_full_002e`: 16,058 nodes. That is fdab's 16,055 plus the 3 control nodes; none removed
+      or renamed.
+    - **Full `..._130807_full_23fb` FAIL** (67 min; tree unchanged, cleanup clean, no survivors):
+      - pytest: 16,058 collected and executed; 15,578 passed, 1 failed, 479 skipped within policy (none of the 12 Kokoro).
+      - All 12 real-Kokoro nodes passed, E-B1 and parity included. All 13 GUI containment nodes passed.
+      - Journeys: **49 of 49 automated PASS** (7 not applicable), including both journeys fdab failed.
+        `setup.first-run-choices-and-cancel` read "about 518.1 MB". All 88 pictures were taken in register with no retake.
+      - Inventory, skips, self-tests, deps, docs and coverage-inventory (270) passed.
+    - **Comparison by id.** Against fdab: +3 control nodes; E-B1 and parity went failed to passed.
+      `test_cover_importing.py::test_the_processing_cancel_never_touches_the_import` went passed to failed. Against e1d7:
+      +8 nodes (5 guard, 3 control); the 12 Kokoro nodes went skipped to passed, plus that Cover node. On common ids,
+      0 outcome changes against `0d43` and `b356`. Their ids missing here are the migration's renamed parameters
+      (absent in fdab too).
+    - **Cover node (inherited race, not corrected):** it failed 2 of 8 alone on `46bcef6`. Its known pre-migration race
+      (Open Issues) ticks the pump before the released scanner's result. No Cover file changed since `4eaf31e`.
+    - **Coverage FAIL (new finding, gate, not corrected; Decisions R5-A3):** 51 required features unsatisfied.
+      - Each maps Windows-only routine evidence, skipped on darwin by policy (185 nodes), or a darwin NOT APPLICABLE
+        scenario (7).
+      - `verify.py` judges satisfaction only when acceptance passes. 23fb is the first macOS full run whose acceptance
+        passed (c8e8, 4e3f, e1d7 and fdab failed it), so this was never reached before.
+      - e1d7's unsatisfied set is identical, so this is not a regression. As configured, no macOS full run can pass coverage.
+  - **Still owed after R5-A3:**
+    - A planning disposition for macOS coverage satisfaction. Budgets, skip rules and thresholds are unchanged.
+    - The Cover import-cancel race (inherited).
+    - The changed gate (NOT RUN).
+    - macOS: the scenarios `macos-native-dialogs`, `macos-visual`, `macos-kx10` and `macos-close-during-work` (NOT RUN in
+      this full run, so no close-scenario PASS is claimed), and 88 visual candidates for the owner.
+    - Windows (R5-B), not run on this Mac:
+      - native runs of `test_mp3_journey_second_run_wait.py` and of the corrected journey;
+      - validation of R5-A/R5-A2;
+      - E2, num2words, D-90-6 `e12e`, `test_root_lifetime` x2, the first-run force-quit and `real_clone_proof`;
+      - the full Windows gate, the extracted-copy setup proof and the owner-local doc links.
+    - Deferred: continuous FFmpeg qualification, the ~3 h scaling run, consent-dependent acquisition, P04-D and P04-E.
+  - **Next action:** STOP for review of R5-A3. No further full run without a separately justified decision.
 
 - **v0.9.0 D-90-1-R5 (macOS pre-migration baseline and final closeout) DONE — 2026-12-09, Claude Code on HOME-MacOS,
   branch `0.9.0`. STOP: awaits independent final closeout review of D-90-1; nothing retired; P04-B/C not authorized.**

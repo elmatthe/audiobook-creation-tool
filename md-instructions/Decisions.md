@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-12 — v0.9.0 P04-B/C-R5-A3: a journey's second run is judged only after that run has ended, by its own run identity (MP3 Combine, as D-R4-10); the macOS picture register failure is environmental (no capture or threshold change); macOS coverage satisfaction counts Windows-only evidence, so no macOS full run can pass it (open for planning); the Cover import-cancel race is inherited.
 - 2026-12-12 — v0.9.0 P04-B/C-R5-A2: the registered driver's admission binds to a grant captured once at installation, a declared holder (the driver's own parent) and an exclusive per-token claim (accident prevention, not authentication); the owner-approved Kokoro estimate (about 518.1 MB, independently derived) and restricted offline real-Kokoro full-gate route.
 - 2026-12-12 — v0.9.0 P04-B/C-R5-A: the launcher unwatches its wake-up pipe before closing it (production, planning-authorized); a granted test admits its one registered GUI driver once (routine marker kept, nothing else admitted); a running step's Cancel and a Cancel during its start are separate tests; fixtures and journeys follow P03's layout and v0.8.2's asynchronous preparation; the owner-approved estimate pin and the unreachable real-Kokoro nodes await their owners.
 - 2026-12-09 — v0.9.0 D-90-1-R5: D-90-1-R4 accepted (QUALIFIED PASS, its evidence-policy amendment included; overall 40%, P04 16.7%, nothing retired); a regression baseline is the whole supported component, never a hand-subtracted selection (overlap counted by selector); the macOS `tts` and `shared` baselines before P04-B pass, the Windows `shared` baseline is P04-B's step 0; the D-90-1 closeout (replacement demonstrated, journeys and consumers retained and ported, retirement later and separate) awaits final review.
@@ -159,6 +160,48 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-12 — v0.9.0 P04-B/C-R5-A3 final macOS native corrections: a second run is judged after its own run ends; the picture register failure is environmental; macOS coverage satisfaction is platform-blind (open)
+
+**Decision.**
+1. **MP3 Combine wait (gate journey; production unchanged).** `mp3.write-id3-then-combine` judges the Combine run only
+   once that run has ended. The test is identity: `last_plan.run_directory` names run 2's own folder and the panel is no
+   longer running. Neither the run folder nor the job state counts. This is D-R4-10's rule, applied to the second journey
+   that needed it.
+   - Why not the folder: since v0.8.2 the preparation reserves that folder at the press, while `jobs.state` still reads
+     run 1's SUCCEEDED.
+   - Why this is safe: the panel sets `last_plan` and busy together on the Tk thread, so a cancelled preparation never
+     satisfies the wait.
+   - `test_mp3_journey_second_run_wait.py` holds the race state, and the former wait passes in it.
+2. **Picture register (classification; nothing changed).** fdab's `launcher.settings-survive-relaunch` failure is an
+   environmental, intermittent image offset from the window server, not an application defect.
+   - The window frame was correct; only the image content was shifted left.
+   - The Tk layout audit was clean.
+   - A plain Tk window was in register under both capture paths.
+   - The shift lasted about 11 s in one reproduction, so longer retakes would not help.
+   - Capture, retakes and thresholds stay as they are. A recurrence is a FAIL and is never retried into a pass.
+3. **macOS coverage satisfaction (defect found, gate; NOT corrected).**
+   - A full run judges coverage satisfaction only when acceptance passes. `2026-12-12_130807_full_23fb` is the first
+     macOS full run where acceptance passed.
+   - Its coverage failed: 51 required features list routine evidence that darwin cannot satisfy. That evidence is 185
+     Windows-only nodes skipped on darwin by policy, plus 7 darwin NOT APPLICABLE scenarios.
+   - e1d7's unsatisfied set is identical, so this is not a regression.
+   - As configured, no macOS full run can pass. Planning must decide, for example between platform-scoped satisfaction
+     for evidence the policy itself declares platform-exclusive and platform-specific mapping. Neither is chosen here:
+     this assignment allows no policy, skip-rule or threshold change.
+4. **Cover import-cancel race (inherited; NOT corrected).** `test_the_processing_cancel_never_touches_the_import`
+   failed once in 23fb, and 2 of 8 alone on `46bcef6`. It is the known pre-migration race (Handoff Open Issues): the test
+   ticks the pump before the released scanner's result arrives. No Cover file changed in this assignment.
+
+**Why.** The assignment authorized the smallest correction for the two R5-A2 journey failures and one full gate. It
+forbade changes to policy, thresholds and captures.
+
+**Consequences.** On `46bcef6` the full gate FAILs on the coverage finding and the inherited Cover race only:
+- all 12 real-Kokoro nodes passed;
+- all 13 GUI containment nodes passed;
+- 49 of 49 journeys passed.
+
+Outcome and runs: Handoff, R5-A3. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-12 — v0.9.0 P04-B/C-R5-A2 admission integrity and the native Kokoro closeout: a captured grant, a declared holder and an exclusive per-token claim; the owner-approved Kokoro estimate and restricted real-Kokoro route
 
