@@ -176,7 +176,7 @@ def test_the_key_walk_reads_attributes_slots_and_containers_and_calls_nothing():
     calls = []
 
     class Owner:
-        __module__ = "shared.fake_panel"
+        __module__ = "act.fake_panel"
 
         def __init__(self):
             self.go = Fake()
@@ -188,7 +188,7 @@ def test_the_key_walk_reads_attributes_slots_and_containers_and_calls_nothing():
             calls.append("property ran")
             return Fake()
 
-    _Slotted.__module__ = "shared.fake_slots"
+    _Slotted.__module__ = "act.fake_slots"
     found = channel.key_paths(Owner(), widget_type=Fake)
     assert sorted(found.values()) == ["controls.buttons[CANCEL]", "go", "rows[album]"]
     assert calls == [], "the walk ran a property"

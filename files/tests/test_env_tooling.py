@@ -547,9 +547,14 @@ def test_the_generated_tooling_is_ignored_folder_by_folder_and_the_projects_are_
     assert sorted(tracked.stdout.split()) == sorted(release.PROJECT_FILES)
 
 
+#: The named pre-move commit the legacy packager still builds: HEAD carries the relocated layout once the P04-B/C candidate is
+#: committed, which that packager refuses by design (the release packaging tests read the same commit).
+LEGACY_COMMIT = "45785a38661a8aa65850e0bee8791a8693667c7e"
+
+
 @pytest.mark.parametrize("os_name", ["Windows", "MacOS"])
 def test_a_release_carries_the_six_projects_and_no_generated_tool(os_name):
-    selection = release.select(REPO, release.resolve_commit(REPO), [os_name])
+    selection = release.select(REPO, LEGACY_COMMIT, [os_name])
     names = [member.name for member in selection.members[os_name]]
     under_env = sorted(name for name in names if name.startswith("env/"))
     assert under_env == sorted(release.PROJECT_FILES)
