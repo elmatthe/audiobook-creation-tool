@@ -57,6 +57,7 @@ from act.features.cover_image import panel as cover_resizer  # noqa: E402
 
 from test_import_coordination import (  # noqa: E402
     ControlledScanner,
+    RealThreads,
     RecordingThreads,
     cancelled_result,
 )
@@ -833,8 +834,9 @@ def test_the_processing_cancel_never_touches_the_import(make_panel, tmp_path):
     images(root, "01.jpg")
     started, release = threading.Event(), threading.Event()
     scanner = ControlledScanner(counts=(1,), started=started, release=release)
+    threads = RealThreads()
     panel = make_panel(choose_folder=lambda: (root,), scanner=scanner,
-                       thread_factory=None)
+                       thread_factory=threads)
 
     panel.importer.add_folder()
     assert started.wait(WAIT)
@@ -845,6 +847,10 @@ def test_the_processing_cancel_never_touches_the_import(make_panel, tmp_path):
     assert panel.importer.coordinator.cancel_requested is False
 
     release.set()
+    # The released scanner hands its result over on its own thread, so a tick straight after the release can find
+    # nothing yet (v0.9.0 P04-B/C-R5-B). Once that thread has ended its result is queued, and the tick delivers it.
+    threads.made[0].join(WAIT)
+    assert not threads.made[0].is_alive(), "the released scanner never finished"
     panel._pump.tick()
     assert panel.manager.count == 1, "the import completed on its own terms"
     panel._busy.clear()
