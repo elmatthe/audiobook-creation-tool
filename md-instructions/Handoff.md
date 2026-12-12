@@ -73,11 +73,46 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
     tests' scratch ownership record cannot vouch for (38 of 38 passed here on 2026-12-05). D-R4-10 (unexplained):
     `metadata.save-tags-then-clear`'s cleared copy kept the source's chapter 2 title; the panel matches base apart
     from imports and the prologue; last PASS 2026-11-19.
-  - **Still owed:** macOS: the 13 GUI containment and 12 real Kokoro nodes (no gate route executes them; the offline
-    production Kokoro narration is substitute evidence only), the five failing journeys, continuous conversion (the
-    Riedl 9.0.1 pair is not qualified, and production keeps the seeking route), and a full run that completes. Windows:
-    the full-gate heavyweight nodes (`test_root_lifetime` x2, the first-run force-quit, `real_clone_proof`), the
-    num2words and D-90-6 decisions. **Next action:** STOP for review of R4.
+  - **R5-A (2026-12-12, HOME-MacOS): the R4 blockers corrected on the candidate branch; corrections, not acceptance.**
+    Six follow-up commits on `772b46c` (Elijah Matthew; nothing rewritten); verification policy files unchanged:
+    - `f493650` D-R4-6 (production, planning-authorized): the launcher's hand-back removes its Tk file handler before
+      closing the wake-up read end (that end stays open if it cannot) and runs once. Re-reproduced first on base and
+      candidate: a reused pipe lost its bytes 3/3; a reused file was read whole while `update()` spun 2-13 s.
+    - `70e4408` D-R4-3 (test only): a running step's Cancel latches on `LIVE`. The startup race keeps its own test
+      (original trigger; waits only for `KILL_CONFIRM_S`). Before: 11 of 30 failed alone. After: 50/50 and 50/50
+      alone, the module 10/10.
+    - `8d49bb7` D-R4-7 (routing, planning-authorized): a granted test admits its one registered driver once
+      (`routine_effects.admit_child`), with the marker kept; controls in `test_routine_guard.py`.
+    - `35b72e9` D-R4-8: the setup copy carries the six tracked `env/` project definitions and nothing generated.
+    - `aa4ce70` D-R4-9: the normal-exit probes use the test copy's own environment place (as `test_tk_proof.py` since
+      P02-B-R2), plus a new refusal control.
+    - `18a19bf` D-R4-10: the journey judged the Clear run while v0.8.2's asynchronous preparation still showed the Save
+      run's SUCCEEDED, and its recursive search found the staged `.work` copy mid-run. It now waits until the panel is
+      neither preparing nor running. Production was correct (reproduced in-process).
+  - **R5-A runs on `18a19bf`:**
+    - Focused `2026-12-12_074110_focused_47c3` **PASS** (249 passed).
+    - `tts` `..._074323_regression_6d90` **PASS** (0 outcome changes against `0d43`).
+    - `shared` `..._080009_regression_383e` **PASS** (0 outcome changes against `b356`).
+    - Close `..._081220_qualification_22eb` **PASS** (11 checks, 7 runs, as `4c38`).
+    - Quick `..._081321_quick_8e63` **PASS**.
+    - **Full `..._081419_full_e1d7` FAIL on acceptance alone.** pytest completed in 59 min with no stall: 16,050
+      nodes, 15,559 passed, 491 skipped within policy, 0 failed, including the 13 GUI containment nodes and the 7
+      probes. Journeys: 48 of 49 automated PASS. Every other check passed: skips, inventory, coverage 267/267,
+      self-tests and tree.
+    - The one failing journey, `setup.first-run-choices-and-cancel`, still pins P4C's owner-approved Kokoro estimate
+      (344.7 MB). The copy's own code and window give "up to about 518.1 MB", the v0.8.2 acceptance's figure.
+      Re-pinning needs the owner.
+    - Collection 16,050: R4's set plus 8 new tests, none removed or renamed.
+  - **Still owed:**
+    - The 12 real-Kokoro nodes: P02-D, no route; a narrow route is proposed for approval (Decisions R5-A).
+    - Continuous conversion (deferred; the Riedl pair is not qualified).
+    - The macOS qualification scenarios `macos-native-dialogs`, `macos-visual` and `macos-kx10`.
+    - 88 visual candidates for the owner.
+    - The changed gate (NOT RUN).
+    - Windows (R5-B): E2, num2words, D-90-6, `test_root_lifetime` x2, `real_clone_proof`, the extracted-copy setup
+      proof, owner-local doc links, and Windows validation of R4/R5-A. The channel and `make_copy` changes reach
+      Windows journeys too.
+    - **Next action:** STOP for review of R5-A.
 
 - **v0.9.0 D-90-1-R5 (macOS pre-migration baseline and final closeout) DONE — 2026-12-09, Claude Code on HOME-MacOS,
   branch `0.9.0`. STOP: awaits independent final closeout review of D-90-1; nothing retired; P04-B/C not authorized.**

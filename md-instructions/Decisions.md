@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-12 — v0.9.0 P04-B/C-R5-A: the launcher unwatches its wake-up pipe before closing it (production, planning-authorized); a granted test admits its one registered GUI driver once (routine marker kept, nothing else admitted); a running step's Cancel and a Cancel during its start are separate tests; fixtures and journeys follow P03's layout and v0.8.2's asynchronous preparation; the owner-approved estimate pin and the unreachable real-Kokoro nodes await their owners.
 - 2026-12-09 — v0.9.0 D-90-1-R5: D-90-1-R4 accepted (QUALIFIED PASS, its evidence-policy amendment included; overall 40%, P04 16.7%, nothing retired); a regression baseline is the whole supported component, never a hand-subtracted selection (overlap counted by selector); the macOS `tts` and `shared` baselines before P04-B pass, the Windows `shared` baseline is P04-B's step 0; the D-90-1 closeout (replacement demonstrated, journeys and consumers retained and ported, retirement later and separate) awaits final review.
 - 2026-12-09 — v0.9.0 D-90-1-R4: D-90-1-R3 accepted (QUALIFIED PASS; overall 40%, P04 16.7%, nothing retired); a close-scenario run whose arm record could not be copied cannot pass (a failing evidence check), so the gate keeps the scratch holding it; amends R3 (4) for that case; the Windows `tts` regression is P04-B's pre-move baseline, `shared` (71 selectors) still owed; SIGTERM/SIGHUP gate handling is a P04-E obligation.
 - 2026-12-09 — v0.9.0 D-90-1-R3: D-90-1-R2 accepted at implementation level (QUALIFIED PASS; P04 16.7%, overall 40%, nothing retired); a test that kills a gate ends what the gate left running only by the gate's own logged identity (pid, kernel start time, group leadership), after its judgement, never by name or a bare pid; a close-scenario record that cannot be copied keeps the runner's scratch, verdict unchanged; retained native infrastructure is ported with P04-B/C rather than replaced first.
@@ -157,6 +158,51 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-12 — v0.9.0 P04-B/C-R5-A native macOS gate corrections: the launcher unwatches its wake-up pipe before closing it; a granted test admits its one registered GUI driver once; fixtures and journeys follow P03's layout and v0.8.2's asynchronous preparation
+
+**Decision.**
+1. **Production, planning-authorized and narrow (D-R4-6).** `act.app.launcher._route_signals_to_close`'s hand-back
+   removes its Tk file handler before closing the wake-up pipe's read end, and keeps that end open if the handler
+   cannot be removed. It runs once only. Signal routing, its order of restoration and the native shutdown are
+   unchanged. Partial initialization closes nothing, so it cannot leave a stale handler, and is unchanged.
+2. **Verification routing, planning-authorized for D-R4-7 only.** A granted test may start the one registered real
+   driver of its effect, as its own direct child, on a one-time admission (`routine_effects.admit_child`;
+   `routine_context.ADMISSIBLE_DRIVERS` holds only `files/tests/macos_gui_driver.py` for `real-app-launch`). The routine
+   marker stays on and the grant is never inherited. There is no environment switch, and nothing else is admitted.
+3. **D-R4-3, no production change.** A running step's Cancel latches on the owner's acknowledgement that the program
+   runs (`LIVE`). The startup race keeps its own test, which waits only for the owner's own retirement deadline
+   (`KILL_CONFIRM_S`). No assertion was weakened.
+4. **D-R4-8, D-R4-9 and D-R4-10 are fixture and journey corrections; no expected value changed.**
+   - D-R4-8: the setup copy carries the tracked `env/` project definitions and nothing generated.
+   - D-R4-9: the normal-exit probes use the test copy's own environment place, as `test_tk_proof.py` has since P02-B-R2.
+   - D-R4-10: the metadata journey judges the Clear run only after it ends.
+5. **The owner-approved first-run estimate pin is not changed.** With the locks present, the copy's own estimate is
+   Kokoro "about 518.1 MB" (the figure the real v0.8.2 first-run window showed). The journey still pins P4C's 344.7 MB,
+   which changes only with the owner's approval.
+6. **The 12 real-Kokoro nodes stay unreachable (P02-D).** A narrow route is proposed for approval; none was built:
+   - **The skip decision.** Decide `test_macos_p2_kokoro_real.py`'s skip per node, at test time, through `admitted("real-engine")`,
+     instead of at import, where nothing is ever admitted. So only a granted full run executes them, and every other
+     run skips them with the same rule (`kokoro-p2-real-opt-in`, max 12).
+   - **The window nodes.** Declare `real-app-launch` for the six KX-(a) nodes, which start the real window through
+     the registered driver.
+   - **Bounds.** Offline (the routine guard still refuses the network), on this checkout's own recorded Kokoro
+     environment (`kokoro_env.assess`: ready) and its verified model, read only. No acquisition, nothing else
+     admitted.
+
+**Why.**
+- **D-R4-6:** Tk's file handlers belong to the thread's notifier, not to the window. A handler left on a closed number
+  watched the next file opened under it, read that file's bytes and kept `update()` spinning on an ordinary file. It
+  stalled R4's macOS full run after 9,014 nodes, and it was reproduced at base and candidate.
+- **D-R4-7:** since P01-A/P01-B the full run's grant holds only in its pytest process, while the marker reaches every
+  child. So the real GUI driver refused itself in every route.
+- **D-R4-10:** since v0.8.2 an accepted press is prepared off the Tk thread. Preparation reserves the run folder at once,
+  while `jobs.state` still reads the previous run. The journey then read a staged copy mid-run.
+
+**Consequences.** The macOS full gate can now execute the 13 KX containment nodes and every journey's own run to its
+end. The real-Kokoro route and the estimate pin await their owners' decisions. `mp3.write-id3-then-combine` keeps the
+same second-run wait pattern; it passed and was not changed. Outcome and runs: Handoff, R5-A. Signed: Claude Code
+(agent-run, not independently reviewed).
 
 ## 2026-12-09 — v0.9.0 D-90-1-R5: the macOS pre-migration baselines; the proposed D-90-1 closeout
 

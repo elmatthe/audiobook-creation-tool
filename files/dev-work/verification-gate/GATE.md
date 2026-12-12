@@ -94,6 +94,15 @@ process of this checkout (gate stage or direct run):
   from every other: a full run's pytest stage (v0.9.0 P01-A), and a qualification scenario whose policy names
   `pytest_nodes` (v0.9.0 D-90-1-R1, "Closing the application during work" below). Collection and imports get nothing.
   Routine plans withhold declared tests.
+- **Registered drivers (v0.9.0 P04-B/C-R5-A, D-R4-7).** The grant holds in its own pytest process only, and the marker
+  reaches every child, so a real test driver refused itself in every route, a full run included. A granted test may now
+  start the one registered driver of its effect as its own direct child (`helpers/routine_context.py`
+  `ADMISSIBLE_DRIVERS`: `files/tests/macos_gui_driver.py`, `real-app-launch`). `routine_effects.admit_child(effect,
+  driver, tmp_path)` refuses unless `require` admits that effect for that very test. It writes a one-time admission into
+  the test's disposable folder, naming the marked checkout's own driver, the effect and the issuing process. The driver's
+  own `refuse_under_routine` consumes it once, as that process's direct child, within `ADMISSION_TTL_S` (120 s). The
+  marker stays on, so everything the driver starts is routine; the grant itself is never passed on, and nothing else is
+  admitted. Controls: `test_routine_guard.py`.
 - **Refusals fail.** A refusal raises `EffectRefused`; `conftest.py` fails the test that caused it even if the test
   caught it, and fails the session. `expected_refusals(effect)` marks a synthetic negative control's own refusals as
   expected; it grants nothing.
