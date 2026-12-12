@@ -143,6 +143,10 @@ def test_a_contained_run_that_times_out_is_killed_by_identity(owner, bin_dir):
 
 @native
 def test_a_supervised_step_cancelled_is_stopped_reaped_and_forgotten(owner, bin_dir):
+    """Cancel pressed while the step's program runs. v0.9.0 P04-B/C-R5-A (D-R4-3): Cancel is latched on the owner's own
+    acknowledgement that the program is running (``LIVE``: registered only once the kernel reported its execution).
+    Latched at the first sight of the step in the ledger, it landed inside the launch gate's counted start instead, and
+    whether the program ran before the caller left was a race (``test_..._cancelled_during_its_start_...`` covers it)."""
     from act.core.cancellation import ConversionCancelled
 
     slow = _program(bin_dir, "ffmpeg", "exec sleep 30")
@@ -151,7 +155,7 @@ def test_a_supervised_step_cancelled_is_stopped_reaped_and_forgotten(owner, bin_
 
     def cancel_check():
         children = owner.children()
-        if children and not started:
+        if children and not started and children[0].state == child_ownership.LIVE:
             started.append((children[0].pid, children[0].start_time))
             asked["cancel"] = True
         return asked["cancel"]
@@ -163,6 +167,64 @@ def test_a_supervised_step_cancelled_is_stopped_reaped_and_forgotten(owner, bin_
     pid, start = started[0]
     assert not _alive(pid, start)
     assert owner.children() == []
+
+
+def _eventually(predicate, within: float) -> bool:
+    """Whether *predicate* holds within *within* seconds, looked at as often as the owner looks at a retirement."""
+    until = time.monotonic() + within
+    while True:
+        if predicate():
+            return True
+        if time.monotonic() >= until:
+            return False
+        time.sleep(child_ownership.RETIRE_POLL_S)
+
+
+@native
+def test_a_supervised_step_cancelled_during_its_start_is_retired_and_forgotten(owner, bin_dir):
+    """Cancel pressed at the first sight of the step in the ledger: inside its launch gate's counted start, before the
+    program is known to run. Either the program executed first (then the step stops, reaps and forgets it, as above) or
+    the caller leaves at once and the owner keeps the start until its end is confirmed (``popen_external``): SIGKILL
+    now, reaped by its reaper within :data:`KILL_CONFIRM_S`. Both answer the Cancel once, within CX-5's bound; the
+    start then leaves the ledger without becoming unconfirmed, and an unrelated contained child is left running."""
+    from act.core.cancellation import ConversionCancelled
+
+    unrelated = sp.popen([str(_program(bin_dir, "ffprobe", "exec sleep 30"))], stdin=subprocess.DEVNULL)
+    try:
+        unrelated_identity = (unrelated.pid, child_ownership.process_start_time(unrelated.pid))
+        slow = _program(bin_dir, "ffmpeg", "exec sleep 30")
+        asked = {"cancel": False}
+        seen = []
+        acknowledged = []
+
+        def cancel_check():
+            step = [c for c in owner.children() if c.pid != unrelated.pid]
+            if step and not seen:
+                seen.append((step[0].pid, step[0].start_time, step[0].state))
+                asked["cancel"] = True
+            return asked["cancel"]
+
+        began = time.monotonic()
+        with sp.cancellable(cancel_check, lambda: acknowledged.append(True)), pytest.raises(ConversionCancelled):
+            sp.run_supervised([str(slow)])
+        assert time.monotonic() - began < 4, "CX-5's bound for one FFmpeg step"
+        assert acknowledged == [True], "the Cancel was acknowledged once"
+        pid, start, state = seen[0]
+        assert state != child_ownership.LIVE, f"Cancel latched before the program was known to run ({state})"
+        bound = child_ownership.KILL_CONFIRM_S + 1.0
+
+        def retired():
+            return [c.pid for c in owner.children()] == [unrelated.pid] and not _alive(pid, start)
+
+        assert _eventually(retired, bound), (
+            f"within {bound:g} s the start was not retired and forgotten: {owner.children()!r}")
+        assert owner.unconfirmed() == [], "its end was confirmed within the retirement's own deadline"
+        assert _alive(*unrelated_identity), "the unrelated contained child is still running"
+        assert owner.child(unrelated).state == child_ownership.LIVE
+    finally:
+        unrelated.kill()
+        unrelated.wait()
+        owner.forget(unrelated)
 
 
 @native
