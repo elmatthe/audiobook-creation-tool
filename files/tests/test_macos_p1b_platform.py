@@ -311,6 +311,149 @@ def test_once_the_window_is_gone_the_close_signals_are_handed_back_and_hold_noth
     assert held() is None, "nothing of the signal routing still holds the application"
 
 
+class _ClosingApp:
+    logger = None
+
+    def _on_close(self):
+        pass
+
+
+def _next_pipe_numbers() -> tuple[int, int]:
+    """The two descriptor numbers the next ``os.pipe()`` takes (the lowest free ones), given straight back."""
+    read_end, write_end = os.pipe()
+    os.close(read_end)
+    os.close(write_end)
+    return read_end, write_end
+
+
+def _close_if_ours(descriptor: int, identity: tuple[int, int]) -> None:
+    """Close *descriptor* only while it is still the pipe end the test made (never a number reused by someone else)."""
+    try:
+        status = os.fstat(descriptor)
+    except OSError:
+        return
+    if (status.st_dev, status.st_ino) == identity:
+        os.close(descriptor)
+
+
+def _identity(descriptor: int) -> tuple[int, int]:
+    status = os.fstat(descriptor)
+    return status.st_dev, status.st_ino
+
+
+@native
+def test_handing_back_unwatches_the_wake_up_pipe_before_its_number_is_reused(root):
+    """v0.9.0 P04-B/C-R5-A (D-R4-6): Tk's file handlers belong to the thread's notifier, not to the window. The hand-back
+    closed the wake-up pipe with its handler still registered, so whatever the process opened next under that number was
+    watched in its place: the handler read that file's bytes, and ``update()`` spun on an ordinary file (the macOS full
+    gate stalled there). A new pipe takes the read end's old number here; its bytes must still be there after update()."""
+    import act.app.launcher as launcher
+
+    wake_read, _ = _next_pipe_numbers()
+    release = launcher._route_signals_to_close(root, _ClosingApp())
+    assert callable(release)
+    release()
+    reused, writer = os.pipe()
+    mine = _identity(reused), _identity(writer)
+    try:
+        assert reused == wake_read, "the new pipe took the wake-up pipe's old read-end number"
+        os.set_blocking(reused, False)
+        os.write(writer, b"not the launcher's")
+        root.update()
+        root.update()
+        try:
+            left = os.read(reused, 64)
+        except BlockingIOError:
+            left = b""
+        assert left == b"not the launcher's", "a handler still watched the closed wake-up pipe and took these bytes"
+    finally:
+        _close_if_ours(reused, mine[0])
+        _close_if_ours(writer, mine[1])
+
+
+@native
+def test_a_second_hand_back_touches_nothing_that_reused_the_pipes_numbers(root):
+    """The hand-back is one-shot: a repeat (a close path that runs twice) must not unwatch or close descriptors that now
+    belong to something else, nor change the signals again."""
+    import signal
+
+    import act.app.launcher as launcher
+
+    wake_read, wake_write = _next_pipe_numbers()
+    before = {name: signal.getsignal(getattr(signal, name)) for name in launcher.CLOSE_SIGNALS}
+    release = launcher._route_signals_to_close(root, _ClosingApp())
+    release()
+    reused, writer = os.pipe()
+    mine = _identity(reused), _identity(writer)
+    try:
+        assert (reused, writer) == (wake_read, wake_write), "the new pipe took both of the wake-up pipe's old numbers"
+        os.set_blocking(reused, False)
+        def someone_elses(_signum, _frame):
+            pass
+
+        replaced = signal.signal(signal.SIGHUP, someone_elses)  # set by someone else after the first hand-back
+        try:
+            release()
+            assert signal.getsignal(signal.SIGHUP) is someone_elses, "the second hand-back left the signals alone"
+        finally:
+            signal.signal(signal.SIGHUP, replaced)
+        assert (_identity(reused), _identity(writer)) == mine, "both reused numbers are still the new pipe's"
+        os.write(writer, b"still open")
+        root.update()
+        assert os.read(reused, 64) == b"still open"
+    finally:
+        _close_if_ours(reused, mine[0])
+        _close_if_ours(writer, mine[1])
+    assert {name: signal.getsignal(getattr(signal, name)) for name in launcher.CLOSE_SIGNALS} == before
+
+
+@native
+def test_update_returns_after_the_hand_back_with_an_ordinary_file_on_the_old_number(tmp_path):
+    """The stall as the full gate met it, bounded: a child routes and hands back the close signals, opens an ordinary
+    file that takes the wake-up pipe's old read-end number, and calls ``update()`` under its own watchdog. A handler left
+    on that number fires for as long as the file stays readable and reads it (R4 measured 2-5 s per call and an
+    indefinite stall in the gate); unwatched, update() returns at once and the file is untouched."""
+    unrelated = tmp_path / "unrelated.bin"
+    unrelated.write_bytes(b"x" * 4096)
+    probe = textwrap.dedent(f"""
+        import os, sys, threading, time, tkinter as tk
+        sys.path.insert(0, {str(SOURCE_ROOT)!r})
+        import act.app.launcher as launcher
+
+        class App:
+            logger = None
+
+            def _on_close(self):
+                pass
+
+        root = tk.Tk()
+        root.withdraw()
+        probe_read, probe_write = os.pipe()
+        os.close(probe_read)
+        os.close(probe_write)
+        release = launcher._route_signals_to_close(root, App())
+        release()
+        held = open({str(unrelated)!r}, "rb")
+
+        def watchdog():
+            time.sleep(60)
+            print("HANG", flush=True)
+            os._exit(3)
+
+        threading.Thread(target=watchdog, daemon=True).start()
+        start = time.monotonic()
+        root.update()
+        took = time.monotonic() - start
+        print(held.fileno() == probe_read, held.tell(), f"{{took:.3f}}", flush=True)
+        os._exit(0)
+    """)
+    done = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, timeout=180, cwd=tmp_path)
+    assert done.returncode == 0, f"update() did not return within the child's 60 s watchdog: {done.stdout}{done.stderr}"
+    reused, position, took = done.stdout.split()[:3]
+    assert reused == "True", "the ordinary file took the wake-up pipe's old read-end number"
+    assert position == "0", f"a handler on the old number read the unrelated file (update() took {took} s)"
+
+
 @native
 def test_the_open_file_limit_is_raised_from_launchds_256_and_never_lowered(tmp_path):
     probe = textwrap.dedent(f"""

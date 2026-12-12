@@ -1012,7 +1012,14 @@ def _route_signals_to_close(root: tk.Tk, app: LauncherApp):
         app.logger.exception("Could not route the close signals to the close path")
         return None
 
+    handed_back = False
+
     def hand_back() -> None:
+        # Once only (v0.9.0 P04-B/C-R5-A): by a second call the pipe's numbers may belong to another file.
+        nonlocal handed_back
+        if handed_back:
+            return
+        handed_back = True
         for number, handler in previous.items():
             try:
                 signal.signal(number, handler)
@@ -1022,7 +1029,15 @@ def _route_signals_to_close(root: tk.Tk, app: LauncherApp):
             signal.set_wakeup_fd(-1)
         except (OSError, ValueError):
             pass
-        for descriptor in (wake_read, wake_write):
+        # Tk's file handlers belong to this thread's notifier, not to the window: one left on the closed read end
+        # watches whatever is opened next under its number, reads that file's bytes and keeps update() turning on
+        # an ordinary file (D-R4-6). So it is removed before the close; if it cannot be, that end stays open instead.
+        descriptors = (wake_read, wake_write)
+        try:
+            root.deletefilehandler(wake_read)
+        except (tk.TclError, RuntimeError):
+            descriptors = (wake_write,)
+        for descriptor in descriptors:
             try:
                 os.close(descriptor)
             except OSError:
