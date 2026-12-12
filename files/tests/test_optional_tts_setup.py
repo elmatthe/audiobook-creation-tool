@@ -2199,10 +2199,12 @@ def test_the_client_does_not_reap_the_worker_before_its_group_is_ended(plain_app
 @POSIX_GROUPS
 def test_without_the_ownership_module_a_posix_worker_is_never_started(plain_app, tmp_path, monkeypatch):
     """Partial start-up fails closed: nothing could later prove which group is the worker's, so it never runs."""
-    import shared
+    import act.runtime.process as process_package
     from act.runtime.process import job as process_containment
 
-    monkeypatch.delattr(shared, "child_ownership", raising=False)
+    # Both halves, as before the move: ``from act.runtime.process import ownership`` takes the package's attribute
+    # first, so the attribute goes and the module entry is blanked.
+    monkeypatch.delattr(process_package, "ownership", raising=False)
     monkeypatch.setitem(sys.modules, "act.runtime.process.ownership", None)  # the import now fails
     session = proto.new_token()
     request = proto.new_request(proto.ACTION_PLAN, [K], session=session)
@@ -2658,7 +2660,7 @@ def test_a_real_venv_link_into_this_copys_own_python_is_accepted(linked_copy):
     worker_file.write_text("", encoding="utf-8")
     path = proto.write_request(root, proto.new_request(proto.ACTION_PLAN, [K], session=SESSION))
     spec = proto.worker_launch(root, path, SESSION, base_env={"PATH": "x", "PYTHONPATH": "evil", "VIRTUAL_ENV": "v"})
-    assert spec.argv[:5] == (str(python), "-E", "-s", "-m", "act.runtime.setup.worker") and spec.env == {"PATH": "x"}
+    assert spec.argv[:5] == (str(python), "-E", "-s", str(worker_file), "--request") and spec.env == {"PATH": "x"}
 
 
 @POSIX_ONLY
