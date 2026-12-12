@@ -15,7 +15,11 @@ same environment already applied. The guard is deliberately small:
   (:data:`GRANTED_ENV`, set by ``verify.py`` on those stages alone, an agent's deliberate run, GATE.md "Heavyweight
   runs"). The owner-operated admission that granted it before v0.9.0 P01-A is retired. :func:`install` takes the
   grant out of the environment, so it holds for that process alone: no child -- a nested pytest session, a tool, a worker
-  -- inherits it (v0.9.0 P01-B).
+  -- inherits it (v0.9.0 P01-B). It is captured once, there: a grant variable set later expands nothing in this process,
+  and a child this process starts on its own environment while one is set is refused (v0.9.0 P04-B/C-R5-A2).
+* **Registered drivers** (v0.9.0 P04-B/C-R5-A, corrected in R5-A2). A granted process declares itself the holder of the
+  admissible effects it holds (``routine_context.HOLDER_ENV``); :func:`admit_child` issues one admission for one direct
+  child, which the driver's own check claims exclusively, once per token.
 
 A refusal raises :class:`EffectRefused` and is recorded in this process; ``conftest.py`` fails the test that caused one even
 if the test caught it, unless the test declared it with :func:`expected_refusals`. Child processes are not intercepted or
@@ -59,7 +63,11 @@ ROUTINE, REFUSED_EXIT = context.ROUTINE, context.REFUSED_EXIT
 GRANTED_ENV = "ACT_VERIFY_GRANTED_EFFECTS"
 #: The grant this process was started with. :func:`install` moves it here out of the environment, so nothing this process
 #: starts inherits it (v0.9.0 P01-B: an inherited grant reached the declared nodes of a nested or direct pytest session).
+#: It is the only grant :func:`admitted` reads (v0.9.0 P04-B/C-R5-A2: the live variable used to be read again each time).
 _granted_here: frozenset = frozenset()
+#: v0.9.0 P04-B/C-R5-A2: the grant-holder declaration this process published at installation (None: it holds no
+#: admissible effect, so it declares nothing and keeps no inherited declaration).
+_published_holder: str | None = None
 OPT_IN = re.compile(r"^ACT_[A-Z0-9_]*_REAL(_[A-Z0-9_]+)?$")
 #: Ambient destination and executable overrides a test must never inherit (v0.8.x P2 and P1A tools).
 OVERRIDES = frozenset({"ACT_P2_EVIDENCE", "ACT_XHE_PROOF_APPLE_CAF", "ACT_MAC_FFMPEG"})
@@ -128,8 +136,7 @@ def admitted(effect: str) -> bool:
     node = os.environ.get("PYTEST_CURRENT_TEST", "").rsplit(" (", 1)[0]
     if not node:
         return False
-    granted = _granted_here | _effects_named(os.environ.get(GRANTED_ENV, ""))
-    return effect in granted and _declared_here(effect, node)
+    return effect in _granted_here and _declared_here(effect, node)
 
 
 def _effects_named(value: str) -> frozenset:
@@ -263,8 +270,36 @@ def _model_loader(filename: str) -> bool:
     return any(f"/site-packages/{library}/" in folded for library in MODEL_LIBRARIES)
 
 
+#: v0.9.0 P04-B/C-R5-A2: the audit events that start a child, with the position of their environment argument (None: the
+#: child always inherits this process's own environment). ``os.posix_spawn`` always names its environment.
+_STARTS = {"subprocess.Popen": 3, "os.exec": 2, "os.spawn": 3, "os.system": None, "os.fork": None, "os.forkpty": None}
 _AUDITED = frozenset({"open", "ctypes.dlsym", "socket.connect", "socket.getaddrinfo", "socket.sendto", "socket.bind",
-                      "os.startfile"})
+                      "os.startfile", *_STARTS})
+
+
+def _first_effect(value: str, fallback: str) -> str:
+    named = sorted(item for item in _effects_named(value) if item in EFFECTS)
+    return named[0] if named else fallback
+
+
+def _inherited_authority(event: str) -> None:
+    """Before a child inherits this process's environment: a grant variable present after installation, or a holder
+    declaration this process did not publish, never reaches it. Each is taken out (the published declaration put back)
+    and the start is refused, so the test that set it fails (fail closed). A child given an environment of its own is the
+    test's deliberate choice (GATE.md "Not covered, by design")."""
+    stray = os.environ.get(GRANTED_ENV)
+    if stray is not None:
+        os.environ.pop(GRANTED_ENV, None)
+        refuse(_first_effect(stray, "real-app-launch"), f"a grant set after installation ({stray[:80]}) would reach a "
+               f"child ({event}); a grant is captured once, at installation, and never inherited", origin=event)
+    holder = os.environ.get(context.HOLDER_ENV)
+    if holder is not None and holder != _published_holder:
+        if _published_holder is None:
+            os.environ.pop(context.HOLDER_ENV, None)
+        else:
+            os.environ[context.HOLDER_ENV] = _published_holder
+        refuse(_first_effect(holder.partition(":")[2], "real-app-launch"), f"a grant-holder declaration this process did "
+               f"not publish ({holder[:80]}) would reach a child ({event})", origin=event)
 
 
 def _hook(event: str, args) -> None:
@@ -288,11 +323,15 @@ def _hook(event: str, args) -> None:
             refuse("native-desktop", f"resolving the native input function {name}", origin=event)
     elif event == "os.startfile":
         refuse("native-desktop", f"os.startfile({str(args[0])[:200]!r}) hands a file to the desktop", origin=event)
+    else:  # a child is starting (_STARTS)
+        at = _STARTS[event]
+        if at is None or len(args) <= at or args[at] is None:
+            _inherited_authority(event)
 
 
 def install() -> None:
     """Make this process a routine verification process. Idempotent; called before test modules are imported."""
-    global _installed, _granted_here
+    global _installed, _granted_here, _published_holder
     scrub()
     if not (os.environ.get(CONTEXT_ENV) == ROUTINE and os.environ.get(ROOT_ENV)):
         os.environ[ROOT_ENV] = os.path.realpath(REPO_ROOT)  # a nested session keeps the outermost marked checkout
@@ -301,8 +340,15 @@ def install() -> None:
         if _installed:
             return
         _installed = True
-        # This process's own grant, if the gate gave it one; never passed on to a child.
+        # This process's own grant, if the gate gave it one; captured once, never passed on to a child.
         _granted_here = _effects_named(os.environ.pop(GRANTED_ENV, ""))
+        # v0.9.0 P04-B/C-R5-A2: an inherited holder declaration is never kept; a process granted an admissible effect
+        # declares itself its holder, for its own direct children's admissions, and nothing more.
+        os.environ.pop(context.HOLDER_ENV, None)
+        holdable = sorted(_granted_here & frozenset(context.ADMISSIBLE_DRIVERS.values()))
+        if holdable:
+            _published_holder = f"{os.getpid()}:{','.join(holdable)}"
+            os.environ[context.HOLDER_ENV] = _published_holder
     sys.modules.setdefault("routine_effects", sys.modules.get(__name__))
     sys.addaudithook(_hook)
 

@@ -94,15 +94,32 @@ process of this checkout (gate stage or direct run):
   from every other: a full run's pytest stage (v0.9.0 P01-A), and a qualification scenario whose policy names
   `pytest_nodes` (v0.9.0 D-90-1-R1, "Closing the application during work" below). Collection and imports get nothing.
   Routine plans withhold declared tests.
-- **Registered drivers (v0.9.0 P04-B/C-R5-A, D-R4-7).** The grant holds in its own pytest process only, and the marker
-  reaches every child, so a real test driver refused itself in every route, a full run included. A granted test may now
-  start the one registered driver of its effect as its own direct child (`helpers/routine_context.py`
-  `ADMISSIBLE_DRIVERS`: `files/tests/macos_gui_driver.py`, `real-app-launch`). `routine_effects.admit_child(effect,
-  driver, tmp_path)` refuses unless `require` admits that effect for that very test. It writes a one-time admission into
-  the test's disposable folder, naming the marked checkout's own driver, the effect and the issuing process. The driver's
-  own `refuse_under_routine` consumes it once, as that process's direct child, within `ADMISSION_TTL_S` (120 s). The
-  marker stays on, so everything the driver starts is routine; the grant itself is never passed on, and nothing else is
-  admitted. Controls: `test_routine_guard.py`.
+- **The grant is captured once (v0.9.0 P04-B/C-R5-A2).** `install` takes `ACT_VERIFY_GRANTED_EFFECTS` out of the
+  environment into the process; `admitted()` reads only that captured grant, so a variable set later expands nothing.
+  A child started on this process's own environment while a grant variable is set again, or while a grant-holder
+  declaration it did not publish is set, is refused (the variable is taken out first), so the test that set it fails.
+- **Registered drivers (v0.9.0 P04-B/C-R5-A, D-R4-7; corrected in R5-A2).** The grant holds in its own pytest process
+  only, and the marker reaches every child, so a real test driver refused itself in every route, a full run included. A
+  granted test may now start the one registered driver of its effect as its own direct child (`helpers/routine_context.py`
+  `ADMISSIBLE_DRIVERS`: `files/tests/macos_gui_driver.py`, `real-app-launch`).
+  - **Holder.** A pytest process granted an admissible effect publishes `ACT_VERIFY_GRANT_HOLDER=<its pid>:<those
+    effects>` at installation, and nothing more; every other routine process drops an inherited declaration, and the gate
+    scrubs it from every stage. It grants nothing by itself.
+  - **Issue.** `routine_effects.admit_child(effect, driver, tmp_path)` refuses unless `require` admits that effect for that
+    very test. It writes a one-time admission into the test's disposable folder, naming the marked checkout's own driver,
+    the effect, a random token and the issuing process.
+  - **Consume.** The driver's own `refuse_under_routine` admits it only as the direct child of a parent that declares
+    itself the holder of that effect and issued the admission, within `ADMISSION_TTL_S` (120 s, never dated ahead). It
+    then claims the token: an exclusive `mkdir` of `act-admission-claims/<token>` in the session's first disposable root.
+    Of contenders racing for one token exactly one creates it, and a copy of the record anywhere is the same token, so
+    one admission starts one driver. (On APFS two simultaneous `unlink`s of one file both report success, so the file's
+    removal could not be the claim: R5-A1.) The driver then drops the holder declaration from its own environment.
+  - The marker stays on, so everything the driver starts is routine; the grant itself is never passed on, and nothing
+    else is admitted. Controls: `test_routine_guard.py` (a genuinely granted nested session, forged, copied, raced,
+    expired, misdirected and mutated admissions; inert stand-ins only).
+  - **Limits.** This is accident prevention, not authentication. A process that writes the holder declaration and a
+    record for its own child on purpose, or a test of a granted session that writes a record by hand for its own direct
+    child, is outside it; so is anything that replaces its child's environment (below).
 - **Refusals fail.** A refusal raises `EffectRefused`; `conftest.py` fails the test that caused it even if the test
   caught it, and fails the session. `expected_refusals(effect)` marks a synthetic negative control's own refusals as
   expected; it grants nothing.

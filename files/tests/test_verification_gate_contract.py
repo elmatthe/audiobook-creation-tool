@@ -3448,6 +3448,10 @@ def test_a_full_run_grants_a_declared_effect_only_to_its_declared_node(tree):
         import sys
         import routine_effects
 
+        # As files/tests/conftest.py does in every real pytest process: since v0.9.0 P04-B/C-R5-A2 the grant is
+        # captured there, once, and admitted() never reads the variable again (this synthetic conftest omits it).
+        routine_effects.install()
+
         ACT_EFFECTS = {"test_declared": ("scaling",)}
         assert not routine_effects.admitted("scaling"), "collection and imports get no authority"
 

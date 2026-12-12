@@ -26,7 +26,7 @@ from pathlib import Path
 import pytest
 
 import routine_effects as effects
-from gate_locator import GATE_DIR, REPO_ROOT
+from gate_locator import GATE_DIR, REPO_ROOT, load_gate
 
 GATE = "files/dev-work/verification-gate/"
 context = effects.context
@@ -188,15 +188,24 @@ def _admissible_driver() -> str:
     return entry
 
 
+#: v0.9.0 P04-B/C-R5-A2: the grant holder's declaration, published by a granted pytest process for its direct children.
+HOLDER = "ACT_VERIFY_GRANT_HOLDER"
+
+
+def _holder(pid: int | None = None, effects: str = "real-app-launch") -> str:
+    return f"{os.getpid() if pid is None else pid}:{effects}"
+
+
 def _admission(folder: Path, program, *, entry: str | None = None, effect: str = "real-app-launch",
-               parent: int | None = None, token: str | None = None) -> Path:
-    """An admission as ``routine_effects.admit_child`` writes it (a routine test is granted nothing, so it cannot issue
-    one itself)."""
+               parent: int | None = None, token: str | None = None, issued: float | None = None) -> Path:
+    """An admission as ``routine_effects.admit_child`` writes it, written by hand (a routine test is granted nothing, so it
+    cannot issue one itself): exactly what an ungranted process can forge with plain file operations."""
     token = token or os.urandom(16).hex()
     path = folder / f"{context.ADMISSION_PREFIX}{token}.json"
     path.write_text(json.dumps({"format": context.ADMISSION_FORMAT, "token": token, "entry": entry or _admissible_driver(),
                                 "effect": effect, "program": os.path.realpath(program),
-                                "parent": os.getpid() if parent is None else parent, "issued": time.time()}),
+                                "parent": os.getpid() if parent is None else parent,
+                                "issued": time.time() if issued is None else issued}),
                     encoding="utf-8")
     return path
 
@@ -205,12 +214,15 @@ def test_only_the_marked_checkouts_registered_driver_is_admitted_and_only_on_its
     """v0.9.0 P04-B/C-R5-A (D-R4-7): a full run grants a node's declared effects to its own pytest process only, while the
     routine marker reaches every child, so the real GUI driver refused itself in every route. A granted node now issues
     its one driver a one-time admission. Positive control: the marked checkout's own registered driver, on an unexpired
-    admission its parent issued. Negative controls: every other driver, effect, issuer, place, age or name; outside
-    routine verification there is nothing to admit; and a routine test, granted nothing, cannot issue one."""
+    admission its parent issued, the parent declaring itself the holder of that effect (R5-A2). Negative controls: every
+    other driver, effect, issuer, holder, place, age or name; outside routine verification there is nothing to admit;
+    and a routine test, granted nothing, cannot issue one."""
     entry = _admissible_driver()
     assert context.ADMISSIBLE_DRIVERS == {entry: "real-app-launch"} == {entry: context.LAUNCH_ROOTS[entry]}
+    assert getattr(context, "HOLDER_ENV", None) == HOLDER
     driver = REPO_ROOT / entry
-    env = {context.CONTEXT_ENV: context.ROUTINE, context.ROOT_ENV: str(REPO_ROOT), context.DISPOSABLE_ENV: str(tmp_path)}
+    env = {context.CONTEXT_ENV: context.ROUTINE, context.ROOT_ENV: str(REPO_ROOT), context.DISPOSABLE_ENV: str(tmp_path),
+           HOLDER: _holder()}
     good = _admission(tmp_path, driver)
 
     def problem(origin=driver, effect="real-app-launch", admission=good, parent=None, environ=None, now=None):
@@ -219,7 +231,10 @@ def test_only_the_marked_checkouts_registered_driver_is_admitted_and_only_on_its
 
     assert problem() is None
     other = "issued for another driver, effect or process"
-    assert problem(parent=os.getpid() + 100000) == other, "issued by another process than the driver's parent"
+    assert problem(parent=os.getpid() + 100000) == "the grant holder is not this driver's parent", \
+        "issued by another process than the driver's parent"
+    assert problem(admission=_admission(tmp_path, driver, parent=os.getpid() + 100000)) == other, \
+        "the record names another issuer than the holder"
     assert problem(admission=_admission(tmp_path, driver, effect="native-desktop"), effect="native-desktop") \
         == "not a registered driver of native-desktop"
     assert problem(admission=_admission(tmp_path, driver, effect="native-desktop")) == other
@@ -233,6 +248,8 @@ def test_only_the_marked_checkouts_registered_driver_is_admitted_and_only_on_its
     assert problem(environ={**env, context.DISPOSABLE_ENV: str(tmp_path / "elsewhere")}) \
         == "outside the session's disposable roots"
     assert problem(now=time.time() + context.ADMISSION_TTL_S + 1) == "expired"
+    assert problem(admission=_admission(tmp_path, driver, issued=time.time() - context.ADMISSION_TTL_S - 1)) == "expired"
+    assert problem(admission=_admission(tmp_path, driver, issued=time.time() + 60)) == "expired", "dated in the future"
     renamed = good.with_name(f"{context.ADMISSION_PREFIX}{'0' * 32}.json")
     shutil.copyfile(good, renamed)
     assert problem(admission=renamed) == other, "its name and its token disagree"
@@ -241,6 +258,15 @@ def test_only_the_marked_checkouts_registered_driver_is_admitted_and_only_on_its
         == "not a regular file (or already used)"
     assert problem(environ={key: value for key, value in env.items() if key != context.CONTEXT_ENV}) \
         == "not inside routine verification"
+    # R5-A2 holder binding: the driver's parent must declare itself the holder of exactly this effect.
+    assert problem(environ={key: value for key, value in env.items() if key != HOLDER}) == "no grant holder declared"
+    for malformed in ("", "abc", str(os.getpid()), f":{'real-app-launch'}", f"x{os.getpid()}:real-app-launch",
+                      f"{os.getpid()}:", f"{os.getpid()}:real-app-launch:extra", f"-{os.getpid()}:real-app-launch"):
+        assert problem(environ={**env, HOLDER: malformed}) == "a malformed grant holder", malformed
+    assert problem(environ={**env, HOLDER: _holder(os.getpid() + 100000)}) == "the grant holder is not this driver's parent"
+    assert problem(environ={**env, HOLDER: _holder(effects="native-desktop")}) \
+        == "the grant holder does not hold real-app-launch"
+    assert problem(environ={**env, HOLDER: _holder(effects="native-desktop,real-app-launch")}) is None
     issued = tmp_path / "issued"
     with effects.expected_refusals("real-app-launch"), pytest.raises(effects.EffectRefused):
         effects.admit_child("real-app-launch", driver, issued)
@@ -248,31 +274,60 @@ def test_only_the_marked_checkouts_registered_driver_is_admitted_and_only_on_its
 
 
 ADMITTED_STAND_IN = '''
-import importlib.util, subprocess, sys
+import importlib.util, json, os, subprocess, sys, time
 
 spec = importlib.util.spec_from_file_location("act_gate_routine_context", sys.argv[1])
 context = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(context)
+at = float(os.environ.get("STAND_IN_AT") or 0)
+while time.time() < at:
+    pass
 context.refuse_under_routine("stand-in", "real-app-launch", [], admission=sys.argv[2])
-print("STARTED", flush=True)
-if sys.argv[3:] == ["pass-it-on"]:
+print("STARTED", "marker=" + (os.environ.get("ACT_VERIFY_CONTEXT") or "-"),
+      "grant=" + (os.environ.get("ACT_VERIFY_GRANTED_EFFECTS") or "-"),
+      "holder=" + (os.environ.get("ACT_VERIFY_GRANT_HOLDER") or "-"), flush=True)
+mode = sys.argv[3:]
+if mode == ["pass-it-on"]:  # the same admission, to its own child
     again = subprocess.run([sys.executable, "-I", sys.argv[0], sys.argv[1], sys.argv[2]], capture_output=True, text=True,
+                           timeout=60)
+    print("CHILD", again.returncode, flush=True)
+elif mode == ["forge-for-its-child"]:  # a fresh record naming itself, written by hand, for its own child
+    token = os.urandom(16).hex()
+    path = os.path.join(os.path.dirname(sys.argv[2]), "act-admission-%s.json" % token)
+    with open(path, "w", encoding="utf-8") as out:
+        json.dump({"format": "act-child-admission/1", "token": token, "entry": "files/tests/macos_gui_driver" + ".py",
+                   "effect": "real-app-launch", "program": os.path.realpath(sys.argv[0]), "parent": os.getpid(),
+                   "issued": time.time()}, out)
+    again = subprocess.run([sys.executable, "-I", sys.argv[0], sys.argv[1], path], capture_output=True, text=True,
                            timeout=60)
     print("CHILD", again.returncode, flush=True)
 '''
 
 
-def test_an_admission_starts_its_driver_once_and_nothing_else(tmp_path):
-    """The consuming half, end to end on an inert stand-in at the registered driver's place in a disposable marked tree:
-    with no admission, or one another process issued, it refuses (exit 2) and the admission is kept; on its parent's
-    admission it starts once and consumes it; a second start and anything it passes the admission on to are refused; a
-    stand-in outside the marked tree is refused."""
+def _stand_in_tree(tmp_path: Path) -> tuple[Path, Path]:
+    """An inert stand-in at the registered driver's place in a disposable tree the tests mark as the checkout."""
     tree = tmp_path / "tree"
     stand_in = tree / _admissible_driver()
     stand_in.parent.mkdir(parents=True)
     stand_in.write_text(textwrap.dedent(ADMITTED_STAND_IN), encoding="utf-8")
-    env = {key: value for key, value in os.environ.items() if not key.startswith(("PYTEST_", "ACT_VERIFY_"))}
-    env.update({context.CONTEXT_ENV: context.ROUTINE, context.ROOT_ENV: str(tree), context.DISPOSABLE_ENV: str(tmp_path)})
+    return tree, stand_in
+
+
+def _bare_env() -> dict:
+    return {key: value for key, value in os.environ.items() if not key.startswith(("PYTEST_", "ACT_VERIFY_"))}
+
+
+def test_an_admission_starts_its_driver_once_and_nothing_else(tmp_path):
+    """The consuming half, end to end on an inert stand-in at the registered driver's place in a disposable marked tree,
+    this test playing the granted parent (it declares itself the holder in the child's environment): with no admission,
+    or one another process issued, it refuses (exit 2) and the admission is kept; on its parent's admission it starts
+    once and consumes it, with the marker kept and no grant or holder left in its own environment; a second start, its
+    own child on the same admission, and its own child on a record it forges are all refused; a stand-in outside the
+    marked tree is refused."""
+    tree, stand_in = _stand_in_tree(tmp_path)
+    env = _bare_env()
+    env.update({context.CONTEXT_ENV: context.ROUTINE, context.ROOT_ENV: str(tree), context.DISPOSABLE_ENV: str(tmp_path),
+                HOLDER: _holder()})
 
     def start(admission, *extra, root=tree):
         return subprocess.run([sys.executable, "-I", str(stand_in), str(effects.CONTEXT_PATH), str(admission), *extra],
@@ -290,10 +345,243 @@ def test_an_admission_starts_its_driver_once_and_nothing_else(tmp_path):
     admitted = _admission(tmp_path, stand_in)
     started = start(admitted, "pass-it-on")
     assert started.returncode == 0, started.stderr
-    assert started.stdout.split() == ["STARTED", "CHILD", str(context.REFUSED_EXIT)], "its own child is refused"
+    assert started.stdout.split() == ["STARTED", "marker=routine", "grant=-", "holder=-", "CHILD",
+                                      str(context.REFUSED_EXIT)], "its own child is refused; nothing is passed on"
     assert not admitted.exists(), "consumed by its one start"
     again = start(admitted)
     assert again.returncode == context.REFUSED_EXIT and "STARTED" not in again.stdout, "one start per admission"
+    forging = start(_admission(tmp_path, stand_in), "forge-for-its-child")
+    assert forging.returncode == 0 and forging.stdout.split()[-2:] == ["CHILD", str(context.REFUSED_EXIT)], \
+        "a record the driver forges for its own child admits nothing"
+
+
+def test_a_copied_admission_starts_nothing_more_before_or_after_its_original_is_used(tmp_path):
+    """R5-A1 finding 2: the one-use check was the file at its own path, so the same record copied into another disposable
+    folder admitted a second start. The claim is now the token's own, in one canonical place, so a copy is the same
+    admission: used first, it spends the original; made before or after the original is used, it admits nothing."""
+    tree, stand_in = _stand_in_tree(tmp_path)
+    env = _bare_env()
+    env.update({context.CONTEXT_ENV: context.ROUTINE, context.ROOT_ENV: str(tree), context.DISPOSABLE_ENV: str(tmp_path),
+                HOLDER: _holder()})
+
+    def start(admission):
+        return subprocess.run([sys.executable, "-I", str(stand_in), str(effects.CONTEXT_PATH), str(admission)], env=env,
+                              capture_output=True, text=True, timeout=120).returncode
+
+    elsewhere = tmp_path / "second"
+    elsewhere.mkdir()
+    original = _admission(tmp_path, stand_in)
+    copy = elsewhere / original.name
+    shutil.copyfile(original, copy)
+    assert (start(original), start(copy)) == (0, context.REFUSED_EXIT), "the copy, after its original was used"
+    original = _admission(tmp_path, stand_in)
+    copy = elsewhere / original.name
+    shutil.copyfile(original, copy)
+    assert (start(copy), start(original)) == (0, context.REFUSED_EXIT), "the original, after its copy was used"
+    original = _admission(tmp_path, stand_in)
+    saved = original.read_bytes()
+    assert start(original) == 0
+    late = elsewhere / original.name
+    late.write_bytes(saved)  # a copy written after the original was consumed and removed
+    assert start(late) == context.REFUSED_EXIT, "a copy made after consumption"
+    assert start(original) == context.REFUSED_EXIT, "the original, recreated at its own path"
+    original.write_bytes(saved)
+    assert start(original) == context.REFUSED_EXIT, "the original, written back at its own path"
+
+
+#: Bounded repetitions for the race: each trial is one admission, three contenders released at one instant.
+RACE_TRIALS, RACE_CONTENDERS = 20, 3
+
+
+def test_contenders_racing_for_one_admission_start_exactly_one(tmp_path):
+    """R5-A1 finding 3: two direct children consuming one admission at the same instant were both admitted in 4 of 10
+    trials (on APFS two simultaneous unlinks of one file both report success). The claim is now an exclusive directory
+    creation, so exactly one contender starts per admission, in every trial."""
+    tree, stand_in = _stand_in_tree(tmp_path)
+    env = _bare_env()
+    env.update({context.CONTEXT_ENV: context.ROUTINE, context.ROOT_ENV: str(tree), context.DISPOSABLE_ENV: str(tmp_path),
+                HOLDER: _holder()})
+    started_per_trial = []
+    for _trial in range(RACE_TRIALS):
+        admission = _admission(tmp_path, stand_in)
+        at = time.time() + 0.6  # every contender is up and spinning before the instant
+        contenders = [subprocess.Popen([sys.executable, "-I", str(stand_in), str(effects.CONTEXT_PATH), str(admission)],
+                                       env={**env, "STAND_IN_AT": repr(at)}, stdout=subprocess.PIPE,
+                                       stderr=subprocess.PIPE, text=True) for _ in range(RACE_CONTENDERS)]
+        outcomes = [contender.communicate(timeout=120) for contender in contenders]
+        codes = [contender.returncode for contender in contenders]
+        assert set(codes) <= {0, context.REFUSED_EXIT}, (codes, outcomes)
+        started_per_trial.append(sum(code == 0 for code in codes))
+    assert started_per_trial == [1] * RACE_TRIALS, started_per_trial
+
+
+NESTED_GRANTED = '''
+import json, os, subprocess, sys
+from pathlib import Path
+
+import routine_effects
+
+ACT_EFFECTS = {"test_the_declared_node_starts_its_driver_once": ("real-app-launch",),
+               "test_a_grant_added_after_installation_expands_nothing": ("real-app-launch", "scaling")}
+
+
+def _start(admission, *extra):
+    done = subprocess.run([sys.executable, "-I", os.environ["STAND_IN"], os.environ["CONTEXT_FILE"], str(admission),
+                           *extra], capture_output=True, text=True, timeout=120)
+    return [done.returncode, done.stdout.split(), done.stderr[-300:]]
+
+
+def _child_sees():
+    return subprocess.run([sys.executable, "-I", "-c", "import os; print(os.environ.get('ACT_VERIFY_GRANTED_EFFECTS') "
+                           "or '-', os.environ.get('ACT_VERIFY_GRANT_HOLDER') or '-')"],
+                          capture_output=True, text=True, timeout=60).stdout.split()
+
+
+def _out(name, facts):
+    Path(os.environ["PROBE_DIR"], name + ".json").write_text(json.dumps(facts), encoding="utf-8")
+
+
+def test_the_declared_node_starts_its_driver_once(tmp_path):
+    facts = {"pid": os.getpid(), "grant_in_env": os.environ.get("ACT_VERIFY_GRANTED_EFFECTS"),
+             "holder": os.environ.get("ACT_VERIFY_GRANT_HOLDER"), "admitted": routine_effects.admitted("real-app-launch")}
+    admission = routine_effects.admit_child("real-app-launch", os.environ["STAND_IN"], tmp_path)
+    facts["first"] = _start(admission, "pass-it-on")
+    facts["second"] = _start(admission)
+    facts["kept"] = os.path.exists(admission)
+    _out("granted", facts)
+
+
+def test_an_undeclared_node_of_the_granted_session_cannot_issue(tmp_path):
+    with routine_effects.expected_refusals("real-app-launch"):
+        try:
+            routine_effects.admit_child("real-app-launch", os.environ["STAND_IN"], tmp_path)
+            issued = True
+        except routine_effects.EffectRefused:
+            issued = False
+    _out("undeclared", {"issued": issued, "wrote": sorted(p.name for p in tmp_path.iterdir())})
+
+
+def test_a_grant_added_after_installation_expands_nothing(tmp_path):
+    facts = {"before": [routine_effects.admitted("real-app-launch"), routine_effects.admitted("scaling")]}
+    os.environ["ACT_VERIFY_GRANTED_EFFECTS"] = "real-app-launch,scaling"
+    facts["after"] = [routine_effects.admitted("real-app-launch"), routine_effects.admitted("scaling")]
+    with routine_effects.expected_refusals():
+        try:
+            facts["child_after_grant"] = _child_sees()
+        except routine_effects.EffectRefused as exc:
+            facts["child_after_grant"] = "refused"
+    facts["grant_left_in_env"] = os.environ.get("ACT_VERIFY_GRANTED_EFFECTS")
+    os.environ.pop("ACT_VERIFY_GRANTED_EFFECTS", None)
+    published = os.environ.get("ACT_VERIFY_GRANT_HOLDER")
+    os.environ["ACT_VERIFY_GRANT_HOLDER"] = "%d:real-app-launch,scaling" % os.getpid()
+    with routine_effects.expected_refusals():
+        try:
+            facts["child_after_holder"] = _child_sees()
+        except routine_effects.EffectRefused:
+            facts["child_after_holder"] = "refused"
+    facts["holder_after"] = [published, os.environ.get("ACT_VERIFY_GRANT_HOLDER")]
+    if published is None:
+        os.environ.pop("ACT_VERIFY_GRANT_HOLDER", None)
+    else:
+        os.environ["ACT_VERIFY_GRANT_HOLDER"] = published
+    _out("mutation", facts)
+'''
+
+NESTED_UNGRANTED = '''
+import json, os, subprocess, sys, time
+from pathlib import Path
+
+import routine_effects
+
+
+def test_an_ungranted_nested_session_cannot_authorize_its_child(tmp_path):
+    facts = {"pid": os.getpid(), "holder": os.environ.get("ACT_VERIFY_GRANT_HOLDER"),
+             "granted_here": sorted(routine_effects._granted_here)}
+    with routine_effects.expected_refusals("real-app-launch"):
+        try:
+            routine_effects.admit_child("real-app-launch", os.environ["STAND_IN"], tmp_path)
+            facts["issued"] = True
+        except routine_effects.EffectRefused:
+            facts["issued"] = False
+    token = os.urandom(16).hex()
+    forged = tmp_path / ("act-admission-%s.json" % token)
+    forged.write_text(json.dumps({"format": "act-child-admission/1", "token": token,
+                                  "entry": "files/tests/macos_gui_driver" + ".py", "effect": "real-app-launch",
+                                  "program": os.path.realpath(os.environ["STAND_IN"]), "parent": os.getpid(),
+                                  "issued": time.time()}), encoding="utf-8")
+    done = subprocess.run([sys.executable, "-I", os.environ["STAND_IN"], os.environ["CONTEXT_FILE"], str(forged)],
+                          capture_output=True, text=True, timeout=120)
+    facts["forged"] = [done.returncode, done.stdout.split(), done.stderr[-300:]]
+    Path(os.environ["PROBE_DIR"], "ungranted.json").write_text(json.dumps(facts), encoding="utf-8")
+'''
+
+
+def _nested_session(tmp_path: Path, source: str, *, grant: str | None, holder: str | None = None):
+    """A real nested pytest session with this repository's conftest, given the gate's startup contract for a granted
+    stage (``ACT_VERIFY_GRANTED_EFFECTS`` in its starting environment, as ``verify.py`` sets it) or not, marking a
+    disposable tree whose registered-driver place holds the inert stand-in."""
+    tree, stand_in = _stand_in_tree(tmp_path)
+    inner = tmp_path / "test_nested_inner.py"
+    inner.write_text(textwrap.dedent(source), encoding="utf-8")
+    probes = tmp_path / "probes"
+    probes.mkdir()
+    env = _bare_env()
+    env.update({context.CONTEXT_ENV: context.ROUTINE, context.ROOT_ENV: str(tree), "STAND_IN": str(stand_in),
+                "CONTEXT_FILE": str(effects.CONTEXT_PATH), "PROBE_DIR": str(probes),
+                "PYTHONPATH": os.pathsep.join([str(REPO_ROOT / "files" / "tests"), str(REPO_ROOT / "scripts")])})
+    if grant is not None:
+        env[effects.GRANTED_ENV] = grant
+    if holder is not None:
+        env[HOLDER] = holder
+    result = subprocess.run([sys.executable, "-m", "pytest", "-p", "conftest", str(inner), "-q", "-p", "no:cacheprovider",
+                             f"--basetemp={tmp_path / 'bt'}"], cwd=REPO_ROOT, env=env, capture_output=True, text=True,
+                            timeout=600)
+    assert result.returncode == 0, result.stdout[-3000:]
+    return {path.stem: json.loads(path.read_text(encoding="utf-8")) for path in probes.glob("*.json")}
+
+
+def test_a_genuinely_granted_nested_session_starts_its_registered_driver_exactly_once(tmp_path):
+    """The positive control, through the gate's own startup contract: a nested session started with
+    ``real-app-launch`` granted. Its declared node calls the real, grant-checked ``admit_child``; the registered driver's
+    place (an inert stand-in) starts exactly once as its direct child, the marker on, neither the grant nor a holder in
+    its environment; its own child on that admission is refused, and so is a second start. The session publishes itself
+    as the holder of that effect alone; an undeclared node of the same session issues nothing; a grant or holder put
+    into the environment after installation expands nothing and reaches no child."""
+    seen = _nested_session(tmp_path, NESTED_GRANTED, grant="real-app-launch")
+    granted = seen["granted"]
+    assert granted["admitted"] is True and granted["grant_in_env"] is None, granted
+    assert granted["holder"] == f"{granted['pid']}:real-app-launch", granted
+    code, words, stderr = granted["first"]
+    assert code == 0 and words == ["STARTED", "marker=routine", "grant=-", "holder=-", "CHILD",
+                                   str(context.REFUSED_EXIT)], granted["first"]
+    assert granted["second"][0] == context.REFUSED_EXIT and "STARTED" not in granted["second"][1], granted["second"]
+    assert granted["kept"] is False
+    assert seen["undeclared"] == {"issued": False, "wrote": []}, seen["undeclared"]
+    mutation = seen["mutation"]
+    assert mutation["before"] == [True, False] and mutation["after"] == [True, False], mutation
+    assert mutation["child_after_grant"] == "refused" and mutation["grant_left_in_env"] is None, mutation
+    assert mutation["child_after_holder"] == "refused", mutation
+    assert mutation["holder_after"][0] == mutation["holder_after"][1], "the published holder is put back"
+
+
+def test_an_ungranted_routine_session_neither_keeps_an_inherited_holder_nor_authorizes_its_child(tmp_path):
+    """R5-A1 finding 1 (port of its inert probe): a routine session granted nothing used to write a record equal to what
+    ``admit_child`` writes, with ``json`` and a file write, and its child -- the registered driver's place, environment
+    inherited untouched -- accepted it. A nested routine session given no grant, and started with a holder declaration
+    in its environment (as a child of a granted session inherits one), now drops that declaration at installation,
+    cannot issue, and its child refuses the record it writes by hand."""
+    seen = _nested_session(tmp_path, NESTED_UNGRANTED, grant=None, holder=_holder(effects="real-app-launch"))
+    facts = seen["ungranted"]
+    assert facts["holder"] is None and facts["granted_here"] == [] and facts["issued"] is False, facts
+    code, words, stderr = facts["forged"]
+    assert code == context.REFUSED_EXIT and "STARTED" not in words and "no grant holder declared" in stderr, facts
+
+
+def test_the_gate_scrubs_grants_and_holder_declarations_from_every_stage():
+    """The gate's stage boundary: no stage inherits an ambient grant or grant-holder declaration from the agent's shell;
+    only the pytest stage of a full run, or a scenario naming ``pytest_nodes``, is given a grant, by the gate itself."""
+    gate = load_gate()
+    assert {effects.GRANTED_ENV, HOLDER} <= gate._SCRUBBED_ENV
 
 
 def test_the_real_gate_refuses_to_execute_a_run_inside_routine_verification_but_plans():

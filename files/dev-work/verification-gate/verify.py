@@ -158,7 +158,9 @@ _SCRUBBED_ENV_PREFIXES = ("PYTEST_", "_PYTEST", "ACT_GATE_")
 # interpreter starts clean; files/tests/routine_effects.py scrubs the opt-ins again inside pytest).
 _SCRUBBED_ENV = {"PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONINSPECT", "PYTHONBREAKPOINT", "PYTHONUSERBASE",
                  "PYTHONEXECUTABLE", "PYTHONPLATLIBDIR", "ACT_P2_EVIDENCE", "ACT_XHE_PROOF_APPLE_CAF", "ACT_MAC_FFMPEG",
-                 "ACT_VERIFY_GRANTED_EFFECTS"}
+                 "ACT_VERIFY_GRANTED_EFFECTS", "ACT_VERIFY_GRANT_HOLDER"}
+# v0.9.0 P04-B/C-R5-A2: ACT_VERIFY_GRANT_HOLDER (helpers/routine_context.py HOLDER_ENV) is published only by a granted
+# pytest process for its own direct children; an ambient one never reaches a stage.
 #: files/tests/routine_effects.py GRANTED_ENV: set by this gate on a full run's pytest stage alone (never inherited).
 GRANTED_ENV = "ACT_VERIFY_GRANTED_EFFECTS"
 _SCRUBBED_OPT_IN = re.compile(r"^ACT_[A-Z0-9_]*_REAL(_[A-Z0-9_]+)?$")

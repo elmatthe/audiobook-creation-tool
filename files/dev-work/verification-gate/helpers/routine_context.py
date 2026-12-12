@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -88,6 +89,17 @@ ADMISSION_FORMAT = "act-child-admission/1"
 ADMISSION_PREFIX = "act-admission-"
 #: How long an admission waits for its driver to consume it.
 ADMISSION_TTL_S = 120.0
+#: v0.9.0 P04-B/C-R5-A2: the grant holder's declaration, ``"<pid>:<effect>[,<effect>]"``. A pytest process the gate granted
+#: an admissible effect publishes it at installation (``routine_effects.install``), naming itself and only the admissible
+#: effects it holds; every other routine process drops an inherited one. A driver is admitted only when its own parent
+#: declares itself the holder of the driver's effect. It grants nothing by itself, and it is accident prevention, not
+#: authentication: a process that writes this variable for its own child on purpose is outside the guard (GATE.md).
+HOLDER_ENV = "ACT_VERIFY_GRANT_HOLDER"
+#: v0.9.0 P04-B/C-R5-A2: one admission, one start. The claim is the token's own folder in one canonical place (the
+#: session's first disposable root), created exclusively (``mkdir``), so a copy of the record elsewhere is the same
+#: admission, and of contenders racing for one token exactly one creates it.
+ADMISSION_CLAIMS = "act-admission-claims"
+_TOKEN = re.compile(r"[0-9a-f]{32}")
 
 
 def in_routine(environ=None) -> bool:
@@ -185,11 +197,30 @@ def _refuse(entry: str, effect: str, detail: str) -> None:
     raise SystemExit(REFUSED_EXIT)
 
 
+def parse_holder(value) -> tuple[int, frozenset] | None:
+    """``(pid, effects)`` of a well-formed :data:`HOLDER_ENV` value, or None."""
+    if not isinstance(value, str):
+        return None
+    pid, colon, named = value.partition(":")
+    if not colon or not (pid.isascii() and pid.isdigit()) or int(pid) <= 0 or ":" in named:
+        return None
+    effects = named.split(",")
+    if not all(item in EFFECTS for item in effects):
+        return None
+    return int(pid), frozenset(effects)
+
+
+def _claims_root(disposable: str) -> Path | None:
+    first = next((part for part in disposable.split(os.pathsep) if part), None)
+    return Path(first) / ADMISSION_CLAIMS if first else None
+
+
 def admission_problem(origin, effect: str, admission, *, parent: int, environ=None, now: float | None = None) -> str | None:
     """Why *admission* does not admit the driver at *origin* to start (None when it does; ``ADMISSIBLE_DRIVERS``). Only
-    inside routine verification, only the marked checkout's own copy of a registered driver of exactly *effect*, and only
-    with an unexpired admission inside the session's disposable roots that names that driver, that effect and *parent*:
-    the process that issued it, which must be the driver's own parent."""
+    inside routine verification, only the marked checkout's own copy of a registered driver of exactly *effect*, only
+    when *parent* -- the driver's own parent -- declares itself the holder of *effect* (:data:`HOLDER_ENV`, R5-A2), and
+    only with an unexpired, unclaimed admission inside the session's disposable roots that names that driver, that
+    effect and that parent as its issuer."""
     environ = os.environ if environ is None else environ
     if not in_routine(environ):
         return "not inside routine verification"
@@ -202,8 +233,18 @@ def admission_problem(origin, effect: str, admission, *, parent: int, environ=No
     program = _norm(origin)
     if program != _norm(Path(marked) / role[0]):
         return "not the marked checkout's own driver"
+    if HOLDER_ENV not in environ:
+        return "no grant holder declared"
+    holder = parse_holder(environ.get(HOLDER_ENV))
+    if holder is None:
+        return "a malformed grant holder"
+    if holder[0] != parent:
+        return "the grant holder is not this driver's parent"
+    if effect not in holder[1]:
+        return f"the grant holder does not hold {effect}"
     path = Path(admission)
-    if not (path.name.startswith(ADMISSION_PREFIX) and path.name.endswith(".json")):
+    if not (path.name.startswith(ADMISSION_PREFIX) and path.name.endswith(".json")) \
+            or not _TOKEN.fullmatch(path.name[len(ADMISSION_PREFIX):-len(".json")]):
         return "not an admission"
     if not any(_within(path, part) for part in disposable.split(os.pathsep) if part):
         return "outside the session's disposable roots"
@@ -221,6 +262,31 @@ def admission_problem(origin, effect: str, admission, *, parent: int, environ=No
     issued, now = data.get("issued"), time.time() if now is None else now
     if not isinstance(issued, (int, float)) or not issued <= now <= issued + ADMISSION_TTL_S:
         return "expired"
+    claims = _claims_root(disposable)
+    if claims is None or os.path.lexists(claims / token):
+        return "already used"
+    return None
+
+
+def claim_admission(admission, environ=None) -> str | None:
+    """Take *admission*'s one use (None when this call took it): create its token's claim folder exclusively in the
+    session's canonical claims folder. ``mkdir`` fails with EEXIST for every caller but one (POSIX; NTFS likewise), where
+    two simultaneous ``unlink`` calls of one file both report success on APFS (R5-A1). Claims are never removed while
+    the session's disposable root lives; past ``ADMISSION_TTL_S`` an admission is expired anyway."""
+    environ = os.environ if environ is None else environ
+    claims = _claims_root(environ.get(DISPOSABLE_ENV) or "")
+    if claims is None:
+        return "no disposable root to claim it in"
+    token = Path(admission).name[len(ADMISSION_PREFIX):-len(".json")]
+    try:
+        claims.mkdir(exist_ok=True)
+        if claims.is_symlink() or not claims.is_dir():
+            return "its claims folder is not a plain folder"
+        os.mkdir(claims / token)
+    except FileExistsError:
+        return "already used"
+    except OSError as exc:
+        return f"it could not be claimed ({exc.strerror or exc})"
     return None
 
 
@@ -241,11 +307,14 @@ def refuse_under_routine(entry: str, effect: str, argv=None, *, data_only=frozen
     if admission is not None:
         problem = admission_problem(origin, effect, admission, parent=os.getppid())
         if problem is None:
+            problem = claim_admission(admission)  # one use: the claim, exclusive and the token's own (R5-A2)
+        if problem is None:
             try:
-                os.unlink(admission)  # one use: a second start, or anything the driver starts, finds nothing
-                return
-            except OSError as exc:
-                problem = f"it could not be consumed ({exc.strerror or exc})"
+                os.unlink(admission)  # tidiness only: the claim, not the file's absence, refuses a second start
+            except OSError:
+                pass
+            os.environ.pop(HOLDER_ENV, None)  # nothing this driver starts is anyone's admitted child
+            return
         _refuse(entry, effect, f"its admission does not admit it: {problem}")
     tree = Path(root) if root is not None else _own_root()
     if origin and origin not in ("-c", "-m", "-"):
