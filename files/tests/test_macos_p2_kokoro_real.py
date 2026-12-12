@@ -196,8 +196,18 @@ def _latch_after_started(delay: float = 0.3):
 
 
 # --------------------------------------------------------------------------- E-B1 in the worker
+def _kokoro_host():
+    """This process's Kokoro worker host on the engine environment's own interpreter, as production starts it
+    (``kokoro._kokoro_python``; v0.8.2 Phase 5C). Without it the worker ran on the base interpreter, which holds no Kokoro:
+    the first granted run of this module (R5-A2, full run fdab) failed E-B1 and parity there with "No module named
+    'kokoro'"."""
+    from act.features.tts.engines import kokoro as ks
+
+    return hosts.host_for("kokoro", sample_rate=24000, log=lambda s: None, python=ks._kokoro_python())
+
+
 def test_eb1_the_worker_loads_kokoro_on_the_cpu_in_float32_offline_with_the_pinned_packages(fresh_host):
-    host = hosts.host_for("kokoro", sample_rate=24000, log=lambda s: None)
+    host = _kokoro_host()
     american = host.load({"lang_code": "a"})
     british = host.load({"lang_code": "b"})
     for info in (american, british):
@@ -266,7 +276,7 @@ def test_parity_the_worker_and_the_in_process_pipeline_give_the_same_phonemes_an
     from act.features.tts.speech.pipeline import build_snapshot, prepare
     from act.features.tts.speech.profiles import KOKORO
 
-    host = hosts.host_for("kokoro", sample_rate=24000, log=lambda s: None)
+    host = _kokoro_host()
     host.load({"lang_code": "a"})
     snapshot = build_snapshot("v1", user_dir=None)
     named = [(name, chunk) for name, text in _texts().items()
